@@ -30,7 +30,7 @@ export function savedChoices(kind,old,next) {
 
 // Bind a pick to a real, verified Library alternative in this exact reply.
 // No browser-provided geometry, titles, paths or prompt text enter the journal.
-export async function recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown}) {
+export async function recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown,seenSuggestion}) {
   if (!memoryHistory || !mediaOwner || !gallery || !memoryHistory.status().recording) return;
   const find=()=>{
     if ((store.getRoom(roomId).purpose??'general')!=='general') return;
@@ -47,7 +47,7 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   if (!item) return;
   let pending,trial;
   const brain=memoryHistory.imageChoices;
-  try { if(brain && shown)pending=brain.take(roomId,store.getMessage(roomId,messageId),shown); }
+  try { if(brain && shown)pending=brain.take(roomId,store.getMessage(roomId,messageId),shown,seenSuggestion); }
   catch { /* The explicit journal entry is independent of prediction. */ }
   const verified=await mediaOwner({operation:'verify',roomId,messageId,item,signal});
   try { if(pending)trial=await brain.validate(pending,store.getMessage(roomId,messageId),item.assetId); }

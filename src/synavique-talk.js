@@ -1,5 +1,6 @@
 // Synavique: keep talking and keep making. One AI answers at a time, what it made is the main thing on the page,
 // and the connected AIs (login, usage) stay in sight as names that are filled by what is left.
+import { createImageSuggestion } from './synavique-image-suggestion.js';
 import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js';
 import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createWorkChoice, handoffReceipt } from './synavique-handoff.js';
@@ -22,7 +23,7 @@ import { newComposerEnvironment } from './composer-execution-environment.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
-  let remembrance = null, handoff=null, question=null, conversation = 0;
+  let suggestion, remembrance = null, handoff=null, question=null, conversation = 0;
   let pairs;
   let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
@@ -102,7 +103,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <div class="syt-recent-label" data-ref="recentLabel">${tr('Recently made', '최근에 만든 것')}</div><div class="syt-recent" data-ref="recent"></div>
 <section class="syt-talk" data-ref="talk" aria-live="polite"></section>
 <section class="syt-stage" data-ref="stage"><div class="syt-frame" data-ref="frame"></div>
-<div class="syt-below"><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
+<div class="syt-below"><div class="syt-suggestion" data-ref="suggestion" role="status"></div><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
 <form class="syt-composer" data-ref="composer"><div class="syt-chips" data-ref="chips"></div>
 <div class="syt-field"><textarea rows="1" data-ref="input" autocomplete="off"></textarea><button type="submit" class="syt-send" data-ref="send"></button></div>
 <div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-says" data-act="rules" data-ref="mode"></button><button type="button" class="syt-memory" data-act="reminique" data-ref="memory" aria-haspopup="dialog"></button><button type="button" class="syt-work" data-act="work" data-ref="work" aria-haspopup="dialog"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
@@ -110,7 +111,9 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <aside class="syt-past" data-ref="past"></aside>
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
-    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>{handoff?.paint(busy);pairs?.sync();}});
+    suggestion=createImageSuggestion({box:refs.suggestion,frame:refs.frame,request,tr});
+    refs.frame.addEventListener('load',refreshSuggestion,true);
+    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>{handoff?.paint(busy);pairs?.sync();refreshSuggestion();}});
     handoff=createWorkChoice({root,trigger:refs.work,request,esc,fail,room:()=>roomId,openRoom,
       auto:()=>remembrance.current()?.mode==='auto',hasDraft:()=>!!(refs.input.value.trim()||staged.length),
       ensure:async()=>{const epoch=conversation;await ensureRoom('',epoch);if(epoch===conversation){paint();return roomId;}}});
@@ -216,8 +219,19 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   // A loaded image can still be off-stage. Remember the exposed cards only
   // while the same comparison is open, even when the user rotates the stack.
   let exposed;
+  function refreshSuggestion(){
+    const option=remembrance?.current();
+    if(!choosing||!roomId||running||sending||option?.mode!=='auto'||option.topics||
+       choosing.items.length>6||!choosing.items.every(item=>item.assetId&&item.mediaType==='image')){
+      suggestion?.update(null);
+      return;
+    }
+    const shown=shownCards();
+    if(shown)suggestion?.update({room:roomId,message:choosing.messageId,shown,revision:option.revision});
+    else suggestion?.update(null);
+  }
   function shownCards(event) {
-    if(!choosing || !event.isTrusted || document.hidden) return;
+    if(!choosing || (event&&!event.isTrusted) || document.hidden) return;
     const {key,items}=choosing;
     if(exposed?.key!==key) exposed={key,seen:new Set()};
     const previews=[...refs.frame.querySelectorAll('img.syt-pic')];
@@ -463,6 +477,10 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'file') refs.file.click();
     else if (act === 'unstage') { const [gone] = staged.splice(Number(node.dataset.i), 1); if (gone?.assetId && seed?.assetId === gone.assetId && !roomId) seed = null; paint(); }
     else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); const lit = refs.talk.querySelector('.syt-lit'); if (lit) refs.talk.scrollTo({ top: lit.offsetTop - (refs.talk.clientHeight - lit.offsetHeight) / 2, behavior: 'smooth' }); }
+    else if (act === 'remi-suggest' && event.isTrusted && !document.hidden) {
+      refreshSuggestion();
+      suggestion?.reveal();
+    }
     else if (act === 'turn') {
       const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i);
       if (k > 0) { shownCards(event); pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); }
@@ -474,7 +492,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const shown=shownCards(event);
       exposed=null;
       if (selected.assetId) void request(`/rooms/${roomId}/messages/${messageId}/media/${selected.id}/choose`,
-        {method:'POST',body:{shown}}).catch(()=>{});
+        {method:'POST',body:{shown,seenSuggestion:suggestion?.wasShown(messageId)||undefined}}).catch(()=>{});
       picks[messageId]=selected.id;
       save(); at = -1; paint(); refs.input.focus();
     }
@@ -571,6 +589,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   }
   let onLanguage = null;
   function unmount() {
+    refs.frame?.removeEventListener('load',refreshSuggestion,true);
+    suggestion?.reset();suggestion=null;
     exposed=null;
     question?.dispose();question=null;
     pairs?.dispose(); pairs=null;

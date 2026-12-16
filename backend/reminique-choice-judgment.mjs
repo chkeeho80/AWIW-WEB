@@ -51,7 +51,7 @@ export function judgeChoice(candidates,{learned,similar},history) {
   return model>nearest?'learned':'similar';
 }
 
-const choiceOf=row=>{
+export const choiceOf=row=>{
   if(row.decision==='agree'||row.decision==='learned')return row.learned;
   if(row.decision==='similar')return row.similar;
   return null;

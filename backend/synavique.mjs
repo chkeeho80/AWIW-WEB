@@ -750,10 +750,22 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         const preview = await materialOwner('preview', roomId, id);
         return { buffer: preview.bytes, mime: preview.mime, cacheKey: '' };
       }
+      const suggestion=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/image-suggestion$/);
+      if(suggestion&&method==='POST'){
+        if(!isWorkspaceRequest())throw synaviqueError('Use the local image chooser.',403,'LOCAL_ONLY');
+        const [,roomId,messageId]=suggestion;
+        const read=()=>({room:store.getRoom(roomId),message:store.getMessage(roomId,messageId)});
+        try{
+          const data=await memoryHistory?.imageChoices?.suggest({roomId,messageId,read,signal,
+            shown:body?.shown,reveal:body?.reveal});
+          if(data)return {status:200,data};
+        }catch{ /* Missing or withdrawn evidence should not interrupt picking. */ }
+        return {status:200,data:{available:false}};
+      }
       const pickRoute=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/choose$/);
       if (pickRoute && method==='POST') {
         const [,roomId,messageId,previewId]=pickRoute;
-        await recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown:body?.shown});
+        await recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown:body?.shown,seenSuggestion:body?.seenSuggestion===true});
         return {status:200,data:{ok:true}};
       }
       const mediaRoute = path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/(preview|file)$/);

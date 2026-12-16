@@ -109,7 +109,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   let db, closed=false, incomplete=false;
   const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
-  const imageChoices=createImageChoices({open,dataDir,resultAssets,scope:modelExperience.imageChoiceScope});
+  const imageChoices=createImageChoices({open,dataDir,resultAssets,allowPictureSuggestion,scope:modelExperience.imageChoiceScope});
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');

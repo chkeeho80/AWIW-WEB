@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
-import { judgeChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
+import { choiceOf, judgeChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { predictChoice } from './reminique-choice-model.mjs';
 
 const lifetime=90*86400000, windowMs=15*60000, limit=200;
@@ -49,12 +49,13 @@ async function describe(bytes) {
 }
 
 const features=x=>x.values.map(v=>v/100);
-function summary(rows) {
+function summary({rows,guided}) {
   return {total:rows.length,learned:choiceScore(rows,r=>r.learned),
-    similar:choiceScore(rows,r=>r.similar),judgment:judgmentReport(rows)};
+    similar:choiceScore(rows,r=>r.similar),judgment:judgmentReport(rows),
+    guided:{total:guided.length,chosen:guided.filter(r=>r.decision==='followed').length}};
 }
 
-export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now}) {
+export function createImageChoices({open,scope,resultAssets,allowPictureSuggestion,dataDir,now=Date.now}) {
   const pending=new Map();
   function release(id) {
     clearTimeout(pending.get(id)?.timer);
@@ -92,7 +93,15 @@ export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now
       .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,candidates:JSON.parse(r.candidates)}));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
     const live=ids.length?snapshots(ids,tests):new Map();
-    return {live,rows:rows.filter(r=>r.candidates.every(c=>live.get(c.id)===c.version))};
+    // Keep assisted decisions out of both the training examples and the
+    // accuracy estimates. The same privacy and retention rules cover both.
+    const independent=[],guided=[];
+    for(const row of rows){
+      if(!row.candidates.every(c=>live.get(c.id)===c.version))continue;
+      if(row.decision==='followed'||row.decision==='other')guided.push(row);
+      else independent.push(row);
+    }
+    return {live,rows:independent,guided};
   }
   async function observe({room,message,item,bytes}) {
     if(!bytes||!resultAssets||message.role!=='assistant'||message.status!=='complete'||
@@ -124,14 +133,47 @@ export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
     const examples=rows.map(r=>({pick:r.pick,options:r.candidates.map(features)}));
     const forecast=predictChoice(candidates.map(features),examples);
+    batch.evidence=rows.map(r=>r.seq).join();
     batch.trial={candidates,...forecast,decision:judgeChoice(candidates,forecast,rows)};
+  }
+  // The passive hint reveals no winner. A separate, explicit request is
+  // required before a choice is considered influenced by a recommendation.
+  async function suggest({roomId,messageId,read,shown,reveal,signal}) {
+    if(!isWorkspaceRequest()||!Array.isArray(shown)||typeof reveal!=='boolean')return;
+    const id=key(roomId,messageId),batch=pending.get(id);
+    const trial=batch?.trial;
+    if(!trial||!allowPictureSuggestion)return;
+    const pick=choiceOf(trial);
+    if(pick===null)return;
+    function current(){
+      if(signal?.aborted||pending.get(id)!==batch||batch.until<=now()||scope()!==batch.scope)return;
+      const {room,message}=read();
+      if(room.deletedAt||(room.purpose??'general')!=='general'||message.role!=='assistant'||message.status!=='complete')return;
+      const items=liveItems(message);
+      if(fingerprint(items)!==batch.stamp||shown.length!==items.length||items.some((x,i)=>x.id!==shown[i]))return;
+      return items[pick];
+    }
+    if(!current()||!await allowPictureSuggestion())return;
+    const tests=await verifiedTests(dataDir);
+    const item=current();
+    if(!item)return;
+    // Do not reuse a hint if its supporting history or the assets changed
+    // while the user was browsing. Never re-predict an already visible set.
+    const {rows,live}=history(tests,trial.candidates.map(c=>c.id));
+    if(rows.map(r=>r.seq).join()!==batch.evidence||
+       !trial.candidates.every(c=>live.get(c.id)===c.version))return;
+    if(!reveal)return {available:true};
+    batch.revealed=true;
+    return {available:true,previewId:item.id,method:trial.decision};
   }
   // Consume before awaiting verification of the winner. Never reconstruct a
   // missing forecast during scoring, including on retry or after a restart.
-  function take(roomId,message,shown) {
+  function take(roomId,message,shown,seenSuggestion) {
     if(!isWorkspaceRequest())return;
     const id=key(roomId,message.id),batch=pending.get(id);
     release(id);
+    // A client flag may only suppress scoring. It cannot establish a recommendation.
+    if(seenSuggestion&&!batch?.revealed)return;
     if(!Array.isArray(shown)||!batch?.trial||batch.scope!==scope()||batch.until<=now())return;
     const items=liveItems(message);
     if(batch.stamp!==fingerprint(items)||shown.length!==items.length||
@@ -146,7 +188,8 @@ export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now
     const pick=candidates.findIndex(x=>x.id===asset);
     if(pick<0||batch.stamp!==fingerprint(liveItems(message))||
        !candidates.every(c=>live.get(c.id)===c.version))return;
-    return {...batch.trial,pick,scope:batch.scope,until:batch.until};
+    const decision=batch.revealed?(choiceOf(batch.trial)===pick?'followed':'other'):batch.trial.decision;
+    return {...batch.trial,pick,decision,scope:batch.scope,until:batch.until};
   }
   function save(seq,trial) {
     if(!trial||trial.scope!==scope()||now()>=trial.until)return;
@@ -160,7 +203,7 @@ export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now
   async function report() {
     if(!scope())return;
     const tests=await verifiedTests(dataDir);
-    if(scope())return summary(history(tests).rows);
+    if(scope())return summary(history(tests));
   }
-  return {observe,take,validate,save,report,discard,forgetRoom};
+  return {observe,suggest,take,validate,save,report,discard,forgetRoom};
 }

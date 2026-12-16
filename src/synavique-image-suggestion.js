@@ -1,0 +1,83 @@
+// The availability response contains no pick. Even after opening the hint,
+// the user moves and confirms a card with the ordinary carousel controls.
+export function createImageSuggestion({box,frame,request,tr}) {
+  let state;
+  // A tab can outlive the server's pending forecast. Keep only a flag for
+  // this message, never the suggested asset or a reason, across reloads.
+  const marker=message=>'awiw.synavique.suggestion.'+message;
+  function wasShown(message) {
+    try{return sessionStorage.getItem(marker(message))==='1';}catch{return false;}
+  }
+  function reset() {
+    state=null;
+    box.replaceChildren();
+    frame.querySelector('[data-suggested]')?.removeAttribute('data-suggested');
+  }
+  function paint() {
+    const {result,shown}=state;
+    const index=result?.previewId?shown.indexOf(result.previewId):-1;
+    for(const card of frame.querySelectorAll('[data-i]'))
+      card.toggleAttribute('data-suggested',Number(card.dataset.i)===index);
+    if(!result?.available)return;
+    const reason={
+      agree:tr('Past picks and learned preferences agree','배운 취향과 예전 선택이 일치해요'),
+      similar:tr('Based on similar picks','전에 고른 그림과 가까워요'),
+      learned:tr('Based on your choices','그동안의 선택을 참고했어요'),
+    };
+    const button=box.ownerDocument.createElement('button');
+    button.type='button';
+    if(index<0){
+      button.dataset.act='remi-suggest';
+      button.textContent=tr('Show Remi’s pick','레미 추천 보기');
+    }else{
+      const onStage=frame.querySelector('[data-suggested]')?.dataset.pos==='centre';
+      button.dataset.act='turn';
+      button.dataset.i=String(index);
+      button.disabled=onStage;
+      button.textContent=onStage?tr('Remi’s pick','레미 추천'):
+        tr(`View Remi’s pick · #${index+1}`,`레미 추천 · ${index+1}번째 보기`);
+    }
+    const label=index<0?'':reason[result.method];
+    if(label)button.title=label;
+    const key=button.textContent+label;
+    if(box.firstChild&&box.dataset.label===key)return;
+    box.dataset.label=key;
+    box.replaceChildren(button);
+    if(label){
+      const detail=box.ownerDocument.createElement('span');
+      detail.textContent=label;
+      box.append(detail);
+    }
+  }
+  async function load(current,reveal) {
+    try{
+      const result=await request(current.path,{method:'POST',body:{shown:current.shown,reveal}});
+      if(state!==current)return;
+      if(!result?.available||(reveal&&!current.shown.includes(result.previewId))){
+        box.replaceChildren();
+        return;
+      }
+      if(reveal){
+        try{sessionStorage.setItem(marker(current.message),'1');}catch{ /* The live forecast also records exposure. */ }
+      }
+      state.result=result;
+      paint();
+    }catch{ if(state===current)box.replaceChildren(); }
+  }
+  function update(input){
+    if(!input){if(state)reset();return;}
+    const {room,message,shown,revision}=input;
+    const id=JSON.stringify([room,message,shown,revision]);
+    if(state?.id===id){paint();return;}
+    reset();
+    state={id,message,shown,path:`/rooms/${room}/messages/${message}/image-suggestion`};
+    void load(state,false);
+  }
+  function reveal(){
+    if(!state?.result?.available||state.opening)return;
+    state.opening=true;
+    box.querySelector('button').disabled=true;
+    void load(state,true);
+  }
+  return {update,reveal,reset,wasShown};
+}

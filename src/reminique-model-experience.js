@@ -385,6 +385,9 @@ export function renderModelExperience(data,L,esc) {
       <p>${L('시나비크에서 그림을 직접 고르면 색감·밝기·대비·비율을 참고해 다음 선택을 예상해요. 표시 순서는 그대로예요.',
         'When you pick an image in Synavique, Remi uses color, brightness, contrast and shape to predict your next pick. Display order stays the same.')}</p>
       <p>${L(`최근 90일 · 비교 ${c.total}건 · 최대 200건`,`Last 90 days · ${c.total} comparisons · up to 200`)}</p>
+      ${c.guided?.total?`<p>${L(
+        `추천을 펼친 뒤 고른 ${c.guided.total}번 중 ${c.guided.chosen}번은 추천과 같았어요. 이 선택들은 위 비교 건수와 예측 학습·적중률에서 제외해요.`,
+        `You chose Remi’s pick ${c.guided.chosen} of ${c.guided.total} times after opening a suggestion. These picks are excluded from the comparison count, training and prediction accuracy.`)}</p>`:''}
       ${decisions(c.judgment)}
       ${line(L('학습 모델','Learned model'),c.learned)}
       ${line(L('비슷한 그림','Similar examples'),c.similar)}
@@ -430,7 +433,7 @@ export function renderModelExperience(data,L,esc) {
       'Trends use up to seven days with clear evidence, starting at three days. Unclear results are left out.')}</p>
     <p>${L('그림은 화면 전체의 색을 측정해요. 작품의 완성도나 내 만족도를 뜻하지 않아요. 구독 AI는 서비스별로 모아요.',
       'Whole-image color measurements do not rate quality or satisfaction. Subscription results are grouped by provider.')}</p>`:
-    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length||data.imageChoices?.total?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
+    data.draftPairs?.length||data.manualEdits?.length||data.editOutcomes?.length||data.usePatterns?.length||data.expressionPatterns?.length||data.imageChoices?.total||data.imageChoices?.guided?.total?'':`<p>${data.hasRecords?L('현재 표시할 수 있는 항목이 없어요.','No visible checks right now.'):
       L('아직 기록이 없어요. 홈에서 “따뜻한 색감의 세로 포스터”처럼 요청해 보세요.','No checks yet. Try “a vertical poster with warm colors” in Home.')}</p>`}
     ${data.hasRecords?`<button type="button" data-log="forget">${L('AI별 기록 지우기','Clear AI history')}</button>`:''}
   </div>`;
