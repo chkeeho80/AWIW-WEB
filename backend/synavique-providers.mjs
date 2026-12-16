@@ -189,8 +189,52 @@ export async function inspectAcpMetadata(provider, { command, cwd, signal } = {}
   } finally { await client.close(); }
 }
 
-export async function inspectProvider(provider, { command, cwd, signal } = {}) {
-  checkProvider(provider);
+// One login check per AI (and command and folder) for the whole app. Synavique's status, usage, model list and every
+// conversation used to start the CLI's own login check separately, often at the same moment; a short status command
+// that overlaps a login refresh is how a CLI has signed itself out before. Now one check runs at a time per key and
+// everyone waiting shares its answer; a determined answer is kept LOGIN_CHECK_MS. fresh skips the kept answer but
+// still joins a check already running. A refused or new login, or changed settings, forgets the kept answers.
+export const LOGIN_CHECK_MS = 30 * 1000;
+export function createProviderLoginCheck(read, { clock = () => Date.now(), keepMs = LOGIN_CHECK_MS } = {}) {
+  const kept = new Map(), running = new Map();
+  let generation = 0;
+  const check = async (provider, { command, cwd, signal, fresh = false } = {}) => {
+    const key = JSON.stringify([provider, command || '', cwd || '']), row = kept.get(key);
+    if (!fresh && row && clock() - row.at < keepMs) return withRefusal(structuredClone(row.value));
+    let task = running.get(key);
+    if (!task) {
+      const started = generation;
+      // The shared check is not tied to one caller's cancel; each caller stops waiting on its own.
+      task = Promise.resolve().then(() => read(provider, { command, cwd })).then(value => {
+        if (started === generation && value && value.authMode !== 'unknown') {
+          kept.set(key, { value: structuredClone(value), at: clock() });
+          while (kept.size > 32) kept.delete(kept.keys().next().value);
+        }
+        return value;
+      }).finally(() => { if (running.get(key) === task) running.delete(key); });
+      running.set(key, task);
+    }
+    const value = await (signal ? Promise.race([task, new Promise((_, reject) => {
+      if (signal.aborted) reject(error('CANCELLED', 'AI request was cancelled.'));
+      signal.addEventListener('abort', () => reject(error('CANCELLED', 'AI request was cancelled.')), { once: true });
+    })]) : task);
+    return withRefusal(structuredClone(value));
+  };
+  check.forget = () => { generation++; kept.clear(); running.clear(); };
+  return check;
+}
+function withRefusal(value) {
+  if (value?.authenticated && loginRefusedNow(value.id)) {
+    Object.assign(value, { authenticated: false, authMode: 'none', loginRefused: true,
+      message: 'The CLI still has a saved login, but its service refused the last request. Sign in to the original CLI again.' });
+  }
+  return value;
+}
+const sharedLoginCheck = createProviderLoginCheck(readProviderLogin);
+export const inspectProvider = (provider, options) => { checkProvider(provider); return sharedLoginCheck(provider, options); };
+export const forgetProviderChecks = () => sharedLoginCheck.forget();
+
+async function readProviderLogin(provider, { command, cwd, signal } = {}) {
   const base = { id: provider, name: NAMES[provider], installed: false, authenticated: false, authMode: 'none', version: null, commandPath: null, message: '' };
   let spec;
   try { spec = resolveProviderCommand(provider, command); }
@@ -207,8 +251,6 @@ export async function inspectProvider(provider, { command, cwd, signal } = {}) {
     const auth = await execute(spec, provider === 'codex' ? ['login', 'status'] : ['auth', 'status', '--json'], { cwd, signal, timeout: 15000 });
     base.authMode = parseAuth(provider, provider === 'codex' ? auth.stdout + '\n' + auth.stderr : auth.stdout, auth.code);
     base.authenticated = base.authMode === 'subscription';
-    if (base.authenticated && loginRefusedNow(provider)) { base.authenticated = false; base.authMode = 'none'; base.loginRefused = true;
-      base.message = 'The CLI still has a saved login, but its service refused the last request. Sign in to the original CLI again.'; return base; }
     base.message = base.authenticated ? 'Native CLI subscription login is connected.' : base.authMode === 'api'
       ? 'API or cloud authentication is disabled. Sign in to the original CLI with your subscription.'
       : 'Subscription login could not be verified. Sign in using the original CLI.';
@@ -439,7 +481,7 @@ const refusedLogins = new Map(), refusalListeners = new Set();
 const LOGIN_FILES = { claude: ['.claude/.credentials.json'], codex: ['.codex/auth.json'] };
 const loginFileTimes = provider => Object.fromEntries((LOGIN_FILES[provider] || []).map(file => { try { return [file, fs.statSync(path.join(os.homedir(), file)).mtimeMs]; } catch { return [file, 0]; } }));
 export function onLoginRefused(listener) { refusalListeners.add(listener); return () => refusalListeners.delete(listener); }
-export function forgetRefusedLogin(provider) { refusedLogins.delete(provider); }
+export function forgetRefusedLogin(provider) { refusedLogins.delete(provider); sharedLoginCheck.forget(); }
 function loginRefusedNow(provider) { const row = refusedLogins.get(provider); if (!row) return false;
   const now = loginFileTimes(provider); if (Object.entries(now).some(([file, at]) => at > (row.files[file] || 0) + 1)) { refusedLogins.delete(provider); return false; } return true; }
 export async function runProvider(options) {

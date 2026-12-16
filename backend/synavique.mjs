@@ -11,7 +11,7 @@ import { realpathSync } from 'node:fs';
 import { stat, rm } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { createSynaviqueStore, normalizeSettings, settingsFingerprint, synaviqueError, usesMainSession } from './synavique-store.mjs';
-import { inspectProvider, runProvider, onLoginRefused, forgetRefusedLogin } from './synavique-providers.mjs';
+import { inspectProvider, runProvider, onLoginRefused, forgetRefusedLogin, createProviderLoginCheck, forgetProviderChecks } from './synavique-providers.mjs';
 import { inspectModelCatalog } from './synavique-models.mjs';
 import { inspectProviderUsage } from './synavique-usage.mjs';
 import { normalizeActivity, sanitizeActivityText } from './synavique-activity.mjs';
@@ -125,7 +125,10 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
   const catalogController = new AbortController();
   const usageController = new AbortController();
   let closed = false;
-  const healthCache=new Map(),healthPending=new Map();let healthEpoch=0;
+  // Login status goes through the app's one shared login check (synavique-providers.mjs); an injected
+  // provider adapter gets the same sharing.
+  const loginCheck=providers.inspectProvider?createProviderLoginCheck(providers.inspectProvider):inspectProvider;
+  const forgetLogins=()=>{forgetProviderChecks();loginCheck.forget?.();};
   const emit = (roomId, type, data = {}) => emitter.emit(roomId, { type, data });
   const publicRun = run => run ? { id: run.id, runId: run.id, providers: [...run.providers], activeProviders: [...run.activeProviders],
     task: run.task,
@@ -191,17 +194,11 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     return PROVIDERS.filter(value=>selected.includes(value));
   }
   async function health(force = false, commands = {}, cwd = appRoot, providers = PROVIDERS) {
-    const epoch=healthEpoch;
     const rows=await Promise.all(providers.map(async provider=>{
-      const key=JSON.stringify({provider,command:commands[provider],cwd}),cached=healthCache.get(key);
-      if(!force&&cached&&Date.now()-cached.at<30000)return cached;
-      const pendingKey=epoch+':'+key;if(healthPending.has(pendingKey))return healthPending.get(pendingKey);
-      const task=(async()=>{
-        let value;
-        try{value=await adapter.inspectProvider(provider,{command:commands[provider],cwd});}
-        catch{value={id:provider,name:synaviqueProviderName(provider),installed:false,authenticated:false,authMode:'unknown',message:'CLI 상태를 확인하지 못했습니다. 설치 경로와 실행 권한을 확인해 주세요.'};}
-        const row={value,at:Date.now()};if(!closed&&epoch===healthEpoch){healthCache.set(key,row);while(healthCache.size>16)healthCache.delete(healthCache.keys().next().value);}return row;
-      })().finally(()=>healthPending.delete(pendingKey));healthPending.set(pendingKey,task);return task;
+      let value;
+      try{value=await loginCheck(provider,{command:commands[provider],cwd,fresh:force});}
+      catch{value={id:provider,name:synaviqueProviderName(provider),installed:false,authenticated:false,authMode:'unknown',message:'CLI 상태를 확인하지 못했습니다. 설치 경로와 실행 권한을 확인해 주세요.'};}
+      return{value,at:Date.now()};
     }));
     return{providers:rows.map(row=>row.value),subscriptionOnly:true,checkedAt:new Date(Math.min(...rows.map(row=>row.at))).toISOString()};
   }
@@ -620,7 +617,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     return (await health(force, settings.commands, settings.projectPath || appRoot)).providers;
   } });
   // A login refused on a real request (or working again) shows at once, not after the status caches run out.
-  const stopRefusals = onLoginRefused(() => { healthEpoch++; healthCache.clear(); catalogCache.clear(); });
+  const stopRefusals = onLoginRefused(() => { forgetLogins(); catalogCache.clear(); });
   const service = {
     // Internal consumers share the same store; this method has no HTTP route.
     directorConversationStore() { return store; },
@@ -674,7 +671,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
       if (loginRoute) {
         const settings = selectedRoom ? store.getRoom(selectedRoom).settings : store.getDefaults();
         if (method === 'GET') return {status:200,data:login.status(loginRoute[1])};
-        if (method === 'POST') { forgetRefusedLogin(loginRoute[1]); healthEpoch++;healthCache.clear(); catalogCache.clear(); return {status:202,data:await login.start(loginRoute[1], {command:settings.commands[loginRoute[1]]})}; }
+        if (method === 'POST') { forgetRefusedLogin(loginRoute[1]); forgetLogins(); catalogCache.clear(); return {status:202,data:await login.start(loginRoute[1], {command:settings.commands[loginRoute[1]]})}; }
       }
       if (method === 'GET' && path === '/api/synavique/usage') {
         const roomId = query.get('roomId'), settings = roomId ? store.getRoom(roomId).settings : store.getDefaults();
@@ -701,7 +698,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
       const cliUpdateRoute = /^\/api\/synavique\/providers\/(codex|claude|grok|gemini)\/update$/.exec(path);
       if (cliUpdateRoute && method === 'POST') {
         const data = await cliUpdates.update(cliUpdateRoute[1]);
-        healthEpoch++; healthCache.clear(); catalogCache.clear();
+        forgetLogins(); catalogCache.clear();
         return { status: 200, data };
       }
       if (method === 'GET' && path === '/api/synavique/health') {
