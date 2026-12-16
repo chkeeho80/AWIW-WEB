@@ -1,3 +1,4 @@
+import { choiceConfidence } from './reminique-choice-confidence.mjs';
 import { changedPreference, choiceWindow, localDay, quietGap } from './reminique-choice-days.mjs';
 
 // Compare the *difference* between pictures, independent of carousel order.
@@ -24,7 +25,7 @@ function project(a,b) {
   return dot;
 }
 
-function evidence(rows,axis,now) {
+function evidence(rows,axis,now,size) {
   let last=now;
   const votes=[],weak=[];
   for(let i=rows.length-1;i>=0;i--){
@@ -41,7 +42,7 @@ function evidence(rows,axis,now) {
     if(last-row.at>=quietGap)break;
     last=row.at;
     // Cap near-duplicates so a single repeated picture cannot dominate.
-    votes.push({at:row.at,seq:row.seq,pick:row.pick,score:Math.sign(best)*Math.min(.42,Math.abs(best))});
+    votes.push({...row,score:Math.sign(best)*Math.min(.42,Math.abs(best))});
   }
   if(votes.length<4)return;
   const dayWinner=batch=>Math.sign(batch.reduce((s,v)=>s+v.score,0))||null;
@@ -58,7 +59,8 @@ function evidence(rows,axis,now) {
   // fall back to the ordinary estimate instead of cherry-picking the matches.
   if(change&&!weak.some(v=>v.seq>=change.priorStart&&
     v.score*(v.seq>=batches[change.from][0].seq?change.current:change.previous)<0)){
-    return {side:change.current>0?0:1,trendSeq:batches.at(-3)[0].seq,temporary:false};
+    return {side:change.current>0?0:1,trendSeq:batches.at(-3)[0].seq,temporary:false,
+      confidence:choiceConfidence(batches.slice(change.from).flat(),'preference',size)};
   }
   batches.reverse();
   // Count one day of repeated picks as one update. Only relevant days
@@ -92,7 +94,8 @@ function evidence(rows,axis,now) {
   // Withhold a stale direction when the latest relevant day disagrees.
   if(daily&&recent[0]*score<0)return;
   const trendSeq=daily&&recent.every(v=>v*score>0)?batches[2][0].seq:0;
-  return {side:score>0?0:1,trendSeq,temporary:!daily};
+  return {side:score>0?0:1,trendSeq,temporary:!daily,
+    confidence:choiceConfidence(eligible,'preference',size,!daily||recent.filter(v=>v*score>0).length>=2)};
 }
 
 export function selectPreference(vectors,history,now) {
@@ -102,19 +105,23 @@ export function selectPreference(vectors,history,now) {
     const v=row.semantic;
     if(!v||v.length!==vectors.length)continue;
     const axes=v.flatMap((x,i)=>i===row.pick?[]:[direction(v[row.pick],x)]).filter(Boolean);
-    if(axes.length)rows.push({at:row.at,seq:row.seq,pick:row.pick,axes});
+    if(axes.length)rows.push({at:row.at,seq:row.seq,pick:row.pick,decision:row.decision,learned:row.learned,axes});
   }
   if(rows.length<4)return;
   const wins=vectors.map(()=>[]);
 
   for(let i=0;i<vectors.length;i++)for(let j=i+1;j<vectors.length;j++){
     const axis=direction(vectors[i],vectors[j]);
-    const verdict=axis&&evidence(rows,axis,now);
+    const verdict=axis&&evidence(rows,axis,now,vectors.length);
     if(verdict)wins[verdict.side===0?i:j].push(verdict);
   }
   const pick=wins.findIndex(list=>list.length===vectors.length-1);
   if(pick<0)return {learned:null,similar:null,decision:'uncertain'};
-  const trial={learned:pick,similar:null,decision:'preference',trendSeq:Math.min(...wins[pick].map(v=>v.trendSeq))};
+  // Every comparison needed to beat the alternatives must be trustworthy.
+  const levels=wins[pick].map(v=>v.confidence);
+  const confidence=levels.includes('review')?'review':levels.includes('limited')?'limited':'supported';
+  const trial={learned:pick,similar:null,decision:'preference',confidence};
+  if(confidence!=='review')trial.trendSeq=Math.min(...wins[pick].map(v=>v.trendSeq));
   if(wins[pick].some(v=>v.temporary))trial.validDay=localDay(now);
   return trial;
 }

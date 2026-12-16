@@ -372,18 +372,26 @@ export function renderModelExperience(data,L,esc) {
       const groups={content:L('그림 내용','Image content'),color:L('색감 차이','Color'),light:L('밝기·대비 차이','Light and contrast'),
         aspect:L('화면 비율 차이','Aspect ratio'),mixed:L('차이가 작거나 복합적','Subtle or mixed differences')};
       const reasons={
+        review:L('예측을 신뢰할 근거가 부족해 추천을 쉬고 다시 확인 중','Held · checking again before recommending'),
         preference:L('비슷한 차이가 있는 그림에서 고른 방향을 참고','Based on your choices between pictures with similar differences'),
         uncertain:L('관련 선택이 적거나 최근 선택이 엇갈려 보류','Held · limited evidence or conflicting recent choices'),
         none:L('두 방식 모두 예측하지 못해 보류','Held · neither method made a pick'),
-        learning:L('비슷한 비교가 4번 미만이라 보류','Held · fewer than four comparable trials'),
-        paused:L('30일 이상 쉬어 새 선택을 기다리는 중','Held · starting fresh after a break of at least 30 days'),
-        shifting:L('두 번 연속 고른 쪽이 여러 날의 흐름과 달라 보류','Held · the last two picks differed from the longer trend'),
+        learning:L('비슷한 선택이 더 필요해 보류','Held · waiting for more comparable choices'),
+        paused:L('지난 선택을 잠시 내려두고 새 선택을 기다리는 중','Held · waiting for fresh choices'),
+        shifting:L('최근 선택이 이전 흐름과 달라 보류','Held · recent choices differed from the previous pattern'),
         weak:L('첫 그림이나 무작위 선택보다 나은지 불분명해 보류','Held · no clear advantage over the first image or chance'),
         close:L('두 방식의 성적이 비슷해 보류','Held · the two methods performed similarly'),
         agree:L('두 방식의 예측이 일치','Both methods agreed'),
         learned:L('학습 모델을 따름','Used the learned model'),
         similar:L('비슷한 그림을 참고','Used similar examples'),
       };
+      const levels={supported:L('여러 날 검증된 예측','Consistent track record'),
+        limited:L('아직 확신이 낮은 예측','Limited evidence'),
+        review:L('추천을 쉬며 다시 확인한 예상','Checked without recommending')};
+      const checks=Object.entries(levels).map(([key,label])=>{
+        const result=judgment.calibration?.[key];
+        return result?`<p>${label} · ${L(`${result.attempts}번 중 ${result.hits}번 일치`,`${result.hits} of ${result.attempts} matched`)}</p>`:'';
+      }).join('');
       const groupsHtml=contexts.map(row=>{
         const result=row.correct===null?'':row.correct?L(' · 맞힘',' · correct'):L(' · 빗나감',' · missed');
         const tally=row.attempts===0?L(`모두 보류 · ${row.held}번`,`All held · ${row.held}`):L(`예측 ${row.attempts}번 중 ${row.hits}번 맞힘 · 보류 ${row.held}번`,
@@ -398,8 +406,10 @@ export function renderModelExperience(data,L,esc) {
         <details class="rms-assessment"><summary>${L('상황별 판단 기록','Decisions by comparison type')}</summary>
           <p>${L('그림 내용은 비슷한 선택끼리 따로 배워요. 내용 분석이 없을 땐 색감·밝기·비율 차이별로 예측을 비교해요.',
             'Similar visual choices are learned separately. Without content analysis, predictions are compared by color, lighting and aspect ratio.')}</p>
-          <p>${L('비교한 날이 5일 이상이면 하루에 몇 번을 골라도 하루치로 반영해요. 30일간 비교가 없으면 새 선택부터 다시 배워요.',
-            'After five active days, each day contributes one update, even if you picked many times. After a 30-day break, learning starts fresh for this type of comparison.')}</p>
+          ${checks?`<div class="rms-measure"><div>${L('예측 당시의 신뢰도','Confidence at prediction time')}</div>
+            ${checks}
+            <p>${L('비슷한 그림을 비교한 날 중 최근 8일을 살펴봐요. 신뢰도를 판단할 때 같은 날의 선택은 하루치로 반영해요. 추천을 쉬는 동안의 예상은 위 적중 기록에서 제외해요.',
+              'Remi weighs each of the last eight comparable days equally. Checks during a pause stay separate from the prediction totals above.')}</p></div>`:''}
           ${groupsHtml}
           <p>${L('그림의 차이는 비교 기준이에요. 선택한 이유를 단정하지 않아요.','These differences describe the images. Your reasons for choosing them may vary.')}</p>
         </details>`;

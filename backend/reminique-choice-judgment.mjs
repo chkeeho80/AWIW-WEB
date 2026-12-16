@@ -1,4 +1,5 @@
 import { changedPreference, choiceWindow, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
+import { choiceConfidence, frozenPick } from './reminique-choice-confidence.mjs';
 import { predictChoice, predictBatches } from './reminique-choice-model.mjs';
 
 // Classify the differences between the options, never the winner. These are
@@ -84,7 +85,16 @@ export function forecastChoice(candidates,rows,now) {
     if((restored!==undefined&&restored!==pick)||
        (batches.length<5&&batches.some(batch=>dayWinner(batch)!==pick)))return {...trial,decision:'weak'};
   }
-  if(!daily&&pick!==null)trial.validDay=localDay(now);
+  if(pick!==null){
+    const scope=change?.from?eligible.slice(change.from):eligible;
+    const consistent=!daily||batches.slice(-2).every(batch=>{
+      const local=predictBatches(options,[batch],true);
+      return (decision==='similar'?local.similar:local.learned)===pick;
+    });
+    trial.confidence=choiceConfidence(scope.flat(),decision,candidates.length,consistent);
+    if(!daily)trial.validDay=localDay(now);
+    if(trial.confidence==='review')return trial;
+  }
   if(daily&&batches.length>=5&&pick!==null&&batches.slice(-3).every(batch=>dayWinner(batch)===pick)){
     trial.trendSeq=batches.at(-3)[0].seq;
   }
@@ -131,11 +141,7 @@ export function judgeChoice(candidates,{learned,similar},history,daily=false) {
   return model>nearest?'learned':'similar';
 }
 
-export const choiceOf=row=>{
-  if(row.decision==='agree'||row.decision==='learned'||row.decision==='preference')return row.learned;
-  if(row.decision==='similar')return row.similar;
-  return null;
-};
+export const choiceOf=row=>row.confidence==='review'?null:frozenPick(row);
 
 export function choiceScore(rows,prediction) {
   let attempts=0,hits=0,first=0;
@@ -153,8 +159,13 @@ export function choiceScore(rows,prediction) {
 export function judgmentReport(rows) {
   const recorded=rows.filter(row=>row.decision!=null);
   const score=choiceScore(recorded,choiceOf);
-  const groups=new Map();
+  const groups=new Map(),calibration={};
   for(const row of recorded){
+    if(row.confidence&&frozenPick(row)!==null){
+      const entry=calibration[row.confidence]??={attempts:0,hits:0};
+      entry.attempts++;
+      if(frozenPick(row)===row.pick)entry.hits++;
+    }
     const group=byContent(row)?'content':contrastGroup(row.candidates),size=row.candidates.length;
     const key=group+size;
     if(!groups.has(key))groups.set(key,{group,size,items:[]});
@@ -163,8 +174,8 @@ export function judgmentReport(rows) {
   const contexts=Array.from(groups.values(),({group,size,items})=>{
     const last=items.at(-1),guess=choiceOf(last),result=choiceScore(items,choiceOf);
     const dates=new Set(items.filter(r=>Number.isFinite(r.at)).map(r=>localDay(r.at)));
-    return {group,size,...(dates.size?{days:dates.size}:{}),...result,held:items.length-result.attempts,decision:last.decision,
+    return {group,size,...(dates.size?{days:dates.size}:{}),...result,held:items.length-result.attempts,decision:last.confidence==='review'?'review':last.decision,
       correct:guess===null?null:guess===last.pick};
   });
-  return {...score,held:recorded.length-score.attempts,contexts};
+  return {...score,held:recorded.length-score.attempts,contexts,...(Object.keys(calibration).length?{calibration}:{})};
 }

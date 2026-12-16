@@ -23,6 +23,11 @@ export function setupImageChoices(db) {
     pick INTEGER NOT NULL, learned INTEGER, similar INTEGER);
     CREATE TABLE IF NOT EXISTS memory_image_judgments(
       seq INTEGER PRIMARY KEY, decision TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS memory_choice_confidence(
+      seq INTEGER PRIMARY KEY, level TEXT NOT NULL CHECK(level IN ('limited','supported','review')));
+    CREATE TRIGGER IF NOT EXISTS memory_confidence_drop AFTER DELETE ON memory_image_choices BEGIN
+      DELETE FROM memory_choice_confidence WHERE seq=OLD.seq;
+    END;
     CREATE TRIGGER IF NOT EXISTS memory_choice_release AFTER DELETE ON memory_image_choices BEGIN
       DELETE FROM memory_image_judgments WHERE seq=OLD.seq;
     END;
@@ -150,8 +155,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     return rows;
   }
   function history(tests,extra=[]) {
-    const rows=open().prepare(`SELECT c.*,j.decision FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+    const rows=open().prepare(`SELECT c.*,j.decision,f.level AS confidence FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
       LEFT JOIN memory_image_judgments j ON j.seq=c.seq
+      LEFT JOIN memory_choice_confidence f ON f.seq=c.seq
       WHERE c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
       .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,candidates:JSON.parse(r.candidates)}));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
@@ -267,6 +273,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     db.prepare('INSERT INTO memory_image_choices VALUES(?,?,?,?,?,?)')
       .run(seq,now(),JSON.stringify(trial.candidates),trial.pick,trial.learned,trial.similar);
     db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
+    if(trial.confidence&&trial.decision!=='followed'&&trial.decision!=='other'){
+      db.prepare('INSERT INTO memory_choice_confidence(seq,level) VALUES(?,?)').run(seq,trial.confidence);
+    }
     db.prepare('DELETE FROM memory_image_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_image_choices ORDER BY seq DESC LIMIT ?)').run(now()-lifetime,limit);
     db.exec('UPDATE memory_model_control SET revision=revision+1');
     remember(seq,trial);

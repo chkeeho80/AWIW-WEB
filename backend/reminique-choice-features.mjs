@@ -29,13 +29,14 @@ export function saveChoiceFeatures(db,seq,source,vectors) {
 // test filters. Look up missing vectors in the existing asset index in bulk.
 export function choiceFeatures(db,source,rows,candidates) {
   if(!source?.current())return;
-  const vectors=new Map();
+  const vectors=new Map(),scored=new Set();
   const bySeq=new Map(rows.map(r=>[r.seq,r]));
   const query=db.prepare('SELECT seq,vectors FROM memory_choice_features WHERE model=? AND seq IN (SELECT value FROM json_each(?))');
   for(const item of query.iterate(source.model,JSON.stringify([...bySeq.keys()]))){
     const list=bySeq.get(item.seq).candidates;
     const data=item.vectors;
     if(data.byteLength!==list.length*dimension*4)continue;
+    scored.add(item.seq);
     const values=new Float32Array(data.buffer,data.byteOffset,list.length*dimension);
     list.forEach((c,i)=>{
       const v=values.subarray(i*dimension,(i+1)*dimension);
@@ -44,7 +45,10 @@ export function choiceFeatures(db,source,rows,candidates) {
   }
   const missing=[...candidates,...rows.flatMap(r=>r.candidates)].filter(c=>!vectors.has(c.version));
   if(missing.length)for(const [key,v] of source.lookup(missing))vectors.set(key,v);
-  const history=rows.map(r=>({...r,semantic:subset(r.candidates,vectors)}));
+  // Index lookups can supply missing features, never a track record for
+  // a different encoder. Credit requires a forecast from this model.
+  const history=rows.map(r=>({...r,decision:scored.has(r.seq)?r.decision:undefined,
+    semantic:subset(r.candidates,vectors)}));
   function predict(list,now) {
     const values=subset(list,vectors);
     const choice=selectPreference(values,history,now);
