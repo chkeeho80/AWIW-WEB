@@ -54,14 +54,14 @@
   background:var(--studio-button); color:var(--ink); box-shadow:none;
 }
 [data-studio-page="music"] .cm-workspace .button:hover:not(:disabled) { background:var(--studio-hover); border-color:var(--border-strong); }
-[data-studio-page="music"] .cm-workspace .button:is([aria-pressed=true],[aria-selected=true]) {
+[data-studio-page="music"] .cm-workspace .button:is([aria-pressed=true],[aria-selected=true]), [data-studio-page="music"] .composer-panel-header .cm-editor-tools .button:not(.composer-icon-button):is([aria-pressed=true],[aria-selected=true]) {
   background:var(--studio-selection-fill); color:var(--studio-selection-ink); border-color:transparent; border-radius:4px;
 }
 [data-studio-page="music"] .cm-workspace .composer-control-bare, [data-studio-page="music"] .cm-workspace button.composer-icon-button.composer-control-bare {
   border:0; background:transparent; color:var(--muted);
 }
 [data-studio-page="music"] .cm-workspace .composer-control-bare:hover:not(:disabled) { background:var(--studio-hover); color:var(--ink); }
-[data-studio-page="music"] .cm-workspace .button.primary {
+[data-studio-page="music"] .cm-workspace .button.primary, [data-studio-page="music"] .composer-panel-header .cm-editor-tools .button.primary:not(.composer-icon-button) {
   background:var(--studio-primary-fill); color:var(--studio-primary-ink); border-color:transparent;
 }
 
@@ -145,10 +145,10 @@
 [data-studio-page="music"] .cm-history-row[aria-pressed=true] small { color:inherit; opacity:.75; }
 
 @media(min-width:1000px) {
-  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] { --cm-studio-idea-track:var(--composer-collapsed-width,20px); }
-  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] { --cm-studio-listen-track:var(--composer-collapsed-width,20px); }
-  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author,
-  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side { padding:0; }
+  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true], [data-studio-page="music"] body.composer-page .cm-workspace .cm-columns[data-cm-idea-collapsed=true] { --cm-studio-idea-track:var(--composer-collapsed-width,20px); }
+  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true], [data-studio-page="music"] body.composer-page .cm-workspace .cm-columns[data-cm-listen-collapsed=true] { --cm-studio-listen-track:var(--composer-collapsed-width,20px); }
+  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author, [data-studio-page="music"] body.composer-page .cm-workspace .cm-columns[data-cm-idea-collapsed=true] > .cm-author,
+  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side, [data-studio-page="music"] body.composer-page .cm-workspace .cm-columns[data-cm-listen-collapsed=true] > .cm-side { padding:0; }
 }
 @media(max-width:999px) {
   [data-studio-page="music"] .cm-scroll { overflow:auto; padding:0 18px 18px; display:block; }

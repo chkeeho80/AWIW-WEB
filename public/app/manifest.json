@@ -1761,7 +1761,7 @@
     },
     {
       "path": "src/theme.css",
-      "sha256": "28e668f40f04073640b960046727c0f2f20dc08d59d30b092cd2208f5b2bd31f"
+      "sha256": "d7224c0547b0f887085a6ae0dfc3d9d612c45dfc85f6378450e13c99cf015908"
     },
     {
       "path": "src/ui-geometry.js",
@@ -2331,8 +2331,8 @@
     },
     {
       "path": "public/app/styles-05.css",
-      "size": 72388,
-      "sha256": "f17470d7f0be3a9108e31b2f184d8d793854a5aa7a46c1548744f8abe547f616"
+      "size": 72324,
+      "sha256": "dc0eea6442ae46c53ace6921d5a80e2412c6d2500f699f67240759c0c624d7b5"
     },
     {
       "path": "public/app/styles-06.css",

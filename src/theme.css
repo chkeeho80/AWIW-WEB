@@ -42,7 +42,6 @@
 :root[data-theme="dark"] :is(.button.primary,.selection-indicator) > img.icon { filter:none; }
 :root[data-theme="dark"] .brand-light, :root:not([data-theme="dark"]) .brand-dark { display:none; }
 :root[data-theme="dark"] .button.primary { color:var(--on-accent); }
-:root[data-theme="dark"] .button.primary:hover { background:#a8dfc7; }
 :root[data-theme="dark"] .skip-link { background:var(--accent); color:var(--on-accent); }
 :root[data-theme="dark"] input::placeholder, :root[data-theme="dark"] textarea::placeholder { color:var(--subtle); }
 :root[data-theme="dark"] .prompt-v2-card[data-color="rose"] { background:#332629; }
