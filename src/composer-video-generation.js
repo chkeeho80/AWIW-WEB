@@ -4,7 +4,7 @@ import { videoDecodingSelection } from './composer-video-decoding.js';
 import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';
 
 // Presentation only: the composer owns drafts, projects and generation requests.
-export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, recommendation, lengthGuidance, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, presets = [], presetId = '', presetPart = '', samplerControl = '', tr, esc, button, number, check, choices }) {
+export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, lengthGuidance, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, presets = [], presetId = '', presetPart = '', samplerControl = '', tr, esc, button, number, check, choices }) {
   const limits = { ...r?.limits, frames: videoFrameLimits(r, d), fps: videoFpsLimits(r, d) }, duration = videoDurationOptions(r, d);
   const nativeRange = r?.durationLimits?.scope === 'technical-node-range' || ['ltx23', 'wan22'].includes(r?.family || ({ ltx23: 'ltx23', 'wan22-i2v': 'wan22' })[r?.id]);
   const recipes = videoComposerModelRecipes(videoComposerCatalog(catalog)), modes = videoComposerInputModes(r, catalog);

@@ -12,7 +12,6 @@ import { createAppUpdates, createAppUpdateIndicator } from './app-updates.js';
 import { t, getLocale, setLocale, translateDocument } from './i18n.js';
 import './locales/shell.js';
 import { categories, categoryName, leafName, navigationTitles, navigationGroups, canonicalWorkspaceRoute } from './shell-navigation.js';
-import { captureAssetOrigin } from './asset-detail.js';
 import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
 import { createAssetActivity } from './asset-activity.js';
 import { createGlobalTaskStatus } from './global-task-status.js';
@@ -67,7 +66,7 @@ let mountedRoute='',mountedUtilityQuery='',homeNavigationHash='';
 // A fresh application document starts each category with a clean editor;
 // durable saved works remain available from the work picker.
 const visitedWorkRoutes=new Set();
-const assetNavigation=createAssetNavigation({location,history,capture:captureAssetOrigin,apply:applyAssetRoute});
+const assetNavigation=createAssetNavigation({location,history,apply:applyAssetRoute});
 const showModel=(id,options={})=>assetNavigation.show({type:'model',id},options);
 let mediaNavigationSequence=0;
 async function showImage(id,options={}){

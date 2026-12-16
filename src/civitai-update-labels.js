@@ -1,9 +1,5 @@
 export const UPDATE_NEW_WINDOW = 7 * 24 * 60 * 60 * 1000;
 
-export function isNewUpdate(publishedAt, now = Date.now()) {
-  const age = now - Date.parse(publishedAt);
-  return Number.isFinite(age) && age >= 0 && age < UPDATE_NEW_WINDOW;
-}
 
 // Source/category already appears once above the title. Only keep useful topics.
 const generic = new Set(['civitai', 'announcement', 'announcements', 'changelog', 'change log', 'article', 'articles', 'update', 'updates']);

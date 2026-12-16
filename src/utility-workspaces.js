@@ -35,7 +35,6 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
         },unmount:()=>{generation++;return owner.unmount();}};
       }});
   }
-  const general=workspace(()=>import('./utilities.js'),module=>module.createUtilities(ownerOptions),[...settingsStyles,'/src/server-controls.css','/src/prompt-ai.css']);
   const updates=workspace(()=>appUpdates,owner=>owner||{render:()=>'',mount:()=>{},unmount:()=>{}},[...settingsStyles,'/src/settings-updates-v3.css'],{settings:true});
   const downloads=workspace(()=>import('./download-settings.js'),module=>module.createDownloadSettings(ownerOptions),[...settingsStyles,'/src/download-settings.css'],{settings:true});
   const connections=workspace(()=>import('./connection-settings.js'),module=>module.createConnectionSettings(ownerOptions),settingsStyles,{settings:true});
@@ -43,8 +42,8 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
   const ai=workspace(()=>import('./ai-connection-settings.js'),module=>module.createAiConnectionSettings(ownerOptions),[...settingsStyles,'/src/settings-ai-v3.css'],{settings:true});
   const records=workspace(()=>import('./records-day.js'),module=>module.createRecordsDay(ownerOptions),['/src/records-day.css']);
   // Settings is the globe; the page a category opens is one of the settings pages above, mounted beside it.
-  const settingPages={general,updates,downloads,'ai-connections':ai,civitai:connections,youtube};
-  const globe=workspace(()=>import('./settings-globe.js'),module=>module.createSettingsGlobe({...ownerOptions,pages:{open(leaf,host,params){const page=settingPages[leaf]||general;void Promise.resolve(page.mount(host,params)).catch(()=>{});return()=>page.unmount();}}}),['/src/settings-globe.css']);
+  const settingPages={updates,downloads,'ai-connections':ai,civitai:connections,youtube};
+  const globe=workspace(()=>import('./settings-globe.js'),module=>module.createSettingsGlobe({...ownerOptions,pages:{open(leaf,host,params){const page=settingPages[leaf];if(!page)return()=>{};void Promise.resolve(page.mount(host,params)).catch(()=>{});return()=>page.unmount();}}}),['/src/settings-globe.css']);
   return {
     mount(target,category,leaf,params){
       active?.unmount();
@@ -52,7 +51,8 @@ export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,ope
         active=records;return records.mount(target,category==='tasks'?'tasks':'history',params);
       }
       active=globe;
-      return globe.mount(target,settingPages[leaf]?leaf:'civitai',params);
+      // General is drawn by the globe itself; every other leaf opens its page beside it.
+      return globe.mount(target,leaf==='general'||settingPages[leaf]?leaf:'civitai',params);
     },
     unmount(){active?.unmount();active=null;},
   };

@@ -22,7 +22,7 @@ export function localCanvasUrl(value, parentOrigin) {
   return url.href;
 }
 export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=()=>{},getHeaderHost=()=>null,onConnection=()=>{},onPrepareModels=()=>navigate('comfy','model-hub')}) {
-  let host, environment, controller, generation=0, timer, connectionCheck=null, status='checking', error='', surface, lookingUntil=0, starting=false, startTimer=null, startNote='', startError='', usualStart=0, startWith=null, startWithFor='';
+  let host, environment, controller, generation=0, timer, connectionCheck=null, status='checking', error='', surface, starting=false, startTimer=null, startNote='', startError='', usualStart=0, startWith=null, startWithFor='';
   const frames = new Map();
   const checkedWorkflows=new Map();let headerHost=null,toolsCollapsed=false;
   const canvasReload=createComfyCanvasReload({onChange(frame,state,previous){
@@ -95,7 +95,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
     const node=headerHost?.querySelector('[data-canvas-status]')||host?.querySelector('[data-canvas-status]');
     if(node){const text=node.querySelector('.comfy-status-text');if(text)text.textContent=message;else node.textContent=message;node.setAttribute('aria-label',message);node.className='comfy-canvas-connection';node.dataset.state=reload?displayState:error?'offline':status;node.title=message;}
     for(const action of ['reload','fullscreen']){const button=headerHost?.querySelector(`[data-canvas="${action}"]`)||host?.querySelector(`[data-canvas="${action}"]`);if(button){button.hidden=!frame;if(action==='reload')button.disabled=reload?.phase==='loading';}}
-    const offline=surface?.querySelector('[data-canvas-offline]');if(offline){offline.hidden=Boolean(frame);if(frame)stopStartWatch();else if(status==='offline'||starting)void learnStartWith();const withLine=offline.querySelector('[data-canvas-off-with]');if(withLine)withLine.textContent=startWith&&startWithFor===environment?.id?(startWith.name?tr(starting?'offWithNow':'offWith',{name:startWith.name}):tr(starting?'offWithPlainNow':'offWithPlain')):'';const looking=status==='checking'||Date.now()<lookingUntil;offline.dataset.state=starting?'starting':looking?'checking':status;const title=offline.querySelector('[data-canvas-off-title]'),body=offline.querySelector('[data-canvas-off-body]');if(title)title.textContent=tr(starting?'offStarting':'offTitle');if(body)body.textContent=starting?(usualStart?tr('offStartingUsual',{seconds:usualStart}):tr('offStartingBody')):tr('offBody');offline.querySelector('[data-canvas-offline-message]').textContent=starting?startNote:looking?tr('checking'):startError||error||'';}
+    const offline=surface?.querySelector('[data-canvas-offline]');if(offline){offline.hidden=Boolean(frame);if(frame)stopStartWatch();else if(status==='offline'||starting)void learnStartWith();const withLine=offline.querySelector('[data-canvas-off-with]');if(withLine)withLine.textContent=startWith&&startWithFor===environment?.id?(startWith.name?tr(starting?'offWithNow':'offWith',{name:startWith.name}):tr(starting?'offWithPlainNow':'offWithPlain')):'';const looking=status==='checking';offline.dataset.state=starting?'starting':looking?'checking':status;const title=offline.querySelector('[data-canvas-off-title]'),body=offline.querySelector('[data-canvas-off-body]');if(title)title.textContent=tr(starting?'offStarting':'offTitle');if(body)body.textContent=starting?(usualStart?tr('offStartingUsual',{seconds:usualStart}):tr('offStartingBody')):tr('offBody');offline.querySelector('[data-canvas-offline-message]').textContent=starting?startNote:looking?tr('checking'):startError||error||'';}
   }
   function bindFrame(frame) {
     const readyFrame=canvasReload.state(frame)?.phase==='loading'?null:frame;
@@ -241,10 +241,6 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
       if(action==='launcher'&&toolsCollapsed){surface.querySelector('[data-canvas="toggle-tools"]')?.click();return;}
       if(action==='launcher') {navigate('comfy','launcher');return;}
       if(action==='start') {void startHere();return;}
-      if(action==='check') {
-        // Looking again is shown for a moment even when the answer comes back at once.
-        const own=generation;lookingUntil=Date.now()+1100;paintConnection();void check();setTimeout(()=>{if(own===generation)paintConnection();},1150);
-        void nodePack.refresh();return;}
       if(action==='reload') {openReloadDialog(event.target.closest('[data-canvas]'));return;}
       if(action==='cancel-reload') {closeReloadDialog();return;}
       if(action==='confirm-reload') {reloadFrame();return;}

@@ -4,7 +4,7 @@
 (() => {
   const common=['/src/settings-workbench.css','/src/studio-settings.css'];
   const routes={
-    general:{modules:['/src/utilities.js'],styles:[...common,'/src/server-controls.css']},
+    general:{modules:['/src/settings-globe.js'],styles:['/src/settings-globe.css']},
     updates:{modules:[],styles:[...common,'/src/settings-updates-v3.css']},
     downloads:{modules:['/src/download-settings.js'],styles:[...common,'/src/download-settings.css']},
     civitai:{modules:['/src/connection-settings.js'],styles:common},

@@ -937,13 +937,6 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     paintVideoSettingsSummary(host,state.draft,tr);
     refreshWorkbench();
   }
-  function recommendationView() {
-    const r = state.catalog?.recommendation, system = state.catalog?.environment?.system, vram = r?.vramBytes, ram = r?.ramBytes || system?.system?.ram_total;
-    if (!r && !system) return '';
-    const specs = [r?.gpuName || '', vram ? tr('vram', { value: Number(vram / 1024 ** 3).toFixed(1) }) : '', ram ? tr('ram', { value: Math.round(ram / 1024 ** 3) }) : ''].filter(Boolean).join(' · ');
-    const text = typeof r?.reason === 'string' ? composerHint(r) : composerHint(r, 'message');
-    return `<div class="cv-recommendation"><strong>${tr('recommendation')}</strong>${specs ? `<span class="cv-muted cv-small">${esc(specs)}</span>` : ''}${text ? `<p class="cv-muted cv-small">${esc(text)}</p>` : ''}${r?.memoryMode ? `<span class="cv-muted cv-small">${tr('memory')}: ${tr('memory_' + r.memoryMode)}</span>` : ''}${r?.settings || r?.recipeId || r?.memoryMode ? button('recommend', tr('applyRecommendation')) : ''}</div>`;
-  }
   function lengthGuidance(useInput=true) {
     const environmentId=state.generationEnvironmentId, environment=state.environments.find(item=>item.id===environmentId);
     const input=useInput?host?.querySelector('[data-cv-field=duration]'):null;
@@ -1035,7 +1028,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       controls: '', modelFields, modelChoice: modelChoiceView(), source: sourceView(), lastSource:supportsEndingImage()?sourceView('last'):'',
       references:state.draft.mode==='reference'?renderVideoReferenceInputs({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),errors:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceErrors.get(referenceKey(id))])),error:referenceError,disabled:noticeBlocked()||!state.project||busyProject()||state.uploading||state.loading||state.conflict||state.submitting,esc,tr,button,choices}):'',guideSource:state.draft.mode==='reference'&&state.draft.guideSourceId?sourceView('guide'):'',audio: audioView(),audioModels:audioView(true),
       referenceSummary:renderVideoReferenceSummary({draft:state.draft,sources:Object.fromEntries(videoReferenceIds(state.draft).map(id=>[id,referenceSource(id)])),esc}),
-      loras: loraView(), recommendation: recommendationView(), storageWarning: storageWarningView(), samplingInfo:samplingInfo(d),
+      loras: loraView(), storageWarning: storageWarningView(), samplingInfo:samplingInfo(d),
       lengthGuidance:state.catalog?renderVideoDurationGuidance(lengthGuidance(false),{esc,expanded:true}):'',
       modelActions: contextView(), runtimeSettings: `<section class="cv-runtime-settings"><div data-cv-memory>${memoryView()}</div></section>`,
       outputFolder: outputFolderView(), disabled: state.submitting || busyProject(),
@@ -1940,16 +1933,6 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       const parts=String(value).split(':'),kind=parts.length===2?parts[0]:'image',index=Number(parts.at(-1)),key=VIDEO_REFERENCE_FIELDS[kind],ids=state.draft[key]||[];if(!key||!Number.isInteger(index)||index<0||index>=ids.length)return;
       state.draft[key]=name==='reference-remove'?ids.filter((_,i)=>i!==index):moveVideoReference(ids,index,name==='reference-up'?-1:1);
       referenceError='';persist({userEdit:true});paintForm();paintResults();return;
-    }
-    if (name === 'recommend') {
-      const recommendation = state.catalog?.recommendation; if (!recommendation) return;
-      const values = { ...recommendation, ...recommendation.settings };
-      const authoredTiming=Object.fromEntries(['width','height','frames','fps'].filter(key=>!Object.hasOwn(values,key)).map(key=>[key,state.draft[key]]));
-      if (recommendation.recipeId&&!await applyRecipe(recommendation.recipeId))return;
-      Object.assign(state.draft,authoredTiming);
-      const fixedSteps=samplingInfo(state.draft)?.profile?.fixedSteps;
-      for (const key of ['width', 'height', 'frames', 'fps', 'steps', 'cfg', 'memoryMode']) if (values[key] !== undefined&&!(key==='steps'&&fixedSteps)) state.draft[key] = values[key];
-      persist({userEdit:true}); paintForm(); return;
     }
     if(name==='rail-more'){railAll=!railAll;paintCandidates();return;}
     // starting ideas write a full scene into the prompt

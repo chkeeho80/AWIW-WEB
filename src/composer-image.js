@@ -730,7 +730,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     paintRecipe();
     paintComposerExecution(host.querySelector('[data-ci-execution]'),{state:status,active:working,title,detail,value:node.value,max:node.max,elapsedMs,progressLabel:job?title:tr('progress')});
     const submit=host.querySelector('[data-ci-submit] button[type="submit"]');if(submit){submit.disabled=Boolean(submitBlocked());const label=tr(state.submitting?'submitting':'generate');if(!submit.textContent.includes(label))submit.innerHTML=icon('play')+esc(label);}
-    for(const control of host.querySelectorAll('[data-ci-action=refresh]'))control.disabled=state.loading||state.submitting;
     const stop=host.querySelector('[data-ci-submit] [data-ci-action="stop"]');if(stop){stop.hidden=!job;stop.disabled=state.canceling;stop.dataset.value=job?.promptId||'';}
     const error=host.querySelector('[data-ci-form-error]'),errorText=(state.catalog||job)&&state.connectionError?state.connectionError:state.uncertain&&state.error===tr('networkHelp')?'':state.error;if(error&&error.textContent!==errorText)error.textContent=errorText;
     const notices=host.querySelector('[data-ci-execution-notices]'),markup=`${state.historyError?`<p class="ci-history-error ci-error" role="status">${esc(state.historyError)} ${button('poll',tr('checkJob'))}</p>`:''}${state.uncertain?`<p class="ci-uncertain ci-error">${tr('networkHelp')} ${button('recover',tr('reconnect'))}</p>`:''}`;if(notices&&executionNoticeMarkup.get(notices)!==markup){notices.innerHTML=markup;executionNoticeMarkup.set(notices,markup);}
@@ -1006,7 +1005,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   async function action(name,value){
     const own=epoch;
     if(name==='start-create'||name==='start-edit')return startWork(name==='start-edit');
-    if(!workSession.hasCurrent()&&!['refresh','launcher','hub','nodes','gallery'].includes(name))return;
+    if(!workSession.hasCurrent()&&!['launcher','hub','nodes','gallery'].includes(name))return;
     if(name==='character-edit-back'){navigate('composer','character-studio');return;}
     if(name==='character-edit-cancel'&&characterEdit&&!characterEditBusy){characterEdit={...characterEdit,canceled:true};characterEditError='';persist();paintCharacterEdit();return;}
     if(name==='character-edit-save'||name==='character-edit-apply'){
@@ -1071,7 +1070,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(file&&dialog){dialog.querySelector('img').src=file.url;dialog.showModal();}return;
     }
     if(name==='close-preview'){host.querySelector('.ci-image-dialog')?.close();return;}
-    if(name==='refresh')return refresh();
     if(name==='poll')return poll();
     if(name==='recover'){await refresh();if(state.catalog&&(await poll())===true){state.uncertain=false;persist();paintForm();paintResults();}return;}
     if(name==='launcher')return navigate('comfy','launcher?'+new URLSearchParams({returnTo:workspaceRoute()}));
