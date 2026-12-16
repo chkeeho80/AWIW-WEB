@@ -9,6 +9,7 @@
 // Sections other than the canvas are written here once and stay (the job history they come from is cut after about 2000 jobs).
 import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
 import { canvasFolderExclusion } from './canvas-output-folder.mjs';
+import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
 const failure = message => Object.assign(new Error(message), { statusCode: 400 });
 export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test', 'legacy'];
 // Before 2026-12-02 a job did not say who asked for it. What the generating folders of the managed output hold from before
@@ -19,7 +20,7 @@ export const CANVAS_ROLES = { used: ['canvas-made', 'canvas-kept'], discarded: [
 const WORK = /^[A-Za-z0-9_-]{1,200}$/;
 
 // Folders of the managed output that are a section by themselves, whatever wrote the file there.
-export const ORIGIN_FOLDERS = [['awiw-tests', 'test'], ['awiw/film', 'film'], ['awiw/musicvideo', 'film'],
+export const ORIGIN_FOLDERS = [[OWNED_OUTPUT_FOLDERS.tests.toLowerCase(), 'test'], ['awiw/film', 'film'], ['awiw/musicvideo', 'film'],
   ['.development', 'test'], ['awiw/development', 'test'], ['awiw/director/tests', 'test'], ['awiw/ai influencer/tests', 'test']];
 
 // Which section a job's results stand in, or null for the general list. A job says who asked for it (madeBy, from 2026-12-02);

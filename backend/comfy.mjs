@@ -4,7 +4,7 @@ import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { originOfJob } from './gallery-origins.mjs';
-import { moveCanvasOutputs, isCanvasWork } from './canvas-output-folder.mjs';
+import { moveCanvasOutputs, isCanvasWork, isTestOutput } from './canvas-output-folder.mjs';
 import { madeByScope } from './made-by-scope.mjs';
 import { jobEvidence } from './reminique-evidence.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
@@ -340,9 +340,9 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
       ...(composer.preparationTimings ? { preparationTimings: structuredClone(composer.preparationTimings) } : {}),
     });
     // Who asked for it (see asMadeBy): a character's own picture is the Character studio's whoever sent it; a result written under
-    // "awiw-tests" is a test's.
+    // The tests' folder (awiw-tests) is a test's.
     { const who = madeByScope.getStore() || { feature: 'internal' }, folder = String(job.settings?.output?.folder || job.settings?.output?.subfolder || job.settings?.filenamePrefix || job.settings?.folder || '');
-      job.madeBy = { ...who, ...(job.characterOutput ? { feature: 'character' } : {}), ...(/^awiw-tests(?:[\\/]|$)/i.test(folder) || who.test ? { test: true } : {}) }; }
+      job.madeBy = { ...who, ...(job.characterOutput ? { feature: 'character' } : {}), ...(isTestOutput(folder) || who.test ? { test: true } : {}) }; }
     if (!body.jobReservation) state.jobs.push(job);
     const projectJobs = videoProjects?.referencedPromptIds() || new Set();
     // Keep uncertain/in-flight MCP submissions while ordinary completed jobs

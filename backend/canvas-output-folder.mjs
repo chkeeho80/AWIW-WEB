@@ -1,11 +1,16 @@
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { madeByScope } from './made-by-scope.mjs';
+import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
 // What a canvas makes is saved under its own folder of the managed output (2026-12-16): Canvas/<the usual place>.
 // A picture then never enters the general Images list in the first place, instead of being taken out of it after a
 // canvas claims it. A character's own pictures keep their Characters folder, tests keep theirs, and hidden working
 // files (a folder starting with a dot) are left alone.
-export const CANVAS_OUTPUT_FOLDER = 'Canvas';
-const KEEP = /^(?:canvas|characters|awiw-tests)(?:\/|$)/i;
+export const CANVAS_OUTPUT_FOLDER = OWNED_OUTPUT_FOLDERS.canvas;
+const literal = name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const KEEP = new RegExp(`^(?:${[OWNED_OUTPUT_FOLDERS.canvas, OWNED_OUTPUT_FOLDERS.characters, OWNED_OUTPUT_FOLDERS.tests].map(literal).join('|')})(?:/|$)`, 'i');
+const TESTS = new RegExp(`^${literal(OWNED_OUTPUT_FOLDERS.tests)}(?:[\\\\/]|$)`, 'i');
+// Is this save folder (or prefix) under the tests' folder?
+export const isTestOutput = folder => TESTS.test(String(folder || ''));
 
 export function canvasOutputPrefix(prefix) {
   if (typeof prefix !== 'string' || !prefix.trim()) return prefix;
