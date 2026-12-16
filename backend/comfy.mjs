@@ -41,6 +41,8 @@ import { inspectComfySystem } from './comfy-system.mjs';
 import { createComfyResourceMonitor } from './comfy-resources.mjs';
 import { createServiceLifecycle } from './service-lifecycle.mjs';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createComfyStateDatabase, comfyStateSnapshot, comfyStateFromSnapshot, sameComfySnapshot } from './comfy-state-database.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { createComfyStateCommit } from './comfy-state-commit.mjs';
 import { prepareComfyLoraTransfer } from './comfy-lora-transfer.mjs';
 import { createComfyNodePack } from './comfy-node-pack.mjs';
@@ -136,23 +138,43 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   const dir = join(resolve(dataDir), 'comfy'), statePath = join(dir, 'state.json');
   await mkdir(join(dir, 'results'), { recursive: true });
   let state,productionMaterialContextValidator=null,characterOutputContextValidator=null;
-  try { state = JSON.parse(await readFile(statePath, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; state = { environments: [], workflows: [], jobs: [] }; }
-  const initialCommitted = structuredClone(state);
-  for(const job of state.jobs)if(['queued','running'].includes(job.status))job.activityUnverified=true;
+  let fromFile = false;
+  try { state = JSON.parse(await readFile(statePath, 'utf8')); fromFile = true; } catch (error) { if (error.code !== 'ENOENT') throw error; state = null; }
   let memory = null;
-  // Every generation job is kept in this one file (120 MB+ and growing), saved at each job's status change: written
-  // compact. Moving the jobs into a database, so a save writes only the changed job, is recorded as the real fix.
-  const stateStore = createAtomicStateStore({ path: statePath, initialState: state, compact: true,
-    records: value => value.jobs, recordKey: job => `${job.environmentId}:${job.promptId || job.id}`,
-    // Pre-accept reservations have no native identity yet. Publish their final
-    // accepted/unknown state so one submission cannot leave two Activity rows.
-    onRecordCommitted: job => { if (job.status !== 'submitting') { memory?.used(job.environmentId); onActivity({ kind: 'comfy-job', data: job }); }
-      if (job.promptId && ['complete','completed','failed','canceled','cancelled','interrupted'].includes(job.status))
-        void executionManager?.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:job.status==='completed'?'complete':job.status==='cancelled'?'canceled':job.status}).catch(()=>{});
-    } });
-  const stateCommit = createComfyStateCommit({ getState: () => state, saveSnapshot: value => stateStore.save(value), initialCommitted });
+  // Pre-accept reservations have no native identity yet. Publish their final
+  // accepted/unknown state so one submission cannot leave two Activity rows.
+  const committedJob = job => { if (job.status !== 'submitting') { memory?.used(job.environmentId); onActivity({ kind: 'comfy-job', data: job }); }
+    if (job.promptId && ['complete','completed','failed','canceled','cancelled','interrupted'].includes(job.status))
+      void executionManager?.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:job.status==='completed'?'complete':job.status==='cancelled'?'canceled':job.status}).catch(()=>{});
+  };
+  // Environments, workflows and every generation job live in comfy/state.sqlite3, one row per job (2026-12-17).
+  // While an old state.json is still there the move is unfinished and the file is the truth: it is brought in, read
+  // back and compared, then kept as state.json.moved-<time>. If that fails, the file keeps being used as before.
+  let stateDatabase = null;
+  try {
+    stateDatabase = createComfyStateDatabase({ directory: dir, onRecordCommitted: committedJob });
+    if (fromFile) {
+      const snapshot = comfyStateSnapshot(state);
+      stateDatabase.bringIn(snapshot);
+      if (!sameComfySnapshot(stateDatabase.load(), snapshot)) throw new Error('The generation jobs did not read back the same from the database.');
+      await replaceAtomicFile(statePath, statePath + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-'));
+    } else {
+      const loaded = stateDatabase.load();
+      state = loaded ? comfyStateFromSnapshot(loaded) : { environments: [], workflows: [], jobs: [] };
+    }
+  } catch (error) {
+    if (!fromFile) throw error;
+    console.error('AWIW generation jobs stay in comfy/state.json:', error.message);
+    try { stateDatabase?.forget(); } catch {} stateDatabase?.close(); stateDatabase = null;
+  }
+  const initialCommitted = stateDatabase ? comfyStateSnapshot(state) : structuredClone(state);
+  for(const job of state.jobs)if(['queued','running'].includes(job.status))job.activityUnverified=true;
+  const stateStore = stateDatabase || createAtomicStateStore({ path: statePath, initialState: state, compact: true,
+    records: value => value.jobs, recordKey: job => `${job.environmentId}:${job.promptId || job.id}`, onRecordCommitted: committedJob });
+  const stateCommit = createComfyStateCommit({ getState: () => state, saveSnapshot: value => stateStore.save(value), initialCommitted,
+    ...(stateDatabase ? { snapshotOf: comfyStateSnapshot } : {}) });
   const save = stateCommit.save;
-  lifecycle.register('state', async () => { await stateCommit.flush(); await stateStore.flush(); });
+  lifecycle.register('state', async () => { await stateCommit.flush(); await stateStore.flush(); stateDatabase?.close(); });
   const modelNotices = await lifecycle.start('model-notices', () => factories.modelNotices({ directory: dir }));
   const assertWorkflowAllowed = workflow => {
     // Mirror the API prompt wrapper accepted by workflow normalization before
