@@ -4,6 +4,7 @@ import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { choiceOf, judgeChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
+import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { predictChoice } from './reminique-choice-model.mjs';
 
@@ -15,6 +16,7 @@ const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.revision]
 // The journal owns the decision. Withdraw the whole comparison even if the
 // withdrawn picture was an alternative, not the eventual selection.
 export function setupImageChoices(db) {
+  setupPairOutcomes(db);
   db.exec(`CREATE TABLE IF NOT EXISTS memory_image_choices(
     seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, candidates TEXT NOT NULL,
     pick INTEGER NOT NULL, learned INTEGER, similar INTEGER);
@@ -29,7 +31,10 @@ export function setupImageChoices(db) {
     END;`);
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_events'").get()){
     db.exec(`CREATE TRIGGER IF NOT EXISTS memory_choice_drop AFTER DELETE ON memory_events
-      WHEN OLD.action='picked' BEGIN DELETE FROM memory_image_choices WHERE seq=OLD.seq; END;`);
+      WHEN OLD.action='picked' BEGIN DELETE FROM memory_image_choices WHERE seq=OLD.seq; END;
+      CREATE TRIGGER IF NOT EXISTS memory_pair_use_drop AFTER DELETE ON memory_events BEGIN
+        DELETE FROM memory_pair_uses WHERE seq=OLD.seq;
+      END;`);
   }
 }
 
@@ -72,6 +77,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
   }
   function forgetRoom(room) {
     discard(room);
+    forgetPairUses(open(),'t:'+room);
     open().prepare("DELETE FROM memory_image_choices WHERE seq IN (SELECT seq FROM memory_events WHERE owner=? AND action='picked')").run('t:'+room);
   }
   function snapshots(ids,tests) {
@@ -241,10 +247,19 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(pick===null||!results.every(i=>i===pick))return;
     return {pick,proof:receiptKey([current,training.map(r=>r.seq),groups,[...pictures.values()]])};
   }
+  function outcomes(tests) {
+    return pairOutcomes(open(),scope(),now(),ids=>snapshots(ids,tests));
+  }
+  function eligible(id,tests) {
+    if(scope()&&resultAssets)return snapshots([id],tests);
+  }
   async function report() {
     if(!scope())return;
     const tests=await verifiedTests(dataDir);
-    if(scope())return summary(history(tests));
+    if(!scope())return;
+    const data=summary(history(tests)),pairs=outcomeSummary(outcomes(tests));
+    if(pairs)data.pairings=pairs;
+    return data;
   }
-  return {observe,suggest,comparePairings,take,validate,save,report,discard,forgetRoom};
+  return {observe,suggest,comparePairings,outcomes,eligible,take,validate,save,report,discard,forgetRoom};
 }

@@ -41,7 +41,7 @@ export function rememberPictureReview(storage,environmentId,promptId,ticket){
   try {storage?.setItem(storageKey,JSON.stringify(rows.slice(-64)));} catch { /* Saving the image takes priority. */ }
 }
 
-function details(button,report,L){
+function details(button,report,L,feedback,respond){
   const doc=button.ownerDocument,dialog=doc.createElement('dialog');
   dialog.className='rm-one-picture rm-picture-report';
   dialog.setAttribute('aria-labelledby','rm-report-title');
@@ -75,6 +75,44 @@ function details(button,report,L){
   if(why)add(box,'p',why,'rm-one-lesson');
   add(box,'p',(Number.isFinite(report.similarity)?L('유사도는 같은 요청의 그림끼리 비교할 때 참고해 주세요. ','Compare similarity only across pictures for the same request. '):'')+
     L('AI의 장면 판단은 틀릴 수 있어요. 이 비교로 취향을 정하지 않아요.','AI scene checks can be wrong. This review does not decide your preferences.'),'rm-one-explain');
+  if(feedback){
+    const title=add(box,'p',L('이 조합 추천이 도움됐나요?','Was this pairing helpful?'),'rm-one-reason');
+    title.id='rm-pair-question';
+    const group=add(box,'div','','rm-pair-feedback');
+    group.setAttribute('role','group');
+    group.setAttribute('aria-labelledby',title.id);
+    const hint=add(box,'p','','rm-one-explain');
+    hint.setAttribute('role','status');
+    const render=()=>{
+      for(const b of group.children)b.setAttribute('aria-pressed',String(b.dataset.vote===feedback.vote));
+      hint.textContent=feedback.vote==='poor'?
+        L('같은 요청에서는 이 조합을 취향으로 우선하지 않아요. 다시 누르면 취소해요.',
+          'No preference boost for this pairing on the same request. Press again to undo.'):
+        feedback.vote==='good'?L('같은 요청에 참고할게요. 다시 누르면 취소해요.',
+          'Saved for the same request. Press again to undo.'):
+        L('선택 사항이에요. 이 요청과 같은 모델·LoRA에만 참고해요.',
+          'Optional. Applies only to this request and these model and LoRA versions.');
+    };
+    for(const [value,label] of [['good',L('도움됐어요','Helpful')],['poor',L('아쉬웠어요','Not helpful')]]){
+      const b=add(group,'button',label);
+      b.type='button';
+      b.dataset.vote=value;
+      b.onclick=async()=>{
+        for(const btn of group.children)btn.disabled=true;
+        try{
+          const response=await respond({vote:feedback.vote===value?'':value,version:feedback.version});
+          if(!response?.feedback)throw Error();
+          Object.assign(feedback,response.feedback);
+          render();
+          for(const btn of group.children)btn.disabled=false;
+        }catch{
+          hint.textContent=L('의견을 확인할 수 없어요. 결과를 다시 열어 주세요.',
+            'Could not verify feedback. Reopen the result to check.');
+        }
+      };
+    }
+    render();
+  }
   const close=add(add(box,'footer'),'button',L('닫기','Close'));
   close.type='button';
   close.onclick=()=>dialog.close();
@@ -102,10 +140,13 @@ export function showPictureReview({slot,job,environmentId,file,storage,fetcher,k
   button.setAttribute('aria-live','polite');
   header.append(button);
   const current=()=>button.isConnected&&!signal.aborted&&button.dataset.rmReport===id;
-  async function read(){
+  async function read(reaction){
+    // A background refresh can replace the launcher while the same review
+    // stays open. The ticket and file, not that DOM node, identify the vote.
+    if(reaction&&signal.aborted)return;
     const response=await fetcher('/api/reminique/picture-evaluation',{method:'POST',cache:'no-store',
       headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-      body:JSON.stringify({ticket:receipt.ticket,environmentId,promptId,index})});
+      body:JSON.stringify({ticket:receipt.ticket,environmentId,promptId,index,reaction})});
     if(!response.ok)throw Error();
     return response.json();
   }
@@ -137,7 +178,16 @@ export function showPictureReview({slot,job,environmentId,file,storage,fetcher,k
     button.textContent='✦ '+L('레미 · ','Reminique · ')+(differs?L('요청과 다른 부분 보기','See differences'):
       report.scene==='ready'?L('그림 비교 보기','View review'):L('측정 결과 보기','View measurements'));
     button.setAttribute('aria-haspopup','dialog');
-    button.onclick=()=>details(button,report,L);
+    button.onclick=async()=>{
+      if(!result.feedback)return details(button,report,L);
+      button.disabled=true;
+      let latest;
+      try {latest=await read();} catch { /* Retry below. */ }
+      if(!current())return;
+      button.disabled=false;
+      if(latest?.status==='ready')details(button,latest.report,L,latest.feedback,read);
+      else void refresh();
+    };
   }
   void refresh();
 }

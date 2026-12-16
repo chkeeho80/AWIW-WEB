@@ -1,3 +1,4 @@
+import { judgePairing } from './reminique-pair-outcomes.mjs';
 import { wantsImagePair } from '../src/reminique-pair-intent.js';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { receiptKey } from './reminique-creation.mjs';
@@ -244,9 +245,16 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
     // The gallery and the model library can change during preview decoding.
     const latest=collect();
     if(!verdict||!latest||latest.partial||comparison(latest.choices,text)?.key!==batch.key)return latest;
-    const [winner]=latest.choices.splice(verdict.pick,1);
+    const peers=latest.choices.slice(0,batch.groups.length).map(c=>c.pair);
+    let prior;
+    try {
+      prior=judgePairing(signals.outcomes?.(experience.tests)||[],text,peers,verdict.pick);
+    } catch {return latest;}
+    if(prior.hold)return latest;
+    const [winner]=latest.choices.splice(prior.pick,1);
     winner.item.byPictureChoice=true;
-    winner.item.token=winner.pair.token=receiptKey([winner.pair.token,batch.key,verdict.proof]);
+    if(prior.reason)winner.item.priorChoice=prior.reason;
+    winner.item.token=winner.pair.token=receiptKey([winner.pair.token,batch.key,verdict.proof,prior.proof]);
     latest.choices.unshift(winner);
     return latest;
   };
@@ -262,7 +270,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   if (!latest) return paused;
   const verified=latest.choices.find(c=>c.pair.token===token);
   if(!verified)return changed;
-  onVerified?.(verified.pair);
+  onVerified?.({...verified.pair,byPictureChoice:verified.item.byPictureChoice===true});
   if(verified.item.lesson)result.lesson=verified.item.lesson;
   const topics=pictureIntentTopics(text);
   if(topics.length)result.intentTopics=topics;

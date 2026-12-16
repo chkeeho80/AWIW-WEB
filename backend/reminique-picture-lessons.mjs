@@ -6,9 +6,9 @@ import { picturePromptCheck } from './reminique-draft-meaning.mjs';
 import { sceneStates } from './reminique-scene-state.mjs';
 
 const standard=text=>requestIntent(requestWords(text))==='standard';
-const requestKey=text=>receiptKey(requestWords(text));
+export const requestKey=text=>receiptKey(requestWords(text));
 const modelKey=model=>receiptKey([model.id,model.fileRevision]);
-const pairKeys=pair=>({base:modelKey(pair.base),lora:modelKey(pair.lora)});
+export const pairKeys=pair=>({base:modelKey(pair.base),lora:modelKey(pair.lora)});
 const same=(a,b)=>a.base===b.base&&a.lora===b.lora;
 const sceneTopics=['setting','subject'];
 const horizon=90*86400000;

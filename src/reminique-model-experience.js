@@ -344,6 +344,21 @@ export function renderModelExperience(data,L,esc) {
     }).join('');
   }
   function predictions(){
+    function pairingResults(p) {
+      if(!p)return '';
+      return `<details class="rms-assessment"><summary>${L('추천한 조합으로 만든 그림','Pictures from suggested pairings')} · ${p.total}</summary>
+        <p>${L('한 장 맡기기에서 비교를 허용한 취향 추천만 세요. 최근 90일, 최대 200장이에요.',
+          'Personalized one-picture suggestions with review enabled, up to 200 in the last 90 days.')}</p>
+        <p>${L(`대상·장소 비교 · 일치 ${p.match}장 · 다름 ${p.different}장 · 판단 보류 ${p.uncertain}장`,
+          `Subject or setting · ${p.match} matched · ${p.different} differed · ${p.uncertain} uncertain`)}</p>
+        <p>${L(`다시 고르거나 쓴 그림 ${p.used}장 · 후보에서 선택 ${p.picked}장 · 작품에 사용 ${p.reused}장`,
+          `Picked or reused · ${p.used} unique pictures · ${p.picked} picked · ${p.reused} used in projects`)}</p>
+        <p>${L(`직접 남긴 의견 · 도움됨 ${p.good}장 · 아쉬움 ${p.poor}장`,
+          `Your feedback · ${p.good} helpful · ${p.poor} not helpful`)}</p>
+        <p>${L('같은 그림은 항목별로 한 번만 세요. 장면 일치나 재사용으로 만족도를 추측하지 않아요.',
+          'Each picture counts once per category. Only your feedback indicates satisfaction.')}</p>
+      </details>`;
+    }
     const c=data.imageChoices;
     if(!c)return '';
     const line=(label,row)=>row.attempts?`<p>${label} · ${L(
@@ -388,6 +403,7 @@ export function renderModelExperience(data,L,esc) {
       ${c.guided?.total?`<p>${L(
         `추천을 펼친 뒤 고른 ${c.guided.total}번 중 ${c.guided.chosen}번은 추천과 같았어요. 이 선택들은 위 비교 건수와 예측 학습·적중률에서 제외해요.`,
         `You chose Remi’s pick ${c.guided.chosen} of ${c.guided.total} times after opening a suggestion. These picks are excluded from the comparison count, training and prediction accuracy.`)}</p>`:''}
+      ${pairingResults(c.pairings)}
       ${decisions(c.judgment)}
       ${line(L('학습 모델','Learned model'),c.learned)}
       ${line(L('비슷한 그림','Similar examples'),c.similar)}

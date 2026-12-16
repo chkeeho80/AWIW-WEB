@@ -168,7 +168,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
           }
           saved.push({owner,action});
           if ((kind||action==='picked') && asset && !restored.has(owner)) {
-            try { modelExperience.reuse(kind,action,asset,was,now,owner); }
+            try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
             catch { /* Optional comparison history must not interrupt the journal. */ }
           }
         }

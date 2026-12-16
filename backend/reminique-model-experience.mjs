@@ -1,3 +1,4 @@
+import { forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { setupImageChoices } from './reminique-image-choices.mjs';
 import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -65,6 +66,12 @@ export function setupModelExperience(db) {
   setupCorrectionChoices(db);
   setupWriter(db);
   setupImageChoices(db);
+  db.exec(`CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
+      UPDATE memory_model_control SET revision=revision+1;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_pair_reacted AFTER UPDATE OF vote ON memory_pair_outcomes BEGIN
+      UPDATE memory_model_control SET revision=revision+1;
+    END;`);
 }
 
 const selection = `SELECT c.stage,c.actor,c.topic,c.outcome,c.at,a.action,a.verified,a.other
@@ -106,7 +113,7 @@ function writerId(brain) {
 
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
   const pending = new Map();
-  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets});
+  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope});
   const readUses=results.uses.read;
   const works=createWorkResults({open,settings,now,allowed,optedOut,results,resultAsset,workMedia});
   const controls=createWorkControls({open,settings,now,optedOut});
@@ -169,7 +176,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           .run(clear || writer ? null : Number(body.enabled), body.revision);
         if (!result.changes) throw failure(409);
         if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
-        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings; DELETE FROM memory_image_choices');
+        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings; DELETE FROM memory_pair_outcomes; DELETE FROM memory_image_choices');
         db.exec('COMMIT');
         pending.clear();
         controls.clear();
@@ -183,7 +190,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
-    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings UNION ALL SELECT 1 FROM memory_image_choices LIMIT 1').get();
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings UNION ALL SELECT 1 FROM memory_pair_outcomes UNION ALL SELECT 1 FROM memory_image_choices LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
     return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
@@ -420,7 +427,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
   function forgetTarget(target){
     const db=open();
-    if(results.uses.forgetTarget(db,target))db.exec('UPDATE memory_model_control SET revision=revision+1');
+    const removed=forgetPairUses(db,target);
+    if(results.uses.forgetTarget(db,target)||removed)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
   function combinationScope(){
     const {active,scope,blocked}=settings();

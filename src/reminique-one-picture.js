@@ -98,6 +98,9 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,le
 }
 
 export function pictureChoiceNote(item,L) {
+  if(item.priorChoice==='repeat')return L('같은 요청에서 만든 그림을 두 장 이상 다시 고르거나 쓴 조합이에요','You picked or reused at least two results for the same request');
+  if(item.priorChoice==='good')return L('같은 요청에서 도움됐다고 한 조합이에요','You found this pairing helpful on the same request');
+  if(item.priorChoice==='used')return L('같은 요청에서 결과를 다시 고르거나 쓴 조합이에요','You picked or reused a result from this pairing for the same request');
   return item.byPictureChoice?L('전에 고른 그림의 색감·밝기·비율을 참고했어요','Based on color, light and proportions in your past picks'):'';
 }
 

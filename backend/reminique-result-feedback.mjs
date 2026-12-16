@@ -1,3 +1,4 @@
+import { observePairUse } from './reminique-pair-outcomes.mjs';
 import { isExpression } from '../src/reminique-expression-fields.js';
 import { expressionAllowed } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -70,7 +71,7 @@ function delivery({kind,field,value},review){
 
 // Only the creation callback can bind an applied field to a saved result.
 // No links based on dates, titles, latest jobs or the current draft.
-export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets}){
+export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope}){
   const permitted=(kind,field,blocked)=>isExpression(field)?expressionAllowed(kind,field,blocked):Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
     allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal');
   const uses=createUsePatterns({now,settings,revision,revisions,permitted});
@@ -157,7 +158,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   }
 
   // Count each signal once per delivered output. Neither one is a rating.
-  function observe(kind,action,asset,was,added,owner){
+  function observe(kind,action,asset,was,added,owner,seq){
     if(!asset||!isWorkspaceRequest())return;
     const picked=action==='picked';
     if(!picked){
@@ -181,6 +182,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
       changed+=db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=? AND '+key+'=0')
         .run(asset,field).changes;
     }
+    changed+=observePairUse(db,{asset,key,seq,scope:imageChoiceScope,was,resultAsset})||0;
     if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
   return {revision,store,issue,respond,observe,bind,uses,clear(){tickets.clear();uses.clear();}};

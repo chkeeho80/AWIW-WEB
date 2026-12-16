@@ -50,9 +50,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded});
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
-  const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,
+  const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
-  const signals={db,conversations,creations,dataDir,lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings};
+  const signals={db,conversations,creations,dataDir,lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
+    outcomes:memoryHistory?.imageChoices?.outcomes};
   dreamHost?.onYield?.(()=>{dreams?.yieldWork();evaluations.yieldWork();});
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
