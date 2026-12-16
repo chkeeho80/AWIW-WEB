@@ -2,21 +2,14 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { GALLERY_METADATA_REVISION, galleryMetadataRevision } from './gallery-metadata.mjs';
 import { decodeGalleryMetadata } from './gallery-metadata-codec.mjs';
-import { isAudio, isVideo } from './gallery-media-types.mjs';
+import { isAudio, isVideo, mediaTypeOf } from './gallery-media-types.mjs';
+import { workflowPresence } from './gallery-workflow-flags.mjs';
 
 const parse = (text, fallback = null) => {
   try { return JSON.parse(text); } catch { return fallback; }
 };
 
-export function workflowPresence(metadata) {
-  if (!['available', 'not_found'].includes(metadata?.status)) {
-    return { hasWorkflow: null, hasPromptGraph: null };
-  }
-  return {
-    hasWorkflow: Array.isArray(metadata.workflow?.nodes),
-    hasPromptGraph: !!metadata.promptGraph && typeof metadata.promptGraph === 'object' && !Array.isArray(metadata.promptGraph),
-  };
-}
+export { workflowPresence };
 
 function workflowFlags(row, summary, metadataStatus, requiredRevision) {
   const flags = { hasWorkflow: null, hasPromptGraph: null };
@@ -85,7 +78,7 @@ export function galleryAssetSummary(row) {
     folder: row.folder,
     relativePath: row.relative_path,
     format: row.format,
-    mediaType: audio ? 'audio' : video ? 'video' : 'image',
+    mediaType: mediaTypeOf(row.format),
     ...(video ? {
       videoUrl: previewUrl,
       duration: summary.duration ?? null,
@@ -114,7 +107,7 @@ export function galleryAssetSummary(row) {
 // Home needs media identities, not the library's metadata and navigation
 // aggregates. Keep URLs/revisions owned by the same Gallery file handlers.
 export function galleryRecentAssetSummary(row) {
-  const mediaType = isAudio(row.format) ? 'audio' : isVideo(row.format) ? 'video' : 'image';
+  const mediaType = mediaTypeOf(row.format);
   const previewUrl = `/api/gallery/images/${encodeURIComponent(row.id)}/file`;
   const thumbnailRevision = createHash('sha256').update(row.thumbnail_signature || row.signature).digest('hex').slice(0, 16);
   const duration = typeof row.duration === 'number' && Number.isFinite(row.duration) && row.duration >= 0 ? row.duration : null;

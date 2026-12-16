@@ -1,15 +1,16 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, lstat, realpath } from 'node:fs/promises';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { strictlyInsidePath } from './file-paths.mjs';
 
 export const ACE_EDIT_PROFILE = 'ryan-52daf666-official-splice-ca1e85fe-v1';
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const resourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../resources/awiw-ace-edit-nodes');
 
 function within(root, path) {
-  const result = resolve(root, path), local = relative(root, result);
-  if (!local || isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) throw new Error('ACE edit destination must stay inside its root.');
+  const result = resolve(root, path);
+  if (!strictlyInsidePath(root, result)) throw new Error('ACE edit destination must stay inside its root.');
   return result;
 }
 

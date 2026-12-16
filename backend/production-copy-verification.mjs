@@ -1,7 +1,7 @@
 import { lstat, realpath, readFile } from 'node:fs/promises';
 import { join, resolve, dirname, isAbsolute } from 'node:path';
+import { fileSignature as statSignature } from './file-paths.mjs';
 
-const statSignature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 const savedSignature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 const identifier = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 

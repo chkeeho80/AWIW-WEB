@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, opendir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -17,7 +18,6 @@ const fallbackCategories = [
 ];
 const allowedCategory = value => categoryName.test(value) && !excluded.has(value.toLowerCase());
 const canonicalCategory = value => aliases.get(value.toLowerCase()) || (fallbackCategories.includes(value.toLowerCase()) ? value.toLowerCase() : value);
-const inside = (root, path) => { const rel = relative(root, path); return rel && !isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep); };
 
 async function boundedText(path) {
   const info = await stat(path);

@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { lstat, mkdir, open, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const maximumBytes = 20 * 1024 * 1024;
 const maximumPixels = 64 * 1024 * 1024;
@@ -11,10 +12,6 @@ const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCas
 const invalid = () => Object.assign(new Error('Generated image is unavailable or outside this conversation’s allowed image sources.'), { code: 'SYNAVIQUE_GENERATED_IMAGE_UNAVAILABLE', statusCode: 404 });
 const ownerId = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,199}$/.test(value);
 const imageId = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
-const inside = (root, file) => {
-  const relative = path.relative(root, file);
-  return relative !== '' && !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
-};
 const cancelled = signal => { if (signal?.aborted) throw Object.assign(new Error('Generated image import cancelled.'), { name: 'AbortError', code: 'CANCELLED' }); };
 
 // Neither model-provided roots nor paths are capabilities. The caller provides

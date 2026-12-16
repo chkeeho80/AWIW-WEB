@@ -18,6 +18,7 @@ import {createModelPurposeCatalog} from './model-purpose-catalog.mjs';
 import {createVerifiedDownloadRoleEvidence,createVerifiedDownloadRolesForHash} from './model-role-evidence.mjs';
 import {attachVoiceHubAvailability,isVoiceHubBundle} from './comfy-model-hub-voice.mjs';
 import {bindHubRouting,hubDestinations,hubOneTimeDestination,hubFamilyCode} from './comfy-model-hub-routing.mjs';
+import { fileSignature as statSignature } from './file-paths.mjs';
 
 const fail=(statusCode,message,code='model-hub-error')=>Object.assign(new Error(message),{statusCode,code});
 const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
@@ -29,7 +30,6 @@ const terminal=new Set(['complete','failed','canceled','interrupted']);
 const metadataKey=spec=>[spec.repo,spec.revision||'main',spec.path].join('\0');
 const original=info=>({dev:info.dev,ino:info.ino,size:info.size,modified:info.mtimeMs});
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.modified===b.modified;
-const statSignature=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(String).join(':');
 // A canceled branch must finish before its tracked request releases the DB.
 async function settleValues(tasks){const results=await Promise.allSettled(tasks),failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;return results.map(result=>result.value);}
 

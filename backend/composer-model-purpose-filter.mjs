@@ -4,8 +4,8 @@ import { MODEL_HUB_CATALOG } from './comfy-model-hub-catalog.mjs';
 import { modelBundlePurposes, createModelPurposeCatalog } from './model-purpose-catalog.mjs';
 import { resolveHubModelPaths } from './comfy-model-hub-paths.mjs';
 import { createDownloadDirectoryInspector, pathKey } from './download-routing.mjs';
+import { fileSignature as signature } from './file-paths.mjs';
 
-const signature = stat => [stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].map(String).join(':');
 const hash = value => typeof value === 'string' && /^[a-f0-9]{64}$/i.test(value) ? value.toLowerCase() : '';
 const relativeName = value => {
   if (typeof value !== 'string' || !value || /[\x00-\x1f\x7f]/.test(value) || path.isAbsolute(value) || /^[A-Za-z]:/.test(value)) return null;

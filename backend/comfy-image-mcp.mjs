@@ -5,6 +5,7 @@ import { nativeImageSettingsSchema, nativeRemixReferenceSchema, nativeImageCatal
 import { nativeImageCatalog, nativeImageSettings } from '../mcp/native-composer-projections.mjs';
 import { productionMaterialContextSchema } from './production-material-context.mjs';
 import { characterOutputContextSchema, verifiedCharacterOutput } from './generation-output-folders.mjs';
+import { strictlyInsidePath as inside, fileSignature as signature } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -12,9 +13,7 @@ const identity = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const settingsKeys = ['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'clipName1', 'clipName2', 'vaeName', 'generation'];
 const generationKeys = ['seed', 'steps', 'cfg', 'sampler', 'scheduler'];
 const imageExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif']);
-const signature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-const inside = (root, filename) => { const relative = path.relative(key(root), key(filename)); return Boolean(relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)); };
 
 function fields(value, names) {
   if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value))

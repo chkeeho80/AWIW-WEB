@@ -1,8 +1,8 @@
 import { lstat, readdir, realpath, stat } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
+import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const inside = (root, path) => { const diff = relative(root, path); return diff && !isAbsolute(diff) && diff !== '..' && !diff.startsWith('..' + sep); };
 
 export async function installBase(root) {
   const path = join(root, 'custom_nodes'), info = await lstat(path).catch(() => null);

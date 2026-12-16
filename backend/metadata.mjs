@@ -2,6 +2,7 @@ import { open } from 'node:fs/promises';
 import { extname } from 'node:path';
 import { summarizeMetadata } from './metadata-sources.mjs';
 import { inspectModelStructure } from './model-structure.mjs';
+import { fileSignature } from './file-paths.mjs';
 
 export const MODEL_EXTENSIONS = new Set(['.safetensors', '.ckpt', '.pt', '.pth', '.bin', '.gguf']);
 const MAX_HEADER_BYTES = 8 * 1024 * 1024;
@@ -16,7 +17,6 @@ const DTYPE_BITS = Object.freeze({ BOOL: 8, F4: 4, F6_E2M3: 6, F6_E3M2: 6, U8: 8
 function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function fail(message) { throw new Error(message); }
 function safeText(value, maximum = MAX_METADATA_TEXT) { return typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, maximum) : ''; }
-const fileSignature = (info) => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 
 // JSON.parse alone silently accepts duplicate keys. Scan string tokens and object
 // scopes first, then let JSON.parse enforce the full JSON grammar.

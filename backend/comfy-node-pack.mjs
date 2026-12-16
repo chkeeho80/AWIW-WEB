@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { ensureRecoveryDirectory, moveRecoveryTree } from './comfy-recovery-storage.mjs';
+import { strictlyInsidePath as within } from './file-paths.mjs';
 
 const MANIFEST = 'node-only-manifest.json';
 const CONTRACT = 'contracts/awiw_contracts.json';
@@ -15,7 +16,6 @@ const fail = (statusCode, code, message) => Object.assign(new Error(message), { 
 const digest = data => createHash('sha256').update(data).digest('hex');
 const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const identity = info => `${info.dev}:${info.ino}:${info.birthtimeMs}`;
-const within = (root, path) => { const child = relative(root, path); return child !== '' && child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child); };
 const absent = error => error.code === 'ENOENT';
 
 function absolutePath(value, label) {

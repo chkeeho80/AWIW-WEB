@@ -1,10 +1,5 @@
-import {resolve,relative,isAbsolute,sep} from 'node:path';
+import { containsPath as contains } from './file-paths.mjs';
 
-const fold=value=>process.platform==='win32'?value.toLowerCase():value;
-const contains=(folder,file)=>{
-  const rel=relative(fold(resolve(folder)),fold(resolve(file)));
-  return !rel||!isAbsolute(rel)&&rel!=='..'&&!rel.startsWith('..'+sep);
-};
 
 // Match the same registered model folders used by Voice, including folders
 // declared outside a Comfy checkout through extra_model_paths.

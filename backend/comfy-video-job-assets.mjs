@@ -1,13 +1,12 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { creationSource } from './reminique-evidence.mjs';
+import { strictlyInsidePath as inside, fileSignature as signature } from './file-paths.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-const signature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
-const inside = (root, filename) => { const relative = path.relative(key(root), key(filename)); return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative); };
 const VIDEO = new Set(['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.avi']);
 const AUDIO = new Set(['.mp3', '.wav', '.flac', '.ogg', '.m4a', '.aac', '.opus']);
 

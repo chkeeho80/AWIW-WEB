@@ -3,12 +3,12 @@ import path from 'node:path';
 import { FAMILY_ORDER } from '../src/model-families.js';
 import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES, downloadCategory } from '../src/download-categories.js';
 import { fail } from './civitai-client.mjs';
+import { containsPath, pathKey } from './file-paths.mjs';
+export { containsPath, pathKey };
 
 const groups = new Map(DOWNLOAD_GROUPS.map(group => [group.id, group]));
 const categories = new Set(Object.entries(FAMILY_ORDER).flatMap(([group, families]) => families.filter(family => family !== 'OTHER').map(family => `${group}:${family}`)));
 const plainObject = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
-export const pathKey = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-export const containsPath = (root, value) => { const relative = path.relative(pathKey(root), pathKey(value)); return relative === '' || relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative); };
 
 export function validateDownloadPath(value, { empty = false } = {}) {
   if (typeof value !== 'string' || value.length > 4096) throw fail(400, 'Download folders must be absolute paths of at most 4096 characters.');

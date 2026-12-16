@@ -25,7 +25,7 @@ import { createGalleryThumbnailRenderer } from './gallery-thumbnail.mjs';
 import { createGalleryTable } from './gallery-table.mjs';
 import { createGalleryVideoProcessor } from './gallery-video.mjs';
 import {AUDIO_MIME,isAudio,audioThumbnail,normalizeCachedMusicSettings} from './gallery-audio.mjs';
-import { isVideo, galleryMediaTypeSql } from './gallery-media-types.mjs';
+import { isVideo, galleryMediaTypeSql, mediaTypeOf } from './gallery-media-types.mjs';
 import { createGalleryProductionLinks } from './gallery-production-links.mjs';
 import { createGalleryOrigins, ORIGIN_SECTIONS, CANVAS_ROLES } from './gallery-origins.mjs';
 import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
@@ -34,14 +34,24 @@ import { measureRuntimeSync, runtimeLatencySnapshot, runtimeLatencySince } from 
 import { createCatalogReadWorker } from './catalog-read-worker.mjs';
 import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
 import { createGalleryTableRevision } from './gallery-table-revision.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity, relativeKey as relativeKeyOf } from './file-paths.mjs';
 
 const IMAGE_MIME={'.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.avif':'image/avif'};
 const MIME={...AUDIO_MIME,...IMAGE_MIME,'.mp4':'video/mp4','.webm':'video/webm','.mov':'video/quicktime','.m4v':'video/mp4','.mkv':'video/x-matroska','.avi':'video/x-msvideo'};
 const key=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
-const inside=(root,p)=>{const r=path.relative(key(root),key(p));return r===''||r!=='..'&&!r.startsWith('..'+path.sep)&&!path.isAbsolute(r);};
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
-const signature=s=>[s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].map(String).join(':');
-const identity=s=>[s.dev,s.ino].map(String).join(':');
+// One way to put a file on the list, whoever adds it (a folder read, a saved picture, a saved film or song):
+// the same key, file name, folder and format (.jpeg is kept as jpg, as folder reads always did).
+const fileFormat=relative=>{const ext=path.extname(relative).slice(1).toLowerCase();return ext==='jpeg'?'jpg':ext;};
+function insertFileRow(db,sourceId,relative,info,revision){
+  const id='image_'+randomUUID(),format=fileFormat(relative),folder=path.dirname(relative);
+  db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,sourceId,relative,relativeKeyOf(relative),path.basename(relative),folder==='.'?'':folder,format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,'');
+  return{id,source_id:sourceId,format,signature:revision};
+}
+function refreshFileRow(db,row,info,revision){
+  db.prepare("UPDATE images SET size=?,modified=?,signature=?,availability='available' WHERE id=?").run(Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,row.id);
+  return{...row,signature:revision,availability:'available'};
+}
 const json=(s,fallback=null)=>{try{return JSON.parse(s);}catch{return fallback;}};
 const now=()=>new Date().toISOString();
 const finite=(n,d,min,max)=>Number.isInteger(Number(n))&&Number(n)>=min&&Number(n)<=max?Number(n):d;
@@ -167,7 +177,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(!Array.isArray(files)||files.length>50000||files.some(file=>typeof file!=='string'||!path.isAbsolute(file)))throw failure(400,'Use bounded absolute file paths.');
     const sources=listSources(),read=db.prepare('SELECT id,signature FROM images WHERE source_id=? AND relative_key=?');
     return files.map(file=>{const full=path.resolve(file);
-      for(const s of sources){if(!inside(s.path,full))continue;const relative=path.relative(s.path,full),found=read.get(s.id,process.platform==='win32'?relative.toLowerCase():relative);if(found)return{assetId:found.id,signature:found.signature};}
+      for(const s of sources){if(!inside(s.path,full))continue;const relative=path.relative(s.path,full),found=read.get(s.id,relativeKeyOf(relative));if(found)return{assetId:found.id,signature:found.signature};}
       return null;});
   }
   // Only read saved outputs and their exact Library references. Avoid the
@@ -208,7 +218,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
       const sql = `SELECT i.id,i.file AS name,i.format FROM images i JOIN sources s ON i.source_id=s.id
         WHERE i.id IN (${page.map(() => '?').join(',')}) AND i.availability='available' AND s.status<>'error'`;
       for (const row of db.prepare(sql).iterate(...page)) {
-        const media = isAudio(row.format) ? 'audio' : isVideo(row.format) ? 'video' : 'image';
+        const media = mediaTypeOf(row.format);
         found.set(row.id, { id:row.id, name:row.name, media });
       }
     }
@@ -226,7 +236,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(requested)for(let offset=0;offset<requested.length;offset+=500){const ids=requested.slice(offset,offset+500);rows.push(...db.prepare(select+' WHERE i.id IN('+ids.map(()=>'?').join(',')+')').all(...ids));}
     const items=[],directorFilms=[],videoGenerations=[],musicGenerations=[];
     for(const r of rows){
-      const mediaType=isAudio(r.format)?'audio':isVideo(r.format)?'video':'image',summary=json(r.summary,{});
+      const mediaType=mediaTypeOf(r.format),summary=json(r.summary,{});
       const revision=createHash('sha256').update(r.thumbnail_signature||r.signature).digest('hex').slice(0,16),url=`/api/gallery/images/${encodeURIComponent(r.id)}`;
       items.push({id:r.id,signature:r.signature,format:r.format,file:r.file,title:summary.audio?.title||path.parse(r.file).name,mediaType,width:r.width,height:r.height,modified:r.modified,
         availability:r.source_status==='error'?'unverified':r.availability,thumbnailUrl:url+'/thumbnail?v='+revision,mediaUrl:url+'/file'});
@@ -599,10 +609,10 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     await checked(s,path.relative(s.path,full));
     if(previewPath)await checked(s,path.relative(s.path,previewPath));
     if(signature(await fs.lstat(full,{bigint:true}))!==revision||previewPath&&signature(await fs.lstat(previewPath,{bigint:true}))!==previewRevision)throw failure(409,'The saved image or its preview changed before indexing.');
-    const relative=path.relative(s.path,full),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const relative=path.relative(s.path,full),relativeKey=relativeKeyOf(relative);
     let record=db.prepare('SELECT id,source_id,format,signature,availability FROM images WHERE source_id=? AND relative_key=?').get(s.id,relativeKey);
-    if(record){db.prepare("UPDATE images SET size=?,modified=?,signature=?,availability='available' WHERE id=?").run(Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,record.id);record={...record,signature:revision,availability:'available'};}
-    else{const id='image_'+randomUUID(),format=path.extname(relative).slice(1).toLowerCase();db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,s.id,relative,relativeKey,path.basename(relative),path.dirname(relative)==='.'?'':path.dirname(relative),format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,'');record={id,source_id:s.id,format,signature:revision};}
+    if(record)record=refreshFileRow(db,record,info,revision);
+    else record=insertFileRow(db,s.id,relative,info,revision);
     if(provenance||previewPath)db.prepare('INSERT INTO gallery_image_postprocessing(image_id,signature,preview_path,preview_signature,provenance) VALUES(?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,preview_path=excluded.preview_path,preview_signature=excluded.preview_signature,provenance=excluded.provenance').run(record.id,revision,previewPath,previewRevision,provenance||'{}');
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
     memoryHistory?.saved(record.id, Boolean(provenance),postprocessing);
@@ -611,7 +621,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   async function indexSavedOutput(filename,{film,musicVideo,voiceVideo,audioTrack,videoGeneration,musicGeneration,expectedSignature,outputRoot}={},mediaType='video'){
     const music=mediaType==='audio',generation=music?musicGeneration:voiceVideo?{...structuredClone(voiceVideo),kind:'voice-video',...(audioTrack?{audioTrack:structuredClone(audioTrack)}:{})}:videoGeneration,generationTable=music?'gallery_music_generations':'gallery_video_generations';
     if(closed)throw failure(503,'Gallery is closed.');
-    if(typeof filename!=='string'||!path.isAbsolute(filename)||!(music?isAudio:mediaType==='image'?(ext=>['png','jpg','jpeg','webp'].includes(String(ext).toLowerCase())):isVideo)(path.extname(filename).slice(1)))throw failure(400,`Choose a saved ${music?'music':mediaType==='image'?'picture':'video'} file.`);
+    if(typeof filename!=='string'||!path.isAbsolute(filename)||!(music?isAudio:isVideo)(path.extname(filename).slice(1)))throw failure(400,`Choose a saved ${music?'music':'video'} file.`);
     const full=path.resolve(filename),info=await fs.lstat(full,{bigint:true});
     if(!info.isFile()||info.isSymbolicLink()||key(await fs.realpath(full))!==key(full))throw failure(403,'Only an unchanged regular film can be indexed.');
     if(expectedSignature!==undefined&&signature(info)!==expectedSignature)throw failure(409,'The saved video changed before it could be indexed.');
@@ -634,14 +644,14 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     let parent=path.dirname(full);while(key(parent)!==key(s.path)){const entry=await fs.lstat(parent);if(!entry.isDirectory()||entry.isSymbolicLink()||key(await fs.realpath(parent))!==key(parent))throw failure(403,'Film folders cannot be redirected.');parent=path.dirname(parent);}
     const current=await fs.lstat(full,{bigint:true});if(signature(current)!==signature(info))throw failure(409,'The film changed before it could be indexed.');
     if(closed)throw failure(503,'Gallery is closed.');
-    const relative=path.relative(s.path,full),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const relative=path.relative(s.path,full),relativeKey=relativeKeyOf(relative);
     let record=db.prepare('SELECT id,source_id,format,signature,availability FROM images WHERE source_id=? AND relative_key=?').get(s.id,relativeKey);
     if(record&&generation){
       const saved=db.prepare(`SELECT signature,generation FROM ${generationTable} WHERE image_id=?`).get(record.id),previous=json(saved?.generation);
       if(saved&&saved.signature!==signature(info)&&previous?.environmentId===generation.environmentId&&previous?.promptId===generation.promptId&&previous?.fileIndex===generation.fileIndex)throw failure(409,'This recorded media was replaced after its settings were linked. Its previous generation settings cannot be attached to the changed file.');
     }
-    if(record){db.prepare("UPDATE images SET size=?,modified=?,signature=?,availability='available' WHERE id=?").run(Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),signature(info),record.id);record={...record,signature:signature(info),availability:'available'};}
-    else{const id='image_'+randomUUID(),format=path.extname(relative).slice(1).toLowerCase();db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,s.id,relative,relativeKey,path.basename(relative),path.dirname(relative)==='.'?'':path.dirname(relative),format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),signature(info),'');record={id,source_id:s.id,format,signature:signature(info)};}
+    if(record)record=refreshFileRow(db,record,info,signature(info));
+    else record=insertFileRow(db,s.id,relative,info,signature(info));
     if(film){const provenance=JSON.stringify(film);if(provenance.length>256*1024)throw failure(413,'The saved film provenance is too large.');db.prepare('INSERT INTO gallery_director_films VALUES(?,?) ON CONFLICT(image_id) DO UPDATE SET provenance=excluded.provenance').run(record.id,provenance);}
     if(generationText)db.prepare(`INSERT INTO ${generationTable} VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,generation=excluded.generation`).run(record.id,signature(info),generationText);
     if(musicVideoText)db.prepare('INSERT INTO gallery_music_videos VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,provenance=excluded.provenance').run(record.id,signature(info),musicVideoText);
@@ -655,7 +665,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   async function refreshSavedFilm(filename){
     if(closed)throw failure(503,'Gallery is closed.');
     const registered=listSources().find(s=>inside(s.path,filename));if(!registered)return;
-    const relative=path.relative(registered.path,filename),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const relative=path.relative(registered.path,filename),relativeKey=relativeKeyOf(relative);
     const record=db.prepare('SELECT id FROM images WHERE source_id=? AND relative_key=?').get(registered.id,relativeKey);if(!record)return;
     try{await fs.lstat(filename);}catch(error){if(error.code!=='ENOENT')throw error;if(closed)throw failure(503,'Gallery is closed.');db.prepare("UPDATE images SET availability='missing' WHERE id=?").run(record.id);db.prepare('DELETE FROM preparation WHERE image_id=?').run(record.id);queries.invalidateFolders();scheduleSearch();}
   }
@@ -714,13 +724,12 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
           }
           measureRuntimeSync('gallery.scanBatch',()=>{db.exec('BEGIN');try{
             for(const file of batch){
-              const rel=file.relative,relkey=process.platform==='win32'?rel.toLowerCase():rel,sig=signature(file.info);
+              const rel=file.relative,relkey=relativeKeyOf(rel),sig=signature(file.info);
               let old=db.prepare('SELECT id,source_id,format,signature,availability,metadata_signature,metadata_revision,thumbnail_signature FROM images WHERE source_id=? AND relative_key=?').get(id,relkey);
               if(old){seen.add(old.id);if(old.signature===sig&&old.availability==='available')progress.unchanged++;
-                else{db.prepare("UPDATE images SET size=?,modified=?,signature=?,availability='available' WHERE id=?").run(Number(file.info.size),new Date(Number(file.info.mtimeMs)).toISOString(),sig,old.id);progress.updated++;old={...old,signature:sig,availability:'available'};}
+                else{old=refreshFileRow(db,old,file.info,sig);progress.updated++;}
               }else{
-                const imageId='image_'+randomUUID(),ext=path.extname(rel).toLowerCase();
-                db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(imageId,id,rel,relkey,path.basename(rel),path.dirname(rel)==='.'?'':path.dirname(rel),ext==='.jpeg'?'jpg':ext.slice(1),Number(file.info.size),new Date(Number(file.info.mtimeMs)).toISOString(),sig,'');old={id:imageId,source_id:id,format:ext==='.jpeg'?'jpg':ext.slice(1),signature:sig};seen.add(imageId);progress.added++;
+                old=insertFileRow(db,id,rel,file.info,sig);seen.add(old.id);progress.added++;
               }
               enqueuePreparation(old,{cachedNames});progress.indexed++;progress.current=rel;
             }
@@ -730,7 +739,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
         }
         await validateRoot(s);assertActive();
         const candidates=targets.some(t=>!t.relative)?db.prepare('SELECT id,relative_path,availability FROM images WHERE source_id=?').all(id):targets.flatMap(t=>{
-          const relativeKey=process.platform==='win32'?t.relative.toLowerCase():t.relative,prefix=relativeKey+path.sep;
+          const relativeKey=relativeKeyOf(t.relative),prefix=relativeKey+path.sep;
           return db.prepare('SELECT id,relative_path,availability FROM images WHERE source_id=? AND (relative_key=? OR (relative_key>=? AND relative_key<?))').all(id,relativeKey,prefix,prefix+'\u{10ffff}');
         });
         for(let offset=0;offset<candidates.length;offset+=128){
@@ -1024,7 +1033,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   function assertMoveDestination({sourceId,path:target,id}){
     if(catalogDisposed)throw failure(503,'Gallery is closed.');
     const s=source(sourceId);if(!inside(s.path,target)||key(s.path)===key(target))throw failure(409,'The destination is outside its registered Gallery folder.');
-    const relative=path.relative(s.path,target),relativeKey=process.platform==='win32'?relative.toLowerCase():relative;
+    const relative=path.relative(s.path,target),relativeKey=relativeKeyOf(relative);
     if(db.prepare('SELECT id FROM images WHERE source_id=? AND relative_key=? AND id<>?').get(sourceId,relativeKey,id))throw failure(409,'The destination already has a saved Gallery record. Choose another folder.');
   }
   function getMoveReceipt(operationId){if(catalogDisposed)throw failure(503,'Gallery is closed.');const receipt=db.prepare('SELECT result FROM gallery_move_receipts WHERE operation_id=?').get(operationId);return receipt?json(receipt.result):null;}
@@ -1045,7 +1054,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
       if(cached){await cached.handle.close();const next=path.join(cacheDir,thumbName(r,nextSignature));if(next!==path.join(cacheDir,thumbName(r,r.signature)))await fs.copyFile(path.join(cacheDir,thumbName(r,r.signature)),next,constants.COPYFILE_EXCL).catch(e=>{if(e.code!=='EEXIST')throw e;});thumbnailSignature=nextSignature;}else thumbnailSignature='';
     }
     if(signature(await fs.lstat(target,{bigint:true}))!==nextSignature)throw failure(409,'The moved image changed during cache preparation.');
-    const relative=path.relative(destination.path,target),relativeKey=process.platform==='win32'?relative.toLowerCase():relative,result={kind:'image',id,sourceId,path:target,availability:'available'};
+    const relative=path.relative(destination.path,target),relativeKey=relativeKeyOf(relative),result={kind:'image',id,sourceId,path:target,availability:'available'};
     assertFileOperation(id);
     db.exec('BEGIN IMMEDIATE');try{
       db.prepare("UPDATE images SET source_id=?,relative_path=?,relative_key=?,file=?,folder=?,size=?,modified=?,signature=?,metadata_signature=?,thumbnail_signature=?,availability='available' WHERE id=?").run(sourceId,relative,relativeKey,path.basename(target),path.dirname(relative)==='.'?'':path.dirname(relative),Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),nextSignature,r.metadata_signature===r.signature?nextSignature:r.metadata_signature,thumbnailSignature,id);

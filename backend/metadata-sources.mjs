@@ -1,10 +1,9 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
+import { containsPath as inside, fileSignature as signature } from './file-paths.mjs';
 
 const MAX_SIDECAR_BYTES = 2 * 1024 * 1024;
-const signature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
 const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-const inside = (root, file) => { const relative = path.relative(keyPath(root), keyPath(file)); return relative === '' || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative)); };
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value, limit = 512) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit) : '';
 const first = (...values) => values.map(value => text(value)).find(Boolean) || '';

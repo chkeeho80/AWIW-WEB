@@ -27,6 +27,7 @@ import { createCivitaiOwnedFilesIndex, decorateCivitaiOwnedFiles } from './civit
 import { canLinkGalleryReference } from './gallery-model-links.mjs';
 import { normalizeMediaRating, requireContentRatings, mediaAllowed } from './civitai-content-ratings.mjs';
 import { validateDownloadPath, routeDownload, pathKey, inspectDownloadDirectory, assertDownloadDirectory, createDownloadDirectory, downloadRegistrationRoot } from './download-routing.mjs';
+import { fileSignature as statSignature } from './file-paths.mjs';
 
 const now=()=>new Date().toISOString();
 const parse=(s,f=null)=>{try{return JSON.parse(s);}catch{return f;}};
@@ -34,7 +35,6 @@ const revision=m=>[m.id,m.path,m.sizeBytes,m.modifiedAt,m.hash].join('|');
 // A provisional AutoV1 match is written before the file has a SHA-256. It stays
 // shown, still marked unverified, until the SHA-256 pass replaces it.
 const matchFits=(rowRevision,item,provisional)=>rowRevision===revision(item)||provisional===true&&rowRevision===revision({...item,hash:''});
-const statSignature=info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].map(String).join(':');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const jobJson=field=>`json_extract(CASE WHEN json_valid(data) THEN data ELSE '{}' END,'$.${field}')`;
 const primaryModelRole=value=>['checkpoint','checkpointtrained','diffusion','diffusionmodel','model'].includes(String(value||'').toLowerCase().replace(/[\s_-]/g,''));

@@ -1,7 +1,7 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdir, readFile, writeFile, rename, realpath, stat, lstat, readdir, copyFile, cp } from 'node:fs/promises';
-import { join, resolve, relative, isAbsolute, dirname, basename, sep } from 'node:path';
+import { join, resolve, relative, dirname, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { createComfyManagerOperations } from './comfy-manager-operations.mjs';
@@ -21,9 +21,9 @@ import { createComfyDiagnosticHttpHandler } from './comfy-diagnostic-http.mjs';
 import { ensureRecoveryDirectory, moveRecoveryTree, plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { comfySourceReviewSummary, verifyComfySourceReview } from './comfy-source-review.mjs';
 import { readComfyNodeChanges } from './comfy-node-changes.mjs';
+import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const exec = promisify(execFile), fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const inside = (root, path) => { const diff = relative(root, path); return diff && !isAbsolute(diff) && diff !== '..' && !diff.startsWith('..' + sep); };
 const token = value => { if (typeof value !== 'string' || !/^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_. -]{0,179}$/u.test(value) || value.includes('..') || /[. ]$/.test(value) || /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\.|$)/i.test(value)) throw fail(400, 'Choose a valid package folder name (not a path or reserved name).'); return value; };
 export function comfyNodeInstallName({ name, repository, source } = {}) {
   let inferred;
