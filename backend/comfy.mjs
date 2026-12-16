@@ -1338,6 +1338,15 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     // The output files of finished jobs, as far as this app still remembers them (null where it does not).
     // The finished jobs whose results stand in a section of the library of their own, with their output files (paths under the output folder).
     reminiqueJobEvidence:()=>jobEvidence(state.jobs),
+    // A result file the library moved inside the built-in output folder: its job now reads it at the new place
+    // (a missing file would count as deleted). moves: [{from,to}] absolute paths. Returns how many files followed.
+    relocateOutputs:async moves=>{const wanted=new Map(moves.map(move=>[resolve(move.from).toLowerCase(),resolve(move.to)]));let count=0;
+      for(const job of state.jobs){const item=state.environments.find(env=>env.id===job.environmentId);
+        if(!builtIn(item)||runtime?.hasCustomOutputDirectory?.(item.id)!==false)continue;const root=managedComfyOutputDirectory(item,{appRoot});if(!root)continue;
+        for(const file of job.files||[]){if(file?.type!=='output'||typeof file.filename!=='string'||!file.filename)continue;
+          const to=wanted.get(resolve(root,String(file.subfolder||''),file.filename).toLowerCase());if(!to)continue;const inside=relative(root,to);
+          if(!inside||inside.startsWith('..')||isAbsolute(inside))continue;const parts=inside.split(/[\\/]/);file.filename=parts.pop();file.subfolder=parts.join('/');count++;}}
+      if(count)await save();return count;},
     jobOrigins:()=>state.jobs.flatMap(job=>{if(job.status!=='complete')return[];const feature=originOfJob(job),files=feature?(job.files||[]).flatMap(file=>file?.type==='output'&&typeof file.filename==='string'?[(file.subfolder?String(file.subfolder).replace(/\\/g,'/')+'/':'')+file.filename]:[]):[];return files.length?[{promptId:job.promptId,feature,files}]:[];}),
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));

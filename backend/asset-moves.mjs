@@ -18,19 +18,25 @@ async function inspectAnchor(file){const stat=await fs.lstat(file,{bigint:true})
 async function anchors(paths){const result=new Map();for(const target of paths){let current=target;while(true){if(!result.has(key(current)))result.set(key(current),{path:current,identity:identity(await inspectAnchor(current))});if(current===path.dirname(current))break;current=path.dirname(current);}}return [...result.values()];}
 
 /** UI, HTTP and future automation adapters share these reviewed operations. */
-export async function createAssetMovesService({dataDir,library,gallery,assertModelRemovable=()=>{},io=fs,clock=()=>Date.now(),onActivity=()=>{}}){
+// onFilesMoved([{from,to}]) lets the records that point at a file by its place (a ComfyUI job's result, a canvas's made
+// files) follow it, so a result moved in the library is not taken for deleted.
+export async function createAssetMovesService({dataDir,library,gallery,assertModelRemovable=()=>{},io=fs,clock=()=>Date.now(),onActivity=()=>{},onFilesMoved=async()=>{}}){
   await fs.mkdir(dataDir,{recursive:true});const db=new DatabaseSync(path.join(dataDir,'asset-moves.sqlite3'));
   db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; CREATE TABLE IF NOT EXISTS moves(id TEXT PRIMARY KEY,payload TEXT NOT NULL);');
   let closed=false;const active=new Map(),reviews=new Set(),provider=kind=>kind==='model'?library:gallery;
   const expose=(op,review=false)=>({id:op.id,kind:op.kind,name:op.name,status:op.status,createdAt:op.createdAt,updatedAt:op.updatedAt,destination:op.destination,files:op.items.flatMap(i=>i.files.map(f=>({from:f.from,to:f.to,role:f.role,sizeBytes:f.sizeBytes}))),items:op.items.map(i=>({kind:i.kind,assetId:i.assetId,name:i.name,status:i.status,error:i.error||'',asset:i.asset||null,files:i.files.map(f=>({from:f.from,to:f.to,role:f.role,sizeBytes:f.sizeBytes}))})),warnings:op.warnings||[],error:op.error||'',...(review?{nonce:op.nonce,expiresAt:op.expiresAt}:{})});
   const result=op=>({operation:expose(op),assets:op.items.map(i=>i.asset).filter(Boolean)});
   const save=op=>{op.updatedAt=new Date(clock()).toISOString();db.prepare('INSERT INTO moves VALUES(?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(op.id,JSON.stringify(op));if(op.status!=='review')try{onActivity({kind:'asset-move',data:expose(op)});}catch{}};
+  // Records that point at a moved file by its place follow it; a failure there is noted, the move itself stands.
+  async function follow(op){const moved=op.items.filter(i=>i.status==='completed').flatMap(i=>i.files.map(f=>({from:f.from,to:f.to})));
+    if(moved.length)try{await onFilesMoved(moved);}catch(error){op.followError=String(error?.message||error).slice(0,500);}}
   const load=id=>{const row=db.prepare('SELECT payload FROM moves WHERE id=?').get(id);if(!row)throw fail(404,'Move review not found.');return JSON.parse(row.payload);};
   const receipt=(kind,id)=>{try{return kind==='model'?library.getFileActionReceipt(id)?.model:gallery.getMoveReceipt(id);}catch{return null;}};
   for(const row of db.prepare('SELECT payload FROM moves').all()){
     const op=JSON.parse(row.payload);if(op.status!=='applying')continue;
     for(const [index,item] of op.items.entries()){const saved=receipt(item.kind,op.id+':'+index);if(saved){item.asset={kind:item.kind,...saved};item.status='completed';}else if(item.status!=='completed'){item.status='interrupted';item.error='The move was interrupted. Inspect the original and destination paths before retrying.';}}
-    op.status=op.items.every(i=>i.status==='completed')?'completed':'partial';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');save(op);
+    op.status=op.items.every(i=>i.status==='completed')?'completed':'partial';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');
+    await follow(op);save(op);
   }
   function source(kind,id){const s=provider(kind).listSources().find(s=>s.id===id);if(!s)throw fail(404,'The destination folder is no longer registered.');return s;}
   async function destinations({kind,sourceId,relativePath='',folder}={}){
@@ -116,7 +122,7 @@ export async function createAssetMovesService({dataDir,library,gallery,assertMod
           item.asset=await commit(item,op,index,item.files[0].to);item.status='completed';save(op);
         }catch(error){const errors=await rollback(item,op,index);item.status=errors.length?'partial':'failed';item.error=error.message+(errors.length?' '+errors.join(' '):'');save(op);}
       }
-      op.status=op.items.every(i=>i.status==='completed')?'completed':op.items.some(i=>i.status==='completed'||i.status==='partial')?'partial':'failed';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');save(op);return result(op);
+      op.status=op.items.every(i=>i.status==='completed')?'completed':op.items.some(i=>i.status==='completed'||i.status==='partial')?'partial':'failed';op.error=op.items.filter(i=>i.error).map(i=>i.name+': '+i.error).join(' ');await follow(op);save(op);return result(op);
     }finally{release();}
   }
   async function apply(body){

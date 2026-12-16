@@ -28,7 +28,7 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, postproce
   if (pathname === '/api/voice/sources') return audioUploadJsonLimit;
   if (pathname.startsWith('/api/voice/') || pathname.startsWith('/api/mcp-composers/') || pathname.startsWith('/api/mcp-characters/')) return 256 * 1024;
   if (pathname.startsWith('/api/image-postprocessing/')) return postprocessingJsonLimit;
-  if (/^\/api\/composer\/works\/(image|music|voice)$/.test(pathname)) return 32 * 1024 * 1024 + 4096;
+  if (/^\/api\/composer\/works\/(image|music|voice|motion)$/.test(pathname)) return 32 * 1024 * 1024 + 4096;
   if (pathname === '/api/settings/downloads') return 256 * 1024;
   if (pathname === '/api/settings/civitai') return 32 * 1024;
   if (pathname === '/api/music/ai/runs') return 256 * 1024;

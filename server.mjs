@@ -595,7 +595,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         for(const assetId of used)users.push({assetId,kind:'character',id:other.id,title:String(other.name||'').slice(0,200),deleted:Boolean(other.deletedAt),route:other.deletedAt?'':'#composer/character-studio?characterId='+encodeURIComponent(other.id)});}
       return users;},
   })),{workspace:false});
-  const assetMoves=await start('assetMoves',createAssetMovesService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
+  const assetMoves=await start('assetMoves',createAssetMovesService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity,
+    onFilesMoved:async moves=>{await comfy.relocateOutputs(moves);await canvasAssets.relocate(moves);}});
   const assetProvenance=await start('assetProvenance',createAssetProvenanceService,{...provenanceOptions,dataDir:resolve(dataDir),library,civitai,onActivity});
   library.attachProvenanceMetadata();
   const updates=await start('updates',createCivitaiUpdatesService,{dataDir:resolve(dataDir),getContentRatings:()=>civitai.contentRatings()});
