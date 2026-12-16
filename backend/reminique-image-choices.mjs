@@ -1,4 +1,4 @@
-import { independentChoice } from './reminique-choice-origin.mjs';
+import { independentChoice, readChoice, storedDecision } from './reminique-choice-origin.mjs';
 import { saveAdvice } from './reminique-choice-feedback.mjs';
 import { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
 import { createChoiceSession, setupChoicePurpose, saveComparison, key, liveItems, fingerprint } from './reminique-choice-session.mjs';
@@ -136,7 +136,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       LEFT JOIN memory_choice_confidence f ON f.seq=c.seq
       LEFT JOIN memory_choice_reviews v ON v.seq=c.seq
       WHERE c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
-      .all(now()-lifetime,now(),limit).reverse().filter(r=>!wanted||wanted.has(r.seq)).map(r=>({...r,...imageEngine.scope,candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
+      .all(now()-lifetime,now(),limit).reverse().filter(r=>!wanted||wanted.has(r.seq)).map(r=>readChoice(r,imageEngine.scope));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
     const live=ids.length?snapshots(ids,tests):new Map();
     // Keep guided and directed picks out of both training and the
@@ -216,7 +216,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       db.prepare('INSERT INTO memory_image_choices(seq,at,candidates,pick,learned,similar) VALUES(?,?,?,?,?,?)')
         .run(seq,now(),JSON.stringify(trial.candidates),trial.pick,trial.learned,trial.similar);
     });
-    db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
+    db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,storedDecision(trial));
     saveChoiceReview(db,seq,trial);
     saveAdvice(db,seq,trial);
     if(trial.confidence&&independentChoice(trial)){

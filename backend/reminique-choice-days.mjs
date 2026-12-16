@@ -46,6 +46,10 @@ export function choiceWindow(rows,now,winner,lastActivity=rows.at(-1)?.at){
     const recent=days.slice(-5).map(winner);
     const exception=recent.pop();
     if(exception!=null&&recent[0]!=null&&exception!==recent[0]&&recent.every(v=>v===recent[0])){
+      // An apparent exception may be the first step back to a proven
+      // preference. Keep it for the normal change checks after a pause.
+      const change=changedPreference(days.slice(0,-1),winner);
+      if(change?.previous===exception)return {daily:true,batches:days};
       days.pop();
       if(now-days.at(-1).at(-1).at>=quietGap)return {daily:true,batches:[]};
       return {daily:true,batches:days,restored:recent[0]};

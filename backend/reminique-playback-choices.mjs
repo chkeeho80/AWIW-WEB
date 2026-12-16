@@ -1,3 +1,4 @@
+import { readChoice, storedDecision } from './reminique-choice-origin.mjs';
 import { saveAdvice } from './reminique-choice-feedback.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
 import { createChoiceEngine } from './reminique-choice-engine.mjs';
@@ -43,8 +44,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
       const rows=open().prepare(`SELECT c.*,e.owner,p.purpose FROM memory_${domain}_choices c JOIN memory_events e ON e.seq=c.seq
         LEFT JOIN memory_choice_purposes p ON p.seq=c.seq
         WHERE c.schema=? AND c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
-        .all(engine.scope.schema,now()-lifetime,now(),limit).reverse().filter(r=>!wanted||wanted.has(r.seq)).map(r=>({...r,...engine.scope,
-          candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
+        .all(engine.scope.schema,now()-lifetime,now(),limit).reverse().filter(r=>!wanted||wanted.has(r.seq)).map(r=>readChoice(r,engine.scope));
       const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
       if(!ids.length)return {live:new Map(),rows:[]};
       const {rows:live,accepts}=snapshotGroups(ids,tests,extra);
@@ -113,7 +113,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
       saveComparison(db,seq,trial.purpose,()=>{
         db.prepare(`INSERT INTO memory_${domain}_choices(seq,at,schema,candidates,pick,learned,similar,decision,confidence,review)
           VALUES(?,?,?,?,?,?,?,?,?,?)`).run(seq,at,trial.schema,JSON.stringify(trial.candidates),trial.pick,
-            trial.learned??null,trial.similar??null,trial.decision,trial.confidence??null,trial.review?JSON.stringify(trial.review):null);
+            trial.learned??null,trial.similar??null,storedDecision(trial),trial.confidence??null,trial.review?JSON.stringify(trial.review):null);
       });
       saveAdvice(db,seq,trial);
       db.prepare(`DELETE FROM memory_${domain}_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_${domain}_choices ORDER BY seq DESC LIMIT ?)`).run(at-lifetime,limit);

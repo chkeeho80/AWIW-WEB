@@ -1,4 +1,4 @@
-import { dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
+import { changedPreference, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
 import { predictBatches } from './reminique-choice-model.mjs';
 
 function projection(candidates,profile){
@@ -76,6 +76,67 @@ export function matchingChoices(rows,candidates,now,profile){
   if(rows.some(r=>localDay(r.at)===today&&comparable(r)&&includes(r.candidates)&&(winner(r)===id)!==kept))return;
   const here=includes(candidates);
   return rows.filter(r=>!comparable(r)||includes(r.candidates)===here);
+}
+
+// Project earlier independent picks onto today's options. Require both
+// measurements to agree. A recurring candidate can distinguish opposite
+// tastes, but only when both contexts recur throughout the three periods.
+export function returningChoices(rows,list,now,profile){
+  if(rows.length<12)return;
+  const group=profile.classify(list);
+  if(group==='mixed')return;
+  const fit=rows.filter(r=>r.candidates.length===list.length&&profile.classify(r.candidates)===group);
+  const start=fit.findLastIndex((r,i)=>i>0&&r.at-fit[i-1].at>=quietGap);
+  const active=start<0?fit:fit.slice(start);
+  const days=dayBatches(active);
+  if(days.length<12||now-active.at(-1).at>=quietGap)return;
+  const today=localDay(now);
+  const id=familiarAsset(active.filter(r=>now-r.at<quietGap&&localDay(r.at)!==today));
+  const has=items=>items.some(c=>c.id===id);
+  const present=r=>has(r.candidates);
+  const predict=projection(list,profile);
+  const pick=r=>{
+    const {learned,similar}=predict([[r]]);
+    return learned===similar?learned:null;
+  };
+  const last=days.slice(-4).flat();
+  const left=last.find(present),right=last.find(r=>!present(r));
+  const a=left&&pick(left),b=right&&pick(right);
+  const split=a!=null&&b!=null&&a!==b;
+  // In a split, a direction represents the whole relationship between
+  // the two contexts. Neither display position nor asset ID is a score.
+  const direction=day=>{
+    let side;
+    for(const r of day){
+      const value=pick(r);
+      if(value===null||(split&&value!==a&&value!==b))return null;
+      const vote=split?present(r)===(value===a):value;
+      if(side!==undefined&&side!==vote)return null;
+      side=vote;
+    }
+    return side;
+  };
+
+  // Use the normal change test twice. A brief detour, mixed date or
+  // return to a fixed slot must not revive an older fit.
+  const back=changedPreference(days,direction);
+  if(!back?.from)return;
+  const before=changedPreference(days.slice(0,back.from),direction);
+  if(before?.previous!==back.current)return;
+  let first=before.from-4;
+  while(first>0&&direction(days[first-1])===back.current)first--;
+  const past=days.slice(first,before.from).flat();
+  const here=has(list),matches=r=>!split||present(r)===here;
+  if(split){
+    const mixed=items=>items.some(present)&&items.some(r=>!present(r));
+    if(!mixed(past)||!mixed(days.slice(before.from,back.from).flat()))return;
+  }
+  const earlier=past.filter(matches);
+  if(!varied(earlier)||dayBatches(earlier).length<4)return;
+  const current=days.slice(back.from).flat().filter(matches);
+  if(!current.length||current[0].at-earlier.at(-1).at>=quietGap)return;
+  const expected=split?(here?a:b):back.current;
+  return {earlier,current,expected};
 }
 
 // A reliable preference can still be wrong for this request. Only use

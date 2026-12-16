@@ -1,5 +1,5 @@
 import { guidedChoice as assisted } from './reminique-choice-origin.mjs';
-import { conflictsWithRequest, matchingChoices, requestConflict } from './reminique-choice-applicability.mjs';
+import { conflictsWithRequest, matchingChoices, returningChoices, requestConflict } from './reminique-choice-applicability.mjs';
 import { contextForecast } from './reminique-choice-context.mjs';
 import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
 import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
@@ -110,7 +110,20 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
       return (list,inputs)=>{
         const relevant=matchingChoices(group,list,now,profile);
         const predict=relevant?estimator(relevant,now,lookup,group):base;
-        return predict(list,inputs);
+        const result=predict(list,inputs);
+        // A return may resolve an undecided local comparison. Never
+        // override a decision, a request veto or a confidence hold.
+        if(result.confidence==='review'||!['weak','uncertain','shifting','learning','close'].includes(result.decision))return result;
+        const recall=returningChoices(group,list,now,profile);
+        if(!recall)return result;
+        const {earlier,current,expected}=recall;
+        const candidate=estimator([...earlier,...current],now,lookup,group)(list,inputs);
+        if(choiceOf(candidate)!==expected||candidate.validDay!==undefined||
+           (result.decision==='uncertain'&&candidate.decision!=='preference'))return result;
+        const proved=earlier.filter(r=>r.decision===candidate.decision&&choiceOf(r)===r.pick);
+        if(new Set(proved.map(r=>localDay(r.at))).size<2)return result;
+        // Prior hits justify trying this fit, not transferring trust.
+        return {...candidate,recalled:true,trendSeq:0,confidence:'limited'};
       };
     }
     const predict=contextForecast(rows,owner,profile,model,purpose);
@@ -171,7 +184,7 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
     const decision=revealed?(choiceOf(trial)===pick?'followed':'other'):trial.decision;
     const row={...trial,pick,decision};
     if(assisted(row)||row.alternativeDay!==undefined&&row.alternativeDay!==localDay(now))delete row.alternative;
-    if(assisted(row)){delete row.review;delete row.confidence;}
+    if(assisted(row)){delete row.recalled;delete row.review;delete row.confidence;}
     return row;
   }
 

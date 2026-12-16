@@ -6,10 +6,10 @@ const purposeOf=row=>row.purpose??0;
 export const sameChoiceContext=(a,b)=>a.owner===b.owner&&purposeOf(a)===purposeOf(b);
 const room=owner=>typeof owner==='string'&&/^t:[\w-]{1,200}$/.test(owner);
 
-// The independent pick still teaches this room. A prediction borrowed from
-// other rooms cannot establish the accuracy of a local model or train a
-// correction in its name.
-const independent=row=>row.decision==='shared'
+// Keep the independent pick. A prediction using another room or a
+// recalled episode is scored in reports, but cannot establish accuracy
+// for the ordinary local fit or earn another recall in its own right.
+const independent=row=>row.decision==='shared'||row.recalled
   ?{...row,learned:null,similar:null,decision:'none',confidence:undefined}
   :row;
 
@@ -48,7 +48,7 @@ function corroborated(rooms,pick,count,list,inputs,comparable,build){
 
 export function contextForecast(rows,owner,profile,build,purpose=0){
   // Standalone callers without room metadata already supply a single journal.
-  if(owner===undefined&&rows.every(r=>r.owner===undefined))return build(rows);
+  if(owner===undefined&&rows.every(r=>r.owner===undefined))return build(rows.map(independent));
   const groups=Map.groupBy(rows.filter(r=>room(r.owner)).map(independent),r=>r.owner);
   const own=(groups.get(owner)??[]).filter(r=>purposeOf(r)===purpose);
   groups.delete(owner);

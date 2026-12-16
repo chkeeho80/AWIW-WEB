@@ -3,6 +3,19 @@
 export const guidedChoice=row=>row.decision==='followed'||row.decision==='other';
 export const independentChoice=row=>!guidedChoice(row)&&row.decision!=='intent';
 
+// Keep the fit's provenance with its decision in both comparison stores.
+// Existing decisions, including unscored legacy entries, pass through.
+const recallPrefix='recalled:';
+export const storedDecision=row=>row.recalled&&independentChoice(row)?recallPrefix+row.decision:row.decision;
+export function readChoice(row,scope){
+  const item={...row,...scope,candidates:JSON.parse(row.candidates),review:JSON.parse(row.review)};
+  if(item.decision?.startsWith(recallPrefix)){
+    item.decision=item.decision.slice(recallPrefix.length);
+    item.recalled=true;
+  }
+  return item;
+}
+
 // The comparison journal rotates before the underlying choice event can
 // disappear. Keep only its sequence number for this event's lifetime.
 export function setupContextualPicks(db){
