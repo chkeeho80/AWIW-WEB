@@ -536,8 +536,8 @@ export function renderModelExperience(data,L,esc) {
   return `<div class="rms-models">
     ${writerSettings()}
     ${[data.imageChoices,data.videoChoices,data.musicChoices,data.voiceChoices,data.sfxChoices].some(c=>c?.total)?`<p>${L(
-      '같은 대화방에서 “새 프로젝트로 넘어가자”라고 하면 그때부터 후보 선택을 따로 배워요. “이전 작업으로 돌아가자”라고 하면 직전 작업의 선택을 다시 참고해요.',
-      'Say “Start a new project” in the same conversation to learn candidate choices separately. Say “Resume the previous project” to use its choices again.')}</p>`:''}
+      '같은 방에서도 다른 제작 용도나 겹치지 않는 참고 자산 묶음이 반복되면 후보 선택을 따로 배워요. “새 프로젝트로 넘어가자” 또는 “이전 작업으로 돌아가자”라고 직접 알려줘도 돼요.',
+      'Remi learns choices separately when another creative purpose or a separate set of reference assets recurs in the same conversation. You can also say “Start a new project” or “Resume the previous project”.')}</p>`:''}
     ${predictions()}
     ${playbackPredictions(data.videoChoices,'video')}
     ${playbackPredictions(data.musicChoices,'music')}

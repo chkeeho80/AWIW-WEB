@@ -354,7 +354,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       parents,
     };
   }
-  const choicePurpose=createChoicePurposeReader(db);
+  const choicePurpose=createChoicePurposeReader(db,memoryHistory);
   let referenceCache;
   return {
     reasons:createReasonJournal(db),

@@ -1,7 +1,7 @@
+import { inferPurpose, moveTo, useCue } from './reminique-choice-goal.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 
-// Only a user's explicit transition changes the current work. A different
-// genre, a new shot or a phrase inside a caption is insufficient evidence.
+// Explicit requests take precedence over inferred work and return cues.
 const quoted=/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」|『[^』]*』|(?<!\w)'[^']*'(?!\w)|\x60[^\x60]*\x60/g;
 // requestWords uses NFKC, which converts ㅋ and ㅎ to leading jamo.
 const lead=/^(?:(?:좋아|자|그럼|(?:이제|지금)(?:부터)?(?:는)?|이번엔|이번에는|다음은|우선|다시|그러면|알겠어|ok(?:ay)?|now|please|let's)[\s,.!~]+)*/i;
@@ -48,42 +48,50 @@ export function purposeAction(text){
   return transition(firstLine)??(intent==='fresh'?'skip':'stay');
 }
 
-// Resolve against the parent of this reply, even when an old carousel
-// is opened after a later project started. Cache only numeric cursors, no
-// titles or chat text. Earlier requests rebuild the cursor in message order.
-export function createChoicePurposeReader(db){
+// Anchor every comparison to its original user turn, including old replies.
+// On a backwards seek replay only through that parent, never use future cues.
+export function createChoicePurposeReader(db,history){
   const parent=db.prepare("SELECT seq FROM messages WHERE room_id=? AND id=? AND role='user' AND status='complete' AND seq<?");
-  const turns=db.prepare("SELECT seq,content FROM messages WHERE room_id=? AND role='user' AND status='complete' AND seq>? AND seq<=? ORDER BY seq");
+  const fields=history?.choiceReferences?',id,attachments':'';
+  const turns=db.prepare(`SELECT seq,content${fields} FROM messages WHERE room_id=? AND role='user' AND status='complete' AND seq>? AND seq<=? ORDER BY seq`);
   const cache=new Map();
+  function advance(state,turn,target,room){
+    const {seq,content}=turn;
+    const words=requestWords(content);
+    const use=useCue(words.replace(quoted,' '));
+    const materials=turn.attachments&&turn.attachments!=='[]';
+    const relevant=seq===target||use!==undefined||materials||/작업|작품|프로젝트|하던|project|work/i.test(words.replace(/\s+/g,''));
+    const action=relevant?purposeAction(content):'stay';
+    if(action==='stay'){
+      const refs=materials?history.choiceReferences(room,turn.id,JSON.parse(turn.attachments)):undefined;
+      return inferPurpose(state,seq,{use,refs:refs?.length>=2?refs:undefined});
+    }
+    state.pending=undefined;
+    if(action==='skip')return null;
+    if(action==='new'){
+      if(!state.seq)state.first=state.previous=seq;
+      else state.previous=state.current;
+      state.current=seq;
+    }else moveTo(state,action==='first'?(state.first??0):state.previous);
+    return state.current;
+  }
   function read(message){
     if(!message.parentId)return 0; // Legacy previews without a user turn.
     const id=message.roomId;
     const target=parent.get(id,message.parentId,message.seq)?.seq;
     if(!target)return null;
     const saved=cache.get(id);
-    const state=saved&&saved.seq<=target?{...saved}:{seq:0,current:0,previous:0};
-    for(const {seq,content} of turns.iterate(id,state.seq,target)){
-      // Earlier one-off requests cannot affect this turn.
-      const relevant=seq===target||/작업|작품|프로젝트|하던|project|work/i.test(content.normalize('NFKC').replace(/\s+/g,''));
-      const action=relevant?purposeAction(content):'stay';
-      if(action==='new'){
-        if(!state.seq)state.first=seq;
-        state.previous=state.seq?state.current:seq;
-        state.current=seq;
-      }else if(action==='back'||action==='first'){
-        const destination=action==='first'?(state.first??0):state.previous;
-        if(state.current!==destination){
-          state.previous=state.current;
-          state.current=destination;
-        }
-      }
-      state.seq=seq;
-      state.skip=action==='skip';
-    }
+    const version=history?.choiceReferenceVersion?.();
+    const state=saved&&saved.version===version&&saved.seq<=target?saved:
+      {seq:0,current:0,previous:0,known:new Map(),version};
     cache.delete(id);
+    for(const turn of turns.iterate(id,state.seq,target)){
+      state.result=advance(state,turn,target,id);
+      state.seq=turn.seq;
+    }
     if(cache.size>=16)cache.delete(cache.keys().next().value);
     cache.set(id,state);
-    return state.skip?null:state.current;
+    return state.result;
   }
   return {
     read(message){try{return read(message);}catch{return null;}},

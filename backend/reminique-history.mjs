@@ -221,9 +221,24 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     if (valid(asset)) record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
       anchor:receipt ? receiptKey(receipt) : ''}]);
   }
+  // Only complete sets already recorded for this exact user turn are
+  // eligible. Never infer a new set from a missing or excluded member.
+  let referenceVersion=0;
+  function choiceReferences(room,message,items){
+    if(!Array.isArray(items)||items.length<2||items.length>6||
+       items.some(x=>x?.origin!=='asset'||!valid(x.assetId)))return;
+    const assets=items.map(x=>x.assetId);
+    if(new Set(assets).size!==assets.length||!status().recording)return;
+    const rows=open().prepare(`SELECT asset FROM memory_events
+      WHERE owner=? AND action='attached' AND anchor=? AND asset IN (SELECT value FROM json_each(?))
+      AND asset NOT IN (SELECT asset FROM excluded) AND asset NOT IN (SELECT asset FROM memory_omitted)`)
+      .all('t:'+room,message,JSON.stringify(assets));
+    if(rows.length===assets.length)return rows.map(row=>keyOf(room,row.asset));
+  }
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
+    referenceVersion++;
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
@@ -231,6 +246,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
+    referenceVersion++;
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
@@ -385,6 +401,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, exclude, allowsReason, clarifyCompanion, signals,
+    choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); db?.close(); } };
 }
