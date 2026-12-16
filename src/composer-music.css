@@ -34,7 +34,7 @@
 .cm-repaint-source { display:grid; gap:5px; min-width:0; }
 .cm-repaint-source audio { width:100%; min-width:0; height:36px; }
 .cm-repaint .cm-heading strong { font-size:12px; }
-.cm-source-picker { width:min(580px,calc(100vw - 32px)); padding:16px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:10px; }
+.cm-source-picker { width:min(580px,calc(100vw - 32px)); padding:16px; color:var(--ink); background:var(--surface); border:1px solid var(--line); }
 .cm-source-picker > .field { margin-block:14px; }
 .cm-source-picker h2 { margin:0; font-size:15px; }
 .cm-source-list { display:grid; gap:8px; max-height:min(56vh,460px); overflow:auto; }

@@ -9,12 +9,12 @@
 .image-editor-kinds .button:focus-visible { outline:2px solid var(--accent);outline-offset:1px; }
 /* The later Studio image sheet owns generic .ci-workspace buttons. Keep this
    shared modebar compact and its selected state distinct in both edit owners. */
-:root[data-ui=studio] .ci-workspace .image-editor-kinds .button { min-height:28px;padding:4px 10px;border:0;border-radius:4px;background:var(--studio-mode-rest);color:var(--muted); }
-:root[data-ui=studio] .ci-workspace .image-editor-kinds .button[aria-selected=false]:hover:not(:disabled) { background:var(--studio-hover);color:var(--ink); }
-:root[data-ui=studio] .ci-workspace .image-editor-kinds .button[aria-selected=true],
-:root[data-ui=studio] .ci-workspace .image-editor-kinds .button[aria-selected=true]:hover:not(:disabled) { background:var(--studio-control-selection-fill);color:var(--studio-control-selection-ink);border:0;box-shadow:none; }
-:root[data-ui=studio] .ci-workspace .image-editor-kinds .button[data-image-edit-kind=ai][aria-selected=true],
-:root[data-ui=studio] .ci-workspace .image-editor-kinds .button[data-image-edit-kind=ai][aria-selected=true]:hover:not(:disabled) { background:var(--studio-control-ai-fill);color:var(--studio-control-ai-ink); }
+.ci-workspace .image-editor-kinds .button { min-height:28px;padding:4px 10px;border:0;border-radius:4px;background:var(--studio-mode-rest);color:var(--muted); }
+.ci-workspace .image-editor-kinds .button[aria-selected=false]:hover:not(:disabled) { background:var(--studio-hover);color:var(--ink); }
+.ci-workspace .image-editor-kinds .button[aria-selected=true],
+.ci-workspace .image-editor-kinds .button[aria-selected=true]:hover:not(:disabled) { background:var(--studio-control-selection-fill);color:var(--studio-control-selection-ink);border:0;box-shadow:none; }
+.ci-workspace .image-editor-kinds .button[data-image-edit-kind=ai][aria-selected=true],
+.ci-workspace .image-editor-kinds .button[data-image-edit-kind=ai][aria-selected=true]:hover:not(:disabled) { background:var(--studio-control-ai-fill);color:var(--studio-control-ai-ink); }
 .image-editor-workspace > [data-image-edit-kind-error] { margin:0;padding:8px 14px;color:var(--danger-ink,var(--danger));font-size:12px; }
 .image-editor-workspace .ie-header { min-height:40px;padding:5px 14px;gap:12px; }
 .image-editor-workspace .ie-header h2 { font-size:13px; }

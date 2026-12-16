@@ -1,4 +1,4 @@
-.section-navigation:has(.civitai-ratings-button){flex-wrap:wrap;align-items:center;row-gap:0}
+.section-navigation:has(.civitai-ratings-button){flex-wrap:wrap;align-items:center;}
 .civitai-ratings-button{margin-left:auto;flex:none;display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface,#fff);padding:7px 11px;min-height:34px;color:var(--muted);font:inherit;font-size:11px;cursor:pointer}
 .civitai-ratings-button strong{font-size:11px;font-weight:600;color:var(--accent,#397b69)}
 .civitai-ratings-button.needs-choice{border-color:var(--accent,#397b69)}

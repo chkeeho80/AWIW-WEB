@@ -74,7 +74,7 @@ body.comfy-category-page .comfy-region-panel[data-comfy-region-collapsed=true] .
 body.comfy-category-page .comfy-region-panel[data-comfy-region-collapsed=true] .comfy-region-label { display:block; writing-mode:vertical-rl; max-height:70%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:11px; color:var(--muted); padding-top:10px; }
 
 /* Comfy's iframe stays an independent, stable native canvas. */
-body.comfy-category-page.comfy-native-page #workspace-content { flex:0 0 auto; max-height:65%; overflow:auto; }
+body.comfy-category-page.comfy-native-page #workspace-content { flex:0 0 auto; max-height:65%; }
 body.comfy-category-page.comfy-native-page :is(#comfy-content,.comfy-live,[data-comfy-component]) { flex:0 0 auto; }
 body.comfy-category-page .comfy-canvas-toolbar { border:0; border-radius:0; border-bottom:1px solid var(--line); min-height:40px; padding:4px 12px; }
 body.comfy-category-page .comfy-canvas-surface { border:0; border-radius:0; }

@@ -799,7 +799,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const preferredWidths=Object.fromEntries(['result'].map(name=>[name,parseFloat(columns?.style.getPropertyValue(`--ci-${name}-width`))]));
     const layout=imageComposerColumnLayout({availableWidth,previewHeight:window.innerHeight*.62,ratio,collapsedColumns,preferredWidths,...readPanelGeometry(columns)});
     for(const column of host.querySelectorAll('[data-ci-column]')){
-      const name=column.dataset.ciColumn,collapsed=document.documentElement.dataset.ui==='studio'&&!editing()?false:collapsedColumns[name];
+      const name=column.dataset.ciColumn,collapsed=editing()?collapsedColumns[name]:false;
       column.dataset.collapsed=String(collapsed);
       if(name==='result')columns.dataset.resultCollapsed=String(collapsed);
       column.querySelector('.ci-column-heading').hidden=collapsed;
@@ -861,7 +861,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
         persist();pendingEntry={kind:'pair',value};queueMicrotask(loadPendingEntry);return true;
       },
     });
-    splitters=bindComposerSplitters(pane.querySelector('.ci-columns'),{key:'awiw.composer.image.regions.v1',splitters:[{selector:'[data-ci-resize="result"]',panel:'[data-ci-column="result"]',variable:'--ci-result-width',min:()=>columnResizeMin(),max:()=>columnResizeMax(),maxRatio:.7,preservePreferredWidth:true,direction:-1,isCollapsed:()=>document.documentElement.dataset.ui==='studio'||collapsedColumns.settings||collapsedColumns.result}],storage,onResize:()=>paintLayout()});
+    splitters=bindComposerSplitters(pane.querySelector('.ci-columns'),{key:'awiw.composer.image.regions.v1',splitters:[{selector:'[data-ci-resize="result"]',panel:'[data-ci-column="result"]',variable:'--ci-result-width',min:()=>columnResizeMin(),max:()=>columnResizeMax(),maxRatio:.7,preservePreferredWidth:true,direction:-1,isCollapsed:()=>true}],storage,onResize:()=>paintLayout()});
     const Resize=globalThis.ResizeObserver||window.ResizeObserver;if(typeof Resize==='function'){layoutObserver=new Resize(()=>paintLayout());layoutObserver.observe(pane.querySelector('.ci-columns'));}
     mountRemix();stageFrame.mount(host.querySelector('.ci-workspace'));imageDeck?.unmount();imageDeck=mountImageSettingsDeck(host.querySelector('[data-ci-column=settings] .sf-drawer-head')?.parentElement);paintLayout();
   }

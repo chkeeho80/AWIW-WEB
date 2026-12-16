@@ -257,7 +257,7 @@ dialog.rm-one-picture {
 }
 .rmc form textarea::placeholder{color:#b2c1d8}
 .rmc form button{width:40px;height:40px;flex:none;color:#daf3ff;filter:drop-shadow(0 0 5px #89b8ff)}
-.rmc form button:disabled{color:#c9d6ff;opacity:.62;filter:none}
+.rmc form button:disabled{color:#c9d6ff;filter:none}
 .rmc form button svg{width:21px;height:21px}
 .rmc .rmc-foot{color:#a1afc5;font-size:11.5px;margin:4px 6px;text-align:center}
 .rmc .rmc-foot button,.rmc .rmc-receipt button,.rmc .rmc-memories button,.rmc .rmc-whisper button{

@@ -1,6 +1,6 @@
 /* Civitai > Updates: a front page. Everything new on one sheet, what was seen before in quiet lists, a post opens as a reading column. */
-:root[data-ui=studio] body.civitai-updates-page #main .workspace-primary{padding:0;max-width:none;background:#0b0b0d}
-:root[data-ui=studio] body.civitai-updates-page #page-heading{display:none}
+body.civitai-updates-page #main .workspace-primary{padding:0;max-width:none;background:#0b0b0d}
+body.civitai-updates-page #page-heading{display:none}
 .un{position:relative;display:flex;flex-direction:column;flex:1 1 0;min-width:0;min-height:0;overflow:hidden;background:#0b0b0d;color:var(--ink);container-type:size;isolation:isolate;--un-pad:56px;--un-ease:cubic-bezier(.2,.8,.2,1);font-size:14px;word-break:keep-all}
 .un kbd{margin-left:8px;font:inherit;font-size:11px;opacity:.5}
 .un-page{flex:1 1 0;min-height:0;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--ink) 18%,transparent) transparent;transition:opacity .3s}

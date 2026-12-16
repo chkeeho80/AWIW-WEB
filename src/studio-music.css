@@ -1,185 +1,185 @@
 /* Music authoring stays a native, resizable three-pane workspace. */
-:root[data-ui="studio"][data-studio-page="music"] .cm-scroll {
+[data-studio-page="music"] .cm-scroll {
   display:flex; flex-direction:column; min-height:0; overflow:hidden; padding:0 24px 20px;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-studio-heading {
+[data-studio-page="music"] .cm-studio-heading {
   max-width:1560px; padding:0 10px; height:52px; min-height:52px; flex-basis:52px;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-columns {
+[data-studio-page="music"] .cm-columns, [data-studio-page="music"] body.composer-page .cm-workspace .cm-columns {
   --cm-studio-idea-track:var(--cm-idea-width,clamp(300px,27vw,420px));
   --cm-studio-listen-track:var(--cm-listen-width,clamp(220px,19vw,300px));
   width:100%; max-width:1560px; height:auto; flex:1; min-height:0; margin:0 auto;
   grid-template-columns:minmax(0,var(--cm-studio-idea-track)) var(--composer-divider-width,12px) minmax(0,1fr) var(--composer-divider-width,12px) minmax(0,var(--cm-studio-listen-track));
   background:transparent;
 }
-:root[data-ui="studio"][data-studio-page="music"] :is(.cm-author,.cm-writing,.cm-side) {
+[data-studio-page="music"] :is(.cm-author,.cm-writing,.cm-side), [data-studio-page="music"] body.composer-page .cm-workspace :is(.cm-author, .cm-writing, .cm-side) {
   gap:14px; padding:0 10px 12px; background:transparent;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-writing { flex-direction:column; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-card {
+[data-studio-page="music"] .cm-writing { flex-direction:column; }
+[data-studio-page="music"] .cm-card {
   flex:none; gap:12px; padding:16px; border:1px solid var(--line); border-radius:14px;
   background:linear-gradient(150deg,var(--studio-card),var(--studio-card-alt));
   box-shadow:0 6px 24px #00000010,inset 0 1px #ffffff03;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-card > .composer-panel-header {
+[data-studio-page="music"] .cm-card > .composer-panel-header {
   margin:0; padding:0; width:auto; height:auto; min-height:28px; flex-basis:auto;
   border:0; background:transparent; gap:10px; flex-wrap:nowrap;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-card :is(h2,h3) {
+[data-studio-page="music"] .cm-card :is(h2,h3), [data-studio-page="music"] .cm-card .cm-heading.composer-panel-header :is(h2, h3) {
   font-size:14px; line-height:1.45; font-weight:650; letter-spacing:-.012em;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-heading-actions { gap:6px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-card-intro {
+[data-studio-page="music"] .cm-heading-actions { gap:6px; }
+[data-studio-page="music"] .cm-card-intro {
   color:var(--muted); font-size:11px; line-height:1.6; margin:-4px 0 0;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .field { gap:6px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .field > span {
+[data-studio-page="music"] .cm-workspace .field { gap:6px; }
+[data-studio-page="music"] .cm-workspace .field > span {
   font-size:12px; font-weight:500; color:var(--muted);
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace :is(input:not([type=checkbox]),select,textarea,.choice-picker-trigger) {
+[data-studio-page="music"] .cm-workspace :is(input:not([type=checkbox]),select,textarea,.choice-picker-trigger) {
   color:var(--ink); background:var(--studio-input); border:1px solid var(--line); border-radius:8px;
   font:inherit; font-size:13px; padding:8px 10px;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace :is(input:not([type=checkbox]),select,.choice-picker-trigger) { height:36px; min-height:36px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace :is(input,select,textarea,.choice-picker-trigger):hover:not(:disabled) { border-color:var(--border-strong); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace :is(input,select,textarea)::placeholder { color:var(--subtle); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace select :is(option,optgroup),
-:root[data-ui="studio"][data-studio-page="music"] .choice-picker-list { background:var(--studio-input); color:var(--ink); }
-:root[data-ui="studio"][data-studio-page="music"] .choice-picker-option[aria-selected=true] {
+[data-studio-page="music"] .cm-workspace :is(input:not([type=checkbox]),select,.choice-picker-trigger) { height:36px; min-height:36px; }
+[data-studio-page="music"] .cm-workspace :is(input,select,textarea,.choice-picker-trigger):hover:not(:disabled) { border-color:var(--border-strong); }
+[data-studio-page="music"] .cm-workspace :is(input,select,textarea)::placeholder { color:var(--subtle); }
+[data-studio-page="music"] .cm-workspace select :is(option,optgroup),
+[data-studio-page="music"] .choice-picker-list { background:var(--studio-input); color:var(--ink); }
+[data-studio-page="music"] .choice-picker-option[aria-selected=true] {
   border:0; border-radius:4px; background:var(--studio-selection-fill); color:var(--studio-selection-ink); box-shadow:none;
 }
-:root[data-ui="studio"][data-studio-page="music"] .choice-picker-option.is-active:not([aria-selected=true]) { background:var(--studio-hover); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .button {
+[data-studio-page="music"] .choice-picker-option.is-active:not([aria-selected=true]) { background:var(--studio-hover); }
+[data-studio-page="music"] .cm-workspace .button {
   font-size:12px; min-height:32px; border:1px solid var(--line); border-radius:8px;
   background:var(--studio-button); color:var(--ink); box-shadow:none;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .button:hover:not(:disabled) { background:var(--studio-hover); border-color:var(--border-strong); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .button:is([aria-pressed=true],[aria-selected=true]) {
+[data-studio-page="music"] .cm-workspace .button:hover:not(:disabled) { background:var(--studio-hover); border-color:var(--border-strong); }
+[data-studio-page="music"] .cm-workspace .button:is([aria-pressed=true],[aria-selected=true]) {
   background:var(--studio-selection-fill); color:var(--studio-selection-ink); border-color:transparent; border-radius:4px;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .composer-control-bare {
+[data-studio-page="music"] .cm-workspace .composer-control-bare, [data-studio-page="music"] .cm-workspace button.composer-icon-button.composer-control-bare {
   border:0; background:transparent; color:var(--muted);
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .composer-control-bare:hover:not(:disabled) { background:var(--studio-hover); color:var(--ink); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace .button.primary {
+[data-studio-page="music"] .cm-workspace .composer-control-bare:hover:not(:disabled) { background:var(--studio-hover); color:var(--ink); }
+[data-studio-page="music"] .cm-workspace .button.primary {
   background:var(--studio-primary-fill); color:var(--studio-primary-ink); border-color:transparent;
 }
 
 /* Idea and sound remain readable alongside the lyric editor. */
-:root[data-ui="studio"][data-studio-page="music"] .cm-theme textarea { min-height:74px; height:74px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-idea-grid { grid-template-columns:140px minmax(0,1fr); gap:12px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-lock { top:4px; gap:4px; font-size:10px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-lock span { color:var(--muted); }
-:root[data-ui="studio"][data-studio-page="music"] [data-cm-style-preset] + .choice-picker .choice-picker-trigger {
+[data-studio-page="music"] .cm-theme textarea { min-height:74px; height:74px; }
+[data-studio-page="music"] .cm-idea-grid { grid-template-columns:140px minmax(0,1fr); gap:12px; }
+[data-studio-page="music"] .cm-lock { top:4px; gap:4px; font-size:10px; }
+[data-studio-page="music"] .cm-lock span { color:var(--muted); }
+[data-studio-page="music"] [data-cm-style-preset] + .choice-picker .choice-picker-trigger {
   border-color:var(--border-strong);
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace [data-cm-details] { padding-top:12px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace details > summary { font-size:12px; font-weight:500; line-height:1.5; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-workspace details[open] > summary { margin-bottom:12px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-stack { gap:12px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-duration { gap:10px; padding-top:12px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-duration-estimate {
+[data-studio-page="music"] .cm-workspace [data-cm-details] { padding-top:12px; }
+[data-studio-page="music"] .cm-workspace details > summary { font-size:12px; font-weight:500; line-height:1.5; }
+[data-studio-page="music"] .cm-workspace details[open] > summary { margin-bottom:12px; }
+[data-studio-page="music"] .cm-stack { gap:12px; }
+[data-studio-page="music"] .cm-duration { gap:10px; padding-top:12px; }
+[data-studio-page="music"] .cm-duration-estimate {
   border:0; padding:10px 12px; border-radius:7px; gap:3px;
   background:color-mix(in srgb,var(--studio-blue) 13%,var(--studio-input));
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-duration-warning {
+[data-studio-page="music"] .cm-duration-warning {
   padding:9px 10px; border:0; border-radius:6px;
   background:color-mix(in srgb,var(--studio-amber) 16%,var(--studio-input)); color:var(--ink);
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-engine-picker .choice-picker-trigger { font-weight:600; background:var(--studio-card-alt); border-color:var(--border-strong); }
+[data-studio-page="music"] .cm-engine-picker .choice-picker-trigger { font-weight:600; background:var(--studio-card-alt); border-color:var(--border-strong); }
 
 /* Section tools sit next to the writing surface; assistance has its own card. */
-:root[data-ui="studio"][data-studio-page="music"] .cm-lyrics-card { border-color:var(--border-strong); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-lyrics-card > .field { flex:none; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-lyrics-card textarea[data-cm-field=lyrics] {
+[data-studio-page="music"] .cm-lyrics-card { border-color:var(--border-strong); }
+[data-studio-page="music"] .cm-lyrics-card > .field { flex:none; }
+[data-studio-page="music"] .cm-lyrics-card textarea[data-cm-field=lyrics] {
   min-height:230px; height:clamp(230px,31dvh,460px); flex:none; padding:16px;
   background:var(--studio-input); border-color:var(--border-strong); font-size:15px; line-height:1.8; resize:vertical;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-editor-tools { gap:6px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-editor-tools > span { margin-right:3px; font-size:11px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-editor-tools .button {
+[data-studio-page="music"] .cm-editor-tools { gap:6px; }
+[data-studio-page="music"] .cm-editor-tools > span { margin-right:3px; font-size:11px; }
+[data-studio-page="music"] .cm-editor-tools .button, [data-studio-page="music"] .composer-panel-header .cm-editor-tools .button:not(.composer-icon-button) {
   min-height:27px; height:27px; padding:4px 9px; border:0; border-radius:5px; font-size:11px;
   background:color-mix(in srgb,var(--studio-blue) 21%,var(--studio-input));
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-editor-tools [data-value=Chorus] { background:color-mix(in srgb,var(--studio-amber) 23%,var(--studio-input)); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-editor-tools [data-value=Bridge] { background:color-mix(in srgb,var(--studio-violet) 22%,var(--studio-input)); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-editor-tools [data-value=Outro] { background:color-mix(in srgb,var(--studio-green) 21%,var(--studio-input)); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-lyrics-card [data-cm-count] {
+[data-studio-page="music"] .cm-editor-tools [data-value=Chorus] { background:color-mix(in srgb,var(--studio-amber) 23%,var(--studio-input)); }
+[data-studio-page="music"] .cm-editor-tools [data-value=Bridge] { background:color-mix(in srgb,var(--studio-violet) 22%,var(--studio-input)); }
+[data-studio-page="music"] .cm-editor-tools [data-value=Outro] { background:color-mix(in srgb,var(--studio-green) 21%,var(--studio-input)); }
+[data-studio-page="music"] .cm-lyrics-card [data-cm-count] {
   flex:none; padding:4px 7px; border-radius:4px; background:var(--studio-input); color:var(--muted); font-size:10px;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-assistant-card { padding:15px 16px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-writing-ai { gap:12px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-writing-ai > .cm-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-writing-ai h3 { color:var(--ink); font-size:13px; font-weight:600; }
-:root[data-ui="studio"][data-studio-page="music"] [data-cm-ai-runtime]:has(.cm-ai-note) { grid-column:1/-1; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-ai-note { padding:10px 12px; background:var(--studio-input); border-color:var(--line); border-radius:8px; }
-:root[data-ui="studio"][data-studio-page="music"] [data-cm-ai-action=ideas],
-:root[data-ui="studio"][data-studio-page="music"] [data-cm-ai-action=draft] {
+[data-studio-page="music"] .cm-assistant-card { padding:15px 16px; }
+[data-studio-page="music"] .cm-writing-ai { gap:12px; }
+[data-studio-page="music"] .cm-writing-ai > .cm-heading { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; }
+[data-studio-page="music"] .cm-writing-ai h3 { color:var(--ink); font-size:13px; font-weight:600; }
+[data-studio-page="music"] [data-cm-ai-runtime]:has(.cm-ai-note) { grid-column:1/-1; }
+[data-studio-page="music"] .cm-ai-note { padding:10px 12px; background:var(--studio-input); border-color:var(--line); border-radius:8px; }
+[data-studio-page="music"] [data-cm-ai-action=ideas],
+[data-studio-page="music"] [data-cm-ai-action=draft] {
   background:var(--studio-ai-fill); color:var(--studio-ai-ink); border-color:transparent;
 }
-:root[data-ui="studio"][data-studio-page="music"] :is([data-cm-ai-action=ideas],[data-cm-ai-action=draft]):hover:not(:disabled) { background:var(--studio-ai-hover); border-color:transparent; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-ai-candidate { padding:14px; background:var(--studio-input); border-radius:10px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-tag { background:color-mix(in srgb,var(--studio-violet) 20%,var(--studio-input)); color:var(--ink); border-radius:4px; }
-:root[data-ui="studio"][data-studio-page="music"] [data-cm-ai-runtime] .cm-tag { background:color-mix(in srgb,var(--studio-green) 22%,var(--studio-input)); }
+[data-studio-page="music"] :is([data-cm-ai-action=ideas],[data-cm-ai-action=draft]):hover:not(:disabled) { background:var(--studio-ai-hover); border-color:transparent; }
+[data-studio-page="music"] .cm-ai-candidate { padding:14px; background:var(--studio-input); border-radius:10px; }
+[data-studio-page="music"] .cm-tag { background:color-mix(in srgb,var(--studio-violet) 20%,var(--studio-input)); color:var(--ink); border-radius:4px; }
+[data-studio-page="music"] [data-cm-ai-runtime] .cm-tag { background:color-mix(in srgb,var(--studio-green) 22%,var(--studio-input)); }
 
 /* Audio needs a compact player, not a visual-generation canvas. */
-:root[data-ui="studio"][data-studio-page="music"] .cm-listen-card { background:var(--studio-preview); }
-:root[data-ui="studio"][data-studio-page="music"] [data-cm-result-status]:empty,
-:root[data-ui="studio"][data-studio-page="music"] [data-cm-result-actions]:empty { display:none; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-preview {
+[data-studio-page="music"] .cm-listen-card { background:var(--studio-preview); }
+[data-studio-page="music"] [data-cm-result-status]:empty,
+[data-studio-page="music"] [data-cm-result-actions]:empty { display:none; }
+[data-studio-page="music"] .cm-preview {
   min-height:120px; padding:16px 12px; border-radius:10px; border:1px solid var(--line); background:var(--studio-input);
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-empty { padding:4px 0; gap:10px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-empty .icon { width:30px; height:30px; opacity:.5; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-empty strong { font-size:13px; line-height:1.5; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-record-name { font-weight:600; font-size:12px; line-height:1.6; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-preview audio { height:40px; color-scheme:inherit; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-history { max-height:360px; gap:8px; }
-:root[data-ui="studio"][data-studio-page="music"] .cm-history-row {
+[data-studio-page="music"] .cm-empty { padding:4px 0; gap:10px; }
+[data-studio-page="music"] .cm-empty .icon { width:30px; height:30px; opacity:.5; }
+[data-studio-page="music"] .cm-empty strong { font-size:13px; line-height:1.5; }
+[data-studio-page="music"] .cm-record-name { font-weight:600; font-size:12px; line-height:1.6; }
+[data-studio-page="music"] .cm-preview audio { height:40px; color-scheme:inherit; }
+[data-studio-page="music"] .cm-history { max-height:360px; gap:8px; }
+[data-studio-page="music"] .cm-history-row {
   padding:11px 12px; background:var(--studio-input); border:1px solid var(--line); border-radius:7px; gap:6px;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-history-row:hover { background:var(--studio-hover); }
-:root[data-ui="studio"][data-studio-page="music"] .cm-history-row[aria-pressed=true] {
+[data-studio-page="music"] .cm-history-row:hover { background:var(--studio-hover); }
+[data-studio-page="music"] .cm-history-row[aria-pressed=true] {
   border-color:transparent; background:var(--studio-selection-fill); color:var(--studio-selection-ink); border-radius:4px;
 }
-:root[data-ui="studio"][data-studio-page="music"] .cm-history-row[aria-pressed=true] small { color:inherit; opacity:.75; }
+[data-studio-page="music"] .cm-history-row[aria-pressed=true] small { color:inherit; opacity:.75; }
 
 @media(min-width:1000px) {
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] { --cm-studio-idea-track:var(--composer-collapsed-width,20px); }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] { --cm-studio-listen-track:var(--composer-collapsed-width,20px); }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author,
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side { padding:0; }
+  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] { --cm-studio-idea-track:var(--composer-collapsed-width,20px); }
+  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] { --cm-studio-listen-track:var(--composer-collapsed-width,20px); }
+  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author,
+  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side { padding:0; }
 }
 @media(max-width:999px) {
-  :root[data-ui="studio"][data-studio-page="music"] .cm-scroll { overflow:auto; padding:0 18px 18px; display:block; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns { height:auto; display:flex; flex-direction:column; align-items:stretch; gap:14px; }
-  :root[data-ui="studio"][data-studio-page="music"] :is(.cm-author,.cm-writing,.cm-side) { width:100%; max-width:none; overflow:visible; padding:0; gap:14px; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-author { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-generation-card { grid-column:1/-1; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-side { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-studio-heading { min-height:64px; height:auto; padding:12px 0; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-studio-heading > p { display:none; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-lyrics-card textarea[data-cm-field=lyrics] { height:280px; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author,
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side {
+  [data-studio-page="music"] .cm-scroll { overflow:auto; padding:0 18px 18px; display:block; }
+  [data-studio-page="music"] .cm-columns, [data-studio-page="music"] body.composer-page .cm-workspace .cm-columns { height:auto; display:flex; flex-direction:column; align-items:stretch; gap:14px; }
+  [data-studio-page="music"] :is(.cm-author,.cm-writing,.cm-side), [data-studio-page="music"] body.composer-page .cm-workspace :is(.cm-author, .cm-writing, .cm-side) { width:100%; max-width:none; overflow:visible; padding:0; gap:14px; }
+  [data-studio-page="music"] .cm-author { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+  [data-studio-page="music"] .cm-generation-card { grid-column:1/-1; }
+  [data-studio-page="music"] .cm-side { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  [data-studio-page="music"] .cm-studio-heading { min-height:64px; height:auto; padding:12px 0; }
+  [data-studio-page="music"] .cm-studio-heading > p { display:none; }
+  [data-studio-page="music"] .cm-lyrics-card textarea[data-cm-field=lyrics] { height:280px; }
+  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author,
+  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side {
     display:flex; flex:0 0 40px; height:40px; min-height:40px; max-height:40px;
     overflow:hidden; padding:0; gap:0;
   }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author > :not(.composer-region-rail),
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side > :not(.composer-region-rail) { display:none; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author > .composer-region-rail,
-  :root[data-ui="studio"][data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side > .composer-region-rail {
+  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author > :not(.composer-region-rail),
+  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side > :not(.composer-region-rail) { display:none; }
+  [data-studio-page="music"] .cm-columns[data-cm-idea-collapsed=true] > .cm-author > .composer-region-rail,
+  [data-studio-page="music"] .cm-columns[data-cm-listen-collapsed=true] > .cm-side > .composer-region-rail {
     display:flex; flex-direction:row; align-items:center; justify-content:flex-start;
     width:100%; height:40px; min-height:40px; padding:0 12px; gap:8px;
   }
-  :root[data-ui="studio"][data-studio-page="music"] .composer-region-rail > span { writing-mode:horizontal-tb; }
+  [data-studio-page="music"] .composer-region-rail > span { writing-mode:horizontal-tb; }
 }
 @media(max-width:680px) {
-  :root[data-ui="studio"][data-studio-page="music"] .cm-scroll { padding-inline:12px; }
-  :root[data-ui="studio"][data-studio-page="music"] :is(.cm-author,.cm-side) { grid-template-columns:minmax(0,1fr); }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-studio-heading > div { gap:9px; flex-wrap:wrap; }
-  :root[data-ui="studio"][data-studio-page="music"] .cm-card { padding:14px; }
+  [data-studio-page="music"] .cm-scroll { padding-inline:12px; }
+  [data-studio-page="music"] :is(.cm-author,.cm-side) { grid-template-columns:minmax(0,1fr); }
+  [data-studio-page="music"] .cm-studio-heading > div { gap:9px; flex-wrap:wrap; }
+  [data-studio-page="music"] .cm-card { padding:14px; }
 }
 @container(max-width:430px) {
-  :root[data-ui="studio"][data-studio-page="music"] .cm-idea-grid { grid-template-columns:minmax(0,1fr); }
+  [data-studio-page="music"] .cm-idea-grid { grid-template-columns:minmax(0,1fr); }
 }

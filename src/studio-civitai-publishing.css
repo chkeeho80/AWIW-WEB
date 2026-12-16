@@ -1,8 +1,8 @@
 /* Civitai > Studio: a desk of envelopes. A post is a bundle of postcards (prompt and stamps on the back), an article is a letter,
    and sending closes the envelope and stamps it. Every window is the shared full-screen sheet. */
-:root[data-ui=studio][data-studio-page=civitai-studio] #main>.workspace-primary{padding:0!important;max-width:none!important;background:#0b0b0d}
-:root[data-ui=studio][data-studio-page=civitai-studio] #main #studio-content{max-width:none!important;padding:0!important;margin:0!important}
-:root[data-ui=studio][data-studio-page=civitai-studio] #page-heading{display:none}
+[data-studio-page=civitai-studio] #main>.workspace-primary{padding:0!important;max-width:none!important;background:#0b0b0d}
+[data-studio-page=civitai-studio] #main #studio-content{max-width:none!important;padding:0!important;margin:0!important}
+[data-studio-page=civitai-studio] #page-heading{display:none}
 .sd{position:relative;flex:1 1 0;min-width:0;min-height:0;overflow:hidden;background:#0b0b0d;color:var(--ink);container-type:size;isolation:isolate;font-size:14px;word-break:keep-all;--pad:56px;--ease:cubic-bezier(.2,.8,.2,1);--soft:color-mix(in srgb,var(--ink) 7%,transparent);--soft2:color-mix(in srgb,var(--ink) 11%,transparent);--dim:color-mix(in srgb,var(--ink) 64%,transparent);--ok:#7bd88f;--warn:#e0b25f}
 .sd [hidden]{display:none!important}
 .sd :where(h1,h2,h3,p,figure,fieldset,dl,dd){margin:0;padding:0;border:0}
@@ -365,19 +365,19 @@
 .sd :is(.sd-t,.sd-lot,.sd-card,.sd-spot,.sd-front,.sd-pill,.sd-cover,.sd-outline button):focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:6px}
 
 /* ── windows: the shared full-screen sheet ── */
-:root[data-ui=studio] .sv-sheet.sd-wide>.sv-sheet-body{width:min(1500px,calc(100% - 112px))!important}
-:root[data-ui=studio] .sd-dialog h2{font-size:36px!important}
-:root[data-ui=studio] .sd-dialog form{margin:0}
-:root[data-ui=studio] .sd-dialog .sd-search{display:flex;align-items:center;gap:22px;max-width:760px;margin:0 0 14px}
-:root[data-ui=studio] .sd-dialog .sd-search input{flex:1}
-:root[data-ui=studio] .sd-dialog form>input{margin-bottom:12px}
-:root[data-ui=studio] .sd-dialog .sd-bar{position:sticky!important;bottom:-56px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;margin-top:18px!important;padding:14px 0 70px!important;background:linear-gradient(transparent,#0b0b0d 26%)!important}
-:root[data-ui=studio] .sd-dialog .sd-bar .button:nth-child(2){margin-left:0}
-:root[data-ui=studio] .sd-dialog .sd-bar>:first-child{margin:0 auto 0 0!important}
-:root[data-ui=studio] .sd-dialog .sd-count{font-size:14px;color:var(--muted)}
-:root[data-ui=studio] .sd-dialog .sd-tabs{display:flex;flex-wrap:wrap;gap:0 26px;margin:0 0 12px}
-:root[data-ui=studio] .sd-dialog .button[aria-pressed=true]{color:var(--ink)!important;font-weight:600!important}
-:root[data-ui=studio] .sd-dialog .button.sd-link{color:var(--accent)!important}
+.sv-sheet.sd-wide>.sv-sheet-body{width:min(1500px,calc(100% - 112px))!important}
+.sd-dialog h2{font-size:36px!important}
+.sd-dialog form{margin:0}
+.sd-dialog .sd-search{display:flex;align-items:center;gap:22px;max-width:760px;margin:0 0 14px}
+.sd-dialog .sd-search input{flex:1}
+.sd-dialog form>input{margin-bottom:12px}
+.sd-dialog .sd-bar{position:sticky!important;bottom:-56px;z-index:3;display:flex;flex-wrap:wrap;align-items:center;gap:8px 28px;margin-top:18px!important;padding:14px 0 70px!important;background:linear-gradient(transparent,#0b0b0d 26%)!important}
+.sd-dialog .sd-bar .button:nth-child(2){margin-left:0}
+.sd-dialog .sd-bar>:first-child{margin:0 auto 0 0!important}
+.sd-dialog .sd-count{font-size:14px;color:var(--muted)}
+.sd-dialog .sd-tabs{display:flex;flex-wrap:wrap;gap:0 26px;margin:0 0 12px}
+.sd-dialog .button[aria-pressed=true]{color:var(--ink)!important;font-weight:600!important}
+.sd-dialog .button.sd-link{color:var(--accent)!important}
 .sd-pickgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:8px}
 .sd-pick{position:relative;display:block;aspect-ratio:1;border-radius:6px;overflow:hidden;background:#16161a;cursor:pointer}
 .sd-pick img{display:block;width:100%;height:100%;object-fit:cover;opacity:.72;transition:opacity .15s,transform .5s cubic-bezier(.2,.8,.2,1)}
@@ -391,7 +391,7 @@
 .sd-pick:has(input:disabled) b{display:none}
 .sd-pick span{position:absolute;left:0;right:0;bottom:0;padding:18px 8px 6px;background:linear-gradient(transparent,rgba(0,0,0,.75));font-size:11px;color:#ddd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:0;transition:opacity .15s}
 .sd-pick:hover span,.sd-pick:has(input:disabled) span{opacity:1}
-:root[data-ui=studio] .sd-dialog .sd-pick input{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;opacity:0}
+.sd-dialog .sd-pick input{position:absolute!important;width:1px!important;height:1px!important;min-height:0!important;padding:0!important;opacity:0}
 .sd-modelgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:26px 18px;margin-top:10px}
 .sd-model{display:block!important;min-width:0}
 .sd-model .studio-model-thumb{display:block!important;width:100%!important;height:auto!important;aspect-ratio:3/4;margin-bottom:10px;border-radius:6px;overflow:hidden;background:#16161a}
@@ -400,8 +400,8 @@
 .sd-model>span{display:block;font-size:13px;color:var(--dim);overflow-wrap:anywhere}
 .sd-model small{display:block;font-size:12px;color:var(--muted)}
 .sd-model>div{display:flex;align-items:center;justify-content:space-between;gap:10px}
-:root[data-ui=studio] .sd-dialog .sd-model [data-s-star]{font-size:19px!important}
-:root[data-ui=studio] .sd-dialog .sd-model [data-s-star][aria-pressed=true]{color:var(--accent)!important}
+.sd-dialog .sd-model [data-s-star]{font-size:19px!important}
+.sd-dialog .sd-model [data-s-star][aria-pressed=true]{color:var(--accent)!important}
 .sd-facts{display:flex;flex-wrap:wrap;gap:10px 48px;margin:0 0 22px}
 .sd-facts dt{font-size:12.5px;color:var(--muted)}
 .sd-facts dd{margin:2px 0 0;font-size:16px;overflow-wrap:anywhere}
@@ -480,12 +480,12 @@
 #main .sd .sd-preview-close,.sd-preview-close{position:absolute;top:18px;right:22px;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:rgba(255,255,255,.1);color:#fff;font-size:22px;line-height:40px;cursor:pointer;transition:background .2s}
 .sd-preview-close:hover{background:rgba(255,255,255,.2)}
 /* ── A question (remove, replace, name): a small card in the middle of the page beside the side menu ── */
-:root[data-ui=studio] .sv-sheet.sd-confirm{background:rgba(9,9,11,.55)!important;-webkit-backdrop-filter:blur(14px) saturate(1.05);backdrop-filter:blur(14px) saturate(1.05);padding:0!important;overflow:hidden!important}
-:root[data-ui=studio] .sv-sheet.sd-confirm>.sv-sheet-body{position:absolute!important;left:calc(50% + 28px)!important;top:50%!important;width:min(468px,calc(100% - 120px))!important;margin:0!important;padding:0!important;transform:translate(-50%,-50%);animation:sd-ask-in .38s cubic-bezier(.2,.9,.25,1)!important}
+.sv-sheet.sd-confirm{background:rgba(9,9,11,.55)!important;-webkit-backdrop-filter:blur(14px) saturate(1.05);backdrop-filter:blur(14px) saturate(1.05);padding:0!important;overflow:hidden!important}
+.sv-sheet.sd-confirm>.sv-sheet-body{position:absolute!important;left:calc(50% + 28px)!important;top:50%!important;width:min(468px,calc(100% - 120px))!important;margin:0!important;padding:0!important;transform:translate(-50%,-50%);animation:sd-ask-in .38s cubic-bezier(.2,.9,.25,1)!important}
 @keyframes sd-ask-in{from{opacity:0;transform:translate(-50%,calc(-50% + 14px)) scale(.97)}}
 .sd-ask{position:relative;padding:30px 30px 24px;border:1px solid rgba(255,255,255,.08);border-radius:20px;background:linear-gradient(180deg,#1c1c21,#151518);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05)}
-:root[data-ui=studio] .sd-dialog .sd-ask h2{margin:0 0 10px!important;font-size:22px!important;font-weight:650;line-height:1.35;letter-spacing:-.01em}
-:root[data-ui=studio] .sd-ask p{margin:0 0 4px!important;font-size:14.5px;line-height:1.6;color:var(--muted)}
+.sd-dialog .sd-ask h2{margin:0 0 10px!important;font-size:22px!important;font-weight:650;line-height:1.35;letter-spacing:-.01em}
+.sd-ask p{margin:0 0 4px!important;font-size:14.5px;line-height:1.6;color:var(--muted)}
 .sd-ask-fan{position:relative;height:96px;margin:-2px 0 22px}
 .sd-ask-fan span{position:absolute;left:calc(var(--i) * 34px);top:0;height:92px;aspect-ratio:4/3;border:3px solid var(--paper,#efe6d2);border-radius:5px;overflow:hidden;background:#111;box-shadow:0 10px 22px rgba(0,0,0,.45);transform-origin:50% 100%;rotate:calc((var(--i) - (var(--n) - 1) / 2) * 6deg);animation:sd-ask-card .55s cubic-bezier(.2,.9,.25,1) backwards;animation-delay:calc(var(--i) * 60ms + 80ms)}
 .sd-ask-fan img{display:block;width:100%;height:100%;object-fit:cover}
@@ -498,7 +498,7 @@
 .sd-ask-facts dt{font-size:12.5px;color:var(--muted)}
 .sd-ask-facts dd{margin:0;font-size:14px;line-height:1.5;color:var(--ink);overflow-wrap:anywhere}
 .sd-ask.is-danger .sd-ask-facts div:first-child dt{color:#ff9a8f}
-:root[data-ui=studio] .sd-dialog .sd-ask form>input{margin:16px 0 0!important}
+.sd-dialog .sd-ask form>input{margin:16px 0 0!important}
 .sd-ask-bar{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:26px}
 #main .sd-ask-bar button,.sd-ask-bar button{height:42px;padding:0 20px;border:0;border-radius:999px;font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .18s ease,color .18s ease,transform .12s ease}
 .sd-ask-bar button:active{transform:scale(.97)}

@@ -119,9 +119,9 @@
 @keyframes cr-voices-in { from { opacity:0; transform:translateY(calc(-50% - var(--cr-dock) / 2)) translateX(-24px); } }
 .character-studio .cr-voices h2 { margin:10px 0 10px; font-size:clamp(26px, 2.2vw, 40px); line-height:1.15; letter-spacing:-.04em; color:var(--ink); }
 .character-studio .cr-voices-help { margin:0 0 22px; font-size:14px; line-height:1.55; color:var(--muted); }
-.character-studio .cr-voices .cr-line textarea, :root[data-ui="studio"] #main .character-studio[data-character-layout="v2"] .cr-voices .cr-line textarea { display:block; width:100%; resize:none; padding:0 0 10px; border:0; border-bottom:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent); border-radius:0; background:none; outline:none;
+.character-studio .cr-voices .cr-line textarea, #main .character-studio[data-character-layout="v2"] .cr-voices .cr-line textarea { display:block; width:100%; resize:none; padding:0 0 10px; border:0; border-bottom:1.5px solid color-mix(in srgb,var(--ink) 22%,transparent); border-radius:0; background:none; outline:none;
   height:auto; min-height:0; font:inherit; font-size:clamp(20px, 1.7vw, 30px); font-weight:600; line-height:1.4; letter-spacing:-.03em; color:var(--ink); transition:border-color .3s; }
-.character-studio .cr-voices .cr-line textarea:focus, :root[data-ui="studio"] #main .character-studio[data-character-layout="v2"] .cr-voices .cr-line textarea:focus { border-bottom-color:var(--accent,#d4f25a); box-shadow:none; }
+.character-studio .cr-voices .cr-line textarea:focus, #main .character-studio[data-character-layout="v2"] .cr-voices .cr-line textarea:focus { border-bottom-color:var(--accent,#d4f25a); box-shadow:none; }
 .character-studio .cr-line textarea::placeholder { color:color-mix(in srgb,var(--ink) 30%,transparent); }
 .character-studio .cr-vos { display:grid; gap:22px; }
 .character-studio .cr-vo { display:block; padding:0; border:0; background:none; text-align:left; cursor:pointer; color:color-mix(in srgb,var(--ink) 38%,transparent); transition:color .4s, transform .7s var(--ease); }
@@ -159,5 +159,5 @@
 :root[data-motion="reduced"] .character-studio .cr-pick * { animation-duration:0s !important; transition-duration:0s !important; }
 /* No bar above the room: the title pill and the tools float over it, so the room's light reaches the top of the window
    instead of stopping at a line under them. (The lists reached from More keep their place below the floating tools.) */
-:root[data-ui="studio"] body[data-barless="true"] .character-studio.creation-workbench:has(.cs-stage, .cs-studio-stage:not(.cs-studio-archive)) { padding-top:0; }
+body[data-barless="true"] .character-studio.creation-workbench:has(.cs-stage, .cs-studio-stage:not(.cs-studio-archive)) { padding-top:0; }
 .character-studio .cs-studio-stage[data-mode="use"] .cs-use-flow-wrap { padding-top:84px; }

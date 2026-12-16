@@ -1,5 +1,5 @@
 /* Shared panel controls: headers collapse; the gaps only resize. */
-:root[data-ui="studio"] body .panel-header-toggle {
+body .panel-header-toggle, body .composer-icon-button.panel-header-toggle {
   display:inline-flex; align-items:center; justify-content:center;
   flex:0 0 26px!important; width:26px!important; min-width:26px!important; max-width:26px!important;
   height:26px!important; min-height:26px!important; max-height:26px!important;
@@ -7,62 +7,62 @@
   background:transparent!important; color:var(--muted); box-shadow:none!important;
   cursor:pointer; line-height:1;
 }
-:root[data-ui="studio"] body .panel-header-toggle > .icon {
+body .panel-header-toggle > .icon {
   flex:none; width:14px!important; height:14px!important; max-height:14px!important;
   padding:0!important; object-fit:contain;
 }
-:root[data-ui="studio"] body .panel-header-toggle:hover:not(:disabled):not([aria-disabled=true]) {
+body .panel-header-toggle:hover:not(:disabled):not([aria-disabled=true]) {
   background:var(--surface-hover,var(--surface-2))!important; color:var(--ink);
 }
-:root[data-ui="studio"] body .panel-header-toggle:focus-visible {
+body .panel-header-toggle:focus-visible {
   outline:2px solid var(--accent); outline-offset:-2px;
 }
-:root[data-ui="studio"] body .panel-header-toggle:is(:disabled,[aria-disabled=true]) {
+body .panel-header-toggle:is(:disabled,[aria-disabled=true]) {
   cursor:default; opacity:.4;
 }
-:root[data-ui="studio"] body .panel-header-toggle[hidden] { display:none!important; }
+body .panel-header-toggle[hidden] { display:none!important; }
 
 /* The owning layout controls the gap and retains its named collapsed rail. */
-:root[data-ui="studio"] body .panel-resize-gap [role=separator],
-:root[data-ui="studio"] body [role=separator].panel-resize-gap {
+body .panel-resize-gap [role=separator],
+body [role=separator].panel-resize-gap {
   display:flex; align-items:center; justify-content:center;
   flex:1 1 auto; width:100%; height:100%; min-width:0; min-height:0;
   box-sizing:border-box; margin:0; padding:0;
   background:transparent!important; border:0;
   cursor:col-resize; touch-action:none;
 }
-:root[data-ui="studio"] body .panel-resize-gap [role=separator]:not(.composer-region-resize),
-:root[data-ui="studio"] body [role=separator].panel-resize-gap { position:relative; }
-:root[data-ui="studio"] body .panel-resize-gap [role=separator]::after,
-:root[data-ui="studio"] body [role=separator].panel-resize-gap::after {
+body .panel-resize-gap [role=separator]:not(.composer-region-resize),
+body [role=separator].panel-resize-gap { position:relative; }
+body .panel-resize-gap [role=separator]::after,
+body [role=separator].panel-resize-gap::after {
   content:""; position:absolute; inset-block:12px; left:50%; transform:translateX(-50%);
   width:1px; height:auto; margin:0; border-radius:0;
   background:var(--border-strong,var(--line)); opacity:0; pointer-events:none;
 }
-:root[data-ui="studio"] body .panel-resize-gap [role=separator]:is(:hover,:focus-visible)::after,
-:root[data-ui="studio"] body [role=separator].panel-resize-gap:is(:hover,:focus-visible)::after,
-:root[data-ui="studio"] body .composer-regions-resizing .panel-resize-gap [role=separator]:focus::after {
+body .panel-resize-gap [role=separator]:is(:hover,:focus-visible)::after,
+body [role=separator].panel-resize-gap:is(:hover,:focus-visible)::after,
+body .composer-regions-resizing .panel-resize-gap [role=separator]:focus::after {
   opacity:.45;
 }
-:root[data-ui="studio"] body .panel-resize-gap [role=separator][aria-disabled=true],
-:root[data-ui="studio"] body [role=separator].panel-resize-gap[aria-disabled=true] { cursor:default; }
-:root[data-ui="studio"] body .panel-resize-gap [role=separator][aria-disabled=true]::after,
-:root[data-ui="studio"] body [role=separator].panel-resize-gap[aria-disabled=true]::after { visibility:hidden; }
+body .panel-resize-gap [role=separator][aria-disabled=true],
+body [role=separator].panel-resize-gap[aria-disabled=true] { cursor:default; }
+body .panel-resize-gap [role=separator][aria-disabled=true]::after,
+body [role=separator].panel-resize-gap[aria-disabled=true]::after { visibility:hidden; }
 
 /* A budgeted native scrollbar may share a Composer gap. The carrier must not
    intercept its thumb, and the visual marker still belongs to the full gap. */
-:root[data-ui="studio"] body .composer-region-divider[data-panel-native-gutter] { pointer-events:none; overflow:visible; }
-:root[data-ui="studio"] body .composer-region-divider[data-panel-native-gutter] > .composer-region-resize {
+body .composer-region-divider[data-panel-native-gutter] { pointer-events:none; overflow:visible; }
+body .composer-region-divider[data-panel-native-gutter] > .composer-region-resize {
   inset-inline-start:var(--panel-resize-native-gutter);
   width:max(6px,calc(100% - var(--panel-resize-native-gutter))); pointer-events:auto;
 }
-:root[data-ui="studio"] body .composer-region-divider[data-panel-native-gutter] > .composer-region-resize::after {
+body .composer-region-divider[data-panel-native-gutter] > .composer-region-resize::after {
   left:calc(var(--panel-layout-gap,12px) / 2 - var(--panel-resize-native-gutter));
 }
 
 /* Named closed rails share one surface; the transparent tail reveals the actual
    surrounding canvas instead of another hard-coded panel background. */
-:root[data-ui="studio"] {
+:root {
   --panel-closed-fill:linear-gradient(180deg,
     color-mix(in srgb,var(--surface-3) 85%,transparent) 0%,
     color-mix(in srgb,var(--surface-2) 70%,transparent) 38%,
@@ -74,7 +74,7 @@
 }
 
 /* Clear only closed carriers. Expanded cards and resize gaps retain their layout. */
-:root[data-ui="studio"] body #main :is(
+body #main :is(
   [data-asset-navigation-panel][data-asset-navigation-collapsed=true],
   .asset-detail-grid > :is(.asset-detail-visual,.asset-detail-content)[data-asset-region-collapsed=true],
   .asset-detail-grid > .asset-detail-related:not([open]),
@@ -92,7 +92,7 @@
   border:0!important; background:transparent!important; box-shadow:none!important;
 }
 
-:root[data-ui="studio"] body #main :is(
+body #main :is(
   [data-asset-navigation-panel][data-asset-navigation-collapsed=true] > .asset-navigation-rail,
   .asset-detail-closed,
   .asset-detail-related:not([open]) > .asset-detail-related-heading,
@@ -105,7 +105,7 @@
   border:0!important; border-radius:8px!important; box-shadow:none!important;
   background:var(--panel-closed-fill)!important; color:var(--muted)!important;
 }
-:root[data-ui="studio"] body #main :is(
+body #main :is(
   [data-asset-navigation-panel][data-asset-navigation-collapsed=true] > .asset-navigation-rail,
   .asset-detail-closed,
   .asset-detail-related:not([open]) > .asset-detail-related-heading,
@@ -119,7 +119,7 @@
 }
 
 /* Nested restore controls must not paint a second box over the fading rail. */
-:root[data-ui="studio"] body #main :is(
+body #main :is(
   [data-asset-navigation-panel][data-asset-navigation-collapsed=true] .asset-region-toggle,
   .asset-detail-closed .asset-region-toggle,
   .asset-detail-related:not([open]) .asset-detail-related-closed,
@@ -132,7 +132,7 @@
   border:0!important; background:transparent!important; box-shadow:none!important;
   color:inherit;
 }
-:root[data-ui="studio"] body #main :is(
+body #main :is(
   [data-asset-navigation-panel][data-asset-navigation-collapsed=true] .asset-region-label,
   .asset-detail-closed .asset-region-label,
   .asset-detail-related:not([open]) .asset-region-label,

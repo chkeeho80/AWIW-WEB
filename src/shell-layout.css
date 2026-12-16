@@ -10,17 +10,17 @@
 .app-header .breadcrumb { flex:0 0 auto; font-size:12px; gap:0; }
 .app-header .breadcrumb strong { font-weight:650; }
 .app-header .section-navigation {
-  flex:1; min-width:0; height:100%; padding:0; gap:4px; align-items:stretch;
+  flex:1; min-width:0; height:100%; padding:0; align-items:stretch;
   flex-wrap:nowrap; border:0; background:transparent; scrollbar-width:none;
 }
 .app-header .section-navigation::-webkit-scrollbar { display:none; }
 .app-header .section-navigation a {
   display:flex; align-items:center; justify-content:center; padding:0 12px;
-  min-height:40px; font-size:12px; transition:color var(--shell-motion),background var(--shell-motion);
+  min-height:40px; transition:color var(--shell-motion),background var(--shell-motion);
 }
 .app-header .section-navigation a:hover { background:var(--surface-hover); }
 .app-header .section-navigation a:focus-visible { outline-offset:-5px; }
-.app-header .section-navigation a[aria-current=page] { box-shadow:inset 0 -2px var(--accent); }
+.app-header .section-navigation a[aria-current=page] { }
 .app-header .section-navigation .civitai-ratings-button { align-self:center; margin-left:auto; flex:0 0 auto; }
 /* Keep a semantic route heading without repeating the selected navigation tab. */
 #page-heading {

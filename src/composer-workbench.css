@@ -28,7 +28,7 @@ body.composer-page .composer-workbench-toolbar {
 
 /* Writing tools stay light; the mask lets every theme use its own accent. */
 body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare) {
-  position:relative; border:0; border-radius:0; background:transparent;
+  position:relative; border-width: 0; border-style: none; border-radius:0;
   box-shadow:none; color:var(--muted);
 }
 body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare.composer-icon-button)::before {
@@ -71,14 +71,14 @@ body.composer-page .composer-panel-header :is(h2,h3,.cv-inspector-heading) {
 }
 body.composer-page .composer-panel-header .composer-icon-button {
   width:32px; min-width:32px; height:32px; min-height:32px; align-self:center;
-  flex:0 0 32px; padding:0; margin:0; border:0;
-  border-radius:0; background:transparent;
+  flex:0 0 32px; padding:0; margin:0;
+  border-radius:0;
 }
 body.composer-page .composer-panel-header .button:not(.composer-icon-button) {
-  min-height:32px; height:32px; padding:0 10px; font-size:11px;
+  min-height:32px; height:32px; padding:0 10px;
 }
 body.composer-page :is(.cm-workspace,.cr-workspace) :is(input:not([type=checkbox]):not([type=radio]),select,.choice-picker-trigger) {
-  box-sizing:border-box; height:32px; min-height:32px; padding:5px 9px; font-size:12px;
+  box-sizing:border-box;
 }
 body.composer-page :is(.cm-workspace,.cr-workspace) :is(.cm-actions,.cr-actions) > .button:not(.composer-icon-button) {
   min-height:32px; padding:5px 10px; font-size:11px;

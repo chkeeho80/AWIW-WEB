@@ -7,7 +7,7 @@
 
 /* Shared image, video and music libraries use the same native surfaces and controls. */
 
-:root[data-ui="studio"]:is([data-studio-page="video-library"],[data-studio-page="music-library"]) .workspace-primary {
+:is([data-studio-page="video-library"],[data-studio-page="music-library"]) .workspace-primary {
   background: linear-gradient(155deg,var(--library-input),var(--library-canvas) 65%,var(--library-canvas-low));
 }
 

@@ -1,5 +1,5 @@
 /* Library surface aliases keep the approved dark tones and share the light theme. */
-:root[data-ui="studio"] {
+:root {
   --library-canvas-low:var(--background);
   --library-canvas:var(--background);
   --library-input:var(--studio-input);
@@ -36,7 +36,7 @@
   --library-selected-line:#97b7d1;
 }
 /* Models, Images and Videos use the existing model thumbnail geometry. */
-:root[data-ui="studio"] {
+:root {
   --library-thumbnail-small-width:216px;
   --library-thumbnail-large-width:264px;
   --library-thumbnail-small-gap:15px;
@@ -45,14 +45,14 @@
   --library-thumbnail-large-ratio:4/5;
 }
 @media(min-width:2500px) {
-  :root[data-ui="studio"] { --library-thumbnail-large-width:275px; --library-thumbnail-large-gap:21px; }
+  :root { --library-thumbnail-large-width:275px; --library-thumbnail-large-gap:21px; }
 }
 @media(max-width:760px) {
-  :root[data-ui="studio"] { --library-thumbnail-large-width:200px; --library-thumbnail-large-gap:12px; }
+  :root { --library-thumbnail-large-width:200px; --library-thumbnail-large-gap:12px; }
 }
 /* Selection colors differ by theme; view controls keep their shared geometry. */
 
-:root[data-ui="studio"][data-theme="dark"] {
+:root[data-theme="dark"] {
   --library-canvas-low:#080808;
   --library-canvas:#090909;
   --library-input:#0b0b0b;
@@ -90,7 +90,7 @@
 }
 
 /* Native model library presentation. Folder trees, filters and detail controls retain their original owners. */
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page .workspace-primary {
+[data-studio-page="models"] body.asset-library-page .workspace-primary {
   background:linear-gradient(155deg,var(--library-input),var(--library-canvas) 65%,var(--library-canvas-low));
 }
 
@@ -103,10 +103,10 @@
 /* Detail uses the product's three independently scrolling regions, with the
    same gallery surface and clear information hierarchy as the Studio result. */
 
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page :is(.model-source-dialog,.model-directory-dialog,.model-preview-dialog) {
+[data-studio-page="models"] body.asset-library-page :is(.model-source-dialog,.model-directory-dialog,.model-preview-dialog) {
   background:var(--library-card-low); border-color:var(--library-line);
 }
-:root[data-ui="studio"][data-studio-page="models"] body.asset-library-page :is(.model-source-dialog,.model-directory-dialog) :is(.model-source-card,.model-folder-selection,.model-folder-results,.model-registration-sync,.model-sync-settings) {
+[data-studio-page="models"] body.asset-library-page :is(.model-source-dialog,.model-directory-dialog) :is(.model-source-card,.model-folder-selection,.model-folder-results,.model-registration-sync,.model-sync-settings) {
   background:var(--library-card); border-color:var(--library-line);
 }
 
