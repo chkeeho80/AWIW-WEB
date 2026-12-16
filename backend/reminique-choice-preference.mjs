@@ -46,7 +46,7 @@ function evidence(rows,axis,now,size) {
   }
   if(votes.length<4)return;
   const dayWinner=batch=>Math.sign(batch.reduce((s,v)=>s+v.score,0))||null;
-  const {daily,batches}=choiceWindow(votes.reverse(),now,dayWinner,rows.at(-1).at);
+  const {daily,batches,restored}=choiceWindow(votes.reverse(),now,dayWinner,rows.at(-1).at);
   const eligible=batches.flat();
   if(eligible.length<4||eligible.every(r=>r.pick===eligible[0].pick))return;
   // Mixed days can inform the ordinary estimate, but cannot accelerate it.
@@ -59,8 +59,8 @@ function evidence(rows,axis,now,size) {
   // fall back to the ordinary estimate instead of cherry-picking the matches.
   if(change&&!weak.some(v=>v.seq>=change.priorStart&&
     v.score*(v.seq>=batches[change.from][0].seq?change.current:change.previous)<0)){
-    return {side:change.current>0?0:1,trendSeq:batches.at(-3)[0].seq,temporary:false,
-      confidence:choiceConfidence(batches.slice(change.from).flat(),'preference',size)};
+    return {side:change.current>0?0:1,trendSeq:restored===undefined?batches.at(-3)[0].seq:0,temporary:false,
+      confidence:choiceConfidence(batches.slice(change.from).flat(),'preference',size,true,restored)};
   }
   batches.reverse();
   // Count one day of repeated picks as one update. Only relevant days
@@ -93,9 +93,9 @@ function evidence(rows,axis,now,size) {
   if(Math.abs(score)<required*Math.sqrt(variance)&&Math.abs(total)<2*Math.sqrt(energy))return;
   // Withhold a stale direction when the latest relevant day disagrees.
   if(daily&&recent[0]*score<0)return;
-  const trendSeq=daily&&recent.every(v=>v*score>0)?batches[2][0].seq:0;
+  const trendSeq=restored===undefined&&daily&&recent.every(v=>v*score>0)?batches[2][0].seq:0;
   return {side:score>0?0:1,trendSeq,temporary:!daily,
-    confidence:choiceConfidence(eligible,'preference',size,!daily||recent.filter(v=>v*score>0).length>=2)};
+    confidence:choiceConfidence(eligible,'preference',size,!daily||recent.filter(v=>v*score>0).length>=2,restored)};
 }
 
 export function selectPreference(vectors,history,now) {

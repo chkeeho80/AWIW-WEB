@@ -76,11 +76,11 @@ export function forecastChoice(candidates,rows,now,profile=imageProfile) {
       const local=predictBatches(options,[batch],true);
       return (decision==='similar'?local.similar:local.learned)===pick;
     });
-    trial.confidence=choiceConfidence(scope.flat(),decision,candidates.length,consistent);
+    trial.confidence=choiceConfidence(scope.flat(),decision,candidates.length,consistent,restored);
     if(!daily)trial.validDay=localDay(now);
     if(trial.confidence==='review')return trial;
   }
-  if(daily&&batches.length>=5&&pick!==null&&batches.slice(-3).every(batch=>dayWinner(batch)===pick)){
+  if(restored===undefined&&daily&&batches.length>=5&&pick!==null&&batches.slice(-3).every(batch=>dayWinner(batch)===pick)){
     trial.trendSeq=batches.at(-3)[0].seq;
   }
   return trial;
