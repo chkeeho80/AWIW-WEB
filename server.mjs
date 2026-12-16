@@ -334,8 +334,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   gallery.setOriginWorksProvider?.(()=>canvasAssets.works());
   // The library keeps what a production made along the way out of its lists. Asking production for that read the production
   // database, its jobs and the library catalog again on the first page of every list (0.1-0.4 s, while the server waited),
-  // though nothing had changed. The answer is kept while the production database, the production jobs and the library
-  // catalog stay as they were; a production copy removed outside the app is noticed within a minute. A canvas's own list is
+  // though nothing had changed. The answer is kept while the production database, the production jobs and the pictures
+  // in the library (added, removed, moved, replaced: not thumbnails or details still being prepared) stay as they were;
+  // a production copy removed outside the app is noticed within a minute. A canvas's own list is
   // cheap and read every time.
   let productionMemo=null;
   const productionFingerprint=async()=>{const file=resolve(dataDir,'director','director.sqlite3'),mark=async name=>{try{const info=await stat(name);return info.size+':'+info.mtimeMs;}catch{return'-';}};

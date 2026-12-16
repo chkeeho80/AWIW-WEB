@@ -100,6 +100,7 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
       }
       if (body.action==='quarantine') { if (sources().some(s=>inside(s.path,quarantine))) throw fail(409,'Quarantine must be outside all registered model folders.'); folder = path.join(quarantine,id); }
       const destination = path.join(folder,newStem+model.extension);
+      if (body.action!=='quarantine') library.assertMoveDestination({sourceId:target.id,path:destination,id:model.id});
       if (key(destination)===key(model.path)) throw fail(400,'Choose a different name or folder. Case-only renames are not supported.');
       const entries = await namespace(fromFolder), siblingModels = [...entries.values()].filter(file=>key(file)!==key(model.path)&&MODEL_EXTENSIONS.has(path.extname(file).toLowerCase())&&path.basename(file,path.extname(file)).toLocaleLowerCase('en-US')===originalStem.toLocaleLowerCase('en-US'));
       const shared = siblingModels.length>0, files = [], preservedShared = [], warnings=[];

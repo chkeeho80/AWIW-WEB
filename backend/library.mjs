@@ -358,6 +358,8 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
           const markMissing=db.prepare("UPDATE models SET availability='missing',hash='',hashes='[]',hash_profile_version=0,hash_status='idle',hash_error='',preview_relative=NULL,preview_mime=NULL WHERE id=?");
           const retainedDeletion=db.prepare('SELECT 1 FROM model_deletion_receipts WHERE model_id=? AND signature=? AND delete_metadata=0 LIMIT 1');
           for(const row of db.prepare('SELECT id,relative_path,availability,signature FROM models WHERE source_id=? AND seen_token<>?').all(id,token))if(inScope(row)){
+            // A record inside a folder the person left out is not a missing file: it leaves the list, as leaving the folder out does.
+            if(isExcludedPath(source.path,row.relative_path,excluded)){hashEnrichments.delete(row.id);db.prepare('DELETE FROM models WHERE id=?').run(row.id);continue;}
             // Only an explicit file deletion with retained metadata preserves
             // hashes. Quarantine and ordinary missing-file scans keep their
             // existing invalidation behavior; a new file revision never inherits it.
@@ -594,6 +596,8 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
   }
   function assertMoveDestination({sourceId,path:target,id}) {
     const s=requireSource(sourceId);if(!inside(s.path,target)||keyPath(s.path)===keyPath(target))throw error(409,'The destination is outside its registered model folder.');
+    // A model moved into a folder the person left out would be listed there and then shown as missing by the next read.
+    if(isExcludedPath(s.path,target,readExcludedFolders(s.excluded)))throw error(409,'This folder is left out of the model library. Choose another folder, or bring it back in first.');
     const relative=path.relative(s.path,target),relativeKey=relativeKeyOf(relative);
     if(db.prepare('SELECT id FROM models WHERE source_id=? AND relative_key=? AND id<>?').get(sourceId,relativeKey,id))throw error(409,'The destination already has a saved model record. Choose another folder.');
   }
