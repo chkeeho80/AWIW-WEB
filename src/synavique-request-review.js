@@ -56,9 +56,35 @@ export function createRequestReview({button,request,tr,finished}){
     box.showModal();
     const unavailable=()=>{note.textContent=tr('Review unavailable. You can still choose as usual.','검토할 수 없어요. 그대로 후보를 고를 수 있어요.');};
     try{
+      // Start before the round trip. Sleep can pause the monotonic clock,
+      // while a wall clock adjustment must never extend permission.
+      const start=Date.now(),tick=performance.now();
       const data=await post({action:'inspect'});
       if(!current(view)||signal.aborted)return;
-      if(!data?.ticket||!data.options?.length){unavailable();return;}
+      if(!data?.ticket||!data.options?.length||!Number.isFinite(data.validForMs)){unavailable();return;}
+      const remaining=()=>data.validForMs-Math.max(Date.now()-start,performance.now()-tick);
+      let timer;
+      function stop(){
+        clearTimeout(timer);
+        doc.removeEventListener('visibilitychange',checkExpiry);
+      }
+      function checkExpiry(){
+        clearTimeout(timer);
+        const left=remaining();
+        if(left>0){
+          timer=setTimeout(checkExpiry,Math.ceil(left));
+          return true;
+        }
+        stop();
+        pair.replaceChildren();
+        choices.replaceChildren();
+        note.textContent=tr('This preview expired. Close it and reopen to compare.','확인 시간이 지났어요. 창을 닫고 다시 열어 비교해 주세요.');
+        cancel.focus();
+        return false;
+      }
+      if(!checkExpiry())return;
+      signal.addEventListener('abort',stop,{once:true});
+      doc.addEventListener('visibilitychange',checkExpiry);
       for(const [label,text] of [[tr('Earlier','그때'),data.prior],[tr('Now','이번'),data.current]]){
         add(pair,'dt',label);add(pair,'dd',text);
       }
@@ -72,6 +98,8 @@ export function createRequestReview({button,request,tr,finished}){
         action.type='button';
         action.onclick=async click=>{
           if(!click.isTrusted||!current(view)||signal.aborted||action.disabled)return;
+          if(!choices.contains(action)||!checkExpiry())return;
+          stop();
           for(const b of choices.children)b.disabled=true;
           note.textContent=tr('Comparing…','두 요청을 비교하고 있어요.');
           button.disabled=true;

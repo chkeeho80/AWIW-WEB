@@ -82,8 +82,10 @@ export async function runChoiceReview({advisor,batch,body,modelFor,active,refres
       const options=await advisor.options(modelFor);
       if(!options.length||!await confirmed())return;
       const token=randomUUID();
-      batch.ticket={token,options,until:Math.min(batch.until,now()+90000)};
-      return {ticket:token,prior:question.prior,current:question.current,
+      const issued=now(),until=Math.min(batch.until,issued+90000);
+      if(!(until>issued))return;
+      batch.ticket={token,options,until};
+      return {ticket:token,validForMs:until-issued,prior:question.prior,current:question.current,
         options:options.map(({id,kind})=>({id,kind}))};
     }
     // The final synchronous writer guard runs after the asynchronous
