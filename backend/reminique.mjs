@@ -303,11 +303,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           return {data};
         }
         const data=await memoryHistory.modelExperience.report(body,signal);
-        if(data.writerMode && memoryHistory.imageChoices){
-          if(body.action!=='read')memoryHistory.imageChoices.discard();
+        for(const field of ['imageChoices','videoChoices']){
+          const choices=memoryHistory[field];
+          if(!data.writerMode||!choices)continue;
+          if(body.action!=='read')choices.discard();
           try {
-            const comparison=await memoryHistory.imageChoices.report();
-            if(comparison)data.imageChoices=comparison;
+            const comparison=await choices.report();
+            if(comparison)data[field]=comparison;
           } catch { /* A missing catalogue never blocks the other reports. */ }
         }
         return {data};

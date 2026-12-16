@@ -1,0 +1,103 @@
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+
+const windowMs=15*60000;
+export const key=(room,message)=>JSON.stringify([room,message]);
+export const liveItems=message=>message.mediaPreviews.filter(item=>item.status!=='unavailable');
+export const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.revision]));
+
+
+// Previews and video files have different owners. Both must bind a forecast
+// to exactly one complete, ordered set of still-eligible asset revisions.
+export function createChoiceSession({engine,scope,open,dataDir,resultAssets,libraryIds,now}){
+  const kind=engine.scope.domain, pending=new Map();
+  function release(id,keep=false) {
+    const batch=pending.get(id);
+    if(batch){
+      batch.frozen=true;
+      batch.controller?.abort();
+      if(!keep)batch.job?.controller.abort();
+    }
+    clearTimeout(pending.get(id)?.timer);
+    pending.delete(id);
+  }
+
+  function discard(room) {
+    for (const [id,row] of pending) if (!room||row.room===room) release(id);
+  }
+  function begin(room,message){
+    if(!resultAssets||message.role!=='assistant'||message.status!=='complete'||
+       (room.purpose??'general')!=='general'||room.deletedAt)return;
+    const items=liveItems(message),ids=items.map(x=>x.assetId);
+    if(items.length<2||items.length>6||new Set(ids).size!==items.length||
+        items.some(x=>x.source!=='asset'||x.mediaType!==kind||!x.revision||!x.assetId))return;
+    const current=scope();
+    if(!current)return;
+    const id=key(room.id,message.id),stamp=fingerprint(items);
+    for(const [k,row] of pending)if(now()>=row.until||row.scope!==current)release(k);
+    let batch=pending.get(id);
+    if(!batch||batch.stamp!==stamp){
+      release(id);
+      if(pending.size>=16)release(pending.keys().next().value);
+      const timer=setTimeout(()=>release(id),windowMs).unref();
+      batch={room:room.id,scope:current,stamp,until:now()+windowMs,samples:new Map(),buffers:new Map(),timer};
+      pending.set(id,batch);
+    }
+    return {items,ids,id,batch,current};
+  }
+  function snapshots(ids,tests) {
+    const rows=new Map(),blocked=new Set();
+    const db=open();
+    const keys=JSON.stringify(ids);
+    for(const {asset} of db.prepare(`SELECT value AS asset FROM json_each(?)
+      WHERE value IN (SELECT asset FROM excluded) OR value IN (SELECT asset FROM memory_omitted)`).iterate(keys))blocked.add(asset);
+    // The catalogue labels test outputs independently of the older exact-revision list.
+    if(libraryIds){
+      const allowed=libraryIds(ids,tests);
+      for(const id of ids)if(!allowed.has(id))blocked.add(id);
+    }else{
+      const catalog=new DatabaseSync(join(dataDir,'gallery.sqlite3'),{readOnly:true});
+      try{
+        for(const {id} of catalog.prepare("SELECT image_id AS id FROM gallery_origin WHERE feature='test' AND image_id IN (SELECT value FROM json_each(?))").iterate(keys))blocked.add(id);
+      }finally{catalog.close();}
+    }
+    for(const item of resultAssets(ids)){
+      if(item.mediaType!==kind||item.availability!=='available'||!item.signature||blocked.has(item.id))continue;
+      const version=revisionKey(item.id,item.signature);
+      if(!tests.has(version))rows.set(item.id,version);
+    }
+    return rows;
+  }
+
+  // Consume before awaiting verification of the winner. Never reconstruct a
+  // missing forecast during scoring, including on retry or after a restart.
+  function take(roomId,message,shown,seenSuggestion) {
+    if(!isWorkspaceRequest())return;
+    const id=key(roomId,message.id),batch=pending.get(id);
+    release(id,true);
+    if(batch?.source&&!batch.source.current())return;
+    // A client flag may only suppress scoring. It cannot establish a recommendation.
+    if(seenSuggestion&&!batch?.revealed)return;
+    if(!Array.isArray(shown)||!batch?.trial||batch.scope!==scope()||batch.until<=now())return;
+    const items=liveItems(message);
+    if(batch.stamp!==fingerprint(items)||shown.length!==items.length||
+        items.some((x,i)=>x.id!==shown[i]))return;
+    return batch;
+  }
+  async function validate(batch,message,asset) {
+    if(!batch||batch.scope!==scope()||batch.until<=now())return;
+    const tests=await verifiedTests(dataDir);
+    if(batch.source&&!batch.source.current())return;
+    const {candidates}=batch.trial;
+    const live=snapshots(candidates.map(x=>x.id),tests);
+    const pick=candidates.findIndex(x=>x.id===asset);
+    if(batch.scope!==scope()||batch.until<=now()||pick<0||batch.stamp!==fingerprint(liveItems(message))||
+       !candidates.every(c=>live.get(c.id)===c.version))return;
+    const result=engine.settle(batch.trial,pick,now(),batch.revealed);
+    if(result)return {...result,job:batch.job,scope:batch.scope,until:batch.until};
+  }
+
+  return {begin,pending,release,discard,snapshots,take,validate};
+}

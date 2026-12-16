@@ -1453,7 +1453,7 @@
     },
     {
       "path": "src/reminique-model-experience.js",
-      "sha256": "4c5e0cd94d3b6ca526b1ca5fd1bbdb5f459df0eb22c7bcd71235101f595ca1a3"
+      "sha256": "8977277ec551a89a6754293d7dd5942718f77f51dd7baef271bf02f3b45d59cb"
     },
     {
       "path": "src/reminique-one-picture.js",
@@ -1741,7 +1741,7 @@
     },
     {
       "path": "src/synavique-talk.js",
-      "sha256": "c3492ea972aa0fce417f4698439f064d9773d02939e1613a1922e6b77ab9b844"
+      "sha256": "bb397c458d1c70f82b272c8757a18dc58d23e89dd90a82a429b0dc5135a0e22c"
     },
     {
       "path": "src/system-tools-v2.css",
@@ -1844,7 +1844,7 @@
     {
       "path": "public/app/app.js",
       "size": 516492,
-      "sha256": "7919681c3d58aab3b4de162b9eb3ce2ed74f015559eeabb0d3d9e38a7e976889"
+      "sha256": "41e60e66452fbbe79fec48ae2edf3695c7ebc7110d6802b95855640e39b07161"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-WPNYMIVH.js",
@@ -2267,9 +2267,9 @@
       "sha256": "2590886f55804818f7929b2f5a855799f6a9ec7e8bdecb7ce38ac4ec14a6041b"
     },
     {
-      "path": "public/app/chunks/reminique-space-7SZEJOHP.js",
-      "size": 117231,
-      "sha256": "edfed238cb3f681ec8f943443b1dfc0e212850b4caac1fb3caf32272badc5931"
+      "path": "public/app/chunks/reminique-space-TNK2YXIW.js",
+      "size": 119060,
+      "sha256": "862ec337aaf6d99e7342606a60f0a5b5daaecd102d1d64098f73ac6de4d52c3e"
     },
     {
       "path": "public/app/chunks/settings-globe-25QQ3OPU.js",
@@ -2277,9 +2277,9 @@
       "sha256": "e72a922bc769285ff55c850f31409c6fd05a4df639db3edd8a3d7066bf007260"
     },
     {
-      "path": "public/app/chunks/synavique-talk-SPXN5YUS.js",
-      "size": 77213,
-      "sha256": "74e0e4815793f31eb9c291ad7b69b181daf0ad3b106daae45a3318bdc0fa040d"
+      "path": "public/app/chunks/synavique-talk-LP7OWVCF.js",
+      "size": 78573,
+      "sha256": "907ed6f32ce9783b02e4ed9b8bdb8c41ea84c99d0d10a7d68d4328eb809a1c89"
     },
     {
       "path": "public/app/chunks/youtube-connection-settings-5TYWD6IA.js",
@@ -2557,10 +2557,10 @@
     "/src/library-reel.js": "/public/app/chunks/library-reel-44N5R32B.js",
     "/src/library-table.js": "/public/app/chunks/library-table-QYBBGYPU.js",
     "/src/records-day.js": "/public/app/chunks/records-day-3MCUUYZS.js",
-    "/src/reminique-space.js": "/public/app/chunks/reminique-space-7SZEJOHP.js",
+    "/src/reminique-space.js": "/public/app/chunks/reminique-space-TNK2YXIW.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/settings-globe.js": "/public/app/chunks/settings-globe-25QQ3OPU.js",
-    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-SPXN5YUS.js",
+    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-LP7OWVCF.js",
     "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-5TYWD6IA.js"
   }
 }

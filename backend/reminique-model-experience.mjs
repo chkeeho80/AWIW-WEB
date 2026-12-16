@@ -1,4 +1,5 @@
 import { forgetPairUses } from './reminique-pair-outcomes.mjs';
+import { setupVideoChoices } from './reminique-video-choices.mjs';
 import { setupImageChoices } from './reminique-image-choices.mjs';
 import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -88,6 +89,7 @@ export function setupModelExperience(db) {
   setupCorrectionChoices(db);
   setupWriter(db);
   setupImageChoices(db);
+  setupVideoChoices(db);
   db.exec(`CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
       UPDATE memory_model_control SET revision=revision+1;
     END;
@@ -157,6 +159,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
   function prune(db) {
     db.prepare('DELETE FROM memory_image_choices WHERE at<=?').run(now()-90*day);
+    db.prepare('DELETE FROM memory_video_choices WHERE at<=?').run(now()-90*day);
     const cutoff=now()-90*day;
     db.prepare('DELETE FROM memory_model_checks WHERE at<=?').run(cutoff);
     db.prepare('DELETE FROM memory_draft_pairs WHERE at<=?').run(cutoff);
@@ -200,7 +203,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           .run(clear || writer ? null : Number(body.enabled), body.revision);
         if (!result.changes) throw failure(409);
         if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
-        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings; DELETE FROM memory_pair_outcomes; DELETE FROM memory_image_choices');
+        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings; DELETE FROM memory_pair_outcomes; DELETE FROM memory_image_choices; DELETE FROM memory_video_choices');
         db.exec('COMMIT');
         pending.clear();
         controls.clear();
@@ -214,7 +217,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
-    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings UNION ALL SELECT 1 FROM memory_pair_outcomes UNION ALL SELECT 1 FROM memory_image_choices LIMIT 1').get();
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings UNION ALL SELECT 1 FROM memory_pair_outcomes UNION ALL SELECT 1 FROM memory_image_choices UNION ALL SELECT 1 FROM memory_video_choices LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
     return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
@@ -464,5 +467,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','pickedImage','imageShape','pickedImagePalette','photoTemperature','photoContrast','photoSaturation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  function videoChoiceScope(){
+    const {active,scope,blocked}=settings();
+    return active && !['medium','pickedVideo','direction','duration','sound','pickedVideoPalette']
+      .some(topic=>blocked.has(topic)) ? scope : null;
+  }
+  return {discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }

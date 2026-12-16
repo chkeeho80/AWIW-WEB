@@ -112,6 +112,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
     suggestion=createImageSuggestion({box:refs.suggestion,frame:refs.frame,request,tr});
     refs.frame.addEventListener('load',refreshSuggestion,true);
+    refs.frame.addEventListener('playing',startVideoComparison,true);
+    document.addEventListener('visibilitychange',resetVideoExposure);
     remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>{handoff?.paint(busy);pairs?.sync();refreshSuggestion();}});
     handoff=createWorkChoice({root,trigger:refs.work,request,esc,fail,room:()=>roomId,openRoom,
       auto:()=>remembrance.current()?.mode==='auto',hasDraft:()=>!!(refs.input.value.trim()||staged.length),
@@ -193,6 +195,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const order=previous?.length===choosing.items.length?previous:choosing.items.map((_,i)=>i);
       pickOrder.set(choosing.key, order);
       frame = choosing.items.map((item, i) => { const k = (pickOrder.get(choosing.key) || order).indexOf(i), pos = k === 0 ? 'centre' : k === 1 ? 'right' : k === choosing.items.length - 1 ? 'left' : 'out';
+        if(pos==='centre'&&item.mediaType==='video')return `<div class="syt-shot" data-pos="centre" data-i="${i}">${media(item,'syt-pic syt-main')}</div>`;
         return `<button type="button" class="syt-shot" data-act="turn" data-i="${i}" data-pos="${pos}">${media(item, 'syt-pic')}</button>`; }).join(''); }
     else if (current) frame = `<div class="syt-shot" data-pos="centre"${current.mediaType === 'image' ? ' data-act="big"' : ''}>${media(current, 'syt-pic syt-main')}</div>`;
     const key = (choosing ? 'p' + choosing.key + (pickOrder.get(choosing.key) || []).join() : 'c' + (current?.id || '')) + list.length;
@@ -229,9 +232,44 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if(shown)suggestion?.update({room:roomId,message:choosing.messageId,shown,revision:option.revision});
     else suggestion?.update(null);
   }
+  function resetVideoExposure(){
+    if(exposed?.video)exposed.video=null;
+    if(!document.hidden&&exposed?.started)videoExposure();
+  }
+  function videoExposure(){
+    if(!choosing||!roomId||document.hidden||choosing.items.length<2||choosing.items.length>6||
+       !choosing.items.every(item=>item.assetId&&item.mediaType==='video'))return;
+    const centre=refs.frame.querySelector('[data-pos="centre"] video.syt-pic');
+    const current=centre&&choosing.items[Number(centre.parentElement.dataset.i)];
+    if(!current||!centre.getClientRects().length||!centre.videoWidth||centre.error)return;
+    const key=JSON.stringify([roomId,choosing.key,choosing.items.map(x=>[x.id,x.revision])]);
+    if(exposed?.key!==key)exposed={key,seen:new Set()};
+    // Count only time actually played on the visible centre card.
+    let played=0;
+    for(let i=0;i<centre.played.length;i++)played+=centre.played.end(i)-centre.played.start(i);
+    if(exposed.video!==centre){
+      exposed.video=centre;
+      exposed.start=played;
+    }
+    if(played-exposed.start>=.25)exposed.seen.add(current.id);
+    return exposed;
+  }
+  function startVideoComparison(event){
+    if(!event.isTrusted||event.target!==refs.frame.querySelector('[data-pos="centre"] video.syt-pic'))return;
+    const view=videoExposure();
+    if(!view||view.started)return;
+    view.started=true;
+    void request(`/rooms/${roomId}/messages/${choosing.messageId}/video-comparison`,
+      {method:'POST',body:{shown:choosing.items.map(x=>x.id)}}).catch(()=>{});
+  }
   function shownCards(event) {
     if(!choosing || (event&&!event.isTrusted) || document.hidden) return;
     const {key,items}=choosing;
+    if(items[0]?.mediaType==='video'){
+      const view=videoExposure();
+      if(view?.started&&items.every(item=>view.seen.has(item.id)))return items.map(item=>item.id);
+      return;
+    }
     if(exposed?.key!==key) exposed={key,seen:new Set()};
     const previews=[...refs.frame.querySelectorAll('img.syt-pic')];
     if(previews.length!==items.length)return;
@@ -589,6 +627,8 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   let onLanguage = null;
   function unmount() {
     refs.frame?.removeEventListener('load',refreshSuggestion,true);
+    refs.frame?.removeEventListener('playing',startVideoComparison,true);
+    document.removeEventListener('visibilitychange',resetVideoExposure);
     suggestion?.reset();suggestion=null;
     exposed=null;
     question?.dispose();question=null;

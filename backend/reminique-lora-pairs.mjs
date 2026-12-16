@@ -50,16 +50,17 @@ const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(
 // Use the general library, including its managed output path. Unlike a
 // listing, a pairing must be reproducible. As with reminiquePicture and
 // the visual index, wait for a completed scan and skip paused sources.
-function libraryPictures() {
+function libraryPictures(media='image') {
+  if(media!=='image'&&media!=='video')throw new TypeError('Expected a visual medium');
   const scope=galleryLibraryScope({},'i.');
-  return {sql:`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='image'
+  return {sql:`i.availability='available' AND s.status='ready' AND ${galleryMediaTypeSql('i.')}='${media}'
     AND ${scope.sql}`,args:scope.args};
 }
 
 // Picks live in the memory store. Check their IDs on the Gallery connection
 // that owns both the live character projection and the production links.
-export function pairingSignalIds(db,ids,tests) {
-  const scope=libraryPictures(), allowed=new Set();
+export function pairingSignalIds(db,ids,tests,media) {
+  const scope=libraryPictures(media), allowed=new Set();
   const rows=db.prepare(`SELECT i.id,i.signature FROM images i JOIN sources s ON s.id=i.source_id
     WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}`).iterate(JSON.stringify(ids),...scope.args);
   for(const row of rows)if(!testOutput(row,{tests}))allowed.add(row.id);

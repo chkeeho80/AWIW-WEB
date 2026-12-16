@@ -233,6 +233,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),
     resultAsset:id=>gallery.productionCatalog({assetIds:[id]}).items[0],
     resultAssets:assetIds=>gallery.productionCatalog({assetIds}).items,
+    videoLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'video'),
     workMedia:()=>({
       tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
       jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),

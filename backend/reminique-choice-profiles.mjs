@@ -1,6 +1,6 @@
 // Classify the differences between the options, never the winner. These are
 // properties of the comparison, not explanations of the person's intent.
-function imageContrast(candidates) {
+function visualRanges(candidates) {
   // Stored features are RGB, brightness, saturation, contrast and width share.
   const spread=read=>{
     const values=candidates.map(c=>read(c.values));
@@ -11,8 +11,11 @@ function imageContrast(candidates) {
   const chroma=Math.max(spread(([r,g])=>(r-g)/2),spread(([,g,b])=>(g-b)/2),
     spread(([r,,b])=>(r-b)/2),spread(v=>v[4]));
   const light=Math.max(spread(v=>v[3]),spread(v=>v[5]*100/128));
-  const ranges=[['color',chroma],['light',light],['aspect',spread(v=>v[6])]]
-    .sort((a,b)=>b[1]-a[1]);
+  const ranges=[['color',chroma],['light',light],['aspect',spread(v=>v[6])]];
+  return {ranges,spread};
+}
+function strongest(ranges){
+  ranges.sort((a,b)=>b[1]-a[1]);
   // Small differences in rounded preview measurements should not break ties.
   return ranges[0][1]-ranges[1][1]<4?'mixed':ranges[0][0];
 }
@@ -20,5 +23,14 @@ function imageContrast(candidates) {
 // A schema identifies one set of measurements in one domain. Change it when
 // the meaning, order or units of a feature change, even at the same width.
 export const imageProfile=Object.freeze({
-  domain:'image',schema:'preview-v1',width:7,scale:100,embeddingSize:512,classify:imageContrast,
+  domain:'image',schema:'preview-v1',width:7,scale:100,embeddingSize:512,classify:candidates=>strongest(visualRanges(candidates).ranges),
+});
+
+export const videoProfile=Object.freeze({
+  domain:'video',schema:'frames-v1',width:11,scale:100,
+  classify(candidates){
+    const {ranges,spread}=visualRanges(candidates);
+    return strongest([...ranges,['motion',Math.max(spread(v=>v[7]),spread(v=>v[8]))],
+      ['duration',spread(v=>v[9])],['sound',spread(v=>v[10])]]);
+  },
 });

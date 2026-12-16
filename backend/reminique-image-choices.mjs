@@ -1,6 +1,5 @@
 import { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
-import { DatabaseSync } from 'node:sqlite';
-import { join } from 'node:path';
+import { createChoiceSession, key, liveItems, fingerprint } from './reminique-choice-session.mjs';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
@@ -10,10 +9,7 @@ import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from 
 import { localDay } from './reminique-choice-days.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 
-const {lifetime,limit}=imageEngine,windowMs=15*60000;
-const key=(room,message)=>JSON.stringify([room,message]);
-const liveItems=message=>message.mediaPreviews.filter(item=>item.status!=='unavailable');
-const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.revision]));
+const {lifetime,limit}=imageEngine;
 
 // The journal owns the decision. Withdraw the whole comparison even if the
 // withdrawn picture was an alternative, not the eventual selection.
@@ -72,7 +68,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
   // An unrevealed same-day hint can expire before the preview itself.
   // Keep the user's actual choice and never re-score an already shown hint.
   const expired=trial=>imageEngine.expired(trial,now());
-  const pending=new Map();
+  const session=createChoiceSession({engine:imageEngine,scope,open,dataDir,resultAssets,now});
+  const {pending,release,snapshots,take,validate}=session;
   let getSource;
   const jobs=new Set();
   function source(){
@@ -122,41 +119,14 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     else void job.ready.then(persist).catch(()=>{});
   }
 
-  function release(id,keep=false) {
-    const batch=pending.get(id);
-    if(batch){
-      batch.frozen=true;
-      if(!keep)batch.job?.controller.abort();
-    }
-    clearTimeout(pending.get(id)?.timer);
-    pending.delete(id);
-  }
   function discard(room) {
     for(const job of jobs)if(!room||room===job.room)job.controller.abort();
-    for (const [id,row] of pending) if (!room||row.room===room) release(id);
+    session.discard(room);
   }
   function forgetRoom(room) {
     discard(room);
     forgetPairUses(open(),'t:'+room);
     open().prepare("DELETE FROM memory_image_choices WHERE seq IN (SELECT seq FROM memory_events WHERE owner=? AND action='picked')").run('t:'+room);
-  }
-  function snapshots(ids,tests) {
-    const rows=new Map(),blocked=new Set();
-    const db=open();
-    const keys=JSON.stringify(ids);
-    for(const {asset} of db.prepare(`SELECT value AS asset FROM json_each(?)
-      WHERE value IN (SELECT asset FROM excluded) OR value IN (SELECT asset FROM memory_omitted)`).iterate(keys))blocked.add(asset);
-    // The catalogue labels test outputs independently of the older exact-revision list.
-    const catalog=new DatabaseSync(join(dataDir,'gallery.sqlite3'),{readOnly:true});
-    try{
-      for(const {id} of catalog.prepare("SELECT image_id AS id FROM gallery_origin WHERE feature='test' AND image_id IN (SELECT value FROM json_each(?))").iterate(keys))blocked.add(id);
-    }finally{catalog.close();}
-    for(const item of resultAssets(ids)){
-      if(item.mediaType!=='image'||item.availability!=='available'||!item.signature||blocked.has(item.id))continue;
-      const version=revisionKey(item.id,item.signature);
-      if(!tests.has(version))rows.set(item.id,version);
-    }
-    return rows;
   }
   function history(tests,extra=[]) {
     const rows=open().prepare(`SELECT c.*,j.decision,f.level AS confidence,v.review FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
@@ -178,23 +148,10 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     return {live,rows:independent,guided};
   }
   async function observe({room,message,item,bytes}) {
-    if(!bytes||!resultAssets||message.role!=='assistant'||message.status!=='complete'||
-       (room.purpose??'general')!=='general'||room.deletedAt)return;
-    const items=liveItems(message),ids=items.map(x=>x.assetId);
-    if(items.length<2||items.length>6||new Set(ids).size!==items.length||
-        items.some(x=>x.source!=='asset'||x.mediaType!=='image'||!x.revision||!x.assetId))return;
-    const current=scope();
-    if(!current)return;
-    const id=key(room.id,message.id),stamp=fingerprint(items);
-    for(const [k,row] of pending)if(now()>=row.until||row.scope!==current)release(k);
-    let batch=pending.get(id);
-    if(!batch||batch.stamp!==stamp){
-      release(id);
-      if(pending.size>=16)release(pending.keys().next().value);
-      const timer=setTimeout(()=>release(id),windowMs).unref();
-      batch={room:room.id,scope:current,stamp,until:now()+windowMs,samples:new Map(),buffers:new Map(),timer};
-      pending.set(id,batch);
-    }
+    if(!bytes)return;
+    const preview=session.begin(room,message);
+    if(!preview)return;
+    const {items,ids,id,batch,current}=preview;
     if(batch.samples.has(item.id))return;
     const values=await describe(bytes);
     if(!values||pending.get(id)!==batch||scope()!==current||batch.samples.has(item.id))return;
@@ -241,33 +198,6 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(!reveal)return {available:true};
     batch.revealed=true;
     return {available:true,previewId:item.id,method:trial.decision};
-  }
-  // Consume before awaiting verification of the winner. Never reconstruct a
-  // missing forecast during scoring, including on retry or after a restart.
-  function take(roomId,message,shown,seenSuggestion) {
-    if(!isWorkspaceRequest())return;
-    const id=key(roomId,message.id),batch=pending.get(id);
-    release(id,true);
-    if(batch?.source&&!batch.source.current())return;
-    // A client flag may only suppress scoring. It cannot establish a recommendation.
-    if(seenSuggestion&&!batch?.revealed)return;
-    if(!Array.isArray(shown)||!batch?.trial||batch.scope!==scope()||batch.until<=now())return;
-    const items=liveItems(message);
-    if(batch.stamp!==fingerprint(items)||shown.length!==items.length||
-        items.some((x,i)=>x.id!==shown[i]))return;
-    return batch;
-  }
-  async function validate(batch,message,asset) {
-    if(!batch)return;
-    const tests=await verifiedTests(dataDir);
-    if(batch.source&&!batch.source.current())return;
-    const {candidates}=batch.trial;
-    const live=snapshots(candidates.map(x=>x.id),tests);
-    const pick=candidates.findIndex(x=>x.id===asset);
-    if(pick<0||batch.stamp!==fingerprint(liveItems(message))||
-       !candidates.every(c=>live.get(c.id)===c.version))return;
-    const result=imageEngine.settle(batch.trial,pick,now(),batch.revealed);
-    if(result)return {...result,job:batch.job,scope:batch.scope,until:batch.until};
   }
   function save(seq,trial) {
     if(!trial||trial.scope!==scope()||now()>=trial.until)return;
