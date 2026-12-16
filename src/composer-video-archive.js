@@ -9,7 +9,7 @@ export function isReadOnlyVideoProject(project) {
   const scenes = rows(project.scenes);
   return scenes.length > 1 || rows(project.timeline).length > 1 || rows(project.clips).length > 1
     || scenes.some(scene => scene?.continuation || scene?.renderer)
-    || project.workspace === 'music-video' || Boolean(project.musicVideo || project.directorVerification);
+    || Boolean(project.directorVerification);
 }
 
 function archiveRows(values, kind) {

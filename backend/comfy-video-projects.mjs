@@ -16,7 +16,6 @@ import {
 import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 import { normalizeH3ContextWindowsShape } from './comfy-video-context-windows.mjs';
-import { normalizeMusicVideoSubtitlePlan } from '../src/music-video-subtitles.js';
 import { waitForJob, LOST_CONTACT_MS } from './job-wait.mjs';
 import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadata,
   assertExternalDirectorVideoOwner, assertExternalDirectorVideoReservation, assertOrdinaryVideoMutation, externalDirectorVideoSceneDigest } from './comfy-video-director-external.mjs';
@@ -583,7 +582,7 @@ export async function createComfyVideoProjects({
       }
       return registrations.get(id);
     };
-    return { items: await Promise.all([...projects.values()].filter(project => !['music-video', 'director-external', 'ai-influencer', 'film'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
+    return { items: await Promise.all([...projects.values()].filter(project => !['director-external', 'ai-influencer', 'film'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
       ...(shared ? { environmentRegistered: registered(project.environmentId) } : {}),
       name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports,preview,previewStatus:preview?'ready':['running','stopping'].includes(project.run?.status)?'pending':project.exports.some(row=>row.status==='complete'&&!row.deletedAt)||project.scenes.some(scene=>scene.candidates.some(row=>row.status==='complete'))?'unavailable':'no-result' };})) };
   }
@@ -758,7 +757,6 @@ export async function createComfyVideoProjects({
       const clips = await normalizeClips(environmentId, body.clips || []);
       const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), autoReleaseMemory: autoRelease(body.autoReleaseMemory), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
       if (executionBinding) project.executionBinding = clone(executionBinding);
-      if (internal?.musicVideo) { project.workspace = 'music-video'; project.musicVideo = clone(internal.musicVideo); }
       if (internal?.influencer) { project.workspace='ai-influencer';project.influencer=clone(internal.influencer); }
       if (internal?.film) { project.workspace = 'film'; project.film = clone(internal.film); }
       if (internal?.externalDirector) { project.workspace = 'director-external'; project.externalDirector = { ...clone(internal.externalDirector), sceneDigest: externalDirectorVideoSceneDigest(project.scenes[0]) }; }
@@ -1411,8 +1409,6 @@ export async function createComfyVideoProjects({
     const target = body.target ?? 'sequence';
     if (!['sequence', 'clip'].includes(target)) throw fail(400, 'Choose a sequence or clip export.');
     let upscale, executionBinding;
-    const subtitles = body.subtitles === undefined ? null : normalizeMusicVideoSubtitlePlan(body.subtitles);
-    if (subtitles && (subtitles.version === 1 && subtitles.settings.mode !== 'burn' || !subtitles.cues.length || format !== 'mp4' || target !== 'sequence')) throw fail(400, 'Include timed lyrics only in a Music Video sequence MP4.');
     if (body.upscale !== undefined) {
       getEnvironment(executionEnvironmentId);
       if (format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined)) throw fail(400, 'Native 2× upscaling preserves FPS and chooses its output size. Export it as MP4 without size or FPS overrides.');
@@ -1444,8 +1440,6 @@ export async function createComfyVideoProjects({
     const params = Object.fromEntries(['width', 'height', 'fps'].filter(key => body[key] !== undefined).map(key => [key, body[key]]));
     const result = await commit(environmentId, projectId, async project => {
       if (active(project)) throw fail(409, 'Wait for the current sequence or export to finish.');
-      if (subtitles && (project.workspace !== 'music-video' || subtitles.sourceRevision !== project.musicVideo?.source?.revision
-        || subtitles.cues.at(-1).end > project.musicVideo.source.duration + .001)) throw fail(409, 'Subtitle timing must belong to this Music Video recording.');
       if (target === 'sequence') {
         if (project.audioTrack && format === 'webp') throw fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI for a sequence with a soundtrack.');
         if (!project.timeline.length) throw fail(409, 'Insert at least one clip into the timeline before exporting.');
@@ -1459,8 +1453,8 @@ export async function createComfyVideoProjects({
       }
       clips = pinVerifiedClips(project, clips);
       if (body.saveFilm) {
-        if (typeof media.validateFilmFolder === 'function') await media.validateFilmFolder(body.saveFolder, { musicVideo: project.workspace === 'music-video' });
-        assemblyKey = await media.assemblyKey(environmentId, { clips, format, ...params, ...(subtitles ? { subtitles } : {}), ...(audioTrack ? { audioTrack } : {}), ...(upscale ? { upscale } : {}) });
+        if (typeof media.validateFilmFolder === 'function') await media.validateFilmFolder(body.saveFolder);
+        assemblyKey = await media.assemblyKey(environmentId, { clips, format, ...params, ...(audioTrack ? { audioTrack } : {}), ...(upscale ? { upscale } : {}) });
         const previous = project.exports.find(record => record.status === 'complete' && !record.deletedAt && record.assemblyKey === assemblyKey);
         if (previous && typeof media.get === 'function') {
           let current; try { current = await media.get(environmentId, previous.id); } catch { /* An unavailable assembly must be rebuilt. */ }
@@ -1473,7 +1467,7 @@ export async function createComfyVideoProjects({
       }
       if (project.exports.filter(record => !record.deletedAt).length >= 32) throw fail(409, 'This project already has 32 exports. Delete an old film or create another project.');
       if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
-      project.exports.push({ id: exportId, status: 'exporting', projectId, format, target, params: clone(params), ...(subtitles ? { subtitles: { mode: 'burn', settings: clone(subtitles.settings), planDigest: digest(subtitles) } } : {}), ...(body.saveFilm ? { saveFilm: true, ...(body.saveFolder ? { saveFolder: body.saveFolder } : {}), assemblyKey } : {}), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { executionEnvironmentId, ...(executionBinding ? { executionBinding: clone(executionBinding) } : {}), upscale: clone(upscale), progress: { stage: 'preparing', completedFrames: 0 } } : {}), createdAt: now(), projectRevision: project.revision, clips: clone(clips) });
+      project.exports.push({ id: exportId, status: 'exporting', projectId, format, target, params: clone(params), ...(body.saveFilm ? { saveFilm: true, ...(body.saveFolder ? { saveFolder: body.saveFolder } : {}), assemblyKey } : {}), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { executionEnvironmentId, ...(executionBinding ? { executionBinding: clone(executionBinding) } : {}), upscale: clone(upscale), progress: { stage: 'preparing', completedFrames: 0 } } : {}), createdAt: now(), projectRevision: project.revision, clips: clone(clips) });
       notify('video-project-export', project, project.exports.at(-1));
     }, { revision });
     if (reused) return result;
@@ -1490,7 +1484,7 @@ export async function createComfyVideoProjects({
           record.progress = progress; notify('video-project-export', project, record);
         }, { bump: false });
         if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
-        let exported = await media.export(environmentId, { projectId, exportId, name: result.name, clips, format, ...params, ...(subtitles ? { subtitles: clone(subtitles) } : {}), ...(result.workspace === 'music-video' ? { musicVideo: { ...clone(result.musicVideo), scenes: result.scenes.map(scene => ({ id: scene.id, name: scene.name, settings: clone(scene.settings), selectedCandidateId: scene.selectedCandidateId, candidate: (() => { const take = scene.candidates.find(item => item.promptId === scene.selectedCandidateId); return take ? { promptId: take.promptId, environmentId: take.environmentId || result.environmentId, settings: clone(take.settings), ...(take.executionBinding ? { executionBinding: clone(take.executionBinding) } : {}) } : null; })() })) } } : {}), ...(assemblyKey ? { assemblyKey } : {}), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { executionEnvironmentId, ...(executionBinding ? { executionBinding: clone(executionBinding) } : {}), upscale: clone(upscale), onProgress } : {}), signal });
+        let exported = await media.export(environmentId, { projectId, exportId, name: result.name, clips, format, ...params, ...(assemblyKey ? { assemblyKey } : {}), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { executionEnvironmentId, ...(executionBinding ? { executionBinding: clone(executionBinding) } : {}), upscale: clone(upscale), onProgress } : {}), signal });
         if (body.saveFilm) exported = await media.saveFilm(environmentId, exportId, { folder: body.saveFolder });
         const completed = await commit(environmentId, projectId, project => {
           const record = project.exports.find(item => item.id === exportId); Object.assign(record, exported, { id: exportId, createdAt: record.createdAt, status: 'complete', target, params: clone(params), clips: clone(clips), ...(audioTrack ? { audioTrack: clone(audioTrack) } : {}), ...(upscale ? { upscale: clone(upscale) } : {}), finishedAt: now() });

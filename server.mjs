@@ -76,7 +76,7 @@ import { createMcpComposers } from './backend/mcp-composers.mjs';
 import { createMcpImageEditSave } from './backend/mcp-image-edit-save.mjs';
 import { createCharacterOutputResolver, GENERATION_OUTPUT_FOLDERS } from './backend/generation-output-folders.mjs';
 import { createVoiceTranscriptSaver } from './backend/voice-assets.mjs';
-import { createMusicVideoLyrics } from './backend/music-video-lyrics.mjs';
+import { createSongLyrics } from './backend/song-lyrics.mjs';
 import { createDirectorFilmSave } from './backend/director-film-save.mjs';
 import { createCivitaiStudioService } from './backend/civitai-studio.mjs';
 import { createModelActionsService } from './backend/model-actions.mjs';
@@ -308,8 +308,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const videoAssets=createComfyVideoAssetResolver({gallery});
   const audioAssets=createRegisteredGalleryMediaResolver({gallery,mediaTypes:AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024});
   const directorFilmSave=await createDirectorFilmSave({directory:resolve(dataDir,'director-film-save'),appRoot:resolve(appRoot),gallery});
-  const musicVideoSave=await createDirectorFilmSave({directory:resolve(dataDir,'music-video-save'),appRoot:resolve(appRoot),gallery,kind:'music-video'});
-  const filmSave={validateFolder:(folder,context)=>(context?.musicVideo?musicVideoSave:directorFilmSave).validateFolder(folder),...Object.fromEntries(['save','view','trash','restore'].map(method=>[method,(record,...args)=>(record.musicVideo?musicVideoSave:directorFilmSave)[method](record,...args)]))};
+  const filmSave=directorFilmSave;
   comfy=await start('comfy',createComfyService,{memoryHistory,dataDir:resolve(dataDir),videoModelName:async settings=>{const base=value=>String(value||'').replaceAll('\\','/').split('/').at(-1).toLowerCase(),file=base(settings?.models?.primary);if(!file)return '';const row=(await videoModelPresets.list()).items.find(item=>item.recipes.includes(settings.recipeId)&&base(item.primary)===file);return row?.name||'';},appRoot:resolve(appRoot),library,referenceMutation:assetReferenceGuard.write,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),filmSave,onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
   const outsideAssetUsage=async()=>{const composer=await composerWorks.referenceUsage(),characters=await characterStudio.referenceUsage(),edits=await editVideo.referenceUsage();return{
       assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
@@ -539,10 +538,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     characterAssets:keepCharacterAssets,
     readAsset:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/file',query:new URLSearchParams(),body:{}});if(!result?.file?.handle)throw failure(409,'This library picture is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A song on a canvas is put on the clock with the app's own lyric aligner (the one the Music Video page uses): when each line is sung.
-    songLines:async({inputPath,text,duration,signal})=>{const {musicVideoAlignmentText,alignRecordedLyricsToWords,MUSIC_VIDEO_ALIGNMENT_MODEL,lyricLanguage}=await import('./backend/music-video-lyrics.mjs');
+    songLines:async({inputPath,text,duration,signal})=>{const {lyricAlignmentText,alignRecordedLyricsToWords,LYRIC_ALIGNMENT_MODEL,lyricLanguage}=await import('./backend/song-lyrics.mjs');
       const inventory=await voiceRuntime.inspect(),profile=inventory?.aligner||inventory;if(profile?.ready!==true)throw failure(409,typeof profile?.reason==='string'&&profile.reason?profile.reason.slice(0,200):'The lyric alignment model is not ready. Prepare it in Model Hub.');
       const limit=Number.isFinite(profile.maxDurationSeconds)&&profile.maxDurationSeconds>0?profile.maxDurationSeconds:180;if(duration>limit)throw failure(413,`Lines can be timed in songs up to ${limit} seconds long; this one is ${Math.round(duration)}.`);
-      const result=await voiceRuntime.alignLyrics({inputPath,text:musicVideoAlignmentText(text),language:lyricLanguage(text)||'Korean',modelId:MUSIC_VIDEO_ALIGNMENT_MODEL},{signal});
+      const result=await voiceRuntime.alignLyrics({inputPath,text:lyricAlignmentText(text),language:lyricLanguage(text)||'Korean',modelId:LYRIC_ALIGNMENT_MODEL},{signal});
       return alignRecordedLyricsToWords(text,result.words,Math.max(duration,Number.isFinite(result.duration)?result.duration:0));},
     songWords:async assetId=>{const detail=await gallery.detail(assetId);const words=detail?.musicGeneration?.settings?.lyrics??detail?.metadata?.music?.settings?.lyrics;return typeof words==='string'?words.slice(0,20000):'';},
     readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},
@@ -615,8 +614,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     resolveAudio:audioAssets.resolve,
     comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The engine request failed.');return result.data;},
     voiceRequest:async(method,path,body={})=>{const result=await voice.handle({method,path,query:{},body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The voice request failed.');return result.data;},
-    // A song's lyrics are placed on the recording with the music video lyric aligner.
-    lyrics:createMusicVideoLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime}),
+    // A song's lyrics are placed on the recording with the shared lyric aligner.
+    lyrics:createSongLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime}),
     audioDuration:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;}});
   const videoMoves=createVideoMovesService({runtime:promptAi.runtime,askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose()});
   const homeCreate=createHomeCreate({readPairAdvice,modelExperience:memoryHistory.modelExperience,dataDir:resolve(dataDir),picture:firstPicture,media:homeMedia,ask:input=>aiBrain.ask(input),
