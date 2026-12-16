@@ -988,3 +988,6 @@
 :root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-keep-act p{margin:0;flex:1;font-size:14px;color:#c9c8c1}
 @keyframes upx-bak-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-old.upx-bak{animation:none}}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-keep-act>.button.primary{flex:none;height:auto;padding:10px 22px;border:0;border-radius:999px;background:#e8c47a26;color:#f3d79a;font-size:14px;font-weight:600;transition:background .25s,color .25s}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-keep-act>.button.primary:not(:disabled):hover,:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-keep-act>.button.primary:focus-visible{background:#e8c47a40;color:#fff}
+:root[data-ui=studio][data-ui][data-studio-page=comfy-updates] #main .cm-manager .upx .upx-keep-act>.button.primary:disabled{background:#ffffff0d;color:#6f6e69}
