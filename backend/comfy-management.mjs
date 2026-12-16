@@ -21,6 +21,7 @@ import { createComfyDiagnosticHttpHandler } from './comfy-diagnostic-http.mjs';
 import { ensureRecoveryDirectory, moveRecoveryTree, plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { comfySourceReviewSummary, verifyComfySourceReview } from './comfy-source-review.mjs';
 import { readComfyNodeChanges } from './comfy-node-changes.mjs';
+import { createComfyRecoveryBackups } from './comfy-recovery-backups.mjs';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
 
 const exec = promisify(execFile), fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -498,6 +499,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       return call;
     };
   }
+  const recoveryBackups = createComfyRecoveryBackups({ baseFor: recoveryBaseFor,
+    jobsFor: env => jobs.filter(job => job.environmentId === env.id), isBusy: id => locks.has(id) });
   const maintenance = createComfyMaintenanceOperations({ plans, jobs, review, apply, check: checkUpdates, cancel: cancelJob, inventory: targetInfo, liveOperation });
   const diagnosticOperations = createComfyDiagnosticOperations({
     jobs, getEnv, environmentOperation, run: diagnosticRunner, cancel: cancelJob,
@@ -544,6 +547,11 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     consoleAction: environmentOperation(consoleAction),
     searchRegistry: environmentOperation((env, body) => operations.search(body.query)),
     getRegistryPackage: environmentOperation((env, body) => operations.registry(body.packageId, body.version)),
+    getRecoveryBackups: environmentOperation(env => recoveryBackups.list(env)),
+    pruneRecoveryBackups: environmentOperation((env, body) => {
+      if (Object.keys(body).some(key => key !== 'ids')) throw fail(400, 'Choose the exact backups to remove.');
+      return recoveryBackups.prune(env, body);
+    }),
     ...Object.fromEntries(Object.entries(maintenance).map(([name, action]) => [name, environmentOperation(action)])),
   });
   const browserHandle = createComfyManagementHttpHandler({ operations: management, assertAvailable,

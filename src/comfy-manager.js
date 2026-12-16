@@ -179,7 +179,7 @@ export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toa
   }
   // One field finds what is installed and brings in what is not: an address is a Git repository, a path is a folder, anything else is a name.
   const findKind=value=>{const text=String(value||'').trim();if(!text)return '';if(/^(https?:|ssh:|git@|github\.com\/)/i.test(text))return 'git';if(/^[a-z]:[\\/]|^[\\/~]/i.test(text))return 'local';return 'name';};
-  const layout=createComfyManagerLayout({findKind,state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard,past:pastOperations,environment:environmentPicker});
+  const layout=createComfyManagerLayout({findKind,state,tr,esc,icon,button,status,current,versionLabel,updateVersions,nodeFlags,fileState:comfyNodeFileState,filterPackages:filterComfyPackages,rowReviewable,availableRows,availability,updateReason,localChanges,operationNotice,canReview,activityLink,history:historyPanel,pack:packCard,past:pastOperations,backups:backupsPanel,environment:environmentPicker});
   const installed=()=>layout.installed({detail:bring()});
   function registryPublisher(node) {
     const publisher = node.publisher;
@@ -262,6 +262,28 @@ export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toa
     } catch (error) { if (generation === epoch && error.name !== 'AbortError') state.error = error.message || tr('error'); }
     finally { if (generation === epoch) { state.picking = false; paint(); } }
   }
+  // Recovery copies of the Python environment, one per earlier update; the newest always stays.
+  const bytesLabel=bytes=>bytes>=1024**3?(bytes/1024**3).toFixed(1)+' GB':Math.max(1,Math.round(bytes/1024**2))+' MB';
+  let backupTimer=0,backupBusy=false,backupsOpen=false,backupPick=new Set();
+  async function loadBackups(){const generation=epoch;clearTimeout(backupTimer);try{receiveBackups(await request('recovery-backups',undefined,'GET'),generation);}catch(error){if(generation===epoch&&error.name!=='AbortError'&&backupsOpen)toast(error.message||tr('error'));}}
+  function receiveBackups(data,generation=epoch){if(generation!==epoch)return;state.backups=data;const removable=new Set((data?.backups||[]).filter(row=>row.removable).map(row=>row.id));backupPick=new Set([...backupPick].filter(id=>removable.has(id)));paintBackups();
+    clearTimeout(backupTimer);if(data?.measuring||data?.removing)backupTimer=setTimeout(()=>{if(generation===epoch&&host?.isConnected&&leaf==='updates')void loadBackups();},2500);}
+  function backupsPanel(){
+    const data=state.backups,rows=data?.backups||[];if(!rows.length&&!data?.removing)return {label:'',view:''};
+    const known=rows.every(row=>row.bytes!==null),size=list=>known||list.every(row=>row.bytes!==null)?bytesLabel(list.reduce((sum,row)=>sum+(row.bytes||0),0)):tr('backupsMeasuring');
+    const label=`<button type="button" class="upx-keep-toggle" data-cm="backups" aria-expanded="${backupsOpen}">${backupsOpen?esc(tr('backupsClose')):esc(tr('backupsSummary',{count:rows.length,size:size(rows)}))}</button>`;
+    if(!backupsOpen)return {label,view:''};
+    const picked=rows.filter(row=>backupPick.has(row.id));
+    const list=rows.map(row=>{const version=/\bv?(\d+\.\d+\.\d+)\b/.exec(row.name||'')?.[1],day=new Date(row.createdAt).toLocaleDateString(),mark=row.keep?'backupsKeep':!row.removable?'backupsInUse':backupPick.has(row.id)?'backupsWillGo':'backupsStays';
+      return `<button type="button" class="upx-row upx-old upx-bak" data-cm="backup-pick" data-value="${esc(row.id)}" data-mark="${mark}" aria-pressed="${backupPick.has(row.id)}"${row.removable&&!backupBusy?'':' disabled'} title="${esc(row.name||day)}"><span class="upx-lab"><strong>${esc(version||day)}</strong><time datetime="${esc(row.createdAt)}">${esc(day)}</time><em>${esc(tr(mark))}</em><b>${row.bytes===null?'…':esc(bytesLabel(row.bytes))}</b></span></button>`;}).join('');
+    const removing=data.removing?`<p class="upx-keep-note" role="status">${esc(tr('backupsRemoving',{count:data.removing.count,size:bytesLabel(data.removing.bytes)}))}</p>`:'';
+    const foot=`<div class="upx-keep-act"><p>${esc(picked.length?tr('backupsFree',{count:picked.length,size:size(picked)}):tr('backupsPickNone'))}</p>${button(tr(backupBusy?'backupsRemovingNow':'backupsRemove'),'backups-remove','',!picked.length||backupBusy||data.busy,true)}</div>`;
+    return {label,view:`<p class="upx-keep-help">${esc(tr('backupsHelp'))}</p>${removing}${list}${foot}`};
+  }
+  function paintBackups(){const node=host?.querySelector?.('[data-cm-backups]');if(!node){if(leaf==='updates'&&state.data&&state.backups?.backups?.length)paint();return;}const html=layout.pastSection();if(!html){node.remove();return;}const holder=node.ownerDocument.createElement('template');holder.innerHTML=html;node.replaceWith(holder.content.firstElementChild);}
+  async function removeBackups(){if(backupBusy||!backupPick.size)return;const generation=epoch;backupBusy=true;paintBackups();
+    try{const data=await request('recovery-backups/prune',{ids:[...backupPick]});backupPick.clear();backupBusy=false;receiveBackups(data,generation);}
+    catch(error){backupBusy=false;if(generation===epoch&&error.name!=='AbortError'){toast(error.message||tr('error'));void loadBackups();}}}
   function pastOperations(){const {owned,visible}=visibleJobs('updates',{latest:true}),shown=new Set(visible.map(job=>job.id));return owned.filter(job=>!active(job)).slice(0,9).map(job=>({job,shown:shown.has(job.id)}));}
   function environmentPicker(){const many=environments.length>1;return '<span class="upx-env"><button type="button" class="upx-text" data-cm="environments" aria-expanded="'+envOpen+'"'+(many?'':' disabled')+'>'+esc(environmentName||'ComfyUI')+(many?' ▾':'')+'</button>'+(many&&envOpen?'<span class="upx-envs">'+environments.map(item=>'<button type="button" data-cm="pick-environment" data-value="'+esc(item.id)+'" aria-pressed="'+(item.id===environmentId)+'">'+esc(item.name||item.id)+'</button>').join('')+'</span>':'')+'</span>';}
   const updates=()=>layout.updates();
@@ -451,6 +473,7 @@ export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toa
     const revision = readRevision, data = await request('management');
     if (revision !== readRevision) return false;
     state.data = data; state.operation = data.operation || null; receiveJobs(data.jobs); state.inventoryPending = false;
+    if (leaf === 'updates') void loadBackups();
     const valid = new Set(data.nodes?.map(node => node.id)); if (!valid.has(state.selected)) state.selected = data.nodes?.[0]?.id || '';
     const reviewable = new Set(availableRows().map(row => row.id)); state.selection = new Set([...state.selection].filter(id => reviewable.has(id)));
     return true;
@@ -488,7 +511,7 @@ export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toa
     toast(tr('running'));
     if (leaf === 'custom-nodes' && destination === 'updates') navigate('comfy', 'updates');
   }
-  function unmount() { epoch++;sourceReadSerial++;state.sourceReview=null;host?.querySelector('.cm-source-review')?.close(); controller?.abort(); nodePack?.unmount();nodePack=null;headerControls?.remove();headerControls=null;packHost=null;viewHost=null;sourceHost=null;sourceReturnFocus=null;packState=null;picker.cancel?.(); clearInterval(timer); host?.querySelector('.cm-review')?.close(); host = null; polling = false; state.busy = false; state.picking = false; jobViewReady = false; }
+  function unmount() { epoch++;clearTimeout(backupTimer);backupsOpen=false;backupPick=new Set();sourceReadSerial++;state.sourceReview=null;host?.querySelector('.cm-source-review')?.close(); controller?.abort(); nodePack?.unmount();nodePack=null;headerControls?.remove();headerControls=null;packHost=null;viewHost=null;sourceHost=null;sourceReturnFocus=null;packState=null;picker.cancel?.(); clearInterval(timer); host?.querySelector('.cm-review')?.close(); host = null; polling = false; state.busy = false; state.picking = false; jobViewReady = false; }
   function mount(element, options = {}) {
     unmount(); host = element; viewHost=host; if(host.ownerDocument?.createElement){viewHost=host.ownerDocument.createElement('div');viewHost.className='cm-manager-content';packHost=host.ownerDocument.createElement('div');packHost.className='cm-node-pack-host';sourceHost=host.ownerDocument.createElement('div');sourceHost.className='cm-source-review-host';host.replaceChildren(viewHost,packHost,sourceHost);} environmentId = options.environmentId || ''; leaf = options.leaf || 'custom-nodes'; environments=Array.isArray(options.environments)?options.environments:[]; selectEnvironment=options.onSelectEnvironment||null; environmentName=options.environment?.name||''; envOpen=false; controller = new AbortController();
     if (!document.querySelector('link[data-comfy-manager-style]')) { const style = document.createElement('link'); style.rel = 'stylesheet'; style.href = '/src/comfy-manager.css'; style.dataset.comfyManagerStyle = 'true'; document.head.append(style); }
@@ -549,6 +572,9 @@ export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toa
       if(action==='go-launcher'){closeSourceReview({repaint:false});navigate('comfy','launcher');return;}if(action==='go-console'){closeSourceReview({repaint:false});navigate('comfy','console');return;}if(action==='go-updates'){navigate('comfy','updates');return;}
       if(action==='node-pack'){nodePack?.open();return;}if(action==='history-job'){state.selectedJob=value;state.historyClosed=false;state.dismissedJobs.delete(value);paintJobs();for(const plate of host.querySelectorAll('.upx-old[data-cm="history-job"]'))plate.setAttribute('aria-pressed',String(plate.dataset.value===value));return;}if(action==='show-recovery'){if(state.mode==='install'){state.mode='installed';paint();}const section=host.querySelector('.cm-recoverable');for(let parent=section;parent&&parent!==host;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;section?.scrollIntoView?.({block:'nearest'});return;}if(action==='filter'||action==='update-filter'){state[action==='filter'?'filter':'updateFilter']=value;paint();return;}
       if(action==='browse-source'){void browseSource();return;}
+      if(action==='backups'){backupsOpen=!backupsOpen;backupPick=new Set(backupsOpen?(state.backups?.backups||[]).filter(row=>row.removable).map(row=>row.id):[]);paintBackups();if(backupsOpen)void loadBackups();return;}
+      if(action==='backup-pick'){if(backupPick.has(value))backupPick.delete(value);else backupPick.add(value);paintBackups();return;}
+      if(action==='backups-remove'){void removeBackups();return;}
       if(action==='close-result'){state.dismissedJobs.add(value);state.selectedJob='';state.historyClosed=true;state.followedJobs = new Set(state.jobs.filter(active).map(job => job.id));paint();return;}
       if(action==='refresh-readiness'){if(polling)return;const generation=epoch;polling=true;target.disabled=true;void refreshReadiness().catch(error=>{if(generation===epoch&&error.name!=='AbortError')toast(error.message);}).finally(()=>{if(generation===epoch){polling=false;target.disabled=false;}});return;}
       if(action==='apply'&&!canApplyReviewed()){paintOperation();return;}

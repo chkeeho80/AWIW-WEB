@@ -191,6 +191,13 @@ export function createAppManagementTools(http) {
   tools.push(tool('comfy_node_changes', 'Read a custom node\'s changes', 'Read what an installed custom node would get from its update (the commits upstream) and whether it has local edits, as the Changes view of ComfyUI › Nodes shows. Read only. Update it with comfy_management_review kind nodes-update and this one node ID.',
     z.strictObject({ ...env, nodeId: z.string().min(1).max(180).regex(/^[A-Za-z0-9][A-Za-z0-9_.-]{0,179}$/) }), input => ({ path: `${environmentRoute(input)}/nodes/${encodeURIComponent(input.nodeId)}/changes` }),
     value => value, effect('comfy', 'node-changes', 'none', 'Read the changes of one custom node.'), readonlyHints));
+  // ComfyUI › Updates › Recovery copies: the Python environment copy taken before each update (4–5 GB each). The newest always stays.
+  tools.push(tool('comfy_recovery_backups', 'Read ComfyUI recovery copies', 'List the copies of the ComfyUI Python environment that AWIW took before each update, newest first, with their size, which update made them, and whether each can be removed. The newest copy and copies of running changes always stay. Read only; sizes may read null while they are still being measured.',
+    z.strictObject(env), input => ({ path: `${environmentRoute(input)}/recovery-backups` }), value => value,
+    effect('comfy', 'recovery-backups-read', 'none', 'Read the recovery copies kept from earlier updates.'), readonlyHints));
+  tools.push(tool('comfy_recovery_backups_remove', 'Remove ComfyUI recovery copies', 'Delete the chosen recovery copies, as Remove under ComfyUI › Updates › Recovery copies does. Use exact IDs from comfy_recovery_backups whose removable is true; the newest copy cannot be removed. The files are deleted for good and cannot be brought back.',
+    z.strictObject({ ...env, ids: z.array(uuid).min(1).max(64) }), input => ({ method: 'POST', path: `${environmentRoute(input)}/recovery-backups/prune`, body: { ids: input.ids } }), value => value,
+    effect('comfy', 'recovery-backups-remove', 'required', 'Delete the chosen recovery copies for good.'), { ...writes, destructiveHint: true, idempotentHint: true }));
   // Video › Upscale › RTX: the NVIDIA video upscaler's own runtime, read and prepared like the screen's Prepare button.
   tools.push(tool('comfy_rtx_upscale_setup', 'Read RTX upscale readiness', 'Read whether the NVIDIA RTX video upscaler is ready in one environment and what preparing it would install.',
     z.strictObject(env), input => ({ path: `${environmentRoute(input)}/video/upscale/rtx-setup` }), value => value,
