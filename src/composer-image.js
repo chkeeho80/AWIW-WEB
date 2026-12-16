@@ -42,6 +42,8 @@ import './locales/create-stage-frame.js';
 import { mountImageSettingsDeck } from './composer-image-settings-deck.js';
 import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequestInit, appRequestError } from './app-request.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);
@@ -94,7 +96,7 @@ export function restoreImageDraft(value) {
 
 export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigate=()=>{},openWorkflow=()=>{},openVideo,receiveCharacterEdit,fetcher=(...args)=>fetch(...args),storage,workStore,pollMs=1800,livePollMs=pollMs===1800?500:pollMs,folderPicker,loadEditorBitmap,loadBasicEditor}={}) {
   if(storage===undefined)try{storage=globalThis.localStorage;}catch{storage=null;}
-  const esc=escapeHtml||(value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let saved;try{saved=JSON.parse(storage?.getItem(STORAGE)||'null');}catch{}
   let workspace='create',workWorkspace=saved?.workspace;
   const lastWorkspaceWork=new Map();
@@ -482,10 +484,11 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const api=async(route,body)=>{
     if(body!==undefined&&/\/(?:prepare|generate)$/.test(route))body=composerExecutionRequest(state,body);
     const own=epoch;
-    const response=await fetcher('/api/comfy'+route,{signal:controller?.signal,method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
+    // Read in place (not through appRequest) so replies keep the order this screen's work handoffs rely on.
+    const response=await fetcher('/api/comfy'+route,appRequestInit(body,{signal:controller?.signal}));
     const data=await response.json();
     if(own!==epoch)throw new DOMException('Image workspace changed.','AbortError');
-    if(!response.ok)throw Object.assign(new Error(composerHint(data.error,'message')||tr('connectionError')),{code:data.error?.code,messageCode:data.error?.messageCode,messageValues:data.error?.messageValues,statusCode:response.status,details:data.error?.details});
+    if(!response.ok){const error=appRequestError(response,data);error.message=composerHint(data?.error,'message')||tr('connectionError');throw error;}
     return data;
   };
   function persist(){

@@ -1,7 +1,8 @@
 import {getLocale} from './i18n.js';
 import {normalizePhotoAdjustments,photoAdjustmentsFromState,photoAdjustmentStatePatch,photoAdjustmentAttribute} from './image-postprocessing-photo.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escape = escapeHtml;
 const text=(en,ko)=>getLocale()==='ko'?ko:en;
 const legacyKeys=['brightness','contrast','hue','saturation','value','blurRadius','warmth'];
 

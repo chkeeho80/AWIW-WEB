@@ -1,4 +1,5 @@
 import { registerMessages, t } from './i18n.js';
+import { appRequest } from './app-request.js';
 
 // Finding the character's own voice, in the room: at face distance the person says one line three times, each in a
 // different voice; the one that is kept is the voice every later video of them speaks with. The making and keeping are
@@ -36,9 +37,7 @@ export function createCharacterRoomVoice({ fetcher, before = async () => {}, aft
   const state = { characterId: '', open: false, line: '', typing: false, phase: '', error: '', audition: null, chosen: -1, playing: -1, confirm: false };
   let timer = 0, player = null;
   async function request(path, body) {
-    const response = await fetcher(path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) });
-    const data = await response.json().catch(() => null);
-    if (!response.ok) throw Object.assign(new Error(data?.error?.message || data?.message || vv('failed')), { status: response.status });
+    const data = await appRequest(path, { body, fetcher, fallback: vv('failed') });
     return data?.data || data;
   }
   const running = () => ACTIVE.has(state.audition?.status);

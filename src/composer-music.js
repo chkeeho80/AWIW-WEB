@@ -30,6 +30,8 @@ import { libraryHasResult } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 
 const STORAGE = 'awiw.composer.music.v1';
@@ -94,7 +96,7 @@ function musicBars(id, count = 5) {
 const musicMark = id => `<span class="cm-mark" aria-hidden="true">${musicBars(id).map(value => `<i style="--h:${value}"></i>`).join('')}</span>`;
 export function createMusicComposer({escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, openWorkflow = () => {}, fetcher = (...args) => fetch(...args), storage, workStore, folderPicker, pollMs = 2000} = {}) {
   if (storage === undefined) try { storage = globalThis.localStorage; } catch { storage = null; }
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const outputPicker=folderPicker||createFolderPicker({esc,icon});
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const draft = restoreMusicDraft(saved?.draft);
@@ -158,11 +160,8 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
   const folderValidity = value => /^(?:[A-Za-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)|[\u0000-\u001f]/.test(value) ? tr('invalidFolder') : '';
   const api = async (path, body, signal = controller?.signal) => {
     if(body!==undefined&&/\/(?:prepare|generate)$/.test(path))body=composerExecutionRequest(state,body);
-    const own = epoch, response = await fetcher('/api/comfy' + path, {signal, method:body === undefined ? 'GET' : 'POST', headers:body === undefined ? {} : {'Content-Type':'application/json','X-AWIW-Request':'1'}, ...(body === undefined ? {} : {body:JSON.stringify(body)})});
-    const data = await response.json();
-    if (own !== epoch) throw new DOMException('Music workspace changed.', 'AbortError');
-    if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), {statusCode:response.status, messageCode:data.error?.messageCode, messageValues:data.error?.messageValues});
-    return data;
+    const own = epoch;
+    return appRequest('/api/comfy' + path, {body, signal, fetcher, isCurrent: () => own === epoch, fallback: tr('connectionError'), describe: data => composerHint(data?.error, 'message')});
   };
   function persist() {
     if (workSession && !hasWork()) return;

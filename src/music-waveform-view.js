@@ -1,9 +1,10 @@
 import { createGalleryAudioWaveforms } from './gallery-audio-waveforms.js';
+import { escapeHtml } from './html-escape.js';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 const positive = value => Number.isFinite(value) && value > 0;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]));
+const escape = escapeHtml;
 const time = value => {
   const seconds = Number.isFinite(value) ? Math.max(0, value) : 0;
   return Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0');

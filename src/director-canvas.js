@@ -14,11 +14,12 @@ import { createSoundPanel } from './director-canvas-sound.js';
 import { createFilmView } from './director-canvas-film.js';
 import { createTrimPanel } from './director-canvas-trim.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
+import { escapeHtml as fallbackEscape } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const tr = (key, values) => t('directorCanvas.' + key, values);
 const uid = () => globalThis.crypto.randomUUID();
 const opaque = value => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
-const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const RATIOS = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '2:3': [2, 3], '3:2': [3, 2] };
 const WIDTH = { text: 300, image: 360, video: 360, audio: 300, character: 240 }, HEAD = 26, GAP = 28;
 
@@ -125,10 +126,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   }
 
   const request = async (path, body, headers) => {
-    const response = await fetcher(path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1', ...headers }, body: JSON.stringify(body) }) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data.error?.message || (typeof data.error === 'string' ? data.error : '') || tr('error')), { status: response.status, code: data.error?.code });
-    return data;
+    return appRequest(path, { body, headers: body === undefined ? undefined : headers, signal: controller?.signal, fetcher, fallback: tr('error') });
   };
   const base = () => '/api/canvas/boards/' + encodeURIComponent(s.board.id);
   // Which pictures here are a character's saved place (looked up once per board): picture → whose place, which.
@@ -154,7 +152,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // Each character's angle set (their face every 15° from one side to the other): asked once per character, like the voice.
   const angleSets = new Map();
   function angleSetOf(characterId) { if (!characterId) return null; if (!angleSets.has(characterId)) { angleSets.set(characterId, null);
-    fetch('/api/canvas/angles/' + encodeURIComponent(characterId), { headers: { 'x-awiw-request': '1' } }).then(response => response.ok ? response.json() : null).then(body => { const set = body?.data || body; if (set?.pictures?.length) { angleSets.set(characterId, set); paint(true); } }).catch(() => {}); }
+    appRequest('/api/canvas/angles/' + encodeURIComponent(characterId)).then(body => { const set = body?.data || body; if (set?.pictures?.length) { angleSets.set(characterId, set); paint(true); } }).catch(() => {}); }
     return angleSets.get(characterId); }
   const angleUrl = (characterId, set, file) => `/api/canvas/angles/${encodeURIComponent(characterId)}/${encodeURIComponent(file)}?v=${encodeURIComponent(set?.madeAt || '')}`;
   const angleName = row => row.target === 0 ? tr('faceFront0') : tr('faceAngleFrom', { a: Math.abs(row.target), side: tr(row.target < 0 ? 'faceLeft' : 'faceRight') });

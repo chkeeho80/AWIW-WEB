@@ -24,6 +24,7 @@ import { sourceProgress } from './asset-progress.js';
 import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
 import { pageZoom } from './ui-geometry.js';
+import { appRequest, appRequestInit } from './app-request.js';
 export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openCreate, door, openModel, openMotion, openStudio, openWorkflow, openMetadataWorkflow, openImageSettings }) {
   let root = null, canvas = null, ctx = null, events = null, raf = 0, alive = 0, statusTimer = 0, findTimer = 0, settleTimer = 0, resizeObserver = null;
   let data = null, units = [], islands = [], world = { w: 1, h: 1 }, by = 'time', query = '', searching = false;
@@ -442,8 +443,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   }
   // ---- the models a picture was made with: shown, opened, found and linked ---------------------
   async function ask(path, method = 'GET', body) {
-    const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(read.error?.message || String(response.status)); return read;
+    return appRequest(path, { method, body, cache: 'no-store' });
   }
   function modelsChanged(detail, whole) {
     const token = focus; if (!token?.detail || token.detail.id !== detail.id) return;
@@ -596,8 +596,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   }
   let shelves = null;
   async function send(path, body) {
-    const response = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }), read = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(read.error?.message || String(response.status)); return read;
+    return appRequest(path, { body });
   }
   function renderMine(keep) {
     const mine = focus?.mine, box = $('[data-lt-mine]'); if (!mine || !box) return;
@@ -868,7 +867,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     else if (name === 'favorite') {
       const next = !data.favoriteSet.has(pic);
       try {
-        const response = await fetch(url(pic) + '/favorite', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ favorite: next }) });
+        const response = await fetch(url(pic) + '/favorite', appRequestInit({ favorite: next }));
         if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error?.message || L('즐겨찾기를 바꾸지 못했어요.', 'The favourite could not be changed.'));
         next ? data.favoriteSet.add(pic) : data.favoriteSet.delete(pic); $('[data-lt-act="favorite"]')?.classList.toggle('is-on', next); schedule();
       } catch (error) { toast?.(error.message, 'error'); }

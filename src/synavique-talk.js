@@ -15,11 +15,13 @@ const API = '/api/synavique', STORE = 'awiw.synavique.talk.v1';
 // Grok last: it is the one AI whose usage can only be read in its own CLI.
 const AIS = ['codex', 'claude', 'gemini', 'grok'], NAMES = { codex: 'Codex', claude: 'Claude', grok: 'Grok', gemini: 'Gemini' };
 const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = escapeHtml;
 const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail', fileOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > n ? value.slice(0, n) + '…' : value; };
 
 import { newComposerEnvironment } from './composer-execution-environment.js';
+import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
@@ -35,10 +37,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   const saved = () => { try { return JSON.parse(localStorage.getItem(STORE) || '{}') || {}; } catch { return {}; } };
   const save = () => { try { localStorage.setItem(STORE, JSON.stringify({ answering, picks, roomId })); } catch { /* private mode */ } };
   async function request(path, { method = 'GET', body, base = API } = {}) {
-    const response = await fetch(base + path, { method, credentials: 'same-origin', headers: { 'X-AWIW-Request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    let data; try { data = await response.json(); } catch { throw new Error(tr('The local server returned an unreadable response.', '로컬 서버의 응답을 읽을 수 없습니다.')); }
-    if (!response.ok) throw new Error(data?.error?.message || tr('Request failed', '요청 실패') + ' (' + response.status + ')');
-    return data;
+    return appRequest(base + path, { method, body });
   }
   const fail = error => toast(error?.message || String(error), 'error');
   const $ = selector => root?.querySelector(selector);

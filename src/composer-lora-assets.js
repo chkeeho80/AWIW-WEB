@@ -1,3 +1,4 @@
+import { appRequestInit } from './app-request.js';
 const PAGE_SIZE = 24, MAX_SEARCH_RESULTS = 72, MAX_CANDIDATES = 12;
 const text = (value, limit = 500) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const normalizeName = value => value.replaceAll('\\', '/');
@@ -56,9 +57,7 @@ export async function resolveComposerLoraAsset({ name, environmentId, fetcher = 
   if (!validName(name) || typeof environmentId !== 'string' || !environmentId) return null;
   const request = async (url, body) => {
     abortIfNeeded(signal);
-    const response = await fetcher(url, { signal, method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : {
-      headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body),
-    }) });
+    const response = await fetcher(url, appRequestInit(body, { signal }));
     const data = await response.json();
     abortIfNeeded(signal);
     if (!response.ok) throw Object.assign(new Error(data.error?.message || data.message || 'LoRA asset details could not be loaded.'), { statusCode: response.status });

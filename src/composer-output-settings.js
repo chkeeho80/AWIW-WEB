@@ -1,6 +1,7 @@
 import { registerMessages, t } from './i18n.js';
 import { renderIcon } from './icons.js';
 import { renderComposerIconButton } from './composer-controls.js';
+import { escapeHtml } from './html-escape.js';
 
 registerMessages('composerOutput', {
   en: {
@@ -15,7 +16,7 @@ registerMessages('composerOutput', {
   },
 });
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const esc = escapeHtml;
 export const composerOutputText = key => t(`composerOutput.${key}`);
 
 // Adapters retain their own draft fields, validation and output-path rules.

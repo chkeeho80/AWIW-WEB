@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
+import { appRequestInit } from './app-request.js';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 
@@ -28,8 +29,7 @@ export function createImageEditReferencePicker({ fetcher = (...args) => fetch(..
     setBusy(); onPending(true);
     try {
       const base = `/api/comfy/environments/${encodeURIComponent(environmentId)}/image/edit/sources`;
-      const response = await fetcher(base, { method:'POST', signal:controller.signal,
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'}, body:JSON.stringify({assetId:value.assetId}) });
+      const response = await fetcher(base, appRequestInit({assetId:value.assetId}, { signal:controller.signal }));
       const data = await response.json();
       if (!current()) return null;
       if (!response.ok) throw new Error(data?.error?.message || message('openFailed'));

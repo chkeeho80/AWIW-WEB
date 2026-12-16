@@ -1,4 +1,5 @@
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+import { escapeHtml } from './html-escape.js';
+const escape = escapeHtml;
 
 // The resolver accepts unique filename matches as resources. Only unresolved
 // candidates (such as duplicate names or uncorroborated short hashes) need review.

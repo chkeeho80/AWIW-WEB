@@ -3,9 +3,10 @@ import {renderIcon} from './icons.js';
 import {composerHint} from './composer-hints.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/edit-video.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr=(key,values)=>t('editVideo.'+key,values);
-const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const esc = escapeHtml;
 const names=value=>Array.isArray(value)?value.filter(name=>typeof name==='string'&&name.length<=1400):[];
 export const videoEditUpscaleDefaults=Object.freeze({enabled:false,environmentId:'',engine:'seedvr2',scale:2,target:'2x',model:'',vae:'',quality:'ULTRA',strength:1});
 export function videoEditUpscaleWithDefaults(value,catalog){

@@ -1,7 +1,8 @@
 import { t, getLocale } from './i18n.js';
 import './locales/director-work-delete-dialog.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const escape = escapeHtml;
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const finalEntry = item => item.role === 'final-result' || item.reason === 'final-result' || item.reason === 'final-result-preserved';
 const roleKeys = { 'scene-take': 'roleScene', 'generated-native-clip': 'roleScene', 'generated-reference': 'roleReference', reference: 'roleReference', 'final-result': 'roleFinal', 'film-assembly': 'roleAssembly', 'assembly-preview': 'roleAssembly', 'linked-existing-asset': 'roleExisting' };

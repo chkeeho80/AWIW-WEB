@@ -1,3 +1,4 @@
+import { appRequestInit } from './app-request.js';
 const id = value => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value)) throw new Error('Choose an existing environment or request.');
   return encodeURIComponent(value);
@@ -18,7 +19,7 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
   async function request(path, body, { method = body === undefined ? 'GET' : 'POST', signal } = {}) {
     const generating = body !== undefined && path.endsWith('/generate');
     let response;
-    try { response = await fetcher(path, { method, ...(signal ? { signal } : {}), headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }); }
+    try { response = await fetcher(path, appRequestInit(body, { method, signal })); }
     catch (error) { if (generating) { error.uncertain = true; error.requestId = body.requestId; } throw error; }
     let data;
     try { data = await response.json(); } catch { throw Object.assign(new Error('The application returned an unreadable reply. Refresh this exact request before trying again.'), { status: response.status, uncertain: generating, requestId: body?.requestId }); }

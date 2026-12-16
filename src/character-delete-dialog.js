@@ -1,6 +1,7 @@
 import { createReviewedWorkDeletionDialog } from './director-work-delete-dialog.js';
 import { validateDirectorWorkDeletionReview } from './director-work-trash.js';
 import './locales/character-delete.js';
+import { appRequestInit } from './app-request.js';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const error = () => Object.assign(new Error('The Character deletion receipt could not be verified.'), { code: 'character_delete_unconfirmed' });
@@ -36,9 +37,7 @@ function validateState(value, characterId, issued) {
 /** The same reviewed-deletion UI as Director; Character owns the exact scope. */
 export function createCharacterDeletionDialog({ getRoot, fetcher = (...args) => fetch(...args), isCurrent, escapeHtml } = {}) {
   const request = async (path, body) => {
-    const response = await fetcher(path, body === undefined ? { headers: { Accept: 'application/json' } } : {
-      method: 'POST', headers: { 'Content-Type':'application/json', 'x-awiw-request':'1' }, body: JSON.stringify(body),
-    });
+    const response = await fetcher(path, appRequestInit(body));
     const value = await response.json();
     if (!response.ok) throw Object.assign(error(), { code: value?.error?.code || 'character_delete_unconfirmed' });
     return value;

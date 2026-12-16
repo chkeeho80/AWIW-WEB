@@ -1,6 +1,7 @@
 import { t, getLocale } from './i18n.js';
 import './locales/composer-image-remix-stage.js';
 import { loadMaterialCatalog } from './composer-image-materials.js';
+import { appRequest, serverMessage } from './app-request.js';
 
 // Remix of a result, on the stage. The picture is read into seven lines, the lines to change are chosen, and three
 // new pictures are made at once. On this PC's AI the new details are drawn from the app's own materials (never twice
@@ -44,10 +45,7 @@ export function createImageRemixStage({ fetcher = (...args) => fetch(...args), e
   const layer = () => workspace()?.querySelector(':scope > [data-cir]');
   const alive = own => own === token && session;
   async function call(url, body) {
-    const response = await fetcher(url, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-AWIW-Request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(String(data?.error?.message || data?.error || tr('failed')).slice(0, 600));
-    return data;
+    return appRequest(url, { body, fetcher, fallback: tr('failed'), describe: data => serverMessage(data).slice(0, 600) });
   }
   const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
   async function finished(run, own) {

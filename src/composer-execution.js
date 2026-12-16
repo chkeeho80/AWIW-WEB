@@ -1,4 +1,5 @@
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+import { escapeHtml } from './html-escape.js';
+const escape = escapeHtml;
 const iconName = view => view.active && !['disconnected','failed'].includes(view.state) ? 'rotate-ccw' : view.state === 'complete' ? 'check' : view.state === 'failed' ? 'x' : view.state === 'ready' ? 'play' : 'sliders-horizontal';
 const duration = ms => { const seconds = Math.floor(ms / 1000); return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2,'0')}`; };
 

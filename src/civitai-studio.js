@@ -7,9 +7,11 @@ import {createStudioArticleTools} from './studio-article-tools.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { isMotionReduced } from './motion.js';
 import {pageZoom} from './ui-geometry.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openGallery,articleEditorFactory=createStudioArticleEditor}={}){
- const esc=v=>escapeHtml?escapeHtml(String(v??'')):String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const esc = escapeHtml || defaultEscapeHtml;
  const tr=(en,ko)=>getLocale()==='ko'?ko:en,enc=encodeURIComponent,base='/api/civitai/studio';
  const state={libraryError:'',templateError:'',galleryBusy:false,galleryError:'',drafts:[],draftsOpen:false,draftQuery:'',draft:null,kind:'images',selectedImage:'',categories:[],categoryBusy:false,categoryAttempted:false,categoryError:'',templateChoice:'',templates:[],loading:true,busy:false,error:'',dirty:false,picker:false,pickerPurpose:'add',gallery:[],galleryQuery:'',picked:new Set(),galleryTotal:0,review:null,metadataText:'',pending:null,articleLink:false,resourcePicker:false,resourceQuery:'',resourceItems:[],resourceBusy:false,resourceError:'',resourceImageId:'',resourceDraftId:'',resourceSource:'all',resourceNext:null,resourceUsername:'',resourceHasKey:false,imagePreview:false,imageOpen:false,ask:null,sending:null,reviewDetail:false,vt:{draft:'',flip:[],turn:false}};
  let disposeTitleSize=()=>{};
@@ -24,7 +26,7 @@ export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigat
  function clearBackup(id,owner=writer){const record=readStored(recoveryPrefix+id);if(record?.writer===owner)try{globalThis.localStorage.removeItem(recoveryPrefix+id);}catch{}}
  function paintSaveStatus(){for(const node of root?.querySelectorAll('[data-s-tag-count]')||[])node.textContent=(state.draft?.tags.length||0)+' / '+(state.draft?.kind==='article'?100:5);const label=root?.querySelector('.studio-state');if(label){label.textContent=saveLabel();label.dataset.saveState=saveError?'error':saving?'saving':state.dirty?'pending':'saved';}}
  function scheduleSave(){clearTimeout(saveTimer);if(!state.dirty||locked()||conflicted)return;saveTimer=setTimeout(()=>{saveTimer=null;save().catch(()=>{});},800);}
- async function api(path,method='GET',body,{durable=false}={}){const request=new AbortController();if(!durable)requests.add(request);try{const r=await fetch(base+path,{method,signal:request.signal,headers:method==='GET'?{Accept:'application/json'}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body!==undefined?{body:JSON.stringify(body)}:{})});const value=await r.json();if(!r.ok)throw Object.assign(new Error(value.error?.message||tr('The request failed.','요청에 실패했습니다.')),{status:r.status});return value;}finally{requests.delete(request);}}
+ async function api(path,method='GET',body,{durable=false}={}){const request=new AbortController();if(!durable)requests.add(request);try{return await appRequest(base+path,{method,body,signal:request.signal,fallback:tr('The request failed.','요청에 실패했습니다.')});}finally{requests.delete(request);}}
  function activeImage(){const d=state.draft;return d?.images.find(i=>i.galleryId===state.selectedImage)||d?.images[0];}
  const metadataKey=image=>state.draft?.id+':'+image.galleryId;
  const metadataText=image=>metadataDrafts.get(metadataKey(image))??JSON.stringify(image.meta,null,2);

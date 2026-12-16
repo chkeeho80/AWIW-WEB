@@ -1,6 +1,8 @@
 import { getLocale } from './i18n.js';
 import { renderIcon } from './icons.js';
 import { createYouTubeManagementUi } from './youtube-management-ui.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const ENDPOINT = '/api/youtube';
 const APP_ORIGIN = 'http://127.0.0.1:4173';
@@ -33,7 +35,7 @@ const ERROR_MESSAGES = {
 };
 
 export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, fetchImpl = (...args) => fetch(...args), navigateToAuthorization, sourcePickerFactory, pollMs } = {}) {
-  const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   const icon = name => renderIcon(name === 'external-link' ? 'arrow-up-right' : name, { size:16 });
   let root = null, epoch = 0, status = {}, loaded = false, busy = '', error = '', feedback = '';
@@ -94,10 +96,7 @@ export function createYouTubeConnectionSettings({ escapeHtml, toast = () => {}, 
   async function api(path,body) {
     const controller = new AbortController(), timeout = setTimeout(()=>controller.abort(),30000); pending.add(controller);
     try {
-      const response = await fetchImpl(ENDPOINT + path,{signal:controller.signal,headers:{Accept:'application/json',...(body === undefined ? {} : {'Content-Type':'application/json','X-AWIW-Request':'1'})},...(body === undefined ? {} : {method:'POST',body:JSON.stringify(body)})});
-      const result = await response.json();
-      if (!response.ok) throw Object.assign(new Error('YouTube request failed'),{code:result?.error?.code});
-      return result;
+      return await appRequest(ENDPOINT + path,{body,signal:controller.signal,fetcher:fetchImpl,describe:()=>'YouTube request failed'});
     } finally { clearTimeout(timeout); pending.delete(controller); }
   }
   function clearLibrary() { channels=[];selectedChannelId='';channelsLoaded=false;uploads=[];uploadsLoaded=false;nextPageToken='';currentPageToken='';previousTokens=[]; }

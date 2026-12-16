@@ -1,7 +1,9 @@
 import { getLocale } from './i18n.js';
+import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const text = (en, ko) => getLocale() === 'ko' ? ko : en;
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const escape = escapeHtml;
 
 // The owner surface is intentionally outside the MCP catalog. Reviewing does
 // not imply approving; only the explicit button sends the displayed digest.
@@ -13,8 +15,7 @@ export function mountMcpOperationApprovals({ doc = document, fetchImpl = fetch, 
   dialog.setAttribute('aria-labelledby', 'mcp-operation-approval-title');
   let items = [], storage = null, busy = false, stopped = false, timer;
   const request = async (path, body) => {
-    const response = await fetchImpl(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) } : undefined);
-    const result = await response.json(); if (!response.ok) throw new Error(result.error?.message || text('Could not read operation state.', '요청 상태를 확인하지 못했어요.')); return result;
+    return appRequest(path, { body: body || undefined, fetcher: fetchImpl, fallback: text('Could not read operation state.', '요청 상태를 확인하지 못했어요.') });
   };
   function render() {
     const focusId = doc.activeElement?.closest('[data-operation-id]')?.dataset.operationId;

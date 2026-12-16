@@ -12,6 +12,7 @@ import { createReelFolders } from './library-reel-folders.js';
 import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './library-reel-pick.js';
 import { pageZoom } from './ui-geometry.js';
+import { appRequest } from './app-request.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -43,8 +44,7 @@ export function createLibraryReel({ escapeHtml: esc, toast = () => {}, door = {}
   let $stage, $film, $ribbon, $frames, $glow, $cap, $all, $segs, $months, $now, $tip, $far, $farIn, $float, $big, $find, $count, $empty;
 
   async function ask(path, method = 'GET', body) {
-    const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(read.error?.message || read.error || String(response.status)); return read;
+    return appRequest(path, { method, body, cache: 'no-store' });
   }
   const page = (offset, query = '') => ask('/api/gallery/images?' + new URLSearchParams({ mediaType: 'video', limit: PAGE, offset, ...pickQuery(pick), ...(query ? { q: query } : {}) }));
   const fileOps = { escapeHtml: esc, toast, onApplied: () => { closeBig(); if (choosing) setChoosing(false); reload(); } }, assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps), recordRemoval = createAssetRecordRemoval({ request: ask, ...fileOps });

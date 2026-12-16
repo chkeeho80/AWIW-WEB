@@ -1,4 +1,5 @@
 import { createPromptAi } from './prompt-ai.js';
+import { appRequest } from './app-request.js';
 
 const activeSetups = new WeakMap();
 let titleSequence=0;
@@ -25,10 +26,7 @@ export function createComposerAiSetup({ fetcher=(...args)=>fetch(...args), toast
     const host=document.createElement('div');host.dataset.composerAiSetup='';
     const controller=new AbortController(),focus=document.activeElement;
     const ai=createPromptAi({toast,pollMs,api:async(route,body)=>{
-      const response=await fetcher('/api/prompts/ai/'+route,{signal:controller.signal,method:body===undefined?'GET':'POST',...(body===undefined?{}:{headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)})});
-      const result=await response.json();
-      if(!response.ok)throw new Error(result.error?.message||result.message||response.statusText);
-      return result;
+      return appRequest('/api/prompts/ai/'+route,{body,signal:controller.signal,fetcher});
     }});
     host.innerHTML=ai.renderSettings();document.body.append(host);
     const dialog=host.querySelector('[data-p-ai-dialog="settings"]');

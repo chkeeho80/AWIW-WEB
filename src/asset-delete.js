@@ -1,5 +1,6 @@
 import {getLocale} from './i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 // The one delete window for pictures, videos, sounds and models. One step: you see what goes, choose whether its
 // library record goes too, and send it to the Recycle Bin (or, pressed twice, delete it for good). The server's
@@ -9,7 +10,7 @@ const remembered=()=>{try{return localStorage.getItem(RECORDS_KEY)!=='0';}catch{
 const remember=on=>{try{localStorage.setItem(RECORDS_KEY,on?'1':'0');}catch{/* private mode */}};
 
 export function createAssetDelete({escapeHtml,toast=()=>{},onDeleted=()=>{},onApplied=()=>{}}={}) {
-  const esc=escapeHtml||((v)=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr=(en,ko)=>String(getLocale()||'').startsWith('ko')?ko:en;
   let dialog=null,items=[],review=null,busy='',error='',deleteMetadata=true,result=null,generation=0,opener=null,sure=false,sureTimer=0,warned=false;
   const label=item=>item.name||item.file||item.id||item.assetId;

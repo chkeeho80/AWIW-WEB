@@ -1,7 +1,9 @@
 import { getLocale } from './i18n.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 
 export function createServerControls({ escapeHtml, fetchImpl = (...args) => fetch(...args), pollIntervalMs = 1000, pollTimeoutMs = 30000, requestTimeoutMs = 5000, onRestarted = () => {} } = {}) {
-  const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   let root = null, epoch = 0, readSequence = 0, runtime = null, phase = 'loading', error = '', feedback = '', confirmingStop = false;
   let operation = null, pollTimer, deadlineTimer;
@@ -21,7 +23,7 @@ export function createServerControls({ escapeHtml, fetchImpl = (...args) => fetc
     let timedOut = false;
     const timeout = setTimeout(() => { timedOut = true; controller.abort(); }, requestTimeoutMs);
     try {
-      const response = await fetchImpl(url, { signal: controller.signal, cache: 'no-store', ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
+      const response = await fetchImpl(url, appRequestInit(body, { signal: controller.signal, cache: 'no-store' }));
       let data;
       try { data = await response.json(); } catch { data = null; }
       if (!response.ok) throw Object.assign(new Error(data?.error?.message || tr('The server could not handle this request.', '서버가 요청을 처리하지 못했습니다.')), { kind: 'http', status: response.status, data });

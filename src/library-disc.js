@@ -11,6 +11,7 @@ import { createAssetMove } from './asset-move.js';
 import { createReelFolders } from './library-reel-folders.js';
 import { createReelPick, pickAll, pickQuery, pickLabel } from './library-reel-pick.js';
 import { pageZoom } from './ui-geometry.js';
+import { appRequest } from './app-request.js';
 
 const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const KINDS = ['music', 'voice', 'radio', 'other'];
@@ -55,8 +56,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
   const months = i => getLocale() === 'ko' ? (i + 1) + '월' : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][i];
 
   async function ask(path, method = 'GET', body) {
-    const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(read.error?.message || read.error || String(response.status)); return read;
+    return appRequest(path, { method, body, cache: 'no-store' });
   }
   const fileOps = { escapeHtml: esc, toast, onApplied: () => { closeMore(); close(true); if (choosing) setChoosing(false); reload(); } }, assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
   const picker = createReelPick({ ask, escapeHtml: esc, toast, media: 'audio', onPick: next => { pick = next; root.classList.remove('is-layer'); title(); close(true); reload(); } });

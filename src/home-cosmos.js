@@ -4,6 +4,8 @@ import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createSkyEvents } from './home-cosmos-events.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
+import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 // Home: one question in the middle of a quiet sky. A sentence becomes a small
 // spiral galaxy while the result is made, the galaxy falls into the result,
@@ -31,7 +33,7 @@ registerMessages('homeCosmos', {
  }
 });
 const tr=(key,vars)=>t('homeCosmos.'+key,vars);
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeHtml;
 const KINDS=[['auto',true],['image',true],['video',true],['music',true],['sfx',true],['voice',true]];
 const MODEL_NAMES={'z-image-turbo':'Z-Image Turbo',krea2:'Krea 2','moss-image':'MOSS-Image','minimax-h3':'MiniMax H3',ltx23:'LTX 2.3',yue2:'YuE2','ace-step-1.5':'ACE-Step 1.5','stable-audio-3-sfx':'Stable Audio 3','qwen3-tts-custom-voice':'Qwen3-TTS'};
 const ACTIVE=['downloading','preparing','generating','saving','aligning'];
@@ -69,10 +71,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  const GAP=()=>H*.28,START=()=>H*.56,DEPTH=9000;
 
  async function api(path,body,method=body===undefined?'GET':'POST'){
-  const response=await fetcher(path,{method,cache:'no-store',headers:method==='GET'?{Accept:'application/json'}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const value=await response.json().catch(()=>({}));
-  if(!response.ok)throw Object.assign(new Error(value?.error?.message||value?.message||response.statusText),{code:value?.error?.code||value?.code,status:response.status});
-  return value;
+  return appRequest(path,{method,body,cache:'no-store',fetcher});
  }
  function render(){
   return `<div class="hc" data-hc><canvas class="hc-bg" data-hc-bg></canvas><div class="hc-items" data-hc-items></div><div class="hc-marks" data-hc-marks></div><canvas class="hc-fx" data-hc-fx></canvas>

@@ -1,6 +1,7 @@
 import {renderIcon} from './icons.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const escape = escapeHtml;
 export const imagePostprocessingTools=Object.freeze([
   {id:'transform',icon:'scan',label:'toolTransform',fullLabel:'toolTransformFull',tab:0,tabId:'Adjust',toolId:'Crop'},
   {id:'color',icon:'sliders-horizontal',label:'toolColor',tab:1,tabId:'Finetune',toolId:'Brightness'},

@@ -1,7 +1,8 @@
 import MarkdownIt from './vendor/markdown-it.js';
 import { parseStudioImageReference } from './studio-image-reference.js';
+import { escapeHtml } from './html-escape.js';
 
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+const escape = escapeHtml;
 const safeLink = value => { try { const url = new URL(value); return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null; } catch { return null; } };
 const galleryId = value => parseStudioImageReference(value)?.id;
 const source = markdown => String(markdown ?? '').slice(0, 1024 * 1024).replace(/\r\n?/g, '\n');

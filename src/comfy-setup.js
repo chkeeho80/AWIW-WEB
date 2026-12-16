@@ -1,9 +1,10 @@
 import { t } from './i18n.js';
 import { createFolderPicker } from './folder-picker.js';
 import './locales/comfy-setup.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t(`comfySetup.${key}`, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const escape = escapeHtml;
 const guides = { portable:'https://docs.comfy.org/installation/comfyui_portable_windows', manual:'https://docs.comfy.org/installation/manual_install', review:'https://docs.comfy.org/installation/system_requirements' };
 const reasonKeys = { 'windows-gpu':'reasonWindowsGpu', 'apple-silicon':'reasonAppleSilicon', linux:'reasonLinux', 'cpu-only':'reasonCpuOnly', 'unknown-gpu':'reasonUnknownGpu', 'unsupported-platform':'reasonUnsupported' };
 const bytes = value => Number.isFinite(value) && value >= 0 ? `${(value / 1024 ** 3).toLocaleString(undefined,{maximumFractionDigits:1})} GiB` : tr('unknown');

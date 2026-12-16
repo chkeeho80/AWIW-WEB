@@ -4,9 +4,10 @@
 // Every part is changed by hand in place; every change is kept and can be put back.
 import { t } from './i18n.js';
 import './locales/director-stories.js';
+import { escapeHtml as fallbackEscape } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const tr = (key, values) => t('directorStories.' + key, values);
-const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const DEVICE_STATES = ['ready', 'live', 'used'], TAG_COLOURS = ['yellow', 'pink', 'red', 'blue', 'green', 'purple', 'gray'], STATES = ['plan', 'making', 'done'], RATIOS = ['16:9', '9:16', '1:1', '2.39:1'];
 const asset = (id, part = 'file') => `/api/gallery/images/${encodeURIComponent(id)}/${part}`;
 const I = {
@@ -28,9 +29,7 @@ export function createDirectorStories({ escapeHtml = fallbackEscape, toast = () 
   let host = null, controller = null, epoch = 0;
   const s = { items: [], trash: [], story: null, common: [], ai: { providers: null, defaults: {} }, override: null, scene: '', kindFilter: '', draft: null, keepPop: '', people: new Map(), angles: new Map(), boards: [], editing: '', history: false, trashOpen: false, creating: false, loading: true, error: '', busy: false, confirmPurge: '' };
   const request = async (path, body, method) => {
-    const response = await fetcher(path, { signal: controller?.signal, method: method || (body === undefined ? 'GET' : 'POST'), headers: { 'x-awiw-request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error?.message || (typeof data.error === 'string' ? data.error : '') || tr('error'));
+    const data = await appRequest(path, { method, body, signal: controller?.signal, fetcher, fallback: tr('error') });
     return data.data ?? data;
   };
   const report = error => { if (error?.name !== 'AbortError') toast(error?.message || tr('error'), { kind: 'error' }); };

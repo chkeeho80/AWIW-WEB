@@ -7,11 +7,12 @@
 import { getLocale } from './i18n.js';
 import { LAND, ZONES } from './settings-globe-map.js';
 import { createGlobePanels } from './settings-globe-panels.js';
+import { escapeHtml } from './html-escape.js';
 
 const WORDS = new Set(['civitai', 'updates', 'downloads', 'youtube', 'ai-connections']);
 const D = Math.PI / 180, F = 1500, R = 195;
 const COL = ['240,179,90', '120,190,255', '200,242,90'], RED = '255,122,102';
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = escapeHtml;
 const xyz = (lat, lon) => [Math.cos(lat * D) * Math.sin(lon * D), Math.sin(lat * D), Math.cos(lat * D) * Math.cos(lon * D)];
 const inside = (x, y, poly) => { let on = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) on = !on; } return on; };
 const isLand = (lon, lat) => lat < -68 - 4 * Math.sin(lon * .05) || LAND.some(poly => inside(lon, lat, poly));

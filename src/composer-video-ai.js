@@ -3,6 +3,7 @@ import './locales/composer-video-ai.js';
 import { createVideoIdeasAssistant } from './video-ideas.js';
 import { createVideoPromptAssistant, restoreVideoPromptAssistance } from './composer-video-prompt.js';
 import { renderIcon } from './icons.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t(`composerVideoAI.${key}`, values);
 let nextPanelId = 0;
@@ -10,7 +11,7 @@ let nextPanelId = 0;
 // Planning and revision share one surface. Previously started native jobs can still finish.
 export function createVideoAIAssistant({ fetcher, storage, escapeHtml, getContext = () => ({}), applyPrompt,
   onBusyChange = () => {}, openSetup, openModels, pollMs } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let host, controller, opened = false, syncing = false, ideas, recovery;
   const context = () => getContext() || {};
   const busyMode = () => ideas?.busy() ? 'ideas' : recovery?.busy() ? 'recovery' : '';

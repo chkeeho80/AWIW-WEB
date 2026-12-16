@@ -1,4 +1,5 @@
 import { getLocale, registerMessages, t } from './i18n.js';
+import { escapeHtml } from './html-escape.js';
 
 registerMessages('assetProgress', {
   en: { running: 'Updating your library', paused: 'Library update paused', attention: 'Library update needs attention', complete: 'Library up to date', help: 'Your saved library stays available while changes are prepared in the background.', discovering: 'Discovering files', indexing: 'Indexing files', preparing: 'Preparing assets', discovered: '{count} found', checked: '{count} indexed', indexingLabel: 'File index', metadata: 'Metadata', thumbnails: 'Thumbnails', waiting: 'Waiting for file discovery', count: '{done} / {total}', unchanged: '{count} unchanged', updated: '{count} updated', added: '{count} added', missing: '{count} missing', failed: '{count} failed', folders: '{count} folders', foldersOne: '{count} folder', current: 'Current file', completed: 'Complete', phasePaused: 'Paused', phaseError: 'Needs attention', unknown: 'Total is still being discovered', elapsed: 'Elapsed {time}' },
@@ -24,7 +25,7 @@ registerMessages('assetProgress', {
   en: { localFinished: 'Library update complete', localFinishedHelp: 'Processing has finished. Review skipped or failed items in Manage folders. Closing this summary keeps those details available.', skipped: '{count} skipped' },
   ko: { localFinished: '라이브러리 갱신 완료', localFinishedHelp: '처리가 끝났습니다. 건너뛰거나 실패한 항목은 폴더 관리에서 확인할 수 있으며, 이 요약을 닫아도 기록은 유지됩니다.', skipped: '{count}개 건너뜀' },
 });
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = escapeHtml;
 const number = value => Math.max(0, Number.isFinite(Number(value)) ? Number(value) : 0);
 const count = value => number(value).toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en-US');
 const tr = (key, values) => t('assetProgress.' + (key === 'folders' && Number(values?.count) === 1 && getLocale() === 'en' ? 'foldersOne' : key), values);

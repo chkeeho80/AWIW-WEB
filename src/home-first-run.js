@@ -1,6 +1,8 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
+import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -102,7 +104,7 @@ registerMessages('homeFirstRun', {
  },
 });
 const tr=(key,vars)=>t('homeFirstRun.'+key,vars);
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeHtml;
 const gb=bytes=>(Number(bytes||0)/1e9).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US',{maximumFractionDigits:1});
 const STEPS=['assets','engine','civitai','ai','picture'];
 const num=value=>Number(value||0).toLocaleString(getLocale()==='ko'?'ko-KR':'en-US');
@@ -112,10 +114,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
  let root=null,now=null,past=null,pills=null,stage=null,run=0,poll=null;
  const live={sources:new Set(),progress:[],engine:null,localAi:null,watchEngine:false,watchAi:false,slowTick:0};
  const api=async(path,{method='GET',body}={})=>{
-  const response=await fetcher(path,{method,cache:'no-store',headers:method==='GET'?{Accept:'application/json'}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const data=await response.json().catch(()=>({}));
-  if(!response.ok)throw Object.assign(new Error(data?.error?.message||data?.message||response.statusText),{status:response.status,code:data?.error?.code||data?.code||''});
-  return data;
+  return appRequest(path,{method,body,cache:'no-store',fetcher});
  };
  const guard=token=>{if(token!==run||!root)throw new Stop();};
  const sleep=(ms,token)=>new Promise((ok,no)=>setTimeout(()=>token===run&&root?ok():no(new Stop()),reducedMotion()?Math.min(ms,120):ms));

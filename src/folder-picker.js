@@ -1,9 +1,11 @@
 import { t } from './i18n.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import './locales/folder-picker.js';
+import { escapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 
 const tr = key => t(`folderPicker.${key}`);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+const escape = escapeHtml;
 let nextDialog = 0;
 const defaultIcon = name => name === 'folder' ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 7V5h6l2 2h10v12H3Z"/></svg>' : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>';
 async function readResponse(response) {
@@ -11,7 +13,7 @@ async function readResponse(response) {
   if (!response.ok) throw new Error(data.error?.message || data.message || tr('requestFailed'));
   return data;
 }
-const requestNative = async ({ initialPath, signal }) => readResponse(await fetch('/api/directories/pick', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ initialPath }) }));
+const requestNative = async ({ initialPath, signal }) => readResponse(await fetch('/api/directories/pick', appRequestInit({ initialPath }, { signal })));
 const requestDirectories = async (path, { signal }) => readResponse(await fetch('/api/directories?path=' + encodeURIComponent(path), { signal }));
 
 // The dialog belongs to document.body, so workspace rerenders do not destroy it.

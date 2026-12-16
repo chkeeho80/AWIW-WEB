@@ -1,7 +1,7 @@
 import { t, getLocale } from './i18n.js';
 import { composerVideoGuidanceMessages } from './locales/composer-video-guidance.js';
+import { escapeHtml as fallbackEscape } from './html-escape.js';
 
-const fallbackEscape = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const numeric = value => typeof value === 'number' && Number.isFinite(value) && value >= 0;
 const formatNumber = value => numeric(value) ? String(Number(value.toFixed(2))) : t('composerVideoGuidance.unknown');
 const gib = value => numeric(value) ? String(Number((value / 1073741824).toFixed(1))) : null;

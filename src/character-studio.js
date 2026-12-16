@@ -28,10 +28,12 @@ import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPi
 import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createCharacterVariant, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterVersionView, characterVersionNeedsRepresentative } from './character-studio-state.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
+import { escapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.
 const NUMBER_FIELDS = { age: [CHARACTER_AGE_MIN, CHARACTER_AGE_MAX], height: [CHARACTER_HEIGHT_MIN, CHARACTER_HEIGHT_MAX] };
 
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc = escapeHtml;
 const terminal = job => ['complete','failed','canceled'].includes(job.status);
 const imageUrl = row => row?.assetId ? '/api/gallery/images/'+encodeURIComponent(row.assetId)+'/file' : '';
 const skinColors = {fair:'#f4d9c6',light:'#e6bc99',medium:'#c89573',tan:'#ac7854',brown:'#87583d',deep:'#533728'};
@@ -45,7 +47,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   let referenceDefaults = {}, defaultsTimer = null;
   const defaultsUrl = '/api/character-studio/reference-defaults';
   void Promise.resolve().then(() => fetcher(defaultsUrl)).then(response => response?.ok ? response.json() : null).then(data => { if (data?.defaults && typeof data.defaults === 'object') referenceDefaults = data.defaults; }).catch(() => {});
-  const saveReferenceDefaults = () => { clearTimeout(defaultsTimer); defaultsTimer = setTimeout(() => { void fetcher(defaultsUrl, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ defaults: referenceDefaults }) }).catch(() => {}); }, 500); };
+  const saveReferenceDefaults = () => { clearTimeout(defaultsTimer); defaultsTimer = setTimeout(() => { void fetcher(defaultsUrl, appRequestInit({ defaults: referenceDefaults }, { method: 'PUT' })).catch(() => {}); }, 500); };
   const faceSimilarity = createCharacterFaceSimilarity({api,onChange:()=>paintFaceScores()});
   let collection, storageError='', initialLoadFailed=false, host, events, timer, polling=false, loading=false, loadEpoch=0;
   const permanentDeletion=createCharacterDeletionDialog({getRoot:()=>host,fetcher,escapeHtml:esc,
@@ -604,7 +606,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     if(readOnly||!referenceIdentityReady()||['back','fullbodyBack','bodyBack'].includes(role))return;
     const ids=triesFor(role).map(item=>item.row.assetId).filter(id=>!tryScores.has(id));if(!ids.length)return;
     for(const id of ids){tryScores.set(id,null);scoresPending.add(id);}
-    void fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:ids})})
+    void fetcher('/api/character-studio/face-similarity/score',appRequestInit({characterId:current().id,assetIds:ids}))
       .then(response=>response.ok?response.json():null).then(data=>{let changed=false;for(const item of data?.items||[])if(Number.isFinite(item?.score)){tryScores.set(item.assetId,item.score);changed=true;}for(const id of ids)scoresPending.delete(id);if(visible())paintResults();})
       // A failed request (server restarting, offline) is asked again only after a pause, never straight from the repaint it causes.
       .catch(()=>{for(const id of ids)scoresPending.delete(id);if(visible())paintResults();setTimeout(()=>{for(const id of ids)if(tryScores.get(id)===null)tryScores.delete(id);if(visible())paintResults();},30000);});
@@ -720,8 +722,8 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     return '<section class="cs-step-view"><header class="cs-step-heading"><h3>'+esc(tr('stepVideo'))+'</h3></header><div class="cs-use-grid">'+wear+go+voice+used+'</div></section>';
   }
   async function loadUsedIn(id){
-    try{const list=(await (await fetcher('/api/canvas/boards',{headers:{'X-AWIW-Request':'1'}})).json())?.items||[],rows=[];
-      for(const board of list){const data=await (await fetcher('/api/canvas/boards/'+encodeURIComponent(board.id),{headers:{'X-AWIW-Request':'1'}})).json().catch(()=>null);const cards=(data?.nodes||[]).filter(node=>node.kind==='character'&&node.characterId===id).length;if(cards)rows.push({id:board.id,name:board.name||'Canvas',cards});}
+    try{const list=(await (await fetcher('/api/canvas/boards',appRequestInit())).json())?.items||[],rows=[];
+      for(const board of list){const data=await (await fetcher('/api/canvas/boards/'+encodeURIComponent(board.id),appRequestInit())).json().catch(()=>null);const cards=(data?.nodes||[]).filter(node=>node.kind==='character'&&node.characterId===id).length;if(cards)rows.push({id:board.id,name:board.name||'Canvas',cards});}
       if(usedIn.characterId===id){usedIn.rows=rows;if(visible())paintResults();}}
     catch{if(usedIn.characterId===id){usedIn.rows=[];if(visible())paintResults();}}
   }
@@ -991,7 +993,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   // keeps its most alike try, unapproved, for the person to choose. Back views show no face: their first try is approved.
   const ROOM_NEEDED=['front','portrait','back','fullbody'],AUTO_ROLES=['front','portrait','back','fullbody'],AUTO_ENOUGH={default:.7,profileLeft:.35,profileRight:.35,fullbody:.6},NO_FACE=['back','fullbodyBack'];
   async function faceScoreOf(assetId){
-    try{const response=await fetcher('/api/character-studio/face-similarity/score',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,assetIds:[assetId]})});
+    try{const response=await fetcher('/api/character-studio/face-similarity/score',appRequestInit({characterId:current().id,assetIds:[assetId]}));
       const value=(await response.json())?.items?.[0]?.score;if(Number.isFinite(value)){tryScores.set(assetId,value);return value;}}catch{}
     return null;
   }
@@ -1001,7 +1003,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
   const backNotes=new Map();
   async function judgeBacks(role,tries){
     const base=current().references[role==='back'?'front':'fullbody'];if(!base?.assetId||tries.length<1)return null;
-    try{const response=await fetcher('/api/character-studio/face-similarity/back-judge',{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({characterId:current().id,role,baseAssetId:base.assetId,assetIds:tries.map(row=>row.assetId)})});
+    try{const response=await fetcher('/api/character-studio/face-similarity/back-judge',appRequestInit({characterId:current().id,role,baseAssetId:base.assetId,assetIds:tries.map(row=>row.assetId)}));
       if(!response.ok)return null;const verdict=await response.json();
       for(const item of verdict?.items||[]){if(Number.isFinite(item?.score))tryScores.set(item.assetId,item.score/10);if(item?.note)backNotes.set(item.assetId,item.note);}
       for(const row of tries)row.score=tryScores.get(row.assetId)??0;return verdict;}
@@ -1202,7 +1204,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
     }
     if(name==='generate'){viewStep=1;return runCandidates();}
     if(name==='auto-references')return autoReferences(node.dataset.value==='room'?ROOM_NEEDED:AUTO_ROLES);
-    if(name==='voice-remove'){if(!window.confirm(tr('voiceRemoveAsk')))return;try{clearTimeout(saveTimer);await sync.flush();const response=await fetcher('/api/voice-character/characters/'+encodeURIComponent(current().id)+'/voice',{method:'DELETE',headers:{'X-AWIW-Request':'1'}});if(!response.ok)throw new Error(tr('generationFailed'));await sync.loadLatest({apply:true});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
+    if(name==='voice-remove'){if(!window.confirm(tr('voiceRemoveAsk')))return;try{clearTimeout(saveTimer);await sync.flush();const response=await fetcher('/api/voice-character/characters/'+encodeURIComponent(current().id)+'/voice',appRequestInit(undefined,{method:'DELETE'}));if(!response.ok)throw new Error(tr('generationFailed'));await sync.loadLatest({apply:true});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
     // Scene outfits go through the server (the same route Canvas AI and MCP use): the shared collection is saved first and read
     // back after, so this window and the server never hold two versions of the character.
     if(['outfit-make','outfit-again','outfit-keep','outfit-unkeep','outfit-use','outfit-remove'].includes(name)){
@@ -1216,7 +1218,7 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openVideo,openIm
       const key=draft.id+'|'+(outfitId||'new');outfitWork[key]=true;outfitError='';paintResults();
       try{
         clearTimeout(saveTimer);await sync.flush();
-        const response=await fetcher(url,{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},body:JSON.stringify(body)}),data=await response.json().catch(()=>null);
+        const response=await fetcher(url,appRequestInit(body)),data=await response.json().catch(()=>null);
         if(!response.ok)throw new Error(data?.error?.message||tr('generationFailed'));
         if(name==='outfit-make')outfitDraft={name:'',wear:''};
         const made=(data?.data||data)?.outfit;await sync.loadLatest({apply:true});

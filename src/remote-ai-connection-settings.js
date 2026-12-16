@@ -3,6 +3,7 @@ import { arrangeRemoteAiConnection } from './settings-layout-v2.js';
 import { readToolPermissions, sameCapabilities, renderToolPermissionOptions, patchToolPermissionOptions, changeCapability,
   capabilityLabels, capabilityToolCount, capabilitiesForScopes, AI_TOOL_SCOPES, hasCreativePermission, hasAppPermission, hasAuthoringPermission, hasAppOption,
   requestedCapabilitiesAllowed, savedPermissionSummary } from './ai-capability-options.js';
+import { appRequest } from './app-request.js';
 
 const ENDPOINT = '/api/ai-connections/remote';
 const STATES = new Set(['stopped', 'starting', 'ready', 'stopping', 'error']);
@@ -102,10 +103,7 @@ export function createRemoteAiConnectionSettings({ pollIntervalMs = 2500, discov
     if (body === undefined) statusRequests.add(controller);
     const timeout = setTimeout(() => controller.abort(), 30000);
     try {
-      const response = await fetch(ENDPOINT + path, { signal: controller.signal, cache: 'no-store', headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }) }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message || tr('The request failed. Refresh and try again.', '요청에 실패했습니다. 새로고침 후 다시 시도하세요.'));
-      return result;
+      return await appRequest(ENDPOINT + path, { body, signal: controller.signal, cache: 'no-store', fallback: tr('The request failed. Refresh and try again.', '요청에 실패했습니다. 새로고침 후 다시 시도하세요.') });
     } finally { clearTimeout(timeout); pending.delete(controller); statusRequests.delete(controller); }
   }
   function tailscaleHostname(value) {

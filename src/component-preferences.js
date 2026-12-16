@@ -1,3 +1,4 @@
+import { appRequestInit } from './app-request.js';
 // One server preference controls both navigation and the Models list scope.
 export function createComponentPreferences({request = (...args) => fetch(...args), onChange = () => {}} = {}) {
   let state = {loaded: false, visibility: 'auto', activated: false, visible: false, busy: false, error: ''};
@@ -30,9 +31,7 @@ export function createComponentPreferences({request = (...args) => fetch(...args
       // Let the caller retain the promise even when a transport throws synchronously.
       await Promise.resolve();
       if(disposed||own!==sequence)return get();
-      const response = await request('/api/components/settings', {method: visibility === undefined ? 'GET' : 'PUT', cache: 'no-store', signal: ownController.signal,
-        headers: {Accept: 'application/json', ...(visibility === undefined ? {} : {'Content-Type': 'application/json', 'X-AWIW-Request': '1'})},
-        ...(visibility === undefined ? {} : {body: JSON.stringify({visibility})})});
+      const response = await request('/api/components/settings', appRequestInit(visibility === undefined ? undefined : {visibility}, {method: visibility === undefined ? 'GET' : 'PUT', cache: 'no-store', signal: ownController.signal}));
       const value = await response.json();
       if (disposed || own !== sequence) return get();
       if (!response.ok) throw new Error(value?.error?.message || 'Could not load component library settings.');

@@ -1,4 +1,4 @@
-const escapeLogHtml = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+import { escapeHtml as escapeLogHtml } from './html-escape.js';
 // Process text stays untouched in storage. Only printable text and an allowlist
 // of SGR foreground/bold styles reach the UI; terminal links/commands never do.
 function readableComfyOutput(value, preserveStyles = false) {

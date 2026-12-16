@@ -1,5 +1,7 @@
 import { t } from './i18n.js';
 import './locales/composer-video-prompt.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const STORAGE = 'awiw.composer.video.prompt-assist.v1';
 const CACHE_LIMIT = 50;
@@ -29,7 +31,7 @@ export function restoreVideoPromptAssistance(value) {
 }
 
 export function createVideoPromptAssistant({ fetcher = (...args) => fetch(...args), storage, escapeHtml, getContext = () => ({}), applyPrompt = () => false, onBusyChange = () => {}, openModels = () => {}, pollMs = 2000, embedded = false } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let saved;
   try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const restored = restoreVideoPromptAssistance(saved), records = restored.records, catalogs = new Map();
@@ -41,10 +43,7 @@ export function createVideoPromptAssistant({ fetcher = (...args) => fetch(...arg
   const visible = () => !embedded || opened;
   const route = (environmentId, suffix) => `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/prompt-assist${suffix}`;
   const request = async (environmentId, suffix, body, signal) => {
-    const response = await fetcher(route(environmentId, suffix), { ...(signal ? { signal } : {}), method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message || data.error || tr('connectionError'));
-    return data;
+    return appRequest(route(environmentId, suffix), { body, signal, fetcher, fallback: tr('connectionError') });
   };
   function persist() {
     const keys = Object.keys(records).sort((a, b) => records[a].touchedAt - records[b].touchedAt);

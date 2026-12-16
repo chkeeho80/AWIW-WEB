@@ -17,11 +17,13 @@ import {bindEditStageTouch} from './edit-stage-touch.js';
 import {createImagePostprocessingResize} from './image-postprocessing-resize.js';
 import {createImagePostprocessingSignature} from './image-postprocessing-signature.js';
 import {createImagePostprocessingFilters,normalizeFilterStrength,filterStrengthFromState,prepareFilterDesignState} from './image-postprocessing-filters.js';
+import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const API = '/api/image-postprocessing';
 const VENDOR_URL = '/public/vendor/filerobot/filerobot-4.9.1.awiw-crop-zoom.min.js';
 const tr = (key, values) => t('imagePostprocessing.' + key, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const escape = escapeHtml;
 const copy = value => JSON.parse(JSON.stringify(value));
 const text = (value, limit = 1024) => typeof value === 'string' ? value.slice(0, limit) : '';
 const sourceUrl = value => typeof value === 'string' && /^\/api\/image-postprocessing\/sources\/[\w-]+\/file$/.test(value) ? value : '';
@@ -220,10 +222,7 @@ export function createImagePostprocessing({ fetcher = (...args) => fetch(...args
     return restoreImagePostprocessingDraft({ source, designState: imagePostprocessingDraftGeometry(designState, source), photoAdjustments,filterStrength, signature: signature.exportState(), savedResult:saved?{...saved,sourceId:source?.id}:null, lutId, lutStrength, outputFormat, targetNits, hdrBackground, dirty });
   }
   async function request(path, body) {
-    const response = await fetcher(API + path, { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const result = await response.json();
-    if (!response.ok) throw new Error(result?.error?.message || (typeof result?.error === 'string' ? result.error : tr('error')));
-    return result;
+    return appRequest(API + path, { body, signal: controller?.signal, fetcher, fallback: tr('error') });
   }
   function outputControls() {
     return `<section class="ipp-output"><h3>${esc(tr('output'))}</h3><label class="ipp-output-format"><span>${esc(tr('outputFormat'))}</span><select class="sr-only" data-ipp-output aria-label="${esc(tr('outputFormat'))}"><option value="png">${esc(tr('outputPng'))}</option><option value="hdr-avif">${esc(tr('outputHdr'))}</option></select></label><div class="ipp-format-options" role="group" aria-label="${esc(tr('outputFormat'))}"><button type="button" class="button" data-ipp-format="png" aria-pressed="true">PNG</button><button type="button" class="button" data-ipp-format="hdr-avif" aria-pressed="false">HDR AVIF</button></div><div data-ipp-hdr hidden><label class="ipp-target-nits"><span>${esc(tr('targetNits'))}</span><input type="number" min="100" max="2000" step="1" value="650" data-ipp-nits></label><label class="ipp-hdr-background"><span>${esc(tr('hdrBackground'))}</span><input type="color" value="#ffffff" data-ipp-hdr-background aria-label="${esc(tr('hdrBackground'))}"></label><p class="ipp-hdr-help">${esc(tr('hdrBackgroundHelp'))}</p><p class="ipp-hdr-help">${esc(tr('hdrHelp'))}</p><p data-ipp-hdr-status role="status" aria-live="polite"></p><button type="button" class="button" data-ipp-action="hdr-refresh">${esc(tr('hdrCheck'))}</button></div></section>`;

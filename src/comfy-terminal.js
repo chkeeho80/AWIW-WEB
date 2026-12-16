@@ -1,9 +1,10 @@
 import { t } from './i18n.js';
 import './locales/comfy-terminal.js';
 import {updateTerminalCommandRecords} from './comfy-terminal-records.js';
+import { escapeHtml } from './html-escape.js';
 
 const tr = (key, values) => t(`comfyTerminal.${key}`, values);
-const escape = value => String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+const escape = escapeHtml;
 
 export function createComfyTerminal({ api, esc = escape, icon = () => '', toast = () => {},getEnvironment=()=>null,getHeaderHost=()=>null }) {
   let host, environmentId = '', controller, timer, epoch = 0, revision = 0, refreshTask = null, refreshRequested = false, busy = false, snapshot = null, sessionId = '', cursor = null, output = '', follow = true, historyIndex = null, pendingInput = '';

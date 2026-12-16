@@ -1,6 +1,8 @@
 import { t, getLocale } from './i18n.js';
 import './locales/video-ideas.js';
 import { composerExecutionRequest } from './composer-execution-environment.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest, serverMessage } from './app-request.js';
 
 const STORAGE = 'awiw.composer.video.ideas.v1', LIMIT = 50;
 const tr = (key, values) => t(`videoIdeas.${key}`, values);
@@ -52,14 +54,13 @@ export function restoreVideoIdeas(value) {
 }
 
 export function createVideoIdeasAssistant({ fetcher = (...args) => fetch(...args), storage, escapeHtml, getContext = () => ({}), applyPrompt = () => false, onBusyChange = () => {}, openSetup = () => {}, pollMs = 2000, embedded = false } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char])));
+  const esc = escapeHtml || defaultEscapeHtml;
   let saved; try { saved = JSON.parse(storage?.getItem(STORAGE) || 'null'); } catch {}
   const restored = restoreVideoIdeas(saved), records = restored.records, modelChoices = restored.modelChoices, checked = new Set();
   let run = restored.run, remoteRun, host, controller, timer, currentKey = '', viewKey = '', locale = '', opened = false, info, checking = false, submitting = false, submittingKind = '', canceling = false, polling = false, confirmation = false, error = '', errorCode = '', storageError = false, warning = '', fingerprint = '', lifecycle = 0, statusRead = 0;
   const context = () => getContext() || {}, entry = () => records[currentKey], busy = () => submitting || active(run) || active(remoteRun);
   const request = async (suffix, body, signal) => {
-    const response = await fetcher(`/api/video/ideas${suffix}`, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-AWIW-Request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), ...(signal ? { signal } : {}) });
-    const data = await response.json(); if (!response.ok) throw Object.assign(new Error(text(data.error?.message || data.error) || tr('connection')), { code: text(data.errorCode || data.error?.code, 80) }); return data;
+    return appRequest(`/api/video/ideas${suffix}`, { body, signal, fetcher, fallback: tr('connection'), describe: data => text(serverMessage(data)), extra: data => ({ code: text(data?.errorCode || data?.error?.code, 80) }) });
   };
   function persist() {
     const keys = Object.keys(records).sort((a, b) => records[a].touchedAt - records[b].touchedAt);

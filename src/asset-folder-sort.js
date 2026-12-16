@@ -1,4 +1,5 @@
 import { getLocale, registerMessages, t } from './i18n.js';
+import { escapeHtml as escapeText } from './html-escape.js';
 
 registerMessages('assetFolderSort', {
   en: { label: 'Sort', accessibleLabel: 'Sort folders', name: 'Name A–Z', 'name-desc': 'Name Z–A', 'count-desc': 'Most items', count: 'Fewest items', recent: 'Recently modified', oldest: 'Oldest modified', recentHelp: 'Most recent file modification in each folder and its subfolders', oldestHelp: 'Oldest file modification in each folder and its subfolders' },
@@ -7,7 +8,6 @@ registerMessages('assetFolderSort', {
 
 export const ASSET_FOLDER_SORTS = Object.freeze(['name', 'name-desc', 'count-desc', 'count', 'recent', 'oldest']);
 export const normalizeAssetFolderSort = value => ASSET_FOLDER_SORTS.includes(value) ? value : 'name';
-const escapeText = value => String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 
 // Sort only this sibling set; callers keep the folder hierarchy and identity intact.
 export function sortAssetFolders(items = [], { sort = 'name', locale = getLocale(), name = item => item.name || item.path || '', count = item => item.count, identity = item => item.fullPath || item.path || item.id || item.sourceId || '', latestModified = item => item.latestModified, oldestModified = item => item.oldestModified } = {}) {

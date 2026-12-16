@@ -6,6 +6,7 @@ import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { createFolderPicker } from './folder-picker.js';
 import { createModelDownloadDialog } from './model-download.js';
 import { pageZoom } from './ui-geometry.js';
+import { appRequest } from './app-request.js';
 
 // Library › Models as a dial: one base model stands in the middle and the LoRAs of its family turn on an
 // arc above it. Turning the arc (wheel, drag, arrow keys) is the only way of looking around; a LoRA at the
@@ -39,8 +40,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   const worksWith = new Map(), picked = new Map(), folderPicker = createFolderPicker({ inApp: true });
   const pickable = m => canManage(m) && m.availability === 'available';
   async function ask(path, method = 'GET', body) {
-    const response = await fetch(path, { method, cache: 'no-store', headers: method === 'GET' ? { Accept: 'application/json' } : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) }), read = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(read.error?.message || read.error || String(response.status)); return read;
+    return appRequest(path, { method, body, cache: 'no-store' });
   }
   const fileOps = { escapeHtml: esc, toast, onApplied: () => reload() };
   const assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);

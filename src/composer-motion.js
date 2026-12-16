@@ -15,6 +15,8 @@ import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -142,7 +144,7 @@ export function estimateSeconds(seconds, quality) { return Math.round(25 + motio
 const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
 export function createMotionComposer({ escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, workStore } = {}) {
-  const esc = escapeHtml || (value => String(value ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`));
+  const esc = escapeHtml || defaultEscapeHtml;
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
   let motionDeck = null;
@@ -190,10 +192,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const title = () => { const works = workSession.getState(), id = workSession.getActiveId(); return works.items.find(item => item.id === id)?.title || tr('untitled'); };
 
   async function api(url, { method = 'GET', body, signal } = {}) {
-    const response = await fetch(url, { method, signal: signal || controller?.signal, headers: { 'x-awiw-request': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${response.status}`), { status: response.status, code: data?.error?.code, messageCode: data?.error?.messageCode, messageValues: data?.error?.messageValues });
-    return data;
+    return appRequest(url, { method, body: body || undefined, signal: signal || controller?.signal });
   }
   const route = rest => `/api/comfy/environments/${encodeURIComponent(state.env)}/motion/${rest}`;
   const badge = key => { const [label, tone] = BADGE[key] || [key, '']; return `<span class="cmo-badge ${tone}"><i></i>${esc(tr(label))}</span>`; };

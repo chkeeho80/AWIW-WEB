@@ -4,6 +4,7 @@ import {enhanceChoicePickers} from './choice-picker.js';
 import {modelHubVariantStatus,modelHubDefaultVariant,modelHubBundleFileSummary} from './comfy-model-hub-status.js';
 import './locales/comfy-model-hub.js';
 import {readModelHubTarget} from './composer-hints.js';
+import { appRequest } from './app-request.js';
 
 const tr=(key,values)=>t('comfyModelHub.'+key,values);
 const uiText=(en,ko)=>getLocale()==='ko'?ko:en;
@@ -19,8 +20,7 @@ export function createComfyModelHub({api,esc,icon=()=>'',toast=()=>{},navigate=(
   const alignmentModel='qwen3-forced-aligner-0.6b';
   const preparingAlignment=()=>runtimeSetup?.kind==='aligner'&&runtimeSetup.status==='running';
   async function voiceSetupRequest(method='GET'){
-    const response=await fetcher('/api/voice/setup',{method,signal:events?.signal,headers:method==='POST'?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{},...(method==='POST'?{body:JSON.stringify({kind:'aligner',modelId:alignmentModel})}:{})}),data=await response.json();
-    if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('invalidResponse')),{code:data.error?.code,statusCode:response.status});return data.setup;
+    const data=await appRequest('/api/voice/setup',{method,body:method==='POST'?{kind:'aligner',modelId:alignmentModel}:undefined,signal:events?.signal,fetcher,fallback:tr('invalidResponse')});return data.setup;
   }
   const pinnedOpen=new Set();
   const collapsedComponents=new Set();

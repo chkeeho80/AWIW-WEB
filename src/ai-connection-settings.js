@@ -4,13 +4,15 @@ import { createRemoteAiConnectionSettings } from './remote-ai-connection-setting
 import { keyExpiryPresentation, renderKeyExpiryFields, renderOpenAiConnectionGuide } from './openai-connection-guide.js';
 import { readToolPermissions, sameCapabilities, renderToolPermissionOptions, patchToolPermissionOptions,
   changeCapability, hasAuthoringPermission, hasAppOption, savedPermissionSummary } from './ai-capability-options.js';
+import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const STATES = new Set(['stopped', 'starting', 'running', 'ready', 'stopping', 'error']);
 const ACTIVE = new Set(['starting', 'running', 'ready', 'stopping']);
 const ENDPOINT = '/api/ai-connections';
 
 export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollIntervalMs = 2500 } = {}) {
-  const esc = value => escapeHtml ? escapeHtml(String(value ?? '')) : String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
   let root = null, epoch = 0, sequence = 0, snapshot = null, loaded = false, loading = false, busy = '';
   let error = '', feedback = '', feedbackAction = '', keyDraft = '', tunnelDraft = '', rememberDraft = false, startupDraft = false, tunnelEdited = false, rememberEdited = false, startupEdited = false;
@@ -48,10 +50,7 @@ export function createAiConnectionSettings({ escapeHtml, toast = () => {}, pollI
     const controller = new AbortController(); pending.add(controller);
     const timeout = setTimeout(() => controller.abort(), 30000);
     try {
-      const response = await fetch(ENDPOINT + path, { signal: controller.signal, headers: { Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }) }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error?.message || tr('The request failed. Try again.', '요청에 실패했습니다. 다시 시도하세요.'));
-      return result;
+      return await appRequest(ENDPOINT + path, { body, signal: controller.signal, fallback: tr('The request failed. Try again.', '요청에 실패했습니다. 다시 시도하세요.') });
     } finally { clearTimeout(timeout); pending.delete(controller); }
   }
   function accept(result) {

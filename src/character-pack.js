@@ -1,10 +1,11 @@
+import { appRequestInit } from './app-request.js';
 export const CHARACTER_PACK_EXTENSION = '.awiw-character-pack';
 export const CHARACTER_PACK_MIME = 'application/vnd.awiw.character-pack+json';
 export const CHARACTER_PACK_MAX_BYTES = 64 * 1024 * 1024;
 const validPack = pack => pack && typeof pack === 'object' && !Array.isArray(pack) && pack.format === 'awiw-character-pack' && pack.version === 1 && pack.character && Array.isArray(pack.media);
 const failure = (message, code = 'CHARACTER_PACK_INVALID') => Object.assign(new Error(message), { code });
 async function request(fetcher, path, body, signal) {
-  const response = await fetcher(path, { method: 'POST', ...(signal ? { signal } : {}), headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) });
+  const response = await fetcher(path, appRequestInit(body, { signal }));
   let result;
   try { result = await response.json(); } catch { throw failure('The application returned an unreadable character pack reply.', 'CHARACTER_PACK_REPLY_INVALID'); }
   if (!response.ok) throw Object.assign(new Error(result?.error?.message || 'The character pack operation did not finish.'), { status: response.status, code: result?.error?.code || 'CHARACTER_PACK_FAILED', details: result?.error?.details });
