@@ -304,7 +304,7 @@ function comfyValues(nodes) {
   return { resolve, isLink };
 }
 
-function comfySelection(nodes, filename) {
+export function comfySelection(nodes, filename) {
   const { resolve, isLink } = comfyValues(nodes);
   const upstream = (value, seen = new Set(), depth = 0) => {
     if (depth > 64 || !isLink(value)) return seen;

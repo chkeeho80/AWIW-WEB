@@ -1,5 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { waitForJob } from './job-wait.mjs';
+import { reviewVideo } from './reminique-video.mjs';
+import { reviewMusic } from './reminique-music-review.mjs';
+import { reviewVoice } from './reminique-voice.mjs';
+import { reviewSfx } from './reminique-sfx.mjs';
+import { VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
+import { normalizeVoiceRequest } from './voice-request.mjs';
 
 // Home's one-shot making for everything that is not a still picture: a video,
 // a song, a sound effect or a spoken line. Each kind uses the app's existing
@@ -41,10 +47,18 @@ const fileUrl = assetId => '/api/gallery/images/' + encodeURIComponent(assetId) 
 // Video sizes per shape that each recipe accepts (multiples of 32, within the
 // recipe's pixel limit), and frame counts on each recipe's legal grid.
 const VIDEO_SIZE = { 'minimax-h3': { landscape: [1344, 768], portrait: [768, 1344], square: [992, 992] }, ltx23: { landscape: [640, 384], portrait: [384, 640], square: [512, 512] } };
-function videoFrames(recipe, seconds, fps) {
-  const frames = recipe?.limits?.frames || {}, step = frames.step || 1, offset = frames.offset || 0;
-  const wanted = Math.round(seconds * fps), n = Math.max(0, Math.round((wanted - offset) / step));
-  return clamp(n * step + offset, frames.min || 1, frames.max || wanted);
+function videoTiming(recipe, seconds, audio) {
+  const limits=recipe.limits || {};
+  const rate=(audio && limits.fpsWithAudio) || limits.fps || {};
+  const fps=clamp(recipe.defaults?.fps || 24,rate.min || 1,rate.max || 60);
+  const grid=(audio && limits.framesWithAudio) || limits.frames || {};
+  const step=grid.step || 1, offset=grid.offset || 0;
+  const wanted=seconds*fps;
+  const nearest=Math.round((wanted-offset)/step)*step+offset;
+  const frames=clamp(nearest,grid.min || 1,grid.max || Infinity);
+  if (Math.abs(frames-wanted)>Math.max(1,step/2))
+    throw fail(400,'This model cannot make a clip of that length. Choose another length or video model.','video-duration');
+  return {frames,fps};
 }
 
 // YuE2 sings about one lyric line every 9 seconds after an intro of 15-20
@@ -52,6 +66,14 @@ function videoFrames(recipe, seconds, fps) {
 // lyrics needed more time). Lyric alignment works up to 180 seconds.
 export const SUNG_SECONDS = Object.freeze({ intro: 20, perLine: 9, max: 180 });
 export const sungSeconds = lines => SUNG_SECONDS.intro + SUNG_SECONDS.perLine * lines;
+export const musicBpmPattern=/(?<![\d.])(\d+(?:\.\d+)?)\s*bpm\b|\bbpm\s*[:=]?\s*(\d+(?:\.\d+)?)(?![\d.])/gi;
+function musicStyle(prompt,bpm) {
+  if (!bpm) return prompt;
+  const hits=[...prompt.matchAll(musicBpmPattern)];
+  if (!hits.length) return bpm+' BPM, '+prompt;
+  // An edited numeric control also updates YuE2's text-only tempo cue.
+  return prompt.replace(musicBpmPattern,(raw,left,right)=>Number(left||right)===bpm?raw:bpm+' BPM');
+}
 // The lyrics without their last sections, for a song that ended before them.
 function lyricsWithoutLastSections(text, drop) {
   const blocks = []; let current = null;
@@ -74,7 +96,7 @@ export function plainLyricLines(text = '') {
   return lines;
 }
 
-export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequest, lyrics = null, audioDuration = null, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequest, resolveVideo, resolveAudio, lyrics = null, audioDuration = null, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   let job = null;
   const model = (kind, id) => (HOME_MEDIA_MODELS[kind] || []).find(item => item.id === id) || null;
   const seed = () => Math.floor(Math.random() * 2 ** 31);
@@ -177,7 +199,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     return { assetId: saved.assetId, url: fileUrl(saved.assetId), previewUrl: file.url || null };
   }
 
-  async function makeVoice(current) {
+  async function makeVoice(current,record) {
     current.status = 'generating';
     const settings = { modelId: current.model, text: current.prompt, language: current.language || 'Auto', voice: current.voice || 'sohee', seed: seed(),
       ...(current.instruction ? { instruction: current.instruction } : {}) };
@@ -196,19 +218,36 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const saved = await voiceRequest('POST', `/api/voice/runs/${run.id}/save`, { name: current.name });
     const assetId = saved?.asset?.assetId;
     if (!assetId) throw fail(502, 'The voice was made but not saved to Assets.', 'save-failed');
+    if (resolveAudio) {
+      current.review=await reviewVoice(resolveAudio,assetId,current,run);
+      if (!current.controller.signal.aborted) record?.(assetId,current.review);
+    }
     return { assetId, url: fileUrl(assetId) };
   }
 
-  async function makeVideo(current) {
+  async function makeVideo(current,record) {
     const catalog = await comfyRequest('GET', `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/video/catalog`);
     const recipe = catalog.recipes?.find(item => item.id === current.model);
     if (!recipe) throw fail(409, 'This video model is not offered on this PC.', 'no-model');
-    const fps = recipe.defaults?.fps || 24, [width, height] = VIDEO_SIZE[current.model][current.shape] || VIDEO_SIZE[current.model].landscape;
-    return makeComfy(current, 'video', { ...recipe.defaults, recipeId: recipe.id, mode: 'text', prompt: current.prompt, width, height, fps,
-      frames: videoFrames(recipe, current.seconds, fps), seed: seed(), generateAudio: true, output: { ...(recipe.defaults?.output || {}), format: 'mp4' } });
+    const {generateAudio}=current;
+    if (generateAudio && (recipe.audioSupport?.available===false || recipe.audio===false))
+      throw fail(409,'Audio output is unavailable for this video model.','video-audio');
+    const [width,height]=VIDEO_SIZE[current.model][current.shape];
+    const settings={ ...recipe.defaults, recipeId:recipe.id, mode:'text', prompt:current.prompt, width,height,
+      ...videoTiming(recipe,current.seconds,generateAudio),seed:seed(),generateAudio,output:{...(recipe.defaults?.output || {}),format:'mp4'} };
+    const result=await makeComfy(current,'video',settings);
+    if (resolveVideo) {
+      current.review=await reviewVideo(resolveVideo,result.assetId,current,settings,AbortSignal.timeout(5000),record?.palette?.());
+      if (!current.controller.signal.aborted) record?.(result.assetId,current.review);
+    }
+    return result;
   }
-  const makeMusic = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, lyrics: current.lyrics || '',
-    maxDuration: current.seconds, seed: seed() });
+  async function makeMusic(current) {
+    const {model,bpm,prompt,seconds}=current;
+    const style=musicStyle(prompt,bpm);
+    return makeComfy(current,'music',{recipeId:model,style,lyrics:current.lyrics,
+      ...(model==='ace-step-1.5' && bpm?{bpm}:{}),maxDuration:seconds,seed:seed()});
+  }
   // Each sung line gets its time, and each word in it the time it is sung.
   // When the song ended before its last sections were sung, the aligner
   // cannot place those lines; it is tried again without the last section,
@@ -241,30 +280,63 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     } catch (error) { note = String(error?.message || '').slice(0, 300); }
     return { text, lines: plain, timed: false, note };
   }
-  const makeSfx = current => makeComfy(current, 'music', { recipeId: 'stable-audio-3-sfx', style: current.prompt, maxDuration: current.seconds, seed: seed() });
+  const makeSfx = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, maxDuration: current.seconds, seed: seed() });
 
-  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, voice, language, instruction, name = 'Home' } = {}) {
+  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, voice, language, instruction, name = 'Home' } = {}, claimMedia) {
     if (!HOME_MEDIA_KINDS.includes(kind)) throw fail(400, 'Choose video, music, sfx or voice.', 'invalid-kind');
     const chosen = model(kind, id) || HOME_MEDIA_MODELS[kind][0];
+    if(kind==='sfx'){
+      if (id!==undefined && id!==chosen.id) throw fail(400,'Choose an available sound effect model.','sfx-model');
+      if (seconds!=null && !(Number.isFinite(seconds) && seconds>=1 && seconds<=30))
+        throw fail(400,'Choose 1–30 seconds for sound effects.','sfx-duration');
+      if (typeof prompt==='string' && prompt.includes('\0')) throw fail(400,'Check the sound description.','invalid-prompt');
+    }
+    if(kind==='voice'){
+      if (voice!==undefined && !HOME_VOICES.some(item=>item.id===voice)) throw fail(400,'Choose a Home speaker.','invalid-voice');
+      if (language!==undefined && !VOICE_TTS_LANGUAGES.includes(language)) throw fail(400,'Choose a supported speech language.','invalid-language');
+      // Validate final user edits before any setup or download can start.
+      normalizeVoiceRequest({kind:'tts',settings:{modelId:chosen.id,text:prompt,voice,language,instruction}});
+    }
+    if (kind==='music') {
+      if (bpm!==undefined && (!Number.isInteger(bpm) || bpm<10 || bpm>300))
+        throw fail(400,'Choose a tempo from 10 to 300 BPM.','music-tempo');
+      if (seconds!=null && !(Number(seconds)>=10 && Number(seconds)<=240))
+        throw fail(400,'Choose 10 to 240 seconds for music.','music-duration');
+      if (typeof lyrics!=='string' || lyrics.length>8000) throw fail(400,'Check the song lyrics.','music-lyrics');
+    }
+    if (kind==='video') {
+      if (typeof generateAudio!=='boolean') throw fail(400,'Choose whether to include audio.','video-audio');
+      if (seconds!=null && !(Number(seconds)>=(chosen.id==='minimax-h3'?5:3) && Number(seconds)<=15))
+        throw fail(400,'Choose 5–15 seconds for MiniMax H3 or 3–15 seconds for LTX 2.3.','video-duration');
+    }
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > (kind === 'voice' ? 3000 : 4000)) throw fail(400, 'Describe what to make.', 'invalid-prompt');
     if (job && ACTIVE.includes(job.status)) throw fail(409, 'Home is already making something.', 'busy');
     const env = environment();
     if (kind !== 'voice' && !env) throw fail(409, 'The engine is not ready yet.', 'no-engine');
     const range = { video: [3, 15, 6], music: [10, 240, kind === 'music' && chosen.id === 'yue2' ? 150 : 90], sfx: [1, 30, 6], voice: [1, 60, 0] }[kind];
-    // A sung song gets time for every lyric line, within what the lyric aligner reads.
+    // Budget the default for the lyrics, preserving a length already confirmed in Home.
     const sungLines = kind === 'music' && chosen.id === 'yue2' ? plainLyricLines(lyrics).length : 0;
-    if (sungLines) seconds = Math.min(SUNG_SECONDS.max, Math.max(Number(seconds) || range[2], sungSeconds(sungLines)));
+    if (sungLines && seconds==null) seconds = Math.min(SUNG_SECONDS.max, Math.max(range[2], sungSeconds(sungLines)));
     const current = job = { id: randomUUID(), kind, model: chosen.id, environmentId: env?.id || null, prompt: prompt.trim(), lyrics: String(lyrics || '').slice(0, 8000),
+      ...(kind==='video'?{generateAudio}:{}),
+      ...(kind==='music'?{bpm}:{}),
       shape: ['landscape', 'portrait', 'square'].includes(shape) ? shape : 'landscape', seconds: clamp(Number(seconds) || range[2], range[0], range[1]),
       voice: HOME_VOICES.some(item => item.id === voice) ? voice : 'sohee', language: typeof language === 'string' ? language.slice(0, 40) : 'Auto',
       instruction: typeof instruction === 'string' ? instruction.trim().slice(0, 500) : '', name: String(name).slice(0, 80) || 'Home',
       status: 'downloading', startedAt: new Date().toISOString(), controller: new AbortController() };
+    const record=claimMedia?.(current);
     (async () => {
       try {
         if (kind === 'voice') await readyVoice(current); else await downloadBundle(current, current.environmentId, chosen.bundleId);
         stopped(current);
-        current.result = { kind, ...(await ({ video: makeVideo, music: makeMusic, sfx: makeSfx, voice: makeVoice })[kind](current)) };
+        current.result = { kind, ...(await ({ video: makeVideo, music: makeMusic, sfx: makeSfx, voice: makeVoice })[kind](current,record)) };
         if (kind === 'music' && current.lyrics.trim()) current.result.lyrics = await timeLyrics(current, current.result.assetId);
+        if ((kind==='music'||kind==='sfx') && resolveAudio) {
+          current.status='saving';
+          const review=kind==='sfx'?reviewSfx:reviewMusic;
+          current.review=await review(resolveAudio,current.result.assetId,current,AbortSignal.timeout(8000));
+          if (!current.controller.signal.aborted) record?.(current.result.assetId,current.review);
+        }
         current.status = 'complete';
       } catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }
       finally { current.finishedAt = new Date().toISOString(); }

@@ -244,6 +244,7 @@ function appendTake(scene, candidate) {
 // Scene plans and generated takes are separate records: changing a plan never
 // rewrites the settings or input dependency of an existing generated result.
 export async function createComfyVideoProjects({
+  memoryHistory,
   directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources,
   releaseMemory, prepareTakeInspection, validateUpscale,
   validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
@@ -518,7 +519,9 @@ export async function createComfyVideoProjects({
       const next = clone(current), changed = await fn(next);
       if (changed === false) return dto(current);
       if (bump) next.revision++;
-      next.updatedAt = now(); await write(next); projects.set(id, next); return dto(next);
+      next.updatedAt = now(); await write(next); projects.set(id, next);
+      memoryHistory?.commit('video',current,next,videoFile);
+      return dto(next);
     };
     return lock(id, () => referenceMutation(() => collection ? lock('collection', operation) : operation()));
   }
@@ -763,7 +766,9 @@ export async function createComfyVideoProjects({
       project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds === undefined ? [] : body.hiddenJobIds, project);
       applyClipNames(project);
       checkTimelinePlans(project);
-      await write(project); projects.set(id, project); return dto(project);
+      await write(project); projects.set(id, project);
+      memoryHistory?.commit('video',null,project,videoFile);
+      return dto(project);
     }));
   }
   async function duplicate(environmentId, projectId, body = {}) {
@@ -787,7 +792,9 @@ export async function createComfyVideoProjects({
       if(project.workspace==='ai-influencer'){delete project.workspace;delete project.influencer;}
       // Output, source and generation-time recipe records stay immutable. Only
       // the new project's editable scene and placement identities change.
-      checkTimelinePlans(project);await write(project);projects.set(project.id,project);return dto(project);
+      checkTimelinePlans(project);await write(project);projects.set(project.id,project);
+      memoryHistory?.commit('video',null,project,videoFile);
+      return dto(project);
     })));
   }
   async function refresh(environmentId, projectId) {
@@ -1689,6 +1696,7 @@ export async function createComfyVideoProjects({
     activityEvents: () => [...projects.values()].filter(project => !project.externalDirector).flatMap(project => [...(project.runs || []).filter(run => run.id !== project.run?.id), ...(project.run ? [project.run] : [])].map(run => activityEvent('video-project-run', project, run)).concat(project.exports.map(record => activityEvent('video-project-export', project, record)))),
     referencedPromptIds: env => new Set([...projects.values()].flatMap(promptReferences)
       .concat([...deferredProjects.values()].flatMap(item => item.promptReferences)).filter(([environment]) => !env || environment === env).map(([, promptId]) => promptId)),
+    reminiqueWorks: collect => runOperation(() => collect(projects.values(), videoFile)),
     referencedAssetIds: () => new Set([...projects.values()].flatMap(assetReferences).concat([...deferredProjects.values()].flatMap(item => item.assetIds))),
     close() {
       if (closing) return closing; closed = true;

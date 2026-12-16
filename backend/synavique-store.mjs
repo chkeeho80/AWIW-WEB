@@ -6,6 +6,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { normalizeActivity } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_APPROVAL_MODES } from './synavique-app-permissions.mjs';
 import { normalizeSynaviqueMediaPreview } from './synavique-media-previews.mjs';
+import { createReasonJournal } from './reminique-reasons.mjs';
 
 export function synaviqueError(message, statusCode = 400, code = 'INVALID_REQUEST') {
   return Object.assign(new Error(message), { statusCode, code });
@@ -116,7 +117,7 @@ export function usesMainSession(execution, kind = 'chat') {
   return !automatic.includes(kind) && !automatic.includes(execution?.origin);
 }
 
-export async function createSynaviqueStore({ directory, appRoot = process.cwd() }) {
+export async function createSynaviqueStore({ directory, memoryHistory, appRoot = process.cwd() }) {
   await mkdir(directory, { recursive: true });
   const db = new DatabaseSync(resolve(directory, 'synavique.sqlite'));
   db.exec(`
@@ -127,6 +128,10 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       id TEXT PRIMARY KEY, title TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
       settings TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT,
       purpose TEXT NOT NULL DEFAULT 'general', owner_id TEXT, owner_provider TEXT
+    );
+    CREATE TABLE IF NOT EXISTS room_handoffs (
+      room_id TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+      work_key TEXT NOT NULL, enabled INTEGER NOT NULL, token TEXT NOT NULL
     );
     CREATE TABLE IF NOT EXISTS messages (
       seq INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE,
@@ -246,7 +251,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
   }
   const isGeneralRoom = id => Boolean(db.prepare("SELECT 1 FROM rooms WHERE id=? AND purpose='general'").get(id));
   function addMessage(roomId, value) {
-    getRoom(roomId);
+    const room=getRoom(roomId);
     const id = randomUUID(), now = new Date().toISOString();
     db.prepare(`INSERT INTO messages(id,room_id,role,provider,kind,content,status,parent_id,usage,execution,created_at,updated_at,attachments)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(id, roomId, value.role, value.provider || null, value.kind || 'chat',
@@ -254,7 +259,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       value.usage ? JSON.stringify(value.usage) : null, value.execution ? JSON.stringify(value.execution) : null, now, now,
       value.attachments?.length ? JSON.stringify(value.attachments) : null);
     touch(roomId);
-    return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+    const message=messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+    if (!room.purpose || room.purpose==='general') memoryHistory?.message(message);
+    return message;
   }
   function recordActivity(roomId, messageId, value) {
     getRoom(roomId);
@@ -345,8 +352,54 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       parents,
     };
   }
+  let referenceCache;
   return {
+    reasons:createReasonJournal(db),
     getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
+    // Never put the work link in room settings, exported messages or the transcript.
+    handoff(id) {
+      getRoom(id);
+      return db.prepare('SELECT work_key AS key, enabled, token FROM room_handoffs WHERE room_id=?').get(id);
+    },
+    setHandoff(id,key,enabled,expected) {
+      getRoom(id);
+      const token=randomUUID();
+      // A native conversation can remember earlier turns even after disconnect.
+      // Another work always starts in a separate room.
+      const result=expected
+        ? db.prepare('UPDATE room_handoffs SET enabled=?,token=? WHERE room_id=? AND work_key=? AND token=?')
+          .run(+enabled,token,id,key,expected)
+        : db.prepare('INSERT OR IGNORE INTO room_handoffs VALUES(?,?,?,?)').run(id,key,+enabled,token);
+      if(!result.changes)throw synaviqueError('작품 연결이 바뀌었어요. 다시 확인해 주세요.',409);
+      return token;
+    },
+    // Only explicit Library references in completed, visible conversations.
+    // An uploaded file, a generatedImageId and a Civitai id are different namespaces.
+    reminiqueReferences() {
+      // Local writes and commits made by another connection invalidate the index.
+      const { generation } = db.prepare("SELECT total_changes() || '/' || data_version AS generation FROM pragma_data_version").get();
+      if (referenceCache?.generation === generation) return referenceCache.rows;
+      const rows = db.prepare(`SELECT DISTINCT
+        a.value ->> '$.assetId' AS asset, m.room_id AS owner, m.id AS anchor,
+        CASE WHEN m.role='user' THEN 'attachment' ELSE 'preview' END AS kind,
+        CASE WHEN m.role='user' THEN a.value ->> '$.revision' END AS revision,
+        m.created_at AS at
+        FROM messages m JOIN rooms r ON r.id=m.room_id,
+          json_each(CASE WHEN m.role='user' AND json_valid(m.attachments) THEN m.attachments
+            WHEN m.role='assistant' AND json_valid(m.media_previews) THEN m.media_previews END) a
+        WHERE r.deleted_at IS NULL AND r.purpose='general' AND m.status='complete'
+          AND a.type='object' AND json_type(a.value,'$.assetId')='text'
+          AND COALESCE(a.value ->> '$.kind',a.value ->> '$.mediaType','image') IN ('image','video','audio')
+          AND ((m.role='user' AND a.value ->> '$.origin'='asset')
+            OR (m.role='assistant' AND a.value ->> '$.source'='asset'))`).all();
+      referenceCache = { generation, rows };
+      return rows;
+    },
+    reminiqueExcerpt(owner, anchor) {
+      return db.prepare(`SELECT r.title,substr(m.content,1,240) AS label FROM rooms r
+        JOIN messages m ON m.room_id=r.id WHERE r.id=? AND m.id=? AND m.status='complete'
+        AND r.deleted_at IS NULL AND r.purpose='general'`).get(owner, anchor);
+    },
     listRooms() {
       return db.prepare(`SELECT r.*, ${roomSummaryColumns}, (SELECT content FROM messages m WHERE m.room_id=r.id AND m.role!='system' ORDER BY seq DESC LIMIT 1) last_message
         FROM rooms r WHERE r.purpose='general' AND r.deleted_at IS NULL ORDER BY updated_at DESC, id`).all().map(roomFrom);
@@ -360,6 +413,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
       if (!room.deletedAt) {
         const now = new Date().toISOString();
         db.prepare('UPDATE rooms SET deleted_at=?,updated_at=? WHERE id=?').run(now, now, id);
+        try { memoryHistory?.imageChoices?.forgetRoom(id); } catch { /* Optional local history. */ }
       }
       return getRoom(id, { includeDeleted: true });
     },
@@ -393,7 +447,7 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
     updateMessage(id, patch) {
       const previous = db.prepare('SELECT * FROM messages WHERE id=?').get(id);
       if (!previous) throw synaviqueError('메시지를 찾을 수 없습니다.', 404);
-      getRoom(previous.room_id);
+      const room=getRoom(previous.room_id);
       const execution = 'execution' in patch ? (patch.execution ? { ...(decode(previous.execution) || {}), ...patch.execution } : null) : decode(previous.execution);
       db.prepare('UPDATE messages SET content=?,status=?,usage=?,execution=?,updated_at=? WHERE id=?').run(
         patch.content ?? previous.content, patch.status ?? previous.status,
@@ -402,7 +456,9 @@ export async function createSynaviqueStore({ directory, appRoot = process.cwd() 
         new Date().toISOString(), id,
       );
       touch(previous.room_id);
-      return messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+      const message=messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
+      if (previous.status!=='complete' && (!room.purpose || room.purpose==='general')) memoryHistory?.message(message);
+      return message;
     },
     addMediaPreviews(roomId, messageId, previews) {
       getRoom(roomId);

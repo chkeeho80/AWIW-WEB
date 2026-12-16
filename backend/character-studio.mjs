@@ -60,7 +60,7 @@ function workspace(items, openIds, activeId) {
 const sameCharacter = (left, right) => isDeepStrictEqual({ ...left, id: '', updatedAt: '' }, { ...right, id: '', updatedAt: '' });
 
 /** Browser-independent character metadata. Image bytes remain with their existing asset owners. */
-export async function createCharacterStudioService({ dataDir, referenceMutation = task => task(), beforeCommit = async () => {}, reviewedPurgeToken, atomicStoreFactory = createAtomicStateStore } = {}) {
+export async function createCharacterStudioService({ dataDir, memoryHistory, referenceMutation = task => task(), beforeCommit = async () => {}, reviewedPurgeToken, atomicStoreFactory = createAtomicStateStore } = {}) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   if (typeof beforeCommit !== 'function') throw new TypeError('Use a Character commit observer.');
   await mkdir(dataDir, { recursive: true });
@@ -92,6 +92,7 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
     await beforeCommit({ previous: snapshot(), next: clone(next) });
     try { await store.save({ schemaVersion: 1, ...next }); await store.flush(); }
     catch { throw fail(503, 'CHARACTER_SAVE_FAILED', 'Characters were not saved to the application. Your previous saved collection is preserved.'); }
+    memoryHistory?.commit('character',current.state.items,next.state.items);
     current = next;
     return snapshot();
   }
@@ -188,7 +189,12 @@ export async function createCharacterStudioService({ dataDir, referenceMutation 
   const defaultsPath = join(dataDir, 'character-reference-defaults.json');
   async function referenceDefaults() { try { return normalizeCharacterReferenceDefaults(JSON.parse(await readFile(defaultsPath, 'utf8'))); } catch { return {}; } }
   async function saveReferenceDefaults(body) { const value = normalizeCharacterReferenceDefaults(body?.defaults ?? body); await writeFile(defaultsPath + '.tmp', JSON.stringify(value, null, 2)); await rename(defaultsPath + '.tmp', defaultsPath); return value; }
-  return { get, save, importCollection, lifecycle: body => lifecycle(body), referenceUsage, referenceDefaults,
+  async function reminiqueWorks(collect) {
+    open(); await mutations;
+    const items = current.state.items;
+    collect(items.filter(item => !characterIsDeleted(item) && !characterIsPurged(item)).map(item => characterVersionView(item, items)));
+  }
+  return { get, save, reminiqueWorks, importCollection, lifecycle: body => lifecycle(body), referenceUsage, referenceDefaults,
     purgeReviewed(body, token) {
       if (!reviewedPurgeToken || token !== reviewedPurgeToken || body?.action !== 'purge') throw fail(403, 'CHARACTER_PURGE_REVIEW_REQUIRED', 'Use the reviewed Character deletion owner.');
       return lifecycle(body, token);

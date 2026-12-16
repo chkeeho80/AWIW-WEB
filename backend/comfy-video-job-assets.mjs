@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { creationSource } from './reminique-evidence.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -67,6 +68,10 @@ export function createComfyVideoJobAssets({ kind = 'video', getJob, getOutputLoc
       };
       const fileSignature = await inspect();
       const generation = { version: 1, environmentId, promptId, fileIndex: body.fileIndex, recipeId: job.recipeId || job.settings.recipeId, settings: structuredClone(job.settings), ...(job.createdAt ? { createdAt: job.createdAt } : {}) };
+      // Keep the closed origin label after job history expires. Do not copy
+      // work ids or change the settings used to reproduce the result.
+      const source = creationSource(job.madeBy);
+      if (source) generation.creationSource = source;
       // Serialize only the small catalog mutations; sibling results must not
       // race to register the same previously-unregistered output subfolder.
       const indexed = queue.then(async () => {

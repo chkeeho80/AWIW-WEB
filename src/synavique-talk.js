@@ -1,5 +1,9 @@
 // Synavique: keep talking and keep making. One AI answers at a time, what it made is the main thing on the page,
 // and the connected AIs (login, usage) stay in sight as names that are filled by what is left.
+import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js';
+import { mountAssistantPairs } from './reminique-prompt-pair.js';
+import { createWorkChoice, handoffReceipt } from './synavique-handoff.js';
+import { createReasonQuestion } from './synavique-questions.js';
 import { getLocale } from './i18n.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
 import { synaviquePreviewItem } from './synavique-media-previews.js';
@@ -18,6 +22,8 @@ import { newComposerEnvironment } from './composer-execution-environment.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;
+  let remembrance = null, handoff=null, question=null, conversation = 0;
+  let pairs;
   let boards = null, boardPick = '', placed = null;
   let rooms = [], trashed = [], trashOpen = false, sure = '', roomId = '', room = null, messages = [], running = false, health = [], usage = [], config = null, recent = [];
   // Newer AI CLI versions (by AI), the one being updated, and the last result.
@@ -80,7 +86,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const items = (message.mediaPreviews || []).map(item => { const view = synaviquePreviewItem(item, { roomId, messageId: message.id }); return view && !view.unavailable ? { ...view, assetId: item.source === 'asset' ? item.assetId : '', src: view.mediaType === 'image' ? view.previewUrl : view.fileUrl, thumb: view.mediaType === 'image' ? view.previewUrl : '' } : null; }).filter(Boolean);
       if (!items.length) continue;
       const alike = items.every(item => item.mediaType === items[0].mediaType);
-      const chosen = items.find(item => item.id === picks[message.id]) || (items.length === 1 || !alike ? items[0] : null);
+      const chosen = items.find(item => item.id === picks[message.id]) || (items.length === 1 || !alike || message.status!=='complete' ? items[0] : null);
       list.push({ key: message.id, messageId: message.id, items, chosen, words: short(words, 40) || tr('Made', '만든 것') });
     }
     return list;
@@ -99,11 +105,23 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 <div class="syt-below"><div class="syt-pickbar" data-ref="pickbar"></div><div class="syt-facts" data-ref="facts"></div><div class="syt-line" data-ref="line"></div></div></section>
 <form class="syt-composer" data-ref="composer"><div class="syt-chips" data-ref="chips"></div>
 <div class="syt-field"><textarea rows="1" data-ref="input" autocomplete="off"></textarea><button type="submit" class="syt-send" data-ref="send"></button></div>
-<div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-says" data-act="rules" data-ref="mode"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
+<div class="syt-under"><button type="button" class="syt-says" data-act="links" data-ref="says"></button><button type="button" class="syt-says" data-act="rules" data-ref="mode"></button><button type="button" class="syt-memory" data-act="reminique" data-ref="memory" aria-haspopup="dialog"></button><button type="button" class="syt-work" data-act="work" data-ref="work" aria-haspopup="dialog"></button><button type="button" class="syt-word" data-act="assets">${tr('From assets', '자산에서')}</button><button type="button" class="syt-word" data-act="file">${tr('Attach a file', '파일 붙이기')}</button><input type="file" hidden multiple data-ref="file" accept="${attachmentAccept}"></div></form>
 <div class="syt-shade" data-act="close"></div>
 <aside class="syt-past" data-ref="past"></aside>
 <section class="syt-sheet" data-ref="links" role="dialog" aria-label="${tr('Connected AIs', '연결된 AI')}"></section>`;
     root.querySelectorAll('[data-ref]').forEach(node => { refs[node.dataset.ref] = node; });
+    remembrance = createCreativeChoice({root,request,esc,fail,trigger:refs.memory,provider:()=>answering,onChange:busy=>{handoff?.paint(busy);pairs?.sync();}});
+    handoff=createWorkChoice({root,trigger:refs.work,request,esc,fail,room:()=>roomId,openRoom,
+      auto:()=>remembrance.current()?.mode==='auto',hasDraft:()=>!!(refs.input.value.trim()||staged.length),
+      ensure:async()=>{const epoch=conversation;await ensureRoom('',epoch);if(epoch===conversation){paint();return roomId;}}});
+    question=createReasonQuestion({talk:refs.talk,input:refs.input,request,fail,
+      answered:explanation=>remembrance.accepted(null,explanation),
+      eligible:item=>{
+        const last=messages.at(-1);
+        return !sheet && !big && !boardPick && !choosing && !originMessage && !staged.length && refs.rename.hidden &&
+          item.room===roomId && item.provider===answering && remembrance.current()?.mode==='auto' &&
+          last?.role==='assistant' && last.status==='complete' && last.execution?.runId===item.runId;
+      }});
   }
   const refs = {};
   const view = () => choosing ? 'pick' : (roomId || seed || sending) ? 'talk' : 'empty';
@@ -113,7 +131,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const list = versions(); if (at >= list.length) at = list.length - 1;
     for (const v of list.slice(0, -1)) if (!v.chosen) v.chosen = v.items[0];
     const open = list.at(-1) && !list.at(-1).chosen ? list.at(-1) : null;
-    choosing = open && !big ? open : null;
+    choosing = open && !big && !originMessage ? open : null;
     root.dataset.view = view(); root.dataset.sheet = sheet; root.toggleAttribute('data-big', big);
     paintHub(); paintTalk(); paintStage(list); paintComposer(); if (sheet === 'links') paintLinks(); if (sheet === 'past') paintPast(); paintRecent();
   }
@@ -147,7 +165,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       const state = message.status === 'error' ? `<p class="syt-bad">${esc(message.execution?.failure?.message || tr('The answer failed.', '답변에 실패했어요.'))}</p>` : message.status === 'cancelled' ? `<p class="syt-note">${tr('Stopped.', '멈췄어요.')}</p>` : '';
       const text = body(message);
       if (!text.replace(/<[^>]+>/g, '').trim() && !state && index < 0 && message.status !== 'streaming') return '';
-      return `<div class="syt-say syt-them${index === at && index >= 0 ? ' syt-lit' : ''}${message.status === 'streaming' ? ' syt-streaming' : ''}" data-id="${message.id}">${label}<div class="syt-md">${text}</div>${state}${index >= 0 && list.length > 1 ? `<button type="button" class="syt-ref" data-act="goto" data-index="${index}">${tr(`See result ${index + 1}`, `${index + 1}번째 결과 보기`)}</button>` : ''}</div>`;
+      return `<div class="syt-say syt-them${index === at && index >= 0 ? ' syt-lit' : ''}${message.status === 'streaming' ? ' syt-streaming' : ''}" data-id="${message.id}">${label}<div class="syt-md">${text}</div>${state}${handoffReceipt(message.execution?.context,esc)}${creativeReceipt(message.execution?.context,esc)}${index >= 0 && list.length > 1 ? `<button type="button" class="syt-ref" data-act="goto" data-index="${index}">${tr(`See result ${index + 1}`, `${index + 1}번째 결과 보기`)}</button>` : ''}</div>`;
     }).join('');
     const asks = (running?.interactions || []).map(item => {
       if (item.kind === 'question') return `<div class="syt-ask" data-ask="${esc(item.id)}"><b>${esc(item.title || tr('The AI is asking', 'AI가 물어봐요'))}</b>${(item.questions || []).map(q => `<label><span>${esc(q.question || q.header)}</span>${(q.options || []).length ? `<span class="syt-opts">${q.options.map(o => `<button type="button" data-act="option" data-q="${esc(q.id)}" data-value="${esc(o.label)}" title="${esc(o.description || '')}">${esc(o.label)}</button>`).join('')}</span>` : ''}<input type="text" data-q="${esc(q.id)}" placeholder="${tr('Type an answer', '답을 적어 주세요')}"></label>`).join('')}<span class="syt-ask-acts"><button type="button" class="syt-go" data-act="answer">${tr('Send answer', '답 보내기')}</button><button type="button" class="syt-word" data-act="deny">${tr('Skip', '건너뛰기')}</button></span></div>`;
@@ -168,7 +186,10 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const busy = busyAi(), current = choosing ? null : list[at]?.chosen || list.findLast?.(v => v.chosen)?.chosen || null;
     if (!choosing && at < 0 && current) at = list.findLastIndex(v => v.chosen);
     let frame = '';
-    if (choosing) { const order = choosing.order || (choosing.order = choosing.items.map((_, i) => i)); pickOrder.set(choosing.key, order);
+    if (choosing) {
+      const previous=pickOrder.get(choosing.key);
+      const order=previous?.length===choosing.items.length?previous:choosing.items.map((_,i)=>i);
+      pickOrder.set(choosing.key, order);
       frame = choosing.items.map((item, i) => { const k = (pickOrder.get(choosing.key) || order).indexOf(i), pos = k === 0 ? 'centre' : k === 1 ? 'right' : k === choosing.items.length - 1 ? 'left' : 'out';
         return `<button type="button" class="syt-shot" data-act="turn" data-i="${i}" data-pos="${pos}">${media(item, 'syt-pic')}</button>`; }).join(''); }
     else if (current) frame = `<div class="syt-shot" data-pos="centre"${current.mediaType === 'image' ? ' data-act="big"' : ''}>${media(current, 'syt-pic syt-main')}</div>`;
@@ -192,11 +213,29 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
       return `<div class="syt-step"${i === at ? ' data-now' : ''}><button type="button" data-act="goto" data-index="${i}">${v.chosen.thumb ? `<img src="${esc(v.chosen.thumb)}" alt="">` : `<i>${v.chosen.mediaType === 'video' ? tr('Video', '영상') : tr('Sound', '소리')}</i>`}<span>${esc(v.words)}</span>${v.items.length > 1 ? `<span class="syt-rest">${tr(`${v.items.length - 1} not chosen`, `안 고른 ${v.items.length - 1}개`)}</span>` : ''}</button></div>`; }).join('') : '';
   }
   const pickOrder = new Map();
+  // A loaded image can still be off-stage. Remember the exposed cards only
+  // while the same comparison is open, even when the user rotates the stack.
+  let exposed;
+  function shownCards(event) {
+    if(!choosing || !event.isTrusted || document.hidden) return;
+    const {key,items}=choosing;
+    if(exposed?.key!==key) exposed={key,seen:new Set()};
+    const previews=[...refs.frame.querySelectorAll('img.syt-pic')];
+    if(previews.length!==items.length)return;
+    for(const [i,image] of previews.entries()){
+      if(image.complete && image.naturalWidth && image.parentElement.dataset.pos!=='out' &&
+          image.getClientRects().length) exposed.seen.add(items[i].id);
+    }
+    if(items.every(item=>exposed.seen.has(item.id)))return items.map(item=>item.id);
+  }
   function paintComposer() {
     const busy = Boolean(running) || sending;
     refs.send.textContent = busy ? tr('Stop', '멈춤') : tr('Send', '보내기'); refs.send.toggleAttribute('data-stop', busy); refs.send.type = busy ? 'button' : 'submit'; refs.send.dataset.act = busy ? 'stop' : '';
     refs.input.placeholder = choosing ? tr('Choose one, or say what to change', '고르거나, 어떻게 바꿀지 말해 주세요') : view() === 'empty' ? tr('Say what you want to make', '만들고 싶은 것을 말해 보세요') : tr('e.g. darker, light only in the middle', '예: 더 어둡게, 조명은 가운데만');
     refs.says.innerHTML = ready(answering) ? tr(`<b>${NAMES[answering]}</b> answers ▾`, `<b>${NAMES[answering]}</b>가 답해요 ▾`) : tr(`<b>${NAMES[answering]}</b> needs login ▾`, `<b>${NAMES[answering]}</b> 로그인이 필요해요 ▾`);
+    remembrance.paint(busy);
+
+    question.update(busy);
     refs.mode.innerHTML = tr('Permission: ', '허용: ') + '<b>' + approvalShort() + '</b> ▾';
     refs.chips.innerHTML = staged.map((item, i) => `<span class="syt-chip">${item.thumb ? `<img src="${esc(item.thumb)}" alt="">` : ''}${esc(short(item.name, 22))}${item.progress != null && item.progress < 1 ? ` · ${Math.round(item.progress * 100)}%` : ''}<button type="button" data-act="unstage" data-i="${i}" aria-label="${tr('Remove', '빼기')}">×</button></span>`).join('');
   }
@@ -253,16 +292,32 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     const [h, u, c, g] = await Promise.all([request('/health').catch(() => null), request('/usage').catch(() => null), request('/config').catch(() => null), fetch('/api/gallery/images?limit=3&mediaType=image&sort=recent', { credentials: 'same-origin' }).then(r => r.json()).catch(() => null)]);
     if (own !== alive) return;
     if (h) health = h.providers || []; if (u) usage = u.providers || []; if (c) config = c; if (g) recent = (g.items || []).filter(item => item.availability !== 'missing').slice(0, 3);
-    if (!ready(answering)) { const other = AIS.find(ready); if (other) answering = other; }
+    if (!ready(answering)) { const other = AIS.find(ready); if (other) { remembrance.reset(); answering = other; } }
     paint();
   }
   async function refreshUsage(own) { try { const data = await request('/usage' + (roomId ? '?roomId=' + roomId : '')); if (own === alive) { usage = data.providers || []; paintHub(); if (sheet === 'links') paintLinks(); } } catch { /* shown as unknown */ } }
-  async function refreshRoom(own = alive) {
+  let originMessage = '';
+  async function refreshRoom(own = alive, anchor = originMessage) {
     if (!roomId) return;
-    try { const data = await request(`/rooms/${roomId}?view=timeline&limit=100`); if (own !== alive || data.room?.id !== roomId) return;
+    try { const data = await request(`/rooms/${roomId}?view=timeline&limit=100` + (anchor ? '&aroundId=' + encodeURIComponent(anchor) : '')); if (own !== alive || data.room?.id !== roomId || anchor !== originMessage) return;
       room = data.room; messages = data.messages || []; setRunning(data.running);
       for (const id of [...live.keys()]) if (messages.find(item => item.id === id)?.status !== 'streaming') live.delete(id);
       paint();
+      if (anchor) {
+        const source = [...refs.talk.querySelectorAll('.syt-say')].find(el => el.dataset.id === anchor);
+        if (source && !source.classList.contains('syt-origin')) {
+          source.scrollIntoView({ block: 'center' });
+          source.classList.add('syt-origin');
+        }
+        if (data.page?.hasMoreAfter && !refs.talk.querySelector('[data-latest]')) {
+          const latest = document.createElement('button');
+          latest.dataset.latest = '';
+          latest.type = 'button'; latest.className = 'syt-word';
+          latest.textContent = tr('Go to latest messages', '최근 대화로 이동');
+          latest.onclick = () => { latest.remove(); originMessage = ''; void refreshRoom(own).then(() => { if (own === alive && refs.talk) refs.talk.scrollTop = refs.talk.scrollHeight; }); };
+          refs.talk.prepend(latest);
+        }
+      }
     } catch (error) { if (own === alive) fail(error); }
   }
   function setRunning(value) { const was = Boolean(running); running = value || false; if (running && !was) { runStarted = Date.now(); lastActivity = ''; } if (!running) lastActivity = ''; clearInterval(tick); if (running) tick = setInterval(() => paintStage(versions()), 1000); }
@@ -281,43 +336,62 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     on('running', data => { setRunning(data); paintHub(); paintTalk(); paintStage(versions()); paintComposer(); });
     on('activity', data => { const label = data.activity?.label || data.activity?.detail || ''; if (label) { lastActivity = label; paintStage(versions()); } });
     on('media-preview', data => { const message = messages.find(item => item.id === data.messageId); if (message) { message.mediaPreviews = data.mediaPreviews || []; at = -1; paint(); } else refreshRoom(own); });
-    on('done', async () => { setRunning(false); sending = false; at = -1; await refreshRoom(own); loadRooms().then(() => own === alive && paintHub()); refreshUsage(own); });
+    on('done', async () => { setRunning(false); at = -1; await refreshRoom(own); loadRooms().then(() => own === alive && paintHub()); refreshUsage(own); });
     on('deleted', () => { leave(); paint(); });
     source.onerror = () => { if (own !== alive || id !== roomId) return; if (!poll) poll = setInterval(() => refreshRoom(own), 4000); };
     source.onopen = () => { clearInterval(poll); poll = null; };
   }
-  function leave() { events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
-  async function openRoom(id) { leave(); roomId = id; save(); sheet = ''; paint(); await refreshRoom(); listen(); refs.input?.focus(); }
+  function leave() { conversation++; remembrance?.reset(); handoff?.reset(); originMessage = ''; events?.close(); events = null; clearInterval(poll); poll = null; roomId = ''; room = null; messages = []; setRunning(false); live.clear(); seed = null; staged = []; at = -1; big = false; draftSettings = {}; save(); }
+  async function openRoom(id, anchor = '') { leave(); roomId = id; originMessage = anchor; save(); sheet = ''; paint(); await Promise.all([refreshRoom(),handoff.load()]); if (!root || roomId !== id) return; listen(); if (!anchor) refs.input?.focus(); }
 
   /* ---- doing ---- */
-  async function ensureRoom(title) {
+  async function ensureRoom(title, epoch) {
     if (roomId) return;
     const data = await request('/rooms', { method: 'POST', body: { title: short(title, 60) || undefined, ...(Object.keys(draftSettings).length ? { settings: draftSettings } : {}) } });
+    if (epoch !== conversation) return;
     room = data.room; roomId = room.id; draftSettings = {}; save(); listen(); loadRooms();
   }
-  async function uploadFile(item) {
+  async function uploadFile(item, destination) {
     const file = item.file, size = attachmentLimits.uploadChunkBytes;
-    const start = await request(`/rooms/${roomId}/attachments`, { method: 'POST', body: { name: file.name, mime: file.type || '', size: file.size, chunkBytes: size } });
+    const start = await request(`/rooms/${destination}/attachments`, { method: 'POST', body: { name: file.name, mime: file.type || '', size: file.size, chunkBytes: size } });
     const total = Math.max(1, Math.ceil(file.size / size));
-    for (let index = 0; index < total; index++) { const bytes = await readAttachmentChunk(file, index, size); await request(`/rooms/${roomId}/attachments/${start.upload.id}/chunks`, { method: 'POST', body: { index, dataBase64: attachmentChunkBase64(bytes, 0, btoa, size) } }); item.progress = (index + 1) / total; paintComposer(); }
-    return (await request(`/rooms/${roomId}/attachments/${start.upload.id}/complete`, { method: 'POST', body: {} })).attachment.id;
+    for (let index = 0; index < total; index++) { const bytes = await readAttachmentChunk(file, index, size); await request(`/rooms/${destination}/attachments/${start.upload.id}/chunks`, { method: 'POST', body: { index, dataBase64: attachmentChunkBase64(bytes, 0, btoa, size) } }); item.progress = (index + 1) / total; paintComposer(); }
+    return (await request(`/rooms/${destination}/attachments/${start.upload.id}/complete`, { method: 'POST', body: {} })).attachment.id;
   }
   async function send(text) {
     const content = String(text ?? refs.input.value).trim(); if (sending || running) return;
     if (!content && !staged.length) return;
     if (!ready(answering)) { sheet = 'links'; paint(); toast(tr(`${NAMES[answering]} is not logged in. Choose another AI or log in.`, `${NAMES[answering]}가 로그인되어 있지 않아요. 다른 AI를 고르거나 로그인해 주세요.`), 'error'); return; }
+    question.clear();
+    const option=remembrance.current(), workToken=handoff.token(), epoch=conversation, target=answering;
+    const suggestPair=text===undefined && pairs?.canAdvise();
     sending = true; const own = alive, items = staged.slice(); paintComposer();
     try {
-      await ensureRoom(content || items[0]?.name || '');
+      await ensureRoom(content || items[0]?.name || '', epoch);
+      if (own!==alive || epoch!==conversation) return;
+      const destination=roomId;
       const assetIds = items.filter(item => item.assetId).map(item => item.assetId), ids = [];
       if (assetIds.length) ids.push(...((await request(`/rooms/${roomId}/attachments/assets`, { method: 'POST', body: { assetIds } })).attachments || []).map(item => item.id));
-      for (const item of items.filter(item => item.file)) ids.push(await uploadFile(item));
-      if (own !== alive) return;
-      await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target: answering, ...(ids.length ? { attachmentIds: ids } : {}) } });
+      for (const item of items.filter(item => item.file)) {
+        if (own!==alive || epoch!==conversation) return;
+        ids.push(await uploadFile(item,destination));
+      }
+      if (own!==alive || epoch!==conversation || target!==answering) return;
+      // A settings refresh can finish during an upload. Never attach a new
+      // choice to an earlier send or silently discard the user's message.
+      const reference=option===remembrance.current()?option:null;
+      originMessage = '';
+      const sent=await request(`/rooms/${roomId}/messages`, { method: 'POST', body: { content, target, ...(ids.length ? { attachmentIds: ids } : {}),
+        ...(suggestPair && !ids.length && reference?.mode==='auto' && !workToken ? {suggestPair:true} : {}),
+        ...(reference?.mode==='auto' && workToken && workToken===handoff.token()?{workMemory:{roomId,provider:target,token:workToken}}:{}),
+        ...(reference ? {reminique:{...reference,roomId}} : {}) } });
+      if (own!==alive || epoch!==conversation) return;
+      remembrance.accepted(reference,sent.explanation);
+      question.start(roomId,target,sent);
       refs.input.value = ''; grow(); staged = []; for (const v of versions()) if (!v.chosen && v.messageId) picks[v.messageId] = v.items[(pickOrder.get(v.key) || [0])[0]].id; save(); at = -1; runStarted = Date.now();
       await refreshRoom(own);
     } catch (error) { fail(error); }
-    finally { sending = false; if (own === alive) paint(); }
+    finally { if (own === alive) { sending = false; paint(); } }
   }
   async function stop() { if (!roomId) return; try { await request(`/rooms/${roomId}/stop`, { method: 'POST', body: {} }); } catch (error) { fail(error); } }
   async function saveSettings(patch, alsoDefaults) {
@@ -364,6 +438,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
 
   function click(event) {
     const node = event.target.closest('[data-act]'); if (!node || !root.contains(node)) return; const act = node.dataset.act;
+    question.clear();
     if (act === 'close') { sheet = ''; openModels = ''; refs.links.removeAttribute('data-filled'); paint(); }
     else if (act === 'links' || act === 'past') { sheet = act; if (act === 'past') loadRooms().then(() => sheet === 'past' && paintPast()); else { refs.links.removeAttribute('data-filled'); refreshUsage(alive); loadCliUpdates(alive); } paint(); }
     else if (act === 'rename') startRename();
@@ -382,16 +457,31 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     else if (act === 'empty-bin') purge('all');
     else if (act === 'pick-up') pickUp(node.dataset.id);
     else if (act === 'stop') stop();
+    else if (act === 'reminique') remembrance.open();
+    else if (act === 'work') void handoff.open();
     else if (act === 'assets') picker?.openAssets();
     else if (act === 'file') refs.file.click();
     else if (act === 'unstage') { const [gone] = staged.splice(Number(node.dataset.i), 1); if (gone?.assetId && seed?.assetId === gone.assetId && !roomId) seed = null; paint(); }
     else if (act === 'goto') { at = Number(node.dataset.index); big = false; paint(); const lit = refs.talk.querySelector('.syt-lit'); if (lit) refs.talk.scrollTo({ top: lit.offsetTop - (refs.talk.clientHeight - lit.offsetHeight) / 2, behavior: 'smooth' }); }
-    else if (act === 'turn') { const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i); if (k > 0) { pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); } }
-    else if (act === 'choose' && choosing) { picks[choosing.messageId] = choosing.items[pickOrder.get(choosing.key)[0]].id; save(); at = -1; paint(); refs.input.focus(); }
+    else if (act === 'turn') {
+      const order = pickOrder.get(choosing?.key), i = Number(node.dataset.i), k = order?.indexOf(i);
+      if (k > 0) { shownCards(event); pickOrder.set(choosing.key, [...order.slice(k), ...order.slice(0, k)]); paint(); }
+    }
+    else if (act === 'choose' && choosing) {
+      const {messageId,items,key}=choosing, selected=items[pickOrder.get(key)[0]];
+      // Sending another message can advance past a carousel too. Only the
+      // explicit "This one" action is evidence of a choice.
+      const shown=shownCards(event);
+      exposed=null;
+      if (selected.assetId) void request(`/rooms/${roomId}/messages/${messageId}/media/${selected.id}/choose`,
+        {method:'POST',body:{shown}}).catch(()=>{});
+      picks[messageId]=selected.id;
+      save(); at = -1; paint(); refs.input.focus();
+    }
     else if (act === 'none') { refs.input.placeholder = tr('Say what is wrong with them', '어떤 점이 아닌지 말해 주세요'); refs.input.focus(); }
     else if (act === 'big') { big = !big; paint(); }
     else if (act === 'to-video') { const current = versions()[at]?.chosen; if (current?.assetId && !staged.some(item => item.assetId === current.assetId)) stage({ assetId: current.assetId, name: current.title, thumb: current.thumb }); if (!refs.input.value.trim()) refs.input.value = tr('Make this picture into a video.', '이 그림을 영상으로 만들어 줘.'); grow(); refs.input.focus(); }
-    else if (act === 'answer-with') { answering = node.dataset.ai; save(); paint(); }
+    else if (act === 'answer-with') { if (answering!==node.dataset.ai) remembrance.reset(); answering = node.dataset.ai; save(); paint(); }
     else if (act === 'models') { openModels = openModels === node.dataset.ai ? '' : node.dataset.ai; paintLinks(); }
     else if (act === 'model') saveSettings({ models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } }, { models: { [node.dataset.ai]: node.dataset.model }, reasoning: { [node.dataset.ai]: '' } });
     else if (act === 'effort') saveSettings({ reasoning: { [node.dataset.ai]: node.dataset.effort } }, { reasoning: { [node.dataset.ai]: node.dataset.effort } });
@@ -447,6 +537,14 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     root.addEventListener('scroll', () => { root.scrollTop = 0; root.scrollLeft = 0; });
     refs.composer.addEventListener('submit', event => { event.preventDefault(); send(); });
     refs.input.addEventListener('input', grow);
+    pairs=mountAssistantPairs({host:root,field:'[data-ref="input"]',dock:refs.composer,esc,toast,
+      L:(ko,en)=>getLocale()==='ko'?ko:en,
+      context:()=>{
+        const option=remembrance.current();
+        if (sending || running || staged.length || handoff.token() || option?.mode!=='auto' || option.topics) return null;
+        return {surface:'synavique',id:[roomId,answering,option.revision].join('/'),revision:conversation};
+      },
+    });
     refs.input.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) { event.preventDefault(); send(); } });
     refs.file.addEventListener('change', () => files([...refs.file.files]));
     refs.rename.addEventListener('keydown', event => { if (event.isComposing) return; if (event.key === 'Enter') { event.preventDefault(); rename(); } else if (event.key === 'Escape') { event.stopPropagation(); endRename(); refs.title.focus(); } });
@@ -460,11 +558,24 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     picker.mount(pickerHost);
     onLanguage = () => { const text = refs.input?.value || ''; const keep = { roomId }; mount(host); if (refs.input) { refs.input.value = text; } if (keep.roomId && !roomId) openRoom(keep.roomId); };
     globalThis.addEventListener?.('awiw:languagechange', onLanguage, { once: true });
-    paint(); loadSide(own); loadRooms().then(() => { if (own !== alive) return; const last = rooms.find(item => item.id === memory.roomId && item.running); if (last) openRoom(last.id); else paintHub(); });
+    const link = new URLSearchParams(globalThis.location?.hash.split('?')[1]);
+    paint(); loadSide(own); loadRooms().then(() => {
+      if (own !== alive || roomId) return;
+      const target = rooms.find(item => item.id === link.get('room'));
+      const last = rooms.find(item => item.id === memory.roomId && item.running);
+      if (target) openRoom(target.id, link.get('message') || '');
+      else if (link.has('room')) toast(tr('This conversation is no longer available.', '이 대화를 열 수 없어요.'), { kind: 'error' });
+      else if (last) openRoom(last.id); else paintHub();
+    });
     usageTimer = setInterval(() => refreshUsage(own), 60000);
   }
   let onLanguage = null;
   function unmount() {
+    exposed=null;
+    question?.dispose();question=null;
+    pairs?.dispose(); pairs=null;
+    conversation++; handoff?.reset(); handoff=null; remembrance?.dispose(); remembrance=null;
+    originMessage = '';
     alive++; events?.close(); events = null; clearInterval(poll); clearInterval(usageTimer); clearInterval(tick); clearInterval(loginTimer); poll = usageTimer = tick = loginTimer = null;
     if (onLanguage) globalThis.removeEventListener?.('awiw:languagechange', onLanguage); onLanguage = null;
     picker?.unmount(); picker = null; pickerHost?.remove(); pickerHost = null;

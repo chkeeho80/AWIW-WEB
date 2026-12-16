@@ -1,5 +1,6 @@
 import { registerMessages, t, getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
+import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the
 // person, then folds into a quiet line above. Every number shown is read from
@@ -376,10 +377,11 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    now.appendChild(form);input.focus({preventScroll:true});
   });
  }
- function modelCard(item,picked){
+ function modelCard(item,picked,option){
+  const recommendation=option?.model===item.id?option.tag:item.id===picked?tr('picRec'):'';
   const have=item.owned===true,tag=have?tr('picHave'):item.owned===false?tr('picNeed',{gb:gb(item.missingBytes)}):tr('picUnknown');
   return `<button type="button" class="hfr-card ${item.id===picked?'is-on':''}" data-hfr-model="${esc(item.id)}" aria-pressed="${item.id===picked}"><svg aria-hidden="true"><rect/></svg>
-   <span class="hfr-card-k"><span>${esc(item.id===picked?tr('picRec'):'')}</span><span class="hfr-check">✓</span></span><strong>${esc(item.name)}</strong><span class="hfr-desc">${esc(tr({'z-image-turbo':'descZit',krea2:'descKrea','moss-image':'descMoss'}[item.id]||'descZit'))}</span>
+   <span class="hfr-card-k"><span>${esc(recommendation)}</span><span class="hfr-check">✓</span></span><strong>${esc(item.name)}</strong><span class="hfr-desc">${esc(tr({'z-image-turbo':'descZit',krea2:'descKrea','moss-image':'descMoss'}[item.id]||'descZit'))}</span>
    <span class="hfr-tags"><span class="hfr-tag ${have?'is-ok':''}">${esc(tag)}</span><span class="hfr-tag">${esc(tr(item.license==='krea-community'?'licKrea':'licFree'))}</span></span></button>`;
  }
  async function picture(token){
@@ -388,27 +390,69 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   if(!state?.environment){state=await waitEngine(token);if(!state)return;}
   const brain=await api('/api/ai/brain').catch(()=>({kind:'none'}));guard(token);
   await say(tr('picQ'),'mid',token);
-  sub(brain.kind==='none'?tr('picSubNone'):tr('picSub',{name:brain.kind==='paid'?brain.name:tr('aiSmall')}));
+  sub(getLocale()==='ko'?'떠오르는 장면을 적어 주세요. 그리기 전에 문장과 모델을 확인할 수 있어요.':
+    'Describe a scene. You can review the prompt and model before drawing.');
   let suggestion=null,idea='';
   for(;;){
    const answer=await ideaForm(token,brain);
    if(answer.key==='later'){answer.form.remove();await settle(tr('q_pic'),tr('a_later'),token);return;}
    const {form,note,value}=answer;form.classList.add('is-busy');for(const node of form.querySelectorAll('button,textarea'))node.disabled=true;
-   note.textContent=brain.kind==='none'?'':tr('picThinking',{name:brain.kind==='paid'?brain.name:tr('aiSmall')});
-   try{suggestion=await api('/api/first-picture/suggest',{method:'POST',body:{idea:value,language:getLocale()==='ko'?'ko':'en'}});guard(token);idea=value;form.remove();break;}
+   note.textContent=getLocale()==='ko'?'초안을 준비하고 있어요…':'Preparing your draft…';
+   try{
+    const body={idea:value,language:getLocale()==='ko'?'ko':'en'};
+    suggestion=await api('/api/first-picture/suggest',{method:'POST',body});guard(token);
+    if(suggestion.writerOffer){
+     const offer=suggestion.writerOffer,{text,options}=pictureWriter(offer);
+     form.querySelector('.hfr-chips')?.remove();
+     form.querySelector('.hfr-acts')?.remove();
+     note.textContent=text;
+     const choices=options.map(({id,title,best})=>[id,title,best?'pri':'']);
+     const pick=await choose([['later',tr('later'),'ghost'],...choices],token);guard(token);
+     if(pick.key==='later'){form.remove();await settle(tr('q_pic'),tr('a_later'),token);return;}
+     note.textContent=getLocale()==='ko'?'초안을 준비하고 있어요…':'Preparing your draft…';
+     suggestion=await api('/api/first-picture/suggest',{method:'POST',body:{...body,writerChoice:{token:offer.token,id:pick.key}}});guard(token);
+    }
+    idea=value;form.remove();break;
+   }
    catch(error){if(error instanceof Stop)throw error;form.remove();sub(tr('error',{message:error.message}));}
   }
   await settle(tr('q_pic'),idea,token);
   const items=suggestion.items||state.items||[];
   let picked=suggestion.model,shape=suggestion.shape||'square';
   await say(tr(suggestion.brain?.kind==='none'?'picPickedNone':'picPicked'),'mid',token);
+  const writer=writerLabel(suggestion.brain);
+  if(writer)sub(writer);
   if(suggestion.reason)sub(suggestion.reason);
+  const option=pictureChoice(suggestion,items);
+  const guidance=option && sub(option.reason);
   const box=document.createElement('div');box.className='hfr-cards';now.appendChild(box);
-  const paint=()=>{box.innerHTML=items.map(item=>modelCard(item,picked)).join('');};paint();
+  const paint=()=>{box.innerHTML=items.map(item=>modelCard(item,picked,guidance?.hidden?null:option)).join('');};paint();
   const editor=document.createElement('div');editor.className='hfr-key hfr-prompt';
   editor.innerHTML=`<label class="hfr-field"><span>${esc(tr('picPrompt'))}</span><textarea rows="4" maxlength="4000"></textarea></label>
    <div class="hfr-shapes" role="group">${['square','portrait','landscape'].map(key=>`<button type="button" class="hfr-chip" data-hfr-shape="${key}" aria-pressed="${key===shape}">${esc(tr('shape_'+key))}</button>`).join('')}</div>`;
   const prompt=editor.querySelector('textarea');prompt.value=suggestion.prompt||idea;now.appendChild(editor);
+  let usedSuggestion=false;
+  const suggestedShape=suggestion.editSuggestions?.shape;
+  if(suggestedShape||suggestion.editDefaults?.includes('shape')){
+   const en=getLocale()==='en',hint=document.createElement(suggestedShape?'button':'small');
+   hint.textContent=suggestedShape?(en?'Use my edit · ':'내 수정값 사용 · ')+tr('shape_'+suggestedShape):
+    (en?'Framing from my edits':'내가 조정한 화면 비율 반영');
+   if(suggestedShape){
+    hint.type='button';hint.className='hfr-chip';
+    hint.onclick=()=>{usedSuggestion=true;editor.querySelector('[data-hfr-shape="'+suggestedShape+'"]')?.click();};
+    editor.addEventListener('click',event=>{
+     const target=event.target.closest('[data-hfr-shape]');
+     if(!usedSuggestion||!target)return;
+     const selected=target.dataset.hfrShape===suggestedShape;
+     hint.textContent=(selected?(en?'Selected':'제안 선택됨'):(en?'Apply again':'다시 적용'))+' · '+tr('shape_'+suggestedShape);
+    });
+   }
+   editor.appendChild(hint);
+  }
+  if(guidance)prompt.addEventListener('input',()=>{
+   const edited=prompt.value.trim()!==suggestion.prompt.trim();
+   if(guidance.hidden!==edited){guidance.hidden=edited;paint();}
+  });
   editor.addEventListener('click',event=>{const node=event.target.closest('[data-hfr-shape]');if(!node)return;shape=node.dataset.hfrShape;for(const other of editor.querySelectorAll('[data-hfr-shape]'))other.setAttribute('aria-pressed',String(other===node));});
   let actions=null;
   const drawLabel=()=>{const item=items.find(row=>row.id===picked);return item?.owned===false?tr('picDrawDl',{gb:gb(item.missingBytes)}):tr('picDraw');};
@@ -420,14 +464,14 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
    if(choice.key==='later'){await settle(tr('q_pic'),tr('a_later'),token);return;}
    const text=prompt.value.trim();if(!text){prompt.focus();continue;}
    try{
-    const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape}});guard(token);
+    const job=await api('/api/first-picture/create',{method:'POST',body:{model:picked,prompt:text,shape,pictureReceipt:suggestion.pictureReceipt,reviewedPicks:usedSuggestion?['shape']:[],...(shape!==suggestion.shape?{editedFields:['shape']}:{})}});guard(token);
     await settle(tr('q_model'),items.find(row=>row.id===picked)?.name||picked,token);
-    return watchPicture(token,job,items);
+    return watchPicture(token,job,items,reviewCues(suggestion,text!==suggestion.prompt.trim()));
    }catch(error){if(error instanceof Stop)throw error;sub(tr('error',{message:error.message}));}
   }
  }
  // Shows download, drawing and saving as they happen; leaving keeps the job going.
- async function watchPicture(token,job,items){
+ async function watchPicture(token,job,items,intent){
   const name=items.find(row=>row.id===job.model)?.name||job.model;
   const bar=document.createElement('div');bar.className='hfr-prog';bar.innerHTML='<span class="hfr-prog-t"></span><i><b></b></i>';now.appendChild(bar);
   const label=bar.querySelector('.hfr-prog-t'),fill=bar.querySelector('b');
@@ -451,6 +495,12 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
     const figure=document.createElement('figure');figure.className='hfr-pic';
     figure.innerHTML=`<img alt="" src="${esc(current.image?.url||'')}">${current.image?.assetUrl?`<figcaption><a href="${esc(current.image.assetUrl)}">${esc(tr('picOpen'))}</a></figcaption>`:''}`;
     now.appendChild(figure);
+    if(current.review){
+     const review=document.createElement('button');review.type='button';review.className='rp-launch';
+     review.textContent='✧ '+reviewLabel(current.review);
+     review.onclick=()=>showPictureReview(root,{...current,intent:job.id&&job.id===current.id?intent:undefined},fetcher);
+     figure.appendChild(review);
+    }
     await say(tr('picDone'),'mid',token);return 'shown';
    }
    if(['failed','stopped'].includes(current.status)){
@@ -521,7 +571,7 @@ export function createHomeFirstRun({fetcher=(...args)=>fetch(...args),onDone=()=
   root.querySelector('[data-hfr-skip]').addEventListener('click',()=>void skip());
   void main();
  }
- function close(){run++;clearInterval(poll);poll=null;if(root)root.innerHTML='';root=now=past=pills=stage=null;live.sources.clear();}
+ function close(){root?.querySelector('.rp-review')?.close();run++;clearInterval(poll);poll=null;if(root)root.innerHTML='';root=now=past=pills=stage=null;live.sources.clear();}
  return {mount,close};
 }
 

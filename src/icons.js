@@ -8,7 +8,7 @@ export const iconNames = Object.freeze([
   'list', 'list-todo', 'menu', 'move-right', 'music', 'network', 'panel-left',
   'panel-right', 'pause', 'pencil', 'play', 'plug-zap', 'plus', 'radio',
   'rectangle-horizontal', 'rectangle-vertical', 'redo-2', 'refresh-cw',
-  'remove-formatting', 'rotate-ccw', 'save', 'scan', 'search', 'settings', 'settings-2',
+  'reminique', 'remove-formatting', 'rotate-ccw', 'save', 'scan', 'search', 'settings', 'settings-2',
   'shuffle', 'sliders-horizontal', 'sparkles', 'square', 'star', 'trash-2',
   'undo-2', 'unlink', 'upload', 'video', 'volume-2', 'volume-x', 'wand-sparkles', 'workflow', 'x',
 ]);
@@ -34,6 +34,7 @@ export const navigationIcons = Object.freeze({
   comfy: 'network',
   civitai: 'compass',
   synavique: 'command',
+  reminique: 'reminique',
   tasks: 'list-todo',
   activity: 'activity',
   settings: 'settings',

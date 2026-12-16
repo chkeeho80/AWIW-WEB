@@ -529,7 +529,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   async function checkContext(owned,model,request,signal,reserveImageTokens=0){
     // Tokenize text separately and reserve the capped vision-token budget. Image
     // bytes must not be treated as text by the template/tokenizer preflight.
-    const imageCount=request.messages.reduce((n,m)=>n+(Array.isArray(m.content)?m.content.filter(p=>p.type==='image_url').length:0),0);
+    const imageCount=request.messages.reduce((n,m)=>n+(Array.isArray(m.content)?m.content.filter(p=>p.type==='image_url'||p.type==='input_audio').length:0),0);
     const textRequest={...request,messages:request.messages.map(m=>({...m,content:Array.isArray(m.content)?m.content.filter(p=>p.type==='text').map(p=>p.text).join('\n'):m.content}))};
     const rendered=await engineJson(owned,'/apply-template',textRequest,signal);
     if(typeof rendered.prompt!=='string')throw error('invalid-engine-response','The local AI engine could not render the conversation.');
@@ -546,7 +546,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     job.removeAbort?.();
     running=Promise.resolve().then(job.work).then(job.resolve,job.reject).finally(()=>{running=null;phase='idle';pump();if(!running&&!closed&&active){idleTimer=setTimeout(()=>{stopProcess().catch(()=>{});},idleMs);idleTimer.unref?.();}});
   }
-  function submit({modelId,messages,schema,maxTokens=2048,reasoningTokens=0,samplingProfile='default',signal,cpuOnly=false,unloadAfter=false,beforeLoad}={},admissionOnly=false,reserveImageTokens=0){
+  function submit({modelId,messages,schema,maxTokens=2048,reasoningTokens=0,samplingProfile='default',signal,cpuOnly=false,unloadAfter=false,beforeLoad}={},admissionOnly=false,reserveImageTokens=0,sound=null){
     let vision=false;
     try{assertOpen();if(!modelSpec(modelId))throw error('invalid-model-selection','Select a supported local AI model.',400);
       if(preferencesTask||preparationTask)throw error('local-ai-busy','Wait for local AI preparation or model selection to finish.',409);
@@ -562,6 +562,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
         if(typeof message.content==='string'){textBytes+=Buffer.byteLength(message.content);continue;}
         if(message.role!=='user'||!Array.isArray(message.content)||!message.content.length||message.content.length>8)throw error('invalid-ai-messages','Invalid image message.',400);
         for(const part of message.content){
+          if(sound && part===sound){imageCount++;continue;}
           if(part?.type==='text'&&typeof part.text==='string'){textBytes+=Buffer.byteLength(part.text);continue;}
           if(part?.type!=='image_url'||typeof part.image_url?.url!=='string'||part.image_url.url.length>3*1024*1024||!/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(part.image_url.url))throw error('invalid-ai-messages','Only bounded local image data is accepted.',400);
           imageCount++;
@@ -710,6 +711,21 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     });
   }
   const generate=(options={})=>submit(options,false);
+  // A short, decoded mono PCM excerpt. Do not admit URLs, files, arbitrary
+  // containers or user-supplied audio messages through the regular text API.
+  async function listen({pcm,...options}){
+    if(options.modelId!=='gemma4-e4b'||!Buffer.isBuffer(pcm)||pcm.length<3200||pcm.length>12*32000||pcm.length%2)
+      throw error('invalid-ai-audio','Use a short 16 kHz mono PCM excerpt.',400);
+    const last=options.messages?.at(-1);
+    if(last?.role!=='user'||!Array.isArray(last.content))throw error('invalid-ai-audio','Expected local media input.',400);
+    const wav=Buffer.alloc(44+pcm.length);
+    wav.write('RIFF');wav.writeUInt32LE(wav.length-8,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);
+    wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(16000,24);wav.writeUInt32LE(32000,28);
+    wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(pcm.length,40);pcm.copy(wav,44);
+    const sound={type:'input_audio',input_audio:{data:wav.toString('base64'),format:'wav'}};
+    const messages=[...options.messages.slice(0,-1),{role:'user',content:[...last.content,sound]}];
+    return submit({...options,messages,cpuOnly:true,unloadAfter:true},false,0,sound);
+  }
   const admit=(options={})=>{const reserve=options?.reserveImageTokens;return submit(options,true,reserve===undefined?0:reserve);};
   async function close(){
     if(closing)return closing;closed=true;clearTimeout(idleTimer);preparationController?.abort(stopped());for(const controller of activeControllers)controller.abort(stopped());for(const job of queue.splice(0)){job.removeAbort?.();job.reject(stopped());}queued=0;
@@ -740,5 +756,5 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   // Consumers may defer a character-count estimate only because generate()
   // renders and tokenizes the complete request before any completion call.
   const contextAdmission=Object.freeze({kind:'native-template-tokenize',rejectBeforeGeneration:true,capacityOnly:true});
-  return{status,assetInventory,setPreferences,prepare,cancelPreparation,generate,admit,close,execution,contextAdmission};
+  return{status,assetInventory,setPreferences,prepare,cancelPreparation,generate,listen,admit,close,execution,contextAdmission};
 }

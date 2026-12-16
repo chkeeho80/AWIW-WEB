@@ -5,6 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { originOfJob } from './gallery-origins.mjs';
+import { jobEvidence } from './reminique-evidence.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
@@ -96,7 +97,7 @@ const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
 export const madeByNow = () => madeByScope.getStore() || null;
-export async function createComfyService({ videoModelName = async () => '', dataDir, appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
+export async function createComfyService({ dataDir, memoryHistory, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'video-projects', 'video-delivery', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
@@ -929,7 +930,7 @@ export async function createComfyService({ videoModelName = async () => '', data
     isBusy: (id, input) => Boolean(videoProjects?.busy(id, { exceptInspection: input }) || videoUpscale?.busy(id) || videoService.isPreparing?.(id)
       || videoPromptService.isPreparing?.(id) || videoIdeasRuntime.isPreparing?.(id) || imageRemixRuntime.isPreparing?.(id)
       || musicService.isPreparing?.(id) || pendingSubmissions.get(id)?.count || maintenanceBusy(id)) });
-  videoProjects = await factories.videoProjects({ directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
+  videoProjects = await factories.videoProjects({ memoryHistory, directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
     generate: videoService.generate, getJob: getVideoJob, listJobs: listVideoJobs,
     cancelJob: (environmentId, promptId) => cancelOwnedJob(env(environmentId), promptId),
     sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, releaseMemory: videoMemory.release, prepareTakeInspection: prepareDirectorInspection, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
@@ -1320,6 +1321,7 @@ export async function createComfyService({ videoModelName = async () => '', data
     setProductionMaterialContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the production material owner.');productionMaterialContextValidator=validator;},
     // The output files of finished jobs, as far as this app still remembers them (null where it does not).
     // The finished jobs whose results stand in a section of the library of their own, with their output files (paths under the output folder).
+    reminiqueJobEvidence:()=>jobEvidence(state.jobs),
     jobOrigins:()=>state.jobs.flatMap(job=>{if(job.status!=='complete')return[];const feature=originOfJob(job),files=feature?(job.files||[]).flatMap(file=>file?.type==='output'&&typeof file.filename==='string'?[(file.subfolder?String(file.subfolder).replace(/\\/g,'/')+'/':'')+file.filename]:[]):[];return files.length?[{promptId:job.promptId,feature,files}]:[];}),
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));

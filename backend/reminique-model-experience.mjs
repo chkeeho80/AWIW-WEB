@@ -1,0 +1,435 @@
+import { setupImageChoices } from './reminique-image-choices.mjs';
+import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
+import { createHash, randomUUID } from 'node:crypto';
+import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
+import { BRAIN_ORDER } from './ai-brain.mjs';
+import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
+import { HOME_MEDIA_MODELS } from './home-media.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { createWorkResults } from './reminique-work-results.mjs';
+import { createWorkControls } from './reminique-work-controls.mjs';
+import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
+import { pictureTargets } from './reminique-picture.mjs';
+import { referenceControls } from './reminique-context.mjs';
+import { patternControls } from './reminique-patterns.mjs';
+import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
+import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
+import { createResultFeedback } from './reminique-result-feedback.mjs';
+import { allowed, setupManualEdits, editHistory, preferManualEdits, composerChoices, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
+import { measureDraftCues } from './reminique-draft-meaning.mjs';
+import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
+import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
+import { createWriterRouting, setupWriter, writerModes } from './reminique-writer.mjs';
+
+const grades = ['photoTemperature', 'photoContrast', 'photoSaturation'];
+const names = { claude:'Claude', codex:'Codex', grok:'Grok', gemini:'Gemini' };
+const writers = new Map([
+  ...LOCAL_AI_CATALOG.models.map(({id,name}) => [id,name]),
+  ...BRAIN_ORDER.map(id => [id,names[id]]),
+]);
+const painters = new Map(FIRST_PICTURE_MODELS.map(({id,name}) => [id,name]));
+const videoModels=new Map(HOME_MEDIA_MODELS.video.map(({id,name})=>[id,name]));
+const musicModels=new Map(HOME_MEDIA_MODELS.music.map(({id,name})=>[id,name]));
+const voiceModels=new Map(HOME_MEDIA_MODELS.voice.map(({id,name})=>[id,name]));
+const sfxModels=new Map(HOME_MEDIA_MODELS.sfx.map(({id,name})=>[id,name]));
+const actors={draft:writers,render:painters,video:videoModels,music:musicModels,voice:voiceModels,sfx:sfxModels};
+const medium=kind=>['music','video','voice','sfx'].includes(kind)?kind:'render';
+const fingerprint = ({kind,prompt,shape,seconds,generateAudio,bpm,lyrics,model,voice,language,instruction}) => createHash('sha256').update(JSON.stringify(
+  kind==='sfx'?[prompt.trim(),seconds,model]:
+  kind==='voice'?[prompt.trim(),voice,language,instruction||'',model]:
+  kind==='music'?[prompt.trim(),lyrics||'',seconds,bpm,model]:
+    kind==='video'?[prompt.trim(),shape,seconds,generateAudio]:[prompt.trim(),shape])).digest('hex');
+const day = 86400000;
+const optedOut = text => skipsMemory(text) || /\b(?:(?:do not|don't|never) (?:record|remember|log|track|save)|no (?:recording|tracking))\b/i.test(text);
+const failure = statusCode => Object.assign(new Error('Invalid model history request.'),{statusCode});
+
+export function setupModelExperience(db) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS memory_model_control(
+      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, epoch INTEGER NOT NULL, revision INTEGER NOT NULL);
+    INSERT OR IGNORE INTO memory_model_control VALUES(1,1,0,0);
+    CREATE TABLE IF NOT EXISTS memory_model_checks(
+      asset TEXT NOT NULL, stage TEXT NOT NULL, actor TEXT NOT NULL, topic TEXT NOT NULL,
+      outcome TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(asset,stage,topic)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_model_age ON memory_model_checks(at);
+    CREATE TRIGGER IF NOT EXISTS memory_model_pause AFTER UPDATE OF recording ON memory_control
+      WHEN OLD.recording<>NEW.recording BEGIN
+        UPDATE memory_model_control SET epoch=epoch+1;
+      END;
+    CREATE TRIGGER IF NOT EXISTS memory_model_exclude AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_model_checks WHERE asset=NEW.asset;
+    END;`);
+  setupAssessment(db);
+  setupDraftPairs(db);
+  setupManualEdits(db);
+  setupCorrectionChoices(db);
+  setupWriter(db);
+  setupImageChoices(db);
+}
+
+const selection = `SELECT c.stage,c.actor,c.topic,c.outcome,c.at,a.action,a.verified,a.other
+  FROM memory_model_checks c LEFT JOIN memory_model_actions a USING(asset,stage,topic)`;
+
+// One busy afternoon must not establish a lasting pattern. Count all checks,
+// but only compare like tasks over the last seven days with usable evidence.
+function summarize(rows, blocked, now) {
+  const groups = new Map();
+  const assessment = createAssessment(now,writers,painters);
+  for (const check of rows) {
+    const {stage,actor,topic,outcome,at} = check;
+    const name = actors[stage]?.get(actor);
+    if (!name || blocked.has(topic)) continue;
+    if (stage==='render'||stage==='draft') assessment.observe(check);
+    const key = stage + '/' + actor + '/' + topic;
+    if (!groups.has(key)) groups.set(key, {stage,actor,name,topic,match:0,different:0,missing:0,uncertain:0,days:new Map()});
+    const row = groups.get(key);
+    row[outcome]++;
+    if (outcome === 'uncertain') continue;
+    const date = new Date(at).toDateString();
+    row.days.set(date, (row.days.get(date) || 0) + (outcome === 'match' ? 1 : -1));
+  }
+  const items = [...groups.values()].map(({days,...row}) => {
+    const recent = [...days.values()].slice(0,7);
+    const agrees = recent.filter(n => n > 0).length;
+    const misses = recent.filter(n => n < 0).length;
+    const trend = recent.length < 3 ? 'learning' : agrees >= recent.length * .75 ? 'consistent'
+      : misses >= recent.length * .75 ? 'check' : 'mixed';
+    return {...row,days:recent.length,trend};
+  });
+  return {items,assessment:assessment.results()};
+}
+
+function writerId(brain) {
+  return brain.kind === 'local' && !BRAIN_ORDER.includes(brain.modelId) ? brain.modelId :
+    brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
+}
+
+export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
+  const pending = new Map();
+  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets});
+  const readUses=results.uses.read;
+  const works=createWorkResults({open,settings,now,allowed,optedOut,results,resultAsset,workMedia});
+  const controls=createWorkControls({open,settings,now,optedOut});
+  const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
+  const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
+  let reference, patterns;
+  function settings() {
+    const db = open();
+    reference ??= referenceControls(db);
+    patterns ??= patternControls(db);
+    const prefs = reference.read();
+    const {recording,incomplete} = status();
+    const {enabled,epoch,revision} = db.prepare('SELECT * FROM memory_model_control').get();
+    const blocked = new Set([...patterns.hidden(), ...prefs.excluded]);
+    const active = !!enabled && recording && !incomplete && prefs.enabled;
+    return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
+  }
+  function prune(db) {
+    db.prepare('DELETE FROM memory_image_choices WHERE at<=?').run(now()-90*day);
+    const cutoff=now()-90*day;
+    db.prepare('DELETE FROM memory_model_checks WHERE at<=?').run(cutoff);
+    db.prepare('DELETE FROM memory_draft_pairs WHERE at<=?').run(cutoff);
+    db.prepare('DELETE FROM memory_manual_edits WHERE at<=?').run(cutoff);
+    db.prepare('DELETE FROM memory_edit_outcomes WHERE at<=?').run(cutoff);
+    db.prepare('DELETE FROM memory_use_settings WHERE at<=?').run(cutoff);
+  }
+  async function recall(body,readStated){
+    if(!isWorkspaceRequest())throw failure(403);
+    const {surface,idea}=body;
+    if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
+        (surface==='voice'&&idea!=='')||!controls.validRecall(body))throw failure(400);
+    const empty={choices:[]};
+    if(optedOut(idea)||requestIntent(requestWords(idea))!=='standard')return empty;
+    const initial=settings();
+    if(!initial.active||initial.blocked.has('medium'))return empty;
+    const project=controls.project(body);
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses,!!body.work);
+    if(!choices.length)return empty;
+    const stated=await readStated();
+    const current=settings();
+    if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
+    const blocked=new Set([...initial.blocked,...current.blocked]);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work);
+    return controls.propose(body,eligible,current.scope);
+  }
+  function report(body,signal) {
+    if (!isWorkspaceRequest()) throw failure(403);
+    if(body?.action==='works'||body?.action==='inspect')return works.request(body,signal);
+    if(body?.action==='result')return results.respond(body);
+    if(body?.action==='control')return controls.issue(body);
+    const db = open();
+    if (body?.action !== 'read') {
+      const clear = body?.action === 'clear';
+      const writer = body?.action==='writer' && writerModes.includes(body.mode) && Object.keys(body).length===3;
+      if ((!clear && !writer && !(body?.action === 'record' && typeof body.enabled === 'boolean')) ||
+          !Number.isSafeInteger(body?.revision)) throw failure(400);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const result = db.prepare('UPDATE memory_model_control SET enabled=coalesce(?,enabled),epoch=epoch+1,revision=revision+1 WHERE revision=?')
+          .run(clear || writer ? null : Number(body.enabled), body.revision);
+        if (!result.changes) throw failure(409);
+        if (writer) db.prepare('UPDATE memory_writer_setting SET mode=? WHERE id=1').run(body.mode);
+        if (clear) db.exec('DELETE FROM memory_model_checks; DELETE FROM memory_draft_pairs; DELETE FROM memory_manual_edits; DELETE FROM memory_edit_outcomes; DELETE FROM memory_use_settings; DELETE FROM memory_image_choices');
+        db.exec('COMMIT');
+        pending.clear();
+        controls.clear();
+        results.clear();
+        works.clear();
+        routing.clear();
+      } catch (error) { db.exec('ROLLBACK'); throw error; }
+    }
+    prune(db);
+    const {active,enabled,recording,revision,blocked} = settings();
+    const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
+    const summary = summarize(rows,blocked,now());
+    const draftPairs=draftAttribution(db,blocked,writers);
+    const hasRecords = !!summary.items.length || !!db.prepare('SELECT 1 FROM memory_model_checks UNION ALL SELECT 1 FROM memory_draft_pairs UNION ALL SELECT 1 FROM memory_manual_edits UNION ALL SELECT 1 FROM memory_edit_outcomes UNION ALL SELECT 1 FROM memory_use_settings UNION ALL SELECT 1 FROM memory_image_choices LIMIT 1').get();
+    const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
+    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
+      cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
+  }
+
+  // Only a server-issued, one-use receipt can join these two requests.
+  // Nothing about an abandoned suggestion is persisted, even on shutdown.
+  function begin(idea) {
+    if (!isWorkspaceRequest() || optedOut(idea)) return;
+    try {
+      const {scope,blocked,style} = settings();
+      if (!scope) return;
+      let guidance,offer,compare,reminder,creativeTask;
+      const finish = (proposal,brain,checks=[],verified=[]) => {
+        const writer = writerId(brain);
+        const receipt=randomUUID(), stage=medium(proposal.kind);
+        const pairs=writers.has(writer)&&compare?compare(proposal):[];
+        let manual,patch,direction,hints;
+        if(creativeTask && writers.has(writer) && brain.writerReason!=='original' && isWorkspaceRequest()){
+          try{
+            const current=settings();
+            if(current.scope===scope){
+              const omitted=new Set([...blocked,...current.blocked]);
+              const info=manualPlan(open(),omitted,now(),idea,proposal,checks,creativeTask,style,readUses);
+              if(info){
+                patch=info.patch;
+                hints=info.hints;
+                if(hints.length)patch.expressionSuggestions=hints.map(h=>({...h}));
+                manual={kind:info.kind,scene:info.scene,shown:info.shown,applied:info.applied,suggested:info.suggested};
+              }
+              direction=expressionIntent(proposal.kind||'image',idea,{...proposal,...patch},omitted);
+            }
+          }catch{ /* Optional suggestions cannot prevent creating the original draft. */ }
+        }
+        if(reminder?.actor===writer && reminder.kind===(proposal.kind||'image')){
+          for(const pair of pairs)pair.reminded=reminder.exposure.get(pair.topic);
+        }
+        for (const [key,item] of pending) if (item.until <= now()) pending.delete(key);
+        if (pending.size >= 64) pending.delete(pending.keys().next().value);
+        // Bind interventions on the server. The client can edit the proposal
+        // or pick a different model, but cannot declare what was advised.
+        pending.set(receipt, {scope,blocked,writer,checks,verified,pairs,offer,stage,
+          focus:guidance?.actor===writer ? guidance.topics : null,
+          manual,direction,hints,hash:fingerprint({...proposal,...patch}),until:now()+30*60000});
+        return {...patch,[stage==='render'?'pictureReceipt':stage+'Receipt']:receipt};
+      };
+      // This closure exists only during suggestion. Pending receipts contain
+      // coded comparisons and a fingerprint, never source or draft text.
+      finish.compare=(intent,{prompt,instruction})=>{
+        compare=proposal=>measureDraftCues(proposal.kind||'image',idea,intent,{prompt,instruction},proposal);
+      };
+      if (requestIntent(requestWords(idea)) !== 'standard') return finish;
+      finish.guide=(task,medium)=>{
+        creativeTask=task;
+        task.selectObservations=(items,topics)=>{
+          if(!isWorkspaceRequest())return [];
+          const current=settings();
+          if(current.scope!==scope)return [];
+          return preferManualEdits(open(),new Set([...blocked,...current.blocked]),now(),idea,medium,items,topics,readUses);
+        };
+        const prepare=task.prepareDraft;
+        task.prepareDraft=(brain,system,schema)=>{
+          reminder=undefined;
+          const base=prepare?.(brain,system,schema);
+          try {
+            if(!isWorkspaceRequest())return base;
+            const current=settings();
+            if(current.scope!==scope)return base;
+            reminder=planDraftReminder(open(),new Set([...blocked,...current.blocked]),writers,now(),writerId(brain),medium,idea);
+            if(reminder?.note)return {system:(base?.system??system)+'\n\n'+reminder.note,schema:base?.schema??schema};
+          } catch { /* Optional guidance cannot block drafting. */ }
+          return base;
+        };
+      };
+      function trends(stage,actor) {
+        if (!isWorkspaceRequest()) return {items:[],assessment:[]};
+        const current = settings();
+        if (current.scope !== scope) return {items:[],assessment:[]};
+        const query = selection + ' WHERE c.at>? AND c.stage=?' +
+          (actor ? ' AND c.actor=?' : '') + ' ORDER BY c.at DESC';
+        const rows = open().prepare(query).iterate(now()-90*day,stage,...(actor ? [actor] : []));
+        return summarize(rows,new Set([...blocked,...current.blocked]),now());
+      }
+      finish.focus = brain => {
+        const actor = writerId(brain);
+        try {
+          if (writers.has(actor)) {
+            const {items,assessment} = trends('draft',actor);
+            const skip = new Set(assessment.filter(row=>row.resting).map(row=>row.topic));
+            const topics = new Set(items.filter(row=>row.trend==='check' && !skip.has(row.topic)).map(row=>row.topic));
+            guidance = {actor,topics};
+            return topics;
+          }
+        } catch { /* An unreadable history must not block the original request. */ }
+        return new Set();
+      };
+      // A comparison is advisory. Never replace a named choice, initiate a
+      // download, or recommend a gain on one target at the cost of another.
+      if (style === 'suggest' && allowPictureSuggestion && !/\b(?:z[- ]?image|zit|krea|moss)[- ]?\d*\b|크레아|모스|지이미지/i.test(idea)) {
+        finish.alternative = async (proposal,checks,models) => {
+          try {
+            const owned = models.filter(item=>item.owned===true && painters.has(item.id)).map(item=>item.id);
+            if (owned.length<2 || !owned.includes(proposal.model)) return;
+            const topics = checks.map(row=>row.topic).filter(topic=>grades.includes(topic));
+            if (!topics.length) return;
+            const targets = pictureTargets(proposal.prompt);
+            if (!topics.every(topic=>targets[topic])) return;
+            function compare() {
+              const {items:rows,assessment} = trends('render');
+              const has = (id,topic,trend) => rows.some(row=>row.actor===id && row.topic===topic && row.trend===trend);
+              const improve = topics.filter(topic=>has(proposal.model,topic,'check'));
+              if (!improve.length) return;
+              const options = owned.filter(id=>id!==proposal.model && topics.every(topic=>has(id,topic,'consistent')));
+              if (options.length!==1 || assessment.some(row=>row.resting && row.actor===proposal.model &&
+                  row.option===options[0] && topics.includes(row.topic))) return;
+              return {model:options[0],topics:improve};
+            }
+            if (compare() && await allowPictureSuggestion()) {
+              const option = compare();
+              // Check all requested color goals, including ones the initial
+              // choice already handled. A switch can lose an existing match.
+              if (option) offer = {original:proposal.model,model:option.model,topics:new Set(topics)};
+              return option;
+            }
+          } catch { /* No suggestion when consent or evidence is unavailable. */ }
+        };
+      }
+      return finish;
+    } catch { return; }
+  }
+
+  function claim(receipt, final, editedFields, reviewedPicks) {
+    if (!isWorkspaceRequest()) return;
+    const plan = pending.get(receipt);
+    if (!plan || plan.stage!==medium(final.kind)) return;
+    pending.delete(receipt);
+    if (plan.until <= now() || optedOut(final.prompt) || !actors[plan.stage].has(final.model)) return;
+    const unchanged = plan.hash === fingerprint(final);
+    const {original,fields,appended=[]}=beforeExpressions(final,editedFields,plan.hints);
+    const {edits,outcomes,observed=[],verified}=verifiedEdits(plan,original,fields,fingerprint,reviewedPicks);
+    const direction=unchanged||verified||plan.hash===fingerprint(original)?plan.direction:null;
+    // Do not reinforce a trial through a side effect, such as a mood
+    // experiment changing the palette of the resulting image.
+    if(direction&&appended.some(h=>h.varied||h.field==='palette'))direction.palette=false;
+    let recorded=false;
+    const record=(asset,review) => {
+      if(recorded||!asset)return;
+      recorded=true;
+      try {
+        const {scope,blocked} = settings();
+        if (scope !== plan.scope) return;
+        const records = [];
+        function add(stage,actor,{topic,state}) {
+          if (blocked.has(topic) || plan.blocked.has(topic)) return;
+          let action;
+          if (stage==='draft' && plan.focus) {
+            const after = plan.verified.find(check=>check.topic===topic);
+            if (after) action = [plan.focus.has(topic)?'remind':'plain',after.state,''];
+          }
+          if (stage==='render' && unchanged && plan.offer?.topics.has(topic)) {
+            if (actor===plan.offer.model) action = ['switch','',plan.offer.original];
+            if (actor===plan.offer.original) action = ['keep','',plan.offer.model];
+          }
+          records.push({values:[asset,stage,actor,topic,state,now()],action});
+        }
+        const attributed=unchanged && writers.has(plan.writer);
+        const pairs=attributed ? extraDraftPairs(plan,blocked) : [];
+        if (attributed) {
+          for (const check of plan.checks) add('draft',plan.writer,check);
+        }
+        // Keep clip and audio delivery checks separate from image color measurements
+        // and from the writer. Neither is evidence of a user's satisfaction.
+        for (const check of review.checks) {
+          if (plan.stage==='video' && review.kind==='video' && ['direction','duration','sound'].includes(check.topic)) add('video',final.model,check);
+          if (plan.stage==='music' && review.kind==='music' && ['tempo','musicLength','musicLimit'].includes(check.topic)) add('music',final.model,check);
+          if (plan.stage==='voice' && review.kind==='voice' && ['voiceRequest','voiceLength','voiceSignal'].includes(check.topic)) add('voice',final.model,check);
+          if (plan.stage==='sfx' && review.kind==='sfx' && ['sfxLength','sfxSignal'].includes(check.topic)) add('sfx',final.model,check);
+          if (plan.stage==='render' && grades.includes(check.topic)) add('render',final.model,check);
+        }
+        const cues=deliveredExpressions(direction,review);
+        if (!records.length && !pairs.length && !edits.length && !outcomes.length && !observed.length && !cues.length) return;
+        const db = open();
+        const measured = new Set();
+        const revision=(outcomes.length||observed.length||cues.length)&&results.revision(asset);
+        let canReview=false;
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          prune(db);
+          const insert = db.prepare(`INSERT OR IGNORE INTO memory_model_checks
+            SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
+          const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
+          let added = storeDraftPairs(db,asset,plan.writer,pairs,now());
+          added+=storeManualEdits(db,asset,edits,blocked,now());
+          added+=storeEditOutcomes(db,asset,outcomes,blocked,now(),row=>{
+            if(revision&&results.store(db,asset,row,review,revision))canReview=true;
+          });
+          if(revision&&observed.length){
+            const omitted=new Set([...plan.blocked,...blocked]);
+            for(const r of observed)added+=results.bind(db,{...r,asset,stamp:revision,at:now(),scope},review,omitted);
+          }
+          if(revision)for(const {field,value} of cues){
+            const {kind,scene}=direction;
+            if(expressionAllowed(kind,field,blocked)){
+              added+=results.uses.bind(db,{asset,stamp:revision,at:now(),scope,kind,scene,field,value});
+            }
+          }
+          for (const {values,action} of records) {
+            if (!insert.run(...values,asset).changes) continue;
+            added++;
+            if (values[1]==='render') measured.add(values[3]);
+            if (action) mark.run(asset,values[1],values[3],...action);
+          }
+          if (added) db.exec('UPDATE memory_model_control SET revision=revision+1');
+          db.exec('COMMIT');
+        } catch (error) { db.exec('ROLLBACK'); throw error; }
+        if(canReview)review.resultTicket=results.issue(asset,scope);
+        if (review.canCorrect && measured.size) return corrections.bind(asset,final.model,review,scope,measured);
+      } catch { /* Experience is optional. Never invalidate the review or retry a render. */ }
+    };
+    record.palette=()=>{
+      if(!direction?.palette)return false;
+      const current=settings();
+      return current.scope===plan.scope&&expressionAllowed(direction.kind,'palette',current.blocked);
+    };
+    return record;
+  }
+  function reuse(...args){
+    corrections.reuse(...args);
+    results.observe(...args);
+  }
+  function commitControls(...args){
+    controls.commit(...args);
+    works.capture(...args);
+  }
+  function forgetTarget(target){
+    const db=open();
+    if(results.uses.forgetTarget(db,target))db.exec('UPDATE memory_model_control SET revision=revision+1');
+  }
+  function combinationScope(){
+    const {active,scope,blocked}=settings();
+    return active && !['medium','pickedImage','imageShape'].some(topic=>blocked.has(topic)) ? scope : null;
+  }
+  function imageChoiceScope(){
+    const {active,scope,blocked}=settings();
+    return active && !['medium','pickedImage','imageShape','pickedImagePalette','photoTemperature','photoContrast','photoSaturation']
+      .some(topic=>blocked.has(topic)) ? scope : null;
+  }
+  return {begin,claim,report,recall,combinationScope,imageChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+}

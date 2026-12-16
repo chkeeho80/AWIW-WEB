@@ -1,6 +1,7 @@
 import { recordTabs } from './records-presentation.js';
 import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
 import { createComposerWorkStore } from './composer-work-store.js';
+import { bindReminiqueComposer } from './reminique-pair-draft.js';
 import { createLazyWorkspace, createWorkspacePreparation } from './lazy-workspace.js';
 import { createStartupDiagnostics } from './startup-diagnostics.js';
 import { createUtilityWorkspaces } from './utility-workspaces.js';
@@ -23,6 +24,7 @@ import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
 import { createComfyOffNotice } from './comfy-off-notice.js';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
+import { mountCompanion } from './reminique-companion.js';
 import { bindCreateWashCarry } from './stage-motion.js';
 import { createRouteTransition, routeMotionKind } from './route-transition.js';
 import { createBrowserPreferences } from './browser-preferences.js';
@@ -112,11 +114,11 @@ let imagesSurface='';
 // A picture asked for from another screen: the table opens it once it is there, and says when it was put away.
 const tableDoor={want:'',open:null,close:null,closed:()=>{if(readAssetRoute(location.hash).target)assetNavigation.changed(null,{replace:true});}};
 const libraryTable = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),door:tableDoor,openCreate:()=>navigate('composer','image'),openModel:id=>showModel(id,{fromDetail:true}),openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openImageSettings:data=>imageComposer.openSettings(data)}),styles:['/src/library-table.css']});
+  load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),door:tableDoor,openCreate:()=>navigate('composer','image'),openModel:id=>showModel(id,{fromDetail:true}),openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openImageSettings:data=>imageComposer.openSettings(data)}),styles:['/src/library-table.css','/src/reminique.css']});
 // Library › Videos is one film (library-reel.js); the three-column screen is no longer used for videos.
 const reelDoor={want:'',open:null,close:null};
 const libraryReel = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-reel.js'),create:module=>module.createLibraryReel({escapeHtml,toast,door:reelDoor,openEdit:data=>videoEditor.openAsset(data),openMotion:data=>motionComposer.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data),openWorkflow:data=>comfy.openWorkflow(data),openModel:id=>showModel(id,{fromDetail:true}),openPrompt:promptToImage,onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css']});
+  load:()=>import('./library-reel.js'),create:module=>module.createLibraryReel({escapeHtml,toast,door:reelDoor,openEdit:data=>videoEditor.openAsset(data),openMotion:data=>motionComposer.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data),openWorkflow:data=>comfy.openWorkflow(data),openModel:id=>showModel(id,{fromDetail:true}),openPrompt:promptToImage,onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/reminique.css']});
 // Library › Models as a dial (library-dial.js).
 const dialDoor={want:'',aux:false,open:null,close:null};
 const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,
@@ -127,11 +129,15 @@ const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
 // Library › Music & voice as one wave (library-disc.js); the three-column screen is no longer used for sounds.
 const discDoor={want:'',open:null,close:null};
 const libraryDisc = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-disc.js'),create:module=>module.createLibraryDisc({escapeHtml,toast,door:discDoor,openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data),onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/library-disc.css']});
+  load:()=>import('./library-disc.js'),create:module=>module.createLibraryDisc({escapeHtml,toast,door:discDoor,openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data),onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/library-disc.css','/src/reminique.css']});
 const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-lineup.js'),create:module=>module.createLibraryLineup({escapeHtml,toast}),styles:['/src/library-lineup.css']});
 const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
   load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,receiveCharacterEdit:data=>characterStudio.receiveEditedAsset(data),openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)}),styles:imageWorkspaceStyles});
+bindReminiqueComposer(value=>imageComposer.invoke('openRecommendedPair',value));
+const memorySpace = createLazyWorkspace({...lazyWorkspaceOptions,
+  load:()=>import('./reminique-space.js'),create:module=>module.createMemorySpace({escapeHtml}),
+  styles:['/src/reminique.css','/src/reminique-space.css']});
 const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,
   prepare:()=>prepareWorkspace('synavique'),
   load:()=>import('./synavique-talk.js'),create:module=>module.createSynaviqueWorkspace({icon,escapeHtml,toast,navigate}),styles:['/src/synavique-talk.css']});
@@ -253,7 +259,7 @@ function renderRoute({restoreCurrent=false}={}) {
   if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   startupDiagnostics.beginRoute(canonicalHash);
   homeWorkspace.unmount();
-  synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
+  memorySpace.unmount();synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
   libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
@@ -323,6 +329,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'),{restoreCurrent});}
   else if(category.id==='composer'&&leaf[0]==='character-studio') {host.innerHTML='<div id="character-studio-content"></div>';characterStudio.mount($('#character-studio-content'),{restoreCurrent});}
   else if(category.id==='composer') {host.innerHTML='';location.replace('#composer/image');}
+  else if(category.id==='reminique') {document.body.dataset.barless='true';host.innerHTML='<div id="reminique-content"></div>';memorySpace.mount($('#reminique-content'));}
   else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}
   else if(category.id==='comfy') {if(leaf[0]==='launcher')document.body.dataset.barless='true';host.innerHTML='<div id="comfy-content"></div>';comfy.mount($('#comfy-content'),leaf[0]);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {document.body.dataset.barless='true';host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
@@ -383,10 +390,11 @@ window.addEventListener('popstate',()=>assetNavigation.sync());
 const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate,showIndicator:false,
   shouldObserve:()=>canonicalWorkspaceRoute(location.hash).split('?')[0]==='assets/models'});
 const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();memorySpace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 if(!location.hash)history.replaceState(history.state,'','#home/overview');
 assetNavigation.sync({force:true});
 startupDiagnostics.shellReady();
 void componentPreferences.refresh();
 appUpdates.start();
+mountCompanion({getLocale,isMotionReduced});

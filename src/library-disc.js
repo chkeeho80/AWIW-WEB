@@ -3,6 +3,7 @@
 // Pressing a bar opens it where it stands: a record (music) or a ring with its own voice (speech) grows out of the bar,
 // the sound plays, and colour flows across the wave while it does. Folders, choosing what to show, choosing several and
 // the details are all here; the earlier three-column screen is no longer used for sounds.
+import { openReminique } from './reminique.js';
 import { getLocale } from './i18n.js';
 import { isMotionReduced } from './motion.js';
 import { createAssetDelete } from './asset-delete.js';
@@ -141,7 +142,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     const line = $('.ld-line'), mood = String(s.v.audioCreation?.description || '').split(',').map(x => x.trim()).filter(Boolean), rest = mood.length && cap(mood[0]) === s.label ? mood.slice(1) : mood;
     if (spoken(s.kind)) { line.className = 'ld-line'; line.textContent = s.first && s.first !== s.label ? '“' + s.first + '”' : ''; } else { line.className = 'ld-line is-mood'; line.textContent = rest.join(' · '); }
     const d = s.detail, again = d && (s.kind === 'music' ? openMusic && d.metadata?.music?.settings : s.kind === 'voice' ? openVoice && d.metadata?.voice?.settings : null), here = s.v.availability !== 'missing', b = (name, label) => `<button type="button" data-ld="${name}">${label}</button>`;
-    $('.ld-acts').innerHTML = b('love', s.v.favorite ? L('즐겨찾기 빼기', 'Remove favourite') : L('즐겨찾기', 'Favourite')) + (again ? b('again', L('이 설정으로 다시 만들기', 'Make again with these settings')) : '') + (here && openVoice ? b('write', L('받아쓰기', 'Transcribe')) : '') + (here ? `<a href="${esc(s.v.audioUrl || '')}" download="${esc(s.v.file || '')}">${L('내려받기', 'Download')}</a>` : '') + b('more', L('자세히', 'Details'));
+    $('.ld-acts').innerHTML = b('love', s.v.favorite ? L('즐겨찾기 빼기', 'Remove favourite') : L('즐겨찾기', 'Favourite')) + (again ? b('again', L('이 설정으로 다시 만들기', 'Make again with these settings')) : '') + (here && openVoice ? b('write', L('받아쓰기', 'Transcribe')) : '') + (here ? `<a href="${esc(s.v.audioUrl || '')}" download="${esc(s.v.file || '')}">${L('내려받기', 'Download')}</a>` : '') + (here ? b('reminique', L('레미니크', 'Reminique')) : '') + b('more', L('자세히', 'Details'));
   }
   // Naming where it stands: the title becomes a field.
   function name() {
@@ -194,6 +195,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     if (what === 'name') return name();
     const s = more?.s || current(); if (!s) return; const v = s.v;
     try {
+      if (what === 'reminique') { hush(); return openReminique({id:s.id, esc, signal:off.signal}); }
       if (what === 'more') return openMore(s);
       if (what === 'note-edit' || what === 'note-cancel') { moreEdit = what === 'note-edit'; return drawMore(); }
       if (what === 'love') { const read = await ask('/api/gallery/images/' + encodeURIComponent(v.id) + '/favorite', 'POST', { favorite: !v.favorite }); v.favorite = !!read.favorite; shown = null; return; }
@@ -348,6 +350,8 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     if (who && sa > .02) { const y = who.cy - who.A - 78 * K, c = who.base; g.setLineDash([3 * K, 5 * K]); g.beginPath(); g.moveTo(who.sx, y + 32 * K); g.lineTo(who.sx, who.cy - who.A - 14 * K); g.strokeStyle = rgba(c, .5 * sa); g.lineWidth = K; g.stroke(); g.setLineDash([]); icon(who, who.sx, y, 28 * K, sa, sounding === who, time, false);
       tag.style.left = clamp(who.sx, 220 * K, W - 220 * K) + 'px'; tag.style.top = y - 40 * K - 4 * T + 'px'; const text = who.label.length > 40 ? who.label.slice(0, 39) + '…' : who.label, sub = EYE[who.kind] + ' · ' + clock(who.duration) + (who.v.favorite ? ' · ★' : ''); if (tag.firstChild.textContent !== text) tag.firstChild.textContent = text; if (tag.lastChild.textContent !== sub) tag.lastChild.textContent = sub; tag.style.opacity = sa; } else tag.style.opacity = 0;
     const nowEl = $('.ld-now'), oa = cur ? oe * clamp(1 - Math.abs(f - ft) * 2.2, 0, 1) : 0; nowEl.style.opacity = oa; nowEl.style.visibility = oa < .02 ? 'hidden' : 'visible'; const acts = $('.ld-acts'); acts.style.opacity = oe; acts.style.visibility = oe < .02 ? 'hidden' : 'visible';
+    const subject = opened && cur && oa > .5 ? cur.id : '';
+    if (nowEl.dataset.reminiqueAsset !== subject) nowEl.dataset.reminiqueAsset = subject;
     const sign = playing ? '❙❙' : '▶', play = $('[data-ld="play"]'); if (play.textContent !== sign) play.textContent = sign;
     if (opened && cur) { const here = sounding === cur && audio.duration ? audio.currentTime : 0, long = sounding === cur && audio.duration ? audio.duration : cur.duration; $('.ld-seek i').style.width = (long ? clamp(here / long, 0, 1) * 100 : 0) + '%'; const text = clock(here) + ' / ' + clock(long), el = $('.ld-time'); if (el.textContent !== text) el.textContent = text; }
     const hint = choosing ? '' : !n ? '' : opened ? L('원을 누르면 듣기·멈추기 · 좌우 화살표로 다음 소리 · 빈 곳을 누르거나 Esc로 닫기', 'Press the disc to play or pause · arrow keys for the next sound · press an empty place or Esc to close') : L('휠로 넘기기 · 막대에 머물면 미리 듣기 · 누르면 열림', 'Turn the wheel to move · rest on a bar to hear it · press to open');

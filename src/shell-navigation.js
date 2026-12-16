@@ -10,6 +10,7 @@ export const categories = [
   {id:'comfy',name:'navComfy',label:'comfyLabel',leaves:[['launcher','navLauncher','launcher'],['workspace','navWorkspace','workspace'],['model-hub','navModelHub','modelHub'],['updates','navUpdates','comfyUpdates'],['custom-nodes','navCustomNodes','nodes'],['console','navConsole','console']]},
   {id:'civitai',name:'navCivitai',label:'civitaiLabel',leaves:[['curate','navCurate','curate'],['search','navSearch','search'],['studio','navStudio','studio'],['updates','navUpdates','civitaiUpdates']]},
   {id:'synavique',name:'navSynavique',label:'synaviqueLabel',leaves:[['chat','navSynaviqueChat','synaviqueChat']]},
+  {id:'reminique',name:'navReminique',label:'reminiqueLabel',leaves:[['space','navReminiqueSpace','reminiqueSpace']]},
   {id:'home',name:'navHome',label:'homeWorkspace',leaves:[['overview','navHome','homeWorkspace']]},
   {id:'tasks',name:'tasksTitle',utility:true,leaves:[['all','tasksTitle','tasks']]},
   {id:'activity',name:'activityTitle',utility:true,leaves:[['all','activityTitle','activity']]},
@@ -33,7 +34,7 @@ export function canonicalWorkspaceRoute(value = '') {
 }
 
 export function navigationGroups(items = categories) {
-  const order = ['home','assets','composer','edit','director','civitai','comfy','synavique'];
+  const order = ['home','assets','composer','edit','director','civitai','comfy','synavique','reminique'];
   return { workspaces: items.filter(category => !category.utility).sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id)), utilities: items.filter(category => category.utility) };
 }
 

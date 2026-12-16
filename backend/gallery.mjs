@@ -1,3 +1,5 @@
+import { pictureKnowledge } from './reminique-knowledge.mjs';
+import { intentHistory } from './reminique-lora-pairs.mjs';
 import { openGalleryDatabase } from './gallery-schema.mjs';
 import { promises as fs, constants, watch as watchDirectory } from 'node:fs';
 import path from 'node:path';
@@ -45,7 +47,7 @@ const now=()=>new Date().toISOString();
 const finite=(n,d,min,max)=>Number.isInteger(Number(n))&&Number(n)>=min&&Number(n)<=max?Number(n):d;
 const metadataRevisionSql=galleryMetadataRevisionSql;
 
-export async function createGalleryService({dataDir,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswers,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
+export async function createGalleryService({dataDir,memoryHistory,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswers,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
   const db=openGalleryDatabase(dataDir);
@@ -167,6 +169,50 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     return files.map(file=>{const full=path.resolve(file);
       for(const s of sources){if(!inside(s.path,full))continue;const relative=path.relative(s.path,full),found=read.get(s.id,process.platform==='win32'?relative.toLowerCase():relative);if(found)return{assetId:found.id,signature:found.signature};}
       return null;});
+  }
+  // Only read saved outputs and their exact Library references. Avoid the
+  // full gallery, raw file paths and metadata parsing for unrelated files.
+  function reminiqueReceipts(collect, evidence) {
+    if (evidence) {
+      // Classify only owned outputs. A reference or an unrelated version
+      // with the same id must not acquire a project's constraints.
+      for (const row of db.prepare(`SELECT o.image_id AS id,o.feature,NULL AS role FROM gallery_origin o
+          WHERE o.feature IN ('test','film','internal','set-studio')
+          UNION ALL SELECT l.image_id AS id,NULL,l.role FROM gallery_production_links l
+          JOIN images i ON l.image_id=i.id AND l.signature=i.signature
+          WHERE l.generated=1`).iterate()) evidence.catalog(row);
+    }
+    for (const [table, field, kind] of [
+      ['gallery_video_generations','generation','video'],
+      ['gallery_music_generations','generation','sound'],
+      ['gallery_image_postprocessing','provenance','image'],
+      ['gallery_music_videos','provenance','musicVideo'],
+      ['gallery_director_films','provenance','film'],
+    ]) {
+      const pin = kind === 'film' ? '' : ' AND r.signature=i.signature';
+      for (const row of db.prepare(`SELECT r.image_id AS id,i.signature,r.${field} AS receipt
+          FROM ${table} r JOIN images i ON r.image_id=i.id${pin}
+          WHERE i.availability='available'`).iterate()) {
+        const value = json(row.receipt);
+        if (value) {
+          if (evidence?.checkRevisions) evidence.catalog(row);
+          collect(kind, row.id, value);
+        }
+      }
+    }
+  }
+  function reminiqueAssets(ids) {
+    const found = new Map();
+    for (let i = 0; i < ids.length; i += 500) {
+      const page = ids.slice(i,i+500);
+      const sql = `SELECT i.id,i.file AS name,i.format FROM images i JOIN sources s ON i.source_id=s.id
+        WHERE i.id IN (${page.map(() => '?').join(',')}) AND i.availability='available' AND s.status<>'error'`;
+      for (const row of db.prepare(sql).iterate(...page)) {
+        const media = isAudio(row.format) ? 'audio' : isVideo(row.format) ? 'video' : 'image';
+        found.set(row.id, { id:row.id, name:row.name, media });
+      }
+    }
+    return found;
   }
   function productionCatalog({assetIds}={}){
     if(closed)throw failure(503,'Gallery is closed.');
@@ -545,6 +591,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     else{const id='image_'+randomUUID(),format=path.extname(relative).slice(1).toLowerCase();db.prepare('INSERT INTO images(id,source_id,relative_path,relative_key,file,folder,format,size,modified,signature,seen_token) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(id,s.id,relative,relativeKey,path.basename(relative),path.dirname(relative)==='.'?'':path.dirname(relative),format,Number(info.size),new Date(Number(info.mtimeMs)).toISOString(),revision,'');record={id,source_id:s.id,format,signature:revision};}
     if(provenance||previewPath)db.prepare('INSERT INTO gallery_image_postprocessing(image_id,signature,preview_path,preview_signature,provenance) VALUES(?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,preview_path=excluded.preview_path,preview_signature=excluded.preview_signature,provenance=excluded.provenance').run(record.id,revision,previewPath,previewRevision,provenance||'{}');
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
+    memoryHistory?.saved(record.id, Boolean(provenance),postprocessing);
     return{assetId:record.id,sourceId:s.id,path:full};
   }
   async function indexSavedOutput(filename,{film,musicVideo,voiceVideo,audioTrack,videoGeneration,musicGeneration,expectedSignature,outputRoot}={},mediaType='video'){
@@ -585,6 +632,7 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     if(generationText)db.prepare(`INSERT INTO ${generationTable} VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,generation=excluded.generation`).run(record.id,signature(info),generationText);
     if(musicVideoText)db.prepare('INSERT INTO gallery_music_videos VALUES(?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,provenance=excluded.provenance').run(record.id,signature(info),musicVideoText);
     enqueuePreparation(record);queries.invalidateFolders();schedulePreparation();scheduleSearch();
+    memoryHistory?.saved(record.id,true,film||musicVideo||generation);
     return{assetId:record.id,sourceId:s.id,path:full};
   }
   const indexSavedFilm=(filename,options)=>indexSavedOutput(filename,options,'video');
@@ -756,6 +804,22 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
     }
     return{items,total:model.availability==='available'?result.total:0,coverage,limit,offset,relationIndex:result.index,...productionStatus(productionState)};
   }
+  async function reminiquePicture(id,excluded,signal,experience){
+    const picture=await detail(id,{remote:false});
+    signal?.throwIfAborted();
+    const r=row(id);
+    if(r.source_status!=='ready'||r.metadata_signature!==r.signature||r.metadata_revision!==galleryMetadataRevision(r.format))
+      throw failure(409,'The picture index is updating.');
+    const checked=await openFile(r);
+    await checked.handle.close();
+    signal?.throwIfAborted();
+    const current=row(id);
+    if(current.signature!==r.signature||current.metadata!==r.metadata||current.source_status!=='ready'||excluded.has(id)
+      ||modelLinks.revision(current,picture.generationReferences)!==picture.modelLinksRevision)
+      throw failure(409,'The picture changed.');
+    return pictureKnowledge({picture,library,db,excluded,experience});
+  }
+
   async function detail(id,{remote=false,_attempt=0}={}){
     if(closed)throw failure(503,'Gallery is closed.');
     let r=row(id),metadata=decodeGalleryMetadata(r.metadata);if(!Array.isArray(metadata?.references)||!Array.isArray(metadata?.parameters))metadata=null;
@@ -1224,5 +1288,5 @@ export async function createGalleryService({dataDir,appRoot=fileURLToPath(new UR
   // What a person put into a collection is kept: no tidying up elsewhere in the app takes it away (2026-11-29: the place pictures
   // once kept on characters live on in a collection of their own).
   const collectedAssetIds=()=>db.prepare('SELECT DISTINCT image_id FROM collection_images').all().map(row=>row.image_id);
-  return{queries,listCollections,collectedAssetIds,warmTable:async(mediaType='image')=>{if(!closed)await table.read(mediaType);},activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,waitForScans,async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},setCharacterLinksProvider,refreshCharacterLinks,syncCharacterLinks,recordOrigins,originCounts,setOriginWorksProvider(provider){originWorksProvider=typeof provider==='function'?provider:null;},setProductionLinksProvider,refreshProductionLinks,catalogRevision,syncProductionLinks,productionCatalog,productionAliases,assetsAtFiles,listSources,addSource,addManagedOutputSource,indexImageAsset,indexSavedFilm,indexSavedImage,indexGeneratedMusic,refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,refreshDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt,removeImageRecord};
+  return{reminiquePairHistory:options=>intentHistory({...options,db}),reminiquePicture,queries,listCollections,collectedAssetIds,warmTable:async(mediaType='image')=>{if(!closed)await table.read(mediaType);},activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle,stop,close,waitForScans,async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},setCharacterLinksProvider,refreshCharacterLinks,syncCharacterLinks,recordOrigins,originCounts,setOriginWorksProvider(provider){originWorksProvider=typeof provider==='function'?provider:null;},setProductionLinksProvider,refreshProductionLinks,catalogRevision,syncProductionLinks,reminiqueReceipts,reminiqueAssets,productionCatalog,productionAliases,assetsAtFiles,listSources,addSource,addManagedOutputSource,indexImageAsset,indexSavedFilm,indexSavedImage,indexGeneratedMusic,refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail,readImageForEdit,relatedImages,getDeletionAsset,refreshDeletionAsset,acquireDeletionLease,acquireAssetLease,assertMoveDestination,commitMove,getMoveReceipt,commitDeletion,getDeletionReceipt,removeImageRecord};
 }

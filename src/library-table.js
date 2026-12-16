@@ -1,4 +1,5 @@
 import { getLocale } from './i18n.js';
+import { openReminique, memoryIcon } from './reminique.js';
 
 // Library › Images as one table: every picture lies on a single surface. Distance is the only control —
 // the wheel walks closer or steps back, dragging moves, and a picture you walk up to opens where it lies.
@@ -521,6 +522,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       }
   }
   function gather() {
+    $('[data-lt-hero]').dataset.reminiqueAsset = data.ids[focus.pic];
     const { unit, box } = focus, pic = focus.pic, left = box.x + box.w + 96, when = new Date(data.t[pic] * 1000), token = focus;
     token.detail = null; nameLookup.stop(); closeMore(); $('[data-lt-act="more"]')?.classList.add('is-wait');
     const hero = $('[data-lt-hero]'); Object.assign(hero.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
@@ -859,6 +861,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   }
   async function act(name) {
     if (!focus) return; if (name === 'more') { toggleMore(); return; } closeMore(); const pic = focus.pic, id = data.ids[pic], payload = { assetId: id, name: data.files[pic] };
+    if (name === 'reminique') { openReminique({ id, esc, signal: events.signal }); return; }
     if (name === 'remix') await openPromptReference?.(payload);
     else if (name === 'edit') await openImage?.(payload);
     else if (name === 'video') await openVideo?.(payload);
@@ -873,10 +876,10 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
   }
 
   // ---- screen -------------------------------------------------------------------------------
-  const glyph = { remix: '<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/>', video: '<path d="M4 6h11v12H4zM15 10l5-3v10l-5-3"/>', favorite: '<path d="m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/>', detail: '<path d="M5 5h14v14H5zM9 9h6M9 12h6M9 15h3"/>', more: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>' };
+  const glyph = { reminique: memoryIcon, remix: '<path d="M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4"/>', video: '<path d="M4 6h11v12H4zM15 10l5-3v10l-5-3"/>', favorite: '<path d="m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z"/>', detail: '<path d="M5 5h14v14H5zM9 9h6M9 12h6M9 15h3"/>', more: '<path d="M6 12h.01M12 12h.01M18 12h.01"/>' };
   function html() {
     const seg = [['time', L('시간', 'Time')], ['model', L('모델', 'Model')], ['folder', L('폴더', 'Folder')], ['shape', L('모양', 'Shape')]];
-    const button = (name, label, primary = false) => `<button type="button" data-lt-act="${name}"${primary ? ' class="is-primary"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${glyph[name]}</svg><span>${label}</span></button>`;
+    const button = (name, label, primary = false) => `<button type="button" data-lt-act="${name}" aria-label="${esc(label)}"${primary ? ' class="is-primary"' : ''}><svg viewBox="0 0 24 24" aria-hidden="true">${glyph[name]}</svg><span>${label}</span></button>`;
     return `<section class="library-table" data-lt-root>
       <div class="lt-glow" aria-hidden="true"></div><div class="lt-tint" data-lt-tint aria-hidden="true"></div>
       <canvas class="lt-canvas" data-lt-canvas aria-label="${L('라이브러리의 모든 그림', 'Every picture in the library')}"></canvas>
@@ -892,6 +895,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
           <div class="lt-seg" data-lt-arrange>${seg.map(([key, label]) => `<button type="button" data-lt-by="${key}"${key === by ? ' class="is-on"' : ''}>${label}</button>`).join('')}</div>
           <span class="lt-lens-label">${L('별로 모으기', 'gathers the table')}</span>
           <label class="lt-find"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input data-lt-q type="search" placeholder="${L('비추기 — 이름, 모델, 프롬프트, #태그, @컬렉션', 'Light up — name, model, prompt, #tag, @collection')}" title="${L('파일 이름·모델·폴더, 프롬프트에 든 말로 찾아요. #을 붙이면 그 태그가 붙은 그림만, @을 붙이면 그 컬렉션에 든 그림만, .png처럼 쓰면 그 형식의 그림만 찾아요', 'Finds by file name, model, folder and words in the prompt. Start with # for a tag only, @ for a collection only, or write .png for that format only')}" autocomplete="off" spellcheck="false"><span data-lt-found></span></label>
+          <button type="button" class="lt-fit" data-lt-reminique title="${L('레미니크', 'Reminique')}" aria-label="${L('레미니크', 'Reminique')}"><svg viewBox="0 0 24 24" aria-hidden="true">${memoryIcon}</svg><span>${L('레미니크', 'Reminique')}</span></button>
           <button type="button" class="lt-fit" data-lt-fit><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>${L('전체', 'All')}</button>
           <button type="button" class="lt-fit" data-lt-pick title="${L('여러 장을 골라 한꺼번에 옮기고, 지우고, 컬렉션에 넣어요. Ctrl을 누른 채 그림을 눌러도 돼요', 'Pick many to move, delete or collect at once. Ctrl+click a picture also works')}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h10v10H4zM10 9h10v10H10z"/></svg>${L('고르기', 'Pick')}</button>
         </div>
@@ -900,7 +904,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       <button type="button" class="lt-back" data-lt-back><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>${L('물러나기', 'Step back')}</button>
       <img class="lt-hero" data-lt-hero alt="" draggable="false">
       <svg class="lt-threads" data-lt-threads aria-hidden="true"></svg>
-      <div class="lt-acts" data-lt-acts>${button('remix', L('리믹스', 'Remix'), true)}${button('edit', L('편집', 'Edit'))}${button('video', L('영상으로', 'To video'))}${button('favorite', L('즐겨찾기', 'Favourite'))}${button('more', L('더 보기', 'More'))}<div class="lt-more" data-lt-more></div></div>
+      <div class="lt-acts" data-lt-acts>${button('remix', L('리믹스', 'Remix'), true)}${button('edit', L('편집', 'Edit'))}${button('video', L('영상으로', 'To video'))}${button('reminique', L('레미니크', 'Reminique'))}${button('favorite', L('즐겨찾기', 'Favourite'))}${button('more', L('더 보기', 'More'))}<div class="lt-more" data-lt-more></div></div>
       <div class="lt-about" data-lt-about></div><div class="lt-kin" data-lt-kin></div>
       <aside class="lt-shed" data-lt-shed aria-label="${L('폴더 관리', 'Folders')}"><header><div><h2>${L('그림이 든 폴더', 'Folders of pictures')}</h2><p>${L('등록한 폴더의 그림이 책상에 올라와요. 원본 파일은 건드리지 않아요.', 'Pictures in these folders come up on the table. The files themselves are never touched.')}</p></div><button type="button" data-lt-shed-close aria-label="${L('닫기', 'Close')}">×</button></header><button type="button" class="lt-shed-add" data-lt-shed-add><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>${L('폴더 추가', 'Add a folder')}</button><div class="lt-shed-list" data-lt-shed-list></div><p class="lt-shed-gone" data-lt-shed-gone hidden></p></aside>
       <div class="lt-tray" data-lt-tray><div class="lt-more lt-tray-menu" data-lt-tray-menu></div><div class="lt-tray-row" data-lt-tray-row></div></div>
@@ -1059,6 +1063,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
     canvas.addEventListener('pointerup', release, { signal }); canvas.addEventListener('pointercancel', () => { drag = null; marquee = null; root?.classList.remove('is-dragging'); }, { signal });
     canvas.addEventListener('pointerleave', () => { if (hover) { hover = null; schedule(); } }, { signal });
     root.addEventListener('click', event => {
+      if (event.target.closest('[data-lt-reminique]')) { openReminique({ esc, signal }); return; }
       const target = event.target.closest('[data-lt-by],[data-lt-fit],[data-lt-back],[data-lt-act],[data-lt-pic],[data-lt-home],[data-lt-door],[data-lt-land-pic],[data-lt-descend],[data-lt-create],[data-lt-model],[data-lt-say],[data-lt-untag],[data-lt-shelf],[data-lt-do],[data-lt-find],[data-lt-unlink],[data-lt-match],[data-lt-check],[data-lt-resolve],[data-lt-tagfind],[data-lt-shelffind],[data-lt-pick],[data-lt-tray-do],[data-lt-tray-shelf],[data-lt-folders],[data-lt-shed-close],[data-lt-shed-add],[data-lt-shed-do],[data-lt-shed-open],[data-lt-shed-gone-do]');
       if (!event.target.closest('[data-lt-tray-menu],[data-lt-tray-do="shelf"]')) closeTrayMenu();
       if (!event.target.closest('[data-lt-more],[data-lt-act="more"]')) closeMore();

@@ -1,0 +1,453 @@
+import { createHash } from 'node:crypto';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { memorySpace } from './reminique-space.mjs';
+import { createPatternReader, patternControls } from './reminique-patterns.mjs';
+import { evidenceSources, verifiedTests } from './reminique-evidence.mjs';
+import { creativeBrief, referenceControls, externalReferences, knownDomain, externalContext } from './reminique-context.mjs';
+import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creation.mjs';
+import { applyReasons } from './reminique-reasons.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { createCompanion } from './reminique-companion.mjs';
+import { createDreams } from './reminique-dreams.mjs';
+import { createConnections } from './reminique-connections.mjs';
+import { createWorkReader } from './reminique-works.mjs';
+import { createContinuity } from './reminique-continuity.mjs';
+import { pictureSignals } from './reminique-lora-pairs.mjs';
+import { readVisual } from './reminique-visual.mjs';
+import { createAssetKnowledge } from './reminique-assets.mjs';
+import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
+import { intentPairs } from './reminique-scene-pairs.mjs';
+import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
+
+const hash = value => createHash('sha256').update(value).digest('hex');
+const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const imageRoute = /^\/api\/reminique\/(images|assets)(?:\/([A-Za-z0-9][A-Za-z0-9_-]{0,199}))?$/;
+const pageSize = 40;
+const identity = link => JSON.stringify([link.asset, link.kind, link.owner, link.anchor]);
+
+// Rebuildable reverse index. Text, prompts, paths and media stay with their
+// owners. Only the selected image's live sources can supply display text.
+export function createReminique({ dataDir, gallery, conversations, films, creations, libraryOrigin, jobAssets, jobEvidence, memoryHistory, videoWorks, aiBrain, dreamHost, pairHost }) {
+  const db = new DatabaseSync(join(dataDir, 'reminique.sqlite'));
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS excluded(asset TEXT PRIMARY KEY);
+    CREATE TABLE IF NOT EXISTS links(
+      asset TEXT NOT NULL, kind TEXT NOT NULL, owner TEXT NOT NULL, anchor TEXT NOT NULL,
+      revision TEXT NOT NULL, at TEXT NOT NULL,
+      PRIMARY KEY(asset,kind,owner,anchor)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS links_by_image ON links(asset,at DESC);
+  `);
+  const controls = patternControls(db);
+  const reference = referenceControls(db);
+  const works=createWorkReader({films,creations,jobAssets});
+  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works});
+  const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
+  const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
+  const companion=createCompanion(aiBrain,continuity,connections);
+  const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
+  const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
+  const assets = createAssetKnowledge({dataDir,gallery,excluded});
+  const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
+  const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,
+    comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
+  const signals={db,conversations,creations,dataDir,lessons:evaluations.lessons};
+  dreamHost?.onYield?.(()=>{dreams?.yieldWork();evaluations.yieldWork();});
+  const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
+  let fingerprint;
+  let readingVision=false;
+  function transaction(work) {
+    db.exec('BEGIN IMMEDIATE');
+    try { work(); db.exec('COMMIT'); }
+    catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
+  function sync(records) {
+    const rows = records.filter(row => !excluded.has(row.asset)).map(row =>
+      [row.asset, row.kind, row.owner, row.anchor, row.revision || '', row.at]);
+    // Async work providers can finish in a different order on every read.
+    const next = hash(JSON.stringify(rows.map(row => JSON.stringify(row)).sort()));
+    if (next === fingerprint) return;
+    // Swap the whole snapshot atomically, so removed references cannot survive
+    // trash, deletion, rewiring, or an interrupted refresh.
+    transaction(() => {
+      db.exec('DELETE FROM links');
+      for (const row of rows) insert.run(...row);
+    });
+    fingerprint = next;
+  }
+  function image(id, imagesOnly = true) {
+    const asset = gallery.getDeletionAsset(id);
+    const media = mediaKind(asset.name);
+    if ((imagesOnly && media !== 'image') || asset.availability !== 'available') throw fail(404, 'Asset unavailable.');
+    return { name: asset.name, media, revision: hash(asset.signature) };
+  }
+  function exclude(id, value) {
+    memoryHistory?.status();
+    if (typeof value !== 'boolean') throw fail(400, 'Choose whether to exclude this picture.');
+    transaction(() => {
+      if (value) {
+        dreams?.impressions.remove(id);
+        evaluations.forget(id);
+        db.prepare('INSERT OR IGNORE INTO excluded VALUES(?)').run(id);
+        db.prepare('DELETE FROM links WHERE asset=?').run(id);
+        memoryHistory?.exclude(db,id);
+      } else db.prepare('DELETE FROM excluded WHERE asset=?').run(id);
+    });
+    if (value) excluded.add(id); else excluded.delete(id);
+    if (value) assets.forget(id);
+    fingerprint = null;
+  }
+  function page(id, picture, offset, talks, filmLinks, graph) {
+    const cards = new Map(filmLinks.filter(row => row.asset === id).map(row => [identity(row), row]));
+    const rows = db.prepare(`SELECT kind, owner, anchor, revision, at FROM links WHERE asset=? ORDER BY at DESC,kind,owner,anchor LIMIT ? OFFSET ?`)
+      .all(id, pageSize + 1, offset);
+    const items = rows.slice(0, pageSize).map(row => {
+      const { revision, ...link } = row;
+      if (row.kind === 'work') {
+        const work = graph?.summaries.get(row.owner);
+        return work && { kind:'work', work, roles:row.anchor.split(','), at:row.at };
+      }
+      const card = cards.get(identity({ ...row, asset: id }));
+      if (card) return { ...link, title: card.title, label: card.label, connections: card.connections };
+      if (link.kind !== 'attachment' && link.kind !== 'preview') return null;
+      const excerpt = talks.reminiqueExcerpt(row.owner, row.anchor);
+      return excerpt && { ...link, ...excerpt, previousVersion: Boolean(revision && revision !== picture.revision) };
+    }).filter(Boolean);
+    return { id, name: picture.name, media: graph?.assets.get(id)?.media || picture.media, excluded: false, items, next: rows.length > pageSize ? offset + pageSize : null };
+  }
+  function browse(graph, query, offset) {
+    const work = query.get('work'), filter = query.get('media') || 'all';
+    const q = (query.get('q') || '').trim().toLowerCase().slice(0,120);
+    const matches = name => !q || name.toLowerCase().includes(q);
+    const slice = (list, extra = {}) => ({ ...extra, items:list.slice(offset,offset + pageSize),
+      next:list.length > offset + pageSize ? offset + pageSize : null });
+    if (work) {
+      const summary = graph.summaries.get(work);
+      if (!summary) throw fail(404, 'The saved work is no longer linked.');
+      const items = db.prepare("SELECT asset,anchor FROM links WHERE kind='work' AND owner=? ORDER BY asset").all(work)
+        .map(row => ({ ...graph.assets.get(row.asset), roles:row.anchor.split(',') }));
+      const rank = x => x.roles.includes('result') ? 0 : x.roles.includes('canonical') ? 1 : 2;
+      items.sort((a,b) => rank(a)-rank(b) || a.name.localeCompare(b.name));
+      return slice(items, { work:summary });
+    }
+    if (filter === 'works') {
+      const items = [...graph.summaries.values()].filter(item => !item.receipt && matches(item.title));
+      items.sort((a,b) => b.at.localeCompare(a.at) || a.key.localeCompare(b.key));
+      return slice(items);
+    }
+    if (!['all','image','video','audio','voice'].includes(filter)) throw fail(400, 'Unknown media type.');
+    const items = [];
+    // Lead with work and input relationships. A lone receipt is still
+    // searchable, but shouldn't bury the work behind pages of render history.
+    const connected = new Set(graph.links.filter(row => row.anchor !== 'result' || graph.summaries.get(row.owner).total > 1).map(row => row.asset));
+    const singles = [];
+    for (const {asset, direct} of db.prepare("SELECT asset, max(kind!='work') direct FROM links GROUP BY asset ORDER BY max(at) DESC,asset").iterate()) {
+      const row = graph.assets.get(asset);
+      if (row && (filter === 'all' || row.media === filter || (filter === 'audio' && row.media === 'voice')) && matches(row.name)) {
+        if (direct || connected.has(asset)) items.push(row);
+        else singles.push(row);
+      }
+    }
+    return slice(items.concat(singles));
+  }
+  function album(offset) {
+    const items = [];
+    let scanned = 0;
+    for (const { asset } of db.prepare('SELECT asset FROM links GROUP BY asset ORDER BY max(at) DESC,asset LIMIT -1 OFFSET ?').iterate(offset)) {
+      if (items.length === pageSize || scanned === 200) return { items, next: offset + scanned };
+      scanned++;
+      try { items.push({ id: asset, name: image(asset).name }); }
+      catch (error) { if (error.statusCode !== 404) throw error; }
+    }
+    return { items, next: null };
+  }
+  async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
+    const paused={status:'paused'};
+    if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
+    const {reasons}=await conversations();
+    signal?.throwIfAborted();
+    // Recheck the permission and current journal after reading history and
+    // after resolving files. A manual search ticket is never interchangeable.
+    const scope=()=>{
+      const current=combinationScope(),{pace,paceRevision}=reference.readPace();
+      if (!current || !continuity.enabled() || pace==='manual') return null;
+      if (revision!==undefined && revision!==reference.read().revision) return null;
+      const relationship=reasons.read().relationship;
+      if (!relationship || relationship.quietUntil) return null;
+      const epoch=assets.promptScope();
+      return epoch==null ? null : JSON.stringify(['prompt',current,epoch,paceRevision,relationship.revision]);
+    };
+    if (!scope()) return paused;
+    if (body && typeof body==='object' && !Array.isArray(body) && !Object.keys(body).length)
+      return {status:'allowed',pace:reference.readPace().pace};
+    return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope,automatic:true,recipesOnly,onVerified});
+  }
+  return {
+    close: () => {evaluations.close();assets.close();dreams?.close();db.close();},
+    async pairRecipes(text,revision,signal) {
+      if (!isWorkspaceRequest()) return [];
+      const result=await promptPairs({text},signal,{revision,recipesOnly:true});
+      return result.recipes||[];
+    },
+    // Internal only. The general MCP observation API remains aggregate-only.
+    workMemory:continuity && {works,continuity,reference},
+    async handle({ method, path, query, body, signal }) {
+      if (path==='/api/reminique/asset-knowledge') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
+        if (query.size) throw fail(400,'Unexpected search parameters.');
+        return {data:await assets.request(body,signal)};
+      }
+      if (path==='/api/reminique/picture-evaluation') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local picture review.');
+        if (query.size) throw fail(400,'Unexpected review parameters.');
+        return {data:await evaluations.request(body,signal)};
+      }
+      const automatic=path==='/api/reminique/prompt-pairs';
+      if (automatic || path==='/api/reminique/intent-pairs') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
+        if (query.size) throw fail(400,'Unexpected search parameters.');
+        const review=body?.token&&body.review;
+        if(review){body={...body};delete body.review;}
+        let pair;
+        const onVerified=value=>{pair=value;};
+        const data=automatic?await promptPairs(body,signal,{onVerified}):
+          await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope:combinationScope,onVerified});
+        if(review&&pair&&data.status==='ready')data.reviewTicket=evaluations.issue(data,body.text,review,pair);
+        return {data};
+      }
+      const draft=path==='/api/reminique/picture-draft';
+      const combinations=draft || path==='/api/reminique/picture-combinations';
+      const visual=path==='/api/reminique/picture-visual';
+      if (visual || combinations || path==='/api/reminique/picture-knowledge') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
+        const id=body?.asset;
+        const withVision=visual && body?.action==='interpret' && typeof body.revision==='string' && /^[a-f0-9]{64}$/.test(body.revision);
+        if (draft && (!['nearby','familiar','discovery'].includes(body?.slot) || typeof body.token!=='string' || !/^[0-9a-f]{64}$/.test(body.token)))
+          throw fail(400,'Choose one recommended pair.');
+        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==((draft||withVision)?3:1))
+          throw fail(400,'Choose one picture.');
+        if (excluded.has(id)) throw fail(404,'Picture unavailable.');
+        const {revision}=image(id);
+        signal?.throwIfAborted();
+        if (visual) {
+          const validate=()=>{
+            if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
+          };
+          if (withVision && body.revision!==revision) throw fail(409,'Picture changed.');
+          if (withVision && readingVision) return {data:{status:'busy'}};
+          if (withVision) readingVision=true;
+          try {
+            const data=await readVisual({gallery,id,runtime:dreamHost?.runtime,signal:signal||new AbortController().signal,withVision,validate});
+            signal?.throwIfAborted();
+            validate();
+            return {data:withVision ? data : {...data,revision}};
+          } finally { if (withVision) readingVision=false; }
+        }
+        const scope=()=>memoryHistory?.modelExperience?.combinationScope?.();
+        const initial=combinations && scope();
+        const paused={data:{status:'paused'}};
+        if (combinations && !initial) return paused;
+        const choices=new Map();
+        const read=async()=>{
+          choices.clear();
+          const experience=combinations ? await pictureSignals({...signals,signal}) : undefined;
+          if (experience && initial===scope() && !excluded.has(id)) {
+            experience.nearby=await assets.nearby(id,signal);
+            if (pairHost) experience.capture=(slot,base,lora)=>{
+              const choice=pairChoice([id,revision,initial],slot,base,lora);
+              if (choice) choices.set(slot,choice);
+            };
+          }
+          signal?.throwIfAborted();
+          if (combinations && initial!==scope()) return;
+          if (excluded.has(id)) throw fail(409,'Picture changed.');
+          const data=await gallery.reminiquePicture(id,excluded,signal,experience);
+          signal?.throwIfAborted();
+          if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
+          if (combinations && initial!==scope()) return;
+          return data;
+        };
+        const data=await read();
+        if (!data) return paused;
+        if (!draft) {
+          if (choices.size) data.drafts=Object.fromEntries([...choices].map(([slot,pair])=>[slot,pair.token]));
+          return {data};
+        }
+        const choice=choices.get(body.slot);
+        const changed={data:{status:'changed'}};
+        if (!choice || choice.token!==body.token) return changed;
+        const result=await preparePairDraft(pairHost,choice,signal);
+        if (result.status!=='ready') return {data:result};
+        if (!await read()) return paused;
+        return choices.get(body.slot)?.token===body.token ? {data:result} : changed;
+      }
+      if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if(body?.action==='compose'){
+          const data=await memoryHistory.modelExperience.recall(body,async()=>{
+            const talks=await conversations();
+            signal?.throwIfAborted();
+            const info={hidden:controls.hidden(),items:[]};
+            const reasons=talks.reasons?.read(info.hidden,false);
+            applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
+            return info.preferences||{};
+          });
+          return {data};
+        }
+        const data=await memoryHistory.modelExperience.report(body,signal);
+        if(data.writerMode && memoryHistory.imageChoices){
+          if(body.action!=='read')memoryHistory.imageChoices.discard();
+          try {
+            const comparison=await memoryHistory.imageChoices.report();
+            if(comparison)data.imageChoices=comparison;
+          } catch { /* A missing catalogue never blocks the other reports. */ }
+        }
+        return {data};
+      }
+      if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});
+      if (path==='/api/reminique/personality' && dreams) {
+        const response=await continuity.character({method,body},dreams.experiences);
+        if(body.action!=='read')dreams.yieldWork();
+        return response;
+      }
+      if (path==='/api/reminique/impressions' && dreams) return dreams.impressions.handle({method,body,signal});
+      if (path==='/api/reminique/dreams' && dreams) return dreams.handle({method,body,signal});
+      if (method!=='GET' && !['invite','recent','read'].includes(body?.action)) dreams?.yieldWork();
+      if (path==='/api/reminique/companion') return companion({method,body,signal});
+      if (path==='/api/reminique/continuity' && continuity) {
+        const response=await continuity.handle({method,body,signal});
+        if(body.action==='clear'||body.action==='forget'){dreams.forget(body.id);connections.reset(body.id);}
+        return response;
+      }
+      if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {
+        if (method!=='PUT') throw fail(405,'Unsupported method.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
+        const talks=await conversations();
+        signal?.throwIfAborted();
+        const data=path==='/api/reminique/relationship'?talks.reasons.updateRelationship(body):talks.reasons.update(body);
+        memoryHistory.signals?.reset();
+        return {data};
+      }
+      if (path==='/api/reminique/video-choice' && memoryHistory && videoWorks) {
+        if (method!=='POST') throw fail(405,'Unsupported method.');
+        const {projectId,action,approach}=body||{};
+        if (typeof projectId!=='string' || !/^[\w-]{1,200}$/.test(projectId) ||
+            !['idea','revision','rewrite','undoIdea'].includes(action) || Object.keys(body).length!==3 ||
+            !['','action','camera','atmosphere'].includes(approach))
+          throw fail(400,'Choose a known video action.');
+        if (memoryHistory.status().recording) {
+          const works=creationGraph();
+          await videoWorks(projectId,works.videos);
+          const key=keyOf('video',projectId);
+          if (!works.catalog.has(key)) throw fail(404,'Video work unavailable.');
+          memoryHistory.choice({owner:'w:'+key,action,now:approach});
+        }
+        return {data:{ok:true}};
+      }
+      if (path==='/api/reminique/reference' && memoryHistory) {
+        if (method!=='GET' && method!=='PUT') throw fail(405, 'Unsupported method.');
+        const {recording}=memoryHistory.status();
+        const result=method==='PUT'?reference.save(body):reference.read();
+        if (method==='PUT') memoryHistory.signals?.reset();
+        return {data:{recording,reference:result}};
+      }
+      if (path==='/api/reminique/sharing' && sharing) {
+        if (!['GET','PUT'].includes(method)) throw fail(405,'Unsupported method.');
+        return {data:method==='PUT'?sharing.save(body):sharing.read()};
+      }
+      const external = path==='/api/reminique/external' && !!sharing;
+      let domain,revision,autoRevision;
+      if (external) {
+        if (method!=='GET') throw fail(405,'Unsupported method.');
+        domain=query.get('domain');
+        if (query.size!==1 || !knownDomain(domain)) throw fail(400,'Choose one creative domain.');
+        const settings=sharing.read();
+        if (!settings.enabled || !settings.automatic || !settings.recording) return {data:{status:'unavailable'}};
+        revision=settings.revision;
+        autoRevision=reference.read().revision;
+        query=new URLSearchParams(); // The owner's local day, independent of the requesting client.
+      }
+      const space = path === '/api/reminique/space';
+      const flashback = path === '/api/reminique/flashback';
+      const brief = external || path === '/api/reminique/brief';
+      const trends = brief || path === '/api/reminique/patterns';
+      const history = (trends || flashback || path === '/api/reminique/history') && !!memoryHistory;
+      if (history && !flashback && !brief && method==='PUT') return {data:trends?controls.update(body||{}):memoryHistory.setRecording(body?.recording)};
+      const match = imageRoute.exec(path);
+      if (!match && !space && !history) return null;
+      const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');
+      if (!Number.isSafeInteger(offset) || offset < 0) throw fail(400, 'Invalid offset.');
+      if (method !== 'GET' && !(method === 'PUT' && id)) throw fail(405, 'Unsupported method.');
+      if (id && method === 'PUT') {
+        image(id, imagesOnly);
+        exclude(id, body?.excluded);
+        return { data: { excluded: excluded.has(id) } };
+      }
+      let omitted,enabled;
+      const samples=(asset,kind)=>{
+        // Frame sampling is synchronous. Recheck consent on each new request.
+        if (external || !(enabled??=continuity?.enabled())) return;
+        omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
+        return dreams?.impressions.frameColors(asset,kind,omitted);
+      };
+      const evidence = trends ? evidenceSources(await verifiedTests(dataDir),jobEvidence?.()) : null;
+      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded) : null;
+      const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
+      const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
+      signal?.throwIfAborted();
+      const picture = id && image(id, imagesOnly);
+      if (id && excluded.has(id)) return { data: { id, name: picture.name, media:picture.media, excluded:true, items:[], next:null } };
+      const pending = [];
+      const filmLinks = canvas.reminiqueReferences(pending,history ? collector?.film : undefined);
+      if (!collector) {
+        if (space || history) throw fail(503, 'Memory map is unavailable.');
+        sync([...talks.reminiqueReferences(), ...filmLinks]);
+        return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
+      }
+      gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
+        collector.receipt(kind,id,info,modified);
+        patterns.receipt(kind,id,info);
+      } : collector.receipt,evidence);
+      const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
+      const incomplete = reads.some(row => row.status === 'rejected');
+      signal?.throwIfAborted();
+      if (id && excluded.has(id)) return { data:{id,name:picture.name,media:picture.media,excluded:true,items:[],next:null} };
+      const sources = [...talks.reminiqueReferences(), ...filmLinks];
+      const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources,
+        includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
+      // Only the library views consume links, and each refreshes them before use.
+      if (!brief) sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
+      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback,brief,
+        patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
+          .filter(a=>a.availability==='available' && a.signature).map(a=>{
+            if (evidence?.checkRevisions) evidence.catalog(a);
+            return [a.id,receiptKey(a.signature)];
+          }))})
+        : space ? memorySpace(graph, sources, talks)
+        : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
+      if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
+      if (patterns && (data.incomplete || data.partial)) {
+        data.items=[];
+        delete data.styleCombinations;
+      }
+      if (patterns && talks.reasons) {
+        const reasons=talks.reasons.read(data.hidden,!brief);
+        applyReasons(data,reasons,reasons.enabled?continuity?.preferenceSignals():[]);
+        if (!brief) data.reasons=reasons;
+      }
+      if (external) {
+        const settings=sharing.read(),prefs=reference.read();
+        if (settings.revision!==revision || prefs.revision!==autoRevision || !settings.enabled || !settings.recording)
+          return {data:{status:'unavailable'}};
+        return {data:externalContext(data,domain,prefs)};
+      }
+      if (brief) return {data:{...creativeBrief(data),reference:reference.read()}};
+      return { data };
+    },
+  };
+}

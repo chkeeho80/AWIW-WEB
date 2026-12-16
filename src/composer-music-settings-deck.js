@@ -28,8 +28,10 @@ export function mountMusicSettingsDeck(side) {
 
   const length = createDial({
     label: sd('maxLength'), step: 5, pxPerStep: 4, format: clock, title: '',
-    onCommit: value => writeField(q('[data-cm-field="maxDuration"]'), value),
+    commitOnRelease: true,
+    onCommit: (value, source) => writeField(q('[data-cm-field="maxDuration"]'), value, { source }),
   });
+  length.element.dataset.sdDuration = '';
   const auto = createSwitchDial({
     label: sd('lengthAuto'), onText: sd('lengthFromLyrics'), offText: sd('lengthManual'),
     onChange: on => writeField(q('[data-cm-duration-auto]'), on),

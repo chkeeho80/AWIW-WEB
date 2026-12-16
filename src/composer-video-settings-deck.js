@@ -3,7 +3,7 @@
 // source of truth: these controls write into its fields, and repaint from them after every change.
 import { t } from './i18n.js';
 import './locales/settings-deck.js';
-import { attachDeck, createDial, createFootLine, createSavePanel, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
+import { attachDeck, clickSetting, createDial, createFootLine, createSavePanel, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
 
 const sd = (key, values) => t('settingsDeck.' + key, values);
 const FPS_STOPS = [8, 12, 15, 16, 20, 24, 25, 30, 48, 50, 60];
@@ -24,7 +24,7 @@ export function mountVideoSettingsDeck(inspector) {
       { value: 'landscape', label: sd('landscape'), w: 26, h: 15 },
       { value: 'portrait', label: sd('portrait'), w: 15, h: 26 },
     ],
-    onChange: value => shapeButton(value)?.click(),
+    onChange: (value, event) => clickSetting(shapeButton(value), event),
   });
   const size = document.createElement('button');
   size.type = 'button';
@@ -33,9 +33,12 @@ export function mountVideoSettingsDeck(inspector) {
 
   const length = createDial({
     label: sd('length'), unit: sd('seconds'), step: 0.1, pxPerStep: 7, format: trimNumber,
-    onInput: value => writeField(field('duration'), value, { commit: false }),
-    onCommit: value => writeField(field('duration'), value),
+    // The dial paints its own preview. Sending each tick to the form
+    // lets autosave consume an intermediate value during a slow drag.
+    commitOnRelease: true,
+    onCommit: (value, source) => writeField(field('duration'), value, { source }),
   });
+  length.element.dataset.sdDuration = '';
   const fps = createDial({
     label: sd('fps'), stops: FPS_STOPS, pxPerStep: 9, format: value => String(value),
     onInput: value => writeField(field('fps'), value, { commit: false }),
@@ -43,7 +46,7 @@ export function mountVideoSettingsDeck(inspector) {
   });
   const audio = createSwitchDial({
     label: sd('audio'), onText: sd('on'), offText: sd('off'),
-    onChange: on => writeField(field('generateAudio'), on),
+    onChange: (on, source) => writeField(field('generateAudio'), on, { source }),
   });
   const foot = document.createElement('div');
   foot.className = 'sd-feet';

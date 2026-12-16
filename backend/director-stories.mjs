@@ -6,6 +6,7 @@
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { referenceFor } from './reminique-assist.mjs';
 import { storyAiPrompt, readStoryAiAnswer, mergeEpisodes, SCENE_PARTS, reviewPrompt, readReview } from './director-stories-ai.mjs';
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/, CHAR = /^[A-Za-z0-9_-]{1,120}$/;
@@ -179,7 +180,8 @@ export async function createDirectorStories({ directory, think = null }) {
   async function answer(id, row, people) {
     const controller = new AbortController(); running.set(row.id, controller); const began = Date.now(); let result;
     try { const story = owned(id);
-      const prompt = storyAiPrompt({ story, common: common.rules, people, places, scope: row.scope, sceneId: row.sceneId, text: row.text });
+      const draft = storyAiPrompt({ story, common: common.rules, people, scope: row.scope, sceneId: row.sceneId, text: row.text });
+      const prompt=await referenceFor(draft,{task:row.scope==='direction'?'direction':'story',text:row.text},controller.signal);
       result = { ok: readStoryAiAnswer(await think({ provider: row.provider, model: row.model, reasoning: row.reasoning, prompt, attachments: [], signal: controller.signal })) };
       // A scene's story or direction is reviewed before the person sees it: another reading points out what does not hold.
       if ((row.scope === 'scene' || row.scope === 'direction') && result.ok.scene && Object.keys(result.ok.scene).length) {

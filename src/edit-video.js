@@ -1,3 +1,4 @@
+import { createWorkControls } from './reminique-work-controls.js';
 import { renameInPlace } from './rename-in-place.js';
 import {workEscape as esc,workText,renderComposerWorkbar,paintComposerWorkbar} from './composer-workbar.js';
 import {renderComposerIconButton} from './composer-controls.js';
@@ -88,8 +89,9 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   const videoPicker=createImageEditSourcePicker({icon,fetcher,assetsOnly:true,assetMediaType:'video',getMessage:key=>({assetsTitle:tr('assets'),assetsDescription:tr('videoAssetsHelp'),choose:tr('chooseSource'),search:tr('searchVideos'),loading:tr('loadingVideos'),choosing:tr('openingVideo'),reading:tr('openingVideo'),empty:tr('noVideos'),noMatches:tr('noMatchingVideos'),pageEmpty:tr('noAvailableVideos'),loadFailed:tr('videoLoadFailed'),openFailed:tr('videoOpenFailed')})[key],
     onChoose:async value=>{const target=pickerTarget;if(!target||!workCurrentOrHome(target))return false;return importAsset(value.assetId,target.purpose);}});
   function workCurrentOrHome(target){return current(target.epoch)&&(state.work?.id||'')===target.workId;}
-  async function api(path,{method='GET',body,signal=requests?.signal}={}){
-    const response=await fetcher(ROOT+path,{method,signal,headers:{Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
+  const controls=createWorkControls('edit');
+  async function api(path,{method='GET',body,controlHeaders,signal=requests?.signal}={}){
+    const response=await fetcher(ROOT+path,{method,signal,headers:{Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json','X-AWIW-Request':'1',...controlHeaders}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
     const value=await response.json();if(!response.ok)throw Object.assign(new Error(value?.error?.message||tr('error')),{status:response.status,code:value?.error?.code});return value;
   }
   function stoppedMedia(){
@@ -307,7 +309,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     if(savePromise){const success=await savePromise;if(!success)return false;return state.dirty&&!state.conflict?flush():!state.conflict;}
     const own=epoch,workId=state.work.id,payload=copy(state.draft),revision=state.work.revision,transient=state.work.transient===true,name=state.work.name;state.saving=true;patch();let savedId=workId;
     const pending=(async()=>{
-      try{const result=await api(transient?'/works':'/works/'+workId,{method:transient?'POST':'PUT',body:transient?{name,...(state.work.sourceId?{sourceId:state.work.sourceId}:{}),settings:payload}:{expectedRevision:revision,settings:payload},...(transient?{signal:null}:{})});
+      try{const result=await api(transient?'/works':'/works/'+workId,{method:transient?'POST':'PUT',controlHeaders:controls.take(transient?'new':workId),body:transient?{name,...(state.work.sourceId?{sourceId:state.work.sourceId}:{}),settings:payload}:{expectedRevision:revision,settings:payload},...(transient?{signal:null}:{})});
         if(transient){
           if(!videoEditIdentifier(result.work?.id))throw Error(tr('savingFailed'));savedId=result.work.id;
           const retainedDraft=cache[workId];delete cache[workId];opened=opened.map(key=>key===workId?savedId:key);
@@ -479,6 +481,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   function mount(target,{restoreCurrent=false}={}){
     const restore=restoreCurrent&&entryInitialized;unmount();if(!restore){if(state.work?.transient&&!state.dirty){opened=opened.filter(key=>key!==state.work.id);delete cache[state.work.id];}state.work=null;state.draft=null;state.job=null;state.dirty=false;state.error='';state.conflict=false;}
     host=target;epoch++;upscaleMounted=true;const Controller=host.ownerDocument.defaultView.AbortController;events=new Controller();requests=new Controller();const signal=events.signal;
+    controls.mount(host,signal,()=>state.work&&!state.conflict?{work:state.work.transient?'new':state.work.id}:null);
     host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(host.ownerDocument.defaultView).width;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
     host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-ev-action]'))menu.open=false;},{signal,capture:true});
     host.addEventListener('click',event=>{const control=event.target.closest('[data-ev-action]');if(control&&!control.disabled)void action(control.dataset.evAction,control).catch(problem=>{if(host){state.error=problem.message;patch();}});},{signal});

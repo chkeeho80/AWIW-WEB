@@ -1,6 +1,7 @@
 // Create › Video: one written line becomes three timed movements.
 // The AI answers two small questions (what is in the picture, how the action splits); the structure, the times,
 // the checks and the sentence sent to the video model are kept here in code.
+import { referenceFor } from './reminique-assist.mjs';
 const PREFIX = '/api/video/moves';
 const PAID_NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
@@ -150,7 +151,8 @@ export function createVideoMovesService({ runtime, askBrain = null, chooseBrain 
       let out = null, faults = ['none tried'], tries = 0, previous = '';
       while (tries < 3 && faults.length) {
         tries++;
-        out = await ask(brain, { system: MOVES_SYSTEM, prompt: base + (previous ? `\n\nYour last answer was rejected: ${previous}. Write it again without that fault.` : ''), schema: structuredClone(movesSchema), maxTokens: 1100, signal });
+        const system=way==='text' && !previous?await referenceFor(MOVES_SYSTEM,{task:'video',text:line+' '+given},signal):MOVES_SYSTEM;
+        out = await ask(brain, { system, prompt: base + (previous ? `\n\nYour last answer was rejected: ${previous}. Write it again without that fault.` : ''), schema: structuredClone(movesSchema), maxTokens: 1100, signal });
         if (!plain(out) || !Array.isArray(out.moves) || out.moves.length !== 3 || !plain(out.after) || !Array.isArray(out.sounds)) { faults = ['not the asked shape']; previous = faults[0]; continue; }
         faults = checkMoves(out, first.en, has); previous = faults.join('; ');
       }

@@ -9,6 +9,7 @@ import { createAppAuthoringTools } from './app-authoring-tools.mjs';
 import { createAppCharacterTools } from './app-character-tools.mjs';
 import { createAppCharacterCheckTools } from './app-character-check-tools.mjs';
 import { createAppCanvasTools } from './app-canvas-tools.mjs';
+import { createReminiqueTool } from './reminique-tools.mjs';
 import { createAppYouTubeTools } from './app-youtube-tools.mjs';
 import {createAppVideoEditTools} from './app-video-edit-tools.mjs';
 import {createAppImageTransformTools} from './app-image-transform-tools.mjs';
@@ -18,6 +19,7 @@ import {createAppVoiceCharacterTools} from './app-voice-character-tools.mjs';
 
 export function createAppTools(http) {
   return [
+    createReminiqueTool(http),
     ...createAppManagementTools(http), ...createAppAssetTools(http), ...createAppCivitaiTools(http),
     ...createAppVideoTools(http), ...createAppVideoEditTools(http), ...createAppMotionTools(http), ...createAppVoiceCharacterTools(http), ...createAppImageTransformTools(http), ...createAppSignatureTools(http), ...createAppNativeComposerTools(http),
     ...createAppAuthoringTools(http), ...createAppCharacterTools(http), ...createAppCharacterCheckTools(http), ...createAppCanvasTools(http), ...createAppYouTubeTools(http), ...createAppManagementExtraTools(http),

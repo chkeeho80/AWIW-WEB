@@ -1,5 +1,6 @@
 import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
 import { DatabaseSync } from 'node:sqlite';
+import { referenceFor } from './reminique-assist.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -414,10 +415,14 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
   async function execute(run, image, signal, localizationModelId, nativeContext) {
     try {
       check(signal); run.status = 'running'; run.phase = 'composing'; save(run);
+      const withFraming=messages=>run.input.mode==='text'
+        ? referenceFor(messages,{task:'video',text:[run.input.idea,run.input.prompt,run.input.instruction].join(' ')},signal)
+        : messages;
       if (run.kind === 'prompt') {
         const engine = run.input.modelProvider === 'comfy' ? textEncoderRuntime : runtime;
         if (engine === textEncoderRuntime) await captureBinding(nativeContext.environmentId, nativeContext.executionBinding);
-        const args = { modelId: run.input.modelId, messages: singlePromptMessages(run.input, image), schema: clone(singlePromptSchema), maxTokens: 1200, signal };
+        const args = { modelId: run.input.modelId, messages: await withFraming(singlePromptMessages(run.input, image)), schema: clone(singlePromptSchema), maxTokens: 1200, signal };
+        check(signal);
         const output = await engine.generate(engine === textEncoderRuntime ? { ...args, ...nativeContext } : { ...args, unloadAfter: true });
         check(signal);
         if (!object(output) || Object.keys(output).some(key => key !== 'prompt')) throw fail(422, 'The writing AI did not return a single video prompt. Your current prompt is unchanged.');
@@ -459,7 +464,10 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
         check(signal); let output; const modelId = run.input.modelId;
         try {
           calls++;
-          output = await generatePlan({ modelId, messages: revising ? revisionMessages(run.input, image, run.baseCandidate, repair) : messagesFor(run.input, image, repair), schema: repair?.replaceApproachIds ? replacementSchema(repair.replaceApproachIds) : schema, maxTokens: revising ? 1800 : 3500, signal, unloadAfter: true });
+          const draft=revising ? revisionMessages(run.input, image, run.baseCandidate, repair) : messagesFor(run.input, image, repair);
+          const messages=repair?draft:await withFraming(draft);
+          check(signal);
+          output = await generatePlan({ modelId, messages, schema: repair?.replaceApproachIds ? replacementSchema(repair.replaceApproachIds) : schema, maxTokens: revising ? 1800 : 3500, signal, unloadAfter: true });
           check(signal);
           if (repair?.replaceApproachIds) output = mergeReplacements(output, repair);
           candidates = normalize(output);

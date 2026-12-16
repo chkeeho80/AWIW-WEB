@@ -1,0 +1,182 @@
+import { isExpression, expressionLabel } from '../src/reminique-expression-fields.js';
+import { projectOf } from './reminique-preference-scope.mjs';
+
+const day=86400000;
+const pick='picked';
+const destination=id=>id.startsWith('work:')?'w:'+id.split(':').at(-1):null;
+
+export function setupUsePatterns(db){
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_use_settings(
+    asset TEXT NOT NULL,field TEXT NOT NULL,stamp TEXT NOT NULL,kind TEXT NOT NULL,
+    scene TEXT NOT NULL,value TEXT NOT NULL,at INTEGER NOT NULL,scope TEXT NOT NULL,
+    origin TEXT NOT NULL,parent TEXT NOT NULL,parentStamp TEXT NOT NULL,
+    PRIMARY KEY(asset,field)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_use_age ON memory_use_settings(at);
+    CREATE TABLE IF NOT EXISTS memory_use_actions(
+      asset TEXT NOT NULL,field TEXT NOT NULL,target TEXT NOT NULL,at INTEGER NOT NULL,
+      PRIMARY KEY(asset,field,target)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_use_target ON memory_use_actions(target);
+    CREATE INDEX IF NOT EXISTS memory_use_action_time ON memory_use_actions(at);
+    CREATE TRIGGER IF NOT EXISTS memory_drop_use AFTER DELETE ON memory_use_settings BEGIN
+      DELETE FROM memory_use_actions WHERE asset=OLD.asset AND field=OLD.field;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_exclude_use AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_use_settings WHERE asset=NEW.asset OR parent=NEW.asset;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_work_expression AFTER DELETE ON memory_result_links
+      WHEN NOT EXISTS(SELECT 1 FROM memory_result_links WHERE asset=OLD.asset) BEGIN
+      DELETE FROM memory_use_settings WHERE asset=OLD.asset;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_verified_use AFTER DELETE ON memory_result_feedback BEGIN
+      DELETE FROM memory_use_settings WHERE asset=OLD.asset AND field=OLD.field;
+    END;`);
+}
+
+// Only the first use of one output in one destination counts. A pick can
+// reinforce that output, but it is never a second output or a second work.
+export function createUsePatterns({now,settings,revision,revisions,permitted}){
+  const pending=new Map();
+  function prunePending(time){
+    for(const [key,event] of pending)if(event.time<=time-day)pending.delete(key);
+  }
+  function insert(db,row,event){
+    const {asset,field,stamp,kind,at,origin,scope,parent,parentStamp}=row;
+    if(event.stamp!==stamp||event.scope!==scope||event.time<at||event.target===destination(origin)||
+       !permitted(kind,field,event.blocked)||parent&&revision(parent)!==parentStamp)return 0;
+    return db.prepare('INSERT OR IGNORE INTO memory_use_actions VALUES(?,?,?,?)')
+      .run(asset,field,event.target,event.time).changes;
+  }
+  // Only checked settings and corroborated directions get a basis. Recording one is not a vote.
+  function bind(db,{asset,field,stamp,kind,scene,value,at,scope,owner=asset,parent='',parentStamp=''}){
+    const origin=projectOf(owner);
+    if(!origin||!scope||!stamp)return 0;
+    const added=db.prepare(`INSERT OR IGNORE INTO memory_use_settings
+      SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM excluded WHERE asset IN (?,?))`)
+      .run(asset,field,stamp,kind,scene,JSON.stringify(value),at,scope,origin,parent,parentStamp,asset,parent).changes;
+    if(!added)return 0;
+    prunePending(now());
+    for(const event of pending.values()){
+      if(event.asset!==asset)continue;
+      if(insert(db,{asset,field,stamp,kind,at,scope,origin,parent,parentStamp},event)){
+        const key=event.target===pick?'picked':'reused';
+        db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=?').run(asset,field);
+      }
+    }
+    return added;
+  }
+  function observe(db,asset,picked,owner,{scope,blocked}){
+    if(!scope||!picked&&!/^w:[a-f0-9]{64}$/.test(owner))return 0;
+    const target=picked?pick:owner,time=now();
+    const rows=db.prepare('SELECT * FROM memory_use_settings WHERE asset=? AND scope=? AND at>?')
+      .all(asset,scope,time-90*day);
+    // A work can be used before the person opens its result check. Hold only
+    // bounded, anonymous actions in this session until the file is verified.
+    if(!rows.length&&!db.prepare('SELECT 1 FROM memory_result_runs WHERE scope=? AND at>? LIMIT 1').get(scope,time-90*day))return 0;
+    const stamp=revision(asset);
+    if(!stamp)return 0;
+    const event={asset,target,stamp,time,scope,blocked};
+    if(!rows.length){
+      prunePending(time);
+      const key=JSON.stringify([asset,target,stamp,scope]);
+      if(pending.has(key))return 0;
+      if(pending.size>=128)pending.delete(pending.keys().next().value);
+      pending.set(key,event);
+    }
+    return rows.reduce((n,r)=>n+insert(db,r,event),0);
+  }
+  function forgetTarget(db,target){
+    for(const [key,event] of pending)if(event.target===target)pending.delete(key);
+    return db.prepare('DELETE FROM memory_use_actions WHERE target=?').run(target).changes;
+  }
+  function exclude(asset){
+    for(const [key,event] of pending)if(event.asset===asset)pending.delete(key);
+  }
+  function read(db,blocked,time,kind,scene){
+    const {scope}=settings();
+    if(!scope)return [];
+    const params=[scope,time-90*day,time-30*day,time];
+    if(kind)params.push(kind,scene);
+    const rows=db.prepare(`SELECT s.asset,s.field,s.kind,s.scene,s.value,s.origin,s.stamp,s.parent,s.parentStamp,
+      a.target,a.at AS used FROM memory_use_actions a
+      JOIN memory_use_settings s USING(asset,field)
+      WHERE s.scope=? AND s.at>? AND a.at>? AND a.at<=? AND a.at>=s.at`+
+      (kind?' AND s.kind=? AND s.scene=?':'')+' ORDER BY a.at').iterate(...params);
+    // Keep a single snapshot only for this read. Confirmation after the
+    // user's click gets fresh versions even when the scope has not changed.
+    const stamps=new Map(),groups=new Map(),ids=new Set(),pendingRows=[],permissions=new Map();
+    function include(r){
+      if(stamps.get(r.asset)!==r.stamp||r.parent&&stamps.get(r.parent)!==r.parentStamp)return;
+      const key=JSON.stringify([r.kind,r.scene,r.field,r.value]);
+      if(!groups.has(key))groups.set(key,{kind:r.kind,scene:r.scene,field:r.field,value:JSON.parse(r.value),
+        picks:new Set(),sources:new Set(),works:new Set(),dates:new Set(),firstDays:new Set(),assets:new Set()});
+      const g=groups.get(key);
+      if(r.target===pick){g.picks.add(r.asset);return;}
+      const date=new Date(r.used).toDateString();
+      if(!g.sources.has(r.origin))g.firstDays.add(date);
+      g.sources.add(r.origin);
+      g.assets.add(r.asset);
+      g.works.add(r.target);
+      g.dates.add(date);
+    }
+    function flush(){
+      if(ids.size){
+        const current=revisions([...ids]);
+        for(const id of ids)stamps.set(id,current.get(id));
+        ids.clear();
+      }
+      for(const row of pendingRows)include(row);
+      pendingRows.length=0;
+    }
+    try{
+      for(const r of rows){
+        const topic=r.kind+'/'+r.field;
+        if(!permissions.has(topic))permissions.set(topic,permitted(r.kind,r.field,blocked));
+        if(!permissions.get(topic))continue;
+        if(!stamps.has(r.asset))ids.add(r.asset);
+        if(r.parent&&!stamps.has(r.parent))ids.add(r.parent);
+        pendingRows.push(r);
+        // Leave room for a derivative and its source in the same page.
+        if(ids.size>=499||pendingRows.length>=4096)flush();
+      }
+      flush();
+    }catch{ return []; } // An incomplete snapshot could hide a competing value.
+    const result=[];
+    for(const {picks,sources,works,dates,firstDays,assets,...g} of groups.values()){
+      if(!assets.size||isExpression(g.field)&&!expressionLabel(g))continue;
+      const picked=[...picks].some(asset=>assets.has(asset));
+      result.push({...g,picked,sources:sources.size,works:works.size,days:dates.size,firstDays:firstDays.size});
+    }
+    for(const row of result)if(isExpression(row.field))row.state=useState(result,row);
+    return result;
+  }
+  return {bind,observe,read,forgetTarget,exclude,clear:()=>pending.clear()};
+}
+
+function useState(rows,{kind,scene,field,value,firstDays,works,picked}){
+  if(rows.some(r=>r.kind===kind&&r.scene===scene&&r.field===field&&r.value!==value))return 'mixed';
+  // Count an origin only on its first day, even when reused tomorrow.
+  return Math.min(firstDays,works)<(picked?2:3)?'watch':'suggest';
+}
+
+// An indirect pattern can only fill an open field with a suggestion.
+// Never turn reuse into a manual edit, release a hold or create a pair.
+export function useSuggestions(rows,direct,groups,outcomes,topics){
+  const suggestions=[];
+  for(const row of rows){
+    const {kind,scene,field,value}=row;
+    const same=r=>r.kind===kind&&r.scene===scene&&r.field===field;
+    const edit=direct.find(same);
+    row.topic=topics[kind][field];
+    const observed=groups.get([kind,scene,field].join('/'));
+    const conflict=observed&&[...observed.dates.values()].some(d=>[...d.counts.keys()].some(v=>v!==value));
+    const reaction=outcomes.get([kind,scene,field,JSON.stringify(value)].join('/'))?.row;
+    if(edit?.value!==undefined||edit?.singleWork||conflict||reaction?.changed||reaction?.revised){
+      row.state='direct';
+      continue;
+    }
+    row.state=useState(rows,row);
+    if(row.state!=='suggest')continue;
+    suggestions.push({kind,scene,field,value,topic:row.topic,state:'observed'});
+  }
+  return suggestions;
+}

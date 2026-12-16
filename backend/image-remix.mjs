@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { referenceFor } from './reminique-assist.mjs';
 import { mkdir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -92,7 +93,9 @@ export async function createImageRemixService({ dataDir, runtime, textEncoderRun
       for (let attempt = 0; attempt < 2; attempt++) {
         check(signal); let output;
         try {
-          const messages = run.kind === 'analysis' ? imageRemixAnalysisMessages(dataUrl) : imageRemixMessages(run.input, run.analysis, repair);
+          let messages = run.kind === 'analysis' ? imageRemixAnalysisMessages(dataUrl) : imageRemixMessages(run.input, run.analysis, repair);
+          if (run.kind==='remix' && !repair && run.input.change.includes('composition') && !run.input.directions?.some(row=>row.composition))
+            messages=await referenceFor(messages,{task:'picture',text:run.input.idea},signal);
           if (run.kind === 'analysis' && repair) messages.push({ role: 'user', content: JSON.stringify({ repair: 'Return a corrected complete analysis in the requested format. This is the single automatic repair.', validationError: repair.error }) });
           const args = { modelId: run.input.modelId, messages, schema: run.kind === 'analysis' ? imageRemixAnalysisSchema : imageRemixSchema, maxTokens: run.kind === 'analysis' ? 3000 : 5000, signal };
           // A connected paid AI writes the three alternatives when the request asks for it; reading the picture stays on this PC.

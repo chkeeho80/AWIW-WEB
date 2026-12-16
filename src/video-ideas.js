@@ -252,7 +252,11 @@ export function createVideoIdeasAssistant({ fetcher = (...args) => fetch(...args
     const result = single ? row.single : revised ? row.revision?.candidate.id === id ? row.revision : null : { candidate: row.candidates.find(item => item.id === id), runId: row.runId, snapshot: row.snapshot, model: row.model };
     const prompt = undo ? row.undo?.after === value.prompt ? row.undo.before : null : single ? result?.prompt : result?.candidate?.prompt;
     if (prompt == null || !undo && dirtySnapshot(result?.snapshot) && !confirmation) return;
-    const before = text(value.prompt, 16000); if (applyPrompt(prompt, currentKey) === false) return; row.undo = undo ? null : { before, after: prompt }; if (!undo && !single && opaque(result.runId)) row.selection = result; confirmation = false; fingerprint = JSON.stringify(snapshot({ ...context(), idea: row.idea, usePrompt: hasImages(context()) && row.usePrompt })); persist(); sync();
+    const before = text(value.prompt, 16000);
+    const action=undo?'undoIdea':revised?'revision':single?'rewrite':'idea';
+    const approach=undo?'':result?.candidate?.approachId||'';
+    if (applyPrompt(prompt,currentKey,prompt!==before?{action,approach}:null)===false) return;
+    row.undo = undo ? null : { before, after: prompt }; if (!undo && !single && opaque(result.runId)) row.selection = result; confirmation = false; fingerprint = JSON.stringify(snapshot({ ...context(), idea: row.idea, usePrompt: hasImages(context()) && row.usePrompt })); persist(); sync();
   }
   function mount(element) {
     unmount(); host = element; controller = new AbortController(); const signal = controller.signal;

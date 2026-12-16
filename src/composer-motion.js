@@ -184,7 +184,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   async function fromAsset(kind, value) {
     const saved = await api(`/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources`, { method: 'POST', body: { assetId: value.assetId, mediaType: kind === 'ref' ? 'video' : 'image', ...(kind === 'ref' ? { purpose: 'motion' } : {}) } });
     const item = value.asset || {};
-    choose(kind, { id: saved.id, from: 'assets', name: String(value.name || item.name || '').replace(/\.[a-z0-9]+$/i, ''), url: saved.url, duration: item.duration, width: saved.width || item.width, height: saved.height || item.height });
+    choose(kind, { id: saved.id, assetId: value.assetId, from: 'assets', name: String(value.name || item.name || '').replace(/\.[a-z0-9]+$/i, ''), url: saved.url, duration: item.duration, width: saved.width || item.width, height: saved.height || item.height });
   }
   const edited = () => { try { workSession.capture({ userEdit: true }); } catch { /* The work bar shows its own state. */ } };
   const title = () => { const works = workSession.getState(), id = workSession.getActiveId(); return works.items.find(item => item.id === id)?.title || tr('untitled'); };

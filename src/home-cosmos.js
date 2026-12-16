@@ -1,5 +1,8 @@
 import { registerMessages, t, getLocale } from './i18n.js';
+import { adjustDraft } from './home-draft-controls.js';
+import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createSkyEvents } from './home-cosmos-events.js';
+import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 
 // Home: one question in the middle of a quiet sky. A sentence becomes a small
@@ -9,7 +12,7 @@ import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 // Nothing on screen says so; it is found by scrolling.
 registerMessages('homeCosmos', {
  en: {
-  ask:'What shall we make?', field:'One sentence of what comes to mind', auto:'AI decides', image:'Picture', video:'Video', music:'Music', sfx:'Sound effect', voice:'Voice', soon:'Coming soon',
+  adjust:'Adjust draft',ask:'What shall we make?', field:'One sentence of what comes to mind', auto:'AI decides', image:'Picture', video:'Video', music:'Music', sfx:'Sound effect', voice:'Voice', soon:'Coming soon',
   thinking:'Thinking it through', thinkingWith:'{name} is thinking it through', picked:'{model} · {shape}', shape_square:'square', shape_portrait:'portrait', shape_landscape:'landscape',
   needs:'{model} is not on this PC yet. It needs about {gb} GB first.', downloadMake:'Download and make', useOwned:'Make with {model} instead', cancel:'Cancel',
   downloading:'Downloading the model', loading:'Loading the model. The first time takes a minute or two.', generating:'Making it', saving:'Saving', aligning:'Placing the lyrics on the song',
@@ -18,7 +21,7 @@ registerMessages('homeCosmos', {
   needsNoSize:'{model} is not on this PC yet. Its files need to be downloaded first.', preparing:'Preparing the voice engine', seconds:'{n} s', play:'Play', pause:'Pause', audio:'Sound'
  },
  ko: {
-  ask:'무엇을 만들어 볼까요?', field:'떠오르는 걸 한 문장으로', auto:'AI가 정하기', image:'그림', video:'영상', music:'음악', sfx:'효과음', voice:'목소리', soon:'곧 열려요',
+  adjust:'초안 조정',ask:'무엇을 만들어 볼까요?', field:'떠오르는 걸 한 문장으로', auto:'AI가 정하기', image:'그림', video:'영상', music:'음악', sfx:'효과음', voice:'목소리', soon:'곧 열려요',
   thinking:'생각하는 중', thinkingWith:'{name}가 생각하는 중', picked:'{model} · {shape}', shape_square:'정사각', shape_portrait:'세로', shape_landscape:'가로',
   needs:'{model}은 아직 이 PC에 없어요. 먼저 약 {gb} GB를 내려받아야 해요.', downloadMake:'내려받고 만들기', useOwned:'{model}로 만들기', cancel:'그만두기',
   downloading:'모델 내려받는 중', loading:'모델을 불러오는 중이에요. 처음에는 1~2분쯤 걸려요.', generating:'만드는 중', saving:'저장하는 중', aligning:'가사를 노래에 맞추는 중',
@@ -62,6 +65,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  let root=null,stage=null,bg=null,bx=null,fxc=null,cx=null,W=0,H=0,F=720,DPR=1,raf=0,last=0,alive=false,resizeObserver=null;
  let memory=null,memoryTotal=null,glints=[],dim=1,items=[],marks=[],stars=[],cam=0,camTarget=0,vel=0,shift=0,shiftTarget=0,still=0,frontVis=1,moving=0,selected='auto',busy=false,poll=0,galaxy=null,closing=[];
  const SPR={};const $=selector=>root?.querySelector(selector);
+ let pairs,turn=0;
  const GAP=()=>H*.28,START=()=>H*.56,DEPTH=9000;
 
  async function api(path,body,method=body===undefined?'GET':'POST'){
@@ -76,6 +80,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     <input class="hc-input" data-hc-input maxlength="600" placeholder="${esc(tr('field'))}" aria-label="${esc(tr('ask'))}">
     <div class="hc-said" data-hc-said hidden></div>
     <div class="hc-words" data-hc-words>${KINDS.map(([key,open],i)=>`${i?'<i>·</i>':''}<button type="button" data-hc-kind="${key}" class="${key==='auto'?'is-on':''}" ${open?'':`disabled title="${esc(tr('soon'))}"`}>${esc(tr(key))}</button>`).join('')}</div>
+    <button type="button" class="hc-adjust-start" data-hc-adjust><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>${esc(tr('adjust'))}</button>
    </form>
    <div class="hc-status" data-hc-status hidden></div>
    <div class="hc-result" data-hc-result></div>
@@ -217,6 +222,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    bx.stroke();}
  }
  function wheel(event){
+  if(event.target.closest?.('.hc-adjust'))return;
   if(!root||$('[data-hc-view]').classList.contains('is-in')||busy)return;
   event.preventDefault();camTarget=Math.max(0,Math.min(MAX(),camTarget+event.deltaY*1.5*(H/1080)));
   if(camTarget>MAX()-GAP()*8)void loadOlder();
@@ -280,38 +286,71 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  function status(text,actions=''){const node=$('[data-hc-status]');if(!node)return;node.hidden=!text&&!actions;node.innerHTML=`${text?`<span>${esc(text)}</span>`:''}${actions}`;}
  function lift(said){const front=$('[data-hc-front]');front.classList.add('is-up');$('[data-hc-input]').hidden=true;const node=$('[data-hc-said]');node.hidden=false;node.textContent=said;}
  function settle(){const front=$('[data-hc-front]');if(!front)return;front.classList.remove('is-up');const input=$('[data-hc-input]');input.hidden=false;input.value='';$('[data-hc-said]').hidden=true;status('');busy=false;}
- async function submit(event){
+ async function submit(event,adjust=false){
   event.preventDefault();if(busy)return;
-  const input=$('[data-hc-input]'),idea=input.value.trim();if(!idea)return;
+  const input=$('[data-hc-input]'),idea=input.value.trim();if(!idea){input.focus();return;}
+  const suggestPair=pairs?.canAdvise();
+  turn++;pairs?.clear();
   busy=true;camTarget=0;
   const r=input.getBoundingClientRect(),sr=stage.getBoundingClientRect(),style=getComputedStyle(input);
   const zoom=sr.width/(stage.clientWidth||sr.width)||1;
   const from=textPoints(idea,(r.left-sr.left+r.width/2)/zoom,(r.top-sr.top+r.height/2)/zoom,`${style.fontSize} ${style.fontFamily}`);
   lift(idea);const spin=startGalaxy(from,selected);status(tr('thinking'));
   try{
-   const plan=await api('/api/home/suggest',{idea,kind:selected,language:getLocale()==='en'?'en':'ko'});
+   const request={idea,kind:selected,...(suggestPair?{suggestPair:true}:{}),language:getLocale()==='en'?'en':'ko'};
+   let plan=await api('/api/home/suggest',request);
    if(!root)return;
+   if(plan.writerOffer){
+    const {token}=plan.writerOffer,{text,options}=pictureWriter(plan.writerOffer);
+    status(text,options.map(({id,title,best})=>`<button type="button" data-hc-writer class="${best?'is-pri':''}" data-hc-go="${esc(id)}">${esc(title)}</button>`).join('')+
+     `<button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);
+    $('[data-hc-go="cancel"]').focus({preventScroll:true});
+    const pick=await new Promise(done=>{pending=done;});
+    if(!root)return;
+    if(!options.some(item=>item.id===pick)){galaxy?.dissolve();settle();input.value=idea;input.focus();return;}
+    plan=await api('/api/home/suggest',{...request,writerChoice:{token,id:pick}});
+    if(!root)return;
+   }
    spin.recolour(plan.kind);
    if(plan.brain?.kind==='paid'&&plan.brain.name)status(tr('thinkingWith',{name:plan.brain.name}));
    const choice=plan.models?.find(item=>item.id===plan.model);
    if(!plan.environment&&plan.kind!=='voice'){fail(tr('noEngine'));return;}
-   if(choice&&choice.owned===false){
-    const owned=plan.models.find(item=>item.owned),name=MODEL_NAMES[plan.model]||plan.model;
+   let reviewedPicks;
+   if(adjust){
+    const owner=root;
+    const review=await new Promise(done=>adjustDraft($('[data-hc-status]'),plan,MODEL_NAMES[plan.model]||plan.model,done));
+    if(!root||root!==owner||!stage?.contains(input))return;
+    if(!review){galaxy?.dissolve();settle();input.value=idea;input.focus();return;}
+    const {changes,picked}=review;
+    reviewedPicks=picked;
+    Object.assign(plan,changes);
+    if(Object.keys(changes).length)plan.editedFields=Object.keys(changes);
+    status(tr('thinking'));
+   }
+   const option=plan.kind==='image' && pictureChoice(plan,plan.models);
+   if(option){
+    status(option.reason,`<button type="button" class="is-pri" data-hc-go="keep">${esc(option.keep)}</button><button type="button" data-hc-go="alternative">${esc(option.use)}</button><button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);
+    $('[data-hc-go="keep"]').focus({preventScroll:true});
+    const pick=await new Promise(done=>{pending=done;});
+    if(pick==='cancel'){galaxy?.dissolve();settle();return;}
+    if(pick==='alternative')plan.model=option.model;
+   }else if(choice&&choice.owned===false){
+    const owned=plan.models.find(item=>item.owned&&!(item.id==='minimax-h3'&&plan.seconds<5)),name=MODEL_NAMES[plan.model]||plan.model;
     const text=choice.missingBytes?tr('needs',{model:name,gb:Math.max(.1,choice.missingBytes/1e9).toFixed(1)}):tr('needsNoSize',{model:name});
     status(text,`<button type="button" class="is-pri" data-hc-go="download">${esc(tr('downloadMake'))}</button>${owned?`<button type="button" data-hc-go="${esc(owned.id)}">${esc(tr('useOwned',{model:MODEL_NAMES[owned.id]||owned.id}))}</button>`:''}<button type="button" data-hc-go="cancel">${esc(tr('cancel'))}</button>`);
     const pick=await new Promise(done=>{pending=done;});
     if(pick==='cancel'){galaxy?.dissolve();settle();return;}
     if(pick!=='download')plan.model=pick;
    }
-   await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,
-    ...(plan.kind==='image'?{}:{lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
-   watch();
+   const intentJob=await api('/api/home/create',{kind:plan.kind,idea,model:plan.model,prompt:plan.prompt,shape:plan.shape,editedFields:plan.editedFields,reviewedPicks,
+    ...(plan.kind==='image'?{pictureReceipt:plan.pictureReceipt}:{sfxReceipt:plan.sfxReceipt,voiceReceipt:plan.voiceReceipt,musicReceipt:plan.musicReceipt,bpm:plan.bpm,videoReceipt:plan.videoReceipt,generateAudio:plan.generateAudio,lyrics:plan.lyrics,seconds:plan.seconds,voice:plan.voice,language:plan.language,instruction:plan.instruction})});
+   watch(['image','video','music','voice','sfx'].includes(plan.kind)?writerLabel(plan.brain):'',intentJob?.id,reviewCues(plan,!!plan.editedFields));
   }catch(error){fail(error.code==='no-engine'?tr('noEngine'):tr('failed',{message:error.message}));}
  }
  let pending=null;
  function fail(message){galaxy?.dissolve();busy=false;const front=$('[data-hc-front]');if(!front)return;
   status(message,`<button type="button" data-hc-go="close">${esc(tr('close'))}</button>`);}
- function watch(){
+ function watch(writer='',intentId,intent){
   clearTimeout(poll);
   const tick=async()=>{
    if(!root)return;
@@ -322,10 +361,13 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
     const done=job.download?.totalBytes?Math.floor(job.download.completedBytes/job.download.totalBytes*100):null;
     const pct=job.progress?.percent!=null?Math.floor(job.progress.percent):null;
     const text=job.status==='downloading'&&job.download?tr('downloading')+(done!=null?` · ${done}%`:''):job.status==='preparing'?tr('preparing'):job.status==='saving'?tr('saving'):job.status==='aligning'?tr('aligning'):pct?`${tr('generating')} · ${pct}%`:tr('loading');
-    status(text,`<button type="button" data-hc-go="stop">${esc(tr('stop'))}</button>`);
+    status(writer?writer+' · '+text:text,`<button type="button" data-hc-go="stop">${esc(tr('stop'))}</button>`);
     poll=setTimeout(tick,1200);return;
    }
-   if(job.status==='complete'&&job.result){land(job);return;}
+   if(job.status==='complete'&&job.result){
+    if(intentId&&job.id===intentId)job.intent=intent;
+    land(job);return;
+   }
    if(job.status==='stopped'){galaxy?.dissolve();settle();return;}
    if(job.status==='failed')fail(tr('failed',{message:job.error||''}));
   };
@@ -412,8 +454,11 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  /* ---------- results ---------- */
  const resultLinks=job=>`<div class="hc-links"><button type="button" class="is-pri" data-hc-again="${esc(job.idea||'')}">${esc(tr('again'))}</button><button type="button" data-hc-open="${esc(job.result.assetId)}" data-hc-media="${esc(isSound(job.kind)?'audio':job.kind)}">${esc(tr('openAsset'))}</button></div>`;
  function resultMeta(job){const parts=[`<b>${esc(tr(job.kind||'image'))}</b>`,esc(MODEL_NAMES[job.model]||job.model||'')];
-  if(job.kind==='image')parts.push(esc(tr('shape_'+(job.shape||'square'))));else if(job.seconds&&job.kind!=='voice')parts.push(esc(tr('seconds',{n:Math.round(job.seconds)})));
-  return `<div class="hc-result-meta">${parts.filter(Boolean).join(' · ')}</div>`;}
+  const measured=job.review?.checks?.find(row=>['musicLength','musicLimit','duration','sfxLength'].includes(row.topic))?.actual;
+  if(job.kind==='image')parts.push(esc(tr('shape_'+(job.shape||'square'))));
+  else if(job.seconds&&job.kind!=='voice')parts.push(esc(tr('seconds',{n:job.kind==='sfx'?Number((measured??job.seconds).toFixed(3)):measured?Number(measured.toFixed(2)):Math.round(job.seconds)})));
+  return `<div class="hc-result-meta">${parts.filter(Boolean).join(' · ')}${reviewButton(job)}</div>`;}
+ function reviewButton(job){return job?.review?`<button type="button" class="rp-launch" data-hc-review>✧ ${esc(reviewLabel(job.review))}</button>`:'';}
  // A result that plays stays until it has played; then it joins the sky.
  function joinAfter(media){
   const later=()=>closing.push(setTimeout(()=>join(lastJob),4000));
@@ -536,10 +581,20 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    :it.kind==='video'?`<video class="hc-video" src="${esc(fileOf(it.assetId))}" poster="${esc(thumb(it.assetId))}" controls autoplay playsinline></video>`:`<img src="${esc(thumb(it.assetId))}" alt="">`;
   $('[data-hc-view-meta]').innerHTML=`<b>${esc(tr(it.kind||'image'))}</b> · ${esc(it.day)}${it.model?' · '+esc(MODEL_NAMES[it.model]||it.model):''}${it.idea?`<p>${esc(it.idea)}</p>`:''}`;
   $('[data-hc-view-links]').innerHTML=`${it.idea?`<button type="button" class="is-pri" data-hc-again="${esc(it.idea)}">${esc(tr('again'))}</button>`:''}<button type="button" data-hc-open="${esc(it.assetId)}" data-hc-media="${esc(isSound(it.kind)?'audio':it.kind)}">${esc(tr('openAsset'))}</button>`;
+  if(lastJob?.result?.assetId===it.assetId)$('[data-hc-view-meta]').insertAdjacentHTML('beforeend',reviewButton(lastJob));
   $('[data-hc-view]').classList.add('is-in');
   if(isSound(it.kind)){const audio=wirePlayer(body,it.assetId);wireLyrics(body,audio,it.lyrics);audio?.play().catch(()=>{});}
  }
  function click(event){
+  if(event.target.closest('[data-hc-adjust]')){void submit(event,true);return;}
+  if(event.target.closest('[data-hc-review]')){
+   const landed=!!event.target.closest('[data-hc-result]'),job=lastJob;
+   const dialog=showPictureReview(root,job,fetcher,()=>{if(landed&&root&&lastJob===job)joinAfter(null);});
+   if(dialog&&job.kind==='video')root.querySelectorAll('.hc-video').forEach(player=>player.pause());
+   if(dialog&&['music','voice','sfx'].includes(job.kind))root.querySelectorAll('[data-hc-player] audio').forEach(player=>player.pause());
+   if(dialog&&landed){closing.forEach(clearTimeout);closing=[];}
+   return;
+  }
   const play=event.target.closest('[data-hc-play]');if(play){const audio=play.closest('[data-hc-player]')?.querySelector('audio');if(audio){if(audio.paused)audio.play().catch(()=>{});else audio.pause();}return;}
   const wave=event.target.closest('[data-hc-wave]');if(wave){const audio=wave.closest('[data-hc-player]')?.querySelector('audio');if(audio&&audio.duration){const r=wave.getBoundingClientRect();audio.currentTime=Math.max(0,Math.min(1,(event.clientX-r.left)/r.width))*audio.duration;audio.play().catch(()=>{});}return;}
   const go=event.target.closest('[data-hc-go]');
@@ -547,7 +602,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
    if(value==='stop'){void api('/api/home/stop',{}).catch(()=>{});return;}
    if(value==='close'){status('');settle();return;}
    if(pending){const done=pending;pending=null;status(tr('thinking'));done(value);}return;}
-  const kind=event.target.closest('[data-hc-kind]');if(kind&&!kind.disabled){selected=kind.dataset.hcKind;root.querySelectorAll('[data-hc-kind]').forEach(node=>node.classList.toggle('is-on',node===kind));$('[data-hc-input]').focus();return;}
+  const kind=event.target.closest('[data-hc-kind]');if(kind&&!kind.disabled){selected=kind.dataset.hcKind;pairs?.sync();root.querySelectorAll('[data-hc-kind]').forEach(node=>node.classList.toggle('is-on',node===kind));$('[data-hc-input]').focus();return;}
   const open=event.target.closest('[data-hc-open]');if(open){closeView();openMedia?.(open.dataset.hcOpen,{mediaType:open.dataset.hcMedia==='audio'?'audio':open.dataset.hcMedia});return;}
   const again=event.target.closest('[data-hc-again]');if(again){closeView();if($('[data-hc-result]').classList.contains('is-in'))join(lastJob);closing.push(setTimeout(()=>{const input=$('[data-hc-input]');if(input){input.value=again.dataset.hcAgain;input.focus();}},1400));camTarget=0;return;}
   if(event.target.closest('[data-hc-memory]')){touchMemory();return;}
@@ -556,10 +611,15 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  }
  let lastJob=null;
  function closeView(){const view=$('[data-hc-view]');if(!view)return;view.classList.remove('is-in');view.querySelectorAll('audio,video').forEach(media=>media.pause());}
- function key(event){if(event.key==='Escape')closeView();}
+ function key(event){if(event.key==='Escape'&&!root?.querySelector('.rp-review[open]'))closeView();}
 
  function mount(element){
   unmount();root=element;root.innerHTML=render();alive=true;
+  pairs=mountAssistantPairs({host:root,field:'[data-hc-input]',dock:$('[data-hc-front]'),fetcher,esc,
+   L:(ko,en)=>getLocale()==='ko'?ko:en,
+   context:()=>!busy && ['image','auto'].includes(selected) && !$('[data-hc-view]')?.classList.contains('is-in')
+    ?{surface:selected==='image'?'home-image':'home',id:selected,revision:turn}:null,
+  });
   stage=$('[data-hc]');bg=$('[data-hc-bg]');bx=bg.getContext('2d');fxc=$('[data-hc-fx]');cx=fxc.getContext('2d');
   if(!SPR.core)Object.assign(SPR,{core:tinted('rgba(255,236,190,.95)'),lime:tinted('rgba(212,242,90,.9)'),blue:tinted('rgba(130,160,255,.85)'),violet:tinted('rgba(180,140,255,.8)'),white:tinted('rgba(235,240,255,.9)'),orange:tinted('rgba(255,178,110,.85)'),red:tinted('rgba(255,112,92,.85)'),rose:tinted('rgba(255,120,150,.8)')});
   for(const [kind,rgb] of Object.entries(ACCENT))SPR['k_'+kind]||=tinted(`rgba(${rgb},.8)`);
@@ -568,9 +628,11 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
   stage.hcSky=events;last=0;raf=requestAnimationFrame(frame);
   void loadSky();
   // A result still being made when Home opens picks up where it is.
-  void api('/api/home/job').then(value=>{const job=value.job;if(!root||!job)return;if(ACTIVE.includes(job.status))watch();}).catch(()=>{});
+  void api('/api/home/job').then(value=>{const job=value.job;if(!root||!job)return;if(ACTIVE.includes(job.status))watch();else if(!busy&&job.review)lastJob=job;}).catch(()=>{});
  }
  function unmount(){
+  pairs?.dispose();pairs=null;
+  root?.querySelector('.rp-review')?.close();lastJob=null;
   alive=false;cancelAnimationFrame(raf);clearTimeout(poll);closing.forEach(clearTimeout);closing=[];stopGalaxy();resizeObserver?.disconnect();resizeObserver=null;
   if(root){stage?.removeEventListener('wheel',wheel);root.removeEventListener('click',click);root.removeEventListener('submit',submit);root.ownerDocument.removeEventListener('keydown',key);}
   memory?.el.remove();memory=null;pending=null;busy=false;cam=camTarget=shift=shiftTarget=0;items=[];marks=[];olderFrom=0;olderDone=false;olderLoading=false;root=null;stage=null;

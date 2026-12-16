@@ -1,0 +1,162 @@
+import { DatabaseSync } from 'node:sqlite';
+import { join } from 'node:path';
+import { measureVisual } from './reminique-visual.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
+import { predictChoice } from './reminique-choice-model.mjs';
+
+const lifetime=90*86400000, windowMs=15*60000, limit=200;
+const key=(room,message)=>JSON.stringify([room,message]);
+const liveItems=message=>message.mediaPreviews.filter(item=>item.status!=='unavailable');
+const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.revision]));
+
+// The journal owns the decision. Withdraw the whole comparison even if the
+// withdrawn picture was an alternative, not the eventual selection.
+export function setupImageChoices(db) {
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_image_choices(
+    seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, candidates TEXT NOT NULL,
+    pick INTEGER NOT NULL, learned INTEGER, similar INTEGER);
+    CREATE TRIGGER IF NOT EXISTS memory_choice_exclude AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_image_choices WHERE EXISTS(
+        SELECT 1 FROM json_each(candidates) WHERE value ->> '$.id'=NEW.asset);
+    END;`);
+  if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_events'").get()){
+    db.exec(`CREATE TRIGGER IF NOT EXISTS memory_choice_drop AFTER DELETE ON memory_events
+      WHEN OLD.action='picked' BEGIN DELETE FROM memory_image_choices WHERE seq=OLD.seq; END;`);
+  }
+}
+
+// Sample the preview already served by the verified media owner. No originals,
+// captions, file names, embeddings or provider calls are needed.
+async function describe(bytes) {
+  const {default:sharp}=await import('sharp');
+  const {data,info}=await sharp(bytes,{limitInputPixels:16000000,animated:false})
+    .resize(48,48,{fit:'inside',withoutEnlargement:true}).toColourspace('srgb').ensureAlpha()
+    .raw().toBuffer({resolveWithObject:true});
+  const {width,height}=info,view=measureVisual(data,width,height);
+  if (view.status!=='ready') return;
+  const rgb=[0,0,0];
+  for(const {hex,percent} of view.palette)for(let i=0;i<3;i++)
+    rgb[i]+=parseInt(hex.slice(i*2+1,i*2+3),16)*percent/255;
+  return [...rgb.map(Math.round),view.brightness,view.saturation,view.contrast,
+    Math.round(100*width/(width+height))];
+}
+
+const features=x=>x.values.map(v=>v/100);
+function summary(rows) {
+  const result={total:rows.length};
+  for(const name of ['learned','similar']){
+    const attempts=rows.filter(r=>r[name]!==null);
+    result[name]={attempts:attempts.length,hits:attempts.filter(r=>r[name]===r.pick).length,
+      first:attempts.filter(r=>r.pick===0).length};
+  }
+  return result;
+}
+
+export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now}) {
+  const pending=new Map();
+  function release(id) {
+    clearTimeout(pending.get(id)?.timer);
+    pending.delete(id);
+  }
+  function discard(room) {
+    for (const [id,row] of pending) if (!room||row.room===room) release(id);
+  }
+  function forgetRoom(room) {
+    discard(room);
+    open().prepare("DELETE FROM memory_image_choices WHERE seq IN (SELECT seq FROM memory_events WHERE owner=? AND action='picked')").run('t:'+room);
+  }
+  function snapshots(ids,tests) {
+    const rows=new Map(),blocked=new Set();
+    const db=open();
+    const keys=JSON.stringify(ids);
+    for(const {asset} of db.prepare(`SELECT value AS asset FROM json_each(?)
+      WHERE value IN (SELECT asset FROM excluded) OR value IN (SELECT asset FROM memory_omitted)`).iterate(keys))blocked.add(asset);
+    // The catalogue labels test outputs independently of the older exact-revision list.
+    const catalog=new DatabaseSync(join(dataDir,'gallery.sqlite3'),{readOnly:true});
+    try{
+      for(const {id} of catalog.prepare("SELECT image_id AS id FROM gallery_origin WHERE feature='test' AND image_id IN (SELECT value FROM json_each(?))").iterate(keys))blocked.add(id);
+    }finally{catalog.close();}
+    for(const item of resultAssets(ids)){
+      if(item.mediaType!=='image'||item.availability!=='available'||!item.signature||blocked.has(item.id))continue;
+      const version=revisionKey(item.id,item.signature);
+      if(!tests.has(version))rows.set(item.id,version);
+    }
+    return rows;
+  }
+  function history(tests,extra=[]) {
+    const rows=open().prepare(`SELECT c.* FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+      WHERE c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
+      .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,candidates:JSON.parse(r.candidates)}));
+    const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
+    const live=ids.length?snapshots(ids,tests):new Map();
+    return {live,rows:rows.filter(r=>r.candidates.every(c=>live.get(c.id)===c.version))};
+  }
+  async function observe({room,message,item,bytes}) {
+    if(!bytes||!resultAssets||message.role!=='assistant'||message.status!=='complete'||
+       (room.purpose??'general')!=='general'||room.deletedAt)return;
+    const items=liveItems(message),ids=items.map(x=>x.assetId);
+    if(items.length<2||items.length>6||new Set(ids).size!==items.length||
+        items.some(x=>x.source!=='asset'||x.mediaType!=='image'||!x.revision||!x.assetId))return;
+    const current=scope();
+    if(!current)return;
+    const id=key(room.id,message.id),stamp=fingerprint(items);
+    for(const [k,row] of pending)if(now()>=row.until||row.scope!==current)release(k);
+    let batch=pending.get(id);
+    if(!batch||batch.stamp!==stamp){
+      release(id);
+      if(pending.size>=16)release(pending.keys().next().value);
+      const timer=setTimeout(()=>release(id),windowMs).unref();
+      batch={room:room.id,scope:current,stamp,until:now()+windowMs,samples:new Map(),timer};
+      pending.set(id,batch);
+    }
+    if(batch.samples.has(item.id))return;
+    const values=await describe(bytes);
+    if(!values||pending.get(id)!==batch||scope()!==current||batch.samples.has(item.id))return;
+    batch.samples.set(item.id,values);
+    if(batch.samples.size!==items.length)return;
+    const tests=await verifiedTests(dataDir);
+    if(pending.get(id)!==batch||scope()!==current||now()>=batch.until)return;
+    const {rows,live}=history(tests,ids);
+    if(ids.some(x=>!live.has(x)))return;
+    const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
+    const examples=rows.map(r=>({pick:r.pick,options:r.candidates.map(features)}));
+    batch.trial={candidates,...predictChoice(candidates.map(features),examples)};
+  }
+  // Consume before awaiting verification of the winner. Never reconstruct a
+  // missing forecast during scoring, including on retry or after a restart.
+  function take(roomId,message,shown) {
+    if(!isWorkspaceRequest())return;
+    const id=key(roomId,message.id),batch=pending.get(id);
+    release(id);
+    if(!Array.isArray(shown)||!batch?.trial||batch.scope!==scope()||batch.until<=now())return;
+    const items=liveItems(message);
+    if(batch.stamp!==fingerprint(items)||shown.length!==items.length||
+        items.some((x,i)=>x.id!==shown[i]))return;
+    return batch;
+  }
+  async function validate(batch,message,asset) {
+    if(!batch)return;
+    const tests=await verifiedTests(dataDir);
+    const {candidates}=batch.trial;
+    const live=snapshots(candidates.map(x=>x.id),tests);
+    const pick=candidates.findIndex(x=>x.id===asset);
+    if(pick<0||batch.stamp!==fingerprint(liveItems(message))||
+       !candidates.every(c=>live.get(c.id)===c.version))return;
+    return {...batch.trial,pick,scope:batch.scope,until:batch.until};
+  }
+  function save(seq,trial) {
+    if(!trial||trial.scope!==scope()||now()>=trial.until)return;
+    const db=open();
+    db.prepare('INSERT INTO memory_image_choices VALUES(?,?,?,?,?,?)')
+      .run(seq,now(),JSON.stringify(trial.candidates),trial.pick,trial.learned,trial.similar);
+    db.prepare('DELETE FROM memory_image_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_image_choices ORDER BY seq DESC LIMIT ?)').run(now()-lifetime,limit);
+    db.exec('UPDATE memory_model_control SET revision=revision+1');
+  }
+  async function report() {
+    if(!scope())return;
+    const tests=await verifiedTests(dataDir);
+    if(scope())return summary(history(tests).rows);
+  }
+  return {observe,take,validate,save,report,discard,forgetRoom};
+}

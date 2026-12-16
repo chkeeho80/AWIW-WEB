@@ -13,6 +13,59 @@ YouTube changes are limited to uploads, video metadata/visibility updates, playl
 
 Use the current in-app connection state and the connected server's discovery and describe responses for available tools and input formats. A historical test is not a guarantee for another client, mode or version.
 
+## Call Reminique while you work
+
+Select the small star on the right or press **Alt+Shift+R**. Drag it to either edge or hide it in Chat options. To bring it back, use the shortcut or **Memory map → Creative patterns → Call Reminique**.
+
+Press **Enter** to send or **Shift+Enter** for a new line. Use **Esc** or Minimize to return to your work. Drafts and replies stay in the tab as you change workspaces. A dot marks a reply that arrived while the chat was minimized. Stopping a reply restores your draft. Reloading or closing the tab clears this chat. You can also clear it in Chat options.
+
+The AI shown in the window receives your message, up to four recent exchanges with that AI, the workspace category and the interface language. Automatic references may add relevant patterns to creative requests. If the AI changes before sending, check the new connection first. Content already sent may remain with your subscription provider.
+
+Use this conversation to discuss ideas. It creates no Synavique room and takes no actions on your work. It does not read the screen, files or drafts in other windows. **See my creative patterns** shows locally available automatic references even without a connected AI. This view stays out of the chat history sent to the AI.
+
+## Reference creative patterns in the app
+
+**Reminique → Memory map → Creative patterns → Automatic AI references** lets Synavique, Home, Director Film and Stories, and image, video and music writers use relevant summaries. For example, if you leave framing open, Home can consider the orientations you generated and those you explicitly picked. This feature never changes saved work or settings directly. Image analysis, translation and review stay independent of preferences.
+
+Automatic references start on. Synavique shares the switch and topic exclusions. To skip a request, add “Ignore Reminique for this request.” Work continues without summaries when evidence is missing or unavailable. Subscription AI used in the app can receive summaries. Turning off **Share with external AI via MCP** alone keeps automatic references available in the app.
+
+### Choices made for a specific project
+
+Tell Synavique “I made vertical videos for Shorts.” Even if most recent videos were vertical, the app will only use that orientation automatically for Shorts or Reels requests. Choices made for a client or an experiment also stop being automatic defaults. The counts stay intact. “I deleted it to save space” is recorded as cleanup. Deleting or retrying something on its own never implies a dislike.
+
+Open **Memory map → Creative patterns → Reasons** to review or disable this feature. It starts on. When recording and automatic references are both on, Reminique recognizes some short, direct explanations in Korean and English in new general Synavique messages. It skips messages with attachments and never scans old chats. It applies the latest explanation for each choice for 30 days. “I like vertical videos” lets regular trends apply again. In Synavique you can select a topic manually with **Once**.
+
+When a reason appears under the composer, use **Forget reason** to remove it. You can also forget individual entries on the map. Your selected AI receives your original chat as usual. Forgetting a reason leaves that chat intact. Moving the conversation to Trash suspends the reason and permanently deleting it removes the reason. Reminique links a category to the source message. External MCP summaries omit reasons and the values they limit.
+
+### Occasional questions from Reminique
+
+Choose **Reminique → Auto across app → Suggest one idea** in Synavique to allow an occasional question after a reply. Reminique stays quiet with **Quiet reference** (the default) or **Once**. To keep suggestions without questions, turn off **Memory map → Creative patterns → Reasons → Occasional questions**. Turning off recording, automatic references or reasons also stops questions.
+
+For example, Reminique may ask about a change from landscape to portrait when that pattern was used in a creative request. Both periods must have a majority on at least three active days. It can also ask when you say “I deleted that video” or “I remade that picture” without giving a reason. Deleting a file alone never triggers a question. Reminique holds off when you are typing, indicate urgency, already gave a reason or received a question from the AI.
+
+Answering is optional. Selecting a reason links it to this chat for 30 days. Neither the question nor the button selection is sent as a new AI message. Across all rooms, Reminique waits one day after an answer, seven days after an unanswered question and at least 14 days after **Skip**. **Stop asking** turns questions off until you enable them again. Skipping a question never changes your preferences.
+
+### Our conversations
+
+Choose **Memory map → Creative patterns → Our conversations** and select a light to see how you responded that day. **Adapt to my responses** starts on. Reminique considers the last five days with a response within 90 days. A pattern needs three days with the same response. Repeating it in a day counts once. Days with mixed responses count toward neither pattern. Reminique does not infer mood or count silence as a response.
+
+- If you often give reasons first, Reminique waits two days after the last explanation. If you often skip, it waits 28 days after the last skip. While either pattern holds, it only asks about changes in your creative work.
+- If you often answer, questions sound warmer and Reminique explains how it will use your answer. Your question settings and minimum waiting times always apply.
+
+**No questions today** pauses questions in every room until midnight on the computer running the app. With recording, automatic references and reasons enabled, you can also send “No questions today” or “You can ask again now” as a standalone message in a general Synavique chat. The selected AI receives that message as usual.
+
+Each reaction stores only a link to the message, the response type and the time. This history stays out of AI requests and external MCP results. Turn adaptation off to stop recording new reactions and use the standard intervals. **Reset reaction history** clears reactions even in Trash. Chats, reasons, today’s pause and the standard waiting times stay intact.
+
+## Use Reminique from an external AI
+
+With **Full app use** you can ask an AI to plan a film in your usual style. When the AI calls `awiw_reminique_context`, it receives recent patterns across active days and any supported changes from the previous period. The host decides whether to call the tool. You can ask it to check your AWIW Reminique video patterns first.
+
+Short discovery queries such as `my usual video style`, `creative preferences` and `Reminique` can find the tool. If you ask for a landscape video in your usual style, the AI can exclude framing and check only duration and sound. Search AWIW activity for `Reminique` to check whether the AI called the tool. A completed call can return no patterns if there is nothing to share.
+
+**Reminique → Memory map → Creative patterns → Share with external AI via MCP** starts on. Turn it off to keep automatic references within Synavique. Pausing recording or turning off automatic references in Synavique also stops external reads. Hidden and excluded topics are omitted. Earlier summaries may remain in the external chat.
+
+This tool reads one domain at a time. It exchanges no chat text, project titles, files or paths. Other tools retain their existing asset permissions. On gateway connections, discover the tool with `awiw_app_discover` and call it via `awiw_app_read`. Choose one `domain` from `video`, `image`, `music`, `character` or `medium` (types of work).
+
 ## Approve YouTube changes through a ChatGPT card
 
 The **AI use / altered or synthetic content** argument is named **`syntheticMedia`**: a top-level argument for `awiw_youtube_private_upload_prepare`, or `input.syntheticMedia` for `upload` and `video_update` in `awiw_youtube_action_prepare`. `true` means Yes and `false` means No, mapping to YouTube's `status.containsSyntheticMedia`. It is separate from the `madeForKids` audience declaration. Omission sends no declaration on upload and preserves the current value on edits. Review the choice and the before/after values in the approval card. Read an existing declaration through `awiw_youtube_video_get` at `item.status.containsSyntheticMedia`; an absent property means not reported, not No.

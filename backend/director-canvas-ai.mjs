@@ -8,6 +8,7 @@
 // away (removing a card, cutting a wire, rewriting a card that was not pointed
 // at) is shown first and happens only on a yes.
 import { createHash, randomUUID } from 'node:crypto';
+import { referenceFor } from './reminique-assist.mjs';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 import { CANVAS_PRESETS, canvasSceneLike, canvasOnce } from './director-canvas-presets.mjs';
@@ -442,7 +443,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     const began = Date.now(), open = () => { const board = owned(entry.boardId); return ids.filter(key => ['queued', 'running'].includes(board.results[key]?.status)); };
     while (open().length) { if (Date.now() - began > ROUND_LIMIT_MS) throw fail(504, 'What was being made took too long; the AI stopped watching it.'); await wait(pollMs, entry.controller.signal); }
   }
-  async function work(entry) {
+  async function work(entry,requestText) {
     const id = entry.boardId, board = owned(id), seen = [], found = new Map(), mine = new Set(entry.cardIds);
     for (const node of entry.cardIds.map(key => board.nodes.find(row => row.id === key)).filter(row => row && ['image', 'character'].includes(row.kind)).slice(0, 4)) {
       const picture = await shown(await quiet(() => readPicture(board, node), null)); if (picture) seen.push({ label: `card ${node.id}${node.title ? ` "${node.title}"` : ''}`, cardId: node.id, title: node.title || '', ...picture }); }
@@ -467,9 +468,14 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (open.length) { const look = await fresh(entry, [open[0].id]); if (look.pictures.length) { extra = look.pictures; watched = true; entry.saw += look.pictures.length;
         more += `\n\nBEFORE ANYTHING ELSE: "${open[0].title}" is made and not yet passed, and every base picture after it follows from it. Look at it now (${look.pictures.length} pictures attached, in this order):\n- ${look.told.join('\n- ')}\nGive it a "check" from these. Only once it passes is the next base picture made; if it is off, put it right first.`; } } }
     // (A request stopped before the AI was even asked is not sent at all.)
+    // Only the person's creative planning request may use a summary. A
+    // subsequent inspection of rendered frames must judge the actual result.
+    const task={task:'film',text:requestText,preset:Boolean(entry.preset || board.preset?.id),
+      cards:board.nodes.filter(node=>mine.has(node.id)).map(node=>node.kind==='audio' && node.mode==='music'?'music':node.kind)};
     const think = async () => { entry.controller.signal.throwIfAborted(); // (Once it is watching, the AI is told about the pictures of what was just made, numbered from 1 — and is handed exactly those.
       // The pictures of the cards the request was asked at belong to the first round only: sent again in front, every number would name another picture.)
-      const pictures = (watched ? extra : [...seen, ...extra]).slice(0, 6), text = await ai.think({ provider: entry.provider, ...canvasAiChoice(entry), prompt: prompt + more, signal: entry.controller.signal, onEvent: event => noteActivity(entry, event),
+      const content=watched || entry.symptoms.length?prompt+more:await referenceFor(prompt+more,task,entry.controller.signal);
+      const pictures = (watched ? extra : [...seen, ...extra]).slice(0, 6), text = await ai.think({ provider: entry.provider, ...canvasAiChoice(entry), prompt: content, signal: entry.controller.signal, onEvent: event => noteActivity(entry, event),
         attachments: pictures.map((item, index) => ({ id: 'picture-' + (index + 1), kind: 'image', mime: item.mime, name: `image-${index + 1}.${item.mime === 'image/png' ? 'png' : 'jpg'}`, size: item.bytes.length, bytes: item.bytes, sha256: createHash('sha256').update(item.bytes).digest('hex') })) });
       entry.controller.signal.throwIfAborted(); return readCanvasAiAnswer(text); };
     let answer = await think();
@@ -687,7 +693,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     const scope = staged?.nodeIds.length ? staged : typeof body.group === 'string' ? (board.groups || []).find(row => row.id === body.group) : null; if (body.group && !scope) throw fail(404, 'That group is not on this canvas.');
     const entry = { id: randomUUID(), boardId: id, at: now(), text: scope ? `[Only the group "${scope.name}" is to change — its cards: ${scope.nodeIds.join(', ')}. Change and make again only these; nothing outside it.] ${text}` : text, ...(scope ? { only: [...scope.nodeIds] } : {}), ...(body.chosen === true ? { chosen: true } : {}), cardIds: scope ? [...new Set([...cardIds, ...scope.nodeIds])].slice(0, 40) : cardIds, use, symptoms, preset, optionsAsked: Boolean(preset && !kept && plain(body.options) && Object.keys(body.options).length), options: preset ? CANVAS_PRESETS[preset].options(kept || (plain(body.options) ? body.options : {})) : {}, provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], redone: {}, reviewed: false, decide: null, controller: new AbortController() };
     live.set(entry.id, entry);
-    entry.promise = work(entry).then(() => { entry.status = 'done';
+    entry.promise = work(entry,text).then(() => { entry.status = 'done';
       // A card the request could not make is said first: the answer's own words were written before it was refused.
       if (entry.blocked && !entry.stuck) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`); entry.say = `${korean ? '만들지 못한 카드가 있어 멈췄어요 — ' : 'Stopped: a card could not be made — '}${entry.blocked}${entry.say ? `\n\n${korean ? '(AI가 그 전에 남긴 말) ' : '(What the AI said before that) '}${entry.say}` : ''}`; }
       // What the app did not take of the answer is said under it: the AI said it had rewired the first cut's pictures, and the

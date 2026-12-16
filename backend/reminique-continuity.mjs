@@ -1,0 +1,469 @@
+import { randomUUID } from 'node:crypto';
+import { explainedChoice, isObjection } from './reminique-reasons.mjs';
+import { mentionedTopics, skipsMemory } from './reminique-context.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { validWork } from './reminique-works.mjs';
+import { createPersonality } from './reminique-personality.mjs';
+import { decisionSubject, workStep } from '../src/reminique-decisions.js';
+import { earliestRecall, firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
+
+const day=86400000;
+const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
+const invalid=()=>fail(400,'Invalid memory request.');
+const stale=()=>fail(409,'Memory settings have changed.');
+const safeLine=text=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=180 &&
+  !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
+const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|잊어|일회성|한\s*번만|이번만|(?:do not|don't|never) (?:save|store|remember)|forget|just this once/i.test(text);
+const areas=new Set(['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai','other']);
+const labels={
+  direction:{portrait:'vertical video',landscape:'horizontal video'},imageShape:{portrait:'vertical images',landscape:'horizontal images'},
+  duration:{short:'short clips',long:'long clips'},tempo:{fast:'fast music',slow:'slow music'},sound:{silent:'silent video'},
+};
+
+// Only a short first-person creative decision or a concrete plan. Do not
+// promote quoted suggestions, hypothetical examples or temporary moods.
+export function personalDecision(message) {
+  if (!safeLine(message) || skip(message)) return;
+  const reason=explainedChoice(message);
+  if (reason) return {kind:'reason',...reason};
+  if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
+  const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
+  if(decisionSubject(line,'pending'))return {kind:'pending',text:message};
+  if(decisionSubject(line,'plan'))return {kind:'plan',text:message};
+  if (/^(?:.{1,60}(?:아직 (?:안 정했어|안 골랐어|정하지 않았어|못 정했어)|(?:일단 |아직 )?보류(?:야|하자|했어)|나중에 (?:정하자|결정하자|고르자))|(?:we |i )?(?:haven't decided on|haven't chosen|let's decide later on) .{1,70})$/i.test(line) &&
+    /장면|영상|배경|음악|캐릭터|조명|컷|그림|엔딩|대사|목소리|음성|편집|\b(?:scene|video|music|lighting|voice|character|ending)\b/i.test(line))
+    return {kind:'pending',text:message};
+  if (!/장면|영상|영화|캐릭터|이미지|그림|사진|색감|주인공|배경|카메라|대사|음악|멜로디|보컬|엔딩|인트로|조명|컷|편집|목소리|작품|\b(?:scene|video|film|image|artwork|character|lighting|music|song|voice|camera|shot|ending|intro|dialogue|background)\b/i.test(line)) return;
+  if (/^(?:(?:우리|난|나는|내가|이번|이 |다음|앞으로).{2,}(?:기로 (?:했어|했어요|정했어|결정했어)|로 결정했어|로 정했어|으로 하자|로 가자)|(?:다음엔|다음에는|다음에|앞으로는|앞으론|우리).{2,}(?:하자|보자|가자|두자|넣자|빼자|쓰자|만들자|해 줘|해줘)|(?:i|we) (?:decided to|chose to|settled on) .+|next time[,]? (?:let's|we'll|i'll) .+)$/i.test(line))
+    return {kind:'plan',text:message};
+}
+
+// Page by subject, so the latest decision and every previous version stay
+// together even if the search only matched an older wording.
+function journalPage(memories,{index,query,focus}){
+  const size=30,groups=new Map(),term=query.trim().toLowerCase();
+  for(const row of memories){
+    const key=row.subject?JSON.stringify([row.workKey,row.subject]):row.id;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  const results=[...groups.values()].filter(group=>!term||group.some(row=>row.text?.toLowerCase().includes(term)));
+  const count=Math.ceil(results.length/size);
+  if(focus)index=Math.floor(results.findIndex(group=>group.some(row=>row.id===focus))/size);
+  index=Math.max(0,Math.min(index,count-1));
+  return {rows:results.slice(index*size,(index+1)*size).flat(),info:{index,count,total:memories.length}};
+}
+
+export function createContinuity({db,reference,controls,memoryHistory,conversations,works}) {
+  db.exec('CREATE TABLE IF NOT EXISTS companion_control(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);'+
+    'INSERT OR IGNORE INTO companion_control VALUES(1,1,0);'+
+    'CREATE TABLE IF NOT EXISTS companion_memories(id TEXT PRIMARY KEY, at INTEGER NOT NULL, area TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL)');
+  const prefs=db.prepare('SELECT enabled,revision FROM companion_control WHERE id=1');
+  const readPace=()=>reference.readPace?.()??{pace:'manual',paceRevision:0};
+  let pendingReaction;
+  const bump=db.prepare('UPDATE companion_control SET revision=revision+1 WHERE id=1');
+  const workField="json_extract(content,'$.workKey')";
+  const extended="json_extract(content,'$.priority')='hold' OR json_extract(content,'$.uses[#-1]') IS NOT NULL";
+  db.exec(`CREATE INDEX IF NOT EXISTS companion_work ON companion_memories(${workField},at);
+    CREATE INDEX IF NOT EXISTS companion_time ON companion_memories(at);
+    CREATE INDEX IF NOT EXISTS companion_kind ON companion_memories(kind,at);
+    CREATE INDEX IF NOT EXISTS companion_extended ON companion_memories(at) WHERE ${extended};
+    CREATE INDEX IF NOT EXISTS companion_note ON companion_memories(area,json_extract(content,'$.text')) WHERE kind='note';`);
+  const select=where=>db.prepare('SELECT * FROM companion_memories '+where+' ORDER BY at DESC,rowid DESC');
+  const list=select('');
+  const byWork=select('WHERE '+workField+' IS ?');
+  const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
+  const byNote=select("WHERE kind='note' AND area=? AND json_extract(content,'$.text')=?");
+  const reasonsOnly=select("WHERE kind='reason'");
+  const one=db.prepare('SELECT * FROM companion_memories WHERE id=?');
+  const expire=db.prepare("DELETE FROM companion_memories WHERE kind='reason' AND at<=?");
+  // Old pins and recently reused memories can still qualify. Include their
+  // work's decisions so a newer, now faint correction always wins.
+  const candidates=db.prepare(`WITH retained AS (
+    SELECT id,${workField} AS scope FROM companion_memories
+    WHERE at<:since AND (${extended})
+      AND (json_extract(content,'$.priority')='hold' OR json_extract(content,'$.uses[#-1]')>=:since)
+  ) SELECT * FROM companion_memories WHERE at>=:since OR id IN (SELECT id FROM retained)
+    OR ${workField} IN (SELECT scope FROM retained WHERE scope IS NOT NULL)
+    ORDER BY at DESC,rowid DESC`);
+  let lastDecisionAt=db.prepare('SELECT max(at) stamp FROM companion_memories').get().stamp||0;
+  function settings() {
+    const {enabled,revision}=prefs.get(),auto=reference.read(),state=memoryHistory.status();
+    const omitted=new Set([...auto.excluded,...controls.hidden()]);
+    const recording=state.recording && !state.incomplete;
+    return {enabled:!!enabled,revision,recording,auto,omitted,active:!!enabled && recording && auto.enabled};
+  }
+  const personality=createPersonality(db,settings);
+  const journal=async()=>(await conversations()).reasons.read();
+  function items(statement=list,...args) {
+    expire.run(Date.now()-30*day);
+    // Group before filtering. A paused or forgotten decision must never
+    // put a superseded one back in force.
+    const seen=new Set(),now=Date.now();
+    return statement.all(...args).map(({content,...row})=>{
+      const {retired,uses,priority,...record}=JSON.parse(content);
+      const item={...row,...record};
+      const subject=item.workKey&&decisionSubject(item.text,item.kind);
+      if(subject){
+        const key=JSON.stringify([item.workKey,subject]);
+        item.subject=subject;
+        if(retired||seen.has(key))item.past=true;
+        seen.add(key);
+      }
+      const recall=recallOf(item,uses,priority,now);
+      if(recall)item.recall=recall;
+      return item;
+    });
+  }
+  const activeItems=()=>items(candidates,{since:earliestRecall(Date.now())});
+  function related(id) {
+    const row=one.get(id);
+    if(!row)return [];
+    const {workKey}=JSON.parse(row.content);
+    return workKey&&['plan','pending'].includes(row.kind)?items(decisions,workKey):items(one,id);
+  }
+  function allowed(record,state,reasons) {
+    if (!state.active) return false;
+    if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
+    return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
+  }
+  // Store the bounded reinforcement history with its source so forgetting
+  // removes it too. Keep the original date and identity of dream evidence.
+  function updateRecall(row,change) {
+    const record=JSON.parse(db.prepare('SELECT content FROM companion_memories WHERE id=?').get(row.id).content);
+    if(!change(record))return;
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      db.prepare('UPDATE companion_memories SET content=? WHERE id=?').run(JSON.stringify(record),row.id);
+      bump.run();db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  function reuse(row,at){
+    if(row.recall.mode==='rest')return;
+    updateRecall(row,data=>{
+      const days=reinforced(data.uses,row.at,at);
+      if(days.at(-1)===row.recall.lastAt)return false;
+      data.uses=days;
+      return true;
+    });
+  }
+  function save(record,area,at=Date.now()) {
+    const all=record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
+      items(byNote,area,record.text):items(decisions,record.workKey??null);
+    const exactReason=record.kind==='reason'&&all.find(item=>item.kind==='reason'&&item.topic===record.topic&&
+      item.action===record.action&&item.value===record.value);
+    const prior=exactReason||all.find(item=>record.kind==='reason'
+      ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
+        && !isObjection(item)&&!isObjection(record)
+      : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && item.text===record.text);
+    if(prior&&record.kind==='reason'&&prior.at>at)return 'skipped';
+    const step=record.workKey&&record.kind==='plan'&&workStep(record.text);
+    const next=step?.type==='completed'&&all.find(row=>!row.past&&row.workKey===record.workKey&&row.subject==='next');
+    const same=value=>value.replace(/\s/g,'').toLowerCase();
+    const finished=next&&next.at<=at&&same(workStep(next.text).task)===same(step.task);
+    if(prior?.recall&&!finished){
+      reuse(prior,at);
+      return record.kind;
+    }
+    const id=prior?.id??randomUUID();
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      if(finished){
+        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
+        for(const row of all)if(row.subject==='next'&&row.at<=at)retire.run(row.id);
+      }
+      if(record.kind==='reason'&&record.cause==='personal'){
+        db.prepare("UPDATE companion_memories SET content=json_set(content,'$.cause','corrected') "+
+          "WHERE kind='reason' AND at<=? AND json_extract(content,'$.topic')=? AND json_extract(content,'$.cause')='personal'")
+          .run(at,record.topic);
+      }
+      db.prepare('INSERT OR REPLACE INTO companion_memories VALUES(?,?,?,?,?)')
+        .run(id,at,area,record.kind,JSON.stringify(record));
+      bump.run();db.exec('COMMIT');
+    } catch (error) {db.exec('ROLLBACK');throw error;}
+    return record.kind;
+  }
+  function forget(id){
+    const all=related(id),row=all.find(r=>r.id===id);
+    if(!row)throw stale();
+    db.exec('BEGIN IMMEDIATE');
+    try{
+      if(row.subject&&!row.past){
+        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
+        for(const older of all){
+          if(older.workKey===row.workKey&&older.subject===row.subject&&older.past)retire.run(older.id);
+        }
+      }
+      db.prepare('DELETE FROM companion_memories WHERE id=?').run(id);
+      bump.run();db.exec('COMMIT');
+    }catch(error){db.exec('ROLLBACK');throw error;}
+  }
+  // Only fixed creative labels can cross the provider boundary automatically.
+  // Personal notes and plans are available for local recall, never included here.
+  async function prepare({message,area,work,reused=[],started=false},signal) {
+    if (skip(message)) return;
+    const initial=settings();
+    if (!initial.active) return;
+    const candidate=personalDecision(message);
+    // Two tabs may finish in the opposite order to the user's decisions.
+    const at=(candidate?.kind==='reason'||(work&&candidate&&decisionSubject(candidate.text,candidate.kind)))?
+      (lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1)):undefined;
+    // Exact repetitions count. Inside a longer message, require both the
+    // user's explicit insertion and a complete, unchanged line.
+    const inserted=new Set(reused),lines=new Set(message.split(/\r?\n/));
+    const reusedHere=row=>row.recall&&row.area===area&&(
+      (row.kind==='note'&&!candidate&&row.text===message)||
+      (inserted.has(row.id)&&lines.has(row.text)));
+    const matches=!candidate&&safeLine(message)?items(byNote,area,message).filter(reusedHere):[];
+    for(const id of inserted){
+      if(matches.some(row=>row.id===id))continue;
+      const row=related(id).find(item=>item.id===id);
+      if(row&&reusedHere(row))matches.push(row);
+    }
+    let workKey;
+    if (work && (matches.length || (candidate && candidate.kind!=='reason'))) {
+      const selected=await works.find(work);
+      if(!selected) return;
+      workKey=selected.key;
+      if(candidate)candidate.workKey=workKey;
+    }
+    const talks=await conversations();
+    signal.throwIfAborted();
+    const journal=talks.reasons.read();
+    const included=![...mentionedTopics(message)].some(topic=>initial.omitted.has(topic));
+    const persona=included && personality.prepare(journal,message);
+    const current=()=>{
+      const state=settings(),reasons=talks.reasons.read([],false);
+      if (!state.active || initial.revision!==state.revision || initial.auto.revision!==state.auto.revision) return;
+      return {state,reasons};
+    };
+    return {
+      voice:persona?.voice,
+      withheld:candidate&&isObjection(candidate)?{topic:candidate.topic,value:candidate.value}:undefined,
+      preferences(topics,briefItems=[]) {
+        const live=current();
+        if (!live || !live.reasons.enabled || candidate) return '';
+        const values=[];
+        for (const row of items(reasonsOnly)) {
+          if (row.kind!=='reason' || !topics.has(row.topic) || !allowed(row,live.state,live.reasons)) continue;
+          // The shared brief already filters only the rejected value. Do
+          // not remove the entire topic (or a later clarification) here.
+          if(isObjection(row))continue;
+          // A merged declaration already includes the companion. An older
+          // local explanation must not filter it or undo a newer restriction.
+          if (briefItems.some(item=>item.stated&&item.topic===row.topic) ||
+              live.reasons.items.some(other=>other.topic===row.topic&&Date.parse(other.at)>=row.at&&
+                (other.cause==='personal'||other.value===row.value))) continue;
+          const label=labels[row.topic]?.[row.value];
+          if (!label) continue;
+          topics.delete(row.topic);
+          if (row.topic==='direction') topics.delete('pickedVideo');
+          if (row.topic==='imageShape') topics.delete('pickedImage');
+          if (row.cause==='personal') values.push(label);
+        }
+        return values.length?'The user has explicitly preferred '+values.join(', ')+'. Use quietly for unspecified choices only. Follow the current request first.':'';
+      },
+      finish(reply) {
+        const live=current();
+        if(live&&persona)persona.finish(reply,talks.reasons.read());
+        if(started&&included&&live?.reasons.enabled&&journal.enabled&&journal.relationship?.enabled&&
+           live.reasons.revision===journal.revision)
+          talks.reasons.recordStar?.('started',journal.relationship.revision);
+        if(matches.length&&live){
+          const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
+          for(const row of eligible)reuse(row,Date.now());
+          if(eligible.some(row=>row.text===message))return;
+        }
+        if (!candidate) return;
+        if (live && allowed(candidate,live.state,live.reasons)) {
+          const {clarified,...record}=candidate;
+          const result=save(record,area,at);
+          if(result==='reason'&&clarified&&!live.state.omitted.has(clarified.topic)){
+            memoryHistory.clarifyCompanion?.(clarified,at);
+            talks.reasons.clarify(clarified,new Date(at).toISOString());
+          }
+          return result;
+        }
+      },
+    };
+  }
+  function paceInfo(state,{relationship,questions}) {
+    const {checkIns}=relationship;
+    return {...readPace(),autoRevision:state.auto.revision,relationshipRevision:relationship.revision,
+      quietUntil:relationship.quietUntil,nextAt:Math.max(questions.nextAt,checkIns?.until||0),
+      pattern:checkIns?.pattern||'usual',adaptive:relationship.enabled};
+  }
+  async function handle({method,body,signal}) {
+    if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
+    if (method!=='POST') throw fail(405,'Unsupported method.');
+    const action=body?.action;
+    const scoped=Object.hasOwn(body||{},'work');
+    const paged=Object.hasOwn(body||{},'journal');
+    if(paged){
+      const page=body.journal;
+      if(scoped||!['read','toggle','style','pace','pause','clear','forget'].includes(action)||
+        !page||Object.keys(page).length!==3||!Number.isSafeInteger(page.index)||page.index<0||
+        typeof page.focus!=='string'||page.focus.length>64||typeof page.query!=='string'||page.query.length>180)throw invalid();
+    }
+    if (scoped && (!['read','recent','keep','invite'].includes(action) || !validWork(body.work,body.area))) throw invalid();
+    const exact=(...keys)=>body && Object.keys(body).length===keys.length+1+Number(scoped)+Number(paged) && keys.every(k=>Object.hasOwn(body,k));
+    if (action==='invite') {
+      if (!exact('kind') || typeof body.kind!=='string') throw invalid();
+      const ready=early=>memoryHistory.signals?.ready(body.kind,settings().omitted,body.work,early);
+      if (!ready(true)) return {data:{invite:false}};
+      const turn=await dreamTurn();
+      signal?.throwIfAborted();
+      const hair=body.kind==='character'&&memoryHistory.signals.repeatedHair?.();
+      const invitation=turn?.(true,ready);
+      if(!invitation)return {data:{invite:false}};
+      return {data:{invite:true,...invitation,...(hair?{hair:true}:{})}};
+    }
+    if (action==='react') {
+      if(!exact('checkIn','reaction')||typeof body.checkIn!=='string'||!['opened','later'].includes(body.reaction))throw invalid();
+      const {reasons}=await conversations();
+      signal?.throwIfAborted();
+      const pending=pendingReaction;
+      if(!pending||pending.id!==body.checkIn)throw stale();
+      pendingReaction=null;
+      const state=settings(),journal=reasons.read();
+      if(pending.expires<Date.now()||!state.active||!journal.enabled||!journal.questions.enabled||
+        pending.paceRevision!==readPace().paceRevision||pending.autoRevision!==state.auto.revision||
+        pending.memory!==state.revision||pending.reasons!==journal.revision||
+        pending.question!==journal.questions.revision||!reasons.recordStar(body.reaction,pending.relationshipRevision))throw stale();
+      return {data:{saved:true}};
+    }
+    if (!['read','recent','toggle','forget','clear','keep','style','pace','pause','priority'].includes(action)) throw invalid();
+    const selected=scoped?await works.find(body.work):null;
+    if (scoped && !selected && action==='keep') throw stale();
+    const {reasons}=await conversations();
+    signal?.throwIfAborted();
+    const state=settings();
+    const {revision,auto}=state;
+    if (action==='recent') {
+      if (!exact('area') || !areas.has(body.area)) throw invalid();
+      const last=state.active && (!scoped||selected) && items(byWork,selected?.key??null).filter(row=>!row.past && row.text && !isResting(row) &&
+        row.area===body.area && row.workKey===selected?.key && allowed(row,state)).sort(firstRecalled)[0];
+      return {data:{id:last?.id??null}};
+    } else if (action==='read') {
+      if (!exact() && !(exact('quick') && body.quick===true && !paged)) throw invalid();
+    } else if (action==='pace') {
+      if(!paged&&exact())return {data:paceInfo(state,reasons.read())};
+      if(!exact('revision','mode','relationshipRevision')||!['active','occasional','manual','today'].includes(body.mode))throw invalid();
+      if(readPace().paceRevision!==body.revision||reasons.read().relationship.revision!==body.relationshipRevision)throw stale();
+      if(body.mode==='today'){
+        reasons.updateRelationship({revision:body.relationshipRevision,quietToday:true});
+      }else if(!reference.setPace(body.mode,body.revision))throw stale();
+      memoryHistory.signals?.reset();
+      if(!paged)return {data:paceInfo(settings(),reasons.read())};
+    } else if (action==='pause') {
+      if (!exact('revision','quietToday') || typeof body.quietToday!=='boolean') throw invalid();
+      reasons.updateRelationship({revision:body.revision,quietToday:body.quietToday});
+      memoryHistory.signals?.reset();
+    } else if (action==='style') {
+      if (!exact('revision','style') || !['quiet','suggest'].includes(body.style)) throw invalid();
+      if (auto.revision!==body.revision) throw stale();
+      // Older clients exposed a single switch for both settings.
+      db.exec('BEGIN IMMEDIATE');
+      try{
+        reference.save({...auto,style:body.style});
+        reference.setPace(body.style==='quiet'?'manual':'occasional',readPace().paceRevision);
+        db.exec('COMMIT');
+      }catch(error){db.exec('ROLLBACK');throw error;}
+      memoryHistory.signals?.reset();
+    } else {
+      if (body.revision!==revision) throw stale();
+      if (action==='toggle' && exact('revision','enabled') && typeof body.enabled==='boolean') {
+        db.prepare('UPDATE companion_control SET enabled=?,revision=revision+1 WHERE id=1').run(+body.enabled);
+      } else if(action==='priority' && exact('revision','id','mode') && typeof body.id==='string' &&
+        ['auto','hold','rest'].includes(body.mode)){
+        const row=related(body.id).find(r=>r.id===body.id);
+        if(!row?.recall||!allowed(row,state,reasons.read([],false)))throw stale();
+        updateRecall(row,data=>{
+          if(body.mode==='auto')delete data.priority;
+          else data.priority=body.mode;
+          return true;
+        });
+      } else if (action==='forget' && exact('revision','id') && typeof body.id==='string') {
+        forget(body.id);
+      } else if (action==='clear' && exact('revision')) {
+        db.exec('DELETE FROM companion_memories');bump.run();personality.clearChat();
+      } else if (action==='keep' && (exact('revision','text','area') || (body.quick===true&&exact('revision','text','area','quick'))) &&
+        safeLine(body.text) && areas.has(body.area)) {
+        const row={kind:'note',text:body.text,...(selected?{workKey:selected.key}:{})};
+        if (!allowed(row,state,reasons.read([],false))) throw fail(409,'Memory unavailable.');
+        save(row,body.area);
+        if(body.quick)return {data:{saved:true}};
+      } else throw invalid();
+    }
+    const latest=settings(),journal=reasons.read();
+    const {questions}=journal;
+    const quick=action==='read'&&body.quick;
+    let memories=scoped?(selected?items(byWork,selected.key):[]):quick?activeItems():items();
+    const visible=row=>allowed(row,latest,journal);
+    if(quick)memories=memories.filter(row=>!row.past&&!isResting(row)&&visible(row)).sort(firstRecalled).slice(0,5);
+    const page=paged?journalPage(memories,body.journal):null;
+    if(page){
+      page.info.recall=memories.some(row=>row.recall&&visible(row));
+      page.info.resting=memories.some(row=>isResting(row)&&visible(row));
+    }
+    const resting=quick&&!scoped&&latest.active&&!memories.length&&items().some(row=>isResting(row)&&visible(row));
+    memories=(page?.rows??memories).map(row=>({...row,paused:!visible(row)}));
+    return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,
+      style:latest.auto.style,questions:journal.enabled && questions.enabled,...paceInfo(latest,journal),memories,
+      ...(page?{journal:page.info}:{}),...(resting?{resting:true}:{}),
+      ...(scoped && latest.active?{work:selected||null}:{})}};
+  }
+  async function snapshot(includePast=false,checkHint=false,workKey) {
+    const {reasons}=await conversations();
+    const state=settings(),journal=reasons.read([],checkHint&&state.active&&state.auto.style==='suggest');
+    return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
+      mayHint:!!journal.relationship&&!journal.relationship.quietUntil&&readPace().pace!=='manual',
+      rows:state.active?(workKey?items(byWork,workKey):includePast?items():activeItems()).filter(row=>(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
+  }
+  // The dream and edit greetings compete for the same quiet interval as Synavique.
+  async function dreamTurn(writing=false) {
+    const allowed=state=>state.active && (!writing||state.auto.style==='suggest') && readPace().pace!=='manual';
+    if(!allowed(settings()))return;
+    const {reasons}=await conversations();
+    // Writing an idea can take time. Check eligibility first, and consume
+    // the shared quiet interval only when a valid idea is ready to show.
+    return (claim=true,ready)=>{
+      const state=settings(),journal=reasons.read(),info=paceInfo(state,journal);
+      const {enabled,questions,relationship}=journal;
+      if(!allowed(state) || !enabled || !questions.enabled || info.nextAt>Date.now() ||
+          ['skipped','told'].includes(relationship.mode))return false;
+      const warm=relationship.mode==='answered'||info.pattern==='opened';
+      if(ready&&!ready(info.pace==='active'||warm))return false;
+      if(!claim)return true;
+      if(!reasons.claim(questions.revision,info.pace==='active'?day/2:day))return false;
+      memoryHistory.signals?.reset();
+      // Only the current invitation can be answered, once. No text, work
+      // identifier or unanswered invitation is saved in the reaction log.
+      pendingReaction=info.adaptive&&{...info,id:randomUUID(),expires:Date.now()+300000,
+        question:questions.revision+1,memory:state.revision,reasons:journal.revision};
+      return pendingReaction?{warm,checkIn:pendingReaction.id}:{warm};
+    };
+  }
+  // Use the same journal, revocation rules and subject order as the companion.
+  // Only accepted user messages can reach this internal, room-bound writer.
+  function rememberDecision(workKey,text,revision){
+    const state=settings();
+    if(!state.active||state.auto.revision!==revision)return;
+    const row=personalDecision(text);
+    if(!row||!decisionSubject(row.text,row.kind)||!allowed(row,state))return;
+    const at=lastDecisionAt=Math.max(Date.now(),lastDecisionAt+1);
+    return save({...row,workKey},'synavique',at);
+  }
+  function preferenceSignals(){
+    const state=settings();
+    if(!state.active)return [];
+    return db.prepare("SELECT at,content FROM companion_memories WHERE kind='reason' AND at>? ORDER BY at DESC,rowid DESC")
+      .all(Date.now()-30*day).flatMap(({at,content})=>{
+        const {topic,value,cause}=JSON.parse(content);
+        return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
+      });
+  }
+  return {prepare,handle,snapshot,dreamTurn,rememberDecision,preferenceSignals,enabled:()=>settings().active,
+    character:(request,experiences)=>personality.handle(request,journal,experiences),
+    localVoice:async events=>personality.local(await journal(),events)};
+}

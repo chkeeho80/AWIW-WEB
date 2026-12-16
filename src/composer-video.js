@@ -1,3 +1,4 @@
+import { createWorkControls } from './reminique-work-controls.js';
 import { renameInPlace } from './rename-in-place.js';
 import { videoRecentWorkItem } from './composer-recent-video.js';
 export { videoRecentWorkItem } from './composer-recent-video.js';
@@ -160,6 +161,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       clips:[],timeline:[],clipNames:[],hiddenJobIds:[],audioTrack:null,run:null,exports:[]};
     state.sceneId=sceneId;acceptProject(project);state.random=random;state.dirty=false;state.saving=false;state.conflict=false;state.saveError='';state.error='';
     transientProjects.set(id,{project,promise:null,touched:false});
+    controls.fresh(!videoHasContent()&&!pendingHomeIdea&&!pendingImage&&!pendingVideo?sceneId:undefined);
     return project;
   }
   // A new work starts on the reference model (FastH3 Omni) when it can run: a short video starts from a picture.
@@ -249,6 +251,13 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     onBusyChange: () => paintToolbar(),
   });
   const aiSetup=createComposerAiSetup({fetcher,toast,onClose:()=>videoAI.refresh()});
+  // A draft has only a temporary ID until its first successful save. Keep
+  // just the action codes in memory, never the proposed or previous prompt.
+  let choiceWrite=Promise.resolve();
+  function recordIdea(projectId,decision){
+    choiceWrite=choiceWrite.then(()=>fetcher('/api/reminique/video-choice',{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},
+      body:JSON.stringify({projectId,action:decision.action,approach:decision.approach})})).catch(()=>{});
+  }
   const videoAI = createVideoAIAssistant({fetcher,storage,escapeHtml:esc,pollMs,
     getContext:()=>({environmentId:state.environmentId,executionEnvironmentId:state.generationEnvironmentId,executionBinding:composerExecutionBinding(state.executionBinding),executionRuntimeState:environment()?.runtimeState,projectId:state.project?.id||'',sceneId:state.sceneId,recipeId:state.draft.recipeId,
       mode:state.draft.mode,sourceId:state.draft.mode==='image'?state.draft.sourceId:'',sourceName:state.source?.name||'',sourceReady:Boolean(state.source&&state.source.id===state.draft.sourceId),
@@ -257,9 +266,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       prompt:state.draft.prompt,durationSeconds:state.draft.frames/state.draft.fps,includeAudio:Boolean(state.draft.generateAudio),
       language:getLocale()==='ko'?'Korean':'English',continuation:Boolean(scene()?.continuation),
       disabled:state.draft.recipeId==='minimax-h3-ref2va'||readOnlyProject()||noticeBlocked()||!state.project||state.loading||Boolean(pendingImage)||busyProject()||state.conflict||state.submitting||state.uploading}),
-    applyPrompt:text=>{
+    applyPrompt:(text,_key,decision)=>{
       if(readOnlyProject()||noticeBlocked()||!state.project||state.loading||pendingImage||busyProject()||state.conflict||state.submitting||state.uploading||videoAI.busy())return false;
       state.draft.prompt=text;const field=host?.querySelector('[data-cv-field=prompt]');if(field)field.value=text;
+      if(decision){
+        const pending=transientRecord();
+        if(pending) (pending.decisions??=[]).push(decision);
+        else recordIdea(state.project.id,decision);
+      }
       persist({userEdit:true});paintClipTools();paintToolbar();return true;
     },onBusyChange:()=>paintToolbar(),openSetup:()=>aiSetup.open(),openModels:()=>navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:'ltx23',componentIds:['textEncoder'],returnTo:'composer/video'}))});
   const takeIsLinked = (sceneId,promptId) => state.project?.scenes.some(item=>(!sceneId||item.continuation?.sceneId===sceneId)&&item.continuation?.candidateId===promptId)||state.project?.timeline?.some(item=>item.source.kind==='job'&&item.source.promptId===promptId);
@@ -282,13 +296,14 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const environment = () => state.environments.find(item => item.id === state.generationEnvironmentId);
   const route = (suffix,environmentId=state.environmentId) => `/environments/${encodeURIComponent(environmentId)}${suffix}`;
   const executionRoute = suffix => route(suffix,state.generationEnvironmentId);
-  const api = async (path, body, signal=controller?.signal,{detached=false}={}) => {
+  const controls=createWorkControls('video');
+  const api = async (path, body, signal=controller?.signal,{detached=false,controlHeaders}={}) => {
     if(body!==undefined&&/(?:\/(?:prepare|generate)|\/video\/projects)$/.test(path)){
       const owner=path.match(/^\/environments\/([^/]+)\/video\/projects$/)?.[1];
       body=composerExecutionRequest(owner?{executionBinding:composerEnvironmentBinding(state.environments,decodeURIComponent(owner))}:state,body);
     }
     const own = epoch;
-    const response = await fetcher('/api/comfy' + path, { signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const response = await fetcher('/api/comfy' + path, { signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1', ...controlHeaders }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     const data = await response.json();
     if (own !== epoch&&!detached) throw new DOMException('Video workspace changed.', 'AbortError');
     if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), { statusCode: response.status, code: data.error?.code, messageCode: data.error?.messageCode, messageValues: data.error?.messageValues });
@@ -509,6 +524,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const abandoned=transientRecord();if(abandoned&&abandoned.project!==project&&abandoned.project.id!==project.id&&!abandoned.promise)transientProjects.delete(abandoned.project.id);
     // A project's binding records prior execution; catalog refresh supplies the
     // current generation binding without changing its source/history owner.
+    if(state.project?.id!==project.id)controls.fresh();
     const same=state.project?.id===project.id,previousSource=same?state.previewSource:null,previousId=same?state.selectedId:'';
     if(preserveDraft&&same&&isReadOnlyVideoProject(project)){
       // A concurrent writer may have turned the saved work into a legacy work.
@@ -532,7 +548,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       try{
         // A meaningful edit owns this save even if its category unmounts.
         // Scene IDs stay stable so generation/reference requests can await it.
-        const value=await api(route('/video/projects',owner),{...request,draft:request.scenes[0].settings,random:request.scenes[0].random,saveKind},null,{detached:true});
+        const value=await api(route('/video/projects',owner),{...request,draft:request.scenes[0].settings,random:request.scenes[0].random,saveKind},null,{detached:true,controlHeaders:controls.take('new')});
         let remote=value.project||value;
         const latest=clone(projectPayload(local));
         // Capture keystrokes made while creation was pending. Reading the
@@ -543,6 +559,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
         };
         const preserveApproval=state.project===local&&noticeKey()===approvalKey;
         merge();transientProjects.delete(id);
+        for(const decision of record.decisions||[])recordIdea(remote.id,decision);
         if(!host||state.project!==local){
           if(payloadFingerprint(latest)!==payloadFingerprint(projectPayload(remote))){
             const saved=await api(route('/video/projects/'+encodeURIComponent(remote.id)+'/save',owner),{revision:remote.revision,...latest,saveKind},null,{detached:true});
@@ -568,7 +585,9 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   async function flushSave({saveKind='auto'}={}){
     if(readOnlyProject()||noticeBlocked()){clearTimeout(saveTimer);writeStorage();return;}
     const target=state.project,local=transientRecord();
-    if(local){clearTimeout(saveTimer);if(!state.dirty&&saveKind!=='manual')return;await materializeTransient(local,{saveKind});}
+    if(local){clearTimeout(saveTimer);if(!state.dirty&&saveKind!=='manual')return;await materializeTransient(local,{saveKind});
+      if(state.project===target&&state.dirty)await controls.settleInitial();
+    }
     if(state.project!==target)return;
     clearTimeout(saveTimer);if(savePromise){await savePromise;if(state.dirty||saveKind==='manual')return flushSave({saveKind});return;}
     if(!state.project||!state.dirty&&saveKind!=='manual')return;
@@ -576,7 +595,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(runtimeBusy())throw new Error(tr('projectBusy'));
     const own=epoch,id=state.project.id,payload=clone(projectPayload(state.project)),sent=payloadFingerprint({...payload,clips:payload.clips.map(({refreshSource,...item})=>item)});state.saving=true;state.saveError='';paintToolbar();
     savePromise=(async()=>{
-      try{const remote=await api(projectRoute('/save'),{revision:state.project.revision,...payload,saveKind});if(own!==epoch||state.project?.id!==id)return;if(payload.hiddenJobIds.some(promptId=>!(remote.project||remote).hiddenJobIds?.includes(promptId)))throw new Error(tr('removeNeedsUpdate'));baseline=sent;baselineAuthoring=authoringFingerprint(payload);for(const item of state.project.clips)if(payload.clips.some(row=>row.id===item.id&&row.refreshSource))delete item.refreshSource;acceptProject(remote,{preserveDraft:true});state.dirty=fingerprint(state.project)!==baseline;state.saveError='';persist();}
+      try{const remote=await api(projectRoute('/save'),{revision:state.project.revision,...payload,saveKind},controller?.signal,{controlHeaders:controls.take(id)});if(own!==epoch||state.project?.id!==id)return;if(payload.hiddenJobIds.some(promptId=>!(remote.project||remote).hiddenJobIds?.includes(promptId)))throw new Error(tr('removeNeedsUpdate'));baseline=sent;baselineAuthoring=authoringFingerprint(payload);for(const item of state.project.clips)if(payload.clips.some(row=>row.id===item.id&&row.refreshSource))delete item.refreshSource;acceptProject(remote,{preserveDraft:true});state.dirty=fingerprint(state.project)!==baseline;state.saveError='';persist();}
       catch(error){if(own===epoch&&error.name!=='AbortError'){state.saveError=error.message;state.conflict=error.statusCode===409;persist();clearTimeout(saveTimer);}throw error;}
       finally{if(own===epoch){state.saving=false;savePromise=null;paintToolbar();}}
     })();await savePromise;if(state.dirty)return flushSave();
@@ -1983,6 +2002,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     entryHome=false;
     entryHandoff=false;entryListPromise=null;entryListLoaded=false;
     state.loading=true; host = element; controller = new AbortController(); host.innerHTML = render(); placeVideoPromptDock(host); installStageFrame(); const signal = controller.signal;
+    controls.mount(host,signal,()=>scene()&&!noticeBlocked()&&!readOnlyProject()&&!busyProject()
+      ? {work:transientRecord()?'new':state.project.id,scene:scene().id}:null,()=>{
+        if(state.conflict||state.project.scenes.length!==1||state.project.clips?.length||scene().candidates?.length)return;
+        return {draft:state.draft,recipe:recipe(),initialSave:transientRecord()?.promise};
+      });
     bindComposerRecentThumbnails(host,{signal});
     modelNotice.mount(host.querySelector('[data-cv-model-notice-dialog]'));
     imageAssetPicker.mount(host.querySelector('[data-cv-dialogs]'));

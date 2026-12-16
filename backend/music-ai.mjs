@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { queuedReferences, referenceFor } from './reminique-assist.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -374,7 +375,11 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
         const writingInput = run.writingInput || run.input;
         const approachIndex = run.sourceIdea ? approaches.findIndex(item => item.id === candidate.approachId) : index;
         const earlier = run.candidates.filter(item => item.status === 'ready');
-        const messages = musicCandidateMessages(writingInput, approachIndex, earlier);
+        let messages = musicCandidateMessages(writingInput, approachIndex, earlier);
+        if (!writingInput.styleLocked && run.kind!=='refine') {
+          const {style,direction,materials}=writingInput;
+          messages=await referenceFor(messages,{task:'music',text:[style,direction,materials.theme,materials.mood,materials.keyphrase].join(' ')},signal);
+        }
         const maxTokens = run.kind === 'refine' ? Math.min(4096, Math.max(1800, Math.ceil(run.input.lyrics.length / 2) + 700)) : 1800;
         const schema = run.kind === 'ideas' ? musicIdeaSchema : musicCandidateSchema;
         const normalize = output => {
@@ -414,13 +419,14 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
     const label = run.kind === 'ideas' ? 'song ideas' : 'lyric candidates';
     finish(run, ready === run.candidates.length ? 'complete' : ready ? 'partial' : 'failed', ready === run.candidates.length ? '' : ready ? `Some ${label} could not be created. Completed candidates are still available.` : `No ${label} could be created. See the candidate errors.`);
   }
+  const references=queuedReferences();
   async function drain() {
     while (!closed) {
       const row = db.prepare("SELECT payload FROM music_ai_runs WHERE status='queued' ORDER BY created_at,rowid LIMIT 1").get();
       if (!row) return;
       const run = JSON.parse(row.payload), controller = new AbortController();
       active = { run, controller };
-      try { await execute(run, controller.signal); }
+      try { await references.run(run.id,()=>execute(run, controller.signal)); }
       catch (error) { finish(run, closed ? 'interrupted' : controller.signal.aborted ? 'canceled' : 'failed', closed ? 'AWIW stopped before this request finished. Completed lyric candidates were kept.' : controller.signal.aborted ? '' : errorText(error)); }
       finally { active = null; }
     }
@@ -452,7 +458,7 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
       completedStages: 0, totalStages: count, currentCandidateId: '',
       candidates: Array.from({ length: count }, (_, index) => ({ id: 'music_candidate_' + randomUUID(), title: '', style: '', lyrics: '', summary: '', ...(input.kind === 'ideas' || writingInput ? { materials: {} } : {}), approachId: input.kind === 'refine' ? 'refine' : writingInput?.selectedIdea.approachId || approaches[index % approaches.length].id, status: 'pending', error: '', modelId })),
     };
-    save(run); kick(); return clone(run);
+    save(run); references.capture(run.id); kick(); return clone(run);
   }
   function cancelRun(id) {
     assertOpen(); const run = read(id);
@@ -461,6 +467,7 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
       active.run.cancelRequested = true; save(active.run); active.controller.abort();
       return { ...read(id), cancelRequested: true };
     }
+    references.forget(id);
     run.cancelRequested = true; finish(run, 'canceled'); return clone(run);
   }
   async function status() {

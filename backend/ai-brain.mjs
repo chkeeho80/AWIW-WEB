@@ -1,4 +1,5 @@
 import { validateLocalAiOutput } from './local-ai-runtime.mjs';
+import { referenceFor } from './reminique-assist.mjs';
 
 // Picks the AI that answers app features. A paid AI signed in on this PC
 // answers first (Claude, then Codex, then the others); without one, the small
@@ -48,12 +49,45 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
   }
   // One question with a JSON answer, from whichever AI choose() picks. A feature that lets the person pick among
   // the signed-in paid AIs names one with provider; a name that is not signed in falls back to the first.
-  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '' } = {}) {
+  async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain, writer } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
-    const brain = await choose();
+    // Only the two picture authoring surfaces pass a server-built router.
+    // Other callers, including a pinned provider or companion, keep their contract.
+    const route = !provider && expectedBrain===undefined ? writer : null;
+    let brain;
+    if (route?.deviceOnly) {
+      const pc=await local();
+      brain={kind:pc.ready?'local':'none',modelId:pc.modelId,local:pc,connected:[]};
+    } else brain=await choose();
+    let chosen = brain.connected.includes(provider) ? provider : brain.provider;
+    if (expectedBrain!==undefined && expectedBrain!==(brain.kind==='paid'?chosen:brain.kind==='local'?'local/'+brain.modelId:null))
+      throw fail(409,'The available AI changed. Check it before sending again.','brain-changed');
+    if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
+    signal?.throwIfAborted();
+    if (route) {
+      const pick=await route.select(brain);
+      signal?.throwIfAborted();
+      route.guard();
+      if (pick?.writerOffer) return pick;
+      if (pick?.id==='original') return {brain:{kind:'none',writerReason:'original'}};
+      if (pick) {
+        if (brain.local.ready && brain.local.modelId===pick.id) {
+          chosen=undefined;
+          brain={kind:'local',modelId:pick.id,name:'local',connected:brain.connected,local:brain.local};
+        } else if (brain.connected.includes(pick.id)) {
+          chosen=pick.id;
+        } else throw fail(409,'The writer is no longer available.','writer-changed');
+        brain.writerReason=pick.reason;
+      }
+    }
+    // Only after choosing the actual writer and resolving this request's defaults.
+    // A local brief must never change the provider or trigger a second call.
+    if (brain.kind!=='none' && typeof creativeTask?.prepareDraft==='function') {
+      const adjusted=creativeTask.prepareDraft({kind:brain.kind,provider:chosen,modelId:brain.modelId},system,schema);
+      if (adjusted) ({system,schema}=adjusted);
+    }
     if (brain.kind === 'paid') {
-      const chosen = brain.connected.includes(provider) ? provider : brain.provider;
       const text = await runPaid({ provider: chosen, signal,
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
       return { brain: publicBrain({ ...brain, provider: chosen, name: NAMES[chosen] }), data: readJsonAnswer(text, schema) };
@@ -66,7 +100,8 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
     throw fail(409, 'No AI is available: sign in to a paid AI on this PC or prepare the small local AI.', 'no-ai');
   }
   const publicBrain = brain => ({ kind: brain.kind, ...(brain.provider ? { provider: brain.provider } : {}), ...(brain.modelId ? { modelId: brain.modelId } : {}),
-    ...(brain.name ? { name: brain.name } : {}), connected: brain.connected, local: brain.local });
+    ...(brain.name ? { name: brain.name } : {}), ...(brain.writerReason?{writerReason:brain.writerReason}:{}),
+    connected: brain.connected, local: brain.local });
   async function handle(method, pathname, query) {
     if (pathname !== '/api/ai/brain') return undefined;
     if (method !== 'GET') throw fail(405, 'Read the AI choice with GET.', 'method');

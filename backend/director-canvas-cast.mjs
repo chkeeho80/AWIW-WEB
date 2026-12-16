@@ -5,6 +5,7 @@
 // is made here is an ordinary saved Character: it shows in the Character menu
 // and can be used anywhere in the app.
 import { randomUUID } from 'node:crypto';
+import { referenceFor } from './reminique-assist.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForJob } from './job-wait.mjs';
 import { APPEARANCE_GROUPS, createCharacterDraft, characterCandidatePrompt } from '../src/character-studio-state.js';
@@ -76,7 +77,8 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
       const given = cleanCastBrief(node.brief); if (given) return given;
       if (!(node.prompt || '').trim()) throw fail(409, 'Write who this character is first.');
       if (typeof think !== 'function') throw fail(503, 'An AI is needed to read the description of a new character.', 'canvas_ai_unavailable');
-      const read = readCastBrief(await think({ provider: choice?.provider || 'claude', model: choice?.model || '', reasoning: choice?.reasoning || '', prompt: castBriefPrompt(node.prompt), attachments: [], signal }));
+      const prompt=await referenceFor(castBriefPrompt(node.prompt),{task:'cast',text:node.prompt},signal);
+      const read = readCastBrief(await think({ provider: choice?.provider || 'claude', model: choice?.model || '', reasoning: choice?.reasoning || '', prompt, attachments: [], signal }));
       if (!read) throw fail(502, 'The AI could not read this description. Write it a little more plainly and try again.');
       return read;
     },
