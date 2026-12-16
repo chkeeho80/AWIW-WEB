@@ -6,6 +6,26 @@ export const quietGap=30*day;
 export const localDay=at=>new Date(at).toDateString();
 export const dayBatches=rows=>[...Map.groupBy(rows,r=>localDay(r.at)).values()];
 
+// A change has two sides: a consistent earlier choice and an independent
+// run in a different direction. A day counts once, regardless of clicks.
+// Keep the original journal intact so that withdrawals take effect immediately.
+export function changedPreference(days,winner){
+  if(days.length<5)return;
+  const current=winner(days.at(-1));
+  if(current==null)return;
+  let from=days.length-1;
+  while(from>0&&winner(days[from-1])===current)from--;
+  if(from<4)return;
+  const before=days.slice(from-4,from),after=days.slice(from);
+  const previous=winner(before[0]);
+  if(previous==null||!before.every(batch=>winner(batch)===previous))return;
+  // Repeatedly pressing a fixed button cannot establish a reversal.
+  const varied=batches=>batches.some(batch=>batch.some(r=>r.pick!==batches[0][0].pick));
+  if(after.length<4||!varied(after))return {blocked:true};
+  if(!varied(before))return;
+  return {from,current,previous,priorStart:before[0][0].seq};
+}
+
 export function choiceWindow(rows,now,winner,lastActivity=rows.at(-1)?.at){
   const days=dayBatches(rows);
   const last=days.at(-1);

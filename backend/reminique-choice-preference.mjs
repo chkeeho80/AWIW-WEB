@@ -1,4 +1,4 @@
-import { choiceWindow, localDay, quietGap } from './reminique-choice-days.mjs';
+import { changedPreference, choiceWindow, localDay, quietGap } from './reminique-choice-days.mjs';
 
 // Compare the *difference* between pictures, independent of carousel order.
 // A past choice only contributes to comparisons with a similar contrast.
@@ -26,7 +26,7 @@ function project(a,b) {
 
 function evidence(rows,axis,now) {
   let last=now;
-  const votes=[];
+  const votes=[],weak=[];
   for(let i=rows.length-1;i>=0;i--){
     const row=rows[i];
     let best=0;
@@ -34,7 +34,10 @@ function evidence(rows,axis,now) {
       const dot=project(axis,v);
       if(Math.abs(dot)>Math.abs(best))best=dot;
     }
-    if(Math.abs(best)<minAlignment)continue;
+    if(Math.abs(best)<minAlignment){
+      if(Math.abs(best)>=minAlignment/2)weak.push({seq:row.seq,score:best});
+      continue;
+    }
     if(last-row.at>=quietGap)break;
     last=row.at;
     // Cap near-duplicates so a single repeated picture cannot dominate.
@@ -45,6 +48,18 @@ function evidence(rows,axis,now) {
   const {daily,batches}=choiceWindow(votes.reverse(),now,dayWinner,rows.at(-1).at);
   const eligible=batches.flat();
   if(eligible.length<4||eligible.every(r=>r.pick===eligible[0].pick))return;
+  // Mixed days can inform the ordinary estimate, but cannot accelerate it.
+  const change=daily&&changedPreference(batches,batch=>{
+    const sign=Math.sign(batch[0].score);
+    return batch.every(v=>v.score*sign>0)?sign:null;
+  });
+  if(change?.blocked)return;
+  // Weak matches cannot confirm a change. If they contradict either run,
+  // fall back to the ordinary estimate instead of cherry-picking the matches.
+  if(change&&!weak.some(v=>v.seq>=change.priorStart&&
+    v.score*(v.seq>=batches[change.from][0].seq?change.current:change.previous)<0)){
+    return {side:change.current>0?0:1,trendSeq:batches.at(-3)[0].seq,temporary:false};
+  }
   batches.reverse();
   // Count one day of repeated picks as one update. Only relevant days
   // advance the fast clock. A gap also reduces the weight of old evidence.

@@ -1,4 +1,4 @@
-import { choiceWindow, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
+import { changedPreference, choiceWindow, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
 import { predictChoice, predictBatches } from './reminique-choice-model.mjs';
 
 // Classify the differences between the options, never the winner. These are
@@ -58,8 +58,20 @@ export function forecastChoice(candidates,rows,now) {
   }
   if(!eligible.length)return {candidates,learned:null,similar:null,decision:history.length?'paused':'none'};
   const batches=eligible.map(batch=>batch.map(example));
-  const forecast=predictBatches(options,batches,daily);
+  const change=daily&&changedPreference(eligible,corroborated);
+  const fit=change?.from?batches.slice(change.from):batches;
+  const forecast=predictBatches(options,fit,daily);
   let decision=judgeChoice(candidates,forecast,eligible.flat(),daily);
+  if(change?.blocked)decision='shifting';
+  else if(change){
+    // Check that the two predictors were already trustworthy on the
+    // earlier run. Do not grade the new fit on its own training choices.
+    const prior=batches.slice(0,change.from);
+    const old=predictBatches(options,prior,true);
+    if(forecast.learned!==change.current||forecast.similar!==change.current)decision='shifting';
+    else if(old.learned===change.previous&&
+      judgeChoice(candidates,old,eligible.slice(0,change.from).flat(),true)==='agree')decision='agree';
+  }
   if(daily&&forecast.learned!==null){
     const last=batches.flat().slice(-2).map(e=>predictChoice(options,[e]).learned);
     if(last[0]!==null&&last[0]===last[1]&&last[0]!==forecast.learned)decision='shifting';
