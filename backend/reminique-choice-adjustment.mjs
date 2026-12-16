@@ -1,3 +1,4 @@
+import { reviewAdjustment } from './reminique-choice-review.mjs';
 import { choiceFeedback } from './reminique-choice-hypotheses.mjs';
 import { choiceOf, contrastGroup, forecastChoice } from './reminique-choice-judgment.mjs';
 import { direction, project, selectPreference } from './reminique-choice-preference.mjs';
@@ -18,13 +19,14 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
     const base=choiceOf(trial);
     const group=content?'content':contrastGroup(list);
     const values=content?vectors:list.map(c=>c.values);
-    const hold=()=>base===null?trial:{...trial,confidence:'review',trendSeq:0};
     // For larger sets a mismatch can veto a winner, but a lesson about
     // one pair cannot promote a different picture over all its rivals.
     if(base===null&&list.length!==2)return trial;
     const first=base??0;
-    let refit,requireOriginal=false;
+    let refit,measurement,requireOriginal=false;
     const axes=values.map((v,i)=>i===first?undefined:direction(values[first],v));
+    const compare=(rule,proposal)=>reviewAdjustment(evidence,now,rule,list,values,trial,proposal);
+    const hold=rule=>base===null?trial:compare(rule,{...trial,confidence:'review',trendSeq:0});
     const disputed=new Set();
     for(const rule of rules){
       if(rule.size!==list.length||rule.group!==group)continue;
@@ -36,20 +38,22 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
         if(rule.cause==='analysis'){
           if(rule.method!==trial.decision&&base!==null)continue;
           if(rule.disputed){
-            if(base===null||list.length!==2||!reference)return hold();
+            if(base===null||list.length!==2||!reference)return hold(rule);
             const other=direction(reference[first],reference[i]);
-            if(!other||Math.abs(project(axis,other))<.5)return hold();
+            if(!other||Math.abs(project(axis,other))<.5)return hold(rule);
             if(project(axis,other)<0)requireOriginal=true;
+            measurement??={...rule,support:new Set()};
+            for(const seq of rule.support)measurement.support.add(seq);
             for(const seq of rule.disputed)disputed.add(seq);
           }else{
             const check=content?(preview&&previewCheck(preview)):trial.decision==='similar'?trial.learned:trial.similar;
-            if(base===null||check!==base||(content&&preview.validDay!==undefined))return hold();
+            if(base===null||check!==base||(content&&preview.validDay!==undefined))return hold(rule);
             requireOriginal=true;
           }
         }else if(rule.cause==='sparse'){
-          if(base===null||(rule.method===trial.decision&&trial.confidence==='limited'))return hold();
+          if(base===null||(rule.method===trial.decision&&trial.confidence==='limited'))return hold(rule);
         }else{
-          if(base!==null&&side<0)return hold();
+          if(base!==null&&side<0)return hold(rule);
           if(base!==null)requireOriginal=true;
           else{
             const expected=side>0?first:i;
@@ -60,6 +64,7 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
       }
     }
     if(disputed.size){
+      measurement.support=[...measurement.support];
       // A disagreement does not tell us which measurement was better.
       // Require the same answer both with the disputed observations left
       // out and with those exact revisions rechecked against the index.
@@ -69,8 +74,8 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
       const checked=fit(rows.map(r=>disputed.has(r.seq)?{...r,semantic:r.reference}:r),reference);
       if(!checked||!clean||choiceOf(checked)===null||choiceOf(checked)!==choiceOf(clean)||
          (requireOriginal&&choiceOf(checked)!==base)||
-         checked.validDay!==undefined||clean.validDay!==undefined)return hold();
-      return {...checked,confidence:'limited',trendSeq:0};
+         checked.validDay!==undefined||clean.validDay!==undefined)return hold(measurement);
+      return compare(measurement,{...checked,confidence:'limited',trendSeq:0});
     }
     // Try one narrower fit only when the ordinary estimate was inconclusive.
     // It must independently pass the existing checks and agree with later
@@ -82,6 +87,6 @@ export function choicePredictor(rows,now,content=false,evidence=rows){
     // An apparent content shift can also be a measurement error. Require a
     // second, independent signal before reviving a previously withheld pick.
     if(content&&refit.cause==='change'&&(!preview||preview.validDay!==undefined||choiceOf(preview)!==refit.expected))return trial;
-    return {...revised,confidence:'limited',trendSeq:0};
+    return compare(refit,{...revised,confidence:'limited',trendSeq:0});
   };
 }

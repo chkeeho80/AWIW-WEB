@@ -1,3 +1,4 @@
+import { setupChoiceReview, saveChoiceReview, reviewSummary } from './reminique-choice-review.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { measureVisual } from './reminique-visual.mjs';
@@ -43,6 +44,7 @@ export function setupImageChoices(db) {
         SELECT 1 FROM json_each(candidates) WHERE value ->> '$.id'=NEW.asset);
     END;`);
   setupChoiceFeatures(db);
+  setupChoiceReview(db);
   if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_events'").get()){
     db.exec(`CREATE TRIGGER IF NOT EXISTS memory_choice_drop AFTER DELETE ON memory_events
       WHEN OLD.action='picked' BEGIN DELETE FROM memory_image_choices WHERE seq=OLD.seq; END;
@@ -174,11 +176,12 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     return rows;
   }
   function history(tests,extra=[]) {
-    const rows=open().prepare(`SELECT c.*,j.decision,f.level AS confidence FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+    const rows=open().prepare(`SELECT c.*,j.decision,f.level AS confidence,v.review FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
       LEFT JOIN memory_image_judgments j ON j.seq=c.seq
       LEFT JOIN memory_choice_confidence f ON f.seq=c.seq
+      LEFT JOIN memory_choice_reviews v ON v.seq=c.seq
       WHERE c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
-      .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,candidates:JSON.parse(r.candidates)}));
+      .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
     const live=ids.length?snapshots(ids,tests):new Map();
     // Keep assisted decisions out of both the training examples and the
@@ -292,6 +295,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     db.prepare('INSERT INTO memory_image_choices VALUES(?,?,?,?,?,?)')
       .run(seq,now(),JSON.stringify(trial.candidates),trial.pick,trial.learned,trial.similar);
     db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
+    saveChoiceReview(db,seq,trial);
     if(trial.confidence&&trial.decision!=='followed'&&trial.decision!=='other'){
       db.prepare('INSERT INTO memory_choice_confidence(seq,level) VALUES(?,?)').run(seq,trial.confidence);
     }
@@ -358,6 +362,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const provider=source();
     const {count,evidence}=choiceEvidence(open(),provider,past.rows);
     if(count)data.withFeatures=count;
+    const review=reviewSummary(evidence);
+    if(review)data.review=review;
     if(data.judgment.attempts>data.judgment.hits)data.hypotheses=choiceHypotheses(evidence);
     if(pairs)data.pairings=pairs;
     return data;

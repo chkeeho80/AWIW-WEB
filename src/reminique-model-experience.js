@@ -364,6 +364,23 @@ export function renderModelExperience(data,L,esc) {
     const line=(label,row)=>row.attempts?`<p>${label} · ${L(
       `${row.attempts}번 중 ${row.hits}번 맞힘 · 같은 비교에서 첫 그림은 ${row.first}번 선택`,
       `${row.hits} of ${row.attempts} correct · first image chosen ${row.first} times on the same trials`)}</p>`:'';
+    function reviewResults(r){
+      if(!r?.total)return '';
+      return `<details class="rms-assessment"><summary>${L('판단을 바꾼 게 도움이 됐을까?','Did the adjustment help?')}</summary>
+        <p>${L(`기존 방식과 조정한 방식의 판단이 달랐던 ${r.total}건을 직접 고른 결과와 비교했어요. 적용하지 않고 지켜본 예상도 포함해요.`,
+          `Remi compared both forecasts against your independent choices in ${r.total} cases where the two methods differed, including background checks.`)}</p>
+        ${r.corrected+r.lost?`<p>${L(`다른 그림을 예상했을 때 · 조정안만 맞힘 ${r.corrected}건 · 기존 방식만 맞힘 ${r.lost}건`,
+          `Changed picks · only the adjustment was right ${r.corrected} times · only the original was right ${r.lost} times`)}</p>`:''}
+        ${r.offered+r.missed?`<p>${L(`새로 예상했을 때 · 맞힘 ${r.offered}건 · 빗나감 ${r.missed}건`,
+          `New predictions · ${r.offered} correct · ${r.missed} missed`)}</p>`:''}
+        ${r.avoided+r.withheld?`<p>${L(`보류했을 때 · 피한 오답 ${r.avoided}건 · 맞힐 수 있었던 선택 ${r.withheld}건`,
+          `Holds · ${r.avoided} misses avoided · ${r.withheld} correct picks withheld`)}</p>`:''}
+        ${r.reverted?`<p>${L(`기존 판단으로 돌아간 ${r.reverted}건 중 ${r.recovered}건을 맞히고 ${r.prevented}건은 보류해 오답을 피했어요. 조정안이 맞았던 건 ${r.reverted-r.recovered-r.prevented}건이에요.`,
+          `Across ${r.reverted} rollbacks, the original prediction was right ${r.recovered} times and holding avoided ${r.prevented} errors. The paused adjustment was right ${r.reverted-r.recovered-r.prevented} times.`)}</p>`:''}
+        <p>${L('비슷한 비교에서 조정한 예상이 비교한 날 기준으로 사흘 연속 빗나가면 그 조정만 쉬어요. 이후 3일 연속 맞으면 다시 써요. 같은 그림이나 한쪽 위치만 반복한 선택은 전환 근거로 쓰지 않아요.',
+          'Remi pauses a change after three comparable days of misses and resumes after three days of hits. Repeated images or a fixed button position cannot trigger a switch.')}</p>
+      </details>`;
+    }
     function hypotheses(h,groups){
       if(!h?.total)return '';
       const causes={
@@ -466,6 +483,7 @@ export function renderModelExperience(data,L,esc) {
         `You chose Remi’s pick ${c.guided.chosen} of ${c.guided.total} times after opening a suggestion. These picks are excluded from the comparison count, training and prediction accuracy.`)}</p>`:''}
       ${pairingResults(c.pairings)}
       ${decisions(c.judgment)}
+      ${reviewResults(c.review)}
       ${line(L('학습 모델','Learned model'),c.learned)}
       ${line(L('비슷한 그림','Similar examples'),c.similar)}
       <p>${L('예측을 보류한 비교는 적중 횟수와 시도 횟수에서 빼요.','Only actual predictions count toward hits and attempts.')}</p>

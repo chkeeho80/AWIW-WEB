@@ -86,7 +86,7 @@ function examine(rows,index,context){
   // keep applying that old explanation after its observation window.
   if(context){
     if(future.length>7||!future.length)return result();
-    Object.assign(context,{axis,future,type});
+    Object.assign(context,{axis,past,future,type});
   }
   before=past.length;after=future.length;
   if(type==='content'&&measurement(target,axis,target.guess)<0){
@@ -199,7 +199,9 @@ export function choiceFeedback(history,content,now){
       return days>=(h.cause==='analysis'?2:3)?expected:0;
     }
     const disputed=h.measurement?[r.seq,...future.flatMap(day=>day.map(v=>v.row.seq))]:undefined;
-    rules.push({cause:h.cause,disputed,seq:r.seq,method:r.decision,
+    // Bind each comparison to the independent records behind this lesson.
+    const support=[r.seq,...[...context.past,...context.future].flatMap(day=>day.map(v=>v.row.seq))];
+    rules.push({cause:h.cause,disputed,seq:r.seq,method:r.decision,support,
       group:h.group,size:r.candidates.length,match});
   }
   return rules;
