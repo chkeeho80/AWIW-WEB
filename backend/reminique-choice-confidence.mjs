@@ -61,7 +61,9 @@ export function choiceConfidence(rows,method,size,consistent=true,restored,propo
   // A quiet interval permits trying an earlier direction again. It does
   // not count as the user's confirmation of that direction (even index 0).
   if(proven(n,hits,positions)){
-    return restored===undefined&&transfers(n,hits,positions,winners)?'supported':'limited';
+    // After a losing day, wait for fresh results from this method before
+    // restoring strong confidence. Preserve the guess for independent scoring.
+    return restored===undefined&&accuracy.at(-1)>=chance&&transfers(n,hits,positions,winners)?'supported':'limited';
   }
   // A method without a proven advantage needs corroboration from the
   // most recent comparison days before it can influence the next pick.

@@ -8,10 +8,40 @@ function projection(candidates,profile){
   return days=>predictBatches(options,days.map(day=>day.map(example)),true);
 }
 
-// Picking a favourite whenever it appears can hide a different preference
-// among the remaining works. Only separate the two histories if both occur
-// during the same period and they point in different directions. Never
-// infer a winner from the asset ID or filter the journal used for scoring.
+const winner=r=>r.candidates[r.pick].id;
+const varied=(items,slot=r=>r.pick)=>new Set(items.map(slot)).size>1;
+const overlap=(a,b)=>a.at(-1).at>=b[0].at&&b.at(-1).at>=a[0].at;
+const diverse=items=>varied(items)&&new Set(items.map(winner)).size>=3;
+
+// A familiar candidate can still distinguish two contexts after the
+// user starts picking other works. Count the alternatives they actually
+// chose, never a non-selection as a negative vote. A global change in
+// taste can also make two periods look different, so the runs must overlap.
+function alternativeRun(days,predict,pick){
+  let start=days.length;
+  while(start>0&&days[start-1].every(r=>predict([[r]]).learned===pick))start--;
+  if(days.length-start<3)return;
+  const rows=days.slice(start).flat();
+  if(diverse(rows))return rows;
+}
+
+function familiarAsset(rows){
+  const frequent=items=>items.length>=3&&dayBatches(items).length>=3;
+  const favourites=[...Map.groupBy(rows,winner).values()].filter(items=>frequent(items)&&varied(items));
+  if(favourites.length)return favourites.length===1?winner(favourites[0][0]):undefined;
+  // Once earlier wins age out, rely only on an unambiguous recurring
+  // candidate. Its presence alone cannot establish either direction.
+  const appearances=new Map();
+  for(const r of rows)for(const {id} of r.candidates){
+    if(!appearances.has(id))appearances.set(id,[]);
+    appearances.get(id).push(r);
+  }
+  const repeated=[...appearances].filter(([,items])=>frequent(items));
+  if(repeated.length===1)return repeated[0][0];
+}
+
+// Only select examples for the fit. The asset ID never determines the
+// winner and the original journal remains intact for scoring.
 export function matchingChoices(rows,candidates,now,profile){
   if(rows.length<6)return;
   const group=profile.classify(candidates);
@@ -20,24 +50,30 @@ export function matchingChoices(rows,candidates,now,profile){
   const today=localDay(now);
   const prior=rows.filter(r=>now-r.at<quietGap&&comparable(r)&&localDay(r.at)!==today);
   if(prior.length<6)return;
-  const winner=r=>r.candidates[r.pick].id;
-  const varied=items=>new Set(items.map(r=>r.pick)).size>1;
-  const repeated=[...Map.groupBy(prior,winner).values()]
-    .filter(items=>items.length>=3&&varied(items)&&dayBatches(items).length>=3);
-  if(repeated.length!==1)return;
-
-  const id=winner(repeated[0][0]);
+  const id=familiarAsset(prior);
+  if(!id)return;
   const includes=list=>list.some(item=>item.id===id);
   const seen=prior.filter(r=>includes(r.candidates)),others=prior.filter(r=>!includes(r.candidates));
-  if(!varied(others)||new Set(others.map(winner)).size<3||
-     seen.at(-1).at<others[0].at||others.at(-1).at<seen[0].at)return;
-  const present=dayBatches(seen).slice(-3),absent=dayBatches(others).slice(-3);
-  if(absent.length<3||present.some(batch=>batch.some(r=>winner(r)!==id)))return;
-  // Today's choices cannot establish the split, but can already revoke it.
-  if(rows.some(r=>localDay(r.at)===today&&comparable(r)&&includes(r.candidates)&&winner(r)!==id))return;
+  if(!diverse(others)||!overlap(seen,others))return;
+  const present=dayBatches(seen),absent=dayBatches(others);
+  if(absent.length<3)return;
   const predict=projection(candidates,profile);
-  const a=predict(present).learned,b=predict(absent).learned;
+  const a=predict(present.slice(-3)).learned,b=predict(absent.slice(-3)).learned;
   if(a===null||b===null||a===b)return;
+
+  const kept=winner(seen.at(-1))===id;
+  if(kept){
+    if(!varied(seen.filter(r=>winner(r)===id))||present.slice(-3).flat().some(r=>winner(r)!==id))return;
+    // If the other direction first appeared after the last familiar
+    // choice, a change across both contexts is still possible.
+    if(!others.some(r=>r.at<=seen.at(-1).at&&predict([[r]]).learned===b))return;
+  }else{
+    const since=present.findLastIndex(day=>day.some(r=>winner(r)===id))+1;
+    const left=alternativeRun(present.slice(since),predict,a),right=alternativeRun(absent,predict,b);
+    if(!left||!right||!overlap(left,right)||!varied(left,r=>r.candidates.findIndex(c=>c.id===id)))return;
+  }
+  // Today's choices cannot establish the split, but can already revoke it.
+  if(rows.some(r=>localDay(r.at)===today&&comparable(r)&&includes(r.candidates)&&(winner(r)===id)!==kept))return;
   const here=includes(candidates);
   return rows.filter(r=>!comparable(r)||includes(r.candidates)===here);
 }
