@@ -107,22 +107,26 @@ export function judgeChoice(candidates,{learned,similar},history,daily=false,pro
   // A long session should not decide which predictor to trust, either.
   const batches=daily?dayBatches(comparable):comparable.map(r=>[r]);
   if(daily&&batches.length<3)return 'learning';
-  let weight=1,total=0,first=0,model=0,nearest=0;
+  const positions=Array(n).fill(0);
+  let weight=1,total=0,model=0,nearest=0;
   for(const batch of batches.reverse()){
     total+=weight;
     for(const row of batch){
       const share=weight/batch.length;
-      if(row.pick===0)first+=share;
+      positions[row.pick]+=share;
       if(row.pick===row.learned)model+=share;
       if(row.pick===row.similar)nearest+=share;
     }
     weight*=decay;
   }
-  // Require more than a single weighted hit over both simple baselines.
-  // A split also needs that margin over the competing prediction.
-  if(Math.max(model,nearest)<=Math.max(first,total/n)+1)return 'weak';
-  if(kind==='agree')return 'agree';
+  // Require more than one weighted hit over chance. If the predictors
+  // disagree without a clear winner, keep that specific reason for holding.
+  const best=Math.max(model,nearest);
+  if(best<=total/n+1)return 'weak';
   if(kind==='split'&&Math.abs(model-nearest)<=1)return 'close';
+  // A fixed slot can look like a preference in any display order.
+  if(best<=Math.max(...positions)+1)return 'weak';
+  if(kind==='agree')return 'agree';
   return model>nearest?'learned':'similar';
 }
 

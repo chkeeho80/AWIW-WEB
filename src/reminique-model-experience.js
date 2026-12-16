@@ -468,7 +468,7 @@ export function renderModelExperience(data,L,esc) {
         learning:L('비슷한 선택이 더 필요해 보류','Held · waiting for more comparable choices'),
         paused:L('지난 선택을 잠시 내려두고 새 선택을 기다리는 중','Held · waiting for fresh choices'),
         shifting:L('최근 선택이 이전 흐름과 달라 보류','Held · recent choices differed from the previous pattern'),
-        weak:L('첫 그림이나 무작위 선택보다 나은지 불분명해 보류','Held · no clear advantage over the first image or chance'),
+        weak:L('같은 자리만 고르거나 무작위로 고를 때보다 뚜렷하게 낫지 않아 보류','Held · no clear advantage over always picking the same position or choosing at random'),
         close:L('두 방식의 성적이 비슷해 보류','Held · the two methods performed similarly'),
         agree:L('두 방식의 예측이 일치','Both methods agreed'),
         learned:L('학습 모델을 따름','Used the learned model'),
