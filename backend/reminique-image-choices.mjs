@@ -149,7 +149,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     }
     return {live,rows:independent,guided};
   }
-  async function observe({room,message,item,bytes,readPurpose}) {
+  async function observe({room,message,item,bytes,readPurpose,matchRequests}) {
     if(!bytes)return;
     const preview=session.begin(room,message,readPurpose);
     if(!preview)return;
@@ -165,6 +165,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const {rows,live}=history(tests,ids);
     if(ids.some(x=>!live.has(x))){release(id);return;}
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
+    session.matchEvidence(batch,rows,message,matchRequests);
     session.rememberEvidence(batch,rows);
     batch.trial=imageEngine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
     if(!batch.trial){release(id);return;}

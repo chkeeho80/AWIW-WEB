@@ -54,7 +54,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
     // Only one measurement per domain at a time. A pick, withdrawal or timeout
     // cancels pending work. A late result must never turn into a prediction.
     let measuring;
-    async function observe({room,message,shown,verify,signal,readPurpose}){
+    async function observe({room,message,shown,verify,signal,readPurpose,matchRequests}){
       if(!isWorkspaceRequest()||!workMedia||!libraryIds||!Array.isArray(shown)||signal?.aborted)return;
       const items=liveItems(message);
       if(shown.length!==items.length||items.some((item,i)=>item.id!==shown[i]))return;
@@ -94,6 +94,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
         const {rows,live}=history(latest,ids);
         if(candidates.some(c=>live.get(c.id)!==c.version))return;
         prepare?.(candidates);
+        session.matchEvidence(batch,rows,message,matchRequests);
         batch.trial=engine.predictor(rows,now(),undefined,'t:'+room.id,batch.purpose)(candidates);
         if(batch.trial?.decision==='shared')session.rememberEvidence(batch,rows);
       }finally{

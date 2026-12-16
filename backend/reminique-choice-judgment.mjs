@@ -149,6 +149,8 @@ export function judgmentReport(rows,profile) {
   const recorded=rows.filter(row=>row.decision!=null);
   const score=choiceScore(recorded,choiceOf);
   const shared=choiceScore(recorded,r=>r.decision==='shared'?choiceOf(r):null);
+  const contextHeld=recorded.filter(row=>row.decision==='context').length;
+  if(contextHeld)score.contextHeld=contextHeld;
   if(shared.attempts)score.shared={attempts:shared.attempts,hits:shared.hits};
   const groups=new Map(),calibration={};
   for(const row of recorded){

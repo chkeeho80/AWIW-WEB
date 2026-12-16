@@ -98,3 +98,58 @@ export function createChoicePurposeReader(db,history){
     forget:id=>cache.delete(id),
   };
 }
+
+// A loose request match may only withhold a forecast. It cannot create a
+// project, move a choice or establish that two works are the same.
+const filler=/^(?:이번|이제|그냥|다시|같은|후보|선택|좀|더|한|두|세|개|번째|이|그|저|해줘|만들어|만들어줘|그려줘|부탁해|보여줘|주세요|시안|추천해줘|필요해|the|for|and|with|this|that|make|show|give|please|draw|create|again|some|another|one|more|options?|candidates?)$/i;
+function terms(text){
+  if(!text||text.length>1024)return;
+  const words=requestWords(text).replace(quoted,' ').toLowerCase();
+  const keys=new Set();
+  for(const word of words.match(/[\p{L}\p{N}]+/gu)??[]){
+    const term=word.replace(/(?<=[가-힣]{2})(?:에서|으로|부터|까지|처럼|을|를|이|가|은|는|에|의|도|로)$/,'');
+    if((term.length>=2||/^[가-힣]$/.test(term))&&!filler.test(term)&&!/^\d+$/.test(term))keys.add(term);
+  }
+  if(keys.size>=2&&keys.size<=24)return keys;
+}
+
+// Reordering or adding a modifier is fine. Replacing a subject (such
+// as the destination on a travel postcard) is not a safe match.
+function related(a,b){
+  if(!a||!b||3*Math.min(a.size,b.size)<2*Math.max(a.size,b.size))return false;
+  const left=[...a].filter(x=>!b.has(x)),right=[...b].filter(x=>!a.has(x));
+  if(!left.length||!right.length)return true;
+  // Permit one Korean compound ending in the same noun, but only
+  // when at least two other terms independently anchor the request.
+  if(left.length!==1||right.length!==1||a.size<3)return false;
+  const [x]=left,[y]=right;
+  return /^[가-힣]{2,}$/.test(x)&&/^[가-힣]{2,}$/.test(y)&&(x.endsWith(y)||y.endsWith(x));
+}
+
+// The caller supplies only eligible independent comparison IDs in one
+// work. Resolve their actual user parents locally in one bounded query.
+// No phrase, token or fingerprint is written back to either database.
+export function createRequestMatcher(db){
+  let previous,current;
+  return (message,anchors)=>{
+    const result=new Map();
+    if(!message.parentId||anchors.length<2)return result;
+    current??=db.prepare("SELECT seq,content FROM messages WHERE room_id=? AND id=? AND role='user' AND status='complete' AND seq<?");
+    const target=current.get(message.roomId,message.parentId,message.seq);
+    const keys=terms(target?.content);
+    if(!keys||purposeAction(target.content)!=='stay')return result;
+    previous??=db.prepare(`SELECT reply.id,ask.seq,ask.content FROM json_each(?) AS ids
+      JOIN messages reply ON reply.id=ids.value
+      JOIN messages ask ON ask.id=reply.parent_id AND ask.room_id=reply.room_id
+      WHERE reply.room_id=? AND reply.role='assistant' AND reply.status='complete'
+        AND ask.role='user' AND ask.status='complete' AND ask.seq<reply.seq AND reply.seq<?
+        AND length(ask.content)<=1024`);
+    for(const item of previous.iterate(JSON.stringify(anchors),message.roomId,target.seq)){
+      const other=terms(item.content);
+      if(related(keys,other)&&purposeAction(item.content)==='stay'){
+        result.set(item.id,item.seq);
+      }
+    }
+    return result;
+  };
+}

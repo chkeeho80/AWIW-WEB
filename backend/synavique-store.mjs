@@ -1,4 +1,4 @@
-import { createChoicePurposeReader } from './reminique-choice-purpose.mjs';
+import { createChoicePurposeReader, createRequestMatcher } from './reminique-choice-purpose.mjs';
 import { choiceFields } from './reminique-choice-domains.mjs';
 import { SYNAVIQUE_PROVIDERS } from '../src/synavique-provider-ids.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -359,6 +359,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
   return {
     reasons:createReasonJournal(db),
     choicePurpose:choicePurpose.read,
+    matchChoiceRequests:createRequestMatcher(db),
     getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     // Never put the work link in room settings, exported messages or the transcript.
     handoff(id) {

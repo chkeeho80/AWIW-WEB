@@ -757,7 +757,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         if(mediaOwner&&choices.length){
           const verify=(item,signal)=>mediaOwner({operation:'verify',roomId,messageId,item,signal});
           await Promise.allSettled(choices.map(async engine=>
-            engine.observe({room,message,shown:body?.shown,verify,signal,readPurpose:store.choicePurpose})));
+            engine.observe({room,message,shown:body?.shown,verify,signal,readPurpose:store.choicePurpose,matchRequests:store.matchChoiceRequests})));
         }
         // No winner or prediction availability is exposed before the pick.
         return {status:200,data:{ok:true}};
@@ -789,7 +789,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         if (!mediaOwner) throw synaviqueError('미디어 미리보기가 준비되지 않았습니다.', 503, 'MEDIA_PREVIEW_UNAVAILABLE');
         const response=await mediaOwner({ operation, roomId, messageId, item, signal });
         if(method==='GET' && operation==='preview' && item.mediaType==='image' && item.source==='asset' && !signal?.aborted){
-          try { await memoryHistory?.imageChoices?.observe({room,message,item,bytes:response.buffer,readPurpose:store.choicePurpose}); }
+          try { await memoryHistory?.imageChoices?.observe({room,message,item,bytes:response.buffer,readPurpose:store.choicePurpose,matchRequests:store.matchChoiceRequests}); }
           catch { /* Prediction must not interrupt a media response. */ }
         }
         return response;

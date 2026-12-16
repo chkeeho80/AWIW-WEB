@@ -1,3 +1,4 @@
+import { conflictsWithRequest } from './reminique-choice-applicability.mjs';
 import { contextForecast } from './reminique-choice-context.mjs';
 import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
 import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
@@ -59,9 +60,11 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
 
   // Prepare one independent fit per room, reused for candidate combinations.
   function estimator(rows,now,lookup){
+    const requests=rows.filter(r=>r.requestTurn!==undefined);
     let basic,content;
     return (list,{vectors,reference,prior})=>{
       const localPrior=prior?.decision==='shared'?undefined:prior;
+      if(localPrior?.decision==='context')return localPrior;
       if(!localPrior)basic??=choicePredictor(rows,now,false,rows,profile);
       const preview=localPrior??basic(list);
       let result=preview;
@@ -88,6 +91,9 @@ export function createChoiceEngine({domain,schema,width,scale=1,classify,embeddi
             }
           }
         }
+      }
+      if(requests.length>=2&&conflictsWithRequest(requests,list,choiceOf(result),now,profile)){
+        return {candidates:list,decision:'context',learned:null,similar:null};
       }
       return result;
     };

@@ -115,7 +115,25 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
   // Only sequence numbers survive while the chooser is open. A local
   // preview remains usable when another room receives an unrelated pick.
   const sequences=rows=>rows.map(r=>r.seq).join();
-  const localSequences=(batch,rows)=>sequences(rows.filter(r=>r.owner==='t:'+batch.room&&(r.purpose??0)===batch.purpose));
+  const localRows=(batch,rows)=>rows.filter(r=>r.owner==='t:'+batch.room&&(r.purpose??0)===batch.purpose);
+  const localSequences=(batch,rows)=>sequences(localRows(batch,rows));
+  // The transient turn numbers are only used by this forecast and its
+  // optional visual second pass. Reports never need conversation text.
+  function matchEvidence(batch,rows,message,matchRequests){
+    if(!matchRequests||!message.parentId)return;
+    const owner='t:'+batch.room;
+    const local=localRows(batch,rows).filter(r=>r.decision!=='followed'&&r.decision!=='other');
+    if(local.length<2)return;
+    const links=open().prepare(`SELECT seq,anchor FROM memory_events WHERE owner=? AND action='picked'
+      AND seq IN (SELECT value FROM json_each(?))`).all(owner,JSON.stringify(local.map(r=>r.seq)));
+    const turns=matchRequests(message,links.map(r=>r.anchor));
+    if(!turns.size)return;
+    const bySeq=new Map(links.map(r=>[r.seq,turns.get(r.anchor)]));
+    for(const row of local){
+      const turn=bySeq.get(row.seq);
+      if(turn!==undefined)row.requestTurn=turn;
+    }
+  }
   function rememberEvidence(batch,rows){
     batch.evidence=sequences(rows);
     batch.localEvidence=localSequences(batch,rows);
@@ -159,5 +177,5 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     if(result)return {...result,purpose:batch.purpose,job:batch.job,scope:batch.scope,until:batch.until};
   }
 
-  return {begin,pending,release,discard,snapshots,snapshotGroups,take,validate,rememberEvidence,stillCurrent};
+  return {begin,pending,release,discard,snapshots,snapshotGroups,take,validate,matchEvidence,rememberEvidence,stillCurrent};
 }
