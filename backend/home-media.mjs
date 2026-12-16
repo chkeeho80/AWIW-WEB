@@ -13,7 +13,7 @@ import { normalizeVoiceRequest } from './voice-request.mjs';
 // chosen model is missing, makes the result in the background and saves it as
 // an asset, so it is kept even when nobody watches Home when it lands.
 // A song with lyrics then has its lyrics placed on the recording with the
-// app's local lyric aligner (the one music videos use), so Home can light each
+// app's local lyric aligner (the one Canvas songs use), so Home can light each
 // word as it is sung; when that cannot be done the plain lyrics are kept.
 export const HOME_MEDIA_MODELS = Object.freeze({
   video: Object.freeze([
@@ -274,7 +274,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
           return { text, lines, timed: true, duration, ...(drop ? { unsung: plain.slice(lines.length) } : {}) };
         } catch (error) {
           note = String(error?.message || '').slice(0, 300);
-          if (error?.code === 'music-video-alignment-not-ready' || current.controller.signal.aborted) break;
+          if (error?.code === 'lyric-alignment-not-ready' || current.controller.signal.aborted) break;
         }
       }
     } catch (error) { note = String(error?.message || '').slice(0, 300); }

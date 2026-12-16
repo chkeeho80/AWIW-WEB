@@ -14,13 +14,12 @@ const name = (value,fallback='Director film') => String(value || fallback).repla
 
 // Visible films are distinct from the private assembly cache. The journal makes
 // save retries idempotent and keeps exact copies recoverable after deletion.
-export async function createDirectorFilmSave({ directory, appRoot, gallery, privateDirectory, kind = 'director', clock = () => Date.now() } = {}) {
-  if (!['director', 'music-video'].includes(kind)) throw fail(500, 'Choose a supported film save kind.');
+export async function createDirectorFilmSave({ directory, appRoot, gallery, privateDirectory, clock = () => Date.now() } = {}) {
   if (!directory || !path.isAbsolute(directory) || !appRoot || !path.isAbsolute(appRoot)) throw fail(500, 'Director film saving requires absolute application storage.');
   await fs.mkdir(directory, { recursive: true });
   const root = await fs.realpath(directory), records = new Map(), locks = new Map(), loading = new Map();
   const privateRoot = path.resolve(privateDirectory || path.dirname(root));
-  const defaultFolder = path.join(managedComfyPaths(appRoot).outputDirectory, kind === 'music-video' ? 'Music Videos' : 'Director');
+  const defaultFolder = path.join(managedComfyPaths(appRoot).outputDirectory, 'Director');
   const stamp = () => new Date(clock()).toISOString();
   async function guard() {
     const info = await fs.lstat(directory);
@@ -114,9 +113,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
     const provenance = { projectId: record.projectId, exportId: record.id, environmentId: record.environmentId, clips: record.clips || [],
       ...(record.audioMix ? { audioMix: structuredClone(record.audioMix), audioTimeMap: structuredClone(record.audioTimeMap || []),
         audioReviewStatus: 'not-evaluated' } : {}) };
-    const indexed = await gallery.indexSavedFilm(copy.path, kind === 'music-video'
-      ? { musicVideo: { ...structuredClone(record.musicVideo), ...provenance } }
-      : { film: provenance });
+    const indexed = await gallery.indexSavedFilm(copy.path, { film: provenance });
     Object.assign(copy, indexed); return copy;
   }
   async function view(record) {

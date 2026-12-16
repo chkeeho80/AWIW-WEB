@@ -6,7 +6,7 @@ const plain = value => value && typeof value === 'object' && !Array.isArray(valu
 const readOnlyMessage = 'Arrange Clips editing has been retired. This existing work remains available for viewing, playback and export without converting or removing its clips.';
 
 export function videoComposerLegacyReadOnly(project) {
-  return Boolean(project && (project.workspace === 'music-video' || project.musicVideo || project.directorVerification
+  return Boolean(project && (project.directorVerification
     || project.scenes?.length > 1 || project.timeline?.length > 1 || project.clips?.length > 1
     || project.scenes?.some(scene => scene?.continuation || scene?.renderer)));
 }
