@@ -1,6 +1,6 @@
 import { diagnosticInput, diagnosticIdentifier, diagnosticError } from './comfy-diagnostic-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 function queryInput(query, fields) {
   const entries = query instanceof URLSearchParams ? [...query] : Object.entries(diagnosticInput(query || {}, fields));

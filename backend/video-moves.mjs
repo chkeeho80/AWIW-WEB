@@ -2,9 +2,9 @@
 // The AI answers two small questions (what is in the picture, how the action splits); the structure, the times,
 // the checks and the sentence sent to the video model are kept here in code.
 import { referenceFor } from './reminique-assist.mjs';
+import { fail } from './app-error.mjs';
 const PREFIX = '/api/video/moves';
 const PAID_NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const text = (value, max) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const pairSchema = { type: 'object', additionalProperties: false, required: ['en', 'ko'], properties: { en: { type: 'string' }, ko: { type: 'string' } } };

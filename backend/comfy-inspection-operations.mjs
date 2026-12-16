@@ -1,7 +1,7 @@
 import { listComfyNodes, describeComfyNode } from './comfy-node-query.mjs';
 import { snapshotComfyWorkflow, validateComfyWorkflow } from './comfy-workflow-validation.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
   && Reflect.ownKeys(value).every(key => typeof key === 'string')
   && Object.values(Object.getOwnPropertyDescriptors(value)).every(field => field.enumerable && Object.hasOwn(field, 'value'));

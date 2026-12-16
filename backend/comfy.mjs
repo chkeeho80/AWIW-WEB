@@ -140,7 +140,9 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   const initialCommitted = structuredClone(state);
   for(const job of state.jobs)if(['queued','running'].includes(job.status))job.activityUnverified=true;
   let memory = null;
-  const stateStore = createAtomicStateStore({ path: statePath, initialState: state,
+  // Every generation job is kept in this one file (120 MB+ and growing), saved at each job's status change: written
+  // compact. Moving the jobs into a database, so a save writes only the changed job, is recorded as the real fix.
+  const stateStore = createAtomicStateStore({ path: statePath, initialState: state, compact: true,
     records: value => value.jobs, recordKey: job => `${job.environmentId}:${job.promptId || job.id}`,
     // Pre-accept reservations have no native identity yet. Publish their final
     // accepted/unknown state so one submission cannot leave two Activity rows.

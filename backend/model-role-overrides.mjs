@@ -2,8 +2,8 @@ import { mkdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const modes = new Set(['auto', 'creative', 'auxiliary', 'unknown']);
 const purposeOrder = ['image', 'video', 'music', 'voice', 'local-ai'];
 const validPurposes = value => Array.isArray(value) && value.length <= purposeOrder.length && new Set(value).size === value.length && value.every(item => purposeOrder.includes(item));

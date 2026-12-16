@@ -3,8 +3,9 @@ import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // Callers keep their domain state and file format. This queue only publishes
 // immutable snapshots, replacing superseded writes that have not started yet.
+// compact: write without indentation, for a large file saved often (about half the bytes and time).
 export function createAtomicStateStore({ path, initialState, records = () => [], recordKey = record => record.id,
-  onRecordCommitted = () => {}, fs = { writeFile, rename } }) {
+  onRecordCommitted = () => {}, fs = { writeFile, rename }, compact = false }) {
   const recordSnapshot = state => new Map(records(state).map(record => [recordKey(record), JSON.stringify(record)]));
   let committedRecords = recordSnapshot(initialState), pending = null, worker = null, lastError = null;
   let revision = 0, settledRevision = 0;
@@ -50,7 +51,7 @@ export function createAtomicStateStore({ path, initialState, records = () => [],
   function save(state) {
     const at = ++revision;
     let serialized, snapshots;
-    try { serialized = JSON.stringify(state, null, 2); snapshots = recordSnapshot(state); }
+    try { serialized = compact ? JSON.stringify(state) : JSON.stringify(state, null, 2); snapshots = recordSnapshot(state); }
     catch (error) {
       settled(at, error);
       const failed = Promise.reject(error);

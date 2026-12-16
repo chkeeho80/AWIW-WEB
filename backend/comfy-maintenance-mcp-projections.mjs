@@ -1,7 +1,7 @@
 import { redactSensitiveText } from './sensitive-text.mjs';
 import { comfyManagementJobSummary, comfyManagementOperationSummary } from './comfy-management-mcp-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const invalid = () => { throw fail(502, 'The maintenance service returned an invalid summary.'); };
 const controls = /[\p{Cc}\p{Cf}]/u;
 const kinds = new Set(['core-update', 'nodes-update', 'node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-dependencies', 'node-registry-install']);

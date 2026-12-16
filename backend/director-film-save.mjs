@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');

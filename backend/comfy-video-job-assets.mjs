@@ -2,8 +2,8 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { creationSource } from './reminique-evidence.mjs';
 import { strictlyInsidePath as inside, fileSignature as signature } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);

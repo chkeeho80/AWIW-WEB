@@ -4,8 +4,8 @@ import {
   diagnosticHelpers, diagnosticInput, diagnosticIdentifier, diagnosticRequestId,
   diagnosticMetadata, diagnosticLog, diagnosticJobRevision, diagnosticDigest, diagnosticError,
 } from './comfy-diagnostic-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 export function createComfyDiagnosticOperations({ jobs, getEnv, environmentOperation, run, cancel }) {
   const retained = environment => jobs.slice(-100).filter(job => job.kind === 'diagnostic' && job.environmentId === environment.id);

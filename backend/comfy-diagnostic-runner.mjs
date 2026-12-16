@@ -3,8 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { localInstallationPath } from './comfy-environment-mcp-projections.mjs';
 import { diagnosticHelpers, diagnosticRequestId } from './comfy-diagnostic-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const commands = Object.freeze({
   python: ['--version'],
   dependencies: ['-I', '-m', 'pip', 'check'],

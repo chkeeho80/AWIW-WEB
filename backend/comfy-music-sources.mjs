@@ -5,9 +5,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
 import { AUDIO_MIME } from './gallery-audio.mjs';
+import { fail } from './app-error.mjs';
 
 const require = createRequire(import.meta.url), execute = promisify(execFile);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 const revision = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);

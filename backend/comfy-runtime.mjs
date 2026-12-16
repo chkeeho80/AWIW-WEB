@@ -16,9 +16,9 @@ import { launchPresetRevision } from './comfy-launcher-preset-projections.mjs';
 import { ensureRecoveryDirectory } from './comfy-recovery-storage.mjs';
 import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION, MANAGED_SAGE_WHEELS } from './comfy-managed-sage.mjs';
+import { fail } from './app-error.mjs';
 
 const exec = promisify(execFile);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const copy = value => structuredClone(value);
 const liveStates = new Set(['starting', 'starting-slow', 'running', 'stopping']);
 const memoryArgs = { automatic: [], normal_vram: ['--normalvram'], high_vram: ['--highvram'], conserve_vram: ['--disable-dynamic-vram', '--lowvram'], no_vram: ['--novram'], cpu: ['--cpu'], gpu_only: ['--gpu-only'], dynamic_off: ['--disable-dynamic-vram'] };

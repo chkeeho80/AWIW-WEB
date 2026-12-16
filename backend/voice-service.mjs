@@ -11,9 +11,9 @@ import { VOICE_ALIGNER_MODEL } from './voice-model-catalog.mjs';
 import { withStartupState } from './saved-work-startup.mjs';
 import { createVoicePreviews } from './voice-previews.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
+import { fail } from './app-error.mjs';
 
 export const VOICE_SOURCE_JSON_LIMIT = VIDEO_AUDIO_UPLOAD_JSON_LIMIT;
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const prerequisiteCode = 'voice-comfy-python-required';
 const prerequisiteStates = new Set(['preparing','failed','missing','incomplete','unsupported','unknown']);
 function publicSetupPrerequisite(error) {

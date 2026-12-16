@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { characterIsDeleted, characterIsPurged, characterVersionView, characterInheritedAssetIds, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../src/character-studio-state.js';
 import { redactSensitiveText } from './sensitive-text.mjs';
+import { fail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const valid = value => typeof value === 'string' && ID.test(value);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const text = value => typeof value === 'string' ? redactSensitiveText(value).slice(0, 200) : '';
 const page = (value, fallback, max) => value === undefined || value === '' ? fallback : Number.isSafeInteger(Number(value)) && Number(value) >= 0 && Number(value) <= max ? Number(value) : (() => { throw fail(400, 'Use a bounded Character asset page.'); })();
 const key = row => JSON.stringify([row.characterId, row.assetId, row.signature]);

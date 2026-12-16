@@ -1,6 +1,6 @@
 import { filterVersionForBrowsing } from './civitai-content-ratings.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const SOURCES = new Set(['all', 'recent', 'favorites', 'mine']);
 const RECENT_LIMIT = 100, FAVORITE_LIMIT = 1000, PAGE_SIZE = 24;
 const PREFIX = '/api/civitai/studio';

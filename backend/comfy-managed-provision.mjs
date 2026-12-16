@@ -10,10 +10,10 @@ import { validateManagedSoftware } from './comfy-managed-release.mjs';
 import { createManagedSageProvision } from './comfy-managed-sage.mjs';
 import { createManagedVcRuntime } from './comfy-managed-vc-runtime.mjs';
 import { installAceEditNodes, ACE_EDIT_PROFILE } from './comfy-ace-edit-install.mjs';
+import { fail } from './app-error.mjs';
 
 const exec = promisify(execFile);
 const processGuardSource = fileURLToPath(new URL('../resources/comfy-managed-process.ps1', import.meta.url));
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 export const MANAGED_COMFY_PROFILE = Object.freeze({
   comfyVersion: '0.38.0', comfyTag: 'v0.38.0', comfyCommit: '6b747c0428c343e1417219641db93a4fb7cb69ae',
   repository: 'https://github.com/Comfy-Org/ComfyUI.git',

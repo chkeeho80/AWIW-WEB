@@ -2,13 +2,13 @@ import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/
 import { join } from 'node:path';
 import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { containsPath } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
 
 // ComfyUI › Updates copies the whole Python environment before a change, so a failed change can be put back.
 // Once a later change has finished those copies are never read again, yet nothing removed them (4–5 GB each).
 // This lists them and removes the ones the user chooses. The newest always stays, and so does any copy an
 // action is still using. Removal first renames a copy into one hidden folder (instant, on the same drive),
 // then deletes that folder in the background; whatever is left there is deleted again on the next read.
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const KINDS = ['management', 'python'];
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const REMOVING = '.awiw-removing', SIZES = '.awiw-backup-sizes.json';

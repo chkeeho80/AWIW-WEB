@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual, types } from 'node:util';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const blocked = new Set(['__proto__', 'constructor', 'prototype']);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value) && !types.isProxy(value)
   && [Object.prototype, null].includes(Object.getPrototypeOf(value));

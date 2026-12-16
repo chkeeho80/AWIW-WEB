@@ -10,9 +10,9 @@ import { createComfyTerminalHttpHandler } from './comfy-terminal-http.mjs';
 import { createComfyTerminalMcpOperations } from './comfy-terminal-mcp-operations.mjs';
 import { createComfyTerminalMcpHttpHandler } from './comfy-terminal-mcp-http.mjs';
 import {beginTerminalCommand,terminalCommandOutput,finishTerminalCommand,restoreTerminalCommands,TERMINAL_COMMAND_LIMIT,TERMINAL_COMMAND_OUTPUT_LIMIT} from './comfy-terminal-command-records.mjs';
+import { fail } from './app-error.mjs';
 
 const exec = promisify(execFile);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const ACTIVE = new Set(['starting', 'ready', 'running', 'interrupting']);
 const OUTPUT_LIMIT = 128 * 1024, HISTORY_LIMIT = 100, SESSION_LIMIT = 20;
 const windows = process.platform === 'win32';

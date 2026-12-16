@@ -4,9 +4,9 @@ import { validateComfyUrl } from './comfy-transport.mjs';
 import { createComfyEnvironmentMcpActions } from './comfy-environment-mcp-actions.mjs';
 import { environmentSummary } from './comfy-environment-mcp-projections.mjs';
 import { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision, comfyEnvironmentRevision } from './comfy-environment-identity.mjs';
+import { fail } from './app-error.mjs';
 export { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision, comfyEnvironmentRevision } from './comfy-environment-identity.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);

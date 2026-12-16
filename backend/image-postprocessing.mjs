@@ -12,13 +12,13 @@ import { parseCubeLut, cubeLutNeutralRamp, LUT_MAX_BYTES } from './image-postpro
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { normalizeImageTransformRequest, renderImageTransforms } from './image-postprocessing-transforms.mjs';
 import { createSignatureStore } from './signature-store.mjs';
+import { fail } from './app-error.mjs';
 
 export const POSTPROCESS_MAX_BYTES = 64 * 1024 * 1024;
 export const POSTPROCESS_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const POSTPROCESS_JSON_LIMIT = Math.ceil(POSTPROCESS_MAX_BYTES / 3) * 4 + 2 * 1024 * 1024;
 const MAX_STATE_BYTES = 512 * 1024, MAX_PIXELS = 40_000_000;
 const options = { limitInputPixels: MAX_PIXELS, animated: false, failOn: 'error' };
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const digest = value => createHash('sha256').update(value).digest('hex');
 const cleanName = value => String(value || 'Image.png').split(/[\\/]/).at(-1).replace(/[\x00-\x1f]/g, '').slice(0, 200) || 'Image.png';
 const object = value => value && typeof value === 'object' && !Array.isArray(value);

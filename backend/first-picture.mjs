@@ -5,6 +5,7 @@ import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-cre
 import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { measurePicture, correctionFor, correctPicture, imageDigest, checkPictureScene } from './reminique-picture-review.mjs';
+import { fail } from './app-error.mjs';
 
 // The first picture of a new install: the AI turns the user's idea into a
 // prompt and picks one of three image models, the app downloads what is
@@ -19,7 +20,6 @@ export const FIRST_PICTURE_MODELS = Object.freeze([
 ]);
 const SHAPES = Object.freeze({ square: [1024, 1024], portrait: [832, 1216], landscape: [1216, 832] });
 const ACTIVE = ['downloading', 'generating', 'saving'];
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 const owned = status => status === 'verified' || status === 'present';
 
 export const SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additionalProperties: false, required: ['model', 'prompt', 'shape', 'reason'],

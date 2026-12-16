@@ -3,10 +3,10 @@ import { queuedReferences, referenceFor } from './reminique-assist.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
 const PREFIX = '/api/music/ai';
 const ACTIVE = new Set(['queued', 'running']);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const clone = value => structuredClone(value);
 const errorText = error => String(error?.message || 'The local AI request failed.').slice(0, 1200);

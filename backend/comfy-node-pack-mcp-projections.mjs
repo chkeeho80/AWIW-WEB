@@ -1,4 +1,4 @@
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
+import { fail } from './app-error.mjs';
 export const nodePackIssueCodes = ['local-installation-required', 'nodes-missing', 'update-available', 'manual-review-required',
   'disabled-pack', 'runtime-running', 'runtime-unknown', 'peer-runtime-active', 'environment-busy', 'restart-required'];
 const issues = new Set(nodePackIssueCodes);

@@ -1,7 +1,7 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForComfyPrompt, comfyHistoryError } from './job-wait.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 // What the AI is asked to draw. Every look ends in the same rule — white strokes on flat black — so the picture
 // can be turned into a signature by brightness alone (white = signature, black = transparent).

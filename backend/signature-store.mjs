@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { brightnessUnder, normalizeSignaturePlacement, renderSignatureLayer, stampSignature } from './signature-stamp.mjs';
+import { fail } from './app-error.mjs';
 
 // "My signatures": the marks a person stamps on finished pictures and videos. Each is kept once, here, beside the
 // picture editor's other files, and every caller (editor save, many pictures at once, video watermark, AI tools)
@@ -10,7 +11,6 @@ import { brightnessUnder, normalizeSignaturePlacement, renderSignatureLayer, sta
 //   kind 'shape' — one shape (white + transparency) painted in a light colour on dark places and a dark colour on
 //                  bright places. Text and AI-drawn signatures are shapes.
 //   kind 'image' — a logo file in its own colours; an optional second file is used on bright places.
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const idPattern = /^sig_[a-f0-9-]{36}$/, draftPattern = /^sigdraft_[a-f0-9-]{36}$/, colour = /^#[0-9a-f]{6}$/i;
 const MAX_UPLOAD = 10 * 1024 * 1024, MAX_EDGE = 2048, DRAFT_LIFE = 60 * 60 * 1000;

@@ -10,10 +10,10 @@ import {
   candidateMessages, reviewMessages, repairMessages, materialReviewSchema, normalizeMaterialReview,
   sourceEditSchema, sourceEditMessages, normalizeSourceEdits,
 } from './prompt-ai-workflow.mjs';
+import { fail } from './app-error.mjs';
 
 const PREFIX = '/api/prompts/ai';
 const ACTIVE = new Set(['queued', 'running']);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const errorMessage = error => String(error?.message || 'The AI request failed.').slice(0, 1200);
 const clone = value => structuredClone(value);

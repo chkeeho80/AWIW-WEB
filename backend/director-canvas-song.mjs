@@ -7,8 +7,8 @@ import { join } from 'node:path';
 import { analyzeSong, songWaveform } from '../src/song-analysis.js';
 import { runFfmpeg } from './film-audio.mjs';
 import { probeClip } from './director-canvas-join.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const round = value => Math.round(value * 100) / 100;
 export const SONG_CUT = Object.freeze({ min: 2, max: 15, slack: 0.06, lead: 2.5, tail: 3.5 });
 const SONG_PAD = 1.5, SONG_ALIGN_CALLS = 20, SONG_HEARD = 0.5;

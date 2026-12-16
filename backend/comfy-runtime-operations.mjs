@@ -1,6 +1,6 @@
 import { validateRuntimeSummaryRequest } from './comfy-runtime-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 
 function copyInput(value) {
   function check(item, seen = new Set()) {

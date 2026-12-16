@@ -1,6 +1,6 @@
 const limits = Object.freeze({ text: 1000, description: 500, choices: 100, inputs: 256, outputs: 128, variants: 20, depth: 3 });
 const groups = ['required', 'optional', 'hidden'];
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const text = (value, maximum = limits.text) => typeof value === 'string' ? value.slice(0, maximum) : '';
 const field = (value, key) => value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;

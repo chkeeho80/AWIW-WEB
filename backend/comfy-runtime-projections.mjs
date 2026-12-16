@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { redactSensitiveEntries } from './sensitive-text.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const text = (value, limit = 200) => typeof value === 'string' ? value.slice(0, limit) : '';
 const liveStates = new Set(['starting', 'starting-slow', 'running', 'stopping']);
 

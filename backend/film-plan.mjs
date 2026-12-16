@@ -1,6 +1,7 @@
 // Film structure, prompt assembly and timing. Pure functions: no files, no
 // network. The film service owns storage, generation and assembly.
 import { randomUUID, createHash } from 'node:crypto';
+import { fail } from './app-error.mjs';
 
 export const FILM_LIMITS = Object.freeze({ scenes: 120, shots: 400, shotsPerScene: 40, reelShots: 90, reelHardShots: 96, cast: 12, locations: 40,
   castReferences: 3, locationReferences: 2, shotCast: 4, references: 8, minShotSeconds: 2, maxShotSeconds: 15, defaultShotSeconds: 6, lineCharacters: 600 });
@@ -23,7 +24,6 @@ export const FILM_LINE_TAIL_SECONDS = 0.45;
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const clone = value => structuredClone(value);
 const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value)
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;

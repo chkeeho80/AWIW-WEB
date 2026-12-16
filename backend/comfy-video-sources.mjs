@@ -2,9 +2,9 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createVideoReferenceSources, isVideoMediaReference } from './comfy-video-reference-sources.mjs';
 import { createImageEditAssets, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
+import { fail } from './app-error.mjs';
 
 export const VIDEO_SOURCE_MAX_BYTES = 16 * 1024 * 1024;
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 export function decodeVideoSource(value) {

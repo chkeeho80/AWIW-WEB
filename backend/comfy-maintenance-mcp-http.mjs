@@ -1,7 +1,7 @@
 import { maintenanceIdentifier, validateMaintenanceReview, validateMaintenanceApply, validateMaintenanceEmpty } from './comfy-maintenance-operations.mjs';
 import { comfyMaintenanceReviewResponse } from './comfy-maintenance-mcp-projections.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const prefix = /^\/api\/comfy\/environments\/([^/]+)\/management\/mcp\/(.*)$/;
 const controls = /[\p{Cc}\p{Cf}]/u;
 // Leaving an HTTP wait does not undo an owner's admitted action or its receipt.

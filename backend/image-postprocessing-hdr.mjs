@@ -4,8 +4,8 @@ import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { embedPostprocessingMetadata,POSTPROCESS_MAX_BYTES } from './image-postprocessing.mjs';
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
+import { fail } from './app-error.mjs';
 
-const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const key=value=>process.platform==='win32'?value.toLowerCase():value;
 async function anchor(directory){
   const path=resolve(directory);await fs.mkdir(path,{recursive:true});const initial=await fs.lstat(path),real=await fs.realpath(path);

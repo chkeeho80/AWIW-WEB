@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readMediaResults } from '../mcp/media-results.mjs';
 import { readCivitaiMediaResults } from '../mcp/civitai-media-results.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const cancelled = signal => { if (signal?.aborted) throw fail(499, 'The preview read was cancelled.'); };
 const mediaRevision = (assetId, mimeType, stat) => createHash('sha256').update(JSON.stringify([
   assetId, mimeType, ...['dev', 'ino', 'size', 'mtimeNs', 'ctimeNs'].map(key => String(stat[key])),

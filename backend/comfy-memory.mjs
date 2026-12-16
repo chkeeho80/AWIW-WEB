@@ -18,7 +18,7 @@
 // each refused make-room/manual request, is written to Activity: who asked, when,
 // why, and what happened.
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 export const IDLE_RELEASE_MS = 10 * 60 * 1000;
 const KINDS = new Set(['idle', 'make-room', 'manual']);
 const HISTORY = 100;

@@ -7,9 +7,9 @@ import { normalizeSimplePlanMetadata } from './director-simple-plan.mjs';
 import { directorCameraSchema, normalizeDirectorCamera, directorNoSpeech, directorStructuredShotPrompt, directorPromptProvenance, directorStructuredPromptCurrent, normalizeDirectorPromptProvenance,
   directorShotContinuitySchema, normalizeDirectorShotContinuity, directorContinuityStateText, directorContinuityStateDigest, directorContinuityGroup,
   directorContinuityStateCurrent, directorRenderedContinuityStateMatches, directorTimelineCurrent, directorTimedParticipantIds, DIRECTOR_DERIVED_TEXT_LIMITS } from './director-shot-contract.mjs';
+import { fail } from './app-error.mjs';
 
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const outputError = message => Object.assign(fail(422, message), { retryableOutput: true });
 export const DIRECTOR_LIMITS = Object.freeze({ minShotSeconds: 4, maxShotSeconds: 15, maxShots: 96, maxTargetSeconds: 1440, maxReferences: 9 });
 export const directorIdentity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);

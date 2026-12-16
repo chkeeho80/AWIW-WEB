@@ -7,8 +7,8 @@ import { createComfyVideoUpscaleStage } from './comfy-video-upscale-stage.mjs';
 import { isComfyPromptRejection } from './comfy-transport.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 
 // AWIW Upscale Studio execution is shared with the Comfy canvas. Only this service's

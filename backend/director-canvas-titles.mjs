@@ -5,8 +5,8 @@
 import { spawn } from 'node:child_process';
 import { copyFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { fail } from './app-error.mjs';
 
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const HAIR = ' ', even = value => Math.max(2, Math.floor(value / 2) * 2), fix = value => Number(value).toFixed(2);
 // Letters set a little apart, with hair spaces (a space between words stays as it is).
 export const spacedLetters = (text, gap = HAIR) => [...String(text)].map(char => char === ' ' ? char : char + gap).join('').replace(new RegExp(gap + '+$'), '');

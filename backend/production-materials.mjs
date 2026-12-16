@@ -4,10 +4,10 @@ import { join, resolve } from 'node:path';
 import { createDirectorProductionHistoryArchiveReader } from './director-history-store.mjs';
 import { directorMcpExecutionDigest as digest } from './director-mcp-fingerprint.mjs';
 import { createProductionCopyVerifier } from './production-copy-verification.mjs';
+import { fail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const MAX_NODES = 256;
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const json = (value, fallback = null) => { try { return typeof value === 'string' ? JSON.parse(value) : value ?? fallback; } catch { return fallback; } };
 const text = (value, limit = 2000) => typeof value === 'string' ? value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').slice(0, limit) : '';
 const nodeId = (kind, value = '') => `${kind}_${digest(String(value)).slice(0, 24)}`;

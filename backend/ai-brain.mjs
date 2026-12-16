@@ -1,12 +1,12 @@
 import { validateLocalAiOutput } from './local-ai-runtime.mjs';
 import { referenceFor } from './reminique-assist.mjs';
+import { fail } from './app-error.mjs';
 
 // Picks the AI that answers app features. A paid AI signed in on this PC
 // answers first (Claude, then Codex, then the others); without one, the small
 // AI on this PC answers; with neither, features that need AI say so.
 export const BRAIN_ORDER = Object.freeze(['claude', 'codex', 'grok', 'gemini']);
 const NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
-const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
 
 // A paid answer is text; the JSON object in it is read and held to the schema.
 export function readJsonAnswer(text, schema) {

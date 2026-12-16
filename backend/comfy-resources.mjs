@@ -1,12 +1,12 @@
 import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
+import { fail } from './app-error.mjs';
 
 const INTERVAL_MS = 2000;
 const MIB = 1024 ** 2;
 // Power and core clock tell a GPU that is busy waiting apart from one that is computing (98% busy at a third of its power).
 const GPU_ARGS = ['--query-gpu=uuid,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,clocks.sm', '--format=csv,noheader,nounits'];
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const clean = value => String(value ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 240);
 const numeric = (value, minimum = 0, maximum = Number.MAX_SAFE_INTEGER) => {
   if (!/^-?\d+(?:\.\d+)?$/.test(String(value).trim())) return null;

@@ -1,4 +1,4 @@
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail } from './app-error.mjs';
 const plain = value => value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype
   && Reflect.ownKeys(value).every(key => typeof key === 'string')
   && Object.values(Object.getOwnPropertyDescriptors(value)).every(field => !field.get && !field.set);
