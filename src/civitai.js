@@ -5,6 +5,7 @@ import {describeCivitaiFile} from './civitai-file-presentation.js';
 import {contentRatingSummary} from './civitai-content-ratings.js';
 import {pageZoom,logicalRect} from './ui-geometry.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
   const esc = escapeHtml || defaultEscapeHtml;
@@ -21,8 +22,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
     if (/^\/api\/civitai\/(?:versions\/|resolve(?:[?]|$))/.test(url)) {
       const scoped=new URL(url,'http://localhost');scoped.searchParams.set('scope','civitai');url=scoped.pathname+scoped.search;
     }
-    const response=await fetch(url,{method,signal:abort?.signal,headers:body?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{Accept:'application/json'},...(body?{body:JSON.stringify(body)}:{})});
-    const data=await response.json();if(current!==generation)throw new DOMException('Content view changed.','AbortError');if(!response.ok)throw new Error(data.error?.message||tr('The request failed.','요청을 처리하지 못했습니다.'));return data;
+    return appRequest(url,{method,body:body||undefined,signal:abort?.signal,isCurrent:()=>current===generation,fallback:tr('The request failed.','요청을 처리하지 못했습니다.')});
   }
   const downloadFlow=createModelDownloadFlow({state,api,getGeneration:()=>generation,getSignal:()=>abort?.signal,chooseFolder,toast,escapeHtml:esc});
   const {renderReview:downloadReview,renderDestination:downloadDestination,planDownload,requestDownload,startDownload}=downloadFlow;

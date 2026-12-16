@@ -10,6 +10,7 @@ import { enhanceChoicePickers } from './choice-picker.js';
 import { modelHubTarget, readModelHubTarget } from './composer-hints.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const tr=(key,values)=>t(`comfy.${key}`,values);
 export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},components={},onEnvironmentsChanged=()=>{},onEnvironmentSelected=()=>{}}={}) {
@@ -19,11 +20,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   const current=()=>state.environments.find(item=>item.id===state.environmentId);
   const api=async(path,body,method=body?'POST':'GET')=>{
     const own=epoch;
-    const response=await fetch('/api/comfy'+path,{method,signal:requests?.signal,headers:{...(body?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{})},...(body?{body:JSON.stringify(body)}:{})});
-    const data=await response.json();
-    if(own!==epoch)throw new DOMException('The selected environment changed.','AbortError');
-    if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('error')),{code:data.error?.code||data.code,sourceUrl:data.error?.sourceUrl||data.sourceUrl,statusCode:response.status});
-    return data;
+    return appRequest('/api/comfy'+path,{method,body:body||undefined,signal:requests?.signal,isCurrent:()=>own===epoch,fallback:tr('error'),extra:data=>({sourceUrl:data?.error?.sourceUrl||data?.sourceUrl})});
   };
   const common={api,esc,icon,toast,navigate,getHeaderHost:()=>headerPortal?.querySelector('[data-comfy-header-extra]'),onPrepareModels:request=>navigate('comfy',modelHubTarget({environmentId:state.environmentId,bundleId:request?.bundleId,returnTo:'comfy/workspace'})),onConnection:checked=>{
     state.environments=state.environments.map(item=>item.id===checked.id?checked:item);
@@ -46,8 +43,7 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
   const button=(label,action,value='',disabled=false)=>`<button type="button" class="button" data-comfy="${action}" data-value="${esc(value)}" ${action==='new-env'?`aria-label="${esc(tr('add'))}" title="${esc(tr('add'))}"`:''} ${disabled?'disabled':''}>${label}</button>`;
   const executionApi=async(path,body,method=body?'POST':'GET')=>{
     const own=epoch;
-    const response=await fetch('/api/execution'+path,{method,signal:requests?.signal,headers:body?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{},...(body?{body:JSON.stringify(body)}:{})});
-    const data=await response.json();if(own!==epoch)throw new DOMException('The selected environment changed.','AbortError');if(!response.ok)throw new Error(data.error?.message||tr('error'));return data;
+    return appRequest('/api/execution'+path,{method,body:body||undefined,signal:requests?.signal,isCurrent:()=>own===epoch,fallback:tr('error')});
   };
   async function useDefault(id){
     await executionApi('/environments/default',{adapterId:'comfy',environmentId:id},'PUT');

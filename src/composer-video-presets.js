@@ -1,3 +1,4 @@
+import { appRequest } from './app-request.js';
 // Video model presets in the video composer: a person's own H3 checkpoint saved under a name with its sampler, steps and
 // LoRAs (backend/video-model-presets.mjs). They are listed with the models, used in one choice, and made in the
 // "Model files · Advanced" sheet from what is set there. Director video cards choose the same presets.
@@ -6,16 +7,11 @@ const H3_WAYS = ['fasth3-omni', 'minimax-h3'];
 const fileName = value => String(value || '').replaceAll('\\', '/').split('/').at(-1), basename = value => fileName(value).toLowerCase();
 
 export async function fetchVideoPresets(fetcher) {
-  const response = await fetcher('/api/video-model-presets', { headers: { 'X-AWIW-Request': '1' } });
-  if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || 'Video model presets could not be read.');
-  return (await response.json()).items || [];
+  return (await appRequest('/api/video-model-presets', { fetcher, fallback: 'Video model presets could not be read.' })).items || [];
 }
 
 export async function sendVideoPreset(fetcher, method, path, body) {
-  const response = await fetcher('/api/video-model-presets' + path, { method, headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  const value = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(value?.error?.message || 'The video model preset could not be saved.');
-  return value;
+  return appRequest('/api/video-model-presets' + path, { method, body: body || undefined, fetcher, fallback: 'The video model preset could not be saved.' });
 }
 
 // The preset the current settings are: same way, same file, same sampler.

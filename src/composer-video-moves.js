@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import './locales/composer-video-moves.js';
 import { pageZoom } from './ui-geometry.js';
+import { appRequest } from './app-request.js';
 
 // Create › Video: one line becomes three timed moves. A picture is the recommended start; words alone are the other way.
 // The English sentence stays in the work's prompt; what the person reads and changes here is the Korean plan kept beside it.
@@ -23,10 +24,7 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
   const planOf = value => { const saved = record(value).plan; return saved && saved.prompt === value.prompt ? saved : null; };
   const writer = () => { const saved = storage?.getItem(WRITER) || ''; if (saved === 'local') return 'local'; const paid = status?.paid || []; return paid.find(item => item.id === saved)?.id || paid[0]?.id || 'local'; };
   async function call(path, body) {
-    const response = await fetcher('/api/video/moves' + path, body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data?.error?.message || tr('failed')), { code: data?.error?.code });
-    return data;
+    return appRequest('/api/video/moves' + path, { body, fetcher, fallback: tr('failed') });
   }
   const say = error => toast(error.code === 'video-moves-busy' ? tr('busy') : error.code === 'no-ai' ? tr('noAi') : error.code === 'no-scene' ? tr('needPicture') : error.code === 'no-line' ? tr('needLine') : error.message || tr('failed'));
   // The library's own pictures, newest first; favourites are the same list narrowed.

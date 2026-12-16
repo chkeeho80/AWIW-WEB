@@ -3,6 +3,7 @@ import './locales/image-edit-source-picker.js';
 import { buildGalleryFolderTree } from './gallery-folder-tree.js';
 import { loadWorkspaceStyles } from './lazy-workspace.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 
 const defaultText = (key, values) => t('imageEditSource.' + key, values);
 const escape = escapeHtml;
@@ -301,7 +302,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
       const action = control.dataset.iesAction;
       if (action === 'close') closeAssets();
       else if (action === 'favorite') { const item = items.find(value => value.id === selected); if (!item) return; const next = !item.favorite;
-        void fetcher('/api/gallery/batch', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ ids: [item.id], action: 'favorite', favorite: next }) }).then(response => { if (response.ok) { item.favorite = next; if (rail) rail.favorites = Math.max(0, (rail.favorites || 0) + (next ? 1 : -1)); paintAssets(); } }).catch(() => {}); }
+        void fetcher('/api/gallery/batch', appRequestInit({ ids: [item.id], action: 'favorite', favorite: next })).then(response => { if (response.ok) { item.favorite = next; if (rail) rail.favorites = Math.max(0, (rail.favorites || 0) + (next ? 1 : -1)); paintAssets(); } }).catch(() => {}); }
       else if (!busy() && action === 'retry') void loadAssets();
       else if (!busy() && ['previous', 'next'].includes(action)) { offset = Math.max(0, offset + (action === 'next' ? pageCount || limit : -limit)); void loadAssets({ append: action === 'next' }); }
     });

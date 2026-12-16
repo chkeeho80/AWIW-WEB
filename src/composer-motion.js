@@ -16,6 +16,7 @@ import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
@@ -191,10 +192,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   const title = () => { const works = workSession.getState(), id = workSession.getActiveId(); return works.items.find(item => item.id === id)?.title || tr('untitled'); };
 
   async function api(url, { method = 'GET', body, signal } = {}) {
-    const response = await fetch(url, { method, signal: signal || controller?.signal, headers: { 'x-awiw-request': '1', ...(body ? { 'Content-Type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${response.status}`), { status: response.status, code: data?.error?.code, messageCode: data?.error?.messageCode, messageValues: data?.error?.messageValues });
-    return data;
+    return appRequest(url, { method, body: body || undefined, signal: signal || controller?.signal });
   }
   const route = rest => `/api/comfy/environments/${encodeURIComponent(state.env)}/motion/${rest}`;
   const badge = key => { const [label, tone] = BADGE[key] || [key, '']; return `<span class="cmo-badge ${tone}"><i></i>${esc(tr(label))}</span>`; };

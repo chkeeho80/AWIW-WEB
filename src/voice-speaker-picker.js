@@ -1,6 +1,7 @@
 import {t} from './i18n.js';
 import {renderIcon} from './icons.js';
 import './locales/composer-voice.js';
+import { appRequest } from './app-request.js';
 
 const tr=(key,values)=>t('composerVoice.'+key,values);
 const supported=new Set(['qwen3-tts-custom-voice','qwen3-tts-0.6b-custom-voice']);
@@ -62,8 +63,7 @@ export function createVoiceSpeakerPicker({fetcher=(...args)=>fetch(...args),onSe
     feedback.textContent=notice;feedback.hidden=!notice;feedback.classList.toggle('is-error',error);emit();
   }
   async function request(url,body,signal){
-    const response=await fetcher(url,{signal,...(body?{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)}:{})}),value=await response.json();
-    if(!response.ok)throw Error(value.error?.message||value.message||tr('speakerPreviewFailed'));
+    const value=await appRequest(url,{body:body||undefined,signal,fetcher,fallback:tr('speakerPreviewFailed')});
     return value.preview;
   }
   function checked(value,modelId,voice){

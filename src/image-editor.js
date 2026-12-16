@@ -15,6 +15,7 @@ import { renderIcon } from './icons.js';
 import { modelHubTarget } from './composer-hints.js';
 import { bindEditAiTouch } from './edit-ai-touch.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const tr = (key, values) => t('imageEditor.' + key, values);
 const running = job => ['queued', 'running'].includes(job?.status);
@@ -144,12 +145,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   async function request(suffix, body, global = false, targetEnvironmentId = environmentId) {
     if(body!==undefined&&/^\/(?:generate|segment|guide)$/.test(suffix))body=composerExecutionRequest({executionBinding},body);
     const own = epoch;
-    const response = await fetcher(base(targetEnvironmentId) + (global ? suffix : '/image/edit' + suffix), { signal: controller?.signal, method: body === undefined ? 'GET' : 'POST',
-      headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const data = await response.json();
-    if (!isCurrent(own)) throw new DOMException('Image editor changed.', 'AbortError');
-    if (!response.ok) throw Object.assign(new Error(imageEditErrorMessage(data.error, tr) || tr('requestError')), { statusCode: response.status, code: data.error?.code });
-    return data;
+    return appRequest(base(targetEnvironmentId) + (global ? suffix : '/image/edit' + suffix), { body, signal: controller?.signal, fetcher, isCurrent: () => isCurrent(own), fallback: tr('requestError'), describe: data => imageEditErrorMessage(data?.error, tr) });
   }
   const actionIcons = {back:'folder-open',refresh:'rotate-ccw',hub:'box','remove-reference':'x','undo-accepted':'undo-2',retry:'rotate-ccw',discard:'trash-2','select-all':'scan','undo-selection':'undo-2',clear:'x'};
   const button = (action, label, disabled = false, extra = '') => actionIcons[action] ? renderComposerIconButton({icon:actionIcons[action],label:tr(action==='back'?'chooseAnotherImage':label),disabled,attributes:`data-ie-action="${action}" ${extra}`}) : `<button type="button" class="button${action==='apply'?' primary':''}" data-ie-action="${action}" ${disabled ? 'disabled' : ''} ${extra}>${esc(tr(label))}</button>`;
@@ -604,8 +600,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   }
   async function guideRequest(env,suffix,body) {
     if(body!==undefined&&suffix==='/guide')body=composerExecutionRequest({executionBinding},body);
-    const response=await fetcher(`/api/comfy/environments/${encodeURIComponent(env)}${suffix==='/cancel'?suffix:'/image/edit'+suffix}`,{method:body===undefined?'GET':'POST',...(body===undefined?{}:{headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)})});
-    const data=await response.json();if(!response.ok)throw Object.assign(new Error(imageEditErrorMessage(data.error,tr)||tr('requestError')),{statusCode:response.status,code:data.error?.code});return data;
+    return appRequest(`/api/comfy/environments/${encodeURIComponent(env)}${suffix==='/cancel'?suffix:'/image/edit'+suffix}`,{body,fetcher,fallback:tr('requestError'),describe:data=>imageEditErrorMessage(data?.error,tr)});
   }
   function retireGuide(env,id) {
     const key=env+':'+id,row=guideRetirements.get(key)||{env,id,task:null};if(row.task)return row.task;guideRetirements.set(key,row);

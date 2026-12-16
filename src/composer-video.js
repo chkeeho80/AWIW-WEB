@@ -63,6 +63,7 @@ import { bindStageTilt } from './stage-motion.js';
 import { openVideoPresetEditor } from './composer-video-preset-editor.js';
 import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest, appRequestInit, appRequestError } from './app-request.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);
@@ -256,8 +257,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   // just the action codes in memory, never the proposed or previous prompt.
   let choiceWrite=Promise.resolve();
   function recordIdea(projectId,decision){
-    choiceWrite=choiceWrite.then(()=>fetcher('/api/reminique/video-choice',{method:'POST',headers:{'X-AWIW-Request':'1','Content-Type':'application/json'},
-      body:JSON.stringify({projectId,action:decision.action,approach:decision.approach})})).catch(()=>{});
+    choiceWrite=choiceWrite.then(()=>appRequest('/api/reminique/video-choice',{fetcher,body:{projectId,action:decision.action,approach:decision.approach}})).catch(()=>{});
   }
   const videoAI = createVideoAIAssistant({fetcher,storage,escapeHtml:esc,pollMs,
     getContext:()=>({environmentId:state.environmentId,executionEnvironmentId:state.generationEnvironmentId,executionBinding:composerExecutionBinding(state.executionBinding),executionRuntimeState:environment()?.runtimeState,projectId:state.project?.id||'',sceneId:state.sceneId,recipeId:state.draft.recipeId,
@@ -304,10 +304,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
       body=composerExecutionRequest(owner?{executionBinding:composerEnvironmentBinding(state.environments,decodeURIComponent(owner))}:state,body);
     }
     const own = epoch;
-    const response = await fetcher('/api/comfy' + path, { signal, method: body === undefined ? 'GET' : 'POST', headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1', ...controlHeaders }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    // Read in place (not through appRequest) so replies keep the order this screen's work handoffs rely on.
+    const response = await fetcher('/api/comfy' + path, appRequestInit(body, { signal, headers: body === undefined ? undefined : controlHeaders }));
     const data = await response.json();
-    if (own !== epoch&&!detached) throw new DOMException('Video workspace changed.', 'AbortError');
-    if (!response.ok) throw Object.assign(new Error(composerHint(data.error, 'message') || tr('connectionError')), { statusCode: response.status, code: data.error?.code, messageCode: data.error?.messageCode, messageValues: data.error?.messageValues });
+    if (own !== epoch && !detached) throw new DOMException('Video workspace changed.', 'AbortError');
+    if (!response.ok) { const error = appRequestError(response, data); error.message = composerHint(data?.error, 'message') || tr('connectionError'); throw error; }
     return data;
   };
   const actionIcons = { 'save-project':'save', 'new-project':'plus', 'rename-project':'action-rename', 'duplicate-project':'copy', 'choose-reference-asset':'library-big', 'choose-reference-file':'folder-open', 'reference-up':'chevron-up', 'reference-down':'chevron-down', 'reference-remove':'x', 'choose-guide-image-asset':'library-big', 'choose-guide-image':'folder-open', 'remove-guide-image':'x', 'choose-image-asset':'library-big', 'choose-image':'folder-open', 'remove-image':'x', 'choose-last-image-asset':'library-big', 'choose-last-image':'folder-open', 'remove-last-image':'x', 'model-files':'action-open-library', 'open-settings':'sliders-horizontal', 'close-settings':'x', 'upscale-clip':'scan', refresh:'action-refresh', reuse:'action-reuse-settings', workflow:'workflow', 'rename-clip':'action-rename', 'remove-history':'x', 'remove-take':'x', 'add-lora':'plus', 'remove-lora':'x', 'lora-advanced':'sliders-horizontal', 'toggle-input':'panel-right' };

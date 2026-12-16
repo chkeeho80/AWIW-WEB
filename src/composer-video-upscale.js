@@ -3,6 +3,7 @@ import { composerHint, modelHubTarget } from './composer-hints.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/composer-video-upscale.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 
 const tr = (key, values) => t('videoUpscale.' + key, values);
 const escape = escapeHtml;
@@ -201,7 +202,7 @@ export function createVideoUpscale({ escapeHtml = escape, icon = () => '', fetch
     setupLoading = !prepare; setupPosting = prepare; setupError = ''; if (prepare) setupReview = false; paint();
     let complete = false;
     try {
-      const response = await fetcher(`/api/comfy/environments/${encodeURIComponent(environmentId)}/video/upscale/rtx-setup${prepare ? '/prepare' : ''}`, { signal, ...(prepare ? { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: '{}' } : {}) });
+      const response = await fetcher(`/api/comfy/environments/${encodeURIComponent(environmentId)}/video/upscale/rtx-setup${prepare ? '/prepare' : ''}`, appRequestInit(prepare ? {} : undefined, { signal }));
       const data = await response.json();
       if (!current(own) || signal.aborted || environmentId !== executionEnvironment(context)) return false;
       if (!response.ok) throw new Error(composerHint(data?.error, 'message') || tr('rtxSetupFailed'));

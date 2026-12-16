@@ -1,6 +1,7 @@
 import { getLocale } from './i18n.js';
 import { renderIcon } from './icons.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const activeStates = new Set(['preparing', 'ready', 'applying']);
 const knownStates = new Set(['idle', 'checking', 'available', 'current', 'unsupported', 'error', 'preparing', 'ready', 'applying', 'succeeded', 'rolled-back', 'failed']);
@@ -50,11 +51,7 @@ export function createAppUpdates({ escapeHtml = escape, fetchImpl = (...args) =>
     const controller = new AbortController(); controllers.add(controller);
     const timeout = setTimeout(() => controller.abort(), requestTimeoutMs);
     try {
-      const response = await fetchImpl('/api/app/updates' + path, { cache: 'no-store', signal: controller.signal,
-        ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
-      let data; try { data = await response.json(); } catch { data = null; }
-      if (!response.ok) throw Object.assign(new Error(data?.error?.message || tr('The update request could not be completed.', '업데이트 요청을 처리하지 못했습니다.')), { status: response.status, code: data?.error?.code });
-      return data;
+      return await appRequest('/api/app/updates' + path, { body, cache: 'no-store', signal: controller.signal, fetcher: fetchImpl, fallback: tr('The update request could not be completed.', '업데이트 요청을 처리하지 못했습니다.') });
     } finally { clearTimeout(timeout); controllers.delete(controller); }
   }
   function statusLabel() {

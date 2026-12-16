@@ -3,6 +3,7 @@ import { createCreatorFeedPicker } from './civitai-creator-actions.js';
 import { createCurateGallery } from './civitai-curate-gallery.js';
 import { contentRatingSummary } from './civitai-content-ratings.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () => {}, navigate = () => {}, openPrompt = () => {}, openSearch = () => navigate('civitai', 'search'), openModel = () => {}, openContentRatings = () => {} } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;
   const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
@@ -32,7 +33,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   let headerNew;
   let homeImageEntry = null;
   let host, controller, requests, epoch = 0, detailEpoch = 0, feedScroll = 0;
-  const api = async (path, body, method = body ? 'POST' : 'GET', signal = requests?.signal) => { const generation = epoch; const response = await fetch('/api/civitai/curate/' + path, { method, signal, headers: body ? { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) }); const data = await response.json(); if (generation !== epoch) { if (path === 'query' && data.jobId) cancelRemoteQuery(data.jobId); throw new DOMException('Navigation changed.', 'AbortError'); } if (!response.ok) { const error = new Error(data.error?.message || 'The feed request failed.'); error.statusCode = response.status; throw error; } return data; };
+  const api = async (path, body, method = body ? 'POST' : 'GET', signal = requests?.signal) => { const generation = epoch; return appRequest('/api/civitai/curate/' + path, { method, body: body || undefined, signal, fallback: 'The feed request failed.', isCurrent: data => { if (generation === epoch) return true; if (path === 'query' && data?.jobId) cancelRemoteQuery(data.jobId); return false; } }); };
   const needsKey = error => [401, 403].includes(Number(error?.statusCode || error?.errorStatus));
   const viewKey = () => state.mode === 'featured' ? 'featured' : state.mode === 'collection' ? `collection:${state.collection?.id}` : `feed:${state.feed.id || 'draft'}`;
   function persistSelection() {
@@ -388,7 +389,7 @@ export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () =>
   function cancelRemoteQuery(id) {
     if (!id) return;
     // Cancellation must survive aborting this view's normal request controller.
-    void fetch(`/api/civitai/curate/queries/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { 'X-AWIW-Request': '1' }, signal: AbortSignal.timeout(5000), keepalive: true }).catch(() => {});
+    void appRequest(`/api/civitai/curate/queries/${encodeURIComponent(id)}`, { method: 'DELETE', signal: AbortSignal.timeout(5000), keepalive: true }).catch(() => {});
   }
   function stopFeaturedSync() {
     const sync = featuredSync; if (!sync) return;

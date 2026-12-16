@@ -1,5 +1,6 @@
 import { getLocale } from './i18n.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const esc = escapeHtml;
 const tr = (en, ko) => getLocale() === 'ko' ? ko : en;
@@ -28,10 +29,7 @@ export function createCreatorFeedPicker({ toast = () => {}, onSaved = () => {} }
     trigger = null;
   }
   async function api(path, body) {
-    const response = await fetch('/api/civitai/curate/' + path, { method: body ? 'POST' : 'GET', signal: request.signal, headers: body ? { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' } : { Accept: 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error?.message || tr('Could not save the creator.', '제작자를 저장하지 못했습니다.'));
-    return data;
+    return appRequest('/api/civitai/curate/' + path, { body: body || undefined, signal: request.signal, fallback: tr('Could not save the creator.', '제작자를 저장하지 못했습니다.') });
   }
   function feedRow(feed) {
     const creators = feed.rules?.creators || [], included = creators.some(item => fold(item.username) === fold(state.username));

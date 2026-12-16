@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import './locales/folder-picker.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 
 const tr = key => t(`folderPicker.${key}`);
 const escape = escapeHtml;
@@ -12,7 +13,7 @@ async function readResponse(response) {
   if (!response.ok) throw new Error(data.error?.message || data.message || tr('requestFailed'));
   return data;
 }
-const requestNative = async ({ initialPath, signal }) => readResponse(await fetch('/api/directories/pick', { method: 'POST', signal, headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ initialPath }) }));
+const requestNative = async ({ initialPath, signal }) => readResponse(await fetch('/api/directories/pick', appRequestInit({ initialPath }, { signal })));
 const requestDirectories = async (path, { signal }) => readResponse(await fetch('/api/directories?path=' + encodeURIComponent(path), { signal }));
 
 // The dialog belongs to document.body, so workspace rerenders do not destroy it.

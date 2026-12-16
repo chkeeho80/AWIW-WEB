@@ -1,11 +1,11 @@
+import { appRequest } from './app-request.js';
 export function normalizeOperationItems(value){
   const items=Array.isArray(value)?value:value?.items||[value],seen=new Set();
   return items.filter(Boolean).flatMap(item=>{const assetId=item.assetId||item.id,key=item.kind+':'+assetId;if(!assetId||!['image','model'].includes(item.kind)||seen.has(key))return[];seen.add(key);return[{...item,assetId}];});
 }
 
 export async function assetOperationRequest(operation,path,body){
-  const response=await fetch(`/api/asset-${operation}/${path}`,{method:body===undefined?'GET':'POST',cache:'no-store',headers:body===undefined?{Accept:'application/json'}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const data=await response.json();if(!response.ok)throw new Error(data?.error?.message||`Request failed (${response.status})`);return data;
+  return appRequest(`/api/asset-${operation}/${path}`,{body,cache:'no-store'});
 }
 
 export function assetOperationResults(data){return (data.assets||[data.asset]).filter(Boolean);}

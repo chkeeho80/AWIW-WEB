@@ -2,6 +2,7 @@ import { getLocale, t } from './i18n.js';
 import './locales/image-edit-guidance.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 
 const tr = (key, values) => t('imageEditGuidance.' + key, values);
 const esc = escapeHtml;
@@ -40,8 +41,7 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
     return readiness ? `<small class="ie-guidance-availability" data-ie-guidance-readiness="${readiness}">${esc(tr('readiness_'+readiness))}</small>` : '';
   };
   async function request(env, suffix, body, signal) {
-    const response = await fetcher(base(env) + suffix, { method: body === undefined ? 'GET' : 'POST', signal,
-      headers: body === undefined ? {} : {'Content-Type':'application/json','X-AWIW-Request':'1'}, ...(body === undefined ? {} : {body:JSON.stringify(body)}) });
+    const response = await fetcher(base(env) + suffix, appRequestInit(body, { signal }));
     const data = await response.json();
     if (!response.ok) {
       const code = data.error?.code || '', localized = tr('error_' + code);

@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import './locales/composer-video-model-notice.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 
 const tr=key=>t('videoModelNotice.'+key);
 const path='/api/comfy/model-notices/minimax-h3';
@@ -18,7 +19,7 @@ export function createVideoModelNotice({fetcher=(...args)=>fetch(...args),escape
   function close(){if(dialog?.open){if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open');}if(returnFocus?.isConnected)returnFocus.focus({preventScroll:true});}
   function settle(accepted,next,notify=true){const previous=pending;pending=undefined;requestController?.abort();requestController=undefined;status=next;close();previous?.resolve(accepted);if(notify)onChange();}
   async function requestReceipt(body,signal){
-    const response=await fetcher(path,{signal,method:body?'POST':'GET',headers:{'X-AWIW-Request':'1',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+    const response=await fetcher(path,appRequestInit(body||undefined,{signal}));
     const value=await response.json();if(!response.ok||!valid(value))throw new Error(tr('connection'));return value;
   }
   function show(){

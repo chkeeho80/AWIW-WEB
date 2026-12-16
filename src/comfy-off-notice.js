@@ -1,6 +1,7 @@
 import { registerMessages, t } from './i18n.js';
 import { engineDown, engineOfScreen, engineState, watchEngine } from './comfy-engine.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 registerMessages('comfyOffNotice', {
   en: { off: 'ComfyUI is off', on: 'Switch on', starting: 'Switching ComfyUI on…', seconds: '{seconds} s', failed: 'ComfyUI did not come on', slow: 'This is taking much longer than usual', launcher: 'Check in Launcher →' },
@@ -27,10 +28,7 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
   const screenEngine = () => { const own = engineOfScreen(source()); return own !== null ? own : String(status?.environmentId || ''); };
   const environmentId = () => { const id = screenEngine(); return id && engineDown(id) ? id : ''; };
   const api = async (path, body, target = environmentId()) => {
-    const response = await fetchImpl('/api/comfy/environments/' + encodeURIComponent(target) + '/' + path, { method: body ? 'POST' : 'GET', cache: 'no-store', headers: body ? { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' } : {}, ...(body ? { body: JSON.stringify(body) } : {}) });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data?.error?.message || tr('failed'));
-    return data;
+    return appRequest('/api/comfy/environments/' + encodeURIComponent(target) + '/' + path, { body: body || undefined, cache: 'no-store', fetcher: fetchImpl, fallback: tr('failed') });
   };
   const shown = selector => [...(doc.querySelector('#main')?.querySelectorAll(selector) || [])].find(item => item.getClientRects().length);
   const dock = () => shown(DOCKS);

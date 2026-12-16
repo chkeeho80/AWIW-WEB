@@ -5,6 +5,7 @@ import { createSkyEvents } from './home-cosmos-events.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
 import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 // Home: one question in the middle of a quiet sky. A sentence becomes a small
 // spiral galaxy while the result is made, the galaxy falls into the result,
@@ -70,10 +71,7 @@ export function createHomeCosmos({fetcher=(...args)=>fetch(...args),openMedia}={
  const GAP=()=>H*.28,START=()=>H*.56,DEPTH=9000;
 
  async function api(path,body,method=body===undefined?'GET':'POST'){
-  const response=await fetcher(path,{method,cache:'no-store',headers:method==='GET'?{Accept:'application/json'}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-  const value=await response.json().catch(()=>({}));
-  if(!response.ok)throw Object.assign(new Error(value?.error?.message||value?.message||response.statusText),{code:value?.error?.code||value?.code,status:response.status});
-  return value;
+  return appRequest(path,{method,body,cache:'no-store',fetcher});
  }
  function render(){
   return `<div class="hc" data-hc><canvas class="hc-bg" data-hc-bg></canvas><div class="hc-items" data-hc-items></div><div class="hc-marks" data-hc-marks></div><canvas class="hc-fx" data-hc-fx></canvas>

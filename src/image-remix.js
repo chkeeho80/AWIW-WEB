@@ -3,6 +3,7 @@ import './locales/image-remix.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { bindImageRemixPanelLayout } from './image-remix-layout.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest, serverMessage } from './app-request.js';
 
 const categories = ['subject', 'composition', 'background', 'lighting', 'color', 'style', 'mood'];
 const defaults = { subject: 'keep', composition: 'keep', background: 'change', lighting: 'change', color: 'change', style: 'keep', mood: 'change' };
@@ -51,8 +52,7 @@ export function createImageRemixAssistant({ fetcher = (...args) => fetch(...args
   const stale = () => !analysisReady() || state.candidateSignature !== signature();
   const changed = () => { onChange(); onBusyChange(); paint(); };
   async function request(url, body) {
-    const response = await fetcher(url, { method: body === undefined ? 'GET' : 'POST', headers: { 'X-AWIW-Request': '1', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: requests?.signal });
-    const data = await response.json(); if (!response.ok) throw Object.assign(new Error(text(data?.error?.message || data?.error, 2000) || tr('error')), { statusCode: response.status }); return data;
+    return appRequest(url, { body, signal: requests?.signal, fetcher, fallback: tr('error'), describe: data => text(serverMessage(data), 2000) });
   }
   const api = (suffix, body) => request('/api/image/remix' + suffix, body);
   const current = (own, captured) => host && own === lifecycle && captured === key();

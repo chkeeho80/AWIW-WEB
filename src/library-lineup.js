@@ -5,6 +5,7 @@ import { getLocale } from './i18n.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 import { createAssetDelete } from './asset-delete.js';
+import { appRequestInit } from './app-request.js';
 
 const BASE = 1000; // every picture is laid out 1000px tall and scaled, so one transform moves a person
 const VIEWS = ['fullbody', 'front', 'portrait', 'fullbodyBack'];
@@ -111,7 +112,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   const walkWord = stage => stage === 'cutting' ? L('cutting out', '오려내는 중') : stage === 'saving' ? L('saving', '저장하는 중') : L('making the video', '영상 만드는 중');
   async function makeWalk() {
     const p = cast[at()]; if (!p || walkMaking.has(p.id)) return; asking = '';
-    try { const response = await fetcher('/api/character-studio/cutout/walk/' + encodeURIComponent(p.id), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: '{}' }); if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || L('The walk could not be started.', '워킹을 시작하지 못했습니다.')); walkMaking.set(p.id, 'video'); watchWalks(); }
+    try { const response = await fetcher('/api/character-studio/cutout/walk/' + encodeURIComponent(p.id), appRequestInit({})); if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || L('The walk could not be started.', '워킹을 시작하지 못했습니다.')); walkMaking.set(p.id, 'video'); watchWalks(); }
     catch (error) { toast(error.message, 'error'); }
     if (root && mode === 'near') paintNear();
   }
@@ -127,7 +128,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     if (p.walk) { asking = 'walk'; paintNear(); } else void makeWalk();
   }
   async function installSetup() {
-    try { const response = await fetcher('/api/character-studio/cutout/walk-setup', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: '{}' }), value = await response.json().catch(() => null); if (!response.ok) throw new Error(value?.error?.message || L('BEN3 could not be installed.', 'BEN3를 설치하지 못했습니다.')); walkSetup = value?.data || value; watchSetup(); }
+    try { const response = await fetcher('/api/character-studio/cutout/walk-setup', appRequestInit({})), value = await response.json().catch(() => null); if (!response.ok) throw new Error(value?.error?.message || L('BEN3 could not be installed.', 'BEN3를 설치하지 못했습니다.')); walkSetup = value?.data || value; watchSetup(); }
     catch (error) { toast(error.message, 'error'); }
     if (root && mode === 'near') paintNear();
   }
@@ -257,7 +258,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       if (settled) return; settled = true; const name = input.value.trim();
       if (save && name && name !== p.name) {
         try {
-          const response = await fetcher('/api/mcp-characters/characters/' + encodeURIComponent(p.id) + '/update', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ name }) });
+          const response = await fetcher('/api/mcp-characters/characters/' + encodeURIComponent(p.id) + '/update', appRequestInit({ name }));
           if (!response.ok) throw new Error(L('The name could not be changed.', '이름을 바꾸지 못했습니다.'));
           p.name = name; const fig = figs.find(f => f.p === p); if (fig) fig.tag.textContent = name; shown = -1;
         } catch (error) { toast(error.message, 'error'); }

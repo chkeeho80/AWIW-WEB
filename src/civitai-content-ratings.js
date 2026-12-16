@@ -1,5 +1,6 @@
 import { getLocale } from './i18n.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const tr=(en,ko)=>getLocale()==='ko'?ko:en;
 const escape = escapeHtml;
@@ -45,9 +46,7 @@ export function createContentRatingControl({onChange=()=>{},fetchImpl=(...args)=
     dialog.addEventListener('close',()=>{if(trigger?.isConnected)trigger.focus({preventScroll:true});});
   }
   async function api(body){
-    const response=await fetchImpl('/api/civitai/content-ratings',body?{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)}:{});
-    const data=await response.json();if(!response.ok)throw new Error(data.error?.message||data.message||tr('Could not load content ratings.','콘텐츠 등급을 불러오지 못했습니다.'));
-    return data;
+    return appRequest('/api/civitai/content-ratings',{body:body||undefined,fetcher:fetchImpl,fallback:tr('Could not load content ratings.','콘텐츠 등급을 불러오지 못했습니다.')});
   }
   function publish(next){const changed=JSON.stringify(prefs)!==JSON.stringify(next);prefs=next;renderButton();if(changed)onChange(prefs);}
   async function load(){

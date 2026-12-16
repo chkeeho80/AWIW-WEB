@@ -1,6 +1,7 @@
 import { getLocale } from './i18n.js';
 import { renderIcon } from './icons.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const escape = escapeHtml;
 const text = (en, ko) => getLocale() === 'ko' ? ko : en;
@@ -132,7 +133,7 @@ export function createYouTubeManagementUi({fetchImpl = (...args) => fetch(...arg
   async function api(path,body) {
     const controller=new AbortController();let timedOut=false;
     const timeout=setTimeout(()=>{timedOut=true;controller.abort();},30000);controllers.add(controller);
-    try{const response=await fetchImpl(path,{signal:controller.signal,headers:{Accept:'application/json',...(body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'})},...(body===undefined?{}:{method:'POST',body:JSON.stringify(body)})});const data=await response.json();if(!response.ok)throw Object.assign(new Error('YouTube request failed'),{code:data?.error?.code});return data;}catch(reason){if(timedOut)throw Object.assign(new Error('YouTube request timed out'),{code:'youtube_read_timeout'});throw reason;}finally{clearTimeout(timeout);controllers.delete(controller);}
+    try{return await appRequest(path,{body,signal:controller.signal,fetcher:fetchImpl,describe:()=>'YouTube request failed'});}catch(reason){if(timedOut)throw Object.assign(new Error('YouTube request timed out'),{code:'youtube_read_timeout'});throw reason;}finally{clearTimeout(timeout);controllers.delete(controller);}
   }
   async function run(name,work) {if(busy)return;const token=epoch,readOnly=READ_OPERATIONS.has(name);busy=name;error='';notice='';paint();try{await work(token);}catch(reason){if(valid(token)&&reason.name!=='AbortError'){error=safeMessage(reason,{readOnly});if(!readOnly)toast(error,{kind:'error'});}}finally{if(valid(token)){busy='';paint();}}}
   function query(path,values) {const params=new URLSearchParams(Object.entries(values).filter(([,value])=>value!==''&&value!==undefined).map(([key,value])=>[key,String(value)]));return '/api/youtube/'+path+(params.size?'?'+params:'');}

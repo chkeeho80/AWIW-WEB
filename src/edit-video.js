@@ -12,6 +12,7 @@ import {createEditVideoUpscale,videoEditUpscaleStatus,videoEditUpscaleWithDefaul
 import {createVideoEditHistory,videoEditIdentifier,videoEditFingerprint,videoEditRenderFingerprint,videoEditMediaUrl,setVideoEditField,changeVideoEditCaption,videoEditCaptionCues} from './edit-video-state.js';
 import {renderVideoEditDialogs,renderVideoEditSavedRows,videoEditResultState,editVideoText as tr} from './edit-video-view.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
+import { appRequest } from './app-request.js';
 
 const STORAGE='awiw.edit.video.v1',ROOT='/api/edit-video',copy=value=>JSON.parse(JSON.stringify(value));
 const running=job=>['queued','running','stopping'].includes(job?.status);
@@ -91,8 +92,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
   function workCurrentOrHome(target){return current(target.epoch)&&(state.work?.id||'')===target.workId;}
   const controls=createWorkControls('edit');
   async function api(path,{method='GET',body,controlHeaders,signal=requests?.signal}={}){
-    const response=await fetcher(ROOT+path,{method,signal,headers:{Accept:'application/json',...(body!==undefined?{'Content-Type':'application/json','X-AWIW-Request':'1',...controlHeaders}:{})},...(body!==undefined?{body:JSON.stringify(body)}:{})});
-    const value=await response.json();if(!response.ok)throw Object.assign(new Error(value?.error?.message||tr('error')),{status:response.status,code:value?.error?.code});return value;
+    return appRequest(ROOT+path,{method,body,signal,headers:body!==undefined?controlHeaders:undefined,fetcher,fallback:tr('error')});
   }
   function stoppedMedia(){
     livePreview?.destroy();livePreview=null;

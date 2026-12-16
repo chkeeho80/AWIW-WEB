@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import './locales/composer-video-audio.js';
 import { videoAudioSourceKey as sourceKey, videoAudioTrackFields as fields } from './composer-video-audio-record.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequestInit } from './app-request.js';
 export { videoAudioTrackPayload } from './composer-video-audio-record.js';
 
 const tr = (key, values) => t('videoAudio.' + key, values);
@@ -93,9 +94,8 @@ export function createVideoAudioTrack({ fetcher = (...args) => fetch(...args), e
   async function probe(source, revision) {
     const context = getContext(), own = epoch, key = contextKey(context);
     request?.abort(); const activeRequest = request = new AbortController();
-    const response = await fetcher(`/api/comfy/environments/${encodeURIComponent(context.environmentId)}/video/audio/probe`, {
-      signal: activeRequest.signal, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ source, ...(revision ? { sourceRevision: revision } : {}) }),
-    });
+    const response = await fetcher(`/api/comfy/environments/${encodeURIComponent(context.environmentId)}/video/audio/probe`,
+      appRequestInit({ source, ...(revision ? { sourceRevision: revision } : {}) }, { signal: activeRequest.signal }));
     const data = await response.json();
     if (!current(own, key) || activeRequest.signal.aborted) return null;
     if (!response.ok) throw new Error(data.error?.message || tr('sourceFailed'));
@@ -124,9 +124,8 @@ export function createVideoAudioTrack({ fetcher = (...args) => fetch(...args), e
       const dataUrl = await new Promise((resolve, reject) => { const reader = new host.ownerDocument.defaultView.FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(new Error(tr('invalidFile'))); reader.readAsDataURL(file); });
       if (!current(own, key) || getContext().disabled) return false;
       request?.abort(); const activeRequest = request = new AbortController();
-      const context = getContext(), response = await fetcher(`/api/comfy/environments/${encodeURIComponent(context.environmentId)}/video/audio/sources`, {
-        signal: activeRequest.signal, method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify({ name: file.name, dataUrl }),
-      });
+      const context = getContext(), response = await fetcher(`/api/comfy/environments/${encodeURIComponent(context.environmentId)}/video/audio/sources`,
+        appRequestInit({ name: file.name, dataUrl }, { signal: activeRequest.signal }));
       const data = await response.json();
       if (!current(own, key) || activeRequest.signal.aborted || getContext().disabled) return false;
       if (!response.ok) throw new Error(data.error?.message || tr('sourceFailed'));

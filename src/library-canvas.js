@@ -6,6 +6,7 @@
 // A canvas with nothing joined yet plays its cuts in their order; one with pictures only shows them one after another.
 import { t, getLocale } from './i18n.js';
 import './locales/library-canvas.js';
+import { appRequest } from './app-request.js';
 
 const KINDS = ['film', 'cut', 'place', 'prop', 'picture', 'sound', 'take'];
 const SECTIONS = [['set-studio', 'section_setStudio'], ['film', 'section_film'], ['legacy', 'section_legacy'], ['test', 'section_test'], ['internal', 'section_internal']];
@@ -32,7 +33,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     layer: '', q: '', state: 'used', items: null, section: '', sectionItems: null, sectionTotal: 0, view: null, cache: new Map() });
   let s = fresh();
   const $ = name => root?.querySelector(`[data-lc="${name}"]`);
-  const api = async path => { const response = await fetcher(path, { headers: { 'x-awiw-request': '1' } }); const body = await response.json().catch(() => ({})); if (!response.ok) throw new Error(body?.error?.message || tr('failed')); return body.data ?? body; };
+  const api = async path => { const body = await appRequest(path, { fetcher, fallback: tr('failed') }); return body.data ?? body; };
   const clock = seconds => { const whole = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; };
   const day = value => { const date = new Date(value); if (Number.isNaN(date.getTime())) return ''; try { return new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { month: 'long', day: 'numeric' }).format(date); } catch { return date.toLocaleDateString(); } };
   // Where one thing is read from: a library asset, a file the canvas keeps itself, or a result the library has not listed.

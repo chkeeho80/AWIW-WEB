@@ -2,6 +2,7 @@ import {getLocale} from './i18n.js';
 import {createFolderPicker} from './folder-picker.js';
 import {describeCivitaiFile,groupCivitaiFiles} from './civitai-file-presentation.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const escape = escapeHtml;
 const tr=(en,ko)=>getLocale()==='ko'?ko:en;
@@ -96,10 +97,7 @@ export function createModelDownloadDialog({escapeHtml=escape,toast=()=>{},naviga
   let dialog=null,controller=null,generation=0,returnFocus=null;
   const state={version:null,sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false,busy:false,error:'',ready:false,committing:false,cancelDisabled:false};
   async function api(url,method='GET',body) {
-    const response=await fetch(url,{method,signal:controller?.signal,cache:'no-store',headers:body?{'Content-Type':'application/json','X-AWIW-Request':'1'}:{Accept:'application/json'},...(body?{body:JSON.stringify(body)}:{})});
-    const data=await response.json();
-    if(!response.ok)throw new Error(data.error?.message||tr('The request failed.','요청을 처리하지 못했습니다.'));
-    return data;
+    return appRequest(url,{method,body:body||undefined,signal:controller?.signal,cache:'no-store',fallback:tr('The request failed.','요청을 처리하지 못했습니다.')});
   }
   const flow=createModelDownloadFlow({state,api,getGeneration:()=>generation,getSignal:()=>controller?.signal,chooseFolder,escapeHtml:esc,onStarting:()=>{state.committing=true;state.cancelDisabled=true;render();},toast:message=>{close();toast(message);}});
   const button=(label,action,value='',disabled=state.busy)=>`<button type="button" class="button" data-c-action="${action}" data-value="${esc(value)}" ${disabled?'disabled':''}>${esc(label)}</button>`;

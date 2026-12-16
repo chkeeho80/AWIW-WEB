@@ -2,6 +2,7 @@ import { getLocale } from './i18n.js';
 import { renderCivitaiSettings, CIVITAI_SETTINGS_RATINGS } from './civitai-settings-view.js';
 import { CONTENT_RATING_OPTIONS } from './civitai-content-ratings.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) {
   const e = escapeHtml || defaultEscapeHtml;
@@ -14,10 +15,7 @@ export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) 
   async function api(url, body) {
     const controller = new AbortController(); requests.add(controller);
     try {
-      const response = await fetch(url, { signal: controller.signal, ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
-      const result = await response.json();
-      if (!response.ok) throw Object.assign(new Error(result.error?.message || tr('The request failed. Try again.', '요청에 실패했습니다. 다시 시도하세요.')), { committed: result.error?.committed === true });
-      return result;
+      return await appRequest(url, { body, signal: controller.signal, fallback: tr('The request failed. Try again.', '요청에 실패했습니다. 다시 시도하세요.'), extra: data => ({ committed: data?.error?.committed === true }) });
     } finally { requests.delete(controller); }
   }
   const button = (label, action, extra = '') => `<button type="button" class="button ${extra}" data-u-action="${action}" ${busy || !loaded ? 'disabled' : ''}>${e(label)}</button>`;

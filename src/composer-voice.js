@@ -26,6 +26,7 @@ import { mountVoiceLightLine } from './voice-light-line.js';
 import { createTranscribeStage, transcribeColor, clock as listenClock } from './voice-transcribe-stage.js';
 import { createVoiceCharacterStage, restoreCharacterDraft, CANDIDATE_COLORS } from './voice-character-stage.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const STORAGE = 'awiw.composer.voice.v1';
 const TTS_MODEL = 'qwen3-tts-custom-voice';
@@ -181,15 +182,12 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   const snapshot=()=>copy({mode:state.mode,draft:state.draft,textSource:state.textSource,source:state.source,reference:state.reference,referenceChoice:state.referenceChoice,referenceAsr:state.referenceAsr,referenceTextVersion:state.referenceTextVersion,transcript:state.transcript,transcriptEdited:state.transcriptEdited,transcripts:state.transcripts,jobIds:state.jobIds,selectedJobId:state.selectedJobId,resultName:state.resultName});
   const createSnapshot=mode=>({mode:mode||state.mode,draft:{...defaults(),model:state.draft.model,language:state.draft.language,speaker:state.draft.speaker,instruct:state.draft.instruct,seed:state.draft.seed,sttLanguage:state.draft.sttLanguage,sttModel:state.draft.sttModel,way:currentWay(),character:{...restoreCharacterDraft(),characterId:state.draft.character?.characterId||''}},textSource:null,source:null,reference:null,referenceChoice:'auto',transcript:'',transcriptEdited:false,transcripts:{},jobIds:[],selectedJobId:'',resultName:''});
   async function request(url,body,{method,signal=controller?.signal}={}) {
-    const own=epoch,response=await fetcher(url,{signal,method:method||(body===undefined?'GET':'POST'),headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-    const data=await response.json();
-    if(own!==epoch)throw new DOMException('Voice work changed.','AbortError');
-    if(!response.ok){
-      const detail=data.error,prerequisite=detail?.code==='voice-comfy-python-required'&&detail.action==='openLauncher'
-        ? {id:'comfy-python',ready:false,status:prerequisiteStates.has(detail.prerequisite?.status)?detail.prerequisite.status:'unknown',action:'openLauncher'}:null;
-      throw Object.assign(new Error(detail?.message||(typeof detail==='string'?detail:'')||tr('error')),{status:response.status,...(prerequisite?{code:'voice-comfy-python-required',action:'openLauncher',prerequisite}:{})});
-    }
-    return data;
+    const own=epoch;
+    return appRequest(url,{method,body,signal,fetcher,isCurrent:()=>own===epoch,fallback:tr('error'),extra:data=>{
+      const detail=data?.error;
+      return detail?.code==='voice-comfy-python-required'&&detail.action==='openLauncher'
+        ? {code:'voice-comfy-python-required',action:'openLauncher',prerequisite:{id:'comfy-python',ready:false,status:prerequisiteStates.has(detail.prerequisite?.status)?detail.prerequisite.status:'unknown',action:'openLauncher'}}:{};
+    }});
   }
   function persist() {
     if(!hasWork())return;
@@ -512,9 +510,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
   async function referenceRequest(url,body,method) {
     // Keep this request independent from the work's AbortController: a late POST
     // must still reveal its run ID so a changed work can cancel that helper.
-    const response=await fetcher(url,{method:method||(body===undefined?'GET':'POST'),headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})}),data=await response.json();
-    if(!response.ok)throw Error(data.error?.message||(typeof data.error==='string'?data.error:'')||tr('error'));
-    return data;
+    return appRequest(url,{method,body,fetcher,fallback:tr('error')});
   }
   const cancelReferenceRun=id=>{if(validId(id))void referenceRequest('/api/voice/runs/'+encodeURIComponent(id),{},'DELETE').catch(()=>{});};
   function stopReferenceAsr({forget=false}={}) {

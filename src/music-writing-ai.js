@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import { renderMusicLyrics } from './music-lyrics-editor.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
+import { appRequest } from './app-request.js';
 
 const tr = (key,values) => t(`composerMusic.${key}`,values);
 const isActive = run => ['queued','running'].includes(run?.status);
@@ -27,11 +28,8 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
   let resultsHtml='',historyHtml='',runtimeHtml='';
   const button=(action,label,disabled=false,value='')=>`<button type="button" class="button" data-cm-ai-action="${action}" data-value="${esc(value)}"${disabled?' disabled':''}>${esc(label)}</button>`;
   const request=async(path,body)=>{
-    const own=epoch,response=await fetcher('/api/music/ai'+path,{signal:controller?.signal,method:body===undefined?'GET':'POST',headers:body===undefined?{}:{'Content-Type':'application/json','X-AWIW-Request':'1'},...(body===undefined?{}:{body:JSON.stringify(body)})});
-    const data=await response.json();
-    if(own!==epoch)throw new DOMException('Music writing changed.','AbortError');
-    if(!response.ok)throw Object.assign(new Error(data.error?.message||tr('aiConnectionError')),{statusCode:response.status});
-    return data;
+    const own=epoch;
+    return appRequest('/api/music/ai'+path,{body,signal:controller?.signal,fetcher,isCurrent:()=>own===epoch,fallback:tr('aiConnectionError')});
   };
   const runtimeReady=()=>state.runtime?.ready===true;
   const busy=()=>state.pending||state.uncertain||isActive(state.activeRun)||!!(state.loading&&selectedRunId);

@@ -3,6 +3,7 @@ import { createCivitaiUpdatesViews } from './civitai-updates-view.js';
 import { logicalRect } from './ui-geometry.js';
 import { getLocale } from './i18n.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const escape = escapeHtml;
 export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTask=setTimeout,cancelTask=clearTimeout,openContentRatings=()=>{}}={}) {
@@ -14,8 +15,7 @@ export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTas
     const parent=requests?.signal,abort=()=>controller.abort(parent.reason);
     if(parent?.aborted)abort();else parent?.addEventListener('abort',abort,{once:true});
     try {
-      const response=await fetch('/api/civitai/updates'+route,{signal:controller.signal,...(body?{method:'POST',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)}:{})});
-      const data=await response.json();if(!response.ok)throw new Error(data.error?.message||data.message||response.statusText);return data;
+      return await appRequest('/api/civitai/updates'+route,{body:body||undefined,signal:controller.signal});
     } finally {parent?.removeEventListener('abort',abort);}
   }
   // "New" means posted since the last visit on an earlier day (the last 7 days on a first visit).

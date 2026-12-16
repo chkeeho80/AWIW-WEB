@@ -4,6 +4,7 @@
 // sync issues) are four words at the top. Nothing about how records are kept is changed: only how they are shown.
 import { getLocale } from './i18n.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const BAD = new Set(['failed', 'partial', 'interrupted']);
 const LIVE = new Set(['running', 'queued', 'pending', 'paused', 'waiting']);
@@ -14,7 +15,7 @@ export function createRecordsDay({ toast = () => {}, navigate = null } = {}) {
   const ko = () => getLocale() === 'ko', tr = (en, kr) => ko() ? kr : en;
   const s = { filter: 'all', q: '', items: [], next: null, live: [], films: [], open: new Set(), detail: new Map(), loading: false, more: false, linked: '', counts: {} };
   let root = null, timer = null, clock = null, epoch = 0, key = '', rise = true, fresh = '';
-  const api = async (url, body) => { const response = await fetch(url, body === undefined ? undefined : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }); const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data?.error?.message || data?.message || response.statusText); return data; };
+  const api = (url, body) => appRequest(url, { body });
   const title = row => (ko() ? row.titleKo : row.titleEn) || row.titleEn || row.titleKo || '';
   const at = row => Date.parse(row.finishedAt || row.updatedAt || row.createdAt) || 0;
   const hm = ms => new Date(ms).toLocaleTimeString(ko() ? 'ko-KR' : 'en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });

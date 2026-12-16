@@ -2,6 +2,7 @@ import { getLocale, t } from './i18n.js';
 import './locales/prompt-ai.js';
 import { SUBJECT_REPLACEMENT_LIMIT } from './prompts-core.js';
 import { escapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const tr = (key, values) => t(`promptAi.${key}`, values);
 const escape = escapeHtml;
@@ -32,10 +33,7 @@ export function promptAiCandidateHandoff(run, candidate) {
 }
 
 async function request(route, body) {
-  const response = await fetch(`/api/prompts/ai/${route}`, { method: body === undefined ? 'GET' : 'POST', ...(body === undefined ? {} : { headers: { 'Content-Type':'application/json', 'X-AWIW-Request':'1' }, body:JSON.stringify(body) }) });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error?.message || data.message || response.statusText);
-  return data;
+  return appRequest(`/api/prompts/ai/${route}`, { body });
 }
 
 // The panel owns only its own DOM. Polling never remounts Compose or its fields.

@@ -2,6 +2,7 @@ import { t } from './i18n.js';
 import './locales/image-signature.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { renderIcon } from './icons.js';
+import { appRequest } from './app-request.js';
 
 // The picture editor's "서명" tool: choose one of my signatures, drag it onto the picture, turn it, and it is
 // stamped when the picture is saved (by the server, over the finished picture, keeping the prompt and models).
@@ -76,10 +77,7 @@ export function createImagePostprocessingSignature({ fetcher = (...args) => fetc
   const selected = () => items.find(item => item.id === state.id) || null;
 
   async function call(path, body, method = body === undefined ? 'GET' : 'POST') {
-    const response = await fetcher(API + path, { method, headers: body === undefined ? {} : { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(result?.error?.message || (typeof result?.error === 'string' ? result.error : 'Signature request failed.'));
-    return result;
+    return appRequest(API + path, { method, body, fetcher, fallback: 'Signature request failed.' });
   }
   async function load() {
     try { items = (await call('')).items || []; loaded = true; if (state.id && !selected()) state.id = ''; }

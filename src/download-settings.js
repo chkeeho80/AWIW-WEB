@@ -4,6 +4,7 @@ import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from './download-categories.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import { iconPath } from './icons.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { appRequest } from './app-request.js';
 
 const emptyRouting = () => ({ defaultPath: '', kinds: {}, categories: {} });
 const defaultTransfer = () => ({ engine: 'auto', thresholdMiB: 2048, aria2Path: '', connections: 4 });
@@ -38,10 +39,7 @@ export function createDownloadSettings({ escapeHtml, toast = () => {} } = {}) {
     const kind = body === undefined ? url.split('?')[0] : null;
     if (kind) { reads.get(kind)?.abort(); reads.set(kind, controller); }
     try {
-      const response = await fetch(url, { signal: controller.signal, ...(body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-AWIW-Request': '1' }, body: JSON.stringify(body) }) });
-      const data = await response.json();
-      if (!response.ok) throw Object.assign(new Error(data.error?.message || tr('The request failed. Try again.', '요청에 실패했습니다. 다시 시도하세요.')), { committed: data.error?.committed === true });
-      return data;
+      return await appRequest(url, { body, signal: controller.signal, fallback: tr('The request failed. Try again.', '요청에 실패했습니다. 다시 시도하세요.'), extra: data => ({ committed: data?.error?.committed === true }) });
     } finally { requests.delete(controller); if (reads.get(kind) === controller) reads.delete(kind); }
   };
   const current = token => root && epoch === token;
