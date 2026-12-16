@@ -4,6 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createWorksStore } from './works-store.mjs';
+import { isDeepStrictEqual } from 'node:util';
 import { createVideoEditMedia, readVideoEditFontInfo } from './edit-video-media.mjs';
 import { VIDEO_EDIT_DEFAULTS, VIDEO_EDIT_LIMITS, normalizeVideoEditSettings, videoEditRange } from './edit-video-settings.mjs';
 import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit-video-upscale.mjs';
@@ -47,7 +49,7 @@ export {anchor as createVideoEditStorageAnchor};
 
 // This owner uses registered-original snapshots and private uploads. It never
 // accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.
-export async function createVideoEditService({ directory, memoryHistory, outputDirectory, resolveAssetFile, readImageAsset, signatureLayer, indexVideoAsset, onActivity = () => {}, fontsDirectory,
+export async function createVideoEditService({ directory, worksDirectory, memoryHistory, outputDirectory, resolveAssetFile, readImageAsset, signatureLayer, indexVideoAsset, onActivity = () => {}, fontsDirectory,
   colorMatch, upscale, waveformOptions={}, media: providedMedia, clock = () => Date.now(), stateBytesLimit = VIDEO_EDIT_STATE_MAX_BYTES, ...mediaOptions } = {}) {
   // The trusted factory may lower the ceiling for bounded installations/tests;
   // neither HTTP nor MCP can raise it beyond the durable reader's hard limit.
@@ -66,7 +68,22 @@ export async function createVideoEditService({ directory, memoryHistory, outputD
     state = loaded;
     for (const job of state.jobs) if (active(job)) { job.status = 'failed'; job.error = { code: 'edit_interrupted', message: 'The app stopped before this render finished. Its source and editing settings were preserved.' }; }
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
-  const store = createAtomicStateStore({ path: stateFile, initialState: state });
+  // The works themselves live in works.sqlite3 with the other saved works (2026-12-16); sources, uploads and render
+  // records stay in state.json. Brought in once and compared; the old state.json is kept as state.json.moved-<time>.
+  let works = null;
+  if (worksDirectory) {
+    works = createWorksStore({ dataDir: worksDirectory });
+    try {
+      if (works.has('edit-video')) state.works = works.read('edit-video').state.items;
+      else {
+        works.bringIn('edit-video', { revision: 0, state: { items: state.works } }, 'edit-video/state.json');
+        if (!isDeepStrictEqual(works.read('edit-video').state.items, state.works)) { works.forget('edit-video'); throw new Error('The video editing works did not read back the same from the database.'); }
+        try { await fs.copyFile(stateFile, stateFile + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      }
+    } catch (error) { console.error('AWIW video editing works stay in state.json:', error.message); works.close(); works = null; }
+  }
+  const fileState = () => works ? { ...state, works: [] } : state;
+  const store = createAtomicStateStore({ path: stateFile, initialState: fileState() });
   const media = providedMedia || createVideoEditMedia(mediaOptions), pending = new Set(), controllers = new Map(), matchingControllers = new Set(), fontCache = new Map(), jobQueue = [];
   const waveformScratch=await anchor(storage.owned('waveforms'));
   const waveforms=createVideoEditWaveforms({resolveSource,scratchDir:waveformScratch.root,validateScratch:waveformScratch.guard,waveformOptions});
@@ -79,7 +96,8 @@ export async function createVideoEditService({ directory, memoryHistory, outputD
     if (bytes + reserved > stateBytesLimit) throw Object.assign(fail(413, 'Video editing history has reached its safe size limit. Existing works, render receipts and media are preserved; no new history can be added.', 'video_edit_history_capacity'), { limitBytes: stateBytesLimit });
   };
   const replaced = (collection, record) => ({ ...state, [collection]: state[collection].map(item => item.id === record.id ? record : item) });
-  const persist = async () => { assertCapacity(state, false); await storage.guard(); await store.save(state); };
+  // The file first (sources a work may point at), then the works.
+  const persist = async () => { assertCapacity(state, false); await storage.guard(); await store.save(fileState()); works?.save('edit-video', { revision: 0, state: { items: state.works } }); };
   function rememberEdit(previous,work,savedJob) {
     if (!memoryHistory) return;
     const jobs=state.jobs.filter(row=>row.workId===work.id);
@@ -428,7 +446,7 @@ export async function createVideoEditService({ directory, memoryHistory, outputD
     return null;
   }
   const busy = () => pending.size > 0 || state.jobs.some(active);
-  async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...matchingControllers]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([waveforms.close(),...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); })(); return closing; }
+  async function close() { if (closing) return closing; closed = true; for (const controller of [...controllers.values(), ...matchingControllers]) controller.abort(); for (const job of jobQueue.splice(0)) { job.status = 'canceled'; job.updatedAt = stamp(); } media.close(); closing = (async () => { await Promise.allSettled([waveforms.close(),...pending, serial, running].filter(Boolean)); await persist(); await store.flush(); works?.close(); })(); return closing; }
   return { reminiqueWorks(collect) { open(); collect(state); },
     catalog, listWorks, createWork, getWork, updateWork, putSource, putImage, createUpload, uploadChunk, completeUpload, cancelUpload, render, getJob, cancelJob, saveJob,
     trashWork: (workId, body) => changeWork(workId, body, 'trash'), restoreWork: (workId, body) => changeWork(workId, body, 'restore'), purgeWork: (workId, body) => changeWork(workId, body, 'purge'),

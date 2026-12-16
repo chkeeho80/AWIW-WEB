@@ -1,8 +1,9 @@
-import { mkdir, readFile, readdir, lstat } from 'node:fs/promises';
+import { mkdir, readFile, readdir, lstat, rename } from 'node:fs/promises';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
+import { createWorksStore } from './works-store.mjs';
 import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 
 const kinds=['image','music','voice','motion'];
@@ -88,7 +89,7 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
   if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
-  let collections={};const pendingArchives=new Map();
+  let collections={};const pendingArchives=new Map();let fromFile=false;
   try {
     const stored=JSON.parse(await readFile(file,'utf8'));
     if(![1,2].includes(stored.schemaVersion))throw new Error('Unsupported composer work storage version.');
@@ -99,8 +100,26 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
       for(const item of legacy.items)if(item.deletedAt)pendingArchives.set(kind+':'+item.id,{kind,item});
       collections[kind]={revision:row.revision,state:compactWorks(legacy)};
     }
+    fromFile=true;
   }catch(error){if(error.code!=='ENOENT')throw error;}
-  const store=createAtomicStateStore({path:file,initialState:{schemaVersion:2,collections}});
+  // Saved works live in works.sqlite3 (2026-12-16). A kind still only in the old file is brought in once, read back and
+  // compared; when every kind matches, the old file is set aside as composer-works.json.moved-<time> (kept, not
+  // deleted). If anything does not match, nothing is moved and the old file keeps being used as before.
+  const works=createWorksStore({dataDir});let useDatabase=true;
+  try {
+    const moved=[];
+    for(const kind of kinds){
+      if(works.has(kind)){collections[kind]=works.read(kind);continue;}
+      if(!collections[kind])continue;
+      works.bringIn(kind,collections[kind],'composer-works.json');moved.push(kind);
+      if(!isDeepStrictEqual(works.read(kind),collections[kind]))throw new Error('The saved '+kind+' works did not read back the same from the database.');
+    }
+    if(fromFile)await rename(file,file+'.moved-'+new Date().toISOString().replace(/[:.]/g,'-'));
+  }catch(error){
+    for(const kind of kinds)if(works.has(kind)&&collections[kind]&&!isDeepStrictEqual(works.read(kind),collections[kind]))works.forget(kind);
+    console.error('AWIW saved works stay in composer-works.json:',error.message);useDatabase=false;
+  }
+  const store=useDatabase?null:createAtomicStateStore({path:file,initialState:{schemaVersion:2,collections}});
   let mutations=Promise.resolve();
   const get=kind=>structuredClone(collections[kind]||{revision:0,state:{items:[],openIds:[],activeId:''}});
   async function commit(kind,state,revision) {
@@ -119,7 +138,7 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
         await archive.save({schemaVersion:1,kind:archiveKind,work:item,...(prior&&!isDeepStrictEqual(prior.snapshot,item.snapshot)?{previousWork:prior}:{})});await archive.flush();
       }
       const next={...collections,[kind]:{revision:revision+1,state:safeState}};
-      await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
+      if(useDatabase)works.save(kind,next[kind]);else await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
       memoryHistory?.commit(kind,collections[kind]?.state,safeState);
       collections=next;
       return get(kind);
@@ -244,6 +263,6 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
       if(method==='PUT')return {status:200,data:await save(match[1],body)};
       throw fail(405,'Method not allowed.');
     },
-    async close(){await mutations;await store.flush();},
+    async close(){await mutations;if(store)await store.flush();works.close();},
   };
 }

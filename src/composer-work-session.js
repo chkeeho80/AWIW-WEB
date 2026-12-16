@@ -1,12 +1,11 @@
 import { createWorkControls } from './reminique-work-controls.js';
-import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, workText, workEscape } from './composer-workbar.js';
+import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, renderWorkMoreMenu, bindWorkMoreMenu, renderWorkSaved, workSavedText, workText, workEscape } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted } from './composer-work-merge.js';
 import { iconPath } from './icons.js';
 import { getLocale } from './i18n.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { composerRecentItems, renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
-import {logicalRect,logicalViewport} from './ui-geometry.js';
 export { renderComposerWorkbar, renderWorkMode, workText, workEscape } from './composer-workbar.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
@@ -194,7 +193,8 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     const reveal=explicitOpenPending||restoreCurrent&&!home;unmount();home=!reveal;explicitOpenPending=false;const own=lifecycle,startVersion=stateVersion;root=element;controller=new (root.ownerDocument.defaultView.AbortController)();
     controls.mount(root,controller.signal,()=>!home&&!applying&&!recovering&&current()?.id===appliedWorkId?{work:appliedWorkId}:null,getSnapshot);
     bindComposerRecentThumbnails(root,{signal:controller.signal});
-    root.addEventListener('click',event=>{for(const menu of root.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||event.target.closest('[data-work-action]'))menu.open=false;const button=event.target.closest('[data-work-action]');if(!button||!root.contains(button))return;event.preventDefault();void action(button.dataset.workAction,button.dataset.workId).catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
+    bindWorkMoreMenu(root,{signal:controller.signal,itemSelector:'[data-work-action]'});
+    root.addEventListener('click',event=>{const button=event.target.closest('[data-work-action]');if(!button||!root.contains(button))return;event.preventDefault();void action(button.dataset.workAction,button.dataset.workId).catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     root.addEventListener('keydown',event=>{
       const tab=event.target.closest('.composer-work-tab-button');if(!tab)return;
       const tabs=[...root.querySelectorAll('.composer-work-tab-button')],index=tabs.indexOf(tab);
@@ -211,7 +211,6 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     root.addEventListener('change',authoring,{signal:controller.signal,capture:true});
     root.addEventListener('click',authoring,{signal:controller.signal,capture:true});
     // The bar clips its tabs, so the open menu is placed against the window.
-    root.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(root.ownerDocument.defaultView).width;list.style.top=`${Math.round(box.bottom+6)}px`;list.style.right=`${Math.round(width-box.right)}px`;},{signal:controller.signal,capture:true});
     root.insertAdjacentHTML('beforeend',renderWorkDialogs()+renderRecoveryDialog());
     root.querySelector('[data-work-rename] form').addEventListener('submit',event=>{event.preventDefault();void rename().catch(cause=>{if(own!==lifecycle)return;serverError=cause.message;notify();toast(cause.message,{kind:'error'});});},{signal:controller.signal});
     if(loaded){notify();await applyRequestedEntry(own);return;}
@@ -255,10 +254,10 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   function renderCurrentTools(){
     if(home||!current())return '';
     const item=(name,icon,label)=>renderComposerIconButton({icon,label,className:'composer-control-bare composer-work-more-item',disabled:blocked(),attributes:`data-work-action="${name}" role="menuitem"`});
-    return `<details class="composer-work-more" data-work-current-tool><summary class="composer-work-more-button" aria-label="${workEscape(workText('more'))}" title="${workEscape(workText('more'))}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="composer-work-more-menu" role="menu">${item('rename','action-rename',workText('rename'))}${item('duplicate','copy',workText('duplicate'))}</div></details>`;
+    return renderWorkMoreMenu({attributes:'data-work-current-tool',itemsHtml:item('rename','action-rename',workText('rename'))+item('duplicate','copy',workText('duplicate'))});
   }
-  function savedText(status=getSaveStatus()){return status.phase==='saved'?workText('savedShort'):status.phase==='pending'?workText('pendingShort'):status.phase==='saving'?workText('savingShort'):'';}
-  function renderSavedText(){const status=getSaveStatus(),text=!home&&current()?savedText(status):'';return `<span class="composer-work-saved" data-work-saved-text data-phase="${status.phase}"${text?'':' hidden'}>${workEscape(text)}</span>`;}
+  function savedText(status=getSaveStatus()){return workSavedText(status.phase);}
+  function renderSavedText(){return renderWorkSaved(getSaveStatus().phase,!home&&Boolean(current()));}
   function render({modesHtml='',toolsHtml='',modesLeading}={}){
     const tools=toolsHtml+renderCurrentTools();
     // An untouched new work is not listed until something is made in it; only its name stands on the pill.

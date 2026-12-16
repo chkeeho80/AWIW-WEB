@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 import './locales/composer-work.js';
 import { iconPath, renderIcon } from './icons.js';
 import { renderComposerIconButton } from './composer-controls.js';
-import {logicalRect} from './ui-geometry.js';
+import {logicalRect,logicalViewport} from './ui-geometry.js';
 import { escapeHtml } from './html-escape.js';
 
 export const workText = (key, values) => t('composerWork.' + key, values);
@@ -16,6 +16,22 @@ const action = (name, icon, label, attributes, disabled) => renderComposerIconBu
 // Create pages show the work as one floating title pill; its menu holds the
 // open works and the New/Open actions. Other workspaces lay the same menu out
 // inline (display:contents), so their row keeps the tab strip.
+// The work's ⋯ menu beside its title: one look and one behaviour for every Create screen. itemsHtml holds the screen's
+// own menu items; bindWorkMoreMenu places the open list under its button and closes it on any click outside or on an item.
+export function renderWorkMoreMenu({itemsHtml='',attributes=''}={}) {
+  const label=escapeHtml(t('composerWork.more'));
+  return `<details class="composer-work-more"${attributes?' '+attributes:''}><summary class="composer-work-more-button" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></summary><div class="composer-work-more-menu" role="menu">${itemsHtml}</div></details>`;
+}
+// Whether the open work is saved, in the same words and place on every Create screen: phase is saved, pending or saving.
+export const workSavedText=phase=>phase==='saved'?workText('savedShort'):phase==='pending'?workText('pendingShort'):phase==='saving'?workText('savingShort'):'';
+export function renderWorkSaved(phase,shown=true) {
+  const text=shown?workSavedText(phase):'';
+  return `<span class="composer-work-saved" data-work-saved-text data-phase="${escapeHtml(phase)}"${text?'':' hidden'}>${escapeHtml(text)}</span>`;
+}
+export function bindWorkMoreMenu(host,{signal,itemSelector}={}) {
+  host.addEventListener('toggle',event=>{const menu=event.target;if(!menu.matches?.('details.composer-work-more')||!menu.open)return;const box=logicalRect(menu.querySelector('summary')),list=menu.querySelector('.composer-work-more-menu'),width=logicalViewport(host.ownerDocument.defaultView).width;list.style.top=Math.round(box.bottom+6)+'px';list.style.right=Math.round(width-box.right)+'px';},{signal,capture:true});
+  host.addEventListener('click',event=>{for(const menu of host.querySelectorAll('details.composer-work-more[open]'))if(!menu.contains(event.target)||(itemSelector&&event.target.closest(itemSelector)))menu.open=false;},{signal,capture:true});
+}
 export function renderComposerWorkbar({kind='',tabs=[],activeId='',modesHtml='',toolsHtml='',statusHtml='',newAttributes='',openAttributes='',tabAttributes,closeAttributes,disabled=false,titleLabel,activeTitle='',showNew=true,modesLeading=kind==='voice'}={}) {
   const modes=modesHtml?`<nav class="composer-work-modes" aria-label="${workEscape(workText('mode'))}">${modesHtml}</nav>`:'';
   const active=tabs.find(tab=>tab.id===activeId),pillTitle=active?tabTitle(active.title):activeTitle?tabTitle(activeTitle):(titleLabel||workText('works'));
