@@ -1,5 +1,8 @@
 import { choiceOf } from './reminique-choice-judgment.mjs';
-import { choicePredictor } from './reminique-choice-adjustment.mjs';
+import { createChoiceEngine } from './reminique-choice-engine.mjs';
+import { imageProfile } from './reminique-choice-profiles.mjs';
+
+export const imageEngine=createChoiceEngine(imageProfile);
 
 // One normalized block per independent comparison. Its lifetime is owned
 // entirely by memory_image_choices, including room, exclusion and time limits.
@@ -11,7 +14,7 @@ export function setupChoiceFeatures(db) {
     END;`);
 }
 
-const dimension=512;
+const dimension=imageProfile.embeddingSize;
 const valid=v=>v instanceof Float32Array&&v.length===dimension&&Math.abs(Math.hypot(...v)-1)<.01;
 const subset=(list,map)=>{
   const values=list.map(c=>map.get(c.version));
@@ -77,18 +80,13 @@ export function choiceFeatures(db,source,rows,candidates) {
   for(const row of evidence){
     if(row.semantic)row.candidates.forEach((c,i)=>vectors.set(c.version,row.semantic[i]));
   }
-  const history=evidence.map(r=>r.semantic?r:{...r,decision:undefined,semantic:subset(r.candidates,vectors)});
-  let time,content,preview;
+  let time,predictor;
   function predict(list,now,prior) {
     if(time!==now){
       time=now;
-      content=choicePredictor(history,now,true,evidence);
-      preview=undefined;
+      predictor=imageEngine.predictor(evidence,now,items=>subset(items,vectors));
     }
-    if(!prior)preview??=choicePredictor(rows,now);
-    const check=prior??preview(list);
-    const choice=content(list,subset(list,vectors),check,subset(list,index));
-    return choice?{candidates:list,...choice}:check;
+    return predictor(list,{vectors:subset(list,vectors),reference:subset(list,index),prior});
   }
   async function complete(buffers,signal) {
     const unseen=candidates.filter(c=>!vectors.has(c.version));

@@ -1,38 +1,23 @@
 import { changedPreference, choiceWindow, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
 import { choiceConfidence, frozenPick } from './reminique-choice-confidence.mjs';
 import { predictChoice, predictBatches } from './reminique-choice-model.mjs';
+import { imageProfile } from './reminique-choice-profiles.mjs';
 
-// Classify the differences between the options, never the winner. These are
-// properties of the comparison, not explanations of the person's intent.
-export function contrastGroup(candidates) {
-  // Stored features are RGB, brightness, saturation, contrast and width share.
-  const spread=read=>{
-    const values=candidates.map(c=>read(c.values));
-    return Math.max(...values)-Math.min(...values);
-  };
-  // Channel differences remove a shared brightness shift. Match the 0–100
-  // scale of the palette, brightness and aspect measurements.
-  const chroma=Math.max(spread(([r,g])=>(r-g)/2),spread(([,g,b])=>(g-b)/2),
-    spread(([r,,b])=>(r-b)/2),spread(v=>v[4]));
-  const light=Math.max(spread(v=>v[3]),spread(v=>v[5]*100/128));
-  const ranges=[['color',chroma],['light',light],['aspect',spread(v=>v[6])]]
-    .sort((a,b)=>b[1]-a[1]);
-  // Small differences in rounded preview measurements should not break ties.
-  return ranges[0][1]-ranges[1][1]<4?'mixed':ranges[0][0];
-}
-
-const features=x=>x.values.map(v=>v/100);
+// Default only for existing single-domain callers. The shared engine
+// always passes the profile for the scoped history being evaluated.
+export const contrastGroup=(candidates,profile=imageProfile)=>profile.classify(candidates);
 
 // Fit only from still-eligible, independent picks. A long pause starts a new
 // series for prediction without deleting history or rewriting earlier scores.
-export function forecastChoice(candidates,rows,now) {
-  const group=contrastGroup(candidates),history=[];
+export function forecastChoice(candidates,rows,now,profile=imageProfile) {
+  const features=x=>x.values.map(v=>v/profile.scale);
+  const group=contrastGroup(candidates,profile),history=[];
   let next=now,lastActivity;
   for(let i=rows.length-1;i>=0;i--){
     const row=rows[i];
     if(row.candidates.length!==candidates.length)continue;
     lastActivity??=row.at;
-    if(contrastGroup(row.candidates)!==group)continue;
+    if(contrastGroup(row.candidates,profile)!==group)continue;
     if(next-row.at>=quietGap){
       if(!history.length)return {candidates,learned:null,similar:null,decision:'paused'};
       break;
@@ -62,7 +47,7 @@ export function forecastChoice(candidates,rows,now) {
   const change=daily&&changedPreference(eligible,corroborated);
   const fit=change?.from?batches.slice(change.from):batches;
   const forecast=predictBatches(options,fit,daily);
-  let decision=judgeChoice(candidates,forecast,eligible.flat(),daily);
+  let decision=judgeChoice(candidates,forecast,eligible.flat(),daily,profile);
   if(change?.blocked)decision='shifting';
   else if(change){
     // Check that the two predictors were already trustworthy on the
@@ -71,7 +56,7 @@ export function forecastChoice(candidates,rows,now) {
     const old=predictBatches(options,prior,true);
     if(forecast.learned!==change.current||forecast.similar!==change.current)decision='shifting';
     else if(old.learned===change.previous&&
-      judgeChoice(candidates,old,eligible.slice(0,change.from).flat(),true)==='agree')decision='agree';
+      judgeChoice(candidates,old,eligible.slice(0,change.from).flat(),true,profile)==='agree')decision='agree';
   }
   if(daily&&forecast.learned!==null){
     const last=batches.flat().slice(-2).map(e=>predictChoice(options,[e]).learned);
@@ -112,12 +97,12 @@ function situation({learned,similar}) {
 // Both predictors can be good when they agree and poor when they disagree.
 // Compare them on exactly the same past trials, including misses by both.
 // The current selection is deliberately not an argument to this function.
-export function judgeChoice(candidates,{learned,similar},history,daily=false) {
+export function judgeChoice(candidates,{learned,similar},history,daily=false,profile) {
   const kind=situation({learned,similar});
   if(kind==='none')return 'none';
-  const group=contrastGroup(candidates),n=candidates.length;
+  const group=contrastGroup(candidates,profile),n=candidates.length;
   const decay=2**(-1/8); // halve the influence of a result after eight comparable choices
-  const comparable=history.filter(row=>!byContent(row)&&row.candidates.length===n&&kind===situation(row)&&group===contrastGroup(row.candidates));
+  const comparable=history.filter(row=>!byContent(row)&&row.candidates.length===n&&kind===situation(row)&&group===contrastGroup(row.candidates,profile));
   if(comparable.length<4)return 'learning';
   // A long session should not decide which predictor to trust, either.
   const batches=daily?dayBatches(comparable):comparable.map(r=>[r]);
@@ -156,7 +141,7 @@ export function choiceScore(rows,prediction) {
 }
 
 // Legacy rows inform future decisions, but cannot earn retrospective credit.
-export function judgmentReport(rows) {
+export function judgmentReport(rows,profile) {
   const recorded=rows.filter(row=>row.decision!=null);
   const score=choiceScore(recorded,choiceOf);
   const groups=new Map(),calibration={};
@@ -166,8 +151,8 @@ export function judgmentReport(rows) {
       entry.attempts++;
       if(frozenPick(row)===row.pick)entry.hits++;
     }
-    const group=byContent(row)?'content':contrastGroup(row.candidates),size=row.candidates.length;
-    const key=group+size;
+    const group=byContent(row)?'content':contrastGroup(row.candidates,profile),size=row.candidates.length;
+    const key=group+':'+size;
     if(!groups.has(key))groups.set(key,{group,size,items:[]});
     groups.get(key).items.push(row);
   }

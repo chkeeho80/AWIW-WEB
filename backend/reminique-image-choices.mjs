@@ -1,18 +1,16 @@
-import { setupChoiceReview, saveChoiceReview, reviewSummary } from './reminique-choice-review.mjs';
+import { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
-import { choiceHypotheses } from './reminique-choice-hypotheses.mjs';
-import { setupChoiceFeatures, choiceFeatures, saveChoiceFeatures, choiceEvidence } from './reminique-choice-features.mjs';
-import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs';
-import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
+import { imageEngine, setupChoiceFeatures, choiceFeatures, saveChoiceFeatures, choiceEvidence } from './reminique-choice-features.mjs';
+import { choiceOf } from './reminique-choice-judgment.mjs';
 import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { localDay } from './reminique-choice-days.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 
-const lifetime=90*86400000, windowMs=15*60000, limit=200;
+const {lifetime,limit}=imageEngine,windowMs=15*60000;
 const key=(room,message)=>JSON.stringify([room,message]);
 const liveItems=message=>message.mediaPreviews.filter(item=>item.status!=='unavailable');
 const fingerprint=items=>JSON.stringify(items.map(x=>[x.id,x.assetId,x.revision]));
@@ -70,16 +68,10 @@ async function describe(bytes) {
     Math.round(100*width/(width+height))];
 }
 
-function summary({rows,guided}) {
-  return {total:rows.length,learned:choiceScore(rows,r=>r.learned),
-    similar:choiceScore(rows,r=>r.similar),judgment:judgmentReport(rows),
-    guided:{total:guided.length,chosen:guided.filter(r=>r.decision==='followed').length}};
-}
-
 export function createImageChoices({open,scope,resultAssets,allowPictureSuggestion,dataDir,now=Date.now}) {
   // An unrevealed same-day hint can expire before the preview itself.
   // Keep the user's actual choice and never re-score an already shown hint.
-  const expired=trial=>trial.validDay!==undefined&&trial.validDay!==localDay(now());
+  const expired=trial=>imageEngine.expired(trial,now());
   const pending=new Map();
   let getSource;
   const jobs=new Set();
@@ -111,18 +103,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       job.vectors=vectors;
       if(!batch.frozen){
         const preview=batch.trial;
-        batch.trial=data.predict(candidates,now(),expired(preview)?undefined:preview);
-        // Freeze an independent comparison before the user acts. A late
-        // embedding must never manufacture an alternative after the pick.
-        if((batch.trial.decision==='preference'||batch.trial.decision==='uncertain')&&!expired(preview)){
-          // The preview model can still be learning while content analysis
-          // is active. Its two blind estimates must agree to act as a check.
-          const alternative=previewCheck(preview);
-          if(alternative!==null){
-            batch.trial.alternative=alternative;
-            batch.trial.alternativeDay=preview.validDay;
-          }
-        }
+        const next=data.predict(candidates,now(),expired(preview)?undefined:preview);
+        if(!next)return;
+        batch.trial=next;
         batch.source=provider;
       }
     })().catch(()=>{}).finally(()=>jobs.delete(job));
@@ -181,7 +164,7 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
       LEFT JOIN memory_choice_confidence f ON f.seq=c.seq
       LEFT JOIN memory_choice_reviews v ON v.seq=c.seq
       WHERE c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
-      .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
+      .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,...imageEngine.scope,candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
     const live=ids.length?snapshots(ids,tests):new Map();
     // Keep assisted decisions out of both the training examples and the
@@ -224,7 +207,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(ids.some(x=>!live.has(x))){release(id);return;}
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
     batch.evidence=rows.map(r=>r.seq).join();
-    batch.trial=choicePredictor(rows,now())(candidates);
+    batch.trial=imageEngine.predictor(rows,now())(candidates);
+    if(!batch.trial){release(id);return;}
     prepare(batch,candidates,rows);
   }
   // The passive hint reveals no winner. A separate, explicit request is
@@ -282,12 +266,8 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     const pick=candidates.findIndex(x=>x.id===asset);
     if(pick<0||batch.stamp!==fingerprint(liveItems(message))||
        !candidates.every(c=>live.get(c.id)===c.version))return;
-    if(!batch.revealed&&expired(batch.trial)){
-      const decision=batch.trial.decision==='preference'?'uncertain':'paused';
-      return {candidates,pick,decision,learned:null,similar:null,job:batch.job,scope:batch.scope,until:batch.until};
-    }
-    const decision=batch.revealed?(choiceOf(batch.trial)===pick?'followed':'other'):batch.trial.decision;
-    return {...batch.trial,pick,decision,job:batch.job,scope:batch.scope,until:batch.until};
+    const result=imageEngine.settle(batch.trial,pick,now(),batch.revealed);
+    if(result)return {...result,job:batch.job,scope:batch.scope,until:batch.until};
   }
   function save(seq,trial) {
     if(!trial||trial.scope!==scope()||now()>=trial.until)return;
@@ -341,8 +321,9 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     // At most 2³ comparisons. Abstain if changing a sample changes the decision.
     let data;
     try{data=choiceFeatures(open(),source(),training,[...pictures.values()]);}catch{ /* Use preview measurements. */ }
-    const at=now(),predict=data?set=>data.predict(set,at):choicePredictor(training,at);
+    const at=now(),predict=data?set=>data.predict(set,at):imageEngine.predictor(training,at);
     const results=sets.map(set=>predict(set));
+    if(results.some(r=>!r))return;
     const pick=choiceOf(results[0]);
     if(pick===null||!results.every(r=>choiceOf(r)===pick))return;
     const trendSeq=Math.min(...results.map(r=>r.trendSeq??0));
@@ -358,13 +339,11 @@ export function createImageChoices({open,scope,resultAssets,allowPictureSuggesti
     if(!scope())return;
     const tests=await verifiedTests(dataDir);
     if(!scope())return;
-    const past=history(tests),data=summary(past),pairs=outcomeSummary(outcomes(tests));
+    const past=history(tests),pairs=outcomeSummary(outcomes(tests));
     const provider=source();
     const {count,evidence}=choiceEvidence(open(),provider,past.rows);
+    const data=imageEngine.report([...evidence,...past.guided],now());
     if(count)data.withFeatures=count;
-    const review=reviewSummary(evidence);
-    if(review)data.review=review;
-    if(data.judgment.attempts>data.judgment.hits)data.hypotheses=choiceHypotheses(evidence);
     if(pairs)data.pairings=pairs;
     return data;
   }

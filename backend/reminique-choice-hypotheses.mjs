@@ -3,12 +3,12 @@ import { direction, minAlignment, project } from './reminique-choice-preference.
 import { localDay, quietGap } from './reminique-choice-days.mjs';
 
 // Compare later choices against the original pick minus the missed forecast.
-// The sign follows the image, never its screen position. A broad preview
+// The sign follows the option, never its screen position. A broad preview
 // category needs much closer alignment than a content embedding.
-function describe(row){
+function describe(row,profile){
   const preview=row.candidates.map(c=>c.values);
   const axes=list=>list?.map((x,i)=>i===row.pick?null:direction(list[row.pick],x));
-  return {...row,day:localDay(row.at),group:contrastGroup(row.candidates),
+  return {...row,day:localDay(row.at),group:contrastGroup(row.candidates,profile),
     preview:axes(preview),content:axes(row.semantic),reference:axes(row.reference),guess:choiceOf(row)};
 }
 
@@ -141,8 +141,8 @@ function examine(rows,index,context){
 // This view is deliberately derived from the live independent journal.
 // Withdrawing any comparison also withdraws its contribution to a finding.
 const independent=r=>r.decision!=='followed'&&r.decision!=='other';
-export function* choiceFindings(history){
-  const rows=history.filter(independent).map(describe);
+export function* choiceFindings(history,profile){
+  const rows=history.filter(independent).map(r=>describe(r,profile));
   for(let i=rows.length-1;i>=0;i--){
     const r=rows[i];
     if(r.guess===null||r.guess===r.pick)continue;
@@ -150,11 +150,11 @@ export function* choiceFindings(history){
   }
 }
 
-export function choiceHypotheses(history){
+export function choiceHypotheses(history,profile){
   const supported={change:0,brief:0,analysis:0,sparse:0};
   const recent=[];
   let total=0,pending=0,mixed=0;
-  for(const {hypothesis} of choiceFindings(history)){
+  for(const {hypothesis} of choiceFindings(history,profile)){
     total++;
     if(hypothesis.status==='supported')supported[hypothesis.cause]++;
     else if(hypothesis.status==='mixed')mixed++;
@@ -166,10 +166,10 @@ export function choiceHypotheses(history){
 
 // Prepare once for all sample combinations in a request. Keep the private
 // evidence (including axes and dates) out of the public report.
-export function choiceFeedback(history,content,now){
+export function choiceFeedback(history,content,now,profile){
   const rows=history.filter(independent);
   if(!rows.some(r=>choiceOf(r)!==null&&choiceOf(r)!==r.pick&&(r.decision==='preference')===content))return [];
-  const described=rows.map(describe),rules=[];
+  const described=rows.map(r=>describe(r,profile)),rules=[];
   for(let i=described.length-1;i>=0;i--){
     const r=described[i];
     if(r.guess===null||r.guess===r.pick||(r.decision==='preference')!==content)continue;

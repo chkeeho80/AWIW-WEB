@@ -2,26 +2,8 @@ import { choiceOf, contrastGroup } from './reminique-choice-judgment.mjs';
 import { direction, minAlignment, project } from './reminique-choice-preference.mjs';
 import { dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
 
-// These two positions were known BEFORE the pick. They are not extra
-// judgments or training examples. No attempt to reconstruct older trials.
-export function setupChoiceReview(db){
-  db.exec(`CREATE TABLE IF NOT EXISTS memory_choice_reviews(
-    seq INTEGER PRIMARY KEY, review TEXT NOT NULL);
-    CREATE TRIGGER IF NOT EXISTS memory_choice_review_drop AFTER DELETE ON memory_image_choices BEGIN
-      DELETE FROM memory_choice_reviews WHERE seq=OLD.seq OR EXISTS(
-        SELECT 1 FROM json_each(review,'$.support') WHERE value=OLD.seq);
-    END;`);
-}
-
-export function saveChoiceReview(db,seq,trial){
-  const {review}=trial;
-  if(!review||trial.decision==='followed'||trial.decision==='other')return;
-  // The person can withdraw a supporting comparison while a preview is open.
-  const json=JSON.stringify(review);
-  db.prepare(`INSERT INTO memory_choice_reviews
-    SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM json_each(?,'$.support')
-      WHERE value NOT IN (SELECT seq FROM memory_image_choices))`).run(seq,json,json);
-}
+// Keep old store imports usable without coupling the evaluator to SQLite.
+export { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
 
 function* comparisons(rows){
   const independent=rows.filter(r=>r.decision!=='followed'&&r.decision!=='other');
@@ -66,9 +48,9 @@ export function reviewSummary(rows){
 
 // Match by the forecast being tested. For a potential hold this is the
 // original pick. Never pool a held guess with a correction or a new offer.
-function comparisonDays(rows,now,rule,review,list,current){
+function comparisonDays(rows,now,rule,review,list,current,profile){
   // A->B and B->A need not have the same record. Follow the proposed
-  // picture rather than its screen position when comparing directions.
+  // candidate rather than its screen position when comparing directions.
   const held=review.adjusted===null;
   const selected=review.adjusted??review.original;
   const axis=direction(current[selected],current[1-selected]);
@@ -78,7 +60,7 @@ function comparisonDays(rows,now,rule,review,list,current){
     if(content!==visual||origin.decision!==rule.method||x.cause!==review.cause||
        (x.adjusted===null)!==held||(x.original===null)!==(review.original===null)||
        (held&&!x.recheck)||row.candidates.length!==list.length||row.at>now)continue;
-    if(!content&&contrastGroup(row.candidates)!==rule.group)continue;
+    if(!content&&contrastGroup(row.candidates,profile)!==rule.group)continue;
     const values=content?row.semantic:row.candidates.map(c=>c.values);
     const forecast=x.adjusted??x.original;
     const other=direction(values[forecast],values[1-forecast]);
@@ -90,7 +72,7 @@ function comparisonDays(rows,now,rule,review,list,current){
     }
     samples.push(row);
   }
-  // One date, one vote. Neither reusing a picture nor repeatedly clicking
+  // One date, one vote. Neither reusing a candidate nor repeatedly clicking
   // the same position can establish a run. A long gap resets both ways.
   const seen=new Set(list.map(c=>c.id).filter(Boolean));
   const fresh=[];
@@ -129,14 +111,14 @@ function allowRetry(days,confirmed){
   return recent.length===3&&new Set(recent.flatMap(day=>day.map(r=>r.pick))).size>1;
 }
 
-export function reviewAdjustment(rows,now,rule,list,values,base,proposal,recheck){
+export function reviewAdjustment(rows,now,rule,list,values,base,proposal,recheck,profile){
   const original=choiceOf(base),adjusted=choiceOf(proposal);
   if(original===adjusted)return proposal;
   const review={cause:rule.disputed?'measurement':rule.cause,support:rule.support,original,adjusted};
-  // A refit can propose a new winner only for two pictures.
+  // A refit can propose a new winner only for two candidates.
   // After rollback, keep the proposal blind so new evidence can redeem it.
   const canRetry=adjusted===null&&recheck&&list.length===2&&base.validDay===undefined;
-  const days=list.length===2&&(adjusted!==null||canRetry)?comparisonDays(rows,now,rule,review,list,values):[];
+  const days=list.length===2&&(adjusted!==null||canRetry)?comparisonDays(rows,now,rule,review,list,values,profile):[];
   if(canRetry){
     review.recheck=true;
     if(days&&allowRetry(days,recheck==='confirmed')){

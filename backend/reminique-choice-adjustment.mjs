@@ -40,22 +40,22 @@ function corroboration({rows,now,list,disputed,base,values,reference,checks,prev
 
 // Suggestions and model/LoRA comparisons use the same reversible adjustment.
 // Keep both predictors intact: a hold is still a blind calibration trial.
-export function choicePredictor(rows,now,content=false,evidence=rows){
-  const rules=choiceFeedback(evidence,content,now);
+export function choicePredictor(rows,now,content=false,evidence=rows,profile){
+  const rules=choiceFeedback(evidence,content,now,profile);
   return (list,vectors,preview,reference)=>{
-    const fit=(history,input=vectors)=>content?selectPreference(input,history,now):forecastChoice(list,history,now);
+    const fit=(history,input=vectors)=>content?selectPreference(input,history,now):forecastChoice(list,history,now,profile);
     const trial=fit(rows);
     if(!trial||!rules.length||trial.confidence==='review')return trial;
     const base=choiceOf(trial);
-    const group=content?'content':contrastGroup(list);
+    const group=content?'content':contrastGroup(list,profile);
     const values=content?vectors:list.map(c=>c.values);
     // For larger sets a mismatch can veto a winner, but a lesson about
-    // one pair cannot promote a different picture over all its rivals.
+    // one pair cannot promote a different candidate over all its rivals.
     if(base===null&&list.length!==2)return trial;
     const first=base??0;
     let refit,measurement,sparse,requireOriginal=false;
     const axes=values.map((v,i)=>i===first?undefined:direction(values[first],v));
-    const compare=(rule,proposal,recheck)=>reviewAdjustment(evidence,now,rule,list,values,trial,proposal,recheck);
+    const compare=(rule,proposal,recheck)=>reviewAdjustment(evidence,now,rule,list,values,trial,proposal,recheck,profile);
     const hold=(rule,recheck)=>base===null?trial:compare(rule,{...trial,confidence:'review',trendSeq:0},recheck);
     const disputed=new Set();
     for(const rule of rules){
