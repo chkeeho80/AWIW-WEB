@@ -349,13 +349,46 @@ export function renderModelExperience(data,L,esc) {
     const line=(label,row)=>row.attempts?`<p>${label} · ${L(
       `${row.attempts}번 중 ${row.hits}번 맞힘 · 같은 비교에서 첫 그림은 ${row.first}번 선택`,
       `${row.hits} of ${row.attempts} correct · first image chosen ${row.first} times on the same trials`)}</p>`:'';
+    function decisions(judgment){
+      if(!judgment)return '';
+      const {attempts,held,contexts}=judgment;
+      if(!contexts.length)return '<p>'+L('다음 비교부터 레미가 예측하거나 보류한 결과를 따로 기록해요.',
+        'Starting with the next comparison, Remi tracks its own predictions and holds separately.')+'</p>';
+      const groups={color:L('색감 차이','Color'),light:L('밝기·대비 차이','Light and contrast'),
+        aspect:L('화면 비율 차이','Aspect ratio'),mixed:L('차이가 작거나 복합적','Subtle or mixed differences')};
+      const reasons={
+        none:L('두 방식 모두 예측하지 못해 보류','Held · neither method made a pick'),
+        learning:L('비슷한 비교가 4번 미만이라 보류','Held · fewer than four comparable trials'),
+        weak:L('첫 그림이나 무작위 선택보다 나은지 불분명해 보류','Held · no clear advantage over the first image or chance'),
+        close:L('두 방식의 성적이 비슷해 보류','Held · the two methods performed similarly'),
+        agree:L('두 방식의 예측이 일치','Both methods agreed'),
+        learned:L('학습 모델을 따름','Used the learned model'),
+        similar:L('비슷한 그림을 참고','Used similar examples'),
+      };
+      const groupsHtml=contexts.map(row=>{
+        const result=row.correct===null?'':row.correct?L(' · 맞힘',' · correct'):L(' · 빗나감',' · missed');
+        const tally=row.attempts===0?L(`모두 보류 · ${row.held}번`,`All held · ${row.held}`):L(`예측 ${row.attempts}번 중 ${row.hits}번 맞힘 · 보류 ${row.held}번`,
+          `${row.hits} of ${row.attempts} correct · ${row.held} held`);
+        return `<div class="rms-measure"><div>${groups[row.group]} · ${L(`그림 ${row.size}장`,`${row.size} images`)}<span>${tally}</span></div>
+          <p>${L('최근','Latest')} · ${reasons[row.decision]}${result}</p></div>`;
+      }).join('');
+      return `${line(L('레미의 판단','Remi’s decision'),judgment)}
+        <p>${L(`예측 ${attempts}번 · 판단 보류 ${held}번`,`${attempts} predictions · ${held} held`)}</p>
+        <details class="rms-assessment"><summary>${L('상황별 판단 기록','Decisions by comparison type')}</summary>
+          <p>${L('그림 수와 가장 큰 차이가 같은 비교끼리 모아 최근 결과에 더 무게를 둬요. 두 방식이 같은 그림을 골랐을 때와 다르게 골랐을 때도 나눠 봐요.',
+            'Recent results carry more weight for similar differences and the same number of images. Agreement and disagreement are evaluated separately.')}</p>
+          ${groupsHtml}
+          <p>${L('그림의 차이는 비교 기준이에요. 선택한 이유를 단정하지 않아요.','These differences describe the images. Your reasons for choosing them may vary.')}</p>
+        </details>`;
+    }
     return `<section><strong>${L('레미의 선택 예측','Remi’s choice predictions')}</strong>
       <p>${L('시나비크에서 그림을 직접 고르면 색감·밝기·대비·비율을 참고해 다음 선택을 예상해요. 표시 순서는 그대로예요.',
         'When you pick an image in Synavique, Remi uses color, brightness, contrast and shape to predict your next pick. Display order stays the same.')}</p>
       <p>${L(`최근 90일 · 비교 ${c.total}건 · 최대 200건`,`Last 90 days · ${c.total} comparisons · up to 200`)}</p>
+      ${decisions(c.judgment)}
       ${line(L('학습 모델','Learned model'),c.learned)}
       ${line(L('비슷한 그림','Similar examples'),c.similar)}
-      <p>${L('첫 선택과 동점은 맞힌 횟수와 시도 횟수에서 빼요.','First picks and ties are excluded from hits and attempts.')}</p>
+      <p>${L('예측을 보류한 비교는 적중 횟수와 시도 횟수에서 빼요.','Only actual predictions count toward hits and attempts.')}</p>
     </section>`;
   }
   const pause = data.active ? '' : !data.enabled ? L('AI별 기록을 멈췄어요.','AI tracking is paused.') :

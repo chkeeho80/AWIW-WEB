@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { measureVisual } from './reminique-visual.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
+import { judgeChoice, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { predictChoice } from './reminique-choice-model.mjs';
 
 const lifetime=90*86400000, windowMs=15*60000, limit=200;
@@ -16,6 +17,11 @@ export function setupImageChoices(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS memory_image_choices(
     seq INTEGER PRIMARY KEY, at INTEGER NOT NULL, candidates TEXT NOT NULL,
     pick INTEGER NOT NULL, learned INTEGER, similar INTEGER);
+    CREATE TABLE IF NOT EXISTS memory_image_judgments(
+      seq INTEGER PRIMARY KEY, decision TEXT NOT NULL);
+    CREATE TRIGGER IF NOT EXISTS memory_choice_release AFTER DELETE ON memory_image_choices BEGIN
+      DELETE FROM memory_image_judgments WHERE seq=OLD.seq;
+    END;
     CREATE TRIGGER IF NOT EXISTS memory_choice_exclude AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_image_choices WHERE EXISTS(
         SELECT 1 FROM json_each(candidates) WHERE value ->> '$.id'=NEW.asset);
@@ -44,13 +50,8 @@ async function describe(bytes) {
 
 const features=x=>x.values.map(v=>v/100);
 function summary(rows) {
-  const result={total:rows.length};
-  for(const name of ['learned','similar']){
-    const attempts=rows.filter(r=>r[name]!==null);
-    result[name]={attempts:attempts.length,hits:attempts.filter(r=>r[name]===r.pick).length,
-      first:attempts.filter(r=>r.pick===0).length};
-  }
-  return result;
+  return {total:rows.length,learned:choiceScore(rows,r=>r.learned),
+    similar:choiceScore(rows,r=>r.similar),judgment:judgmentReport(rows)};
 }
 
 export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now}) {
@@ -85,7 +86,8 @@ export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now
     return rows;
   }
   function history(tests,extra=[]) {
-    const rows=open().prepare(`SELECT c.* FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+    const rows=open().prepare(`SELECT c.*,j.decision FROM memory_image_choices c JOIN memory_events e ON e.seq=c.seq
+      LEFT JOIN memory_image_judgments j ON j.seq=c.seq
       WHERE c.at>? AND c.at<=? AND e.action='picked' ORDER BY c.seq DESC LIMIT ?`)
       .all(now()-lifetime,now(),limit).reverse().map(r=>({...r,candidates:JSON.parse(r.candidates)}));
     const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
@@ -121,7 +123,8 @@ export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now
     if(ids.some(x=>!live.has(x)))return;
     const candidates=items.map(x=>({id:x.assetId,version:live.get(x.assetId),values:batch.samples.get(x.id)}));
     const examples=rows.map(r=>({pick:r.pick,options:r.candidates.map(features)}));
-    batch.trial={candidates,...predictChoice(candidates.map(features),examples)};
+    const forecast=predictChoice(candidates.map(features),examples);
+    batch.trial={candidates,...forecast,decision:judgeChoice(candidates,forecast,rows)};
   }
   // Consume before awaiting verification of the winner. Never reconstruct a
   // missing forecast during scoring, including on retry or after a restart.
@@ -150,6 +153,7 @@ export function createImageChoices({open,scope,resultAssets,dataDir,now=Date.now
     const db=open();
     db.prepare('INSERT INTO memory_image_choices VALUES(?,?,?,?,?,?)')
       .run(seq,now(),JSON.stringify(trial.candidates),trial.pick,trial.learned,trial.similar);
+    db.prepare('INSERT INTO memory_image_judgments(seq,decision) VALUES(?,?)').run(seq,trial.decision);
     db.prepare('DELETE FROM memory_image_choices WHERE at<=? OR seq NOT IN (SELECT seq FROM memory_image_choices ORDER BY seq DESC LIMIT ?)').run(now()-lifetime,limit);
     db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
