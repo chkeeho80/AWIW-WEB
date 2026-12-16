@@ -59,6 +59,17 @@ function audioScope(db,domain){
   return {line,where:` AND ${kind}='${domain}'${conflict}`};
 }
 
+// The membership query already checks the current revision. Attach only
+// those digests to this exact result, without changing Set/Map consumers.
+// A new request, a copied result or another domain must recheck its inputs.
+const checkedVersions=new WeakMap();
+export function takeSignalVersions(allowed,ids,tests,domain){
+  const receipt=checkedVersions.get(allowed);
+  if(!receipt)return;
+  checkedVersions.delete(allowed);
+  if(receipt.ids===ids&&receipt.tests===tests&&receipt.domain===domain)return receipt.versions;
+}
+
 // Use the Gallery connection that owns character and production projections.
 // Voice lines and SFX descriptions share a per-query token. No text or text
 // fingerprint leaves this function. Preserve punctuation and case.
@@ -69,14 +80,18 @@ export function pairingSignalIds(db,ids,tests,domain='image'){
   const {where,line}=audio?audioScope(db,domain):{where:'',line:''};
   const rows=db.prepare(`SELECT i.id,i.signature${line} FROM images i JOIN sources s ON s.id=i.source_id
     WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${where}`).iterate(JSON.stringify(ids),...scope.args);
-  const groups=new Map();
+  const groups=new Map(),versions=domain==='image'?null:new Map();
   for(const row of rows){
-    if(tests?.has(revisionKey(row.id,row.signature)))continue;
-    if(!grouped){allowed.add(row.id);continue;}
-    const text=typeof row.line==='string'&&row.line.normalize('NFC').trim().replace(/\s+/gu,' ');
-    if(!text)continue;
-    if(!groups.has(text))groups.set(text,Symbol());
-    allowed.set(row.id,groups.get(text));
+    const version=tests||versions?revisionKey(row.id,row.signature):undefined;
+    if(tests?.has(version))continue;
+    if(grouped){
+      const text=typeof row.line==='string'&&row.line.normalize('NFC').trim().replace(/\s+/gu,' ');
+      if(!text)continue;
+      if(!groups.has(text))groups.set(text,Symbol());
+      allowed.set(row.id,groups.get(text));
+    }else allowed.add(row.id);
+    if(row.signature)versions?.set(row.id,version);
   }
+  if(versions)checkedVersions.set(allowed,{ids,tests,domain,versions});
   return allowed;
 }

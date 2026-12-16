@@ -47,7 +47,7 @@ export function createPlaybackChoices({profile,mediaType,features,prepare,sameGr
           candidates:JSON.parse(r.candidates),review:JSON.parse(r.review)}));
       const ids=[...new Set([...extra,...rows.flatMap(r=>r.candidates.map(c=>c.id))])];
       if(!ids.length)return {live:new Map(),rows:[]};
-      const {rows:live,accepts}=snapshotGroups(ids,tests);
+      const {rows:live,accepts}=snapshotGroups(ids,tests,extra);
       return {live:accepts(extra)?live:new Map(),rows:rows.filter(r=>
         accepts(r.candidates.map(c=>c.id))&&r.candidates.every(c=>live.get(c.id)===c.version))};
     }

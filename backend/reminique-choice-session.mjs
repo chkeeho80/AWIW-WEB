@@ -4,6 +4,7 @@ import { runChoiceReview } from './reminique-choice-advisor.mjs';
 import { adviceKey, adviceReport, adviceTrust, decideAdvice, readAdvice, setupAdvice } from './reminique-choice-feedback.mjs';
 import { checkMeaning, meaningPlan } from './reminique-choice-meaning.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
+import { takeSignalVersions } from './reminique-library-scope.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
@@ -88,7 +89,7 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     }
     return {items,ids,id,batch,current};
   }
-  function snapshotGroups(ids,tests) {
+  function snapshotGroups(ids,tests,current=ids) {
     const rows=new Map(),blocked=new Set();
     const db=open();
     const keys=JSON.stringify(ids);
@@ -107,7 +108,14 @@ export function createChoiceSession({engine,mediaType=engine.scope.domain,scope,
     }
     // An audio request consults several domains. Only resolve files for
     // the domain with eligible evidence, never an empty catalogue query.
-    const eligible=ids.filter(id=>!blocked.has(id));
+    // Keep the full owner check for the current candidates. For playback
+    // history, reuse the exact signatures from this same library query.
+    const checked=allowed&&takeSignalVersions(allowed,ids,tests,engine.scope.domain);
+    if(checked){
+      for(const [id,version] of checked)if(!blocked.has(id))rows.set(id,version);
+      for(const id of current)rows.delete(id);
+    }
+    const eligible=(checked?current:ids).filter(id=>!blocked.has(id));
     for(const item of eligible.length?resultAssets(eligible):[]){
       if(item.mediaType!==mediaType||item.availability!=='available'||!item.signature||blocked.has(item.id))continue;
       const version=revisionKey(item.id,item.signature);
