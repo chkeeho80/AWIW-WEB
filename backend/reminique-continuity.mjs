@@ -1,4 +1,5 @@
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
+import { calibratedForecast } from './reminique-forecast-calibration.mjs';
 import { createForecastReview, temperForecast } from './reminique-forecast-review.mjs';
 import { axis, reuseReason } from '../src/reminique-forecast.js';
 import { outcomeRequest, captionForecast, forecastSetting, settingTrial } from './reminique-forecast.mjs';
@@ -125,7 +126,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     clearTimeout(pendingCheck);
     memoryHistory.onForecastCommit?.(undefined);
   }
-  async function forecastReview(signal,point,until=Infinity,explanation){
+  // Bind private evidence to this one validated capture, never to the reply.
+  const adjustments=new WeakMap();
+  async function forecastReview(signal,point,until=Infinity,explanation,preview=null){
     if(closed)throw stale();
     const initial=settings();
     if(!initial.active)throw stale();
@@ -141,7 +144,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     validate();
     const pending=new Set(),graded=new Map();
-    const scores=reviewForecasts.scores(initial,null,catalog,pending,graded,row=>{
+    const scores=reviewForecasts.scores(initial,preview,catalog,pending,graded,row=>{
       const situation=situations.get(row);
       return situation?.[situation.kind==='edit'?'fontSize':axis[situation.kind]?.field];
     });
@@ -155,11 +158,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         progressOf(first)?.type==='purpose'&&first.text!==last.text&&
         ['purpose','withdrawn'].includes(progressOf(last)?.type);
     }
-    const context={pending,graded,point,until,validate,explanation,changedGoal};
+    const context={pending,graded,point,until,validate,explanation,changedGoal,preview};
     let behavior=[];
     try { behavior=await reviewForecasts.assess(pending,initial,catalog,signal,context); }
     catch { /* Unavailable evidence must not block a direct report. */ }
     validate();
+    if(preview&&context.adjustments?.length)adjustments.set(point,context.adjustments);
     return {scores,...(behavior.length?{behavior}:{}),...(context.learning?.length?{learning:context.learning}:{}),
       ...(context.verification?.length?{verification:context.verification}:{})};
   }
@@ -252,12 +256,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     // predictions to affect confidence. Capture settings for this key alone.
     const checking=compare===true||compare?.kind&&!compare.outcome;
     const preparing=reportedAt&&reviewForecasts.hasInputs?.(key);
-    const full=preparing||only&&checking&&reviewForecasts.canTemper(only.kind);
+    const kind=compare===true||compare==='caption'?'edit':compare?.kind;
+    const preview=!reportedAt&&kind&&reviewForecasts.hasChecks?.(kind)?kind:null;
+    const full=preparing||preview||only&&checking&&reviewForecasts.canTemper(only.kind);
     let point;
     try{point=await works.capture?.(key,full?undefined:only,displayed,state.omitted,compare?.kind);}
     catch{ /* Use the normal work lookup without attaching a situation. */ }
-    if(preparing&&point?.current?.()){
-      try{await forecastReview(undefined,point,reportedAt);}
+    if((preparing||preview)&&point?.current?.()){
+      try{await forecastReview(undefined,point,reportedAt??Date.now(),undefined,preview);}
       catch{ /* Optional interpretation checks cannot block the user's answer. */ }
     }
     return point;
@@ -434,9 +440,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return save(record,area,at,undefined,point);
     });
   }
-  function assessed(estimate,kind,state,catalog){
+  function assessed(estimate,state,point,key,now,value){
+    const {kind}=now;
     if(!['likely','risk'].includes(estimate?.direction)||!reviewForecasts.canTemper(kind))return estimate;
-    return temperForecast(estimate,reviewForecasts.scores(state,kind,catalog)[0]);
+    const usual=temperForecast(estimate,reviewForecasts.scores(state,kind,point.catalog)[0]);
+    const setting=value??now[kind==='edit'?'fontSize':axis[kind].field];
+    return calibratedForecast(usual,adjustments.get(point),key,now,setting,Date.now());
   }
   function forecast(request,key,point,revision,defer){
     const state=settings();
@@ -454,7 +463,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         ??{direction:'unsure',reason:'context'};
       if(refs)refs.push(root);
     }else estimate=forecastSetting(request,now,key,activeTrials(key,now.kind,state),situations,supporting);
-    const answer=assessed(estimate,now.kind,state,point.catalog);
+    const answer=assessed(estimate,state,point,key,now,request.value);
     if(refs&&['likely','risk'].includes(answer?.direction)){
       const issue=()=>{
         const current=settings();
@@ -489,7 +498,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(outcomes.has(row.id))return {...result,state:outcomes.get(row.id)};
       if(eligible.length===1&&eligible[0].id===row.id&&result.state==='review'){
         const estimate=captionForecast(row,key,now,attempts,situations);
-        if(estimate)return {...result,forecast:assessed(estimate,'edit',state,point.catalog)};
+        if(estimate)return {...result,forecast:assessed(estimate,state,point,key,now)};
       }
       return result;
     };

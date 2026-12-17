@@ -102,7 +102,7 @@ export function createForecastReview(db,eligible,history,settings,onUse){
     return [...totals.values()];
   }
   const canTemper=kind=>!!ready.get(kind,Date.now()-lifetime,minimumChecks-1);
-  return {issue,observe,scores,feedback,assess:actions.assess,hasInputs:actions.hasInputs,canTemper,last:()=>latest.get().at||0,clear:()=>clear.run()};
+  return {issue,observe,scores,feedback,assess:actions.assess,hasChecks:actions.hasChecks,hasInputs:actions.hasInputs,canTemper,last:()=>latest.get().at||0,clear:()=>clear.run()};
 }
 
 // A poor record can soften a prediction, never manufacture one or

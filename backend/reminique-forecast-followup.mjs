@@ -1,10 +1,11 @@
+import { calibration } from './reminique-forecast-calibration.mjs';
 import { diagnoseReactions } from './reminique-forecast-causes.mjs';
 
 const day=stamp=>new Date(stamp).toDateString();
 
 // Test a frozen contrast with the first two independent ratings of each
 // action. Choose the samples without looking at whether they agree.
-export function checkHypothesis(guess,basis,ratings){
+export function checkHypothesis(guess,basis,ratings,collect){
   const {kind,setting}=basis[0];
   const days=new Set(),works=new Set(),assets=new Set();
   const remember=r=>{
@@ -33,9 +34,11 @@ export function checkHypothesis(guess,basis,ratings){
   });
   const supporting=matches[0]+matches[1];
   const state=checked<4?'pending':supporting===4?'supported':matches.includes(0)?'challenged':'mixed';
-  return {kind,cause:guess.cause,pattern:guess.pattern,other:guess.other,
+  const result={kind,cause:guess.cause,pattern:guess.pattern,other:guess.other,
     positive:!!guess.positive,checked,supporting,state,
     samples:groups.map((g,i)=>({checked:g.length,supporting:matches[i]}))};
+  collect?.(result,groups,works,assets);
+  return result;
 }
 
 export function createHypothesisReview(db){
@@ -54,15 +57,15 @@ export function createHypothesisReview(db){
   const all=db.prepare('SELECT * FROM companion_forecast_hypotheses ORDER BY issued DESC');
   const put=db.prepare('INSERT OR IGNORE INTO companion_forecast_hypotheses VALUES(?,?,?,?,?,?,?)');
 
-  function review(records,latest){
+  function review(records,latest,{readOnly=false,unpaired=[]}={}){
     const ratings=records.filter(r=>r.target&&r.outcome&&Number.isFinite(r.setting));
     const guesses=[];
     const causes=diagnoseReactions(ratings,g=>guesses.push(g));
-    const verification=[];
-    if(ratings.length<6)return {causes,verification};
+    const verification=[],adjustments=[];
+    if(ratings.length<6)return {causes,verification,adjustments};
     const active=new Map(ratings.map(r=>[r.target,r]));
     const saved=all.all().map(g=>({...g,basis:JSON.parse(g.basis)}));
-    for(const {cause,pattern,other,positive,basis} of guesses){
+    for(const {cause,pattern,other,positive,basis} of readOnly?[]:guesses){
       const anchor=basis.reduce((a,b)=>a.at>b.at?a:b);
       if(latest&&anchor.target!==latest)continue;
       // Rolling windows must not keep moving the starting line forward.
@@ -79,13 +82,18 @@ export function createHypothesisReview(db){
       // Rank by the first report, not by when the work was used. A late
       // evaluation must not displace an earlier completed comparison.
       ratings.sort((a,b)=>a.firstRated-b.firstRated||a.observed-b.observed||a.target.localeCompare(b.target));
+      const outcomes=ratings.concat(unpaired);
+      function collect(result,groups,works,assets){
+        const rule=calibration(result,groups,works,assets,outcomes);
+        if(rule)adjustments.push(rule);
+      }
       for(const guess of saved){
         const basis=guess.basis.map(key=>active.get(key));
         if(basis.some(r=>!r||r.at>guess.issued))continue;
-        verification.push(checkHypothesis(guess,basis,ratings));
+        verification.push(checkHypothesis(guess,basis,ratings,collect));
       }
     }
-    return {causes,verification};
+    return {causes,verification,adjustments};
   }
   return review;
 }

@@ -175,8 +175,9 @@ export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
   if(behavior.length){
     lines.push(L('결과를 기다리는 동안 사용 기록에서 찾은 단서야. 적중률에는 넣지 않았어.',
       'These are clues from how you used the results. They don’t count toward accuracy.'));
-    for(const {kind,support,contradict,strong,changed} of behavior){
-      const reason=strong?L('여러 날 다른 작품에 다시 써서 단서가 더 뚜렷해','Reuse across works and days gives a clearer clue'):
+    for(const {kind,support,contradict,strong,changed,reconsidered} of behavior){
+      const reason=reconsidered?L('반복해서 쓴 뒤의 평가가 내 짐작과 달라서 이번엔 약한 단서로만 봤어','Later ratings challenged my guess about repeated reuse, so I’m treating it as a weak clue'):
+        strong?L('여러 날 다른 작품에 다시 써서 단서가 더 뚜렷해','Reuse across works and days gives a clearer clue'):
         changed?L('설정을 여러 번 바꾼 뒤 다른 결과를 썼어','You tried several settings and used another result'):
           L('다른 작품에 가져다 썼어','You used the result in another work');
       const same=support?L('맞았을 가능성 '+support+'건',support+' possibly right'):'';
@@ -188,7 +189,7 @@ export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
     lines.push(L('다시 쓴 이유나 나중 평가를 내 해석과 비교했어. 설정 예측 점수와는 따로 봐.',
       'I track reuse and later feedback separately from forecast accuracy.'));
     const patterns=patternNames(L);
-    for(const {kind,pattern,agree,disagree,held,pendingHeld,pendingShift=0,repair,liked,causes} of learning){
+    for(const {kind,pattern,agree,disagree,held,pendingHeld,pendingShift=0,pendingVerified=0,repair,liked,causes} of learning){
       const detail=[labels[kind],patterns[pattern]];
       if(agree+disagree)detail.push(L('나중 평가와 일치 '+agree+'건, 불일치 '+disagree+'건',
         agree+' agreed with later ratings, '+disagree+' differed'));
@@ -200,7 +201,9 @@ export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
       lines.push(detail.join(' · '));
       if(pendingShift)lines.push(L('같은 설정에서 여러 행동 뒤의 평가가 달라져서 이번 '+pendingShift+'건은 판단을 미뤘어.',
         'Ratings changed across different actions at this setting. I held off on '+pendingShift+' pending.'));
-      const repeatedMiss=pendingHeld-pendingShift;
+      if(pendingVerified)lines.push(L('같은 설정에서 이 행동을 보고 짐작한 것과 실제 평가가 두 번 다 달랐어. 이번 '+pendingVerified+'건은 판단을 미뤘어.',
+        'Both ratings at this setting differed from what this action suggested. I held off on '+pendingVerified+' pending.'));
+      const repeatedMiss=pendingHeld-pendingShift-pendingVerified;
       if(repeatedMiss)lines.push(L('최근 이 행동을 자주 잘못 읽어서 이번 '+repeatedMiss+'건은 판단을 미뤘어.',
         'I’ve misread this behavior recently, so I’m holding off on '+repeatedMiss+' pending.'));
     }
@@ -214,6 +217,11 @@ export const needsCaution=s=>!!s&&s.hits+s.misses>=minimumChecks&&s.hits<s.misse
 
 export function forecastLabel(value,L){
   if(!value)return '';
+  if(value.verifiedShift)return value.direction==='likely'?
+    L('가까운 설정에서는 결과가 좋았어. 다만 이 설정으로 만든 다른 작품들은 최근 평가가 나빠져서 이번엔 조심스러워.',
+      'Nearby settings worked, but recent ratings fell for other works at this setting. I’m less sure this time.'):
+    L('가까운 설정에서는 불편이 있었어. 다만 이 설정으로 만든 다른 작품들은 최근 평가가 좋아져서 이번에도 그럴지는 모르겠어.',
+      'Nearby settings caused problems, but recent ratings improved for other works at this setting. The issue may not recur.');
   if(value.cautious)return (value.direction==='likely'?
     L('가까운 설정에서는 결과가 좋았어.','Nearby settings worked before.'):
     L('가까운 설정에서는 불편이 있었어.','Nearby settings caused problems before.'))+
@@ -245,6 +253,7 @@ export function forecastHint(value){
     risk:'비슷한 조건의 경험으로 볼 때 불편이 남을 가능성이 있습니다.',
     unsure:'비교할 경험이 부족하거나 엇갈려 결과를 예상하기 어렵습니다.',
   }[value?.direction];
-  const caution=value?.cautious?'이 분야에서는 최근 예상이 자주 빗나갔으므로 특히 신중하게 답하세요. ':'';
+  const caution=value?.verifiedShift?' 같은 설정의 최근 평가가 이전과 달라졌으므로 특히 신중하게 답하세요. ':
+    value?.cautious?'이 분야에서는 최근 예상이 자주 빗나갔으므로 특히 신중하게 답하세요. ':'';
   return summary?summary+caution+' 이번 결과를 단정하거나 수치로 표현하지 마세요. 취향이나 실행 권한으로 간주하지 마세요. ':'';
 }

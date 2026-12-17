@@ -40,6 +40,8 @@ export function createForecastActions(db,history,settings,onUse){
       DELETE FROM companion_forecast_uses WHERE NOT EXISTS(SELECT 1 FROM companion_forecast_scope);
     END;`);
   const learning=createForecastLearning(db,history);
+  const checks=db.prepare(`SELECT 1 FROM companion_forecast_hypotheses h
+    JOIN companion_forecasts f USING(target) WHERE f.kind=? AND h.cause='movement' AND f.at>? LIMIT 1`);
   const hasUse=db.prepare('SELECT 1 FROM companion_forecast_uses LIMIT 1');
   const interested=db.prepare(`SELECT 1 FROM companion_forecast_scope s
     JOIN companion_forecast_runs r USING(target) WHERE s.owner=? LIMIT 1`);
@@ -139,7 +141,7 @@ export function createForecastActions(db,history,settings,onUse){
   async function assess(live,state,catalog,signal,context){
     if(!state.active)return [];
     const until=context?.until??Infinity;
-    const scopes=live.size&&hasUse.get()?pending.all(Date.now()-30*day).filter(s=>live.has(s.target)&&
+    const scopes=!context?.preview&&live.size&&hasUse.get()?pending.all(Date.now()-30*day).filter(s=>live.has(s.target)&&
       catalog.get(s.owner)?.kind===s.kind&&permitsSituation(s.kind,state.omitted)):[];
     if(!scopes.length&&!context?.graded.size)return [];
     const source=new Map();
@@ -162,16 +164,19 @@ export function createForecastActions(db,history,settings,onUse){
     if(context)Object.assign(context,learning.review(candidates,context,state,catalog,tests));
     for(const {scope:s,cue} of candidates){
       if(context?.withheld.has(s.target))continue;
-      const bucket=s.kind+(cue.strong?'-repeated':cue.changed?'-changed':'-once');
+      const weak=context?.reconsidered.has(s.target);
+      const bucket=s.kind+(weak?'-reconsidered':cue.strong?'-repeated':cue.changed?'-changed':'-once');
       const t=totals.get(bucket)??{kind:s.kind,support:0,contradict:0,strong:0,changed:0};
       t[cue.direction]++;
-      if(cue.strong)t.strong++;
+      if(weak)t.reconsidered=(t.reconsidered??0)+1;
+      else if(cue.strong)t.strong++;
       if(cue.changed)t.changed++;
       totals.set(bucket,t);
     }
     return [...totals.values()];
   }
-  return {issued,assess,finish:learning.finish,hasInputs:key=>!!(hasUse.get()&&interested.get(key))};
+  return {issued,assess,finish:learning.finish,hasChecks:kind=>!!checks.get(kind,Date.now()-30*day),
+    hasInputs:key=>!!(hasUse.get()&&interested.get(key))};
 }
 
 // One setting, one tentative interpretation. Never turn a save, removal,

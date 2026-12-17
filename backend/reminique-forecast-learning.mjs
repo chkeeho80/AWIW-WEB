@@ -1,3 +1,4 @@
+import { calibratedAction } from './reminique-forecast-calibration.mjs';
 import { createHypothesisReview } from './reminique-forecast-followup.mjs';
 import { diagnoseReactions, forecastValueKey } from './reminique-forecast-causes.mjs';
 import { keyOf } from './reminique-creation.mjs';
@@ -73,7 +74,7 @@ export function createForecastLearning(db,history){
     put.run(row.target,row.owner,row.observed,row.pattern,row.positive,row.held,row.refs,row.assets,row.reason??null,row.firstRated??null);
   }
   function review(candidates,{pending,graded,point,until,explanation,changedGoal},state,catalog,tests){
-    const known=new Map(),records=[],buckets=new Map(),withheld=new Set(),next=new Map();
+    const known=new Map(),records=[],buckets=new Map(),withheld=new Set(),reconsidered=new Set(),next=new Map();
     function bucket(kind,pattern){
       const key=kind+'/'+pattern;
       if(!buckets.has(key))buckets.set(key,{kind,pattern,agree:0,disagree:0,held:0,pendingHeld:0});
@@ -97,7 +98,9 @@ export function createForecastLearning(db,history){
       withheld.add(row.target);
       return true;
     }
+    const unpaired=new Map(graded);
     for(const row of rows.all()){
+      unpaired.delete(row.target);
       if(pending.has(row.target)){known.set(row.target,row);continue;}
       const answer=graded.get(row.target),links=[];
       if(!answer||answer.at<=row.observed||answer.at>=until||!visible(row,answer.kind,state,catalog,tests,explanation,links))continue;
@@ -127,7 +130,8 @@ export function createForecastLearning(db,history){
       const same=previous&&previous.pattern===pattern&&previous.refs===refs&&previous.assets===assets&&previous.observed===observed;
       const prior=previous?.reason&&JSON.parse(previous.reason);
       const reason=prior&&relevant.some(u=>u.seq===prior.seq)?previous.reason:null;
-      const row={target,owner,observed,pattern,positive:Number(!cue.changed),held:same?previous.held:null,refs,assets,reason,kind,value:scope.value};
+      const row={target,owner,observed,pattern,positive:Number(!cue.changed),held:same?previous.held:null,refs,assets,reason,kind,
+        value:scope.value,started:scope.at,links:relevant.map(u=>u.key)};
       next.set(target,row);
       if(explanation&&!cue.changed){
         annotated.set(target,row);
@@ -135,11 +139,12 @@ export function createForecastLearning(db,history){
       }
       if(reason)explained(row,kind);
     }
-    let verification;
+    // A rating without any reading cannot prove a behavior pattern.
+    // Keep it separate from excluded, explained or hidden readings.
+    const {causes,verification,adjustments}=followUp(records,undefined,{
+      readOnly:!!point||!!explanation,unpaired:[...unpaired.values()].filter(r=>r.at<until)
+    });
     if(!point&&!explanation){
-      const result=followUp(records);
-      const causes=result.causes;
-      verification=result.verification;
       for(const r of records)if(r.outcome&&!r.agrees)countCause(bucket(r.kind,r.pattern),causes.get(r)??'unknown');
     }
     records.sort((a,b)=>b.at-a.at);
@@ -148,7 +153,9 @@ export function createForecastLearning(db,history){
       // Recompute pending caution when supporting answers are forgotten.
       // Never import feedback received after this action into its reading.
       const check=checkInterpretation(records,kind,pattern,owner,row.observed,row.value);
-      const held=Number(check.hold);
+      const action=!row.reason&&calibratedAction(adjustments,row);
+      const held=Number(check.hold||action==='hold');
+      if(!held&&action==='weak')reconsidered.add(target);
       if(row.held!==held){
         row.held=held;
         if(!point)store(row);
@@ -157,7 +164,8 @@ export function createForecastLearning(db,history){
         withheld.add(target);
         const group=bucket(kind,pattern);
         group.pendingHeld++;
-        if(check.movement)group.pendingShift=(group.pendingShift??0)+1;
+        if(action==='hold')group.pendingVerified=(group.pendingVerified??0)+1;
+        else if(check.movement)group.pendingShift=(group.pendingShift??0)+1;
       }
     }
     // A stated reason takes priority over indirect agreement with a later
@@ -186,7 +194,7 @@ export function createForecastLearning(db,history){
     // A report may arrive before the debounced check, or without opening
     // the star. Its preparation sees earlier events only, never the answer.
     if(point)prepared.set(point,{next,records,changedGoal});
-    return {withheld,learning:[...buckets.values()],verification};
+    return {withheld,reconsidered,adjustments,learning:[...buckets.values()],verification};
   }
   function finish(target,point,at,outcome){
     const prior=prepared.get(point),frozen=prior?.next.get(target);
