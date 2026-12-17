@@ -101,7 +101,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       live.set(row.id,row);
     }
     return live;
-  });
+  },memoryHistory,settings);
   let lastDecisionAt=Math.max(reviewForecasts.last(),db.prepare('SELECT max(at) stamp FROM companion_memories').get().stamp||0);
   function settings() {
     const {enabled,revision}=prefs.get(),auto=reference.read(),state=memoryHistory.status();
@@ -652,11 +652,22 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(scoped||!exact())throw invalid();
       const initial=settings();
       if(!initial.active)throw stale();
+      const version=memoryHistory.workVersion?.();
       const catalog=await works.catalog();
       signal?.throwIfAborted();
       const live=settings();
       if(!live.active||live.revision!==initial.revision||live.auto.revision!==initial.auto.revision)throw stale();
-      return {data:{scores:reviewForecasts.scores(live,null,catalog)}};
+      const pending=new Set();
+      const scores=reviewForecasts.scores(live,null,catalog,pending);
+      let behavior=[];
+      try { behavior=await reviewForecasts.assess(pending,live,catalog,signal); }
+      catch { /* Unavailable output evidence leaves direct feedback intact. */ }
+      signal?.throwIfAborted();
+      const end=settings();
+      if(!end.active||end.revision!==live.revision||end.auto.revision!==live.auto.revision||
+        end.omitted.size!==live.omitted.size||[...end.omitted].some(key=>!live.omitted.has(key))||
+        memoryHistory.workVersion?.()!==version)throw stale();
+      return {data:{scores,...(behavior.length?{behavior}:{})}};
     }
     if(action==='forecast'||action==='forecastResult'){
       const reporting=action==='forecastResult';

@@ -252,7 +252,10 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   async function local(intent,area,signal) {
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
-    if(intent.action==='forecastReview')return forecastReviewLabel((await api(intent,signal)).scores,L);
+    if(intent.action==='forecastReview'){
+      const {scores,behavior}=await api(intent,signal);
+      return forecastReviewLabel(scores,L,behavior);
+    }
     if(intent.action==='forecast'||intent.action==='forecastResult'){
       if(!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
       const displayed=displayedEditResult(scope.work);

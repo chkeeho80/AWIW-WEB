@@ -10,6 +10,11 @@ export const resultTopics={
   image:{shape:'imageShape'},video:{shape:'direction',seconds:'duration',generateAudio:'sound'},
   music:{bpm:'tempo',seconds:'musicLength'},voice:{voice:'voiceRequest'},sfx:{seconds:'sfxLength'},
 };
+export function inputUse(kind,action,was,added){
+  if(!Object.hasOwn(inputs,kind)||!['added','role'].includes(action))return false;
+  const input=text=>text.split(',').some(role=>inputs[kind].includes(role));
+  return !input(was)&&input(added);
+}
 const inputs={
   image:['original','reference'],motion:['input','reference'],music:['input'],voice:['input','reference'],
   canvas:['reference'],edit:['input'],video:['clip','timeline','sound','input'],
@@ -162,11 +167,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   function observe(kind,action,asset,was,added,owner,seq){
     if(!asset||!isWorkspaceRequest())return;
     const picked=action==='picked';
-    if(!picked){
-      if(!Object.hasOwn(inputs,kind)||!['added','role'].includes(action))return;
-      const input=text=>text.split(',').some(role=>inputs[kind].includes(role));
-      if(input(was)||!input(added))return;
-    }
+    if(!picked&&!inputUse(kind,action,was,added))return;
     const db=open(),current=settings();
     if(!current.active||current.blocked.has('medium'))return;
     const key=picked?'picked':'reused';

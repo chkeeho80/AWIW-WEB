@@ -196,7 +196,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         try { choices.get(trial.domain)?.save(added.lastInsertRowid,trial); }
         catch { /* Optional predictions never block the real choice. */ }
       }
-      saved.push({owner,action});
+      saved.push({owner,action,asset,was,now,seq:added.lastInsertRowid});
       if(live && !contextual && (kind||action==='picked') && asset && !restored.has(owner)){
         try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
         catch { /* Optional comparison history must not interrupt the journal. */ }
@@ -220,7 +220,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch{ /* Retain only facts from a successfully projected save below. */ }
     if(saved){
       if(kind)try{signals.observe(kind,saved);}catch{ /* Already committed. */ }
-      return;
+      return saved;
     }
     if(entries){
       try{
@@ -232,10 +232,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     recovery.retain(settings?.started,at,entries);
   }
   // Invalidate in-flight work reads even on an unrecorded or failed save.
-  let workVersion=0;
+  let workVersion=0,forecastCommit;
   function commit(kind,before,after,resolve) {
     workVersion++;
-    record(since=>{
+    const events=record(since=>{
       const previous=project(kind,before,resolve),current=project(kind,after,resolve);
       for(const [key,prior] of previous){
         if(!prior.deleted&&(!current.has(key)||current.get(key).deleted)){
@@ -244,6 +244,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       }
       return changes(kind,previous,current,since);
     },kind);
+    if(events)try { forecastCommit?.(kind,before,after,events); }
+    catch { /* A missing cue must never change the saved work or its journal. */ }
     try { modelExperience.commitControls(kind,before,after,resolve); }
     catch { /* A saved work remains valid even when optional preference storage fails. */ }
   }
@@ -470,6 +472,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
+    forecastAsset:resultAsset,forecastMedia:workMedia,onForecastCommit(fn){forecastCommit=fn;},
     allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,

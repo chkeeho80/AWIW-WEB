@@ -38,6 +38,7 @@ export function parseOutcome(words){
 // No user supplied text, values, source ids or counts cross this boundary.
 
 export function asksForecastReview(message){
+  if(/^(?:레미(?:니크)?야?[, ]+)?(?:내\s*)?(?:행동|사용\s*기록)(?:으로|을|를)\s*(?:보면|봤을\s*때|보고)?\s*(?:네\s*)?(?:예상|예측)(?:이|은)?\s*(?:얼마나\s*)?맞았어[?？!.~ㅋㅎ ]*$/.test(message))return true;
   return /^(?:(?:레미(?:니크)?야?|reminique)[, ]+)?(?:(?:(?:내|네|너의|그동안|최근|요즘)\s*)?(?:예측|예상)(?:을|이|은|는)?\s*(?:얼마나\s*(?:잘\s*)?(?:맞았어|맞혔어|맞췄어|맞아)|몇\s*번\s*(?:맞았어|맞혔어|맞췄어)|(?:성적|결과|정확도|적중률)(?:가|를|이|은|는)?\s*(?:어때|알려\s*줘|보여\s*줘|확인해\s*줘)?)|how accurate are your predictions|prediction accuracy)[?？!.~ㅋㅎ ]*$/i.test(message);
 }
 
@@ -47,7 +48,7 @@ export function verdictLabel(verdict,L){
   return '';
 }
 
-export function forecastReviewLabel(scores,L){
+export function forecastReviewLabel(scores,L,behavior=[]){
   if(!scores.length)return L('최근 30일 동안 비교할 예상이 아직 없어. 판단을 보류하거나 과거 결과를 떠올린 건 세지 않아.',
     'No forecasts to check in the last 30 days. I leave out past results and cases where I held off.');
   const labels={edit:L('자막','Captions'),image:L('이미지','Images'),music:L('음악','Music'),motion:L('동작 영상','Motion'),voice:L('음성','Voice')};
@@ -65,6 +66,18 @@ export function forecastReviewLabel(scores,L){
     if(weak.length)lines.push(L(weak.join(', ')+' 쪽은 빗나간 적이 더 많아서 다음엔 더 조심할게.',
       'I missed more often than I was right for '+weak.join(', ')+'. I’ll be more cautious there.'));
     else if(scores.every(s=>s.hits+s.misses<minimumChecks))lines.push(L('아직은 결과가 적어서 실력을 판단하기엔 일러.','It’s too early to judge my accuracy.'));
+  }
+  if(behavior.length){
+    lines.push(L('결과를 기다리는 동안 사용 기록에서 찾은 단서야. 적중률에는 넣지 않았어.',
+      'These are clues from how you used the results. They don’t count toward accuracy.'));
+    for(const {kind,support,contradict,strong,changed} of behavior){
+      const reason=strong?L('여러 날 다른 작품에 다시 써서 단서가 더 뚜렷해','Reuse across works and days gives a clearer clue'):
+        changed?L('설정을 여러 번 바꾼 뒤 다른 결과를 썼어','You tried several settings and used another result'):
+          L('다른 작품에 가져다 썼어','You used the result in another work');
+      const same=support?L('맞았을 가능성 '+support+'건',support+' possibly right'):'';
+      const opposite=contradict?L('빗나갔을 가능성 '+contradict+'건',contradict+' possibly wrong'):'';
+      lines.push([labels[kind],reason,same,opposite].filter(Boolean).join(' · '));
+    }
   }
   return lines.join('\n');
 }

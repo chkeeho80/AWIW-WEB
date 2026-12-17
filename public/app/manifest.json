@@ -1389,7 +1389,7 @@
     },
     {
       "path": "src/reminique-continuity.js",
-      "sha256": "e9461228a5b6a305a29e0f65cb69aeed236d53aeb58deb319c27943e34a9cac3"
+      "sha256": "c9377038b4fc9c77d7dc4fc106f3f5c98aec802be71fa229fa9b297178251581"
     },
     {
       "path": "src/reminique-control-delivery.js",
@@ -1437,7 +1437,7 @@
     },
     {
       "path": "src/reminique-forecast.js",
-      "sha256": "ac58457f956931234927aed2a2755c1e1dc686ebadc79bac036f2f29d151d0ee"
+      "sha256": "d382ff0cd7267874ed44101818215ef8192e57a54ad43fb3ae93b56a13c0b87c"
     },
     {
       "path": "src/reminique-history.js",
@@ -1867,8 +1867,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 529441,
-      "sha256": "fbe6de0c11db409454c4b6a511b9c162c56f17ea681e056500a7dc5d900f729b"
+      "size": 530467,
+      "sha256": "925a1652b886aeb343a3e989a6ec27a6cdd16148496c8ccea397da9c8166b57d"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-B3EGBBHT.js",

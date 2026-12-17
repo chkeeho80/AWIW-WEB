@@ -1,7 +1,7 @@
 import { expressionAllowed } from './reminique-expression.mjs';
 import { paletteOf } from './reminique-palette.mjs';
 import { randomUUID } from 'node:crypto';
-import { completedOutput, revisionKey } from './reminique-evidence.mjs';
+import { completedOutput, revisionKey, matchingJobs, visitImageFiles, matchesOutputTime } from './reminique-evidence.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { projectKey, cardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
@@ -138,12 +138,8 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     }
     if(!runs.size&&!db.prepare(`SELECT 1 FROM memory_edit_outcomes JOIN memory_result_feedback USING(asset,field)
       WHERE field='shape' AND delivery='match' AND at>? LIMIT 1`).get(time-age))return {items:[]};
-    const api=workMedia(),tests=await api.tests(),jobs=new Map(),images=new Map();
-    for(const j of api.jobs()){
-      const key=runKey(j.environmentId,j.promptId);
-      if(!runs.has(key))continue;
-      jobs.set(key,jobs.has(key)?null:j);
-    }
+    const api=workMedia(),tests=await api.tests();
+    const jobs=matchingJobs(api,runs,j=>runKey(j.environmentId,j.promptId));
     const found=new Map(),outputs=new Map(),derivatives=[],denied=new Set();
     function attach(asset,key,index,created,d,source){
       if(!Number.isSafeInteger(index)||index<0||!runs.has(key))return;
@@ -171,23 +167,7 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       if(receipt&&runs.get(key).some(r=>submitted(r,sent)!==submitted(r,receipt.settings)))return;
       attach(asset,key,index,created,sent,j.madeBy.feature);
     }
-    for(const [key,j] of jobs){
-      if(!j||j.origin!=='composer-image'||j.status!=='complete')continue;
-      if(!images.has(j.environmentId))images.set(j.environmentId,[]);
-      images.get(j.environmentId).push(j.promptId);
-    }
-    for(const [env,ids] of images){
-      for(let start=0;start<ids.length;start+=64){
-        const batch=ids.slice(start,start+64),files=await api.assets(env,batch);
-        files.forEach((group,i)=>{
-          const key=runKey(env,batch[i]),job=jobs.get(key);
-          for(const {assetId,index} of group){
-            const file=job.files?.[index];
-            if(file?.type==='output')jobOutput(assetId,key,index);
-          }
-        });
-      }
-    }
+    await visitImageFiles(api,jobs,jobOutput);
     if(scope!==settings().scope)throw invalid(409);
     const saved=db.prepare("SELECT at FROM memory_events WHERE asset=? AND action='saved' AND anchor=?");
     api.receipts((type,asset,info)=>{
@@ -209,11 +189,7 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       if(!row||denied.has(row.asset))return false;
       const asset=resultAsset(row.asset);
       if(asset?.mediaType!==media[row.kind]||tests.has(revisionKey(row.asset,asset.signature)))return false;
-      if(row.kind==='image'&&!row.parent){
-        // The path lookup alone cannot distinguish an overwritten image.
-        const job=jobs.get(row.key),modified=Date.parse(asset.modified);
-        if(!(modified>=Date.parse(job.submittedAt)&&modified<=Date.parse(job.finishedAt)+1000))return false;
-      }
+      if(row.kind==='image'&&!row.parent&&!matchesOutputTime(jobs.get(row.key),asset))return false;
       row.stamp=results.revision(row.asset);
       row.title=String(asset.title||'').slice(0,120);
       return available(row);

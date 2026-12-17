@@ -28,6 +28,44 @@ export function completedOutput(job,kind,index,asset) {
     (!registered || registered.assetId===asset);
 }
 
+// Use the same job identity and output slots for work reviews and forecasts.
+// Duplicated job identities are ambiguous even if only one job is complete.
+export function matchingJobs(api,runs,identify){
+  const jobs=new Map();
+  for(const job of api.jobs()){
+    const key=identify(job);
+    if(runs.has(key))jobs.set(key,jobs.has(key)?null:job);
+  }
+  return jobs;
+}
+
+export async function visitImageFiles(api,jobs,accept,signal){
+  const images=new Map();
+  for(const [key,j] of jobs){
+    if(j?.origin!=='composer-image'||j.status!=='complete')continue;
+    if(!images.has(j.environmentId))images.set(j.environmentId,[]);
+    images.get(j.environmentId).push({key,j});
+  }
+  for(const [env,list] of images){
+    for(let start=0;start<list.length;start+=64){
+      signal?.throwIfAborted();
+      const batch=list.slice(start,start+64);
+      const files=await api.assets(env,batch.map(row=>row.j.promptId));
+      files.forEach((group,i)=>{
+        const {key,j}=batch[i];
+        for(const {assetId,index} of group){
+          if(j.files?.[index]?.type==='output')accept(assetId,key,index);
+        }
+      });
+    }
+  }
+}
+
+export function matchesOutputTime(job,asset){
+  const modified=Date.parse(asset.modified);
+  return modified>=Date.parse(job.submittedAt)&&modified<=Date.parse(job.finishedAt)+1000;
+}
+
 export async function verifiedTests(dataDir) {
   let raw;
   try { raw = await readFile(join(dataDir,'reminique-test-outputs.json'),'utf8'); }

@@ -1,3 +1,4 @@
+import { createForecastActions } from './reminique-forecast-actions.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { trialValues } from './reminique-retries.mjs';
 import { axis, needsCaution, minimumChecks } from '../src/reminique-forecast.js';
@@ -11,7 +12,7 @@ function identity(key,point,root,value){
   if(series&&Object.hasOwn(axis,kind))return keyOf(key,[kind,series,value??point[axis[kind].field]]);
 }
 
-export function createForecastReview(db,eligible){
+export function createForecastReview(db,eligible,history,settings){
   db.exec(`CREATE TABLE IF NOT EXISTS companion_forecasts(
       target TEXT PRIMARY KEY,kind TEXT NOT NULL,at INTEGER NOT NULL,
       expected TEXT NOT NULL,evidence TEXT NOT NULL,assets TEXT NOT NULL,result TEXT);
@@ -25,6 +26,7 @@ export function createForecastReview(db,eligible){
     BEGIN
       DELETE FROM companion_forecasts WHERE result=OLD.id OR OLD.id IN (SELECT value FROM json_each(evidence));
     END;`);
+  const actions=createForecastActions(db,history,settings);
   const expire=db.prepare('DELETE FROM companion_forecasts WHERE at<=?');
   expire.run(Date.now()-lifetime);
   const ready=db.prepare('SELECT 1 FROM companion_forecasts WHERE kind=? AND result IS NOT NULL AND at>? LIMIT 1 OFFSET ?');
@@ -44,8 +46,9 @@ export function createForecastReview(db,eligible){
     expire.run(Date.now()-lifetime);
     // One prediction per condition. Retrying a provider or asking in
     // another room must not replace the first answer or renew its lifetime.
-    put.run(target,point.kind,at,estimate.direction==='likely'?'worked':'failed',
+    const inserted=put.run(target,point.kind,at,estimate.direction==='likely'?'worked':'failed',
       JSON.stringify([...new Set(evidence)]),JSON.stringify(point.assets??[]));
+    if(inserted.changes)actions.issued(target,key,point,request);
     trim.run();
   }
   function observe(row,id,at){
@@ -66,7 +69,7 @@ export function createForecastReview(db,eligible){
     if(!ids.every(id=>live.has(id)))return;
     return live.get(row.result).outcome===row.expected?'hit':'miss';
   }
-  function scores(state,kind=null,catalog){
+  function scores(state,kind=null,catalog,pending){
     if(!state.active)return [];
     expire.run(Date.now()-lifetime);
     const rows=select.all(kind,kind);
@@ -86,7 +89,7 @@ export function createForecastReview(db,eligible){
       const actual=live.get(row.result)?.outcome;
       if(row.result&&!actual)continue;
       const score=totals.get(row.kind)??{kind:row.kind,hits:0,misses:0,pending:0};
-      if(!actual)score.pending++;
+      if(!actual){score.pending++;pending?.add(row.target);}
       else if(actual===row.expected)score.hits++;
       else score.misses++;
       totals.set(row.kind,score);
@@ -94,7 +97,7 @@ export function createForecastReview(db,eligible){
     return [...totals.values()];
   }
   const canTemper=kind=>!!ready.get(kind,Date.now()-lifetime,minimumChecks-1);
-  return {issue,observe,scores,feedback,canTemper,last:()=>latest.get().at||0,clear:()=>clear.run()};
+  return {issue,observe,scores,feedback,assess:actions.assess,canTemper,last:()=>latest.get().at||0,clear:()=>clear.run()};
 }
 
 // A poor record can soften a prediction, never manufacture one or

@@ -469,7 +469,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     } else step(job, 'sound', { status: 'skipped' });
     try {
       if (saved && typeof indexVideoAsset === 'function') {
-        const asset = await indexVideoAsset(saved, { outputRoot: location.root, videoGeneration: { version: 1, kind: 'motion', environmentId: job.environmentId, promptId, engine: 'h3-character-swap',
+        const asset = await indexVideoAsset(saved, { outputRoot: location.root, videoGeneration: { version: 1, kind: 'motion', runId: job.id, createdAt: job.createdAt, environmentId: job.environmentId, promptId, engine: 'h3-character-swap',
           baseSourceId: job.baseSourceId, referenceSourceId: job.referenceSourceId, start: job.start, seconds: job.seconds, width: job.width, height: job.height, options: job.options, ...(job.source ? { referenceSource: job.source } : {}) } });
         if (asset?.assetId) job.result.assetId = asset.assetId;
       }
@@ -555,7 +555,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       const location = getOutputLocation ? await getOutputLocation(job.environmentId) : null;
       if (location?.browseable && typeof indexVideoAsset === 'function') {
         const filename = path.join(location.root, ...String(job.result.file.subfolder || '').split(/[\\/]/).filter(Boolean), job.result.file.filename);
-        const asset = await indexVideoAsset(filename, { outputRoot: location.root, videoGeneration: { version: 1, kind: 'motion', environmentId: job.environmentId, promptId, engine: 'scail-2', quality: job.quality,
+        const asset = await indexVideoAsset(filename, { outputRoot: location.root, videoGeneration: { version: 1, kind: 'motion', runId: job.id, createdAt: job.createdAt, environmentId: job.environmentId, promptId, engine: 'scail-2', quality: job.quality,
           baseSourceId: job.baseSourceId, referenceSourceId: job.referenceSourceId, start: job.start, seconds: job.seconds, width: job.width, height: job.height, options: job.options, ...(job.source ? { referenceSource: job.source } : {}) } });
         if (asset?.assetId) job.result.assetId = asset.assetId;
       }
