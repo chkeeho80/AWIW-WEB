@@ -1,4 +1,6 @@
-import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder } from './reminique-work-sequence.mjs';
+import { episodeQuestion } from '../src/reminique-episodes.js';
+import { episodeFacts, solutionParent } from './reminique-episodes.mjs';
+import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
 import { randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
 import { audio, mentionedTopics } from './reminique-context.mjs';
@@ -55,6 +57,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const list=select('');
   const byWork=select('WHERE '+workField+' IS ?');
   const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
+  const history=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending','solution') AND (at>=? OR "+extended+")");
+  const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?");
   const byNote=select("WHERE kind='note' AND area=? AND json_extract(content,'$.text')=?");
   const reasonsOnly=select("WHERE kind='reason'");
   const one=db.prepare('SELECT * FROM companion_memories WHERE id=?');
@@ -85,6 +89,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const rows=statement.all(...args).map(({content,...row})=>{
       const {retired,uses,priority,...record}=JSON.parse(content);
       const item={...row,...record};
+      if(retired&&row.kind==='solution')item.past=true;
       const subject=item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
       if(subject){
         const key=JSON.stringify([item.workKey,subject]);
@@ -110,7 +115,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
     const line=orderSource(record);
-    if(record.subject==='next'&&state.omitted.has('sound')&&(audio.test(line)||/음악|목소리|보컬|발음|반주|녹음/.test(line)))return false;
+    if((record.subject==='next'||record.kind==='solution')&&state.omitted.has('sound')&&(audio.test(line)||/음악|목소리|보컬|발음|반주|녹음/.test(line)))return false;
     const step=progressOf(record);
     const topic=step?.task&&subjectOf(step.task)||record.subject?.split('.')[0];
     if((step?.type==='purpose'||step?.type==='stopped')&&state.omitted.has('sound')&&
@@ -172,6 +177,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function save(record,area,at=Date.now(),state) {
     const all=record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
       items(byNote,area,record.text):items(decisions,record.workKey??null);
+    let replaced;
+    if(record.kind==='solution'){
+      const parent=solutionParent(all,record,at);
+      if(!parent||!allowed(parent,state))return;
+      replaced=items(remedies,record.workKey,parent.id).find(row=>!row.past);
+      if(replaced?.text===record.text||replaced?.at>=at)return 'skipped';
+      record={...record,solutionFor:parent.id};
+    }
     if(record.edit){
       const current=all.find(row=>row.subject==='next'&&!row.past);
       if(!current||!allowed(current,state))return;
@@ -181,7 +194,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     const exactReason=record.kind==='reason'&&all.find(item=>item.kind==='reason'&&item.topic===record.topic&&
       item.action===record.action&&item.value===record.value);
-    const prior=exactReason||all.find(item=>record.kind==='reason'
+    const repeatedOrder=record.subject==='next'&&!record.retired&&!record.starts&&
+      all.find(item=>item.subject==='next'&&!item.past&&item.sequence&&sameOrder(orderSource(item),record.text));
+    const prior=exactReason||repeatedOrder||all.find(item=>record.kind==='reason'
       ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
         && !isObjection(item)&&!isObjection(record)
       : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && orderSource(item)===record.text);
@@ -195,6 +210,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     const id=transition?randomUUID():prior?.id??randomUUID();
     transaction(()=>{
+      // Forgetting a newer answer must not expose a superseded method.
+      if(replaced)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?").run(replaced.id);
       // A mix adjustment belongs to the selection in force at the time.
       // Do not carry it into a different track or a withdrawn decision.
       const obsolete=musicSubject.test(record.subject)&&!record.scope?record.subject+'.volume':null;
@@ -228,6 +245,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           // superseded record on read. Persist that retirement first.
           if(older.subject===row.subject||supersedes(progressOf(row),progressOf(older)))retire.run(older.id);
         }
+      }
+      if(row.phase==='stopped'){
+        db.prepare("DELETE FROM companion_memories WHERE kind='solution' AND json_extract(content,'$.solutionFor')=?").run(id);
       }
       db.prepare('DELETE FROM companion_memories WHERE id=?').run(id);
       bump.run();db.exec('COMMIT');
@@ -340,6 +360,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       quietUntil:relationship.quietUntil,nextAt:Math.max(questions.nextAt,checkIns?.until||0),
       pattern:checkIns?.pattern||'usual',adaptive:relationship.enabled};
   }
+  function episode(key,query,review){
+    const state=settings();
+    if(!key||!query||!state.active)return [];
+    const records=query.mode==='edits'?[]:history.all(key,earliestRecall(Date.now()));
+    return episodeFacts(records,query,row=>allowed(row,state),range=>review?.activity(state.omitted,range));
+  }
   async function handle({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
     if (method!=='POST') throw fail(405,'Unsupported method.');
@@ -380,7 +406,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{saved:true}};
     }
     if (!['read','recent','toggle','forget','clear','keep','style','pace','pause','priority'].includes(action)) throw invalid();
-    const review=scoped&&action==='read'&&body.quick===true?await works.review?.(null,body.work):null;
+    const question=scoped&&action==='read'&&exact('episode')&&episodeQuestion(body.episode);
+    const review=scoped&&action==='read'&&(body.quick===true||question)?await works.review?.(null,body.work):null;
     const selected=review?review.work:scoped?await works.find(body.work):null;
     if (scoped && !selected && action==='keep') throw stale();
     const {reasons}=await conversations();
@@ -389,10 +416,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const {revision,auto}=state;
     if (action==='recent') {
       if (!exact('area') || !areas.has(body.area)) throw invalid();
-      const last=state.active && (!scoped||selected) && items(byWork,selected?.key??null).filter(row=>!row.past && row.text && !isResting(row) &&
+      const last=state.active && (!scoped||selected) && items(byWork,selected?.key??null).filter(row=>row.kind!=='solution'&&!row.past && row.text && !isResting(row) &&
         row.area===body.area && row.workKey===selected?.key && allowed(row,state)).sort(firstRecalled)[0];
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
+      if(question)return {data:{enabled:state.enabled,automatic:state.auto.enabled,recording:state.recording,
+        episode:episode(selected?.key,question,review)}};
       if (!exact() && !(exact('quick') && body.quick===true && !paged)) throw invalid();
     } else if (action==='pace') {
       if(!paged&&exact())return {data:paceInfo(state,reasons.read())};
@@ -448,7 +477,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const quick=action==='read'&&body.quick;
     let memories=scoped?(selected?items(byWork,selected.key):[]):quick?activeItems():items();
     const visible=row=>allowed(row,latest,journal);
-    if(quick)memories=memories.filter(row=>!row.past&&!isResting(row)&&visible(row)).sort(firstRecalled).slice(0,5);
+    if(quick)memories=memories.filter(row=>row.kind!=='solution'&&!row.past&&!isResting(row)&&visible(row)).sort(firstRecalled).slice(0,5);
     const page=paged?journalPage(memories,body.journal):null;
     if(page){
       page.info.recall=memories.some(row=>row.recall&&visible(row));
@@ -468,7 +497,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const state=settings(),journal=reasons.read([],checkHint&&state.active&&state.auto.style==='suggest');
     return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
       mayHint:!!journal.relationship&&!journal.relationship.quietUntil&&readPace().pace!=='manual',
-      rows:state.active?(workKey?items(byWork,workKey):includePast?items():activeItems()).filter(row=>(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
+      rows:state.active?(workKey?items(byWork,workKey):includePast?items():activeItems()).filter(row=>row.kind!=='solution'&&(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
   }
   // The dream and edit greetings compete for the same quiet interval as Synavique.
   async function dreamTurn(writing=false) {
@@ -513,7 +542,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(!rows.length)return;
     const kind=saveWork(rows,workKey,'synavique',reserve(rows.length),state);
     if(!kind)return;
-    return {kind,focus:rows.length===1?{workKey,revision:prefs.get().revision,subject:rows[0].subject}:undefined};
+    return {kind,focus:rows.length===1&&rows[0].subject?{workKey,revision:prefs.get().revision,subject:rows[0].subject}:undefined};
   }
   function preferenceSignals(){
     const state=settings();
@@ -524,7 +553,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,episode,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

@@ -25,10 +25,10 @@ function edit(row,kind){
 
 // Bounded by the owner/seq index. Check both ends of a link change against
 // the current work and Library. Never infer a replacement from two timestamps.
-export function recentChanges(db,work,members,resolve,omitted){
+export function recentChanges(db,work,members,resolve,omitted,range){
   if(omitted.has('medium')||!allowsWorkSignal(work.kind,omitted)||
     (omitted.has('sound')&&['voice','music','edit','canvas'].includes(work.kind)))return [];
-  const rows=db.prepare(`SELECT action,asset,was,now FROM memory_events
+  const rows=db.prepare(`SELECT at,action,asset,was,now FROM memory_events
     WHERE owner=? ORDER BY seq DESC LIMIT 96`).all('w:'+work.key);
   if(!rows.length)return [];
   const ids=new Set([...members.keys(),...rows.map(row=>row.asset).filter(Boolean)]);
@@ -55,8 +55,16 @@ export function recentChanges(db,work,members,resolve,omitted){
     }
     // Keep only the newest example of each change. A burst of autosaves
     // shouldn't crowd distinct edits out of the short handoff.
-    if(item)changes.set(JSON.stringify(item),item);
-    if(changes.size===4)break;
+    if(!item)continue;
+    if(range){
+      const at=Date.parse(row.at);
+      if(!(at>=range.since&&at<range.until))continue;
+      // Preserve separate days in a history request. Do not expose timestamps,
+      // asset ids or field values in the ordinary continuation path.
+      const key=new Date(at).toDateString()+JSON.stringify(item);
+      if(!changes.has(key))changes.set(key,{...item,at});
+    }else changes.set(JSON.stringify(item),item);
+    if(changes.size===(range?16:4))break;
   }
   return [...changes.values()].reverse();
 }

@@ -90,12 +90,12 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
     const version=memoryHistory?.workVersion?.();
     const focus={key:key??keyOf(only.kind,only.id),direct:true};
     const work=(await catalog(only,null,focus)).get(focus.key);
-    return {work,activity(omitted){
+    return {work,activity(omitted,range){
       if(!work||version===undefined||version!==memoryHistory.workVersion())return [];
       try{
         const {recording,incomplete}=memoryHistory.status();
         if(!recording||incomplete)return [];
-        return memoryHistory.recentChanges(work,focus.members,resolveAssets,omitted);
+        return memoryHistory.recentChanges(work,focus.members,resolveAssets,omitted,range);
       }catch{return [];} // Optional facts must not block decisions or a reply.
     }};
   }

@@ -40,6 +40,12 @@ function parse(text,single=false){
   const list=parts.map((s,i)=>entry(s,i===parts.length-1));
   if(valid(list))return list;
 }
+// Restating the same partially completed order must not reset its start
+// time, even with reversed word order or after changing rooms.
+export function sameOrder(a,b){
+  const left=parse(a),right=parse(b);
+  return !!left&&left.length===right?.length&&left.every((x,i)=>x.key===right[i].key&&x.verb===right[i].verb);
+}
 function modification(line){
   if(/^(?:남은 |이 )?(?:작업 순서|작업 계획|남은 계획)(?:은|는|을|를)? (?:전부 |모두 |다 )?취소(?:하자|할게|했어|해 ?줘)$/.test(line))return {op:'clear'};
   const drop=remove.exec(line);

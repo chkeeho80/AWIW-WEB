@@ -1,3 +1,4 @@
+import { episodeQuestion, episodeText } from './reminique-episodes.js';
 import { matchesWorkContext, stepLabel, workContextQuestion } from './reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
 import { reasonLabel } from './reminique-labels.js';
@@ -33,6 +34,7 @@ export function localIntent(text) {
     return {action:'taste'};
   if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'dream',day:/어제|어젯밤|간밤|last night/i.test(line)?'yesterday':line.startsWith('오늘')?'today':''};
+  if(episodeQuestion(line))return {action:'read',episode:line};
   const context=workContextQuestion(line);
   if(context)return {action:'read',...context};
   if (asksWorkHistory(line))
@@ -161,8 +163,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   async function local(intent,area,signal) {
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
-    if(intent.focus&&!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
-    const info=await api({action:'read',...scope,...(intent.action==='decisions'||intent.focus?{}:{quick:true})},signal);
+    if((intent.focus||intent.episode)&&!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
+    const info=await api({action:'read',...scope,...(intent.episode?{episode:intent.episode}:intent.action==='decisions'||intent.focus?{}:{quick:true})},signal);
     if(identity(scope.work)!==identity(currentWork().work))throw new Error('409');
     if (intent.action==='pause') {
       await api({...intent,revision:info.relationshipRevision},signal);
@@ -174,6 +176,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       await api({...intent,revision:info.revision,area,...scope,quick:true},signal);
       return L('기억해 뒀어. 이 문장은 네가 골라 보낼 때만 AI에게 전해져.','Saved here. Only you can send this note to the AI.');
     }
+    if(intent.episode)return episodeText(info.episode,episodeQuestion(intent.episode));
     if(intent.action==='decisions')return decisions(info,intent,scope);
     const visible=info.memories.filter(m=>!m.paused&&!m.past&&!resting(m)).sort(byRecall);
     if(intent.focus){
@@ -329,7 +332,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         }
         if (row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
         const date=new Date(row.at).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
-        const type=['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
+        const type=row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));

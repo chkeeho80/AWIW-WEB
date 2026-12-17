@@ -454,7 +454,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
-    workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted)=>recentChanges(open(),work,members,resolve,omitted),
+    workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };

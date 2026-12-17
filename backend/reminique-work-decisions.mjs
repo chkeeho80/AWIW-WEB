@@ -1,5 +1,5 @@
 import { orderDecision } from './reminique-work-sequence.mjs';
-import { workContext } from './reminique-work-context.mjs';
+import { solutionStep, workContext } from './reminique-work-context.mjs';
 import { decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
@@ -241,6 +241,12 @@ export function workDecisions(message){
     if(!safeLine(line))return [];
     // “로 하고 싶어” is a wish. A joining verb needs a second decision.
     if(line!==lines[i]&&(!lines[i+1]||!withReason(lines[i+1]))){previous=undefined;continue;}
+    const solution=solutionStep(strip(line));
+    if(solution){
+      result.push({kind:'solution',text:strip(line)});
+      previous=undefined;
+      continue;
+    }
     let row=orderDecision(line)??withReason(line);
     if(!row&&previous)row=previous.subject==='next'?changePlan(previous,line):correction(previous.name,line);
     if(row&&!safeLine(row.text))return [];
