@@ -1381,7 +1381,7 @@
     },
     {
       "path": "src/reminique-companion.js",
-      "sha256": "a03a6ed1e4362f549465a3d3bce5d2dcceefb72344279d52c2be7745cbeccab5"
+      "sha256": "9bdedf6adf6bbfde4898193e9f42ea97662c3b56a35e493ef7b7f6afd184bffb"
     },
     {
       "path": "src/reminique-composer-recall.js",
@@ -1393,7 +1393,7 @@
     },
     {
       "path": "src/reminique-continuity.js",
-      "sha256": "3e9b78a660b5ba2d6eddde3fe6cbc3ab6a759de751776530d6012e43be7f7cc1"
+      "sha256": "52f0638474f451b6c14e3af5a246cd48f4bc3b9a446f7d55cb5cc600f11da6ec"
     },
     {
       "path": "src/reminique-control-delivery.js",
@@ -1867,8 +1867,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 520549,
-      "sha256": "203f35e55c22befcdb2be529abda1daede9a60ff949b186c1de4cc4605df3117"
+      "size": 521362,
+      "sha256": "5327f57289269c86776ec1e4d320613ee427788969fb6da590f4b2ad0c624ebc"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-SMPSOCHR.js",

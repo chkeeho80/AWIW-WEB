@@ -1,4 +1,5 @@
 import { delivered, reactionHint, remedyReaction } from './reminique-remedy-feedback.mjs';
+import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceTopic } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText } from '../src/reminique-episodes.js';
 import { orderForHandoff } from './reminique-work-sequence.mjs';
@@ -89,7 +90,7 @@ export function createWorkHandoff({workMemory,store,runs}){
   }
   function completed(link,provider,reply){
     if(!link?.offer||sequence!==link.sequence||link.provider!==provider)return;
-    const offer=delivered(link.offer,reply);
+    const offer=reviewReceipt(link.offer,reply)??delivered(link.offer,reply);
     if(offer)last={room:link.roomId,token:link.token,revision:link.revision,offer,until:offer.until};
   }
   const roomLink=id=>{
@@ -160,19 +161,25 @@ export function createWorkHandoff({workMemory,store,runs}){
     const request=instructions(words);
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));
-    const topic=!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall?experienceTopic(text):undefined;
+    const retry=!reaction&&!episode&&!focus&&!follow&&!question&&!recall&&
+      (!decisions.length||(decisions.length===1&&decisions[0].kind==='solution'))&&retryReport(text,link.previous);
+    const topic=!retry&&!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall?experienceTopic(text):undefined;
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
-    if(!ordinary&&!topic&&!reaction)return;
+    if(!ordinary&&!topic&&!reaction&&!retry)return;
     const {works,continuity,reference}=await workMemory();
     const review=recall||episode?await works.review?.(link.key):null;
     // A room link proves the saved work, not what a player is displaying.
-    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,!reaction&&topic);
+    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,!decisions.length&&retry?.topic||(!reaction&&topic));
     const catalog=review?null:point?.catalog??await works.catalog();
     const work=review?review.work:catalog.get(link.key);
     if(!work)return {state:'missing'};
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
       continuity.enabled()&&reference.read().revision===link.revision;
     if(!live())return {state:'paused'};
+    if(retry&&!decisions.length){
+      if(!link.saved)link.saved=continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique')?'saved':'empty';
+      return {state:link.saved};
+    }
     if(reaction&&!decisions.length&&!follow&&!episode&&!focus&&!question&&!recall){
       if(!link.saved){
         const saved=continuity.rememberReaction?.(link.previous,text,link.key,catalog,link.revision,'synavique',point?.observation);
@@ -198,7 +205,8 @@ export function createWorkHandoff({workMemory,store,runs}){
         const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus,point?.observation);
         if(saved?.focus&&sequence===link.sequence)
           last={room:link.roomId,token:link.token,revision:link.revision,focus:saved.focus,until:Date.now()+300000};
-        link.saved=saved?'saved':decisions.length?'paused':'empty';
+        const outcome=!saved&&retry&&continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique');
+        link.saved=saved||outcome?'saved':decisions.length?'paused':'empty';
       }
       return {state:link.saved};
     }

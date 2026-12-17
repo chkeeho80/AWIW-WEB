@@ -122,7 +122,7 @@ export function experienceHint({topic,key,catalog,solutions,parent,visible,omitt
     if(local&&blocked.size===excluded.size)break;
   }
   const label=local??other;
-  const guard=blocked.size?'이 작품에는 '+[...blocked].join(', ')+' 방법이 맞지 않습니다. 이 작품에서는 해당 방법을 제외하세요. 이전 대화에 나와도 다시 권하거나 변형해서 제안하지 마세요. ':'';
+  const guard=blocked.size?'이 작품에서 보류 중인 방법은 “'+[...blocked].join('”, “')+'”입니다. 이번 제안에서는 해당 방법을 제외하세요. 이전 대화에 나와도 다시 권하거나 변형해서 제안하지 마세요. ':'';
   // Compare only active, verified failures for this work. A second
   // unresolved failure or an explicit refusal prevents reconsideration.
   const trials=compare&&feedback.filter(row=>blocked.has(row.label));

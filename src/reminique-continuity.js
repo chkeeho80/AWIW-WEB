@@ -49,6 +49,8 @@ export function comparisonLabel(c,L){
     return name+' '+value(from)+' → '+value(to);
   });
   const decision=reason||({
+    worked:L('이 조건에서는 잘 보였다고 알려줬어.','You reported that it worked under these conditions.'),
+    failed:L('이 조건에서도 불편이 있었다고 알려줬어.','You reported a problem under these conditions.'),
     review:L('글자가 커졌어. 지금은 더 읽기 편한지 확인할 만해.','The captions are larger. Check whether they are easier to read now.'),
     keep:L('이전 방법은 계속 제외할게.','The previous method stays excluded.'),
     hold:L('이전 문제가 나아졌는지는 아직 몰라.','It is unclear whether this addressed the issue.'),
@@ -159,10 +161,10 @@ function describe(row) {
 function groups(rows) {
   const out=new Map();
   for(const row of rows){
-    const key=row.subject?JSON.stringify([row.workKey,row.subject]):row.id;
+    const key=row.subject?JSON.stringify([row.workKey,row.subject]):row.retryOf??row.id;
     if(!out.has(key))out.set(key,{current:null,past:[]});
     const group=out.get(key);
-    if(row.past)group.past.push(row);
+    if(row.past||group.current&&(row.kind==='remedy'||row.retryOf))group.past.push(row);
     else group.current=row;
   }
   return [...out.values()];
@@ -193,7 +195,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     return group;
   }
   const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
-  const status=row=>stepLabel(row.phase,L)??(row.kind==='pending'?L('보류','Open'):L('결정','Decision'));
+  const reactionType=row=>row.outcome?L('다시 시도한 결과','Retry result'):L('방법에 대한 반응','Method feedback');
+  const status=row=>row.kind==='remedy'||row.retryOf?reactionType(row):stepLabel(row.phase,L)??(row.kind==='pending'?L('보류','Open'):L('결정','Decision'));
   function trail(parent,rows,open,forget){
     if(!rows.length)return;
     const toggle=button(parent,'',()=>{expand(body.hidden);if(!body.hidden)body.scrollIntoView({block:'nearest'});},'rmc-previous');
@@ -208,6 +211,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       element(step,'small',stamp(row)+' · '+status(row)+(row.paused?L(' · 참고 중지',' · Paused'):''));
       element(step,'span',row.text);
       if(row.situation)element(step,'small',situationLabel(row.situation,L),'rmc-situation');
+      if((row.kind==='remedy'||row.retryOf)&&comparisonWork&&row.comparison)element(step,'small',comparisonLabel(row.comparison,L),'rmc-comparison');
       if(forget)forget(step,row);
     }
     expand(open);
@@ -407,6 +411,14 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         const forget=button(block,L('잊기','Forget'),()=>refresh({action:'forget',id:row.id,revision}),'rmc-forget');
         forget.setAttribute('aria-label',L('이 기억 잊기','Forget this memory')+' · '+stamp(row));
       };
+      const controls=(block,row)=>{
+        if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));
+        if(row.recall&&!row.paused){
+          block.dataset.level=row.recall.level;
+          button(block,recallLabel(row.recall.level,L),()=>void show({action:'read'},'','',{id:row.id}),'rmc-recall-link');
+        }
+        forgetEntry(block,row);
+      };
       for(const {current:row,past} of groups(memories)) {
         const block=element(panel,'div','','rmc-memory');
         if(!row){
@@ -414,20 +426,16 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
           trail(block,past,true,forgetEntry);
           continue;
         }
-        if (row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
+        const focused=past.some(r=>r.id===focusMemory&&!r.paused);
+        if (focused||row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
         const date=new Date(row.at).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
-        const type=row.kind==='remedy'?L('방법에 대한 반응','Method feedback'):row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
+        const type=row.kind==='remedy'||row.retryOf?reactionType(row):row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(row.situation)element(block,'small',situationLabel(row.situation,L),'rmc-situation');
         if(comparisonWork&&row.comparison)element(block,'small',comparisonLabel(row.comparison,L),'rmc-comparison');
-        if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));
-        if(row.recall&&!row.paused){
-          block.dataset.level=row.recall.level;
-          button(block,recallLabel(row.recall.level,L),()=>void show({action:'read'},'','',{id:row.id}),'rmc-recall-link');
-        }
-        forgetEntry(block,row);
-        trail(block,past,!!query,forgetEntry);
+        controls(block,row);
+        trail(block,past,!!query||focused,row.kind==='remedy'||row.retryOf?controls:forgetEntry);
       }
       pages();
       if(total&&!query) {

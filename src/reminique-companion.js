@@ -362,6 +362,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
           result.saved==='skipped'?L('더 최근에 말해 준 내용을 유지했어.','I kept the newer feedback.'):
           result.withheld?topicName(result.withheld.topic)+' · '+valueName(result.withheld.value)+L(' · 30일간 자동 참고에서 뺄게.',' · Auto paused for 30 days.'):
+          result.saved==='outcome'?L('조건을 바꿔 다시 시도한 결과를 앞선 경험과 연결했어.','Linked this result to the earlier attempt.'):
           result.saved==='remedy'?L('이 방법을 언제 피할지 기억해 뒀어.','Saved when to avoid this method.'):
           result.saved==='solution'?L('이 작업을 멈춘 이유와 해결 방법을 함께 기억했어.','Saved the solution with the original interruption.'):
           result.saved==='pending'?L('아직 정하지 않은 일로 남겨 뒀어.','Saved as an open question.'):

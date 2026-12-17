@@ -81,12 +81,17 @@ export function reportedFailure({topic,label},text){
   const object=match[1].replaceAll(' ','').replace(/^(?:이번엔|이번에|방금|지금|말한대로|추천대로|이작품에서)/,'')
     .replace(/(?:을|를)?(?:조금|좀)?$/,'');
   if(!objects[topic]?.test(object))return;
+  const failure=reportedReasons(topic,match[2]);
+  if(failure)return {object,failure};
+}
+
+export function reportedReasons(topic,result){
   const reasons=[];
-  for(const line of match[2].split(/[.!。]+ */)){
+  for(const line of result.split(/[.!。]+ */)){
     if(evaluation.test(line))continue;
     const pair=reason(topic,line.replace(/^(?:게다가|그리고|또) */,''));
     if(!pair||reasons.some(r=>r.condition===pair.condition))return;
     reasons.push(pair);
   }
-  if(reasons.length)return {object,failure:{source:'user',reasons}};
+  if(reasons.length)return {source:'user',reasons};
 }

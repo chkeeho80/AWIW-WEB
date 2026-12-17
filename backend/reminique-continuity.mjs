@@ -1,4 +1,5 @@
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
+import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-retries.mjs';
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
@@ -34,7 +35,7 @@ const labels={
 function journalPage(memories,{index,query,focus}){
   const size=30,groups=new Map(),term=query.trim().toLowerCase();
   for(const row of memories){
-    const key=row.subject?JSON.stringify([row.workKey,row.subject]):row.id;
+    const key=row.subject?JSON.stringify([row.workKey,row.subject]):row.retryOf??row.id;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push(row);
   }
@@ -69,7 +70,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // Only bounded, indexed reads on a matching request. Resolve the original
   // interruption by ID, never by proximity or a title. Do not reinforce a hint.
   const recentFixes=db.prepare("SELECT * FROM companion_memories WHERE kind='solution' ORDER BY at DESC,rowid DESC LIMIT 96");
-  const reactions=select("WHERE kind='remedy' AND ("+workField+"=? OR "+workField+" IS NULL) AND json_extract(content,'$.topic')=?");
+  const reactions=select("WHERE (kind='remedy' OR (kind='solution' AND json_extract(content,'$.retryOf') IS NOT NULL)) AND ("+workField+"=? OR "+workField+" IS NULL) AND json_extract(content,'$.topic')=?");
   const retireFailure=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) "+
     "WHERE kind='remedy' AND "+workField+"=? AND json_extract(content,'$.topic')=? "+
     "AND json_extract(content,'$.label')=? AND json_extract(content,'$.rejected')=0 AND at<?");
@@ -219,7 +220,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function save(record,area,at=Date.now(),state) {
     const all=record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
       items(byNote,area,record.text):items(decisions,record.workKey??null);
-    let replaced,recovered;
+    let replaced,recovered,trial;
     if(record.kind==='solution'){
       const parent=solutionParent(all,record,at);
       if(!parent||!allowed(parent,state))return;
@@ -227,6 +228,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(replaced?.text===record.text||replaced?.at>=at)return 'skipped';
       recovered=remedyFor(parent,record);
       record={...record,solutionFor:parent.id};
+      // One confirmed result can answer both a recorded interruption and
+      // an earlier failed attempt. Retain a single, independently forgettable row.
+      if(recovered?.topic==='caption'&&record.situation){
+        const report=retryReport(record.text);
+        if(report?.outcome==='worked'&&recovered.label===report.label){
+          const rows=attemptsFor(record.workKey,report.topic,state);
+          trial=retryRecord(report,rows,record.workKey,record.situation,situations,true);
+          if(trial)record={...record,...recovered,outcome:report.outcome,retryOf:trial.record.retryOf};
+        }
+      }
     }
     if(record.edit){
       const current=all.find(row=>row.subject==='next'&&!row.past);
@@ -253,9 +264,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     const id=transition?randomUUID():prior?.id??randomUUID();
     transaction(()=>{
-      // Only a confirmed, paired success here supersedes a failed trial.
-      // A direct request not to suggest it remains a separate instruction.
-      if(recovered)retireFailure.run(record.workKey,recovered.topic,recovered.label,at);
+      // A contextual result only updates that condition. Unscoped,
+      // paired fixes keep the previous behavior. Refusals are independent.
+      if(trial)retireOutcome(trial);
+      else if(recovered)retireFailure.run(record.workKey,recovered.topic,recovered.label,at);
       // Forgetting a newer answer must not expose a superseded method.
       if(replaced)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?").run(replaced.id);
       // A mix adjustment belongs to the selection in force at the time.
@@ -295,25 +307,57 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(row.phase==='stopped'){
         db.prepare("DELETE FROM companion_memories WHERE kind='solution' AND json_extract(content,'$.solutionFor')=?").run(id);
       }
+      // Forget only the selected observation. Independent reports retain
+      // their own facts, never a dangling link to the forgotten condition.
+      if(row.kind==='remedy'&&!row.retryOf)db.prepare("UPDATE companion_memories SET content=json_remove(content,'$.retryOf') "+
+        "WHERE kind IN ('remedy','solution') AND "+workField+"=? AND json_extract(content,'$.retryOf')=?").run(row.workKey??null,id);
       db.prepare('DELETE FROM companion_memories WHERE id=?').run(id);
       bump.run();db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
+  function attemptsFor(key,topic,state){
+    return items(reactions,key,topic).filter(row=>!row.past&&!row.outcomePast&&!isResting(row)&&allowed(row,state));
+  }
   function feedbackFor(key,topic,state){
-    return items(reactions,key,topic).filter(row=>!row.past&&!isResting(row)&&allowed(row,state));
+    // A follow-up is a local observation. It cannot grant permission,
+    // introduce a new recommendation or count as a second independent veto.
+    const rows=attemptsFor(key,topic,state);
+    const ids=new Set(rows.map(row=>row.id));
+    return rows.filter(row=>row.outcome!=='worked'&&!ids.has(row.retryOf));
   }
   function comparisonAt(point,key,state){
     if(!point?.current?.()||!state.active)return;
     const now=observed({},key,state,point.observation).situation;
-    if(now)return row=>compareSituation(row,key,situations.get(row),now);
+    if(!now)return;
+    let outcomes;
+    return row=>{
+      const result=compareSituation(row,key,situations.get(row),now);
+      if(!result||result.reason||row.topic!=='caption'||row.kind!=='remedy'&&!row.retryOf)return result;
+      if(row.outcomePast)return;
+      if(row.outcome)return {...result,state:sameTrial(situations.get(row),now)?row.outcome:'changed'};
+      if(!outcomes){
+        outcomes=new Map();
+        for(const trial of attemptsFor(key,row.topic,state)){
+          if(trial.retryOf&&!outcomes.has(trial.retryOf)&&sameTrial(situations.get(trial),now))
+            outcomes.set(trial.retryOf,trial.outcome);
+        }
+      }
+      return outcomes.has(row.id)?{...result,state:outcomes.get(row.id)}:result;
+    };
   }
   function experience(topic,key,catalog,revision,capture,point){
     const state=settings();
     if(!topic||!state.active||state.auto.revision!==revision)return;
     const now=Date.now();
-    return experienceHint({topic,key,catalog,now,omitted:state.omitted,compare:comparisonAt(point,key,state),
-      feedback:feedbackFor(key,topic,state),
-      offer:capture&&((offer)=>capture({...offer,revision,memory:state.revision})),
+    const feedback=feedbackFor(key,topic,state);
+    return experienceHint({topic,key,catalog,now,omitted:state.omitted,compare:comparisonAt(point,key,state),feedback,
+      offer:capture&&(offer=>{
+        if(offer.comparison?.state==='review'&&feedback.length===1){
+          const current=observed({},key,state,point.observation).situation;
+          if(current)offer.check={id:feedback[0].id,revision:current.revision,result:current.result};
+        }
+        capture({...offer,revision,memory:state.revision});
+      }),
       solutions:recentFixes.iterate(),parent:id=>one.get(id),visible:row=>allowed(row,state)});
   }
   function rememberReaction(offer,message,key,catalog,revision,area,observation){
@@ -327,6 +371,23 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(current?.label!==offer.label||!allowed(record,state))return;
     const trial=record.workKey===key&&!record.rejected;
     return save(trial?observed(record,key,state,observation):record,area,reserve(1));
+  }
+  function retireOutcome({replaced}){
+    // Forgetting a correction cannot revive the older judgment. Keep
+    // the original event available to the separate episode history.
+    if(replaced)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.outcomePast',1) WHERE id=?").run(replaced.id);
+  }
+  function rememberRetry(report,key,point,revision,area){
+    const state=settings(),receipt=report.receipt;
+    if(!state.active||state.auto.revision!==revision||!point?.current?.())return;
+    if(receipt&&(receipt.key!==key||receipt.memory!==state.revision||receipt.revision!==revision||receipt.until<=Date.now()))return;
+    const now=observed({},key,state,point.observation).situation;
+    const trial=retryRecord(report,attemptsFor(key,report.topic,state),key,now,situations);
+    if(!trial||!allowed(trial.record,state))return;
+    return transaction(()=>{
+      retireOutcome(trial);
+      if(save(trial.record,area,reserve(1))==='remedy')return 'outcome';
+    });
   }
   let lastOffer;
   // Only fixed creative labels can cross the provider boundary automatically.
@@ -343,12 +404,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
     const candidate=rows[0]??(local?single:undefined);
     const free=work&&!candidate&&!reused.length;
-    const reaction=free&&last&&previous&&last.digest===fingerprint(previous)&&
-      last.key===keyOf(work.kind,work.id)&&remedyReaction(last,message);
-    const topic=free&&!reaction?experienceTopic(message):undefined;
+    const receipt=free&&last&&previous&&last.digest===fingerprint(previous)&&last.key===keyOf(work.kind,work.id)?last:undefined;
+    const reaction=remedyReaction(receipt,message);
+    const retry=work&&!reaction&&!reused.length&&(free||(rows.length===1&&rows[0].kind==='solution'))&&retryReport(message,receipt);
+    const topic=free&&!reaction&&!retry?experienceTopic(message):undefined;
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
-    const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed);
+    const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed,!rows.length&&retry?.topic);
     const feedbackCatalog=reaction?(point?.catalog??await works.catalog()):undefined;
     let offer,comparisonPoint;
     // Exact repetitions count. Inside a longer message, require both the
@@ -430,7 +492,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
            live.reasons.revision===journal.revision)
           talks.reasons.recordStar?.('started',journal.relationship.revision);
         if(offer&&live){
-          const sent=delivered(offer,reply);
+          const sent=reviewReceipt(offer,reply)??delivered(offer,reply);
           if(sent)lastOffer={...sent,digest:fingerprint({message,reply})};
         }
         if(reaction&&live)return rememberReaction(last,message,last.key,feedbackCatalog,autoRevision,area,point?.observation);
@@ -438,6 +500,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
           for(const row of eligible)reuse(row,Date.now());
           if(eligible.some(row=>row.text===message))return;
+        }
+        if(retry&&live){
+          // A paired solution already has an episode of its own.
+          if(rows.length){
+            const saved=saveWork(rows,workKey,area,at,live.state,point?.observation);
+            if(saved)return saved;
+          }
+          return rememberRetry(retry,keyOf(work.kind,work.id),point,autoRevision,area);
         }
         if (!candidate) return;
         if(rows.length){
@@ -605,7 +675,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const vetoes=new Map();
     function canCompare(row){
       if(!compare||row.workKey!==key||isResting(row)||row.past)return false;
-      if(row.kind!=='remedy')return true;
+      if(row.kind!=='remedy'&&!row.retryOf)return true;
       if(!vetoes.has(row.topic))vetoes.set(row.topic,
         new Set(feedbackFor(key,row.topic,latest).filter(x=>x.rejected).map(x=>x.label)));
       return !vetoes.get(row.topic).has(row.label);
@@ -684,7 +754,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,episode,experience,capture,rememberReaction,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,episode,experience,capture,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }
