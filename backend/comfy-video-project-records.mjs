@@ -35,19 +35,6 @@ import { fail } from './app-error.mjs';
  * @property {string | null} [role]
  */
 /** @typedef {{files?: (RecordedVideoFile | null | undefined)[] | null}} VideoFileCandidate */
-/**
- * @typedef {object} VideoCandidateProjection
- * @property {string} promptId
- * @property {string} [environmentId]
- * @property {string} [origin]
- * @property {string} [runId]
- * @property {unknown} [settings]
- * @property {unknown} [files]
- * @property {unknown} [graph]
- * @property {unknown} [executionBinding]
- * @property {unknown} [continuation]
- * @property {unknown} [relay]
- */
 
 /** @param {number} statusCode @param {string} message */
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
@@ -91,28 +78,6 @@ export function savedVideoFile(candidate) {
   const index = candidate?.files?.findIndex(file => isGeneratedVideoOutput(file) && /\.(mp4|webm|mov)$/i.test(file?.filename || '') && (!(/** @type {RecordedVideoFile} */ (file)).mimeType || (/** @type {{mimeType: string}} */ (file)).mimeType.startsWith('video/'))) ?? -1;
   if (index < 0) throw fail(409, 'A selected scene has no recorded video result.');
   return { fileIndex: index, file: /** @type {RecordedVideoFile} */ ((/** @type {{files: NonNullable<VideoFileCandidate['files']>}} */ (candidate)).files[index]) };
-}
-/** @param {{scenes: VideoSceneProjection[]}} project @returns {string} */
-export function videoSceneAdmissionFingerprint(project) {
-  return digest(project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random,
-    trimStart: scene.trimStart, trimEnd: scene.trimEnd,
-    ...(scene.renderer ? { renderer: scene.renderer } : {}),
-    continuation: scene.continuation ? Object.fromEntries((/** @type {const} */ (['sceneId', 'timelineId', 'target'])).filter(key => (/** @type {VideoContinuationProjection} */ (scene.continuation))[key] !== undefined).map(key => [key, (/** @type {VideoContinuationProjection} */ (scene.continuation))[key]])) : null })));
-}
-/** @param {VideoSceneProjection} scene @returns {string} */
-export function videoSceneInspectionFingerprint(scene) {
-  // Generated endpoint image IDs and random seeds belong to the immutable
-  // candidate. Compare the unchanged authored scene and exact prior endpoint
-  // separately, without reconstructing or normalizing an older admission.
-  return digest({ id: scene.id, settings: scene.settings, random: scene.random, ...trimRange(scene),
-    ...(scene.renderer ? { renderer: scene.renderer } : {}),
-    continuation: scene.continuation ? Object.fromEntries((/** @type {const} */ (['sceneId', 'timelineId', 'target'])).filter(key => (/** @type {VideoContinuationProjection} */ (scene.continuation))[key] !== undefined).map(key => [key, (/** @type {VideoContinuationProjection} */ (scene.continuation))[key]])) : null });
-}
-/** @param {VideoCandidateProjection} candidate @returns {string} */
-export function videoCandidateInspectionFingerprint(candidate) {
-  return digest({ promptId: candidate.promptId, environmentId: candidate.environmentId, origin: candidate.origin,
-    runId: candidate.runId, settings: candidate.settings, files: candidate.files, graph: candidate.graph,
-    executionBinding: candidate.executionBinding, continuation: candidate.continuation, ...(candidate.relay ? { relay: candidate.relay } : {}) });
 }
 /** @param {VideoTrimInput} row @param {unknown} [duration] @returns {VideoTrimRange} */
 export function videoTrimRange(row, duration) {

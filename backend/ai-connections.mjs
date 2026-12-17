@@ -91,9 +91,6 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   if (typeof authChecker !== 'function' || !Number.isSafeInteger(authCheckIntervalMs) || authCheckIntervalMs < 1
     || authCheckIntervalMs > 600_000) throw new TypeError('Use a bounded tunnel authentication checker.');
   const directory = resolve(dataDir, 'ai-connections', 'openai');
-  // Private boot bridge authority is never persisted, returned in snapshots or
-  // shared with the provider. Only our full-App managed STDIO child receives it.
-  const eventsBridgeKey = randomBytes(32).toString('hex');
   let initializationError = null;
   try { await ensureTunnelDirectory(directory); }
   catch { initializationError = { code: 'mcp_storage_unavailable', message: 'The AI connection folder is unavailable or redirected. Other AWIW features remain available.' }; }
@@ -113,7 +110,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
   let keyExpiryRevision = randomUUID();
   const runtime = { state: 'stopped', pid: null, health: false, localReady: false, ready: false,
     controlPlane: { state: 'unknown', checkedAt: null }, lastError: initializationError, lastExit: null, checkedAt: null };
-  function eventPrincipal() {
+  function managedPrincipal() {
     try {
       if (closed || initializationError || !owned || !runtime.ready || runtime.state !== 'ready'
         || !tunnelIdPattern.test(tunnelId) || !selectedCapabilities().includes(APP_CAPABILITY)
@@ -121,23 +118,17 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       return 'managed:' + createHash('sha256').update(tunnelId).digest('hex');
     } catch { return null; }
   }
-  function eventAuthorization(key) {
-    if (typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)
-      || !timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(eventsBridgeKey, 'hex'))) return null;
-    const principal = eventPrincipal();
-    return principal ? { principal } : null;
-  }
   function approvalCardPrincipal() {
-    if (!eventPrincipal() || !owned?.approvalCardSession) return null;
+    if (!managedPrincipal() || !owned?.approvalCardSession) return null;
     return 'managed-card:' + createHash('sha256').update(tunnelId + ':' + owned.approvalCardSession).digest('hex');
   }
   function approvalCardAuthorization(key) {
     // This authority belongs to one currently running managed child, never to
     // model arguments, initialize.clientInfo, or a previously stopped tunnel.
-    if (!eventPrincipal() || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)
+    if (!managedPrincipal() || typeof key !== 'string' || !/^[a-f0-9]{64}$/.test(key)
       || typeof owned?.approvalCardKey !== 'string'
       || !timingSafeEqual(Buffer.from(key, 'hex'), Buffer.from(owned.approvalCardKey, 'hex'))) return null;
-    return { principal: approvalCardPrincipal(), connectionPrincipal: eventPrincipal() };
+    return { principal: approvalCardPrincipal(), connectionPrincipal: managedPrincipal() };
   }
   try {
     await inspectTunnelPath(settingsPath, { allowMissing: true });
@@ -448,7 +439,6 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
     const approvalCardKey = randomBytes(32).toString('hex'), approvalCardSession = randomUUID();
     return { profilePath, healthFile, discoveryFile, approvalCardKey, approvalCardSession, env: { ...tunnelEnvironment(key, baseUrl(), process.env, toolCapabilities !== null ? PARTNER_PROFILE : allowImageGeneration ? IMAGE_CREATE_PROFILE : PLANNING_READONLY_PROFILE, selectedCapabilities()),
       AWIW_TUNNEL_DISCOVERY_FILE: discoveryFile,
-      ...(selectedCapabilities().includes(APP_CAPABILITY) ? { AWIW_TUNNEL_EVENTS_BRIDGE: eventsBridgeKey } : {}),
       ...(selectedCapabilities().includes(APP_CAPABILITY) ? { AWIW_TUNNEL_APPROVAL_CARD_BRIDGE: approvalCardKey } : {}),
       ...(selectedCapabilities().includes('app-use') ? { AWIW_TUNNEL_TOOL_PRESENTATION: 'gateway' } : {}) } };
   }
@@ -630,5 +620,5 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       await credentials.close();
     }
   }
-  return { handle, snapshot, close, start, stop, check, refresh, restore, eventPrincipal, eventAuthorization, approvalCardPrincipal, approvalCardAuthorization };
+  return { handle, snapshot, close, start, stop, check, refresh, restore, approvalCardPrincipal, approvalCardAuthorization };
 }

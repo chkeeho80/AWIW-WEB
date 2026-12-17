@@ -55,7 +55,7 @@ body.settings-page .theme-options { gap:8px; }
 body.settings-page .theme-choice { padding:8px; border-radius:6px; gap:4px; }
 body.settings-page .theme-choice input { right:8px; top:82px; bottom:auto; }
 body.settings-page .theme-choice-title { font-size:12px; line-height:18px; }
-body.settings-page .theme-swatch { height:60px; margin-bottom:7px; border-radius:3px; }
+
 body.settings-page .theme-choice small { min-height:33px; font-size:11px; }
 body.settings-page .theme-settings > p { margin:12px 0 0; font-size:11px; line-height:1.6; }
 body.settings-page .settings-components-section .button { margin-top:12px; }

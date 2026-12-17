@@ -58,7 +58,7 @@ function summary(value){
   const row=value?.project||value;
   return bounded({...selectedFields(row,['id','environmentId','environmentRegistered','name','revision','saveKind','savedAt','deletedAt','createdAt','updatedAt','run','workSummary']),sceneCount:row.scenes?.length??row.sceneCount,clipCount:row.clips?.length??row.clipCount,timelineCount:row.timeline?.length??row.timelineCount,exports:(row.exports||[]).map(item=>selectedFields(item,['id','projectId','status','format','target','createdAt','finishedAt','fileAvailable','assetId','deletedAt','filename','saveStatus','error']))});
 }
-function ordinary(value){if(!value||!Array.isArray(value.scenes)||typeof value.id!=='string')throw fail(502,'The Video owner returned invalid project data.');if(value.workspace==='music-video'||value.musicVideo||value.directorVerification?.required||value.scenes.some(row=>row.renderer))throw fail(409,'This is a held experimental Director/Music Video project. Use the ordinary Video Composer project owner; no automatic Director work is started.');return value;}
+function ordinary(value){if(!value||!Array.isArray(value.scenes)||typeof value.id!=='string')throw fail(502,'The Video owner returned invalid project data.');if(value.workspace==='music-video'||value.musicVideo||value.scenes.some(row=>row.renderer))throw fail(409,'This is a held experimental Director/Music Video project. Use the ordinary Video Composer project owner; no automatic Director work is started.');return value;}
 
 // The catalog names a model by its recipe role; the storage owner checks the ComfyUI model folder it lives in.
 const storageFolders={primary:'diffusion_models',secondary:'diffusion_models',textEncoder:'text_encoders',projection:'text_encoders',vae:'vae',audioVae:'vae',videoDecoder:'vae'};

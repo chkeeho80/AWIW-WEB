@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="400" height="800" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">
-<!-- AWIW home vertical card default background: image. Fill the card with cover/slice. -->
-<defs><linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E1712"/><stop offset="1" stop-color="#0D0D0F"/></linearGradient>
-<radialGradient id="g" cx="50%" cy="38%" r="60%"><stop offset="0" stop-color="#E8B07A" stop-opacity=".18"/><stop offset="1" stop-color="#E8B07A" stop-opacity="0"/></radialGradient></defs>
-<rect width="400" height="800" fill="url(#b)"/><rect width="400" height="800" fill="url(#g)"/>
-<g transform="rotate(-9 200 380)"><rect x="145.0" y="297.5" width="110" height="165.0" rx="10" fill="#4A3828" fill-opacity=".55" stroke="#E8B07A" stroke-opacity=".35"/></g><g transform="rotate(6 200 380)"><rect x="125.0" y="267.5" width="150" height="225.0" rx="10" fill="#5A4430" fill-opacity=".55" stroke="#E8B07A" stroke-opacity=".35"/></g><g transform="rotate(-3 200 380)"><rect x="136.0" y="284.0" width="128" height="192.0" rx="10" fill="#3A2C20" fill-opacity=".55" stroke="#E8B07A" stroke-opacity=".35"/></g><rect x="140" y="290" width="120" height="180" rx="8" fill="none" stroke="#E8B07A" stroke-opacity=".8" stroke-width="1.5"/><circle cx="175" cy="335" r="12" fill="#E8B07A" fill-opacity=".6"/><path d="M146 450l40-48 30 30 22-22 18 22v16z" fill="#E8B07A" fill-opacity=".35"/>
-</svg>

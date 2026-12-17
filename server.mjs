@@ -7,10 +7,6 @@ import { createAiConnections } from './backend/ai-connections.mjs';
 import { createMcpOperations } from './backend/mcp-operations.mjs';
 import { YOUTUBE_MUTATION_ACTIONS } from './mcp/app-youtube-tools.mjs';
 import { createMcpAuditService } from './backend/mcp-audit.mjs';
-import { createLazyMcpEvents } from './backend/mcp-events-lifecycle.mjs';
-import { createMcpEventsHttp } from './backend/mcp-events-http.mjs';
-import { createMcpEventsWebhook } from './backend/mcp-events-webhook.mjs';
-import { runTunnelDpapi } from './backend/mcp-tunnel-credentials.mjs';
 import { attachOperationReviews } from './backend/mcp-operation-reviews.mjs';
 import { createAwiwTools } from './mcp/tools.mjs';
 import { createAwiwHttpClient } from './mcp/awiw-http-client.mjs';
@@ -288,7 +284,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     gallery,mediaOwner:synaviqueMediaOwner,prepareImageSource:(environmentId,input)=>comfy.imageEdits.source(environmentId,input),
     prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
-  let importingActivity=true,mcpEvents;
+  let importingActivity=true;
   const onActivity=event=>activity.capture({...event,imported:importingActivity});
   const folderPicker=nativeFolderPicker||createNativeFolderPicker();
   lifecycle.register('folderPicker',()=>folderPicker.close());
@@ -674,12 +670,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     });
     return createYouTubeActionCardHttp({cards,authorizeKey:key=>aiConnections.approvalCardAuthorization(key)});
   },{workspace:false});
-  mcpEvents=await start('mcpEvents',createLazyMcpEvents,{directory:resolve(dataDir,'mcp-events'),
-    authorizePrincipal:()=>aiConnections.eventPrincipal(),
-    // The one event this connection carries watched the earlier film works, which no longer exist: nothing can be subscribed to.
-    assertProject:async()=>false,getReady:async()=>null,webhook:createMcpEventsWebhook(),
-    protect:value=>runTunnelDpapi('protect',value),unprotect:value=>runTunnelDpapi('unprotect',value)});
-  const mcpEventsHttp=createMcpEventsHttp({events:mcpEvents,authorizeKey:key=>aiConnections.eventAuthorization(key)});
   // Only previously unfinished owners initialize at boot. Completed work stays
   // in its existing store until a route, MCP request or internal consumer uses it.
   for(const {name,service} of workspaces.values())if(!['prompts','curate'].includes(name)&&await workspaceNeedsRecovery(name,{dataDir:resolve(dataDir)}))await service.ready();
@@ -751,7 +741,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       productionMaterials.reminiqueWorks(graph.director),
     ]),
   })),{workspace:false});
-  const services=[reminique,editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,mcpEventsHttp,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[reminique,editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
@@ -862,7 +852,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             youtubeContext={operationExecution};
           }
           const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{},signal,
-            ...(service===mcpEventsHttp?{eventsBridgeKey:request.headers['x-awiw-events-bridge']}:{ }),
             ...(service===youtubeApprovalProbe||service===youtubeUploadCards||service===youtubeActionCards?{approvalCardKey:request.headers['x-awiw-approval-card-bridge']}:{ }),
             ...(service===youtube?{requestHeaders:{cookie:request.headers.cookie,host:request.headers.host}}:{}),
             ...(youtubeContext||{})});

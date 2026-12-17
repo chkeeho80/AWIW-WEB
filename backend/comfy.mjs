@@ -69,7 +69,6 @@ import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
 import { createComfyVideoDelivery } from './comfy-video-delivery.mjs';
 import { createComfyVideoJobAssets } from './comfy-video-job-assets.mjs';
 import { createComfyMemory } from './comfy-memory.mjs';
-import { createComfyInspectionMemory } from './comfy-inspection-memory.mjs';
 import { createComfyVideoUpscaleService } from './comfy-video-upscale-service.mjs';
 import { createVideoUpscaleMedia } from './comfy-video-upscale-media.mjs';
 import { createVideoStorageInspector } from './comfy-video-storage.mjs';
@@ -708,11 +707,11 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   const nodePackBusy = id => Boolean(nodePackService?.busy(id));
   const nvidiaVfxBusy = id => Boolean(nvidiaVfx?.busy(id)), nvidiaRuntimeActions = new Set();
   // The one list of work features run on a ComfyUI (generation, preparing, waiting). Filled in once the features
-  // exist; until then only a job being sent can be under way. Update stops, NVIDIA setup, image-edit checks, the
-  // take-check image analyst and the model memory owner all read this same list.
+  // exist; until then only a job being sent can be under way. Update stops, NVIDIA setup, image-edit checks and
+  // the model memory owner all read this same list.
   let generationWork = {};
-  const generationBusy = (id, options) => Boolean(pendingSubmissions.get(id)?.count)
-    || Object.values(generationWork).some(busy => busy(id, options));
+  const generationBusy = id => Boolean(pendingSubmissions.get(id)?.count)
+    || Object.values(generationWork).some(busy => busy(id));
   async function inspectUpdateRuntime(item) {
     const id = item.id, activity = runtime?.activity(id);
     const blockedUpdate = (code, message, kind = 'runtime') => ({ canStopForUpdate: false, blocker: { kind, code, message } });
@@ -956,7 +955,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   memory = createComfyMemory({ getEnvironment: env, request, onActivity });
   lifecycle.register('comfy-memory', () => memory.close());
   generationWork = {
-    'create-video': (id, options) => Boolean(videoProjects?.busy(id, options) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id)),
+    'create-video': id => Boolean(videoProjects?.busy(id) || videoService.isPreparing?.(id) || videoPromptService.isPreparing?.(id)),
     'video-upscale': id => Boolean(videoUpscale?.busy(id)),
     'video-ideas': id => Boolean(videoIdeasRuntime.isPreparing?.(id)),
     'image-remix': id => Boolean(imageRemixRuntime.isPreparing?.(id)),
@@ -966,14 +965,10 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   memory.register('submitting', id => Boolean(pendingSubmissions.get(id)?.count));
   for (const name of Object.keys(generationWork)) memory.register(name, id => generationWork[name](id));
   memory.register('maintenance', id => Boolean(maintenanceBusy(id)));
-  const prepareDirectorInspection = createComfyInspectionMemory({ getEnvironment: env, request, validateExecutionBinding,
-    free: id => memory.release(id, { kind: 'make-room', by: 'create-video', reason: 'image analyst for a take check' }),
-    isTakeInspectionOwner: input => videoProjects?.isDirectorInspectionOwner(input) === true,
-    isBusy: (id, input) => Boolean(generationBusy(id, { exceptInspection: input }) || maintenanceBusy(id)) });
   videoProjects = await factories.videoProjects({ memoryHistory, directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
     generate: videoService.generate, getJob: getVideoJob, listJobs: listVideoJobs,
     cancelJob: (environmentId, promptId) => cancelOwnedJob(env(environmentId), promptId),
-    sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, prepareTakeInspection: prepareDirectorInspection, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
+    sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
   lifecycle.register('video-projects', () => projectsClosing || videoProjects.close());
   videoService.projects = videoProjects;
   videoService.probeAudio = (environmentId, value) => videoProjectMedia.probeAudio(environmentId, value);
@@ -1410,7 +1405,6 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
       find: ({kind,environmentId,requestId})=>state.jobs.find(item=>item.mcpComposerRequest===true&&item.mcpComposerKind===kind&&item.environmentId===environmentId&&item.requestId===requestId),
       persist: save,
     },
-    prepareDirectorInspection,
     async isImageEditPromptBusy(id) {
       const queue = await request(env(id), 'queue');
       if (!Array.isArray(queue.queue_running) || !Array.isArray(queue.queue_pending)) throw fail(502, 'ComfyUI did not confirm an idle generation queue.');

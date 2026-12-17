@@ -9,21 +9,15 @@ import {
   videoRecordDigest as digest, videoProjectAuthoringFingerprint as authoringFingerprint,
   savedVideoFile as videoFile, videoTrimRange as trimRange,
   isGeneratedVideoOutput,
-  videoSceneAdmissionFingerprint as directorSceneAdmission,
-  videoSceneInspectionFingerprint as inspectionSceneFingerprint,
-  videoCandidateInspectionFingerprint as inspectionCandidateFingerprint,
 } from './comfy-video-project-records.mjs';
 import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
 import { videoTakeDuration } from './comfy-video-take-duration.mjs';
 import { normalizeH3ContextWindowsShape } from './comfy-video-context-windows.mjs';
 import { waitForJob, LOST_CONTACT_MS } from './job-wait.mjs';
-import { createExternalDirectorVideoBridge, validateExternalDirectorVideoMetadata,
-  assertExternalDirectorVideoOwner, assertExternalDirectorVideoReservation, assertOrdinaryVideoMutation, externalDirectorVideoSceneDigest } from './comfy-video-director-external.mjs';
 import { fail } from './app-error.mjs';
 
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-// Private Director children retain execution receipts, not user saved-work slots.
-const countsAsSavedWork = project => !project.deletedAt && !project.externalDirector;
+const countsAsSavedWork = project => !project.deletedAt;
 const clone = value => structuredClone(value);
 const now = () => new Date().toISOString();
 const ACTIVE = new Set(['queued', 'running']);
@@ -79,25 +73,6 @@ function candidateFor(scene) {
   const candidate = scene.candidates.find(item => item.promptId === scene.selectedCandidateId);
   if (!candidate || candidate.status !== 'complete') throw fail(409, `Generate or select a completed video for ${scene.name}.`);
   return candidate;
-}
-const qualityFail = message => Object.assign(fail(409, message), { code: 'director_take_verification_required' });
-function inspectionFailureDiagnostics(error) {
-  const diagnostics = {};
-  for (const key of ['boundaryInspectionAttempts', 'takeInspectionAttempts']) {
-    if (!Array.isArray(error?.[key]) || !error[key].length) continue;
-    diagnostics[key] = error[key].slice(0, 2).filter(item => plain(item) && [1, 2].includes(item.attempt)).map(item => {
-      const row = { attempt: item.attempt };
-      if (item.raw !== undefined) {
-        let serialized;
-        try { serialized = JSON.stringify(item.raw); } catch {}
-        row.raw = typeof serialized === 'string' && serialized.length <= 16384 && !serialized.includes('data:image/') && !Object.hasOwn(item.raw || {}, 'messages')
-          ? JSON.parse(serialized) : { omitted: 'Unbounded output or image/message payload omitted from diagnostics.' };
-      }
-      if (plain(item.error)) row.error = { code: String(item.error.code || 'Error').slice(0, 128), message: String(item.error.message || '').slice(0, 500) };
-      return row;
-    });
-  }
-  return diagnostics;
 }
 function applyContinuationFrame(settings, continuation, sourceId) {
   if (!continuation.target) { Object.assign(settings, { mode: 'image', sourceId }); return; }
@@ -241,106 +216,17 @@ function appendTake(scene, candidate) {
 export async function createComfyVideoProjects({
   memoryHistory,
   directory, getEnvironment, generate, getJob, listJobs, cancelJob, media, sources,
-  prepareTakeInspection, validateUpscale,
+  validateUpscale,
   validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
   pollMs = 1500, persistRename = rename,
-  loadDirectorVerification = () => import('./comfy-video-director-verification.mjs'),
   referenceMutation = task => task(),
 }) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(directory, { recursive: true });
   if ((await lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project storage must be a private directory.');
   const root = await realpath(directory);
-  const projects = new Map(), deferredProjects = new Map(), locks = new Map(), workers = new Map(), pending = new Set(), directorInspectors = new Map();
+  const projects = new Map(), deferredProjects = new Map(), locks = new Map(), workers = new Map(), pending = new Set();
   let closed = false, closing, loadingProjects;
-  let directorVerificationAdapter, directorVerificationLoading;
-  if (typeof loadDirectorVerification !== 'function') throw new TypeError('Use an internal Director verification loader.');
-  async function ensureDirectorVerification() {
-    if (!directorVerificationLoading) directorVerificationLoading = Promise.resolve().then(loadDirectorVerification).then(adapter => {
-      const names = ['directorSemanticVerificationFingerprint', 'directorShotVerificationFingerprint',
-        'directorTakeDirectionRevisionCurrent', 'directorTakeReconstructedNativePrompt'];
-      if (names.some(name => typeof adapter?.[name] !== 'function')) throw fail(503, 'Director verification is unavailable. Saved video requirements have been preserved.');
-      directorVerificationAdapter = Object.freeze(Object.fromEntries(names.map(name => [name, adapter[name]])));
-      return directorVerificationAdapter;
-    });
-    return directorVerificationLoading;
-  }
-  function requiredDirectorVerification() {
-    if (!directorVerificationAdapter) throw fail(503, 'Director verification is unavailable. Saved video requirements have been preserved.');
-    return directorVerificationAdapter;
-  }
-  const directorSemanticVerificationFingerprint = (...args) => requiredDirectorVerification().directorSemanticVerificationFingerprint(...args);
-  const directorShotVerificationFingerprint = (...args) => requiredDirectorVerification().directorShotVerificationFingerprint(...args);
-  const directorTakeDirectionRevisionCurrent = (...args) => requiredDirectorVerification().directorTakeDirectionRevisionCurrent(...args);
-  const directorTakeReconstructedNativePrompt = (...args) => requiredDirectorVerification().directorTakeReconstructedNativePrompt(...args);
-  function takeApproved(project, candidate, trim) {
-    const required = project.directorVerification;
-    if (!required?.required) return true;
-    const review = candidate?.qualityReview;
-    const expected = required.project?.verificationMode === 'per-shot-v1'
-      ? directorShotVerificationFingerprint(required.project, review?.shotId || trim?.id) : required.contextFingerprint;
-    if (review?.status !== 'passed' || review.passed !== true || review.ownerId !== required.ownerId || !expected || review.contextFingerprint !== expected) return false;
-    if (trim) {
-      const end = trim.trimEnd ?? videoTakeDuration(candidate);
-      if (review.displayedTrim?.start !== (trim.trimStart || 0) || !Number.isFinite(end) || Math.abs(review.displayedTrim?.end - end) > 1e-6) return false;
-    }
-    return true;
-  }
-  function inspectionEndpoint(project, candidate, trim) {
-    if (!candidate || candidate.status !== 'complete' || !takeApproved(project, candidate, trim) || !/^[a-f0-9]{64}$/i.test(candidate.qualityReview?.sourceHashes?.takeRevision || '')) return undefined;
-    return { candidateFingerprint: inspectionCandidateFingerprint(candidate), sourceRevision: candidate.qualityReview.sourceHashes.takeRevision,
-      contextFingerprint: candidate.qualityReview.contextFingerprint, ...trimRange(trim, videoTakeDuration(candidate)) };
-  }
-  function inspectionPrerequisiteFingerprint(project, scene) {
-    const shots = project.directorVerification?.project?.plan?.shots || [], index = shots.findIndex(shot => shot.id === scene.id);
-    const preceding = index > 0 ? project.scenes.find(item => item.id === shots[index - 1].id) : null;
-    const previous = preceding?.candidates.find(item => item.promptId === preceding.selectedCandidateId);
-    const previousEndpoint = previous ? inspectionEndpoint(project, previous, preceding) : null;
-    if (previous && !previousEndpoint) return undefined;
-    let continuation = null;
-    if (scene.continuation?.timelineId) {
-      const clip = project.timeline.find(item => item.id === scene.continuation.timelineId);
-      const candidate = project.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip?.source?.promptId);
-      const endpoint = clip && inspectionEndpoint(project, candidate, clip);
-      if (!endpoint || clip.source.kind !== 'job' || videoFile(candidate).fileIndex !== clip.source.fileIndex
-        || (clip.source.environmentId || project.environmentId) !== (candidate.environmentId || project.environmentId)
-        || clip.sourceInfo?.revision !== endpoint.sourceRevision) return undefined;
-      continuation = { timelineId: clip.id, source: clip.source, endpoint, target: scene.continuation.target };
-    } else if (scene.continuation) {
-      const source = project.scenes.find(item => item.id === scene.continuation.sceneId);
-      const candidate = source?.candidates.find(item => item.promptId === source.selectedCandidateId);
-      const endpoint = source && inspectionEndpoint(project, candidate, source);
-      if (!endpoint) return undefined;
-      continuation = { sceneId: source.id, endpoint, target: scene.continuation.target };
-    }
-    return digest({ previousEndpoint, continuation });
-  }
-  function reusableInspectionCandidate(project, scene, executionEnvironmentId) {
-    const candidate = scene.candidates.at(-1), review = candidate?.qualityReview, admission = review?.inspectionAdmission;
-    const pending = review?.status === 'pending', unfinished = pending && admission?.candidateFingerprint === undefined;
-    // A completed job can arrive just before Stop, before the first pixel check
-    // has bound its finalized outputs. Only its exact owned terminal run can
-    // explain that missing fingerprint; the native result is checked below
-    // before recording it and invoking the real inspector.
-    const priorRun = pending && project.runs?.find(run => run.id === candidate?.runId);
-    if (pending && (!priorRun || !['canceled', 'interrupted'].includes(priorRun.status)
-      || priorRun.currentPromptId !== candidate.promptId || !priorRun.sceneIds?.includes(scene.id)
-      || (priorRun.executionEnvironmentId || project.environmentId) !== executionEnvironmentId
-      || priorRun.directorVerification?.ownerId !== project.directorVerification?.ownerId
-      || priorRun.directorVerification?.contextFingerprint !== project.directorVerification?.contextFingerprint
-      || digest({ binding: priorRun.executionBinding }) !== digest({ binding: candidate.executionBinding })
-      || unfinished && (priorRun.phase !== 'generating' || candidate.outputsFinalized !== true))) return null;
-    if (!project.directorVerification?.required || candidate?.status !== 'complete' || candidate.outputsFinalized === false || !['failed', 'pending'].includes(review?.status) || review.passed !== false
-      || review.ownerId !== project.directorVerification.ownerId || review.contextFingerprint !== directorShotVerificationFingerprint(project.directorVerification.project, scene.id)
-      || !Number.isInteger(review.attempt) || review.attempt < 1 || review.attempt > 3 || admission?.version !== 1
-      || admission.videoProjectId !== project.id || admission.executionEnvironmentId !== executionEnvironmentId || candidate.environmentId !== executionEnvironmentId
-      || admission.sceneFingerprint !== inspectionSceneFingerprint(scene) || !/^[a-f0-9]{64}$/.test(admission.prerequisiteFingerprint || '') || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, scene)
-      || !unfinished && admission.candidateFingerprint !== inspectionCandidateFingerprint(candidate) || !plain(admission.baseSettings)
-      || admission.baseSettingsFingerprint !== digest(admission.baseSettings)
-      || !candidate.files?.some(file => isGeneratedVideoOutput(file) && /\.mp4$/i.test(file?.filename || '') && (!file.mimeType || file.mimeType === 'video/mp4'))) return null;
-    return clone(candidate);
-  }
-
   const runOperation = fn => {
     if (closed) return Promise.reject(fail(503, 'Video projects are shutting down.'));
     const result = Promise.resolve().then(async () => {
@@ -417,16 +303,6 @@ export async function createComfyVideoProjects({
     if (![1, 2].includes(project?.schemaVersion) || project.id + '.json' !== filename || !Array.isArray(project.scenes) || !Array.isArray(project.exports) || !Number.isSafeInteger(project.revision)) throw fail(503, `The saved video project ${filename} is invalid. Its file has been preserved.`);
     const original = clone(project);
     project.runs ||= [];
-    if (project.externalDirector || project.workspace === 'director-external') {
-      validateExternalDirectorVideoMetadata(project.externalDirector);
-      if (project.workspace !== 'director-external' || project.scenes.length !== 1 || project.directorVerification)
-        throw fail(503, 'The external Director child has invalid immutable scene ownership and has been preserved.');
-      assertExternalDirectorVideoOwner(project, { workId: project.externalDirector.workId, operationId: project.externalDirector.operationId, fingerprint: project.externalDirector.fingerprint });
-    }
-    if (project.directorVerification && (!plain(project.directorVerification) || project.directorVerification.version !== 1 || project.directorVerification.required !== true
-      || !ID.test(project.directorVerification.ownerId || '') || !/^[a-f0-9]{64}$/.test(project.directorVerification.contextFingerprint || '')
-      || project.directorVerification.project?.id !== project.directorVerification.ownerId || project.directorVerification.project?.environmentId !== project.environmentId)) throw fail(503, `The saved video project ${filename} has invalid Director verification metadata. Its file has been preserved.`);
-    if (project.directorVerification) await ensureDirectorVerification();
     try {
       project.saveKind = saveKind(project.saveKind);
       if (project.savedAt === undefined) project.savedAt = project.updatedAt;
@@ -498,7 +374,7 @@ export async function createComfyVideoProjects({
     await media?.purgeExports?.(project.environmentId, project.id, project.exports.map(record => record.id));
     await checkRoot();
     await unlink(join(root, project.id + '.json')).catch(error => { if (error.code !== 'ENOENT') throw error; });
-    projects.delete(project.id); deferredProjects.delete(project.id); directorInspectors.delete(project.id);
+    projects.delete(project.id); deferredProjects.delete(project.id);
   }
   for (const [id, summary] of [...deferredProjects]) if (!summary.savedWork) await loadSavedProject(id + '.json', true);
   for (const project of [...projects.values()]) if (project.deletedAt) await purge(project);
@@ -566,7 +442,6 @@ export async function createComfyVideoProjects({
     return { kind, data: { ...clone(record), projectId: project.id, projectEnvironmentId: project.environmentId, environmentId: record.executionEnvironmentId || project.environmentId, name: project.name, total, completed, createdAt: record.createdAt || record.startedAt || project.createdAt } };
   }
   function notify(kind, project, record) {
-    if (project.externalDirector) return;
     try { Promise.resolve(onActivity?.(activityEvent(kind, project, record))).catch(() => {}); } catch {}
   }
   function workSummary(project) {
@@ -586,7 +461,7 @@ export async function createComfyVideoProjects({
       }
       return registrations.get(id);
     };
-    return { items: await Promise.all([...projects.values()].filter(project => !['director-external', 'film'].includes(project.workspace) && (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
+    return { items: await Promise.all([...projects.values()].filter(project => (shared || project.environmentId === environmentId) && (includeDeleted || !project.deletedAt)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map(async project => {const exports=await Promise.all(project.exports.map(record => exportDto(project, record))),preview=videoProjectRecentPreview(project,exports);return { id: project.id, environmentId: project.environmentId,
       ...(shared ? { environmentRegistered: registered(project.environmentId) } : {}),
       name: project.name, workSummary:workSummary(project), revision: project.revision, saveKind: project.saveKind || 'auto', savedAt: project.savedAt || project.updatedAt, deletedAt: project.deletedAt || null, createdAt: project.createdAt, updatedAt: project.updatedAt, sceneCount: project.scenes.length, clipCount: project.clips.length, timelineCount: project.timeline.length, run: clone(project.run), exports,preview,previewStatus:preview?'ready':['running','stopping'].includes(project.run?.status)?'pending':project.exports.some(row=>row.status==='complete'&&!row.deletedAt)||project.scenes.some(scene=>scene.candidates.some(row=>row.status==='complete'))?'unavailable':'no-result' };})) };
   }
@@ -732,33 +607,18 @@ export async function createComfyVideoProjects({
     }
     return output;
   }
-  async function create(environmentId, body = {}, internal) {
+  async function create(environmentId, body = {}) {
     getEnvironment(environmentId);
     if (!plain(body)) throw fail(400, 'Provide a project name and starting scene.');
-    let executionBinding = body.executionBinding === undefined || internal?.externalDirector ? undefined
+    const executionBinding = body.executionBinding === undefined ? undefined
       : await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     return lock('collection', () => referenceMutation(async () => {
-      if (internal?.externalDirector) {
-        const previous = [...projects.values()].find(project => project.externalDirector?.workId === internal.externalDirector.workId
-          && project.externalDirector?.operationId === internal.externalDirector.operationId);
-        if (previous) {
-          assertExternalDirectorVideoOwner(previous, { workId: internal.externalDirector.workId, operationId: internal.externalDirector.operationId, fingerprint: internal.externalDirector.fingerprint });
-          if (previous.environmentId !== environmentId || previous.externalDirector.intentDigest !== internal.externalDirector.intentDigest)
-            throw fail(409, 'This external Director operation already owns different immutable scene input.');
-          if (internal.receipt) internal.receipt.reused = true;
-          return dto(owned(environmentId, previous.id));
-        }
-      }
-      if (internal?.externalDirector && body.executionBinding !== undefined)
-        executionBinding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
-      if (!internal?.externalDirector && [...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached.');
+      if ([...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached.');
       const id = randomUUID(), timestamp = now();
       const rows = body.scenes || [{ id: randomUUID(), name: 'Scene 1', settings: body.draft || {}, random: body.random !== false }];
       const clips = await normalizeClips(environmentId, body.clips || []);
       const project = { schemaVersion: 2, id, environmentId, name: label(body.name, 'Untitled video'), revision: 1, saveKind: saveKind(body.saveKind), savedAt: timestamp, deletedAt: null, createdAt: timestamp, updatedAt: timestamp, scenes: await normalizeScenes(environmentId, rows), clips, timeline: await normalizeTimeline(environmentId, body.timeline || [], clips, MAX_SCENES, []), audioTrack: await normalizeProjectAudioTrack(environmentId, body.audioTrack), clipNames: [], hiddenJobIds: [], run: null, runs: [], exports: [] };
       if (executionBinding) project.executionBinding = clone(executionBinding);
-      if (internal?.film) { project.workspace = 'film'; project.film = clone(internal.film); }
-      if (internal?.externalDirector) { project.workspace = 'director-external'; project.externalDirector = { ...clone(internal.externalDirector), sceneDigest: externalDirectorVideoSceneDigest(project.scenes[0]) }; }
       project.clipNames = await normalizeClipNames(environmentId, body.clipNames === undefined ? [] : body.clipNames, project);
       project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds === undefined ? [] : body.hiddenJobIds, project);
       applyClipNames(project);
@@ -769,7 +629,7 @@ export async function createComfyVideoProjects({
     }));
   }
   async function duplicate(environmentId, projectId, body = {}) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
+    owned(environmentId, projectId);
     const revision=requireRevision(body);
     return lock(projectId,()=>lock('collection',()=>referenceMutation(async()=>{
       const source=owned(environmentId,projectId);
@@ -810,7 +670,7 @@ export async function createComfyVideoProjects({
         const next = value.promptId ? { ...value, takeNumber: candidate.takeNumber, settings: candidate.settings || value.settings, continuation: candidate.continuation || null,
           ...(candidate.relay ? { relay: clone(candidate.relay) } : {}),
           ...(candidate.graph ? { graph: clone(candidate.graph) } : {}),
-          ...(candidate.qualityReview ? { qualityReview: clone(candidate.qualityReview) } : {}), ...(candidate.runId ? { runId: candidate.runId } : {}) } : { ...candidate, ...value };
+          ...(candidate.runId ? { runId: candidate.runId } : {}) } : { ...candidate, ...value };
         if (JSON.stringify(next) !== JSON.stringify(candidate)) { Object.keys(candidate).forEach(key => delete candidate[key]); Object.assign(candidate, next); changed = true; }
         // A failed status request is not evidence that this acknowledged job
         // stopped. Retain the owned run so Stop and duplicate-submit guards
@@ -831,7 +691,7 @@ export async function createComfyVideoProjects({
     return refresh(environmentId, projectId);
   }
   async function save(environmentId, projectId, body) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
+    owned(environmentId, projectId);
     const revision = requireRevision(body);
     const requestedKind = saveKind(body.saveKind);
     return commit(environmentId, projectId, async project => {
@@ -841,10 +701,6 @@ export async function createComfyVideoProjects({
       if (body.scenes !== undefined) project.scenes = await normalizeScenes(environmentId, body.scenes, project.scenes);
       if (body.clips !== undefined) project.clips = await normalizeClips(environmentId, body.clips, [...project.clips, ...project.timeline], project.clips);
       if (body.timeline !== undefined) project.timeline = await normalizeTimeline(environmentId, body.timeline, [...project.clips, ...project.timeline], MAX_SCENES, project.timeline);
-      if (project.directorVerification?.required) {
-        for (const scene of project.scenes) if (scene.selectedCandidateId && scene.selectedCandidateId !== trusted.scenes.find(item => item.id === scene.id)?.selectedCandidateId
-          && !takeApproved(project, scene.candidates.find(item => item.promptId === scene.selectedCandidateId), scene)) throw qualityFail('Only a visually passed take can be selected for this Director film.');
-      }
       if (body.clipNames !== undefined) project.clipNames = await normalizeClipNames(environmentId, body.clipNames, project, trusted);
       if (body.hiddenJobIds !== undefined) project.hiddenJobIds = await normalizeHiddenJobs(environmentId, body.hiddenJobIds, project);
       if (body.audioTrack !== undefined) project.audioTrack = await normalizeProjectAudioTrack(environmentId, body.audioTrack, project.audioTrack);
@@ -857,31 +713,8 @@ export async function createComfyVideoProjects({
       }
     }, { revision });
   }
-  // Trusted internal registration only. HTTP create/save/generate bodies cannot
-  // install a callback or clear this durable requirement after a restart.
-  async function configureDirectorVerification(environmentId, projectId, { revision, ownerId, project: context }, inspector, reviseTakeDirection = inspector?.reviseTakeDirection) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
-    if (!ID.test(ownerId || '') || context?.id !== ownerId || context?.environmentId !== environmentId || context.story?.status !== 'confirmed'
-      || !Array.isArray(context.plan?.shots) || JSON.stringify(context).length > 2 * 1024 * 1024 || typeof inspector?.preflight !== 'function' || typeof inspector?.inspect !== 'function') throw qualityFail('Provide the owned confirmed Director context and its internal visual inspector.');
-    if (reviseTakeDirection !== undefined && typeof reviseTakeDirection !== 'function') throw qualityFail('Register a typed internal Director take-direction revision port.');
-    context = clone(context);
-    let contextFingerprint;
-    const result = await commit(environmentId, projectId, async project => {
-      await ensureDirectorVerification();
-      if (closed) throw fail(503, 'Video projects are shutting down.');
-      contextFingerprint = directorSemanticVerificationFingerprint(context);
-      if (project.directorVerification?.ownerId && project.directorVerification.ownerId !== ownerId) throw qualityFail('This video project belongs to another Director verification owner.');
-      if (active(project) && project.directorVerification?.contextFingerprint !== contextFingerprint) throw qualityFail('Stop this sequence before changing its visual verification context.');
-      if ((context.verificationMode === 'per-shot-v1' ? project.scenes.length > context.plan.shots.length : project.scenes.length !== context.plan.shots.length)
-        || project.scenes.some((scene, index) => scene.id !== context.plan.shots[index].id)) throw qualityFail('Register the exact ordered owned Director shot plan.');
-      project.directorVerification = { version: 1, required: true, ownerId, contextFingerprint, maxAttempts: 3, project: clone(context) };
-      project.directorVerification.admissionFingerprint = directorSceneAdmission(project);
-    }, { revision });
-    directorInspectors.set(projectId, { contextFingerprint, inspector, reviseTakeDirection });
-    return result;
-  }
   async function deleteProject(environmentId, projectId, body) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId, { includeDeleted: true }));
+    owned(environmentId, projectId, { includeDeleted: true });
     const revision = requireRevision(body);
     if (Object.keys(body).some(key => key !== 'revision')) throw fail(400, 'Provide only the current saved work revision.');
     // Mark first (the same checks and history as any save), then remove the file and its films.
@@ -894,7 +727,7 @@ export async function createComfyVideoProjects({
     return result;
   }
   async function removeTake(environmentId, projectId, body) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
+    owned(environmentId, projectId);
     const revision = requireRevision(body);
     if (Object.keys(body).some(key => !['revision', 'sceneId', 'promptId'].includes(key))) throw fail(400, 'Provide the project revision, scene and take to remove.');
     const sceneId = identifier(body.sceneId, 'scene ID'), promptId = identifier(body.promptId, 'video job');
@@ -925,13 +758,8 @@ export async function createComfyVideoProjects({
       source.candidates = source.candidates.filter(item => item.promptId !== promptId);
       if (source.selectedCandidateId === promptId) {
         const remaining = [...source.candidates].reverse();
-        source.selectedCandidateId = (remaining.find(item => item.status === 'complete' && takeApproved(project, item)) || (!project.directorVerification?.required && remaining.find(item => TERMINAL.has(item.status))))?.promptId || null;
+        source.selectedCandidateId = (remaining.find(item => item.status === 'complete') || remaining.find(item => TERMINAL.has(item.status)))?.promptId || null;
         source.trimStart = 0; source.trimEnd = null;
-        const fallback = remaining.find(item => item.promptId === source.selectedCandidateId);
-        if (project.directorVerification?.required && fallback?.qualityReview?.displayedTrim) {
-          source.trimStart = fallback.qualityReview.displayedTrim.start;
-          source.trimEnd = fallback.qualityReview.displayedTrim.end;
-        }
       }
       // Remove clip-bin membership only. Jobs, exported sequences and actual
       // media keep their original provenance and remain available in history.
@@ -964,7 +792,7 @@ export async function createComfyVideoProjects({
     });
     return result;
   }
-  async function runSequence(environmentId, projectId, runId, signal, externalOptions) {
+  async function runSequence(environmentId, projectId, runId, signal) {
     try {
       const run = owned(environmentId, projectId).run;
       const executionEnvironmentId = run.executionEnvironmentId || environmentId;
@@ -976,31 +804,16 @@ export async function createComfyVideoProjects({
         if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
         const scene = clone(current.scenes.find(item => item.id === sceneId)), sceneSettings = clone(scene.settings);
         assertCurrentVideoSettings(sceneSettings); assertCurrentVideoRenderer(scene.renderer);
-        const verification = current.directorVerification, registration = directorInspectors.get(projectId);
-        if (verification?.required && (registration?.contextFingerprint !== verification.contextFingerprint || run.directorVerification?.contextFingerprint !== verification.contextFingerprint)) throw qualityFail('Reopen this Director film before generating: its required visual inspector is not registered for the current context.');
-        const recovery = reusableInspectionCandidate(current, scene, executionEnvironmentId);
         let dependency = null;
         await commit(environmentId, projectId, project => { project.run.currentSceneId = sceneId; project.run.currentPromptId = null; project.run.phase = 'preparing'; }, { bump: false });
-        if (!recovery) {
         if (scene.continuation?.timelineId) {
           const clip = current.timeline.find(item => item.id === scene.continuation.timelineId);
           if (!clip) throw fail(409, 'The continuation timeline clip is no longer available.');
-          const candidate = current.scenes.flatMap(item => item.candidates).find(item => item.promptId === clip.source.promptId);
-          if (verification?.required && (clip.source.kind !== 'job' || !candidate || !takeApproved(current, candidate, clip)
-            || videoFile(candidate).fileIndex !== clip.source.fileIndex || (clip.source.environmentId || environmentId) !== (candidate.environmentId || environmentId))) throw qualityFail('Check the owned preceding displayed take before using a timeline frame as Director continuity.');
           const fps = clip.sourceInfo?.fps || 24;
           const time = clip.trimEnd === null ? undefined : Math.max(clip.trimStart, clip.trimEnd - 1 / fps);
-          const sourceRevision = (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : clip.sourceInfo?.revision);
+          const sourceRevision = clip.sourceInfo?.revision;
           const frame = await media.frame(environmentId, { source: clone(clip.source), ...(sourceRevision ? { sourceRevision } : {}), ...(time !== undefined ? { time } : {}), signal });
           if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Continuation preparation canceled.'), { name: 'AbortError' });
-          if (sourceRevision && clip.sourceInfo?.revision !== sourceRevision) await commit(environmentId, projectId, project => {
-            const target = project.timeline.find(item => item.id === clip.id);
-            if (!target || sourceKey(target.source) !== sourceKey(clip.source) || target.sourceInfo?.revision !== clip.sourceInfo?.revision) throw fail(409, 'The continuation timeline source changed while its frame was being prepared.');
-            // The frame reader has verified this exact file revision. Reconcile
-            // the timeline metadata only after that check, retaining its other
-            // recorded properties and the unchanged stale-continuation gate.
-            target.sourceInfo = { ...target.sourceInfo, revision: sourceRevision };
-          }, { bump: false });
           if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
           const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${clip.name}.png` });
           applyContinuationFrame(sceneSettings, scene.continuation, image.id);
@@ -1009,12 +822,10 @@ export async function createComfyVideoProjects({
           if (scene.continuation.target) Object.assign(dependency, { target: scene.continuation.target, boundarySourceId: image.id });
         } else if (scene.continuation) {
           const source = current.scenes.find(item => item.id === scene.continuation.sceneId), candidate = candidateFor(source), { fileIndex } = videoFile(candidate);
-          if (!takeApproved(current, candidate, source)) throw qualityFail('Check the preceding displayed take before using its frame as scene continuity.');
           const fps = candidate.settings?.fps || 24;
           const time = source.trimEnd === null ? undefined : Math.max(source.trimStart, source.trimEnd - 1 / fps);
-          const sourceRevision = (verification?.required ? candidate.qualityReview.sourceHashes.takeRevision : undefined);
           const frame = await media.frame(candidate.environmentId || environmentId, { promptId: candidate.promptId, fileIndex,
-            ...(sourceRevision ? { sourceRevision } : {}), ...(time !== undefined ? { time } : {}), signal });
+            ...(time !== undefined ? { time } : {}), signal });
           if (signal.aborted || closed || owned(environmentId, projectId).run?.status === 'stopping') throw Object.assign(new Error('Continuation preparation canceled.'), { name: 'AbortError' });
           if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
           const image = await sources.source(executionEnvironmentId, { dataUrl: frame.dataUrl, name: `Continue ${source.name}.png` });
@@ -1042,103 +853,31 @@ export async function createComfyVideoProjects({
           }
         }
         if (scene.random) sceneSettings.seed = randomInt(0, 2 ** 32);
-        }
         // A saved scene may deliberately request a shorter visible clip than
         // the model's native frame grid. Preserve that validated range so a
         // following continuation samples the visible endpoint, not padding.
         const nativeDuration = Number.isFinite(sceneSettings.frames) && Number.isFinite(sceneSettings.fps) && sceneSettings.fps > 0 ? sceneSettings.frames / sceneSettings.fps : undefined;
         trimRange(scene, nativeDuration);
-        const originalSettings = clone(recovery ? recovery.qualityReview.inspectionAdmission.baseSettings : sceneSettings);
-        let repair = recovery?.qualityReview.appliedCorrection || '', directionRevision = recovery?.qualityReview.appliedDirectionRevision, revisionAdmissionCheck;
-        const firstAttempt = recovery ? recovery.qualityReview.attempt - 1 : 0;
-        for (let attempt = firstAttempt; attempt < (verification?.required ? 3 : 1); attempt++) {
-        Object.assign(sceneSettings, clone(originalSettings), attempt ? { prompt: directionRevision?.nativePrompt || originalSettings.prompt + '\nPOSITIVE TAKE DIRECTION: ' + repair,
-          seed: ((originalSettings.seed || 0) + attempt * 104729) % 2 ** 32 } : {});
         if (signal.aborted || closed) throw new Error('AWIW is shutting down.');
         if (owned(environmentId, projectId).run.status === 'stopping') { await finishRun(environmentId, projectId, runId, 'canceled'); return; }
-        let candidate, promptId, admittedDuration, plannedTrim;
-        if (recovery && attempt === firstAttempt) {
-          candidate = clone(recovery); promptId = candidate.promptId; dependency = clone(candidate.continuation);
-          admittedDuration = videoTakeDuration(candidate); plannedTrim = trimRange(scene, admittedDuration);
-          const job = normalizeJob(await getJob(executionEnvironmentId, promptId), executionEnvironmentId);
-          const unfinished = recovery.qualityReview.status === 'pending' && recovery.qualityReview.inspectionAdmission.candidateFingerprint === undefined;
-          if (job.promptId !== promptId || job.environmentId !== executionEnvironmentId || job.origin !== 'composer-video' || job.status !== 'complete' || job.outputsFinalized === false
-            || digest(job.files) !== digest(candidate.files) || job.settings && digest(job.settings) !== digest(candidate.settings)
-            || job.graph && digest(job.graph) !== digest(candidate.graph)
-            || unfinished && (!plain(job.settings) || !plain(job.graph) || job.outputsFinalized !== true
-              || ['settings', 'graph', 'relay', 'executionBinding', 'executionAdmissionId'].some(key => digest({ value: job[key] }) !== digest({ value: candidate[key] }))))
-            throw qualityFail('The saved video result changed before its unfinished inspection could be retried.');
-          const recoveredFingerprint = inspectionCandidateFingerprint(candidate);
-          await commit(environmentId, projectId, project => {
-            const target = project.scenes.find(item => item.id === sceneId), take = target.candidates.find(item => item.promptId === promptId);
-            if (project.run?.id !== runId || project.run.status === 'stopping' || signal.aborted || closed) throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
-            if (project.directorVerification.contextFingerprint !== verification.contextFingerprint || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project)
-              || reusableInspectionCandidate(project, target, executionEnvironmentId)?.promptId !== promptId
-              || inspectionCandidateFingerprint(take) !== recoveredFingerprint) throw qualityFail('The saved take admission changed before its inspection could be retried.');
-            const prior = clone(take.qualityReview), history = prior.inspectionHistory || []; delete prior.inspectionHistory;
-            if (history.length >= MAX_CANDIDATES) throw qualityFail('This saved take has too many inspection attempts. Its complete diagnostic history has been preserved.');
-            const inspectionAdmission = clone(prior.inspectionAdmission);
-            if (unfinished) inspectionAdmission.candidateFingerprint = recoveredFingerprint;
-            take.qualityReview = { version: prior.version, required: true, status: 'pending', passed: false, ownerId: prior.ownerId,
-              ...(prior.shotId ? { shotId: prior.shotId } : {}), contextFingerprint: prior.contextFingerprint,
-              attempt: prior.attempt, maxAttempts: prior.maxAttempts, basePrompt: prior.basePrompt, baseSeed: prior.baseSeed,
-              appliedCorrection: prior.appliedCorrection, actualPrompt: prior.actualPrompt, createdAt: prior.createdAt,
-              ...(prior.appliedDirectionRevision ? { appliedDirectionRevision: clone(prior.appliedDirectionRevision) } : {}),
-              inspectionAdmission, inspectionHistory: [...clone(history), prior],
-              reinspectionRunId: runId, reinspectionStartedAt: now() };
-            project.run.currentPromptId = promptId; project.run.phase = 'checking-take';
-          });
-          candidate = clone(owned(environmentId, projectId).scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId));
-        } else {
         await commit(environmentId, projectId, project => { project.run.phase = 'submitting'; }, { bump: false });
-        if (revisionAdmissionCheck) {
-          if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
-          revisionAdmissionCheck(owned(environmentId, projectId));
-        }
         const submitted = await generate(executionEnvironmentId, { settings: sceneSettings,
-          ...(run.executionBinding ? { executionBinding:clone(run.executionBinding) } : {}) }, { signal,
-          ...(run.externalDirector ? {
-            jobReservation: externalOptions.jobReservation,
-            assertExecutionAdmission: async () => {
-              const checkAdmission = () => {
-                const latest = owned(environmentId, projectId);
-                assertExternalDirectorVideoOwner(latest, run.externalDirector);
-                if (closed || signal.aborted || latest.run?.id !== runId || latest.run.status !== 'running')
-                  throw Object.assign(fail(409, 'This exact external Director run is no longer admitted.'), { name: 'AbortError' });
-              };
-              checkAdmission(); await externalOptions.assertExecutionAdmission(); checkAdmission();
-              await commit(environmentId, projectId, project => {
-                checkAdmission();
-                if (project.run.nativeDispatchPrepared) return false;
-                project.run.nativeDispatchPrepared = true;
-              }, { bump: false });
-              checkAdmission();
-            },
-          } : {}),
- });
-        promptId = submitted.job?.promptId || submitted.prompt_id || submitted.promptId;
+          ...(run.executionBinding ? { executionBinding:clone(run.executionBinding) } : {}) }, { signal });
+        const promptId = submitted.job?.promptId || submitted.prompt_id || submitted.promptId;
         if (!promptId) throw fail(502, 'ComfyUI did not return a job ID. Check recent results before trying this scene again.');
-        candidate = normalizeJob(submitted.job || { promptId, environmentId: executionEnvironmentId, status: 'queued', files: [] }, executionEnvironmentId);
+        let candidate = normalizeJob(submitted.job || { promptId, environmentId: executionEnvironmentId, status: 'queued', files: [] }, executionEnvironmentId);
         candidate.environmentId = executionEnvironmentId;
         if (run.executionBinding) candidate.executionBinding = clone(run.executionBinding);
         candidate.settings = clone(submitted.settings || candidate.settings || sceneSettings);
-        admittedDuration = videoTakeDuration({ ...candidate, ...(submitted.relay ? { relay: submitted.relay } : {}) });
-        plannedTrim = trimRange(scene, admittedDuration);
+        const plannedTrim = trimRange(scene, videoTakeDuration({ ...candidate, ...(submitted.relay ? { relay: submitted.relay } : {}) }));
         if (submitted.graph) candidate.graph = clone(submitted.graph);
         if (submitted.relay) candidate.relay = clone(submitted.relay);
         candidate.continuation = dependency;
         candidate.runId = runId;
-        if (verification?.required) candidate.qualityReview = { version: 1, required: true, status: 'pending', passed: false, ownerId: verification.ownerId,
-          ...(verification.project?.verificationMode === 'per-shot-v1' ? { shotId: sceneId } : {}),
-          contextFingerprint: directorShotVerificationFingerprint(verification.project, sceneId), attempt: attempt + 1, maxAttempts: 3, basePrompt: originalSettings.prompt, baseSeed: originalSettings.seed,
-          appliedCorrection: repair, actualPrompt: candidate.settings.prompt, ...(directionRevision ? { appliedDirectionRevision: clone(directionRevision) } : {}), createdAt: now() };
         await commit(environmentId, projectId, project => {
           const target = project.scenes.find(item => item.id === sceneId);
-          appendTake(target, candidate); if (!verification?.required && !run.externalDirector) target.selectedCandidateId = promptId; Object.assign(target, plannedTrim);
+          appendTake(target, candidate); target.selectedCandidateId = promptId; Object.assign(target, plannedTrim);
           if (dependency) target.continuation = { ...(dependency.timelineId ? { timelineId: dependency.timelineId } : { sceneId: dependency.sceneId, candidateId: dependency.candidateId }), ...(dependency.target ? { target: dependency.target } : {}) };
-          if (verification?.required) candidate.qualityReview.inspectionAdmission = { version: 1, videoProjectId: projectId, executionEnvironmentId,
-            sceneFingerprint: inspectionSceneFingerprint(target), prerequisiteFingerprint: inspectionPrerequisiteFingerprint(project, target),
-            baseSettings: clone(originalSettings), baseSettingsFingerprint: digest(originalSettings) };
           project.run.currentPromptId = promptId; project.run.phase = 'generating';
         });
         if (owned(environmentId, projectId).run.status === 'stopping') await cancelCurrent(environmentId, projectId, promptId);
@@ -1159,138 +898,6 @@ export async function createComfyVideoProjects({
         if (candidate.status === 'complete' && !candidate.files?.length) throw fail(409, 'The scene completed, but its output files are not available yet. Refresh its results before generating again.');
         if (candidate.status !== 'complete') throw fail(409, candidate.error || `The scene ended with status ${candidate.status}.`);
         videoFile(candidate);
-        }
-        if (verification?.required) {
-          if (signal.aborted || closed || owned(environmentId, projectId).run.status === 'stopping') throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
-          await commit(environmentId, projectId, project => {
-            project.run.phase = 'checking-take';
-            const take = project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId);
-            if (!(recovery && attempt === firstAttempt)) take.qualityReview.inspectionAdmission.candidateFingerprint = inspectionCandidateFingerprint(take);
-          }, { bump: false });
-          const context = clone(verification.project), shotIndex = context.plan.shots.findIndex(item => item.id === sceneId), shot = context.plan.shots[shotIndex];
-          const previousScene = shotIndex > 0 ? owned(environmentId, projectId).scenes.find(item => item.id === context.plan.shots[shotIndex - 1].id) : null;
-          const previous = previousScene?.candidates.find(item => item.promptId === previousScene.selectedCandidateId);
-          const previousTake = previous && takeApproved(current, previous, previousScene) ? { ...clone(previous), sourceRevision: previous.qualityReview.sourceHashes.takeRevision,
-            ...trimRange(previousScene, videoTakeDuration(previous)) } : undefined;
-          let review;
-          try {
-            if (prepareTakeInspection) {
-              const inspectionMemoryRelease = await prepareTakeInspection(executionEnvironmentId, { ownerEnvironmentId: environmentId, environmentId: executionEnvironmentId,
-                videoProjectId: projectId, runId, executionBinding: run.executionBinding, signal });
-              await commit(environmentId, projectId, project => { project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId).qualityReview.inspectionMemoryRelease = clone(inspectionMemoryRelease); }, { bump: false });
-            }
-            const priorTakeRevision = recovery && attempt === firstAttempt ? recovery.qualityReview.sourceHashes?.takeRevision : null;
-            if (priorTakeRevision && !/^[a-f0-9]{64}$/i.test(priorTakeRevision)) throw qualityFail('The saved take inspection has an invalid media revision.');
-            // Failed structured output may precede any recorded byte hash. In
-            // that case the inspector verifies the current original job file
-            // before/after analysis; an existing hash remains a hard anchor.
-            review = await registration.inspector.inspect({ project: context, shot: clone(shot), take: { ...clone(candidate), ...plannedTrim,
-              ...(priorTakeRevision ? { sourceRevision: priorTakeRevision } : {}) }, previousTake, signal });
-            if (signal.aborted || closed || owned(environmentId, projectId).run.status === 'stopping') throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
-            if (!plain(review) || typeof review.passed !== 'boolean' || !Array.isArray(review.issues) || review.passed && review.issues.length || !review.passed && !review.issues.length
-              || review.scope !== 'sampled-video-pixels' || !/^[a-f0-9]{64}$/i.test(review.sourceHashes?.takeRevision || '')
-              || priorTakeRevision && review.sourceHashes.takeRevision !== priorTakeRevision
-              || !Number.isFinite(review.displayedTrim?.start) || !Number.isFinite(review.displayedTrim?.end)
-              || review.displayedTrim.start !== plannedTrim.trimStart || Math.abs(review.displayedTrim.end - (plannedTrim.trimEnd ?? admittedDuration)) > 1e-6) throw qualityFail('The take analyst returned an incomplete or inconsistent visual verdict.');
-          } catch (error) {
-            await commit(environmentId, projectId, project => { const take = project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId);
-              Object.assign(take.qualityReview, { status: signal.aborted || closed || project.run.status === 'stopping' ? 'canceled' : 'failed', passed: false,
-                error: error.message, ...inspectionFailureDiagnostics(error), finishedAt: now() }); });
-            throw error;
-          }
-          await commit(environmentId, projectId, project => {
-            if (signal.aborted || closed || project.run?.id !== runId || project.run.status === 'stopping') throw Object.assign(new Error('Take inspection canceled.'), { name: 'AbortError' });
-            const target = project.scenes.find(item => item.id === sceneId), take = target.candidates.find(item => item.promptId === promptId);
-            const admission = take.qualityReview.inspectionAdmission;
-            if (project.directorVerification.contextFingerprint !== verification.contextFingerprint || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project)
-              || admission.sceneFingerprint !== inspectionSceneFingerprint(target) || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, target)
-              || admission.candidateFingerprint !== inspectionCandidateFingerprint(take)) throw qualityFail('The take admission changed during its pixel inspection.');
-            const recorded = take.qualityReview;
-            take.qualityReview = { ...recorded, ...clone(review), ownerId: recorded.ownerId, contextFingerprint: recorded.contextFingerprint,
-              attempt: recorded.attempt, maxAttempts: recorded.maxAttempts, basePrompt: recorded.basePrompt, baseSeed: recorded.baseSeed,
-              appliedCorrection: recorded.appliedCorrection, actualPrompt: recorded.actualPrompt, inspectionAdmission: clone(admission),
-              ...(recorded.appliedDirectionRevision ? { appliedDirectionRevision: clone(recorded.appliedDirectionRevision) } : {}),
-              ...(recorded.inspectionHistory ? { inspectionHistory: clone(recorded.inspectionHistory), reinspectionRunId: recorded.reinspectionRunId, reinspectionStartedAt: recorded.reinspectionStartedAt } : {}),
-              status: review.passed ? 'passed' : 'rejected', finishedAt: now() };
-            if (review.passed) target.selectedCandidateId = promptId;
-          });
-          if (!review.passed) {
-            const reason = review.issues.map(issue => issue.message).join(' ');
-            if (attempt === 2) throw Object.assign(fail(409, `This shot could not pass visual inspection after 3 takes: ${reason}`), { code: 'director_take_verification_failed' });
-            await commit(environmentId, projectId, project => { project.run.phase = 'repairing-take'; project.run.currentPromptId = null; }, { bump: false });
-            const rejected = clone(owned(environmentId, projectId).scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId));
-            const revisionPreviousTake = previousTake ? { ...clone(previousTake), trimStart: previousTake.qualityReview.displayedTrim.start,
-              trimEnd: previousTake.qualityReview.displayedTrim.end } : undefined;
-            const revisionInput = { project: clone(context), shot: clone(shot),
-              take: { ...clone(rejected), trimStart: review.displayedTrim.start, trimEnd: review.displayedTrim.end, sourceRevision: review.sourceHashes.takeRevision },
-              inspection: clone(rejected.qualityReview), baseSettings: clone(originalSettings),
-              ...(revisionPreviousTake ? { previousTake: revisionPreviousTake } : {}), environmentId: executionEnvironmentId };
-            const qualityFingerprint = digest(rejected.qualityReview), contextFingerprint = directorShotVerificationFingerprint(context, sceneId);
-            let recordedRevision;
-            const revisionFailure = (message, code = 'director_take_direction_revision_stale', statusCode = 409) => Object.assign(fail(statusCode, message), { code });
-            const assertRevisionAdmission = project => {
-              if (signal.aborted || closed || project.run?.id !== runId || project.run.status === 'stopping')
-                throw Object.assign(new Error('Take direction revision canceled.'), { name: 'AbortError' });
-              const target = project.scenes.find(item => item.id === sceneId), take = target?.candidates.find(item => item.promptId === promptId), admission = take?.qualityReview?.inspectionAdmission;
-              const currentQuality = clone(take?.qualityReview);
-              if (recordedRevision && currentQuality) {
-                if (digest({ revision: currentQuality.directionRevision }) !== digest({ revision: recordedRevision })) throw revisionFailure('The recorded take direction revision changed before submission.');
-                delete currentQuality.directionRevision;
-              }
-              if (!target || !take || !admission || directorInspectors.get(projectId) !== registration || project.directorVerification?.contextFingerprint !== verification.contextFingerprint
-                || directorShotVerificationFingerprint(project.directorVerification.project, sceneId) !== contextFingerprint
-                || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project)
-                || admission?.sceneFingerprint !== inspectionSceneFingerprint(target)
-                || admission.prerequisiteFingerprint !== inspectionPrerequisiteFingerprint(project, target)
-                || admission.candidateFingerprint !== inspectionCandidateFingerprint(take)
-                || admission.baseSettingsFingerprint !== digest(originalSettings) || digest(currentQuality) !== qualityFingerprint
-                || digest({ binding: project.run.executionBinding }) !== digest({ binding: run.executionBinding }))
-                throw revisionFailure('The current Director source, settings, selected writer, rejected take or preceding displayed endpoint changed during direction revision.');
-            };
-            const verifyRevisionMedia = async () => {
-              for (const take of [revisionInput.take, ...(previousTake ? [previousTake] : [])]) {
-                const probe = await media.probe(take.environmentId || environmentId, { source: { kind: 'job', promptId: take.promptId, fileIndex: videoFile(take).fileIndex },
-                  sourceRevision: take.sourceRevision, signal });
-                if (probe.revision !== take.sourceRevision) throw revisionFailure('The rejected take or preceding displayed media changed during direction revision.');
-              }
-            };
-            let revisionReceipt;
-            try {
-              assertRevisionAdmission(owned(environmentId, projectId));
-              if (typeof registration.reviseTakeDirection !== 'function') throw revisionFailure(
-                'Prepare the selected local Director take-direction writer before retrying this rejected take.', 'director_take_direction_revision_unavailable', 503);
-              if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
-              await verifyRevisionMedia(); assertRevisionAdmission(owned(environmentId, projectId));
-              revisionReceipt = await registration.reviseTakeDirection({ ...clone(revisionInput), signal });
-              if (!directorTakeDirectionRevisionCurrent(revisionInput, revisionReceipt)) throw revisionFailure('The completed take direction revision does not match the exact current source, selected writer and rejected evidence.');
-              if (run.executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, run.executionBinding);
-              await verifyRevisionMedia(); assertRevisionAdmission(owned(environmentId, projectId));
-              const nativePrompt = directorTakeReconstructedNativePrompt(revisionReceipt.input, revisionReceipt.direction);
-              if (nativePrompt.length > 24000) throw revisionFailure('The complete original take prompt and positive revision exceed the native prompt limit. Nothing was truncated.', 'director_take_direction_prompt_too_large', 413);
-              recordedRevision = { receipt: clone(revisionReceipt), nativePrompt, nativePromptFingerprint: digest(nativePrompt) };
-              await commit(environmentId, projectId, project => {
-                // Validate against the unchanged pre-revision QA before adding
-                // its diagnostic receipt; it is never pixel approval.
-                const savedRevision = recordedRevision; recordedRevision = undefined;
-                try { assertRevisionAdmission(project); } finally { recordedRevision = savedRevision; }
-                project.scenes.find(item => item.id === sceneId).candidates.find(item => item.promptId === promptId).qualityReview.directionRevision = clone(recordedRevision);
-              }, { bump: false });
-              assertRevisionAdmission(owned(environmentId, projectId));
-              repair = revisionReceipt.direction; directionRevision = clone(recordedRevision); revisionAdmissionCheck = assertRevisionAdmission;
-            } catch (error) {
-              const receipt = error.takeDirectionRevision || revisionReceipt;
-              await commit(environmentId, projectId, project => {
-                const take = project.scenes.find(item => item.id === sceneId)?.candidates.find(item => item.promptId === promptId);
-                if (take?.qualityReview) take.qualityReview.directionRevisionFailure = { status: signal.aborted || closed || project.run?.status === 'stopping' ? 'canceled' : 'failed',
-                  error: { name: error.name, code: error.code || '', message: error.message }, ...(plain(receipt) ? { receipt: clone(receipt) } : {}), finishedAt: now() };
-              }, { bump: false });
-              throw error;
-            }
-            continue;
-          }
-        }
-        break;
-        }
       }
       await finishRun(environmentId, projectId, runId, 'complete');
     } catch (error) {
@@ -1299,11 +906,9 @@ export async function createComfyVideoProjects({
       await finishRun(environmentId, projectId, runId, status, error.message).catch(() => {});
     }
   }
-  async function generateProject(environmentId, projectId, body, externalOptions) {
+  async function generateProject(environmentId, projectId, body) {
     const revision = requireRevision(body);
-    const admissionProject = owned(environmentId, projectId);
-    if (externalOptions) assertExternalDirectorVideoOwner(admissionProject, externalOptions.key);
-    else assertOrdinaryVideoMutation(admissionProject);
+    owned(environmentId, projectId);
     const executionEnvironmentId = body.executionEnvironmentId === undefined ? environmentId : identifier(body.executionEnvironmentId, 'execution environment');
     getEnvironment(executionEnvironmentId);
     const executionBinding = await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, body.executionBinding);
@@ -1316,42 +921,24 @@ export async function createComfyVideoProjects({
     // Admit the entire requested batch before polling or mutating its project;
     // otherwise a preceding Wan/LTX scene could submit before H3 is rejected.
     await requireNotices(owned(environmentId, projectId));
-    const verification = owned(environmentId, projectId).directorVerification, registration = directorInspectors.get(projectId);
-    if (verification?.required) {
-      if (registration?.contextFingerprint !== verification.contextFingerprint) throw qualityFail('This Director film requires its registered visual inspector before any generation.');
-      if (verification.admissionFingerprint !== directorSceneAdmission(owned(environmentId, projectId))) throw qualityFail('Reopen this film in Director to review its changed video settings and displayed trims before generating.');
-      // Keep the complete film authority, but admit only the actual ordered
-      // batch. Director already includes required continuation predecessors.
-      // Future unprepared shots must not block this current shot's generation.
-      const shotIds = owned(environmentId, projectId).scenes.filter(scene => body.sceneIds.includes(scene.id)).map(scene => scene.id);
-      await registration.inspector.preflight(clone(verification.project), executionEnvironmentId, { shotIds });
-    }
     await refresh(environmentId, projectId);
-    const runId = randomUUID(); let reused = false;
+    const runId = randomUUID();
     const result = await commit(environmentId, projectId, async project => {
-      if (externalOptions) {
-        assertExternalDirectorVideoOwner(project, externalOptions.key);
-        if (project.run) { reused = true; externalOptions.receipt.reused = true; return false; }
-        if (project.revision !== revision) throw fail(409, 'The immutable external Director child changed before run admission.');
-      }
       if (active(project)) throw fail(409, 'This project already has an active sequence or export.');
-      if (verification?.required && (project.directorVerification.contextFingerprint !== verification.contextFingerprint || project.directorVerification.admissionFingerprint !== directorSceneAdmission(project))) throw qualityFail('The Director shot admission changed while generation was being prepared. Reopen the film in Director.');
       if (project.scenes.some(scene => scene.candidates.some(candidate => ACTIVE.has(candidate.status)))) throw fail(409, 'A recorded scene job is still queued or running. Check it before starting another sequence.');
       if (body.sceneIds.some(id => !project.scenes.some(scene => scene.id === id))) throw fail(400, 'A selected scene is not part of this project.');
       const selected = project.scenes.filter(scene => body.sceneIds.includes(scene.id));
-      if (selected.some(scene => scene.candidates.length + (verification?.required ? 3 : 1) > MAX_CANDIDATES)) throw fail(409, 'A selected scene has too many takes for this bounded generation. Start a new scene for more variations.');
+      if (selected.some(scene => scene.candidates.length + 1 > MAX_CANDIDATES)) throw fail(409, 'A selected scene has too many takes for this bounded generation. Start a new scene for more variations.');
       await requireNotices(project);
       if (executionBinding) await captureComfyExecutionBinding(validateExecutionBinding, executionEnvironmentId, executionBinding);
       project.run = { id: runId, status: 'running', executionEnvironmentId, sceneIds: selected.map(scene => scene.id), currentSceneId: null, currentPromptId: null, phase: 'preparing', startedAt: now(), error: null };
-      if (externalOptions) project.run.externalDirector = clone(externalOptions.key);
-      if (verification?.required) project.run.directorVerification = { ownerId: verification.ownerId, contextFingerprint: verification.contextFingerprint };
       if (executionBinding) {
         project.executionBinding = clone(executionBinding);
         project.run.executionBinding = clone(executionBinding);
       }
       notify('video-project-run', project, project.run);
-    }, externalOptions ? {} : { revision });
-    if (!reused) launch(projectId, 'generation', signal => runSequence(environmentId, projectId, runId, signal, externalOptions), externalOptions ? { runId } : {}); return result;
+    }, { revision });
+    launch(projectId, 'generation', signal => runSequence(environmentId, projectId, runId, signal)); return result;
   }
   async function cancelCurrent(environmentId, projectId, promptId) {
     try {
@@ -1361,10 +948,8 @@ export async function createComfyVideoProjects({
     }
     catch (error) { await commit(environmentId, projectId, next => { next.run.error = `The remaining scenes were stopped, but the current job could not be canceled: ${error.message}`; }, { bump: false }); }
   }
-  async function stop(environmentId, projectId, externalKey) {
+  async function stop(environmentId, projectId) {
     const project = owned(environmentId, projectId);
-    if (externalKey) assertExternalDirectorVideoOwner(project, externalKey);
-    else assertOrdinaryVideoMutation(project);
     if (!RUNNING.has(project.run?.status)) return dto(project);
     await commit(environmentId, projectId, next => { if (RUNNING.has(next.run?.status)) next.run.status = 'stopping'; });
     const current = owned(environmentId, projectId), promptId = current.run.currentPromptId;
@@ -1374,17 +959,16 @@ export async function createComfyVideoProjects({
     // Its final admission checks this signal before native dispatch. Once the
     // native POST has dispatched, that request keeps its ACK and the owned job
     // is canceled above or immediately after the runner records that ACK.
-    if (['preparing', 'submitting', 'checking-take', 'repairing-take'].includes(current.run.phase)) {
+    if (['preparing', 'submitting'].includes(current.run.phase)) {
       for (const worker of workers.values()) if (worker.projectId === projectId && worker.kind === 'generation') worker.controller.abort();
     }
     return dto(owned(environmentId, projectId));
   }
   async function exportProject(environmentId, projectId, body) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
+    owned(environmentId, projectId);
     const revision = requireRevision(body), exportId = randomUUID(); let clips, audioTrack = null, assemblyKey, reused = false;
     if (body.saveFilm !== undefined && typeof body.saveFilm !== 'boolean' || body.saveFolder !== undefined && (body.saveFilm !== true || typeof body.saveFolder !== 'string' || !body.saveFolder.trim())) throw fail(400, 'Choose a film save folder with Assemble and save.');
     if (body.saveFilm && (typeof media.assemblyKey !== 'function' || typeof media.saveFilm !== 'function')) throw fail(503, 'Director film saving is unavailable.');
-    owned(environmentId, projectId);
     const executionEnvironmentId = body.executionEnvironmentId === undefined ? environmentId : identifier(body.executionEnvironmentId, 'execution environment');
     const format = body.format ?? 'mp4';
     if (!FORMATS.has(format)) throw fail(400, 'Choose MP4, WebM, AVI or animated WebP.');
@@ -1413,13 +997,6 @@ export async function createComfyVideoProjects({
       const trim = trimRange(body, info.duration);
       clips = [{ source, ...trim, ...(info.revision ? { sourceRevision: info.revision } : {}) }];
     } else if (['source', 'sourceRevision', 'trimStart', 'trimEnd'].some(key => body[key] !== undefined)) throw fail(400, 'Explicit source and trims are only supported for a clip export.');
-    const pinVerifiedClips = (project, values) => values.map(clip => {
-      if (!project.directorVerification?.required) return clip;
-      const scene = project.scenes.find(item => item.candidates.some(take => take.promptId === clip.source?.promptId)), candidate = scene?.candidates.find(item => item.promptId === clip.source?.promptId);
-      if (clip.source?.kind !== 'job' || !candidate || !takeApproved(project, candidate, clip) || videoFile(candidate).fileIndex !== clip.source.fileIndex
-        || (clip.source.environmentId || environmentId) !== (candidate.environmentId || environmentId)) throw qualityFail('Assemble only the visually passed displayed takes of this Director film.');
-      return { ...clip, sourceRevision: candidate.qualityReview.sourceHashes?.takeRevision || clip.sourceRevision };
-    });
     const params = Object.fromEntries(['width', 'height', 'fps'].filter(key => body[key] !== undefined).map(key => [key, body[key]]));
     const result = await commit(environmentId, projectId, async project => {
       if (active(project)) throw fail(409, 'Wait for the current sequence or export to finish.');
@@ -1434,7 +1011,6 @@ export async function createComfyVideoProjects({
           audioTrack = { ...normalizeAudioTrack(project.audioTrack, { duration: current.duration }), sourceInfo: current };
         }
       }
-      clips = pinVerifiedClips(project, clips);
       if (body.saveFilm) {
         if (typeof media.validateFilmFolder === 'function') await media.validateFilmFolder(body.saveFolder);
         assemblyKey = await media.assemblyKey(environmentId, { clips, format, ...params, ...(audioTrack ? { audioTrack } : {}), ...(upscale ? { upscale } : {}) });
@@ -1484,7 +1060,7 @@ export async function createComfyVideoProjects({
     }, { exportId }); return result;
   }
   async function filmOperation(environmentId, projectId, exportId, body, operation) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
+    owned(environmentId, projectId);
     const revision = requireRevision(body), id = identifier(exportId, 'saved film');
     if (Object.keys(body).some(key => !['revision', ...(operation === 'saveFilm' ? ['saveFolder'] : [])].includes(key))) throw fail(400, 'Provide the current film revision and save folder.');
     if (typeof media[operation] !== 'function') throw fail(503, 'Saved film management is unavailable.');
@@ -1503,7 +1079,6 @@ export async function createComfyVideoProjects({
     }, { revision });
   }
   async function cancelExport(environmentId, projectId, exportId) {
-    assertOrdinaryVideoMutation(owned(environmentId, projectId));
     const project = owned(environmentId, projectId), id = identifier(exportId, 'video export'), record = project.exports.find(item => item.id === id);
     if (!record) throw fail(404, 'This video export does not belong to the selected project.');
     if (record.status !== 'exporting') return dto(project);
@@ -1512,96 +1087,6 @@ export async function createComfyVideoProjects({
     worker.controller.abort(fail(499, 'Video export canceled.'));
     return dto(owned(environmentId, projectId));
   }
-  function externalChild(environmentId, key) {
-    getEnvironment(environmentId);
-    const project = [...projects.values()].find(row => row.externalDirector?.workId === key.workId && row.externalDirector?.operationId === key.operationId);
-    if (!project || project.environmentId !== environmentId) throw fail(404, 'This exact Director operation has no child in the selected environment.');
-    assertExternalDirectorVideoOwner(project, key);
-    return owned(environmentId, project.id);
-  }
-  // Synchronous shared-owner observation, never a persisted running flag or
-  // permission to submit. A caller can recheck after an asynchronous read and
-  // immediately distinguish its live pre-dispatch worker from a lost ACK.
-  function externalPreparing(environmentId, key, { videoProjectId, runId, jobReservation } = {}) {
-    try {
-      assertExternalDirectorVideoReservation(environmentId, key, jobReservation);
-      const project = externalChild(environmentId, key), run = project.run;
-      return !closed && project.id === videoProjectId && run?.id === runId
-        && run.externalDirector?.workId === key.workId && run.externalDirector.operationId === key.operationId && run.externalDirector.fingerprint === key.fingerprint
-        && run.sceneIds?.length === 1 && run.sceneIds[0] === project.scenes[0].id && (!run.currentSceneId || run.currentSceneId === project.scenes[0].id)
-        && run.status === 'running' && ['preparing', 'submitting'].includes(run.phase) && !run.nativeDispatchPrepared && !run.currentPromptId && !run.error
-        && run.executionEnvironmentId === environmentId && !jobReservation.promptId && !jobReservation.mcpComposerDispatchPrepared
-        && ['submitting', 'queued'].includes(jobReservation.status) && !project.scenes[0].candidates.some(candidate => candidate.runId === run.id)
-        && [...workers.values()].some(worker => worker.kind === 'generation' && worker.projectId === project.id
-          && worker.runId === run.id && !worker.controller.signal.aborted);
-    } catch { return false; }
-  }
-  async function externalObservation(environmentId, key, { jobReservation } = {}) {
-    const initial = externalChild(environmentId, key), recordedRun = initial.run;
-    let nativeJob, nativeError;
-    if (jobReservation?.promptId) {
-      try {
-        const fetched = normalizeJob(await getJob(environmentId, jobReservation.promptId), environmentId);
-        if (fetched.promptId !== jobReservation.promptId || fetched.environmentId !== environmentId || fetched.origin !== 'composer-video'
-          || fetched.requestId !== key.operationId || fetched.requestFingerprint !== key.fingerprint || fetched.mcpComposerKind !== 'video' || fetched.mcpComposerRequest !== true)
-          throw fail(409, 'The recovered native result is not owned by this exact Director operation.');
-        nativeJob = fetched;
-      } catch { nativeError = 'The exact native job could not be verified. Retain this operation and do not resubmit it.'; }
-    } else if (jobReservation) nativeJob = clone(jobReservation);
-    const workerOwnsRun = recordedRun && [...workers.values()].some(worker => worker.projectId === initial.id && worker.runId === recordedRun.id);
-    if (nativeJob?.promptId && recordedRun && !workerOwnsRun) {
-      await commit(environmentId, initial.id, project => {
-        assertExternalDirectorVideoOwner(project, key);
-        if (project.run?.id !== recordedRun.id) throw fail(409, 'The recorded Director child run changed during native reconciliation.');
-        const target = project.scenes[0], before = JSON.stringify({ run: project.run, candidates: target.candidates });
-        let candidate = target.candidates.find(row => row.promptId === nativeJob.promptId);
-        if (candidate && candidate.runId !== project.run.id) throw fail(409, 'The native result was recorded by another child run.');
-        const next = { ...clone(nativeJob), environmentId, settings: clone(candidate?.settings || target.settings), runId: project.run.id, continuation: null,
-          ...(candidate?.graph ? { graph: clone(candidate.graph) } : {}), ...(candidate?.takeNumber ? { takeNumber: candidate.takeNumber } : {}) };
-        if (candidate) { Object.keys(candidate).forEach(name => delete candidate[name]); Object.assign(candidate, next); }
-        else { candidate = next; appendTake(target, candidate); }
-        project.run.currentPromptId = nativeJob.promptId;
-        if (nativeJob.status === 'complete' && nativeJob.files?.length) {
-          videoFile(nativeJob); project.run.status = 'complete'; project.run.phase = 'complete'; project.run.error = null;
-          project.run.finishedAt ||= now(); project.run.currentSceneId = null;
-        } else if (['failed', 'canceled'].includes(nativeJob.status)) {
-          project.run.status = nativeJob.status; project.run.phase = nativeJob.status; project.run.error = nativeJob.error || null;
-          project.run.finishedAt ||= now(); project.run.currentSceneId = null;
-        } else if (ACTIVE.has(nativeJob.status)) {
-          if (project.run.status !== 'stopping') project.run.status = 'running';
-          project.run.phase = 'generating'; project.run.currentSceneId = target.id;
-        }
-        project.runs = [...project.runs.filter(row => row.id !== project.run.id), clone(project.run)].slice(-100);
-        return before !== JSON.stringify({ run: project.run, candidates: target.candidates });
-      }, { bump: false });
-    }
-    const project = await dto(externalChild(environmentId, key));
-    const candidate = project.scenes[0].candidates.find(row => row.runId === project.run?.id);
-    return { project, run: project.run, ...(candidate ? { candidate } : {}), ...(nativeJob ? { nativeJob } : {}), ...(nativeError ? { nativeError } : {}) };
-  }
-  const externalBridge = createExternalDirectorVideoBridge({
-    async ensure(environmentId, intent, metadata) {
-      const receipt = { reused: false };
-      const project = await create(environmentId, { name: intent.name, executionBinding: intent.executionBinding,
-        scenes: [intent.scene], timeline: [], clips: [] }, { externalDirector: metadata, receipt });
-      return { project, reused: receipt.reused };
-    },
-    async start(environmentId, key, options) {
-      const project = externalChild(environmentId, key);
-      if (project.run) return { project: await dto(project), run: clone(project.run), reused: true };
-      if (options.jobReservation.promptId || options.jobReservation.mcpComposerDispatchPrepared)
-        throw fail(409, 'The native reservation may already have dispatched. Inspect this exact Director operation; it cannot be launched again.');
-      const receipt = { reused: false };
-      const result = await generateProject(environmentId, project.id, { revision: project.revision, sceneIds: [project.scenes[0].id], executionBinding: project.executionBinding }, { ...options, key, receipt });
-      return { project: result, run: result.run, reused: receipt.reused };
-    },
-    get: externalObservation,
-    async stop(environmentId, key, options) {
-      const before = await externalObservation(environmentId, key, options);
-      await stop(environmentId, before.project.id, key);
-      return externalObservation(environmentId, key, options);
-    },
-  });
   async function handle({ method, path, query, body = {} }) {
     if (path === '/api/comfy/video/projects') {
       if (method !== 'GET') throw fail(405, 'The shared saved video work list requires GET.');
@@ -1630,37 +1115,24 @@ export async function createComfyVideoProjects({
     }
     if (!projectId && method === 'POST') return { status: 201, data: await runOperation(() => create(environmentId, body)) };
     if (projectId && !action && method === 'GET') return { data: await runOperation(() => get(environmentId, projectId)) };
-    const operations = { save, duplicate, delete: deleteProject, generate: generateProject, stop: (env, id) => stop(env, id), export: exportProject, 'takes/remove': removeTake };
+    const operations = { save, duplicate, delete: deleteProject, generate: generateProject, stop, export: exportProject, 'takes/remove': removeTake };
     if (projectId && action && method === 'POST' && !Object.hasOwn(operations, action)) throw fail(404, 'Unknown video project action.');
     if (projectId && action && method === 'POST') return { ...(action === 'generate' || action === 'export' ? { status: 202 } : action==='duplicate'?{status:201}:{}), data: await runOperation(() => operations[action](environmentId, projectId, body)) };
     throw fail(405, 'This video project action does not support that method.');
   }
   return {
-    directorExternal: Object.freeze({
-      isPreparing: externalPreparing,
-      ensure: (env, input) => runOperation(() => externalBridge.ensure(env, input)),
-      start: (env, key, options) => runOperation(() => externalBridge.start(env, key, options)),
-      get: (env, key, options) => runOperation(() => externalBridge.get(env, key, options)),
-      stop: (env, key, options) => runOperation(() => externalBridge.stop(env, key, options)),
-    }),
     list: (env, options) => runOperation(() => list(env, options)), listAll: options => runOperation(() => listAll(options)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
     save: (env, id, body) => runOperation(() => save(env, id, body)), generate: (env, id, body) => runOperation(() => generateProject(env, id, body)),
     duplicate: (env, id, body) => runOperation(() => duplicate(env, id, body)),
     delete: (env, id, body) => runOperation(() => deleteProject(env, id, body)),
     removeTake: (env, id, body) => runOperation(() => removeTake(env, id, body)),
-    configureDirectorVerification: (env, id, context, inspector, reviseTakeDirection) => runOperation(() => configureDirectorVerification(env, id, context, inspector, reviseTakeDirection)),
     saveExport: (env, id, exportId, body) => runOperation(() => filmOperation(env, id, exportId, body, 'saveFilm')),
     deleteExport: (env, id, exportId, body) => runOperation(() => filmOperation(env, id, exportId, body, 'trashExport')),
     restoreExport: (env, id, exportId, body) => runOperation(() => filmOperation(env, id, exportId, body, 'restoreExport')),
     stop: (env, id) => runOperation(() => stop(env, id)), exportProject: (env, id, body) => runOperation(() => exportProject(env, id, body)), cancelExport: (env, id, exportId) => runOperation(() => cancelExport(env, id, exportId)), handle,
-    isDirectorInspectionOwner: input => { const project = projects.get(input.videoProjectId); return project?.environmentId === input.ownerEnvironmentId && project.run?.id === input.runId
-      && project.run.status === 'running' && project.run.phase === 'checking-take' && project.directorVerification?.required === true
-      && (project.run.executionEnvironmentId || project.environmentId) === input.environmentId; },
-    busy: (env, options = {}) => [...projects.values()].some(project => RUNNING.has(project.run?.status) && (!env || (project.run.executionEnvironmentId || project.environmentId) === env)
-      && !(options.exceptInspection?.videoProjectId === project.id && options.exceptInspection.runId === project.run.id && project.run.status === 'running'
-        && project.run.phase === 'checking-take' && project.directorVerification?.required === true)
+    busy: env => [...projects.values()].some(project => RUNNING.has(project.run?.status) && (!env || (project.run.executionEnvironmentId || project.environmentId) === env)
       || project.exports.some(record => record.status === 'exporting' && (!env || (record.executionEnvironmentId || project.environmentId) === env))),
-    activityEvents: () => [...projects.values()].filter(project => !project.externalDirector).flatMap(project => [...(project.runs || []).filter(run => run.id !== project.run?.id), ...(project.run ? [project.run] : [])].map(run => activityEvent('video-project-run', project, run)).concat(project.exports.map(record => activityEvent('video-project-export', project, record)))),
+    activityEvents: () => [...projects.values()].flatMap(project => [...(project.runs || []).filter(run => run.id !== project.run?.id), ...(project.run ? [project.run] : [])].map(run => activityEvent('video-project-run', project, run)).concat(project.exports.map(record => activityEvent('video-project-export', project, record)))),
     referencedPromptIds: env => new Set([...projects.values()].flatMap(promptReferences)
       .concat([...deferredProjects.values()].flatMap(item => item.promptReferences)).filter(([environment]) => !env || environment === env).map(([, promptId]) => promptId)),
     reminiqueWorks: collect => runOperation(() => collect(projects.values(), videoFile)),

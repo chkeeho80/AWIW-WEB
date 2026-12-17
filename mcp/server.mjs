@@ -17,7 +17,6 @@ import { mediaAnalysisPartResult } from './media-analysis-results.mjs';
 import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
-import { registerMcpEvents } from './events.mjs';
 import { registerYouTubeApprovalCardTools } from './youtube-approval-card-tools.mjs';
 import { registerYouTubeUploadCardTools, YOUTUBE_UPLOAD_CARD_TOOL_NAMES, youtubePrivateUploadPrepareDefinition } from './youtube-upload-card-tools.mjs';
 import { registerYouTubeActionCardTools, YOUTUBE_ACTION_CARD_TOOL_NAMES, youtubeActionPrepareDefinition } from './youtube-action-card-tools.mjs';
@@ -42,13 +41,9 @@ const messages = {
 };
 
 export function createAwiwMcpServer({ http, profile, capabilities, actor: suppliedActor, onToolCall, synaviqueTurn = false,
-  connectionLabel = 'External AI', toolPresentation = 'direct', executionConfirmation = 'local', eventsBridge, approvalCardBridge, privateUploadCardBridge, youtubeActionCardBridge, ...options }) {
+  connectionLabel = 'External AI', toolPresentation = 'direct', executionConfirmation = 'local', approvalCardBridge, privateUploadCardBridge, youtubeActionCardBridge, ...options }) {
   if (onToolCall !== undefined && typeof onToolCall !== 'function') throw new TypeError('Use a tool-call observer.');
   const actor = sanitizeMcpActor(suppliedActor);
-  if (eventsBridge !== undefined && (actor?.kind !== 'managed-tunnel' || actor.provider !== 'chatgpt'
-    || profile !== 'partner' || !capabilities?.includes('app-use') || typeof eventsBridge?.request !== 'function')) {
-    throw new TypeError('Events require the managed ChatGPT full App bridge.');
-  }
   if (approvalCardBridge !== undefined && (actor?.kind !== 'managed-tunnel' || actor.provider !== 'chatgpt'
     || profile !== 'partner' || !capabilities?.includes('app-use') || typeof approvalCardBridge?.request !== 'function')) {
     throw new TypeError('Approval cards require the managed ChatGPT full App bridge.');
@@ -314,6 +309,5 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
     if (youtubeActionCardBridge !== undefined) presentationTools.push(...registerYouTubeActionCardTools(server, youtubeActionCardBridge));
     if (toolPresentation==='direct') installToolListPagination(server,[...registrations,...presentationTools]);
   }
-  if (eventsBridge !== undefined) registerMcpEvents(server, eventsBridge);
   return server;
 }

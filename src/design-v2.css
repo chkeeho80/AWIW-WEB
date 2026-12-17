@@ -110,10 +110,7 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
 .composer-start-choice { background:var(--surface-2); border-radius:12px; padding:20px; }
 .composer-recent h3 { font-size:16px; color:var(--ink); }
 .composer-recent-card { border-radius:12px; }
-.theme-swatch-dark { background:#0e0e10; border-color:#44444e; }
-.theme-swatch-dark i { background:#121215; border-color:#2b2b31; }
-.theme-swatch-dark b { background:#d4f25a; }
-.theme-swatch-dark em { background:#16161a; border-color:#2b2b31; }
+
 @media(max-width:1100px) {
   body.composer-page .composer-workbar { left:calc(var(--sidebar-width) + 106px); right:12px; }
   .app-header { padding-inline:16px; }
