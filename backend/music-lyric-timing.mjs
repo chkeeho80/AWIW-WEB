@@ -19,8 +19,15 @@ export function createMusicLyricTiming({ dataDir, lyrics, songWords, audioDurati
   const fileOf = assetId => path.join(root, encodeURIComponent(assetId) + '.json');
   const valid = assetId => { if (typeof assetId !== 'string' || !ID.test(assetId)) throw fail(400, 'Choose a song from the library.'); return assetId; };
 
-  async function ready() {
-    try { return (await lyrics?.models?.())?.[0]?.ready === true; } catch { return false; }
+  async function profile() {
+    try { const row = (await lyrics?.models?.())?.[0]; return { ready: row?.ready === true, limit: Number(row?.maxDurationSeconds) || 180 }; } catch { return { ready: false, limit: 180 }; }
+  }
+  async function ready() { return (await profile()).ready; }
+  // The aligner reads at most its limit (180 s): a longer song cannot have its lyrics placed yet.
+  async function tooLong(assetId) {
+    const { limit } = await profile(); let length = 0;
+    try { length = await audioDuration(assetId); } catch { return null; }
+    return length > limit ? { duration: round(length), limit } : null;
   }
   async function revision(assetId) {
     const resolved = await resolveAudio(assetId);
@@ -41,6 +48,8 @@ export function createMusicLyricTiming({ dataDir, lyrics, songWords, audioDurati
       let current = false; try { current = record.fileRevision === await revision(assetId); } catch { /* the file is gone or moved: not current */ }
       if (current) return { assetId, status: 'timed', ready: aligner, duration: record.duration, lines: record.lines, unsung: record.unsung, modelId: record.modelId, alignedAt: record.alignedAt };
     }
+    const long = await tooLong(assetId);
+    if (long) return { assetId, status: 'too-long', ready: aligner, ...long };
     const note = failed.get(assetId);
     return { assetId, status: note ? 'failed' : 'none', ready: aligner, ...(note ? { note } : {}) };
   }
@@ -62,6 +71,8 @@ export function createMusicLyricTiming({ dataDir, lyrics, songWords, audioDurati
     if (running.has(assetId)) return read(assetId);
     if (!(await ready())) throw fail(409, 'The lyric alignment model is not ready. Prepare it in Model Hub first.', 'lyric-alignment-not-ready');
     if (!String(await songWords(assetId) || '').trim()) throw fail(409, 'This song has no lyrics to place.');
+    const long = await tooLong(assetId);
+    if (long) throw fail(413, `Lyric timing works for songs up to ${long.limit} seconds; this one is ${Math.round(long.duration)} seconds.`, 'lyric-alignment-duration');
     failed.delete(assetId);
     const job = queue.then(() => closed ? undefined : align(assetId)).catch(error => { failed.set(assetId, String(error?.message || 'The lyrics could not be placed.').slice(0, 300)); })
       .finally(() => running.delete(assetId));
