@@ -1,4 +1,5 @@
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
+import { createForecastReview, temperForecast } from './reminique-forecast-review.mjs';
 import { axis } from '../src/reminique-forecast.js';
 import { outcomeRequest, captionForecast, forecastSetting, settingTrial } from './reminique-forecast.mjs';
 import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-retries.mjs';
@@ -90,7 +91,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   ) SELECT * FROM companion_memories WHERE at>=:since OR id IN (SELECT id FROM retained)
     OR ${workField} IN (SELECT scope FROM retained WHERE scope IS NOT NULL)
     ORDER BY at DESC,rowid DESC`);
-  let lastDecisionAt=db.prepare('SELECT max(at) stamp FROM companion_memories').get().stamp||0;
+  const evidence=select('WHERE id IN (SELECT value FROM json_each(?))');
+  const reviewForecasts=createForecastReview(db,(ids,state,catalog)=>{
+    const live=new Map();
+    for(const row of items(evidence,JSON.stringify(ids))){
+      const point=situations.get(row);
+      if(!point||row.past||row.outcomePast||isResting(row)||!permitsSituation(point.kind,state.omitted)||
+        !allowed(row,state)||(catalog&&!catalog.has(row.workKey)))continue;
+      live.set(row.id,row);
+    }
+    return live;
+  });
+  let lastDecisionAt=Math.max(reviewForecasts.last(),db.prepare('SELECT max(at) stamp FROM companion_memories').get().stamp||0);
   function settings() {
     const {enabled,revision}=prefs.get(),auto=reference.read(),state=memoryHistory.status();
     const omitted=new Set([...auto.excluded,...controls.hidden()]);
@@ -174,7 +186,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       const attempts=feedbackFor(key,compare,state);
       if(attempts.some(row=>row.rejected)||!attempts.some(row=>situations.has(row)))return;
     }
-    try{return await works.capture?.(key,only,displayed,state.omitted,compare?.kind);}
+    // Only consult other live works when there are enough confirmed
+    // predictions to affect confidence. Capture settings for this key alone.
+    const checking=compare===true||compare?.kind&&!compare.outcome;
+    const full=only&&checking&&reviewForecasts.canTemper(only.kind);
+    try{return await works.capture?.(key,full?undefined:only,displayed,state.omitted,compare?.kind);}
     catch{ /* Use the normal work lookup without attaching a situation. */ }
   }
   function observed(row,key,state,observation){
@@ -288,6 +304,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       }
       db.prepare('INSERT OR REPLACE INTO companion_memories VALUES(?,?,?,?,?)')
         .run(id,at,area,record.kind,JSON.stringify(record));
+      reviewForecasts.observe(record,id,at);
       bump.run();
     });
     return record.kind;
@@ -332,7 +349,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function activeTrials(key,kind,state){
     return items(settingsTrials,key,kind).filter(r=>!r.past&&!isResting(r)&&allowed(r,state));
   }
-  function recordTrial(request,key,point,revision,area){
+  function recordTrial(request,key,point,revision,area,at=reserve(1)){
     const state=settings();
     if(!request.outcome||!state.active||state.auto.revision!==revision||!point?.current?.())return;
     const now=observed({},key,state,point.observation).situation;
@@ -345,19 +362,41 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(prior?.outcome===record.outcome)return;
     return transaction(()=>{
       if(prior)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?").run(prior.id);
-      return save(record,area,reserve(1));
+      return save(record,area,at);
     });
   }
-  function forecast(request,key,point,revision){
+  function assessed(estimate,kind,state,catalog){
+    if(!['likely','risk'].includes(estimate?.direction)||!reviewForecasts.canTemper(kind))return estimate;
+    return temperForecast(estimate,reviewForecasts.scores(state,kind,catalog)[0]);
+  }
+  function forecast(request,key,point,revision,defer){
     const state=settings();
     if(!state.active||state.auto.revision!==revision||!point?.current?.())return;
     const now=observed({},key,state,point.observation).situation;
     if(!now||now.kind!==request.kind)return;
-    if(now.kind!=='edit')return forecastSetting(request,now,key,activeTrials(key,now.kind,state),situations);
-    const visible=feedbackFor(key,'caption',state);
-    if(visible.length!==1||visible[0].rejected)return;
-    const target=request.value?{...now,fontSize:request.value}:now;
-    return captionForecast(visible[0],key,target,attemptsFor(key,'caption',state),situations)??{direction:'unsure',reason:'context'};
+    let estimate,root,refs;
+    const supporting=ids=>{refs=ids;};
+    if(now.kind==='edit'){
+      const visible=feedbackFor(key,'caption',state);
+      if(visible.length!==1||visible[0].rejected)return;
+      root=visible[0].id;
+      const target=request.value?{...now,fontSize:request.value}:now;
+      estimate=captionForecast(visible[0],key,target,attemptsFor(key,'caption',state),situations,supporting)
+        ??{direction:'unsure',reason:'context'};
+      if(refs)refs.push(root);
+    }else estimate=forecastSetting(request,now,key,activeTrials(key,now.kind,state),situations,supporting);
+    const answer=assessed(estimate,now.kind,state,point.catalog);
+    if(refs&&['likely','risk'].includes(answer?.direction)){
+      const issue=()=>{
+        const current=settings();
+        if(current.revision!==state.revision||current.auto.revision!==revision||
+          !observed({},key,current,point.observation).situation||!point.current())return;
+        reviewForecasts.issue(key,now,request,root,answer,refs,reserve(1));
+      };
+      if(defer)defer(issue);
+      else issue();
+    }
+    return answer;
   }
   function comparisonAt(point,key,state){
     if(!point?.current?.()||!state.active)return;
@@ -381,7 +420,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(outcomes.has(row.id))return {...result,state:outcomes.get(row.id)};
       if(eligible.length===1&&eligible[0].id===row.id&&result.state==='review'){
         const estimate=captionForecast(row,key,now,attempts,situations);
-        if(estimate)return {...result,forecast:estimate};
+        if(estimate)return {...result,forecast:assessed(estimate,'edit',state,point.catalog)};
       }
       return result;
     };
@@ -418,7 +457,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     // the original event available to the separate episode history.
     if(replaced)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.outcomePast',1) WHERE id=?").run(replaced.id);
   }
-  function rememberRetry(report,key,point,revision,area){
+  function rememberRetry(report,key,point,revision,area,at=reserve(1)){
     const state=settings(),receipt=report.receipt;
     if(!state.active||state.auto.revision!==revision||!point?.current?.())return;
     if(receipt&&(receipt.key!==key||receipt.memory!==state.revision||receipt.revision!==revision||receipt.until<=Date.now()))return;
@@ -427,7 +466,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(!trial||!allowed(trial.record,state))return;
     return transaction(()=>{
       retireOutcome(trial);
-      if(save(trial.record,area,reserve(1))==='remedy')return 'outcome';
+      if(save(trial.record,area,at)==='remedy')return 'outcome';
     });
   }
   let lastOffer;
@@ -451,7 +490,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const request=free&&!reaction&&!retry&&outcomeRequest(message);
     const topic=free&&!reaction&&!retry&&!request?experienceTopic(message):undefined;
     // Reserve the order before asynchronous work lookup and provider replies.
-    const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
+    const at=rows.length?reserve(rows.length):candidate?.kind==='reason'||retry||request?.outcome?reserve(1):undefined;
     const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed,request||(!rows.length&&retry?.topic));
     const feedbackCatalog=reaction?(point?.catalog??await works.catalog()):undefined;
     let offer,comparisonPoint;
@@ -486,6 +525,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     };
     return {
       voice:persona?.voice,
+      verdict:request?.outcome||retry?()=>reviewForecasts.feedback(settings(),keyOf(work.kind,work.id),at):undefined,
       forecast:request&&!request.outcome?()=>current()&&forecast(request,keyOf(work.kind,work.id),point,autoRevision):undefined,
       readExperience:(topic||reaction)?async(revision,bound)=>{
         if(revision!==autoRevision||!current())return;
@@ -538,7 +578,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           const sent=reviewReceipt(offer,reply)??delivered(offer,reply);
           if(sent)lastOffer={...sent,digest:fingerprint({message,reply})};
         }
-        if(request?.outcome&&live)return recordTrial(request,keyOf(work.kind,work.id),point,autoRevision,area);
+        if(request?.outcome&&live)return recordTrial(request,keyOf(work.kind,work.id),point,autoRevision,area,at);
         if(reaction&&live)return rememberReaction(last,message,last.key,feedbackCatalog,autoRevision,area,point?.observation);
         if(matches.length&&live){
           const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
@@ -551,7 +591,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
             const saved=saveWork(rows,workKey,area,at,live.state,point?.observation);
             if(saved)return saved;
           }
-          return rememberRetry(retry,keyOf(work.kind,work.id),point,autoRevision,area);
+          return rememberRetry(retry,keyOf(work.kind,work.id),point,autoRevision,area,at);
         }
         if (!candidate) return;
         if(rows.length){
@@ -606,20 +646,40 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         !page||Object.keys(page).length!==3||!Number.isSafeInteger(page.index)||page.index<0||
         typeof page.focus!=='string'||page.focus.length>64||typeof page.query!=='string'||page.query.length>180)throw invalid();
     }
-    if (scoped && (!['read','recent','keep','invite','forecast'].includes(action) || !validWork(body.work,body.area))) throw invalid();
+    if (scoped && (!['read','recent','keep','invite','forecast','forecastResult'].includes(action) || !validWork(body.work,body.area))) throw invalid();
     const exact=(...keys)=>body && Object.keys(body).length===keys.length+1+Number(scoped)+Number(paged)+Number(comparing) && keys.every(k=>Object.hasOwn(body,k));
-    if(action==='forecast'){
+    if(action==='forecastReview'){
+      if(scoped||!exact())throw invalid();
+      const initial=settings();
+      if(!initial.active)throw stale();
+      const catalog=await works.catalog();
+      signal?.throwIfAborted();
+      const live=settings();
+      if(!live.active||live.revision!==initial.revision||live.auto.revision!==initial.auto.revision)throw stale();
+      return {data:{scores:reviewForecasts.scores(live,null,catalog)}};
+    }
+    if(action==='forecast'||action==='forecastResult'){
+      const reporting=action==='forecastResult';
       const shown=Object.hasOwn(body,'displayed');
-      const request=outcomeRequest(body.message);
-      if(!scoped||!exact('message',...(shown?['displayed']:[]))||!request||request.outcome||
+      if(!scoped||!exact('message',...(shown?['displayed']:[]))||typeof body.message!=='string'||
          (shown&&(body.work.kind!=='edit'||!editResultId(body.displayed))))throw invalid();
+      const request=outcomeRequest(body.message);
+      const retry=reporting&&body.work.kind==='edit'&&retryReport(body.message);
+      if(reporting?(!retry&&(!request?.outcome||request.kind!==body.work.kind)):(!request||request.outcome))throw invalid();
       lastOffer=undefined;
       const initial=settings();
       if(!initial.active)throw stale();
       const key=keyOf(body.work.kind,body.work.id);
-      const point=await capture(key,[],null,body.work,body.displayed,request);
+      const at=reporting?reserve(1):undefined;
+      const point=await capture(key,[],null,body.work,body.displayed,retry?.topic||request);
       signal?.throwIfAborted();
       if(!point?.current?.()||prefs.get().revision!==initial.revision)throw stale();
+      if(reporting){
+        const recorded=retry?rememberRetry(retry,key,point,initial.auto.revision,'edit',at):
+          recordTrial(request,key,point,initial.auto.revision,'composer',at);
+        const verdict=recorded&&reviewForecasts.feedback(settings(),key,at);
+        return {data:{recorded:!!recorded,...(verdict?{verdict}:{})}};
+      }
       return {data:{forecast:forecast(request,key,point,initial.auto.revision)??{direction:'unsure',reason:'sparse'}}};
     }
     if (action==='invite') {
@@ -708,7 +768,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       } else if (action==='forget' && exact('revision','id') && typeof body.id==='string') {
         forget(body.id);
       } else if (action==='clear' && exact('revision')) {
-        db.exec('DELETE FROM companion_memories');bump.run();personality.clearChat();
+        transaction(()=>{reviewForecasts.clear();db.exec('DELETE FROM companion_memories');bump.run();});personality.clearChat();
       } else if (action==='keep' && (exact('revision','text','area') || (body.quick===true&&exact('revision','text','area','quick'))) &&
         safeLine(body.text) && areas.has(body.area)) {
         const row={kind:'note',text:body.text,...(selected?{workKey:selected.key}:{})};
@@ -787,7 +847,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function rememberDecision(workKey,text,revision){
     return rememberTurn(workKey,text,revision)?.kind;
   }
-  function rememberTurn(workKey,text,revision,focus,observation){
+  function rememberTurn(workKey,text,revision,focus,observation,reportedAt){
     const state=settings();
     if(!state.active||state.auto.revision!==revision)return;
     const rows=workDecisions(text);
@@ -799,7 +859,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       }
     }
     if(!rows.length)return;
-    const kind=saveWork(rows,workKey,'synavique',reserve(rows.length),state,observation);
+    const kind=saveWork(rows,workKey,'synavique',reportedAt??reserve(rows.length),state,observation);
     if(!kind)return;
     return {kind,focus:rows.length===1&&rows[0].subject?{workKey,revision:prefs.get().revision,subject:rows[0].subject}:undefined};
   }
@@ -812,7 +872,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,episode,experience,capture,forecast,recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,episode,experience,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

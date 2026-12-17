@@ -1,7 +1,7 @@
 // Only compare outcomes for one work, method and fixed context. Domain
 // adapters supply a single positive numeric axis. No absolute units or
 // media-specific cutoffs are built into the decision.
-function bracket(target,known){
+function bracket(target,known,supporting){
   const below=[],above=[];
   for(const r of known.values()){
     const distance=Math.abs(r.value-target);
@@ -13,12 +13,13 @@ function bracket(target,known){
   const support=near.length;
   if(!below.length||!above.length)return {direction:'unsure',reason:'sparse',support};
   if(!near.every(r=>r.outcome===near[0].outcome))return {direction:'unsure',reason:'conflict',support};
+  supporting?.(near.map(r=>r.id));
   const days=new Set(near.map(r=>new Date(r.at).toDateString())).size;
   return {direction:near[0].outcome==='worked'?'likely':'risk',support,
     strength:support===4&&days>=3?'consistent':'tentative'};
 }
 
-export function estimateOutcome(target,samples){
+export function estimateOutcome(target,samples,supporting){
   if(!Number.isFinite(target)||target<=0)return;
   const rows=samples.filter(r=>Number.isFinite(r.value)&&r.value>0&&Number.isSafeInteger(r.at)&&
     (r.outcome==='worked'||r.outcome==='failed')).sort((a,b)=>a.at-b.at);
@@ -35,7 +36,7 @@ export function estimateOutcome(target,samples){
   }
   const exact=rows.findLast(r=>r.value===target);
   if(exact)return {direction:exact.outcome};
-  const result=bracket(target,known);
+  const result=bracket(target,known,supporting);
   const checked=recent.slice(-4),misses=checked.filter(hit=>!hit).length;
   if(misses){
     result.misses=misses;

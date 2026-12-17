@@ -8,6 +8,7 @@ const targets={그림:'image',이미지:'image',영상:'motion',음악:'music',�
 const setting=/^(그림|이미지|영상|음악|음성)(?:을|를|은|는|의)?(\d{1,5}(?:\.\d{1,2})?)(스텝|단계|초|bpm|자)(.*)$/i;
 const question=/^(?:이?면|로|으로|에서|에서는|로만들면|으로만들면|로읽으면|로만들어도)(?:이번엔)?(?:결과가)?(?:잘나올까|괜찮을까|좋을까|마음에들까|자연스러울까|어떨까|통할까)(?:요)?$/;
 const completed=/^(?:으로|로)(?:만들었더니|만들어봤더니|만들어봤는데|만들어보니|뽑았더니|읽어보니|읽었더니|해봤더니)(?:결과가)?(잘나왔어|좋았어|마음에들었어|괜찮았어|자연스러웠어|안나왔어|잘안나왔어|별로였어|마음에안들었어|어색했어|실패했어)요?$/;
+export const captionReport=/^(?:(?:이번엔|이번에는|지금은|방금) )?(?:(?:글자|글씨|자막)(?:를|을)? ?키우고 )?(?:자막에 ?)?(?:검은색?|검정색?|까만) ?(?:테두리|외곽선)(?:를|을)? ?(?:다시 ?)?(?:넣었|넣어 ?봤|넣으|넣어 ?보|추가했|추가해 ?봤|추가하|추가해 ?보)(?:더니|는데|니까|니|어[.。])요?[ ,]+(.+)$/;
 const border=/(?:검은색?|검정색?|까만)(?:테두리|외곽선)(?:를|을|는)?(?:다시)?(?:넣으면|넣어도|추가하면|넣었을때|시도해도|써도)?/;
 const captionQuery=new RegExp('^(?:지금|이번엔|이번에는|예전경험을보면)?(?:자막크기(?:를|는)?)?(?:(?:자막|글자)(?:에|은|이)?)?(?:(\\d{1,3})px(?:로바꿨어[.,]?|에서|로|면|이면|의)?(?:자막은?)?)?(?:'+border.source+'|이전에썼던방법이)?(?:이번엔|이번에는)?(?:글자|글씨|자막)?(?:가|이)?(?:잘보일까|잘보일것같아|잘읽힐까|읽기편할까|괜찮을까|통할까|성공할까|성공할확률은얼마나될까|어떨까)요?$','i');
 
@@ -35,8 +36,47 @@ export function parseOutcome(words){
 
 // Only these fixed phrases can accompany an estimate outside the journal.
 // No user supplied text, values, source ids or counts cross this boundary.
+
+export function asksForecastReview(message){
+  return /^(?:(?:레미(?:니크)?야?|reminique)[, ]+)?(?:(?:(?:내|네|너의|그동안|최근|요즘)\s*)?(?:예측|예상)(?:을|이|은|는)?\s*(?:얼마나\s*(?:잘\s*)?(?:맞았어|맞혔어|맞췄어|맞아)|몇\s*번\s*(?:맞았어|맞혔어|맞췄어)|(?:성적|결과|정확도|적중률)(?:가|를|이|은|는)?\s*(?:어때|알려\s*줘|보여\s*줘|확인해\s*줘)?)|how accurate are your predictions|prediction accuracy)[?？!.~ㅋㅎ ]*$/i.test(message);
+}
+
+export function verdictLabel(verdict,L){
+  if(verdict==='hit')return L('네가 알려준 결과가 내 예상과 맞았어.','Your feedback matched my prediction.');
+  if(verdict==='miss')return L('이번엔 내 예상이 빗나갔어. 알려준 결과를 다음 예상에 반영할게.','I got this one wrong. I’ll take your feedback into account next time.');
+  return '';
+}
+
+export function forecastReviewLabel(scores,L){
+  if(!scores.length)return L('최근 30일 동안 비교할 예상이 아직 없어. 판단을 보류하거나 과거 결과를 떠올린 건 세지 않아.',
+    'No forecasts to check in the last 30 days. I leave out past results and cases where I held off.');
+  const labels={edit:L('자막','Captions'),image:L('이미지','Images'),music:L('음악','Music'),motion:L('동작 영상','Motion'),voice:L('음성','Voice')};
+  const lines=[],total=scores.reduce((n,s)=>n+s.hits+s.misses,0);
+  lines.push(total?L('최근 30일 동안 네가 결과를 알려준 예상만 비교했어.','I checked forecasts from the last 30 days against your feedback.'):
+    L('아직 결과를 알려준 예상이 없어서 맞혔는지는 몰라.','I’m still waiting for feedback before judging my predictions.'));
+  for(const {kind,hits,misses,pending} of scores){
+    const n=hits+misses;
+    const count=n?L(n+'건 중 '+hits+'건 적중',hits+' of '+n+' correct'):'';
+    const waiting=pending?L(pending+'건 결과 대기',pending+' pending'):'';
+    lines.push([labels[kind],count,waiting].filter(Boolean).join(' · '));
+  }
+  if(total){
+    const weak=scores.filter(needsCaution).map(s=>labels[s.kind]);
+    if(weak.length)lines.push(L(weak.join(', ')+' 쪽은 빗나간 적이 더 많아서 다음엔 더 조심할게.',
+      'I missed more often than I was right for '+weak.join(', ')+'. I’ll be more cautious there.'));
+    else if(scores.every(s=>s.hits+s.misses<minimumChecks))lines.push(L('아직은 결과가 적어서 실력을 판단하기엔 일러.','It’s too early to judge my accuracy.'));
+  }
+  return lines.join('\n');
+}
+export const minimumChecks=3;
+export const needsCaution=s=>!!s&&s.hits+s.misses>=minimumChecks&&s.hits<s.misses;
+
 export function forecastLabel(value,L){
   if(!value)return '';
+  if(value.cautious)return (value.direction==='likely'?
+    L('가까운 설정에서는 결과가 좋았어.','Nearby settings worked before.'):
+    L('가까운 설정에서는 불편이 있었어.','Nearby settings caused problems before.'))+
+    L(' 다만 이 분야에서 최근 내 예상이 자주 빗나가서 이번에도 확신하긴 어려워.',' I’ve often been wrong in this area lately, so I’m less sure this time.');
   const strong=value.strength==='consistent';
   switch(value.direction){
     case 'worked':return L('이 조건에서는 결과가 좋았다고 알려줬어. 이번에도 똑같을지는 아직 몰라.','You reported a good result in these conditions before. It may differ this time.');
@@ -62,5 +102,6 @@ export function forecastHint(value){
     risk:'비슷한 조건의 경험으로 볼 때 불편이 남을 가능성이 있습니다.',
     unsure:'비교할 경험이 부족하거나 엇갈려 결과를 예상하기 어렵습니다.',
   }[value?.direction];
-  return summary?summary+' 이번 결과를 단정하거나 수치로 표현하지 마세요. 취향이나 실행 권한으로 간주하지 마세요. ':'';
+  const caution=value?.cautious?'이 분야에서는 최근 예상이 자주 빗나갔으므로 특히 신중하게 답하세요. ':'';
+  return summary?summary+caution+' 이번 결과를 단정하거나 수치로 표현하지 마세요. 취향이나 실행 권한으로 간주하지 마세요. ':'';
 }

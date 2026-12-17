@@ -75,8 +75,9 @@ export function createCompanion(brain,continuity,connections) {
         saved=memory?.finish(reply);
         comparison=memory?.comparison?.();
       } catch {saved='failed';}
+      const verdict=(saved==='trial'||saved==='outcome'||saved==='solution')&&memory?.verdict?.();
       const withheld=saved==='reason'&&memory.withheld;
-      return {data:{reply,...(comparison?{comparison}:{}),...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
+      return {data:{reply,...(verdict?{verdict}:{}),...(comparison?{comparison}:{}),...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timeout.aborted) throw fail(504,'Reply timed out.');

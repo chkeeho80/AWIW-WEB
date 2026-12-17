@@ -1,4 +1,5 @@
 import { createLight } from './reminique-light.js';
+import { verdictLabel } from './reminique-forecast.js';
 import { currentWork, displayedEditResult, comparisonLabel, localIntent, mountContinuity } from './reminique-continuity.js';
 import { mountDreams } from './reminique-dreams.js';
 import { mountImpressions } from './reminique-impressions.js';
@@ -151,7 +152,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       L(' · 드래그로 이동',' · Drag to move')+' (Alt+Shift+R)');
     $('.rmc-ai').textContent=lookup?L('연결 확인 중','Checking AI'):providerName;
     send.innerHTML=icon(busy?'stop':'send');
-    send.disabled=!busy && (!draft.value.trim() || ((!provider || !!lookup) && !localIntent(draft.value)));
+    send.disabled=!busy && (!draft.value.trim() || ((!provider || !!lookup) && !localIntent(draft.value,!provider&&!lookup)));
     label(send,busy?L('답변 중단','Stop reply'):L('보내기','Send'));
     $('[data-clear]').disabled=busy || (!history.length && !log.children.length && !draft.value);
     $('[data-patterns]').disabled=busy || !!reading;
@@ -277,7 +278,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     event.preventDefault();
     if (request) { request.abort();return; }
     const message=draft.value.trim();
-    const intent=localIntent(message);
+    const intent=localIntent(message,!provider&&!lookup);
     if(intent){draftSources.clear();proposals.clear();}
     if(intent?.action==='association'||intent?.action==='propose'||intent?.scoped){
       draft.value='';grow();state();association.open(intent.action==='propose'?{request:true}:undefined);return;
@@ -348,17 +349,16 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       if(!result.forecast)history.push({message,reply,brain,scopeId});
       if (history.length>4) history.shift();
       entry('reply',reply);
-      if(result.comparison&&scopeId){
-        const now=currentWork().work;
-        if(now&&scopeId===now.kind+'/'+now.id&&displayedEditResult(now)===displayed)
-          entry('receipt',comparisonLabel(result.comparison,L));
-      }
+      const now=scopeId&&(result.verdict||result.comparison)&&currentWork().work;
+      const same=now&&scopeId===now.kind+'/'+now.id&&displayedEditResult(now)===displayed;
+      if(same&&result.comparison)entry('receipt',comparisonLabel(result.comparison,L));
       for(const row of result.experiences||[])experience.receipt(row);
       list.scrollTop=list.scrollHeight;
       if(/ㅋ{2,}|ㅎ{2,}|하하+|\b(?:haha|lol)\b|😂|🤣/iu.test(message))personality.sparkle();
       personality.sync();
       if(result.saved) {
         const saved=entry('receipt',
+          result.verdict&&same?verdictLabel(result.verdict,L):
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
           result.saved==='skipped'?L('더 최근에 말해 준 내용을 유지했어.','I kept the newer feedback.'):
           result.withheld?topicName(result.withheld.topic)+' · '+valueName(result.withheld.value)+L(' · 30일간 자동 참고에서 뺄게.',' · Auto paused for 30 days.'):

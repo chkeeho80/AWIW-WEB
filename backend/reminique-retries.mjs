@@ -1,3 +1,4 @@
+import { captionReport } from '../src/reminique-forecast.js';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { canRecordWork } from './reminique-work-decisions.mjs';
 import { reportedReasons } from './reminique-remedy-reasons.mjs';
@@ -6,7 +7,7 @@ import { compareSituation } from './reminique-comparison.mjs';
 // Only the caption-size review currently identifies both an intervention
 // and a measurable change. Never infer a result from an edit or an AI reply.
 const method={topic:'caption',label:'자막에 검은 테두리 추가'};
-const action=/^(?:(?:이번엔|이번에는|지금은|방금) )?(?:(?:글자|글씨|자막)(?:를|을)? ?키우고 )?(?:자막에 ?)?(?:검은색?|검정색?|까만) ?(?:테두리|외곽선)(?:를|을)? ?(?:다시 ?)?(?:넣었|넣어 ?봤|넣으|넣어 ?보|추가했|추가해 ?봤|추가하|추가해 ?보)(?:더니|는데|니까|니|어[.。])요?[ ,]+(.+)$/;
+
 const positive=/^(?:이제는?|이번엔|이번에는|지금은?)?(?:(?:자막|글씨|글자)[가이]?)?(?:더)?(?:잘(?:보여|보이네|읽혀|읽히네)|읽기편해졌어|선명해졌어|(?:문제가)?해결됐어)(?:요)?(?:[.。](?:이걸로)?해결(?:했어|됐어)요?)?$/;
 const negative=/^(?:이번엔|이번에는|아직도?|지금도|여전히)?(?:(?:자막|글씨|글자)[가이]?)?(?:(?:잘|더)?안(?:보여|읽혀)|읽기어려워|묻혀|안맞아|효과가없어|실패했어)요?$/;
 const question=/^(?:지금은?|이제는?|이번엔|이번에는|글자를키우니(?:까)?)?(?:글자|자막|글씨)(?:가|는|이|은)?(?:좀|더|조금더)?(?:잘보여|잘보이나요|잘읽혀|잘읽히나요|읽기편해졌어|읽기편해졌나요|읽기편해)[?？]$/;
@@ -21,7 +22,7 @@ export function retryReport(message,previous){
   if(!canRecordWork(message)||message.length>180||/[\r\n]/.test(message)||requestIntent(requestWords(message))!=='standard')return;
   const text=requestWords(message).replace(/[.!。~ㅋㅎ ]+$/,'');
   if(/추천|제안|권하지|기억|저장|기록/.test(text))return;
-  const named=action.exec(text);
+  const named=captionReport.exec(text);
   // A short answer must address an actual, recent, single review question.
   // A proposed alternative, a generic acknowledgement or an old turn cannot bind it.
   if(!named&&(!previous?.check||previous.until<=Date.now()))return;
@@ -32,9 +33,11 @@ export function retryReport(message,previous){
   if(outcome)return {...method,outcome,failure,...(!named?{receipt:previous}:{})};
 }
 
+const trialFields=['source','basis','mode','range','width','height','caption','frame','fontSize','outline'];
+export const trialValues=(point,size)=>trialFields.map(k=>k==='fontSize'?size??point[k]:point[k]);
 export function sameTrial(a,b){
   return a&&b&&a.kind==='edit'&&b.kind==='edit'&&a.source&&a.caption&&a.frame&&
-    ['source','basis','mode','range','width','height','caption','frame','fontSize','outline'].every(k=>a[k]===b[k]);
+    trialFields.every(k=>a[k]===b[k]);
 }
 
 export function retryRecord(report,rows,key,now,situations,paired=false){

@@ -1,4 +1,4 @@
-import { forecastLabel, parseOutcome } from './reminique-forecast.js';
+import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel } from './reminique-forecast.js';
 import { episodeQuestion, episodeText } from './reminique-episodes.js';
 import { matchesWorkContext, stepLabel, workContextQuestion } from './reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
@@ -104,10 +104,12 @@ const api=async(body,signal)=>{
   if (!response.ok) throw new Error(String(response.status));
   return response.json();
 };
-export function localIntent(text) {
+export function localIntent(text,offline=false) {
   const message=text.trim();
+  if(asksForecastReview(message))return {action:'forecastReview'};
   const request=parseOutcome(message.normalize('NFKC').replace(/[ \t]+/g,' '));
   if(request&&!request.outcome)return {action:'forecast',message};
+  if(offline&&(request?.outcome||captionReport.test(message)))return {action:'forecastResult',message};
   if(/^(?:(?:레미니크야|레미니크|reminique)[, ]+)?(?:작품\s*감상(?:\s*보여\s*줘)?|(?:이\s*)?작품\s*같이\s*보자|show impressions)[!?.~ㅋㅎ ]*$/i.test(text.trim()))return {action:'observe'};
   const line=text.trim().replace(/^(?:레미니크(?:야)?|reminique)[, ]+/i,'').replace(/[.!~ㅋㅎ ]+$/,'');
   if(/^(?:(?:요즘\s*)?(?:넌|너는|너|네|너의|니)?\s*(?:요즘\s*)?(?:어떤\s*성격(?:이야|이니)|성격(?:과\s*빛|이\s*어때|은\s*어때|을?\s*보여\s*줘|이\s*뭐야|이\s*어떻게\s*바뀌었어))|(?:요즘\s*)?넌\s*(?:요즘\s*)?어때|(?:show (?:me )?your personality|what are you like))[?？ㅋㅎ! ]*$/i.test(line))
@@ -250,12 +252,17 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   async function local(intent,area,signal) {
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
-    if(intent.action==='forecast'){
+    if(intent.action==='forecastReview')return forecastReviewLabel((await api(intent,signal)).scores,L);
+    if(intent.action==='forecast'||intent.action==='forecastResult'){
       if(!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
       const displayed=displayedEditResult(scope.work);
       const answer=await api({...intent,...scope,...(displayed?{displayed}:{})},signal);
       const now=currentWork().work;
       if(identity(scope.work)!==identity(now)||displayedEditResult(now)!==displayed)throw new Error('409');
+      if(answer.verdict)return verdictLabel(answer.verdict,L);
+      if(intent.action==='forecastResult')return answer.recorded?
+        L('결과를 기억했어. “예측 얼마나 맞았어?”라고 물어보면 비교해 볼 수 있어.','I saved that result. Ask “How accurate are your predictions?” to check.'):
+        L('새로 기록할 결과를 확인하지 못했어. 같은 작품의 설정과 이미 알려준 결과를 확인해 줘.','I couldn’t confirm a new result. Check the saved settings and earlier feedback.');
       return forecastLabel(answer.forecast,L);
     }
     if((intent.focus||intent.episode)&&!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');

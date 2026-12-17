@@ -17,7 +17,7 @@ export function outcomeRequest(message){
 
 // Compare with the original failure, never mix unrelated retries with
 // the same label. A changed composition or a stale output cannot vote.
-export function captionForecast(root,key,now,attempts,situations){
+export function captionForecast(root,key,now,attempts,situations,supporting){
   if(!root||root.label!==method||root.outcome||root.workKey!==key||!now)return;
   const first=situations.get(root);
   const result=compareSituation(root,key,first,now);
@@ -28,7 +28,7 @@ export function captionForecast(root,key,now,attempts,situations){
     if(r.retryOf!==root.id||r.label!==method||r.workKey!==key)continue;
     const before=situations.get(r);
     if(!before||before.revision>now.revision||!sameTrial(before,{...now,fontSize:before.fontSize}))continue;
-    samples.push({value:before.fontSize,outcome:r.outcome,at:r.at});
+    samples.push({id:r.id,value:before.fontSize,outcome:r.outcome,at:r.at});
   }
   // Exact reports can apply to a different background from the original
   // failure. Only the verified size-only review permits interpolation.
@@ -36,8 +36,8 @@ export function captionForecast(root,key,now,attempts,situations){
     const exact=samples.find(r=>r.value===now.fontSize);
     return exact?{direction:exact.outcome}:{direction:'unsure',reason:'context'};
   }
-  samples.push({value:first.fontSize,outcome:'failed',at:root.at});
-  return estimateOutcome(now.fontSize,samples);
+  samples.push({id:root.id,value:first.fontSize,outcome:'failed',at:root.at});
+  return estimateOutcome(now.fontSize,samples,supporting);
 }
 
 export function settingTrial(request,now,key){
@@ -47,14 +47,14 @@ export function settingTrial(request,now,key){
     text:spec.label+(request.outcome==='worked'?' · 결과가 좋았음':' · 결과가 아쉬웠음')};
 }
 
-export function forecastSetting(request,now,key,rows,situations){
+export function forecastSetting(request,now,key,rows,situations,supporting){
   if(!now?.series||request.kind!==now.kind)return;
   const field=axis[request.kind].field;
   const samples=[];
   for(const r of rows){
     const s=situations.get(r);
     if(r.workKey!==key||s?.series!==now.series||s.kind!==now.kind)continue;
-    samples.push({at:r.at,value:s[field],outcome:r.outcome});
+    samples.push({id:r.id,at:r.at,value:s[field],outcome:r.outcome});
   }
-  return estimateOutcome(request.value,samples);
+  return estimateOutcome(request.value,samples,supporting);
 }

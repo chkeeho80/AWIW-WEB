@@ -91,7 +91,15 @@ export function createWorkHandoff({workMemory,store,runs}){
     last=undefined;
   }
   function completed(link,provider,reply){
-    if(!link?.offer||sequence!==link.sequence||link.provider!==provider)return;
+    if(!link||link.provider!==provider)return;
+    if(link.issueForecast){
+      const issue=link.issueForecast;
+      link.issueForecast=undefined;
+      try{
+        if(reply?.trim()&&roomLink(link.roomId)?.token===link.token)issue();
+      }catch{ /* A closed room or unavailable memory cannot fail the reply. */ }
+    }
+    if(!link.offer||sequence!==link.sequence)return;
     const offer=reviewReceipt(link.offer,reply)??delivered(link.offer,reply);
     if(offer)last={room:link.roomId,token:link.token,revision:link.revision,offer,until:offer.until};
   }
@@ -171,6 +179,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
     if(!ordinary&&!topic&&!reaction&&!retry&&!outcome)return;
     const {works,continuity,reference}=await workMemory();
+    const reportedAt=retry||outcome?.outcome?continuity.reportTime?.():undefined;
     const review=recall||episode?await works.review?.(link.key):null;
     // A room link proves the saved work, not what a player is displaying.
     const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,outcome||(!decisions.length&&retry?.topic)||(!reaction&&topic));
@@ -182,16 +191,16 @@ export function createWorkHandoff({workMemory,store,runs}){
     if(!live())return {state:'paused'};
     if(outcome){
       if(outcome.outcome){
-        if(!link.saved)link.saved=continuity.recordTrial?.(outcome,link.key,point,link.revision,'synavique')?'saved':'empty';
+        if(!link.saved)link.saved=continuity.recordTrial?.(outcome,link.key,point,link.revision,'synavique',reportedAt)?'saved':'empty';
         return {state:link.saved};
       }
-      const estimate=continuity.forecast?.(outcome,link.key,point,link.revision);
+      const estimate=continuity.forecast?.(outcome,link.key,point,link.revision,issue=>{link.issueForecast=issue;});
       if(!estimate)return {state:'empty'};
       return {state:'included',count:1,prompt:['<reminique_work>',forecastHint(estimate)+
         '결과 예상만 짧게 답하세요. 방법을 다시 권하거나 작업을 실행하지 마세요.',JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
     }
     if(retry&&!decisions.length){
-      if(!link.saved)link.saved=continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique')?'saved':'empty';
+      if(!link.saved)link.saved=continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique',reportedAt)?'saved':'empty';
       return {state:link.saved};
     }
     if(reaction&&!decisions.length&&!follow&&!episode&&!focus&&!question&&!recall){
@@ -216,10 +225,10 @@ export function createWorkHandoff({workMemory,store,runs}){
       // Record the accepted user statement exactly once, before a provider
       // retry. The statement itself is already part of this turn.
       if(!link.saved){
-        const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus,point?.observation);
+        const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus,point?.observation,reportedAt);
         if(saved?.focus&&sequence===link.sequence)
           last={room:link.roomId,token:link.token,revision:link.revision,focus:saved.focus,until:Date.now()+300000};
-        const outcome=!saved&&retry&&continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique');
+        const outcome=!saved&&retry&&continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique',reportedAt);
         link.saved=saved||outcome?'saved':decisions.length?'paused':'empty';
       }
       return {state:link.saved};
@@ -280,6 +289,7 @@ export function createWorkHandoff({workMemory,store,runs}){
   async function prepare(link,text,signal){
     if(!link||!isWorkspaceRequest())return;
     link.offer=undefined;
+    link.issueForecast=undefined;
     const bound=AbortSignal.any([signal,AbortSignal.timeout(3500)]);
     let stop;
     try{
