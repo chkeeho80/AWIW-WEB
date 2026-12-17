@@ -35,6 +35,7 @@ import { createGalleryIndexing } from './gallery-indexing.mjs';
 import { createGalleryDetail } from './gallery-detail.mjs';
 import { createGalleryFileOperations } from './gallery-file-operations.mjs';
 import { createGalleryRoutes } from './gallery-routes.mjs';
+import { initializeGalleryMaintenance, shrinkGalleryFileIfWanted, startMetadataCompaction } from './gallery-metadata-compaction.mjs';
 
 export async function createGalleryService({dataDir,memoryHistory,appRoot=fileURLToPath(new URL('..',import.meta.url)),library,resolveResources,getRelationCatalog,createRelationResolver,subscribeRelations,getCachedVersion,requestFilenameLookup,answerFilenameMatch,localFilenameAnswer,localFilenameAnswersFor,watchDebounceMs=800,preparationDelayMs=0,videoProcessorOptions={},waveformOptions={},onActivity=()=>{}}={}){
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};
@@ -46,6 +47,8 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   // These factories own only SQLite projections. Close the catalog if their
   // setup or cache validation fails, before any workers or watchers can start.
   try{
+    initializeGalleryMaintenance(db);
+    shrinkGalleryFileIfWanted(db,message=>console.log(message));
     db.exec('CREATE TABLE IF NOT EXISTS gallery_director_films(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, provenance TEXT NOT NULL)');
     db.exec('CREATE TABLE IF NOT EXISTS gallery_video_generations(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, generation TEXT NOT NULL)');
     db.exec('CREATE TABLE IF NOT EXISTS gallery_music_generations(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, generation TEXT NOT NULL)');
@@ -308,6 +311,8 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   const details=createGalleryDetail(g);
   const fileOperations=createGalleryFileOperations(g);
   const routes=createGalleryRoutes(g);
+  // Old rows still hold each ComfyUI graph twice; rewrite them compactly while nothing else is busy.
+  const stopCompaction=startMetadataCompaction(db,{log:message=>console.log(message),isBusy:()=>!!(preparing||searching||relating||deletionSources.size)});
   // Stop producers before HTTP drains their consumers. In particular, waiting
   // for prepareOne() before terminating its metadata worker can deadlock close.
   // This phase deliberately leaves SQLite open for admitted requests to unwind.
@@ -315,7 +320,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     if(stopPromise)return stopPromise;
     const cleanup=[];
     const attempt=work=>{try{cleanup.push(Promise.resolve(work()));}catch(error){cleanup.push(Promise.reject(error));}};
-    closed=true;attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
+    closed=true;stopCompaction();attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
     if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
     for(const id of progressTimers.keys())clearProgressTimer(id);progressTimes.clear();
     g.clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}
