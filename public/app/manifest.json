@@ -421,7 +421,7 @@
     },
     {
       "path": "src/composer-execution.css",
-      "sha256": "b55d634640d72167d1e35f69adc61d31834c93d348b033f49bb76f63ca4e6f19"
+      "sha256": "3210da3a1b073bb59851fdfac93c764e5e176026d33f74196f54b4f130281c55"
     },
     {
       "path": "src/composer-execution.js",
@@ -2331,8 +2331,8 @@
     },
     {
       "path": "public/app/styles-05.css",
-      "size": 71662,
-      "sha256": "07bf2f0860035accd020d603ddf2fb045c249b2f5b70c517f4b9c3e70d4f77e5"
+      "size": 71905,
+      "sha256": "77a9873f6601626ca0c1211daf8a389a9b81702232e08923568d85ffd4a2c5c7"
     },
     {
       "path": "public/app/styles-06.css",
