@@ -117,7 +117,7 @@ html:root[data-studio-page=comfy-workspace]{
  & .comfy-dock .comfy-canvas-toolbar{display:flex;align-items:center;gap:2px;padding:0;margin:0;border:0;background:none;min-height:0}
  & .comfy-dock .comfy-canvas-actions{display:flex;gap:0;padding:0;margin:0;border:0;background:none;order:9}
  & .comfy-dock .comfy-canvas-actions button{width:38px;padding:9px 0;justify-content:center;color:#8f8e88}
- & .comfy-dock .comfy-node-pack-trigger{max-width:none;padding:6px 12px;font:12px ui-monospace,"Cascadia Mono",Consolas,monospace;color:#8f8e88!important;background:none;border:0;box-shadow:none}
+ & .comfy-dock .comfy-node-pack-trigger{max-width:none;padding:6px 12px;font:12px ui-monospace,"Cascadia Mono",Consolas,monospace;color:#8f8e88!important;background:none!important;border:0!important;box-shadow:none!important}
  & .comfy-dock .comfy-node-pack-trigger>:is(svg,.icon){display:none}
  & .comfy-dock .comfy-node-pack-trigger:is([data-node-state=missing],[data-node-state=update-available],[data-node-state=unloaded]){color:#e9c27a;background:#e9c27a1c}
  & .comfy-dock .comfy-canvas-connection{display:none}
