@@ -198,6 +198,10 @@ export function createAppManagementTools(http) {
   tools.push(tool('comfy_recovery_backups_remove', 'Remove ComfyUI recovery copies', 'Delete the chosen recovery copies, as Remove under ComfyUI › Updates › Recovery copies does. Use exact IDs from comfy_recovery_backups whose removable is true; the newest copy cannot be removed. The files are deleted for good and cannot be brought back.',
     z.strictObject({ ...env, ids: z.array(uuid).min(1).max(64) }), input => ({ method: 'POST', path: `${environmentRoute(input)}/recovery-backups/prune`, body: { ids: input.ids } }), value => value,
     effect('comfy', 'recovery-backups-remove', 'required', 'Delete the chosen recovery copies for good.'), { ...writes, destructiveHint: true, idempotentHint: true }));
+  // ComfyUI › Nodes › removed nodes: a removed custom node waits in the recovery folder until it is put back or deleted for good.
+  tools.push(tool('comfy_removed_node_delete', 'Delete a removed custom node for good', 'Delete one removed custom node from the recovery folder, as Delete for good under ComfyUI › Nodes › recoverable packages does. Use a jobId from removedNodes in comfy_recovery_backups. The node folder is deleted and can no longer be put back; installed nodes, models and Python packages are not touched.',
+    z.strictObject({ ...env, jobId: uuid }), input => ({ method: 'POST', path: `${environmentRoute(input)}/recovery-backups/purge-node`, body: { jobId: input.jobId } }), value => value,
+    effect('comfy', 'removed-node-delete', 'required', 'Delete one removed custom node for good.'), { ...writes, destructiveHint: true, idempotentHint: false }));
   // Video › Upscale › RTX: the NVIDIA video upscaler's own runtime, read and prepared like the screen's Prepare button.
   tools.push(tool('comfy_rtx_upscale_setup', 'Read RTX upscale readiness', 'Read whether the NVIDIA RTX video upscaler is ready in one environment and what preparing it would install.',
     z.strictObject(env), input => ({ path: `${environmentRoute(input)}/video/upscale/rtx-setup` }), value => value,

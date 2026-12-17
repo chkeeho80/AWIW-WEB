@@ -51,8 +51,9 @@
 .cm-recoverable{border-top:1px solid var(--line);padding-top:14px;font-size:13px}
 .cm-recoverable>summary{font-weight:600;cursor:pointer}
 .cm-recoverable-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-.cm-recoverable-row>span{min-width:0;overflow-wrap:anywhere}
-.cm-recoverable-row>.button,.cm-activity-link{flex-shrink:0}
+.cm-recoverable-row>span{min-width:0;margin-right:auto;overflow-wrap:anywhere}
+.cm-recoverable-row>.button,.cm-recoverable-row>em,.cm-activity-link{flex-shrink:0}
+.cm-recoverable-row>em{font-style:normal;color:var(--danger)}
 .cm-registry-search-state{margin:0;font-size:12px;color:var(--muted);line-height:1.6;overflow-wrap:anywhere}
 .cm-package .cm-registry-identity{color:var(--ink,var(--text));font-size:11px}
 .cm-package .cm-registry-repository{white-space:normal;overflow-wrap:anywhere;font-size:11px}

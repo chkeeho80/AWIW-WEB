@@ -14,6 +14,11 @@ export function createComfyManagementHttpHandler({ operations, assertAvailable, 
       return { data: await operations.getNodeChanges(changes[1], { nodeId }) };
     }
     // ComfyUI › Updates › recovery backups: list them, remove the chosen ones (the newest always stays).
+    const purge = path.match(/^\/api\/comfy\/environments\/([^/]+)\/recovery-backups\/purge-node$/);
+    if (purge) {
+      if (method === 'POST') return { data: await operations.purgeRemovedNode(purge[1], body) };
+      await assertEnvironment(purge[1]); throw fail(405, 'Use POST to delete a removed node for good.');
+    }
     const backups = path.match(/^\/api\/comfy\/environments\/([^/]+)\/recovery-backups(\/prune)?$/);
     if (backups) {
       if (!backups[2] && method === 'GET') return { data: await operations.getRecoveryBackups(backups[1]) };

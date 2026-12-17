@@ -500,7 +500,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     };
   }
   const recoveryBackups = createComfyRecoveryBackups({ baseFor: recoveryBaseFor,
-    jobsFor: env => jobs.filter(job => job.environmentId === env.id), isBusy: id => locks.has(id) });
+    jobsFor: env => jobs.filter(job => job.environmentId === env.id), isBusy: id => locks.has(id), saveJobs: () => persist() });
   const maintenance = createComfyMaintenanceOperations({ plans, jobs, review, apply, check: checkUpdates, cancel: cancelJob, inventory: targetInfo, liveOperation });
   const diagnosticOperations = createComfyDiagnosticOperations({
     jobs, getEnv, environmentOperation, run: diagnosticRunner, cancel: cancelJob,
@@ -552,6 +552,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       if (Object.keys(body).some(key => key !== 'ids')) throw fail(400, 'Choose the exact backups to remove.');
       return recoveryBackups.prune(env, body);
     }),
+    purgeRemovedNode: environmentOperation((env, body) => recoveryBackups.purgeNode(env, body)),
     ...Object.fromEntries(Object.entries(maintenance).map(([name, action]) => [name, environmentOperation(action)])),
   });
   const browserHandle = createComfyManagementHttpHandler({ operations: management, assertAvailable,
