@@ -12,7 +12,7 @@
 .im-choices{border:0;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:5px 14px}.im-choices legend{grid-column:1/-1;width:100%;font-size:11px;font-weight:600;margin-bottom:6px}.im-choice{display:flex;align-items:center;gap:6px;font-size:11px;min-width:0}.im-choice>span{flex:1}.im-choice-switch{display:flex;gap:4px}.im-choice button{padding:4px 8px;min-width:46px;border:1px solid var(--border);border-radius:5px;background:transparent;color:inherit;cursor:pointer}.im-choice button[aria-pressed=true]{background:var(--accent-soft,var(--surface-hover));border-color:var(--accent);color:var(--accent)}.im-choice button:disabled{cursor:default;opacity:.6}
 .im-idea{display:flex;flex-direction:column;gap:4px;font-size:11px}.im-idea input{width:100%;box-sizing:border-box;min-width:0;font-size:12px}
 .im-cards{display:flex;flex-direction:column;gap:8px}.im-card{border:1px solid var(--border);border-radius:7px;padding:9px;min-width:0}.im-card header{display:flex;align-items:start;gap:7px;justify-content:space-between}.im-card h4{font-size:12px;margin:0;overflow-wrap:anywhere}.im-card p{margin:7px 0}.im-card .im-tags{color:var(--muted);font-size:10px}.im-card.is-stale{opacity:.72}.im-error{color:var(--danger,#c44)}
-.im-body [hidden]{display:none!important}
+.im-body [hidden]{display:none}
 @media(min-width:900px){.im-models{grid-template-columns:1fr 1fr}}
 
 /* The stage overlay supplies a measured logical height. Keep <details>'

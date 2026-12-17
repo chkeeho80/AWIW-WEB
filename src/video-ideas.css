@@ -38,6 +38,6 @@
 .cv-ideas-prompt pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; font-size:12px; line-height:1.7; max-height:250px; overflow:auto; margin:6px 0 0; padding:10px; background:var(--background); border:1px solid var(--line); border-radius:6px; }
 .cv-ideas-confirm { display:flex; align-items:flex-start; gap:8px; font-size:12px; line-height:1.6; }
 .cv-ideas-confirm input { margin-top:3px; }
-.cv-ideas [hidden] { display:none !important; }
+.cv-ideas [hidden] { display:none; }
 @container video-ideas (min-width:850px) { .cv-ideas-candidates { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @container video-ideas (max-width:300px) { .cv-ideas-model-field { grid-template-columns:minmax(0,1fr); gap:5px; } }

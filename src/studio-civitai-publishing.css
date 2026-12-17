@@ -1,10 +1,10 @@
 /* Civitai > Studio: a desk of envelopes. A post is a bundle of postcards (prompt and stamps on the back), an article is a letter,
    and sending closes the envelope and stamps it. Every window is the shared full-screen sheet. */
-[data-studio-page=civitai-studio] #main>.workspace-primary{padding:0!important;max-width:none!important;background:#0b0b0d}
-[data-studio-page=civitai-studio] #main #studio-content{max-width:none!important;padding:0!important;margin:0!important}
+[data-studio-page=civitai-studio] #main>.workspace-primary{padding:0;max-width:none;background:#0b0b0d}
+[data-studio-page=civitai-studio] #main #studio-content{max-width:none;padding:0;margin:0}
 [data-studio-page=civitai-studio] #page-heading{display:none}
 .sd{position:relative;flex:1 1 0;min-width:0;min-height:0;overflow:hidden;background:#0b0b0d;color:var(--ink);container-type:size;isolation:isolate;font-size:14px;word-break:keep-all;--pad:56px;--ease:cubic-bezier(.2,.8,.2,1);--soft:color-mix(in srgb,var(--ink) 7%,transparent);--soft2:color-mix(in srgb,var(--ink) 11%,transparent);--dim:color-mix(in srgb,var(--ink) 64%,transparent);--ok:#7bd88f;--warn:#e0b25f}
-.sd [hidden]{display:none!important}
+.sd [hidden]{display:none}
 .sd :where(h1,h2,h3,p,figure,fieldset,dl,dd){margin:0;padding:0;border:0}
 .sd>section{position:absolute;inset:0;animation:sd-in .45s var(--ease)}
 @keyframes sd-in{from{opacity:0;transform:scale(1.025)}}
@@ -422,14 +422,14 @@
 @container (max-height:800px){.sd-deskin{top:156px;bottom:66px}.sd-head{top:26px}.sd-sub{font-size:14px}.sd-table{top:92px;bottom:62px}.sd-side{top:30px;bottom:62px}.sd-adds{top:46px}.sd-backcard{top:46px;bottom:128px}.sd-film{bottom:50px;height:70px}.sd-film .sd-card{height:58px}.sd-imgacts{bottom:66px}.sd-tools{bottom:16px}.sd-hint{bottom:22px}.sd-right{top:30px;bottom:62px}.sd-page .sd-hint{display:none}.sd-send .sd-small{display:none}.sd-cap{display:none}.sd-env[data-writing] .sd-face{padding:18px 24px 20px}.sd-face h3{margin-top:8px}.sd-rvhead{top:12px}.sd-rvhead h1{font-size:28px}.sd-rvfacts{margin-top:4px;font-size:13.5px;line-height:1.55}}
 
 /* The shared studio skin styles every button and input; these are plain here. */
-#main .sd :is(.sd-t,.sd-lot,.sd-card,.sd-spot,.sd-front,.sd-cover,.sd-outline button,.sd-tagwords>span button,.studio-block-gutter button){min-width:0!important;border:0!important;box-shadow:none!important;white-space:normal}
+#main .sd :is(.sd-t,.sd-lot,.sd-card,.sd-spot,.sd-front,.sd-cover,.sd-outline button,.sd-tagwords>span button,.studio-block-gutter button){min-width:0;border:0!important;box-shadow:none!important;white-space:normal}
 #main .sd :is(.sd-t,.sd-lot,.sd-front,.sd-outline button,.sd-tagwords>span button){background:none!important}
-#main .sd .sd-t{height:auto!important;min-height:32px!important;padding:0!important;border-radius:0;font-weight:400;justify-content:flex-start}
+#main .sd .sd-t{height:auto;min-height:32px;padding:0;border-radius:0;font-weight:400;justify-content:flex-start}
 #main .sd .sd-t[aria-pressed=true]{font-weight:600}
 #main .sd .sd-choice .sd-t[aria-pressed=true]{font-weight:700}
 #main .sd .sd-kinds .sd-t{font-size:19px}
 #main .sd .sd-rvfacts .sd-t{min-height:0!important;display:inline-flex}
-#main .sd .sd-lot{height:auto!important;min-height:0!important;padding:0!important;border-radius:0;justify-content:flex-start;align-items:stretch;text-align:left;overflow:visible!important}
+#main .sd .sd-lot{height:auto;min-height:0;padding:0;border-radius:0;justify-content:flex-start;align-items:stretch;text-align:left;overflow:visible}
 #main .sd .sd-card{min-height:0!important;padding:0!important;border:3px solid var(--paper)!important;border-radius:5px!important;background:#16161a!important;box-shadow:0 16px 36px rgba(0,0,0,.55)!important}
 #main .sd .sd-table .sd-card{height:var(--h,220px)!important}
 #main .sd .sd-film .sd-card{height:70px!important;border-width:2px!important}

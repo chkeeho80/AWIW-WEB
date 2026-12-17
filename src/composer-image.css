@@ -1,5 +1,5 @@
 .ci-workspace { --ci-radius: 8px; display: flex; flex-direction: column; gap: var(--composer-workbench-gap,12px); width: 100%; max-width: none; align-self: stretch; min-width: 0; min-height: 0; flex: 1; }
-.ci-workspace [hidden] { display: none !important; }
+.ci-workspace [hidden] { display: none; }
 .ci-model .ci-section-heading:has(.ci-rm-option) { flex-wrap:wrap; }
 .ci-rm-option { display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; }
 .ci-rm-option input { width:16px; height:16px; margin:0; accent-color:var(--accent,#42c8b8); cursor:pointer; }

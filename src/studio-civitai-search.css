@@ -192,17 +192,17 @@ body.civitai-search-open #page-heading{display:none}
 @media(max-height:760px){.sv-head{padding-top:24px}.sv-ratings{top:18px}.sv-state{top:54px}.sv-wall{margin-top:18px}}
 
 /* The shared studio skin styles every button, input and select; these are plain text here. */
-#main .sv :is(.sv-tool,.sv-word,.sv-tile,.sv-veil,.sv-vers button,.sv-samples button,.sv-trig button,.sv-big>button){min-width:0!important;min-height:0;height:auto;padding:0!important;border:0!important;border-radius:0;background:none!important;box-shadow:none!important;font-weight:400}
+#main .sv :is(.sv-tool,.sv-word,.sv-tile,.sv-veil,.sv-vers button,.sv-samples button,.sv-trig button,.sv-big>button){min-width:0;min-height:0;height:auto;padding:0;border:0;border-radius:0;background:none;box-shadow:none;font-weight:400}
 #main .sv :is(.sv-tool){min-height:32px!important}
 #main .sv .sv-word[aria-pressed=true],#main .sv .sv-vers button[aria-pressed=true]{font-weight:600}
 #main .sv .sv-samples button{width:64px!important;height:84px!important;border-radius:5px!important;background:#16161a!important}
 #main .sv .sv-tile{position:absolute}
-#main .sv .sv-q{height:calc(var(--sv-q) * 1.22)!important;min-height:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;outline:0!important;font-size:var(--sv-q);font-weight:700!important}
-#main .sv .sv-field,#main .sv .sv-dest select{box-sizing:border-box!important;height:34px!important;min-height:34px!important;padding:0 14px!important;border:0!important;border-radius:10px!important;background:color-mix(in srgb,var(--ink) 7%,transparent)!important;box-shadow:none!important;outline:0!important;color:var(--ink)!important;font-size:13px!important}
+#main .sv .sv-q{height:calc(var(--sv-q) * 1.22);min-height:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none;outline:0;font-size:var(--sv-q);font-weight:700}
+#main .sv .sv-field,#main .sv .sv-dest select{box-sizing:border-box;height:34px;min-height:34px;padding:0 14px;border:0;border-radius:10px;background:color-mix(in srgb,var(--ink) 7%,transparent)!important;box-shadow:none;outline:0;color:var(--ink);font-size:13px}
 #main .sv .sv-dest select{width:100%!important;height:42px!important;min-height:42px!important;border-radius:12px!important;font-size:14px!important}
 #main .sv .sv-dest select option{background:#16161a;color:var(--ink)}
 #main .sv .sv-dest .button{min-width:0!important;min-height:30px!important;height:auto!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;color:var(--accent)!important;font-size:14px!important;font-weight:400!important}
 #main .sv .sv-dest .button:hover:not(:disabled){color:var(--ink)!important}
 #main .sv .sv-dest .button:disabled{opacity:.4}
 #main .sv .sv-pill{height:46px!important;min-height:46px!important;padding:0 30px!important;border:0!important;border-radius:999px!important;background:var(--accent)!important;color:#10110c!important;font-size:15px!important;font-weight:600!important}
-#main .sv .sv-preview>button{border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important}
+#main .sv .sv-preview>button{border:0;border-radius:0;background:none;box-shadow:none}

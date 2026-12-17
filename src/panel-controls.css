@@ -1,15 +1,15 @@
 /* Shared panel controls: headers collapse; the gaps only resize. */
 body .panel-header-toggle, body .composer-icon-button.panel-header-toggle {
   display:inline-flex; align-items:center; justify-content:center;
-  flex:0 0 26px!important; width:26px!important; min-width:26px!important; max-width:26px!important;
-  height:26px!important; min-height:26px!important; max-height:26px!important;
-  margin:0!important; padding:0!important; border:0!important; border-radius:6px!important;
-  background:transparent!important; color:var(--muted); box-shadow:none!important;
+  flex:0 0 26px!important; width:26px!important; min-width:26px!important; max-width:26px;
+  height:26px!important; min-height:26px!important; max-height:26px;
+  margin:0; padding:0; border:0; border-radius:6px!important;
+  background:transparent; color:var(--muted); box-shadow:none;
   cursor:pointer; line-height:1;
 }
 body .panel-header-toggle > .icon {
-  flex:none; width:14px!important; height:14px!important; max-height:14px!important;
-  padding:0!important; object-fit:contain;
+  flex:none; width:14px; height:14px; max-height:14px;
+  padding:0; object-fit:contain;
 }
 body .panel-header-toggle:hover:not(:disabled):not([aria-disabled=true]) {
   background:var(--surface-hover,var(--surface-2))!important; color:var(--ink);
@@ -28,7 +28,7 @@ body [role=separator].panel-resize-gap {
   display:flex; align-items:center; justify-content:center;
   flex:1 1 auto; width:100%; height:100%; min-width:0; min-height:0;
   box-sizing:border-box; margin:0; padding:0;
-  background:transparent!important; border:0;
+  background:transparent; border:0;
   cursor:col-resize; touch-action:none;
 }
 body .panel-resize-gap [role=separator]:not(.composer-region-resize),
@@ -102,8 +102,8 @@ body #main :is(
   .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] > .pa-inspector-region-rail
 ) {
-  border:0!important; border-radius:8px!important; box-shadow:none!important;
-  background:var(--panel-closed-fill)!important; color:var(--muted)!important;
+  border:0; border-radius:8px; box-shadow:none;
+  background:var(--panel-closed-fill)!important; color:var(--muted);
 }
 body #main :is(
   [data-asset-navigation-panel][data-asset-navigation-collapsed=true] > .asset-navigation-rail,

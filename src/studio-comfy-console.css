@@ -4,7 +4,7 @@
 [data-studio-page=comfy-console] #main .ct-line::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(900px 600px at 50% 108%,#2a213f55,#0000 70%),radial-gradient(700px 500px at 8% 0%,#1b2a3a40,#0000 70%)}
 [data-studio-page=comfy-console] #main .ct-line :is(h2,h3,p,pre,summary,details,article,header,footer,nav,form,label,input,button,code,small,strong,time,span,div){all:unset;box-sizing:border-box}
 [data-studio-page=comfy-console] #main .ct-line :is(h2,p,pre,details,article,header,footer,nav,form,div){display:block}
-[data-studio-page=comfy-console] #main .ct-line [hidden],[data-studio-page=comfy-console] #main .ct-line .ct-native-session{display:none!important}
+[data-studio-page=comfy-console] #main .ct-line [hidden],[data-studio-page=comfy-console] #main .ct-line .ct-native-session{display:none}
 [data-studio-page=comfy-console] #main .ct-line button{cursor:pointer}
 [data-studio-page=comfy-console] #main .ct-line button:disabled{opacity:.35;cursor:default;pointer-events:none}
 [data-studio-page=comfy-console] #main .ct-line .icon{display:none}

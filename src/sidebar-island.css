@@ -212,32 +212,32 @@
      selectors, hence !important. */
   :root:not([data-ui-viewport=mobile]) #main {
     /* Library */
-    & .lt-word { padding-left:79px !important; padding-top:39px !important; }
-    & .lr-top { padding-left:84px !important; }
-    & :is(.lr-hint,.ld-foot,.lu-top,.lc-top,.lc-roll,.lc-line,.lc-cut,.lc-foot,.lt-id,.lt-hint) { left:84px !important; }
-    & .lc-layer { padding-left:84px !important; }
+    & .lt-word { padding-left:79px; padding-top:39px; }
+    & .lr-top { padding-left:84px; }
+    & :is(.lr-hint,.ld-foot,.lu-top,.lc-top,.lc-roll,.lc-line,.lc-cut,.lc-foot,.lt-id,.lt-hint) { left:84px; }
+    & .lc-layer { padding-left:84px; }
     & .library-disc .ld-top { left:84px !important; }
     & .library-dial .ld-crumb { left:84px !important; }
     /* the sheets these pages open (what to show, folders, far view, selection) */
-    & :is(.lr-pick,.lr-folders,.lr-far-in,.lr-sel,.ld-show) { padding-left:84px !important; }
+    & :is(.lr-pick,.lr-folders,.lr-far-in,.lr-sel,.ld-show) { padding-left:84px; }
     /* Create and Edit */
-    & .composer-workbar { left:69px !important; }
+    & .composer-workbar { left:69px; }
     & :is(.ci-run-list,.cvoice-history-card) { left:62px !important; }
     & :is(.cm-stage,.cv-main-stage) { padding-left:84px !important; }
     & :is(.cmw-takes,.ipp-canvas-toolbar,.evs-quiet) { left:84px !important; }
     /* Director */
-    & :is(.dcf-left,.dcf-under,.dcf-corner) { left:84px !important; }
-    & .dc-top { padding-left:72px !important; }
-    & :is(.ds-top,.ds-list) { padding-left:84px !important; }
+    & :is(.dcf-left,.dcf-under,.dcf-corner) { left:84px; }
+    & .dc-top { padding-left:72px; }
+    & :is(.ds-top,.ds-list) { padding-left:84px; }
     /* Civitai */
-    & :is(.cg-head,.cg-hint,.sd-head,.sd-hint) { left:84px !important; }
-    & .sd-deskin { padding-left:84px !important; }
+    & :is(.cg-head,.cg-hint,.sd-head,.sd-hint) { left:84px; }
+    & .sd-deskin { padding-left:84px; }
     /* ComfyUI */
     & :is(.cl-top,.nx-top,.upx-top,.upx-figure,.ct-tabs) { left:84px !important; }
-    & :is(.cl-ignite,.mhx-top,.mhx-row,.mh-detail.mhx-stage,.mh-bundles.mhx-rail) { padding-left:84px !important; }
-    & .cm-node-table-scroll.nx-rows { padding-left:198px !important; }
+    & :is(.cl-ignite,.mhx-top,.mhx-row,.mh-detail.mhx-stage,.mh-bundles.mhx-rail) { padding-left:84px; }
+    & .cm-node-table-scroll.nx-rows { padding-left:198px; }
     /* Synavique */
-    & .syt-hub { padding-left:84px !important; }
+    & .syt-hub { padding-left:84px; }
   }
 }
 

@@ -35,7 +35,7 @@
 .ie-dock-actions,.ie-dock-recovery,.ie-review { display:flex;align-items:center;justify-content:flex-end;gap:6px 8px;flex-wrap:wrap; }.ie-dock-recovery:empty,.ie-dock-recovery:has(> [hidden]:only-child) { display:none; }
 .ie-review h3 { margin:0;font-size:13px; }.ie-review .primary { margin-left:auto; }.ie-accepted-action { display:flex;align-items:center;gap:8px; }.ie-accepted-action > span { font-size:11px;line-height:1.4; }
 .ie-status { display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:9px;font-size:12px; }.ie-status:empty { display:none; }.ie-status progress { width:100%;height:5px;accent-color:var(--accent); }.ie-error { color:var(--danger-ink,#bd5050);width:100%;line-height:1.5;margin:0; }
-.ie-workspace [hidden],.ci-workspace > [hidden] { display:none!important; }
+.ie-workspace [hidden],.ci-workspace > [hidden] { display:none; }
 .ie-guidance { margin:0 0 14px;padding:0 0 12px;border-bottom:1px solid var(--line);font-size:12px;line-height:1.5; }
 .ie-generation-mode { display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px; }.ie-generation-mode [aria-pressed=true] { background:var(--accent-soft);border-color:var(--accent); }.ie-guided-canvas-help { font-size:12px;line-height:1.5;margin:0;color:var(--muted); }
 .ie-method-next,.ie-guide-next { margin:8px 0;padding:8px 10px;border-radius:5px;background:var(--accent-soft);font-size:12px;line-height:1.5; }.ie-guide-setup { margin:8px 0;padding:8px 10px;border:1px solid var(--line);border-radius:5px; }.ie-guide-setup .ie-help { margin:0;overflow-wrap:anywhere; }.ie-guide-setup .button { padding:6px 8px; }

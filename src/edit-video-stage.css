@@ -162,7 +162,7 @@
 .evs-recent-film em{position:absolute;left:8px;bottom:6px;font-style:normal;font-size:calc(11px*var(--k));color:#fff;text-shadow:0 1px 6px #000;font-variant-numeric:tabular-nums}
 #video-editor-content .ev-help{color:var(--dim);font-size:13px}
 #video-editor-content .ev-trash-footer{display:flex;justify-content:flex-end;padding-top:10px}
-@media (prefers-reduced-motion:reduce){.evs *,.evs{transition:none!important;animation:none!important}}
+@media (prefers-reduced-motion:reduce){.evs *,.evs{transition:none!important;animation:none}}
 /* 서명: the shared panel, drawn at 300px and scaled with the stage like every other word here; it must stay inside
    the room the stage leaves beside the video (372 − 44 gap − 20 edge = 308, all × --k). */
 .evs[data-tool=text] .evs-hand{width:calc(300px*var(--k))}
