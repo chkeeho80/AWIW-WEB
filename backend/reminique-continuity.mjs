@@ -1,3 +1,5 @@
+import { experienceTopic, experienceHint } from './reminique-remedies.mjs';
+import { keyOf } from './reminique-creation.mjs';
 import { episodeQuestion } from '../src/reminique-episodes.js';
 import { episodeFacts, solutionParent } from './reminique-episodes.mjs';
 import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
@@ -59,6 +61,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
   const history=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending','solution') AND (at>=? OR "+extended+")");
   const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?");
+  // Only bounded, indexed reads on a matching request. Resolve the original
+  // interruption by ID, never by proximity or a title. Do not reinforce a hint.
+  const recentFixes=db.prepare("SELECT * FROM companion_memories WHERE kind='solution' ORDER BY at DESC,rowid DESC LIMIT 96");
   const byNote=select("WHERE kind='note' AND area=? AND json_extract(content,'$.text')=?");
   const reasonsOnly=select("WHERE kind='reason'");
   const one=db.prepare('SELECT * FROM companion_memories WHERE id=?');
@@ -253,6 +258,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       bump.run();db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
+  function experience(topic,key,catalog,revision){
+    const state=settings();
+    if(!topic||!state.active||state.auto.revision!==revision)return;
+    const now=Date.now();
+    return experienceHint({topic,key,catalog,now,omitted:state.omitted,
+      solutions:recentFixes.iterate(),parent:id=>one.get(id),visible:row=>allowed(row,state)});
+  }
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
   async function prepare({message,area,work,reused=[],started=false},signal) {
@@ -264,6 +276,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const single=rows.length?undefined:personalDecision(message);
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
     const candidate=rows[0]??(local?single:undefined);
+    const topic=work&&!candidate&&!reused.length?experienceTopic(message):undefined;
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
     // Exact repetitions count. Inside a longer message, require both the
@@ -297,6 +310,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     };
     return {
       voice:persona?.voice,
+      readExperience:topic?async(revision,bound)=>{
+        if(revision!==autoRevision||!current())return;
+        const catalog=await works.catalog();
+        if(bound.aborted||!current())return;
+        return experience(topic,keyOf(work.kind,work.id),catalog,revision);
+      }:undefined,
       withheld:candidate&&isObjection(candidate)?{topic:candidate.topic,value:candidate.value}:undefined,
       preferences(topics,briefItems=[]) {
         const live=current();
@@ -553,7 +572,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,episode,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,episode,experience,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

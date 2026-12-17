@@ -1,0 +1,115 @@
+import { requestIntent, requestWords } from './reminique-intent.mjs';
+import { canRecordWork, progressOf } from './reminique-work-decisions.mjs';
+import { solutionAdjustment } from './reminique-work-context.mjs';
+import { verifiedEpisodeRecord } from './reminique-episodes.mjs';
+
+// Match a difficulty, not a shared noun. In particular, the masking sound
+// and the obscured speech must not trade places.
+const music=/음악|반주|배경음|브금|BGM/i;
+const effects=/효과음|문이 ?닫히는 ?소리|발소리|천둥소리/;
+const speech=/대사|첫마디|말소리|목소리|무슨 ?말/;
+const obscured=/묻히|묻혀|가려|가리|덮어/;
+const unreadable=/안 ?보|안 ?읽|구[분별]이? ?안|읽기 ?어려|분간이? ?안/;
+const inaudible=/안 ?들|알아듣기 ?힘|무슨 ?말.{0,8}모르/;
+function caption(s){
+  if(!/자막|글[자씨]/.test(s)||/(?:배경|바탕)(?:이|은|을) .{0,10}(?:묻|안 ?보|가려)/.test(s))return false;
+  return (unreadable.test(s)||obscured.test(s))&&/배경|바탕|화면|밝|어두|색|대비|묻히|묻혀/.test(s);
+}
+const defects=[
+  ['caption',/자막/,caption],
+  ['light',/조명/,s=>/(?:얼굴|인물|주인공).{0,16}(?:어두|어둡|어둬|실루엣만|그늘)|어두운 얼굴/.test(s)&&!/표정|미소|어두운 배경|너무 밝|날아가/.test(s)],
+  ['speech',/음성|목소리|내레이션|나레이션|녹음/,s=>/음성|목소리|내레이션|나레이션|녹음/.test(s)&&
+    /발음.{0,14}(?:어색|부자연|이상|꼬|뭉개)|혀가? ?꼬/.test(s)],
+  ['face',/장면|컷|표정|인물|주인공|캐릭터/,s=>/(?:표정|미소|웃음).{0,15}(?:어색|부자연|이상|딱딱)/.test(s)],
+  ['music',music,s=>masking(s,music)&&!effects.test(s)],
+  ['effect',effects,s=>masking(s,effects)&&!music.test(s)],
+];
+function masking(s,source){
+  if(!source.test(s)||!speech.test(s)||(!obscured.test(s)&&!inaudible.test(s)))return false;
+  return s.search(source)<s.search(speech)
+    ? !/(?:음악|반주|효과음)(?:이|은|을) ?(?:대사|목소리)(?:에| 때문에|가)/.test(s)
+    : /(?:대사|첫마디|목소리|말소리)(?:가|는|도) .{0,12}(?:음악|반주|효과음)(?:에| 때문에)/.test(s);
+}
+function difficulty(text){
+  const matches=defects.filter(([, ,test])=>test(text));
+  return matches.length===1?matches[0]:undefined;
+}
+
+// One present problem, optionally followed by a request for advice. Keep
+// decisions, quotes, refusals, success reports and experiments out of recall.
+export function experienceTopic(message){
+  if(typeof message!=='string'||message.length>180)return;
+  const words=requestWords(message);
+  if(requestIntent(words)!=='standard'||/[\r\n]/.test(message))return;
+  const problem=words.replace(/[.!?。？~ㅋㅎ ]+$/,'')
+    .replace(/[. ,]*(?:어떻게 (?:하면 좋을까|고칠까|해결할까|하지|할까)|(?:해결 )?방법을? (?:추천해|알려) ?줘)$/,'').trim();
+  if(!problem||!canRecordWork(problem))return;
+  const refusal=/기억|참고|예전|과거|이전|말고|말자|않|금물|말아|지 ?마|거절|대신|다르게|싫|금지|없이|빼|제외|그만|유지|못 ?(?:써|쓰|해|하|바꿔)|안 ?(?:쓸|할|써|쓰|하)|그대로|필요 ?없/;
+  const resolved=/아니|아냐|안 ?(?:묻|어색|어두|어둡|어둬|가려|꼬)|좋아|좋네|괜찮|해결|고쳤|잘 ?(?:보여|들려)|의도|원해|원하|일부러/;
+  const narration=/취소|보류|멈췄|중단|했었|했는데|했어|됐네|됐어|았어|었어|였다|예시|설명|비교|인용|문구|계획|코드|디버그|번역|영어로|실험|[<>]/;
+  if(refusal.test(problem)||resolved.test(problem)||narration.test(problem))return;
+  return difficulty(problem)?.[0];
+}
+
+const add=/^(?:넣|추가)/,alter=/^(?:바|조정|맞)/,lower=/^(?:낮|줄)/;
+const colors=new Map([['노란색으로','노란색'],['흰색으로','흰색'],['검은색으로','검은색']]);
+const borders=new Map([['검은','검은'],['검은색','검은'],['검정','검은'],['검정색','검은'],['흰색','흰'],['하얀','흰'],['얇은','얇은'],['굵은','굵은']]);
+// Emit only fixed labels without work identifiers. No piece of a title, journal sentence,
+// scene number, private reason or user-supplied instruction is interpolated.
+function method(topic,{description,attribute,manner,verb}){
+  switch(topic){
+    case 'caption':
+      if(/^(?:테두리|외곽선)$/.test(attribute)&&add.test(verb)){
+        if(!description)return '자막 테두리 추가';
+        if(borders.has(description))return '자막에 '+borders.get(description)+' 테두리 추가';
+      }
+      if(/^(?:색상|글자|글씨)$/.test(attribute)&&/^바/.test(verb)&&colors.has(manner))return '자막 글씨를 '+colors.get(manner)+'으로 변경';
+      if(attribute==='그림자'&&add.test(verb))return '자막에 그림자 추가';
+      if(attribute==='배경'&&description==='반투명'&&add.test(verb))return '자막에 반투명 배경 추가';
+      break;
+    case 'light':
+      if(attribute==='밝기'&&/^높/.test(verb))return '조명 밝기 높이기';
+      if(attribute==='각도'&&alter.test(verb))return '조명 각도 조정';
+      break;
+    case 'speech':
+      if(attribute==='속도'&&lower.test(verb))return '음성 속도 줄이기';
+      if(attribute==='호흡'&&alter.test(verb))return '음성 호흡 조정';
+      break;
+    case 'face':
+      if(attribute==='표정'&&alter.test(verb))return '인물 표정 변경';
+      if(attribute==='구도'&&alter.test(verb))return '장면 구도 변경';
+      break;
+    case 'music':
+    case 'effect': {
+      const source=topic==='music'?'음악':'효과음';
+      if(/^(?:볼륨|음량)$/.test(attribute)&&lower.test(verb))return source+' 음량 낮추기';
+      if(attribute==='타이밍'&&alter.test(verb))return source+' 타이밍 조정';
+      if(attribute==='길이'&&lower.test(verb))return source+' 길이 줄이기';
+    }
+  }
+}
+
+export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now}){
+  if(!catalog.has(key)||(omitted.has('sound')&&['music','effect','speech'].includes(topic))||
+    (topic==='music'&&omitted.has('tempo')))return;
+  let other;
+  // Newest first. Prefer a confirmed remedy from this work over a transfer.
+  for(const record of solutions){
+    const fix=verifiedEpisodeRecord(record,visible,now);
+    if(!fix||!catalog.has(fix.workKey)||typeof fix.solutionFor!=='string')continue;
+    const prior=parent(fix.solutionFor);
+    if(!prior||prior.kind!=='pending'||prior.at>=fix.at)continue;
+    const stop=verifiedEpisodeRecord(prior,visible,now);
+    if(!stop||stop.workKey!==fix.workKey)continue;
+    const task=progressOf(stop.decision),adjustment=solutionAdjustment(fix.decision.text);
+    if(!adjustment||task?.type!=='stopped'||task.key!==adjustment.step.key)continue;
+    const match=difficulty(stop.decision.text);
+    if(!match||match[0]!==topic||!match[1].test(task.task))continue;
+    const label=method(topic,adjustment);
+    if(!label)continue;
+    const hint='비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 현재 조건에 맞으면 이 방법을 다시 시도해 볼지 짧게 물어보세요. 방법을 바꾸거나 다른 조언을 덧붙이지 마세요. 지금 요청이 우선입니다. 작품이나 취향을 추측하거나 실행하지 마세요.';
+    if(fix.workKey===key)return hint;
+    other??=hint;
+  }
+  return other;
+}

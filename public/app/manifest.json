@@ -1381,7 +1381,7 @@
     },
     {
       "path": "src/reminique-companion.js",
-      "sha256": "786d5f38c148548299097a1435daa1d73b4c4d294e1ec514b732f762a8a59db9"
+      "sha256": "f475cc3cde3de1cc6753c6bf9655a99a09f0917ec6dd30cf29ff13deb4e1461f"
     },
     {
       "path": "src/reminique-composer-recall.js",
@@ -1729,7 +1729,7 @@
     },
     {
       "path": "src/synavique-handoff.js",
-      "sha256": "345c7f22ad002b8d26194b95c3543e5a0f013e9d851d62b0836d43253273f34f"
+      "sha256": "a8b1834202293033aca9c5d5082512704f2a06df8adedc81179dbe8eb23dae1b"
     },
     {
       "path": "src/synavique-image-suggestion.js",
@@ -1867,8 +1867,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 519681,
-      "sha256": "feaa77ead5f4e48b4e9f3fa891bce0481ee4213331d9d998fb2a0d48aff4fc17"
+      "size": 519959,
+      "sha256": "d61476727271b9146ea87dc7c706a48f8077e31b769066aacd77a48796cc5ba5"
     },
     {
       "path": "public/app/chunks/ai-connection-settings-SMPSOCHR.js",
@@ -2316,9 +2316,9 @@
       "sha256": "6a2d47c2002edc0ebb8545e437a84cbd3d91b410c8845d263c88ccfeea15f38b"
     },
     {
-      "path": "public/app/chunks/synavique-talk-UB37BHNW.js",
-      "size": 83761,
-      "sha256": "0386f0884725de08025442eb642e53a4607f0ae68a943ac4cddf80d5d67d40fd"
+      "path": "public/app/chunks/synavique-talk-UUVYEMQI.js",
+      "size": 84009,
+      "sha256": "106c9177ae1fdfbae00dfd842b2f79890aee2a3effe91de38f362f3d80cc53dd"
     },
     {
       "path": "public/app/chunks/youtube-connection-settings-D274MXOG.js",
@@ -2601,7 +2601,7 @@
     "/src/reminique-space.js": "/public/app/chunks/reminique-space-RBJPQZAA.js",
     "/src/route-preload.js": "/public/app/route-preload.js",
     "/src/settings-globe.js": "/public/app/chunks/settings-globe-DA3HOZAK.js",
-    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-UB37BHNW.js",
+    "/src/synavique-talk.js": "/public/app/chunks/synavique-talk-UUVYEMQI.js",
     "/src/youtube-connection-settings.js": "/public/app/chunks/youtube-connection-settings-D274MXOG.js"
   }
 }

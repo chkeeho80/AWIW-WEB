@@ -1,3 +1,4 @@
+import { experienceTopic } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText } from '../src/reminique-episodes.js';
 import { orderForHandoff } from './reminique-work-sequence.mjs';
 import { matchesWorkContext, stepLabel, workContextQuestion } from '../src/reminique-work-steps.js';
@@ -149,10 +150,13 @@ export function createWorkHandoff({workMemory,store,runs}){
     const request=instructions(words);
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));
-    if(!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall&&intent!=='continue'&&!workRequest.test(words))return;
+    const topic=!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall?experienceTopic(text):undefined;
+    const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
+    if(!ordinary&&!topic)return;
     const {works,continuity,reference}=await workMemory();
     const review=recall||episode?await works.review?.(link.key):null;
-    const work=review?review.work:(await works.catalog()).get(link.key);
+    const catalog=review?null:await works.catalog();
+    const work=review?review.work:catalog.get(link.key);
     if(!work)return {state:'missing'};
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
       continuity.enabled()&&reference.read().revision===link.revision;
@@ -180,6 +184,11 @@ export function createWorkHandoff({workMemory,store,runs}){
     }
     const snapshot=await continuity.snapshot(false,false,link.key);
     if(!snapshot.active||!live())return {state:'paused'};
+    const experience=topic&&continuity.experience?.(topic,link.key,catalog,link.revision);
+    if(!ordinary){
+      if(!experience)return;
+      return {state:'included',count:1,prompt:['<reminique_work>',experience,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
+    }
     const disputed=disputedTopics(words);
     const rows=selectRows(snapshot,link.key,focus).filter(row=>{
       if(focus)return true;
@@ -201,8 +210,8 @@ export function createWorkHandoff({workMemory,store,runs}){
     const counts=(focus||question?.subject)?undefined:progress(work);
     const changes=review?.activity(snapshot.omitted)||[];
     const activity=changes.length?changes.map(item=>activityLabel(item,ko=>ko)):undefined;
-    if(!activity&&!rows.length&&!question&&intent==='standard'&&!Object.values(counts||{}).some(Boolean))return;
-    if(!activity&&!rows.length&&!counts)return {state:'empty'};
+    if(!experience&&!activity&&!rows.length&&!question&&intent==='standard'&&!Object.values(counts||{}).some(Boolean))return;
+    if(!experience&&!activity&&!rows.length&&!counts)return {state:'empty'};
     // Absence is local to the shared rows. An omitted or resting plan
     // cannot justify a claim about everything the user has decided.
     const states=[...new Set(rows.filter(row=>row.subject!=='purpose').map(row=>row.type==='pending'&&!row.held?'미정':stepLabel(row.type,ko=>ko)).filter(Boolean))];
@@ -222,8 +231,9 @@ export function createWorkHandoff({workMemory,store,runs}){
       ...(rows.some(row=>row.held)?['보류한 일은 사용자가 먼저 재개하기 전까지 그대로 두세요. 다시 권하거나 관련 아이디어를 묻지 마세요.']:[]),
       ...(noNext?['이 자료에 나온 작업 상태는 '+states.join(', ')+'입니다. 여기서 확인되는 다음 계획은 없습니다. 진행 상황을 묻는다면 기록된 상태만 알려 주세요. 다음 할 일을 묻는다면 "기록에서 확인되는 다음 작업은 없어"라는 뜻을 사용자 언어로 답하고 제안이나 질문을 덧붙이지 마세요.']:[]),
       ...(focus?['지금 물은 내용만 기록 그대로 답하세요. 별도 제안이나 질문을 덧붙이지 마세요.']:[]),
+      ...(experience?[experience]:[]),
       JSON.stringify({rows,counts,activity}),'</reminique_work>'].join('\n');
-    return {state:'included',count:rows.length+changes.length,prompt};
+    return {state:'included',count:rows.length+changes.length+(experience?1:0),prompt};
   }
   async function prepare(link,text,signal){
     if(!link||!isWorkspaceRequest())return;

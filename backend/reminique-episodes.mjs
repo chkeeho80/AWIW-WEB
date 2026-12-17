@@ -29,6 +29,19 @@ export function solutionParent(rows,record,at){
   return rows.find(r=>r.phase==='stopped'&&!r.past&&r.at<at&&!isResting(r)&&r.taskKey===target.key);
 }
 
+// The journal and automatic suggestions share the same visibility, lifetime
+// and re-parsing checks. A stored label alone is never evidence of a fix.
+export function verifiedEpisodeRecord({id,at,kind,content},visible,now){
+  const {priority,retired,uses,...data}=JSON.parse(content);
+  const row={...data,id,at,kind};
+  if(retired||isResting({recall:recallOf(row,uses,priority,now)})||!visible(row))return;
+  const parsed=workDecisions(row.text);
+  if(parsed.length!==1)return;
+  const [verified]=parsed;
+  if(verified.kind!==kind||verified.subject!==row.subject||verified.edit)return;
+  return {id,at,workKey:row.workKey,solutionFor:row.solutionFor,decision:verified};
+}
+
 // Rebuild on explicit recall. No second transcript, index or stored answer
 // can bypass a forget, a new exclusion or a change in priority.
 export function episodeFacts(records,query,visible,activity,now=Date.now()){
@@ -39,14 +52,11 @@ export function episodeFacts(records,query,visible,activity,now=Date.now()){
   if(query.mode!=='edits'){
     // Rows arrive newest first. Parse even past versions from their original
     // sentence, never from the remaining order or a client-provided field.
-    for(const {id,at,kind,content} of records){
-      const {priority,retired,uses,...data}=JSON.parse(content);
-      const row={...data,id,at,kind};
-      if(retired||isResting({recall:recallOf(row,uses,priority,now)})||!visible(row))continue;
-      const parsed=workDecisions(row.text);
-      if(parsed.length!==1)continue;
-      const [verified]=parsed;
-      if(verified.kind!==kind||verified.subject!==row.subject||verified.edit)continue;
+    for(const record of records){
+      const row=verifiedEpisodeRecord(record,visible,now);
+      if(!row)continue;
+      const {id,at,decision:verified}=row;
+      const {kind}=verified;
       if(kind==='solution'){
         const target=solutionStep(verified.text);
         if(target&&!solutions.has(row.solutionFor))solutions.set(row.solutionFor,{at,key:target.key,text:verified.text});

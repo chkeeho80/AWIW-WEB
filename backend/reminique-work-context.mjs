@@ -59,10 +59,16 @@ const manner=/(?:굵게|크게|작게|위로|아래로|뒤로|앞으로|노란�
 const change=/(?:넣|넣었|바꾸|바꿨|높이|높였|낮추|낮췄|옮기|옮겼|줄이|줄였|키우|키웠|늘리|늘렸|맞추|맞췄|추가하|추가했|조정하|조정했|하|했|빼|뺐|지우|지웠|없애|없앴)(?:으?니(?:까)?|더니|고 나니|고 나서|면서)/;
 const cause=/(?:넣어|바꿔|높여|낮춰|줄여|키워|옮겨|맞춰|늘려|추가해|조정해|해|빼|지워|없애)서/;
 const result=/(?:이제 |다시 )?(?:(?:글자|자막|표정|대사|목소리|음악|소리)(?:이|가) )?(?:잘 보(?:여|이네)|잘 들려|자연스러워졌어|괜찮아졌어|(?:문제가 )?해결(?:됐어|했어))(?:요)?/;
-const resolution=new RegExp('^(?:에 |에다가 |뒤에 |문제는 |문제를 )?(?:'+qualifier.source+' )?'+
-  attribute.source+'(?:을|를|는|은)? (?:'+manner.source+' )?(?:'+change.source+'|'+cause.source+') '+result.source+'$');
-export function solutionStep(line){
+const resolution=new RegExp('^(?:에 |에다가 |뒤에 |문제는 |문제를 )?(?:('+qualifier.source+') )?'+
+  '('+attribute.source+')(?:을|를|는|은)? (?:('+manner.source+') )?('+change.source+'|'+cause.source+') '+result.source+'$');
+export function solutionAdjustment(line){
   if(typeof line!=='string'||line.length>106||!/^[가-힣0-9 ]+$/.test(line))return;
   const target=workTarget(line.replace(/이 안 (?:보이|들리)던 건 /,' '));
-  if(target&&resolution.test(target.rest))return step('solution',target.task);
+  const match=target&&resolution.exec(target.rest);
+  if(!match)return;
+  const [,description,attribute,manner,verb]=match;
+  return {step:step('solution',target.task),description,attribute,manner,verb};
+}
+export function solutionStep(line){
+  return solutionAdjustment(line)?.step;
 }

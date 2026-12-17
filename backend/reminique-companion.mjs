@@ -50,7 +50,7 @@ export function createCompanion(brain,continuity,connections) {
       const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
       const voice=memory?.voice;
       const {data}=await brain.ask({system:voice?system+'\n'+voice:system,prompt:JSON.stringify({language,area,history,...invited,message}),
-        schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences}});
+        schema,signal:bound,maxTokens:1000,expectedBrain:body.brain,creativeTask:{task:'companion',text:message,preferences:memory?.preferences,readExperience:memory?.readExperience}});
       bound.throwIfAborted();
       if (!text(data?.reply,3000)) throw fail(422,'No readable reply.');
       let saved,experiences;

@@ -201,8 +201,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-saved]').textContent=L('기억 보기와 먼저 말 걸기','Memories and check-ins');
     $('[data-personality]').textContent=L('성격과 빛','Personality & light');
     $('[data-experience]').textContent=L('제안 경험','Proposal history');
-    $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름, 직접 말한 취향과 말투 지침도 참고해. 화면과 파일은 보내지 않아. 대화를 지워도 성격 기록과 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
-      'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns, preferences and voice guidance. No screen or files. Clearing chat leaves personality records and saved memories and may not remove content already sent to the AI.');
+    $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름, 직접 말한 취향과 말투 지침도 참고해. 저장된 작품에서 비슷한 문제가 생기면 다른 작품에서도 도움이 됐던 방법 하나를 원문 없이 요약해 보낼 수 있어. 화면과 파일은 보내지 않아. 대화를 지워도 성격 기록과 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
+      'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns, preferences and voice guidance. For similar problems in saved work, it can share one technique that helped, even across works, without quoting the original. No screen or files. Clearing chat leaves personality records and saved memories and may not remove content already sent to the AI.');
     $('[data-side]').textContent=L('반대쪽으로 옮기기','Move to the other side');
     $('[data-vanish]').textContent=L('별 숨기기','Hide star')+' · '+L('다시 부르기','Recall')+' Alt+Shift+R';
     $('[data-cancel]').textContent=L('취소','Cancel');
