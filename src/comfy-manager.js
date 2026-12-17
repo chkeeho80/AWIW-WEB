@@ -1,4 +1,4 @@
-import {createComfyManagerLayout} from './comfy-manager-layout.js';
+import {createComfyManagerLayout,recoverableRemovals,removedNodeRow} from './comfy-manager-layout.js';
 import {createComfyNodePack} from './comfy-node-pack.js';
 import { t } from './i18n.js';
 import './locales/comfy-manager.js';
@@ -341,9 +341,8 @@ export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toa
       const explained = ['dependency_conflicts', 'dependency_check_unverified'].includes(job.errorCode) && job.dependencyCheck && job.recovery !== 'blocked';
       return `<details class="cm-job" data-cm-detail="${esc(job.id)}" open><summary><strong>${esc(job.name)}</strong><span class="status-pill cm-status-${withWarnings ? 'warning' : esc(job.status)}" title="${esc(tr(label))}">${esc(tr(compact&&withWarnings?'completeWarningsShort':label))}</span>${compact&&!active(job)?`<button type="button" class="button cm-close-operation" data-cm="close-result" data-value="${esc(job.id)}" aria-label="${tr('closeResult')}" title="${tr('closeResult')}"${state.busy?' disabled':''}>${icon('x')}</button>`:''}</summary>${active(job) && workspace === 'updates' ? jobProgress(job) : stage ? `<p class="cm-job-stage">${tr('progress')}: ${esc(stage)}</p>` : ''}${dependencyResult(job,{compact})}${job.error && !explained ? `<details class="cm-error cm-operation-error" data-cm-detail="${esc(job.id)}:error"><summary>${tr('failureReason')}</summary><pre>${esc(job.error)}</pre></details>` : ''}${jobRecovery(job)}${active(job) ? `<details class="cm-job-log" data-cm-detail="${esc(job.id)}:log"${workspace === 'updates' ? ' open' : ''}><summary>${tr('commandLog')}</summary><pre role="log" data-cm-log="${esc(job.id)}">${esc(job.output || tr(workspace === 'updates' ? 'waitingCommandOutput' : 'emptyCommandLog'))}</pre></details>` : compact?'':`<p class="muted small">${tr('outputInActivity')}</p>`}${job.canCancel && active(job) ? button(tr('cancel'), 'cancel-job', job.id) : ''}</details>`;
     }).join('')}</section>` : '';
-    const restoredTargets = new Set(ordered.filter(job => job.kind === 'node-restore' && job.status === 'complete').map(job => job.target));
-    const recoverable = workspace === 'custom-nodes' ? owned.filter(job => job.kind === 'node-remove' && job.status === 'complete' && job.backup && !restoredTargets.has(job.backup)) : [];
-    const recovery = recoverable.length ? `<details class="cm-recoverable" data-cm-detail="recoverable"><summary>${tr('recoverablePackages', { count:recoverable.length })}</summary><p class="muted small">${tr('recoverableHelp')}</p>${recoverable.map(job => `<div class="cm-recoverable-row"><span>${esc(job.name)}</span>${button(tr('restore'), 'restore', job.id, !canReview())}</div>`).join('')}</details>` : '';
+    const recoverable = workspace === 'custom-nodes' ? recoverableRemovals(owned) : [];
+    const recovery = recoverable.length ? `<details class="cm-recoverable" data-cm-detail="recoverable"><summary>${tr('recoverablePackages', { count:recoverable.length })}</summary><p class="muted small">${tr('recoverableHelp')}</p>${recoverable.map(job => removedNodeRow(job, { tr, esc, button, canReview, asking: state.purgeAsk === job.id })).join('')}</details>` : '';
     const admitting = workspace === 'updates' && state.busy && state.busyAction === 'applying' && !visible.length ? jobProgress() : '';
     const reconnecting = workspace === 'updates' && live.length && state.progressReadError ? `<p class="cm-job-connection" role="status">${tr('progressReconnecting')}</p>` : '';
     return `${updateRunning ? `<div class="cm-cross-workspace-activity" role="status"><span>${tr('activeUpdateElsewhere')}</span>${button(tr('viewUpdates'), 'go-updates')}</div>` : ''}${reconnecting}${current}${admitting}${recovery}`;
@@ -575,6 +574,8 @@ export function createComfyManager({ api, esc = escapeHtml, icon = () => '', toa
       if(action==='backups'){backupsOpen=!backupsOpen;backupPick=new Set(backupsOpen?(state.backups?.backups||[]).filter(row=>row.removable).map(row=>row.id):[]);paintBackups();if(backupsOpen)void loadBackups();return;}
       if(action==='backup-pick'){if(backupPick.has(value))backupPick.delete(value);else backupPick.add(value);paintBackups();return;}
       if(action==='backups-remove'){void removeBackups();return;}
+      if(action==='purge-ask'||action==='purge-cancel'){state.purgeAsk=action==='purge-ask'?value:'';paint();return;}
+      if(action==='purge'){work(async()=>{await request('recovery-backups/purge-node',{jobId:value});state.purgeAsk='';await load();toast(tr('purgeDone'),{kind:'success'});},'purging');return;}
       if(action==='close-result'){state.dismissedJobs.add(value);state.selectedJob='';state.historyClosed=true;state.followedJobs = new Set(state.jobs.filter(active).map(job => job.id));paint();return;}
       if(action==='refresh-readiness'){if(polling)return;const generation=epoch;polling=true;target.disabled=true;void refreshReadiness().catch(error=>{if(generation===epoch&&error.name!=='AbortError')toast(error.message);}).finally(()=>{if(generation===epoch){polling=false;target.disabled=false;}});return;}
       if(action==='apply'&&!canApplyReviewed()){paintOperation();return;}

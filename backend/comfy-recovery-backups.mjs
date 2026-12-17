@@ -1,5 +1,5 @@
 import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { containsPath } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
@@ -12,6 +12,9 @@ import { fail } from './app-error.mjs';
 const KINDS = ['management', 'python'];
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const REMOVING = '.awiw-removing', SIZES = '.awiw-backup-sizes.json';
+// A removed custom node waits in <base>/custom-nodes/<review id>/<name> so it can be put back; purging one renames
+// it into the same hidden folder under this prefix, so the update-copy list above never counts it.
+const NODE = 'node-';
 const missing = error => { if (error.code === 'ENOENT') return null; throw error; };
 
 async function treeBytes(root) {
@@ -29,7 +32,7 @@ async function treeBytes(root) {
   await walk(root); return bytes;
 }
 
-export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => false }) {
+export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => false, saveJobs = async () => {} }) {
   const measuring = new Map(), removing = new Map(), sizes = new Map();
   async function savedSizes(base) {
     if (!sizes.has(base)) sizes.set(base, await readFile(join(base, SIZES), 'utf8').then(JSON.parse).catch(() => ({})));
@@ -62,7 +65,7 @@ export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => fa
     const task = (async () => {
       const folder = join(base, REMOVING);
       // Read again after each pass: a later removal can rename more copies in while this one deletes.
-      for (let names; (names = (await readdir(folder).catch(missing) || []).filter(name => ID.test(name))).length;) {
+      for (let names; (names = (await readdir(folder).catch(missing) || []).filter(name => ID.test(name.startsWith(NODE) ? name.slice(NODE.length) : name))).length;) {
         for (const name of names) {
           await rm(join(folder, name), { recursive: true, force: true, maxRetries: 3 });
           const known = await savedSizes(base); delete known[name]; await saveSizes(base);
@@ -82,7 +85,10 @@ export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => fa
         status: copy.job?.status || null, bytes: Number.isFinite(known[copy.id]) ? known[copy.id] : null,
         keep: index === 0, removable: index > 0 && !active && !busy };
     });
-    return { backups, measuring: measuring.has(base), busy,
+    const jobs = jobsFor(env), restored = new Set(jobs.filter(job => job.kind === 'node-restore' && job.status === 'complete').map(job => job.target));
+    const removedNodes = jobs.filter(job => job.kind === 'node-remove' && job.status === 'complete' && job.backup && !job.purgedAt && !restored.has(job.backup))
+      .map(job => ({ jobId: job.id, name: job.name || null, removedAt: job.finishedAt || null }));
+    return { backups, removedNodes, measuring: measuring.has(base), busy,
       removing: waiting.length ? { count: waiting.length, bytes: waiting.reduce((sum, id) => sum + (known[id] || 0), 0) } : null };
   }
   async function prune(env, body) {
@@ -104,5 +110,28 @@ export function createComfyRecoveryBackups({ baseFor, jobsFor, isBusy = () => fa
     clean(base);
     return list(env);
   }
-  return { list, prune };
+  // Custom nodes › removed nodes › delete for good: the node's recovery folder goes, and its removal is marked so
+  // the screen stops offering to put it back.
+  async function purgeNode(env, body) {
+    const jobId = body?.jobId;
+    if (typeof jobId !== 'string' || !ID.test(jobId) || Object.keys(body).some(key => key !== 'jobId')) throw fail(400, 'Choose the exact removed node to delete.');
+    if (isBusy(env.id)) throw fail(409, 'A ComfyUI change is running. Delete removed nodes after it finishes.');
+    const base = baseFor(env), jobs = jobsFor(env), job = jobs.find(item => item.id === jobId && item.kind === 'node-remove' && item.status === 'complete');
+    if (!job || !job.backup || job.purgedAt || jobs.some(item => item.kind === 'node-restore' && item.status === 'complete' && item.target === job.backup)) throw fail(404, 'This removed node is no longer waiting to be put back.');
+    // Only <base>/custom-nodes/<review id>/<name>: the review id folder is what goes.
+    const parts = relative(join(base, 'custom-nodes'), job.backup).split(sep);
+    if (parts.length !== 2 || !ID.test(parts[0]) || !parts[1] || parts[1].startsWith('.')) throw fail(409, 'This removed node is not in the recovery folder AWIW manages.');
+    const holder = dirname(job.backup), info = await lstat(holder).catch(missing);
+    if (info && !info.isSymbolicLink()) {
+      const folder = join(base, REMOVING); await mkdir(folder, { recursive: true }); await plainRecoveryPath(folder);
+      await plainRecoveryPath(holder);
+      await rename(holder, join(folder, NODE + parts[0])).catch(error => {
+        throw fail(409, `The removed node could not be deleted (${error.code || 'error'}). Close programs using it and try again.`);
+      });
+      clean(base);
+    }
+    job.purgedAt = new Date().toISOString(); await saveJobs();
+    return { jobId, name: job.name, purgedAt: job.purgedAt };
+  }
+  return { list, prune, purgeNode };
 }

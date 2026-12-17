@@ -711,8 +711,11 @@
 [data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-check{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;color:var(--dim)}
 [data-studio-page=comfy-nodes] #main .cm-manager .nx .nx-away{margin-top:7cqh}
 [data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-row{display:flex;gap:16px;align-items:baseline;padding:5px 0}
-[data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-row>span{min-width:0;font-size:22px;font-weight:700;letter-spacing:-.03em;-webkit-text-stroke:1px #ffffff3d;color:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-[data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-row .button{margin-left:auto;font-size:13px;color:var(--node);white-space:nowrap}
+[data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-row>span{min-width:0;margin-right:auto;font-size:22px;font-weight:700;letter-spacing:-.03em;-webkit-text-stroke:1px #ffffff3d;color:transparent;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+[data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-row .button{font-size:13px;color:var(--node);white-space:nowrap}
+[data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-row .button[data-cm=purge-ask]{color:var(--muted)}
+[data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-row .button[data-cm=purge]{color:var(--danger)}
+[data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-recoverable-warn{font-size:13px;font-style:normal;color:var(--danger);white-space:nowrap}
 [data-studio-page=comfy-nodes] #main .cm-manager .nx .nx-last{margin-top:6cqh}
 [data-studio-page=comfy-nodes] #main .cm-manager .nx .nx-last .cm-recoverable,[data-studio-page=comfy-nodes] #main .cm-manager .nx .nx-last .cm-previous-operations h4{display:none}
 [data-studio-page=comfy-nodes] #main .cm-manager .nx .cm-history-heading{display:flex;align-items:baseline;gap:16px;margin-bottom:10px}
