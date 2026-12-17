@@ -91,41 +91,41 @@ body.composer-page .composer-execution { min-height:80px; height:80px; padding:1
 :root:not([data-ui-viewport=wide]) #main .cvoice-workspace[data-writing-layout=v2] .cvoice-dock > .composer-execution .button.primary { flex:1; }
 [data-ui-viewport=wide] #main .cvoice-workspace[data-writing-layout=v2] .cvoice-dock > .composer-execution { position:static; margin:0; padding:6px 10px 4px 12px; border:0; background:transparent; box-shadow:none; }
 [data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock { min-height:0; margin:0; padding:4px 8px 0 12px; border-top:0; align-items:center; gap:10px; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock .creation-dock-status { min-width:0; align-items:center; gap:8px; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock .composer-execution-marker { width:22px; height:22px; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock .composer-execution-copy { display:flex; align-items:baseline; gap:8px; min-width:0; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock .composer-execution-heading { flex:none; font-size:12.5px; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock [data-composer-detail] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--muted); }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock .composer-execution-actions { align-items:center; gap:6px; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock .composer-icon-button { width:32px; height:32px; min-width:32px; min-height:32px; padding:0; border-radius:50%; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock .button.primary { height:36px; min-height:36px; min-width:150px; padding:0 18px; border-radius:999px; font-size:13.5px; font-weight:600; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock :is(.ci-submit,.ci-run-controls,.cv-submit) { min-height:0; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] > footer.creation-dock:not(#sf-composer-foot) { height:auto; min-height:0; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock .creation-dock-status { min-width:0; align-items:center; gap:8px; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock .composer-execution-marker { width:22px; height:22px; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock .composer-execution-copy { display:flex; align-items:baseline; gap:8px; min-width:0; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock .composer-execution-heading { flex:none; font-size:12.5px; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock [data-composer-detail] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; color:var(--muted); }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock .composer-execution-actions { align-items:center; gap:6px; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock .composer-icon-button { width:32px; height:32px; min-width:32px; min-height:32px; padding:0; border-radius:50%; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock .button.primary { height:36px; min-height:36px; min-width:150px; padding:0 18px; border-radius:999px; font-size:13.5px; font-weight:600; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock :is(.ci-submit,.ci-run-controls,.cv-submit) { min-height:0; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] > footer.creation-dock:not(#sf-composer-foot) { height:auto; min-height:0; }
 [data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock { position:relative; height:40px; margin:-40px 0 0; padding:0 8px 0 0; justify-content:flex-end; pointer-events:none; }
-[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock > * { pointer-events:auto; }
+[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer] > footer.creation-dock > * { pointer-events:auto; }
 [data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock .creation-dock-status { flex:0 1 auto; max-width:340px; margin-left:auto; padding:0; justify-content:flex-end; pointer-events:none; }
-[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock .composer-execution-actions { margin-left:14px; }
-[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] :is(.composer-execution-marker,.composer-execution-heading) { display:none; }
+[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer] > footer.creation-dock .composer-execution-actions { margin-left:14px; }
+[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer] > footer.creation-dock[data-active=false] :is(.composer-execution-marker,.composer-execution-heading) { display:none; }
 [data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] [data-composer-detail] { color:#6c6c75; }
 [data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=true] .creation-dock-status { flex:1; max-width:none; margin:0; padding-left:16px; justify-content:flex-start; }
-[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] { display:contents; }
+[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer] > footer.creation-dock[data-active=false] { display:contents; }
 [data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-actions { grid-column:2; align-self:center; margin:0; padding-right:8px; }
 [data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .creation-dock-status { grid-column:1 / -1; order:1; justify-self:end; max-width:100%; margin:0; padding:0 10px 2px 18px; }
-[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-progress { grid-column:1 / -1; order:2; }
+[data-ui-viewport=wide] #main .ci-workspace[data-image-workspace=create] .ci-v2-dock[data-sf-composer] > footer.creation-dock[data-active=false] .composer-execution-progress { grid-column:1 / -1; order:2; }
 /* What is still missing is said the same way everywhere: a quiet line right beside the button it explains. */
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] footer.creation-dock[data-active=false] .composer-execution-marker { display:none; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] footer.creation-dock[data-active=false] .creation-dock-status { flex:1; min-width:0; justify-content:flex-end; }
-[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] footer.creation-dock[data-active=false] .composer-execution-copy { margin-left:auto; justify-content:flex-end; text-align:right; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] footer.creation-dock[data-active=false] .composer-execution-marker { display:none; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] footer.creation-dock[data-active=false] .creation-dock-status { flex:1; min-width:0; justify-content:flex-end; }
+[data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer] footer.creation-dock[data-active=false] .composer-execution-copy { margin-left:auto; justify-content:flex-end; text-align:right; }
 [data-ui-viewport=wide] #main :is(.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cvoice-dock)[data-sf-composer][data-sf-composer][data-sf-composer] footer.creation-dock[data-active=false] :is(.composer-execution-heading,.composer-execution-heading span,[data-composer-detail]) { color:var(--muted); font-size:12.5px; font-weight:400; }
 
 /* Video: idle line on the top of the composer. */
 #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock { position:relative; height:40px; margin:-40px 0 0; padding:0 8px 0 0; justify-content:flex-end; pointer-events:none; }
-#main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock > * { pointer-events:auto; }
-#main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock .composer-execution-actions { margin-left:14px; }
+#main .cv-prompt-dock-wrap[data-cvm-dock] > footer.creation-dock > * { pointer-events:auto; }
+#main .cv-prompt-dock-wrap[data-cvm-dock] > footer.creation-dock .composer-execution-actions { margin-left:14px; }
 #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock .creation-dock-status { flex:0 1 auto; max-width:340px; margin-left:auto; padding:0; justify-content:flex-end; pointer-events:none; }
-#main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] :is(.composer-execution-marker,.composer-execution-heading) { display:none; }
+#main .cv-prompt-dock-wrap[data-cvm-dock] > footer.creation-dock[data-active=false] :is(.composer-execution-marker,.composer-execution-heading) { display:none; }
 #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] [data-composer-detail] { color:#6c6c75; }
-#main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=false] .composer-execution-copy { margin-left:auto; justify-content:flex-end; text-align:right; }
+#main .cv-prompt-dock-wrap[data-cvm-dock] > footer.creation-dock[data-active=false] .composer-execution-copy { margin-left:auto; justify-content:flex-end; text-align:right; }
 #main .cv-prompt-dock-wrap[data-cvm-dock]:not(#a):not(#b) > footer.creation-dock[data-active=true] .creation-dock-status { flex:1; max-width:none; margin:0; padding-left:16px; justify-content:flex-start; }
 
 /* Video screen. */
