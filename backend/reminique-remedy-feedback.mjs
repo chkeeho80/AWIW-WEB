@@ -1,4 +1,5 @@
 import { requestIntent, requestWords } from './reminique-intent.mjs';
+import { reportedFailure } from './reminique-remedy-reasons.mjs';
 import { canRecordWork } from './reminique-work-decisions.mjs';
 
 // A delivery receipt lasts one turn. Never infer a negative preference from
@@ -62,16 +63,28 @@ export function remedyReaction(offer,message){
   const words=requestWords(message).replace(/[.!。~ㅋㅎ ]+$/,'');
   // A reassurance about other works is not a request to edit them.
   const text=words.replace(/[. ,]+다른 (?:작품|프로젝트)에서는 괜찮아$/,'');
-  if(!canRecordWork(text)||requestIntent(text)!=='standard'||!(negative.test(text)||refusal.test(text)))return;
-  if(/오류|에러|아직|보류|모르|시험|나중에|못 ?(?:넣|하|해|쓰|써|바|했|적용|시도)|안 ?(?:했|해 ?봤|써 ?봤)|안 ?맞(?:는|았던) ?(?:게|건|것)|아니|않았|좋아|좋네|괜찮|성공|해결됐|잘 ?(?:보여|들려)|기억|저장|기록/.test(text))return;
+  if(!canRecordWork(text)||requestIntent(text)!=='standard')return;
+  const {topic,label}=offer;
+  const rejected=refusal.test(text);
+  const report=reportedFailure(offer,text);
+  // A bare "음악을 낮췄더니" can describe volume only, never a timing change.
+  const volume=report&&label.endsWith('음량 낮추기')&&/^(?:음악|반주|브금|배경음|BGM|효과음)$/i.test(report.object);
+  const evidence=report&&(volume||refersTo(offer,report.object))?report.failure:undefined;
+  if(!rejected&&!negative.test(text)&&!evidence)return;
+  // The only admitted uncertainty in a matched report is a specific
+  // outcome such as being unable to tell two expressions apart.
+  if(!evidence&&/모르/.test(text))return;
+  if(/오류|에러|아직|보류|시험|나중에|못 ?(?:넣|하|해|쓰|써|바|했|적용|시도)|안 ?(?:했|해 ?봤|써 ?봤)|안 ?맞(?:는|았던) ?(?:게|건|것)|아니|않았|좋아|좋네|괜찮|성공|해결됐|잘 ?(?:보여|들려)|기억|저장|기록/.test(text))return;
   const direct=/^(?:(?:이번(?:에[는]?|엔)?|이 ?작품(?:에[는]?|엔)?|여기서는) *)?(?:(?:그|이) ?방법[은이을]? *)?(?:안 ?(?:맞아|어울려|통해|됐어)|효과가? ?없어|실패했어|(?:다시 ?)?(?:추천|권|제안)하지 ?마)$/;
   const everywhere=/^(?:앞으로 ?)?(?:어느 ?(?:작품|프로젝트)에서도|모든 ?(?:작품|프로젝트)에서|작품에 ?상관없이) /;
-  if(!direct.test(text.replace(everywhere,''))&&!refersTo(offer,text))return;
-  const rejected=refusal.test(text);
+  if(!evidence&&!direct.test(text.replace(everywhere,''))&&!refersTo(offer,text))return;
   const global=rejected&&everywhere.test(text)&&
     !/이번|여기|이 ?작품|이 ?프로젝트/.test(text);
-  const {topic,label}=offer;
+  // Keep explanations in the existing, local work journal. Never attach
+  // one work's conditions to an all-work refusal.
+  const failure=global?undefined:evidence;
+  const detail=failure?' · 사용자 설명 · '+failure.reasons.map(r=>r.condition+' → '+r.outcome).join(' / '):'';
   return {kind:'remedy',topic,label,rejected,...(global?{}:{workKey:offer.key}),
-    ...(rejected?{priority:'hold'}:{}),
-    text:(global?'모든 작품':'이 작품')+' · '+label+(rejected?' · 다시 권하지 않기':' · 잘 맞지 않았음')};
+    ...(rejected?{priority:'hold'}:{}),...(failure?{failure}:{}),
+    text:(global?'모든 작품':'이 작품')+' · '+label+(rejected?' · 다시 권하지 않기':' · 잘 맞지 않았음')+detail};
 }
