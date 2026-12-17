@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
-import { mentionedTopics } from './reminique-context.mjs';
+import { audio, mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
@@ -108,7 +108,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
     const step=progressOf(record);
-    const topic=step&&subjectOf(step.task)||record.subject?.split('.')[0];
+    const topic=step?.task&&subjectOf(step.task)||record.subject?.split('.')[0];
+    if((step?.type==='purpose'||step?.type==='stopped')&&state.omitted.has('sound')&&
+      (audio.test(record.text)||/음악|목소리|보컬|발음|반주|녹음/.test(record.text)))return false;
     if(musicSubject.test(topic)&&
       (state.omitted.has('tempo')||state.omitted.has('sound')))return false;
     if(['voice','leadVoice'].includes(topic)&&state.omitted.has('sound'))return false;

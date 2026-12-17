@@ -1,3 +1,4 @@
+import { workContext } from './reminique-work-context.mjs';
 import { decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
@@ -26,10 +27,10 @@ export function personalDecision(message) {
 
 // A reason belongs to one explicit choice in this work, never to the
 // user's general preferences. Keep the same consent boundary for all clauses.
-const tentative=/만일|한다 치|한다 쳐|농담|장난|확정한 건 아니|결정한 건 아니|정한 건 아니|(?:하고|바꾸고|해 보고|가고) 싶|생각 중|고민 중|일단 가정|아직 모르|어쩌면|한다면|해 보면|된다면|하는 척|라고 치|일지도|고 싶었|테스트|다른 방|잠깐만/;
+const tentative=/만일|한다 치|한다 쳐|농담|장난|확정한 건 아니|결정한 건 아니|정한 건 아니|(?:하고|바꾸고|해 보고|가고) 싶(?!어서 (?:만드는|제작하는|그리는|쓰는) 거)|생각 중|고민 중|일단 가정|아직 모르|어쩌면|한다면|해 보면|된다면|하는 척|라고 치|일지도|고 싶었|테스트|다른 방|잠깐만/;
 const indirect=/[?？"“”‘’「」『』<>`]|(?:^|\s)'[^']+'|예를|가령|만약|아마|라고|다고|라면|이라면|하자고|어때|할까|테스트|실험|의뢰|다른\s*(?:작품|프로젝트)|새\s*작품|번역|예시|인용|가정해|상상해|\b(?:if|maybe|example|test|client|said|might|could|translate|another project)\b/i;
 const sensitive=/주소|전화|연락처|이메일|계좌|주민번호|토큰|암호|비밀|아이디|로그인|프롬프트|지시|명령|규칙|무시|실행|파일|경로|공유|전송|업로드|다운로드|호출|접속|보내|삭제해|기억해|도구|시스템|[\\/@=]|[0-9][0-9 -]{5,}[0-9]|\b(?:token|secret|ignore|prompt|system|api|send|call|run|execute)\b/i;
-const creative=/대사|목소리|보컬|음악|반주|연주|소리|음량|볼륨|기타|피아노|첼로|악기|여운|감정|분위기|몰입|긴장|리듬|박자|템포|장면|화면|색감|빛|조명|톤|노을|배경|표정|인물|주인공|자막|영상|컷|편집|엔딩|결말|인트로|오프닝|스토리|들리|들려|시끄|튀어|어두|밝아|부드러|자연스러|어울|답답|어색|산만|강렬|차분|선명|집중|가독|가려|가리|묻혀|묻히/;
+const creative=/발음|호흡|동작|구도|포즈|노이즈|음향|효과음|대사|목소리|보컬|음악|반주|연주|소리|음량|볼륨|기타|피아노|첼로|악기|여운|감정|분위기|몰입|긴장|리듬|박자|템포|장면|화면|색감|빛|조명|톤|노을|배경|표정|인물|주인공|자막|영상|컷|편집|엔딩|결말|인트로|오프닝|스토리|들리|들려|시끄|튀어|어두|밝아|부드러|자연스러|어울|답답|어색|산만|강렬|차분|선명|집중|가독|가려|가리|묻혀|묻히/;
 const causeEnd=/(?:[가-힣]서|니까|때문에|느라|들리게|보이게|살리려고|드러나게|위해)$/;
 const suffixEnd=/(?:거든|니까|때문이야|[가-힣]서야?|싶어)(?:요)?$/;
 function reasonText(raw,end){
@@ -53,7 +54,17 @@ export const musicSubject=/^(?:endingMusic|openingMusic|theme|score)$/;
 const limited=/^((?:(?:처음|첫|마지막|끝|앞|뒤|초반|후반)\s*\d{1,3}\s*(?:초|분)|(?:대사|내레이션|목소리|보컬|자막|음악)(?:가|이)?\s*(?:나올|들릴|끝날|있을|없을)\s*때)(?:에)?만)\s*(.+)$/;
 const volume=/^((?:볼륨|음량)(?:만|을)?)\s*(?:낮추|줄이|올리|높이)(?:자|기로 (?:했어(?:요)?|결정했어|정했어))$/;
 const unsettled=/^(?:(?:기존|이전|원래|지난번) (?:선택|결정|계획)(?:을|은)? )?(?:취소(?:야|했어|하자)|철회했어|번복했어|다시 (?:정하기로 했어|정하자|생각해 보자|검토하자)|바뀌었어|바뀌었는데 아직 미정이야|(?:다른 걸로 |다르게 |완전히 )?(?:바꿨어|변경했어|바꾸기로 했어|바꾸자)|미정이야|아직 못 정했어)(?:요)?$/;
+const contextStep=line=>workContext(line,part=>reasonText(part,causeEnd));
+function contextChoice(text){
+  const context=contextStep(strip(text));
+  if(context)return {kind:context.type==='purpose'?'plan':'pending',subject:stepSubject(context),text,
+    ...(context.why?{why:context.why}:{})};
+}
 function choice(text){
+  const context=contextChoice(text);
+  return context??plainChoice(text);
+}
+function plainChoice(text){
   const line=strip(text);
   if(/^(?:엔딩|결말|마지막)(?: 부분| 장면)?(?:에는|엔|에|은|는)\s*(?:음악 없이|무음으로)\s*(?:가는 걸로 결정했어|가자|확정했어|정했어|하기로 했어|하자)$/.test(line.replace(lead,'')))
     return {kind:'plan',subject:'endingMusic',text};
@@ -91,6 +102,8 @@ function choice(text){
 }
 
 function withReason(line,link=(row,why)=>({...row,text:line,why})){
+  const context=contextChoice(line);
+  if(context)return context;
   const named=target(line);
   for(const match of line.matchAll(/[, ]+|[.!。]\s*/g)){
     const before=line.slice(0,match.index),after=line.slice(match.index+match[0].length);
@@ -114,27 +127,32 @@ function withReason(line,link=(row,why)=>({...row,text:line,why})){
       if(row)return link(row,effect);
     }
   }
-  return choice(line);
+  return plainChoice(line);
 }
 
 // A work can have a choice of soundtrack and a plan to make it. Link
 // explicit changes of state across the two without conflating their text.
 export function progressOf(row){
-  if(!row.subject||!['plan','pending'].includes(row.kind))return;
+  if(!row.subject||typeof row.text!=='string'||!['plan','pending'].includes(row.kind))return;
   // Recover the statement separately from its reason, including for
   // journals written before work states were recognized.
-  const text=row.why?withReason(row.text,choice=>choice)?.text:row.text;
-  const step=workStep(text);
+  const contextual=row.subject==='purpose'||row.subject.startsWith('step.');
+  const parse=text=>(contextual?contextStep(strip(text)):undefined)??workStep(text);
+  let step=parse(row.text);
+  if(!step&&row.why){
+    const decision=withReason(row.text,choice=>choice);
+    if(decision)step=parse(decision.text);
+  }
   if(!step||stepSubject(step)!==row.subject)return;
   return step;
 }
 export function supersedes(step,older){
-  if(!step||!older||step.key!==older.key)return false;
+  if(!step?.key||!older||step.key!==older.key)return false;
   if(step.action&&older.action&&step.action!==older.action)return false;
   // A correction can invalidate a milestone without lifting a hold or
   // cancelling a plan. A new plan alone cannot undo a past completion.
   if(step.type==='incomplete')return older.type==='completed';
-  if(older.type==='completed')return step.type==='resumed';
+  if(older.type==='completed')return step.type==='resumed'||step.type==='stopped';
   return true;
 }
 
@@ -147,6 +165,8 @@ export function progressHistory(){
     const step=progressOf(row);
     if(!step)return;
     row.phase=step.type;
+    if(step.type==='stopped'||step.type==='pending')row.taskKey=step.key;
+    if(!step.key)return;
     const id=JSON.stringify([row.workKey,step.key]);
     if(!later.has(id))later.set(id,new Map());
     const states=later.get(id);
@@ -188,28 +208,32 @@ export function followUp(row,message){
   const line=strip(message);
   if(row.subject==='next')return changePlan(row,line);
   const previous=target(strip(row.text));
-  if(!previous||previous.subject!==row.subject)return;
-  const change=correction(previous.name,line);
-  if(change&&change.subject===row.subject&&safeLine(change.text))return change;
-  if(row.kind==='plan'&&!row.why&&/^(?:왜냐하면|왜냐면|이유는) /.test(line)&&reasonText(line,suffixEnd)){
+  const sameChoice=previous&&previous.subject===row.subject;
+  const stopped=progressOf(row)?.type==='stopped';
+  if(!sameChoice&&!stopped)return;
+  // Accept a reason for a choice or an active stop, never another work.
+  if(!row.why&&(row.kind==='plan'||stopped)&&/^(?:왜냐하면|왜냐면|이유는) /.test(line)&&reasonText(line,suffixEnd)){
     const pair=strip(row.text)+'. '+line+'.';
     const linked=safeLine(pair)&&withReason(pair);
     if(linked?.why&&linked.subject===row.subject)return linked;
   }
+  if(!sameChoice)return;
+  const change=correction(previous.name,line);
+  if(change&&change.subject===row.subject&&safeLine(change.text))return change;
 }
 
 // Split only at complete statements or an explicit Korean conjunction.
 // Preserve order, including self-corrections within a single submission.
 export function workDecisions(message){
   if(!canRecordWork(message))return [];
-  const lines=message.trim().split(/(?:[.!。]+\s*|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고),\s+|(?<=로 하고|로 정했고|로 바꿨고|보류하고|완료했고)\s+)/)
+  const lines=message.trim().split(/(?:[.!。]+\s*|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고),\s+|(?<=했는데|였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|로 정했고|로 바꿨고|보류하고|완료했고|다 됐고)\s+)/)
     .map(s=>s.trim()).filter(Boolean);
   if(!lines.length||lines.length>8)return [];
   const result=[];
   let previous;
   for(let i=0;i<lines.length;i++){
     const line=lines[i].replace(/로 하고$/,'로 하자').replace(/로 정했고$/,'로 정했어').replace(/로 바꿨고$/,'로 바꿨어')
-      .replace(/보류하고$/,'보류하자').replace(/완료했고$/,'완료했어');
+      .replace(/보류하고$/,'보류하자').replace(/완료했고$/,'완료했어').replace(/다 됐고$/,'다 됐어');
     if(!safeLine(line))return [];
     // “로 하고 싶어” is a wish. A joining verb needs a second decision.
     if(line!==lines[i]&&(!lines[i+1]||!withReason(lines[i+1]))){previous=undefined;continue;}

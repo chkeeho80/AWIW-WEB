@@ -4,12 +4,16 @@
 const order={첫:1,한:1,두:2,세:3,네:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9,열:10,열한:11,열두:12};
 const ordinal='(?:'+Object.keys(order).join('|')+')';
 const number='(?:제? ?[0-9]{1,3}(?: ?번째|번)?|'+ordinal+' ?번째|첫|마지막)';
-const task='(?:'+number+' ?)?(?:장면|컷|오프닝|인트로|엔딩|배경|주인공|캐릭터|영상|음악|대사|자막|보컬|색감|조명|음성|내레이션|효과음|콘티|스토리보드|편집|이미지|녹음|믹싱)(?: ?(?:[0-9]{1,3}|장면|컷|편집|음악|작업|녹음|믹싱|디자인|색보정|조명|촬영|생성|제작|자막|대사|수정)){0,2}';
-const named=new RegExp('^(?:내가 |우리 |이번에 |아까 |아까 정한 |전에 정한 |아까 말한 |보류한 |보류했던 |중단했던 )?('+task+')(?: ?(계획|일정))?(?:까지만|까지는|까지|만|은|는|을|를|이|가|부터)? *(.*)$');
-const planned=new RegExp('^다음(?:에는|엔|에|은|으로는|으로) +('+task+')(?:을|를|부터|으로|로)? *(하자|진행하자|만들자|다듬자|수정하자|작업하자|넘어가자|해 보자|해보자|하기로 했어)$');
+const task='(?:'+number+' ?)?(?:장면|컷|오프닝|인트로|엔딩|배경|주인공|인물|표정|캐릭터|영상|음악|대사|자막|보컬|반주|후렴|목소리|나레이션|색감|조명|음성|내레이션|효과음|콘티|스토리보드|편집|이미지|녹음|믹싱)(?: ?(?:[0-9]{1,3}|장면|컷|편집|음악|작업|녹음|믹싱|디자인|색보정|조명|촬영|생성|제작|자막|대사|수정)){0,2}';
+const named=new RegExp('^(?:내가 |우리 |이번에 |아까 |아까 정한 |전에 정한 |아까 말한 |보류한 |보류했던 |중단했던 )?('+task+')(?: ?(계획|일정))?(까지만|까지는|까지|만|은|는|을|를|이|가|부터)? *(.*)$');
+const planned=new RegExp('^다음(?:에는|엔|에|은|으로는|으로) +(?:(?:다시 )?(?:켜면|열면) +)?('+task+')(?:을|를|부터|으로|로)? *(하자|진행하자|만들자|다듬자|손보자|수정하자|작업하자|넘어가자|해 보자|해보자|하기로 했어)$');
 const english=/^(I finished|we completed|next,? let's (?:edit|make|work on|finish)|(?:I |we )?(?:cancelled|canceled|paused|resumed)|cancel|pause|resume) (?:the )?((?:opening|ending|scene|shot|clip|music|lighting|voiceover|subtitles|storyboard|dialogue|mix|color grade)(?: [0-9]{1,3}| music| edit)?)$/i;
 const koNumber=new RegExp('^('+ordinal+')번째');
-function step(type,task,verb='',plan=false){
+export function workTarget(line){
+  const match=named.exec(line);
+  if(match&&!match[2]&&!/^[이가]$/.test(match[3]))return {task:match[1],rest:match[4].replace(/^에서 */,'')};
+}
+export function step(type,task,verb='',plan=false){
   let key=task.toLowerCase().replace(/\s/g,'').replace(koNumber,(_,n)=>order[n])
     .replace(/^첫(?=장면|컷)/,'1').replace(/^제?(\d+)(?:번째|번)?/,(_,n)=>String(Number(n)))
     .replace(/^(장면|컷)(\d+)/,'$2$1').replace(/작업$/,'');
@@ -17,7 +21,7 @@ function step(type,task,verb='',plan=false){
   if(/수정$|생성$|제작$/.test(key)){
     action=key.endsWith('수정')?'revise':'make';
     key=key.slice(0,-2);
-  }else if(/수정|다듬| edit$/i.test(verb))action='revise';
+  }else if(/수정|다듬|손보| edit$/i.test(verb))action='revise';
   else if(/만들|생성|제작| make$/i.test(verb))action='make';
   return {type,task,key,action,plan};
 }
@@ -35,7 +39,9 @@ export function workStep(text){
   }
   const match=named.exec(line);
   if(!match)return;
-  const [,name,plan,verb]=match;
+  const [,name,plan,particle,verb]=match;
+  // “영상이 멈췄어” reports a playback problem, not an editing decision.
+  if(/^[이가]$/.test(particle)&&/멈췄|멈춰|중단/.test(verb))return;
   if(/^(?:일단 |잠시 |다시 )?(?:(?:보류|중단|일시 ?중지)(?:야|하자|했어|할게|해 ?줘|해)|멈추자|멈췄어)(?:요)?$/.test(verb))
     return step('pending',name,verb,!!plan);
   if(/^(?:일단 )?(?:취소|철회)(?:야|했어|할게|하자|해|해 줘|해줘)(?:요)?$/.test(verb))
@@ -44,14 +50,38 @@ export function workStep(text){
   if(/^(?:아직 (?:안 끝났어|못 끝냈어|미완성이야)|완료(?:를|는)? 취소했어)(?:요)?$/.test(verb))
     return step('incomplete',name);
   if(/(?:작업|수정)$/.test(name)&&/^중(?:이야|이에요|입니다)?$/.test(verb))return step('resumed',name);
-  if(/^(?:완료(?:했어|됐어)?|끝냈어|마쳤어|완성했어|다 했어|마무리했어|마무리해 놨어)(?:요)?$/.test(verb))
+  if(/^(?:완료(?:했어|됐어)?|끝냈어|마쳤어|완성했어|다 됐어|다 했어|마무리했어|마무리해 놨어)(?:요)?$/.test(verb))
     return step('completed',name);
   if(/^(?:(?:다시 )?(?:재개(?:했어|하자|할게|해 줘)|(?:수정|진행|작업) 중(?:이야|이에요|입니다)?)|다시 (?:(?:시작|진행|작업|수정) ?)?(?:했어|하자|할게|해 ?줘)|다시 만들(?:자|었어))(?:요)?$/.test(verb))
     return step('resumed',name,verb);
 }
 
+
+// Both the star and a linked room answer these narrow questions from the
+// same current work. A new request or a reference to another work must fall
+// through rather than consulting an unrelated journal.
+export function workContextQuestion(text){
+  if(text.length>110)return;
+  const line=text.trim().replace(/[?？.!~ㅋㅎ ]+$/,'').replace(/^(?:레미(?:니크)?(?:야)?|reminique)[, ]+/i,'')
+    .replace(/^(?:(?:내가|우리가?|지난번에?|어제|아까|그때|이 작품에서) +){0,3}/,'').replace(/\s+/g,' ');
+  if(/^(?:(?:이|이번|우리) ?(?:작품|영상|그림|곡|프로젝트|작업)(?:의|은|는)? )?(?:작품의 |작업의 )?(?:목표|목적|의도|주제)(?:는|가|은|이)? (?:뭐(?:였지|였더라|야|지|더라|였어|였나요)|알려 ?줘)$/.test(line)||
+     /^(?:(?:이걸|이거|이 (?:작품|영상|그림|곡)(?:을|를)) )?(?:왜|어떤 목적으로|누구(?:를 위해|한테 보여 주려고)) (?:(?:이걸|이거|이 (?:작품|영상|그림|곡)(?:을|를)) )?(?:하고 있었|만들고 있었|만들기로 했|만들려고 했|만들었|만들던 거였|만드는 거였|하는 거였|그렸)(?:지|더라|어|나요)$/.test(line)||
+     /^(?:what (?:is|was) (?:the|our) (?:goal|purpose)(?: of this (?:work|project))?|why (?:are|were) we making this)$/i.test(line))return {focus:'purpose'};
+  const target=workTarget(line);
+  const rest=target?.rest??line;
+  if(/^(?:(?:왜|어디(?:에서|서)?(?: 왜)?|뭐 때문에) (?:작업을 )?(?:멈췄|멈춰 뒀|중단했|보류했|막혔)(?:지|더라|어|었지|었더라|나요)|(?:멈춘|중단한|보류한) 이유(?:가|는)? (?:뭐였지|뭐야|뭐였더라|알려 ?줘)|(?:why|where) did we (?:stop|pause))$/i.test(rest))
+    return {focus:'stop',reason:/왜|때문|이유|^why/i.test(rest),...(target?{key:step('stopped',target.task).key}:{})};
+}
+export function matchesWorkContext(row,query){
+  if(query.focus==='purpose')return row.phase==='purpose'||row.phase==='withdrawn';
+  return (row.phase==='stopped'||row.phase==='pending')&&(!query.key||row.taskKey===query.key);
+}
+
 export function stepLabel(type,L){
   switch(type){
+    case 'purpose':return L('작품 목표','Creative goal');
+    case 'withdrawn':return L('목표 철회','Goal withdrawn');
+    case 'stopped':return L('중단','Stopped');
     case 'completed':return L('완료','Done');
     case 'next':return L('다음','Next');
     case 'pending':return L('보류','On hold');

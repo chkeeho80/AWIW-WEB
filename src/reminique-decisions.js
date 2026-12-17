@@ -41,6 +41,7 @@ const actions=[
 // Named decisions keep their existing journal topic. Explicit plans for
 // doing the work are separate from selecting its music, lighting, etc.
 export function stepSubject(step){
+  if(step.type==='purpose'||step.type==='withdrawn')return 'purpose';
   if(step.type==='next'||step.type==='completed')return step.type;
   if(step.type==='incomplete')return 'unfinished.'+step.key+(step.action?'.'+step.action:'');
   const choice=!step.plan&&step.type!=='resumed'&&subjectOf(step.task);

@@ -1,4 +1,4 @@
-import { stepLabel } from './reminique-work-steps.js';
+import { matchesWorkContext, stepLabel, workContextQuestion } from './reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
@@ -33,6 +33,8 @@ export function localIntent(text) {
     return {action:'taste'};
   if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'dream',day:/어제|어젯밤|간밤|last night/i.test(line)?'yesterday':line.startsWith('오늘')?'today':''};
+  const context=workContextQuestion(line);
+  if(context)return {action:'read',...context};
   if (asksWorkHistory(line))
     return {action:'read'};
   if (/^(?:오늘(?:은|만)?\s*(?:묻지\s*마|질문(?:은)?\s*쉬자|(?:먼저\s*)?말\s*걸지\s*마|조용히\s*있어\s*줘)|no questions today|don't ask me today)$/i.test(line))
@@ -159,7 +161,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   async function local(intent,area,signal) {
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
-    const info=await api({action:'read',...scope,...(intent.action==='decisions'?{}:{quick:true})},signal);
+    if(intent.focus&&!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
+    const info=await api({action:'read',...scope,...(intent.action==='decisions'||intent.focus?{}:{quick:true})},signal);
     if(identity(scope.work)!==identity(currentWork().work))throw new Error('409');
     if (intent.action==='pause') {
       await api({...intent,revision:info.relationshipRevision},signal);
@@ -173,6 +176,16 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     }
     if(intent.action==='decisions')return decisions(info,intent,scope);
     const visible=info.memories.filter(m=>!m.paused&&!m.past&&!resting(m)).sort(byRecall);
+    if(intent.focus){
+      const rows=visible.filter(row=>matchesWorkContext(row,intent));
+      if(!rows.length)return intent.focus==='purpose'?
+        L('이 작품의 목표는 아직 기록에서 확인할 수 없어.','I can’t find a recorded goal for this work.'):
+        L('지금 확인되는 중단 기록이 없어.','There is no current record of a pause.');
+      return rows.map(row=>{
+        const unknown=intent.reason&&!row.why?L(' (이유는 따로 남기지 않았어.)',' (No reason was recorded.)'):'';
+        return status(row)+' · '+row.text+unknown;
+      }).join('\n');
+    }
     if(scope.work) {
       const w=info.work;
       if(!w)return L('이 작품의 저장 기록을 아직 확인할 수 없어.','I can’t find a saved record for this work yet.');
