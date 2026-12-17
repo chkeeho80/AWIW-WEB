@@ -63,7 +63,7 @@ export function createVideoEditFilm({ host, getState, onSeek = () => {}, onTrim 
     <i class="evs-ph" data-evs-ph></i><canvas class="evs-wave" data-evs-wave></canvas>`;
   const $ = name => host.querySelector(`[data-evs-${name}]`), film = $('film'), wave = $('wave');
   let drag = null, cueStamp = '', waveStamp = '', framesFor = '', loader = null, destroyed = false;
-  const read = () => { const state = getState() || {}, source = state.source || {}, duration = Math.max(.01, Number(source.duration) || 0), trim = state.settings?.trim || { start: 0, end: null }; return { state, source, duration, start: clamp(trim.start || 0, 0, duration), end: clamp(trim.end ?? duration, 0, duration), fps: Number(source.fps) || 24 }; };
+  const read = () => { const state = getState() || {}, source = state.source || {}, duration = Math.max(.01, Number(source.duration) || 0), trim = state.settings?.trim || { start: 0, end: null }; return { state, source, duration, start: clamp(trim.start || 0, 0, duration), end: clamp(trim.end ?? duration, 0, duration), frame: Number(source.fps) > 0 ? 1 / Number(source.fps) : .1 }; };
   const width = () => film.clientWidth || 1;
   function frames(source) {
     const key = source.id + ':' + (source.revision || ''); if (key === framesFor || !videoEditMediaUrl(source.url)) return; framesFor = key;
@@ -112,7 +112,7 @@ export function createVideoEditFilm({ host, getState, onSeek = () => {}, onTrim 
     event.preventDefault(); drag.pointerId = event.pointerId; try { host.setPointerCapture(event.pointerId); } catch { /* Capture is a convenience. */ }
   }, { signal });
   host.addEventListener('pointermove', event => {
-    if (!drag || event.pointerId !== drag.pointerId) return; const data = read(), time = timeAt(event), least = Math.max(.1, 1 / data.fps);
+    if (!drag || event.pointerId !== drag.pointerId) return; const data = read(), time = timeAt(event), least = Math.max(.1, data.frame);
     if (drag.kind === 'seek') onSeek(clamp(time, data.start, Math.max(data.start, data.end - .02)));
     else if (drag.kind === 'start') { drag.latest = { start: Math.round(clamp(time, 0, data.end - least) * 100) / 100, end: drag.original.end }; onTrim({ ...drag.latest }, { phase: 'move', key: drag.key }); }
     else if (drag.kind === 'end') { const to = clamp(time, data.start + least, data.duration); drag.latest = { start: drag.original.start, end: to >= data.duration - .01 ? null : Math.round(to * 100) / 100 }; onTrim({ ...drag.latest }, { phase: 'move', key: drag.key }); }
@@ -129,7 +129,7 @@ export function createVideoEditFilm({ host, getState, onSeek = () => {}, onTrim 
   host.addEventListener('pointercancel', event => { if (drag && event.pointerId === drag.pointerId) finish(true); }, { signal });
   host.addEventListener('keydown', event => {
     const grip = event.target.closest?.('[data-evs-grip]'); if (!grip || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return; event.preventDefault();
-    const data = read(), step = (event.shiftKey ? 1 : 1 / data.fps) * (event.key === 'ArrowLeft' ? -1 : 1), key = 'trim-key-' + grip.dataset.evsGrip, original = { ...data.state.settings.trim };
+    const data = read(), step = (event.shiftKey ? 1 : data.frame) * (event.key === 'ArrowLeft' ? -1 : 1), key = 'trim-key-' + grip.dataset.evsGrip, original = { ...data.state.settings.trim };
     const next = grip.dataset.evsGrip === 'start' ? { start: Math.round(clamp(data.start + step, 0, data.end - .1) * 100) / 100, end: original.end } : (() => { const to = clamp(data.end + step, data.start + .1, data.duration); return { start: original.start, end: to >= data.duration - .01 ? null : Math.round(to * 100) / 100 }; })();
     onTrim(original, { phase: 'begin', key }); onTrim(next, { phase: 'move', key }); onTrim(next, { phase: 'commit', key }); update();
   }, { signal });

@@ -79,9 +79,9 @@ export function recordedImagePath(root, file) {
 // reply or app restart never creates another native generation for this ID.
 // This port does not authorize itself; MCP transport capability policy owns
 // whether an external client may invoke its tools.
-export function createComfyImageMcp({ images, getEnvironment, getState, saveState, getOutputLocation, indexImage, loadSharp = () => import('sharp').then(module => module.default),
+export function createComfyImageMcp({ images, getEnvironment, getState, saveState, getOutputLocation, indexImage,
   isClosing = () => false, validateCharacterContext } = {}) {
-  const pending = new Map(), saves = new Map(); let closed = false, indexing = Promise.resolve(), sharpPromise;
+  const pending = new Map(), saves = new Map(); let closed = false, indexing = Promise.resolve();
   const ready = environmentId => {
     if (closed || isClosing()) throw fail(503, 'Image generation is shutting down.');
     identifier(environmentId, identity, 'environment ID'); getEnvironment(environmentId);
@@ -220,15 +220,9 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
       const { filename, inspect } = await locate(environmentId, file), revision = await inspect();
       const buffer = await fs.readFile(filename);
       if (await inspect() !== revision) throw fail(409, 'The image changed while it was being read.');
-      sharpPromise ??= loadSharp(); const sharp = await sharpPromise;
-      const options = { limitInputPixels: 100000000, animated: false, failOn: 'error', sequentialRead: true };
-      const metadata = await sharp(buffer, options).metadata();
-      if (!['png', 'jpeg', 'webp', 'avif', 'heif'].includes(metadata.format)) throw fail(400, 'The output is not a supported raster image.');
-      const { data, info } = await sharp(buffer, options).rotate().resize({ width: 768, height: 768, fit: 'inside', withoutEnlargement: true }).webp({ quality: 75, effort: 2 }).toBuffer({ resolveWithObject: true });
-      if (data.length > 256 * 1024) throw fail(413, 'This image exceeds the bounded preview output limit.');
+      const { original, preview } = await (await import('./bounded-image-preview.mjs')).boundedWebpPreview(buffer);
       const saved = job.mcpImageAsset?.fileIndex === fileIndex ? job.mcpImageAsset.assetId : null;
-      return { environmentId, requestId, fileIndex, status: job.status, original: { width: metadata.width, height: metadata.height }, savedAssetId: saved,
-        preview: { mimeType: 'image/webp', data: data.toString('base64'), width: info.width, height: info.height, bytes: data.length } };
+      return { environmentId, requestId, fileIndex, status: job.status, original, savedAssetId: saved, preview };
     } catch (error) {
       if (['ENOENT', 'ENOTDIR', 'EACCES', 'EPERM'].includes(error.code)) throw fail(409, 'The generated image or its local output folder is unavailable.');
       throw error;

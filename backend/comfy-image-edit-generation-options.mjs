@@ -9,7 +9,7 @@ export function imageEditGenerationOptions(value = {}) {
   const enabled = value.outputSize !== undefined || value.loras !== undefined;
   if (!enabled) return null;
   if (value.engine !== 'flux3-reference-edit' || value.operation !== 'modify'
-    || value.generationMode && value.generationMode !== 'masked' || value.referenceSourceId || value.referenceFile || value.structureGuide || value.directorOpeningCompositionRequest)
+    || value.generationMode && value.generationMode !== 'masked' || value.referenceSourceId || value.referenceFile || value.structureGuide)
     throw fail('image_edit_generation_scope', 'Output size and user LoRAs require full-frame FLUX.3 Modify without another reference or guide.');
   const size = value.outputSize === undefined ? undefined : nativeEditOutputSizeSchema.safeParse(value.outputSize);
   const stack = nativeImageLorasSchema.safeParse(value.loras === undefined ? [] : value.loras);

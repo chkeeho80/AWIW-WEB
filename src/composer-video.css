@@ -261,16 +261,9 @@
 [data-cv-single-tools] .cv-trim { margin:0;padding:12px;background:var(--surface); }
 [data-cv-single-tools] .cv-audio-card { margin:0;padding:12px;border:1px solid var(--line);border-radius:8px; }
 [data-cv-single-tools] .cv-audio-card h2 { font-size:13px; }
-[data-cv-archive] { display:grid;gap:10px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:9px;background:var(--surface); }
-[data-cv-archive] :is(h2,h3) { margin:0;font-size:14px; }
-[data-cv-archive] p { margin:0;font-size:12px;line-height:1.6;color:var(--muted); }
-[data-cv-archive-items] { display:grid;gap:5px;min-width:0;max-height:280px;overflow:auto;margin:0;padding:0 0 0 26px; }
-[data-cv-archive-items] > li { min-width:0;padding:0; }
-[data-cv-archive-items] > li::marker { color:var(--muted);font-size:11px; }
-[data-cv-archive-items] button { display:flex;align-items:center;gap:10px;width:100%;min-width:0;padding:9px 10px;text-align:left;border:1px solid var(--line);border-radius:6px;background:var(--background);color:var(--ink); }
-[data-cv-archive-items] button strong { flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px; }
-[data-cv-archive-items] button :is(span,small) { color:var(--muted);font-size:11px; }
-[data-cv-archive-items] button[aria-pressed=true] { border-color:var(--accent);background:var(--accent-soft); }
+/* A saved multi-clip work lists its clips as the take rows of the rail (create-stage-frame.css styles both). */
+.cv-archive > .cv-muted { margin:0 10px 8px; }
+.cv-archive-items { margin:0;padding:0;list-style-type:none; }
 .cv-workspace[data-view=single][data-video-readonly=true] .cv-editing-grid { grid-template-columns:minmax(0,1fr); }
 .cv-workspace[data-video-readonly=true] :is(.cv-inspector,.cv-input-divider,[data-cv-single-tools]) { display:none!important; }
 .cv-workspace[data-video-readonly=true] .cv-results { min-width:0; }

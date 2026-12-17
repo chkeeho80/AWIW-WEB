@@ -12,7 +12,8 @@ export function appRequestInit(body, { method, signal, headers, cache, keepalive
   const verb = (method || (body === undefined ? 'GET' : 'POST')).toUpperCase(), change = CHANGES.has(verb);
   return {
     method: verb, ...(signal ? { signal } : {}), ...(cache ? { cache } : {}), ...(keepalive ? { keepalive } : {}),
-    headers: { Accept: 'application/json', 'X-AWIW-Request': '1', ...(change ? { 'Content-Type': 'application/json' } : {}), ...headers },
+    // The locale asks the server for its error messages in the language the screen is shown in.
+    headers: { Accept: 'application/json', 'X-AWIW-Request': '1', 'X-AWIW-Locale': getLocale(), ...(change ? { 'Content-Type': 'application/json' } : {}), ...headers },
     ...(change ? { body: JSON.stringify(body === undefined ? {} : body) } : {}),
   };
 }

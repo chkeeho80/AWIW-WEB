@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { lstat, open, readFile, unlink } from 'node:fs/promises';
+import { lstat, open, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { ensureTunnelDirectory, inspectTunnelPath } from './mcp-tunnel-storage.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
@@ -38,6 +38,16 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
       ||state.jobs.some(row=>!uuid(row.jobId)||!uuid(row.operationId)||!Object.hasOwn(tools,row.action)||!['queued','running','complete','failed','uncertain'].includes(row.status)||!plain(row.input)||typeof row.inputDigest!=='string'||!plain(row.review)))throw error('youtube_storage_unavailable');
     for(const job of state.jobs)if(['queued','running'].includes(job.status)){job.status='uncertain';job.phase='interrupted';job.errorCode='youtube_mutation_uncertain';job.updatedAt=iso();}
   } catch(cause){if(cause.code!=='ENOENT')throw error('youtube_storage_unavailable');}
+  // An upload's resumable address is kept, encrypted, only while that upload can still be finished or confirmed: until
+  // it is complete or failed, and for an unconfirmed one at most the week YouTube keeps an unfinished upload. After that
+  // the unconfirmed upload is recorded as expired and its address is removed.
+  const SESSION_LIFE=7*24*60*60*1000;
+  async function pruneSessions(){
+    const expired=state.jobs.filter(row=>row.action==='upload'&&row.status==='uncertain'&&now()-Date.parse(row.updatedAt||row.createdAt||0)>SESSION_LIFE).map(row=>row.jobId);
+    if(expired.length)await edit(next=>{for(const value of next.jobs)if(expired.includes(value.jobId))Object.assign(value,{status:'failed',phase:'expired',errorCode:'youtube_upload_expired',updatedAt:iso()});});
+    const keep=new Set(state.jobs.filter(row=>row.action==='upload'&&['queued','running','uncertain'].includes(row.status)).map(row=>row.jobId));
+    for(const jobId of await readdir(join(dataDir,'youtube','management','upload-sessions')).catch(()=>[]))if(!keep.has(jobId))await uploader.forget(jobId).catch(()=>{});
+  }
   async function publish(next) {
     await ensureTunnelDirectory(directory);await inspectTunnelPath(file,{allowMissing:true});
     const temporary=join(directory,'.jobs-'+randomUUID()+'.tmp');let staged=true;
@@ -214,7 +224,7 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
       } catch(cause) {
         const safe=youtube.safeError(cause),uncertain=dispatched&&(safe.statusCode>=500||safe.statusCode===499||safe.code==='youtube_asset_changed'||closed);
         await update({status:uncertain?'uncertain':'failed',phase:uncertain?'needs-review':'failed',errorCode:uncertain?(action==='upload'?'youtube_upload_uncertain':'youtube_mutation_uncertain'):safe.code}).catch(()=>{});
-      } finally {workers.delete(job.jobId);}
+      } finally {workers.delete(job.jobId);if(action==='upload')await pruneSessions().catch(()=>{});}
     });
     return {jobId:job.jobId,status:'queued',action};
   }
@@ -255,5 +265,6 @@ export async function createYouTubeChannelManagement({youtube,dataDir,resolveVid
     if(path==='/api/youtube/comment-replies'){const q=query(params,[...pageFields,'parentId']);if(!remoteId(q.parentId))throw error('youtube_invalid_request');await comment(q.parentId,context,signal);const data=await read('/comments',{part:'snippet',maxResults:'12',textFormat:'plainText',...q},context,signal);return {data:{parentId:q.parentId,items:rows(data).map(commentSummary),...page(data)}};}
     return null;
   }
+  await pruneSessions().catch(()=>{});
   return {handle,prepareMutation,executeMutation,readUploadCardJob,readActionCardJob,activeJobs,async close(){if(closed)return;closed=true;for(const worker of workers.values())worker.controller.abort();await Promise.allSettled([...workers.values()].map(row=>row.promise));await tail;}};
 }

@@ -50,7 +50,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   // --- Choosing from assets: a browser with ways to get to a picture (favourites, recently used, a character's pictures,
   // folders, models), search and sort, pictures by day, and one picture looked at closely before it is used. ---------------
   const sizes = { s: 8, m: 6, l: 4 }, recentKey = 'awiw.assetPicker.recent.' + assetMediaType, sizeKey = 'awiw.assetPicker.size';
-  let flow = 'all'; const flows = ['all', 'present', 'absent'], hasFlow = item => !!(item?.hasWorkflow ?? item?.summary?.hasWorkflow ?? item?.metadata?.workflow), flowMatch = item => flow === 'all' || hasFlow(item) === (flow === 'present');
+  let flow = 'all'; const flows = ['all', 'present', 'absent'], hasFlow = item => !!(item?.hasWorkflow ?? item?.summary?.hasWorkflow ?? item?.metadata?.workflow) || !!(item?.hasPromptGraph ?? item?.summary?.hasPromptGraph ?? item?.metadata?.promptGraph), flowMatch = item => flow === 'all' || hasFlow(item) === (flow === 'present');
   let picks = new Map(); // several pictures at once (multiple): kept across folders until used
   let scope = { kind: 'all' }, sort = 'recent', size = 'm', selected = '', more = true, rail = null, railRevision = 0, expanded = new Set(), scrollObserver = null;
   const store = () => { try { return host?.ownerDocument.defaultView?.localStorage || null; } catch { return null; } };
@@ -132,11 +132,14 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
   function report(message) { error = message; paintLanding(); onError(message); }
   async function loadRail() {
     const own = epoch, revision = dialogRevision, mine = ++railRevision, get = async url => { try { const response = await fetcher(url, {}); return response.ok ? await response.json() : null; } catch { return null; } };
-    const [sources, facets, people] = await Promise.all([get('/api/gallery/sources'), get('/api/gallery/facets?' + new URLSearchParams({ mediaType: assetMediaType })), assetMediaType === 'image' ? get('/api/character-studio/collection') : null]);
+    // The rail's "all" and favourites counts never depend on the workflow filter, so they are read once here.
+    const [sources, facets, people, everything] = await Promise.all([get('/api/gallery/sources'), get('/api/gallery/facets?' + new URLSearchParams({ mediaType: assetMediaType })), assetMediaType === 'image' ? get('/api/character-studio/collection') : null,
+      get('/api/gallery/images?' + new URLSearchParams({ mediaType: assetMediaType, limit: '1', offset: '0', characterScope: 'all' }))]);
     if (!dialogCurrent(own, revision) || mine !== railRevision) return;
     const characters = (people?.state?.items || []).filter(row => row && !row.deletedAt && row.canonicalId).map(row => ({ id: row.id, name: row.name || tr('unnamed'),
       ids: [...new Set([...(row.covers || []), ...Object.values(row.references || {}).filter(Boolean), ...Object.values(row.referenceHistory || {}).flat(), ...(row.candidates || [])].map(item => item?.assetId).filter(id => typeof id === 'string' && /^[\w-]+$/.test(id)))] })).filter(row => row.ids.length);
-    rail = { ...(rail || {}), sources: (sources?.items || []).filter(row => Number(row.count) > 0), families: facets?.families || [], characters };
+    rail = { ...(rail || {}), sources: (sources?.items || []).filter(row => Number(row.count) > 0), families: facets?.families || [], characters, ...(Number.isSafeInteger(everything?.total) ? { total: everything.total, favorites: everything.favorites } : {}) };
+    if (Array.isArray(everything?.folders) && !rail.folders) rail.folders = everything.folders;
     buildTree(); paintAssets();
   }
   function buildTree() { if (rail?.sources && rail.folders) rail.tree = buildGalleryFolderTree(rail.sources, rail.folders, host?.ownerDocument.documentElement.lang || 'en', 'name'); }
@@ -157,7 +160,7 @@ export function createImageEditSourcePicker({ escapeHtml = escape, icon = () => 
           .filter(item => !query.trim() || (item.file || item.name || '').toLowerCase().includes(query.trim().toLowerCase())).filter(flowMatch); all = rows.length; more = false;
       } else {
         const params = new URLSearchParams({ mediaType: assetMediaType, limit: String(limit), offset: String(offset), sort, q: query.trim(), characterScope: 'all',
-          ...(scope.kind === 'favorite' ? { favorite: 'true' } : {}), ...(scope.kind === 'folder' ? { sourceId: scope.sourceId, ...(scope.folder ? { folder: scope.folder } : {}) } : {}), ...(scope.kind === 'model' ? { modelFamily: scope.family } : {}), ...(flow !== 'all' ? { workflow: flow } : {}) });
+          ...(scope.kind === 'favorite' ? { favorite: 'true' } : {}), ...(scope.kind === 'folder' ? { sourceId: scope.sourceId, ...(scope.folder ? { folder: scope.folder } : {}) } : {}), ...(scope.kind === 'model' ? { modelFamily: scope.family } : {}), ...(flow !== 'all' ? { workflow: flow === 'present' ? 'any' : flow } : {}) });
         const response = await fetcher('/api/gallery/images?' + params, { signal });
         const data = await response.json();
         if (!dialogCurrent(own, revision) || request !== requestId || signal.aborted) return;

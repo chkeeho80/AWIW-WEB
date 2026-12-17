@@ -10,7 +10,8 @@ export const workEscape = escapeHtml;
 // Works saved under another language keep that language's default name; show
 // the default in the current language so the open works read as one list.
 const DEFAULT_TITLES=new Set(['Untitled work','이름 없는 작업']);
-const tabTitle=title=>!title||DEFAULT_TITLES.has(String(title).trim())?workText('untitled'):title;
+export const isDefaultWorkTitle=title=>!title||DEFAULT_TITLES.has(String(title).trim());
+const tabTitle=title=>isDefaultWorkTitle(title)?workText('untitled'):title;
 const action = (name, icon, label, attributes, disabled) => renderComposerIconButton({icon,label,disabled,className:'composer-control-bare',attributes:attributes || `data-work-action="${name}"`});
 
 // Create pages show the work as one floating title pill; its menu holds the

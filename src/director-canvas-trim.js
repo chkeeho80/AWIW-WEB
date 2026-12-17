@@ -5,12 +5,14 @@
 // strip. The screen shows the very frame the moved end stands on; ▶ plays the videos one after another as edited, not joined.
 // What is chosen is the card's own "skip" (frames left out at its start) and "keep" (seconds used after them, to the frame),
 // the same the AI sets, so what either did is seen and changed here. "Join again" makes the joined video anew.
+import { joinStale } from './director-canvas-joined.js';
+
 const MIN_SECONDS = 0.5;
 const THUMBS = 14;
 
 export function createTrimPanel(ctx) {
   const { tr, esc } = ctx;
-  const s = { id: null, pick: null, live: 'in', facts: {}, reading: false, play: null, drag: null, lift: null, changed: false };
+  const s = { id: null, pick: null, live: 'in', facts: {}, reading: false, play: null, drag: null, lift: null };
   const thumbs = new Map();   // a video's url → its small pictures, evenly over its length
   let holder = null, thumbing = false;
 
@@ -28,12 +30,11 @@ export function createTrimPanel(ctx) {
     const keep = Number(node.keep), end = keep > 0 ? Math.min(frames, first + Math.max(1, Math.round(keep * fps))) : frames;
     return { fps, frames, first, end, count: end - first }; }
   const sig = () => JSON.stringify(clips().map(node => { const row = span(node); return [node.id, row.first, row.count]; }));
-  // (Whether something was cut or moved here since the panel opened or the videos were last joined from it.)
-  const edited = () => { s.changed = true; };
+  // (Whether the film would come out other than the one joined: the videos wired in now held against what it was joined from.)
+  const stale = (card, list) => joinStale(ctx.result(card), list.map(node => ({ id: node.id, key: ctx.media(node)?.key, skip: node.skip, keep: node.keep })));
   const secText = (frames, fps) => (frames / fps).toFixed(2);
 
   function open(id) { stop(); s.id = id; const list = clips(); s.pick = list.some(node => node.id === s.pick) ? s.pick : list[0]?.id || null; s.live = 'in';
-    s.changed = false;
     render(); ctx.paint(); void read(); }
   function close() { if (!s.id) return; stop(); s.id = null; render(); ctx.paint(); }
   async function read() { const ids = clips().map(node => node.id).filter(id => !s.facts[id]); if (!ids.length) return;
@@ -66,7 +67,7 @@ export function createTrimPanel(ctx) {
     const list = clips(card); el.hidden = false;
     if (!list.some(node => node.id === s.pick)) s.pick = list[0]?.id || null;
     const rows = list.map(node => ({ node, ...span(node) })), frames = rows.reduce((sum, row) => sum + row.count, 0), seconds = rows.reduce((sum, row) => sum + row.count / row.fps, 0);
-    const busy = ctx.working(card), dirty = s.changed && !busy;
+    const busy = ctx.working(card), dirty = !busy && stale(card, list);
     const head = `<div class="dct-head"><b class="dct-title">${esc(tr('trimTitle'))}</b><span class="dct-sum">${esc(rows.length ? tr('trimSum', { n: rows.length, sec: seconds.toFixed(2), frames }) : '')}${s.reading ? ` · ${esc(tr('trimReading'))}` : ''}</span><span class="dct-grow"></span>`
       + `<button type="button" class="dct-btn" data-trim="play"${rows.length ? '' : ' disabled'}>${s.play ? '■ ' + esc(tr('trimStop')) : '▶ ' + esc(tr('trimPlay'))}</button>`
       + `<button type="button" class="dct-btn" data-trim="reset" title="${esc(tr('trimResetHint'))}"${rows.length ? '' : ' disabled'}>${esc(tr('trimReset'))}</button>`
@@ -120,7 +121,7 @@ export function createTrimPanel(ctx) {
     const lead = Math.round(Number(ctx.result(node)?.lead) || 0);
     if (first === lead && !Number.isInteger(node.skip)) { /* as made */ } else if (first === 0 && !lead) delete node.skip; else node.skip = first;
     if (end >= row.frames) delete node.keep; else node.keep = Math.round((end - first) / row.fps * 1000) / 1000;
-    s.live = edge; edited(); ctx.touch();
+    s.live = edge; ctx.touch();
     if (light) { place(); showEdge(); paintSeqLengths(); } else { ctx.paint(); render(); } }
   function paintSeqLengths() { const bar = holder?.querySelector('[data-trim-seq]'); if (!bar) return;
     for (const block of bar.querySelectorAll('[data-trim-blk]')) { const node = ctx.byId(block.dataset.trimBlk); if (!node) continue; const row = span(node); block.style.flex = `${row.count / row.fps} 1 0`;
@@ -131,7 +132,7 @@ export function createTrimPanel(ctx) {
   function reorder(id, to) { const board = ctx.board(), card = join(); if (!board || !card) return;
     const ids = clips(card).map(node => node.id), slots = board.wires.map((wire, index) => wire.to === card.id && ids.includes(wire.from) ? index : -1).filter(index => index >= 0);
     const wires = slots.map(index => board.wires[index]), from = wires.findIndex(wire => wire.from === id); if (from < 0 || from === to) return;
-    ctx.checkpoint?.(); edited(); const [moved] = wires.splice(from, 1); wires.splice(to, 0, moved); slots.forEach((index, k) => { board.wires[index] = wires[k]; });
+    ctx.checkpoint?.(); const [moved] = wires.splice(from, 1); wires.splice(to, 0, moved); slots.forEach((index, k) => { board.wires[index] = wires[k]; });
     ctx.touch(); ctx.paint(); render(); }
 
   // ▶ every video from its start to its end as edited, one after the other on the screen (not joined: only to see it).
@@ -158,8 +159,8 @@ export function createTrimPanel(ctx) {
     if (name === 'play') return play();
     if (name === 'move') { stop(); const ids = clips().map(node => node.id), at = ids.indexOf(s.pick), to = at + Number(value); if (at < 0 || to < 0 || to >= ids.length) return; return reorder(s.pick, to); }
     if (name === 'step') { stop(); const [edge, by] = value.split(':'), node = ctx.byId(s.pick); if (!node) return; const row = span(node); ctx.checkpoint?.(); return setEdge(edge, (edge === 'in' ? row.first : row.end) + Number(by), { light: true }); }
-    if (name === 'reset') { stop(); ctx.checkpoint?.(); for (const node of clips()) { delete node.skip; delete node.keep; } edited(); ctx.touch(); ctx.paint(); return render(); }
-    if (name === 'join') { stop(); const card = join(); if (!card) return; s.changed = false; await ctx.run(card.id); ctx.paint(); return render(); } }
+    if (name === 'reset') { stop(); ctx.checkpoint?.(); for (const node of clips()) { delete node.skip; delete node.keep; } ctx.touch(); ctx.paint(); return render(); }
+    if (name === 'join') { stop(); const card = join(); if (!card) return; await ctx.run(card.id); ctx.paint(); return render(); } }
 
   // --- pointer: the ends on the strip, a click on the strip, and the videos below picked or moved ----------
   const frameAt = (event, lane) => { const rect = lane.getBoundingClientRect(), node = ctx.byId(s.pick); return Math.round((event.clientX - rect.left) / Math.max(1, rect.width) * span(node).frames); };

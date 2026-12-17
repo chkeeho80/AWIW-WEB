@@ -1,6 +1,6 @@
 import { canonicalPublishAt, uploadMetadata } from './youtube-scheduling.mjs';
 import { createHash } from 'node:crypto';
-import { lstat, open } from 'node:fs/promises';
+import { lstat, open, readdir, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { createYouTubeCredentials } from './youtube-credentials.mjs';
 
@@ -29,6 +29,8 @@ export function createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,
   }
   const store = async jobId => createYouTubeCredentials({directory:join(dataDir,'youtube','management','upload-sessions',jobId),platform,...(protect?{protect}:{}),...(unprotect?{unprotect}:{})});
   async function saveSession(jobId,value) {const owner=await store(jobId);try{await owner.write('tokens',value);}finally{await owner.close();}}
+  // The resumable address is only needed while an upload can still be finished or confirmed.
+  async function forget(jobId) {if(!/^[0-9a-f-]{36}$/.test(String(jobId||'')))return;await rm(join(dataDir,'youtube','management','upload-sessions',jobId),{recursive:true,force:true});}
   async function loadSession(jobId) {const owner=await store(jobId);try{return await owner.read('tokens');}finally{await owner.close();}}
   function completed(data,job) {
     if(typeof data?.id!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(data.id)||data.snippet?.channelId!==job.input.channelId)throw error('youtube_upload_uncertain');
@@ -97,5 +99,5 @@ export function createYouTubeUpload({youtube,dataDir,resolveVideoAsset,platform,
     if(reply.status===308){const received=acknowledgedBytes(reply.headers.range,saved.total);if(received===null)throw error('youtube_upload_uncertain');if(update)await update({bytesSent:received,totalBytes:saved.total});if(reply.headers.location){const next=sessionUrl(reply.headers.location);if(!next)throw error('youtube_upload_uncertain');if(next!==saved.url)await saveSession(job.jobId,{...saved,url:next});}return null;}
     throw error('youtube_upload_uncertain');
   }
-  return {inspect,run,probe};
+  return {inspect,run,probe,forget};
 }

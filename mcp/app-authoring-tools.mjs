@@ -2,30 +2,17 @@ import * as z from 'zod/v4';
 import { createHash } from 'node:crypto';
 import { createHttpTool, identifier, readonlyHints, selectedFields } from './tool-support.mjs';
 import { redactSensitiveText } from '../backend/sensitive-text.mjs';
-import { normalizePromptsState } from '../backend/prompt-authoring-contracts.mjs';
-import { composeDraftOutput } from '../src/prompts-core.js';
-import { promptWorkRecord, promptWorkDeleted, updatePromptWorkRecord, promptWorkTimestamp } from '../src/prompt-work-records.js';
 import { mergeMusicSoundStyle } from '../src/music-sound-core.js';
 import { createAuthoringStatePatches } from '../backend/authoring-state-patch.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const text = maximum => z.string().max(maximum).refine(value => value.isWellFormed() && !value.includes('\0'));
 const id = identifier.max(160), revision = z.number().int().nonnegative();
-const tags = z.array(text(80)).max(64), enc = encodeURIComponent;
+const enc = encodeURIComponent;
 const writes = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
 const effect = (domain, action, required = false) => Object.freeze({ domain, action, confirmation: required ? 'required' : 'none', summary: `${action.replaceAll('-', ' ')} through the existing ${domain} owner.` });
 const fingerprint = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
-
-// These are authored documents, not general API bodies. Import has its own
-// native format validation and merge/deduplication owner after this size guard.
-const portable = z.record(z.string(), z.json()).refine(value => {
-  try {
-    const walk = (item, depth = 0) => depth <= 32 && (item === null || typeof item !== 'object' ||
-      (Array.isArray(item) ? item.every(child => walk(child, depth + 1)) : Object.entries(item).every(([key, child]) => !['__proto__', 'constructor', 'prototype'].includes(key) && walk(child, depth + 1))));
-    return walk(value) && Buffer.byteLength(JSON.stringify(value)) <= 3_000_000;
-  } catch { return false; }
-}, 'Use one native portable Prompt document up to 3,000,000 encoded JSON bytes (the MCP transport limit, below the native app 10 MiB collection limit).');
 
 function scrub(value, depth = 0) {
   if (depth > 24) throw fail(502, 'The authoring owner returned an excessively nested result.');
@@ -38,12 +25,10 @@ function scrub(value, depth = 0) {
 function bounded(value) {
   const result = scrub(value);
   if (Buffer.byteLength(JSON.stringify(result)) > 400000) {
-    if (result?.item?.variants && result.item.id) return { revision: result.revision, item: selectedFields(result.item, ['id', 'title', 'authoring_format', 'tags', 'favorite', 'updated_at']),
-      documentRead: { tool: 'awiw_app_prompt_document_read', document: 'saved', promptId: result.item.id }, contentOmitted: true };
     if (result?.id?.startsWith('prompt_ai_')) return { ...selectedFields(result, ['id','kind','status','phase','createdAt','updatedAt','finishedAt','completedStages','totalStages','error']),
       candidates: (result.candidates || []).map(item => selectedFields(item, ['id','status','label','modelId'])),
-      documentRead: { tool: 'awiw_app_prompt_document_read', document: 'prompt-ai-run', runId: result.id }, contentOmitted: true };
-    throw fail(413, 'The selected authoring result exceeds one MCP response. Use document_read chunks for work, Saved, card or export content, or choose a smaller page. A write may already have committed; read it before repeating.');
+      documentRead: { tool: 'awiw_app_prompt_document_read', runId: result.id }, contentOmitted: true };
+    throw fail(413, 'The selected authoring result exceeds one MCP response. Choose a smaller page. A write may already have committed; read it before repeating.');
   }
   return result;
 }
@@ -74,18 +59,6 @@ export function createAppAuthoringTools(http) {
     item.execute = async (input, options = {}) => bounded(await execute(item.inputSchema.parse(input), options));
     return item;
   };
-  const read = async (options, expectedRevision) => {
-    let content = '', revision = expectedRevision;
-    for (;;) {
-      const part = await http.request({ path: '/api/prompts/mcp/state-chunk', query: { offset: content.length, length: 32768, ...(revision === undefined ? {} : { expectedRevision: revision }) } }, options);
-      if (part.offset !== content.length || !Number.isSafeInteger(part.revision) || part.revision < 0 || revision !== undefined && revision !== part.revision || typeof part.text !== 'string' || !part.text.length && part.nextOffset !== null) throw fail(502, 'The Prompt document chunk did not match its owner revision.');
-      revision = part.revision; content += part.text;
-      if (content.length > 12 * 1024 * 1024) throw fail(413, 'The native Prompt collection exceeds its supported document bound.');
-      if (part.nextOffset === null) break;
-      if (part.nextOffset !== content.length) throw fail(502, 'The Prompt document chunk offset changed.');
-    }
-    return { revision, state: normalizePromptsState(JSON.parse(content)) };
-  };
   const readPromptRun = async (runId, options = {}) => {
     let content = '', expectedDigest;
     for (;;) {
@@ -97,55 +70,14 @@ export function createAppAuthoringTools(http) {
     }
     const run = JSON.parse(content); if (run.id !== runId) throw fail(502, 'The local Prompt run owner returned another run.'); return run;
   };
-  const commit = async (input, options, mutate, result) => {
-    const current = await read(options);
-    if (current.revision !== input.expectedRevision) throw fail(409, 'Prompt work changed. Read its current revision before editing; unrelated work was preserved.');
-    const before = structuredClone(current.state);
-    await mutate(current.state);
-    const state = normalizePromptsState(current.state);
-    const patches = createAuthoringStatePatches(before, state);
-    options.signal?.throwIfAborted();
-    const saved = await http.request({ method: 'PATCH', path: '/api/prompts/mcp/state', body: { revision: current.revision, patches } }, options);
-    try { const confirmed = await read(options, saved.revision); return { revision: saved.revision, ...result(confirmed.state) }; }
-    catch (error) { if (error.statusCode !== 409) throw error; return { revision: saved.revision, committed: true, changedAfterCommit: true, ...selectedFields(input, ['workId', 'promptId', 'boardId', 'cardId']), message: 'The write committed, then another writer changed this collection. Read its current record before continuing.' }; }
-  };
-  for (const restore of [false, true]) custom(`prompt_work_${restore ? 'restore' : 'delete'}`, `${restore ? 'Restore' : 'Soft-delete'} exactly one Saved prompt of Library › Prompts. Preserves its authoring body and original media. Does not delete asset files.`,
-    { type: z.enum(['saved']), workId: id, expectedRevision: revision }, (input, options) => commit(input, options, state => {
-      const deleted = promptWorkDeleted(state, input.type, input.workId);
-      if (restore ? !deleted : deleted) throw fail(409, `This Prompt work is already ${restore ? 'active' : 'deleted'}. Read its current record.`);
-      const timestamp = promptWorkTimestamp(state);
-      if (!state.saved.some(item => item.id === input.workId)) throw fail(404, 'The Saved prompt was not found.');
-      updatePromptWorkRecord(state, input.type, input.workId, { deleted_at: restore ? null : timestamp, ...(restore ? { restored_at: timestamp } : {}), updated_at: timestamp });
-    }, state => ({ type: input.type, workId: input.workId, metadata: promptWorkRecord(state, input.type, input.workId) })), true);
-  custom('prompt_library_delete', 'Delete one exact reusable Library phrase, retaining Saved prompts and media. No restore archive exists for Library phrases; inspect it before approval.',
-    { promptId: id, expectedRevision: revision }, (input, options) => commit(input, options, state => { if (!state.library.some(item => item.id === input.promptId)) throw fail(404, 'The Library phrase was not found.'); state.library = state.library.filter(item => item.id !== input.promptId); state.favorites = state.favorites.filter(key => key !== input.promptId); }, () => ({ promptId: input.promptId, deleted: true })), true);
-  custom('prompt_item_properties_set', 'Set favorite and/or tags on exactly one Library or Saved record. Omitted properties and unrelated favorites are retained; it never toggles an inferred value.',
-    { kind: z.enum(['library', 'saved']), itemId: id, expectedRevision: revision, favorite: z.boolean().optional(), tags: tags.optional() }, (input, options) => commit(input, options, state => {
-      const item = state[input.kind].find(row => row.id === input.itemId);
-      if (!item || input.kind === 'saved' && promptWorkDeleted(state, 'saved', input.itemId)) throw fail(404, 'The selected active Prompt item was not found.');
-      Object.assign(item, selectedFields(input, ['favorite', 'tags'])); item.updated_at = promptWorkTimestamp(state);
-      if (input.favorite !== undefined) state.favorites = [...new Set([...state.favorites.filter(key => key !== input.itemId), ...(input.favorite ? [input.itemId] : [])])];
-    }, () => ({ kind: input.kind, itemId: input.itemId, updated: true })));
-  custom('prompt_portable_export', 'Read native Prompt portable export metadata. Set inline=true for a small document; larger exports use document_read chunks with a stable digest. Returns authoring data only, not a browser save dialog or external upload.', { inline: z.boolean().default(false) }, async (input, options) => {
-    const current = await read(options), document = { format: 'awiw-prompts', schema_version: 1, state: current.state }, serialized = JSON.stringify(scrub(document));
-    return { revision: current.revision, format: document.format, schema_version: 1, totalBytes: Buffer.byteLength(serialized), documentDigest: fingerprint(scrub(document)), ...(input.inline && Buffer.byteLength(serialized) < 390000 ? { state: document.state } : { contentOmitted: true, documentRead: { tool: 'awiw_app_prompt_document_read', document: 'export' } }) };
-  }, false, true);
-  add('prompt_portable_import', 'Merge one explicit native portable Prompt document up to 3,000,000 encoded JSON bytes with the original deduplication/import owner. This MCP input limit is lower than the native app 10 MiB collection limit. No automatic multi-part import, browser file picker or arbitrary path is provided; split a larger export into native Library/board documents explicitly or import it in the app. Existing records are preserved by the native merge owner.',
-    z.strictObject({ document: portable, token: text(160).min(1).optional() }), input => ({ method: 'POST', path: '/api/prompts/import', query: { view: 'mcp-summary' }, body: input }), value => ({ ...selectedFields(value, ['revision', 'imported', 'alreadyImported']), stateOmitted: true, documentRead: { tool: 'awiw_app_prompt_document_read', document: 'export' } }));
-  custom('prompt_document_read', 'Read a complete Saved prompt, Library phrase, local writing run or portable export in bounded JSON-text chunks (up to 16,384 UTF-16 code units per call). Concatenate text before JSON.parse; chunks may split an escape or surrogate pair. Bind subsequent calls to documentDigest and restart from zero if the selected content changed. This preserves full authored content rather than silently truncating a native document.',
-    { document: z.enum(['saved', 'library', 'export', 'prompt-ai-run']), promptId: id.optional(), runId: id.optional(), offset: z.number().int().min(0).max(12 * 1024 * 1024).default(0), length: z.number().int().min(1).max(16384).default(16384), expectedDigest: digest.optional() }, async (input, options) => {
-      const required = { saved: ['promptId'], library: ['promptId'], export: [], 'prompt-ai-run': ['runId'] }[input.document];
-      if (['promptId', 'runId'].some(key => required.includes(key) ? !input[key] : input[key] !== undefined)) throw fail(400, 'Choose only the exact identifier fields for this document type.');
+  custom('prompt_document_read', 'Read a complete local Prompt writing run in bounded JSON-text chunks (up to 16,384 UTF-16 code units per call). Concatenate text before JSON.parse; chunks may split an escape or surrogate pair. Bind subsequent calls to documentDigest and restart from zero if the run changed. This preserves full authored content rather than silently truncating a native document.',
+    { runId: id, offset: z.number().int().min(0).max(2 * 1024 * 1024).default(0), length: z.number().int().min(1).max(16384).default(16384), expectedDigest: digest.optional() }, async (input, options) => {
       if (input.offset && !input.expectedDigest) throw fail(400, 'Bind subsequent chunks to the original document digest.');
-      const current = input.document === 'prompt-ai-run' ? {} : await read(options), state = current.state;
-      const document = input.document === 'prompt-ai-run' ? await readPromptRun(input.runId, options) : input.document === 'export' ? { format: 'awiw-prompts', schema_version: 1, state }
-        : state[input.document === 'saved' ? 'saved' : 'library'].find(item => item.id === input.promptId);
-      if (!document) throw fail(404, 'The selected native Prompt document was not found.');
-      const safe = scrub(document), documentDigest = fingerprint(safe), content = JSON.stringify(safe);
-      if (input.expectedDigest && input.expectedDigest !== documentDigest) throw fail(409, 'The selected native Prompt document changed. Restart at offset zero.');
+      const safe = scrub(await readPromptRun(input.runId, options)), documentDigest = fingerprint(safe), content = JSON.stringify(safe);
+      if (input.expectedDigest && input.expectedDigest !== documentDigest) throw fail(409, 'The selected local Prompt writing run changed. Restart at offset zero.');
       if (input.offset > content.length) throw fail(400, 'The document offset is beyond its end.');
       const end = Math.min(content.length, input.offset + input.length);
-      return { ...(current.revision === undefined ? {} : { revision: current.revision }), document: input.document, ...selectedFields(input, required), documentDigest, offset: input.offset, nextOffset: end < content.length ? end : null, totalCharacters: content.length, totalBytes: Buffer.byteLength(content), text: content.slice(input.offset, end) };
+      return { runId: input.runId, documentDigest, offset: input.offset, nextOffset: end < content.length ? end : null, totalCharacters: content.length, totalBytes: Buffer.byteLength(content), text: content.slice(input.offset, end) };
     }, false, true);
 
   const aiPair = z.tuple([identifier.max(120), identifier.max(120)]).refine(pair => pair[0] !== pair[1], 'Choose two different models.');
@@ -200,22 +132,5 @@ export function createAppAuthoringTools(http) {
       options.signal?.throwIfAborted(); const saved = await http.request({ method: 'PATCH', path: '/api/composer/works/music/mcp/work', body: { revision: current.revision, workId: input.workId, patches: createAuthoringStatePatches(before, item) } }, options);
       return { revision: saved.revision, workId: input.workId, committed: true, changedWriting: { lyrics: candidate.lyrics, styleChanged: !snapshot.styleLocked && fingerprint(candidate.style) !== current.styleDigest }, nativeSettingsPreserved: true, browserTabsControlled: false };
     }, false, false, 'music');
-  const reviewNames = new Set(['prompt_work_delete', 'prompt_work_restore', 'prompt_library_delete']);
-  for (const tool of tools) if (reviewNames.has(tool.name.replace('awiw_app_', ''))) tool.prepareApproval = async (input, options = {}) => {
-    const parsed = tool.inputSchema.parse(input), current = await read(options), state = current.state, name = tool.name.replace('awiw_app_', '');
-    if (current.revision !== parsed.expectedRevision) throw fail(409, 'The selected Prompt record changed. Read and review its current revision.');
-    let selected;
-    if (name === 'prompt_library_delete') {
-      const phrase = state.library.find(item => item.id === parsed.promptId); if (!phrase) throw fail(404, 'The exact Library phrase was not found.');
-      selected = { ...selectedFields(phrase, ['id', 'title', 'authoring_format', 'tags', 'favorite']), textPreview: phrase.text.slice(0, 4000), textTruncated: phrase.text.length > 4000, contentDigest: fingerprint(phrase), restoreAvailable: false };
-    } else {
-      const item = state.saved.find(item => item.id === parsed.workId);
-      if (!item) throw fail(404, 'The exact Saved prompt was not found.');
-      const draft = item.draft || item;
-      selected = { workId: parsed.workId, type: parsed.type || 'draft', title: draft.title, authoring_format: draft.authoring_format, metadata: promptWorkRecord(state, parsed.type || 'draft', parsed.workId), contentDigest: fingerprint(draft), originalMediaPreserved: true };
-      { const content = composeDraftOutput(draft); selected.positivePreview = content.positive.slice(0, 4000); selected.negativePreview = content.negative.slice(0, 2000); selected.contentTruncated = content.positive.length > 4000 || content.negative.length > 2000; selected.archivePreserved = true; }
-    }
-    return bounded({ revision: current.revision, selected });
-  };
   return tools;
 }

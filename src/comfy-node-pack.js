@@ -1,11 +1,12 @@
 import { t } from './i18n.js';
+import { loadPart } from './lazy-workspace.js';
 import './locales/comfy-node-pack.js';
 
 const tr=(key,values)=>t(`comfyNodePack.${key}`,values);
 const emptyStatus=()=>({state:'unknown',canInstall:false,canUpdate:false,runtime:'unknown',loaded:null});
 const isReady=status=>['installed','existing','update-available'].includes(status?.state)&&status.runtime==='running'&&status.loaded===true;
 
-export function createComfyNodePack({api,esc,toast=()=>{},onLauncher=()=>{},onReload=()=>{},onStatus=()=>{},loadGuide=()=>import('./comfy-node-guide.js')}={}) {
+export function createComfyNodePack({api,esc,toast=()=>{},onLauncher=()=>{},onReload=()=>{},onStatus=()=>{},loadGuide=()=>loadPart(()=>import('./comfy-node-guide.js'))}={}) {
   let host=null,environment=null,dialog=null,opener=null,events=null,epoch=0;
   let current=emptyStatus(),phase='idle',error='',errorDetail='',pending=null,review=null,guide=null,guidePending=false;
   const environmentId=()=>typeof environment==='string'?environment:environment?.id;
@@ -114,7 +115,7 @@ export function createComfyNodePack({api,esc,toast=()=>{},onLauncher=()=>{},onRe
   }
   async function openGuide(){
     if(mutating()||guidePending||!host?.isConnected)return;const own=epoch,opened=dialog;guidePending=true;paint();
-    try{if(!guide){const module=await loadGuide();if(own!==epoch)return;guide=module.createComfyNodeGuide();}if(own===epoch&&host?.isConnected&&dialog===opened){guidePending=false;paint();dialog?.querySelector('[data-node-pack="guide"]')?.focus();guide.open();}}catch(failure){if(own===epoch)toast(tr('guideFailed'));}finally{if(own===epoch&&guidePending){guidePending=false;paint();}}
+    try{if(!guide){const module=await loadGuide();if(own!==epoch)return;guide=module.createComfyNodeGuide();}if(own===epoch&&host?.isConnected&&dialog===opened){guidePending=false;paint();dialog?.querySelector('[data-node-pack="guide"]')?.focus();guide.open();}}catch(failure){if(own===epoch&&!failure?.outdated)toast(tr('guideFailed'));}finally{if(own===epoch&&guidePending){guidePending=false;paint();}}
   }
   async function ensureReady(){
     const own=epoch;await refresh();

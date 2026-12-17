@@ -1,7 +1,8 @@
 import { genres, musicGenres } from './reminique-preference-scope.mjs';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { exactLength, requestWords } from './reminique-intent.mjs';
-import { musicBpmPattern as bpmPattern, plainLyricLines, SUNG_SECONDS, sungSeconds } from './home-media.mjs';
+import { musicBpmPattern as bpmPattern, SUNG_SECONDS, sungSeconds } from './home-media.mjs';
+import { plainLyricLines } from './song-lyrics.mjs';
 
 // Read production instructions, never words inside a quoted title or lyric.
 const words=idea=>requestWords(idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'(?!\w)|「[^」]*」/g,' '));

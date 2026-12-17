@@ -1,7 +1,7 @@
 import { fail as appFail } from './app-error.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
-import { datedOutputFolder } from './generation-output-folders.mjs';
+import { datedOutputFolder } from '../src/generation-output-folders.js';
 import { audioGraphFor, audioOutputChoices, audioCheckValue as checkValue, audioDefinitions as definitions,
   audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 

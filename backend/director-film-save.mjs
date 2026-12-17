@@ -3,12 +3,11 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
-import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { fileSignatureMs as signature, strictlyInsidePath as inside } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
-const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const identity = stat => [stat.dev, stat.ino].join(':');
 const exists = async file => { try { return await fs.lstat(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; } };
 const name = (value,fallback='Director film') => String(value || fallback).replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 100) || fallback;

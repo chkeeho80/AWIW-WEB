@@ -18,11 +18,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createImageMetadataReader } from './gallery-metadata-reader.mjs';
 import { fileURLToPath } from 'node:url';
 import { promises as fs } from 'node:fs';
-import { galleryMediaTypeSql, isVideo } from './gallery-media-types.mjs';
+import { galleryMediaTypeSql, isAudio, isVideo } from './gallery-media-types.mjs';
 import { galleryMetadataRevision } from './gallery-metadata.mjs';
 import { intentHistory } from './reminique-lora-pairs.mjs';
 import { pairingSignalIds } from './reminique-library-scope.mjs';
-import { isAudio } from './gallery-audio.mjs';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { measureRuntimeSync } from './runtime-latency-probe.mjs';
 import { openGalleryDatabase } from './gallery-schema.mjs';
@@ -58,7 +57,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     searchIndex=createGallerySearch(db);
     presenceIndex=createGalleryPresence(db,{metadataRevisionSql});
     modelLinks=createGalleryModelLinks(db,{getCachedVersion});
-    relationIndex=createGalleryRelationsIndex(db,{prepareReferences:modelLinks.prepare,decorateRelations:modelLinks.decorate,resolveResources:references=>(relationResolver||resolveResources||g.fallbackRelations)(references,{remote:false})});
+    relationIndex=createGalleryRelationsIndex(db,{prepareReferences:modelLinks.prepare,decorateRelations:modelLinks.decorate,resolveResources:references=>(relationResolver||resolveResources||details.fallbackRelations)(references,{remote:false})});
     preparationIssues=createGalleryPreparationIssues(db);
     await fs.mkdir(cacheDir,{recursive:true});
     if((await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache cannot be a symbolic link.');
@@ -68,7 +67,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     throw cause;
   }
   const scans=new Map(),watchers=new Map(),watchStarts=new Set(),removingSources=new Set(),thumbnailJobs=new Map(),thumbnailJobSources=new Map(),thumbnailWaiters=[],deletionSources=new Map(),metadataJobs=new Map(),thumbnailRequests=new Map();
-  let closed=false,catalogDisposed=false,stopPromise=null,closePromise=null,thumbnailActive=0,preparing=null,preparationTimer=null,preparationSourceCursor=0,searchTimer=null,searching=null;
+  let closed=false,catalogDisposed=false,stopPromise=null,closePromise=null,preparing=null,searchTimer=null,searching=null;
   const renderThumbnail=createGalleryThumbnailRenderer({scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
   const videoProcessor=createGalleryVideoProcessor({...videoProcessorOptions,scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');}});
   const waveforms=createGalleryWaveforms({...waveformOptions,scratchDir:cacheReal,validateScratch:async()=>{if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery waveform cache moved.');}});
@@ -80,7 +79,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   const {listSources,listImages,listCollections}=queries;
   const productionLinks=createGalleryProductionLinks(db);
   // The sections of the library by where a thing was made (gallery-origins.mjs).
-  const origins=createGalleryOrigins(db);let originWorksProvider=null,legacyPlaced=false;
+  const origins=createGalleryOrigins(db);let originWorksProvider=null;
   const managedSourceIds=()=>{const managed=key(managedComfyPaths(appRoot).outputDirectory);return listSources().filter(source=>key(source.path)===managed).map(source=>source.id);};
   // Sorting the output folders into sections reads every image of the managed output, so it runs again only when the
   // catalog's images (or the managed sources) changed, not on every list a person opens.
@@ -97,138 +96,19 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     let names=[];try{names=typeof originWorksProvider==='function'?await originWorksProvider():[];}catch{names=[];}
     const named=new Map(names.map(work=>[work.id,work])),works=rows.map(row=>({id:row.id,name:named.get(row.id)?.name||'',trashed:named.get(row.id)?.trashed===true,used:row.used,discarded:row.total-row.used})).sort((a,b)=>Number(a.trashed)-Number(b.trashed)||a.name.localeCompare(b.name));
     return{sections,canvas:{used:works.reduce((sum,work)=>sum+work.used,0),discarded:works.reduce((sum,work)=>sum+work.discarded,0),works}};}
-  // What the service's parts (gallery-*.mjs, split by what they do) read from each other, when they use it.
-  const g={
-    get db(){return db;},
-    get productionLinks(){return productionLinks;},
-    get queries(){return queries;},
-    get closed(){return closed;},
-    get legacyPlaced(){return legacyPlaced;},set legacyPlaced(value){legacyPlaced=value;},
-    get origins(){return origins;},
-    get managedSourceIds(){return managedSourceIds;},
-    get listSources(){return listSources;},
-    get waveformRequests(){return waveformRequests;},
-    get removingSources(){return removingSources;},
-    get deletionSources(){return deletionSources;},
-    get waveforms(){return waveforms;},
-    get row(){return row;},
-    get cacheDir(){return cacheDir;},
-    get cacheReal(){return cacheReal;},
-    get thumbName(){return thumbName;},
-    get thumbnailRequests(){return thumbnailRequests;},
-    get thumbnailJobs(){return thumbnailJobs;},
-    get thumbnailJobSources(){return thumbnailJobSources;},
-    get thumbnailActive(){return thumbnailActive;},set thumbnailActive(value){thumbnailActive=value;},
-    get thumbnailWaiters(){return thumbnailWaiters;},
-    get videoProcessor(){return videoProcessor;},
-    get renderThumbnail(){return renderThumbnail;},
-    get preparationIssues(){return preparationIssues;},
-    get preparationProgress(){return preparationProgress;},
-    get metadataJobs(){return metadataJobs;},
-    get scheduleSearch(){return scheduleSearch;},
-    get metadataReader(){return metadataReader;},
+  // What changes while the service runs, read by its parts (gallery-*.mjs, split by what they do) when they use it.
+  // Everything else each part uses is handed to it once, when it is made.
+  const live={get closed(){return closed;},get catalogDisposed(){return catalogDisposed;},get searching(){return searching;},get relating(){return relating;},
+    get productionRefreshing(){return linkSync.productionRefreshing;},get productionLinksState(){return linkSync.productionLinksState;},
     get preparing(){return preparing;},set preparing(value){preparing=value;},
-    get preparationTimer(){return preparationTimer;},set preparationTimer(value){preparationTimer=value;},
-    get preparationDelayMs(){return preparationDelayMs;},
-    get source(){return source;},
-    get preparationSourceCursor(){return preparationSourceCursor;},set preparationSourceCursor(value){preparationSourceCursor=value;},
-    get writeProgress(){return writeProgress;},
-    get scheduleRelations(){return scheduleRelations;},
-    get watchers(){return watchers;},
-    get scans(){return scans;},
-    get watchDebounceMs(){return watchDebounceMs;},
-    get watchStarts(){return watchStarts;},
-    get appRoot(){return appRoot;},
-    get dataDir(){return dataDir;},
-    get onActivity(){return onActivity;},
-    get enqueuePreparation(){return enqueuePreparation;},
-    get memoryHistory(){return memoryHistory;},
-    get startup(){return startup;},
-    get searchIndex(){return searchIndex;},
-    get relationIndex(){return relationIndex;},
-    get library(){return library;},
-    get localFilenameAnswer(){return localFilenameAnswer;},
-    get refreshRelationCatalog(){return refreshRelationCatalog;},
-    get modelLinks(){return modelLinks;},
-    get localFilenameAnswersFor(){return localFilenameAnswersFor;},
-    get resolveResources(){return resolveResources;},
-    get catalogDisposed(){return catalogDisposed;},
-    get searchTimer(){return searchTimer;},set searchTimer(value){searchTimer=value;},
-    get relationTimer(){return relationTimer;},set relationTimer(value){relationTimer=value;},
-    get clearProgressTimer(){return clearProgressTimer;},
-    get searching(){return searching;},
-    get relating(){return relating;},
-    get facetReader(){return facetReader;},
-    get originCounts(){return originCounts;},
-    get listImages(){return listImages;},
-    get progressTimes(){return progressTimes;},
-    get table(){return table;},
-    get requestFilenameLookup(){return requestFilenameLookup;},
-    get answerFilenameMatch(){return answerFilenameMatch;},
-    get listCollections(){return listCollections;},
-    get cachedPicturePreview(){return fileAccess.cachedPicturePreview;},
-    get reminiquePicture(){return details.reminiquePicture;},
-    get handle(){return routes.handle;},
-    get waitForScans(){return indexing.waitForScans;},
-    get setCharacterLinksProvider(){return linkSync.setCharacterLinksProvider;},
-    get refreshCharacterLinks(){return linkSync.refreshCharacterLinks;},
-    get syncCharacterLinks(){return linkSync.syncCharacterLinks;},
-    get setProductionLinksProvider(){return linkSync.setProductionLinksProvider;},
-    get refreshProductionLinks(){return linkSync.refreshProductionLinks;},
-    get syncProductionLinks(){return linkSync.syncProductionLinks;},
-    get reminiqueReceipts(){return linkSync.reminiqueReceipts;},
-    get reminiqueAssets(){return linkSync.reminiqueAssets;},
-    get productionCatalog(){return linkSync.productionCatalog;},
-    get productionAliases(){return linkSync.productionAliases;},
-    get assetsAtFiles(){return linkSync.assetsAtFiles;},
-    get addSource(){return indexing.addSource;},
-    get addManagedOutputSource(){return indexing.addManagedOutputSource;},
-    get indexImageAsset(){return indexing.indexImageAsset;},
-    get indexSavedFilm(){return indexing.indexSavedFilm;},
-    get indexGeneratedMusic(){return indexing.indexGeneratedMusic;},
-    get refreshSavedFilm(){return indexing.refreshSavedFilm;},
-    get scanSource(){return indexing.scanSource;},
-    get pauseSource(){return indexing.pauseSource;},
-    get resumeSource(){return indexing.resumeSource;},
-    get detail(){return details.detail;},
-    get readImageForEdit(){return fileAccess.readImageForEdit;},
-    get relatedImages(){return details.relatedImages;},
-    get getDeletionAsset(){return fileOperations.getDeletionAsset;},
-    get refreshDeletionAsset(){return fileOperations.refreshDeletionAsset;},
-    get acquireDeletionLease(){return fileOperations.acquireDeletionLease;},
-    get acquireAssetLease(){return fileOperations.acquireAssetLease;},
-    get assertMoveDestination(){return fileOperations.assertMoveDestination;},
-    get commitMove(){return fileOperations.commitMove;},
-    get getMoveReceipt(){return fileOperations.getMoveReceipt;},
-    get commitDeletion(){return fileOperations.commitDeletion;},
-    get getDeletionReceipt(){return fileOperations.getDeletionReceipt;},
-    get removeImageRecord(){return fileOperations.removeImageRecord;},
-    get fallbackRelations(){return details.fallbackRelations;},
-    get cacheFile(){return fileAccess.cacheFile;},
-    get openFile(){return fileAccess.openFile;},
-    get openImagePreview(){return fileAccess.openImagePreview;},
-    get thumbnail(){return fileAccess.thumbnail;},
-    get validateRoot(){return fileAccess.validateRoot;},
-    get checked(){return fileAccess.checked;},
-    get schedulePreparation(){return preparation.schedulePreparation;},
-    get productionStatus(){return linkSync.productionStatus;},
-    get readMetadata(){return preparation.readMetadata;},
-    get readOpenedMetadata(){return preparation.readOpenedMetadata;},
-    get publishMetadata(){return preparation.publishMetadata;},
-    get clearPreparationTimer(){return preparation.clearPreparationTimer;},
-    get productionRefreshing(){return linkSync.productionRefreshing;},
-    get productionLinksState(){return linkSync.productionLinksState;},
-    get startWatch(){return indexing.startWatch;},
-    get stopWatch(){return indexing.stopWatch;},
-    get audioWaveform(){return fileAccess.audioWaveform;},
-    get prepareOne(){return preparation.prepareOne;},
-  };
-  const linkSync=createGalleryLinkSync(g);
+    get searchTimer(){return searchTimer;},set searchTimer(value){searchTimer=value;},get relationTimer(){return relationTimer;},set relationTimer(value){relationTimer=value;}};
+  const linkSync=createGalleryLinkSync({db,listSources,managedSourceIds,origins,productionLinks,queries,live});
+  const {productionStatus,refreshCharacterLinks,refreshProductionLinks}=linkSync;
   function source(id){const row=db.prepare('SELECT * FROM sources WHERE id=?').get(id);if(!row)throw failure(404,'The Gallery folder could not be found.');return row;}
   function row(id){const r=db.prepare('SELECT i.*,p.metadata_state,p.thumbnail_state,s.path AS source_path,s.identity AS source_identity,s.name AS source_name,s.status AS source_status FROM images i JOIN sources s ON s.id=i.source_id LEFT JOIN preparation p INDEXED BY preparation_image_status ON p.image_id=i.id AND p.signature=i.signature WHERE i.id=?').get(id);if(!r)throw failure(404,'The image could not be found.');return r;}
   const thumbName=(r,sig=r.signature)=>createHash('sha256').update('awiw-thumb-v1:384:webp:'+r.id+':'+sig).digest('hex')+'.webp';
   // Library table: every picture on one surface (gallery-table.mjs). Reads cached thumbnails only.
-  const table=createGalleryTable({db,dataDir,catalogRevision:createGalleryTableRevision(db),openCachedThumbnail:name=>g.cacheFile(name),thumbnailName:thumbName,resolveBases:()=>queries.resolvedBases().bases,isClosed:()=>closed});
+  const table=createGalleryTable({db,dataDir,catalogRevision:createGalleryTableRevision(db),openCachedThumbnail:name=>cacheFile(name),thumbnailName:thumbName,resolveBases:()=>queries.resolvedBases().bases,isClosed:()=>closed});
   function writeProgress(id,p){p.updatedAt=now();measureRuntimeSync('gallery.progressWrite',()=>db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id));const s=source(id);if(s)measureRuntimeSync('gallery.progressActivity',()=>onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]}));}
   function clearProgressTimer(id){clearTimeout(progressTimers.get(id));progressTimers.delete(id);}
   function preparationProgress(id,force=false){
@@ -306,12 +186,15 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     }
     db.prepare("INSERT INTO preparation(image_id,source_id,signature,metadata_state,thumbnail_state) VALUES(?,?,?,?,?) ON CONFLICT(image_id) DO UPDATE SET signature=excluded.signature,metadata_state=excluded.metadata_state,thumbnail_state=excluded.thumbnail_state,error='',metadata_error='',metadata_reason='',thumbnail_error='',thumbnail_reason='',thumbnail_limit_bytes=NULL").run(r.id,r.source_id,r.signature,r.metadata_signature===r.signature&&r.metadata_revision===galleryMetadataRevision(r.format)?'ready':'pending',r.thumbnail_signature===r.signature?'ready':'pending');
   }
-  const fileAccess=createGalleryFileAccess(g);
-  const preparation=createGalleryPreparation(g);
-  const indexing=createGalleryIndexing(g);
-  const details=createGalleryDetail(g);
-  const fileOperations=createGalleryFileOperations(g);
-  const routes=createGalleryRoutes(g);
+  const fileAccess=createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,preparationIssues,preparationProgress,removingSources,renderThumbnail,row,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,thumbnailWaiters,videoProcessor,waveformRequests,waveforms,live});
+  const {audioWaveform,cacheFile,checked,openFile,openImagePreview,thumbnail,validateRoot}=fileAccess;
+  const preparation=createGalleryPreparation({db,deletionSources,metadataJobs,metadataReader,openFile,openImagePreview,preparationDelayMs,preparationIssues,preparationProgress,removingSources,row,scheduleRelations,scheduleSearch,source,thumbnail,videoProcessor,writeProgress,live});
+  const {clearPreparationTimer,publishMetadata,readMetadata,readOpenedMetadata,schedulePreparation}=preparation;
+  const indexing=createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,deletionSources,enqueuePreparation,listSources,memoryHistory,onActivity,preparationProgress,queries,relationIndex,removingSources,scans,schedulePreparation,scheduleSearch,searchIndex,source,startup,validateRoot,watchDebounceMs,watchStarts,watchers,writeProgress,live});
+  const {addSource,pauseSource,resumeSource,scanSource,startWatch,stopWatch}=indexing;
+  const details=createGalleryDetail({db,enqueuePreparation,library,localFilenameAnswer,localFilenameAnswersFor,modelLinks,openFile,preparationProgress,productionStatus,readMetadata,refreshCharacterLinks,refreshProductionLinks,refreshRelationCatalog,relationIndex,resolveResources,row,schedulePreparation,scheduleRelations,scheduleSearch,searchIndex,live});
+  const fileOperations=createGalleryFileOperations({cacheDir,cacheFile,checked,clearPreparationTimer,clearProgressTimer,db,deletionSources,metadataJobs,openFile,preparationProgress,productionLinks,publishMetadata,queries,readOpenedMetadata,removingSources,row,scanSource,scans,schedulePreparation,scheduleRelations,scheduleSearch,source,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,validateRoot,live});
+  const routes=createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail:details.detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,originCounts,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord:fileOperations.removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row,scanSource,scans,scheduleRelations,scheduleSearch,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live});
   // Old rows still hold each ComfyUI graph twice; rewrite them compactly while nothing else is busy.
   const stopCompaction=startMetadataCompaction(db,{log:message=>console.log(message),isBusy:()=>!!(preparing||searching||relating||deletionSources.size)});
   // Stop producers before HTTP drains their consumers. In particular, waiting
@@ -324,8 +207,8 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     closed=true;stopCompaction();attempt(()=>table.close());attempt(()=>unsubscribeRelations?.());attempt(()=>unsubscribeModels?.());
     if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}
     for(const id of progressTimers.keys())clearProgressTimer(id);progressTimes.clear();
-    g.clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}
-    for(const id of watchers.keys())attempt(()=>g.stopWatch(id));
+    clearPreparationTimer();if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}
+    for(const id of watchers.keys())attempt(()=>stopWatch(id));
     for(const waiting of thumbnailWaiters.splice(0))waiting.reject(failure(503,'Gallery is closed.'));
     for(const scan of scans.values())scan.cancel=true;
     attempt(()=>metadataReader.close());attempt(()=>videoProcessor.close());attempt(()=>waveforms.close());
@@ -359,13 +242,13 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     const persisted=source(item.id);
     const previous=json(persisted.progress)||{metadata:{completed:0,total:null,failed:0},thumbnails:{completed:0,total:null,failed:0}};
     if(previous.startedAt&&['complete','error','paused'].includes(previous.status))onActivity({kind:'scan',sourceKind:'gallery',baseline:true,imported:true,data:{id:item.id,name:persisted.name,path:persisted.path,progress:previous}});
-    if(item.paused){if(item.watch_enabled)g.startWatch(item.id);continue;}
+    if(item.paused){if(item.watch_enabled)startWatch(item.id);continue;}
     writeProgress(item.id,{...previous,runId:randomUUID(),trigger:'startup',status:'running',phase:'discovering',discovered:0,total:null,indexed:0,unchanged:0,updated:0,added:0,missing:0,current:'',startedAt:now(),error:''});db.prepare("UPDATE sources SET status='scanning',error='' WHERE id=?").run(item.id);
-    const task=(async()=>{await yieldTurn();if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await g.startWatch(item.id);else await g.scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
+    const task=(async()=>{await yieldTurn();if(closed||removingSources.has(item.id)||source(item.id).paused)return;if(item.watch_enabled)await startWatch(item.id);else await scanSource(item.id,{trigger:'startup'});})().finally(()=>startup.delete(task));startup.add(task);
   }
   scheduleSearch();
   // What a person put into a collection is kept: no tidying up elsewhere in the app takes it away (2026-11-29: the place pictures
   // once kept on characters live on in a collection of their own).
   const collectedAssetIds=()=>db.prepare('SELECT DISTINCT image_id FROM collection_images').all().map(row=>row.image_id);
-  return{cachedPicturePreview:g.cachedPicturePreview,reminiqueSignalIds:(ids,tests,media)=>pairingSignalIds(db,ids,tests,media),reminiquePairHistory:options=>intentHistory({...options,db}),reminiquePicture:g.reminiquePicture,queries,listCollections,collectedAssetIds,warmTable:async(mediaType='image')=>{if(closed)return;/* What the canvases and characters have claimed is known first, so the first list made after a start leaves it out. */await g.refreshProductionLinks().catch(()=>{});await g.refreshCharacterLinks().catch(()=>{});if(!closed)await table.read(mediaType);},activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle:g.handle,stop,close,waitForScans:g.waitForScans,async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){g.clearPreparationTimer();if(preparing)await preparing;const more=await g.prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},setCharacterLinksProvider:g.setCharacterLinksProvider,refreshCharacterLinks:g.refreshCharacterLinks,syncCharacterLinks:g.syncCharacterLinks,recordOrigins,originCounts,setOriginWorksProvider(provider){originWorksProvider=typeof provider==='function'?provider:null;},setProductionLinksProvider:g.setProductionLinksProvider,refreshProductionLinks:g.refreshProductionLinks,catalogRevision,syncProductionLinks:g.syncProductionLinks,reminiqueReceipts:g.reminiqueReceipts,reminiqueAssets:g.reminiqueAssets,productionCatalog:g.productionCatalog,productionAliases:g.productionAliases,assetsAtFiles:g.assetsAtFiles,listSources,addSource:g.addSource,addManagedOutputSource:g.addManagedOutputSource,indexImageAsset:g.indexImageAsset,indexSavedFilm:g.indexSavedFilm,indexGeneratedMusic:g.indexGeneratedMusic,refreshSavedFilm:g.refreshSavedFilm,scanSource:g.scanSource,pauseSource:g.pauseSource,resumeSource:g.resumeSource,listImages,detail:g.detail,readImageForEdit:g.readImageForEdit,relatedImages:g.relatedImages,getDeletionAsset:g.getDeletionAsset,refreshDeletionAsset:g.refreshDeletionAsset,acquireDeletionLease:g.acquireDeletionLease,acquireAssetLease:g.acquireAssetLease,assertMoveDestination:g.assertMoveDestination,commitMove:g.commitMove,getMoveReceipt:g.getMoveReceipt,commitDeletion:g.commitDeletion,getDeletionReceipt:g.getDeletionReceipt,removeImageRecord:g.removeImageRecord};
+  return{cachedPicturePreview:fileAccess.cachedPicturePreview,reminiqueSignalIds:(ids,tests,media)=>pairingSignalIds(db,ids,tests,media),reminiquePairHistory:options=>intentHistory({...options,db}),reminiquePicture:details.reminiquePicture,queries,listCollections,collectedAssetIds,warmTable:async(mediaType='image')=>{if(closed)return;/* What the canvases and characters have claimed is known first, so the first list made after a start leaves it out. */await refreshProductionLinks().catch(()=>{});await refreshCharacterLinks().catch(()=>{});if(!closed)await table.read(mediaType);},activityTarget(type,id){if(type==='image'){const r=db.prepare('SELECT i.file,i.favorite,i.format,i.relative_path,s.path AS source_path FROM images i JOIN sources s ON s.id=i.source_id WHERE i.id=?').get(id);return r?{name:r.file,path:path.join(r.source_path,r.relative_path),favorite:Boolean(r.favorite),mediaType:isAudio(r.format)?'audio':isVideo(r.format)?'video':'image'}:null;}if(type==='collection')return db.prepare('SELECT name FROM collections WHERE id=?').get(id)||null;return null;},activitySources:()=>db.prepare('SELECT id,name,path,progress FROM sources').all().map(s=>({...s,progress:json(s.progress),sourceKind:'gallery'})),handle:routes.handle,stop,close,waitForScans:indexing.waitForScans,async waitForSearch(options={}){for(;;){if(searchTimer){clearImmediate(searchTimer);searchTimer=null;}if(searching)await searching;if(closed)return;const result=searchIndex.step(options),presence=presenceIndex.step();for(const id of result.sources)preparationProgress(id);if(!result.more&&!presence.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},async waitForPreparation(){await this.waitForScans();for(;;){clearPreparationTimer();if(preparing)await preparing;const more=await preparation.prepareOne();if(!more)break;}await this.waitForSearch();await this.waitForRelations();},async waitForRelations(options={}){await this.waitForSearch(options);for(;;){if(relationTimer){clearTimeout(relationTimer);relationTimer=null;}if(relating)await relating;if(closed)return;refreshRelationCatalog();const result=await relationIndex.step(options);for(const id of result.sources)preparationProgress(id);if(!result.more)break;await yieldTurn();}for(const s of db.prepare('SELECT id FROM sources').all())preparationProgress(s.id,true);},refreshRelations(){scheduleRelations({catalogChanged:true});},setCharacterLinksProvider:linkSync.setCharacterLinksProvider,refreshCharacterLinks,syncCharacterLinks:linkSync.syncCharacterLinks,recordOrigins,originCounts,setOriginWorksProvider(provider){originWorksProvider=typeof provider==='function'?provider:null;},setProductionLinksProvider:linkSync.setProductionLinksProvider,refreshProductionLinks,catalogRevision,syncProductionLinks:linkSync.syncProductionLinks,reminiqueReceipts:linkSync.reminiqueReceipts,reminiqueAssets:linkSync.reminiqueAssets,productionCatalog:linkSync.productionCatalog,productionAliases:linkSync.productionAliases,assetsAtFiles:linkSync.assetsAtFiles,listSources,addSource,addManagedOutputSource:indexing.addManagedOutputSource,indexImageAsset:indexing.indexImageAsset,indexSavedFilm:indexing.indexSavedFilm,indexGeneratedMusic:indexing.indexGeneratedMusic,refreshSavedFilm:indexing.refreshSavedFilm,scanSource,pauseSource,resumeSource,listImages,detail:details.detail,readImageForEdit:fileAccess.readImageForEdit,relatedImages:details.relatedImages,getDeletionAsset:fileOperations.getDeletionAsset,refreshDeletionAsset:fileOperations.refreshDeletionAsset,acquireDeletionLease:fileOperations.acquireDeletionLease,acquireAssetLease:fileOperations.acquireAssetLease,assertMoveDestination:fileOperations.assertMoveDestination,commitMove:fileOperations.commitMove,getMoveReceipt:fileOperations.getMoveReceipt,commitDeletion:fileOperations.commitDeletion,getDeletionReceipt:fileOperations.getDeletionReceipt,removeImageRecord:fileOperations.removeImageRecord};
 }

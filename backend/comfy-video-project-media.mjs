@@ -4,22 +4,25 @@ import { randomUUID, createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import sharp from 'sharp';
+import { boundedWebpPreview } from './bounded-image-preview.mjs';
 import { normalizeAudioTrack, AUDIO_TRACK_MAX_SECONDS, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
 import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeAudioCues, audioCuesMixPlan } from './comfy-video-audio-cues.mjs';
 import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
+import { fileSignatureMs as fingerprint } from './file-paths.mjs';
+import { mimeTypesFor } from './media-types.mjs';
 
 const require = createRequire(import.meta.url);
 const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
 const identity = value => typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[\x00-\x1f/\\]/.test(value);
-const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
-const FORMATS = Object.freeze({ mp4: 'video/mp4', webm: 'video/webm', avi: 'video/x-msvideo', webp: 'image/webp' });
+const FORMATS = mimeTypesFor(['mp4', 'webm', 'avi', 'webp']);
 const EVIDENCE_METHOD = 'video-decode-evidence-v1';
 const EVIDENCE_MAX_FRAMES = 100000, EVIDENCE_MAX_BYTES = 16 * 1024 * 1024;
+const PREVIEW_SHEET_WIDTH = 1024;
 export const ANIMATED_WEBP_EXPORT_LIMITS = Object.freeze({ duration: 20, frames: 600, side: 2048, pixels: 2097152, totalPixels: 125829120 });
 export function validateAnimatedWebpExport({ width, height, fps, durations }) {
   const duration = durations.reduce((sum, value) => sum + value, 0), frames = durations.reduce((sum, value) => sum + Math.max(1, Math.round(value * fps)), 0);
@@ -459,25 +462,51 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     return enqueue(async signal => {
       const item = await source(environmentId, selected, signal), index = await decodeIndex(item, signal);
       if (indices.at(-1) >= index.frames.length) throw fail(400, 'The selected frame index is outside the actual decoded video.');
-      const cellHeight = Math.max(1, Math.round(cellWidth * item.height / item.width)), rows = Math.ceil(indices.length / columns);
-      const width = cellWidth * columns, height = cellHeight * rows;
-      if (!Number.isSafeInteger(height) || width * height > 16777216 || height > 8192)
-        throw fail(413, 'The evidence sheet exceeds its bounded pixel size. Choose a smaller cell width or page.');
-      const filter = `select=between(n\\,${indices[0]}\\,${indices.at(-1)}),scale=${cellWidth}:${cellHeight},tile=${columns}x${rows}:nb_frames=${indices.length}:padding=0:margin=0:color=black`;
-      const buffer = await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-err_detect', 'explode', '-threads', '2',
-        '-i', item.path, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', filter, '-fps_mode', 'passthrough', '-frames:v', '1',
-        '-c:v', 'png', '-threads', '2', '-f', 'image2pipe', 'pipe:1'], signal, EVIDENCE_MAX_BYTES, true);
-      await item.assertCurrent();
-      let info;
-      try { info = await sharp(buffer, { limitInputPixels: 16777216, animated: false }).metadata(); }
-      catch { throw fail(422, 'The decoded evidence sheet is not a readable PNG.'); }
-      if (info.format !== 'png' || info.width !== width || info.height !== height)
-        throw fail(422, 'The decoded evidence sheet does not match the exact frame grid.');
-      check(signal); await item.assertCurrent();
-      return { mimeType: 'image/png', data: buffer.toString('base64'), width, height, cellWidth, cellHeight, columns, rows,
+      const sheet = await tileFrames(item, indices, cellWidth, columns, `between(n\\,${indices[0]}\\,${indices.at(-1)})`, signal);
+      return { mimeType: 'image/png', data: sheet.buffer.toString('base64'), ...sheet.grid,
         frameIndices: indices, frames: indices.map(position => index.frames[position]), sourceRevision: item.revision,
-        blankTileIndices: Array.from({ length: columns * rows - indices.length }, (_, offset) => indices.length + offset),
+        blankTileIndices: Array.from({ length: sheet.grid.columns * sheet.grid.rows - indices.length }, (_, offset) => indices.length + offset),
         methodVersion: EVIDENCE_METHOD };
+    }, value.signal);
+  }
+  // Decoded frames laid in one exact PNG grid; the evidence sheet and the output preview both use it.
+  async function tileFrames(item, indices, cellWidth, columns, select, signal) {
+    const cellHeight = Math.max(1, Math.round(cellWidth * item.height / item.width)), rows = Math.ceil(indices.length / columns);
+    const width = cellWidth * columns, height = cellHeight * rows;
+    if (!Number.isSafeInteger(height) || width * height > 16777216 || height > 8192)
+      throw fail(413, 'The evidence sheet exceeds its bounded pixel size. Choose a smaller cell width or page.');
+    const filter = `select=${select},scale=${cellWidth}:${cellHeight},tile=${columns}x${rows}:nb_frames=${indices.length}:padding=0:margin=0:color=black`;
+    const buffer = await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-err_detect', 'explode', '-threads', '2',
+      '-i', item.path, '-map', '0:v:0', '-an', '-sn', '-dn', '-vf', filter, '-fps_mode', 'passthrough', '-frames:v', '1',
+      '-c:v', 'png', '-threads', '2', '-f', 'image2pipe', 'pipe:1'], signal, EVIDENCE_MAX_BYTES, true);
+    await item.assertCurrent();
+    let info;
+    try { info = await sharp(buffer, { limitInputPixels: 16777216, animated: false }).metadata(); }
+    catch { throw fail(422, 'The decoded evidence sheet is not a readable PNG.'); }
+    if (info.format !== 'png' || info.width !== width || info.height !== height)
+      throw fail(422, 'The decoded evidence sheet does not match the exact frame grid.');
+    check(signal); await item.assertCurrent();
+    return { buffer, grid: { width, height, cellWidth, cellHeight, columns, rows } };
+  }
+  // A look at a whole finished video before (or without) saving it: eight frames spread from the first to the
+  // last, read left to right and top to bottom, as one bounded WebP, with the time of each frame.
+  function outputPreview(environmentId, value) {
+    let selected;
+    try {
+      if (!plain(value) || Object.keys(value).some(key => !['promptId', 'fileIndex', 'signal'].includes(key))) throw fail(400, 'Choose a recorded video output.');
+      selected = reference({ source: { kind: 'job', promptId: value.promptId, fileIndex: value.fileIndex } });
+    } catch (error) { return Promise.reject(error); }
+    return enqueue(async signal => {
+      const item = await source(environmentId, selected, signal), index = await decodeIndex(item, signal), total = index.frames.length;
+      if (!total) throw fail(422, 'The video has no decoded frames.');
+      const count = Math.min(8, total), picks = [...new Set(Array.from({ length: count }, (_, at) => count === 1 ? 0 : Math.round(at * (total - 1) / (count - 1))))];
+      const columns = Math.min(4, picks.length), cellWidth = Math.max(64, Math.floor(PREVIEW_SHEET_WIDTH / columns));
+      const sheet = await tileFrames(item, picks, cellWidth, columns, picks.map(at => `eq(n\\,${at})`).join('+'), signal);
+      const { original, preview } = await boundedWebpPreview(sheet.buffer);
+      return { environmentId, promptId: value.promptId, fileIndex: value.fileIndex, sourceRevision: item.revision,
+        video: { width: item.width, height: item.height, fps: item.fps, duration: item.duration, hasAudio: item.hasAudio, frames: total },
+        sheet: { columns: sheet.grid.columns, rows: sheet.grid.rows, width: original.width, height: original.height,
+          frames: picks.map(at => ({ index: at, time: Math.round(index.frames[at].time * 1000) / 1000 })) }, preview };
     }, value.signal);
   }
   function audioSegment(environmentId, value) {
@@ -802,6 +831,13 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       const sourceRevision = query?.get ? query.get('revision') ?? undefined : query?.revision;
       return { file: await openAudioSource(decode(audioMatch[1]), { source, ...(sourceRevision !== undefined ? { sourceRevision } : {}) }) };
     }
+    // A finished take seen before saving: eight frames from first to last in one small picture (the AI's look at it).
+    const look = route.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/project-sources\/job\/([^/]+)\/(\d{1,4})\/preview$/);
+    if (look) {
+      if (method !== 'GET') throw fail(405, 'A video output preview requires GET.');
+      const decode = value => { try { return decodeURIComponent(value); } catch { throw fail(400, 'Invalid video source identifier.'); } };
+      return { data: await outputPreview(decode(look[1]), { promptId: decode(look[2]), fileIndex: Number(look[3]) }) };
+    }
     const sourceMatch = route.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/project-sources\/(asset\/([^/]+)|job\/([^/]+)\/(\d+))\/file$/);
     if (sourceMatch) {
       if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'This video source action does not support that method.');
@@ -820,7 +856,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
     running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, measureAudio, frame, temporalIndex, frameSheet, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport, purgeExports,
+  return { probe, probeAudio, measureAudio, frame, temporalIndex, frameSheet, outputPreview, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport, purgeExports,
     validateFilmFolder: (folder, context) => { if (!filmSave) throw fail(503, 'Director film saving is unavailable.'); return filmSave.validateFolder(folder, context); },
     get, open, openSource, openAudioSource, handle, close };
 }

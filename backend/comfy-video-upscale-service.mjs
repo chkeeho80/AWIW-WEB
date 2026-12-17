@@ -8,8 +8,8 @@ import { isComfyPromptRejection } from './comfy-transport.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
+import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 
-const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 
 // AWIW Upscale Studio execution is shared with the Comfy canvas. Only this service's
 // recorded clip job can be canceled; an unrelated running prompt is never interrupted.

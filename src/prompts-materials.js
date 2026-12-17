@@ -1,6 +1,5 @@
 // Composition recipes stay independent of the UI and inference provider.
 export const MATERIAL_CATEGORIES = ['styles','colors','composition','lighting','mood','action','camera','environment'];
-export const RANDOM_HISTORY_LIMIT = 2000;
 const rows = {
   composition: [
     ['close-up','Close-up','클로즈업','Close-up framing, the face fills the frame.'],
@@ -100,64 +99,5 @@ const rows = {
   ],
 };
 export const MATERIAL_CATALOG = Object.fromEntries(Object.entries(rows).map(([category, entries]) => [category, entries.map(([key,name,nameKo,text]) => ({id:`${category}_${key}`,category,key,name,nameKo,text,natural:[text],tags:[text.replace(/\.$/,'')]}))]));
-
-// Known attribute clauses can be removed for the immediate, offline composition.
-// The complete untouched style is still passed to AI for semantic reconciliation.
-const attributeWords = {
-  colors: /\b(palette|color(?:s|ed|ful)?|colour|monochrom|saturat|pastel|hue|chromatic)\w*/i,
-  composition: /\b(composition|framing|close[- ]?up|full[- ]body|waist|centered|centred|symmetr|negative space)\w*/i,
-  lighting: /\b(light(?:ing|s)?|backlit|rim[- ]?lit|illuminat|sunlit|shadow|glow)\w*/i,
-  mood: /\b(mood|atmospher|melanchol|joyful|serene|peaceful|tension|suspense|emotional|nostalgi|quiet|playful|hush|wondrous)\w*/i,
-  action: /\b(pose|sitting|seated|standing|walking|running|reaching|mid[- ]stride)\w*/i,
-  camera: /\b(camera|viewpoint|perspective|lens|telephoto|wide[- ]angle|low[- ]angle|high[- ]angle|overhead|depth of field|bokeh)\w*/i,
-  environment: /\b(background|setting|forest|woodland|beach|city|urban|room|interior|indoors|outdoors|landscape|mountain)\w*/i,
-};
-export function refineStyleText(text, categories = [], format = 'natural') {
-  if (!categories.length) return text;
-  const tests = categories.map(key=>attributeWords[key]).filter(Boolean);
-  const clauses = text.split(/(?<=[,.;])\s+/);
-  return clauses.filter(clause=>!tests.some(test=>test.test(clause))).join(format==='tags'?' ':' ').replace(/[,;]\s*$/,'').trim();
-}
-export function materialRecipe(draft, subject = '') {
-  const active=(draft.materials||[]).filter(item=>item.enabled && item.text.trim());
-  const style=active.find(item=>item.sourceType==='styles');
-  return {subject, style:style?{id:style.sourceId,name:style.name,text:style.text}:null,
-    overrides:active.filter(item=>item.sourceType!=='styles').map(item=>({category:item.sourceType,id:item.sourceId,name:item.name,text:item.text})),
-    priority:['explicit subject','selected category overrides','unchanged style defaults']};
-}
-export function materialIdentity(materials) {
-  return JSON.stringify(MATERIAL_CATEGORIES.map(category=>(materials||[]).filter(item=>item.sourceType===category && item.enabled).map(item=>[item.sourceId,item.strength||'']).sort((a,b)=>a[0].localeCompare(b[0]))));
-}
-export function normalizeRandomizer(value = {}, normalizeMaterials = items => items) {
-  if (!value || typeof value!=='object' || Array.isArray(value)) throw new Error('Invalid random composition settings.');
-  if (!Array.isArray(value.history??[]) || (value.history??[]).length>RANDOM_HISTORY_LIMIT) throw new Error('Random composition history is full. Export or clear it before continuing.');
-  const ids=new Set();
-  const history=(value.history||[]).map(item=>{
-    if (!item || typeof item.id!=='string' || !item.id || item.id.length>160 || ids.has(item.id) || typeof item.createdAt!=='string' || !Number.isFinite(Date.parse(item.createdAt))) throw new Error('Invalid random composition history.');
-    ids.add(item.id);
-    const materials=normalizeMaterials(item.materials);
-    return {id:item.id,createdAt:item.createdAt,materials,key:materialIdentity(materials),favorite:item.favorite===true};
-  });
-  return {locks:MATERIAL_CATEGORIES.filter(category=>Array.isArray(value.locks)&&value.locks.includes(category)),excludePrevious:value.excludePrevious!==false,history};
-}
-export function randomMaterials({catalog,current=[],locks=[],history=[],excludePrevious=true,random=Math.random,format='natural',strength='blend',makeId=()=>globalThis.crypto.randomUUID()}) {
-  const options=MATERIAL_CATEGORIES.map(category=>{
-    if(locks.includes(category)) return [(current||[]).filter(item=>item.sourceType===category)];
-    return (catalog[category]||[]).map(item=>[{id:makeId(),sourceType:category,sourceId:item.id,name:item.name,text:(category==='colors'?item.strengths[strength][format]:item[format]||[item.text]).join(format==='tags'?', ':'\n'),authoring_format:format,enabled:true,...(category==='colors'?{strength}:{})}]);
-  });
-  if(options.some(values=>!values.length)) throw new Error('Material choices are not loaded yet.');
-  const size=options.reduce((total,values)=>total*BigInt(values.length),1n);
-  const used=new Set(excludePrevious?history.map(item=>item.key||materialIdentity(item.materials)):[]);
-  // A consecutive run of used.size + 1 ranks must include an unseen option;
-  // no retry limit can incorrectly report exhaustion on a large product space.
-  const start=BigInt(Math.floor(Math.max(0,Math.min(0.9999999999999999,random()))*Number(size)));
-  const attempts=size<BigInt(used.size+1)?Number(size):used.size+1;
-  for(let offset=0;offset<attempts;offset++){
-    let rank=(start+BigInt(offset))%size;
-    const materials=options.flatMap(values=>{const selected=values[Number(rank%BigInt(values.length))];rank/=BigInt(values.length);return structuredClone(selected);});
-    if(!used.has(materialIdentity(materials))) return materials;
-  }
-  throw Object.assign(new Error('Every combination for the unlocked categories is already in history. Unlock a category or turn off exclusion.'),{code:'random_exhausted'});
-}
 
 export { materialIllustration } from './prompts-material-illustrations.js';

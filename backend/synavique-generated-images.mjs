@@ -4,9 +4,11 @@ import { lstat, mkdir, open, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { mimeTypesFor } from './media-types.mjs';
 
 const maximumBytes = 20 * 1024 * 1024;
 const maximumPixels = 64 * 1024 * 1024;
+const SAVED_IMAGE_MIME = mimeTypesFor(['png', 'jpg', 'webp', 'avif']);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
 const invalid = () => Object.assign(new Error('Generated image is unavailable or outside this conversation’s allowed image sources.'), { code: 'SYNAVIQUE_GENERATED_IMAGE_UNAVAILABLE', statusCode: 404 });
@@ -99,7 +101,7 @@ export function createSynaviqueGeneratedImages({ directory, nativeImageRoot } = 
     if (metadata.generatedImageId !== generatedImageId || !imageId(metadata.revision)
       || !['png', 'jpg', 'webp', 'avif'].includes(metadata.extension) || !Number.isSafeInteger(metadata.size) || metadata.size <= 0 || metadata.size > maximumBytes
       || !Number.isSafeInteger(metadata.width) || !Number.isSafeInteger(metadata.height) || metadata.width <= 0 || metadata.height <= 0 || metadata.width * metadata.height > maximumPixels
-      || metadata.mime !== ({ png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', avif: 'image/avif' })[metadata.extension]
+      || metadata.mime !== SAVED_IMAGE_MIME[metadata.extension]
       || item.revision && item.revision !== metadata.revision) throw invalid();
     const buffer = await boundedRead(path.join(folder, generatedImageId + '.' + metadata.extension), { expectedSize: metadata.size, expectedHash: metadata.revision, signal: request.signal });
     return { metadata, buffer };

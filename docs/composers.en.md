@@ -2,89 +2,83 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](composers.md)
 
-**Create** contains Prompt, Image, Video, Music, Voice and Character. Send an existing file from [Library](assets.en.md), or prepare the inputs in its workspace. Edit existing images and videos in [Edit](editing.en.md); use [Director](director.en.md) for character-based shorts and Film.
+**Create** has six tabs: **Image**, **Video**, **Motion**, **Music**, **Voice** and **Character**. To change a file you already have, use [Edit](editing.en.md). To make a film from many cuts, use the [Director](director.en.md) canvas.
 
-## Open a workspace and continue work
+## How every tab works
 
-The first visit to a category opens a blank authoring workspace. Returning from another category in the same app view resumes your current work. Use the top work menu for new or saved work. Receiving a specific asset or work from another screen opens that target.
+Each tab is a stage. The result you are making fills the middle. A floating box at the bottom holds what you ask for, with small chips that show the model and main settings. **All settings** opens one drawer with everything else. Results you made appear under **Takes**, so you can step back to an earlier one.
 
-An untouched blank workspace is not retained as an unnecessary draft. Saved work contains settings and authored content; saving a generated result as an asset is a separate action.
+- **Works.** Your inputs and settings are a *work*. Use **New work**, **Open saved work** and **Save work** in the work bar. A work is not a file; a result is a file in the Library.
+- **Engine.** Image, Video, Motion and Music use ComfyUI. If the engine is off or a model is missing, the tab says so and points to **ComfyUI → Launcher** or **Model Hub**. Voice has its own runtime.
+- **From the Library.** Pictures, videos and sounds can be sent here from the Library; the tab opens with them already in place.
 
-## Prepare what you need
-
-Image, video and music generation need a ready ComfyUI environment and compatible models. Check the environment in **ComfyUI → Launcher** and prepare required models, encoders and VAEs in **Model Hub**. Model readiness and generated quality are different.
-
-Voice and optional local writing/image-analysis assistance have separate runtimes. Voice initially needs installed local ComfyUI Python, but the ComfyUI process need not remain running during speech work.
-
-Manual prompt writing does not need a generation engine. Check [Support and requirements](current-support.en.md) for model and hardware conditions.
-
-## Prompt
-
-Write text directly or choose materials such as style, lighting and composition. Locks affect later random choices. Optional AI can propose candidates or analyze a reference image.
-
-An AI proposal does not change the source until applied. After **Use as Final** or applying an inspected remix, later Draft changes do not silently overwrite the existing Final.
-
-Check the version before copying, saving or sending it to Image or ComfyUI. Sending alone does not generate anything.
+A blank work you never touched is not saved. After a lost connection, check whether the job finished before you press the button again.
 
 ## Image
 
-1. Check the Image model and readiness, then open any required model settings.
-2. Set the prompt, LoRAs, dimensions, sampling and save options.
-3. Inspect the generated result, save it as an asset or reuse its settings.
+1. Choose a model. Supported families are Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image and MOSS-Image.
+2. Write the prompt in the floating box. Add LoRAs and set their strength, choose the shape and size, and change sampling in **All settings**.
+3. Press **Generate image**. The result is saved in the Library automatically.
+4. Use **Upscale** or **Polish** on a result when their models are prepared.
 
-**AI Remix** analyzes a reference and proposes a prompt for a new generation. Editing source pixels belongs in Edit → Image. Optional upscaling also requires its own models and nodes.
-
-## Character
-
-1. Set appearance and generation options, then generate candidates or choose an existing image.
-2. Choose a central candidate and confirm **Use this face**. Reference generation waits until the representative is confirmed.
-3. Select a view in the reference grid. Use the right inspector to create, retry, choose from assets, edit, enlarge or configure that view.
-4. Compare against the representative before approval. Generate selected views as a batch, resume a stopped batch or retry only failed views.
-
-The current set has seven standard and two optional body views. Check whether a result still depicts the same person; approvals and earlier results are tracked separately.
-
-Once a representative is chosen, **Face similarity** appears on reference cards and in the inspector. First use prepares pinned local models and a separate CPU runtime; later comparisons need neither internet nor the video-generation GPU. The score is not an identity probability and never approves a reference automatically. Profile views carry an angle warning; back views, undetected faces and multiple faces are shown separately from frontal scores. Changing the representative or a reference triggers a new comparison. Use the inspector's refresh action after replacing the contents of an existing asset file.
-
-**New version** uses only the earlier representative as a source, without copying its references, approvals or history. Edited images can be applied back to the same version. Settings JSON and a character pack containing original images are different export formats.
-
-See [Library → Characters](assets.en.md#characters) for character images, history and reviewed Trash deletion.
+**AI Remix** starts from a reference picture: an AI reads its subject, framing, light or style, proposes prompts, and you generate a new picture from the one you pick. It writes a new prompt; it does not change the reference itself. To change a picture's pixels, open it in **Edit → Image**.
 
 ## Video
 
-Choose a prepared Wan 2.2 I2V, LTX 2.3, MiniMax H3 or FastH3 Omni model and input mode. Starting/ending images, references and generated audio depend on the model. FastH3 Omni accepts image, video and audio references and uses an eight-step configuration.
+1. Choose a model: Wan 2.2, LTX 2.3, MiniMax H3 or FastH3 Omni. What each accepts (start picture, end picture, references, sound) depends on the model.
+2. Under **Where the video starts**, choose **From a picture** (recommended) or **From words**. Pick a picture from the Library, your recent pictures, favourites or a file.
+3. Write what happens in one line and press **Split into moves**. An AI turns it into three timed moves with camera and sound, using only the things you listed as being in the picture. Press a line to change it, or **Edit the sentence myself**.
+4. Set length, size, sound and LoRAs, then press **Generate video**.
 
-Review the prompt, duration, dimensions, LoRAs and output options, then generate and save the result. Duration follows the model's frame grid and the environment's input range. Accepting a long input does not guarantee long-form quality or memory suitability.
+A model that accepts a long length does not promise good results at that length. Upscaling a finished video is offered after generation; it can also be done later in **Edit → Video**.
 
-Video creates a single video. Use [AI Influencer](director.en.md#ai-influencer) for new multi-cut assembly. Earlier multi-clip Video Composer works retain read-only inspection, playback and export.
+## Motion
 
-New Ref2VA and external H3 Relay execution is retired. Existing results and settings remain; explicitly choose a supported model before generating again. Continue editing and finishing in [Edit → Video](editing.en.md#video-editing).
+Motion makes the person in a picture move like the person in a reference video. Choose a **Way**:
+
+- **Move my picture** keeps your person, outfit and place and copies only the movement and expression from the video. It runs on SCAIL-2 in **Speed (6 steps)** or **Quality (40 steps)**.
+- **Swap the person** keeps the video's stage and music and puts your person in. It runs on MiniMax H3 with a character swap LoRA and needs the H3 Relay custom nodes. It needs a lot of graphics memory (about 32 GB is recommended).
+
+Choose the **Base picture** and the **Reference video** from **Assets**, **This computer** or **Stock search**. Stock search looks on free stock sites (Pexels, Pixabay, Coverr, Mixkit); save their keys in **Key settings**. Imported videos keep their source, uploader and licence.
+
+Before making, local AI does the hard parts and shows each step: cutting out the person, checking the face size, framing the reference, blurring the original face, removing people at the edge. You can turn these off. Long clips are made in pieces and joined. Press **Make**. The result is saved in **Library → Videos**, folder `video/Motion`.
 
 ## Music
 
-Prepare a compatible YuE2 or ACE-Step 1.5 Turbo model and enter style and lyrics. ACE can also produce an instrumental with empty lyrics. AI writing proposals take effect only after you apply them.
+1. Choose YuE2 or ACE-Step 1.5 Turbo.
+2. Write the style and the lyrics yourself, or ask the AI for drafts. With ACE-Step, empty lyrics give an instrumental.
+3. Press **Generate music** and listen. The stage can show the lyrics while it plays.
 
-YuE duration is a maximum; ACE duration is a target. Complete lyrics and a natural ending are not guaranteed, so listen to the result before saving a music asset.
+YuE's length is a maximum; ACE-Step's is a target. A full set of lyrics and a clean ending are not guaranteed, so listen before keeping a song.
 
-Compatible ACE setups offer [Repaint](music-repaint.md), which revises a section or extends a track into a separate result without overwriting the source. The detailed guide is in Korean.
+With a compatible ACE-Step setup, **Edit audio · Repaint** makes a section again or extends the ending, and saves the result as a new file without touching the original. Details (Korean): [Music Repaint](music-repaint.md).
 
 ## Voice
 
-In Speech, select a supported model, language and voice, then enter the spoken text. Reference-based voices need valid audio and a reference transcript. Preview the WAV result and save it as an audio asset with its generation settings.
+**Speak.** Choose a speech model (Qwen3-TTS 1.7B or 0.6B, or CosyVoice3 for a reference voice), the language and the voice, type the script and press **Generate speech**. A reference voice needs a clean recording and its transcript.
 
-In Transcribe, choose a file or audio asset, or record with the microphone before transcription. Recording is a single take up to 120 seconds, not live streaming. Edit the result and save it as Voice work or use it as speech input.
+**Transcribe.** Press **Record now** (up to 2 minutes), **Choose a file** (WAV, MP3, FLAC, M4A, OGG) or **From assets**, then take it down with Qwen3-ASR or Whisper large-v3-turbo. Edit the text and save it as a Voice work. Timing covers only the whole recording, not each word; see [Voice transcription timing](voice-transcription-timing.md) (Korean).
 
-Current transcription timing covers the whole input, not words or utterances. See the [timing contract](voice-transcription-timing.md), currently documented in Korean.
+Voice uses its own Python environment. The first preparation borrows the built-in ComfyUI's Python; ComfyUI does not need to keep running.
 
-## Director
+## Character
 
-Film, AI Influencer and Music Video have a separate [Director guide](director.en.md). Music Video supports scene editing, generation, take selection and assembly with a saved song as the original soundtrack. Radio Drama exposes retained work for reading; new production remains on hold.
+A character is a person you can use again and again, in videos, on the canvas and in stories.
 
-## Finish with Edit
+1. **Describe them.** One sentence says who they are; press an underlined word to change it (age, build, hair and so on). **More details** opens the finer features.
+2. **Choose a face.** Press **Make face candidates**, or bring a picture in with **From Assets**. The candidates stand in the light; tap one behind to bring them forward, then press **This face**. The chosen face is what every later picture is held to.
+3. **Make the views.** The person now stands in a room. The reference views are how near you stand (face, upper body, whole body, and an optional bare body) and which side you see (front, back). Use the wheel to walk closer and drag sideways to turn them round. Press **Make the pictures still missing**, or **Make only this one** for a single view.
+4. **Check the likeness.** Each view gets up to three tries; the one most like the chosen face is put in use. A view that is not alike enough waits for you to confirm it. The similarity score is a hint, not proof; you decide.
 
-See the [Edit guide](editing.en.md) for image/video editing, previews, output and saving. Create generation settings and Edit work are saved separately.
+More you can do:
 
-## Save, reopen, and recover
+- **Voice.** Walk close to the face to hear the person say one line in three voices, and keep one. Every later video of them speaks in that voice.
+- **Places.** A place made on the canvas can be kept as the character's own place.
+- **New version.** **Edit as a new version** starts from the chosen face only; old views and approvals are not copied.
+- **Export character** saves the settings or a pack with the original pictures.
 
-Reopen saved work from browsers connected to the same AWIW server. Refreshing a list differs from applying another browser's saved changes to your current draft. If a conflict appears, preserve the current content and choose the version to use.
+Walk videos and the trash are in [Library → Characters](assets.en.md#characters).
 
-After a disconnect, check the accepted job and result before submitting a new generation. Review [User data and backup](user-data-backup.en.md) before moving or updating the app.
+## Where results go
+
+Results of the built-in ComfyUI are saved under `output/comfy` in the app folder: `Images/Generated`, `Videos/Generated`, `Music/Generated`, `Voice`, and `Characters/<character>` for character pictures. Every saved result also appears in the Library. See [Data and backups](user-data-backup.en.md).

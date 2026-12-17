@@ -3,14 +3,14 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileSignature as signature } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { VIDEO_MIME } from './media-types.mjs';
 
-const VIDEO = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo' };
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
 const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 
 // getDeletionAsset is Gallery's read-only registered-original snapshot. Opening
 // through Gallery retains its source identity, link and indexed-revision checks.
-export function createRegisteredGalleryMediaResolver({ gallery, mediaTypes = VIDEO, mediaLabel = 'video', maxBytes = 32 * 1024 ** 3 } = {}) {
+export function createRegisteredGalleryMediaResolver({ gallery, mediaTypes = VIDEO_MIME, mediaLabel = 'video', maxBytes = 32 * 1024 ** 3 } = {}) {
   if (!gallery?.getDeletionAsset || !gallery?.handle) throw fail(500, `A registered Gallery ${mediaLabel} resolver is required.`);
   async function resolve(assetId) {
     if (!identity(assetId)) throw fail(400, `Choose a registered Gallery ${mediaLabel}. Paths and URLs are not accepted.`);

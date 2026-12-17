@@ -56,7 +56,7 @@ export function createGalleryPresenceQuery(metadataRevisionSql){
     const choices=kind==='metadata'?{
       present:known('metadata_state=1'),absent:known('metadata_state=2'),unknown:`NOT (${known('metadata_state IN (1,2)')})`
     }:{
-      present:known('has_workflow=1'),graph:known('has_prompt_graph=1'),absent:known('has_workflow=0 AND has_prompt_graph=0'),
+      present:known('has_workflow=1'),graph:known('has_prompt_graph=1'),any:known('(has_workflow=1 OR has_prompt_graph=1)'),absent:known('has_workflow=0 AND has_prompt_graph=0'),
       unknown:`NOT (${known('has_workflow IS NOT NULL AND has_prompt_graph IS NOT NULL')})`
     };
     if(!Object.hasOwn(choices,value))throw Object.assign(new Error(`Choose a valid ${kind} presence filter.`),{statusCode:400});

@@ -12,6 +12,7 @@ import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit
 import {createVideoEditWaveforms,normalizeVideoEditWaveformQuery} from './edit-video-waveform.mjs';
 import { fileSignature as signature } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { IMAGE_MIME, VIDEO_MIME } from './media-types.mjs';
 
 export const VIDEO_EDIT_JSON_LIMIT = 15 * 1024 ** 2;
 export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
@@ -28,8 +29,6 @@ const cleanName = (value, fallback = 'Video edit') => {
   if (typeof value !== 'string' || value.length > 200 || /[\x00-\x1f]/.test(value)) throw fail(400, 'Choose a name up to 200 characters.');
   return value.replace(/[<>:"/\\|?*]/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 120) || fallback;
 };
-const videoTypes = { '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo' };
-const imageTypes = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif' };
 async function hashFile(filename) { const hash = createHash('sha256'); for await (const part of createReadStream(filename)) hash.update(part); return hash.digest('hex'); }
 async function anchor(directory, create = true) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.length > 2048 || directory.includes('\0')) throw fail(400, 'Choose an absolute output folder.');
@@ -61,10 +60,10 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     const stat = await fs.lstat(stateFile); if (!stat.isFile() || stat.isSymbolicLink() || stat.size > VIDEO_EDIT_STATE_MAX_BYTES) throw fail(409, 'Video editing history needs recovery.');
     const loaded = JSON.parse(await fs.readFile(stateFile, 'utf8'));
     if (loaded.version !== 1 || !['sources', 'uploads', 'works', 'jobs'].every(name => Array.isArray(loaded[name]))) throw fail(409, 'Video editing history has an unsupported format.');
-    for (const source of loaded.sources) if (!id(source.id, 'evs') || !['video', 'image'].includes(source.mediaType) || !/^[a-f0-9]{64}$/.test(source.revision || '') || !Object.hasOwn(source.mediaType === 'video' ? videoTypes : { '.png': 'image/png' }, source.extension)) throw fail(409, 'Video editing source history needs recovery.');
+    for (const source of loaded.sources) if (!id(source.id, 'evs') || !['video', 'image'].includes(source.mediaType) || !/^[a-f0-9]{64}$/.test(source.revision || '') || !Object.hasOwn(source.mediaType === 'video' ? VIDEO_MIME : { '.png': 'image/png' }, source.extension)) throw fail(409, 'Video editing source history needs recovery.');
     for (const work of loaded.works) { if (!id(work.id, 'evw') || !Number.isInteger(work.revision)) throw fail(409, 'Video editing work history needs recovery.'); normalizeVideoEditSettings(work.settings); }
     for (const job of loaded.jobs) if (!id(job.id, 'evj') || !id(job.workId, 'evw') || !['mp4', 'webm'].includes(job.settings?.output?.format)) throw fail(409, 'Video editing result history needs recovery.');
-    for (const item of loaded.uploads) if (!id(item.id, 'evu') || !['video', 'image'].includes(item.mediaType) || !Object.hasOwn(item.mediaType === 'video' ? videoTypes : imageTypes, item.extension)) throw fail(409, 'Video upload history needs recovery.');
+    for (const item of loaded.uploads) if (!id(item.id, 'evu') || !['video', 'image'].includes(item.mediaType) || !Object.hasOwn(item.mediaType === 'video' ? VIDEO_MIME : IMAGE_MIME, item.extension)) throw fail(409, 'Video upload history needs recovery.');
     state = loaded;
     for (const job of state.jobs) if (active(job)) { job.status = 'failed'; job.error = { code: 'edit_interrupted', message: 'The app stopped before this render finished. Its source and editing settings were preserved.' }; }
   } catch (error) { if (error.code !== 'ENOENT') throw error; }
@@ -174,7 +173,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     return track(() => mutate(async () => {
       const original = await resolveAssetFile(body.assetId), previous = state.sources.find(item => item.assetId === body.assetId && item.originalRevision === original.revision && item.mediaType === 'video');
       if (previous) { await resolveSource(previous.id); return { source: publicSource(previous) }; }
-      const extension = path.extname(original.filename || original.path).toLowerCase(); if (!videoTypes[extension]) throw fail(400, 'Choose a supported video file.');
+      const extension = path.extname(original.filename || original.path).toLowerCase(); if (!VIDEO_MIME[extension]) throw fail(400, 'Choose a supported video file.');
       const sourceId = 'evs_' + randomUUID(), filename = sources.owned(sourceId + extension); await sources.guard();
       try { const copied = await copyAsset(original, filename, VIDEO_EDIT_LIMITS.uploadBytes);
         return { source: await registerVideo(filename, { sourceId, name: cleanName(original.filename, 'Video'), assetId: body.assetId, originalRevision: original.revision, ...copied }) };
@@ -205,7 +204,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   }
   async function createUpload(body) {
     strict(body, ['name', 'size', 'mediaType']); const mediaType = body.mediaType || 'video', extension = typeof body.name === 'string' ? path.extname(body.name).toLowerCase() : '';
-    if (!['video', 'image'].includes(mediaType) || !Object.hasOwn(mediaType === 'video' ? videoTypes : imageTypes, extension) || !Number.isSafeInteger(body.size) || body.size < 1 || body.size > (mediaType === 'video' ? VIDEO_EDIT_LIMITS.uploadBytes : VIDEO_EDIT_LIMITS.imageBytes)) throw fail(400, 'Choose a supported video or watermark within its upload limit.');
+    if (!['video', 'image'].includes(mediaType) || !Object.hasOwn(mediaType === 'video' ? VIDEO_MIME : IMAGE_MIME, extension) || !Number.isSafeInteger(body.size) || body.size < 1 || body.size > (mediaType === 'video' ? VIDEO_EDIT_LIMITS.uploadBytes : VIDEO_EDIT_LIMITS.imageBytes)) throw fail(400, 'Choose a supported video or watermark within its upload limit.');
     return mutate(async () => { if (state.uploads.filter(item => !item.sourceId).length >= 32) throw fail(429, 'Finish existing file imports before starting more.'); const item = { id: 'evu_' + randomUUID(), name: cleanName(body.name), size: body.size, offset: 0, extension, mediaType, createdAt: stamp() }; assertCapacity({ ...state, uploads: [...state.uploads, item] }); await uploads.guard(); await fs.writeFile(uploads.owned(item.id + extension), '', { flag: 'wx', mode: 0o600 }); state.uploads.push(item); await persist(); return { upload: structuredClone(item) }; });
   }
   async function uploadChunk(uploadId, body) {
@@ -399,7 +398,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     }));
   }
   async function openFile(filename, mime, revision) { const before = await checkedFile(filename), handle = await fs.open(filename, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); try { if (signature(await handle.stat({ bigint: true })) !== signature(before)) throw fail(409, 'The editing file changed before opening.'); return { handle, mime, size: Number(before.size), cacheKey: revision || signature(before) }; } catch (error) { await handle.close(); throw error; } }
-  async function sourceFile(sourceId, poster = false) { const source = await resolveSource(sourceId); return openFile(poster && source.mediaType === 'video' ? sources.owned(source.id + '.poster.png') : source.path, poster || source.mediaType === 'image' ? 'image/png' : videoTypes[source.extension], source.revision); }
+  async function sourceFile(sourceId, poster = false) { const source = await resolveSource(sourceId); return openFile(poster && source.mediaType === 'video' ? sources.owned(source.id + '.poster.png') : source.path, poster || source.mediaType === 'image' ? 'image/png' : VIDEO_MIME[source.extension], source.revision); }
   async function jobFile(jobId, poster = false) { const job = getJobRecord(jobId); if (job.status !== 'succeeded') throw fail(409, 'Wait for this video render to finish.'); await jobs.guard(); const scratch = await anchor(jobs.owned(job.id), false), filename = scratch.owned(poster ? 'poster.png' : 'result.' + job.settings.output.format); if (!poster) await checkedFile(filename, job.resultSignature); return openFile(filename, poster ? 'image/png' : job.settings.output.format === 'webm' ? 'video/webm' : 'video/mp4'); }
   async function beforeFile(jobId){const job=getJobRecord(jobId);if(job.status!=='succeeded'||!job.beforeSignature)throw fail(409,'This completed render has no retained pre-upscale comparison.');await jobs.guard();const scratch=await anchor(jobs.owned(job.id),false),filename=scratch.owned('edited.'+job.settings.output.format);await checkedFile(filename,job.beforeSignature);return openFile(filename,job.settings.output.format==='webm'?'video/webm':'video/mp4');}
   async function referenceUsage() {

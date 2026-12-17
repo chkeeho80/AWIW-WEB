@@ -172,7 +172,6 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
     const refresh=renderComposerIconButton({icon:'refresh-cw',label:tr('refresh'),disabled:busy||context.blocked||Boolean(pendingStart)||retirements.size>0,attributes:'data-ie-action="refresh-guidance"'});
     const helpButton=renderComposerIconButton({icon:'circle-info',label:tr('allHelp'),attributes:'data-ie-action="open-dialog" data-value="guidance-help"'});
     const resultButton=analysis?renderComposerIconButton({icon:'circle-info',label:tr('resultsTitle'),attributes:'data-ie-action="open-dialog" data-value="guidance-results"'}):'';
-    const help = method => `<div class="ie-guidance-help-row" data-ie-guidance-method="${method}"><dt>${esc(tr(method+'Title'))}${readinessLabel(method)}</dt><dd>${esc(tr(method+'Help'))}</dd></div>`;
     const chip=item=>{
       const label=tr(item.method+'Title'),readiness=methodReadiness(item.method),description=[item.reason,readiness?tr('readiness_'+readiness):''].filter(Boolean).join(' · '),attributes=`data-ie-guidance-method="${item.method}" data-ie-guidance-readiness="${readiness}" title="${esc(description)}" aria-label="${esc(label+': '+description)}"`;
       return available(item.method)?`<button type="button" class="button ie-guidance-chip" data-ie-action="use-guidance" data-value="${item.method}" aria-pressed="${selected===item.method}" ${attributes}${context.blocked?' disabled':''}>${esc(label)}</button>`:`<span class="ie-guidance-chip is-unavailable" ${attributes}>${esc(label)}</span>`;
@@ -187,10 +186,16 @@ export function createImageEditGuidance({ fetcher, notify = () => {}, pollMs = 1
       ${analysis&&!recommendationScopeReady()?`<p class="ie-guidance-note" data-ie-guidance-scope>${esc(tr('scopeHelp'))}</p>`:''}
       ${notice&&analysis?`<p class="ie-guidance-note" role="status">${esc(notice)}</p>`:''}
       ${analysis?`<dialog class="ie-dialog ie-guidance-results-dialog" data-ie-dialog="guidance-results" aria-labelledby="ie-guidance-results-title"><header class="ie-dialog-heading"><h3 id="ie-guidance-results-title">${esc(tr('resultsTitle'))}</h3>${renderComposerIconButton({icon:'x',label:tr('closeResults'),attributes:'data-ie-action="close-dialog" data-value="guidance-results"'})}</header><p class="ie-guidance-result-summary">${esc(analysis.summary)}</p><div class="ie-guidance-result-recommendations">${analysis.recommendations.map(item=>`<article data-ie-guidance-method="${item.method}"><h4>${esc(tr(item.method+'Title'))}${readinessLabel(item.method)}</h4><p>${esc(item.reason)}</p></article>`).join('')}</div>${cautions.length?`<section class="ie-guidance-result-cautions"><h4>${esc(tr('cautionsTitle'))}</h4><ul>${cautions.map(item=>`<li>${esc(item)}</li>`).join('')}</ul></section>`:''}</dialog>`:''}
-      <dialog class="ie-dialog ie-guidance-help-dialog" data-ie-dialog="guidance-help" aria-labelledby="ie-guidance-help-title"><header class="ie-dialog-heading"><h3 id="ie-guidance-help-title">${esc(tr('allHelp'))}</h3>${renderComposerIconButton({icon:'x',label:tr('close'),attributes:'data-ie-action="close-dialog" data-value="guidance-help"'})}</header><p>${esc(tr('intro'))}</p><p class="ie-guidance-model-advice">${esc(model?.reason||(!model?tr('noModel'):tr(context.generationMode==='guided'?'manualGuided':'manual')))}</p><dl>${methods.map(help).join('')}</dl></dialog>
     </section>`;
   }
+  // The help is its own top-level window: the editor opens it from the 'what' step heading and from the ideas window,
+  // over whatever is open, so it is reachable even when the ideas window is never shown.
+  function helpMarkup() {
+    const model = selectedModel();
+    const help = method => `<div class="ie-guidance-help-row" data-ie-guidance-method="${method}"><dt>${esc(tr(method+'Title'))}${readinessLabel(method)}</dt><dd>${esc(tr(method+'Help'))}</dd></div>`;
+    return `<dialog class="ie-dialog ie-guidance-help-dialog" data-ie-dialog="guidance-help" data-ie-dialog-layer="over" aria-labelledby="ie-guidance-help-title"><header class="ie-dialog-heading"><h3 id="ie-guidance-help-title">${esc(tr('allHelp'))}</h3>${renderComposerIconButton({icon:'x',label:tr('close'),attributes:'data-ie-action="close-dialog" data-value="guidance-help"'})}</header><p>${esc(tr('intro'))}</p><p class="ie-guidance-model-advice">${esc(model?.reason||(!model?tr('noModel'):tr(context.generationMode==='guided'?'manualGuided':'manual')))}</p><dl>${methods.map(help).join('')}</dl></dialog>`;
+  }
   function deactivate() { attached = false; invalidate(); key=''; status=null; started=false; }
-  return { update, markup, analyze, cancel, chooseModel, chooseMethod, deactivate, refresh:()=>loadStatus(),
+  return { update, markup, helpMarkup, analyze, cancel, chooseModel, chooseMethod, deactivate, refresh:()=>loadStatus(),
     stopForGeneration:()=>state==='analyzing'||active(run)||pendingStart||ownedRuns.size?cancel():Promise.resolve(), snapshot:()=>({state,sourceId:context.source?.id,modelId,selected,run:run?structuredClone(run):null}) };
 }

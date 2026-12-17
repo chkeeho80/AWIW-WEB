@@ -60,7 +60,8 @@ export async function matchVideoColor(body,{resolveSource,signal,ffmpegPath=requ
   const width=192,height=Math.max(16,Math.round(width*src.height/src.width));if(height>1024)throw fail('Use a supported frame aspect ratio.');
   await src.assertCurrent?.();await ref.assertCurrent?.();
   const sourceFrames=[],referenceFrames=[];
-  for(let n=0;n<3;n++){const s=bound(st+n/24,0,Math.max(0,src.duration-1/(src.fps||24))),r=bound(rt+(n-2)/24,0,Math.max(0,ref.duration-1/(ref.fps||24)));
+  // Three neighbouring frames of each, one frame apart at each video's own rate (24 only when the file did not say).
+  for(let n=0;n<3;n++){const s=bound(st+n/(src.fps||24),0,Math.max(0,src.duration-1/(src.fps||24))),r=bound(rt+(n-2)/(ref.fps||24),0,Math.max(0,ref.duration-1/(ref.fps||24)));
     sourceFrames.push(await decodedFrame(src.path,s,width,height,{ffmpegPath,signal}));referenceFrames.push(await decodedFrame(ref.path,r,width,height,{ffmpegPath,signal}));}
   await src.assertCurrent?.();await ref.assertCurrent?.();
   return {...fitVideoColorMatch(Buffer.concat(sourceFrames),Buffer.concat(referenceFrames),{strength:body.strength??1}),source:{id:body.sourceId,revision:src.revision,time:st},reference:{id:body.referenceSourceId,revision:ref.revision,time:rt},sample:{width,height,frames:3,measurement:'decoded-source-rgb-not-encoded-preview'}};

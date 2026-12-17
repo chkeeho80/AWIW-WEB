@@ -10,10 +10,12 @@ registerMessages('comfyOffNotice', {
 
 const tr = key => t('comfyOffNotice.' + key);
 const esc = escapeHtml;
-// The make screens whose composer needs ComfyUI running. Voice runs on its own.
-const ROUTES = /^#?composer\/(?:image|video|motion|music|character-studio)(?:[/?]|$)/;
+// The screens whose composer needs ComfyUI running. Voice runs on its own. Edit › AI edit keeps its make
+// button in the settings column, so there the line stands just above it instead of under a floating composer.
+const ROUTES = /^#?(?:composer\/(?:image|video|motion|music|character-studio)|edit\/image)(?:[/?]|$)/;
 const DOCKS = '.ci-v2-dock,.cv-prompt-dock-wrap,.cm-dock,.cmo-dock,.cs-stage-dock';
-const SOURCES = { image: 'image', video: 'video', motion: 'motion', music: 'music', 'character-studio': 'character' };
+const EDIT_DOCK = '.image-editor-workspace .ie-generation-dock';
+const SOURCES = { 'composer/image': 'image', 'composer/video': 'video', 'composer/motion': 'motion', 'composer/music': 'music', 'composer/character-studio': 'character', 'edit/image': 'edit-image' };
 const POWER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 6.8a8 8 0 1 0 11.4 0"/></svg>';
 
 // One line under the composer, centred on it, while the ComfyUI the screen makes with is off.
@@ -23,7 +25,7 @@ const POWER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8M6.3 
 export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fetch, navigate = () => {}, refreshStatus = () => {} } = {}) {
   const root = doc.documentElement, win = doc.defaultView;
   let status = null, phase = 'off', began = 0, epoch = 0, watch = null, keeper = null, node = null, shownFor = '';
-  const source = () => SOURCES[/^#?composer\/([a-z-]+)/.exec(win?.location.hash || '')?.[1] || ''] || '';
+  const source = () => SOURCES[/^#?([a-z]+\/[a-z-]+)/.exec(win?.location.hash || '')?.[1] || ''] || '';
   // The ComfyUI this screen makes with (the shell's default until the screen says), shown while it cannot take work.
   const screenEngine = () => { const own = engineOfScreen(source()); return own !== null ? own : String(status?.environmentId || ''); };
   const environmentId = () => { const id = screenEngine(); return id && engineDown(id) ? id : ''; };
@@ -33,7 +35,11 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
   const shown = selector => [...(doc.querySelector('#main')?.querySelectorAll(selector) || [])].find(item => item.getClientRects().length);
   const dock = () => shown(DOCKS);
   // Before any work exists a screen shows its start page and no composer; the line then closes that page.
-  const place = () => { const item = dock(); if (item) return { host: item.offsetParent || item.parentElement, start: false }; const page = shown('[data-composer-start]'); return page ? { host: page, start: true } : null; };
+  const place = () => {
+    const edit = shown(EDIT_DOCK); if (edit) return { host: edit.parentElement, before: edit, start: false, inline: true };
+    const item = dock(); if (item) return { host: item.offsetParent || item.parentElement, start: false };
+    const page = shown('[data-composer-start]'); return page ? { host: page, start: true } : null;
+  };
   function stopWatch() { clearInterval(watch); watch = null; }
   function paint() {
     if (!node) return;
@@ -64,8 +70,8 @@ export function createComfyOffNotice({ doc = document, fetchImpl = globalThis.fe
         if (action === 'start') void start(); else if (action === 'launcher') navigate('comfy', 'launcher');
       });
     }
-    node.classList.toggle('is-start', target.start);
-    if (node.parentElement !== target.host) { target.host.appendChild(node); paint(); }
+    node.classList.toggle('is-start', target.start); node.classList.toggle('is-inline', !!target.inline);
+    if (target.before ? node.nextElementSibling !== target.before : node.parentElement !== target.host) { target.host.insertBefore(node, target.before || null); paint(); }
     if (!root.dataset.comfyOffNotice) { root.dataset.comfyOffNotice = 'true'; glide('0 0', '0 -42px'); }
     if (shownFor !== id) { shownFor = id; void noticeStarting(id); }
   }

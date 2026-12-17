@@ -74,7 +74,7 @@ const WORDS = {
     baseEmpty: '누가', baseEmptyHelp: '사람이 크고 또렷하게 나온 그림', baseEmptySwapHelp: '머리부터 발끝까지 나온 전신 사진', dropRef: '영상을 이 빛 안으로 끌어다 놓아도 돼요', dropBase: '그림을 이 빛 안으로 끌어다 놓아도 돼요', dropNeedsVideo: '여기에는 영상 파일을 놓아 주세요', dropNeedsImage: '여기에는 그림 파일을 놓아 주세요',
     cropLabel: '결과 모양으로 잘라 따라가요', makingTitle: '영상 만드는 중', timeLeft: '약 {t} 남음', almostDone: '곧 끝나요', flowMove: '동작·표정만', flowSwap: '사람만 바꿔요', helloKicker: '동작 따라하기', helloTitle: '누가, 어떤 동작을 따라 할까요?',
     helloHelp: '영상에서는 동작과 표정만 가져오고, 얼굴·옷·장소는 사람 그림에서 와요', helloTitleSwap: '영상 속 사람을 누구로 바꿀까요?', helloHelpSwap: '영상의 무대·카메라·음악은 그대로 두고, 사람만 사진 속 사람으로 바꿔요', stretch: '사용 구간', shorter: '더 짧게', longer: '더 길게', seek: '재생 위치',
-    savedOpen: '자산에 저장됨 · 열기', editInputs: '구간·입력 바꾸기', estShort: '{s} · 약 {m}', footEmpty: '영상과 사람 그림을 고르면 걸리는 시간을 알려 드려요',
+    savedOpen: '자산에 저장됨 · 열기', sendVideo: '영상 만들기로 보내기', sentVideo: '이 결과를 영상 만들기로 보냈어요', editInputs: '구간·입력 바꾸기', estShort: '{s} · 약 {m}', footEmpty: '영상과 사람 그림을 고르면 걸리는 시간을 알려 드려요',
     needInputs: '기본 그림과 참조 영상을 골라 주세요.', stopped: '멈췄어요', failed: '만들지 못했어요', untitled: '새 동작 따라하기', min: '{n}분', minSec: '{m}분 {s}초', secOnly: '{s}초',
   },
   en: {
@@ -125,7 +125,7 @@ const WORDS = {
     baseEmpty: 'Who', baseEmptyHelp: 'A picture with a large, clear person', baseEmptySwapHelp: 'A full-body picture, head to feet', dropRef: 'or drop a video into this light', dropBase: 'or drop a picture into this light', dropNeedsVideo: 'Drop a video file here', dropNeedsImage: 'Drop a picture file here',
     cropLabel: 'Cut to the result shape, following the person', makingTitle: 'Making the video', timeLeft: 'about {t} left', almostDone: 'almost done', flowMove: 'movement only', flowSwap: 'person swapped', helloKicker: 'Motion', helloTitle: 'Who follows which movement?',
     helloHelp: 'Only the movement and expression come from the video; the face, clothes and place come from the picture', helloTitleSwap: 'Who goes into the video?', helloHelpSwap: "The video's stage, camera and music stay; only the person becomes the one in the picture", stretch: 'Stretch', shorter: 'Shorter', longer: 'Longer', seek: 'Position',
-    savedOpen: 'Saved in assets · open', editInputs: 'Change stretch and inputs', estShort: '{s} · about {m}', footEmpty: 'Choose a video and a picture to see how long it takes',
+    savedOpen: 'Saved in assets · open', sendVideo: 'Send to video making', sentVideo: 'Sent this result to video making', editInputs: 'Change stretch and inputs', estShort: '{s} · about {m}', footEmpty: 'Choose a video and a picture to see how long it takes',
     needInputs: 'Choose a base picture and a reference video.', stopped: 'Stopped', failed: 'Could not make it', untitled: 'New motion', min: '{n} min', minSec: '{m} min {s} s', secOnly: '{s} s',
   },
 };
@@ -143,7 +143,7 @@ export function estimateSwapSeconds(seconds, pace = 'detail') { const pieces = M
 export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
 const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
-export function createMotionComposer({ escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, workStore } = {}) {
+export function createMotionComposer({ escapeHtml, icon = () => '', toast = () => {}, navigate = () => {}, sendVideo, workStore } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;
   const lang = () => getLocale?.() === 'ko' ? 'ko' : 'en';
   const tr = (key, values = {}) => String(WORDS[lang()][key] ?? WORDS.en[key] ?? key).replace(/\{(\w+)\}/g, (_, name) => values[name] ?? '');
@@ -386,6 +386,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const done = job.status === 'done';
     const warnings = (job.warnings || []).map(key => `<span class="cmo-badge warn"><i></i>${esc(tr('w' + key[0].toUpperCase() + key.slice(1)))}</span>`).join('');
     return `${done ? `<button type="button" class="cmw-act saved" data-act="save-asset">${ic('check')}<span>${esc(tr('savedOpen'))}</span></button>` : ''}
+      ${done && job.result?.assetId && sendVideo ? `<button type="button" class="cmw-act" data-act="send-video">${ic('video')}<span>${esc(tr('sendVideo'))}</span></button>` : ''}
       <button type="button" class="cmw-act" data-act="reuse">${ic('rotate-ccw')}<span>${esc(tr('useSettings'))}</span></button>
       <button type="button" class="cmw-act" data-act="bench">${ic('pencil')}<span>${esc(tr('editInputs'))}</span></button><hr>
       <button type="button" class="cmw-act${state.showSteps ? ' on' : ''}" data-act="steps" aria-expanded="${Boolean(state.showSteps)}">${ic('list')}<span>${esc(tr('steps'))}</span></button>
@@ -828,6 +829,8 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     else if (act === 'recheck') refreshCatalog().then(() => { paint(); if (state.catalog?.ready) { if (state.base && !state.look) lookAtBase(); if (state.ref && !state.refLook) lookAtRef(); } });
     else if (act === 'reuse' && state.job) reuse(state.job);
     else if (act === 'save-asset') { toast(tr('savedNote')); navigate('assets', 'videos'); }
+    // The finished motion film is a Library video: Create › Video opens a new work with it as the first clip.
+    else if (act === 'send-video' && state.job?.result?.assetId) { if (sendVideo?.({ assetId: state.job.result.assetId, name: state.job.result.name || state.base?.name || '', mediaType: 'video' }) !== false) toast(tr('sentVideo')); }
     else if (act === 'play') {
       state.playing = !state.playing;
       for (const video of host.querySelectorAll('[data-player]')) state.playing ? video.play().catch(() => {}) : video.pause();

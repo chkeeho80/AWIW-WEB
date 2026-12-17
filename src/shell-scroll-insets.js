@@ -1,26 +1,12 @@
 // Balance known workspace scroll bodies without replacing their native scrollers.
 export const shellScrollInsetProperties = ['--shell-scroll-inset', '--shell-scrollbar-size', '--shell-scroll-outset'];
 export const shellScrollInsetSelector = '#main :is(' + [
-  '.asset-detail-visual-body', '.asset-detail-content-body', '.asset-detail-related-content',
-  '.asset-navigation-content', '.asset-library-scroll', '.components-inspector-body',
-  '.components-library > [data-components-list]', '.ie-controls', '.settings-region-body',
-  '.settings-general-regions', '.settings-connections-regions', '.settings-downloads-regions',
-  '.settings-general-main', '.settings-civitai-main', '.settings-inspector',
-  '.download-settings-main', '.download-settings-preview', '.ai-v3-inspector',
-  '.app-update-main', '.app-update-notes',
-  '.comfy-region-content', '.cl-controls-scroll', '.cl-log-content', '.mh-bundles', '.mh-detail-body',
-  '.cm-package-list', '.cm-package-detail-body', '.cm-registry-detail-body', '.cm-updates-content',
-  '.comfy-terminal-output', '.comfy-terminal-reuse-content',
-  '.civitai-region-content', '.curate-library-scroll', '.curate-rules-scroll', '.curate-feed-scroll',
-  '.curate-detail-info', '.curate-detail-related', '.c-search-options',
-  '.c-search-results-scroll', '.c-search-info', '.c-search-files',
-  '.studio-image-list', '.studio-image-details', '.studio-rich-host', '.cu-list-scroll', '.cu-reader-scroll',
-  '.ci-scroll', '.ci-column-body', '.cvoice-scroll',
-  '.ci-lora-list', '.studio-ingredients', '.studio-authoring', '.cv-scroll', '.cv-inspector',
-  '.cv-lora-list', '.cv-projects-body', '.cv-drawer-body',
-  '.cm-author', '.cm-writing', '.cm-side', '.cr-preparation', '.cr-side',
-  '.cmv-columns > .cmv-column', '.cvoice-region',
-  '.cr-card[data-cr-dialogue]', '.p-composition-materials', '.p-material-catalog', '.p-editor-writing',
+  '.asset-library-scroll', '.ie-controls', '.settings-region-body', '.settings-connections-regions',
+  '.ai-v3-inspector', '.app-update-notes', '.cl-log-content', '.mh-bundles', '.mh-detail-body', '.cm-package-list',
+  '.cm-package-detail-body', '.cm-registry-detail-body', '.comfy-terminal-output', '.curate-rules-scroll',
+  '.studio-rich-host', '.ci-scroll', '.ci-column-body', '.cvoice-scroll', '.ci-lora-list', '.studio-ingredients',
+  '.studio-authoring', '.cv-inspector', '.cv-lora-list', '.cv-drawer-body', '.cm-author', '.cm-writing', '.cm-side',
+  '.cvoice-region',
 ].join(',') + ')';
 
 // These callers have zero end margins and explicitly budget any native-bar outset.
@@ -28,8 +14,7 @@ export const shellScrollInsetSelector = '#main :is(' + [
 const outsetSelector = [
   '.studio-ingredients', '.studio-authoring', '.ci-lora-list', '.cv-inspector', '.cv-lora-list',
   '.cm-columns > .cm-author', '.cm-columns > .cm-writing', '.cm-columns > .cm-side',
-  '.cr-columns > .cr-author > .cr-preparation', '.cr-columns > .cr-side',
-  '.cmv-columns > .cmv-column', '.cvoice-body > .cvoice-region',
+  '.cvoice-body > .cvoice-region',
 ].join(',');
 const pixels = value => Math.max(0, Number.parseFloat(value) || 0);
 const rounded = value => Math.round(Math.max(0, value) * 1000) / 1000;

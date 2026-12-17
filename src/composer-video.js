@@ -58,7 +58,7 @@ import { renderComposerRecentWorks, bindComposerRecentThumbnails } from './compo
 import { paintComposerWorkbar, renderSavedWorkRow, renderWorkMoreMenu, bindWorkMoreMenu } from './composer-workbar.js';
 import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { bindComposerSplitters, readPanelGeometry } from './composer-regions.js';
-import { libraryHasResult } from './create-library-check.js';
+import { libraryHasResult, withoutDeletedOutputs } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { openVideoPresetEditor } from './composer-video-preset-editor.js';
 import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
@@ -384,7 +384,6 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     const settings=host.querySelector('[data-cv-action=open-settings]');if(settings)settings.hidden=readonly||blocked||empty;
     const archive=host.querySelector('[data-cv-archive]');archive.hidden=!readonly;
     const tools=host.querySelector('[data-cv-single-tools]');tools.hidden=readonly||!videoFile(state.selected);
-    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readonly;
     const globalHistory=host.querySelector('[data-cv-global-history]');if(globalHistory)globalHistory.hidden=readonly;
     host.querySelector('[data-cv-studio-heading]').hidden=blocked||empty;
     host.querySelector('.cv-editing-grid').hidden=blocked||empty;
@@ -463,7 +462,8 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   }
   function candidateEntries(){
     const rows=new Map();
-    for(const owner of state.project?.scenes||[])for(const job of owner.candidates||[])rows.set(sourceKey(jobSource(job)),{source:jobSource(job),owner,job});
+    // A take whose film was deleted from the Library leaves the list (the job record and the timeline keep it).
+    for(const owner of state.project?.scenes||[])for(const job of owner.candidates||[])if(!state.deletedOutputs?.has(job.promptId))rows.set(sourceKey(jobSource(job)),{source:jobSource(job),owner,job});
     for(const job of state.jobs)if(!state.project?.hiddenJobIds?.includes(job.promptId)&&!rows.has(sourceKey(jobSource(job))))rows.set(sourceKey(jobSource(job)),{source:jobSource(job),job});
     return [...rows.entries()].map(([key,row])=>({...row,key,name:sourceName(row.source,row.job?.name),status:row.job?.status}));
   }
@@ -474,7 +474,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   function checkRailFile(job){
     const file=videoFile(job),id=job.promptId;if(!file?.url||railAlive.has(id))return;
     railAlive.set(id,'checking');
-    libraryHasResult(fetcher,file).then(alive=>{railAlive.set(id,alive);if(host)paintCandidates();});
+    libraryHasResult(fetcher,file,job.finishedAt).then(alive=>{railAlive.set(id,alive);if(host)paintCandidates();});
   }
   function railWhen(job){
     const made=Date.parse(job.finishedAt||job.createdAt||'');if(!Number.isFinite(made))return '';
@@ -503,7 +503,6 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     if(!host)return;
     const entries=candidateEntries();
     paintRailOthers(entries);
-    const history=host.querySelector('[data-cv-candidate-history]');if(history)history.hidden=readOnlyProject();
     for(const [selector,currentWork] of [['[data-cv-candidates-list]',true],['[data-cv-global-candidates-list]',false]]){
       const list=host.querySelector(selector);if(!list)continue;
       if(readOnlyProject()){list.replaceChildren();continue;}
@@ -777,7 +776,7 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
   const playbackItems = () => readOnlyProject()?archiveItems():[timelineClip()].filter(Boolean);
   const { timelineClip, clipDuration, trimView, updateTrim, selectClip, ensureSingleClip, paintControls:paintClipTools } = createSingleVideoControls({
     state,getHost:()=>host,readOnly:readOnlyProject,archiveItems,
-    renderArchive:()=>renderVideoArchive({project:state.project,items:archiveItems(),selectedId:state.clipId,playing:state.playing,esc,tr,button}),
+    renderArchive:()=>renderVideoArchive({project:state.project,items:archiveItems(),selectedId:state.clipId,playing:state.playing,esc,tr,thumb:item=>thumb(sourceJob(item.source,item.sourceInfo))}),
     sourceKey,sourceForJob,sourceJob,sourceName,videoFile,mediaDurations,mediaDurationKey,previewSource,persist,paintResults,paintToolbar,busyProject,tr,esc,onExplicitChoice:()=>previewChoice++
   });
 
@@ -1306,9 +1305,15 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     return applyInputMode(mode);
   };
   const videoMoves=createVideoMoves({fetcher,storage,escapeHtml:esc,toast,
-    getContext:()=>({environmentId:state.environmentId,projectId:state.project?.id||'',sceneId:state.sceneId,mode:state.draft.mode,prompt:state.draft.prompt||'',seconds:state.draft.frames/state.draft.fps,
+    getContext:()=>({environmentId:state.environmentId,projectId:state.project?.id||'',sceneId:state.sceneId,moves:scene()?.moves||null,mode:state.draft.mode,prompt:state.draft.prompt||'',seconds:state.draft.frames/state.draft.fps,
       pictureId:movesPicture()?.id||'',pictureUrl:safeVideoMediaUrl(movesPicture()?.url)||'',hasResult:Boolean(state.selected),making:Boolean(busyProject()||state.submitting),stageKey:String(state.selectedId||''),
       hidden:entryHome||readOnlyProject()||noticeBlocked()||emptyWorkspace()||!state.project||state.loading,disabled:Boolean(pendingImage)||busyProject()||state.conflict||state.submitting||state.uploading}),
+    // The moves plan is kept on its own scene, so it is saved and reopened with the work.
+    setMoves:({projectId,sceneId},moves)=>{
+      const target=state.project?.id===projectId&&state.project.scenes.find(item=>item.id===sceneId);
+      if(!target||readOnlyProject()||noticeBlocked()||state.loading)return false;
+      target.moves=moves;persist({userEdit:true});return true;
+    },
     applyPrompt:text=>{
       if(readOnlyProject()||noticeBlocked()||!state.project||state.loading||pendingImage||busyProject()||state.conflict||state.submitting||state.uploading)return false;
       state.draft.prompt=text;const field=host?.querySelector('[data-cv-field=prompt]');if(field)field.value=text;
@@ -1430,11 +1435,11 @@ export function createVideoComposer({ escapeHtml, icon = () => '', toast = () =>
     try {
       const environments=[...new Set([state.generationEnvironmentId,state.environmentId,...(state.project?.scenes||[]).flatMap(item=>(item.candidates||[]).map(job=>jobEnvironment(job)))].filter(Boolean))];
       const results=await Promise.allSettled(environments.map(async environmentId=>({environmentId,value:await api(route('/video/jobs',environmentId))})));
-      if(own!==epoch||targetEnvironment!==state.environmentId)return false;const jobs=[],errors=[],unavailable=new Set();
-      for(const [index,result] of results.entries()){if(result.status==='rejected'){unavailable.add(environments[index]);if(result.reason.name!=='AbortError')errors.push(result.reason.message);continue;}const {environmentId,value}=result.value;for(const job of value.items||[])jobs.push({...job,environmentId:job.environmentId||environmentId});if(value.error){unavailable.add(environmentId);errors.push(typeof value.error==='string'?value.error:value.error.message);}}
+      if(own!==epoch||targetEnvironment!==state.environmentId)return false;const jobs=[],errors=[],unavailable=new Set(),deleted=new Set();
+      for(const [index,result] of results.entries()){if(result.status==='rejected'){unavailable.add(environments[index]);if(result.reason.name!=='AbortError')errors.push(result.reason.message);continue;}const {environmentId,value}=result.value;for(const job of withoutDeletedOutputs(value.items,deleted))jobs.push({...job,environmentId:job.environmentId||environmentId});if(value.error){unavailable.add(environmentId);errors.push(typeof value.error==='string'?value.error:value.error.message);}}
       // Losing a job-list response does not release an active execution or its origin.
       for(const job of state.jobs){const owner=jobEnvironment(job);if(unavailable.has(owner)&&!jobs.some(item=>item.promptId===job.promptId&&jobEnvironment(item)===owner))jobs.push(job);}
-      state.jobs=jobs;state.historyError=errors.join(' ');
+      state.jobs=jobs;state.deletedOutputs=deleted;state.historyError=errors.join(' ');
       const completed=jobs.filter(job=>jobEnvironment(job)===state.generationEnvironmentId&&job.status==='complete').map(job=>job.promptId+':'+job.finishedAt).sort().join('|');
       const previousCompleted=guidanceCompletions.get(state.generationEnvironmentId);
       guidanceCompletions.set(state.generationEnvironmentId,completed);

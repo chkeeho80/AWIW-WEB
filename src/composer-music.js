@@ -26,7 +26,7 @@ import { renderComposerStart, composerStartText } from './composer-start.js';
 import { createComposerRecentAudio } from './composer-recent-audio.js';
 import { updateComposerRecentPreview } from './composer-recent.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
-import { libraryHasResult } from './create-library-check.js';
+import { libraryHasResult, withoutDeletedOutputs } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
@@ -613,7 +613,7 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     for (const job of state.otherJobs) {
       const file = jobAudio(job); if (!file?.url || fileAlive.has(job.promptId)) continue;
       fileAlive.set(job.promptId, 'checking');
-      libraryHasResult(fetcher, file).then(alive => { fileAlive.set(job.promptId, alive); if (host) paintResults(); });
+      libraryHasResult(fetcher, file, job.finishedAt).then(alive => { fileAlive.set(job.promptId, alive); if (host) paintResults(); });
     }
   }
   // The chosen song owns the stage: its hook as a title, the sound, sections over the waveform, and a big play button.
@@ -706,11 +706,12 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     try {
       const environments=composerJobEnvironmentGroups(state), results=await Promise.allSettled(environments.map(async environmentId=>({environmentId,value:await api(route('/music/jobs',environmentId))})));
       if(own!==epoch)return false;
-      const jobs=[],errors=[],unavailable=new Set(),others=[];
-      for(const [index,result] of results.entries()){if(result.status==='rejected'){unavailable.add(environments[index]);if(result.reason.name!=='AbortError')errors.push(result.reason.message);continue;}const {environmentId,value}=result.value;for(const job of value.items||[])if(!legacyHistory&&!state.jobIds.includes(job.promptId)&&job.status==='complete'&&job.files?.some(item=>item?.url)&&!others.some(item=>item.promptId===job.promptId)){rememberComposerJobEnvironment(state,job.promptId,environmentId);others.push(job);}for(const job of value.items||[]){if(legacyHistory||state.jobIds.includes(job.promptId)&&composerJobEnvironment(state,job.promptId)===environmentId){rememberComposerJobEnvironment(state,job.promptId,environmentId);jobs.push(job);}}const error=typeof value.error==='string'?value.error:value.error?.message;if(error){unavailable.add(environmentId);errors.push(error);}}
+      const jobs=[],errors=[],unavailable=new Set(),others=[],deleted=new Set();
+      for(const [index,result] of results.entries()){if(result.status==='rejected'){unavailable.add(environments[index]);if(result.reason.name!=='AbortError')errors.push(result.reason.message);continue;}const {environmentId,value}=result.value,items=withoutDeletedOutputs(value.items,deleted);for(const job of items)if(!legacyHistory&&!state.jobIds.includes(job.promptId)&&job.status==='complete'&&job.files?.some(item=>item?.url)&&!others.some(item=>item.promptId===job.promptId)){rememberComposerJobEnvironment(state,job.promptId,environmentId);others.push(job);}for(const job of items){if(legacyHistory||state.jobIds.includes(job.promptId)&&composerJobEnvironment(state,job.promptId)===environmentId){rememberComposerJobEnvironment(state,job.promptId,environmentId);jobs.push(job);}}const error=typeof value.error==='string'?value.error:value.error?.message;if(error){unavailable.add(environmentId);errors.push(error);}}
       // A failed history read cannot confirm that an admitted job has finished.
       for(const job of state.jobs){const owner=composerJobEnvironment(state,job.promptId);if(unavailable.has(owner)&&!jobs.some(item=>item.promptId===job.promptId&&composerJobEnvironment(state,item.promptId)===owner))jobs.push(job);}
       state.jobs=jobs;state.otherJobs=others.sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,24);checkOtherFiles();if(legacyHistory)state.jobIds=state.jobs.map(job=>job.promptId);state.historyError=errors.join(' ');
+      /* A result whose audio file was deleted from the Library leaves the work's list. */if (deleted.has(state.selectedId)) { state.selectedId = ''; state.selected = null; }
       const previous = state.selected, existing = state.jobs.find(job => job.promptId === state.selectedId);
       if (existing) state.selected = {...previous, ...existing};
       else if (!state.selectedId && state.jobs.length) { state.selectedId = state.jobs[0].promptId; state.selected = state.jobs[0]; }

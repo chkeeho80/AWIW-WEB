@@ -20,6 +20,7 @@ const safeMessage = (reason,{readOnly=false}={}) => ({
   youtube_scope_required:text('Authorize the required permission first.','필요한 권한을 먼저 승인하세요.'),
   youtube_permission_denied:text('This account cannot perform that action. Check its permission.','이 계정에서 실행할 수 없습니다. 권한을 확인하세요.'),
   youtube_quota_exceeded:text('The YouTube API quota has been reached. Wait for the quota to reset before sending a new request.','YouTube API 할당량에 도달했습니다. 할당량이 초기화된 뒤 새 요청을 보내세요.'),
+  youtube_upload_expired:text('This upload did not finish and YouTube no longer keeps it. Upload the video again if you still want it there.','이 업로드는 끝나지 않았고 YouTube도 더는 보관하지 않습니다. 계속 올리려면 영상을 다시 올려 주세요.'),
   youtube_comments_disabled:text('Comments are turned off for this video. Choose another video to read comments.','이 영상은 댓글이 사용 중지되어 있습니다. 다른 영상의 댓글을 조회하세요.'),
   youtube_analytics_unsupported:text('This report is not available for the selected video or period. Choose another report or period.','선택한 영상이나 기간에서는 이 보고서를 제공하지 않습니다. 다른 보고서나 기간을 선택하세요.'),
   youtube_analytics_disabled:text('Enable YouTube Analytics API in Google Cloud.','Google Cloud에서 YouTube Analytics API를 사용 설정하세요.'),
@@ -134,7 +135,7 @@ export function createYouTubeManagementUi({fetchImpl = (...args) => fetch(...arg
     const timeout=setTimeout(()=>{timedOut=true;controller.abort();},30000);controllers.add(controller);
     try{return await appRequest(path,{body,signal:controller.signal,fetcher:fetchImpl,describe:()=>'YouTube request failed'});}catch(reason){if(timedOut)throw Object.assign(new Error('YouTube request timed out'),{code:'youtube_read_timeout'});throw reason;}finally{clearTimeout(timeout);controllers.delete(controller);}
   }
-  async function run(name,work) {if(busy)return;const token=epoch,readOnly=READ_OPERATIONS.has(name);busy=name;error='';notice='';paint();try{await work(token);}catch(reason){if(valid(token)&&reason.name!=='AbortError'){error=safeMessage(reason,{readOnly});if(!readOnly)toast(error,{kind:'error'});}}finally{if(valid(token)){busy='';paint();}}}
+  async function run(name,work) {if(busy)return;const token=epoch,readOnly=READ_OPERATIONS.has(name);busy=name;error='';notice='';paint();try{await work(token);}catch(reason){if(valid(token)&&reason.name!=='AbortError'&&!reason.outdated){error=safeMessage(reason,{readOnly});if(!readOnly)toast(error,{kind:'error'});}}finally{if(valid(token)){busy='';paint();}}}
   function query(path,values) {const params=new URLSearchParams(Object.entries(values).filter(([,value])=>value!==''&&value!==undefined).map(([key,value])=>[key,String(value)]));return '/api/youtube/'+path+(params.size?'?'+params:'');}
   function pageTarget(direction,next,pages){return direction==='next'?next:direction==='previous'?pages.at(-1):'';}
   function movePage(direction,current,pages){if(direction==='next')pages.push(current);else if(direction==='previous')pages.pop();else pages.length=0;}
@@ -154,8 +155,9 @@ export function createYouTubeManagementUi({fetchImpl = (...args) => fetch(...arg
     if(!can('upload'))return;
     await run('asset',async token=>{
       if(!picker){
-        const create=sourcePickerFactory||(await import('./image-edit-source-picker.js')).createImageEditSourcePicker;
-        if(!sourcePickerFactory){const {loadWorkspaceStyles}=await import('./lazy-workspace.js');await loadWorkspaceStyles(doc(),['/src/image-edit-source-picker.css']);}
+        const {loadPart,loadWorkspaceStyles}=await import('./lazy-workspace.js');
+        const create=sourcePickerFactory||(await loadPart(()=>import('./image-edit-source-picker.js'))).createImageEditSourcePicker;
+        if(!sourcePickerFactory){await loadWorkspaceStyles(doc(),['/src/image-edit-source-picker.css']);}
         if(!valid(token))return;
         // Account status and tab paints replace the management DOM. Keep the
         // shared picker's lifecycle host outside it, with its visible dialog

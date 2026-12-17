@@ -1,15 +1,15 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { AUDIO_MIME } from './gallery-audio.mjs';
+import { AUDIO_MIME } from './media-types.mjs';
 import { fail } from './app-error.mjs';
+import { fileSignatureMs as signature } from './file-paths.mjs';
 
 export const VIDEO_AUDIO_UPLOAD_LIMIT = 32 * 1024 ** 2;
 export const VIDEO_AUDIO_UPLOAD_JSON_LIMIT = Math.ceil(VIDEO_AUDIO_UPLOAD_LIMIT / 3) * 4 + 8192;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
-const signature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 
 // External soundtracks are copied into private AWIW storage. Neither the saved
 // source reference nor a user filename can become an arbitrary filesystem path.

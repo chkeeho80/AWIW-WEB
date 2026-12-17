@@ -3,11 +3,11 @@ import {constants} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {isAbsolute,join,parse,resolve} from 'node:path';
 import { fail as appFail } from './app-error.mjs';
+import { fileSignature } from './file-paths.mjs';
 
 const fail = (statusCode,message) => appFail(statusCode, message, 'video_upscale_stage_invalid');
 const key=value=>process.platform==='win32'?resolve(value).toLowerCase():resolve(value);
 const directoryIdentity=stat=>[stat.dev,stat.ino,stat.birthtimeNs].join(':');
-const fileIdentity=stat=>[stat.dev,stat.ino,stat.size,stat.mtimeNs,stat.ctimeNs].join(':');
 const canceled=signal=>{if(signal?.aborted)throw fail(499,'Video upscale staging was canceled.');};
 
 function managed(environment){
@@ -54,7 +54,7 @@ export function createComfyVideoUpscaleStage({maxBytes=2*1024**3,createId=random
       const info=await lstat(source,{bigint:true});
       if(!info.isFile()||info.isSymbolicLink()||info.size<1n||info.size>BigInt(maxBytes)||key(await realpath(source))!==key(source))
         throw fail(413,'The private upscale input is unavailable, linked or exceeds its staging limit.');
-      return fileIdentity(info);
+      return fileSignature(info);
     }
     await assertSourceCurrent();canceled(signal);const sourceProof=await sourceFile();
     const id=createId();
@@ -64,7 +64,7 @@ export function createComfyVideoUpscaleStage({maxBytes=2*1024**3,createId=random
       if(!owned)return;
       await guard();let info;
       try{info=await lstat(destination,{bigint:true});}catch(error){if(error.code==='ENOENT')return;throw error;}
-      if(!info.isFile()||info.isSymbolicLink()||fileIdentity(info)!==owned||key(await realpath(destination))!==key(destination))
+      if(!info.isFile()||info.isSymbolicLink()||fileSignature(info)!==owned||key(await realpath(destination))!==key(destination))
         throw fail(409,'The staged video changed; its replacement was preserved.');
       await guard();await unlink(destination);
     });
@@ -77,10 +77,10 @@ export function createComfyVideoUpscaleStage({maxBytes=2*1024**3,createId=random
       await copyFile(source,destination,constants.COPYFILE_EXCL);
       await guard();const staged=await lstat(destination,{bigint:true});
       if(!staged.isFile()||staged.isSymbolicLink()||key(await realpath(destination))!==key(destination))throw fail(409,'The staged video could not be verified.');
-      owned=fileIdentity(staged);
+      owned=fileSignature(staged);
       await assertSourceCurrent();canceled(signal);await guard();
       if(await sourceFile()!==sourceProof||staged.size!==(await lstat(source,{bigint:true})).size)throw fail(409,'The private upscale input changed during staging.');
-      if(fileIdentity(await lstat(destination,{bigint:true}))!==owned)throw fail(409,'The staged video changed during verification.');
+      if(fileSignature(await lstat(destination,{bigint:true}))!==owned)throw fail(409,'The staged video changed during verification.');
       return {filename:'awiw_video_upscale_inputs/'+filename,dispose};
     }catch(error){await dispose().catch(()=>{});throw error;}
   };

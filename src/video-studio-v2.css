@@ -172,8 +172,6 @@
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-reference-identity :is(strong,span,small) { font-size:12px; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-reference-entry { display:flex; flex-wrap:nowrap; align-items:center; gap:8px; height:34px; min-height:34px; margin:0 0 6px; font-size:12px; color:var(--muted); }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-materials-trigger { border-style:solid; background:var(--surface-2); font-weight:600; }
-[data-studio-page=video] #main .video-studio[data-video-layout=v2][data-video-readonly=true] .cv-editing-grid { grid-template-columns:minmax(0,1fr); padding-right:20px; }
-[data-studio-page=video] #main .video-studio[data-video-layout=v2][data-video-readonly=true] .cv-prompt-dock-wrap { padding-top:8px; }
 /* The current work owns the visible take strip; environment history stays optional. */
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-take-strip { flex:none; min-width:0; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-take-strip h2 { margin:0 0 5px; color:var(--muted); font-size:12px; font-weight:500; }

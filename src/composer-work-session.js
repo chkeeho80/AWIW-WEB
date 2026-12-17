@@ -1,10 +1,10 @@
 import { createWorkControls } from './reminique-work-controls.js';
-import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, renderWorkMoreMenu, bindWorkMoreMenu, renderWorkSaved, workSavedText, workText, workEscape } from './composer-workbar.js';
+import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, renderWorkMoreMenu, bindWorkMoreMenu, renderWorkSaved, workSavedText, workText, workEscape, isDefaultWorkTitle } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted } from './composer-work-merge.js';
 import { iconPath } from './icons.js';
 import { getLocale } from './i18n.js';
-import { describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
+import { autoWorkTitle, describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { composerRecentItems, renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
 export { renderComposerWorkbar, renderWorkMode, workText, workEscape } from './composer-workbar.js';
 
@@ -87,19 +87,27 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     state.items.push(draftWork);state.openIds.push(draftWork.id);state.activeId=draftWork.id;
     draftWork=null;draftActive=false;draftNeedsRecovery=false;serverError='';stateVersion++;dirty=true;workDirty=true;writeCache();schedule();return true;
   }
+  // A work keeps the default name, or the name given to it from its content (autoTitle holds that name), only until
+  // someone names it: a rename here, by the AI or in another browser changes the title, and it is never renamed again.
+  function nameFromContent(work,snapshot=work?.snapshot){
+    if(!work||!isDefaultWorkTitle(work.title)&&work.title!==work.autoTitle)return false;
+    const title=autoWorkTitle(kind,{snapshot});
+    if(!title||title===work.title)return false;
+    work.title=title;work.autoTitle=title;return true;
+  }
   function capture({userEdit=false}={}){
     if(home||!current()||appliedWorkId!==current().id)return;
     const snapshot=copy(getSnapshot());
     if(draftActive){
       // A draft with nothing made in it is not kept as a work just because a setting was changed (when the page asks for that).
       const edited=userEdit||saveSettingsOnlyDraft&&editBaseline!==null&&!sameComposerWorkState(editBaseline,snapshot);
-      draftWork.snapshot=snapshot;
+      draftWork.snapshot=snapshot;nameFromContent(draftWork);
       if(saveSettingsOnlyDraft&&edited||hasAuthoredContent(snapshot)){if(!promoteDraft())return;}
       else return;
     }
-    if(JSON.stringify(snapshot)===JSON.stringify(current().snapshot))return;
-    const key=changeKey(snapshot);if(key===changeKey(current().snapshot)||openedAs?.id===current().id&&openedAs.key===key)return;
-    current().snapshot=snapshot;current().updatedAt=now();current().saveKind='auto';delete current().savedAt;stateVersion++;dirty=true;workDirty=true;writeCache();schedule();paint();
+    const key=changeKey(snapshot);
+    if(JSON.stringify(snapshot)===JSON.stringify(current().snapshot)||key===changeKey(current().snapshot)||openedAs?.id===current().id&&openedAs.key===key){if(nameFromContent(current()))changed({work:true});return;}
+    nameFromContent(current(),snapshot);current().snapshot=snapshot;current().updatedAt=now();current().saveKind='auto';delete current().savedAt;stateVersion++;dirty=true;workDirty=true;writeCache();schedule();paint();
   }
   function changed({work=false}={}){stateVersion++;dirty=true;if(work)workDirty=true;writeCache();schedule();notify();}
   function beginApply(){

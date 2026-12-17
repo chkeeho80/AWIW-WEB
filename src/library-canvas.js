@@ -6,6 +6,7 @@
 // A canvas with nothing joined yet plays its cuts in their order; one with pictures only shows them one after another.
 import { t, getLocale } from './i18n.js';
 import './locales/library-canvas.js';
+import './locales/director-canvas.js';
 import { appRequest } from './app-request.js';
 import { renderLibraryTitle } from './library-title.js';
 
@@ -142,7 +143,9 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
   const grouped = () => { const items = s.items || [], by = kind => items.filter(item => item.kind === kind); const cuts = by('cut').map((item, index) => ({ item, index, n: cutNumber(item.title) })).sort((a, b) => a.n - b.n || a.index - b.index).map(row => row.item);
     return { film: by('film'), cut: cuts, place: by('place'), prop: by('prop'), picture: by('picture'), sound: by('sound'), take: by('take') }; };
   const viewable = () => s.layer === 'section' ? (s.sectionItems || []).map(item => ({ assetId: item.id, media: item.mediaType || 'image', title: item.name || item.file || '', seconds: item.duration })) : (() => { const groups = grouped(); return KINDS.flatMap(kind => groups[kind]); })();
-  const brick = item => `<button type="button" class="lc-brick is-${h(item.kind || 'picture')}${item.media === 'video' ? ' is-video' : ''}" data-lc-open="${h(keyOf(item))}">${still(item)}${item.media === 'video' && item.seconds ? `<em>${h(clock(item.seconds))}</em>` : ''}${item.title ? `<span>${caption(item)}</span>` : ''}</button>`;
+  // (A thing another film uses too says so, in the words the add window of the canvas says it with.)
+  const alsoIn = item => item.alsoIn?.length ? t('directorCanvas.pickerAlsoIn', { names: item.alsoIn.map(one => one.name || tr('unnamed')).join(', ') }) : '';
+  const brick = item => `<button type="button" class="lc-brick is-${h(item.kind || 'picture')}${item.media === 'video' ? ' is-video' : ''}" data-lc-open="${h(keyOf(item))}"${alsoIn(item) ? ` title="${h(alsoIn(item))}"` : ''}>${still(item)}${item.media === 'video' && item.seconds ? `<em>${h(clock(item.seconds))}</em>` : ''}${item.title ? `<span>${caption(item)}</span>` : ''}</button>`;
   function paintAll() { const box = $('allBody'), one = cur(); if (!box || !one) return;
     $('allTitle').textContent = one.name || tr('untitled');
     $('states').innerHTML = ['used', 'discarded'].map(state => `<button type="button" data-lc-state="${state}" aria-pressed="${s.state === state}">${h(tr(state))} <b>${one[state]}</b></button>`).join('');
@@ -169,7 +172,7 @@ export function createLibraryCanvas({ icon = () => '', escapeHtml = value => Str
     if (at < 0) { box.classList.remove('is-open'); box.setAttribute('aria-hidden', 'true'); box.innerHTML = ''; return; }
     const item = list[at], got = from(item), media = item.media === 'video' ? `<video src="${h(got.file)}" controls autoplay loop playsinline></video>` : item.media === 'audio' ? `<div class="lc-view-sound">${icon('music')}<audio src="${h(got.file)}" controls autoplay></audio></div>` : `<img src="${h(got.file || got.thumb || '')}" alt="">`;
     const where = item.assetId ? `<a href="#assets/${item.media === 'video' ? 'videos' : item.media === 'audio' ? 'music' : 'images'}?asset=${encodeURIComponent(item.assetId)}">${h(tr('openAsset'))}</a>` : '', kind = item.role ? tr('role_' + item.role) : item.kind ? tr('kind_' + item.kind) : '';
-    box.innerHTML = `<div class="lc-view-top"><div><strong>${caption(item)}</strong><span>${h([kind, list.length > 1 ? `${at + 1} / ${list.length}` : ''].filter(Boolean).join(' · '))}</span></div>${where}<button type="button" data-lc-close>${h(tr('close'))} ${icon('x')}</button></div>
+    box.innerHTML = `<div class="lc-view-top"><div><strong>${caption(item)}</strong><span>${h([kind, list.length > 1 ? `${at + 1} / ${list.length}` : '', alsoIn(item)].filter(Boolean).join(' · '))}</span></div>${where}<button type="button" data-lc-close>${h(tr('close'))} ${icon('x')}</button></div>
       <div class="lc-view-stage"><button type="button" class="lc-view-nav" data-lc-step="-1" aria-label="${h(tr('previous'))}"${list.length > 1 ? '' : ' hidden'}>${LEFT}</button><div class="lc-view-media">${media}</div><button type="button" class="lc-view-nav" data-lc-step="1" aria-label="${h(tr('next'))}"${list.length > 1 ? '' : ' hidden'}>${RIGHT}</button></div>`;
     box.classList.add('is-open'); box.removeAttribute('aria-hidden'); $('video')?.pause(); }
   function openView(key, list) { s.viewList = list; s.view = key; paintView(); }

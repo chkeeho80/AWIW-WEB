@@ -2,45 +2,39 @@
 
 [Back to AWIW](../README.md) · **English** · [한국어](README.md)
 
-These guides follow the current Library, Create, Edit and Director workspaces. Models and external services have their own preparation and limitations.
+These guides describe the app as it is now. Each model and outside service has its own preparation and limits; [Support and requirements](current-support.en.md) lists them.
 
 ## Getting started
 
-1. [Install and start AWIW](first-run.en.md) from the release source ZIP with `start.cmd`.
-2. [Register existing models or media](assets.en.md), or open Create to begin a new work.
-3. [Check current support](current-support.en.md) before preparing a model or planning a production.
-4. [Back up your data](user-data-backup.en.md) before moving an installation.
+1. [First run and recovery](first-run.en.md): install from the release ZIP with `start.cmd` and answer the welcome questions on Home.
+2. [Library](assets.en.md): register the folders you already have, or skip and start in Create.
+3. [Support and requirements](current-support.en.md): check models and hardware before downloading large files.
+4. [Data and backups](user-data-backup.en.md): read this before moving or reinstalling the app.
 
-## Workspace guides
+## Guides by area
 
-| Guide | Scope |
+| Guide | What it covers |
 | --- | --- |
-| [Library](assets.en.md) | Folder registration, models and components, media, characters, production flows and file operations |
-| [Create](composers.en.md) | Prompt, Image, Video, Music, Voice and Character; drafts, results and reuse |
-| [Edit](editing.en.md) | Basic and AI image editing, video finishing and output |
-| [Director](director.en.md) | AI Influencer cuts and assembly, experimental Film, retained Music Video/Radio work |
-| [Civitai](civitai.en.md) | Curate, model search and downloads, Studio drafts and announcements |
-| [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Updates, Custom Nodes and Console |
-| [SYNAVIQUE](synavique.en.md) | Talking with an AI while making, attachments and approvals |
-| [AI and MCP connections](local-mcp.en.md) | Connect compatible external clients and choose tool permissions |
+| [Library](assets.en.md) | Folders, Images, Videos, Music & voice, Models, Characters and Film |
+| [Create](composers.en.md) | Image, Video, Motion, Music, Voice and Character; works and results |
+| [Edit](editing.en.md) | Image editing with basic tools and AI, video finishing and export |
+| [Director](director.en.md) | Canvas cards and presets, Film view, Stories |
+| [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Updates, Custom Nodes, Console |
+| [Civitai](civitai.en.md) | Curate, Search and downloads, Studio drafts, Updates |
+| [SYNAVIQUE and Reminique](synavique.en.md) | Talking with an AI while making, creative memory |
+| [AI partners and MCP](local-mcp.en.md) | Connecting outside AI apps and choosing their permission |
 
-Records contains tasks, activity, execution history and saved work. Changing workspace does not cancel accepted work; stopping the server also stops background processing.
+**Tasks** shows work that is running or needs your attention; **Activity** keeps the history. Moving to another screen does not cancel accepted work, but stopping the AWIW server stops background work too.
 
-## Installation and maintenance
+## Running the app
 
-- [Current support](current-support.en.md): runtime, model and feature boundaries.
-- [Data and backups](user-data-backup.en.md): application data, external originals and restoration limits.
-- [App updates](app-updates.en.md): source-update requirements and private-repository restrictions.
-- [Release notes](releases.en.md): versioned changes and downloads.
-- [Source and distribution layout](release-packaging.md): rebuilding and packaging; Korean technical guide.
+- [Support and requirements](current-support.en.md): systems, engines and models.
+- [App updates](app-updates.en.md): how updates are found and applied, and their limits.
+- [Data and backups](user-data-backup.en.md): what is stored where and how to copy it.
+- [Release notes](releases.en.md): changes by version.
+- [Source and distribution layout](release-packaging.md): rebuilding from source (Korean).
 
-## Detailed and integration references
+## Reference
 
-These references remain useful independently of the previous screen design.
-
-- [API and MCP contracts](api.en.md): integration entry point, tool discovery and Director contracts.
-- [MOSS images](moss-image.md): required files and natural-language editing limitations; Korean.
-- [Music Repaint](music-repaint.md): regenerate a section or extend a track; Korean.
-- [Transcription timing](voice-transcription-timing.md): timing information currently returned by Voice; Korean.
-
-New Music Video and Radio Drama production remains on hold. Use [Director](director.en.md) and [Current support](current-support.en.md) to distinguish available workflows from retained or experimental features.
+- [API reference](api.en.md): YouTube connection, editing contracts and other local routes.
+- Detailed notes in Korean: [MOSS image editing](moss-image.md), [Music Repaint](music-repaint.md), [Voice transcription timing](voice-transcription-timing.md), [MCP execution history](mcp-execution-history.md), [MCP media results](mcp-media-results.md).

@@ -95,6 +95,7 @@ const homeWorkspace=createHomeWorkspace({navigate,openMedia:showImage,start:(kin
   navigate('composer',kind+'?'+new URLSearchParams({newWork:'1',idea:text}));
 }});
 const shellSearch=createShellSearch({navigate,openMedia:showImage});
+document.addEventListener('awiw:outdated-build',()=>toast(t('shell.workspaceUpdated'),{kind:'error'}));
 const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(message,{kind:'error'}),onReady:()=>startupDiagnostics.workspaceReady()};
 // Render-only workspaces use the same first-paint/retry owner as composers.
 // Their module graph and stylesheet group must not block the initial shell.
@@ -154,7 +155,7 @@ const musicComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>p
 const voiceComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('voice'),
   load:()=>import('./composer-voice.js'),create:module=>module.createVoiceComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore}),styles:['/src/composer-voice.css','/src/writing-studio-v2.css','/src/music-waveform-view.css','/src/create-stage-frame.css']});
 const motionComposer = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,icon,toast,navigate,workStore:composerWorkStore}),styles:['/src/image-edit-source-picker.css','/src/composer-motion.css','/src/create-stage-frame.css']});
+  load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,icon,toast,navigate,workStore:composerWorkStore,sendVideo:data=>videoComposer.receiveVideo(data)}),styles:['/src/image-edit-source-picker.css','/src/composer-motion.css','/src/create-stage-frame.css']});
 const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>contentRatings.open(),openPrompt:promptToImage,openModel:showModel,openGallery:()=>navigate('assets/images')});
 let studioInstance;
 const lazyStudio=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./civitai-studio.js'),create:module=>{

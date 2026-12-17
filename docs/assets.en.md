@@ -1,68 +1,69 @@
-# Manage assets in Library
+# Library
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](assets.md)
 
-**Library** brings together models, images, videos, music, voice and character materials on your PC. Registering a folder builds a catalog; it does not copy every original into the app folder. If you have no files yet, you can start in [Create](composers.en.md).
+The **Library** keeps the models, pictures, videos, sounds and characters on your PC in one place. It has six screens: **Images**, **Videos**, **Music & voice**, **Models**, **Characters** and **Film**. Each shows its files in its own way, but folders, choosing, favourites and details work the same everywhere.
 
-## Register folders and follow preparation
+## Folders
 
-1. Choose an asset category in Library and open **Manage folders**.
-2. Browse for folders, then register and scan them. Subfolders are included, so avoid registering both a root and its descendants.
-3. Follow scanning, metadata, thumbnail and synchronization status in folder management and the task view in **Records**.
+Registering a folder builds a catalogue; it does not copy or move your files.
 
-Large collections take time to prepare. Ready items remain usable during background work, but unfinished items may have incomplete search and related information. An inaccessible drive is different from a deleted file; check its connection first.
+1. Open **Folders** on Images, Videos, Music & voice or Models.
+2. Press **Add a folder** and choose it. Subfolders are included, so do not register a folder and one of its subfolders separately.
+3. Files appear as they are read. Previews, generation details and Civitai matches are filled in in the background. Follow progress in **Tasks**.
 
-Unregistering a folder removes that scope from the catalog without deleting the original folder. If files move outside AWIW, check the registered folders and scan status again.
+Images, videos and sounds share the same media folders: one folder shows its pictures on Images, its videos on Videos and its sounds on Music & voice. Model folders are registered on Models. **Unregister** removes a folder from the catalogue without touching the folder.
 
-## Find and reuse an asset
+Large folders take time. Work keeps going while AWIW runs, even if you change screens. A drive that is not connected is not the same as a deleted file; check the drive before you remove anything.
 
-Narrow the list using the left classification or folder tree, search and filters. Select an item for the right-hand quick preview. **Open details** shows file information, generation settings, provenance and linked assets. Available information depends on retained metadata and verified relationships.
+## Images
 
-- **Images and videos:** inspect generation information and used models, then send supported items to Create or Edit.
-- **Music & voice:** play audio and choose supported actions such as reusing generation settings or transcription.
-- **Prompts:** there is no separate screen for them. Open a picture or a video to see the prompt that made it and send it back to Create from there. Transcription results are saved as Voice work.
-- **Models:** inspect file type, family and provenance before using the file in a compatible generation setup.
+Images is one large table of pictures. The first view shows recent pictures large; **See them all on the table** steps back to the whole collection. Use the wheel to walk closer or step back and drag to move. Sort the table by **Time**, **Model**, **Folder** or **Shape**, and type a name, model or folder to find a picture.
 
-Opening an item or sending it elsewhere does not generate anything. **Saved work** contains drafts and settings; a **result asset** is an actual file.
+Walk up to a picture to open it where it lies. Its details show the prompt, model, LoRAs and settings it was made with, when the file holds them. From there you can send it to **Create → Image** (to reuse its settings or remix it), **Create → Video**, **Create → Motion**, **Edit → Image**, **ComfyUI** (as a workflow) or Civitai **Studio**, and mark it as a favourite.
 
-## Models and Components
+**Model links.** A picture's model is linked only when the file's identity confirms it. When only the file name matches a model in your library or on Civitai, the picture shows the candidate and asks; it is linked after you press **Yes, it is**. **No** keeps it unlinked, and **Take back** undoes your answer.
 
-Use **All types** in the Models tree to browse model types and families. The default list excludes **Auxiliary** and **Other**, while retaining the total collection count. Select those types or a folder to inspect their files. When supporting components are enabled, open **Components** from the tab inside Models.
+## Videos
 
-Auxiliary classification needs evidence such as verified file identity, declared purpose or an inspected processing structure. Lightning or Turbo in a filename alone does not move a file. Missing role evidence preserves an already identified LoRA, Checkpoint or Diffusion type.
+Videos is one film that bends away to both sides. The frame in the middle faces you and plays; the line below is the whole library, newest on the left. Each day starts with a blank frame carrying the date. Open a video to see it large with what you can do: **Edit** (Edit → Video), **Use as motion** (Create → Motion), send it to Create → Video, reuse its settings, or open its workflow.
 
-Inspect an individual model's role and evidence in its details. Correct an Auxiliary or Other classification through **Use as a generation model** or **Change classification**, or return to automatic classification. This local preference does not change the original file type or location.
+## Music & voice
 
-## Connect Civitai information
+Music & voice is one wave; every sound is a bar passing through it. Press a bar to open it where it stands: a record for music or a ring for speech grows out of the bar and the sound plays. **Find by name, mood or lyrics** searches. Open a song in Create → Music or speech in Create → Voice to work on it again.
 
-Prepare an API key in **Settings → Civitai** for authenticated synchronization. Local registration does not require a key. Model details may show a matched version, examples, triggers and related images.
+## Models
 
-A name or short-hash candidate is different from a confirmed file match. Review folder failures and activity before retrying. A failed refresh does not itself erase retained information for an unchanged file.
+Models is a dial. One base model stands in the middle; the LoRAs of its family turn on an arc above it. Turn the arc with the wheel, by dragging or with the arrow keys. Open a LoRA at the front to put it in the middle with the pictures made with it.
+
+- Write a memo and your preferred strength for each model; the strength Civitai's own examples used is shown beside it.
+- **Find a model** searches by name. **Folders** manages model folders.
+- **Auxiliary models** (text encoders, VAEs, upscalers and similar files) are kept off the dial. When supporting components are turned on, a **Components** tab appears in Models.
+- A model's details show its type, family and where it came from. You can change its classification or return it to automatic.
+
+Model files used by ComfyUI and model folders registered here are separate things: registering a folder does not make ComfyUI see it. See [ComfyUI](comfy.en.md).
+
+<a name="characters"></a>
 
 ## Characters
 
-Open a character with a selected representative image in **Library → Characters**. Current approved references are distinguished from earlier candidates and reference history, using the same approval records as Create's Character workspace.
+Characters is a stage. One person stands in a dark room at their real height. A strip of faces picks who; when it rests, that person walks out of the dark, or rises out of it as a still picture. Click to bring them near; step back to see the whole cast standing in rows. These are the same people you make in [Create → Character](composers.en.md#character).
 
-Reference face similarity uses the same local comparison results as Create. Profile and back views are distinguished from frontal comparisons. Review the score alongside the image and make approval decisions yourself.
+- **Make a walk** creates a short walking video, cut out from its background. The first walk installs the BEN3 cut-out model into ComfyUI (about 465 MB, then ComfyUI restarts). **Remove the walk** returns the character to a still; the video stays in the Library.
+- **Move to trash** hides a character. In the trash you can bring it back or **Delete for good**. **Delete the pictures too** also removes the character's own generated pictures; pictures another work still uses, your own originals and shared files are kept.
 
-Only intermediate images with exact evidence of generation for a Character work are separated from ordinary Images. Linking a user original does not hide it. Classification itself neither moves nor deletes files.
+Pictures made only for a character (candidates, views) are kept out of the ordinary Images list.
 
-Select a reference to inspect its details, saved location and generation information, or view it larger. **New version** uses the earlier representative only as a source; it does not copy the old reference pack, approvals or history as new results. The current set has seven standard and two optional body views.
+## Film
 
-Trash offers restoration and a reviewed permanent-deletion scope. Choose between deleting the record alone and also deleting exclusive generated files. User originals, inherited sources and shared files are preserved. Check the exact targets and preservation reasons before confirming.
+Film shows what each canvas of the [Director](director.en.md) made, as the film it made. The film plays in the middle; the cut that is playing is named beside it, with its place, people and props wired in. Under it the film lies as its cuts. Turn the wheel to go to the next canvas. Step back to see all canvases as posters; step in to see everything one canvas made, by kind, including earlier takes.
 
-## Production flow
+What a canvas makes is saved under `output/comfy/Canvas` and is not mixed into the general Images and Videos lists.
 
-**Library → Production flow** maps a Director work's story, references, scenes, reviews and results. Select a work and material to inspect details, then play or enlarge supported media.
+## Removing things
 
-Verified intermediate materials are separated from ordinary media lists; final results remain visible there. Files without reliable ownership evidence are not guessed into a work.
+Removing a catalogue record, moving a file and deleting a file are different actions, and the dialog says which one you are doing. A video or picture whose file is already gone keeps only its record, which you can remove. Before moving the app or your folders, read [Data and backups](user-data-backup.en.md).
 
-Director and Production flow share work and Trash state. Moving a work to Trash preserves files. Review permanent-deletion targets and the treatment of shared files and final results before confirming. See the [Director guide](director.en.md).
+## Where generated files go
 
-## Saved locations and file management
-
-Within managed output, ordinary images use `Images/Generated`, image edits `Images/Edits`, videos `Videos/Generated`, and music `Music/Generated`. Characters are grouped under `Characters/<character ID>`; AI Influencer uses `AI Influencer/<work ID>`.
-
-Explicit destinations and older work paths remain authoritative. Renaming work or updating AWIW does not move earlier files automatically. Find their actual location in asset details.
-
-File actions distinguish removing a catalog record, moving a file and permanent deletion. Do not treat an inaccessible folder as evidence of deletion. Before moving the installation or originals, review [User data and backup](user-data-backup.en.md).
+Inside the built-in ComfyUI's `output/comfy`: `Images/Generated`, `Images/Edits`, `Videos/Generated`, `Music/Generated`, `Voice`, `Characters/<character>` and `Canvas`. Older works keep the folders they already used; renaming a work or updating AWIW does not move files. A file's details show where it really is.

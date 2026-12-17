@@ -55,6 +55,11 @@ async function recognise(dir) {
   for (const test of RECOGNISERS) { const found = await test(dir); if (found) return found; }
   return null;
 }
+// The output folder of the ComfyUI installed at dir, or null when dir is not a ComfyUI folder.
+export async function comfyOutputFolder(dir) {
+  const found = await recognise(dir);
+  return found?.app === 'ComfyUI' ? found.images : null;
+}
 
 async function count(root, kind, signal) {
   const extensions = kind === 'models' ? MODEL_EXTENSIONS : IMAGE_EXTENSIONS, started = Date.now();

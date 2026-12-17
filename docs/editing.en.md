@@ -2,66 +2,69 @@
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](editing.md)
 
-**Edit** changes existing images and videos, saving separate results. Start new image/video generation in [Create](composers.en.md), and multi-cut shorts in [Director](director.en.md).
+**Edit** changes a picture or video you already have and saves the result as a new file. The original is never overwritten. To make something new, use [Create](composers.en.md); to join many clips into a film, use the [Director](director.en.md) canvas.
 
-## Open a file and save work
+## Edit → Image
 
-Choose **Edit image** or **Edit video** in Library, or load a file or asset from Edit. The first visit opens a blank editor; returning within the same app view resumes current work. Reopen saved edits through the top work menu.
+Open a picture with **Choose from assets**, **Browse files** or by dropping it on the page (PNG, JPEG, WebP or AVIF, up to 10 MiB). From the Library you can also send a picture straight here. With nothing open, the stage shows your recent pictures; click one to bring it into the light.
 
-Saving settings, generating a preview and saving an output file are separate actions. Opening a file or receiving it from another screen does not generate an edited result.
+There are two ways to work on a picture.
 
-## Basic image editing
+### Basic editing & color
 
-1. Open the source in **Edit → Image** and choose basic editing.
-2. Select crop, color, filters, size or LUT from the left tools.
-3. Adjust the selection and sliders, then compare with the source.
-4. Check the save format and options before saving a new result.
+This works on the picture itself and does not need ComfyUI.
 
-Crop uses the actual image area. Viewing zoom does not determine saved resolution. **1:1** displays actual pixels; change output dimensions through the size settings.
+- **Crop** (crop, rotate and flip): drag the handles. Wheel zooms, Space + drag moves the view. The zoom you look at does not change the saved size.
+- **Color**: exposure, brightness, contrast, highlights, shadows, temperature, tint, saturation, vibrance, sharpness and vignette.
+- **Filters**: ready-made looks you can preview.
+- **LUT**: load a local `.cube` file (up to 10 MiB) to apply a colour look after your adjustments.
+- **Resize**: set the output size.
+- **Signature**: stamp your own signature. Make one from text, a logo file, or **Draw with AI**; it adapts to light or dark backgrounds.
 
-Load a supported LUT file to apply it. Inspect skin tones, highlights and shadows. Padding already saved into a source file is part of its pixels, unlike space outside the displayed image.
+Compare with the original, then save. Each result is a new PNG.
 
-## AI image editing
+### AI image editing
 
-Select an image and describe the change. Use the analysis button if you want image analysis and suggestions. Analysis is separate from running the editing engine or saving a result, and requires its local AI models.
+Describe the change and pick a method. What each accepts differs:
 
-Choose the method and request on the left, then select an editing area on the image. File/asset references and optional outline guides are available where supported. Not every engine accepts masks, additional references or structural guides.
+| Method | What it does |
+| --- | --- |
+| **FLUX.3 reference** | Changes the picture following your words and optional reference pictures. Strong on close, front faces and real skin. |
+| **Qwen reference** | Changes the picture following your words and references. Follows words closely and keeps small faces clearer. |
+| **Fun Union** | Changes a painted area (mask), with optional outline guides. |
+| **MOSS natural language edit** | Redraws the whole picture from a sentence, no mask. Faces, pose and framing can change beyond what you asked; see [MOSS](moss-image.md) (Korean). |
 
-Compare generated results with the source on the right and choose what to keep. MOSS redraws a single whole image and does not guarantee identity, composition or preservation of unrequested regions. See the [MOSS details](moss-image.md), currently documented in Korean.
+Compare the results beside the original and keep the one you want. Each engine needs its own models; the screen shows **Model readiness** and links to Model Hub when something is missing. A picture opened from a character keeps that link, so a changed reference can go back to the character, where it needs checking again.
 
-Edits started from Character retain their character context. Save the result and use the provided **Apply to Character** action to return; changed references need checking and approval again.
+## Edit → Video
 
-## Video editing
+Edit → Video finishes one video. The video plays in the middle; its whole length lies under it as a film. Pull the two ends of the film to trim. Captions sit over the film and the sound line under it. The tools are words under the film:
 
-**Edit → Video** edits one source video. Use the bottom timeline for playback position, trim and subtitles, and the left tools for the relevant settings.
+- **Trim**: keep only the part you use (**Start here**, **End here**, **Use all of it again**).
+- **Frame**: pick a shape for where it goes, then **Keep whole** (with an edge colour) or **Fill the frame**. **Cut the picture** crops by hand.
+- **Captions**: **+ A caption here** puts words at the current moment; drag them on the picture to move them. **Bring in an SRT file** imports subtitles.
+- **Sound**: drag the sound line up or down for volume, turn it off, or fade it in and out.
+- **Colour**: hold brightness, contrast or saturation and drag across the picture.
+- **Signature**: the same signature as in Edit → Image.
+- **Upscale**: **2×** or **4K**. A short **Preview** shows the difference under a magnifier.
 
-- **Source:** the file or asset and the source start/end range.
-- **Frame:** output aspect and size, fit/fill, crop, padding and letterbox.
-- **Title / Watermark:** position, size and opacity of titles and text/image watermarks.
-- **Subtitles:** authored captions and UTF-8 SRT import, using source-video times.
-- **Color / Audio:** color adjustments and original-audio volume, mute and fades.
-- **Upscale:** supported upscaling engines, their readiness and output settings.
+Press **Preview** to check a short encoded part, then **Export**. Exports go straight into the Library; choose a **Save folder** or leave it on **Automatic**. Use **New** and **Saved edits** to start over or reopen earlier edits. **Space** pauses, and **Undo** / **Redo** work across all tools.
 
-Drag crop handles or move titles, watermarks and subtitles in the editing preview. Select a subtitle block to edit its time and text. This is not an editor for arranging multiple source clips.
+### Upscaling
 
-## Preview and output
+- **SeedVR2** is slower and sharpest, for small videos only (about 2 million pixels at most in the result, up to 2× and 2048 px).
+- **NVIDIA RTX VSR** is fast and goes up to 4K. 4K keeps the original shape inside 3840×2160 with black bars. It needs a supported RTX card and a CUDA 13 ComfyUI; the first use downloads the NVIDIA runtime and restarts ComfyUI. Limits: SDR only, input up to 4 megapixels, one hour and 60 FPS.
 
-Save the work, then **Create preview** to check a short encoded result. A preview is at most 30 seconds within the trimmed range, not the full output. Fonts, wrapping and color can differ between the browser layout preview and encoded results.
+If an engine is not ready or fails, AWIW says so; it does not quietly switch to the other one.
 
-After changing settings, check whether an older preview still matches them. Complete **Full render**, then **Save result** to register the output as an asset. Check the available format, such as MP4 or WebM, and its destination. The original is not overwritten.
+## What Edit does not do
 
-Upscaling is additional processing. SeedVR2 and optional NVIDIA RTX VSR have different environment, file and input requirements. An unready or failed engine is not automatically replaced with another. Review the [requirements](current-support.en.md#optional-nvidia-rtx-video-upscaling).
+- Join several clips into one video: use the Director canvas.
+- Automatic captions from speech, word timing or automatic cut editing.
+- HDR. Video editing and image editing work in SDR.
 
-The default output is **2X**. RTX VSR also offers **4K (3840×2160)** with the original aspect ratio and centered black padding; the required enlargement must be between 1× and 4×. RTX processes long videos one frame at a time. Input is bounded to 4 megapixels, one hour and 60 FPS, subject to the actual engine limits, without silent downscaling. SeedVR2 retains its 2X, 2048px, 2-megapixel and whole-clip memory limits.
+## AI and Edit
 
-Color matching compares a compatible reference and proposes correction values. It is not automatic quality approval; inspect the whole actual output.
+An AI connected through SYNAVIQUE or MCP can do the same edits: image crop, resize, rotate, colour and signatures, AI image edits, and video edit works (trim, frame, captions, sound, colour, signature, upscale, export). See [AI partners and MCP](local-mcp.en.md) and the [API reference](api.en.md#shared-edit-contracts).
 
-## Scope and recovery
-
-Video editing targets SDR. Automatic speech captions, word alignment and automatic cut editing are not provided. HDR-preserving image editing is also unsupported; reopening through ordinary editing follows the SDR path.
-
-Manual editing does not require an AI subscription. Connected AI uses the [supported API/MCP editing contracts](api.en.md#shared-edit-contracts); every visual control is not automatically part of the same tool.
-
-When another window changes the same work, follow the conflict guidance and distinguish current content from the saved version. After a disconnect, inspect the accepted job before rendering again. Deleting work records also differs from deleting originals or saved outputs.
-
-[User data and backup](user-data-backup.en.md) · [Current support](current-support.en.md)
+If another window changes the same edit, AWIW shows a conflict instead of overwriting. After a lost connection, check the job before exporting again. Deleting an edit work does not delete its source or the files you exported. See [Data and backups](user-data-backup.en.md).

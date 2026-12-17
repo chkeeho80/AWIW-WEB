@@ -48,7 +48,7 @@ export function createComfyWorkspace({api,esc,icon=()=>'',toast=()=>{},navigate=
   const promptSend=createComfyPromptSend({esc,toast});
   /* LoRAs for a new workflow are chosen in the same dial Create > Image opens. */
   let loraPick=null;
-  const loraDial=createComposerLoraPicker({escapeHtml:esc,getSelectedNames:()=>loraPick?.selected()||[],onAdd:row=>loraPick?.add(row)});
+  const loraDial=createComposerLoraPicker({escapeHtml:esc,getSelectedNames:()=>loraPick?.selected()||[],onAdd:row=>{const request=loraPick;request?.add(row);if(request?.single)loraDial.close();}});
   const workflowTemplates=createComfyWorkflowTemplates({esc,toast,onPickLora:request=>{if(!environment?.id||!globalThis.document?.body)return;loraPick=request;loraDial.open({host:globalThis.document.body,environmentId:environment.id,files:request.files,model:request.model});},onCheck:()=>check(),onNodes:()=>nodePack.ensureReady(),onModels:request=>{resumeEnvironmentId=environment?.id||null;onPrepareModels(request);},onUpdates:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','updates');},onLauncher:()=>{resumeEnvironmentId=environment?.id||null;navigate('comfy','launcher');}});
   const nodePack=createComfyNodePack({api,esc,toast,onLauncher:()=>navigate('comfy','launcher'),onReload:()=>openReloadDialog(host?.querySelector('[data-canvas="reload"]')),onStatus:paintNodePack});
   const workflowImport=createComfyWorkflowImport({esc,toast,onNodes:()=>nodePack.open()});

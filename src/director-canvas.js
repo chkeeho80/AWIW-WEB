@@ -163,6 +163,15 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     return voices.get(characterId); }
   const holds = node => node.kind === 'character' && !node.casting || Boolean(node.fileId || node.assetId) && !result(node);
   const inputs = node => s.board.wires.filter(wire => wire.to === node.id).map(wire => byId(wire.from)).filter(Boolean);
+  // How many people move in the video wired into a motion card: Create › Motion's own look at a reference video, asked once for each
+  // video, and its warning in its words ("Several people"): one person's movement is followed, and which one is not chosen.
+  // (Looked at before the card is made, where the warning can still change what is wired in: a look runs on the engine.)
+  const motionLooks = new Map(), motionSeveral = look => Number(look?.people) > 1 || (look?.badges || []).includes('group');
+  function motionLook(node) { if (['done', 'running', 'queued'].includes(result(node)?.status)) return null; const video = inputs(node).filter(row => row.kind === 'video'), key = video.length === 1 ? media(video[0])?.key : ''; if (!key || media(video[0]).kind !== 'video') return null;
+    if (!motionLooks.has(key)) { motionLooks.set(key, { loading: true });
+      void request(base() + '/source', { nodeId: video[0].id }).then(found => request(`/api/comfy/environments/${encodeURIComponent(found.environmentId)}/motion/look-reference`, { referenceSourceId: found.sourceId }))
+        .then(look => { motionLooks.set(key, look); for (const card of s.board?.nodes || []) { const el = card.mode === 'motion' && els.get(card.id); if (el) el.dataset.key = ''; } barKey = ''; paint(); }, () => motionLooks.set(key, { failed: true })); }
+    return motionLooks.get(key); }
   // The characters a picture card takes from the picture it is made from (the same walk back as the app's: see canvasInheritedCast).
   const inheritedCast = (node, always) => { if (node.kind !== 'image' || node.inherit === false && !always) return []; const own = inputs(node); if (own.some(row => row.kind === 'character') || own.filter(row => row.kind === 'image').length !== 1) return [];
     const seen = new Set(), cast = new Map(); let open = own.filter(row => row.kind === 'image');
@@ -491,10 +500,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // --- taking a frame or a piece out of a video card ------------------------------------
   // Opened from the card's tools: a strip under the card turns its own video frame by frame. A frame taken becomes a picture card beside
   // it at the video's full size; a marked piece becomes a video card. (It lived in the large view, where nobody found it.)
-  // A made video's frame rate is its frames over its length (24 for H3); any other video is taken as 24. A frame is shown from its own
+  // A video's frame rate is read from the file (the server's clip facts); until that answer comes, a made video's frames over its
+  // length, else 24. A frame is shown from its own
   // moment to the next one's, so the frame counted is the one on screen, and the one taken out.
   const grabVideo = () => s.grab ? els.get(s.grab.id)?.querySelector('video.dc-media') : null;
-  const grabFps = video => { const frames = result(byId(s.grab?.id))?.engine?.frames, fps = frames && video?.duration ? Math.round(frames / video.duration) : 0; return fps >= 8 && fps <= 120 ? fps : 24; };
+  const grabFps = video => { const read = Number(s.grab?.fps); if (read >= 1 && read <= 120) return read;
+    const frames = result(byId(s.grab?.id))?.engine?.frames, fps = frames && video?.duration ? Math.round(frames / video.duration) : 0; return fps >= 8 && fps <= 120 ? fps : 24; };
+  async function grabRate(id) { try { const fps = Number((await request(base() + '/clips', { ids: [id] }))?.items?.[id]?.fps); if (s.grab?.id === id && fps >= 1 && fps <= 120) { s.grab.fps = fps; grabShow(); } } catch { /* the guess above stays */ } }
   const grabFrame = video => { const fps = grabFps(video), total = Math.max(1, Math.round((video.duration || 0) * fps)); return { fps, total, at: Math.min(total - 1, Math.max(0, Math.floor(video.currentTime * fps + 1e-6))) }; };
   const clipReady = id => s.clipSpan?.id === id && Number.isFinite(s.clipSpan.from) && Number.isFinite(s.clipSpan.to) && s.clipSpan.to - s.clipSpan.from >= 0.2;
   const clipSpanText = id => { const span = s.clipSpan?.id === id ? s.clipSpan : null, at = value => Number.isFinite(value) ? value.toFixed(2) + tr('vwSec') : '—';
@@ -633,6 +645,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (node.kind === 'video' && value?.engine?.model) { const run = value.engine, name = ({ 'fasth3-omni': 'FastH3 Omni', 'minimax-h3': 'MiniMax H3' }[run.model] || run.model) + (run.preset ? ' · ' + run.preset : ''); marks.push(engineMark = [run.slow ? 'is-off' : 'is-soft', tr(run.slow ? 'markEngineSlow' : 'markEngine', { model: name, steps: run.steps, sec: run.perStepSec }) + (run.slowRetried ? ' · ' + tr('markEngineRetried') : '') + (run.dynamicVram ? ' · ' + tr('markEngineDynamic') : '')]); }
       if (node.kind === 'video' && Number.isFinite(node.at)) marks.unshift(['is-soft', tr(node.sing ? 'markSongSing' : 'markSong', { at: clock(node.at) })]);
       { const cast = inheritedCast(node); if (cast.length === 1) marks.push(['is-soft', tr('castTaken', { name: titleOf(cast[0]) })]); else if (cast.length > 1) marks.push(['is-soft', tr('castTaken', { name: cast.map(titleOf).join(', ') })]); }
+      if (node.kind === 'video' && node.mode === 'motion' && motionSeveral(motionLook(node))) marks.push(['is-off', tr('motionSeveral')]);
       const verdict = marks.length ? `<div class="dc-marks">${marks.map(([cls, text]) => `<span class="dc-mark ${cls}" title="${esc(text)}">${esc(text)}</span>`).join('')}</div>` : '';
       // What the card is to show, and what was seen in it when it was looked at: the two things it is judged by, kept on the card.
       // The cuts a shared picture starts, so it can be told where it goes while it stands among the pictures being approved.
@@ -946,7 +959,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       const enginePick = `<select class="dc-select" data-dc-field="engine" aria-label="${esc(tr('motionEngine'))}" title="${esc(tr('motionEngine'))}">${option('scail', tr('motionMove'), swap ? 'swap' : 'scail')}${option('swap', tr('motionSwap'), swap ? 'swap' : 'scail')}</select>`;
       const lengthPick = `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${(swap ? [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 45, 60] : [4, 5, 6, 7, 8, 10, 12, 15]).map(n => option(n, tr('seconds', { n }), node.seconds || 5)).join('')}</select>`;
       const begin = `<label class="dc-check" title="${esc(tr('motionBeginHint'))}"><span>${esc(tr('motionBegin'))}</span><input type="number" class="dc-number" data-dc-field="begin" min="0" max="3600" step="0.1" value="${Number.isFinite(node.begin) ? node.begin : 0}"></label>`;
-      return `<ol class="dc-join">${row(picture, 'image', 'motionNoPicture')}${row(clip, 'video', 'motionNoVideo')}</ol><p class="dc-note">${esc(tr(swap ? 'motionSwapNote' : 'motionNote'))}</p>${failed}${fixRow}<div class="dc-bar-row">${way}${enginePick}${swap ? `<select class="dc-select" data-dc-field="pace" aria-label="${esc(tr('motionPace'))}" title="${esc(tr('motionPace'))}">${option('detail', tr('motionPaceDetail'), node.pace === 'fast' ? 'fast' : 'detail')}${option('fast', tr('motionPaceFast'), node.pace === 'fast' ? 'fast' : 'detail')}</select>` : `<select class="dc-select" data-dc-field="ratio" aria-label="${esc(tr('ratio'))}">${Object.keys(RATIOS).map(name => option(name, name, node.ratio || '9:16')).join('')}</select>`}${lengthPick}${begin}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}<span class="dc-grow"></span>${lib}${busy ? run : ok ? run : button('run', tr('make'), { icon: ICON.run, cls: 'dc-run', value: node.id, off: true })}</div>`; }
+      const several = motionSeveral(motionLook(node)) ? `<p class="dc-note dc-motion-several"><b>${esc(tr('motionSeveral'))}</b> ${esc(tr('motionSeveralHint'))}</p>` : '';
+      return `<ol class="dc-join">${row(picture, 'image', 'motionNoPicture')}${row(clip, 'video', 'motionNoVideo')}</ol>${several}<p class="dc-note">${esc(tr(swap ? 'motionSwapNote' : 'motionNote'))}</p>${failed}${fixRow}<div class="dc-bar-row">${way}${enginePick}${swap ? `<select class="dc-select" data-dc-field="pace" aria-label="${esc(tr('motionPace'))}" title="${esc(tr('motionPace'))}">${option('detail', tr('motionPaceDetail'), node.pace === 'fast' ? 'fast' : 'detail')}${option('fast', tr('motionPaceFast'), node.pace === 'fast' ? 'fast' : 'detail')}</select>` : `<select class="dc-select" data-dc-field="ratio" aria-label="${esc(tr('ratio'))}">${Object.keys(RATIOS).map(name => option(name, name, node.ratio || '9:16')).join('')}</select>`}${lengthPick}${begin}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}<span class="dc-grow"></span>${lib}${busy ? run : ok ? run : button('run', tr('make'), { icon: ICON.run, cls: 'dc-run', value: node.id, off: true })}</div>`; }
     // A joining card makes nothing new: the videos wired into it play one after another, in the order shown here.
     if (node.mode === 'join' && node.kind === 'video') { const clips = ins.filter(row => row.kind === 'video'), beds = ins.filter(row => row.kind === 'audio');
       const rows = clips.map((row, index) => `<li class="dc-join-row"><b>${index + 1}</b><span class="dc-ico">${ICON.video}</span><span class="dc-join-name${media(row) ? '' : ' is-empty'}">${esc(titleOf(row))}</span>${Number.isFinite(node.at) ? button('join-move', '', { icon: '↑', title: tr('joinUp'), value: row.id + '|-1', off: index === 0 }) + button('join-move', '', { icon: '↓', title: tr('joinDown'), value: row.id + '|1', off: index === clips.length - 1 }) : ''}</li>`).join('')  // (the order of a whole joining card is changed in its edit panel; a song's piece card keeps its arrows)
@@ -1347,20 +1361,22 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const FACE_VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'bodyFront', 'bodyBack'];
   const VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
   let searchTimer = null;
-  function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null, origin: 'library', work: '', sections: null }; s.menu = null; paint(); void loadPicker(); }
+  function openPicker(kind) { const from = s.menu?.from || null; s.picker = { kind, tab: 'image', q: '', offset: 0, items: [], total: 0, loading: true, from, at: s.menu?.at || null, origin: 'library', work: '', sound: '', sections: null, canvases: null }; s.menu = null; paint(); void loadPicker(); }
   async function loadPicker() { const picker = s.picker; if (!picker) return; picker.loading = true; paintPicker();
     try { if (picker.kind === 'character') { const data = await request('/api/character-studio/collection');
         picker.items = (data.state?.items || data.collection?.state?.items || []).filter(item => item && typeof item === 'object').map(item => ({ id: item.id, name: item.name || '', ...(typeof item.wear === 'string' && item.wear ? { wear: item.wear } : {}),
           pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && opaque(row.assetId)).map(row => ({ assetId: row.assetId, view: row.view })) })).filter(item => opaque(item.id) && item.pictures.length); picker.total = picker.items.length; }
-      else { // (Where things were made: a canvas's own things are used from its section as they are — the ones it uses now, not its earlier takes.)
-        if (picker.tab !== 'audio') void request('/api/gallery/origins?' + new URLSearchParams({ mediaType: picker.tab })).then(found => { if (s.picker === picker) { const first = !picker.sections; picker.sections = found; if (first) paintPicker(); } }).catch(() => {});
-        const where = picker.tab === 'audio' || picker.origin === 'library' ? {} : { origin: picker.origin, ...(picker.origin === 'canvas' ? { originState: 'used', ...(picker.work ? { workId: picker.work } : {}) } : {}) };
-        // (One canvas is asked what it holds itself: its things come with the names of their cards and their kind — a place, a prop, a cut.)
-        if (picker.tab !== 'audio' && picker.origin === 'canvas' && picker.work) { const found = await request('/api/canvas/library/' + encodeURIComponent(picker.work) + '?state=used'), needle = picker.q.trim().toLowerCase();
-          const rows = (found.items || []).filter(item => opaque(item.assetId) && item.media === picker.tab && (!needle || (item.title || '').toLowerCase().includes(needle))).map(item => ({ id: item.assetId, mediaType: item.media, name: item.title || '', kind: item.kind, duration: item.seconds || 0 }));
-          picker.total = rows.length; picker.items = rows.slice(picker.offset, picker.offset + 24); picker.loading = false; return paintPicker(); }
-        const data = await request('/api/gallery/images?' + new URLSearchParams({ mediaType: picker.tab, q: picker.q, offset: String(picker.offset), limit: '24', sort: 'recent', ...where }));
-        picker.items = (data.items || []).filter(item => opaque(item.id) && (item.mediaType || 'image') === picker.tab); picker.total = data.total || 0; } }
+      else { // (Where things were made: the library's own sections, and the films — what each canvas uses now, not its earlier takes.)
+        if (picker.tab !== 'audio' && !picker.sections) void request('/api/gallery/origins?' + new URLSearchParams({ mediaType: picker.tab })).then(found => { if (s.picker === picker) { picker.sections = found; paintPicker(); } }).catch(() => {});
+        if (!picker.canvases) void request('/api/canvas/library/find?' + new URLSearchParams({ media: picker.tab, limit: '0' })).then(found => { if (s.picker === picker) { picker.canvases = found.canvases || []; paintPicker(); } }).catch(() => {});
+        // (The films are asked of the canvases themselves, all of them or one: each thing comes with the name of its card, its kind — a
+        // place, a prop, a cut — its film, the other films that use it too, and also a file only that film keeps, which is copied here.)
+        if (picker.origin === 'canvas') { const found = await request('/api/canvas/library/find?' + new URLSearchParams({ media: picker.tab, q: picker.q, offset: String(picker.offset), limit: '24', ...(picker.work ? { canvas: picker.work } : {}) }));
+          if (s.picker !== picker) return; picker.canvases = found.canvases || picker.canvases; picker.total = found.total || 0;
+          picker.items = (found.items || []).map(item => ({ ...item, id: item.assetId || item.canvasId + '/' + item.fileId, name: item.title || '', duration: item.seconds || 0, ...(item.size ? { width: item.size[0], height: item.size[1] } : {}) })); }
+        else { const where = picker.origin === 'library' ? {} : { origin: picker.origin }, sound = picker.tab === 'audio' && picker.sound ? { audioKind: picker.sound } : {};
+          const data = await request('/api/gallery/images?' + new URLSearchParams({ mediaType: picker.tab, q: picker.q, offset: String(picker.offset), limit: '24', sort: 'recent', ...where, ...sound }));
+          picker.items = (data.items || []).filter(item => opaque(item.id) && (item.mediaType || 'image') === picker.tab); picker.total = data.total || 0; } } }
     catch (error) { report(error); picker.items = []; picker.total = 0; }
     if (s.picker === picker) { picker.loading = false; paintPicker(); } }
   // A face candidate seen whole and large before it is chosen: choosing makes the character and starts its reference views,
@@ -1400,22 +1416,33 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function paintPicker() { const box = host?.querySelector('[data-dc-picker]'); if (!box) return; const picker = s.picker; if (!picker) { box.hidden = true; box.innerHTML = ''; paintStart(); return; }
     const typing = doc().activeElement?.matches?.('[data-dc-search]'), people = picker.kind === 'character';
     const tabs = people ? '' : `<div class="dc-tabs">${['image', 'video', 'audio'].map(tab => button('picker-tab', tr(tab), { value: tab, cls: tab === picker.tab ? 'is-on' : '' })).join('')}<input class="dc-search" type="search" data-dc-search placeholder="${esc(tr('search'))}" value="${esc(picker.q)}"></div>`;
-    const found = picker.sections, sections = people || picker.tab === 'audio' || !found ? [] : [['library', 'pickerLibrary'], ...(found.canvas?.works?.some(work => work.used > 0) ? [['canvas', 'pickerCanvas']] : []), ...[['set-studio', 'pickerSetStudio'], ['legacy', 'pickerLegacy']].filter(([key]) => Number(found.sections?.[key]) > 0)];
-    const works = picker.origin === 'canvas' && found ? found.canvas.works.filter(work => work.used > 0 && !work.trashed) : [];
-    const where = sections.length > 1 ? `<div class="dc-tabs dc-picker-where">${sections.map(([key, label]) => button('picker-origin', tr(label), { value: key, cls: key === picker.origin ? 'is-on' : '' })).join('')}${works.length ? `<select class="dc-search" data-dc-picker-work aria-label="${esc(tr('pickerCanvas'))}"><option value="">${esc(tr('pickerAllCanvases'))}</option>${works.map(work => `<option value="${esc(work.id)}"${work.id === picker.work ? ' selected' : ''}>${esc(work.id === s.board?.id ? tr('pickerThisCanvas') : work.name || work.id)} · ${work.used}</option>`).join('')}</select>` : ''}</div>` : '';
-    const tile = (id, picture, label) => `<button type="button" class="dc-pick" data-dc-action="choose" data-value="${esc(id)}"><img src="${esc(asset(picture, 'thumbnail'))}" alt="" loading="lazy" draggable="false">${label ? `<span>${esc(label)}</span>` : ''}</button>`;
+    const found = picker.sections, films = (picker.canvases || []).length > 0, sections = people ? [] : [['library', 'pickerLibrary'], ...(films ? [['canvas', 'pickerCanvas']] : []), ...[['set-studio', 'pickerSetStudio'], ['legacy', 'pickerLegacy']].filter(([key]) => picker.tab !== 'audio' && Number(found?.sections?.[key]) > 0)];
+    const works = picker.origin === 'canvas' ? picker.canvases || [] : [];
+    // (Sounds of the library are grouped by what they are, as Library › Music & voice groups them.)
+    const sounds = picker.tab === 'audio' && picker.origin === 'library' ? `<div class="dc-tabs dc-picker-where">${['', 'music', 'voice', 'radio', 'other'].map(key => button('picker-sound', tr('pickerSound_' + (key || 'all')), { value: key || 'all', cls: key === picker.sound ? 'is-on' : '' })).join('')}</div>` : '';
+    const where = (sections.length > 1 ? `<div class="dc-tabs dc-picker-where">${sections.map(([key, label]) => button('picker-origin', tr(label), { value: key, cls: key === picker.origin ? 'is-on' : '' })).join('')}${works.length ? `<select class="dc-search" data-dc-picker-work aria-label="${esc(tr('pickerCanvas'))}"><option value="">${esc(tr('pickerAllCanvases'))}</option>${works.map(work => `<option value="${esc(work.id)}"${work.id === picker.work ? ' selected' : ''}>${esc(work.id === s.board?.id ? tr('pickerThisCanvas') : work.name || work.id)} · ${work.used}</option>`).join('')}</select>` : ''}</div>` : '') + sounds;
+    // A thing of a film says its kind and its card's name; seen across all films, which film it is from; and the other films that use it too.
+    const filmName = id => id === s.board?.id ? tr('pickerThisCanvas') : (picker.canvases || []).find(work => work.id === id)?.name || '';
+    const alsoLine = item => item.alsoIn?.length ? tr('pickerAlsoIn', { names: item.alsoIn.map(one => filmName(one.id) || one.name).join(', ') }) : '';
+    const named = item => [item.kind ? tr('pickerKind_' + item.kind) : '', item.name || ''].filter(Boolean).join(' · '), under = item => [[!picker.work ? filmName(item.canvasId) || item.canvas : '', ''], [alsoLine(item), 'dc-also']].filter(([line]) => line);
+    const thumbOf = item => item.fileId ? `/api/canvas/boards/${encodeURIComponent(item.canvasId)}/files/${encodeURIComponent(item.fileId)}/thumbnail` : asset(item.assetId || item.id, 'thumbnail');
+    const tile = (id, src, label, lines = []) => `<button type="button" class="dc-pick" data-dc-action="choose" data-value="${esc(id)}"${lines.length ? ` title="${esc([label, ...lines.map(([line]) => line)].join('\n'))}"` : ''}><img src="${esc(src)}" alt="" loading="lazy" draggable="false">${label || lines.length ? `<span>${esc(label)}${lines.map(([line, cls]) => `<small${cls ? ` class="${cls}"` : ''}>${esc(line)}</small>`).join('')}</span>` : ''}</button>`;
     const list = picker.loading ? `<p class="dc-note">${esc(tr('loading'))}</p>` : !picker.items.length ? `<p class="dc-note">${esc(tr(people ? 'noCharacters' : 'noItems'))}</p>`
-      : people ? `<div class="dc-grid">${picker.items.map(item => tile(item.id, item.pictures[0].assetId, item.name)).join('')}</div>`
-      : picker.tab === 'audio' ? `<div class="dc-rows">${picker.items.map(item => button('choose', item.name || item.file || item.id, { value: item.id, icon: ICON.audio, cls: 'dc-item', title: clock(item.duration || 0) })).join('')}</div>`
-      : `<div class="dc-grid">${picker.items.map(item => tile(item.id, item.id, item.kind ? `${tr('pickerKind_' + item.kind)} · ${item.name || ''}` : picker.tab === 'video' ? clock(item.duration || 0) : '')).join('')}</div>`;
+      : people ? `<div class="dc-grid">${picker.items.map(item => tile(item.id, asset(item.pictures[0].assetId, 'thumbnail'), item.name)).join('')}</div>`
+      : picker.tab === 'audio' ? `<div class="dc-rows">${picker.items.map(item => button('choose', picker.origin === 'canvas' ? [named(item), ...under(item).map(([line]) => line)].join(' · ') : item.name || item.file || item.id, { value: item.id, icon: ICON.audio, cls: 'dc-item', title: clock(item.duration || 0) })).join('')}</div>`
+      : picker.origin === 'canvas' ? `<div class="dc-grid">${picker.items.map(item => tile(item.id, thumbOf(item), named(item), under(item))).join('')}</div>`
+      : `<div class="dc-grid">${picker.items.map(item => tile(item.id, asset(item.id, 'thumbnail'), picker.tab === 'video' ? clock(item.duration || 0) : '')).join('')}</div>`;
     const pages = people ? '' : `<div class="dc-bar-row"><span class="dc-note">${picker.total ? picker.offset + 1 : 0}–${Math.min(picker.total, picker.offset + picker.items.length)} / ${picker.total}</span><span class="dc-grow"></span>${button('picker-prev', tr('previous'), { off: !picker.offset })}${button('picker-next', tr('next'), { off: picker.offset + 24 >= picker.total })}</div>`;
     box.innerHTML = `<div class="dc-picker-box" role="dialog" aria-label="${esc(tr(people ? 'characterPick' : 'library'))}"><header class="dc-picker-head"><strong>${esc(tr(people ? 'characterTitle' : 'libraryTitle'))}</strong>${button('picker-close', tr('close'))}</header>${tabs}${where}<div class="dc-picker-list">${list}</div>${pages}</div>`;
     box.hidden = false; if (typing) { const input = box.querySelector('[data-dc-search]'); input.focus(); input.setSelectionRange(input.value.length, input.value.length); } }
-  function choose(id) { const picker = s.picker, item = picker?.items.find(row => row.id === id); if (!item) return;
+  // A thing of the library or of a film is put down as a card holding it; a file only another film keeps is copied onto this canvas first.
+  async function choose(id) { const picker = s.picker, item = picker?.items.find(row => row.id === id); if (!item) return;
     const kind = picker.kind === 'character' ? 'character' : picker.tab, from = picker.from, source = from && byId(from.id), at = picker.at || (source ? beside(source, from.side, kind) : centre()); s.picker = null;
-    const size = item.width > 0 && item.height > 0 ? [item.width, item.height] : null;
+    const size = item.width > 0 && item.height > 0 ? [item.width, item.height] : null, mode = item.mode || (item.audioKind === 'music' ? 'music' : 'voice');
+    if (item.fileId) { paintPicker(); await flush(); const saved = await request(base() + '/files', { from: { boardId: item.canvasId, fileId: item.fileId } }); s.board.files[saved.fileId] = { mime: saved.mime, name: saved.name, size: saved.size };
+      addNode(kind, at, { from, file: saved, props: { title: (item.name || saved.name || '').slice(0, 80), ...(kind === 'audio' ? { mode: ['voice', 'music', 'sound'].includes(mode) ? mode : 'voice' } : {}) } }); return; }
     const props = kind === 'character' ? { characterId: item.id, pictures: item.pictures, title: (item.name || '').slice(0, 80), ...(item.wear ? { wear: item.wear.slice(0, 300) } : {}) }
-      : { assetId: item.id, title: (item.name || item.file || '').slice(0, 80), ...(kind === 'audio' ? { mode: item.audioKind === 'music' ? 'music' : 'voice' } : size ? { size, ratio: nearestRatio(size) } : {}) };
+      : { assetId: item.assetId || item.id, title: (item.name || item.file || '').slice(0, 80), ...(kind === 'audio' ? { mode: mode === 'music' ? 'music' : 'voice' } : size ? { size, ratio: nearestRatio(size) } : {}) };
     addNode(kind, at, { from, props }); paintPicker(); }
   let pendingUpload = null;
   function chooseFiles(at, from = null) { pendingUpload = { at, from }; s.menu = null; paint(); host.querySelector('[data-dc-file]').click(); }
@@ -1467,7 +1494,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'stale-reload') return void globalThis.location?.reload();
     if (name === 'view-open') { s.viewing = value; return paintViewer(); }
     if (name === 'trim-open') { if (!byId(value)) return; if (s.viewing) { s.viewing = ''; paintViewer(); } s.grab = null; trimPanel.open(value); paint(); trimRoom(); return place(); }
-    if (name === 'grab-open') { if (!byId(value)) return; if (s.viewing) { s.viewing = ''; paintViewer(); } s.grab = { id: value }; s.clipSpan = null; paint(); grabRoom(); return place(); }
+    if (name === 'grab-open') { if (!byId(value)) return; if (s.viewing) { s.viewing = ''; paintViewer(); } s.grab = { id: value }; s.clipSpan = null; paint(); grabRoom(); void grabRate(value); return place(); }
     if (name === 'grab-close') { s.grab = null; paint(); return place(); }
     if (name === 'grab-step') { const video = grabVideo(); if (video && Number.isFinite(video.duration)) grabTo(grabFrame(video).at + (Number(value) || 1)); return; }
     if (name === 'grab-frame' || name === 'grab-last') { const video = grabVideo(); if (!video || !Number.isFinite(video.duration)) return; video.pause(); const last = name === 'grab-last', { fps, at: frame, total } = grabFrame(video), at = frame / fps;
@@ -1568,7 +1595,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'upload') return chooseFiles(s.menu?.at || (s.menu?.from ? beside(byId(s.menu.from.id), s.menu.from.side, 'image') : centre()), s.menu?.from || null);
     if (name === 'library' || name === 'pick-character') return openPicker(name === 'library' ? 'library' : 'character');
     if (name === 'picker-close') { s.picker = null; return paintPicker(); }
-    if (name === 'picker-tab') { Object.assign(s.picker, { tab: value, offset: 0, origin: 'library', work: '', sections: null }); return loadPicker(); }
+    if (name === 'picker-tab') { Object.assign(s.picker, { tab: value, offset: 0, origin: 'library', work: '', sound: '', sections: null, canvases: null }); return loadPicker(); }
+    if (name === 'picker-sound') { Object.assign(s.picker, { sound: value === 'all' ? '' : value, offset: 0 }); return loadPicker(); }
     if (name === 'picker-origin') { Object.assign(s.picker, { origin: value, work: '', offset: 0 }); return loadPicker(); }
     if (name === 'picker-prev' || name === 'picker-next') { s.picker.offset = Math.max(0, s.picker.offset + (name === 'picker-next' ? 24 : -24)); return loadPicker(); }
     if (name === 'choose') return choose(value);
@@ -1608,7 +1636,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'group') return groupPicked();
     if (name === 'ungroup') { checkpoint(); s.board.groups = s.board.groups.filter(group => group.id !== value); touch(); return paint(); }
     if (name === 'delete') return removePicked();
-    if (name === 'larger') { if (s.largering) return; s.largering = true; toast(tr('largerBusy')); try { await flush(); const done = await request(base() + '/apply', { ops: [{ op: 'larger', id: value, ref: 'l' }] }); await reloadBoard(); if (done?.refs?.l) { s.picked = new Set([done.refs.l]); paint(); } toast(tr('largerDone')); } catch (error) { report(error); } finally { s.largering = false; } return; }
+    // (A card that only holds a picture taken out — a moment of a video, a piece cut out — takes the sharper one itself: a cut keeps
+    // one card for it instead of gathering one more below the video for every step.)
+    if (name === 'larger') { if (s.largering) return; s.largering = true; toast(tr('largerBusy')); const card = byId(value), inPlace = Boolean(card?.fileId && !result(card)); try { await flush(); const done = await request(base() + '/apply', { ops: [{ op: 'larger', id: value, ref: 'l', ...(inPlace ? { in: true } : {}) }] }); await reloadBoard(); if (done?.refs?.l) { s.picked = new Set([done.refs.l]); paint(); } toast(tr('largerDone')); } catch (error) { report(error); } finally { s.largering = false; } return; }
     if (name === 'set-aside' || name === 'bring-back') { const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length) return; checkpoint();
       // Set aside by name, as the app does it ("(보류) …"): the layout keeps a card so named in the set-aside group however often
       // it is laid out again, and taking the mark off sends it back to the cut or shared group its title puts it in.

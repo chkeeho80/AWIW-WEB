@@ -1,6 +1,7 @@
 import { createImageEditor } from './image-editor.js';
 import { createImagePostprocessing } from './image-postprocessing.js';
 import { enKo as label } from './i18n.js';
+import { engineDown, onEngineReady } from './comfy-engine.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
 const dataUrl=blob=>new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('The image could not be read.'));reader.readAsDataURL(blob);});
@@ -14,6 +15,8 @@ export function createImageEditorWorkspace(options={}) {
   const basic=createImagePostprocessing({...options,getExecutionEnvironment:()=>environment,onStateChange:changed});
   const ai=createImageEditor({...options,onStateChange:changed,renderResultSaveButton:()=>`<button type="button" class="button" data-image-edit-save-result>${label('Save as new image','새 이미지로 저장')}</button>`});
   const selected=()=>mode==='ai'?ai:basic;
+  // The AI tab opened while ComfyUI was off still owes it the picture: bring it over when ComfyUI is on.
+  onEngineReady(id=>{if(host&&mode==='ai'&&!switching&&id===environment.environmentId&&basic.getSessionState().hasSource&&JSON.stringify(basic.exportState())!==aiBasicKey){mode='basic';void switchMode('ai');}});
   function paint(){
     if(!host)return;
     const modes=modeControls;if(modes)modes.dataset.activeMode=mode;
@@ -32,9 +35,10 @@ export function createImageEditorWorkspace(options={}) {
         if(basic.getSessionState().hasSource&&key!==aiBasicKey){
           const rendered=await basic.exportImage();if(own!==revision)return;
           const ok=await ai.open({...environment,request:{imageDataUrl:rendered.dataUrl,name:rendered.name}});
-          if(own!==revision||!ok)return;aiBasicKey=key;basicAiSource=ai.exportState()?.source?.id||'';
+          // With ComfyUI off the tab still opens: the off line says so, and the picture is brought over once it is on.
+          if(own!==revision)return;if(!ok){if(engineDown(environment.environmentId))mode=next;return;}aiBasicKey=key;basicAiSource=ai.exportState()?.source?.id||'';
         }else if(environment.environmentId){
-          const ok=await ai.setExecutionEnvironment(environment);if(own!==revision||!ok)return;
+          const ok=await ai.setExecutionEnvironment(environment);if(own!==revision)return;if(!ok){if(engineDown(environment.environmentId))mode=next;return;}
         }
       }else{
         const source=ai.exportState()?.source;

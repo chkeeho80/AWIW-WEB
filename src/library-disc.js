@@ -49,7 +49,7 @@ export function soundLabel(item, said = '') {
 export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}, openMusic, openVoice, openWorkflow, onDetailChange = () => {} }) {
   let root = null, off = null, token = 0, raf = 0, cv = null, g = null, audio = null, ac = null, watch = null, live = null;
   let W = 0, H = 0, K = 1, T = 1, mid = 0, S = [], list = [], total = 0, f = 0, ft = 0, O = 0, opened = false, order = 'recent', kind = 'all', query = '', found = null, findTimer = 0, findSeq = 0;
-  let mouse = { x: -999, y: -999, in: false }, hover = null, sounding = null, shown = null, shownKey = '', dwell = 0, lastX = -999, moved = false, wheel = 0, lastStep = 0, rot = 0, wrapOn = false, sp = 30;
+  let mouse = { x: -999, y: -999, in: false }, hover = null, sounding = null, shown = null, shownKey = '', sungKey = '', dwell = 0, lastX = -999, moved = false, wheel = 0, lastStep = 0, rot = 0, wrapOn = false, sp = 30;
   let fade = 0, fadeTo = 0, unlocked = false, lean = .5, phase = 0, level = .12, showLift = 0, loading = true, calm = false;
   let pick = pickAll(), choosing = false, lastChosen = -1, selMenu = '', selCollections = null, selBusy = false, more = null, moreEdit = false, moreBusy = false, collections = [], naming = false, hintKey = '';
   const chosen = new Set();
@@ -135,15 +135,38 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
 
   // ── what is written under an opened sound ──
   function fill(s) {
-    shown = s; shownKey = s ? s.id + '|' + s.label + '|' + s.first + '|' + s.v.favorite + '|' + list.length : ''; if (!s) return; const date = new Date(s.v.modified || 0);
+    shown = s; shownKey = s ? s.id + '|' + s.label + '|' + s.first + '|' + s.v.favorite + '|' + list.length + '|' + (s.timing?.status || '') : ''; if (!s) return; const date = new Date(s.v.modified || 0);
     $('.ld-eye').textContent = `${EYE[s.kind]} · ${s.li + 1} / ${list.length}`; $('.ld-eye').style.color = rgba(s.base, 1);
     if (!naming) $('.ld-now h2').textContent = s.label;
     $('.ld-meta').innerHTML = [s.v.audioCreation?.model, clock(s.duration), date.toLocaleDateString(getLocale() === 'ko' ? 'ko-KR' : 'en', { month: 'long', day: 'numeric' })].filter(Boolean).map(esc).join(' · ') + `<button type="button" data-ld="name">${s.v.title ? L('이름 바꾸기', 'Rename') : L('이름 붙이기', 'Give it a name')}</button>`;
     // Words carry no times, so a song shows its mood instead of a line of lyrics; a voice shows what it says.
     const line = $('.ld-line'), mood = String(s.v.audioCreation?.description || '').split(',').map(x => x.trim()).filter(Boolean), rest = mood.length && cap(mood[0]) === s.label ? mood.slice(1) : mood;
-    if (spoken(s.kind)) { line.className = 'ld-line'; line.textContent = s.first && s.first !== s.label ? '“' + s.first + '”' : ''; } else { line.className = 'ld-line is-mood'; line.textContent = rest.join(' · '); }
+    s.mood = rest.join(' · '); sungKey = '';
+    if (spoken(s.kind)) { line.className = 'ld-line'; line.textContent = s.first && s.first !== s.label ? '“' + s.first + '”' : ''; } else { line.className = 'ld-line is-mood'; line.textContent = s.mood; }
+    if (s.kind === 'music' && s.said && !s.timing && s.v.availability !== 'missing') void readTiming(s);
     const d = s.detail, again = d && (s.kind === 'music' ? openMusic && d.metadata?.music?.settings : s.kind === 'voice' ? openVoice && d.metadata?.voice?.settings : null), here = s.v.availability !== 'missing', b = (name, label) => `<button type="button" data-ld="${name}">${label}</button>`;
-    $('.ld-acts').innerHTML = b('love', s.v.favorite ? L('즐겨찾기 빼기', 'Remove favourite') : L('즐겨찾기', 'Favourite')) + (again ? b('again', L('이 설정으로 다시 만들기', 'Make again with these settings')) : '') + (here && openVoice ? b('write', L('받아쓰기', 'Transcribe')) : '') + (here ? `<a href="${esc(s.v.audioUrl || '')}" download="${esc(s.v.file || '')}">${L('내려받기', 'Download')}</a>` : '') + (here ? b('reminique', L('레미니크', 'Reminique')) : '') + b('more', L('자세히', 'Details'));
+    $('.ld-acts').innerHTML = b('love', s.v.favorite ? L('즐겨찾기 빼기', 'Remove favourite') : L('즐겨찾기', 'Favourite')) + (again ? b('again', L('이 설정으로 다시 만들기', 'Make again with these settings')) : '') + (here && openVoice ? b('write', L('받아쓰기', 'Transcribe')) : '') + (here && s.timing?.ready && ['none', 'failed'].includes(s.timing.status) ? b('lyrics', L('가사 시간 맞추기', 'Place the lyrics')) : here && s.timing?.status === 'aligning' ? `<span class="ld-working">${L('가사 시간을 맞추는 중…', 'Placing the lyrics…')}</span>` : '')
+      + (here ? `<a href="${esc(s.v.audioUrl || '')}" download="${esc(s.v.file || '')}">${L('내려받기', 'Download')}</a>` : '') + (here ? b('reminique', L('레미니크', 'Reminique')) : '') + b('more', L('자세히', 'Details'));
+  }
+  // When each lyric line of a song is sung, once the person has had it placed (the local lyric aligner, as on Home).
+  async function readTiming(s, start = false) {
+    if (s.timingAsking) return; s.timingAsking = true;
+    try {
+      const read = await ask('/api/library/music/' + encodeURIComponent(s.id) + '/lyric-timing', start ? 'POST' : 'GET');
+      if (start && read.status === 'aligning') toast(L('가사 시간을 맞추고 있어요. 끝나면 노래를 따라 가사가 나와요.', 'Placing the lyrics. When it is done the line being sung follows the song.'));
+      if (s.timing?.status === 'aligning' && read.status === 'failed') toast(read.note || L('이 노래의 가사 시간을 맞추지 못했어요.', 'The lyrics could not be placed on this song.'), { kind: 'error' });
+      s.timing = read;
+      if (read.status === 'aligning') setTimeout(() => { if (root && S.includes(s)) void readTiming(s); }, 2500);
+    } catch (error) { if (start) toast(error.message, { kind: 'error' }); else s.timing = { status: 'unreadable' }; }
+    finally { s.timingAsking = false; }
+  }
+  // The line being sung now, or the song's mood before its first line and between the lines' ends and the next one.
+  function sungLine(cur) {
+    const line = $('.ld-line'); if (!line || cur.timing?.status !== 'timed' || spoken(cur.kind)) return;
+    const t = sounding === cur && !audio.paused ? audio.currentTime : -1, rows = cur.timing.lines || [];
+    const row = t < 0 ? null : rows.findLast(item => item.start <= t + .15), live = row && t <= row.end + 2 ? row : null;
+    const key = cur.id + '|' + (live ? rows.indexOf(live) : -1); if (key === sungKey) return; sungKey = key;
+    line.className = live ? 'ld-line is-sung' : 'ld-line is-mood'; line.textContent = live ? live.text : cur.mood || '';
   }
   // Naming where it stands: the title becomes a field.
   function name() {
@@ -169,7 +192,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     const style = set.style || set.instruction || s.v.audioCreation?.description || '', words = s.said, tags = d?.annotation?.tags || [], notes = d?.annotation?.notes || '', mine = new Set((d?.collections || []).map(c => typeof c === 'string' ? c : c.id));
     const fact = (label, value) => value ? `<dt>${label}</dt><dd>${esc(String(value))}</dd>` : '', flow = d?.metadata?.workflow || d?.metadata?.promptGraph, here = v.availability !== 'missing';
     $('.ld-more').innerHTML = `<div class="ld-more-in"><header><small style="color:${rgba(s.base, 1)}">${EYE[s.kind]}</small><h2>${esc(s.label)}</h2></header><div class="ld-more-cols">
-      <section class="ld-more-words"><h4>${s.kind === 'music' ? L('가사', 'Lyrics') : L('말', 'Words')}</h4>${words ? `<p class="ld-said">${esc(words)}</p>` : `<p class="ld-none">${d ? (s.kind === 'music' ? L('가사가 남아 있지 않아요', 'No lyrics were kept') : L('글이 남아 있지 않아요', 'No text was kept')) : L('읽는 중…', 'Reading…')}</p>`}</section>
+      <section class="ld-more-words"><h4>${s.kind === 'music' ? L('가사', 'Lyrics') : L('말', 'Words')}</h4>${words ? `<p class="ld-said">${esc(words)}</p>` : `<p class="ld-none">${d ? (s.kind === 'music' ? L('가사가 남아 있지 않아요', 'No lyrics were kept') : L('글이 남아 있지 않아요', 'No text was kept')) : L('읽는 중…', 'Reading…')}</p>`}${s.timing?.status === 'too-long' ? `<p class="ld-none">${L(`가사 시간 맞추기는 ${s.timing.limit}초까지의 노래만 돼요. 이 노래는 ${Math.round(s.timing.duration)}초예요.`, `Lyric timing works for songs up to ${s.timing.limit} seconds; this one is ${Math.round(s.timing.duration)} seconds.`)}</p>` : ''}</section>
       <section><h4>${L('만든 정보', 'How it was made')}</h4>${style ? `<p class="ld-style">${esc(style)}</p>` : ''}<dl>${fact(L('종류', 'Kind'), kindName(s.kind))}${fact(L('모델', 'Model'), s.v.audioCreation?.model || set.modelId || set.model)}${fact(L('길이', 'Length'), clock(s.duration))}${fact(L('언어', 'Language'), set.language)}${fact('Seed', set.seed)}${fact(L('날짜', 'Date'), new Date(v.modified || 0).toLocaleString(getLocale() === 'ko' ? 'ko-KR' : 'en'))}</dl>
         <h4 class="is-next">${L('파일', 'File')}</h4><dl>${fact(L('이름', 'Name'), v.file)}${fact(L('형식', 'Format'), [String(v.format || '').toUpperCase(), a.codec && a.codec !== v.format ? a.codec : '', a.sampleRate ? number(a.sampleRate) + ' Hz' : '', a.channels ? (a.channels === 1 ? 'mono' : a.channels === 2 ? 'stereo' : a.channels + ' ch') : ''].filter(Boolean).join(' · '))}${fact(L('크기', 'Size'), v.size ? (v.size / 1048576).toFixed(1) + ' MB' : '')}${fact(L('있는 곳', 'Where'), d?.path || [v.sourceName, v.folder].filter(Boolean).join(' › '))}</dl>${here ? '' : `<p class="ld-none">${L('파일을 찾을 수 없어요. 기록만 남아 있어요.', 'The file cannot be found. Only its record remains.')}</p>`}</section>
       <section><h4>${L('태그와 메모', 'Tags and notes')}</h4>${!d ? `<p class="ld-none">${L('읽는 중…', 'Reading…')}</p>` : moreEdit ? `<form class="ld-note" data-ld-note><input name="tags" maxlength="2000" autocomplete="off" placeholder="${L('태그 · 쉼표로 나눠요', 'Tags · separate with commas')}" value="${esc(tags.join(', '))}"><textarea name="notes" maxlength="4000" rows="4" placeholder="${L('메모', 'Notes')}">${esc(notes)}</textarea><div><button type="submit"${moreBusy ? ' disabled' : ''}>${L('저장', 'Save')}</button><button type="button" data-ld="note-cancel">${L('그만두기', 'Cancel')}</button></div></form>`
@@ -197,6 +220,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     const s = more?.s || current(); if (!s) return; const v = s.v;
     try {
       if (what === 'reminique') { hush(); return openReminique({id:s.id, esc, signal:off.signal}); }
+      if (what === 'lyrics') return readTiming(s, true);
       if (what === 'more') return openMore(s);
       if (what === 'note-edit' || what === 'note-cancel') { moreEdit = what === 'note-edit'; return drawMore(); }
       if (what === 'love') { const read = await ask('/api/gallery/images/' + encodeURIComponent(v.id) + '/favorite', 'POST', { favorite: !v.favorite }); v.favorite = !!read.favorite; shown = null; return; }
@@ -298,7 +322,7 @@ export function createLibraryDisc({ escapeHtml: esc, toast = () => {}, door = {}
     if (playing && !calm) rot += .012;
     const ring = n + (wrapOn ? SEAM : 0), near = n ? ((Math.round(f) % ring) + ring) % ring : 0, marked = list[near] || null; if (near !== lastStep && marked) { lastStep = near; marked.pluck = 1; pluckTone(marked, true); }
     if (marked) learn(marked);
-    if (cur !== shown || (cur && shownKey !== cur.id + '|' + cur.label + '|' + cur.first + '|' + cur.v.favorite + '|' + n)) fill(cur);
+    if (cur !== shown || (cur && shownKey !== cur.id + '|' + cur.label + '|' + cur.first + '|' + cur.v.favorite + '|' + n + '|' + (cur.timing?.status || ''))) fill(cur); if (opened && cur) sungLine(cur);
     for (const s of S) {
       s.pluck *= .95; s.amp += ((s === sounding && fadeTo > 0 ? 1 : 0) - s.amp) * .08; if (s.li < 0) { s.sa = 0; s.front = 0; continue; }
       let d = s.li - f; if (wrapOn) d = (((d + ring / 2) % ring) + ring) % ring - ring / 2;

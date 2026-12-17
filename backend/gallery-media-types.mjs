@@ -1,5 +1,8 @@
-export const AUDIO_FORMATS = ['flac', 'mp3', 'wav', 'ogg', 'oga', 'opus', 'm4a', 'aac'];
-export const VIDEO_FORMATS = ['mp4', 'webm', 'mov', 'm4v', 'mkv', 'avi'];
+import { AUDIO_MIME, VIDEO_MIME } from './media-types.mjs';
+
+const formats = table => Object.keys(table).map(extension => extension.slice(1));
+export const AUDIO_FORMATS = formats(AUDIO_MIME);
+export const VIDEO_FORMATS = formats(VIDEO_MIME);
 export const isAudio = format => AUDIO_FORMATS.includes(String(format).toLowerCase());
 export const isVideo = format => VIDEO_FORMATS.includes(String(format).toLowerCase());
 /** 'audio', 'video' or 'image': what a library file is, from its format. */

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveHubModelPaths } from './comfy-model-hub-paths.mjs';
+import { fileSignature as revision } from './file-paths.mjs';
 import { newComposerEnvironment } from '../src/composer-execution-environment.js';
 
 const recipes = new Map(Object.entries({
@@ -15,7 +16,6 @@ const normalize = value=>value.replaceAll('\\','/');
 const key = value=>process.platform==='win32' ? normalize(value).toLowerCase() : normalize(value);
 const safe = value=>typeof value==='string' && value.length>0 && value.length<=1024 && !/[:\x00-\x1f\x7f]/.test(value)
   && !normalize(value).split('/').some(part=>!part || part==='.' || part==='..');
-const revision = info=>[info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].join(':');
 const unavailable = status=>({status});
 
 // Only the digest goes to the UI. Resolve the recommendation again on click,

@@ -37,13 +37,26 @@ export function characterWalkTone(data,W,H){
 }
 export async function characterWalkToneOf(image){const {data,info}=await sharp(image).ensureAlpha().raw().toBuffer({resolveWithObject:true});return characterWalkTone(data,info.width,info.height);}
 
-export async function characterWalkClean(png,{tone=null}={}){
+// How bright the person's skin is in a frame (0-255): the walk starts far back in the studio, where the video model
+// lights the person less, so the first second came out about half as bright as the standing end (12-17: 40 against 69).
+export function characterWalkLight(data,W,H){
+  let sum=0,count=0;
+  for(let p=0;p<W*H;p+=2){const i=p*4,r=data[i],b=data[i+2];if(data[i+3]>=250&&r>=40&&r-b>=12){sum+=r+data[i+1]+b;count++;}}
+  return count<40?null:sum/count/3;
+}
+export async function characterWalkLightOf(png){const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true});return characterWalkLight(data,info.width,info.height);}
+// Each frame is lifted to the brightness of the standing end, never darkened and at most 1.8 times.
+export function characterWalkLifts(lights){
+  const end=lights.slice(-12).filter(Number.isFinite).sort((a,b)=>a-b),target=end.length?end[Math.floor(end.length/2)]:null;
+  return lights.map(light=>target&&Number.isFinite(light)&&light>0?Math.min(1.8,Math.max(1,target/light)):1);
+}
+export async function characterWalkClean(png,{tone=null,lift=1}={}){
   const {data,info}=await sharp(png).ensureAlpha().raw().toBuffer({resolveWithObject:true}),W=info.width,H=info.height,alpha=new Uint8Array(W*H);
   for(let p=0;p<W*H;p++){const a=data[p*4+3];if(a>=8)alpha[p]=a;}
   // The colour this frame's skin has against the colour it should have: one gain for red, green and blue per third
   // of the person, eased from one third into the next, and held within limits so a wrong reading cannot repaint.
   const here=tone?characterWalkTone(data,W,H):null,hold=value=>Math.min(1.3,Math.max(.78,value));
-  const gains=here?here.bands.map((band,index)=>[0,1,2].map(c=>hold(tone.bands[index][c]/band[c]))):null,gain=[1,1,1];
+  const gains=here?here.bands.map((band,index)=>[0,1,2].map(c=>hold(tone.bands[index][c]/band[c])*lift)):null,gain=[lift,lift,lift];
   const out=Buffer.alloc(W*H*4);
   for(let y=0;y<H;y++){
    if(gains){const at=Math.min(2,Math.max(0,(y-here.top)/(here.bottom-here.top+1)*3-.5)),low=Math.floor(at),high=Math.min(2,low+1),mix=at-low;for(let c=0;c<3;c++)gain[c]=gains[low][c]*(1-mix)+gains[high][c]*mix;}
@@ -70,10 +83,23 @@ export async function characterWalkStanding(png){
 
 // A character's walk: a short video of them walking out of the dark, made by the app's video model from their
 // full-body picture, cut out frame by frame and kept as one see-through WebM beside a note of where they stand in its
-// last frame. One walk per character; making it again replaces it. The generated video itself stays in ComfyUI's output.
+// last frame. One walk per character; making it again replaces it. The generated video itself stays in ComfyUI's output,
+// where the Library lists it like any other video.
+const walkFiles=(dataDir,id)=>{const directory=path.resolve(dataDir,'character-walk');return ['.webm','.json','.making.json','.failed.json'].map(end=>path.join(directory,id+end));};
+// Removes everything the app keeps of one character's walk: the video, its note, and a record of a walk being made or
+// of the last failure. Used when the walk is deleted and when its character is permanently removed.
+export async function removeCharacterWalk(dataDir,id){
+  if(!ID.test(String(id||'')))throw fail(400,'Choose one character.');
+  for(const file of walkFiles(dataDir,id))await rm(file,{force:true});
+}
 export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,still,pollMs=3000,timeoutMs=30*60*1000}={}){
   const directory=path.resolve(dataDir,'character-walk'),making=new Map(),failed=new Map();
   const video=id=>path.join(directory,id+'.webm'),note=id=>path.join(directory,id+'.json');
+  // A walk being made, and the last failure, are kept on disk: a walk takes minutes, and an app restarted meanwhile
+  // carries on waiting for the same video instead of losing it.
+  const makingNote=id=>path.join(directory,id+'.making.json'),failedNote=id=>path.join(directory,id+'.failed.json');
+  const keep=async(file,value)=>{await mkdir(directory,{recursive:true});await writeFile(file+'.tmp',JSON.stringify(value));await rename(file+'.tmp',file);};
+  const remember=(id,job)=>keep(makingNote(id),{stage:job.stage,startedAt:job.startedAt,...(job.requestId?{requestId:job.requestId,environment:job.environment}:{})});
   async function list(){
     const items=[];
     for(const name of await readdir(directory).catch(()=>[])){
@@ -94,16 +120,21 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
     const character=(await app({path:'/api/character-assets/'+encodeURIComponent(id),query:{limit:'1'}})).data;
     const picture=(character?.approved||[]).find(item=>item.role==='fullbody'&&item.available!==false);
     if(!picture)throw fail(409,'A walk needs the character\'s full-body picture.');
-    const environment=await environmentId();if(!environment)throw fail(503,'Start ComfyUI to make a walk.');
+    const environment=job.environment||await environmentId();if(!environment)throw fail(503,'Start ComfyUI to make a walk.');
     const prepare=async assetId=>(await app({method:'POST',path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/video/sources',body:{assetId}})).data;
     // The face is small in a full-body picture, so the face picture goes along as a second reference.
     const close=(character?.approved||[]).find(item=>item.role==='portrait'&&item.available!==false);
-    const source=await prepare(picture.assetId),faceSource=close?await prepare(close.assetId):null;
-    // Asked before the video is made, which takes minutes: without BEN3 the walk could not be cut out.
-    if(!(await cutout().capabilities(environment))?.fine)throw fail(409,'A walk is cut out with the BEN3 model, which is not in ComfyUI yet. Install it first: Library > Characters offers it when you make a walk, and AI tools use character_walk_setup_install.');
-    const requestId=randomUUID();
-    await app({method:'POST',path:'/api/mcp-composers/video/generate',body:{environmentId:environment,requestId,name:('Character walk · '+String(character.character?.name||id)).slice(0,120),
-      settings:{recipeId:'fasth3-omni',mode:'reference',prompt:characterWalkPrompt({face:Boolean(faceSource)}),width:WIDTH,height:HEIGHT,frames:FRAMES,fps:FPS,seed:Math.floor(Math.random()*2**31),generateAudio:false,referenceSourceIds:[source.id,...(faceSource?[faceSource.id]:[])]}}});
+    if(!job.requestId){
+      const source=await prepare(picture.assetId),faceSource=close?await prepare(close.assetId):null;
+      // Asked before the video is made, which takes minutes: without BEN3 the walk could not be cut out.
+      if(!(await cutout().capabilities(environment))?.fine)throw fail(409,'A walk is cut out with the BEN3 model, which is not in ComfyUI yet. Install it first: Library > Characters offers it when you make a walk, and AI tools use character_walk_setup_install.');
+      const requestId=randomUUID();
+      Object.assign(job,{requestId,environment});
+      await app({method:'POST',path:'/api/mcp-composers/video/generate',body:{environmentId:environment,requestId,name:('Character walk · '+String(character.character?.name||id)).slice(0,120),
+        settings:{recipeId:'fasth3-omni',mode:'reference',prompt:characterWalkPrompt({face:Boolean(faceSource)}),width:WIDTH,height:HEIGHT,frames:FRAMES,fps:FPS,seed:Math.floor(Math.random()*2**31),generateAudio:false,referenceSourceIds:[source.id,...(faceSource?[faceSource.id]:[])]}}});
+      await remember(id,job);
+    }
+    const requestId=job.requestId;
     // Too long, or a read that fails: the walk's own ComfyUI prompt is cancelled.
     let promptId=null;
     const made=await waitForJob({intervalMs:pollMs,timeoutMs,sleepFirst:true,sleep:ms=>wait(ms),timedOut:()=>fail(504,'The walk video took too long.'),
@@ -113,15 +144,16 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
     if(made.status!=='complete')throw fail(502,'The walk video could not be made'+(made.error?.message?': '+String(made.error.message).slice(0,300):'.'));
     const output=await app({path:'/api/comfy/environments/'+encodeURIComponent(environment)+'/output',query:{promptId:made.nativeId,index:String(made.outputs?.find(item=>item.kind==='video')?.index??0)}});
     let bytes;try{bytes=await output.file.handle.readFile();}finally{await output.file?.handle?.close().catch(()=>{});}
-    job.stage='cutting';
+    job.stage='cutting';await remember(id,job);
     const cut=await cutout().cutVideo(environment,{buffer:bytes,key:id,fine:true,frames:FRAMES});
     if(cut.frames.length<FPS)throw fail(502,'The walk came back too short.');
     // The frames are brought to the skin colour of the character's picture, so this may not fail quietly.
     const tone=await characterWalkToneOf(await still(picture.assetId));
     if(!tone)throw fail(422,'The full-body picture has no skin colour to match the walk to.');
-    for(let index=0;index<cut.frames.length;index++)cut.frames[index]=await characterWalkClean(cut.frames[index],{tone});
+    const lifts=characterWalkLifts(await Promise.all(cut.frames.map(frame=>characterWalkLightOf(frame))));
+    for(let index=0;index<cut.frames.length;index++)cut.frames[index]=await characterWalkClean(cut.frames[index],{tone,lift:lifts[index]});
     const standing=await characterWalkStanding(cut.frames.at(-1));
-    job.stage='saving';
+    job.stage='saving';await remember(id,job);
     const folder=await mkdtemp(path.join(os.tmpdir(),'awiw-walk-'));
     try{
       for(let index=0;index<cut.frames.length;index++)await writeFile(path.join(folder,'f'+String(index+1).padStart(4,'0')+'.png'),cut.frames[index]);
@@ -132,17 +164,45 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
       await rename(video(id)+'.tmp',video(id));await rename(note(id)+'.tmp',note(id));
     }finally{await rm(folder,{recursive:true,force:true}).catch(()=>{});await rm(video(id)+'.tmp',{force:true}).catch(()=>{});await rm(note(id)+'.tmp',{force:true}).catch(()=>{});}
   }
-  function make(id){
+  function make(id,resume=null){
     if(making.has(id))return making.get(id);
-    const job={stage:'video',startedAt:new Date().toISOString()};making.set(id,job);failed.delete(id);
-    job.done=run(id,job).catch(error=>{failed.set(id,String(error?.message||'The walk could not be made.').slice(0,400));}).finally(()=>making.delete(id));
+    const job=resume||{stage:'video',startedAt:new Date().toISOString()};making.set(id,job);failed.delete(id);
+    // The note that it is being made is written before the answer goes back, so a restart right after still finds it.
+    job.ready=rm(failedNote(id),{force:true}).then(()=>remember(id,job));
+    job.done=job.ready.then(()=>run(id,job)).catch(async error=>{const message=String(error?.message||'The walk could not be made.').slice(0,400);failed.set(id,message);await keep(failedNote(id),{message}).catch(()=>{});})
+      .finally(async()=>{await rm(makingNote(id),{force:true}).catch(()=>{});making.delete(id);});
     return job;
   }
+  // After a restart: the last failures are read back, and a walk that was being made carries on. One whose video was
+  // already asked for waits for that same video; one stopped before that starts over.
+  const restored=(async()=>{
+    for(const name of await readdir(directory).catch(()=>[])){
+      const id=name.replace(/\.(making|failed)\.json$/,''),kind=name.endsWith('.making.json')?'making':name.endsWith('.failed.json')?'failed':'';
+      if(!kind||!ID.test(id))continue;
+      try{const value=JSON.parse(await readFile(path.join(directory,name),'utf8'));
+        if(kind==='failed'){if(!making.has(id))failed.set(id,String(value.message||'').slice(0,400));continue;}
+        const resume={stage:'video',startedAt:typeof value.startedAt==='string'?value.startedAt:new Date().toISOString()};
+        if(ID.test(String(value.requestId||''))&&ID.test(String(value.environment||'')))Object.assign(resume,{requestId:value.requestId,environment:value.environment});
+        make(id,resume);
+      }catch{await rm(path.join(directory,name),{force:true}).catch(()=>{});}
+    }
+  })();
+  // Deleting a walk: the character goes back to standing still. Not while it is being made.
+  async function remove(id){
+    await restored;
+    if(making.has(id))throw fail(409,'Wait for the walk that is being made.');
+    const had=Boolean(await stat(video(id)).catch(()=>null))||failed.has(id);
+    await removeCharacterWalk(dataDir,id);failed.delete(id);
+    return {characterId:id,removed:had};
+  }
   return {
-    list,
+    list:async()=>{await restored;return list();},
+    remove,
     async handle({method,id}){
+      await restored;
       if(!id){if(method!=='GET'&&method!=='HEAD')throw fail(405,'Method not allowed.');return {data:await list()};}
-      if(method==='POST'){const job=make(id);return {status:202,data:{characterId:id,stage:job.stage,startedAt:job.startedAt}};}
+      if(method==='DELETE')return {data:await remove(id)};
+      if(method==='POST'){const job=make(id);await job.ready.catch(()=>{});return {status:202,data:{characterId:id,stage:job.stage,startedAt:job.startedAt}};}
       if(method!=='GET'&&method!=='HEAD')throw fail(405,'Method not allowed.');
       const info=await stat(video(id)).catch(()=>null);if(!info?.isFile())throw fail(404,'This character has no walk yet.');
       return {file:{handle:await open(video(id),'r'),mime:'video/webm',cacheKey:'walk-'+id+':'+Math.round(info.mtimeMs)}};

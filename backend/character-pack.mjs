@@ -5,9 +5,12 @@ import { isDeepStrictEqual } from 'node:util';
 import sharp from 'sharp';
 import { CHARACTER_STORED_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
 import { fileSignature as signature } from './file-paths.mjs';
+import { mimeTypesFor } from './media-types.mjs';
 
 export const CHARACTER_PACK_LIMITS = Object.freeze({ jsonBytes: 64 * 1024 * 1024, imageBytes: 32 * 1024 * 1024, images: 64, pixels: 64 * 1024 * 1024 });
 const format = 'awiw-character-pack', prefix = '/api/character-studio/pack';
+// The picture formats sharp reads that a pack takes (an AV1 HEIF is taken as AVIF on its own).
+const DECODED_MIME = mimeTypesFor(['png', 'jpeg', 'webp']);
 const mimeExtensions = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/avif': '.avif' };
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
@@ -26,7 +29,7 @@ async function inspectImage(buffer) {
   try {
     const image = sharp(buffer, { failOn: 'error', limitInputPixels: CHARACTER_PACK_LIMITS.pixels, sequentialRead: true });
     const metadata = await image.metadata();
-    const mime = metadata.format === 'heif' && metadata.compression === 'av1' ? 'image/avif' : { png: 'image/png', jpeg: 'image/jpeg', webp: 'image/webp' }[metadata.format];
+    const mime = metadata.format === 'heif' && metadata.compression === 'av1' ? 'image/avif' : DECODED_MIME[metadata.format];
     if (!mime || (metadata.pages || 1) !== 1 || !Number.isSafeInteger(metadata.width) || !Number.isSafeInteger(metadata.height) || metadata.width * metadata.height > CHARACTER_PACK_LIMITS.pixels) throw Error('Unsupported still image.');
     // Decode once before accepting the file, not just its uncompressed header.
     await image.stats();

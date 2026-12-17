@@ -1,10 +1,10 @@
 import { DatabaseSync } from 'node:sqlite';
-import { lstat, realpath, readFile } from 'node:fs/promises';
+import { lstat, readdir, realpath, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { readStartupState } from './saved-work-startup.mjs';
 
-const names = new Set(['voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas']);
+const names = new Set(['voice', 'musicAi', 'videoIdeas', 'imageRemix', 'synavique', 'composerWorks', 'characterStudio', 'editVideo', 'directorCanvas', 'characterCutout']);
 const unavailable = workspace => Object.assign(new Error('Saved workspace state could not be checked. Retry preparing this workspace; its original files were preserved.'),
   { statusCode: 503, code: 'workspace_recovery_unavailable', workspace });
 const samePath = (left, right) => process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right;
@@ -48,6 +48,12 @@ export async function workspaceNeedsRecovery(name, { dataDir } = {}) {
       if(!info.isFile()||info.isSymbolicLink()||info.size>64*1024**2||!samePath(await realpath(filename),filename))throw new Error('Invalid editing state boundary.');
       const value=JSON.parse(await readFile(filename,'utf8'));if(value.version!==1||!Array.isArray(value.jobs))throw new Error('Invalid editing state.');
       return value.jobs.some(job=>['queued','running'].includes(job.status));
+    }
+    // A character walk being made is carried on by its owner (character-walk.mjs) once that is loaded.
+    if (name === 'characterCutout') {
+      const directory = join(root, 'character-walk');
+      await plainRecoveryPath(directory, { allowMissing: true });
+      return (await readdir(directory).catch(error => { if (error.code === 'ENOENT') return []; throw error; })).some(file => file.endsWith('.making.json'));
     }
     if (name === 'voice') {
       const state = await readStartupState(join(root, 'voice', 'state.json'), 'voice');

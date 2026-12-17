@@ -4,11 +4,10 @@ import {randomUUID,randomBytes,timingSafeEqual,createHash} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {MODEL_EXTENSIONS} from './metadata.mjs';
 import {MODEL_COMPANION_SUFFIXES,inspectOperationPath,sampleOperationFile,digestOperationFile} from './model-actions.mjs';
-import { containsPath as inside, fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity, fileContentSignature as facts } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const key=p=>path.resolve(p).toLowerCase();
-const facts=s=>[s.dev,s.ino,s.size,s.mtimeNs].map(String).join(':');
 const exists=async file=>{try{return await fs.lstat(file,{bigint:true});}catch(e){if(e.code==='ENOENT')return null;throw e;}};
 const text=v=>typeof v==='string'&&v.length>0&&v.length<200&&!/[\u0000-\u001f]/.test(v);
 const relativeFolder=value=>{if(typeof value!=='string'||value.length>2000||path.isAbsolute(value)||/(^|[\\/])\.\.([\\/]|$)/.test(value)||/[\u0000-\u001f]/.test(value))throw fail(400,'Choose a folder inside a registered source.');return value;};

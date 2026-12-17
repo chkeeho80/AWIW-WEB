@@ -3,12 +3,11 @@ import path from 'node:path';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { MODEL_EXTENSIONS } from './metadata.mjs';
-import { containsPath as inside, fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity, fileContentSignature as contentFacts } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const unverifiedRecovery = message => Object.assign(fail(409,message),{modelFileUnverified:true});
 const key = value => path.resolve(value).toLocaleLowerCase('en-US');
-const contentFacts = stat => [stat.dev,stat.ino,stat.size,stat.mtimeNs].map(String).join(':');
 const factsFromSignature = value => typeof value==='string'&&value.split(':').length>=4?value.split(':').slice(0,4).join(':'):'';
 const now = () => new Date().toISOString();
 const object = value => value && typeof value === 'object' && !Array.isArray(value);

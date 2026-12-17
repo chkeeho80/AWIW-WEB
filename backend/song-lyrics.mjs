@@ -244,3 +244,56 @@ export function lyricLanguage(text = '') {
   if (/[a-z]/iu.test(value)) return 'English';
   return '';
 }
+
+// The lyrics without their last sections, for a song that ended before them.
+export function lyricsWithoutLastSections(text, drop) {
+  const blocks = []; let current = null;
+  for (const raw of String(text).split(/\r?\n/u)) {
+    const value = raw.trim(); if (!value) continue;
+    if (/^\[[^\]]{1,40}\]$/u.test(value) || !current) { current = []; blocks.push(current); }
+    current.push(value);
+  }
+  return blocks.length - drop < 1 ? '' : blocks.slice(0, blocks.length - drop).map(block => block.join('\n')).join('\n\n');
+}
+// Lyric lines with the section each one is sung in ([Verse], [Chorus] ...).
+export function plainLyricLines(text = '') {
+  const lines = []; let section = '';
+  for (const raw of String(text).split(/\r?\n/u)) {
+    const value = raw.trim(); if (!value) continue;
+    const tag = /^\[([^\]]{1,40})\]$/u.exec(value);
+    if (tag) { section = tag[1].trim().toUpperCase(); continue; }
+    lines.push({ text: value, section });
+  }
+  return lines;
+}
+
+// Each sung line gets its time, and each word in it the time it is sung (Home's songs and Library › Music).
+// When the song ended before its last sections were sung, the aligner
+// cannot place those lines; it is tried again without the last section,
+// then up to three, so the lines that were sung still get their times.
+export async function timeSongLyrics({ lyrics, text: raw, assetId, duration: measure, signal, stopped = () => check(signal) }) {
+  const text = String(raw || '').trim(), plain = plainLyricLines(text);
+  let note = '';
+  try {
+    const duration = await measure();
+    for (let drop = 0; drop <= 3; drop++) {
+      const sung = drop ? lyricsWithoutLastSections(text, drop) : text;
+      if (!sung) break;
+      stopped();
+      try {
+        const aligned = await lyrics.align({ assetId, duration, text: sung, signal });
+        const lines = aligned.lines.map(line => ({ text: line.text, section: aligned.sections?.[line.section]?.label || '', start: line.start, end: line.end, words: [] }));
+        for (const word of aligned.words || []) {
+          const middle = (word.start + word.end) / 2;
+          const line = lines.find(row => middle >= row.start - .05 && middle <= row.end + .05) || lines.findLast(row => row.start <= middle) || lines[0];
+          line?.words.push({ text: word.text, start: word.start, end: word.end });
+        }
+        return { text, lines, timed: true, duration, ...(drop ? { unsung: plain.slice(lines.length) } : {}) };
+      } catch (error) {
+        note = String(error?.message || '').slice(0, 300);
+        if (error?.code === 'lyric-alignment-not-ready' || signal?.aborted) break;
+      }
+    }
+  } catch (error) { note = String(error?.message || '').slice(0, 300); }
+  return { text, lines: plain, timed: false, note };
+}

@@ -66,9 +66,14 @@ export function mountMusicLyricsEditor({ textarea, highlight, notebook = null, s
     let html;
     if (value === '') html = escape(textarea.placeholder || '');
     else {
-      const time = now(); let fresh = false, index = 0; const lines = [];
+      const time = now(), caret = labelCaret(); let fresh = false, index = 0; const lines = [];
       for (const line of shown.split('\n')) {
-        if (sectionLine.test(line)) lines.push(`<span class="cm-lyric-section" data-kind="${sectionKind(line)}">${escape(line)}</span>`);
+        if (sectionLine.test(line)) {
+          // The textarea's own caret is drawn at the big handwriting size; on a small label it is hidden and drawn here instead.
+          const at = caret !== null && caret >= index && caret <= index + line.length ? caret - index : -1;
+          const text = at < 0 ? escape(line) : `${escape(line.slice(0, at))}<b class="cm-lyric-caret"></b>${escape(line.slice(at))}`;
+          lines.push(`<span class="cm-lyric-section" data-kind="${sectionKind(line)}">${text}</span>`);
+        }
         else {
           let out = '';
           for (let offset = 0; offset < line.length; offset++) {
@@ -84,7 +89,23 @@ export function mountMusicLyricsEditor({ textarea, highlight, notebook = null, s
       clearTimeout(inkTimer); if (fresh) inkTimer = setTimeout(render, 300);
     }
     if (html !== previousHtml) { highlight.innerHTML = html; previousHtml = html; }
+    textarea.classList.toggle('is-caret-on-label', Boolean(highlight.querySelector('.cm-lyric-caret')));
   }
+  // Where the caret stands when it is a plain caret (no selection) in the focused textarea; null otherwise.
+  function labelCaret() {
+    if (textarea.ownerDocument.activeElement !== textarea || reveal) return null;
+    const { selectionStart:start, selectionEnd:end } = textarea;
+    return start === end ? start : null;
+  }
+  // The caret moved without the text changing (arrows, clicks, focus): repaint only when a label line is involved.
+  function moved() {
+    if (!attached()) return;
+    const at = labelCaret(), value = textarea.value;
+    const lineStart = at === null ? -1 : value.lastIndexOf('\n', at - 1) + 1, lineEnd = at === null ? -1 : (value.indexOf('\n', at) + 1 || value.length + 1) - 1;
+    const onLabel = at !== null && sectionLine.test(value.slice(lineStart, lineEnd));
+    if (onLabel || textarea.classList.contains('is-caret-on-label')) render();
+  }
+  function selectionMoved() { if (textarea.ownerDocument.activeElement === textarea) moved(); }
   // Letters typed or written since the last look are stamped so they spread like fresh ink.
   function stamp(value) {
     let start = 0; while (start < previousValue.length && start < value.length && previousValue[start] === value[start]) start++;
@@ -147,6 +168,8 @@ export function mountMusicLyricsEditor({ textarea, highlight, notebook = null, s
     disposed = true; stopReveal(); clearTimeout(inkTimer);
     textarea.removeEventListener('input', typed);
     textarea.removeEventListener('scroll', scroll);
+    textarea.removeEventListener('focus', moved); textarea.removeEventListener('blur', moved);
+    textarea.ownerDocument.removeEventListener('selectionchange', selectionMoved);
     notebook?.removeEventListener('click', choose);
     signal?.removeEventListener('abort', dispose);
     observer?.disconnect();
@@ -157,6 +180,8 @@ export function mountMusicLyricsEditor({ textarea, highlight, notebook = null, s
   previousValue = textarea.value; stamps = Array.from({ length:previousValue.length }, () => 0);
   textarea.addEventListener('input', typed);
   textarea.addEventListener('scroll', scroll);
+  textarea.addEventListener('focus', moved); textarea.addEventListener('blur', moved);
+  textarea.ownerDocument.addEventListener('selectionchange', selectionMoved);
   notebook?.addEventListener('click', choose);
   signal?.addEventListener('abort', dispose, { once: true });
   observer?.observe(textarea);

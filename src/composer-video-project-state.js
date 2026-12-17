@@ -4,7 +4,7 @@ import { videoAudioTrackPayload } from './composer-video-audio-record.js';
 /** @typedef {{kind:string, assetId?:string, promptId?:string, fileIndex?:number, environmentId?:string, [key:string]:unknown}} VideoSource */
 /** @typedef {{revision?:string, [key:string]:unknown}} SourceInfo */
 /** @typedef {{id:string, name:string, source:VideoSource, sourceInfo?:SourceInfo, refreshSource?:boolean, trimStart?:number, trimEnd?:number|null, addedAt?:string}} VideoClip */
-/** @typedef {{id:string, name:string, settings:object, random?:boolean, continuation?:object|null, selectedCandidateId?:string, trimStart?:number, trimEnd?:number|null, importPromptId?:string, importEnvironmentId?:string, candidates?:object[], staleContinuation?:unknown}} VideoScene */
+/** @typedef {{id:string, name:string, settings:object, moves?:object|null, random?:boolean, continuation?:object|null, selectedCandidateId?:string, trimStart?:number, trimEnd?:number|null, importPromptId?:string, importEnvironmentId?:string, candidates?:object[], staleContinuation?:unknown}} VideoScene */
 /** @typedef {import('./composer-video-audio-record.js').VideoAudioTrack & {sourceInfo?:SourceInfo}} AudioTrack */
 /** @typedef {{name:string, scenes:VideoScene[], clips?:VideoClip[], timeline?:VideoClip[], clipNames?:{source:VideoSource,name:string}[], hiddenJobIds?:string[], audioTrack?:AudioTrack|null, revision?:number, run?:unknown, exports?:unknown[], saveKind?:string, savedAt?:string, updatedAt?:string, deletedAt?:string|null}} VideoProject */
 
@@ -16,7 +16,7 @@ export function videoScenePayload(item) {
   return {
     id: item.id, name: item.name, settings: item.settings, random: item.random,
     continuation: item.continuation || null, selectedCandidateId: item.selectedCandidateId || '',
-    trimStart: item.trimStart || 0, trimEnd: item.trimEnd ?? null,
+    trimStart: item.trimStart || 0, trimEnd: item.trimEnd ?? null, moves: item.moves || null,
     ...(item.importPromptId ? { importPromptId: item.importPromptId,
       ...(item.importEnvironmentId ? { importEnvironmentId: item.importEnvironmentId } : {}) } : {}),
   };

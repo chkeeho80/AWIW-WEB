@@ -8,6 +8,15 @@ const VIEW_KEY = 'awiw.canvas.filmView';
 const cutNumber = title => Number(/^C(\d{1,3})\b/.exec(title || '')?.[1]);
 const clock = seconds => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 const FRAME = 1 / 12;
+// About how long the film still takes, in seconds: each cut still to make takes as long as it took the last time it was made, else as
+// long as the cuts made so far took on average; the cut being made now has run for a while already. Nothing is said before one cut
+// has been made. rows: { made, took (seconds it took), since (when the one being made now began) }.
+export function filmTimeLeft(rows, now = Date.now()) {
+  const took = rows.map(row => Number(row.took)).filter(value => value > 0); if (!took.length) return null;
+  const each = took.reduce((sum, value) => sum + value, 0) / took.length;
+  const left = rows.filter(row => !row.made).reduce((sum, row) => { const whole = Number(row.took) > 0 ? Number(row.took) : each, ran = row.since ? Math.max(0, (now - Date.parse(row.since)) / 1000) : 0;
+    return sum + Math.max(whole * 0.1, whole - (Number.isFinite(ran) ? ran : 0)); }, 0);
+  return left > 0 ? Math.round(left) : null; }
 
 export function createFilmView(ctx) {
   const { tr, esc } = ctx;
@@ -103,7 +112,8 @@ export function createFilmView(ctx) {
     if (busy.asking) return { text: tr(ask?.status === 'looking' ? 'filmDoLooking' : ask?.status === 'checking' ? 'filmChecking' : 'filmDoThinking'), since: '' };
     return null; }
   function paintLeft() { const board = ctx.board(), list = rows(), made = list.filter(row => row.made).length, todo = marks(list), busy = ctx.busy(), now = doing(), lines = parts().cutLines;
-    const state = busy.making || busy.asking ? tr('filmMaking', { made, all: list.length }) : tr('filmMeta', { seconds: Math.round(total(list.filter(row => row.made))), made, all: list.length });
+    const active = ctx.active(), remaining = busy.making ? filmTimeLeft(list.map(row => ({ made: row.made && !ctx.working(row.node), took: Number(row.value?.took) || 0, since: active?.nodeId === row.node.id ? active.startedAt : '' }))) : null;
+    const state = busy.making || busy.asking ? tr('filmMaking', { made, all: list.length }) + (remaining ? ' · ' + tr('filmLeft', { n: Math.max(1, Math.ceil(remaining / 60)) }) : '') : tr('filmMeta', { seconds: Math.round(total(list.filter(row => row.made))), made, all: list.length });
     const clockOf = since => since ? `<time data-dcf-clock="${esc(since)}"></time>` : '';
     const story = list.map((row, index) => { const n = cutNumber(row.node.title), mark = todo.find(item => item.node.id === row.node.id), live = now?.cut === row.node.id || (!now?.cut && ctx.working(row.node)), line = lines.find(item => parseInt(item.n, 10) === n);
       return `<button class="dcf-cut${row.made ? ' is-made' : ''}${live ? ' is-live' : ''}${mark ? ' is-marked' : ''}${index === f.cur && row.made ? ' is-here' : ''}" data-dcf-cut="${index}"${row.made || live ? '' : ' disabled'}><i>${index + 1}</i><span><b>${esc(cutName(row.node.title))}</b>${live ? clockOf(now?.cut ? now.since : '') : ''}${live && ctx.takesOf(row.node).length ? `<em class="dcf-cut-mark is-soft">${esc(tr('filmCutAgain', { n: ctx.takesOf(row.node).length + 1 }))}</em>` : ''}${live && line?.text ? `<em>${esc(line.text)}</em>` : ''}${mark && !live ? `<em class="dcf-cut-mark">${esc(tr(mark.tone === 'soft' ? 'filmCutBehind' : 'filmCutOff'))}</em>` : ''}</span></button>`; }).join('');
@@ -263,7 +273,10 @@ export function createFilmView(ctx) {
   function key(event) { if (event.target.closest?.('input,textarea,select')) return; if (event.key === ' ') { event.preventDefault(); play(!f.playing); } else if (event.key === 'Escape') { f.pins = f.pins.filter(item => item.sent); closeNote(); paintLine(); }
     else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') { event.preventDefault(); play(false); closeNote(); seek(f.g + (event.key === 'ArrowRight' ? FRAME : -FRAME)); } }
   function render(element) { if (!root || element !== root) return; const board = ctx.board(); if (!board) { root.hidden = true; return; }
-    if (board.id !== f.boardId) { f.boardId = board.id; Object.assign(f, { g: 0, cur: -1, playing: false, pins: [], open: null, peek: null, key: '', pre: '', thing: '', words: '', changes: [], cutsOpen: false }); const saved = prefs()[board.id], want = ctx.wanted?.(); f.on = want ? want === 'film' : saved ? saved === 'film' : rows().some(row => row.made) || !board.nodes.length || board.preset?.id === 'shorts'; /* (the page asked for — Director › Film or › Canvas — decides) */ for (const video of [act, oth]) { video.pause(); video.removeAttribute('src'); delete video.dataset.url; video.classList.remove('is-on'); } }
+    if (board.id !== f.boardId) { f.boardId = board.id; Object.assign(f, { g: 0, cur: -1, playing: false, pins: [], open: null, peek: null, key: '', pre: '', thing: '', words: '', changes: [], cutsOpen: false }); const saved = prefs()[board.id], want = ctx.wanted?.(), film = rows().some(row => row.made) || !board.nodes.length || board.preset?.id === 'shorts';
+      /* (The page asked for — Director › Film or › Canvas — decides; but Director opens on Film, and a canvas with cards and no cut made
+         yet opened on an empty film: it opens on its cards, and the address follows. A new, empty canvas is asked for its film here.) */
+      f.on = want === 'canvas' ? false : want === 'film' ? film : saved ? saved === 'film' : film; for (const video of [act, oth]) { video.pause(); video.removeAttribute('src'); delete video.dataset.url; video.classList.remove('is-on'); } }
     root.hidden = !f.on; if (!f.on) { if (f.playing) play(false); return; }
     const now = phase(), q = $('.dcf-q'); root.classList.toggle('is-pre', now !== 'film'); q.hidden = now === 'film';
     if (now !== 'film') { if (f.playing) play(false); closeNote(); f.key = ''; return paintPre(now); }

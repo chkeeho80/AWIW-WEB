@@ -7,6 +7,7 @@ import { reviewSfx } from './reminique-sfx.mjs';
 import { VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
 import { fail } from './app-error.mjs';
+import { plainLyricLines, timeSongLyrics } from './song-lyrics.mjs';
 
 // Home's one-shot making for everything that is not a still picture: a video,
 // a song, a sound effect or a spoken line. Each kind uses the app's existing
@@ -73,27 +74,6 @@ function musicStyle(prompt,bpm) {
   if (!hits.length) return bpm+' BPM, '+prompt;
   // An edited numeric control also updates YuE2's text-only tempo cue.
   return prompt.replace(musicBpmPattern,(raw,left,right)=>Number(left||right)===bpm?raw:bpm+' BPM');
-}
-// The lyrics without their last sections, for a song that ended before them.
-function lyricsWithoutLastSections(text, drop) {
-  const blocks = []; let current = null;
-  for (const raw of String(text).split(/\r?\n/u)) {
-    const value = raw.trim(); if (!value) continue;
-    if (/^\[[^\]]{1,40}\]$/u.test(value) || !current) { current = []; blocks.push(current); }
-    current.push(value);
-  }
-  return blocks.length - drop < 1 ? '' : blocks.slice(0, blocks.length - drop).map(block => block.join('\n')).join('\n\n');
-}
-// Lyric lines with the section each one is sung in ([Verse], [Chorus] ...).
-export function plainLyricLines(text = '') {
-  const lines = []; let section = '';
-  for (const raw of String(text).split(/\r?\n/u)) {
-    const value = raw.trim(); if (!value) continue;
-    const tag = /^\[([^\]]{1,40})\]$/u.exec(value);
-    if (tag) { section = tag[1].trim().toUpperCase(); continue; }
-    lines.push({ text: value, section });
-  }
-  return lines;
 }
 
 export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequest, resolveVideo, resolveAudio, lyrics = null, audioDuration = null, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
@@ -248,37 +228,11 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     return makeComfy(current,'music',{recipeId:model,style,lyrics:current.lyrics,
       ...(model==='ace-step-1.5' && bpm?{bpm}:{}),maxDuration:seconds,seed:seed()});
   }
-  // Each sung line gets its time, and each word in it the time it is sung.
-  // When the song ended before its last sections were sung, the aligner
-  // cannot place those lines; it is tried again without the last section,
-  // then up to three, so the lines that were sung still get their times.
+  // Each sung line gets its time (shared with Library › Music, see timeSongLyrics).
   async function timeLyrics(current, assetId) {
-    const text = current.lyrics.trim(), plain = plainLyricLines(text);
-    if (!lyrics || !audioDuration) return { text, lines: plain, timed: false };
+    if (!lyrics || !audioDuration) return { text: current.lyrics.trim(), lines: plainLyricLines(current.lyrics.trim()), timed: false };
     current.status = 'aligning';
-    let note = '';
-    try {
-      const duration = await audioDuration(assetId);
-      for (let drop = 0; drop <= 3; drop++) {
-        const sung = drop ? lyricsWithoutLastSections(text, drop) : text;
-        if (!sung) break;
-        stopped(current);
-        try {
-          const aligned = await lyrics.align({ assetId, duration, text: sung, signal: current.controller.signal });
-          const lines = aligned.lines.map(line => ({ text: line.text, section: aligned.sections?.[line.section]?.label || '', start: line.start, end: line.end, words: [] }));
-          for (const word of aligned.words || []) {
-            const middle = (word.start + word.end) / 2;
-            const line = lines.find(row => middle >= row.start - .05 && middle <= row.end + .05) || lines.findLast(row => row.start <= middle) || lines[0];
-            line?.words.push({ text: word.text, start: word.start, end: word.end });
-          }
-          return { text, lines, timed: true, duration, ...(drop ? { unsung: plain.slice(lines.length) } : {}) };
-        } catch (error) {
-          note = String(error?.message || '').slice(0, 300);
-          if (error?.code === 'lyric-alignment-not-ready' || current.controller.signal.aborted) break;
-        }
-      }
-    } catch (error) { note = String(error?.message || '').slice(0, 300); }
-    return { text, lines: plain, timed: false, note };
+    return timeSongLyrics({ lyrics, text: current.lyrics, assetId, duration: () => audioDuration(assetId), signal: current.controller.signal, stopped: () => stopped(current) });
   }
   const makeSfx = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, maxDuration: current.seconds, seed: seed() });
 

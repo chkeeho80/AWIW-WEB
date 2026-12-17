@@ -63,7 +63,7 @@ function workspace(items, openIds, activeId) {
 const sameCharacter = (left, right) => isDeepStrictEqual({ ...left, id: '', updatedAt: '' }, { ...right, id: '', updatedAt: '' });
 
 /** Browser-independent character metadata. Image bytes remain with their existing asset owners. */
-export async function createCharacterStudioService({ dataDir, memoryHistory, referenceMutation = task => task(), beforeCommit = async () => {}, reviewedPurgeToken, atomicStoreFactory = createAtomicStateStore } = {}) {
+export async function createCharacterStudioService({ dataDir, memoryHistory, referenceMutation = task => task(), beforeCommit = async () => {}, onPurged = async () => {}, reviewedPurgeToken, atomicStoreFactory = createAtomicStateStore } = {}) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   if (typeof beforeCommit !== 'function') throw new TypeError('Use a Character commit observer.');
   await mkdir(dataDir, { recursive: true });
@@ -185,7 +185,10 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
         delete next.deletedAt;
       }
       const items = current.state.items.map(item => item.id === id ? next : item);
-      return commit(workspace(items, current.state.openIds, current.state.activeId));
+      const saved = await commit(workspace(items, current.state.openIds, current.state.activeId));
+      // What only this character had elsewhere in the app (its walk) goes with it; the record above is already removed.
+      if (action === 'purge') await Promise.resolve(onPurged(id)).catch(() => {});
+      return saved;
     }, deletionToken);
   }
   async function referenceUsage({ excludeCharacterId } = {}) {

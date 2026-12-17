@@ -61,6 +61,7 @@ const errorDefinitions = {
   youtube_job_busy:[409,'Finish the active YouTube change before changing the account connection.'],
   youtube_operation_conflict:[409,'This operation ID belongs to a different YouTube change. Read its original job.'],
   youtube_upload_uncertain:[502,'The upload outcome is uncertain. Inspect this same job; do not create another upload.'],
+  youtube_upload_expired:[410,'The upload did not finish and YouTube no longer keeps it. Upload the video again if you still want it there.'],
   youtube_mutation_uncertain:[502,'The YouTube change outcome is uncertain. Inspect its original job before taking another action.'],
   youtube_channel_selection_required:[409,'Reconnect Google to one selected YouTube channel before creating channel content.'],
   youtube_not_found:[404,'The requested YouTube item or local job was not found.'],
