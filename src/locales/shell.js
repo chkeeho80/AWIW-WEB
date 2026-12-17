@@ -11,17 +11,17 @@ registerMessages('shell', {
     navReminique:'Reminique', navReminiqueSpace:'Memory map', reminiqueLabel:'Creative memory', reminiqueSpace:'Explore connections between works, media and conversations.',
     navSynavique:'SYNAVIQUE', navSynaviqueChat:'SYNAVIQUE', synaviqueLabel:'AI collaboration', synaviqueChat:'Discuss with your locally signed-in Codex and Claude CLIs. Conversations stay in the local database.',
     navAssets: 'Library', navComposer: 'Create', navComfy: 'ComfyUI', navCivitai: 'Civitai', navSettings: 'Settings',
-    navModels: 'Models', navComponents: 'Components', navImages: 'Images', navVideos: 'Videos', navMusic: 'Music', navVoice:'Voice', navMotion:'Motion', motionComposer:'Make the person in a picture follow the motion of a reference video', voiceComposer:'Create speech or transcribe audio with local models', navMusicVideo: 'Music Video', musicVideoComposer: 'Music Video is paused. Its production screen is currently unavailable.',
-    navPrompt: 'Prompt', navImage: 'Image', navVideo: 'Video', navExperimental: 'Experimental', navDirector: 'Director', navFilm: 'Film', navCanvas: 'Canvas', navStories: 'Stories', navBlender: 'Blender', blenderHouses: 'Design and film a house in Blender.', navWorks: 'Works', directorWorks: 'Find every Director work — canvas boards, films, AI influencer shorts, music videos and radio dramas — and open it where it was made.', navSetStudio: 'Set studio', setStudio: 'Build places once and reuse them from any angle: places, stand-in actors and shoots.', navRadio: 'Radio Drama',
+    navModels: 'Models', navComponents: 'Components', navImages: 'Images', navVideos: 'Videos', navMusic: 'Music', navVoice:'Voice', navMotion:'Motion', motionComposer:'Make the person in a picture follow the motion of a reference video', voiceComposer:'Create speech or transcribe audio with local models',  
+     navImage: 'Image', navVideo: 'Video',  navDirector: 'Director', navFilm: 'Film', navCanvas: 'Canvas', navStories: 'Stories',       
     navLauncher: 'Launcher', navWorkspace: 'Workspace', navModelHub: 'Model Hub', navUpdates: 'Updates', navCustomNodes: 'Custom Nodes', navConsole: 'Console',
     navCurate: 'Curate', navSearch: 'Search', navStudio: 'Studio', navGeneral: 'General', navAiConnections: 'AI connections', aiConnections: 'Connect external AI apps to local AWIW tools, and manage the ChatGPT web tunnel.', navDownloads: 'Downloads', navAppUpdates: 'Updates', appUpdates: 'Check AWIW versions, read release notes and update the app.',
-    navAiInfluencer: 'AI Influencer', aiInfluencer: 'Create short videos with your character and its selected references.',
+     
     navCharacterStudio: 'Character', characterStudio: 'Define a character, choose a canonical portrait and create reusable reference images.',
-    workspaceHelp: 'About this workspace',
-    experimentalPausedTitle: 'Development on hold', experimentalPausedPreserved: 'Existing works and media are preserved.',
+    
+     
     workspaceLoading: 'Loading workspace…', workspaceLoadError: 'The workspace could not be loaded. Please try again.', workspaceUpdated: 'AWIW was updated after this page opened. Refresh to open it.', reload: 'Refresh',
     imageComposer: 'Create new images with your local models and references.',
-    radioComposer: 'Radio Drama is paused. Its production screen is currently unavailable.',
+    
     musicComposer: 'Write lyrics and song styles, choose a music engine, then generate.',
     videoComposer: 'Generate or import video clips, arrange your timeline, and assemble your video.',
     directorFilm: 'Watch what is made as a film, cut by cut, and say what to change.',
@@ -29,12 +29,12 @@ registerMessages('shell', {
     directorStories: 'Keep each story\'s bible — its people, places, rules, episodes and scenes — and make it scene by scene on the film.',
     directorLabel: 'Director',
     skip: 'Skip to workspace', navigation: 'Main navigation', home: 'AWIW home', workspaces: 'Workspaces', utilities: 'Utilities',
-    liveModels: 'Models is connected', prototypeOthers: 'Other workspaces are prototypes', openNavigation: 'Open navigation', about: 'About AWIW',
-    previewNote: 'Sample data · Services disconnected', localNote: 'Local files · My library', subnavigation: 'Workspace navigation', closePanel: 'Close panel', closeAbout: 'Close information',
-    aboutTitle: 'Your local creative workspace', aboutText: 'Manage local models and images, compose prompts, work with ComfyUI, and explore Civitai. Your library and drafts are stored on this PC.',
-    aboutAssets: 'Assets: models, images, videos, audio, and saved prompts', aboutPrompts: 'Composer: prompt writing, image, video and music creation', aboutComfy: 'Comfy: environments, workflows, updates, nodes, and console',
-    aboutCivitai: 'Civitai: Curate, Search, Studio, and Updates', aboutUtilities: 'Tasks, activity history, and Settings',
-    aboutNotice: 'Register your folders and ComfyUI environment to get started. Civitai uses the network; protected features require your API key. External submissions and file changes use a review step.', continue: 'Continue exploring',
+    liveModels: 'Models is connected',  openNavigation: 'Open navigation', about: 'About AWIW',
+      subnavigation: 'Workspace navigation', closePanel: 'Close panel', 
+     
+      
+     
+     continue: 'Continue exploring',
     assetsLabel: 'Models · Images · Videos · Music · Prompts', promptsLabel: 'Prompts · Images · Videos · Music', comfyLabel: 'Environments · Workflows', civitaiLabel: 'Explore · Prepare posts',
     musicAssets: 'Listen to your music and radio dramas, and reopen supported settings in the matching composer.',
     models: 'Browse registered model folders and inspect file information and metadata.', components: 'Manage encoders, VAEs and other supporting model files in your library.', imageAssets: 'Browse your images, generation details and related models.', videoAssets: 'Browse your videos and bring them into Video Composer.',
@@ -42,11 +42,11 @@ registerMessages('shell', {
     workspace: 'Work with workflows, nodes, prompts, and results in one place.', modelHub: 'Browse and install models for the selected ComfyUI environment.', comfyUpdates: 'Review ComfyUI and component versions and update plans.', nodes: 'Review installed nodes, available additions, and missing dependencies.', console: 'Use commands and view output for the selected environment.',
     curate: 'Build image feeds with people, models, base models, and prompt rules.', search: 'Find models, versions, files, and local availability.', studio: 'Prepare image posts and article drafts.', civitaiUpdates: 'Read announcements, changelogs, and articles.',
     tasksTitle: 'Tasks', activityTitle: 'Activity', tasks: 'Follow ongoing work and recent results. Completed work stays in Activity.', activity: 'Find past changes, results, and details across your workspaces.', general: 'Choose your interface language and display preferences.', civitaiSettings: 'Manage Civitai connection and account settings.', downloads: 'Choose default and category-specific download folders.',
-    readOnly: 'Original files are read-only', preview: 'Feature preview', taskPreview: 'Sample tasks · No running jobs', sample: 'Sample', origin: 'Origin', stage: 'Stage', destination: 'Destination', openAssets: 'Open in Assets', cancel: 'Cancel', retry: 'Retry', removeHistory: 'Remove from history',
-    appearance: 'Display and behavior', language: 'Language', languageHelp: 'English is the default. Your selection is saved in this browser.', size: 'Interface size', sizeHelp: 'The workspace adapts to your window size.', motion: 'Reduce motion', motionHelp: 'Reduce transitions and hover movement.',
-    connection: 'Civitai connection', connectionHelp: 'Connection settings preview. API keys are not collected or stored yet.', visitSite: 'Service', apiKey: 'Personal API key', connectLater: 'Available when connected', disconnected: 'Not connected', saveConnection: 'Save connection settings',
-    downloadSettings: 'Download settings', downloadHelp: 'Configure the download engine and destination for files selected in Civitai.', engine: 'Engine', downloadDestination: 'Choose a destination when selecting a file to download in Civitai.', saveSettings: 'Save settings',
-    sampleTask: 'This is a sample task. Real download results will be linked to Models when downloads are connected.', storageUnavailable: 'Language changed for this session. Browser storage is unavailable.', allTasks: 'All tasks', active: 'Active', attention: 'Attention',
+    readOnly: 'Original files are read-only', preview: 'Feature preview',  sample: 'Sample', origin: 'Origin', stage: 'Stage', destination: 'Destination', openAssets: 'Open in Assets', cancel: 'Cancel', retry: 'Retry', removeHistory: 'Remove from history',
+    appearance: 'Display and behavior', language: 'Language',  size: 'Interface size', sizeHelp: 'The workspace adapts to your window size.', motion: 'Reduce motion', 
+    connection: 'Civitai connection', connectionHelp: 'Connection settings preview. API keys are not collected or stored yet.',  apiKey: 'Personal API key',  disconnected: 'Not connected', 
+    downloadSettings: 'Download settings',  engine: 'Engine', downloadDestination: 'Choose a destination when selecting a file to download in Civitai.', saveSettings: 'Save settings',
+     storageUnavailable: 'Language changed for this session. Browser storage is unavailable.',  active: 'Active', attention: 'Attention'
   },
   ko: {
     navYouTube:'YouTube',youtubeSettings:'YouTube 계정을 연결하고 내 채널과 업로드한 영상을 조회하세요.',
@@ -58,17 +58,17 @@ registerMessages('shell', {
     navReminique:'레미니크', navReminiqueSpace:'기억 지도', reminiqueLabel:'창작 기억', reminiqueSpace:'작업과 자료, 대화 사이의 연결을 따라가요.',
     navSynavique:'시나비크', navSynaviqueChat:'SYNAVIQUE', synaviqueLabel:'AI 협업', synaviqueChat:'로컬 CLI에 로그인한 Codex와 Claude가 함께 대화합니다. 기록은 웹앱의 DB에 보관합니다.',
     navAssets: '라이브러리', navComposer: '만들기', navComfy: 'ComfyUI', navCivitai: 'Civitai', navSettings: '설정',
-    navModels: '모델', navComponents: '보조 모델', navImages: '이미지', navVideos: '영상', navMusic: '음악', navVoice:'음성', navMotion:'동작 따라하기', motionComposer:'그림 속 사람이 참조 영상의 동작을 따라 하게 만듭니다', voiceComposer:'로컬 모델로 음성을 만들거나 오디오를 텍스트로 받아씁니다', navMusicVideo: '뮤직비디오', musicVideoComposer: '뮤직비디오 개발을 보류하여 제작 화면을 잠시 닫아두었습니다.',
-    navPrompt: '프롬프트', navImage: '이미지', navVideo: '영상', navExperimental: '실험실', navDirector: '디렉터', navFilm: '필름', navCanvas: '캔버스', navStories: '스토리', navBlender: 'Blender', blenderHouses: 'Blender에서 주택을 설계하고 촬영해요.', navWorks: '작품', directorWorks: '디렉터에서 만든 작품(캔버스, 영화, AI 인플루언서, 뮤직비디오, 라디오 드라마)을 한곳에서 찾고 원래 작업 화면으로 열어요.', navSetStudio: '세트장', setStudio: '장소를 한 번 지어 두고 어느 각도에서든 다시 써요. 장소, 대역 배우, 촬영을 한곳에서 관리해요.',  navRadio: '라디오 드라마',
+    navModels: '모델', navComponents: '보조 모델', navImages: '이미지', navVideos: '영상', navMusic: '음악', navVoice:'음성', navMotion:'동작 따라하기', motionComposer:'그림 속 사람이 참조 영상의 동작을 따라 하게 만듭니다', voiceComposer:'로컬 모델로 음성을 만들거나 오디오를 텍스트로 받아씁니다',  
+     navImage: '이미지', navVideo: '영상',  navDirector: '디렉터', navFilm: '필름', navCanvas: '캔버스', navStories: '스토리',        
     navLauncher: '실행 환경', navWorkspace: '작업 공간', navModelHub: '모델 허브', navUpdates: '업데이트', navCustomNodes: '커스텀 노드', navConsole: '콘솔',
     navCurate: '큐레이션', navSearch: '검색', navStudio: '스튜디오', navGeneral: '일반', navAiConnections: '외부 AI 연결', aiConnections: '외부 AI 앱에 로컬 AWIW 도구를 연결하고 ChatGPT 웹 터널을 관리합니다.', navDownloads: '다운로드', navAppUpdates: '업데이트', appUpdates: 'AWIW 버전과 변경 내용을 확인하고 앱을 업데이트합니다.',
-    navAiInfluencer: 'AI 인플루언서', aiInfluencer: '캐릭터와 선택한 참조 이미지로 짧은 영상을 만들어보세요.',
+     
     navCharacterStudio: '캐릭터', characterStudio: '캐릭터의 외형을 정하고 기준 얼굴과 재사용할 참조 이미지를 만드세요.',
-    workspaceHelp: '이 작업 공간 안내',
-    experimentalPausedTitle: '개발 보류 중', experimentalPausedPreserved: '기존 작업과 미디어는 그대로 보관됩니다.',
+    
+     
     workspaceLoading: '작업 공간을 불러오는 중…', workspaceLoadError: '작업 공간을 불러오지 못했어요. 다시 시도해 주세요.', workspaceUpdated: '이 페이지를 연 뒤 AWIW가 새로 바뀌었어요. 새로고침하면 열려요.', reload: '새로고침',
     imageComposer: '내 모델과 레퍼런스로 새 이미지를 만드세요.',
-    radioComposer: '라디오 드라마 개발을 보류하여 제작 화면을 잠시 닫아두었습니다.',
+    
     musicComposer: '가사와 곡 스타일을 작성하고 음악 엔진을 골라 생성하세요.',
     videoComposer: '영상을 생성하거나 가져와 타임라인에 배치하고 하나의 작품으로 이어 붙이세요.',
     directorFilm: '만든 것을 컷별 영화로 보고, 바꿀 점을 말하세요.',
@@ -76,12 +76,12 @@ registerMessages('shell', {
     directorStories: '스토리마다 바이블(인물, 장소, 규칙, 회차와 장면)을 정리해 두고, 필름에서 장면별로 만들어요.',
     directorLabel: '디렉터',
     skip: '작업 영역으로 건너뛰기', navigation: '주요 탐색', home: 'AWIW 홈', workspaces: '작업 공간', utilities: '공통 도구',
-    liveModels: '모델 실제 연결', prototypeOthers: '다른 작업 공간은 프로토타입', openNavigation: '내비게이션 열기', about: 'AWIW 안내',
-    previewNote: '예시 데이터 · 서비스 미연결', localNote: '로컬 파일 · 내 라이브러리', subnavigation: '세부 기능', closePanel: '패널 닫기', closeAbout: '안내 닫기',
-    aboutTitle: '로컬 창작 작업 공간', aboutText: '모델과 이미지를 관리하고, 프롬프트를 작성하며, ComfyUI와 Civitai를 함께 사용합니다. 라이브러리와 초안은 이 PC에 저장됩니다.',
-    aboutAssets: '자산: 모델, 이미지, 영상, 오디오와 저장한 프롬프트', aboutPrompts: '컴포저: 프롬프트 작성과 이미지·영상·음악 생성', aboutComfy: 'ComfyUI: 환경, 워크플로, 업데이트, 노드와 콘솔',
-    aboutCivitai: 'Civitai: 큐레이션, 검색, 스튜디오와 업데이트', aboutUtilities: '작업, 활동 기록과 설정',
-    aboutNotice: '사용할 폴더와 ComfyUI 환경을 등록하세요. Civitai는 네트워크를 사용하며, 권한이 필요한 기능은 API 키가 필요합니다. 외부 전송과 파일 변경은 검토 후 실행합니다.', continue: '계속 둘러보기',
+    liveModels: '모델 실제 연결',  openNavigation: '내비게이션 열기', about: 'AWIW 안내',
+      subnavigation: '세부 기능', closePanel: '패널 닫기', 
+     
+      
+     
+     continue: '계속 둘러보기',
     assetsLabel: '모델 · 이미지 · 영상 · 음악 · 프롬프트', promptsLabel: '프롬프트 · 이미지 · 영상 · 음악', comfyLabel: '환경 · 워크플로', civitaiLabel: '탐색 · 게시 준비',
     musicAssets: '음악과 라디오 드라마를 듣고 지원되는 생성 설정을 해당 컴포저에서 다시 사용합니다.',
     models: '등록한 모델 폴더를 탐색하고 파일 정보와 메타데이터를 확인합니다.', components: '인코더, VAE 등 생성에 필요한 보조 모델 파일을 관리합니다.', imageAssets: '이미지와 생성 정보, 관련 모델을 살펴봅니다.', videoAssets: '보관한 영상을 살펴보고 영상 컴포저에서 다시 사용합니다.',
@@ -90,10 +90,10 @@ registerMessages('shell', {
     modelHub: '선택한 ComfyUI 환경에서 사용할 모델을 탐색하고 설치합니다.',
     curate: '사용자, 모델, 기반 모델과 프롬프트 규칙으로 이미지 피드를 구성합니다.', search: '모델의 버전, 파일과 로컬 보유 여부를 확인합니다.', studio: '이미지 게시물과 아티클의 초안을 준비합니다.', civitaiUpdates: '공식 공지, 변경내역과 아티클을 확인합니다.',
     tasksTitle: '작업', activityTitle: '활동 기록', tasks: '진행 중인 작업과 최근 결과를 확인합니다. 완료된 내용은 활동 기록에 남습니다.', activity: '각 작업 공간에서 변경한 내용과 지난 결과를 찾아봅니다.', general: '화면 언어와 표시 방식을 설정합니다.', civitaiSettings: 'Civitai 접속과 계정 연결 정보를 관리합니다.', downloads: '기본 저장 폴더와 분류별 다운로드 폴더를 설정합니다.',
-    readOnly: '원본 파일 읽기 전용', preview: '기능 구성 미리보기', taskPreview: '작업 상태 예시 · 실행 중인 작업 없음', sample: '예시', origin: '출처', stage: '단계', destination: '저장 위치', openAssets: '자산에서 보기', cancel: '취소', retry: '다시 시도', removeHistory: '기록에서 제거',
-    appearance: '표시와 동작', language: '언어', languageHelp: '기본 언어는 영어입니다. 선택은 이 브라우저에 저장됩니다.', size: '화면 크기', sizeHelp: '작업 공간은 창 크기에 맞춰 배치됩니다.', motion: '움직임 줄이기', motionHelp: '전환과 마우스를 올릴 때의 움직임을 줄입니다.',
-    connection: 'Civitai 연결', connectionHelp: '연결 설정 미리보기입니다. API 키는 아직 입력하거나 저장하지 않습니다.', visitSite: '서비스', apiKey: '개인 API 키', connectLater: '연결 기능 구현 후 사용', disconnected: '미연결', saveConnection: '연결 설정 저장',
-    downloadSettings: '다운로드 설정', downloadHelp: 'Civitai에서 선택한 파일의 다운로드 엔진과 저장 위치를 설정합니다.', engine: '엔진', downloadDestination: 'Civitai에서 다운로드할 파일을 선택할 때 저장 위치를 지정합니다.', saveSettings: '설정 저장',
-    sampleTask: '이 작업은 예시입니다. 실제 다운로드 결과의 모델 연결은 다운로드 기능 구현 시 추가합니다.', storageUnavailable: '이번 세션의 언어를 변경했습니다. 브라우저 저장소를 사용할 수 없습니다.', allTasks: '모든 작업', active: '진행 중', attention: '확인 필요',
-  },
+    readOnly: '원본 파일 읽기 전용', preview: '기능 구성 미리보기',  sample: '예시', origin: '출처', stage: '단계', destination: '저장 위치', openAssets: '자산에서 보기', cancel: '취소', retry: '다시 시도', removeHistory: '기록에서 제거',
+    appearance: '표시와 동작', language: '언어',  size: '화면 크기', sizeHelp: '작업 공간은 창 크기에 맞춰 배치됩니다.', motion: '움직임 줄이기', 
+    connection: 'Civitai 연결', connectionHelp: '연결 설정 미리보기입니다. API 키는 아직 입력하거나 저장하지 않습니다.',  apiKey: '개인 API 키',  disconnected: '미연결', 
+    downloadSettings: '다운로드 설정',  engine: '엔진', downloadDestination: 'Civitai에서 다운로드할 파일을 선택할 때 저장 위치를 지정합니다.', saveSettings: '설정 저장',
+     storageUnavailable: '이번 세션의 언어를 변경했습니다. 브라우저 저장소를 사용할 수 없습니다.',  active: '진행 중', attention: '확인 필요'
+  }
 });

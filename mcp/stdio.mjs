@@ -19,23 +19,18 @@ try {
     const managedChatGpt = process.env.AWIW_MCP_MANAGED_CHATGPT === '1';
     const synaviqueTurn = process.env.AWIW_MCP_SYNAVIQUE_TURN === '1';
     delete process.env.AWIW_MCP_SYNAVIQUE_TURN;
-    const eventsBridgeKey = process.env.AWIW_MCP_EVENTS_BRIDGE;
     const approvalCardKey = process.env.AWIW_MCP_APPROVAL_CARD_BRIDGE;
     delete process.env.AWIW_MCP_DISCOVERY_FILE;
     delete process.env.AWIW_MCP_TOOL_PRESENTATION;
     delete process.env.AWIW_MCP_EXECUTION_CONFIRMATION;
     delete process.env.AWIW_MCP_MANAGED_CHATGPT;
-    delete process.env.AWIW_MCP_EVENTS_BRIDGE;
     delete process.env.AWIW_MCP_APPROVAL_CARD_BRIDGE;
-    if (eventsBridgeKey !== undefined && (!managedChatGpt || profile !== 'partner' || !capabilities?.includes('app-use')
-      || !/^[a-f0-9]{64}$/.test(eventsBridgeKey))) throw new TypeError('Invalid managed Events bridge.');
     if (approvalCardKey !== undefined && (!managedChatGpt || profile !== 'partner' || !capabilities?.includes('app-use')
       || !/^[a-f0-9]{64}$/.test(approvalCardKey))) throw new TypeError('Invalid managed approval card bridge.');
     if (!['local', 'client'].includes(executionConfirmation) || executionConfirmation === 'client'
       && !(profile === 'partner' && capabilities?.includes('app-use'))) throw new TypeError('Invalid execution confirmation mode.');
     const http = createAwiwHttpClient({ ...connection, maxResponseBytes: 4_000_000,
-      ...(approvalCardKey !== undefined ? { approvalCardKey } : {}),
-      ...(eventsBridgeKey !== undefined ? { eventsKey: eventsBridgeKey } : {}) });
+      ...(approvalCardKey !== undefined ? { approvalCardKey } : {}) });
     const reporter = await createMcpDiscoveryReporter(discoveryPath).catch(() => null);
     const transport = observeMcpDiscovery(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: 4_000_000 }), reporter);
     const handle = serveStdio(() => createAwiwMcpServer({ http, profile, capabilities, toolPresentation, executionConfirmation, synaviqueTurn,
@@ -54,9 +49,6 @@ try {
         return http.request({ method: 'POST', path: '/api/youtube/approval-probe/' + op, body: input },
           { ...(signal ? { signal } : {}), actor: managedChatGptActor() });
       } } } : {}),
-      ...(eventsBridgeKey !== undefined ? { eventsBridge: { request: (method, params, { signal } = {}) => http.request({
-        method: 'POST', path: '/api/mcp/events/protocol', body: { method, params },
-      }, { ...(signal ? { signal } : {}), actor: managedChatGptActor() }) } } : {}),
       ...(managedChatGpt ? { actor: managedChatGptActor(), onToolCall: async event => {
         try { await http.request({ method: 'POST', path: '/api/mcp/audit', body: event }, { signal: AbortSignal.timeout(2000) }); }
         catch { process.stderr.write('AWIW MCP audit event could not be recorded.\n'); throw new Error('Audit observer unavailable.'); }

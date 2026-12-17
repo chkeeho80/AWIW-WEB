@@ -58,16 +58,7 @@
 .theme-choice input { position:absolute; right:12px; bottom:39px; width:15px; height:15px; margin:0; }
 .theme-choice-title { font-weight:600; padding-right:22px; }
 .theme-choice small { color:var(--muted); font-size:11px; line-height:1.5; }
-.theme-swatch { display:block; position:relative; height:72px; margin-bottom:7px; border:1px solid #bcc6bf; border-radius:6px; background:#f6f7f5; overflow:hidden; }
-.theme-swatch i { position:absolute; inset:0 auto 0 0; width:25%; background:#fcfdfb; border-right:1px solid #d4ddd6; }
-.theme-swatch b { position:absolute; left:8%; top:15px; width:10%; height:6px; border-radius:2px; background:#326c59; }
-.theme-swatch em { position:absolute; inset:15px 12% 12px 37%; background:#fff; border:1px solid #d4ddd6; border-radius:4px; }
-.theme-swatch-dark { background:#101112; border-color:#465057; }
-.theme-swatch-dark i { background:#191b1d; border-color:#343a3e; }
-.theme-swatch-dark b { background:#92cdb4; }
-.theme-swatch-dark em { background:#202326; border-color:#343a3e; }
-.theme-swatch-system { background:linear-gradient(120deg,#f6f7f5 50%,#101112 50%); }
-.theme-swatch-system em { background:linear-gradient(120deg,#fff 50%,#202326 50%); border-color:#78857d; }
+
 .theme-settings>p { margin:14px 0 0; }
 .theme-settings+.settings-row { border-top:0; }
-@media(max-width:480px) { .theme-options { gap:8px; }.theme-choice { padding:9px; }.theme-choice input { right:8px; bottom:auto; top:90px; }.theme-choice small { min-height:33px; }.theme-swatch { height:65px; } }
+@media(max-width:480px) { .theme-options { gap:8px; }.theme-choice { padding:9px; }.theme-choice input { right:8px; bottom:auto; top:90px; }.theme-choice small { min-height:33px; } }

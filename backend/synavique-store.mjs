@@ -182,14 +182,26 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
     db.exec('ALTER TABLE rooms ADD COLUMN owner_provider TEXT');
   }
   db.exec('CREATE INDEX IF NOT EXISTS rooms_deleted_at ON rooms(deleted_at)');
-  db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS rooms_director_owner ON rooms(purpose,owner_id) WHERE purpose='director-film';
-    CREATE UNIQUE INDEX IF NOT EXISTS rooms_influencer_owner ON rooms(purpose,owner_id) WHERE purpose='director-ai-influencer';
-    CREATE TRIGGER IF NOT EXISTS rooms_owner_binding_immutable BEFORE UPDATE OF purpose,owner_id,owner_provider ON rooms
-    WHEN NEW.purpose IS NOT OLD.purpose OR NEW.owner_id IS NOT OLD.owner_id OR NEW.owner_provider IS NOT OLD.owner_provider
-    BEGIN SELECT RAISE(ABORT,'The conversation owner binding is immutable.'); END;
-    CREATE TRIGGER IF NOT EXISTS rooms_owner_provider_immutable BEFORE UPDATE OF owner_provider ON rooms
-    WHEN NEW.owner_provider IS NOT OLD.owner_provider
-    BEGIN SELECT RAISE(ABORT,'The conversation owner binding is immutable.'); END;`);
+  // Rooms the retired Director pages kept for their films, AI influencers and a test canvas have no screen any more:
+  // remove them with their messages, and the owner rules that only those rooms used.
+  db.exec(`DROP INDEX IF EXISTS rooms_director_owner; DROP INDEX IF EXISTS rooms_influencer_owner;
+    DROP TRIGGER IF EXISTS rooms_owner_binding_immutable; DROP TRIGGER IF EXISTS rooms_owner_provider_immutable;`);
+  if (db.prepare("SELECT 1 FROM rooms WHERE purpose<>'general' LIMIT 1").get()) {
+    const columns = table => db.prepare(`PRAGMA table_info("${table}")`).all().map(column => column.name);
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('rooms','messages','sqlite_sequence')").all().map(row => row.name);
+    const retired = "SELECT id FROM rooms WHERE purpose<>'general'", retiredMessages = `SELECT id FROM messages WHERE room_id IN (${retired})`;
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const table of tables) {
+        const names = columns(table);
+        if (names.includes('message_id')) db.exec(`DELETE FROM "${table}" WHERE message_id IN (${retiredMessages})`);
+        if (names.includes('room_id')) db.exec(`DELETE FROM "${table}" WHERE room_id IN (${retired})`);
+      }
+      db.exec(`DELETE FROM messages WHERE room_id IN (${retired})`);
+      db.exec(`DELETE FROM rooms WHERE purpose<>'general'`);
+      db.exec('COMMIT');
+    } catch (error) { db.exec('ROLLBACK'); throw error; }
+  }
   const activityFrom = row => row && ({
     id: row.event_id, kind: row.kind, label: row.label, detail: row.detail, status: row.status,
     ...(Number.isFinite(row.duration_ms) ? { durationMs: row.duration_ms } : {}),
@@ -206,7 +218,6 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
     id: row.id, title: row.title, note: row.note,
     settings: normalizeSettings(decode(row.settings, {}) || {}, defaultSettings(resolve(appRoot))),
     createdAt: row.created_at, updatedAt: row.updated_at, deletedAt: row.deleted_at || null,
-    ...(row.purpose !== 'general' ? { purpose: row.purpose, ownerId: row.owner_id, provider: row.owner_provider || null } : {}),
     ...('last_message' in row ? { lastMessage: row.last_message || '' } : {}),
     ...('provider_ids' in row && row.purpose === 'general' ? roomSummary(row) : {}),
   });
@@ -262,7 +273,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       value.attachments?.length ? JSON.stringify(value.attachments) : null);
     touch(roomId);
     const message=messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
-    if (!room.purpose || room.purpose==='general') memoryHistory?.message(message);
+    memoryHistory?.message(message);
     return message;
   }
   function recordActivity(roomId, messageId, value) {
@@ -469,7 +480,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       if(previous.role==='user')choicePurpose.forget(previous.room_id);
       touch(previous.room_id);
       const message=messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
-      if (previous.status!=='complete' && (!room.purpose || room.purpose==='general')) memoryHistory?.message(message);
+      if (previous.status!=='complete') memoryHistory?.message(message);
       return message;
     },
     addMediaPreviews(roomId, messageId, previews) {

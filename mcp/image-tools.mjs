@@ -1,7 +1,6 @@
 import * as z from 'zod/v4';
 import { createHttpTool, environmentFields, environmentRoute, selectedFields, readonlyHints, IMAGE_CONTENT_GUIDANCE } from './tool-support.mjs';
 import { imageCatalog, imageJob } from './image-projections.mjs';
-import { productionMaterialContextSchema, productionMaterialCreationGuidance } from '../backend/production-material-context.mjs';
 
 const requestId = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 const choice = z.string().max(1024).regex(/^[^:\u0000-\u001f\u007f]*$/)
@@ -36,9 +35,9 @@ export function createImageTools(http) {
     }),
     createHttpTool(http, {
       name: 'image_generate', title: 'Generate one image with Image Composer',
-      description: 'Generate one image through an available Image Composer recipe using bounded prompt/model/sampling settings. No raw workflow, LoRA, refiner, upscale, output destination, runtime launch or download. Supply a stable lowercase UUID requestId. After an uncertain reply read image_job_get with that original ID before replaying the same request; never blindly create a new ID. Deduplication applies only while the job record is retained; an evicted record returning 404 does not prove execution failed and must not trigger automatic regeneration. Accepted work can finish after a cancelled MCP wait. Completion creates native output only; use image_save explicitly to add the exact image to Assets.'+productionMaterialCreationGuidance,
-      inputSchema: z.strictObject({ ...jobFields, settings, name: z.string().trim().min(1).max(160).regex(/^[^\0\r\n]*$/).optional(),productionContext:productionMaterialContextSchema.optional() }),
-      request: input => ({ method: 'POST', path: `${route(input)}/generate`, body: selectedFields(input, ['requestId', 'settings', 'name','productionContext']) }),
+      description: 'Generate one image through an available Image Composer recipe using bounded prompt/model/sampling settings. No raw workflow, LoRA, refiner, upscale, output destination, runtime launch or download. Supply a stable lowercase UUID requestId. After an uncertain reply read image_job_get with that original ID before replaying the same request; never blindly create a new ID. Deduplication applies only while the job record is retained; an evicted record returning 404 does not prove execution failed and must not trigger automatic regeneration. Accepted work can finish after a cancelled MCP wait. Completion creates native output only; use image_save explicitly to add the exact image to Assets.',
+      inputSchema: z.strictObject({ ...jobFields, settings, name: z.string().trim().min(1).max(160).regex(/^[^\0\r\n]*$/).optional() }),
+      request: input => ({ method: 'POST', path: `${route(input)}/generate`, body: selectedFields(input, ['requestId', 'settings', 'name']) }),
       project: imageJob, annotations: mutation,
     }),
     createHttpTool(http, {

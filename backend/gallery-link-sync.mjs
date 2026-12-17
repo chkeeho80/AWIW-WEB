@@ -122,25 +122,18 @@ export function createGalleryLinkSync(g){
   function productionCatalog({assetIds}={}){
     if(g.closed)throw failure(503,'Gallery is closed.');
     if(assetIds!==undefined&&(!Array.isArray(assetIds)||assetIds.length>200000||assetIds.some(id=>typeof id!=='string'||!id||id.length>200)))throw failure(400,'Use bounded exact asset IDs.');
-    const select=`SELECT i.id,i.signature,i.format,i.file,i.availability,i.width,i.height,i.modified,i.thumbnail_signature,i.summary,s.status AS source_status,
-      f.provenance AS film,v.signature AS video_signature,v.generation AS video_generation,
-      m.signature AS music_signature,m.generation AS music_generation FROM images i JOIN sources s ON s.id=i.source_id
-      LEFT JOIN gallery_director_films f ON f.image_id=i.id LEFT JOIN gallery_video_generations v ON v.image_id=i.id
-      LEFT JOIN gallery_music_generations m ON m.image_id=i.id`;
+    const select=`SELECT i.id,i.signature,i.format,i.file,i.availability,i.width,i.height,i.modified,i.thumbnail_signature,i.summary,s.status AS source_status
+      FROM images i JOIN sources s ON s.id=i.source_id`;
     const requested=assetIds===undefined?null:[...new Set(assetIds)],rows=requested===null?g.db.prepare(select).all():[];
     if(requested)for(let offset=0;offset<requested.length;offset+=500){const ids=requested.slice(offset,offset+500);rows.push(...g.db.prepare(select+' WHERE i.id IN('+ids.map(()=>'?').join(',')+')').all(...ids));}
-    const items=[],directorFilms=[],videoGenerations=[],musicGenerations=[];
+    const items=[];
     for(const r of rows){
       const mediaType=mediaTypeOf(r.format),summary=json(r.summary,{});
       const revision=createHash('sha256').update(r.thumbnail_signature||r.signature).digest('hex').slice(0,16),url=`/api/gallery/images/${encodeURIComponent(r.id)}`;
       items.push({id:r.id,signature:r.signature,format:r.format,file:r.file,title:summary.audio?.title||path.parse(r.file).name,mediaType,width:r.width,height:r.height,modified:r.modified,
         availability:r.source_status==='error'?'unverified':r.availability,thumbnailUrl:url+'/thumbnail?v='+revision,mediaUrl:url+'/file'});
-      const film=json(r.film);if(film&&typeof film.projectId==='string'&&typeof film.exportId==='string')directorFilms.push({assetId:r.id,projectId:film.projectId,exportId:film.exportId});
-      for(const [generation,storedSignature,target]of[[r.video_generation,r.video_signature,videoGenerations],[r.music_generation,r.music_signature,musicGenerations]]){
-        const value=json(generation);if(storedSignature===r.signature&&value&&typeof value.environmentId==='string'&&typeof value.promptId==='string'&&Number.isSafeInteger(value.fileIndex))target.push({assetId:r.id,signature:r.signature,environmentId:value.environmentId,promptId:value.promptId,fileIndex:value.fileIndex});
-      }
     }
-    return{items,directorFilms,videoGenerations,musicGenerations};
+    return{items};
   }
   return{get setCharacterLinksProvider(){return setCharacterLinksProvider;},get refreshCharacterLinks(){return refreshCharacterLinks;},get syncCharacterLinks(){return syncCharacterLinks;},get setProductionLinksProvider(){return setProductionLinksProvider;},get refreshProductionLinks(){return refreshProductionLinks;},get syncProductionLinks(){return syncProductionLinks;},get reminiqueReceipts(){return reminiqueReceipts;},get reminiqueAssets(){return reminiqueAssets;},get productionCatalog(){return productionCatalog;},get productionAliases(){return productionAliases;},get assetsAtFiles(){return assetsAtFiles;},get productionStatus(){return productionStatus;},get productionRefreshing(){return productionRefreshing;},get productionLinksState(){return productionLinksState;}};
 }

@@ -8,8 +8,7 @@ export function isReadOnlyVideoProject(project) {
   if (!project || typeof project !== 'object') return false;
   const scenes = rows(project.scenes);
   return scenes.length > 1 || rows(project.timeline).length > 1 || rows(project.clips).length > 1
-    || scenes.some(scene => scene?.continuation || scene?.renderer)
-    || Boolean(project.directorVerification);
+    || scenes.some(scene => scene?.continuation || scene?.renderer);
 }
 
 function archiveRows(values, kind) {
