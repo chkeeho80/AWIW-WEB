@@ -1,4 +1,4 @@
-import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, reuseReason, reuseReasonLabel } from './reminique-forecast.js';
+import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, asksHypothesisReview, hypothesisReviewLabel, reuseReason, reuseReasonLabel } from './reminique-forecast.js';
 import { episodeQuestion, episodeText } from './reminique-episodes.js';
 import { matchesWorkContext, stepLabel, workContextQuestion } from './reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
@@ -106,6 +106,7 @@ const api=async(body,signal)=>{
 };
 export function localIntent(text,offline=false) {
   const message=text.trim();
+  if(asksHypothesisReview(message))return {action:'forecastReview',verify:true};
   if(asksInterpretationCause(message))return {action:'forecastReview',why:true};
   if(asksForecastReview(message))return {action:'forecastReview'};
   if(reuseReason(message))return {action:'reuseReason',message};
@@ -255,9 +256,11 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
     if(intent.action==='forecastReview'){
-      const {scores,behavior,learning}=await api({action:'forecastReview'},signal);
-      if(intent.why)return interpretationCauseLabel(learning,L);
-      return forecastReviewLabel(scores,L,behavior,learning);
+      const {scores,behavior,learning,verification}=await api({action:'forecastReview'},signal);
+      if(intent.verify)return hypothesisReviewLabel(verification,L);
+      const summary=intent.why?interpretationCauseLabel(learning,L):forecastReviewLabel(scores,L,behavior,learning);
+      return verification?.length?summary+'\n'+L('“그때 짐작한 이유가 맞았어?”라고 물으면 이후 평가와 비교해 줄게.',
+        'Ask “Was your guess about my actions right?” to check later feedback.'):summary;
     }
     if(intent.action==='reuseReason'){
       if(!scope.work)return L('다시 쓴 작품을 열고 말해 줘.','Open the saved work you reused.');

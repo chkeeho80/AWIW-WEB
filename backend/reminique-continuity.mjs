@@ -160,7 +160,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     try { behavior=await reviewForecasts.assess(pending,initial,catalog,signal,context); }
     catch { /* Unavailable evidence must not block a direct report. */ }
     validate();
-    return {scores,...(behavior.length?{behavior}:{}),...(context.learning?.length?{learning:context.learning}:{})};
+    return {scores,...(behavior.length?{behavior}:{}),...(context.learning?.length?{learning:context.learning}:{}),
+      ...(context.verification?.length?{verification:context.verification}:{})};
   }
   async function explainReuse(key,message,signal,live){
     const reason=reuseReason(message);

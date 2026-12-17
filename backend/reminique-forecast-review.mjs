@@ -61,7 +61,7 @@ export function createForecastReview(db,eligible,history,settings,onUse){
     premature.run(target,at);
     // A correction replaces the outcome. Never replace the earlier reading
     // with a guess reconstructed from actions after the first answer.
-    if(actions.finish&&open.get(target,at))actions.finish(target,point,at);
+    if(actions.finish&&open.get(target,at))actions.finish(target,point,at,row.outcome);
     grade.run(id,target,at);
   }
   function feedback(state,key,at){
@@ -92,7 +92,7 @@ export function createForecastReview(db,eligible,history,settings,onUse){
       if(!row.refs.every(id=>live.has(id)))continue;
       const actual=live.get(row.result)?.outcome;
       if(row.result&&!actual)continue;
-      if(actual&&graded)graded.set(row.target,{kind:row.kind,at:live.get(row.result).at,outcome:actual,setting:setting?.(live.get(row.result))});
+      if(actual&&graded)graded.set(row.target,{kind:row.kind,started:row.at,at:live.get(row.result).at,outcome:actual,setting:setting?.(live.get(row.result))});
       const score=totals.get(row.kind)??{kind:row.kind,hits:0,misses:0,pending:0};
       if(!actual){score.pending++;pending?.add(row.target);}
       else if(actual===row.expected)score.hits++;

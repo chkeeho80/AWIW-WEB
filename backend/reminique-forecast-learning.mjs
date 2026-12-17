@@ -1,3 +1,4 @@
+import { createHypothesisReview } from './reminique-forecast-followup.mjs';
 import { diagnoseReactions, forecastValueKey } from './reminique-forecast-causes.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
@@ -49,9 +50,10 @@ export function createForecastLearning(db,history){
   const remove=db.prepare('DELETE FROM companion_forecast_readings WHERE target=?');
   const put=db.prepare(`INSERT OR REPLACE INTO companion_forecast_readings
     (target,owner,observed,pattern,positive,held,refs,assets,reason,firstRated) VALUES(?,?,?,?,?,?,?,?,?,?)`);
+  const followUp=createHypothesisReview(db);
   const prepared=new WeakMap();
   let use;
-  function visible(row,kind,state,catalog,tests,explanation){
+  function visible(row,kind,state,catalog,tests,explanation,links){
     if(catalog.get(row.owner)?.kind!==kind||!permitsSituation(kind,state.omitted))return false;
     use??=db.prepare(`SELECT e.owner,e.asset FROM memory_events e
       WHERE e.seq=? AND NOT EXISTS(SELECT 1 FROM excluded WHERE asset=e.asset)
@@ -60,6 +62,7 @@ export function createForecastLearning(db,history){
     return JSON.parse(row.refs).every(([seq,stamp])=>{
       const ref=use.get(seq),work=ref&&catalog.get(ref.owner.slice(2));
       if(!work||!permitsSituation(work.kind,state.omitted)||tests.has(stamp))return false;
+      links.push(work.key);
       if(explanation&&work.key===explanation.key)explanation.matches.add(row.target);
       const item=history.forecastAsset(ref.asset);
       return item?.id===ref.asset&&item.availability==='available'&&!!item.signature&&
@@ -96,8 +99,8 @@ export function createForecastLearning(db,history){
     }
     for(const row of rows.all()){
       if(pending.has(row.target)){known.set(row.target,row);continue;}
-      const answer=graded.get(row.target);
-      if(!answer||answer.at<=row.observed||answer.at>=until||!visible(row,answer.kind,state,catalog,tests,explanation))continue;
+      const answer=graded.get(row.target),links=[];
+      if(!answer||answer.at<=row.observed||answer.at>=until||!visible(row,answer.kind,state,catalog,tests,explanation,links))continue;
       if(explanation&&row.pattern!=='changed')annotated.set(row.target,row);
       if(explained(row,answer.kind))continue;
       const agrees=!!row.positive===(answer.outcome==='worked');
@@ -106,7 +109,8 @@ export function createForecastLearning(db,history){
         countCause(group,'goalChange');
         continue;
       }
-      records.push({...answer,pattern:row.pattern,owner:row.owner,observed:row.observed,agrees});
+      records.push({...answer,pattern:row.pattern,owner:row.owner,observed:row.observed,agrees,
+        target:row.target,firstRated:row.firstRated??answer.at,links,assets:JSON.parse(row.assets)});
       if(row.held)group.held++;
       else if(agrees)group.agree++;
       else group.disagree++;
@@ -131,8 +135,11 @@ export function createForecastLearning(db,history){
       }
       if(reason)explained(row,kind);
     }
+    let verification;
     if(!point&&!explanation){
-      const causes=diagnoseReactions(records);
+      const result=followUp(records);
+      const causes=result.causes;
+      verification=result.verification;
       for(const r of records)if(r.outcome&&!r.agrees)countCause(bucket(r.kind,r.pattern),causes.get(r)??'unknown');
     }
     records.sort((a,b)=>b.at-a.at);
@@ -178,13 +185,25 @@ export function createForecastLearning(db,history){
     }
     // A report may arrive before the debounced check, or without opening
     // the star. Its preparation sees earlier events only, never the answer.
-    if(point)prepared.set(point,next);
-    return {withheld,learning:[...buckets.values()]};
+    if(point)prepared.set(point,{next,records,changedGoal});
+    return {withheld,learning:[...buckets.values()],verification};
   }
-  function finish(target,point,at){
-    const frozen=prepared.get(point)?.get(target);
-    if(frozen&&frozen.observed<at)store({...frozen,firstRated:at});
-    else remove.run(target);
+  function finish(target,point,at,outcome){
+    const prior=prepared.get(point),frozen=prior?.next.get(target);
+    if(!frozen||frozen.observed>=at){remove.run(target);return;}
+    store({...frozen,firstRated:at});
+    // A user need not open the review between this answer and the next
+    // work. Only this new answer can complete a hypothesis here.
+    if(!outcome||frozen.reason||prior.records.length<5)return;
+    const {kind,owner,observed,pattern,value}=frozen;
+    const comparable=prior.records.find(r=>r.kind===kind&&r.outcome&&Number.isFinite(r.setting)&&
+      forecastValueKey(owner,r.setting)===value);
+    if(!comparable)return;
+    try{
+      if(prior.changedGoal?.(owner,observed,at))return;
+      followUp([...prior.records,{kind,owner,observed,pattern,target,at,outcome,setting:comparable.setting,
+        agrees:!!frozen.positive===(outcome==='worked')}],target);
+    }catch{ /* An optional hypothesis must never prevent saving a direct answer. */ }
   }
   return {review,finish};
 }

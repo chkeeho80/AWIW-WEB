@@ -32,7 +32,7 @@ function reversal(rows){
   return recent;
 }
 
-export function diagnoseReactions(records){
+export function diagnoseReactions(records,onHypothesis){
   const groups=new Map(),causes=new Map();
   for(const r of records){
     if(!r.outcome||!Number.isFinite(r.setting))continue;
@@ -46,6 +46,12 @@ export function diagnoseReactions(records){
     const shift=reversal(rows);
     if(shift){
       for(const r of shift)if(!r.agrees)causes.set(r,'movement');
+      if(onHypothesis&&shift.some(r=>!r.agrees)){
+        const older=rows.slice(shift.length,shift.length+3);
+        const [pattern,other]=[...new Set(older.map(r=>r.pattern))]
+          .filter(p=>shift.some(r=>r.pattern===p));
+        onHypothesis({cause:'movement',pattern,other,positive:shift[0].outcome==='worked',basis:[...shift,...older]});
+      }
       continue;
     }
     // Compare overlapping periods with contrary ratings. A uniform run
@@ -59,6 +65,7 @@ export function diagnoseReactions(records){
       if(other.length<3||other.some(r=>!r.agrees||r.outcome===same[0].outcome))continue;
       if(same.at(-1).observed>=other[0].observed||other.at(-1).observed>=same[0].observed)continue;
       for(const r of same)causes.set(r,'signal');
+      onHypothesis?.({cause:'signal',pattern,other:other[0].pattern,positive:false,basis:[...same,...other]});
     }
   }
   return causes;

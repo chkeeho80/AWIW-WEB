@@ -65,6 +65,49 @@ export function reuseReasonLabel(reason,recorded,L){
     'I’ll remember that you reused this result because you liked it.');
 }
 
+export function asksHypothesisReview(message){
+  return /^(?:레미(?:니크)?야?[, ]+)?(?:(?:그때|전에|예전에)\s*)?(?:네가\s*)?(?:(?:짐작한|추측한|생각한)\s*(?:오해의?\s*)?(?:이유|원인)(?:가|이)?\s*(?:정말\s*)?맞았어|(?:오해한|오해의)\s*(?:이유|원인)(?:를|을)?\s*(?:확인|검증)해\s*봤어)[?？!.~ㅋㅎ ]*$|^was your (?:earlier )?guess about my actions right[?!. ]*$/i.test(message);
+}
+
+export function hypothesisReviewLabel(checks=[],L){
+  if(!checks.length)return L('최근 30일 안에 나중 평가와 비교할 수 있는 추측이 아직 없어.',
+    'I don’t have a guess from the last 30 days that I can check against later feedback.');
+  const labels=mediaNames(L),patterns=patternNames(L),lines=[];
+  for(const {kind,cause,pattern,other,positive,checked,supporting,state,samples} of checks.slice(0,3)){
+    const why=cause==='signal'?L('“'+patterns[pattern]+'”을 만족의 표시로 잘못 읽었을 수 있다고 봤어.',
+      'I thought I might have misread “'+patterns[pattern]+'” as satisfaction.'):
+      positive?L('두 행동 모두 평가가 좋아져서 취향이 변했을 수 있다고 봤어.',
+        'Ratings improved after both actions, so I wondered if your taste had changed.'):
+        L('두 행동 모두 평가가 나빠져서 취향이 변했을 수 있다고 봤어.',
+          'Ratings fell after both actions, so I wondered if your taste had changed.');
+    lines.push(labels[kind]+' · '+why);
+    const counts=[pattern,other].map((p,i)=>{
+      const s=samples[i];
+      return patterns[p]+' '+(state==='pending'?s.checked+'/2':L(s.supporting+'/2 일치',s.supporting+'/2 matched'));
+    });
+    lines.push(counts.join(' · '));
+    if(state==='pending'){
+      lines.push(L('행동마다 두 작품씩 확인하고 있어. 이후 평가 '+checked+'/4건이라 아직 판단을 미룰게.',
+        'I need two new works per action. I have '+checked+' of 4 ratings so far.'));
+      continue;
+    }
+    lines.push(L('이후 다른 작품 '+checked+'건 중 '+supporting+'건이 예상과 맞았어.',
+      supporting+' of '+checked+' later works matched my expectations.'));
+    if(state==='supported')lines.push(L('같은 양상이 이어졌어. 이유까지 확정할 수는 없어.',
+      'The pattern held up. That still doesn’t prove why it happened.'));
+    else if(state==='challenged'){
+      const failed=[pattern,other].filter((p,i)=>samples[i].supporting===0);
+      const name=failed.length===2?L('두 행동','both actions'):patterns[failed[0]];
+      lines.push(L(name+'에서 두 번 다 예상과 달랐어. 처음 짐작은 다시 생각해 볼게.',
+        'Both ratings for '+name+' contradicted my guess. I’ll reconsider it.'));
+    }
+    else lines.push(L('반응이 엇갈려서 처음 짐작이 맞았는지는 아직 모르겠어.',
+      'Feedback was mixed. I can’t tell whether my guess was right.'));
+  }
+  if(checks.length>3)lines.push(L('최근 추측 세 건만 보여줬어.','I showed the three most recent guesses.'));
+  return lines.join('\n');
+}
+
 export function asksInterpretationCause(message){
   return /^(?:레미(?:니크)?야?[, ]+)?(?:(?:내\s*행동을?|나를?)\s*)?왜\s*(?:오해했어|잘못\s*(?:읽었어|이해했어|해석했어))[?？!.~ㅋㅎ ]*$|^why did you misread my actions[?!. ]*$/i.test(message);
 }
