@@ -1,4 +1,5 @@
-import { situationSummary } from './reminique-situation.mjs';
+import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
+import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
 import { keyOf } from './reminique-creation.mjs';
@@ -160,10 +161,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // breaks the range. Never use this exception for preferences or edits.
   let workWrites;
   const experiential=row=>row.kind==='solution'||progressOf(row)?.type==='stopped';
-  async function capture(key,rows,reaction,only,displayed){
-    if(reaction?reaction.rejected||!reaction.workKey:!rows.some(experiential))return;
+  async function capture(key,rows,reaction,only,displayed,compare=false){
+    if(!compare&&(reaction?reaction.rejected||!reaction.workKey:!rows.some(experiential)))return;
     const state=settings();
     if(!state.active)return;
+    if(typeof compare==='string'){
+      const attempts=feedbackFor(key,compare,state);
+      if(attempts.some(row=>row.rejected)||!attempts.some(row=>situations.has(row)))return;
+    }
     try{return await works.capture?.(key,only,displayed,state.omitted);}
     catch{ /* Use the normal work lookup without attaching a situation. */ }
   }
@@ -294,12 +299,20 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       bump.run();db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
-  function experience(topic,key,catalog,revision,capture){
+  function feedbackFor(key,topic,state){
+    return items(reactions,key,topic).filter(row=>!row.past&&!isResting(row)&&allowed(row,state));
+  }
+  function comparisonAt(point,key,state){
+    if(!point?.current?.()||!state.active)return;
+    const now=observed({},key,state,point.observation).situation;
+    if(now)return row=>compareSituation(row,key,situations.get(row),now);
+  }
+  function experience(topic,key,catalog,revision,capture,point){
     const state=settings();
     if(!topic||!state.active||state.auto.revision!==revision)return;
     const now=Date.now();
-    return experienceHint({topic,key,catalog,now,omitted:state.omitted,
-      feedback:items(reactions,key,topic).filter(row=>!row.past&&!isResting(row)&&allowed(row,state)),
+    return experienceHint({topic,key,catalog,now,omitted:state.omitted,compare:comparisonAt(point,key,state),
+      feedback:feedbackFor(key,topic,state),
       offer:capture&&((offer)=>capture({...offer,revision,memory:state.revision})),
       solutions:recentFixes.iterate(),parent:id=>one.get(id),visible:row=>allowed(row,state)});
   }
@@ -337,7 +350,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
     const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed);
     const feedbackCatalog=reaction?(point?.catalog??await works.catalog()):undefined;
-    let offer;
+    let offer,comparisonPoint;
     // Exact repetitions count. Inside a longer message, require both the
     // user's explicit insertion and a complete, unchanged line.
     const inserted=new Set(reused),lines=new Set(message.split(/\r?\n/));
@@ -372,10 +385,17 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       readExperience:(topic||reaction)?async(revision,bound)=>{
         if(revision!==autoRevision||!current())return;
         if(reaction)return reactionHint;
-        const catalog=await works.catalog();
+        const key=keyOf(work.kind,work.id);
+        comparisonPoint=await capture(key,[],null,undefined,displayed,topic);
+        const catalog=comparisonPoint?.catalog??await works.catalog();
         if(bound.aborted||!current())return;
-        return experience(topic,keyOf(work.kind,work.id),catalog,revision,next=>{offer=next;});
+        return experience(topic,key,catalog,revision,next=>{offer=next;},comparisonPoint);
       }:undefined,
+      comparison(){
+        if(!offer?.comparison||!comparisonPoint?.current())return;
+        const live=current();
+        if(live&&permitsSituation(work.kind,live.state.omitted))return offer.comparison;
+      },
       withheld:candidate&&isObjection(candidate)?{topic:candidate.topic,value:candidate.value}:undefined,
       preferences(topics,briefItems=[]) {
         const live=current();
@@ -459,6 +479,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const action=body?.action;
     const scoped=Object.hasOwn(body||{},'work');
     const paged=Object.hasOwn(body||{},'journal');
+    const comparing=Object.hasOwn(body||{},'compare');
+    if(comparing){
+      const target=body.compare;
+      if(!paged||action!=='read'||!validWork(target?.work)||
+         Object.keys(target).length!==1+Number(Object.hasOwn(target,'displayed'))||
+         (Object.hasOwn(target,'displayed')&&(target.work.kind!=='edit'||!editResultId(target.displayed))))throw invalid();
+    }
     if(paged){
       const page=body.journal;
       if(scoped||!['read','toggle','style','pace','pause','clear','forget'].includes(action)||
@@ -466,7 +493,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         typeof page.focus!=='string'||page.focus.length>64||typeof page.query!=='string'||page.query.length>180)throw invalid();
     }
     if (scoped && (!['read','recent','keep','invite'].includes(action) || !validWork(body.work,body.area))) throw invalid();
-    const exact=(...keys)=>body && Object.keys(body).length===keys.length+1+Number(scoped)+Number(paged) && keys.every(k=>Object.hasOwn(body,k));
+    const exact=(...keys)=>body && Object.keys(body).length===keys.length+1+Number(scoped)+Number(paged)+Number(comparing) && keys.every(k=>Object.hasOwn(body,k));
     if (action==='invite') {
       if (!exact('kind') || typeof body.kind!=='string') throw invalid();
       const ready=early=>memoryHistory.signals?.ready(body.kind,settings().omitted,body.work,early);
@@ -495,7 +522,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if (!['read','recent','toggle','forget','clear','keep','style','pace','pause','priority'].includes(action)) throw invalid();
     const question=scoped&&action==='read'&&exact('episode')&&episodeQuestion(body.episode);
     const review=scoped&&action==='read'&&(body.quick===true||question)?await works.review?.(null,body.work):null;
-    const selected=review?review.work:scoped?await works.find(body.work):null;
+    const target=comparing?body.compare.work:scoped&&action==='read'&&!body.quick&&!question?body.work:null;
+    const key=target&&keyOf(target.kind,target.id);
+    const point=target&&await capture(key,[],null,target,body.compare?.displayed,true);
+    const selected=review?review.work:scoped?(point?point.catalog.get(key):await works.find(body.work)):null;
     if (scoped && !selected && action==='keep') throw stale();
     const {reasons}=await conversations();
     signal?.throwIfAborted();
@@ -571,10 +601,20 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       page.info.resting=memories.some(row=>isResting(row)&&visible(row));
     }
     const resting=quick&&!scoped&&latest.active&&!memories.length&&items().some(row=>isResting(row)&&visible(row));
+    const compare=comparisonAt(point,key,latest);
+    const vetoes=new Map();
+    function canCompare(row){
+      if(!compare||row.workKey!==key||isResting(row)||row.past)return false;
+      if(row.kind!=='remedy')return true;
+      if(!vetoes.has(row.topic))vetoes.set(row.topic,
+        new Set(feedbackFor(key,row.topic,latest).filter(x=>x.rejected).map(x=>x.label)));
+      return !vetoes.get(row.topic).has(row.label);
+    }
     memories=(page?.rows??memories).map(row=>{
       const paused=!visible(row);
       const situation=!paused&&!quick&&situationSummary(situations.get(row),latest.omitted);
-      return {...row,paused,...(situation?{situation}:{})};
+      const comparison=situation&&canCompare(row)&&compare(row);
+      return {...row,paused,...(situation?{situation}:{}),...(comparison?{comparison}:{})};
     });
     const activity=review&&latest.active&&review.activity(latest.omitted);
     return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,

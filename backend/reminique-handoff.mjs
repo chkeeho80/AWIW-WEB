@@ -166,7 +166,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     const {works,continuity,reference}=await workMemory();
     const review=recall||episode?await works.review?.(link.key):null;
     // A room link proves the saved work, not what a player is displaying.
-    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction);
+    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,!reaction&&topic);
     const catalog=review?null:point?.catalog??await works.catalog();
     const work=review?review.work:catalog.get(link.key);
     if(!work)return {state:'missing'};
@@ -204,7 +204,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     }
     const snapshot=await continuity.snapshot(false,false,link.key);
     if(!snapshot.active||!live())return {state:'paused'};
-    const experience=topic&&continuity.experience?.(topic,link.key,catalog,link.revision,next=>{link.offer=next;});
+    const experience=topic&&continuity.experience?.(topic,link.key,catalog,link.revision,next=>{link.offer=next;},point);
     if(!ordinary){
       if(!experience)return;
       return {state:'included',count:1,prompt:['<reminique_work>',experience,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};

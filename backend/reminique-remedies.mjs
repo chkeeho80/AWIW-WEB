@@ -99,7 +99,7 @@ export function remedyFor(stop,fix){
   if(label)return {topic,label};
 }
 
-export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now,feedback=[],offer}){
+export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now,feedback=[],offer,compare}){
   if(!catalog.has(key)||(omitted.has('sound')&&['music','effect','speech'].includes(topic))||
     (topic==='music'&&omitted.has('tempo')))return;
   const excluded=new Set(feedback.map(row=>row.label)),blocked=new Set();
@@ -123,7 +123,19 @@ export function experienceHint({topic,key,catalog,solutions,parent,visible,omitt
   }
   const label=local??other;
   const guard=blocked.size?'이 작품에는 '+[...blocked].join(', ')+' 방법이 맞지 않습니다. 이 작품에서는 해당 방법을 제외하세요. 이전 대화에 나와도 다시 권하거나 변형해서 제안하지 마세요. ':'';
-  if(label||guard)offer?.({topic,key,label,blocked:[...blocked]});
-  if(!label)return guard?guard+'현재 요청을 우선하고 다른 방법 한 가지만 제안하세요. 화면이나 작업 상태를 추측하지 마세요.':undefined;
+  // Compare only active, verified failures for this work. A second
+  // unresolved failure or an explicit refusal prevents reconsideration.
+  const trials=compare&&feedback.filter(row=>blocked.has(row.label));
+  const results=trials?.length&&!trials.some(row=>row.rejected)?trials.map(compare):[];
+  const comparison=results.find(Boolean);
+  const review=comparison&&results.every(r=>r?.state==='review');
+  const localComparison=comparison?.state==='review'&&!review?undefined:comparison;
+  if(label||guard)offer?.({topic,key,label,blocked:[...blocked],...(localComparison?{comparison:localComparison}:{})});
+  // A fixed instruction only. No measurements, reason, or comparison
+  // fields are sent to a provider. The exclusion remains in force.
+  const check=review?'이전 불편이 여전히 남는지 짧게 확인하세요. 문제가 해결됐다고 단정하거나 이전 방법을 다시 권하지 마세요. ':'';
+
+  if(!label)return guard?guard+(check||'현재 요청을 우선하고 다른 방법 한 가지만 제안하세요. 화면이나 작업 상태를 추측하지 마세요.'):undefined;
+  if(review)return guard+check+'비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 불편이 남아 있을 때만 이 대안을 검토하세요. 한 번에 한 가지 질문만 하세요.';
   return guard+'비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 현재 조건에 맞으면 이 방법을 다시 시도해 볼지 짧게 물어보세요. 방법을 바꾸거나 다른 조언을 덧붙이지 마세요. 지금 요청이 우선입니다. 작품이나 취향을 추측하거나 실행하지 마세요.';
 }

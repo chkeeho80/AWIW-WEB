@@ -21,6 +21,42 @@ export function displayedEditResult(work){
   if(id&&video.currentSrc===location.origin+'/api/edit-video/jobs/'+id+'/file')return id;
 }
 
+// Render only local, allowlisted differences. The comparison is never
+// appended to the message text, history or the user's draft.
+export function comparisonLabel(c,L){
+  const target=c.basis==='displayed'?L('표시된 결과','Displayed result'):L('현재 저장값','Current saved settings');
+  const reason={
+    source:L('원본이 달라 직접 비교하기 어려워.','The source changed, so the two are not directly comparable.'),
+    older:L('이전 버전이 표시돼 있어 최신 상태 판단을 보류했어.','An older version is displayed. Check the latest result.'),
+    basis:L('저장 설정과 출력 결과는 다를 수 있어.','Saved settings and displayed results can differ.'),
+    range:L('출력 범위가 달라 판단을 보류했어.','These outputs cover different ranges.'),
+  }[c.reason];
+  const names={
+    width:L('너비','Width'),height:L('높이','Height'),fontSize:L('자막 크기','Caption size'),outline:L('테두리','Outline'),
+    brightness:L('밝기','Brightness'),bars:L('상하 여백','Letterbox'),subtitles:L('자막','Captions'),
+    muted:L('음소거','Mute'),gainDb:L('전체 음량','Master gain'),model:L('모델','Model'),adapters:'LoRA',
+    loras:L('LoRA 수','LoRA count'),steps:L('단계','Steps'),cfg:'CFG',engine:L('엔진','Engine'),
+    seconds:L('길이','Length'),bpm:'BPM',reference:L('참조 음성','Voice reference'),voiceRef:L('참조 음성','Voice reference'),
+    clips:L('클립','Clips'),timeline:L('타임라인 항목','Timeline items'),scenes:L('장면','Scenes'),
+    cards:L('카드','Cards'),references:L('참조 자료','References'),caption:L('자막 내용 또는 서식','Text or caption style'),
+    frame:L('화면 구성','Composition'),
+  };
+  const changes=c.changes.map(({field,from,to})=>{
+    const name=names[field];
+    if(from===undefined)return name+L(' 변경',' changed');
+    const unit={fontSize:'px',outline:'px',width:'px',height:'px',seconds:L('초','s'),gainDb:'dB'}[field]||'';
+    const value=x=>typeof x==='boolean'?(x?L('켬','on'):L('끔','off')):field==='bars'?Math.round(x*100)+'%':x+unit;
+    return name+' '+value(from)+' → '+value(to);
+  });
+  const decision=reason||({
+    review:L('글자가 커졌어. 지금은 더 읽기 편한지 확인할 만해.','The captions are larger. Check whether they are easier to read now.'),
+    keep:L('이전 방법은 계속 제외할게.','The previous method stays excluded.'),
+    hold:L('이전 문제가 나아졌는지는 아직 몰라.','It is unclear whether this addressed the issue.'),
+    same:L('비교할 수 있는 항목은 그대로야.','The comparable settings match.'),
+  })[c.state];
+  return [target,...changes,decision].filter(Boolean).join(' · ');
+}
+
 export function situationLabel(s,L){
   const names={edit:L('영상 편집','Video edit'),image:L('이미지','Image'),motion:L('모션','Motion'),
     music:L('음악','Music'),voice:L('음성','Voice'),video:L('영상','Video'),
@@ -270,6 +306,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     const scope=currentWork();
     void show({action:'read',...scope},'','',{scope,chat:true,area:scope.work?'':area,resting:intent.resting});
   }
+  let comparisonWork='',comparisonResult;
   async function show(change={action:'read'},focusKey='',focusMemory='',view,browse={}) {
     panel.hidden=false;
     shell.querySelector('#rmc-window').classList.add('rmc-customizing');
@@ -281,7 +318,10 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     try {
       const query=browse.query||'';
       const journal={index:browse.index||0,query,focus:focusMemory};
-      let info=await api(view?change:{...change,journal});
+      const work=!view&&change.action==='read'?currentWork().work:null;
+      const displayed=displayedEditResult(work);
+      const context=work?{compare:{work,...(displayed?{displayed}:{})}}:{};
+      let info=await api(view?change:{...change,journal,...context});
       if (id!==serial || panel.hidden) return;
       if(view?.scope?.work&&change.action==='priority')info=await api({action:'read',...view.scope});
       if(id!==serial||panel.hidden)return;
@@ -293,6 +333,8 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
           save:patch=>void show(patch,'','',{...view,changed:true,resting:false})});
         return;
       }
+      comparisonResult=displayed;
+      comparisonWork=work&&identity(work)===identity(currentWork().work)&&displayedEditResult(work)===displayed?identity(work):'';
       const {enabled,revision,automatic,recording,questions,quietUntil,nextAt,memories}=info;
       const {index,count,total}=info.journal;
       const refresh=(patch,key)=>void show(patch,key,'',null,{index,query});
@@ -378,6 +420,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(row.situation)element(block,'small',situationLabel(row.situation,L),'rmc-situation');
+        if(comparisonWork&&row.comparison)element(block,'small',comparisonLabel(row.comparison,L),'rmc-comparison');
         if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));
         if(row.recall&&!row.paused){
           block.dataset.level=row.recall.level;
@@ -578,6 +621,10 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   function entered(){
     if(document.hidden)return;
     const work=currentWork().work,next=identity(work)||association?.subject()||'';
+    if(comparisonWork&&(identity(work)!==comparisonWork||displayedEditResult(work)!==comparisonResult)){
+      comparisonWork='';
+      for(const node of panel.querySelectorAll('.rmc-comparison'))node.remove();
+    }
     association?.sync(work);
     if((writing||offered?.proposal)&&(!ready()||!association.canSuggest()))dismiss();
     if(next===visit)return;

@@ -35,6 +35,14 @@ function editor(key,w,state,displayed){
     ...(upscale?.enabled?{model:modelKey(key,upscale.model)}:{}),
   };
   if(on){
+    // Compare the rest of the composition independently of type size and
+    // audio. Older snapshots lack this evidence and must not be upgraded.
+    if(typeof sub.srt==='string'&&sub.srt.trim()){
+      point.frame=keyOf(key,[canvas,settings.trim,settings.crop,letterbox,color,settings.colorTransform,
+        settings.title?.enabled?settings.title:null,settings.watermark?.enabled?settings.watermark:null,
+        upscale?.enabled?upscale:null,settings.output]);
+      if(job?.mode==='preview')point.range=keyOf(key,[job.start,job.duration,job.result.sourceStart,job.result.duration]);
+    }
     point.fontSize=bounded(sub.fontSize,8,256);
     point.outline=bounded(sub.outline,0,8);
     // One per-work equality check, never the caption text or a copy of an SRT.
@@ -59,7 +67,7 @@ export function observeSituation(key,kind,w,state,displayed){
     facts={model:modelKey(key,d.checkpoint),engine:modelKey(key,d.recipeId),
       bpm:snap.aceTempoAuto===true?undefined:bounded(d.bpm,1,999),steps:bounded(d.steps,1,10000)};
   }else if(kind==='voice'&&d){
-    facts={model:modelKey(key,d.model),reference:!!snap.reference?.assetId};
+    facts={model:modelKey(key,d.model),reference:!!snap.reference?.assetId,voiceRef:modelKey(key,snap.reference?.assetId)};
   }else if(kind==='video'){
     facts={clips:count(w.clips),timeline:count(w.timeline),scenes:count(w.scenes)};
   }else if(kind==='character'&&w.references){

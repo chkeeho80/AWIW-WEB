@@ -1,5 +1,5 @@
 import { createLight } from './reminique-light.js';
-import { currentWork, displayedEditResult, localIntent, mountContinuity } from './reminique-continuity.js';
+import { currentWork, displayedEditResult, comparisonLabel, localIntent, mountContinuity } from './reminique-continuity.js';
 import { mountDreams } from './reminique-dreams.js';
 import { mountImpressions } from './reminique-impressions.js';
 import { mountAssociation } from './reminique-association.js';
@@ -348,6 +348,11 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       history.push({message,reply,brain,scopeId});
       if (history.length>4) history.shift();
       entry('reply',reply);
+      if(result.comparison&&scopeId){
+        const now=currentWork().work;
+        if(now&&scopeId===now.kind+'/'+now.id&&displayedEditResult(now)===displayed)
+          entry('receipt',comparisonLabel(result.comparison,L));
+      }
       for(const row of result.experiences||[])experience.receipt(row);
       list.scrollTop=list.scrollHeight;
       if(/ㅋ{2,}|ㅎ{2,}|하하+|\b(?:haha|lol)\b|😂|🤣/iu.test(message))personality.sparkle();

@@ -62,13 +62,14 @@ export function createCompanion(brain,continuity,connections) {
         try {experiences=await connections.discuss(body,bound);} catch { /* A stale proposal must not break the reply. */ }
         bound.throwIfAborted();
       }
-      let reply=data.reply.trim();
+      let reply=data.reply.trim(),comparison;
       try {
         reply=memory?.review?.(reply,language)??reply;
         saved=memory?.finish(reply);
+        comparison=memory?.comparison?.();
       } catch {saved='failed';}
       const withheld=saved==='reason'&&memory.withheld;
-      return {data:{reply,...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
+      return {data:{reply,...(comparison?{comparison}:{}),...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timeout.aborted) throw fail(504,'Reply timed out.');
