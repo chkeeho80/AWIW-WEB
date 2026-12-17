@@ -16,224 +16,115 @@
 
 </div>
 
-**Start with what you have.** AWIW is a local creative workspace you run on your own PC and use through your browser. Bring together the models, images, videos and audio you already have, explore how they were made, and build on them.
+**Start with what you have.** AWIW is a creative app you run on your own Windows PC and use in your browser. It keeps the models, pictures, videos and sounds you already have in one library, makes new ones with local models through ComfyUI, and lets an AI you already pay for (Claude, Codex, Grok, Gemini) help you make them.
 
-You can begin by organizing a collection without generating anything. When you want to create, write a prompt, generate an image, video, song or speech, or build reusable character references. Edit the results and return them to your library for the next project. Saved work keeps the drafts and settings so you can continue later.
+Your files stay where they are. AWIW remembers where they are, reads how they were made, and lets you carry them into the next piece of work.
 
-Work directly with the controls, ask Codex or Claude for help inside AWIW, or use AWIW's tools from a compatible external AI chat through MCP. ComfyUI handles supported image, video and music generation; Voice and local AI assistance have their own runtimes. You choose which capabilities to prepare and use.
+[Main areas](#main-areas) · [Requirements](#requirements) · [Install and first run](#install-and-first-run) · [Where your data lives](#where-your-data-lives) · [Guides](#guides)
 
-[What you can do](#what-you-can-do) · [Explore your collection](#library) · [Create](#create) · [Edit](#edit) · [Director](#director) · [AI collaboration](#two-ways-to-bring-ai-in) · [Get started](#get-started)
+## Main areas
 
-<!-- Add the current-build walkthrough here, and screenshots beside the relevant features, after those workflows are validated. -->
+The menu on the left is grouped as **Keep** (Library), **Make** (Create, Edit, Director) and **Connect** (Civitai, ComfyUI, SYNAVIQUE, Reminique). **Tasks**, **Activity** and **Settings** sit at the bottom.
 
-## What you can do
+### Home
 
-| Area | What it is for |
-| --- | --- |
-| [Library](#library) | Find, inspect and reuse existing models and creative files |
-| [Prompt](#prompt) | Develop ideas with text, reusable materials and optional AI help |
-| [Image](#image) | Generate images and explore new directions from references |
-| [Video](#video) | Generate a clip from the inputs supported by your selected model |
-| [Music](#music) | Create songs or instrumentals and revisit sections of a track |
-| [Voice](#voice) | Generate speech or transcribe audio |
-| [Character](#character) | Establish a representative character image and approved reference views |
-| [Edit](#edit) | Adjust images and finish existing videos |
-| [Director](#director) | Build character shorts across cuts and explore experimental Film production |
-| [ComfyUI](#comfyui) | Prepare generation environments and work directly with their graphs |
-| [Civitai](#civitai) | Discover models and images, then prepare material to share |
-| [Records](#records) | Follow tasks and return to saved work and execution history |
-| [SYNAVIQUE and MCP](#two-ways-to-bring-ai-in) | Work with AI inside AWIW or from an external chat |
+<!-- screenshot: home -->
 
-## Library
+The first visit is a short welcome conversation: bring in folders you already have, prepare the drawing engine, save a Civitai key, see which AI can help, and make a first picture. After that, Home is a quiet sky with one question, **What shall we make?** Type one sentence, pick a kind (Picture, Video, Music, Sound effect, Voice) or leave it on **AI decides**, and the result is made and joins the sky. Scroll to travel back to older results.
 
-Your existing files are the starting point. Register folders of models, images, videos and audio, then explore them together rather than searching through scattered directories.
+### Create
 
-- **Organize.** Browse folders and types, search, mark favorites and collect related assets. Supporting model components sit alongside the model library, while music and voice share an audio library.
-- **Inspect.** Open a quick preview or full details to see available prompts, generation settings, model information and related assets. Civitai metadata can help identify local models and their examples.
-- **Continue.** Send supported assets or settings to Create, Edit or ComfyUI. A generated result can become the reference or starting point for your next work.
+<!-- screenshot: create -->
 
-Characters have their own approved references and generation history. Production flow shows how a saved film's story, references, scenes and results connect. Registering a folder indexes its files; it does not move the entire collection into AWIW.
+**Create** has six tabs: **Image**, **Video**, **Motion**, **Music**, **Voice** and **Character**. Each tab is a stage: the result fills the middle, a floating box at the bottom holds your request, and all settings open from one drawer. Image makes pictures from a model, LoRAs and a prompt, with **AI Remix** to start from a reference. Video turns one line into three timed moves, starting from a picture or from words. Motion makes the person in a picture copy the movement of a reference video. Music writes and sings songs; Voice speaks a script or transcribes a recording. Your settings are saved as **works** you can reopen.
 
-[Library guide](docs/assets.en.md)
+### Edit
 
-## Create
+**Edit → Image** crops, rotates, colours, applies LUTs and signatures, and changes a picture with AI (FLUX.3, Qwen or MOSS). **Edit → Video** trims one video and adds framing, captions, sound changes, colour, a signature and upscaling, then exports a new file to the Library. Originals are never overwritten.
 
-Each creation workspace keeps its inputs, settings and results together. Start a new work, keep alternatives in separate work tabs, and reopen saved work when you return. A saved draft contains your settings; a saved result is a media file you can inspect and reuse in Library.
+### Library
 
-### Prompt
+<!-- screenshot: library -->
 
-Turn an idea into a prompt you can keep editing.
+The **Library** shows each kind of file in its own way: **Images** as one large table you walk across, **Videos** as one film that bends in 3D, **Music & voice** as a wave you play from, **Models** as a dial with a base model in the middle and its LoRAs on an arc, **Characters** as a stage where each person walks out of the dark, and **Film** as the films your canvases made. Register folders here; files are indexed, not copied.
 
-- Write directly or combine reusable style, lighting, composition and environment materials.
-- Use optional local AI to propose alternatives, refine a draft or examine a reference image. Review suggestions before applying them.
-- Copy, save or send a prompt to Image or ComfyUI. Writing and organizing prompts work without a generation engine.
+### Characters
 
-### Image
+<!-- screenshot: characters -->
 
-Choose a prepared model, describe an image and generate it with the size and sampling options you need.
+**Create → Character** builds a person you can reuse: describe them in one sentence, choose a face from the candidates (**This face**), then make their reference views (face, upper body and whole body, from the front and the back). A character can also get their own voice, a walk video and saved places. **Library → Characters** shows everyone on one stage.
 
-- Add compatible LoRAs and adjust their strengths to shape the result.
-- Use AI Remix to explore a reference's subject, composition, lighting or style, compare proposed prompts and generate a new interpretation.
-- Inspect the output, reuse its settings, or carry it into Edit or Video. Supported upscaling can run after generation when its engine is prepared.
+### Director
 
-AI Remix helps write a new generation prompt. To change an existing image's pixels, open it in Edit.
+<!-- screenshot: canvas -->
 
-### Video
+**Director** has three tabs. **Canvas** is an endless board of cards (text, picture, video, sound, voice, music, character) that you wire together and make one by one; a joining card puts videos together into one film. Ask the canvas AI in words, or start from a preset such as **Make a short**, **Make a drama** or **Make a music video**. **Film** plays a canvas as the film it is making, so you can point at a wrong spot and have only that cut made again. **Stories** keeps a story bible: people, places, rules, episodes and scenes, each scene tied to its own canvas.
 
-Describe a scene and its motion, then supply the inputs your selected model accepts: text, a starting image, ending images or references.
+### SYNAVIQUE and Reminique
 
-- Choose a model and input mode, then set duration, resolution, sound and compatible LoRAs.
-- Use supported image, video and audio references with FastH3 Omni, or the appropriate inputs for another video model.
-- Play the generated result, keep useful takes and reopen the saved settings for another attempt. Send an existing result to Edit for finishing.
+**SYNAVIQUE** is a page where you keep talking with one AI and keep making pictures and videos with AWIW's features. It shows each connected AI's sign-in and remaining usage, and can send results to the Canvas. **Reminique** remembers how you work (memory map, creative patterns) and can pass short summaries to the AI so it follows your usual style.
 
-Video creation produces individual clips. AI Influencer, described below, provides the per-cut selection and assembly workflow for a short made from several clips.
+### ComfyUI
 
-### Music
+<!-- screenshot: comfy -->
 
-Create a song from a musical style and lyrics, or use a supported engine to generate an instrumental.
+The **ComfyUI** menu runs the engine behind image, video and music generation: **Launcher** (the built-in ComfyUI or your own), **Workspace** (the real ComfyUI canvas inside AWIW), **Model Hub** (download the exact files a model needs), **Updates**, **Custom Nodes** and **Console**.
 
-- Write and revise the lyrics and style yourself, with optional local AI help for alternatives.
-- Generate with a prepared music engine, listen to the result and keep the work and audio for reuse.
-- With a compatible ACE-Step Repaint setup, regenerate a section or extend a track's ending while preserving the source as a separate file.
+### Civitai
 
-### Voice
+**Curate** browses featured images, your own saved feeds and public collections. **Search** finds models and downloads them into the right folders. **Studio** prepares image posts and articles as unpublished drafts. **Updates** shows Civitai announcements.
 
-Make spoken audio from a script, or turn a recording into editable text.
+### Settings
 
-- Choose a prepared speech model, language and supported voice or reference recording, then generate and listen to the speech.
-- Transcribe a file, an audio asset or a microphone recording, and edit the returned text.
-- Save the result and its work for reuse. Voice's runtime is separate from ComfyUI; available voices and reference behavior depend on the model.
+<!-- screenshot: settings -->
 
-### Character
+**Settings** is a globe: this PC is lit on it, and every setting circles it as a light. Things on this PC sit close (Screen, New version, desktop AI apps); things across the network sit further out (ChatGPT, Claude, Grok and Gemini on the web, Civitai, YouTube, Downloads). Press one to open its page beside the globe.
 
-Build a reusable visual identity before making a character video.
+### AI partners and MCP
 
-- Generate face candidates or choose an existing image, then confirm the representative image you want to keep.
-- Create the required reference views from that representative, inspect each view and approve the ones to use. The grid shows the references together; the detail panel contains their actions.
-- Revisit previous attempts in character assets, or make a new version from the representative image and create that version's own references. Use approved references in AI Influencer.
+Any AI app that speaks MCP can use AWIW's tools: look up assets, make pictures, videos and music, work on the canvas, manage ComfyUI and more, within the permission you choose. Local desktop apps connect directly; ChatGPT, Claude, Grok and Gemini on the web connect through a tunnel that AWIW manages. Set this up in **Settings**.
 
-[Create guide](docs/composers.en.md)
+## Requirements
 
-## Edit
+- **Windows x64** for the managed setup. Other systems are not set up automatically.
+- Internet, free disk space and time for the first run. The built-in ComfyUI needs several GB on its own; each model is downloaded separately and can be large.
+- An **NVIDIA GPU** for practical image, video and music generation. A CPU profile can be installed, but large models will be very slow. AMD and Intel GPUs are not tested.
+- You do **not** need Node.js, npm, Python or Git installed first. `start.cmd` prepares its own copies.
+- Optional: a Civitai API key, a Google client for YouTube, and a paid AI subscription with its official CLI (Claude, Codex, Grok or Gemini) for SYNAVIQUE and the AI helpers.
 
-Open a result from Library or load an existing file. Keep working in the editor and save a separate output that can return to your collection.
+See [Support and requirements](docs/current-support.en.md) for models and hardware limits.
 
-### Image editing
-
-Crop or resize an image, adjust its colors, apply a filter or LUT, and compare it with the source. For AI editing, describe a change and use the masks, references or outline guides supported by the chosen engine. Image analysis is available when requested and prepared.
-
-Review generated alternatives beside the source before keeping a result. Whole-image editing can change identity, composition or details beyond the request, so the editing method matters.
-
-### Video editing
-
-Trim a source, choose framing and crop, and position titles, captions or watermarks in the preview. Import an SRT or write captions, adjust original audio, and use supported color or upscaling controls.
-
-Check an encoded preview before rendering and saving the full output. This workspace finishes an existing video; AI Influencer handles arranging several generated cuts. SeedVR2 and optional NVIDIA RTX VSR have different preparation and input requirements.
-
-[Editing guide](docs/editing.en.md)
-
-## Director
-
-### AI Influencer
-
-Make character-based shorts for social video without moving back and forth between a scene setup page and Video Composer.
-
-- **Cast and direct.** Choose a character and approved references, then set each cut's location, wardrobe, action, camera, sound and dialogue or lyrics.
-- **Generate and choose.** Make the cuts individually and compare their takes. Select the result you want for each cut.
-- **Assemble.** Arrange the cuts on the timeline, check the chosen takes, and save one assembled short video.
-
-Manual editing keeps these controls in the work itself. AI Create adds a dedicated conversation and production canvas where you can request work and inspect the actual candidates, references and results as they arrive. AI chat needs a supported authenticated CLI; manual production does not need a chat subscription.
-
-### Film and retained work
-
-Film is an experimental director-AI workspace. Develop a story and references into scene plans, follow generation and review on the production map, and inspect sound and results. The app's work-specific chat and compatible external MCP clients use the shared production tools.
-
-Music Video and Radio Drama currently provide read-only access to retained work and linked media. New production in those two areas is on hold. Film continuity and longer productions also remain areas of development.
-
-[Director guide](docs/director.en.md)
-
-## ComfyUI
-
-Run and maintain the generation environment from the same app where you keep your creative work.
-
-- **Launcher and Workspace.** Prepare the built-in ComfyUI or register an existing environment, choose where to run, and open its actual canvas inside AWIW.
-- **Model Hub.** Review the components a selected model needs, reuse verified matching files and download the missing files to the appropriate model folders.
-- **Updates, Custom Nodes and Console.** Inspect versions and dependencies, review maintenance actions and follow command output.
-
-The canvas remains ComfyUI's graph, with supported AWIW workflow and asset handoffs. An environment being connected does not mean every model and node is ready.
-
-[ComfyUI guide](docs/comfy.en.md)
-
-## Civitai
-
-Find inspiration and models, then prepare your own material to share.
-
-- **Curate.** Explore featured images, saved feeds and public collections. Filter the results and inspect available prompts and model metadata.
-- **Search.** Review model versions, files and local matches before downloading into the intended model folders.
-- **Studio and Updates.** Arrange images and generation information for a post, write an article draft, or read announcements inside AWIW. Remote Studio submissions are unpublished drafts for review.
-
-[Civitai guide](docs/civitai.en.md)
-
-## Records
-
-Follow tasks while downloads, indexing or generation run. Revisit activity and execution history to inspect what happened, or open saved work to continue its drafts and settings.
-
-Home brings recent work, results and preparation status together. Settings manages appearance, language, connections, download destinations and app updates.
-
-## Two ways to bring AI in
-
-### SYNAVIQUE
-
-Keep talking with an AI inside AWIW and keep making pictures and videos. Choose which of Codex, Claude, Grok or Gemini answers, attach files or Library assets, say what you want, and the AI makes it with AWIW's features. Results can be sent to the Canvas.
-
-Talks stay on this PC. See sign-in state and usage, and choose how the AI asks before using AWIW features. The AI cannot edit files on your PC.
-
-[SYNAVIQUE guide](docs/synavique.en.md)
-
-### External MCP clients
-
-Use AWIW's enabled tools from a compatible external AI chat. For example, ask it to find an image in Library, inspect its metadata, prepare a supported creation request, then retrieve the actual result.
-
-Tool discovery describes what the connection can use. AWIW must be running, and generation still needs its environment and models. Choose the connection and permissions in **Settings → AI connections**.
-
-[AI and MCP connection guide](docs/local-mcp.en.md)
-
-Local writing and image-analysis assistants are another optional aid within the editors. These use separately prepared models. Local storage does not make Civitai or external-provider requests offline.
-
-## Supported models
-
-- **Image:** Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image and MOSS-Image.
-- **Video:** Wan 2.2, LTX 2.3, MiniMax H3 and FastH3 Omni.
-- **Music:** YuE2 and ACE-Step 1.5 Turbo.
-- **Voice:** Qwen3-TTS and CosyVoice3 for speech; Qwen3-ASR and Whisper for transcription.
-
-Required components, supported inputs and output quality vary by model and hardware. See [Current support](docs/current-support.en.md) before choosing a setup.
-
-## Get started
+## Install and first run
 
 1. Download the source ZIP from the [latest release](https://github.com/chkeeho80/AWIW-WEB/releases/latest).
-2. Extract it completely into a writable folder on **Windows x64** and run **`start.cmd`**.
-3. Wait for preparation, then choose **Open AWIW**. The default address is [http://127.0.0.1:4173](http://127.0.0.1:4173).
+2. Extract the whole ZIP into a new folder you can write to, and run **`start.cmd`**.
+3. A small setup window prepares Node.js, the app and the built-in ComfyUI. When it is ready, press **Open AWIW**. The app opens at [http://127.0.0.1:4173](http://127.0.0.1:4173).
+4. On Home, answer the welcome questions. You can skip any of them and come back later.
 
-You do not need system Node.js or npm for this path. First-run setup prepares app-owned Node.js and production dependencies, followed by built-in ComfyUI preparation. Initial setup needs internet, disk space and time; generation models are downloaded separately. You can browse assets and write prompts before those models are ready.
+Later starts use the `AWIW.lnk` shortcut in the same folder. Keep AWIW running while you use the browser. The [first-run guide](docs/first-run.en.md) explains each step and what to do if setup stops.
 
-Voice, local AI assistance and subscription-based chats have separate requirements. The [first-run guide](docs/first-run.en.md) explains preparation and recovery.
+If the repository is private, you need a GitHub account with access to download the release. The in-app updater only reads public releases.
 
-If the repository is private, downloads require a GitHub account with access. The in-app updater currently reads public official releases only; a browser's GitHub login does not enable private-release updates in AWIW.
+## Where your data lives
 
-## Still being built
+| What | Where |
+| --- | --- |
+| App records: library catalog, works, canvases, stories, talks, settings | `.awiw-data` in the app folder, or the folder set by `AWIW_DATA_DIR` |
+| Results made by the built-in ComfyUI | `output/comfy` in the app folder (for example `Images/Generated`, `Videos/Generated`, `Canvas`, `Characters`) |
+| Engines and runtimes | `runtimes` in the app folder |
+| Your own models, pictures and videos | Where they already were; AWIW only remembers the folders |
 
-AWIW is in active development, with versioned releases marking tested milestones. Film is experimental; new Music Video and Radio Drama production is on hold. Facial identity, voice consistency, scene connections and longer productions need further testing and refinement.
+Registering a folder does not copy or back it up. Back up `.awiw-data`, `output` and your own folders yourself. See [Data and backups](docs/user-data-backup.en.md).
 
-Managed setup targets Windows x64. Runtime readiness and one completed generation do not establish support or output quality for every model and hardware combination.
+## Guides
 
-## Guides and your data
-
-[User guides](docs/README.en.md) cover the workspaces in more detail. [Release notes](docs/releases.en.md) describe version changes, and [App updates](docs/app-updates.en.md) explains update requirements and recovery limits.
-
-Back up both application data and the folders holding your originals and outputs. Asset registration and Git clone are not backups of your creative work. See [Data and backups](docs/user-data-backup.en.md).
-
-For integrations and rebuilding, see [API and MCP contracts](docs/api.en.md) and [Source and distribution layout](docs/release-packaging.md), the latter currently documented in Korean.
+- [All guides](docs/README.en.md)
+- [First run and recovery](docs/first-run.en.md)
+- [Library](docs/assets.en.md) · [Create](docs/composers.en.md) · [Edit](docs/editing.en.md) · [Director](docs/director.en.md)
+- [ComfyUI](docs/comfy.en.md) · [Civitai](docs/civitai.en.md) · [SYNAVIQUE and Reminique](docs/synavique.en.md)
+- [AI partners and MCP](docs/local-mcp.en.md) · [API reference](docs/api.en.md)
+- [Support and requirements](docs/current-support.en.md) · [App updates](docs/app-updates.en.md) · [Data and backups](docs/user-data-backup.en.md)
+- [Release notes](docs/releases.en.md)
 
 ## Why I built it
 
@@ -245,4 +136,4 @@ I started AWIW as a tool for myself. I wanted to begin with the models and creat
 
 Copyright (C) 2026 chkeeho80 and AWIW contributors. AWIW's original application code and documentation are licensed under **GPL-3.0-only**; see [LICENSE](LICENSE).
 
-Third-party code, models, runtimes and media retain their own terms. See [Interface asset credits](public/ASSET-CREDITS.md) and [Default Voice recording credits](resources/voice-presets/README.md). Using AWIW does not by itself apply the app's GPL license to your input files or generated media.
+Third-party code, models, runtimes and media keep their own terms. See [Interface asset credits](public/ASSET-CREDITS.md) and [Default Voice recording credits](resources/voice-presets/README.md). Using AWIW does not by itself apply the app's GPL license to your input files or generated media.

@@ -64,15 +64,6 @@ export function applyAuthoringStatePatches(before, patches, { roots }) {
   return state;
 }
 
-export function assertKnownAuthoringShape(requested, normalized) {
-  if (Array.isArray(requested)) { requested.forEach((value, index) => assertKnownAuthoringShape(value, normalized?.[index])); return; }
-  if (!plain(requested)) return;
-  for (const [key, value] of Object.entries(requested)) {
-    if (!normalized || !Object.hasOwn(normalized, key)) throw fail(400, 'The authoring patch contains a field outside the native schema.');
-    assertKnownAuthoringShape(value, normalized[key]);
-  }
-}
-
 export function authoringDocumentChunk(value, query) {
   if (query instanceof URLSearchParams && new Set(query.keys()).size !== [...query.keys()].length) throw fail(400, 'Use each authoring document query once.');
   const fields = query instanceof URLSearchParams ? Object.fromEntries(query) : query;

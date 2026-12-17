@@ -160,6 +160,9 @@ audio.dc-audio { width:100%; height:36px; cursor:auto; }
 .dc-pick:hover, .dc-pick:focus-visible { border-color:var(--dc-accent); outline:none; }
 .dc-pick img { width:100%; height:100%; object-fit:cover; }
 .dc-pick span { position:absolute; left:0; right:0; bottom:0; padding:14px 6px 5px; background:linear-gradient(transparent, rgb(0 0 0 / .78)); color:#fff; font-size:11.5px; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.dc-pick small { display:block; overflow:hidden; text-overflow:ellipsis; color:rgb(255 255 255 / .7); font-size:10.5px; }
+.dc-pick small.dc-also { color:var(--dc-accent); }
+.dc-motion-several b { color:var(--dc-warn, #f5a524); font-weight:600; }
 .dc-rows { display:flex; flex-direction:column; gap:2px; }
 /* AI asked in place: a box beside the cards it is about */
 .dc-ai { position:absolute; z-index:8; box-sizing:border-box; display:flex; flex-direction:column; gap:10px; width:400px; max-width:calc(100% - 24px); max-height:calc(100% - 82px); padding:12px; border:1px solid var(--dc-accent-soft); border-radius:18px; background:var(--dc-panel); box-shadow:0 14px 40px rgb(0 0 0 / .5); }

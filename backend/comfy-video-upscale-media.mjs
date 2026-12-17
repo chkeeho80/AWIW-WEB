@@ -4,9 +4,9 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes, seedvr2WindowFrames, SEEDVR2_WINDOW_OVERLAP } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
+import { fileSignatureMs as stamp } from './file-paths.mjs';
 
 const require = createRequire(import.meta.url);
-const stamp = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
 const positive = value => Number.isFinite(value) && value > 0;
 export const VIDEO_UPSCALE_MEDIA_LIMITS = Object.freeze({ inputPixels: 4194304, outputPixels: VIDEO_UPSCALE_LIMITS.maxPixels,

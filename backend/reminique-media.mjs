@@ -95,7 +95,7 @@ export async function sampleMedia(gallery,id,kind,signal){
     signal.throwIfAborted();
     frames.push(await picture(source.buffer));
   }else{
-    const resolver=kind==='audio'?createRegisteredGalleryMediaResolver({gallery,mediaTypes:(await import('./gallery-audio.mjs')).AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024}):createComfyVideoAssetResolver({gallery});
+    const resolver=kind==='audio'?createRegisteredGalleryMediaResolver({gallery,mediaTypes:(await import('./media-types.mjs')).AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024}):createComfyVideoAssetResolver({gallery});
     const source=await resolver.resolve(id);
     verify=source.assertCurrent;
     const options=mediaOptions(kind);

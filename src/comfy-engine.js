@@ -29,6 +29,18 @@ export function reportEngineError(id, error) {
 export const engineStateOfRow = row => STATES.has(row?.engineState) ? row.engineState
   : row?.runtimeState === 'ready' || row?.status === 'online' || row?.connection === 'connected' ? 'ready' : 'offline';
 
+// One environment row as the whole app sees it: the shared state once anything was heard, else the row's own answer.
+export const engineStateOfEnvironment = row => { const heard = engineState(row?.id); return heard === 'unknown' ? engineStateOfRow(row) : heard; };
+
+// The app-run process's own state, where it is certain (the server reads it the same way, backend/comfy-engine-state.mjs):
+// a starting or failed run is said at once, and a run that ended clears what it said. A running process says nothing:
+// only a connection check knows whether it answers yet.
+export function reportRuntime(id, runtimeState) {
+  if (['starting', 'starting-slow'].includes(runtimeState)) reportEngine(id, 'starting');
+  else if (['failed', 'interrupted'].includes(runtimeState)) reportEngine(id, 'failed');
+  else if (runtimeState === 'stopped' && ['starting', 'failed'].includes(engineState(id))) reportEngine(id, 'offline');
+}
+
 export function watchEngine(watch) { watchers.add(watch); return () => watchers.delete(watch); }
 
 // Runs once each time an environment becomes ready again.

@@ -59,15 +59,14 @@ export function videoArchiveItems(project, { sourceForCandidate } = {}) {
   return archiveRows(values, 'scene');
 }
 
-export function renderVideoArchive({ project, items = [], selectedId = '', playing = false, esc, tr, button }) {
+// A saved multi-clip work is read in the same stage as any other video work: its clips are the takes in the list on
+// the left (same rows, thumbnails and type), in their order, and the chosen one plays on the stage.
+export function renderVideoArchive({ project, items = [], selectedId = '', playing = false, esc, tr, thumb = () => '' }) {
   if (!project) return '';
   const label = tr('legacyMedia');
   const entries = items.map((item, index) => {
     const name = item.name || `${label} ${index + 1}`;
-    return `<li>${button('archive-clip', name, {
-      value: item.id, text: true, disabled: !item.source,
-      attributes: `aria-pressed="${item.id === selectedId}"`,
-    })}</li>`;
+    return `<li class="cv-take"><button type="button" class="cv-candidate" data-cv-action="archive-clip" data-value="${esc(item.id)}" aria-pressed="${item.id === selectedId}"${item.source ? '' : ' disabled'}>${item.source ? thumb(item) : ''}<span class="cv-take-text"><strong>${esc(name)}</strong><small>${index + 1} / ${items.length}</small></span></button></li>`;
   }).join('');
-  return `<h3>${esc(tr('legacyReadOnlyTitle'))}</h3><p class="cv-muted">${esc(tr('legacyReadOnlyHelp'))}</p><ol class="cv-archive-items" data-cv-archive-items data-playing="${Boolean(playing)}" aria-label="${esc(label)}">${entries}</ol>`;
+  return `<p class="cv-rail-label">${esc(tr('legacyReadOnlyTitle'))}</p><p class="cv-muted cv-small">${esc(tr('legacyReadOnlyHelp'))}</p><ol class="cv-run-list cv-archive-items" data-cv-archive-items data-playing="${Boolean(playing)}" aria-label="${esc(label)}">${entries}</ol>`;
 }

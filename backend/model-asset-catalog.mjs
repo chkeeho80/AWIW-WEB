@@ -5,6 +5,7 @@ import { createModelPurposeCatalog } from './model-purpose-catalog.mjs';
 import { createModelRoleClassifier } from './model-role-classifier.mjs';
 import { containsPath as inside } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { civitaiStrength } from './model-civitai-strength.mjs';
 
 const groups = [['checkpoints','Checkpoints'],['diffusion','Diffusion'],['loras','LoRAs'],['auxiliary','Auxiliary models'],['other','Other']];
 const primaryGroups = new Set(['checkpoints','diffusion','loras']);
@@ -28,7 +29,9 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
   if (!library || !modelQueries) throw new Error('Model assets require the existing model library and queries.');
   const purposes = createModelPurposeCatalog(catalog === undefined ? {} : { catalog });
   const roles = createModelRoleClassifier(catalog === undefined ? {} : { catalog });
-  let cached = null, pending = null, revision = 0, librarySnapshot=null;
+  // latest: the last list made, kept across changes. While model folders are still being read (the start-up scans
+  // change the library many times a second) a request is answered with it at once and the next list is made behind.
+  let cached = null, pending = null, revision = 0, librarySnapshot=null, latest = null;
   // With warmAfterMs the list is made again in the background once model changes have been quiet that long (the start-up
   // folder scans emit several in a row), so the Models screen finds it ready instead of making it on the visit.
   let warmTimer=null,closed=false;
@@ -41,6 +44,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
   const unsubscribeRoles = roleOverrides?.subscribe(invalidate);
   const metadataRevision = () => library.getModelMetadataRevision?.({ includeCivitai: !modelQueries.subscribeMetadata }) ?? '';
   const current = state => state.revision === revision && state.metadataRevision === metadataRevision();
+  const scanning = () => array(library.listSources?.()).some(source => source?.status === 'scanning');
   function normalizeQuery(input = {}) {
     if (!plain(input)) throw fail(400, 'Model filters must be an object.');
     const defaults = { q:'', group:'all', sourceId:'all', folder:'', status:'all', base:'all', family:'all', metadata:'all', sort:'recent', scope:'all', componentKind:'all', purpose:'all', view:'summary', excludeOther:'false', offset:0, limit:60 };
@@ -111,7 +115,7 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     // Only the time has run out (same files, same metadata): answer with the
     // current inventory now and let the readiness check refresh it behind, so
     // a list page never waits on package inspection.
-    const stale = cached && current(cached);
+    const stale = cached && current(cached), settling = !stale && !!latest && scanning();
     if (!pending) {
     const generation = revision;
     pending = (async () => {
@@ -145,11 +149,12 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
         byId.set(row.id,fileEntry(row));
       }
       const value = { at:clock(), revision:generation, metadataRevision:providerRevision, items:[...byId.values()], byId, aliases, sources };
+      latest = value;
       if (current(value)) cached = value;
       return value;
     })().finally(() => { pending = null; });
     }
-    if (stale) { pending.catch(() => {}); return cached; }
+    if (stale || settling) { pending.catch(() => {}); return stale ? cached : { ...latest, settling: true }; }
     return pending;
   }
   const scoped = (items,query) => items.filter(item => query.scope !== 'components' || item.entryType === 'file' && item.componentKind).filter(item => query.scope !== 'models' || !item.componentKind);
@@ -210,14 +215,15 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
       const current = await modelQueries.read(item.id), decorated = query.view === 'summary' ? modelSummary(current) : current;
       return fileEntry(decorated);
     }));
-    if (!current(state)) {
+    if (!state.settling && !current(state)) {
       // Async inventory/decoration must not return a page ordered by one title
       // revision with labels from another. Retry once, then ask for a refresh.
       invalidate();
       if (!retry) return list(input, true);
       throw fail(409, 'The model metadata changed while loading. Refresh the current model page.');
     }
-    return { items, total:matches.length, facets:{ total:chosen.length, libraryTotal:searched.length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
+    // refreshing: answered from the last list while folders are still being read; ask again shortly for the new one.
+    return { items, total:matches.length, ...(state.settling ? { refreshing:true } : {}), facets:{ total:chosen.length, libraryTotal:searched.length, purposes:purposeRows, groups:facet(groups,count(chosen,category)), statuses:facet(statuses,count(chosen,item=>item.availability)), kinds:facet(COMPONENT_KINDS,count(chosen,item=>item.componentKind)), bases:[...new Set(chosen.map(item=>item.base))].sort(), baseGroups:[...baseGroups.values()], familyGroups:[...familyGroups.values()], folders:foldersFor(navigationRows) } };
   }
   async function sources(input = {}) {
     const query = normalizeQuery(input), state = await snapshot();
@@ -235,7 +241,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     const state = await snapshot(), alias = state.aliases.get(id), entry = state.byId.get(alias || id);
     if (entry?.entryType === 'package') return { ...structuredClone(entry), ...(alias ? { id, packageId:entry.id, requestedFileId:id } : {}) };
     if (id.startsWith('package:')) throw fail(404, 'The model package could not be found.');
-    return fileEntry(await modelQueries.read(id));
+    const file = fileEntry(await modelQueries.read(id)), suggested = civitaiStrength(file);
+    return suggested ? { ...file, civitaiStrength: suggested } : file;
   }
   async function classification(id) {
     const item = await read(id);
@@ -248,6 +255,8 @@ export function createModelAssetCatalog({ library, modelQueries, getVoicePackage
     await roleOverrides.set(item, input, options);
     return classification(id);
   }
-  warmSoon();
+  // The first list is made from the saved catalog as soon as the app starts, not after the scans fall quiet, so the first
+  // Models request joins it (or finds it) instead of starting it.
+  if (warmAfterMs) setImmediate(() => { if (!closed) snapshot().catch(() => {}); });
   return { list, sources, read, classification, setClassification, invalidate, close() { closed = true; clearTimeout(warmTimer); unsubscribe?.(); unsubscribeMetadata?.(); unsubscribeRoles?.(); invalidate(); } };
 }

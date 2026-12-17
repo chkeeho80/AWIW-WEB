@@ -51,6 +51,24 @@ export async function isOutdatedBuild(error, fetcher = globalThis.fetch) {
   catch { return false; }
 }
 
+// A part a screen loads by itself (a settings window, a guide, a picker) follows the same rule as a whole
+// workspace. When the page is out of date the page says so once, through 'awiw:outdated-build', and the
+// error carries outdated so the caller does not show the bare import failure as well.
+/**
+ * @template T
+ * @param {() => T | PromiseLike<T>} load
+ * @param {{ document?: Document, isOutdated?: (error: unknown) => Promise<boolean> }} [options]
+ * @returns {Promise<T>}
+ */
+export async function loadPart(load, { document = globalThis.document, isOutdated = isOutdatedBuild } = {}) {
+  try { return await load(); }
+  catch (error) {
+    if (!await isOutdated(error)) throw error;
+    document?.dispatchEvent(new globalThis.CustomEvent('awiw:outdated-build'));
+    throw Object.assign(new Error('AWIW was updated after this page opened.'), { outdated: true, cause: error });
+  }
+}
+
 /**
  * @typedef {object} Workspace
  * @property {(target: HTMLElement, ...args: unknown[]) => unknown} mount

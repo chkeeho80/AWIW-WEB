@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs';
 import { lstat, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fileSignature } from './file-paths.mjs';
 
 // Optional Windows CPU build of Tencent WeMM-Embedding 000e56b4, llama.cpp
 // 88aaf325. Pin the tested binary as well as both parts of the 3B model.
@@ -21,7 +22,7 @@ const verified = new Map();
 async function identity(path) {
   const info = await lstat(path, { bigint:true });
   if (!info.isFile() || (await realpath(path)).toLowerCase() !== path.toLowerCase()) throw Error('Invalid component');
-  return [info.dev,info.ino,info.size,info.mtimeNs,info.ctimeNs].join(':');
+  return fileSignature(info);
 }
 
 async function check(signal) {

@@ -5,6 +5,7 @@ import { createServerControls } from './server-controls.js';
 import { createComponentSettings } from './component-settings.js';
 import { resetPanelSizes } from './panel-size-preferences.js';
 import { escapeHtml } from './html-escape.js';
+import { loadPart } from './lazy-workspace.js';
 
 const esc = escapeHtml;
 
@@ -28,7 +29,7 @@ export function createGlobePanels({ toast = () => {}, navigate = () => {}, compo
     void fetch('/api/settings/downloads', { signal: stop.signal }).then(response => response.ok ? response.json() : null).then(data => put('[data-sgp-folder]', data?.dataDirectory)).catch(() => {});
     if (!appUpdates?.snapshot?.current?.version) void fetch('/api/app/updates', { signal: stop.signal }).then(response => response.ok ? response.json() : null).then(data => put('[data-sgp-version]', data?.current?.version)).catch(() => {});
     host.addEventListener('click', event => { if (!event.target.closest('[data-sgp="local-ai"]')) return;
-      void import('./composer-ai-setup.js').then(module => { if (stop.signal.aborted) return; localAi?.close({ notify: false, restoreFocus: false }); localAi = module.createComposerAiSetup({ toast }); localAi.open(); }).catch(error => toast(error.message, { kind: 'error' })); }, { signal: stop.signal });
+      void loadPart(() => import('./composer-ai-setup.js')).then(module => { if (stop.signal.aborted) return; localAi?.close({ notify: false, restoreFocus: false }); localAi = module.createComposerAiSetup({ toast }); localAi.open(); }).catch(error => { if (!error.outdated) toast(error.message, { kind: 'error' }); }); }, { signal: stop.signal });
     server.mount(host.querySelector('[data-sgp-server]')); components?.mount(host.querySelector('[data-sgp-components]'));
     return () => { stop.abort(); localAi?.close({ notify: false, restoreFocus: false }); server.unmount(); components?.unmount(); };
   }

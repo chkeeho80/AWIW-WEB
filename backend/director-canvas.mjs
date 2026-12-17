@@ -31,6 +31,8 @@ import { videoPresetSettings } from './video-model-presets.mjs';
 import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 import { isEngineOffline } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
+import { canvasThingKeys, canvasUseIndex, canvasAlsoIn, canvasFileHeld } from './director-canvas-shared.mjs';
+import { joinedFrom } from '../src/director-canvas-joined.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -1093,6 +1095,10 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
           await runFfmpeg(ffmpeg, ['-y', '-ss', start.toFixed(3), '-i', input, '-t', (end - start).toFixed(3), '-c:v', 'libx264', '-crf', '16', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', output]);
           return { span: [Math.round(start * 100) / 100, Math.round(end * 100) / 100] }; });
         const saved = await keepFile(id, got.bytes, 'video/mp4', `${node.title || 'Video'} · ${got.span[0]}-${got.span[1]}s.mp4`); grabbed.set(index, { fileId: saved.fileId, span: got.span }); } }
+    // A file another canvas keeps, put on a card here ("fromCanvas" and its "fileId"): copied onto this canvas first (see bringFile).
+    const brought = new Map();
+    for (const [index, op] of body.ops.entries()) { if (op.op !== 'add' || op.fromCanvas === undefined) continue; if (!ID.test(op.fromCanvas || '') || !ID.test(op.fileId || '')) throw step(index, 'say which canvas ("fromCanvas") and which of its files ("fileId").');
+      const got = await bringFile(id, op.fromCanvas, op.fileId).catch(error => { throw step(index, String(error?.message || error)); }); if (!String(got.mime || '').startsWith(op.kind + '/')) throw step(index, `that file is not a ${op.kind}.`); brought.set(index, got); }
     const refs = {}, added = [], ignored = [], sets = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
     // (Laying the cards out again after the screen measured them — asked by itself, "quiet" — is not a change to the canvas.)
     const quiet = body.quiet === true && body.ops.every(op => op.op === 'arrange');
@@ -1112,6 +1118,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
           for (const key of ['text', 'prompt', 'lyrics', 'ratio', 'recipeId', 'videoModel', 'editEngine', 'seconds', 'start', 'inherit', 'view', 'mode', 'engine', 'pace', 'voiceId', 'characterId', 'pictures', 'assetId', 'size', 'casting', 'brief', 'models', 'spread', 'wear', 'outfitId', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'captionAt', 'intent', 'ends', 'hand', 'begin', 'move', 'mute', 'tight', 'close', 'redraw', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'worn', 'prop', 'lookFrom', 'faceSize', 'heads', 'facing', 'sides', 'cuts', 'ambience', 'via']) if (op[key] !== undefined) node[key] = op[key];
           // A file already brought onto this canvas can be put on a card by a step too, as by hand.
           if (typeof op.fileId === 'string' && next.files?.[op.fileId] && ['image', 'video', 'audio'].includes(op.kind)) node.fileId = op.fileId;
+          if (brought.has(index)) { const got = brought.get(index); node.fileId = got.fileId; if (got.size) node.size = got.size; }
           // On a canvas laid out by a preset, a picture or video made without a ratio takes the preset's (a short is 9:16 throughout).
           if ((op.kind === 'image' || op.kind === 'video') && op.ratio === undefined && next.preset?.options?.ratio in CANVAS_RATIOS) node.ratio = next.preset.options.ratio;
           if (op.kind === 'character' && op.casting !== true && (!ID.test(op.characterId || '') || !Array.isArray(op.pictures) || !op.pictures.length)) throw step(index, 'a character card needs its character and approved pictures, or is a new character to cast.');
@@ -1154,8 +1161,14 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
           next.results[node.id] = { status: 'done', kind: 'image', fileId: op.fileId, check: { ok: true, note: words(op.note || (/[가-힣]/.test(next.name || '') ? '사람이 예전 파일로 되돌림.' : 'Put back by the person from an earlier file.'), 300), by: 'person', at: stamp() }, at: stamp() }; }
         // (See "grabbed" above.) The new card stands beside the video it was taken from, in that video's cut.
         else if (op.op === 'frame' || op.op === 'clip' || op.op === 'larger') { const node = find(index, op.id), made = grabbed.get(index); if (!made) throw step(index, op.op === 'larger' ? 'that picture could not be made larger.' : 'that could not be taken out of the video.');
-          if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full'); const korean = /[가-힣]/.test(next.name || '') || /[가-힣]/.test(node.title || ''), unit = korean ? '초' : ' s';
+          const korean = /[가-힣]/.test(next.name || '') || /[가-힣]/.test(node.title || ''), unit = korean ? '초' : ' s';
           const kind = op.op === 'clip' ? 'video' : 'image', label = op.op === 'larger' ? (korean ? '선명하게' : 'sharper') : op.op === 'frame' ? (made.last ? (korean ? '끝 장면' : 'last frame') : `${made.at}${unit}`) : `${made.span[0]}–${made.span[1]}${unit}`;
+          // Made sharper in place ("in"): a picture that only holds a picture taken out (a moment of a video, a piece cut out, one made
+          // sharper before) takes the sharper one itself, so a cut keeps one card for that step instead of one more beside it.
+          if (op.op === 'larger' && op.in === true) { if (!node.fileId || next.results[node.id]) throw step(index, 'only a card that holds a picture taken out (not one made here) is made sharper in place.');
+            node.fileId = made.fileId; if (made.size) node.size = made.size; if (!String(node.title || '').includes(label)) node.title = words(`${String(node.title || '').trim()} · ${label}`, 120);
+            if (typeof op.ref === 'string' && /^[A-Za-z][A-Za-z0-9_]{0,31}$/.test(op.ref)) refs[op.ref] = node.id; continue; }
+          if (next.nodes.length >= LIMITS.nodes) throw fail(409, FULL, 'canvas_full');
           const card = { id: randomUUID(), kind, title: words(typeof op.title === 'string' && op.title.trim() ? op.title : `${String(node.title || '').trim()} · ${label}`, 120), x: 0, y: 0, w: WIDTHS[kind] || 360, fileId: made.fileId, ...(node.ratio ? { ratio: node.ratio } : {}) };
           if (kind === 'image' && made.size) card.size = made.size; else if (node.size) card.size = node.size;
           [card.x, card.y] = clearSpot(next.nodes, node.x + node.w + 60, node.y, card.w, cardHeight(card)); next.nodes.push(card);
@@ -1289,15 +1302,24 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     const gone = files.length ? (await recycleAssets(files)).length : 0;
     await rm(join(trashRoot, file.name), { force: true }); if (!twin) await rm(join(fileRoot, file.id), { recursive: true, force: true });
     forgetAssets?.(); return { deleted: key, found, gone }; }
-  async function keepFile(id, bytes, mime, name) {
+  // (A file copied from another canvas remembers the file it first came from, and keeps the size of a video.)
+  async function keepFile(id, bytes, mime, name, { from = null, size: given = null } = {}) {
     const board = owned(id); if (!bytes.length || bytes.length > LIMITS.uploadBytes) throw fail(413, 'This file is too large for the canvas.');
     if (Object.keys(board.files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
-    const size = mime.startsWith('image/') ? canvasImageSize(bytes) : null; if (mime.startsWith('image/') && !size) throw fail(400, 'This picture could not be read.');
+    const size = mime.startsWith('image/') ? canvasImageSize(bytes) : given; if (mime.startsWith('image/') && !size) throw fail(400, 'This picture could not be read.');
     const fileId = randomUUID(), folder = join(fileRoot, id); await mkdir(folder, { recursive: true }); await writeFile(join(folder, fileId + '.' + UPLOADS[mime]), bytes, { flag: 'wx', mode: 0o600 });
-    const file = { mime, name: words(name, 200), bytes: bytes.length, ...(size ? { size } : {}) };
+    const file = { mime, name: words(name, 200), bytes: bytes.length, ...(size ? { size } : {}), ...(from ? { from: { boardId: from.boardId, fileId: from.fileId } } : {}) };
     await update(id, next => { next.files[fileId] = file; }); return { fileId, ...file };
   }
+  // A file another canvas keeps as its own (an upload, a moment taken out of a video, a toned picture, a joined video) is used here
+  // as a file of this canvas: copied once, by hand from the add window or by a step. A file this canvas already copied is used again.
+  async function bringFile(id, fromId, fileId) { const board = owned(id), source = owned(fromId), file = source.files?.[fileId]; if (!file) throw fail(404, 'That file is not on that canvas.');
+    if (fromId === id) return { fileId, ...file };
+    const root = file.from || { boardId: fromId, fileId }, here = Object.entries(board.files).find(([key, row]) => board.id === root.boardId && key === root.fileId || row.from?.boardId === root.boardId && row.from?.fileId === root.fileId);
+    if (here) return { fileId: here[0], ...here[1] };
+    return keepFile(id, await readFile(filePath(source, fileId)), file.mime, file.name, { from: root, size: file.size }); }
   async function upload(id, body) {
+    if (plain(body?.from)) { if (!ID.test(body.from.boardId || '') || !ID.test(body.from.fileId || '')) throw fail(400, 'Say which canvas and which of its files.'); return bringFile(id, body.from.boardId, body.from.fileId); }
     owned(id); const match = plain(body) && typeof body.dataUrl === 'string' && body.dataUrl.match(/^data:([a-z]+\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/), mime = match && (match[1] === 'audio/x-wav' || match[1] === 'audio/wave' ? 'audio/wav' : match[1] === 'audio/mp3' ? 'audio/mpeg' : match[1]);
     if (!match || !UPLOADS[mime]) throw fail(400, 'Use a PNG, JPEG or WebP picture, an MP4 or WebM video, or a WAV, MP3 or FLAC sound.');
     return keepFile(id, Buffer.from(match[2], 'base64'), mime, body.name);
@@ -1405,16 +1427,27 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     const item = ['film', 'cut', 'place', 'picture', 'prop'].map(kind => firsts[kind]).find(Boolean); return { kinds, cover: item ? { media: item.kind, ...(item.assetId ? { assetId: item.assetId } : { fileId: item.fileId }) } : null }; };
   function libraryList() { return { canvases: [...boards.values()].map(board => { const cards = libraryCards(board, 'used'); return { id: board.id, name: board.name || '', createdAt: board.createdAt || '', updatedAt: board.updatedAt || board.createdAt || '', ...libraryCover(board, cards), used: cards.length, discarded: libraryCards(board, 'discarded').length + libraryPassed(board).length }; })
     .filter(row => row.used + row.discarded > 0).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt))) }; }
+  // What stands only as a job's output is matched to its library item in one lookup for each place the jobs ran (one by one took two
+  // seconds on a big canvas). rows: { board, item }; each found item is written on its row as assetId.
+  async function assetsFor(rows) { const by = new Map();
+    for (const row of rows) if (row.item.promptId && !row.assetId) { const env = row.board.environmentId; if (!by.has(env)) by.set(env, []); by.get(env).push(row); }
+    for (const [env, list] of by) { const found = typeof assetsAt === 'function' ? await assetsAt(env, list.map(row => ({ promptId: row.item.promptId, index: row.item.index }))).catch(() => [])
+        : typeof assetOf === 'function' ? await Promise.all(list.map(row => assetOf(env, row.item.promptId, row.item.index).catch(() => null))) : [];
+      list.forEach((row, at) => { if (ID.test(found?.[at]?.assetId || '')) row.assetId = found[at].assetId; }); } }
+  // Which canvases use each thing now (see director-canvas-shared.mjs): read once, and again only when a canvas has changed.
+  let uses = null;
+  async function useIndex() { const list = [...boards.values()], stamp = list.map(board => board.id + ':' + board.revision).join('|'); if (uses?.stamp === stamp) return uses.index;
+    const rows = list.flatMap(board => libraryCards(board, 'used').map(({ item }) => ({ board, item, assetId: item.assetId || '' }))); await assetsFor(rows);
+    const index = canvasUseIndex(rows.map(row => ({ boardId: row.board.id, name: row.board.name, keys: canvasThingKeys(row.board, row.item, row.assetId) }))); uses = { stamp, index }; return index; }
+  const alsoIn = (index, board, row) => index ? canvasAlsoIn(index, canvasThingKeys(board, row.item, row.assetId), board.id) : [];
   async function libraryOf(id, state = 'used') { if (!['used', 'discarded'].includes(state)) throw fail(400, 'Choose used or discarded.'); const board = owned(id), items = [];
-    for (const { node, item, result } of libraryCards(board, state)) { const base = { nodeId: node.id, title: (node.title || '').slice(0, 200), kind: libraryKind(board, node), media: item.kind, ...(Number(result?.seconds) > 0 ? { seconds: Number(result.seconds) } : {}) };
+    const rows = libraryCards(board, state).map(({ node, item, result }) => ({ board, node, item, result, assetId: item.assetId || '' })); await assetsFor(rows);
+    // (A thing in use here and on other canvases says which: the library shows it, and a person deleting it knows.)
+    const index = state === 'used' ? await useIndex() : null;
+    for (const row of rows) { const { node, item, result } = row, others = alsoIn(index, board, row), base = { nodeId: node.id, title: (node.title || '').slice(0, 200), kind: libraryKind(board, node), media: item.kind, ...(Number(result?.seconds) > 0 ? { seconds: Number(result.seconds) } : {}), ...(others.length ? { alsoIn: others } : {}) };
       if (item.assetId) items.push({ ...base, assetId: item.assetId });
       else if (item.fileId) items.push({ ...base, fileId: item.fileId });
-      else if (item.promptId) items.push({ ...base, promptId: item.promptId, index: item.index }); }
-    // What stands only as a job's output is matched to its library item in one lookup (one by one took two seconds on a big canvas).
-    const asked = items.filter(row => row.promptId && !row.assetId);
-    if (asked.length) { const found = typeof assetsAt === 'function' ? await assetsAt(board.environmentId, asked.map(row => ({ promptId: row.promptId, index: row.index }))).catch(() => [])
-        : typeof assetOf === 'function' ? await Promise.all(asked.map(row => assetOf(board.environmentId, row.promptId, row.index).catch(() => null))) : [];
-      asked.forEach((row, at) => { if (ID.test(found?.[at]?.assetId || '')) row.assetId = found[at].assetId; }); }
+      else if (item.promptId) items.push({ ...base, promptId: item.promptId, index: item.index, ...(row.assetId ? { assetId: row.assetId } : {}) }); }
     // (What it tried and passed over has no card: shown as it is in the library, without a name.)
     if (state === 'discarded' && typeof assetsOf === 'function') { const lists = await assetsOf(board.environmentId, libraryPassed(board)).catch(() => []);
       for (const list of lists) for (const asset of list || []) if (ID.test(asset?.assetId || '')) items.push({ title: '', kind: 'take', media: '', assetId: asset.assetId }); }
@@ -1437,15 +1470,34 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     const first = (parts.length ? nodes.get(parts[0]) : null) || film || videos[0];
     return { film: film ? { nodeId: film.id, parts } : null, made, ratio: /^\d{1,2}:\d{1,2}$/.test(first?.ratio || '') ? first.ratio : '' }; }
   // What the other canvases made, found for the canvas AI by a word in a card's name, in the words it was made from or in its canvas's
-  // name (an empty word lists the newest). Only things that are library items: those can be put on another canvas as they are.
+  // name (an empty word lists the newest). A library item is put on another canvas as it is; a file only a canvas keeps comes as
+  // "canvasFile" (canvas id / file id) and is copied onto the canvas that takes it.
   async function libraryFind({ q = '', kind = 'image', except = '' } = {}) { const needle = String(q || '').trim().toLowerCase(), rows = [];
     const order = [...boards.values()].filter(board => board.id !== except).sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
-    for (const board of order) { for (const { node, item } of libraryCards(board, 'used')) { if (item.kind !== kind || item.fileId) continue;
+    for (const board of order) { for (const { node, item } of libraryCards(board, 'used')) { if (item.kind !== kind) continue;
         if (needle && ![node.title, node.prompt, board.name].some(words => String(words || '').toLowerCase().includes(needle))) continue; rows.push({ board, node, item }); } if (rows.length >= 60) break; }
     const found = []; for (const { board, node, item } of rows) { if (found.length >= 8) break;
       const assetId = item.assetId || board.kept?.[item.key] || (item.promptId && typeof assetOf === 'function' ? (await assetOf(board.environmentId, item.promptId, item.index).catch(() => null))?.assetId : null);
-      if (ID.test(assetId || '') && !found.some(row => row.assetId === assetId)) found.push({ assetId, name: (node.title || '').slice(0, 120), kind: item.kind, what: libraryKind(board, node), canvas: (board.name || '').slice(0, 120) }); }
+      const where = ID.test(assetId || '') ? { assetId } : item.fileId ? { canvasFile: board.id + '/' + item.fileId } : null;
+      if (where && !found.some(row => where.assetId ? row.assetId === where.assetId : row.canvasFile === where.canvasFile)) found.push({ ...where, name: (node.title || '').slice(0, 120), kind: item.kind, what: libraryKind(board, node), canvas: (board.name || '').slice(0, 120) }); }
     return found; }
+  // What the canvases use now, for the add window of a canvas: of one kind (image, video, audio), on every canvas or one, found by a
+  // word in a card's name, its words or its canvas's name. Each thing comes with its card's name and kind, its canvas, the other
+  // canvases that use it too, and where it is kept: a library item (assetId) or a file only that canvas keeps (fileId), which
+  // is copied onto the canvas that takes it. With it, the canvases that hold something of that kind (limit 0: only those).
+  async function libraryThings({ media = 'image', q = '', canvas = '', offset = 0, limit = 24 } = {}) { if (!['image', 'video', 'audio'].includes(media)) throw fail(400, 'Choose image, video or audio.');
+    if (canvas) owned(canvas); const needle = String(q || '').trim().toLowerCase().slice(0, 120), rows = [], canvases = [], start = Math.max(0, Number(offset) || 0), count = String(limit) === '0' ? 0 : Math.max(1, Math.min(60, Number(limit) || 24));
+    const order = [...boards.values()].sort((a, b) => String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')));
+    for (const board of order) { let used = 0;
+      for (const { node, item, result } of libraryCards(board, 'used')) { if (item.kind !== media) continue; used += 1;
+        if (canvas && board.id !== canvas || needle && ![node.title, node.prompt, board.name].some(words => String(words || '').toLowerCase().includes(needle))) continue; rows.push({ board, node, item, result, assetId: item.assetId || '' }); }
+      if (used) canvases.push({ id: board.id, name: board.name || '', used }); }
+    if (!count) return { items: [], total: 0, canvases };
+    await assetsFor(rows); const usable = rows.filter(row => row.assetId || row.item.fileId), index = await useIndex();
+    const items = usable.slice(start, start + count).map(row => { const { board, node, item, result } = row, size = item.fileId ? board.files[item.fileId]?.size : result?.size, others = alsoIn(index, board, row);
+      return { canvasId: board.id, canvas: board.name || '', nodeId: node.id, title: (node.title || '').slice(0, 200), kind: libraryKind(board, node), media, ...(row.assetId ? { assetId: row.assetId } : { fileId: item.fileId }),
+        ...(Array.isArray(size) && size.length === 2 ? { size } : {}), ...(Number(result?.seconds) > 0 ? { seconds: Number(result.seconds) } : {}), ...(node.kind === 'audio' && node.mode ? { mode: node.mode } : {}), ...(others.length ? { alsoIn: others } : {}) }; });
+    return { items, total: usable.length, canvases }; }
   async function assetFor(id, body) { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node); if (!item) throw fail(409, 'This card holds nothing yet.');
     if (item.assetId) return { assetId: item.assetId, kind: item.kind, kept: true };
     const known = board.kept?.[item.key]; if (known) return { assetId: known, kind: item.kind, kept: true };
@@ -2028,6 +2080,8 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     if (Object.keys(board.files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
     const bytes = item => item.assetId ? (readAsset ? readAsset(item.assetId) : Promise.reject(fail(409, 'A library item wired into this card cannot be read.'))) : bytesOf(board, item);
     const work = join(fileRoot, 'join-' + randomUUID()), folder = join(fileRoot, board.id), fileId = randomUUID(); await mkdir(work, { recursive: true });
+    // (What it is joined from is written down with it: see src/director-canvas-joined.js.)
+    const joined = joinedFrom((request.clipIds || []).map((key, index) => { const clip = board.nodes.find(row => row.id === key); return { id: key, key: request.videos[index]?.key, skip: clip?.skip, keep: clip?.keep }; }));
     // Videos that were cut to a song are joined on the song's clock: each fills the time until the next one begins, and the song
     // itself — the music card wired into this card — is the soundtrack. (`timed` is told by canvasRequest: where each wired video sits.)
     // A joining card that has its own place in the song is one cut made of pieces: the pieces play one after the other with their
@@ -2055,7 +2109,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
         const laid = (named || sungLines.length) && await layOver({ ffmpegPath, work, input: 'joined.mp4', output: 'laid.mp4', font: CANVAS_TITLE_FONT, signal: job.controller.signal, width: made.width, height: made.height, fps: 24, seconds: made.seconds, title: named, lines: sungLines }).catch(error => { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; });
         const done = laid ? join(work, 'laid.mp4') : output, size = Number((await stat(done)).size); await mkdir(folder, { recursive: true }); await rename(done, join(folder, fileId + '.mp4'));
         await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Music video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
-        return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips, toSong: true }; }
+        return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips, toSong: true, joined }; }
       for (const [index, item] of request.videos.entries()) { job.controller.signal.throwIfAborted(); const path = join(work, `clip${index}.mp4`); await writeFile(path, await bytes(item)); clips.push(path); }
       // A film whose sound is laid out (the joining card's "sound"): its beds and music are found by card, and placed by cut.
       const plan = !pieces && plain(request.node.sound) ? request.node.sound : null, mix = plan ? { levels: plan.levels, duck: plan.duck, seams: {}, beds: [] } : null;
@@ -2116,7 +2170,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
         if (laid) done = join(work, 'laid.mp4'); }
       const size = Number((await stat(done)).size); await mkdir(folder, { recursive: true }); await rename(done, join(folder, fileId + '.mp4'));
       await update(board.id, next => { next.files[fileId] = { mime: 'video/mp4', name: words((request.node.title || 'Joined video') + '.mp4', 200), bytes: size, size: [made.width, made.height] }; });
-      return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips, ...(made.spans ? { spans: made.spans.map((span, index) => { const clip = board.nodes.find(row => row.id === request.clipIds?.[index]); return { id: request.clipIds?.[index] || '', ...span, keep: Number(clip?.keep) || 0, skip: Number.isInteger(clip?.skip) ? clip.skip : null }; }) } : {}), ...(plan ? { sound: plan } : {}), ...(tones.some(Boolean) ? { tones } : {}), ...(gains.some(value => Math.abs(value) >= 0.5) ? { gains } : {}) };
+      return { kind: 'video', fileId, seconds: made.seconds, clips: made.clips, joined, ...(made.spans ? { spans: made.spans.map((span, index) => { const clip = board.nodes.find(row => row.id === request.clipIds?.[index]); return { id: request.clipIds?.[index] || '', ...span, keep: Number(clip?.keep) || 0, skip: Number.isInteger(clip?.skip) ? clip.skip : null }; }) } : {}), ...(plan ? { sound: plan } : {}), ...(tones.some(Boolean) ? { tones } : {}), ...(gains.some(value => Math.abs(value) >= 0.5) ? { gains } : {}) };
     } finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
   }
   // Motion: the one wired picture gives the person, the place and the clothes; the one wired video gives only the movement.
@@ -2677,6 +2731,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
         const group = next.groups.find(row => row.nodeIds.includes(node.id)); if (group) group.nodeIds.push(copy.id);
         next.results[copy.id] = { status: 'done', kind: 'video', seconds: made.seconds, ...rest, passedOver: reasons, earlier: true, inputs: canvasInputs(next, job.nodeId), at: stamp() }; placed += 1; } } catch (error) { next.results[job.nodeId].passedOverLost = String(error?.message || error).slice(0, 200); }
       if (placed) { if (canvasColumned(next)) arrangeCanvasShorts(next); next.layoutRevision += 1; } });
+    if (request.node.mode === 'join' && job.againCopy) await dropJoinTake(job.boardId, job.againCopy).catch(() => {});
     // A picture that carries on from this video ("carry") is cut again from what it is now: the promise of that mark.
     if (made?.kind === 'video') { const now = owned(job.boardId); for (const card of now.nodes.filter(row => row.kind === 'image' && row.carry === true && now.wires.some(wire => wire.from === job.nodeId && wire.to === row.id)))
       if (now.results[card.id]?.status === 'done') await run(job.boardId, { nodeId: card.id, again: true, recut: true }).catch(() => {}); }
@@ -2894,10 +2949,17 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     } else throw fail(400, 'Choose a face, or answer about the new picture.');
     return view(owned(id));
   }
+  // A joining card joined again replaces the film it joined before: that film was only ever its cuts put together, so the earlier
+  // take the remake set aside for it goes, and its file with it — unless something else still names that file (kept to the library,
+  // another card, an earlier take of its own, the scene it was made for). A take something was made from in the meantime stays.
+  async function dropJoinTake(id, copyId) { const was = owned(id).results[copyId]; if (!was?.earlier || !was.fileId) return;
+    await update(id, next => { next.nodes = next.nodes.filter(node => node.id !== copyId); next.wires = next.wires.filter(wire => wire.to !== copyId); for (const group of next.groups || []) group.nodeIds = group.nodeIds.filter(key => key !== copyId); delete next.results[copyId]; next.layoutRevision += 1; });
+    const board = owned(id); if (!board.files[was.fileId] || canvasFileHeld(board, was.fileId)) return; const path = filePath(board, was.fileId);
+    await update(id, next => { delete next.files[was.fileId]; }); await rm(path, { force: true }).catch(() => {}); await rm(join(fileRoot, id, 'thumbs', was.fileId + '.jpg'), { force: true }).catch(() => {}); }
   // Files of a canvas no card uses any more (earlier passes, takes put away, joins made again) are deleted, from the canvas and
   // from the disk. A file is kept when its id is anywhere in the canvas (a card, a result, an earlier take, a request's note).
   async function sweep(id) { const board = owned(id); if (board.state?.active || board.state?.queued?.length) throw fail(409, 'Wait until nothing is being made on this canvas.');
-    const { files, ...rest } = board, text = JSON.stringify(rest), gone = Object.keys(files || {}).filter(key => !text.includes(key)); if (!gone.length) return { removed: 0, bytes: 0 };
+    const files = board.files || {}, gone = Object.keys(files).filter(key => !canvasFileHeld(board, key)); if (!gone.length) return { removed: 0, bytes: 0 };
     const paths = gone.map(key => ({ key, path: filePath(board, key), bytes: Number(files[key]?.bytes) || 0 }));
     await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));
     let removed = 0, bytes = 0; for (const row of paths) { try { await rm(row.path, { force: true }); removed += 1; bytes += row.bytes; } catch {} await rm(join(fileRoot, board.id, 'thumbs', row.key + '.jpg'), { force: true }).catch(() => {}); }
@@ -2937,7 +2999,11 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
     void stories.sceneMade(board.story.storyId, board.story.sceneId, { boardId: board.id, fileId: result.fileId, seconds: result.seconds }).then(() => update(board.id, next => { if (next.story) next.story = { ...next.story, made: result.fileId }; })).catch(() => {}); }
-  const asks = createCanvasAsks({ ai: ai ? { ...ai, canvasThings: query => libraryFind(query), videoModels: async () => typeof videoModelPresets === 'function' ? (await videoModelPresets()).items || [] : [] } : ai, owned, update, apply, run, keepOwn: own, writeBible, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+  // A file another canvas keeps, as the canvas AI is shown it when it looks for things ("canvasFile": canvas id / file id): a picture
+  // as it is, a video as its last moment.
+  const canvasFilePeek = key => { const [boardId, fileId] = key.split('/'), board = owned(boardId), file = board.files?.[fileId]; if (!file) return null;
+    return /^video\//.test(file.mime) ? lastOf(board, { kind: 'video', fileId, key: fileId }) : /^image\//.test(file.mime) ? readFile(filePath(board, fileId)) : null; };
+  const asks = createCanvasAsks({ ai: ai ? { ...ai, canvasThings: query => libraryFind(query), peek: key => /^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(key) ? canvasFilePeek(key) : ai.peek?.(key), videoModels: async () => typeof videoModelPresets === 'function' ? (await videoModelPresets()).items || [] : [] } : ai, owned, update, apply, run, keepOwn: own, writeBible, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
@@ -3015,6 +3081,8 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     if (path === '/api/canvas/trash') { if (method === 'POST') { if (!plain(body)) throw fail(400, 'Say what to do.'); if (typeof body.restore === 'string') return { data: { ...(await restore(body.restore)), items: await trashed() } }; if (typeof body.purge === 'string') return { data: { ...(await purge(body.purge, body.confirm)), items: await trashed() } }; throw fail(400, 'Say restore or purge.'); }
       return { data: { items: await trashed() } }; }
     if (path === '/api/canvas/library') { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: libraryList() }; }
+    if (path === '/api/canvas/library/find') { if (method !== 'GET') throw fail(405, 'Use GET.'); const asked = key => query?.get?.(key) || '';
+      return { data: await libraryThings({ media: asked('media') || 'image', q: asked('q'), canvas: asked('canvas'), offset: asked('offset'), limit: asked('limit') }) }; }
     { const one = /^\/api\/canvas\/library\/([A-Za-z0-9_-]{1,100})$/.exec(path); if (one) { if (method !== 'GET') throw fail(405, 'Use GET.'); return { data: await libraryOf(one[1], query?.get?.('state') || 'used') }; } }
     if (path === '/api/canvas/places') { if (method !== 'POST') throw fail(405, 'Use POST.'); return { data: await placeWork(body) }; }
     // The optional lip-sync component: how it stands, and preparing it (only when someone asks for it).
@@ -3034,7 +3102,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     if (thumb && ['GET', 'HEAD'].includes(method)) return { file: await openThumb(thumb[1], thumb[2]) };
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|clips|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape|sweep|drama))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|clips|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape|sweep|drama|source))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
@@ -3086,6 +3154,10 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     if (id && action === 'clear' && method === 'POST') return { data: await clear(id, body) };
     if (id && action === 'line' && method === 'POST') return { data: await line(id, body) };
     if (id && action === 'asset' && method === 'POST') return { data: await assetFor(id, body) };
+    // What a card's picture or video is to the app's video and motion owners: a motion card asks Create › Motion's own look at its
+    // wired video (how many people move in it) with it, and shows the same warning Create › Motion shows.
+    if (id && action === 'source' && method === 'POST') { const board = owned(id), node = board.nodes.find(row => row.id === body?.nodeId), item = node && canvasMedia(board, node);
+      if (!item || !['image', 'video'].includes(item.kind)) throw fail(409, 'Choose a card that holds a picture or a video.'); return { data: { sourceId: await forVideo(board, item), environmentId: board.environmentId, kind: item.kind } }; }
     if (id && action === 'remove' && method === 'POST') return { data: await remove(id) };
     throw fail(405, 'This canvas action does not support that method.');
   }

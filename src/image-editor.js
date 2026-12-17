@@ -16,6 +16,7 @@ import { modelHubTarget } from './composer-hints.js';
 import { bindEditAiTouch } from './edit-ai-touch.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequest } from './app-request.js';
+import { onEngineReady, reportEngineError, useEngine } from './comfy-engine.js';
 
 const tr = (key, values) => t('imageEditor.' + key, values);
 const running = job => ['queued', 'running'].includes(job?.status);
@@ -366,7 +367,8 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   function openSettings(name) {
     const dialog=[...host.querySelectorAll('dialog[data-ie-dialog]')].find(item=>item.dataset.ieDialog===name);
     if(!dialog)return;
-    for(const other of host.querySelectorAll('dialog[open]'))if(other!==dialog&&!other.contains(dialog))other.close();
+    // A help window opens over what is open; any other window replaces it.
+    if(dialog.dataset.ieDialogLayer!=='over')for(const other of host.querySelectorAll('dialog[open]'))if(other!==dialog&&!other.contains(dialog))other.close();
     if(!dialog.open)dialog.showModal();
   }
   function unwrapDetails(node) {
@@ -400,10 +402,11 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     const what=document.createElement('section');what.className='ie-authoring-group ie-task-step';
     const icon=name=>`<img class="icon" src="/public/icons/${name}.svg" alt="" aria-hidden="true">`;
     const method=(action,value,key,img,pressed,off=false)=>`<button type="button" class="button ie-method-card" data-ie-action="${action}" data-value="${value}" ${pressed===null?'':`aria-pressed="${pressed}"`} ${block||!source||off?'disabled':''}>${icon(img)}<span>${tr(key)}</span></button>`;
-    what.innerHTML=`<h3 class="ie-step-heading">${tr('stepWhat')}${renderComposerIconButton({icon:'circle-help',label:tr('editingHelp'),attributes:'data-ie-action="open-dialog" data-value="editing-help"',disabled:!help})}</h3><div class="ie-method-cards">${['modify','add','remove'].map((name,index)=>method('operation',name,name,['pencil','plus','x'][index],!guided()&&operation===name,moss()&&name!=='modify')).join('')}${method('guided-method','','guidedModeShort','scan',guided(),!guidedAvailable())}${method('open-dialog','reference-settings','referenceShort','image',null,!referenceArea)}${method('editing-ideas','','editingIdeasShort','sparkles',null)}</div>`;
+    what.innerHTML=`<h3 class="ie-step-heading">${tr('stepWhat')}${renderComposerIconButton({icon:'circle-help',label:tr('editingHelp'),attributes:'data-ie-action="open-dialog" data-value="editing-help"',disabled:!help})}${source?renderComposerIconButton({icon:'circle-info',label:t('imageEditGuidance.allHelp'),attributes:'data-ie-action="open-dialog" data-value="guidance-help"'}):''}</h3><div class="ie-method-cards">${['modify','add','remove'].map((name,index)=>method('operation',name,name,['pencil','plus','x'][index],!guided()&&operation===name,moss()&&name!=='modify')).join('')}${method('guided-method','','guidedModeShort','scan',guided(),!guidedAvailable())}${method('open-dialog','reference-settings','referenceShort','image',null,!referenceArea)}${method('editing-ideas','','editingIdeasShort','sparkles',null)}</div>`;
     const analysis=slot.querySelector('[data-ie-guidance]')||document.createElement('div');analysis.dataset.ieGuidance='';analysis.innerHTML=guidance.markup();
     const ideaPreview=document.createElement('div');ideaPreview.dataset.ieIdeaPreview='';what.append(ideaPreview);
     dialogs.push(settingsDialog('editing-ideas',tr('editingIdeasShort'),[analysis]));
+    const guidanceHelp=document.createElement('div');guidanceHelp.dataset.ieGuidanceHelp='';guidanceHelp.innerHTML=guidance.helpMarkup();dialogs.push(guidanceHelp);
     const where=document.createElement('section');where.className='ie-authoring-group ie-selection-toolbar';where.dataset.ieSelectionTools='';where.innerHTML=`<h3 class="ie-step-heading">${tr('stepWhere')}${!guided()&&!moss()?renderComposerIconButton({icon:'sliders-horizontal',label:tr('refineArea'),attributes:'data-ie-action="open-dialog" data-value="area-settings"'}):''}</h3>${selectionControls()}`;
     const selectionHelp=where.querySelector('.ie-selection-help');if(selectionHelp){dialogs.push(settingsDialog('selection-help',tr('selectionHelpTitle'),[selectionHelp]));where.querySelector('.ie-selection-bottom')?.insertAdjacentHTML('beforeend',renderComposerIconButton({icon:'circle-help',label:tr('selectionHelpTitle'),attributes:'data-ie-action="open-dialog" data-value="selection-help"'}));}
     if(guide){
@@ -452,15 +455,15 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
   function paintGuidance() {
     const slot = host?.querySelector('[data-ie-guidance]'); if (!slot) return;
     const controls = host.querySelector('.ie-settings-scroll'), scrollTop = controls?.scrollTop || 0;
-    const openDialogs=[...slot.querySelectorAll('dialog[open]')].map(dialog=>dialog.dataset.ieDialog);
-    captureDisclosures(); slot.innerHTML = guidance.markup(); paintGuidanceDisclosure(); paintIdeaPreview();restoreDisclosures();for(const name of openDialogs)openSettings(name);
+    const help=host.querySelector('[data-ie-guidance-help]'),openDialogs=[slot,help].filter(Boolean).flatMap(node=>[...node.querySelectorAll('dialog[open]')]).map(dialog=>dialog.dataset.ieDialog);
+    captureDisclosures(); slot.innerHTML = guidance.markup(); if(help)help.innerHTML=guidance.helpMarkup(); paintGuidanceDisclosure(); paintIdeaPreview();restoreDisclosures();for(const name of openDialogs)openSettings(name);
     if (controls) controls.scrollTop = scrollTop;
     const state=guidance.snapshot().state,finished=lastGuidanceState==='analyzing'&&state!=='analyzing';lastGuidanceState=state;
     if(finished&&!busy&&state!=='idle')void refreshPreparationStatus();
   }
   function paintControls() {
     if (!host) return;
-    const slot = host.querySelector('[data-ie-controls]'),scrollHost=host.querySelector('.ie-settings-scroll'),scrollTop=scrollHost?.scrollTop||0,openDialog=host.querySelector('dialog[open]')?.dataset.ieDialog;
+    const slot = host.querySelector('[data-ie-controls]'),scrollHost=host.querySelector('.ie-settings-scroll'),scrollTop=scrollHost?.scrollTop||0,openDialogs=[...host.querySelectorAll('dialog[open]')].map(dialog=>dialog.dataset.ieDialog);
     captureDisclosures();
     if (slot) slot.innerHTML = (!moss()&&catalog?.editing?.mossReferenceEdit?`<div class="ie-control-actions">${button('engine','mossChoice',disabled(),'data-value="moss-reference-edit"')}</div>`:'')+controls()+(moss()&&(mossSettings||mossSettingsInvalid)?`<p class="muted small">${tr(mossSettingsInvalid?'mossSettingsInvalid':'mossPinnedSettings')}</p>${button('moss-current-models','mossUseCurrentModels',disabled()||!mossAvailable())}`:'');
     if(moss()&&slot?.querySelector('[data-ie-field="replacementPrompt"]'))slot.querySelector('[data-ie-field="replacementPrompt"]').maxLength=8000;
@@ -470,7 +473,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if(!source)for(const input of slot.querySelectorAll('input,textarea,select'))input.disabled=true;
     referenceAssets.update({environmentId,sourceId:source?.id,blocked:disabled()||operation==='remove'||moss()||guided()});
     if(!environmentId)slot.insertAdjacentHTML('afterbegin',`<div class="ie-environment-notice"><p class="ie-help">${tr('environmentMissing')}</p>${button('launcher','launcher')}</div>`);
-    restoreDisclosures();if(scrollHost)scrollHost.scrollTop=scrollTop;if(openDialog)openSettings(openDialog);
+    restoreDisclosures();if(scrollHost)scrollHost.scrollTop=scrollTop;for(const name of openDialogs)openSettings(name);
     const hint=host.querySelector('.ie-canvas-heading small');if(hint){hint.hidden=guided()||moss();hint.textContent=tr('canvasHelp');}
     paintActions(); paintStatus();
   }
@@ -920,10 +923,14 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     hasMask=drawOverlay();
     paintControls();
   }
+  // When the ComfyUI it makes with comes back on, read what it can do again.
+  onEngineReady(id=>{if(host&&!catalog&&id===environmentId)void refreshCatalog();});
   async function refreshCatalog() {
     const own=epoch;
+    useEngine('edit-image',environmentId);
     try { catalog=await request('/catalog');if(!isCurrent(own))return;resourceAssessment=catalogAssessment();if(!catalog.selection?.available&&['include','exclude'].includes(tool))tool='paint';error='';paintControls(); }
-    catch(issue){if(isCurrent(own)&&issue.name!=='AbortError'){error=issue.message;paintControls();}}
+    // A ComfyUI that is off is said by the shared off line above the make button, not as this screen's error.
+    catch(issue){if(isCurrent(own)&&issue.name!=='AbortError'){error=reportEngineError(environmentId,issue)?'':issue.message;paintControls();}}
   }
   async function action(name,value) {
     if(name==='close-dialog'){const dialogs=[...host.querySelectorAll('dialog[open]')],dialog=dialogs.find(row=>row.dataset.ieDialog===value)||dialogs.at(-1);dialog?.close();return;}
@@ -1059,7 +1066,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       generationMode=moss()?'whole-image':generationMode;mossSettings=null;mossSettingsInvalid=false;sourceDigest='';comparisonResults=[];candidateDraft=null;
       resourceAssessment=catalogAssessment();
       tool=catalog.selection?.available?'include':'paint';busy='';changeSource(image.source||image);if(editPrompt?.trim()){replacementPrompt=editPrompt;invalidatePreparation();paintControls();}void refreshPreparationStatus();return true;
-    } catch(issue){if(isCurrent(own)&&issue.name!=='AbortError'){busy='';error=issue.message;paintControls();}return false;}
+    } catch(issue){if(isCurrent(own)&&issue.name!=='AbortError'){busy='';error=reportEngineError(environmentId,issue)?'':issue.message;paintControls();}return false;}
   }
   async function restoreState(value) {
     const restored=restoreImageEditorDraft(value);
@@ -1131,11 +1138,11 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
         prepared=null;preparedAccepted=false;preparationStatus=null;
         invalidateRegionPreview();
       }
-      environmentId=nextEnvironment;executionBinding=binding;catalog=null;resourceAssessment=null;error='';
+      environmentId=nextEnvironment;executionBinding=binding;catalog=null;resourceAssessment=null;error='';useEngine('edit-image',environmentId);
       catalog=await request('/catalog');if(!isCurrent(own))return false;resourceAssessment=catalogAssessment();
       if(!catalog.selection?.available&&['include','exclude'].includes(tool))tool='paint';
       return true;
-    }catch(issue){if(isCurrent(own)&&issue.name!=='AbortError')error=issue.message;return false;}
+    }catch(issue){if(isCurrent(own)&&issue.name!=='AbortError')error=reportEngineError(environmentId,issue)?'':issue.message;return false;}
     finally{if(isCurrent(own)){busy='';paintSource();paintControls();if(source)void refreshPreparationStatus();}}
   }
   return {mount,unmount,open,getSessionState,exportState,restoreState,setExecutionEnvironment,

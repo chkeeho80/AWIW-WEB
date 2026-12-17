@@ -36,6 +36,7 @@ let remembered = null;
 export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, navigate = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {} }) {
   let root = null, stage, ringEl, heroEl, heroText, panel, back, strip, find, vacant, tint, off = null, watch = null;
   let scale = 1, width = 1920, running = 0, settle = 0, drag = null, token = 0, sheet, noteTimer = 0, noteFor = null;
+  const suggestedStrength = new Map();
   const busy = new Map(); let hush = false, cls = null, shed = null, shedTimer = 0, auxOpen = '', auxQ = '', tray, found = null;
   const worksWith = new Map(), picked = new Map(), folderPicker = createFolderPicker({ inApp: true });
   const pickable = m => canManage(m) && m.availability === 'available';
@@ -165,18 +166,33 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       <div class="ld-facts" style="--k:1">${facts.map(([v, k]) => `<div><b>${esc(v)}</b>${k}</div>`).join('')}</div>
       ${m.path || m.file ? `<button type="button" class="ld-file" style="--k:1" data-ld-path="${esc(m.path || m.file)}" title="${L('누르면 경로 복사', 'Click to copy the path')}"><small>${L('파일 · 저장된 곳', 'File · where it is kept')}</small><b>${esc(m.file || m.name || '')}</b>${m.path ? `<span>${esc(String(m.path).slice(0, Math.max(0, String(m.path).length - String(m.file || '').length)).replace(/[\\/]$/, ''))}</span>` : ''}</button>` : ''}
       ${base ? '' : `<div class="ld-h" style="--k:2">${L('트리거 단어 · 누르면 복사', 'Trigger words · click to copy')}</div><div style="--k:2">${words.length ? `<div class="ld-words">${words.slice(0, 12).map(w => `<button type="button" data-ld-word="${esc(w)}" title="${esc(w)}">${esc(w)}</button>`).join('')}</div>` : `<div class="ld-none">${L('적힌 단어가 없어요', 'No trigger words recorded')}</div>`}</div>`}
-      <div class="ld-note" style="--k:3">${base ? '' : `<label class="ld-str"><span>${L('내가 쓰는 강도', 'My strength')}</span><input type="number" step="0.05" min="-10" max="10" inputmode="decimal" placeholder="—" data-ld-strength></label>`}<label class="ld-memo"><span>${L('메모', 'Memo')} <i data-ld-saved></i></span><textarea rows="1" maxlength="2000" spellcheck="false" placeholder="${L('어디에 잘 맞는지, 같이 쓰는 모델…', 'What it suits, what you pair it with…')}" data-ld-memo></textarea></label></div>
+      <div class="ld-note" style="--k:3">${base ? '' : `<div class="ld-str"><label><span>${L('내가 쓰는 강도', 'My strength')}</span><input type="number" step="0.05" min="-10" max="10" inputmode="decimal" placeholder="—" data-ld-strength></label><button type="button" class="ld-str-hint" data-ld-act="strength-civitai" hidden></button></div>`}<label class="ld-memo"><span>${L('메모', 'Memo')} <i data-ld-saved></i></span><textarea rows="1" maxlength="2000" spellcheck="false" placeholder="${L('어디에 잘 맞는지, 같이 쓰는 모델…', 'What it suits, what you pair it with…')}" data-ld-memo></textarea></label></div>
       <div class="ld-acts" style="--k:4">${words.length ? `<button type="button" class="is-main" data-ld-act="prompt">${L('만들기에서 쓰기', 'Use in Create')}</button>` : ''}${base || gone ? '' : `<button type="button" data-ld-act="lora">${L('ComfyUI로 보내기', 'Send to ComfyUI')}</button>`}${page ? `<a href="${page}" target="_blank" rel="noreferrer">${L('Civitai에서 보기 ↗', 'View on Civitai ↗')}</a>` : ''}</div>
       ${manage ? `<div class="ld-foot" style="--k:5">${state_ ? `<span class="ld-busy">${esc(state_)}</span>` : foot.map(([act, label]) => `<button type="button" data-ld-act="${act}">${label}</button>`).join('<i>·</i>')}</div>${classBlock(m)}` : ''}`;
+    showSuggestedStrength(m, suggestedStrength.get(m.id));
   }
   // ---- memo and strength: written down by the user, kept by model (backend/model-notes.mjs) ----
   async function readNote(m) {
     noteFor = null;
+    const record = isBase(m) ? null : ask(`/api/model-assets/${encodeURIComponent(m.id)}`).catch(() => null);
     try {
       const note = await ask(`/api/model-assets/${encodeURIComponent(m.id)}/note`); if (!root || state.detail?.m !== m) return;
       const memo = $('[data-ld-memo]'), strength = $('[data-ld-strength]'); if (memo) memo.value = note.memo || ''; if (strength) strength.value = note.strength ?? '';
       noteFor = m;
     } catch { /* The memo stays empty and is not saved over what could not be read. */ }
+    const suggested = (await record)?.civitaiStrength; if (suggested) suggestedStrength.set(m.id, suggested);
+    showSuggestedStrength(m, suggested);
+  }
+  // The strength Civitai's own example pictures used for this LoRA (backend/model-civitai-strength.mjs): shown as the
+  // field's placeholder and offered as one click; it is only written down when the user takes it.
+  function showSuggestedStrength(m, suggested) {
+    const hint = $('[data-ld-act="strength-civitai"]'), strength = $('[data-ld-strength]');
+    if (!root || state.detail?.m !== m || !hint || !strength || !Number.isFinite(suggested?.value)) return;
+    const value = String(suggested.value);
+    strength.placeholder = value; hint.dataset.value = value; hint.hidden = false;
+    hint.textContent = `Civitai ${value}`;
+    hint.title = L(`Civitai 예시 그림 ${suggested.samples}장에 쓰인 강도의 가운데 값 · 누르면 이 강도로 적어 둬요`, `The middle strength of ${suggested.samples} Civitai example pictures · click to use it`);
+    hint.setAttribute('aria-label', hint.title);
   }
   function noteBody() {
     const memo = $('[data-ld-memo]'), strength = $('[data-ld-strength]'), body = {}; if (memo) body.memo = memo.value.slice(0, 2000);
@@ -248,7 +264,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   // After a move, a delete or a removed record the whole list is read again and the dial stands where it stood.
   async function reload() {
     if (!root) return; const mine = token, at = { fam: state.fam?.key, base: state.base?.id, rot: state.detail ? state.detail.at : Math.round(ring.target), open: state.detail?.m.id };
-    try { const items = await fetchAll(); if (mine !== token || !root) return; picked.clear(); root.classList.remove('is-picking'); build(items, at); drawTray(); drawAux(); drawShed(); } catch { /* The screen keeps what it showed. */ }
+    try { const { items, refreshing } = await fetchAll(); if (mine !== token || !root) return; picked.clear(); root.classList.remove('is-picking'); build(items, at); drawTray(); drawAux(); drawShed(); followRefresh(refreshing, mine); } catch { /* The screen keeps what it showed. */ }
   }
 
   // ---- auxiliary models: not on the dial; a plain list to see whether one is here ----
@@ -535,6 +551,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       if (m && act === 'record') return recordRemoval.open([{ id: m.id, file: m.file, name: m.name, path: m.path || '', availability: 'missing' }]);
       if (m && act === 'hash') return void startHash(m);
       if (m && act === 'sync') return void startSync(m);
+      if (m && act === 'strength-civitai') { const strength = $('[data-ld-strength]'); if (!strength || !noteFor) return; strength.value = actEl.dataset.value; noteChanged(); return flushNote(); }
       if (act === 'remote-get' && remote?.version) return modelDownloads.open(remote.version);
       if (act === 'remote-close') return void closeRemote();
       if (act === 'civitai') return openSearch(find.value.trim());
@@ -564,13 +581,17 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
 
   async function fetchAll() {
     // The first page says how many there are; the rest are asked for together instead of one after another.
-    const first = await ask('/api/model-assets?limit=120&offset=0'), items = [...first.items], total = Number(first.total) || 0;
-    if (first.items.length < 120) return items;
+    const first = await ask('/api/model-assets?limit=120&offset=0'), items = [...first.items], total = Number(first.total) || 0, refreshing = first.refreshing === true;
+    if (first.items.length < 120) return { items, refreshing };
     const offsets = []; for (let offset = 120; offset < total; offset += 120) offsets.push(offset);
     for (const page of await Promise.all(offsets.map(offset => ask(`/api/model-assets?limit=120&offset=${offset}`)))) items.push(...page.items);
     // A list that grew while it was read is finished one page at a time, as before.
     for (let offset = Math.max(120, offsets.at(-1) + 120 || 120); items.length >= offset; offset += 120) { const page = await ask(`/api/model-assets?limit=120&offset=${offset}`); items.push(...page.items); if (page.items.length < 120) break; }
-    return items;
+    return { items, refreshing };
+  }
+  // While the app is still reading model folders the list comes from the last one made; it is read again until it is current.
+  function followRefresh(refreshing, mine) {
+    if (refreshing) setTimeout(() => { if (mine !== token || !root) return; if (root.classList.contains('is-picking')) followRefresh(true, mine); else void reload(); }, 3000);
   }
   function build(items, at) {
     state.items = items; state.byId = new Map(items.map(m => [m.id, m])); state.fams = new Map(); state.fam = null; state.base = null; state.detail = null;
@@ -590,8 +611,8 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     const open = at?.open && state.byId.get(at.open); if (open && !isAux(open)) detail(open, null, true); else if (at?.open) onDetailChange(null);
   }
   async function load(mine) {
-    const items = await fetchAll(); if (mine !== token || !root) return;
-    const want = door.want; door.want = ''; build(items, remembered);
+    const { items, refreshing } = await fetchAll(); if (mine !== token || !root) return;
+    const want = door.want; door.want = ''; build(items, remembered); followRefresh(refreshing, mine);
     if (door.aux) { door.aux = false; openSheet(); }
     if (want) openById(want); else if (/[?&]civitai=sync\b/.test(location.hash)) openShed();
   }

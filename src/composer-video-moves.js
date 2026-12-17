@@ -6,17 +6,30 @@ import { appRequest } from './app-request.js';
 // Create › Video: one line becomes three timed moves. A picture is the recommended start; words alone are the other way.
 // The English sentence stays in the work's prompt; what the person reads and changes here is the Korean plan kept beside it.
 const tr = (key, values) => t(`composerVideoMoves.${key}`, values);
-const PLANS = 'awiw.composer.video.moves.v1', PICTURES = 'awiw.composer.video.moves.pictures.v1', WRITER = 'awiw.composer.video.moves.writer.v1';
+const PICTURES = 'awiw.composer.video.moves.pictures.v1', WRITER = 'awiw.composer.video.moves.writer.v1';
 
-export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {}, getContext, applyPrompt, setWay, addPicture, openLibrary, openFile } = {}) {
+export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {}, getContext, setMoves, applyPrompt, setWay, addPicture, openLibrary, openFile, pollMs = 1500 } = {}) {
   const esc = escapeHtml;
   let host, observer, frame = 0, status = null, library = {}, stripOpen = false, tab = 'recent', writerOpen = false, working = false, token = 0, editing = -1, hasEditing = false, sentenceOpen = false;
   const read = key => { try { const value = JSON.parse(storage?.getItem(key) || '{}'); return value && typeof value === 'object' ? value : {}; } catch { return {}; } };
   const write = (key, value, cap) => { const keys = Object.keys(value); for (const old of keys.slice(0, Math.max(0, keys.length - cap))) delete value[old]; try { storage?.setItem(key, JSON.stringify(value)); } catch {} };
   const context = () => getContext() || {};
   const sceneKey = value => `${value.projectId}:${value.sceneId}`;
-  const record = value => read(PLANS)[sceneKey(value)] || {};
-  const keep = (value, patch) => { const all = read(PLANS), key = sceneKey(value); delete all[key]; all[key] = { ...record(value), ...patch }; write(PLANS, all, 30); };
+  // The plan, its line and what the picture shows are kept on the scene itself (saved with the work); whether the
+  // plan layer is open is only this screen's view.
+  const SAVED = ['plan', 'line', 'way', 'pictureText', 'given'], views = new Map();
+  const record = value => ({ ...(value.moves || {}), ...views.get(sceneKey(value)) });
+  const keep = (value, patch) => {
+    const now = context(), current = sceneKey(now) === sceneKey(value) ? now : value, key = sceneKey(value);
+    const view = { ...views.get(key) }, moves = { ...(current.moves || {}) };
+    for (const [name, item] of Object.entries(patch)) {
+      if (!SAVED.includes(name)) view[name] = item;
+      else if (item === null || item === undefined || item === '') delete moves[name];
+      else moves[name] = item;
+    }
+    views.set(key, view);
+    if (SAVED.some(name => Object.hasOwn(patch, name))) setMoves?.(value, Object.keys(moves).length ? moves : null);
+  };
   const pictureText = id => (id && read(PICTURES)[id]) || '';
   const notePicture = (id, text) => { if (!id || !text) return; const all = read(PICTURES); delete all[id]; all[id] = String(text).slice(0, 4000); write(PICTURES, all, 60); };
   // The way follows the work's own input: words alone, or a picture the model takes as reference.
@@ -25,6 +38,26 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
   const writer = () => { const saved = storage?.getItem(WRITER) || ''; if (saved === 'local') return 'local'; const paid = status?.paid || []; return paid.find(item => item.id === saved)?.id || paid[0]?.id || 'local'; };
   async function call(path, body) {
     return appRequest('/api/video/moves' + path, { body, fetcher, fallback: tr('failed') });
+  }
+  // A picture with no words kept beside it (a file from outside, or a Library picture made elsewhere) is read by the
+  // same picture reader Create › Image's remix uses. What it saw fills the line under the picture, which stays editable.
+  const reading = new Set(), unreadable = new Set();
+  async function readPicture(value) {
+    const id = value.pictureId, environmentId = value.environmentId;
+    if (!id || !environmentId || pictureText(id) || record(value).pictureText || reading.has(id) || unreadable.has(id)) return;
+    reading.add(id); schedule();
+    const ask = (url, body) => appRequest(url, { body, fetcher, fallback: tr('failed') });
+    try {
+      const state = await ask('/api/image/remix/status?environmentId=' + encodeURIComponent(environmentId)), modelId = state.analysisModelId;
+      const model = (state.models || []).find(item => item.id === modelId);
+      if (!model || model.available === false || model.canAnalyze === false || state.analysisReady === false) throw new Error('no reader');
+      let run = await ask('/api/image/remix/analyze', { environmentId, sourceId: id, modelId, locale: 'en' }); run = run.run || run;
+      while (['queued', 'running', 'canceling'].includes(run.status)) { await new Promise(done => setTimeout(done, pollMs)); if (!host) return; const data = await ask('/api/image/remix/runs/' + encodeURIComponent(run.id)); run = data.run || data; }
+      const said = String(run.analysis?.prompt || '').trim();
+      if (run.status !== 'complete' || !said) throw new Error('not read');
+      notePicture(id, said);
+    } catch { unreadable.add(id); }
+    finally { reading.delete(id); repaint(); }
   }
   const say = error => toast(error.code === 'video-moves-busy' ? tr('busy') : error.code === 'no-ai' ? tr('noAi') : error.code === 'no-scene' ? tr('needPicture') : error.code === 'no-line' ? tr('needLine') : error.message || tr('failed'));
   // The library's own pictures, newest first; favourites are the same list narrowed.
@@ -56,9 +89,9 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
   }
   function barView(value, way, plan) {
     const paid = status?.paid || [], chosen = writer(), names = [...paid.map(item => ({ id: item.id, name: item.name, best: item.recommended && paid.length > 1 })), ...(status?.local?.ready || !paid.length ? [{ id: 'local', name: tr('localAi') }] : [])];
-    const needText = way === 'picture' && value.pictureId && !pictureText(value.pictureId) && !plan;
+    const pictureLine = way === 'picture' && value.pictureId && !plan, busyReading = reading.has(value.pictureId);
     return `<div class="cvm-bar" data-planned="${Boolean(plan)}">${plan ? `<input type="text" class="cvm-line" data-cvm-line maxlength="600" aria-label="${esc(tr('lineLabel'))}" value="${esc(record(value).line || '')}">` : ''}
-      ${needText ? `<input type="text" class="cvm-has-ask" data-cvm-picture-text maxlength="600" placeholder="${esc(tr('askPicture'))}" value="${esc(record(value).pictureText || '')}">` : ''}
+      ${pictureLine ? `<input type="text" class="cvm-has-ask" data-cvm-picture-text maxlength="4000" aria-label="${esc(tr('pictureLabel'))}" placeholder="${esc(tr(busyReading ? 'readingPicture' : 'askPicture'))}" value="${esc(record(value).pictureText || pictureText(value.pictureId))}"${busyReading ? ' disabled' : ''}>` : ''}
       <div class="cvm-words"><button type="button" class="cvm-unfold" data-cvm-act="unfold"${working || value.disabled ? ' disabled' : ''}>${esc(tr(working ? 'working' : plan ? 'unfoldAgain' : 'unfold'))}</button>
       ${status ? `<span class="cvm-who" data-open="${writerOpen}"><button type="button" data-cvm-act="writer" aria-expanded="${writerOpen}"${working ? ' disabled' : ''}>${esc(tr('writerIs'))} <b>${esc(names.find(item => item.id === chosen)?.name || '')}</b></button><span class="cvm-menu" role="menu">${names.map(item => `<button type="button" role="menuitemradio" aria-checked="${item.id === chosen}" data-cvm-writer-pick="${esc(item.id)}">${esc(item.name)}${item.best ? `<small>${esc(tr('best'))}</small>` : ''}</button>`).join('')}</span></span>` : ''}
       ${plan && !working ? `<span class="cvm-state" role="status">${esc(tr('planned'))} · <button type="button" data-cvm-act="open">${esc(tr('show'))}</button></span>` : ''}</div></div>`;
@@ -96,6 +129,7 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
     const way = wayOf(value), plan = planOf(value), saved = record(value);
     const open = Boolean(plan && saved.open && saved.stageKey === value.stageKey && !value.making), showPick = way === 'picture' && !value.pictureId && !value.hasResult && !plan && !working;
     if (showPick) { void loadLibrary('recent'); if (stripOpen) void loadLibrary(tab); }
+    if (way === 'picture' && !plan) void readPicture(value);
     // The chosen picture fills the empty viewfinder, so the stage shows what the video will start from.
     const finder = host.querySelector('.cv-film-frame'), inFrame = finder?.querySelector('[data-cvm-frame-picture]'), wanted = way === 'picture' && !value.hasResult ? value.pictureUrl : '';
     if (finder && wanted) { if (!inFrame) { const image = document.createElement('img'); image.dataset.cvmFramePicture = ''; image.alt = ''; image.src = wanted; finder.prepend(image); } else if (inFrame.getAttribute('src') !== wanted) inFrame.src = wanted; } else inFrame?.remove();
@@ -130,7 +164,7 @@ export function createVideoMoves({ fetcher, storage, escapeHtml, toast = () => {
     if (!line) return toast(tr('needLine'));
     if (way === 'picture' && !value.pictureId) return toast(tr('needImage'));
     const typed = host.querySelector('[data-cvm-picture-text]')?.value.trim() || saved.pictureText || '';
-    const picture = hasText || pictureText(value.pictureId) || typed;
+    const picture = hasText || typed || pictureText(value.pictureId);
     if (way === 'picture' && !picture) return toast(tr('needPicture'));
     if (typed) keep(value, { pictureText: typed });
     const own = ++token; working = true; editing = -1; hasEditing = false; repaint();

@@ -1,8 +1,5 @@
 import sharp from 'sharp';
 import { normalizeRadioSettings } from './comfy-radio-workflow.mjs';
-export { AUDIO_FORMATS, isAudio } from './gallery-media-types.mjs';
-
-export const AUDIO_MIME={'.flac':'audio/flac','.mp3':'audio/mpeg','.wav':'audio/wav','.ogg':'audio/ogg','.oga':'audio/ogg','.opus':'audio/ogg','.m4a':'audio/mp4','.aac':'audio/aac'};
 
 // Only explicit native Music inputs are a generation recipe. A track title or
 // artist tag is descriptive metadata, never an instruction for generation.

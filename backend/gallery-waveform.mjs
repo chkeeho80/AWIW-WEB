@@ -4,9 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { fail } from './app-error.mjs';
+import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 
 const require = createRequire(import.meta.url);
-const fingerprint = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const tool = name => process.env['AWIW_' + name.toUpperCase() + '_PATH'] || (() => {
   try { const value = require(name === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe'); return typeof value === 'string' ? value : value.path; }
   catch { return name; }

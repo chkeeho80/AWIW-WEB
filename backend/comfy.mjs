@@ -62,7 +62,7 @@ import { createComfyMusicService } from './comfy-music-service.mjs';
 import { createComfyMusicSources } from './comfy-music-sources.mjs';
 import { createComfyVideoSources } from './comfy-video-sources.mjs';
 import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
-import { AUDIO_MIME } from './gallery-audio.mjs';
+import { AUDIO_MIME, mimeTypesFor } from './media-types.mjs';
 import { createComfyVideoProjects } from './comfy-video-projects.mjs';
 import { createComfyVideoProjectMedia } from './comfy-video-project-media.mjs';
 import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
@@ -88,6 +88,8 @@ const decodeVideoEnvironment = value => {
 const cleanText = (value, max = 300) => String(value ?? '').trim().slice(0, max);
 const composerJob = job => ['composer-image', 'composer-image-remix', 'composer-video', 'composer-video-prompt', 'composer-video-ideas', 'composer-video-upscale', 'composer-music'].includes(job?.origin);
 const trackedJob = job => Boolean(job?.prompt);
+// Output files a result can be shown or played from.
+const OUTPUT_PREVIEW_MIME = mimeTypesFor(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.mp4', '.webm', '.wav', '.mp3', '.flac', '.ogg']);
 const nativeTextRecipes = {
   'composer-video-ideas': { recipeId: VIDEO_IDEAS_COMFY_RECIPE_ID, outputNodeId: VIDEO_IDEAS_COMFY_OUTPUT_ID },
   'composer-image-remix': { recipeId: IMAGE_REMIX_COMFY_RECIPE_ID, outputNodeId: IMAGE_REMIX_COMFY_OUTPUT_ID },
@@ -1097,9 +1099,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
         : records.find(record => record.promptId === promptId)?.files[index];
     }
     if (!file) throw fail(404, 'The requested result is not in ComfyUI history.');
-    const mime = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
-      '.gif': 'image/gif', '.avif': 'image/avif', '.mp4': 'video/mp4', '.webm': 'video/webm',
-      '.wav': 'audio/wav', '.mp3': 'audio/mpeg', '.flac': 'audio/flac', '.ogg': 'audio/ogg' }[extname(file.filename).toLowerCase()];
+    const mime = OUTPUT_PREVIEW_MIME[extname(file.filename).toLowerCase()];
     if (!mime) throw fail(415, 'This output format cannot be previewed.');
     const owned = await ownedOutput(item, file);
     if (owned.state === 'missing') throw fail(404, 'This result file was deleted.');

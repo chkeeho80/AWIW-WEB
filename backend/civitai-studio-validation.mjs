@@ -2,6 +2,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { studioReferenceSnapshot } from './civitai-studio-reference-evidence.mjs';
 import { fail } from './app-error.mjs';
+import { mimeTypesFor } from './media-types.mjs';
 export { fail };
 
 export const MiB = 1024 * 1024;
@@ -27,7 +28,7 @@ export const hash = value => createHash('sha256').update(value).digest('hex');
 export const imageLimit = draft => draft.kind === 'article' ? 100 : 20;
 // Civitai's own post editor takes mp4 and webm videos up to 3840 px on a side, 15 minutes and 2047 MiB
 // (src/server/common/constants.ts mediaUpload). A video goes into an image post, never into an article.
-export const VIDEO_MIME = { mp4: 'video/mp4', webm: 'video/webm' };
+export const VIDEO_MIME = mimeTypesFor(['mp4', 'webm']);
 export const VIDEO_LIMITS = { side: 3840, seconds: 900, bytes: 2047 * MiB };
 export const isStudioVideo = image => image?.mediaType === 'video';
 export const includedResources = image => (image.resources || []).filter(resource => resource.included !== false);

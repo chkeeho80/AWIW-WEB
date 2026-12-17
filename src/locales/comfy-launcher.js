@@ -91,6 +91,7 @@ const ignite = [
  ['runsInfo','Last {count} runs · height shows how long each stayed on','지난 실행 {count}번 · 눈금 높이는 켜져 있던 시간'],['ranFor','on for {duration}','{duration} 켜져 있었음'],['onNow','on now','지금 켜져 있음'],['neverReady','never became ready','켜지지 못함'],['backToCurrent','Back to this run','지금 실행으로'],['runOf','Output of the {time} run','{time} 실행의 글'],
  ['presetSheetHelp','Choosing a preset loads its settings here. Nothing restarts until you say so.','프리셋을 고르면 그 설정이 여기에 들어와요. 다시 시작하기 전에는 아무것도 바뀌지 않아요.'],['discardYes','Discard and switch','버리고 바꾸기'],['keep','Keep','그대로 두기'],['overwritePreset','Overwrite this preset','이 프리셋에 덮어쓰기'],
  ['levelAll','All','전체'],
- ['remoteLine','{state} · {url}','{state} · {url}']
+ ['remoteLine','{state} · {url}','{state} · {url}'],
+ ['engine_ready','Ready','준비됨'],['engine_starting','Starting','시작하는 중'],['engine_offline','Not reachable','연결 안 됨'],['engine_failed','Stopped with an error','오류로 멈춤']
 ];
 registerMessages('comfyLauncher', { en: Object.fromEntries(ignite.map(([key,en])=>[key,en])), ko: Object.fromEntries(ignite.map(([key,,ko])=>[key,ko])) });

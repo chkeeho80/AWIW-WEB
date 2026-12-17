@@ -135,7 +135,7 @@ export async function createYouTubeActionCard({dataDir,prepareReview,executeMuta
   if(!plain(native)||!uuid(native.jobId)||native.operationId!==row.cardId||native.action!==action||!nativeStates.includes(native.status)||row.jobId&&row.jobId!==native.jobId)throw fail('youtube_action_card_review_unavailable');
   const output={jobId:native.jobId,status:native.status};
   if(['queued','checking','initiating','uploading','executing','complete','needs-review','recovered','failed','interrupted'].includes(native.phase))output.phase=native.phase;
-  const errors=[...Object.keys(scheduleErrors),'youtube_invalid_request','youtube_auth_required','youtube_scope_required','youtube_network','youtube_quota_exceeded','youtube_api_disabled','youtube_permission_denied','youtube_api_error','youtube_storage_unavailable','youtube_canceled','youtube_closed','youtube_review_stale','youtube_asset_changed','youtube_asset_invalid','youtube_upload_uncertain','youtube_mutation_uncertain'];
+  const errors=[...Object.keys(scheduleErrors),'youtube_invalid_request','youtube_auth_required','youtube_scope_required','youtube_network','youtube_quota_exceeded','youtube_api_disabled','youtube_permission_denied','youtube_api_error','youtube_storage_unavailable','youtube_canceled','youtube_closed','youtube_review_stale','youtube_asset_changed','youtube_asset_invalid','youtube_upload_uncertain','youtube_upload_expired','youtube_mutation_uncertain'];
   if(errors.includes(native.errorCode))output.errorCode=native.errorCode;
   if(action==='upload'){const total=row.review.asset.bytes;output.totalBytes=total;output.bytesSent=Number.isSafeInteger(native.bytesSent)&&native.bytesSent>=0&&native.bytesSent<=total?native.bytesSent:0;}
   if(native.status==='complete'){

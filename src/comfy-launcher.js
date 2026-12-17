@@ -5,6 +5,7 @@ import { formatComfyLogEntries } from './comfy-launcher-log-format.js';
 import {launcherIsRemote,launcherConfigurationChanges,launcherMetrics,launcherLogGroups} from './comfy-launcher-presentation.js';
 import { logicalRect } from './ui-geometry.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { engineStateOfEnvironment, reportRuntime } from './comfy-engine.js';
 export { cleanComfyOutput, classifyComfyOutput, formatComfyLogLines, formatComfyLogEntries } from './comfy-launcher-log-format.js';
 const tr = (key, values) => t('comfyLauncher.' + key, values);
 const defaults = () => ({ memory:'automatic',manager:'disabled',attention:'automatic',previewMethod:'default',disableSmartMemory:false,outputDirectory:'',modelsDirectory:'',extraModelPathsConfigs:[],advancedArguments:'' });
@@ -36,10 +37,16 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   const between = (from,to) => Math.max(0,(new Date(to).getTime()-new Date(from).getTime())/1000);
   const duration = seconds => {const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60);return h?tr('durH',{h,m}):m?tr('durM',{m}):tr('durS',{s:Math.round(seconds)});};
   const mode = () => !getEnvironment()?.id?'none':launcherIsRemote(getEnvironment())?'remote':'local';
+  // On, starting and failed are the app's one engine state (comfy-engine), so this page and every other mark agree.
+  // The process's own state adds only what the engine cannot know: stopping, and a run that is up but not answering yet.
+  const engine = () => engineStateOfEnvironment(getEnvironment());
   const power = () => {
     if(!state.loaded)return 'loading';
-    const value=runtime().state||'stopped';
-    return value==='running'?'on':value==='starting'||value==='starting-slow'?'starting':value==='stopping'?'stopping':value==='failed'?'failed':'off';
+    const value=runtime().state||'stopped',shared=engine();
+    if(value==='stopping')return 'stopping';
+    if(shared==='ready')return runtime().owned?'on':'off';
+    if(shared==='starting'||['starting','starting-slow','running'].includes(value))return 'starting';
+    return shared==='failed'?'failed':'off';
   };
   const elapsed = () => runtime().startedAt?between(runtime().startedAt,Date.now()):0;
   const usualStart = () => {const times=(state.snapshot?.history||[]).filter(run=>run.readyAt&&run.startedAt).slice(0,9).map(run=>between(run.startedAt,run.readyAt)).sort((a,b)=>a-b);return times.length?Math.max(3,times[Math.floor(times.length/2)]):12;};
@@ -57,7 +64,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   }
   function statusView(){
     const r=runtime(),p=power(),env=getEnvironment()||{},status=state.loaded?r.state||'stopped':'loading';
-    const elsewhere=p==='off'&&!r.owned&&env.connection==='connected';
+    const elsewhere=p==='off'&&!r.owned&&engine()==='ready';
     const head=p==='starting'?`${esc(tr('headStarting'))}<span class="cl-sec" data-cl-sec>${esc(tr('seconds',{seconds:elapsed().toFixed(1)}))}</span>`
       :esc(tr(p==='loading'?'status_loading':p==='on'?(state.justOn?'headJustOn':'headOn'):p==='stopping'?'headStopping':p==='failed'?'headFailed':elsewhere?'headElsewhere':r.state==='interrupted'?'headInterrupted':'headOff'));
     const last=(state.snapshot?.history||[]).find(run=>run.startedAt);
@@ -376,7 +383,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   function render(){
     const env=getEnvironment();
     if(!env?.id)return `<div class="cl-ignite cl-plain" data-mode="none"><div class="cl-left"><h1 class="cl-head">ComfyUI</h1><p class="cl-since">${esc(tr('noEnv'))}</p><div class="cl-sheet-env" data-cl-environment>${renderEnvironment()}</div></div></div>`;
-    if(launcherIsRemote(env))return `<div class="cl-ignite cl-plain" data-mode="remote"><div class="cl-top" data-cl-top>${topView()}</div><div class="cl-left"><div data-cl-status><h1 class="cl-head">${esc(env.name||tr('title'))}</h1><p class="cl-since">${esc(tr('remoteLine',{state:env.connection||'',url:env.url}))}</p></div><div class="cl-remote-notice"><h3>${esc(tr('remoteTitle'))}</h3><p>${esc(tr('remoteHelp'))}</p><p>${esc(tr(env.hasToken?'remoteTokenSaved':'remoteNoToken'))}</p></div><div class="cl-acts"><button type="button" class="cl-go" data-comfy="edit-env">${esc(tr('remoteEdit'))}</button></div></div><div class="cl-sheet${state.sheet==='env'?' on':''}" data-cl-sheet>${state.sheet==='env'?sheetView():''}</div></div>`;
+    if(launcherIsRemote(env))return `<div class="cl-ignite cl-plain" data-mode="remote"><div class="cl-top" data-cl-top>${topView()}</div><div class="cl-left"><div data-cl-status><h1 class="cl-head">${esc(env.name||tr('title'))}</h1><p class="cl-since">${esc(tr('remoteLine',{state:tr('engine_'+engine()),url:env.url}))}</p></div><div class="cl-remote-notice"><h3>${esc(tr('remoteTitle'))}</h3><p>${esc(tr('remoteHelp'))}</p><p>${esc(tr(env.hasToken?'remoteTokenSaved':'remoteNoToken'))}</p></div><div class="cl-acts"><button type="button" class="cl-go" data-comfy="edit-env">${esc(tr('remoteEdit'))}</button></div></div><div class="cl-sheet${state.sheet==='env'?' on':''}" data-cl-sheet>${state.sheet==='env'?sheetView():''}</div></div>`;
     return `<div class="cl-ignite" data-mode="local" data-power="${power()}"><div class="cl-top" data-cl-top>${topView()}</div><div class="cl-left"><div data-cl-status>${statusView()}</div><div data-cl-error>${state.error&&!state.settingsPanel?`<p class="cl-error" role="alert">${esc(state.error)}</p>`:''}</div><div data-cl-notice>${state.notice&&!state.settingsPanel?`<p class="cl-notice">${esc(state.notice)}</p>`:''}</div><p class="cl-say" data-cl-options>${sayView()}</p><div class="cl-acts" data-cl-configuration-footer>${actsView()}</div></div><div class="cl-right"><div class="cl-runline" data-cl-runline>${runlineView()}</div><div class="cl-stream" data-cl-log-content tabindex="0" aria-label="${esc(tr('logs'))}"><div class="cl-inner"><i class="cl-thread"></i><p class="cl-empty" data-cl-empty></p><button type="button" class="cl-word cl-all" data-cl-action="unfold" hidden></button></div></div><div class="cl-tools"><span data-cl-levels>${levelsView()}</span><span data-cl-find>${findView()}</span><span data-cl-links>${linksView()}</span></div></div><div class="cl-runs" data-cl-recent-runs>${runsView()}</div><div class="cl-sheet${state.sheet?' on':''}" data-cl-sheet data-key="${esc(state.sheet)}">${sheetView()}</div><div class="cl-ask-slot" data-cl-ask>${state.settingsPanel?'':askView()}</div><div data-cl-settings-slot>${settingsView()}</div></div>`;
   }
   // Everything the screen can show, sheets and unfolded text included: the tests read this in one piece.
@@ -389,9 +396,9 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   }
   function put(selector,html){const node=host?.querySelector(selector);if(!node)return null;if(painted.get(node)!==html){node.innerHTML=html;painted.set(node,html);}return node;}
   function noteState() {
-    const now=runtime().state||'stopped',wasStarting=['starting','starting-slow'].includes(view.lastState);
-    if(wasStarting&&now==='running'){state.justOn=true;clearTimeout(view.justTimer);view.justTimer=setTimeout(()=>{state.justOn=false;if(host)paintLive();},2600);view.justTimer.unref?.();}
-    if(['starting','starting-slow'].includes(now)&&!wasStarting){view.lift=0;state.allOpen=false;state.openGroups.clear();}
+    const now=power(),wasStarting=view.lastState==='starting';
+    if(wasStarting&&now==='on'){state.justOn=true;clearTimeout(view.justTimer);view.justTimer=setTimeout(()=>{state.justOn=false;if(host)paintLive();},2600);view.justTimer.unref?.();}
+    if(now==='starting'&&!wasStarting){view.lift=0;state.allOpen=false;state.openGroups.clear();}
     view.lastState=now;
   }
   function paintHead() {
@@ -453,7 +460,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
           // latest choice next, without showing the earlier run's response.
           if(revision!==logRevision)continue;
           const previousState=state.snapshot?.runtime?.state;
-          state.snapshot=snapshot;
+          state.snapshot=snapshot;reportRuntime(id,snapshot.runtime?.state);
           if(options){
             if(initial){state.options=options;state.draft={...defaults(),...structuredClone(options.config)};state.presetName=selected()?.builtin?'':selected()?.name||'';state.loaded=true;}
             else if(options.capabilities&&!equal(state.options.capabilities,options.capabilities)){
@@ -478,7 +485,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     runtimeMutation=pending;
     try{
       const snapshot=await pending;if(generation!==epoch)return false;
-      state.snapshot=snapshot;state.logRunId='';logRevision++;
+      state.snapshot=snapshot;state.logRunId='';logRevision++;reportRuntime(envId,snapshot.runtime?.state);
       onChange({kind:'runtime',runtime:runtime()});
       return true;
     }finally{if(generation===epoch&&runtimeMutation===pending)runtimeMutation=null;}
@@ -634,7 +641,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
       slot.innerHTML=renderEnvironment();
       slot.querySelectorAll('.comfy-registration').forEach((row,index)=>{const open=disclosures.get(row.dataset.comfyDisclosure||String(index));if(open!==undefined)row.open=open;});
     }
-    put('[data-cl-top]',topView());paintHead();
+    if(mode()==='local')paintLive();else paint();
   }
   return {render,renderAll,mount,unmount,refresh,refreshEnvironment};
 }

@@ -34,10 +34,12 @@ export function normalizeComposerWorks(value) {
     if(!object(item.snapshot))throw fail(400,'Invalid work snapshot.');
     if(typeof item.updatedAt!=='string'||!Number.isFinite(Date.parse(item.updatedAt)))throw fail(400,'Invalid work date.');
     if(item.saveKind!==undefined&&!['auto','manual'].includes(item.saveKind))throw fail(400,'Invalid work save kind.');
+    // autoTitle: the name the app gave from the work's content. It only counts while it still equals the title.
+    if(item.autoTitle!==undefined&&(typeof item.autoTitle!=='string'||item.autoTitle.length>160))throw fail(400,'Invalid automatic work name.');
     for(const key of ['savedAt','deletedAt','restoredAt'])if(item[key]!==undefined&&!timestamp(item[key]))throw fail(400,'Invalid work '+key+'.');
     if(item.deletedAt&&item.restoredAt&&Date.parse(item.deletedAt)<=Date.parse(item.restoredAt))throw fail(400,'Invalid work deletion date.');
     return {id:item.id,title:item.title.trim(),snapshot:structuredClone(item.snapshot),updatedAt:item.updatedAt,
-      ...(item.saveKind?{saveKind:item.saveKind}:{}),...Object.fromEntries(['savedAt','deletedAt','restoredAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]))};
+      ...(item.saveKind?{saveKind:item.saveKind}:{}),...(item.autoTitle&&item.autoTitle===item.title.trim()?{autoTitle:item.autoTitle}:{}),...Object.fromEntries(['savedAt','deletedAt','restoredAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]))};
   });
   if(items.filter(item=>!item.deletedAt).length>128)throw fail(400,'Too many active composer works.');
   const openIds=[...new Set(value.openIds)];
@@ -141,11 +143,39 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
         await archive.save({schemaVersion:1,kind:archiveKind,work:item,...(prior&&!isDeepStrictEqual(prior.snapshot,item.snapshot)?{previousWork:prior}:{})});await archive.flush();
       }
       const next={...collections,[kind]:{revision:revision+1,state:safeState}};
+      const deletedNow=[...pendingArchives.values()];
       if(useDatabase)works.save(kind,next[kind]);else await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
       memoryHistory?.commit(kind,collections[kind]?.state,safeState);
       collections=next;
+      for(const {kind:deletedKind,item} of deletedNow)announceDeleted(deletedKind,[item]);
       return get(kind);
     });
+  }
+  // A deleted work takes the runs it alone owned along (its snapshot's jobIds). The owner of those runs follows the
+  // deletions of its kind: it hears the run IDs no live work still lists, once when it starts following (works deleted
+  // before, kept in composer-work-archive) and after each deletion. Deleted works have no restore, so deletion is final.
+  const followers=new Map();
+  const workRunIds=item=>[item?.snapshot,item?.previousWork?.snapshot].flatMap(snapshot=>Array.isArray(snapshot?.jobIds)?snapshot.jobIds:[]).filter(id=>typeof id==='string');
+  function orphanedRuns(kind,items){
+    const live=new Set((collections[kind]?.state?.items||[]).filter(item=>!item.deletedAt).flatMap(workRunIds));
+    return [...new Set(items.flatMap(workRunIds))].filter(id=>!live.has(id));
+  }
+  function announceDeleted(kind,items,only){
+    const ids=orphanedRuns(kind,items);if(!ids.length)return;
+    for(const forget of only?[only]:followers.get(kind)||[])Promise.resolve().then(()=>forget(ids)).catch(error=>console.error('AWIW could not remove the runs of a deleted '+kind+' work:',error.message));
+  }
+  function followDeletedWorkRuns(kind,forget){
+    if(!kinds.includes(kind)||typeof forget!=='function')throw new TypeError('Follow the deleted works of one known kind with a run-removal function.');
+    if(!followers.has(kind))followers.set(kind,new Set());followers.get(kind).add(forget);
+    void enqueue(async()=>{
+      const directory=path.join(dataDir,'composer-work-archive',kind),archived=[];
+      for(const entry of await readdir(directory,{withFileTypes:true}).catch(()=>[])){
+        if(!/^[a-f0-9]{64}\.json$/.test(entry.name)||!entry.isFile())continue;
+        try{const record=JSON.parse(await readFile(path.join(directory,entry.name),'utf8'));archived.push({...record?.work,previousWork:record?.previousWork});}catch{/* an unreadable archive names no runs */}
+      }
+      announceDeleted(kind,archived,forget);
+    }).catch(error=>console.error('AWIW could not read the deleted '+kind+' works:',error.message));
+    return ()=>followers.get(kind)?.delete(forget);
   }
   function enqueue(operation) {
     const result=mutations.then(operation);
@@ -221,6 +251,7 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
     referencingWorks,
     referencedAssetIds:async()=>(await referenceUsage()).assetIds,
     saveVoiceTranscriptWork,
+    followDeletedWorkRuns,
     async handle({method,path:route,body,query}) {
       if (route === '/api/composer/works/music/mcp/work') {
         const values = query instanceof URLSearchParams ? Object.fromEntries(query) : query || {};

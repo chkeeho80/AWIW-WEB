@@ -51,16 +51,13 @@ Processing queries are read-only and restricted to an owned video under the curr
 
 The job journal retains up to 10,000 operations and 32 MiB, then refuses new changes rather than discarding old request IDs. Each approval-card journal is bounded to 1,000 cards and 16 MiB. Account replacement and disconnect are blocked during active changes. Playlist entry insertion and replies recheck the parent immediately before dispatch, but cannot eliminate remote races where Google provides no atomic parent condition.
 
-## App integration and records
+## Records and reading results
 
-The detailed contracts below are in Korean.
+These detailed references are in Korean.
 
-- [Full-app MCP contract](local-mcp-partner-2026-10-19.md): tool groups, permissions and execution conditions.
-- [MCP execution records](mcp-execution-history.md): callers, retained outcomes and recovery.
-- [Event delivery](mcp-events.md): subscriptions, disconnects and duplicate delivery.
-- [Speech transcription timing](voice-transcription-timing.md): supported observations and timing limits.
-
-- [Media results and presentation](mcp-media-results.md): reading material, displaying results and client limits.
+- [MCP execution history](mcp-execution-history.md): callers, retained outcomes and recovery.
+- [MCP media results](mcp-media-results.md): reading material, showing results and client limits.
+- [Speech transcription timing](voice-transcription-timing.md): what can be observed and the limits of timing.
 
 ## Shared Edit contracts
 
@@ -103,13 +100,8 @@ Discover the currently connected `awiw_app_video_edit_*` tools and inspect their
 
 `color_match` compares decoded source RGB samples and returns an **advisory proposal**. It does not change the work or record quality acceptance. Apply the proposal explicitly, render, and inspect actual encoded skin, sky, clothing, the boundary, and the complete shot over time. Moving subjects and intentional lighting differences can make pixel measurements misleading. Processing success, an audio stream, or improved numbers do not establish visual or listening quality.
 
-## Director Film
+## Director canvas
 
-New Director works are produced through a connected director AI. The app's dedicated chat uses the same production contract, while the workspace shows progress, a production map, results and feedback. Check [Current support](current-support.en.md) for scope and limitations.
+The Director canvas screen and MCP share the same store under `/api/canvas`, with routes for canvases, stories, the trash, library lookup, lip sync, places and face checks. Outside AIs use the `awiw_canvas_*` tools: `awiw_canvas_guide` for the card kinds and order, `awiw_canvas_boards_list`, `board_create` and `board_get` for films, `awiw_canvas_make` to make a card and `awiw_canvas_apply` to apply edits. Approving preset stages and accepting results stay with the person. For the screen, see [Director](director.en.md).
 
-- [Draft authoring](director-mcp-authoring.md): retain the request, story, shots and material plan.
-- [Shot execution and recovery](director-mcp-shot-execution.md): submit generation, inspect status and recover completed work.
-- [Editing, review and delivery](director-mcp-film.md): used ranges, connection judgments, repair and result versions.
-- [Film audio](director-film-audio.md): sound plans, references, edits, measurements and observation limits.
-
-A successful call or a linked reference does not establish visual or audio quality. Keep the inspected material, revised version and unverified observations distinct.
+A successful call does not prove the picture or sound is good. Keep what was actually inspected, the revised version and what was not checked apart.

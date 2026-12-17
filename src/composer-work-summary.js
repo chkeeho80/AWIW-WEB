@@ -5,6 +5,18 @@ const short=(value,length=150)=>{const result=text(value);return result.length>l
 const file=value=>text(value).split(/[\\/]/).at(-1)?.replace(/\.(safetensors|gguf|pt|pth|ckpt)$/i,'')||'';
 const engines={'ace-step-1.5':'ACE-Step 1.5','yue2':'YuE 2','wan2.2':'Wan 2.2','wan22-i2v':'Wan 2.2','ltx2':'LTX','ltx2.3':'LTX 2.3','ltx23':'LTX 2.3','minimax-h3':'H3','minimax-h3-ref2va':'H3 Ref2VA','reference-edit':'Qwen','native-inpaint':'Fun Union','flux3-reference-edit':'FLUX.3'};
 
+// The words a work is about: its prompt (or lyrics, script, spoken text) and, without one, the source file it started from.
+function contentText(kind,snapshot,{draft,editor,editing}){
+  if(kind==='image')return editing?editor.replacementPrompt||editor.generationPrompt||editor.source?.name:draft.prompt||snapshot.source?.name;
+  if(kind==='music')return draft.lyrics||draft.style||snapshot.materials?.theme;
+  if(kind==='radio')return snapshot.premise||draft.script||(Array.isArray(draft.lines)?draft.lines.map(line=>line.text||'').join(' '):'');
+  if(kind==='voice')return snapshot.mode==='stt'?snapshot.transcript||snapshot.source?.name:draft.text;
+  if(kind==='video')return draft.prompt||snapshot.description;
+  if(kind==='motion')return [snapshot.base?.name,snapshot.ref?.name].filter(Boolean).join(' → ');
+  if(kind==='prompt')return snapshot.text||snapshot.manualText||snapshot.positivePrompt||snapshot.prompt||snapshot.finalText||snapshot.idea;
+  return '';
+}
+
 // Derive small, read-only descriptions from the saved authoring snapshot. Never
 // use the currently edited draft or load full-size media just to open a picker.
 export function describeSavedWork(kind,value={}) {
@@ -14,14 +26,7 @@ export function describeSavedWork(kind,value={}) {
   const mode=kind==='image'?workText(basic?'basicImage':editing?'editImage':'createImage'):workText(kind);
   const recipe=text(kind==='voice'?(snapshot.mode==='stt'?draft.sttModel||'qwen3-asr-0.6b':draft.model||'qwen3-tts-custom-voice'):editing?editor.engine:draft.recipeId||draft.engine);
   const model=kind==='voice'?({'qwen3-tts-custom-voice':'Qwen3-TTS 1.7B','qwen3-tts-0.6b-custom-voice':'Qwen3-TTS 0.6B','cosyvoice3-0.5b':'CosyVoice3','qwen3-asr-0.6b':'Qwen3-ASR 0.6B','whisper-large-v3-turbo':'Whisper large-v3-turbo'}[recipe]||file(recipe)):editing?(engines[recipe]||file(recipe)):engines[recipe]||file(draft.checkpoint||draft.model||draft.models?.primary||draft.models?.diffusion||draft.models?.unet||recipe);
-  let summary='';
-  if(kind==='image')summary=editing?editor.replacementPrompt||editor.generationPrompt||editor.source?.name:draft.prompt;
-  else if(kind==='music')summary=draft.lyrics||draft.style||snapshot.materials?.theme;
-  else if(kind==='radio')summary=snapshot.premise||draft.script||(Array.isArray(draft.lines)?draft.lines.map(line=>line.text||'').join(' '):'');
-  else if(kind==='voice')summary=snapshot.mode==='stt'?snapshot.transcript||snapshot.source?.name:draft.text;
-  else if(kind==='video')summary=draft.prompt||snapshot.description;
-  else if(kind==='motion')summary=[snapshot.base?.name,snapshot.ref?.name].filter(Boolean).join(' → ');
-  else if(kind==='prompt')summary=snapshot.text||snapshot.manualText||snapshot.positivePrompt||snapshot.prompt||snapshot.finalText||snapshot.idea;
+  const summary=contentText(kind,snapshot,{draft,editor,editing});
   const dimensionsSource=editing?editor.source||{}:draft;
   const dimensions=Number(dimensionsSource.width)>0&&Number(dimensionsSource.height)>0?`${dimensionsSource.width} × ${dimensionsSource.height}`:'';
   const duration=Number(draft.maxDuration||draft.duration||snapshot.targetSeconds)||(Number(draft.frames)>0&&Number(draft.fps)>0?draft.frames/draft.fps:0);
@@ -29,6 +34,24 @@ export function describeSavedWork(kind,value={}) {
   const promptStage=kind==='prompt'&&snapshot.savedView?workText(snapshot.savedView==='final'?'finalStage':'draftStage'):'';
   const metadata=[mode,kind==='voice'?(snapshot.mode==='stt'?'STT':'TTS'):'',model,promptFormat,promptStage,dimensions,duration>0?workText('durationSeconds',{seconds:Math.round(duration*10)/10}):''].filter(Boolean).join(' · ');
   return {icon:kind==='music'||kind==='radio'||kind==='voice'?'music':kind==='video'||kind==='motion'?'video':kind==='prompt'?'file':'image',metadata:short(metadata,180),summary:short(summary),searchText:text(summary).slice(0,65536)};
+}
+
+// A new work is named from what is in it, the way a reader would call it: the opening words of its prompt
+// (weights, LoRA tags and section marks left out), or the name of the file it started from. '' while it is empty.
+const QUALITY=/^(masterpiece|best quality|high quality|highres|absurdres|ultra[- ]detailed|very aesthetic|8k|4k|score \d+(?: up)?)$/i;
+export function autoWorkTitle(kind,value={}) {
+  const snapshot=value.snapshot||value,draft=snapshot.draft||snapshot.settings||snapshot.scenes?.[0]?.settings||{};
+  const workspace=snapshot.editor||{},editor=workspace.workspaceVersion===1?(workspace.mode==='ai'?workspace.ai:workspace.basic)||{}:workspace,editing=kind==='image'&&snapshot.editorVisible;
+  const words=text(text(contentText(kind,snapshot,{draft,editor,editing}))
+    .replace(/<[^>]*>/g,' ').replace(/\[[^\]]*\]/g,' ').replace(/\(([^():]*):[\d.]+\)/g,'$1').replace(/[()[\]{}]/g,' ')
+    .replace(/\.(png|jpe?g|webp|avif|gif|mp4|webm|mov|wav|mp3|flac|ogg)$/i,'').replace(/[_]+/g,' ').replace(/\s*,\s*/g,', ').replace(/^[\s,.;:!?·-]+/,''));
+  if(!words)return '';
+  // Whole phrases are kept, so a name never stops on a dangling word; a first phrase too long is cut at a word.
+  const phrases=words.split(/(?<=[.!?。])\s/)[0].split(', ').filter(phrase=>phrase&&!QUALITY.test(phrase));
+  let title='';
+  for(const phrase of phrases){const next=title?title+', '+phrase:phrase;if(next.length>48&&title)break;title=next;}
+  if(title.length>48){let cut='';for(const word of title.split(' ')){const next=cut?cut+' '+word:word;if(next.length>48&&cut)break;cut=next;}title=cut;}
+  return title.slice(0,60).replace(/[\s,.;:·-]+$/,'');
 }
 
 export function savedWorkMatches(kind,value,query='') {

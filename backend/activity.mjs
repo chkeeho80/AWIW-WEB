@@ -172,10 +172,6 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       item={id:activityId('studio:'+j.id+':'+(j.submissionId||'import')),domain:'civitai',action:'studio-submit',// (A post holding videos is named for them: pictures only → image post, videos only → video post, both → picture and video post.)
       titleEn:j.kind==='article'?'Article draft submission':j.videos>0?(j.pictures>0?'Picture and video post draft submission':'Video post draft submission'):'Image post draft submission',
       titleKo:j.kind==='article'?'아티클 초안 전송':j.videos>0?(j.pictures>0?'그림·영상 게시물 초안 전송':'영상 게시물 초안 전송'):'이미지 게시물 초안 전송',target:j.title,status:status(j.state),createdAt:j.submissionStartedAt||j.updatedAt||j.createdAt,updatedAt:j.updatedAt,route:route('civitai','studio'),detail:{facts:[fact('Draft ID','초안 ID',j.id),...(j.remote?.url?[fact('Remote draft','전송된 초안',j.remote.url)]:[])],errors:errors(j.error),message:j.state==='uncertain'?'Check the remote draft before attempting another submission.':''}};
-    } else if(event.kind==='prompt-saved'){
-      const savedKey='prompt-saved:last:'+j.id;if(event.imported&&store.getState(savedKey)===j.updatedAt)return;store.setState(savedKey,j.updatedAt||'');
-      const titles={saved:['Prompt saved','프롬프트 저장'],updated:['Saved prompt updated','저장된 프롬프트 수정'],removed:['Saved prompt removed','저장된 프롬프트 삭제']},t=titles[j.action]||titles.saved;
-      item={id:activityId('prompt-saved:'+j.id+':'+(event.imported?j.updatedAt:randomUUID())),domain:'prompts',action:'prompt-'+j.action,titleEn:t[0],titleKo:t[1],target:j.title,status:'complete',createdAt:event.imported?j.updatedAt:stamp(),route:route('activity','all'),detail:{facts:[fact('Prompt ID','프롬프트 ID',j.id)],errors:[]}};
     }
     if(item){
       if(event.kind==='comfy-job'&&j.kind==='execution'&&typeof j.requestId==='string'&&/^[a-f0-9]{64}$/.test(j.requestFingerprint||'')){
@@ -245,7 +241,7 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
     const failedSources=[];
     for(const [kind,get]of Object.entries(providers)){
       const stage={'scan':'activity.providerScan','source-sync':'activity.providerSync','comfy-job':'activity.providerComfy'}[kind];
-      try{measureRuntimeSync(stage,()=>{for(const data of get()||[])store.transaction(()=>captureUnsafe({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{}),...(kind==='prompt-saved'?{imported:true}:{})}));});}catch(error){failedSources.push(kind);console.error('Activity observation failed:',kind,text(error.message,1000));}
+      try{measureRuntimeSync(stage,()=>{for(const data of get()||[])store.transaction(()=>captureUnsafe({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{})}));});}catch(error){failedSources.push(kind);console.error('Activity observation failed:',kind,text(error.message,1000));}
     }
     return {observedAt:stamp(),availability:{status:failedSources.length?'partial':'ready',failedSources}};
   });}

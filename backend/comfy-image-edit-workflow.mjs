@@ -1,7 +1,7 @@
 import { listRecipes } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectPoseGuide, inspectAuxGuide, inspectStructureGuideModes, normalizeStructureGuide, QWEN_UNION_RECIPE, QWEN_UNION_GUIDED_RECIPE, unionSamplingSize, unionSamplingSchedule } from './comfy-image-edit-engine.mjs';
-import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isDirectorOpeningCompositionRequest, isPreparedReferenceRemoval } from './comfy-image-edit-prompts.mjs';
+import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isPreparedReferenceRemoval } from './comfy-image-edit-prompts.mjs';
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
 import { fail as appFail } from './app-error.mjs';
@@ -384,11 +384,11 @@ export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'can
 
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
   replacementPrompt = '', scenePrompt = '', referenceFile = '', moreReferenceFiles = [], selectionBounds, promptPreparation, engine = 'reference-edit', seed,
-  directorOpeningCompositionRequest, generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false,
+  generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false,
   structureGuide = null, guideFile = '', controlStrength = 1,
   maskExpansion = 3, feather = 1, contextPadding = null,
   steps = engine === MOSS_EDIT_ENGINE ? 30 : engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
-  const generationOptions = imageEditGenerationOptions({ engine, operation, generationMode, outputSize, loras, referenceFile, structureGuide, directorOpeningCompositionRequest });
+  const generationOptions = imageEditGenerationOptions({ engine, operation, generationMode, outputSize, loras, referenceFile, structureGuide });
   if (engine === MOSS_EDIT_ENGINE) {
     if (cropFile || maskFile || crop || selectionBounds || structureGuide || guideFile || promptPreparation)
       throw Object.assign(fail('moss_edit_scope_unsupported', 'MOSS editing supports one whole source image and up to three reference images, without masks, crop regions or structure guides.'), { statusCode: 409 });
@@ -455,8 +455,6 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   // Drawn at the size of the part being changed, between one megapixel and 2.4: drawn at one megapixel a face 120 pixels tall
   // came out with smeared, uneven eyes; at 2.4 the same shot had clear eyes, lids and irises.
   const drawMegapixels = Math.round(Math.min(2.4, Math.max(1, crop.width * crop.height / 1e6)) * 100) / 100;
-  const directorOpeningComposition = isDirectorOpeningCompositionRequest(directorOpeningCompositionRequest);
-  if (directorOpeningComposition && (native || operation !== 'modify')) throw fail('director_opening_composition_engine_invalid', 'Keep the owned Director opening reference composition.');
   const schedule = native ? unionSamplingSchedule({ ...samplingSize, steps }) : null;
   const preparedReferenceRemoval = isPreparedReferenceRemoval({ engine, operation, replacementPrompt, promptPreparation });
   const components = editComponents(schemas, snapshot, { engine });
@@ -471,7 +469,6 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     sourceFile: relativePath(sourceFile, 'Source image'), cropFile: relativePath(cropFile, 'Crop image'),
     maskFile: relativePath(maskFile, 'Selection mask'), crop: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, crop[key]])),
     operation, replacementPrompt: operation !== 'remove' || flux3 || preparedReferenceRemoval ? replacementPrompt.trim() : '', scenePrompt: scenePrompt.trim(),
-    ...(directorOpeningComposition ? { sceneComposition: { version: 1, mode: 'director-opening-full-scene' } } : {}),
     ...(promptPreparation ? { promptPreparation: structuredClone(promptPreparation) } : {}),
     ...(referenceFile ? { referenceFile: relativePath(referenceFile, 'Reference image') } : {}),
     // FLUX.3 takes more than one picture to take from: the same person from the side as well as from the front.
@@ -508,7 +505,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
       resolution: 'resize', 'resolution.megapixels': settings.sampling.megapixels, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}),
       ...Object.fromEntries((settings.moreReferenceFiles || []).map((file, index) => [`images.image${index + 2}`, workflow.add('LoadImage', { image: file }, `Desired content reference ${index + 2}`)()])) });
   } else {
-    const instruction = imageEditInstruction(settings, { directorOpeningCompositionRequest });
+    const instruction = imageEditInstruction(settings);
     encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: settings.qwenResolution || 1024,
       ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae(),
         // The Qwen 2.1 encoder takes up to sixteen pictures: further references (a face beside a body) follow as image_3 and on.

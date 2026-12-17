@@ -43,8 +43,6 @@ const plain = value => Boolean(value && typeof value === 'object' && !Array.isAr
 const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 /** @param {unknown} value @returns {string} */
 export const videoRecordDigest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-const digest = videoRecordDigest;
-const trimRange = videoTrimRange;
 
 // Pure saved-video projections. Keep legacy field selection and serialized hash
 // inputs exact; these records are also used by ordinary video Relay history.

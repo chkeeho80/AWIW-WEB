@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createRequire } from 'node:module';
-import { AUDIO_MIME } from './gallery-audio.mjs';
+import { AUDIO_MIME } from './media-types.mjs';
 import { fail } from './app-error.mjs';
 
 const require = createRequire(import.meta.url), execute = promisify(execFile);

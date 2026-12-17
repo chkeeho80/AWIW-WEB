@@ -168,3 +168,23 @@
 #main .ipp-sig-inspector:not(.isg-in-video) .isg-colours { flex-wrap:nowrap; gap:5px; }
 #main .ipp-sig-inspector:not(.isg-in-video) :is(.isg-colours button,.isg-custom) { width:20px; height:20px; }
 #main .ipp-sig-inspector:not(.isg-in-video) .isg-custom::after { inset:5px; }
+
+/* Short windows (1280×720 and the like): the same column packed tighter, so the whole tool fits without scrolling
+   (measured at 1280×720 with three signatures: 601px of content in a 494px column before, 481px after). */
+@media (max-height:800px) {
+  #main .ipp-sig-inspector { padding-bottom:0; }
+  #main .ipp-sig-inspector .isg-k { margin:6px 0 5px; }
+  #main .ipp-sig-inspector .isg-k-first { margin-top:0; }
+  #main .ipp-sig-inspector .isg-sigpick { height:28px; }
+  #main .ipp-sig-inspector .isg-duo>span { height:26px; }
+  #main .ipp-sig-inspector .isg-links { margin-top:2px; }
+  #main .ipp-sig-inspector .isg-where { margin-top:8px; }
+  #main .ipp-sig-inspector .isg-chip { height:28px; }
+  #main .ipp-sig-inspector .isg-read { margin-top:8px; }
+  #main .ipp-sig-inspector:not(.isg-in-video) .isg-crow { margin-top:6px; }
+  #main .ipp-sig-inspector .isg-looks { margin-top:8px; }
+  #main .ipp-sig-inspector .isg-slider { height:22px; }
+  #main .ipp-sig-inspector .isg-toggle { min-height:26px; }
+  #main .ipp-sig-inspector .isg-keep { margin-top:6px; padding-top:6px; }
+  #main .ipp-sig-inspector .isg-more { margin-top:8px; }
+}

@@ -6,8 +6,10 @@ import sharp from 'sharp';
 import { isDeepStrictEqual } from 'node:util';
 import { synaviqueError } from './synavique-store.mjs';
 import { createSynaviqueMaterialMedia, createSynaviqueImageDelivery } from './synavique-material-media.mjs';
+import { IMAGE_MIME, mimeTypesFor } from './media-types.mjs';
 export { createSynaviqueImageDelivery, normalizeSynaviqueMetadataSummary } from './synavique-material-media.mjs';
 
+const ATTACHMENT_VIDEO_MIME = mimeTypesFor(['.mp4', '.webm', '.mov']);
 const textExtensions = ['.txt', '.md', '.markdown', '.json', '.csv', '.tsv', '.log', '.js', '.mjs', '.cjs', '.ts', '.tsx', '.jsx', '.py', '.css', '.html', '.htm', '.xml', '.yaml', '.yml', '.toml', '.ini', '.cfg', '.sql', '.sh', '.ps1', '.bat', '.cmd', '.rs', '.go', '.java', '.c', '.h', '.cpp', '.hpp', '.svelte', '.vue', '.rb', '.php'];
 export const SYNAVIQUE_ATTACHMENT_LIMITS = Object.freeze({
   maxCount: 6, maxTotalBytes: 256 * 1024 * 1024, imageBytes: 64 * 1024 * 1024, videoBytes: 256 * 1024 * 1024,
@@ -49,8 +51,8 @@ function fileSpec({ name, mime = '', size } = {}) {
     || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name)) throw error('첨부는 경로가 아닌 안전한 파일 이름이어야 합니다.');
   if (typeof mime !== 'string' || mime.length > 120 || /[\r\n\0]/.test(mime)) throw error('첨부 형식을 확인해 주세요.');
   const extension = extname(name).toLowerCase(), declared = mime.toLowerCase().split(';')[0].trim();
-  const imageMime = ({ '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.avif': 'image/avif' })[extension] || null;
-  const videoMime = ({ '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' })[extension] || null;
+  const imageMime = IMAGE_MIME[extension] || null;
+  const videoMime = ATTACHMENT_VIDEO_MIME[extension] || null;
   const kind = imageMime ? 'image' : videoMime ? 'video' : textExtensions.includes(extension) ? 'text' : null;
   if (!kind) throw error('지원하는 이미지·영상 또는 UTF-8 텍스트 파일을 선택해 주세요.');
   if (imageMime && declared && declared !== imageMime) throw error('이미지 이름과 MIME 형식이 다릅니다.');
@@ -164,7 +166,6 @@ function renderRoomMarkdown(source) {
   }
   return lines.join('\n');
 }
-export function buildRoomMarkdown(input) { return renderRoomMarkdown(transcriptSource(input)); }
 const transcriptCacheLimits = { rooms: 4, messages: 2000, chars: 2 * 1024 * 1024 };
 function sourceChars(value) {
   if (typeof value === 'string') return value.length;

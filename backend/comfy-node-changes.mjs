@@ -4,12 +4,13 @@ import { lstat, readdir, realpath } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { inspectComfyGitSource, comfyGitDiagnosticDetail } from './comfy-git-inspection.mjs';
 import { installBase, directoryIdentity, verifyContainedUnlinkedPath } from './comfy-maintenance-paths.mjs';
+import { fileSignatureMs } from './file-paths.mjs';
 
 const exec = promisify(execFile);
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const PATCH_LIMIT = 256 * 1024, METADATA_LIMIT = 4 * 1024 * 1024;
 const missing = error => { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; };
-const stamp = info => info ? [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':') : 'missing';
+const stamp = info => info ? fileSignatureMs(info) : 'missing';
 const blocker = (code, message) => ({ code, message });
 
 // Resolve outside the selected package cwd: Windows must not find a package's

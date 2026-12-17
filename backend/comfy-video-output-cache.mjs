@@ -3,7 +3,9 @@ import { resolve, join, extname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
 import { fail } from './app-error.mjs';
+import { mimeTypesFor } from './media-types.mjs';
 
+const OUTPUT_VIDEO_MIME = mimeTypesFor(['.mp4', '.webm', '.mov']);
 const MAX_BYTES = 4 * 1024 ** 3;
 
 // Timeline preparation consumes a file, not a video-sized JS buffer. Its inputs
@@ -69,7 +71,7 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
     const environment = getEnvironment(environmentId), job = await getJob(environmentId, promptId);
     if (job.status !== 'complete') throw fail(409, 'Wait for this scene to finish before using its video.');
     const file = job.files?.[fileIndex], extension = extname(file?.filename || '').toLowerCase();
-    const mimeType = { '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime' }[extension];
+    const mimeType = OUTPUT_VIDEO_MIME[extension];
     // Upscale windows are deliberately emitted by native VideoTrim into temp,
     // not promoted to user assets. Only the ephemeral cache may consume that
     // exact recorded terminal output; ordinary timeline inputs remain output-only.

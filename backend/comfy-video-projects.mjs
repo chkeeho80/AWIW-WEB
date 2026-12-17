@@ -41,6 +41,18 @@ function label(value, fallback, limit = 160) {
   if (typeof value !== 'string' || value.length > limit || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(value)) throw fail(400, 'The project or scene name is invalid.');
   return value.trim() || fallback;
 }
+// The written moves plan of a scene (Create › Video's "moves" helper): the line it was asked from, the plan it gave,
+// and what the start picture shows. It travels with the scene but is never sent to generation, unlike settings.
+const MOVE_TEXT = { line: 600, pictureText: 4000, given: 4000 };
+function sceneMoves(value) {
+  if (value === null) return null;
+  if (!plain(value) || Object.keys(value).some(key => !['plan', 'way', ...Object.keys(MOVE_TEXT)].includes(key))) throw fail(400, 'The scene moves plan is invalid.');
+  if (value.plan !== undefined && value.plan !== null && !plain(value.plan)) throw fail(400, 'The scene moves plan is invalid.');
+  if (value.way !== undefined && !['text', 'picture'].includes(value.way)) throw fail(400, 'The scene moves plan is invalid.');
+  for (const [key, limit] of Object.entries(MOVE_TEXT)) if (value[key] !== undefined && (typeof value[key] !== 'string' || value[key].length > limit)) throw fail(400, 'The scene moves plan is invalid.');
+  if (JSON.stringify(value).length > 24 * 1024) throw fail(413, 'The scene moves plan is too large.');
+  return clone(value);
+}
 function settings(value = {}) {
   if (!plain(value) || Object.keys(value).some(key => !SETTINGS.has(key))) throw fail(400, 'Provide scene generation settings, without a graph or job.');
   if (JSON.stringify(value).length > 96000) throw fail(413, 'The scene settings are too large.');
@@ -591,6 +603,7 @@ export async function createComfyVideoProjects({
       }
       if (candidates.length > MAX_CANDIDATES) throw fail(409, 'This scene has too many takes. Start a new scene for more variations.');
       const sceneSettings = settings(row.settings ?? previous?.settings ?? {});
+      const moves = row.moves === undefined ? previous?.moves || null : sceneMoves(row.moves);
       const unchangedSettings = previous && digest(sceneSettings) === digest(previous.settings);
       if (!unchangedSettings) assertCurrentVideoSettings(sceneSettings);
       if (continuation?.target && sceneSettings.mode && sceneSettings.mode !== 'reference') throw fail(400, 'Guide and reference continuity require reference input mode.');
@@ -598,7 +611,7 @@ export async function createComfyVideoProjects({
       const retainedRenderer = unchangedSettings && previous.renderer
         && (row.renderer === undefined || digest(row.renderer) === digest(previous.renderer)) ? clone(previous.renderer) : undefined;
       if (row.renderer !== undefined && !retainedRenderer) assertCurrentVideoRenderer(row.renderer);
-      output.push({ id, name: label(row.name, `Scene ${index + 1}`), settings: sceneSettings, random: row.random !== false, continuation, selectedCandidateId, trimStart, trimEnd, candidates, nextTakeNumber: numbered.nextTakeNumber, ...(retainedRenderer ? { renderer: retainedRenderer } : {}) });
+      output.push({ id, name: label(row.name, `Scene ${index + 1}`), settings: sceneSettings, random: row.random !== false, continuation, selectedCandidateId, trimStart, trimEnd, candidates, nextTakeNumber: numbered.nextTakeNumber, ...(moves ? { moves } : {}), ...(retainedRenderer ? { renderer: retainedRenderer } : {}) });
     }
     for (const [index, scene] of output.entries()) if (scene.continuation && !scene.continuation.timelineId) {
       const source = output.slice(0, index).find(item => item.id === scene.continuation.sceneId);

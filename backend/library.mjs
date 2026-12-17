@@ -14,9 +14,10 @@ import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-c
 import { validModelRoleEvidence } from './model-role-evidence.mjs';
 import { normalizeExcludedFolders, readExcludedFolders, isExcludedPath, isInsideFolder } from './source-folder-exclusion.mjs';
 import { containsPath as inside, fileSignature as signature, fileIdentity as identity, relativeKey as relativeKeyOf } from './file-paths.mjs';
+import { mimeTypesFor } from './media-types.mjs';
 
 const QUICK_FINGERPRINT_OFFSET = 1024 * 1024, QUICK_FINGERPRINT_LENGTH = 64 * 1024;
-const PREVIEWS = [['.png', 'image/png'], ['.jpg', 'image/jpeg'], ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp']];
+const PREVIEWS = Object.entries(mimeTypesFor(['.png', '.jpg', '.jpeg', '.webp']));
 const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const error = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const safeJson = (value, fallback) => { try { return JSON.parse(value); } catch { return fallback; } };

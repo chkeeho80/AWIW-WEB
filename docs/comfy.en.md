@@ -1,58 +1,57 @@
-# Manage ComfyUI environments
+# ComfyUI
 
-[User guides](README.en.md) · **English** · [한국어](comfy.md)
+[AWIW](../README.md) · [User guides](README.en.md) · [한국어](comfy.md)
 
-AWIW runs image, video and music workflows through ComfyUI. **ComfyUI** contains Launcher, Workspace, Model Hub, Updates, Custom Nodes and Console. Start with [First-run preparation](first-run.en.md) and [Support and requirements](current-support.en.md) on a new PC.
+ComfyUI is the engine that draws AWIW's pictures, videos and music. The **ComfyUI** menu has six tabs: **Launcher**, **Workspace**, **Model Hub**, **Updates**, **Custom Nodes** and **Console**. On a new PC, start with [First run](first-run.en.md) and [Support and requirements](current-support.en.md).
 
-## Launcher: execution environments
+## Launcher
 
-Normal first startup on Windows x64 prepares the required built-in ComfyUI automatically. Follow progress and recovery in Launcher. You can register an existing ComfyUI as an additional environment; it does not replace required built-in preparation.
+The built-in ComfyUI is prepared automatically on Windows x64 and lives in `runtimes/native/ComfyUI`. Launcher shows its progress and, if preparation stopped, a resume action and the installation log.
 
-Select an environment and launch preset, then start it. Launcher output contains ComfyUI startup and execution messages. Save temporary option changes as a preset if you want to reuse them. Externally started environments may have a different management scope from app-owned processes.
+- **Environments.** You can add an existing ComfyUI of your own as another environment. It does not replace the built-in one. Choose which environment new work uses.
+- **Presets.** Choose a launch preset and start the environment. Save changed options as a preset to reuse them.
+- **Start with AWIW.** Turn this on to start this ComfyUI whenever AWIW starts, with the preset it last used.
+- **Model folders.** Connect extra model folders so ComfyUI uses weights where they already are. Replacing the main model folder is different from adding a search path; check which paths are in effect.
 
-Connect additional model folders to use weights in their existing locations. Replacing the primary model directory differs from adding search paths; review the effective paths.
+Launcher's output shows ComfyUI's own startup and run messages. An environment you started outside AWIW may not be fully managed by it.
 
-## Workspace: the native ComfyUI canvas
+When ComfyUI is idle it may still hold models in memory. **Release models** in Create → Video, Music and Edit → Image unloads them.
 
-Workspace shows the selected environment's actual ComfyUI. Edit nodes, widgets and workflow tabs, then run workflows there. The canvas survives visits to other AWIW categories; refreshing it is a separate action. Save important workflows before refreshing.
+## Workspace
 
-Supported workflow creation and reuse of recorded generation settings prepare a graph. Creating or checking that graph does not generate anything. A successful check does not establish memory suitability or actual execution success.
+Workspace is the real ComfyUI canvas of the chosen environment, inside AWIW. Edit nodes and workflows and run them there. The canvas stays as it was while you visit other menus; reloading it is a separate action, so save important workflows first.
 
-Check bundled AWIW node status here. Use the provided review and backup flow when installation or an update is needed. User modifications can block replacement.
+Pictures and videos in the Library can be sent here as a workflow (from their recorded settings). Building or checking a workflow does not run it, and a passed check does not promise it fits in memory.
 
-## Model Hub: prepare models
+AWIW's bundled nodes are checked here too. When they need installing or updating, follow the review shown; your own changes to those files can block the update.
 
-1. Choose the intended ComfyUI environment and model bundle.
-2. Inspect its models, encoders, VAEs, required LoRAs and download providers.
-3. Review verified existing files, missing files and actual destinations, then start downloads.
-4. Return to the creation workspace and check model and node readiness for that environment.
+## Model Hub
 
-A matching name, a completed download and generation readiness are different states. Compatible verified files can be reused; provider access approvals and license agreements remain your responsibility.
+1. Choose the ComfyUI environment and the model bundle.
+2. Check the files it needs: the main model, text encoders, VAE, required LoRAs, and where each comes from.
+3. Press **Review selected files** to see which files are already verified, which are missing, their sizes and their folders. Then **Download missing files**.
+4. Go back to the Create tab and check the model again.
 
-### Download destinations and Library registration
+A matching name, a finished download and a working generation are three different things. Files that need a provider's approval or licence link to that page; accepting it is up to you.
 
-Automatic Civitai model destinations use the **built-in ComfyUI model folders**. Model Hub uses the **selected ComfyUI environment's model folders**. Explicit paths and type/family overrides saved in **Settings → Downloads** take precedence. Changing settings does not move existing files.
+### Download folders
 
-Use **Browse** in download review for a one-time destination. **Use default location** returns to the configured location without changing saved download settings. Multi-file packages such as Voice retain their required subfolder layout.
+Model Hub saves into the chosen environment's model folders. Civitai model downloads use the built-in ComfyUI's model folders. Folders you set in **Settings → Downloads** (also by type or family) come first. Changing them does not move files you already have.
 
-New Hub destinations are registered in Library; new primary-model and LoRA folders are prepared for Civitai metadata matching. Existing folder synchronization choices remain unchanged. Not every file has a Civitai entry.
+Use **Browse…** in the download review for a one-time folder, or **Use default location** to go back. New download folders are registered in the Library. A folder outside ComfyUI's search paths has to be added as a model path, and a running ComfyUI may need a restart to see it; follow the next step shown.
 
-Folders outside ComfyUI search paths need an additional model-path connection after download. A running environment may need restarting to read a new path. Do not assume the Hub restarts it automatically; follow the reported next action.
+## Updates
 
-## Updates: ComfyUI and node updates
+Check updates for ComfyUI and its installed nodes in the chosen environment. Read the changes and warnings about local files and dependencies. When asked, finish running work and stop the environment before applying. If an update fails, read the output before trying again, and do not delete your own files just to clear a warning.
 
-Check updates for ComfyUI and installed nodes in the selected environment. Review changes and local-file/dependency warnings. When required, finish current jobs and stop the environment before applying.
+This is separate from updating AWIW itself, which is **Settings → New version**. See [App updates](app-updates.en.md).
 
-After failure, check output and the original operation state first. Do not delete user files merely to dismiss a warning. This differs from AWIW's own **Settings → Updates**. See [App updates](app-updates.en.md).
+## Custom Nodes
 
-## Custom Nodes: installation and maintenance
+See installed node packs and add new ones from the Registry, Git or a local folder. Check the environment, the source, the install path and the Python packages it needs. Enabled means set up to load, not proof that every node loaded or runs. When a pack's source or your local edits changed, review the differences before you update it.
 
-Inspect installed packages and add them through supported Registry, Git or local-folder sources. Check the environment, provider, installation path and required Python dependencies.
+## Console
 
-Enabled means configured for use, not proof that every node loaded or executed successfully. When source changes or local modifications appear, review their differences and the available maintenance actions before proceeding.
+Console sends commands to the chosen local environment and shows each command's output. It is separate from Launcher's startup output. Commands change the real environment, so check the target and the command before running it.
 
-## Console: commands and output
-
-Console sends commands to the selected local environment and shows each command's execution and output. It is separate from Launcher startup output. Commands can change the actual environment; check their target and content first.
-
-Use task and activity views in Records for status and history. Progress is reported work, not an exact remaining-time estimate. After a disconnect, inspect the original result before repeating a command or request.
+Follow status and history in **Tasks** and **Activity**. Progress is the amount of work reported, not an exact time left. After a lost connection, check the original result before sending the same command again.

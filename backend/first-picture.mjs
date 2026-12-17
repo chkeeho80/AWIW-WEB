@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { waitForJob } from './job-wait.mjs';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
@@ -26,8 +28,19 @@ export const SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additionalPrope
   properties: { model: { type: 'string', enum: FIRST_PICTURE_MODELS.map(item => item.id) }, prompt: { type: 'string', minLength: 1, maxLength: 1500 },
     shape: { type: 'string', enum: Object.keys(SHAPES) }, reason: { type: 'string', maxLength: 300 }, intentHints: hintSchema } });
 
-export function createFirstPicture({ ask, listEnvironments, modelHub, comfyRequest, readPicture, pictureEditor, visionRuntime, modelExperience, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
+export function createFirstPicture({ ask, listEnvironments, modelHub, comfyRequest, readPicture, pictureEditor, visionRuntime, modelExperience, stateFile = null, sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   let job = null;
+  // The first picture is kept on disk as it goes, so an app restarted while it downloads, draws or saves shows the same
+  // picture and carries on with it: the download is the Model Hub's own job, and the drawing is asked for again under
+  // the same request and seed, which the image service answers with the picture it already has or is making.
+  const persist = () => {
+    if (!stateFile || !job) return;
+    try {
+      const { controller, draft, comparison, ...kept } = job;
+      mkdirSync(path.dirname(stateFile), { recursive: true });
+      writeFileSync(stateFile + '.tmp', JSON.stringify(kept)); renameSync(stateFile + '.tmp', stateFile);
+    } catch { /* The picture itself does not depend on this note. */ }
+  };
   let checking = false;
   const environment = () => (listEnvironments() || []).find(item => item.setup?.managed && item.setup.origin === 'awiw') || null;
   const model = id => FIRST_PICTURE_MODELS.find(item => item.id === id) || null;
@@ -98,13 +111,20 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       .map(component => ({ componentId: component.id, variantId: component.defaultVariantId }));
     if (!files.length) return;
     current.status = 'downloading';
-    const review = await modelHub.reviewDownload({ environmentId: current.environmentId, bundleId: bundle.id, files });
-    const started = await modelHub.startDownload({ reviewId: review.reviewId });
-    current.download = { jobId: started.id, completedBytes: 0, totalBytes: Number(review.downloadSize || 0) };
+    // After a restart the Model Hub's download that was already started is followed instead of starting another one.
+    const running = current.download?.jobId && (modelHub.listJobs({ environmentId: current.environmentId }) || []).find(item => item.id === current.download.jobId && !['failed', 'canceled', 'interrupted'].includes(item.status));
+    const started = running || await (async () => {
+      const review = await modelHub.reviewDownload({ environmentId: current.environmentId, bundleId: bundle.id, files });
+      const value = await modelHub.startDownload({ reviewId: review.reviewId });
+      current.download = { jobId: value.id, completedBytes: 0, totalBytes: Number(review.downloadSize || 0) };
+      return value;
+    })();
+    persist();
     for (;;) {
       if (current.controller.signal.aborted) throw fail(409, 'The first picture was stopped.', 'stopped');
       const hub = (modelHub.listJobs({ environmentId: current.environmentId }) || []).find(item => item.id === started.id);
       if (hub) current.download = { jobId: hub.id, completedBytes: Number(hub.completedBytes || 0), totalBytes: Number(hub.totalBytes || current.download.totalBytes), currentFile: hub.currentFile || null };
+      persist();
       if (hub?.status === 'complete') return;
       if (!hub || ['failed', 'canceled', 'interrupted'].includes(hub.status)) throw fail(502, typeof hub?.error === 'string' ? hub.error : hub?.error?.message || 'The model download did not finish.', 'download-failed');
       await sleep(1500);
@@ -112,9 +132,11 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
   }
   async function generate(current, record) {
     current.status = 'generating';
+    if (!Number.isSafeInteger(current.seed)) current.seed = Math.floor(Math.random() * 2 ** 32);
+    persist();
     const base = `/api/comfy/environments/${encodeURIComponent(current.environmentId)}/mcp-image`;
     const [width, height] = SHAPES[current.shape];
-    const settings = { recipeId: model(current.model).recipeId, prompt: current.prompt, width, height, generation: { seed: Math.floor(Math.random() * 2 ** 32) } };
+    const settings = { recipeId: model(current.model).recipeId, prompt: current.prompt, width, height, generation: { seed: current.seed } };
     let result = await comfyRequest('POST', `${base}/generate`, { requestId: current.requestId, settings, name: current.name });
     const over = job => ['complete', 'failed', 'canceled', 'error', 'unknown'].includes(job.status);
     if (!over(result)) {
@@ -127,6 +149,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     }
     if (result.status !== 'complete' || !result.outputs?.length) throw fail(502, 'The image model did not finish the picture.', 'generate-failed');
     current.status = 'saving';
+    persist();
     let saved;
     for (let attempt = 0; ; attempt++) {
       try { saved = await comfyRequest('POST', `${base}/save`, { requestId: current.requestId, fileIndex: result.outputs[0].index }); break; }
@@ -158,12 +181,26 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
     const current = job = { id: randomUUID(), requestId: randomUUID(), environmentId: env.id, model: id, prompt: prompt.trim(), shape,
       status: 'downloading', startedAt: new Date().toISOString(), name: String(name).slice(0, 80) || 'First picture', controller: new AbortController() };
     const record = modelExperience?.claim(pictureReceipt,current,editedFields,reviewedPicks);
+    persist();
+    run(current, record);
+    return view();
+  }
+  function run(current, record) {
     (async () => {
       try { await downloadMissing(current); await generate(current, record); current.status = 'complete'; }
       catch (error) { current.status = error.code === 'stopped' ? 'stopped' : 'failed'; current.error = error.message; }
-      finally { current.finishedAt = new Date().toISOString(); }
+      finally { current.finishedAt = new Date().toISOString(); persist(); }
     })();
-    return view();
+  }
+  // The picture of the last run, read back when the app starts; one still being made carries on.
+  if (stateFile) {
+    try {
+      const saved = JSON.parse(readFileSync(stateFile, 'utf8'));
+      if (saved && typeof saved.id === 'string' && model(saved.model) && Object.hasOwn(SHAPES, saved.shape) && typeof saved.prompt === 'string') {
+        job = { ...saved, controller: new AbortController() };
+        if (ACTIVE.includes(job.status)) run(job, null);
+      }
+    } catch { /* No first picture yet. */ }
   }
 
   // No client-supplied paths, model settings or prompts. Only the most
@@ -204,7 +241,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       await original(body);
       const {assetId} = await pictureEditor.save({sourceId:source.id, dataUrl:current.draft.dataUrl,
         designState:{reminiqueCorrection:current.draft.adjustments},name:'Reminique'});
-      current.review.copyId = assetId;
+      current.review.copyId = assetId; persist();
       try { current.comparison?.saved(current.draft.review); }
       catch { /* Saving the copy succeeded independently. */ }
       return {assetId};
@@ -235,7 +272,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       const bound = signal ? AbortSignal.any([signal,timeout]) : timeout;
       const result = await checkPictureScene(visionRuntime,buffer,current.prompt,bound);
       await original(body);
-      if (result.status === 'ready') current.review.scene = result;
+      if (result.status === 'ready') { current.review.scene = result; persist(); }
       return result;
     } finally { checking = false; }
   }

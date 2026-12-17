@@ -15,3 +15,8 @@ export const strictlyInsidePath = (root, value) => { const relative = offset(roo
 /** A file's identity (which file it is) and signature (that file, unchanged) from fs.stat(…, { bigint: true }). */
 export const fileIdentity = info => [info.dev, info.ino].map(String).join(':');
 export const fileSignature = info => [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].map(String).join(':');
+/** The same signature from a plain fs.stat (milliseconds). Saved films, film-project trash and audio uploads keep this form
+ * in their records, so it stays; the rest use it to see that a file did not change while it was read. */
+export const fileSignatureMs = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
+/** That the file's content is unchanged (bigint stat): a move or a new link changes ctime, not this. */
+export const fileContentSignature = info => [info.dev, info.ino, info.size, info.mtimeNs].map(String).join(':');

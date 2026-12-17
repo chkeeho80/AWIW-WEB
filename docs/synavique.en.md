@@ -1,14 +1,16 @@
-# SYNAVIQUE guide
+# SYNAVIQUE and Reminique
 
-**Synavique** is the page where you keep talking with an AI and keep making pictures and videos. Say what you want; the AI uses AWIW's features to make it, and you carry on from the result.
+[AWIW](../README.md) · [User guides](README.en.md) · [한국어](synavique.md)
+
+**SYNAVIQUE** is the page where you keep talking with an AI and keep making pictures and videos. Say what you want; the AI uses AWIW's features to make it, and you carry on from the result. **Reminique** is the memory beside it: it notices your creative patterns and lets the AI take them into account.
 
 > [!NOTE]
-> Synavique runs the official CLIs installed on your PC with your own subscription accounts. No API key is used, and requests count against each account's limits.
+> SYNAVIQUE runs the official CLIs installed on your PC with your own subscription accounts. No API key is used, and requests count against each account's limits.
 
 ## Before you start
 
 1. Install the official CLI of each AI you want and sign in with your own account. Codex, Claude, Grok (`grok`) and Gemini (the Antigravity CLI, `agy`) are supported.
-2. In Synavique, select the AI name at the top to open **Connected AIs**. An AI that needs a sign-in shows **Sign in**, which opens that provider's own login.
+2. In SYNAVIQUE, select the AI name at the top to open **Connected AIs**. An AI that needs a sign-in shows **Sign in**, which opens that provider's own login.
 3. ComfyUI must be running to make pictures and videos.
 
 ## Talking
@@ -39,21 +41,56 @@
 - Sign-in state and, where the provider reports it, remaining usage.
 - Model and effort. A change applies from the next answer.
 - **What the AI may do without asking** (shared by all AIs):
-  - **Ask every time** — each use shows **Allow once / Refuse**.
-  - **Reading without asking** — looking things up runs at once; making or changing still asks.
-  - **Ordinary work without asking** — making and changing also run at once. Deleting, installing and uploading outside are always asked separately, whatever is chosen.
+  - **Ask every time**: each use shows **Allow once / Refuse**.
+  - **Reading without asking**: looking things up runs at once; making or changing still asks.
+  - **Ordinary work without asking**: making and changing also run at once. Deleting, installing and uploading outside are always asked separately, whatever is chosen.
 - **Web search** on or off.
+
+The same AI connections (sign-in, usage, CLI updates) are also shown in **Settings**.
 
 ## What it does not do
 
-- **The AI cannot edit files on your PC.** An AI in Synavique is always read-only for local files and makes or changes things only through AWIW's features.
+- **The AI cannot edit files on your PC.** An AI in SYNAVIQUE is always read-only for local files and makes or changes things only through AWIW's features.
 - Several AIs answering one message, or AIs discussing with each other, is not available.
 - An AI saying it is done is not proof; check the result on the page or in the Library.
 
 ## Managing talks by AI
 
-An AI (inside Synavique, or an outside AI connected through MCP) can list talks, rename one, move one to the trash, bring one back, delete one for good and empty the trash. Deleting for good and emptying need your confirmation. The talk that is being answered cannot be moved to the trash until the answer ends.
+An AI (inside SYNAVIQUE, or an outside AI connected through [MCP](local-mcp.en.md)) can list talks, rename one, move one to the trash, bring one back, delete one for good and empty the trash. Deleting for good and emptying need your confirmation. The talk that is being answered cannot be moved to the trash until the answer ends.
 
 ## Where talks are kept
 
 Talks are stored in the app data folder on this PC. Attached files are kept as copies owned by that talk; Library assets are linked, not copied.
+
+<a name="reminique"></a>
+## Reminique
+
+**Reminique** has its own menu with one tab, **Memory map**. It shows what you tend to make (picture and video shapes, lengths, sounds and so on) as a map of light, and lets you decide what the AI may use.
+
+### Call Reminique while you work
+
+Press the small star at the right edge of the screen, or **Alt+Shift+R**, to open Reminique over what you are doing. Drag the star to either edge, or hide it in the chat settings; bring it back with the same shortcut or **Memory map → Creative patterns → Call Reminique**.
+
+Enter sends and Shift+Enter adds a line. Esc or the fold button folds the chat; the draft and the talk stay while you move between screens in the same tab. A small dot on the star means an answer came in while folded. Reloading or closing the tab ends this talk.
+
+The companion sends your message, up to the last four exchanges with the same AI, the kind of screen you are on and the language. It talks and suggests ideas; it does not read your screen or files, or run anything. **See my creative patterns** shows the summary on this PC without any AI.
+
+### Automatic AI references
+
+With **Memory map → Creative patterns → Automatic AI references** on (the default), AI features in SYNAVIQUE, Home, the Director and Create can take a short summary of your patterns into account. For example, when you did not choose a video shape on Home, recent videos can guide it. It never changes settings or works by itself, and it is not used for reading pictures, translating or checking. To skip it once, add "don't use Reminique this time" to your request.
+
+### Reasons
+
+Tell SYNAVIQUE why you made a choice, for example "the upright videos were for Shorts". Then that shape is only suggested when you ask for Shorts or Reels. Choices made for a client or an experiment are not treated as your taste. **Memory map → Creative patterns → Reasons** shows what was noted and lets you forget it. A noted reason is used for 30 days.
+
+### Occasional questions
+
+When a pattern clearly changes, Reminique may now and then ask why, below an answer. Answers are optional and are not sent to the AI. **Skip** pauses questions for at least 14 days. Turn **Occasional questions** off to stop them, or use **No questions today**.
+
+### Our conversations
+
+**Our conversations** shows, by day, how you responded to questions. With **Adapt to my responses** on, Reminique waits longer if you often skip, and asks more gently if you often answer. Only the kind of response is kept, not what you wrote.
+
+### Share with an outside AI
+
+**Share with external AI via MCP** (on by default) lets an AI connected through [MCP](local-mcp.en.md) read the same summary with `awiw_reminique_context`, one area at a time (video, image, music, character or medium). It never includes conversation text, work titles, files or paths, and hidden or excluded items are left out. Turn this switch off to keep the summary inside AWIW only. Search **Activity** for `Reminique` to see whether an outside AI actually read it.

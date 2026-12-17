@@ -2,45 +2,39 @@
 
 [AWIW로 돌아가기](../README.ko.md) · **한국어** · [English](README.en.md)
 
-현재 라이브러리·만들기·편집·Director 작업 공간을 기준으로 안내합니다. 사용할 모델과 외부 서비스의 준비 항목·제한은 서로 다릅니다.
+지금의 앱 화면을 기준으로 안내해요. 모델과 외부 서비스마다 준비할 것과 제한이 달라요. [현재 지원 범위](current-support.md)에 정리돼 있어요.
 
 ## 처음 시작하기
 
-1. [설치와 첫 실행](first-run.md)을 따라 릴리스 소스 ZIP에서 `start.cmd`로 시작합니다.
-2. [기존 모델이나 미디어를 등록](assets.md)하거나 만들기에서 새 작업을 시작합니다.
-3. 모델을 준비하거나 제작을 계획하기 전에 [현재 지원 범위](current-support.md)를 확인합니다.
-4. 설치를 옮기기 전에는 [데이터와 백업](user-data-backup.md)을 확인합니다.
+1. [설치와 첫 실행](first-run.md): 릴리스 ZIP에서 `start.cmd`로 설치하고 홈의 환영 질문에 답해요.
+2. [라이브러리](assets.md): 이미 가진 폴더를 등록하거나, 건너뛰고 만들기에서 시작해요.
+3. [현재 지원 범위](current-support.md): 큰 파일을 내려받기 전에 모델과 하드웨어를 확인해요.
+4. [데이터와 백업](user-data-backup.md): 앱을 옮기거나 다시 설치하기 전에 읽어요.
 
-## 작업 공간별 안내
+## 화면별 안내
 
-| 안내 | 범위 |
+| 안내 | 다루는 내용 |
 | --- | --- |
-| [라이브러리](assets.md) | 폴더 등록, 모델·보조 구성요소, 미디어·캐릭터·제작 흐름과 파일 관리 |
-| [만들기](composers.md) | 프롬프트·이미지·영상·음악·음성·캐릭터, 초안·결과·재사용 |
-| [편집](editing.md) | 이미지 기본·AI 편집과 영상 후처리·출력 |
-| [Director](director.md) | AI 인플루언서의 컷 제작·조립, 실험용 Film, 기존 뮤직비디오·라디오 작업 열람 |
-| [Civitai](civitai.md) | 큐레이트, 모델 검색·다운로드, 스튜디오 초안과 공지 |
-| [ComfyUI](comfy.md) | 실행 환경·작업 공간·모델 허브·업데이트·커스텀 노드·콘솔 |
-| [SYNAVIQUE](synavique.md) | AI와 이야기하며 만들기, 첨부와 허용 방식 |
-| [AI·MCP 연결](local-mcp.md) | 외부 클라이언트 연결과 도구 권한 선택 |
+| [라이브러리](assets.md) | 폴더, 이미지, 영상, 음악·음성, 모델, 캐릭터, 필름 |
+| [만들기](composers.md) | 이미지, 영상, 동작 따라하기, 음악, 음성, 캐릭터와 작업·결과 |
+| [편집](editing.md) | 이미지 기본 편집과 AI 편집, 영상 마무리와 내보내기 |
+| [디렉터](director.md) | 캔버스 카드와 프리셋, 필름 보기, 스토리 |
+| [ComfyUI](comfy.md) | 실행 환경, 작업 공간, 모델 허브, 업데이트, 커스텀 노드, 콘솔 |
+| [Civitai](civitai.md) | 큐레이션, 검색과 다운로드, 스튜디오 초안, 업데이트 |
+| [시나비크와 레미니크](synavique.md) | AI와 이야기하며 만들기, 창작 기억 |
+| [AI 파트너와 MCP](local-mcp.md) | 바깥 AI 앱 연결과 권한 고르기 |
 
-기록에서는 작업·활동 기록·실행 이력·저장 작업을 확인합니다. 다른 작업 공간으로 이동해도 접수된 작업은 취소되지 않으며, 앱 서버를 종료하면 백그라운드 처리도 멈춥니다.
+**작업**에는 지금 진행 중이거나 확인이 필요한 일이 나오고, **활동 기록**에는 지난 기록이 남아요. 다른 화면으로 옮겨도 접수된 작업은 취소되지 않지만, AWIW 서버를 끄면 백그라운드 작업도 멈춰요.
 
 ## 설치와 관리
 
-- [현재 지원 범위](current-support.md): 실행환경·모델·기능별 경계.
-- [데이터와 백업](user-data-backup.md): 앱 데이터·외부 원본·복원 범위.
-- [앱 업데이트](app-updates.md): 소스 업데이트 조건과 비공개 저장소의 제한.
-- [릴리스 노트](releases.md): 버전별 변경 내용과 다운로드.
-- [소스와 배포 구성](release-packaging.md): 소스 재빌드와 배포 안내.
+- [현재 지원 범위](current-support.md): 운영체제, 엔진, 모델.
+- [앱 업데이트](app-updates.md): 업데이트를 찾고 적용하는 방법과 제한.
+- [데이터와 백업](user-data-backup.md): 무엇이 어디에 저장되는지와 복사하는 방법.
+- [릴리스 노트](releases.md): 버전별 변경 내용.
+- [소스와 배포 구성](release-packaging.md): 소스에서 다시 빌드하기.
 
-## 상세·연결 참고 문서
+## 참고 문서
 
-이전 화면 디자인과 무관하게 계속 필요한 기술 설명은 유지합니다.
-
-- [API·MCP 계약](api.md): 외부 연결, 도구 탐색과 Director 계약의 시작점.
-- [MOSS 이미지](moss-image.md): 필요한 파일과 자연어 편집의 제한.
-- [Music Repaint](music-repaint.md): 음악 구간 재생성과 끝부분 연장.
-- [받아쓰기 시간 정보](voice-transcription-timing.md): 현재 Voice가 반환하는 시간 정보.
-
-뮤직비디오와 라디오드라마의 새 제작은 보류 상태입니다. 현재 사용할 수 있는 흐름과 보존·실험 기능은 [Director](director.md)와 [현재 지원 범위](current-support.md)를 확인하세요.
+- [API 참고](api.md): YouTube 연결, 편집 계약과 그 밖의 로컬 경로.
+- 세부 설명: [MOSS 이미지 편집](moss-image.md), [Music Repaint](music-repaint.md), [받아쓰기 시간 정보](voice-transcription-timing.md), [MCP 실행 이력](mcp-execution-history.md), [MCP 결과 읽기](mcp-media-results.md).

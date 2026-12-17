@@ -2,13 +2,14 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { fail } from './app-error.mjs';
+import { fileSignatureMs as stamp } from './file-paths.mjs';
+import { mimeTypesFor } from './media-types.mjs';
 
-const FORMATS = Object.freeze({ webm: 'video/webm', avi: 'video/x-msvideo', webp: 'image/webp' });
+const FORMATS = mimeTypesFor(['webm', 'avi', 'webp']);
 const identity = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\x00-\x1f/\\]/.test(value);
 const keyFor = (environmentId, promptId) => createHash('sha256').update(JSON.stringify([environmentId, promptId])).digest('hex');
 const MAX_BYTES = 8 * 1024 ** 3;
 const MAX_RECORD_BYTES = 64 * 1024;
-const stamp = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const message = error => String(error?.message || 'The selected video format could not be saved.').slice(0, 2000);
 function safeFile(filename) {
   if (typeof filename !== 'string' || filename.length < 1 || filename.length > 240 || filename !== path.basename(filename)

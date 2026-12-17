@@ -1,101 +1,64 @@
 # Data and backups
 
-[AWIW](../README.md) · [English guides](README.en.md) · [한국어](user-data-backup.md)
+[AWIW](../README.md) · [User guides](README.en.md) · [한국어](user-data-backup.md)
 
 > [!IMPORTANT]
-> AWIW currently has no user-facing full backup/restore button or dedicated
-> backup CLI. Prompt export, Comfy update recovery, and development-artifact
-> tools each cover a limited scope; none is a full application-data backup.
+> AWIW has no button or command that backs up and restores everything. ComfyUI update recovery and the app updater's own backup each cover a limited part; neither is a full backup of your data.
 
-This guide describes manual preservation and its limits. It follows the existing
-data guide (October 18, 2026), with current source checks for data-root selection,
-SQLite WAL use, managed output paths, and credential storage. No user data was
-copied, deleted, or restored to write this guide.
+This guide explains how to keep a manual copy and its limits.
 
 ## Know what is stored where
 
-`APP` means the AWIW application folder. `DATA` means the data folder used by
-the running server: normally `APP/.awiw-data`, or the folder selected through
-`AWIW_DATA_DIR`. Changing that environment variable **does not move existing data**.
+`APP` is the AWIW application folder. `DATA` is the data folder used by the running server: `APP/.awiw-data` by default, or the folder set with `AWIW_DATA_DIR`. Changing that variable **does not move existing data**.
 
-| Data | Location and scope | What to preserve |
+| Data | Location | What to keep in mind |
 | --- | --- | --- |
-| Asset registrations, categories, tags, relationships, generation and activity records | Several SQLite databases in DATA | Catalog records are separate from source files. Copying only a live `.sqlite3` file can miss recent changes held in WAL files. |
-| Drafts and saved work from Create, Edit, and Director | Files such as `prompts.sqlite3`, `composer-works.json`, and the `composer-work-archive` directory | Preserve the whole data folder, including archived work even when no deleted-work UI is displayed. |
-| SYNAVIQUE conversations and materials | Server-managed SYNAVIQUE data and materials under DATA | A conversation Markdown export is useful to read, but is not a complete room-data backup. Treat conversations and attachments as private. |
-| Comfy registrations, workflows, executions, and video projects | `DATA/comfy`, `execution-environments.json` | Environment IDs, referenced media, and generation settings are connected. Restoring a few JSON files alone can break those relationships. |
-| Editing sources, references, uploads, and internally retained outputs | Directories such as `DATA/comfy`, `image-postprocessing`, `prompt-references`, and `studio-attachments` | Do not assume a folder contains only disposable thumbnails based on its name. |
-| Default built-in Comfy outputs | `APP/output/comfy`, including `Images/Generated` and `Images/Edits` | This is outside DATA and needs a separate copy. Preserve existing output folders from earlier versions, such as `Image edits`, too. |
-| External media, models, downloads, and outputs | Registered folders, environment output folders, and user-selected download locations | Registering an asset does not automatically copy its original into DATA. Preserve these folders separately. |
-| Local AI models and preferences | `DATA/local-ai/models`, installation records, and preferences | Models can make a full DATA copy large. Installation records alone do not restore missing weights or executables. |
-| Runtimes, custom nodes, and model files | `APP/runtimes`, Comfy `models`, and external model folders | Record versions and required files. Re-downloading app source does not reproduce the same engine, node, and model installation. |
-| Recovery and quarantine material | `DATA/recovery`, `model-quarantine`, and environment-specific backups | These may contain real files needed for recovery. Do not discard them as caches. |
-| Civitai credentials | Encrypted values in `DATA/civitai.sqlite3` together with `DATA/.credentials-key` | Someone holding both can recover the key. Keep the backup private. A `CIVITAI_API_KEY` supplied through the environment is not included in a DATA copy. |
-| Browser-specific state | Each browser's local storage and related storage | Theme, language, view preferences, and unsent recovery drafts are not backed up by copying server folders. Save edits to the server first. |
+| Library records: registrations, categories, tags, links, generation and activity records | Several SQLite databases in DATA | Records are separate from the files themselves. Copying a live `.sqlite3` file can miss recent changes held in WAL files. |
+| Drafts and saved work from Create and Edit | `composer-works.json`, the `composer-work-archive` folder, `edit-video` and `image-postprocessing` in DATA | Keep the whole data folder, including archived work. |
+| Director canvases, stories and character voices | `DATA/director-canvas` (voices in `director-canvas/voices`) | Cards refer to files in the output folders below; keep both. |
+| SYNAVIQUE talks and Reminique memory | Server-managed data and attachments in DATA | Treat talks and attachments as private. |
+| ComfyUI registrations, workflows and runs | `DATA/comfy`, `execution-environments.json` | Environment IDs, referenced media and settings are linked. Restoring a few JSON files alone can break those links. |
+| Uploads, references and internal copies | Folders such as `DATA/comfy`, `image-postprocessing` and `studio-attachments` | Do not assume a folder holds only disposable thumbnails because of its name. |
+| Results made by the built-in ComfyUI | `APP/output/comfy`: `Images/Generated`, `Images/Edits`, `Videos/Generated`, `Music/Generated`, `Voice`, `Characters`, `Canvas`, `Edit/Video` and others | Outside DATA, so copy it separately. Keep older output folders from earlier versions too. |
+| Your own media, models, downloads and outputs | Registered folders, environment output folders and chosen download folders | Registering a folder does not copy its files into DATA. Keep these folders yourself. |
+| Local AI models and choices | `DATA/local-ai/models`, installation records and preferences | Models can make a DATA copy large. Records alone do not bring back missing models. |
+| Engines, custom nodes and model files | `APP/runtimes`, ComfyUI `models` and other model folders | Note versions and needed files. Downloading the app again does not recreate the same engine, nodes and models. |
+| Recovery and quarantine material | `DATA/recovery`, `model-quarantine` and environment backups | These can hold real files needed for recovery. Do not throw them away as cache. |
+| Civitai and other keys | Encrypted values in `DATA/civitai.sqlite3` together with `DATA/.credentials-key` | Anyone with both can recover the key. Keep the backup private. A `CIVITAI_API_KEY` set in the environment is not part of DATA. |
+| Browser state | Each browser's local storage | Language, view choices and unsent drafts are not saved by copying server folders. Save your edits first. |
 
-This is a map of important data categories, not an exhaustive filename inventory.
-Preserving the whole DATA folder avoids relying on a list that can change as
-features are added. External files and browser-only state still need separate care.
+This is a map of the important parts, not a complete file list. Copying the whole DATA folder avoids depending on a list that changes as features are added.
 
 ## Make a manual copy
 
-1. **Save work in every browser.** Confirm that saves completed without errors.
-   Finish downloads, uploads, generations, moves, deletions, and maintenance.
-2. **Shut down AWIW normally**, for example with the server shutdown control in
-   Settings. Closing a browser tab does not stop the server. Separately stop
-   external ComfyUI instances or other AWIW processes writing to the same files.
-3. **Wait until shutdown completes, then copy all of DATA to a separate folder.**
-   Do not choose only databases or JSON files. Omitting internal references,
-   sources, or recovery files means those items are not covered by the backup.
-4. **Copy outputs and external originals separately.** Include `APP/output/comfy`
-   and the registered source/output folders you use. Record their original paths
-   and the app, runtime, custom-node, and model versions needed for your work.
-5. **Check and protect the copy.** Compare file counts and sizes and check that
-   necessary files are present. Keep the copy private, with access restricted
-   appropriately for conversations, media, and stored credentials.
+1. **Save your work in every browser** and check that saving finished without errors. Let downloads, uploads, generations, moves, deletions and maintenance finish.
+2. **Shut AWIW down properly**, with **Stop server** in **Settings → This AWIW**. Closing a browser tab does not stop the server. Also stop any ComfyUI or other AWIW writing to the same folders.
+3. **When it has stopped, copy all of DATA to another folder.** Do not pick only databases or JSON files.
+4. **Copy outputs and your own folders separately**: `APP/output/comfy` and the folders you registered. Note their original paths and the app, engine, node and model versions you rely on.
+5. **Check and protect the copy.** Compare file counts and sizes and keep the copy private.
 
 > [!WARNING]
-> An empty **Records → Tasks** view is not proof that all writers have stopped. Background
-> scanning and hashing also need to shut down. Do not restart an app using these
-> folders until copying has finished.
+> An empty **Tasks** list does not prove everything has stopped; background scans and hashing also need to finish. Do not start AWIW on these folders again until copying is done.
 
-AWIW data spans multiple databases, JSON files, and referenced media. Copying
-folders while writers are active is not guaranteed to capture one consistent
-point in time. Successful copying and file-count checks are also not proof of
-a tested restore.
+A copy taken while AWIW is running is not guaranteed to be consistent. A finished copy and matching file counts are also not proof that a restore will work.
 
 ## Before restoring
 
-There is no full restore feature that automatically merges data, converts
-versions, and reconnects external paths. Before attempting a manual restore:
+There is no restore feature that merges data, converts versions or reconnects paths for you. Before restoring by hand:
 
-- Stop AWIW and every process writing to the data being restored.
-- Make a separate preservation copy of **both the current DATA and outputs**.
-  Avoid mixing selected backup files into a live or partly replaced data folder.
-- Check the app version and storage/migration compatibility. An older app is
-  not guaranteed to read data already changed by a newer version.
-- Check absolute paths when moving to another drive or PC. A catalog entry is
-  not a restored original file, and installation records do not establish that
-  engines and models are present or usable.
-- Treat old PIDs, locks, temporary state, and running-job records as historical
-  state, not instructions to resume or control another machine's processes.
-- Check engine and model readiness again before generating.
-
-A complete product restore procedure, including the current version's automatic
-handling of old state, has not been validated. This guide does not claim that
-manual restoration is automated or universally compatible.
+- Stop AWIW and anything writing to the data.
+- Keep a separate copy of **both the current DATA and outputs**. Do not mix a few backup files into a live folder.
+- Check the app version. An older AWIW may not read data already changed by a newer one.
+- On another drive or PC, check absolute paths. A library record is not the file itself.
+- Treat old locks, temporary files and running-job records as history, not as work to resume.
+- Check that engines and models are ready before generating.
 
 ## Sharing files or asking for help
 
-Do not upload the DATA folder or a complete backup to a public issue or commit.
-It can contain API credentials, private conversations, attachments, local paths,
-and creative work. Removing `.credentials-key` alone is not a complete method
-for safely separating private data from application settings. Share only the
-specific diagnostic information needed, after reviewing it.
+Never upload DATA or a full backup to a public issue or commit. It can contain keys, private talks, attachments, local paths and your work. Share only the specific information needed, after reading it.
 
-Keep an app-source checkout, a data backup, and your external originals distinct:
-each preserves something different. A Git clone is not a backup of your work.
+An app folder, a data backup and your own original files each keep something different. A Git clone is not a backup of your work.
 
 ---
 
-[English guides](README.en.md) · [Support and requirements](current-support.en.md) · [Back to AWIW](../README.md)
+[User guides](README.en.md) · [Support and requirements](current-support.en.md) · [App updates](app-updates.en.md)

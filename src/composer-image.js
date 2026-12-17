@@ -40,7 +40,7 @@ import { createStageFrame, renderStageRecipe, paintStageRecipe, paintStageWash }
 import { createImageMaterials, restoreImageMaterials, restoreImageMaterialRuns, composeImagePrompt } from './composer-image-materials.js';
 import './locales/create-stage-frame.js';
 import { mountImageSettingsDeck } from './composer-image-settings-deck.js';
-import { libraryHasResult } from './create-library-check.js';
+import { libraryHasResult, withoutDeletedOutputs } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequestInit, appRequestError } from './app-request.js';
@@ -699,14 +699,14 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   // The left list is simply the latest results, newest first: this work's and, after them in time order, other works'.
   // Results from other works are listed only while their file is still in the Library (a deleted asset keeps its record).
   const otherAlive=new Map();
-  function checkOtherFile(id,file){
+  function checkOtherFile(id,file,finishedAt){
     if(!file?.url||otherAlive.has(id))return;otherAlive.set(id,'checking');
-    libraryHasResult(fetcher,file).then(alive=>{otherAlive.set(id,alive);if(host)paintResults();});
+    libraryHasResult(fetcher,file,finishedAt).then(alive=>{otherAlive.set(id,alive);if(host)paintResults();});
   }
   function takesColumn(){
     // This work's takes first (newest first), then a few recent results from other works; the rest on request.
     // Shown on every work, an empty one too: then it starts with other works.
-    const mine=state.jobs.slice(0,24);for(const item of state.otherJobs||[])checkOtherFile(item.promptId,imageFiles(item)[0]);
+    const mine=state.jobs.slice(0,24);for(const item of state.otherJobs||[])checkOtherFile(item.promptId,imageFiles(item)[0],item.finishedAt);
     const others=(state.otherJobs||[]).filter(item=>otherAlive.get(item.promptId)===true),shown=state.railAll?others:others.slice(0,4);
     return mine.map(item=>runCard(item,'select-job')).join('')+(others.length?`<p class="ci-run-group is-other">${esc(st('otherWorks'))}</p><div class="ci-run-others">${shown.map(item=>runCard(item,'open-recent')).join('')}</div>${others.length>4?`<button type="button" class="ci-run-more" data-ci-action="rail-more" aria-expanded="${Boolean(state.railAll)}">${esc(st(state.railAll?'railLess':'railMore',{count:others.length}))}</button>`:''}`:'');
   }
@@ -993,8 +993,8 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   async function poll(){
     if(polling||!workSession.hasCurrent()||!host)return;polling=true;const own=epoch,work=readWorkContext(),current=()=>own===epoch&&sameWorkContext(work);
     try{const groups=[...new Set([...composerJobEnvironmentGroups({...state,jobIds:workJobIds||Object.keys(state.jobEnvironments)}),...(workJobIds===null&&historyEnvironmentId?[historyEnvironmentId]:[])])],all=[],errors=[],deleted=new Set();
-      for(const environmentId of groups){try{const data=await api(path('/image/jobs',environmentId));if(!current())return;for(const item of data.items||data.jobs||[]){if(item.outputsDeleted){deleted.add(item.promptId);continue;}if(workJobIds===null||workJobIds.includes(item.promptId)||item.promptId===state.selectedId)rememberComposerJobEnvironment(state,item.promptId,environmentId);all.push(item);}if(data.error){errors.push(data.error);const listed=new Set((data.items||data.jobs||[]).map(item=>item.promptId));all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId&&!listed.has(item.promptId)));}}catch(error){if(error.name==='AbortError')throw error;if(!current())return;errors.push(error.message);all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId));}}
-      /* Pictures a remix drew with the reference engine are edit jobs, which the list above leaves out. */{const listed=new Set(all.map(item=>item.promptId));for(const id of remixStage.referenceIds()){if(listed.has(id)||deleted.has(id)||!(workJobIds||[]).includes(id))continue;const known=state.jobs.find(item=>item.promptId===id);if(known?.status==='complete'&&imageFiles(known).length){all.push(known);continue;}try{const data=await api(path('/image/jobs/'+encodeURIComponent(id),composerJobEnvironment(state,id))),job=data.job||data;if(job.outputsDeleted)deleted.add(id);else all.push(job);}catch(error){if(error.name==='AbortError')throw error;if(known)all.push(known);}}}
+      for(const environmentId of groups){try{const data=await api(path('/image/jobs',environmentId));if(!current())return;for(const item of withoutDeletedOutputs(data.items||data.jobs,deleted)){if(workJobIds===null||workJobIds.includes(item.promptId)||item.promptId===state.selectedId)rememberComposerJobEnvironment(state,item.promptId,environmentId);all.push(item);}if(data.error){errors.push(data.error);const listed=new Set((data.items||data.jobs||[]).map(item=>item.promptId));all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId&&!listed.has(item.promptId)));}}catch(error){if(error.name==='AbortError')throw error;if(!current())return;errors.push(error.message);all.push(...state.jobs.filter(item=>composerJobEnvironment(state,item.promptId)===environmentId));}}
+      /* Pictures a remix drew with the reference engine are edit jobs, which the list above leaves out. */{const listed=new Set(all.map(item=>item.promptId));for(const id of remixStage.referenceIds()){if(listed.has(id)||deleted.has(id)||!(workJobIds||[]).includes(id))continue;const known=state.jobs.find(item=>item.promptId===id);if(known?.status==='complete'&&imageFiles(known).length){all.push(known);continue;}try{const data=await api(path('/image/jobs/'+encodeURIComponent(id),composerJobEnvironment(state,id))),job=data.job||data;all.push(...withoutDeletedOutputs([job],deleted));}catch(error){if(error.name==='AbortError')throw error;if(known)all.push(known);}}}
       if(!current())return;state.jobs=(workJobIds===null?all:all.filter(item=>workJobIds.includes(item.promptId))).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||'')));state.otherJobs=workJobIds===null?[]:all.filter(item=>!workJobIds.includes(item.promptId)&&item.status==='complete'&&imageFiles(item).length).sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,24);state.historyError=errors.join(' ');/* A result whose picture file was deleted leaves the work's list. */if(deleted.has(state.selectedId)){state.selectedId='';state.selected=null;state.file=0;}if(!state.selectedId&&state.jobs.length)state.selectedId=state.jobs[0].promptId;const selected=state.jobs.find(item=>item.promptId===state.selectedId);if(selected){if(!state.selected||state.selected.status!==selected.status||active(selected)||!imageFiles(state.selected).length)await loadJob(selected.promptId);else state.selected={...state.selected,...selected,graph:state.selected.graph,prompt:state.selected.prompt};}if(!current())return;paintResults();persist();return !errors.length&&!state.selected?.connectionError;}
     catch(error){if(current()&&error.name!=='AbortError'){state.historyError=tr('historyError')+' '+error.message;paintResults();}}
     finally{if(own===epoch){polling=false;workSession.paint();}}

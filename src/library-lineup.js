@@ -117,6 +117,12 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
     catch (error) { toast(error.message, 'error'); }
     if (root && mode === 'near') paintNear();
   }
+  // Removing a walk: the character stands still on the stage again. Its generated video stays in the Library.
+  async function removeWalk() {
+    const p = cast[at()]; if (!p?.walk) return; asking = '';
+    try { const response = await fetcher('/api/character-studio/cutout/walk/' + encodeURIComponent(p.id), appRequestInit({}, { method: 'DELETE' })); if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || L('The walk could not be removed.', '워킹을 지우지 못했습니다.')); await load(p.id); }
+    catch (error) { toast(error.message, 'error'); if (root && mode === 'near') paintNear(); }
+  }
   // A walk is cut out with the BEN3 model, which is installed once into ComfyUI (about 465 MB, then ComfyUI restarts).
   // Asking for a walk looks first whether it is there; when it is not, the same place offers the install and shows it.
   const setupWord = s => s.stage === 'model' ? L('downloading the model', '모델 내려받는 중') + ' ' + Math.min(99, Math.floor((s.downloadedBytes || 0) / (s.bytes || 1) * 100)) + '%' : s.stage === 'restarting' ? L('restarting ComfyUI', 'ComfyUI 다시 시작하는 중') : L('getting ready', '준비하는 중');
@@ -214,7 +220,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       : asking === 'setup' && walkSetup ? (walkSetup.installing ? `<span class="lu-busy">BEN3 · ${setupWord(walkSetup)}</span>`
         : walkSetup.canInstall && walkSetup.why !== 'restart' ? `<span>${L('A walk is cut out with the BEN3 model, which is not installed yet. Install it now? ' + (walkSetup.bytes ? 'About ' + Math.round(walkSetup.bytes / 1e6) + ' MB is downloaded once' : 'Its small loader is downloaded once') + ', then ComfyUI restarts.', '워킹은 BEN3 모델로 오려내는데, 아직 설치되어 있지 않습니다. 지금 설치할까요? ' + (walkSetup.bytes ? '약 ' + Math.round(walkSetup.bytes / 1e6) + 'MB를' : '작은 연결 파일을') + ' 한 번 내려받고 ComfyUI를 다시 시작합니다.')}</span><button type="button" class="lu-word" data-lu-act="setup-yes">${L('Install', '설치')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Not now', '그만두기')}</button>`
         : `<span>${esc(setupWhy(walkSetup) || walkSetup.message || '')}</span><button type="button" class="lu-word" data-lu-act="ask-no">${L('Close', '닫기')}</button>`)
-      : asking === 'walk' ? `<span>${L('Make the walk again? The new one replaces this one.', '워킹을 다시 만들까요? 새 워킹이 지금 것을 대신합니다.')}</span><button type="button" class="lu-word" data-lu-act="walk-yes">${L('Make again', '다시 만들기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
+      : asking === 'walk' ? `<span>${L('Make the walk again? The new one replaces this one.', '워킹을 다시 만들까요? 새 워킹이 지금 것을 대신합니다.')}</span><button type="button" class="lu-word" data-lu-act="walk-yes">${L('Make again', '다시 만들기')}</button><button type="button" class="lu-word" data-lu-act="walk-remove">${L('Remove the walk', '워킹 지우기')}</button><button type="button" class="lu-word" data-lu-act="ask-no">${L('Keep', '그만두기')}</button>`
       : `<a class="lu-go" href="${esc(p.composerUrl)}">${L('Open in Create', '만들기에서 열기')} →</a>${walkMaking.has(p.id) ? `<span class="lu-busy">${L('Walk', '워킹')} · ${walkWord(walkMaking.get(p.id))}</span>` : p.roles.fullbody ? `<button type="button" class="lu-word" data-lu-act="walk">${p.walk ? L('Make the walk again', '워킹 다시 만들기') : L('Make a walk', '워킹 만들기')}</button>` : ''}<button type="button" class="lu-word" data-lu-act="rename">${L('Rename', '이름 바꾸기')}</button><button type="button" class="lu-word" data-lu-act="trash">${L('Move to trash', '휴지통으로')}</button>`;
   }
   // Why a Character that is already deleted still stands in the trash: the pictures its deletion kept, and who uses them.
@@ -361,7 +367,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       if (el.dataset.luGo) go(Number(el.dataset.luGo));
       else if (el.dataset.luView) changeView(el.dataset.luView);
       else if (el.dataset.luMade) { if (el.classList.contains('is-on')) { hideShot(); writeRoute(); } else showShot(Number(el.dataset.luMade)); }
-      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') void askWalk(); else if (act === 'walk-yes') void makeWalk(); else if (act === 'setup-yes') void installSetup(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); else if (act === 'kept-delete') { const p = cast[at()]; if (p?.kept?.length) keptDelete.open(p.kept.map(item => ({ kind: 'image', assetId: item.assetId, name: item.name, thumbnailUrl: item.thumbnailUrl }))); } }
+      else if (el.dataset.luAct) { const act = el.dataset.luAct; if (act === 'rename') rename(); else if (act === 'walk') void askWalk(); else if (act === 'walk-yes') void makeWalk(); else if (act === 'walk-remove') void removeWalk(); else if (act === 'setup-yes') void installSetup(); else if (act === 'trash') { asking = 'trash'; paintNear(); } else if (act === 'ask-no') { asking = ''; paintNear(); } else if (act === 'trash-yes') void lifecycle('trash'); else if (act === 'restore') void lifecycle('restore'); else if (act === 'purge') void purge(); else if (act === 'kept-delete') { const p = cast[at()]; if (p?.kept?.length) keptDelete.open(p.kept.map(item => ({ kind: 'image', assetId: item.assetId, name: item.name, thumbnailUrl: item.thumbnailUrl }))); } }
       else if (el.dataset.lu === 'say' || el.dataset.lu === 'nsay') speak(el);
       else if (el.dataset.lu === 'back') closeNear();
       else if (el.dataset.lu === 'far' || el.closest('.lu-title')) setMode(mode === 'far' ? 'line' : 'far');

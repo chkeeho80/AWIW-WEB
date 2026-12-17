@@ -1,6 +1,6 @@
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
-import { datedOutputFolder } from './generation-output-folders.mjs';
+import { datedOutputFolder } from '../src/generation-output-folders.js';
 import { audioGraphFor as graphFor, audioOutputChoices as outputChoices, audioCheckValue as checkValue,
   audioDefinitions as definitions, audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 import { compileAceMusicWorkflow, inspectAceMusicCatalog } from './comfy-ace-music-workflow.mjs';

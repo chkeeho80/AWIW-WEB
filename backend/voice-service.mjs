@@ -107,7 +107,7 @@ export { normalizeVoiceRequest };
 
 // Voice is intentionally independent of Radio's cast/script contract. Its
 // immutable runs contain one utterance or one transcription and its source.
-export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, beforePreview = async () => {}, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {} } = {}) {
+export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, beforePreview = async () => {}, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {}, works = null } = {}) {
   if (typeof runtime?.inspect !== 'function' || typeof runtime?.synthesize !== 'function' || typeof runtime?.transcribe !== 'function') throw new TypeError('Voice requires speech synthesis and transcription runtime adapters.');
   const storage = await directoryAnchor(directory), outputs = await directoryAnchor(outputDirectory), results = await directoryAnchor(path.join(storage.root, 'results'));
   const uploads = await createVideoAudioSources({ directory: path.join(storage.root, 'sources') });
@@ -374,6 +374,19 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     }
     run.updatedAt = stamp(); await persist(); observe(run); return savedResult(run);
   }
+  // A Voice work deleted for good takes the runs only it owned (the shared work owner names them): each run's record
+  // and its private result file go. A run still making, being saved or saved (to the Library or as a transcript work)
+  // stays: the saved copy is a separate asset and its receipt keeps pointing at it.
+  async function forgetRuns(ids) {
+    const gone = state.runs.filter(run => ids.includes(run.id) && !active(run) && !saves.has(run.id) && !run.saved && !run.saveTarget && !run.copy && !run.transcriptSave);
+    if (!gone.length) return [];
+    state.runs = state.runs.filter(run => !gone.includes(run));
+    await persist();
+    await results.guard();
+    for (const run of gone) await fs.unlink(results.owned(run.id + '.wav')).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    return gone.map(run => run.id);
+  }
+  works?.followDeletedWorkRuns('voice', ids => track(() => forgetRuns(ids)));
   function saveOnce(id, body) {
     if (saves.has(id)) return saves.get(id);
     const promise = save(id, structuredClone(body)).finally(() => { if (saves.get(id) === promise) saves.delete(id); }); saves.set(id, promise); return promise;
