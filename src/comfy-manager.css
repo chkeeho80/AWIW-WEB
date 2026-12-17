@@ -208,9 +208,6 @@
 .cm-manager .cm-check-toolbar h2{font-size:12px;line-height:1.5}
 .cm-manager .cm-check-toolbar .small{font-size:11px}
 .cm-manager .cm-check-toolbar>.cm-actions{gap:6px}
-.cm-manager .cm-updates-content{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:12px;font-size:12px}
-.cm-manager .cm-updates-content>.cm-working{margin:0 0 10px}
-.cm-manager .cm-updates-content>[data-cm-operation]:not(:empty){margin-bottom:10px}
 .cm-manager .cm-core-update{padding:12px;gap:12px}
 .cm-manager .cm-core-update h3{font-size:12px}
 .cm-manager .cm-core-versions{gap:24px;margin-top:12px}

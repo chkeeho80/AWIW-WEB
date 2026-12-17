@@ -9,11 +9,11 @@ import { fail as appFail } from './app-error.mjs';
 const identifier = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
 const outputContextSchema = roles => z.strictObject({
   characterId: identifier, purpose: z.enum(['candidate', 'reference', 'edit']),
-  role: z.enum(['canonical', ...roles]).optional(), canonicalId: identifier.optional(), sourceAssetId: identifier.optional(),
+  role: z.enum(roles).optional(), canonicalId: identifier.optional(), sourceAssetId: identifier.optional(),
   expectedLifecycleVersion: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).optional(),
 }).superRefine((value, ctx) => {
   const invalid = value.purpose === 'candidate' ? value.role || value.canonicalId || value.sourceAssetId || value.expectedLifecycleVersion !== undefined
-    : !value.role || !value.canonicalId || value.purpose === 'reference' && value.role === 'canonical'
+    : !value.role || !value.canonicalId
       || value.purpose === 'edit' && (!value.sourceAssetId || value.expectedLifecycleVersion === undefined);
   if (invalid) ctx.addIssue({ code: 'custom', message: 'Use the exact Character generation or editing target.' });
 });
@@ -27,7 +27,7 @@ export function outputIdentitySegment(value) {
 }
 export function characterOutputFolder(context, { retained = false } = {}) {
   const value = (retained ? storedCharacterOutputContextSchema : characterOutputContextSchema).parse(context), root = OWNED_OUTPUT_FOLDERS.characters + '/' + outputIdentitySegment(value.characterId);
-  return root + (value.purpose === 'candidate' ? '/Candidates' : value.role === 'canonical' ? '/Portrait' : '/References/' + value.role);
+  return root + (value.purpose === 'candidate' ? '/Candidates' : '/References/' + value.role);
 }
 export function verifiedCharacterOutput(value) {
   if (!value || value.authority !== 'character-output-owner-v1') throw fail('The Character output owner was not confirmed.');
@@ -48,9 +48,9 @@ export function createCharacterOutputResolver({ characterStudio } = {}) {
         || context.purpose === 'reference' && (job.role !== context.role || job.canonicalId !== context.canonicalId || character.canonicalId !== context.canonicalId
           || request.sourceAssetId && job.sourceAssetId !== request.sourceAssetId)) throw fail('Read and retain this exact Character generation request before submitting it.');
     } else {
-      const source = context.role === 'canonical' ? character.candidates.find(row => row.assetId === character.canonicalId) : character.references?.[context.role];
+      const source = character.references?.[context.role];
       if (character.canonicalId !== context.canonicalId || (character.lifecycleVersion || 0) !== context.expectedLifecycleVersion || source?.assetId !== context.sourceAssetId
-        || request.sourceAssetId && request.sourceAssetId !== context.sourceAssetId || context.role === 'canonical' && !character.parentId) throw fail('The Character editing target changed; reopen its current image.');
+        || request.sourceAssetId && request.sourceAssetId !== context.sourceAssetId) throw fail('The Character editing target changed; reopen its current image.');
     }
     return { authority: 'character-output-owner-v1', context, folder: characterOutputFolder(context) };
   };

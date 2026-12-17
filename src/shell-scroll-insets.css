@@ -15,6 +15,3 @@
   margin-inline-end:calc(-1 * var(--shell-scroll-outset))!important;
 }
 /* Detail headers stay outside these bodies; overflow changes keep the inset stable. */
-#main :is(.asset-detail-visual-body,.asset-detail-content-body,.asset-detail-related-content) {
-  scrollbar-gutter:stable;
-}

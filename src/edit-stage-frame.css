@@ -15,8 +15,6 @@
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .es-wash img { position:absolute; inset:-12%; width:124%; height:124%; object-fit:cover; filter:blur(90px) saturate(1.4) brightness(.36); opacity:0; transition:opacity 1s var(--es-ease); }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .es-wash img.is-shown { opacity:.9; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .es-wash::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse 55% 55% at 45% 46%,transparent,color-mix(in srgb,var(--background) 60%,transparent)); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .ipp-workspace[data-ipp-layout="14b"] .es-wash img { filter:blur(90px) saturate(1.2) brightness(1.15); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .ipp-workspace[data-ipp-layout="14b"] .es-wash img.is-shown { opacity:.5; }
 
 /* the picture */
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-editor { position:absolute; z-index:1; inset:var(--es-top) var(--es-side) var(--es-foot) 28px; width:auto; height:auto; }
@@ -55,9 +53,7 @@
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row[data-es-in-hand] { grid-template-rows:38px 12px; font-size:22px; font-weight:650; letter-spacing:-.02em; color:var(--ink); transform:none; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row[data-es-in-hand] > span { line-height:38px; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row[data-es-in-hand]::before { content:''; position:absolute; left:-16px; top:16px; width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 14px var(--accent); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row[data-es-in-hand]::before { background:var(--accent-ink,var(--accent)); box-shadow:none; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row input[type=number] { grid-column:2; grid-row:1; justify-self:start; width:46px; min-height:0; height:22px; padding:0; border:0; background:transparent; text-align:left; font-size:12px; font-weight:500; letter-spacing:0; color:var(--accent); font-variant-numeric:tabular-nums; opacity:0; transition:opacity .2s; }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row input[type=number] { color:var(--accent-ink,var(--accent)); }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row:is([data-changed=true],[data-es-in-hand],:focus-within) input[type=number] { opacity:1; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row input[type=range] { grid-column:1/-1; grid-row:2; display:none; height:12px; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-adjustment-row[data-es-in-hand] input[type=range] { display:block; }
@@ -92,9 +88,7 @@
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-tools-panel .ipp-tool:hover { color:var(--ink); background:transparent; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-tools-panel .ipp-tool[aria-pressed=true] { color:var(--ink); background:transparent; border:0; font-weight:650; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-tool[data-changed=true]::after { position:absolute; top:4px; right:-9px; width:5px; height:5px; background:var(--accent); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .ipp-workspace[data-ipp-layout="14b"] .ipp-tool[data-changed=true]::after { background:var(--accent-ink,var(--accent)); }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .es-light { position:absolute; bottom:0; height:2px; border-radius:2px; background:var(--accent); box-shadow:0 0 16px 1px var(--accent); transition:left .45s var(--es-ease), width .45s var(--es-ease), opacity .3s; pointer-events:none; }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .ipp-workspace[data-ipp-layout="14b"] .es-light { background:var(--accent-ink,var(--accent)); box-shadow:none; }
 
 /* looking and stepping back: quiet words at the lower left */
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .ipp-canvas-toolbar { position:absolute; z-index:5; inset:auto; left:26px; bottom:24px; width:auto; height:auto; padding:0; display:flex; flex-direction:column; flex-wrap:nowrap; align-items:flex-start; gap:2px; border:0; background:transparent; transition:opacity .4s; }
@@ -143,7 +137,6 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ipp-workspace[data-ipp-layout="14b"] .ipp-main:has([data-ipp-empty-source]:not([hidden])) { display:block; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ipp-workspace[data-ipp-layout="14b"] .ipp-main:has([data-ipp-empty-source]:not([hidden])) .ipp-empty { position:absolute; inset:0; margin:0; border:0; border-radius:0; background:transparent; z-index:2; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ipp-workspace[data-ipp-layout="14b"] .ipp-empty-source { position:absolute; inset:0; display:block; max-width:none; margin:0; --es-warm:255,236,196; }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ipp-workspace[data-ipp-layout="14b"] .ipp-empty-source { --es-warm:120,96,40; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .es-glow { position:absolute; left:50%; top:44%; width:900px; height:620px; transform:translate(-50%,-50%); background:radial-gradient(ellipse at center,rgba(var(--es-warm),.13),rgba(var(--es-warm),.04) 45%,transparent 70%); pointer-events:none; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .es-frame { position:absolute; left:50%; top:42%; width:340px; height:340px; transform:translate(-50%,-50%); display:grid; place-items:center; text-align:center; overflow:hidden; border-radius:8px; background:linear-gradient(160deg,rgba(var(--es-warm),.16),rgba(var(--es-warm),.05)); box-shadow:0 0 90px 10px rgba(var(--es-warm),.12), 0 0 0 1px rgba(var(--es-warm),.2) inset; transition:transform .4s cubic-bezier(.2,.8,.2,1), box-shadow .4s; }
 [data-ui-viewport=wide] #main .ipp-workspace[data-ipp-layout="14b"] .es-frame::before { content:''; position:absolute; inset:-60%; background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.12) 50%,transparent 58%); animation:es-sheen 6s ease-in-out infinite; }

@@ -13,7 +13,7 @@ body.composer-page .composer-work-tab .composer-icon-button { flex:0 0 24px; wid
 body.composer-page .composer-workbar :is(.composer-workbar-actions,.composer-workbar-tools) .composer-icon-button { flex-grow: 0; flex-shrink: 0; min-width:32px; height:32px; min-height:32px; padding:0; }
 body.composer-page .composer-workbar .composer-icon-button { border-color:transparent; background:transparent; box-shadow:none; }
 body.composer-page .composer-workbar .composer-icon-button:is(:hover,:focus-visible,[aria-expanded=true]):not(:disabled) { background:var(--surface-hover); color:var(--accent); }
-.composer-work-modes,.composer-mode-tabs { display:flex; align-items:center; flex:none; height:32px; gap:4px; margin:0; }
+.composer-work-modes { display:flex; align-items:center; flex:none; height:32px; gap:4px; margin:0; }
 body.composer-page :is(.composer-work-mode,.composer-mode-control) { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; min-height:32px; padding:0 9px; border:0; border-radius:4px; background:transparent; box-shadow:none; color:var(--muted); font-size:12px; font-weight:500; white-space:nowrap; }
 body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-selected=true],[aria-pressed=true]) { color:var(--accent); font-weight:700; background:transparent; }
 body.composer-page :is(.composer-work-mode,.composer-mode-control):hover { color:var(--ink); background:var(--surface-hover); }
@@ -23,9 +23,6 @@ body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-sele
 .composer-work-tab-button:focus-visible,.composer-work-mode:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .composer-work-save-status[data-phase=error] { color:var(--warning,var(--danger)); }
 .composer-work-save-status[data-phase=recovered] { color:var(--accent); }
-.composer-save-warning.is-error { color:var(--warning,var(--danger)); }
-.composer-save-warning-slot { display:flex; align-items:center; }
-.composer-save-warning-slot:empty { display:none; }
 .composer-work-save-status[hidden] { display:none; }
 .composer-work-save[data-phase=pending] { color:var(--ink); }
 .composer-work-save[data-phase=saving] { color:var(--accent); }
@@ -38,7 +35,6 @@ body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-sele
 .composer-work-dialog h2 { font-size:14px; margin:0; }
 .composer-work-recovery-dialog [data-work-save-message] { margin:0; font-size:12px; overflow-wrap:anywhere; white-space:pre-line; }
 .composer-work-recovery-dialog[data-phase=error] [data-work-save-message] { color:var(--warning,var(--danger)); }
-.composer-save-error-detail { margin:0; font:inherit; font-size:12px; line-height:1.7; white-space:pre-wrap; overflow-wrap:anywhere; }
 .composer-work-dialog input { width:100%; box-sizing:border-box; }
 .composer-work-dialog-list { display:grid; gap:4px; max-height:480px; overflow:auto; }
 .composer-work-dialog-row { display:flex; align-items:flex-start; flex-direction:column; gap:5px; padding:10px; border:0; border-radius:4px; background:transparent; text-align:left; color:var(--ink); width:100%; min-width:0; }
@@ -61,8 +57,6 @@ body #main .composer-work-dialog.composer-saved-work-dialog .composer-saved-work
 .composer-saved-work-controls>label { display:inline-flex; align-items:center; flex:none; gap:7px; }
 .composer-saved-work-controls input[type=checkbox] { flex:none; width:14px; height:14px; margin:0; }
 .composer-saved-work-controls p { margin:0; color:var(--muted); font-size:11px; line-height:1.6; }
-.composer-saved-work-toggle { flex:none; padding:5px 0 5px 8px; border:0; background:transparent; color:var(--muted); font:inherit; font-size:11px; cursor:pointer; }
-.composer-saved-work-toggle:is(:hover,:focus-visible) { color:var(--accent); }
 .composer-saved-work-dialog .composer-work-dialog-list { display:flex; flex-direction:column; flex:1; min-height:0; max-height:none; overflow:auto; gap:4px; margin:0; padding:0; }
 .composer-saved-work-row { display:flex; flex:none; align-items:center; min-width:0; min-height:62px; border:0; border-radius:5px; background:transparent; }
 .composer-saved-work-row:has(.composer-saved-work-open:hover),.composer-saved-work-row:focus-within { background:var(--surface-hover); }
@@ -78,7 +72,6 @@ body #main .composer-work-dialog.composer-saved-work-dialog .composer-saved-work
 .composer-saved-work-actions { display:flex; align-items:center; flex:none; padding:0 4px; }
 body.composer-page .composer-saved-work-actions .composer-icon-button { flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px; padding:0; border:0; background:transparent; box-shadow:none; color:var(--muted); }
 .composer-saved-work-actions .composer-saved-work-delete:is(:hover,:focus-visible) { color:var(--danger); background:var(--danger-bg); }
-.composer-saved-work-actions .composer-saved-work-restore:is(:hover,:focus-visible) { color:var(--accent); background:var(--accent-soft); }
 .composer-saved-work-dialog .composer-saved-work-empty { padding:28px 12px; margin:0; font-size:12px; color:var(--muted); text-align:center; }
 @media(max-width:580px) { .composer-work-dialog.composer-saved-work-dialog { padding:14px; }.composer-saved-work-controls { align-items:flex-start; }.composer-saved-work-controls p { max-width:65%; } }
 /* Landing hosts fill the same workspace frame even when a route has no editor.

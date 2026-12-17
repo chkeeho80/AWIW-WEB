@@ -40,9 +40,6 @@ body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-contro
 body.composer-page :is(.p-compose-toolbar .composer-icon-button,.composer-control-bare):is(:hover,:focus-visible,[aria-pressed=true],[aria-expanded=true]) {
   color:var(--accent); background:transparent;
 }
-body.composer-page:has([data-p-compose]) :is(.p-ai-idea,.p-recipe-summary,.p-source-snapshot,.p-editing-options,.p-subject-options,.p-combination-preview) {
-  border:0;
-}
 body.composer-page .ie-header { min-height:44px; padding:4px 14px; }
 body.composer-page .ie-header > div { display:flex; align-items:center; gap:12px; min-width:0; }
 body.composer-page .ie-header p { margin:0; }
@@ -113,10 +110,6 @@ body.composer-page :is(.cm-workspace,.cr-workspace) .composer-icon-button:not(.c
 .composer-region-resize:is(:hover,:focus-visible),.composer-regions-resizing .composer-region-resize { background:var(--accent-soft); }
 .composer-region-resize:focus-visible { box-shadow:inset 0 0 0 1px var(--accent); }
 .composer-region-resize[aria-disabled=true] { cursor:default; }
-.composer-region-collapse-controls {
-  position:absolute; top:50%; left:0; right:0; transform:translateY(-50%);
-  display:flex; flex-direction:column; z-index:1;
-}
 .composer-region-divider > .composer-region-collapse {
   position:absolute; top:50%; left:0; transform:translateY(-50%); z-index:1;
 }
@@ -140,7 +133,7 @@ body.composer-page :is(.ci-column,.ie-canvas-panel,.ie-settings)[data-collapsed=
 body.composer-page :is(.p-materials-slot,.cm-author,.cm-side,.cr-preparation,.cr-side) > .composer-region-rail { display:none; }
 
 @media(min-width:1000px) {
-  body.composer-page .cm-columns[data-cm-idea-collapsed=true]>.cm-author>.composer-region-rail,body.composer-page .cm-columns[data-cm-listen-collapsed=true]>.cm-side>.composer-region-rail,body.composer-page .cr-columns[data-cr-idea-collapsed=true] .cr-preparation>.composer-region-rail,body.composer-page .cr-columns[data-cr-listen-collapsed=true]>.cr-side>.composer-region-rail { display:flex; }
+  body.composer-page .cm-columns[data-cm-idea-collapsed=true]>.cm-author>.composer-region-rail,body.composer-page .cm-columns[data-cm-listen-collapsed=true]>.cm-side>.composer-region-rail { display:flex; }
 }
 body.composer-page .composer-region-rail img { width:14px; height:14px; flex:0 0 14px; }
 body.composer-page .composer-region-rail span { writing-mode:vertical-rl; font-size:11px; line-height:1.4; font-weight:600; white-space:nowrap; }

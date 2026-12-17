@@ -103,12 +103,6 @@
 /* Detail uses the product's three independently scrolling regions, with the
    same gallery surface and clear information hierarchy as the Studio result. */
 
-[data-studio-page="models"] body.asset-library-page :is(.model-source-dialog,.model-directory-dialog,.model-preview-dialog) {
-  background:var(--library-card-low); border-color:var(--library-line);
-}
-[data-studio-page="models"] body.asset-library-page :is(.model-source-dialog,.model-directory-dialog) :is(.model-source-card,.model-folder-selection,.model-folder-results,.model-registration-sync,.model-sync-settings) {
-  background:var(--library-card); border-color:var(--library-line);
-}
 
 /* Pane chrome spans the full card; only its body owns the desktop scrollbar. */
 

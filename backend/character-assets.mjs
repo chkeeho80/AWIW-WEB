@@ -2,7 +2,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { characterIsDeleted, characterIsPurged, characterVersionView, characterInheritedAssetIds, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../src/character-studio-state.js';
+import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../src/character-studio-state.js';
 import { redactSensitiveText } from './sensitive-text.mjs';
 import { fail } from './app-error.mjs';
 
@@ -71,7 +71,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       for (const row of imageRows(character).values()) {
         // A mere imported link, filename or origin label is not generation proof.
         const jobs = (character.jobs || []).filter(job => job.status === 'complete' && job.assetId === row.assetId);
-        const edits = row.records.filter(record => record.origin === 'character-edit' && valid(record.sourceAssetId) && valid(record.characterEditToken) && !record.baselineRequestId);
+        const edits = row.records.filter(record => record.origin === 'character-edit' && valid(record.sourceAssetId) && valid(record.characterEditToken));
         if (!jobs.length && !edits.length) continue;
         for (const receipt of [...jobs, ...edits]) {
           let proof; try { proof = await verifyGeneratedAsset({ characterId: character.id, assetId: row.assetId, receipt, kind: jobs.includes(receipt) ? 'character-job' : 'character-edit' }); } catch { continue; }
@@ -79,7 +79,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
           // Never relabel a replacement file as the earlier generated image.
           if (!knownSignatures.has(row.assetId)) knownSignatures.set(row.assetId, proof.signature);
           records.push({ characterId: character.id, assetId: row.assetId, signature: knownSignatures.get(row.assetId), proof: jobs.includes(receipt) ? 'character-job' : 'character-edit',
-            characterName: text(character.name), sourceCharacterId: character.parentId || '', roles: row.roles, createdAt: row.createdAt, canonical: character.canonicalId === row.assetId }); break;
+            characterName: text(character.name), roles: row.roles, createdAt: row.createdAt, canonical: character.canonicalId === row.assetId }); break;
         }
       }
     }
@@ -107,21 +107,14 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     open(); await captureTail;
     const saved = await characterStudio.get(), character = saved.state?.items?.find(row => row.id === characterId);
     if (!character) throw fail(404, 'Choose a retained Character.');
-    const inherited = characterInheritedAssetIds(character, saved.state.items);
     const rows = [...new Map([...retained.values(), ...await derived(saved)].map(row => [key(row), row])).values()];
-    // Old versions copied edit receipts. They are historical links, not proof
-    // that an ancestor's file belongs exclusively to the new version.
-    const lineageKnown = !character.parentId || saved.state.items.some(row => row.id === character.parentId);
-    return rows.filter(row => row.characterId === characterId && !inherited.has(row.assetId)
-      && (!characterIsPurged(character) || row.proof === 'character-job'
-        || lineageKnown && Object.hasOwn(row, 'sourceCharacterId') && row.sourceCharacterId === (character.parentId || '')));
+    // Edit receipts once copied into a character version (sourceCharacterId set) are historical links, not proof of ownership.
+    return rows.filter(row => row.characterId === characterId && (!characterIsPurged(character) || row.proof === 'character-job' || !row.sourceCharacterId));
   }
   async function projection(view) {
     open(); await captureTail;
     const saved = await characterStudio.get(), allCharacters = saved.state?.items || [], receipts = [...new Map([...retained.values(), ...await derived(saved)].map(row => [key(row), row])).values()], receiptGroups = new Map(), rowCache = new Map();
-    const views = new Map(allCharacters.map(row => [row.id, characterVersionView(row, allCharacters)]));
-    const inheritedByCharacter = new Map(allCharacters.map(row => [row.id, characterInheritedAssetIds(row, allCharacters)]));
-    const visibleReceipts = receipts.filter(row => !inheritedByCharacter.get(row.characterId)?.has(row.assetId));
+    const views = new Map(allCharacters.map(row => [row.id, characterCurrentView(row)]));
     for (const receipt of receipts) { if (!receiptGroups.has(receipt.characterId)) receiptGroups.set(receipt.characterId, []); receiptGroups.get(receipt.characterId).push(receipt); }
     // A purged Character keeps only its lifecycle fence. Its exact, previously
     // verified output receipts remain a read-only route to the preserved files.
@@ -129,7 +122,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       if (rowCache.has(character.id)) return rowCache.get(character.id);
       const rows = imageRows(views.get(character.id) || character);
       if (characterIsPurged(character)) for (const receipt of receiptGroups.get(character.id) || []) {
-        if (rows.has(receipt.assetId) || inheritedByCharacter.get(character.id)?.has(receipt.assetId)) continue;
+        if (rows.has(receipt.assetId)) continue;
         rows.set(receipt.assetId, { assetId: receipt.assetId, roles: Array.isArray(receipt.roles) ? receipt.roles.filter(role => typeof role === 'string' && /^[A-Za-z][A-Za-z0-9]{0,50}$/.test(role)) : [],
           currentRoles: [], approvedRoles: [], records: [], createdAt: date(receipt.createdAt), signature: receipt.signature });
       }
@@ -162,13 +155,9 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     const previewFor = character => coverFor(character) || canonicalFor(character)
       || views.get(character.id)?.candidates?.findLast(row => valid(row.assetId) && rowsFor(character).has(row.assetId))?.assetId
       || [...rowsFor(character).values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).at(-1)?.assetId || '';
-    const identityStatusFor = character => !valid(character.canonicalId) ? 'draft'
-      : views.get(character.id)?.candidates?.some(row => row.assetId === character.canonicalId && row.versionSource === true) ? 'source' : 'confirmed';
-    const candidateCountFor = character => {
-      const sources = new Set((views.get(character.id)?.candidates || []).filter(row => row.versionSource === true).map(row => row.assetId));
-      return [...rowsFor(character).values()].filter(row => row.roles.includes('candidate') && !sources.has(row.assetId)).length;
-    };
-    return { saved, characters: characters.filter(row => rowsFor(row).size > 0), dto, rowsFor, receipts: visibleReceipts, nameFor, canonicalFor, previewFor, identityStatusFor, candidateCountFor, views };
+    const identityStatusFor = character => valid(character.canonicalId) ? 'confirmed' : 'draft';
+    const candidateCountFor = character => [...rowsFor(character).values()].filter(row => row.roles.includes('candidate')).length;
+    return { saved, characters: characters.filter(row => rowsFor(row).size > 0), dto, rowsFor, receipts, nameFor, canonicalFor, previewFor, identityStatusFor, candidateCountFor, views };
   }
   async function list(query = {}) {
     const offset = page(query.offset, 0, 1000000), limit = page(query.limit, 40, 120);
@@ -177,7 +166,7 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     const filtered = characters.filter(row => !q || nameFor(row).toLocaleLowerCase().includes(q)).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || a.id.localeCompare(b.id));
     const generated = new Set(receipts.map(row => JSON.stringify([row.characterId, row.assetId])));
     return { revision: saved.revision, view, total: filtered.length, offset, limit, items: filtered.slice(offset, offset + limit).map(row => ({
-      id: row.id, name: nameFor(row), parentId: row.parentId || '', updatedAt: row.updatedAt, deletedAt: date(row.deletedAt), archived: characterIsPurged(row),
+      id: row.id, name: nameFor(row), updatedAt: row.updatedAt, deletedAt: date(row.deletedAt), archived: characterIsPurged(row),
       canonical: canonicalFor(row) ? dto(canonicalFor(row), rowsFor(row).get(canonicalFor(row))) : null,
       preview: previewFor(row) ? dto(previewFor(row), rowsFor(row).get(previewFor(row))) : null,
       identityStatus: identityStatusFor(row), candidateCount: candidateCountFor(row),
@@ -193,21 +182,19 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
     if (!character) throw fail(404, 'This Character is not available in the library.');
     const rows = [...rowsFor(character).values()], canonicalId = canonicalFor(character);
     const visible = views.get(id) || character;
-    const representativePending = visible.candidates?.find(row => row.assetId === canonicalId)?.versionSource === true;
     const approved = CHARACTER_PRIMARY_REFERENCE_ROLES.filter(role => visible.references?.[role]?.approved).map(role => ({ ...dto(visible.references[role].assetId, { ...visible.references[role], roles: [role] }), role }));
     const approvedIds = new Set(approved.map(row => row.assetId));
     const generated = new Set(receipts.filter(row => row.characterId === id).map(row => row.assetId));
     const mediaDto = assetId => assetId ? { ...dto(assetId, rowsFor(character).get(assetId)),
-      generated: !(assetId === canonicalId && representativePending) && generated.has(assetId),
-      provenance: assetId === canonicalId && representativePending ? 'inherited' : generated.has(assetId) ? 'generated' : 'existing-asset' } : null;
+      generated: generated.has(assetId), provenance: generated.has(assetId) ? 'generated' : 'existing-asset' } : null;
     for (const row of approved) Object.assign(row, { generated: generated.has(row.assetId), provenance: generated.has(row.assetId) ? 'generated' : 'existing-asset' });
     const history = rows.filter(row => !approvedIds.has(row.assetId) && row.assetId !== canonicalId).map(row => ({ ...dto(row.assetId, row),
       status: row.currentRoles.length ? 'unapproved' : 'previous', roles: row.roles, currentRoles: row.currentRoles,
       generated: generated.has(row.assetId), provenance: generated.has(row.assetId) ? 'generated' : 'existing-asset' }))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.assetId.localeCompare(b.assetId));
-    return { revision: saved.revision, view, character: { id, name: nameFor(character), parentId: character.parentId || '', canonicalId, updatedAt: character.updatedAt, appearance: appearanceFor(character),
+    return { revision: saved.revision, view, character: { id, name: nameFor(character), canonicalId, updatedAt: character.updatedAt, appearance: appearanceFor(character),
       identityStatus: identityStatusFor(character), candidateCount: candidateCountFor(character),
-      deletedAt: date(character.deletedAt), purgedAt: date(character.purgedAt), canRestore: characterIsDeleted(character) && !characterIsPurged(character), canPermanentlyDelete: characterIsDeleted(character), archived: characterIsPurged(character), representativePending,
+      deletedAt: date(character.deletedAt), purgedAt: date(character.purgedAt), canRestore: characterIsDeleted(character) && !characterIsPurged(character), canPermanentlyDelete: characterIsDeleted(character), archived: characterIsPurged(character),
       // Their own voice (kept from a canvas): shown here, changed in the Character composer.
       ...(character.voice?.savedAt ? { voice: { text: character.voice.text || '', savedAt: character.voice.savedAt } } : {}),
       ...(Array.isArray(character.outfits) && character.outfits.length ? { outfits: character.outfits.map(row => ({ id: row.id, name: row.name, wear: row.wear || '', ...(row.assetId ? { assetId: row.assetId, width: row.width, height: row.height, thumbnailUrl: '/api/gallery/images/' + encodeURIComponent(row.assetId) + '/thumbnail' } : {}), approved: row.approved === true, ...(Number.isFinite((row.tries || []).find(item => item.assetId === row.assetId)?.score) ? { faceScore: row.tries.find(item => item.assetId === row.assetId).score } : {}), tries: (row.tries || []).map(item => ({ assetId: item.assetId, thumbnailUrl: '/api/gallery/images/' + encodeURIComponent(item.assetId) + '/thumbnail', ...(Number.isFinite(item.score) ? { faceScore: item.score } : {}) })), ...(row.pending ? { pending: { status: row.pending.status, ...(row.pending.error ? { error: row.pending.error } : {}), createdAt: row.pending.createdAt } } : {}) })) } : {}),

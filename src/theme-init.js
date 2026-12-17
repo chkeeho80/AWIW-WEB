@@ -1,9 +1,8 @@
 // Run before stylesheets so a saved dark theme never waits for app startup.
 (() => {
   const key = 'awiw.theme';
-  // Dark is the one finished theme. Light and system-following stay in the
-  // styles for a later, properly built return, but are not offered; a saved
-  // light or system choice opens in dark.
+  // Dark is the only theme; a saved light or system choice from an older
+  // version opens in dark.
   const available = ['dark'];
   const valid = value => available.includes(value);
   const root = document.documentElement;
@@ -13,7 +12,7 @@
     const theme = preference;
     root.dataset.theme = theme;
     root.dataset.themePreference = preference;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#101112' : '#f5f5f7');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#101112');
     document.querySelectorAll('input[name="appearance-theme"]').forEach(input => { input.checked = input.value === preference; });
     window.dispatchEvent(new CustomEvent('awiw:themechange', { detail: { theme, preference } }));
   }

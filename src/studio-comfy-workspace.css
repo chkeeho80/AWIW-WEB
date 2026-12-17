@@ -145,7 +145,6 @@
 @keyframes cw-pop{from{opacity:0;transform:translateY(12px) scale(.97)}}
 @keyframes cw-lamp{50%{opacity:.55}}
 @keyframes cw-win{from{opacity:0;transform:translateY(26px) scale(.965)}}
-@keyframes cw-step{from{opacity:0;transform:translateY(14px)}}
 
 /* Workflow check, node status and node guide: the same floating window. */
 dialog:is(.comfy-workflow-check-dialog,.comfy-node-pack-dialog,.comfy-node-guide){--w-ease:cubic-bezier(.2,.85,.2,1);--w-mono:ui-monospace,"Cascadia Mono",Consolas,monospace;position:fixed;inset:0;margin:auto;width:min(860px,calc(100vw - 96px));max-width:none;height:fit-content;max-height:min(90dvh,900px);padding:0;border:0;border-radius:26px;background:radial-gradient(70% 190px at 22% 0,#d7f25c2e,transparent 72%),#151518;color:#f1f0ea;box-shadow:0 0 0 1px #ffffff17,0 50px 140px -30px #000,0 0 120px -40px #d7f25c66;overflow:auto;scrollbar-width:thin;scrollbar-color:#3a3a40 transparent;font-size:15px;line-height:1.6;
@@ -237,10 +236,6 @@ dialog.comfy-node-guide{width:min(1240px,calc(100vw - 96px));height:min(90dvh,90
 dialog:is(.comfy-template-dialog,.comfy-workflow-check-dialog,.comfy-node-pack-dialog,.comfy-node-guide){left:var(--sidebar-width,0px);
  &::backdrop{left:var(--sidebar-width,0px)}
 }
-@keyframes cwt-flow{to{background-position:-200% 0}}
-@keyframes cwt-in{from{opacity:0;transform:translateX(44px)}}
-@keyframes cwt-in-back{from{opacity:0;transform:translateX(-44px)}}
-@keyframes cwt-pick{from{transform:scale(.86)}}
 
 /* New workflow: no window. Five small nodes rise above the bar, joined by a wire; the one you press unfolds upward where it stands. */
 dialog.comfy-template-dialog{--e:cubic-bezier(.2,.85,.2,1);--mono:ui-monospace,"Cascadia Mono",Consolas,monospace;--c1:#d7f25c;--c2:#63d6a8;--c3:#6aa8ff;--c4:#c08cff;--c5:#ff9d8f;--c:#d7f25c;position:fixed;inset:auto 0 86px var(--sidebar-width,0px);margin:0;width:auto;max-width:none;height:auto;max-height:none;padding:0 16px;border:0;border-radius:0;background:none;box-shadow:none;overflow:visible;color:#e8e7e0;font-size:13.5px;line-height:1.5;animation:none;

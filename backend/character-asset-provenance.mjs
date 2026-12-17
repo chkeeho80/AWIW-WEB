@@ -1,7 +1,6 @@
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 
-// Pure owner lookups only. Selecting a registered image as a representative is
-// adoption, not evidence that the image was generated for this Character.
+// Pure owner lookups only.
 export function createCharacterAssetGenerationVerifier({ peekImageAsset, peekComposerRequest, peekSavedEditAsset, peekEditSourceAsset, readCatalog }) {
   return async ({ assetId, receipt, kind }) => {
     const candidate = peekImageAsset(assetId);
@@ -11,7 +10,7 @@ export function createCharacterAssetGenerationVerifier({ peekImageAsset, peekCom
       const owner = peekComposerRequest({ kind: 'image-edit', environmentId: receipt.environmentId, requestId: receipt.requestId });
       verified = owner?.status === 'complete' && owner.asset?.assetId === assetId && Boolean(owner.nativeId);
     } else if (kind === 'character-edit' && receipt.origin === 'character-edit' && id(receipt.characterEditToken)
-      && !receipt.baselineRequestId && id(receipt.sourceAssetId)) {
+      && id(receipt.sourceAssetId)) {
       const owner = peekSavedEditAsset(assetId);
       verified = owner?.assetId === assetId && id(owner.environmentId) && id(owner.sourceId)
         && peekEditSourceAsset(owner.environmentId, owner.sourceId) === receipt.sourceAssetId;

@@ -143,7 +143,7 @@ function boundedJson(value, depth = 0) {
 function record(value) {
   if (!plain(value)) throw fail('Invalid image or job receipt.');
   const result = boundedJson(value);
-  for (const key of ['id', 'assetId', 'sourceId', 'environmentId', 'requestId', 'promptId', 'nativeId', 'previousCanonicalId', 'sourceCharacterId']) {
+  for (const key of ['id', 'assetId', 'sourceId', 'environmentId', 'requestId', 'promptId', 'nativeId', 'previousCanonicalId']) {
     if (result[key] !== undefined && result[key] !== '' && !identifier(result[key])) throw fail(`Invalid receipt ${key}.`);
   }
   if (result.url !== undefined && (typeof result.url !== 'string' || !/^\/api\/[A-Za-z0-9_/?=&%.,+~!-]+$/.test(result.url))) throw fail('Use an existing local image URL.');
@@ -158,63 +158,25 @@ export function createCharacterDraft(overrides = {}) {
   return normalizeCharacterDraft({ version: 1, id: id(), name: '', environmentId: '', candidateRecipeId: 'z-image-turbo', candidatePrompt: '', candidates: [], canonicalId: '', references: {}, referenceHistory: {}, generation: {}, referenceGeneration: {}, referencePrompts: {}, jobs: [], updatedAt: now(), ...overrides, appearance: { ...defaults, outfit: 'swimwear', ...overrides.appearance } });
 }
 
-/** A version starts from one representative source, never the source's outputs. */
-export function createCharacterVariant(source, overrides = {}) {
-  const original = normalizeCharacterDraft(source);
-  if (characterIsDeleted(original)) throw fail('Restore this character before creating a variation.');
-  const representative = original.candidates.find(row => row.assetId === original.canonicalId);
-  if (!representative) throw fail('Choose a representative before creating a new version.');
-  const sourceImage = { assetId: representative.assetId, origin: 'assets', versionSource: true, sourceCharacterId: original.id,
-    sourceAssetId: representative.assetId, ...Object.fromEntries(['sourceId', 'name', 'width', 'height'].filter(key => representative[key] !== undefined).map(key => [key, representative[key]])) };
-  const result = { name: original.name, appearance: clone(original.appearance), environmentId: original.environmentId,
-    candidateRecipeId: original.candidateRecipeId, generation: clone(original.generation), referenceGeneration: clone(original.referenceGeneration),
-    ...overrides, version: 1, id: overrides.id || id(), parentId: original.id, lifecycleVersion: 0, candidatePrompt: '',
-    candidates: [sourceImage], canonicalId: representative.assetId, references: {}, referenceHistory: {}, referencePrompts: {}, jobs: [], updatedAt: now(), saveKind: 'auto' };
-  if (result.id === original.id) throw fail('A variation needs a new character identity.');
-  return normalizeCharacterDraft(result);
+/** What the app shows and works with: the current reference views only (older views stay in the saved record). */
+export function characterCurrentView(character) {
+  if (!character) return character;
+  return { ...character,
+    references: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, character.references?.[role] || null])),
+    referenceHistory: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, character.referenceHistory?.[role] || []])),
+    referencePrompts: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, character.referencePrompts?.[role] || ''])),
+    referenceGeneration: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, character.referenceGeneration?.[role]])),
+    jobs: (character.jobs || []).filter(row => row.kind !== 'reference' || CHARACTER_REFERENCE_ROLES.includes(row.role)),
+  };
 }
 
 const characterAssetIds = character => new Set([character?.canonicalId, ...(character?.sourceAssetIds || []), ...(character?.candidates || []).map(row => row.assetId),
   ...Object.values(character?.references || {}).filter(Boolean).map(row => row.assetId),
   ...Object.values(character?.referenceHistory || {}).flat().map(row => row.assetId), ...(character?.jobs || []).map(row => row.assetId)].filter(identifier));
 
-/** Display/execution projection only: old copied rows remain in the saved owner. */
-export function characterInheritedAssetIds(character, characters = []) {
-  const inherited = new Set(), own = new Set((character?.jobs || []).filter(row => row.status === 'complete').map(row => row.assetId).filter(identifier));
-  const rows = new Map(characters.map(row => [row.id, row])), visited = new Set([character?.id]);
-  let parentId = character?.parentId;
-  while (parentId && !visited.has(parentId)) {
-    visited.add(parentId); const parent = rows.get(parentId); if (!parent) break;
-    for (const assetId of characterAssetIds(parent)) if (!own.has(assetId)) inherited.add(assetId);
-    parentId = parent.parentId;
-  }
-  for (const row of character?.candidates || []) if (row.versionSource === true) inherited.add(row.assetId);
-  return inherited;
-}
-
-export function characterVersionView(character, characters = []) {
-  if (!character) return character;
-  const inherited = characterInheritedAssetIds(character, characters), keep = row => row && !inherited.has(row.assetId);
-  return { ...character,
-    candidates: (character.candidates || []).filter(row => row.assetId === character.canonicalId || keep(row)).map(row => inherited.has(row.assetId) ? {
-      assetId: row.assetId, origin: 'assets', versionSource: true, sourceCharacterId: character.parentId,
-      ...Object.fromEntries(['sourceId', 'name', 'width', 'height'].filter(key => row[key] !== undefined).map(key => [key, row[key]])),
-    } : row),
-    references: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, keep(character.references?.[role]) ? character.references[role] : null])),
-    referenceHistory: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, (character.referenceHistory?.[role] || []).filter(keep)])),
-    referencePrompts: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, character.referencePrompts?.[role] || ''])),
-    referenceGeneration: Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role => [role, character.referenceGeneration?.[role]])),
-    jobs: (character.jobs || []).filter(row => !inherited.has(row.assetId) && (row.kind !== 'reference' || CHARACTER_REFERENCE_ROLES.includes(row.role))),
-  };
-}
-
-export function characterVersionNeedsRepresentative(character, characters = []) {
-  return Boolean(character?.parentId && characterVersionView(character, characters)?.candidates.find(row => row.assetId === character.canonicalId)?.versionSource);
-}
-
 /** Keep only the identity fence needed to reject an old browser/import resurrecting a purged record. */
 export function createPurgedCharacter(source, purgedAt = now(), lifecycleVersion = (source?.lifecycleVersion || 0) + 1) {
-  return normalizeCharacterDraft({ version: 1, id: source?.id, ...(source?.parentId ? { parentId: source.parentId } : {}), sourceAssetIds: [...characterAssetIds(source)], lifecycleVersion, updatedAt: purgedAt, deletedAt: purgedAt, purgedAt });
+  return normalizeCharacterDraft({ version: 1, id: source?.id, sourceAssetIds: [...characterAssetIds(source)], lifecycleVersion, updatedAt: purgedAt, deletedAt: purgedAt, purgedAt });
 }
 
 export function normalizeCharacterReferenceBatch(value, { characterId, canonicalId } = {}) {
@@ -241,12 +203,11 @@ export function normalizeCharacterDraft(value = {}) {
   if (!plain(value)) throw fail('Invalid character draft.');
   if (value.version !== undefined && value.version !== 1) throw fail('Unsupported character draft version.');
   if (value.lifecycleVersion !== undefined && (!Number.isSafeInteger(value.lifecycleVersion) || value.lifecycleVersion < 0)) throw fail('Invalid character lifecycle version.');
-  if (value.parentId !== undefined && (!identifier(value.parentId) || value.parentId === value.id)) throw fail('Invalid source character identity.');
   if (value.purgedAt !== undefined) {
     if (!identifier(value.id) || !characterIsPurged(value) || !characterIsDeleted(value)) throw fail('Invalid purged character record.');
     const sourceAssetIds = value.sourceAssetIds || [];
     if (!Array.isArray(sourceAssetIds) || sourceAssetIds.length > 2048 || sourceAssetIds.some(assetId => !identifier(assetId)) || new Set(sourceAssetIds).size !== sourceAssetIds.length) throw fail('Invalid retained source identity ledger.');
-    return { version: 1, id: value.id, ...(value.parentId ? { parentId: value.parentId } : {}), ...(sourceAssetIds.length ? { sourceAssetIds: [...sourceAssetIds] } : {}), lifecycleVersion: value.lifecycleVersion || 0, updatedAt: value.purgedAt, deletedAt: value.deletedAt, purgedAt: value.purgedAt,
+    return { version: 1, id: value.id, ...(sourceAssetIds.length ? { sourceAssetIds: [...sourceAssetIds] } : {}), lifecycleVersion: value.lifecycleVersion || 0, updatedAt: value.purgedAt, deletedAt: value.deletedAt, purgedAt: value.purgedAt,
       candidates: [], canonicalId: '', references: {}, referenceHistory: {}, jobs: [] };
   }
   if (value.sourceAssetIds !== undefined) throw fail('Retained source identities belong only to a purged character fence.');
@@ -300,10 +261,6 @@ export function normalizeCharacterDraft(value = {}) {
   if (value.saveKind === 'manual' && value.savedAt === undefined) throw fail('A manually saved character needs its saved date.');
   const referenceBatch = value.referenceBatch == null ? undefined : normalizeCharacterReferenceBatch(value.referenceBatch, { characterId: value.id, canonicalId: value.canonicalId });
   if (referenceBatch && !value.canonicalId) throw fail('A reference batch needs its selected face.');
-  const versionEdit = value.versionEdit;
-  if (versionEdit !== undefined && (!plain(versionEdit) || Object.keys(versionEdit).some(key => !['role', 'prompt'].includes(key))
-    || !['canonical', ...CHARACTER_STORED_REFERENCE_ROLES].includes(versionEdit.role) || typeof versionEdit.prompt !== 'string'
-    || versionEdit.prompt.length > 4000 || versionEdit.prompt.includes('\0'))) throw fail('Use a character view and an edit request within 4000 characters.');
   const candidates = list('candidates'), references = Object.fromEntries(CHARACTER_STORED_REFERENCE_ROLES.map(role => [role, value.references?.[role] ? record(value.references[role]) : null]));
   if (new Set(candidates.map(row => row.assetId)).size !== candidates.length) throw fail('Duplicate candidate assets.');
   if (value.canonicalId && !candidates.some(row => row.assetId === value.canonicalId)) throw fail('The selected face must belong to the saved candidates.');
@@ -322,7 +279,7 @@ export function normalizeCharacterDraft(value = {}) {
     .map(row => ({ assetId: row.assetId, ...(CHARACTER_COVER_THEMES.includes(row.theme) ? { theme: row.theme } : {}), ...(Number.isInteger(row.width) && row.width > 0 ? { width: row.width } : {}), ...(Number.isInteger(row.height) && row.height > 0 ? { height: row.height } : {}), ...(typeof row.createdAt === 'string' && Number.isFinite(Date.parse(row.createdAt)) ? { createdAt: row.createdAt } : {}) }));
   return { version: 1, id: value.id || id(), name: value.name || '', appearance: appearance(value.appearance), environmentId: value.environmentId || '', candidateRecipeId: value.candidateRecipeId || 'z-image-turbo', candidatePrompt,
     candidates, canonicalId: value.canonicalId || '', references, referenceHistory, generation: normalizeCharacterGeneration(value.generation), referenceGeneration, referencePrompts, jobs: list('jobs'), updatedAt: value.updatedAt || now(), saveKind: value.saveKind || 'auto',
-    lifecycleVersion: value.lifecycleVersion || 0, ...(value.parentId !== undefined ? { parentId: value.parentId } : {}),
+    lifecycleVersion: value.lifecycleVersion || 0,
     ...(referenceBatch ? { referenceBatch } : {}),
     // Pictures made only to show who this character is (the Character list and header): never a source or a reference for anything.
     // What this person usually wears in a scene that does not say otherwise (their reference pictures show them in swimwear).
@@ -334,7 +291,6 @@ export function normalizeCharacterDraft(value = {}) {
     ...(value.voice && typeof value.voice === 'object' && !Array.isArray(value.voice) && typeof value.voice.savedAt === 'string' && Number.isFinite(Date.parse(value.voice.savedAt)) ? { voice: { text: placeText(value.voice.text, 300), savedAt: value.voice.savedAt } } : {}),
     ...(characterOutfits(value.outfits).length ? { outfits: characterOutfits(value.outfits) } : {}),
     ...(referencePromptHistory ? { referencePromptHistory } : {}),
-    ...(versionEdit !== undefined ? { versionEdit: { role: versionEdit.role, prompt: versionEdit.prompt } } : {}),
     ...(value.savedAt !== undefined ? { savedAt: value.savedAt } : {}), ...(value.deletedAt !== undefined ? { deletedAt: value.deletedAt } : {}) };
 }
 
@@ -429,7 +385,7 @@ function collection(value, strict = false) {
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places', 'outfits'].includes(key) /* places: kept on characters before 2026-11-29, read and dropped */)) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places', 'outfits'].includes(key) /* places (kept before 2026-11-29) and parentId/versionEdit (the retired character versions): read and dropped */)) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }

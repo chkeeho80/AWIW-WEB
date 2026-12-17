@@ -328,10 +328,3 @@
 [data-studio-page=video] .video-studio [data-cv-candidates-list] .cv-candidate { background:var(--studio-input); }
 [data-studio-page=video] .video-studio [data-cv-candidates-list] .cv-candidate[aria-pressed=true] { border-color:transparent;background:var(--studio-selection-fill); }
 /* Orientation retains its shared layout and theme-specific selection colors. */
-:root:not([data-theme="dark"])[data-studio-page="video"] .video-studio .cv-orientation > button:hover:not(:disabled) {
-  color:var(--ink); background:var(--studio-hover);
-}
-:root:not([data-theme="dark"])[data-studio-page="video"] .video-studio .cv-orientation > button[aria-pressed="true"],
-:root:not([data-theme="dark"])[data-studio-page="video"] .video-studio .cv-orientation > button[aria-pressed="true"]:hover:not(:disabled) {
-  color:var(--studio-selection-ink); background:var(--studio-selection-fill);
-}

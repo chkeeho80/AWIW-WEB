@@ -5,13 +5,11 @@ const clone=value=>structuredClone(value);
 const issue=()=>Object.assign(new Error('The Character editing return target is invalid.'),{code:'CHARACTER_EDIT_INVALID'});
 
 export function createCharacterEditContext(value,{token=globalThis.crypto.randomUUID()}={}){
-  if(!value||!identifier(token)||!['characterId','canonicalId','sourceAssetId'].every(key=>identifier(value[key]))||!['canonical',...CHARACTER_REFERENCE_ROLES].includes(value.role))throw issue();
-  if(value.role==='canonical'&&(!identifier(value.variantOf)||value.variantOf===value.characterId||value.sourceAssetId!==value.canonicalId))throw issue();
-  if(value.environmentId&&!identifier(value.environmentId)||value.variantOf&&!identifier(value.variantOf))throw issue();
+  if(!value||!identifier(token)||!['characterId','canonicalId','sourceAssetId'].every(key=>identifier(value[key]))||!CHARACTER_REFERENCE_ROLES.includes(value.role))throw issue();
+  if(value.environmentId&&!identifier(value.environmentId))throw issue();
   const lifecycle=value.expectedLifecycleVersion;
   if(!Number.isSafeInteger(lifecycle)||lifecycle<0)throw issue();
-  if(value.editPrompt!==undefined&&(typeof value.editPrompt!=='string'||value.editPrompt.length>4000||value.editPrompt.includes('\0')))throw issue();
-  return {version:1,token,characterId:value.characterId,canonicalId:value.canonicalId,role:value.role,sourceAssetId:value.sourceAssetId,environmentId:value.environmentId||'',characterName:typeof value.characterName==='string'?value.characterName.slice(0,160):'',expectedLifecycleVersion:lifecycle,...(value.variantOf?{variantOf:value.variantOf}:{}),...(value.editPrompt?.trim()?{editPrompt:value.editPrompt}:{})};
+  return {version:1,token,characterId:value.characterId,canonicalId:value.canonicalId,role:value.role,sourceAssetId:value.sourceAssetId,environmentId:value.environmentId||'',characterName:typeof value.characterName==='string'?value.characterName.slice(0,160):'',expectedLifecycleVersion:lifecycle};
 }
 
 export function restoreCharacterEditSession(value){

@@ -25,10 +25,6 @@
 ) { column-gap:var(--panel-layout-gap); }
 
 /* Detail boundaries are independent grid tracks, including beside closed panes. */
-[data-studio-page] #main .asset-detail-grid {
-  --panel-divider-width:var(--panel-layout-gap);
-  column-gap:0; row-gap:var(--panel-layout-gap);
-}
 
 /* Image and Video studio use ordinary gaps rather than internal resize rails. */
 [data-studio-page] #main .ci-workspace .ci-columns.studio-layout,

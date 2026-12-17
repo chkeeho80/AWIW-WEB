@@ -121,7 +121,6 @@
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-result-settings[open] { flex:1 0 100%; max-width:100%; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-result-tools { display:flex; flex-wrap:wrap; justify-content:center; gap:8px; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-result-tools :is(.button,.composer-icon-button) { width:auto; min-width:0; height:34px; padding:0 12px; font-size:13px; border-radius:8px; flex-basis:auto; }
-[data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-result-tools .composer-control-label { display:inline; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.cv-result-settings,.cv-result-save) { margin:0; padding:0; border:0; background:transparent; font-size:12px; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-result-save > :is(code,p) { display:none; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-result-save { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:center; }
