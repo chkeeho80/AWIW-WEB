@@ -2,16 +2,16 @@
 /* The native iframe remains attached; only the surrounding AWIW tools change. */
 :where(:root)[data-studio-page=comfy-workspace]{
  & body.comfy-native-page .workspace-primary{padding:0;gap:0;overflow:hidden}
- & body.comfy-native-page #workspace-content{flex:0 0 auto;max-height:40%;overflow:auto}
+ & body.comfy-native-page #workspace-content{flex:0 0 auto}
  & .comfy-canvas-toolbar{display:flex;align-items:center;gap:10px;flex:1;min-width:0;min-height:34px;padding:0;border:0;border-radius:0;background:transparent;flex-wrap:nowrap}
  & .comfy-canvas-actions{margin-left:auto;display:flex;gap:5px;flex-wrap:nowrap}
- & .comfy-canvas-toolbar .button{min-height:30px;padding:5px 8px;white-space:nowrap;font-size:12px;border:0;background:transparent;color:var(--muted)}
+ & .comfy-canvas-toolbar .button{padding:5px 8px;white-space:nowrap;border:0;background:transparent;color:var(--muted)}
  & .comfy-canvas-toolbar .button .icon{width:14px;height:14px}
  & .comfy-node-pack-trigger{max-width:220px;overflow:hidden;text-overflow:ellipsis;border-radius:7px!important;background:var(--info-bg,var(--surface-2))!important;color:var(--info,var(--muted))}
  & .comfy-canvas-connection{position:absolute;width:1px;max-width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  & .comfy-canvas-connection::before{content:none}
  & .comfy-status-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
- & .comfy-canvas-actions>.button{width:30px;height:30px;min-height:30px;padding:6px}
+ & .comfy-canvas-actions>.button{width:30px;padding:6px}
  & .comfy-node-pack-trigger{justify-content:flex-start;gap:6px}
  & .comfy-node-pack-trigger::after{content:none}
  & .comfy-canvas-surface{display:grid;grid-template-columns:minmax(0,1fr) 340px;flex:1;min-height:0;width:100%;margin:0;border:0;border-radius:0;background:var(--background);overflow:hidden}
@@ -35,7 +35,6 @@
  & .comfy-workflow-diagnostic{padding:9px;border:1px solid var(--line);border-radius:7px;background:var(--surface-2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
  & [data-canvas-last-check] .status-pill:not(.success){background:var(--warning-bg);color:var(--warning)}
  & .comfy-workflow-sidebar>footer{padding:14px 20px 18px}& .comfy-workflow-sidebar>footer .button{width:100%;min-height:42px;background:var(--action-fill);color:var(--on-accent);border:0;font-size:13px;font-weight:600}
- & .comfy-canvas-surface[data-tools-collapsed=true]{grid-template-columns:minmax(0,1fr) 44px}
  & [data-tools-collapsed=true] .comfy-workflow-sidebar>header{padding:10px 8px;justify-content:center}
  & [data-tools-collapsed=true] .comfy-workflow-sidebar>header strong,& [data-tools-collapsed=true] .comfy-workflow-tools-body,& [data-tools-collapsed=true] .comfy-workflow-sidebar>footer{display:none}
  & [data-tools-collapsed=true] .comfy-workflow-sidebar>header .icon{transform:rotate(180deg)}
@@ -97,10 +96,10 @@
 }
 
 /* Workspace: the canvas takes the whole page; AWIW's tools are one dock at the bottom centre. */
-/* The dock block below re-skins the base block above, so its root carries one more part (html) to win over it. */
-html:root[data-studio-page=comfy-workspace]{
+/* The dock block below re-skins the base block above; it comes later with the same root, so it wins on order. Declarations it replaces were removed from the base block. */
+[data-studio-page=comfy-workspace]{
  & #app-header{display:none}
- & #workspace-content{position:absolute;width:0;height:0;min-height:0;max-height:none;padding:0;margin:0;border:0;overflow:hidden;flex:none}
+ & body.comfy-category-page.comfy-native-page #workspace-content{position:absolute;width:0;height:0;min-height:0;max-height:none;padding:0;margin:0;border:0;overflow:hidden;flex:none}
  & .comfy-canvas-surface{display:block;position:relative;grid-template-columns:none}
  & .comfy-native-canvas{position:absolute;inset:0;width:100%;height:100%}
  & .comfy-dock{position:absolute;left:50%;bottom:22px;z-index:5;transform:translateX(-50%);display:flex;flex-direction:row;align-items:center;gap:6px;width:max-content;max-width:calc(100% - 28px);height:auto;min-height:0;padding:8px;border:0;border-radius:999px;background:#1c1c21f5;backdrop-filter:blur(18px);box-shadow:0 0 0 1px #ffffff38,0 0 0 7px #0b0b0d99,0 22px 50px -6px #000,0 0 90px -24px #d7f25c80;color:#d5d4cc;font-size:14.5px;overflow:visible;transition:transform .5s cubic-bezier(.2,.85,.2,1),opacity .3s;animation:cw-dock .6s cubic-bezier(.2,.85,.2,1)}
@@ -139,8 +138,8 @@ html:root[data-studio-page=comfy-workspace]{
  & [data-tools-collapsed=true] .comfy-dock-fold::before{content:'';width:9px;height:9px;border-radius:50%;background:#d7f25c;box-shadow:0 0 14px #d7f25c}
  & [data-tools-collapsed=true] .comfy-dock-fold>:is(svg,.icon){rotate:180deg}
 }
-@media(max-width:1560px){html:root[data-studio-page=comfy-workspace]{& .comfy-dock .comfy-node-pack-trigger[data-node-state=ready]{display:none}& .comfy-dock :where(button,summary){padding-inline:13px}& .comfy-dock-env span{max-width:150px;overflow:hidden;text-overflow:ellipsis}}}
-@media(max-width:1340px){html:root[data-studio-page=comfy-workspace]{& .comfy-dock{left:14px;transform:none;animation:none}& .comfy-dock-env span{display:none}& .comfy-dock-env{padding:9px 6px 9px 12px!important}}}
+@media(max-width:1560px){[data-studio-page=comfy-workspace]{& .comfy-dock .comfy-node-pack-trigger[data-node-state=ready]{display:none}& .comfy-dock :where(button,summary){padding-inline:13px}& .comfy-dock-env span{max-width:150px;overflow:hidden;text-overflow:ellipsis}}}
+@media(max-width:1340px){[data-studio-page=comfy-workspace]{& .comfy-dock{left:14px;transform:none;animation:none}& .comfy-dock-env span{display:none}& .comfy-dock-env{padding:9px 6px 9px 12px!important}}}
 @keyframes cw-dock{from{opacity:0;transform:translate(-50%,40px)}}
 @keyframes cw-pop{from{opacity:0;transform:translateY(12px) scale(.97)}}
 @keyframes cw-lamp{50%{opacity:.55}}
@@ -456,7 +455,7 @@ dialog.comfy-workflow-check-dialog{position:fixed;inset:auto 0 86px var(--sideba
 }}
 
 /* Folded bar: the environment's lamp and name stay, with the arrow that brings the bar back. */
-html:root[data-studio-page=comfy-workspace]{
+[data-studio-page=comfy-workspace]{
  & [data-tools-collapsed=true] .comfy-dock{padding:6px;gap:0}
  & [data-tools-collapsed=true] .comfy-dock>.comfy-dock-env{display:inline-flex}
  & [data-tools-collapsed=true] .comfy-dock>.comfy-dock-env span{display:inline;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -575,7 +574,6 @@ dialog.comfy-template-dialog{
 [data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-go .button:focus-visible{outline:2px solid #ffffff70;outline-offset:4px;border-radius:29px}
 /* nothing on the dock can work without ComfyUI, so it steps back until the canvas is there */
 [data-studio-page=comfy-workspace] .comfy-canvas-surface:has(.comfy-canvas-offline:not([hidden])) .comfy-dock{opacity:0;pointer-events:none;translate:0 24px}
-[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-dock{transition:opacity .4s,translate .5s cubic-bezier(.2,.85,.2,1)}
 @container (max-width:1100px){[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-art{width:78cqw;right:-6cqw;opacity:.6}}
 @container (min-height:1300px){[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-body{font-size:21px;max-width:580px}[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>.cw-off-note{font-size:16px}[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-go .button{font-size:17px}[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-go .button.primary{height:70px;padding:0 42px;border-radius:35px;font-size:19px}[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words{width:min(760px,calc(100cqw - 88px))}[data-studio-page=comfy-workspace] .comfy-canvas-surface .comfy-canvas-offline .cw-off-words>h2{font-size:clamp(40px,5cqw,120px)}}
 [data-studio-page=comfy-workspace] .comfy-canvas-surface{grid-template-rows:minmax(0,1fr)}

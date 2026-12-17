@@ -112,11 +112,11 @@ body[data-workspace=home] #sidebar .sidebar-bottom::after{display:none}
 .hc-front h1{margin:0;font-size:calc(52px*var(--hc-unit));font-weight:720;letter-spacing:-.04em;line-height:1.2;transition:opacity .6s}
 .hc-front.is-up{top:13%}
 .hc-front.is-up h1{opacity:0;height:0;margin-top:calc(-22px*var(--hc-unit));overflow:hidden}
-.hc-input{width:100%;border:0;outline:0;background:none;color:#f2f2f0;text-align:center;font:inherit;font-size:calc(24px*var(--hc-unit));line-height:1.4;padding:6px 0;caret-color:var(--hc-lime)}
+.hc-input{width:100%;border:0;outline:0;background:none;color:#f2f2f0;text-align:center;font:inherit;line-height:1.4;padding:6px 0;caret-color:var(--hc-lime)}
 .hc-input::placeholder{color:#7c7c85}
 /* The app-wide field rules (13px, focus ring) are for forms; this is the one sentence in the middle of the sky. */
-.hc input.hc-input.hc-input.hc-input{font-size:calc(24px*var(--hc-unit));border-radius:0}
-.hc input.hc-input.hc-input.hc-input:focus-visible{outline:0}
+.hc form.hc-front > input.hc-input{font-size:calc(24px*var(--hc-unit));border-radius:0}
+.hc form.hc-front > input.hc-input:focus-visible{outline:0}
 .hc-said{font-size:calc(17px*var(--hc-unit));color:#a6a6ad;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hc-words{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;font-size:calc(14px*var(--hc-unit));color:#9a9aa2}
 .hc-words button{border:0;background:none;padding:2px 0;color:inherit;font:inherit;cursor:pointer;transition:color .4s,text-shadow .4s}
