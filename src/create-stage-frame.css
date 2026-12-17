@@ -366,6 +366,9 @@
 [data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-notebook [data-cm-lyrics-highlight] .cm-lyric-section[data-kind=chorus] { --c:#ff9d5c; }
 [data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-notebook [data-cm-lyrics-highlight] .cm-lyric-section[data-kind=bridge] { --c:#b48cff; }
 [data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-notebook [data-cm-lyrics-highlight] .cm-lyric-section[data-kind=outro] { --c:#9fd99a; }
+[data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-notebook textarea[data-cm-field=lyrics].is-caret-on-label { caret-color:transparent; }
+[data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-notebook [data-cm-lyrics-highlight] .cm-lyric-caret { display:inline-block; width:0; height:1.35em; margin-right:-1.5px; border-left:1.5px solid var(--c); vertical-align:-.3em; animation:cm-lyric-caret 1.06s steps(1) infinite; }
+@keyframes cm-lyric-caret { 50% { border-left-color:transparent; } }
 /* the empty notebook: stories and an AI draft beside the page */
 [data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] .cm-face-lyrics .cm-notebook-start { display:none; }
 [data-ui-viewport=wide] #main .cm-workspace[data-writing-layout=v2] [data-cm-notebook-empty=true] .cm-face-lyrics .cm-notebook-start { display:flex; flex-direction:column; justify-content:safe center; gap:12px; min-height:0; overflow:auto; scrollbar-width:thin; padding:24px 4px 24px 34px; animation:cm-nb-in .7s .08s var(--sf-ease) both; }

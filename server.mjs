@@ -73,6 +73,7 @@ import { createCharacterOutputResolver } from './backend/generation-output-folde
 import { GENERATION_OUTPUT_FOLDERS, OWNED_OUTPUT_FOLDERS } from './src/generation-output-folders.js';
 import { createVoiceTranscriptSaver } from './backend/voice-assets.mjs';
 import { createSongLyrics } from './backend/song-lyrics.mjs';
+import { createMusicLyricTiming } from './backend/music-lyric-timing.mjs';
 import { createDirectorFilmSave } from './backend/director-film-save.mjs';
 import { createCivitaiStudioService } from './backend/civitai-studio.mjs';
 import { createModelActionsService } from './backend/model-actions.mjs';
@@ -490,6 +491,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   comfy.memory.register('voice-character',()=>voiceCharacter.busy());
   comfy.memory.register('canvas',()=>directorCanvas.busy());
   // The Director canvas: free cards that use the same picture, picture-editing and video engines as the rest of the app.
+  // A song's lyrics, its length, and the shared lyric aligner (Home's songs, canvases and Library › Music use the same ones).
+  const songText=async assetId=>{const detail=await gallery.detail(assetId);const words=detail?.musicGeneration?.settings?.lyrics??detail?.metadata?.music?.settings?.lyrics;return typeof words==='string'?words.slice(0,20000):'';};
+  const songLength=async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;};
+  const songLyrics=createSongLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime});
+  const musicLyricTiming=createMusicLyricTiming({dataDir:resolve(dataDir),lyrics:songLyrics,songWords:songText,audioDuration:songLength,resolveAudio:audioAssets.resolve});
   const directorCanvas=defer('directorCanvas','canvas','/api/canvas',featureFactory('directorCanvas','./backend/director-canvas.mjs','createDirectorCanvas',()=>({memoryHistory,directory:resolve(dataDir,'director-canvas'),
     imageGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.images.generate(id,body)),imageJob:(id,promptId)=>comfy.images.getJob(id,promptId),
     imageEdit:{source:(id,body)=>comfy.imageEdits.source(id,body),generate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.generate(id,body)),upscale:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.imageEdits.upscale(id,body)),readSourceImage:comfy.imageEdits.readSourceImage,getJob:(id,promptId)=>comfy.imageEdits.getJob(id,promptId)},
@@ -536,7 +542,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const limit=Number.isFinite(profile.maxDurationSeconds)&&profile.maxDurationSeconds>0?profile.maxDurationSeconds:180;if(duration>limit)throw failure(413,`Lines can be timed in songs up to ${limit} seconds long; this one is ${Math.round(duration)}.`);
       const result=await voiceRuntime.alignLyrics({inputPath,text:lyricAlignmentText(text),language:lyricLanguage(text)||'Korean',modelId:LYRIC_ALIGNMENT_MODEL},{signal});
       return alignRecordedLyricsToWords(text,result.words,Math.max(duration,Number.isFinite(result.duration)?result.duration:0));},
-    songWords:async assetId=>{const detail=await gallery.detail(assetId);const words=detail?.musicGeneration?.settings?.lyrics??detail?.metadata?.music?.settings?.lyrics;return typeof words==='string'?words.slice(0,20000):'';},
+    songWords:songText,
     readVoicePreset:async id=>{if(!/^[a-z0-9][a-z0-9-]{0,79}$/.test(id))throw failure(400,'Choose a bundled recorded voice.');return (await import('node:fs/promises')).readFile(resolve(appRoot,'resources','voice-presets',id+'.wav'));},
     readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'What the voice said is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A video on a canvas is kept in the library as a copy in the Director output folder, indexed like a saved film.
@@ -609,8 +615,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     comfyRequest:async(method,path,body={})=>{const result=await comfy.handle({method,path,query:new URLSearchParams(),body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The engine request failed.');return result.data;},
     voiceRequest:async(method,path,body={})=>{const result=await voice.handle({method,path,query:{},body});if(!result||result.status>=400)throw failure(result?.status||502,result?.data?.error?.message||'The voice request failed.');return result.data;},
     // A song's lyrics are placed on the recording with the shared lyric aligner.
-    lyrics:createSongLyrics({resolveAudioFile:audioAssets.resolve,aligner:voiceRuntime}),
-    audioDuration:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id)+'/waveform',query:new URLSearchParams('bins=32'),body:{}});const duration=Number(result?.data?.duration);if(!(duration>0))throw failure(409,'The song length could not be read.');return duration;}});
+    lyrics:songLyrics,
+    audioDuration:songLength});
   const videoMoves=createVideoMovesService({runtime:promptAi.runtime,askBrain:input=>aiBrain.ask(input),chooseBrain:()=>aiBrain.choose()});
   const homeCreate=createHomeCreate({readPairAdvice,modelExperience:memoryHistory.modelExperience,dataDir:resolve(dataDir),picture:firstPicture,media:homeMedia,ask:input=>aiBrain.ask(input),
     assetExists:async id=>{const result=await gallery.handle({method:'GET',path:'/api/gallery/images/'+encodeURIComponent(id),query:new URLSearchParams(),body:{}}).catch(error=>error?.status===404||error?.statusCode===404?{status:404}:Promise.reject(error));return result?.status===404?false:true;}});
@@ -991,6 +997,13 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           if(method!=='GET')throw failure(405,'Method not allowed');
           const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','purpose','view','excludeOther','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
           send(request,response,200,await modelAssetCatalog.list(query));return;
+        }
+        // When each lyric line of a library song is sung: read it, or ask the local aligner to place it.
+        const lyricTiming=pathname.match(/^\/api\/library\/music\/([^/]+)\/lyric-timing$/);
+        if(lyricTiming){
+          if(!['GET','POST'].includes(method))throw failure(405,'Method not allowed');
+          let id;try{id=decodeURIComponent(lyricTiming[1]);}catch{throw failure(400,'Choose a song from the library.');}
+          send(request,response,method==='GET'?200:202,method==='GET'?await musicLyricTiming.read(id):await musicLyricTiming.start(id));return;
         }
         const modelNote=pathname.match(/^\/api\/model-assets\/([^/]+)\/note$/);
         if(modelNote){
