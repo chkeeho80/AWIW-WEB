@@ -65,6 +65,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   db.exec(`CREATE INDEX IF NOT EXISTS companion_work ON companion_memories(${workField},at);
     CREATE INDEX IF NOT EXISTS companion_time ON companion_memories(at);
     CREATE INDEX IF NOT EXISTS companion_kind ON companion_memories(kind,at);
+    CREATE INDEX IF NOT EXISTS companion_purpose ON companion_memories(${workField},at) WHERE json_extract(content,'$.subject')='purpose';
     CREATE INDEX IF NOT EXISTS companion_reactions ON companion_memories(json_extract(content,'$.topic'),at) WHERE ${reactionScope};
     CREATE INDEX IF NOT EXISTS companion_fix_local ON companion_memories(${fixTopic},${workField},at) WHERE kind='solution';
     CREATE INDEX IF NOT EXISTS companion_fix_topic ON companion_memories(${fixTopic},at) WHERE kind='solution';
@@ -101,12 +102,25 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // Stream this work first, then other works, newest first in each.
   // The index only routes candidates. Revalidate both sources at use time.
   const byProblem=`WHERE kind='solution' AND ${fixTopic}=? AND ${workField}`;
-  const ownFixes=select(byProblem+'=?');
-  const otherFixes=select(byProblem+'<>?');
-  function* fixesFor(topic,key){
+  const multipleCaptions=db.prepare(`SELECT 1 FROM companion_memories
+    WHERE kind='solution' AND ${fixTopic}='caption' LIMIT 1 OFFSET 1`);
+  const workFixes=db.prepare(`SELECT rowid,* FROM companion_memories ${byProblem}=? ORDER BY at DESC,rowid DESC`);
+  const otherOwners=db.prepare(`SELECT DISTINCT ${workField} AS owner FROM companion_memories ${byProblem}<>?`);
+  function* fixesFor(topic,key,catalog,complete){
     indexEarlierFixes();
-    yield* ownFixes.iterate(topic,key);
-    yield* otherFixes.iterate(topic,key);
+    // Seek each work separately. Once it has its strongest match, skip
+    // all its older duplicates without reading and parsing their text.
+    function* fromWork(owner){
+      for(const row of workFixes.iterate(topic,owner)){
+        yield row;
+        if(complete(owner))break;
+      }
+    }
+    yield* fromWork(key);
+    if(complete(key))return;
+    for(const {owner} of otherOwners.iterate(topic,key)){
+      if(catalog.has(owner))yield* fromWork(owner);
+    }
   }
   const settingsTrials=select("WHERE kind='trial' AND "+workField+"=? AND json_extract(content,'$.topic')=?");
   const reactions=select(`WHERE ${reactionScope} AND (${workField}=? OR ${workField} IS NULL) AND json_extract(content,'$.topic')=?`);
@@ -282,7 +296,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(!state.active)return;
     if(typeof compare==='string'){
       const attempts=feedbackFor(key,compare,state);
-      if(attempts.some(row=>row.rejected)||!attempts.some(row=>situations.has(row)))return;
+      const review=!attempts.some(row=>row.rejected)&&attempts.some(row=>situations.has(row));
+      // Comparing alternative captions also needs the current frame even
+      // before the user has reported a failure. Never observe a veto itself.
+      const selecting=compare==='caption'&&!reaction&&!reportedAt&&permitsSituation('edit',state.omitted)&&
+        (multipleCaptions.get()||unindexedFixes.get(null));
+      if(!review&&!selecting)return;
     }
     // Only consult other live works when there are enough confirmed
     // predictions to affect confidence. Capture settings for this key alone.
@@ -508,9 +527,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     return answer;
   }
-  function comparisonAt(point,key,state){
-    if(!point?.current?.()||!state.active)return;
-    const now=observed({},key,state,point.observation).situation;
+  function currentSituation(point,key,state){
+    if(point?.current?.()&&state.active)return observed({},key,state,point.observation).situation;
+  }
+  function comparisonAt(point,key,state,now){
     if(!now)return;
     let outcomes,attempts,eligible;
     return row=>{
@@ -535,12 +555,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return result;
     };
   }
-  function experience(topic,key,catalog,revision,capture,point){
+  function experience(topic,key,catalog,revision,capture,point,confirm){
     const state=settings();
     if(!topic||!state.active||state.auto.revision!==revision)return;
     const now=Date.now();
     const feedback=feedbackFor(key,topic,state);
-    return experienceHint({topic,key,catalog,now,omitted:state.omitted,compare:comparisonAt(point,key,state),feedback,
+    const current=currentSituation(point,key,state);
+    return experienceHint({topic,key,catalog,now,omitted:state.omitted,compare:comparisonAt(point,key,state,current),feedback,
+      current,confirm,goalAt:(owner,at)=>goalAt.get(owner,at),
       offer:capture&&(offer=>{
         if(offer.comparison?.state==='review'&&feedback.length===1){
           const current=observed({},key,state,point.observation).situation;
@@ -548,17 +570,17 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         }
         capture({...offer,revision,memory:state.revision});
       }),
-      solutions:fixesFor(topic,key),parent:id=>one.get(id),visible:row=>allowed(row,state)});
+      solutions:complete=>fixesFor(topic,key,catalog,complete),parent:id=>one.get(id),visible:row=>allowed(row,state)});
   }
   function rememberReaction(offer,message,key,catalog,revision,area,observation){
     if(!offer||offer.key!==key||offer.revision!==revision||offer.memory!==prefs.get().revision)return;
     const record=remedyReaction(offer,message);
     if(!record)return;
-    // Re-read the source under current permissions before writing anything.
-    let current;
-    experience(offer.topic,key,catalog,revision,next=>{current=next;});
+    // Feedback belongs to the delivered method. Recheck its live evidence
+    // without ranking it again against a different (or missing) frame.
+    if(!experience(offer.topic,key,catalog,revision,undefined,undefined,offer.label))return;
     const state=settings();
-    if(current?.label!==offer.label||!allowed(record,state))return;
+    if(!allowed(record,state))return;
     const trial=record.workKey===key&&!record.rejected;
     return save(trial?observed(record,key,state,observation):record,area,reserve(1));
   }
@@ -897,7 +919,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       page.info.resting=memories.some(row=>isResting(row)&&visible(row));
     }
     const resting=quick&&!scoped&&latest.active&&!memories.length&&items().some(row=>isResting(row)&&visible(row));
-    const compare=comparisonAt(point,key,latest);
+    const compare=comparisonAt(point,key,latest,currentSituation(point,key,latest));
     const vetoes=new Map();
     function canCompare(row){
       if(!compare||row.workKey!==key||isResting(row)||row.past)return false;

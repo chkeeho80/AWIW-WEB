@@ -25,8 +25,13 @@ function purpose(line){
   if(uncertain.test(text))return;
   const goal=aim.exec(text)?.[1]??declared.exec(text)?.[1]??(express.test(text)?text:undefined);
   if(!goal||goal.length<2||/미정|취소|철회|없어|않는|아직|보류|미루|어떻게|이전|바꾸자|하지 마|제외|대신|뿐이/.test(goal))return;
-  const who=audience.exec(goal)?.[1]?.trim();
-  return {type:'purpose',...(who?{audience:who}:{})};
+  return {type:'purpose',goal};
+}
+
+// Local equality only, after the decision and its visibility were checked.
+// Keep the recipient and the full aim. The work step never exports the key.
+export function purposeKey(line){
+  return purpose(line)?.goal?.replace(/ (?:거야|거예요|거에요|겁니다)$/,'').replace(/\s+/g,' ');
 }
 
 const stopEnd=/(?:멈췄어|멈춰 ?(?:뒀어|놨어|있어)|중단했어|쉬고 있어|막혔어)(?:요)?$/;
@@ -48,7 +53,11 @@ function stopped(line,stopReason){
 
 export function workContext(line,stopReason){
   if(line.length>110||!/^[가-힣0-9 %,]+$/.test(line)||privateAside.test(line))return;
-  return purpose(line)??stopped(line,stopReason);
+  const intent=purpose(line);
+  if(!intent)return stopped(line,stopReason);
+  if(intent.type==='withdrawn')return intent;
+  const who=audience.exec(intent.goal)?.[1]?.trim();
+  return {type:'purpose',...(who?{audience:who}:{})};
 }
 
 // Require an explicit creative adjustment AND a positive result. Restrict
