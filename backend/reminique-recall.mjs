@@ -1,7 +1,7 @@
 // Repetition is observed only on a successful use, never on a read, a
 // suggestion, a model response alone or an assistant-initiated dream.
 const day=86400000;
-const lifetime={solution:30,pending:30,note:60,plan:90};
+const lifetime={remedy:30,solution:30,pending:30,note:60,plan:90};
 const maxUses=7;
 // A coarse SQL cutoff only. Allow for calendar boundaries and daylight saving.
 // recallOf still makes the final per-kind decision using local days.

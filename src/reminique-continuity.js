@@ -332,7 +332,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         }
         if (row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
         const date=new Date(row.at).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
-        const type=row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
+        const type=row.kind==='remedy'?L('방법에 대한 반응','Method feedback'):row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));

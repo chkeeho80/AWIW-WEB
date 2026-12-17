@@ -1,3 +1,4 @@
+import { failedAttempt } from './reminique-remedy-feedback.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { canRecordWork, progressOf } from './reminique-work-decisions.mjs';
 import { solutionAdjustment } from './reminique-work-context.mjs';
@@ -47,7 +48,7 @@ export function experienceTopic(message){
   const refusal=/기억|참고|예전|과거|이전|말고|말자|않|금물|말아|지 ?마|거절|대신|다르게|싫|금지|없이|빼|제외|그만|유지|못 ?(?:써|쓰|해|하|바꿔)|안 ?(?:쓸|할|써|쓰|하)|그대로|필요 ?없/;
   const resolved=/아니|아냐|안 ?(?:묻|어색|어두|어둡|어둬|가려|꼬)|좋아|좋네|괜찮|해결|고쳤|잘 ?(?:보여|들려)|의도|원해|원하|일부러/;
   const narration=/취소|보류|멈췄|중단|했었|했는데|했어|됐네|됐어|았어|었어|였다|예시|설명|비교|인용|문구|계획|코드|디버그|번역|영어로|실험|[<>]/;
-  if(refusal.test(problem)||resolved.test(problem)||narration.test(problem))return;
+  if(failedAttempt(problem)||refusal.test(problem)||resolved.test(problem)||narration.test(problem))return;
   return difficulty(problem)?.[0];
 }
 
@@ -89,11 +90,22 @@ function method(topic,{description,attribute,manner,verb}){
   }
 }
 
-export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now}){
+export function remedyFor(stop,fix){
+  const task=progressOf(stop),adjustment=solutionAdjustment(fix.text);
+  if(!adjustment||task?.type!=='stopped'||task.key!==adjustment.step.key)return;
+  const match=difficulty(stop.text);
+  if(!match||!match[1].test(task.task))return;
+  const topic=match[0],label=method(topic,adjustment);
+  if(label)return {topic,label};
+}
+
+export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now,feedback=[],offer}){
   if(!catalog.has(key)||(omitted.has('sound')&&['music','effect','speech'].includes(topic))||
     (topic==='music'&&omitted.has('tempo')))return;
-  let other;
-  // Newest first. Prefer a confirmed remedy from this work over a transfer.
+  const excluded=new Set(feedback.map(row=>row.label)),blocked=new Set();
+  let local,other;
+  // Reject the method across duplicate successes, not just one source row.
+  // Re-derive even a blocked label from visible evidence. No stored text is sent.
   for(const record of solutions){
     const fix=verifiedEpisodeRecord(record,visible,now);
     if(!fix||!catalog.has(fix.workKey)||typeof fix.solutionFor!=='string')continue;
@@ -101,15 +113,17 @@ export function experienceHint({topic,key,catalog,solutions,parent,visible,omitt
     if(!prior||prior.kind!=='pending'||prior.at>=fix.at)continue;
     const stop=verifiedEpisodeRecord(prior,visible,now);
     if(!stop||stop.workKey!==fix.workKey)continue;
-    const task=progressOf(stop.decision),adjustment=solutionAdjustment(fix.decision.text);
-    if(!adjustment||task?.type!=='stopped'||task.key!==adjustment.step.key)continue;
-    const match=difficulty(stop.decision.text);
-    if(!match||match[0]!==topic||!match[1].test(task.task))continue;
-    const label=method(topic,adjustment);
-    if(!label)continue;
-    const hint='비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 현재 조건에 맞으면 이 방법을 다시 시도해 볼지 짧게 물어보세요. 방법을 바꾸거나 다른 조언을 덧붙이지 마세요. 지금 요청이 우선입니다. 작품이나 취향을 추측하거나 실행하지 마세요.';
-    if(fix.workKey===key)return hint;
-    other??=hint;
+    const remedy=remedyFor(stop.decision,fix.decision);
+    if(!remedy||remedy.topic!==topic)continue;
+    const {label}=remedy;
+    if(excluded.has(label))blocked.add(label);
+    else if(fix.workKey===key)local??=label;
+    else other??=label;
+    if(local&&blocked.size===excluded.size)break;
   }
-  return other;
+  const label=local??other;
+  const guard=blocked.size?'이 작품에는 '+[...blocked].join(', ')+' 방법이 맞지 않습니다. 이 작품에서는 해당 방법을 제외하세요. 이전 대화에 나와도 다시 권하거나 변형해서 제안하지 마세요. ':'';
+  if(label||guard)offer?.({topic,key,label,blocked:[...blocked]});
+  if(!label)return guard?guard+'현재 요청을 우선하고 다른 방법 한 가지만 제안하세요. 화면이나 작업 상태를 추측하지 마세요.':undefined;
+  return guard+'비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 현재 조건에 맞으면 이 방법을 다시 시도해 볼지 짧게 물어보세요. 방법을 바꾸거나 다른 조언을 덧붙이지 마세요. 지금 요청이 우선입니다. 작품이나 취향을 추측하거나 실행하지 마세요.';
 }

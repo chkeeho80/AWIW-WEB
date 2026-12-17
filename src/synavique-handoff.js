@@ -106,8 +106,8 @@ export function createWorkChoice({root,trigger,request,room,auto,ensure,openRoom
         <header><small>${esc(details(selected))}</small><h3>${esc(titleOf(selected))}</h3><small>${esc(progress(selected))}</small></header>
         <div class="syw-track">${changes+rows.map(row=>`<div data-type="${row.type}"><b>${label(row.type)}</b><span>${esc(row.text)}</span></div>`).join('')||
          (active?L('아직 기록이 없어요. 연결한 뒤 “엔딩 음악은 빼자”처럼 정한 내용을 말해 보세요.','No decisions yet. Once connected, try “We decided to remove the ending music.”'):'')}</div>
-        <p class="syw-note">${active?L('관련 요청 때 이 방의 AI에 작품의 결정과 작업 수량을 보내요. 작업을 이어가거나 변경 내역을 물으면 저장된 변경도 오래된 순으로 요약해 보내요. 요약에는 파일명과 초안 원문이 들어가지 않아요. 비슷한 문제가 생기면 다른 작품에서도 도움이 됐던 방법 하나를 원문 없이 요약해 보낼 수 있어요.',
-          'Relevant requests share decisions and counts with this chat’s AI. Resuming work or asking about edits also shares a summary of saved changes, oldest first, without filenames or draft text. For similar problems, this can include one technique that helped, even across works, without quoting the original.'):paused}</p>`:
+        <p class="syw-note">${active?L('관련 요청 때 이 방의 AI에 작품의 결정과 작업 수량을 보내요. 작업을 이어가거나 변경 내역을 물으면 저장된 변경도 오래된 순으로 요약해 보내요. 요약에는 파일명과 초안 원문이 들어가지 않아요. 비슷한 문제에는 다른 작품에서 도움이 됐던 방법 하나와 이번에 피할 방법을 원문 없이 보낼 수 있어요. 제안 직후 알려 준 실패는 이 작품에만 기억해요. 모든 작품에서 빼 달라고 하면 전체에 적용해요.',
+          'Relevant requests share decisions and counts with this chat’s AI. Resuming work or asking about edits also shares a summary of saved changes, oldest first, without filenames or draft text. For similar problems this can include one technique that helped across works and methods to avoid, without quotes. Feedback on the last suggestion stays with this work unless you explicitly rule it out for all works.'):paused}</p>`:
         `<p>${L('연결했던 작품이 없거나 읽을 수 없어요.','The linked work is missing or unavailable.')}</p>`)+
         `<small>${L('다른 작품은 새 방에서 연결해 주세요. 연결을 끊어도 저장된 기억과 이미 보낸 대화는 남아요.','Start a new conversation for a different work. Disconnecting keeps saved memories and earlier messages.')}</small>`;
       actions.hidden=false;

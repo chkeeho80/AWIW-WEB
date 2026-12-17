@@ -45,7 +45,7 @@ export function createCompanion(brain,continuity,connections) {
       bound.throwIfAborted();
       let memory;
       const started=!history.length&&!body.invitation&&!body.proposals&&!body.reused;
-      try {memory=await continuity?.prepare({message,area,work:body.work,reused:body.reused,started},bound);} catch { /* Memory outages do not prevent chat. */ }
+      try {memory=await continuity?.prepare({message,area,work:body.work,reused:body.reused,started,previous:history.at(-1)},bound);} catch { /* Memory outages do not prevent chat. */ }
       bound.throwIfAborted();
       const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
       const voice=memory?.voice;
@@ -58,9 +58,13 @@ export function createCompanion(brain,continuity,connections) {
         try {experiences=await connections.discuss(body,bound);} catch { /* A stale proposal must not break the reply. */ }
         bound.throwIfAborted();
       }
-      try {saved=memory?.finish(data.reply);} catch {saved='failed';}
+      let reply=data.reply.trim();
+      try {
+        reply=memory?.review?.(reply,language)??reply;
+        saved=memory?.finish(reply);
+      } catch {saved='failed';}
       const withheld=saved==='reason'&&memory.withheld;
-      return {data:{reply:data.reply.trim(),...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
+      return {data:{reply,...(withheld?{withheld}:{}),...(experiences?.length?{experiences}:{}),...(saved?{saved}:{})}};
     } catch (error) {
       if (signal?.aborted) throw error;
       if (timeout.aborted) throw fail(504,'Reply timed out.');

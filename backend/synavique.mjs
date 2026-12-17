@@ -443,6 +443,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         mediaPreviews: synaviqueMediaPreviewView(room.id, message.id, completed.mediaPreviews) });
       if (!freshSession && result.sessionId) store.saveSession(room.id, provider, fingerprint, result.sessionId, completed.seq);
       if (result.permissionDenials?.length) notice(room.id, `${synaviqueProviderName(provider)}가 일부 도구의 실행 승인을 받지 못했습니다. 설정에서 필요한 작업 권한을 확인해 주세요.`);
+      handoff.completed(run.handoff,provider,completed.content);
       run.completionOrder.set(completed.id, completionOrder);
       return completed;
     } catch (error) {

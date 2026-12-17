@@ -79,11 +79,12 @@ export function renderRecall({panel,info,view,L,getLocale,element,button,close,s
       element(point,'i');
     });
     body.replaceChildren();
-    const kind=stepLabel(row.phase,L)??(row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):L('메모','Note'));
+    const kind=row.kind==='remedy'?L('방법에 대한 반응','Method feedback'):stepLabel(row.phase,L)??(row.kind==='pending'?L('보류','Open'):row.kind==='plan'?L('결정','Decision'):L('메모','Note'));
     const date=new Date(lastAt).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
     element(body,'small',[info.work?.title,kind,date].filter(Boolean).join(' · '));
     element(body,'p',row.text,'rmc-recall-quote');
-    const why=level==='held'?L('네가 먼저 떠올려 달라고 한 기억이야.','You asked me to keep this one close.'):
+    const why=row.kind==='remedy'&&level==='held'?L('다시 권하지 않도록 계속 기억할게.','I’ll keep this in mind so I don’t suggest it again.'):
+      level==='held'?L('네가 먼저 떠올려 달라고 한 기억이야.','You asked me to keep this one close.'):
       level==='rest'?L('다시 깨울 때까지 먼저 꺼내지 않을게.','I’ll leave this one alone until you bring it back.'):
       level==='faint'?L('한동안 다시 쓰지 않아 조용히 간직하고 있어.','We haven’t used this in a while. I still have it.'):
       days>1?L(days+'일에 걸쳐 다시 쓴 기억이야.','You used this on '+days+' different days.'):

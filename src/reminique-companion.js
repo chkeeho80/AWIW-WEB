@@ -201,8 +201,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     $('[data-saved]').textContent=L('기억 보기와 먼저 말 걸기','Memories and check-ins');
     $('[data-personality]').textContent=L('성격과 빛','Personality & light');
     $('[data-experience]').textContent=L('제안 경험','Proposal history');
-    $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름, 직접 말한 취향과 말투 지침도 참고해. 저장된 작품에서 비슷한 문제가 생기면 다른 작품에서도 도움이 됐던 방법 하나를 원문 없이 요약해 보낼 수 있어. 화면과 파일은 보내지 않아. 대화를 지워도 성격 기록과 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
-      'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns, preferences and voice guidance. For similar problems in saved work, it can share one technique that helped, even across works, without quoting the original. No screen or files. Clearing chat leaves personality records and saved memories and may not remove content already sent to the AI.');
+    $('[data-scope]').textContent=L('표시된 AI에는 같은 AI와 나눈 최근 네 번의 문답과 작업 영역 종류를 보내. 자동 참고가 켜져 있으면 관련 흐름, 직접 말한 취향과 말투 지침도 참고해. 비슷한 문제에는 다른 작품에서 도움이 됐던 방법 하나와 이번에 피할 방법을 원문 없이 보낼 수 있어. 제안 직후 알려 준 실패는 그 작품에만 기억해. 모든 작품에서 빼 달라고 하면 전체에 적용해. 화면과 파일은 보내지 않아. 대화를 지워도 성격 기록과 따로 남긴 기억과 이미 AI에 보낸 내용은 남을 수 있어.',
+      'The AI shown receives the last four exchanges with that AI and the workspace type. Auto can add patterns, preferences and voice guidance. For similar problems it can share one technique that helped across works and methods to avoid, without quotes. Feedback on the last suggestion stays with this work unless you explicitly rule it out for all works. No screen or files. Clearing chat leaves personality records and saved memories and may not remove content already sent to the AI.');
     $('[data-side]').textContent=L('반대쪽으로 옮기기','Move to the other side');
     $('[data-vanish]').textContent=L('별 숨기기','Hide star')+' · '+L('다시 부르기','Recall')+' Alt+Shift+R';
     $('[data-cancel]').textContent=L('취소','Cancel');
@@ -355,6 +355,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
           result.saved==='skipped'?L('더 최근에 말해 준 내용을 유지했어.','I kept the newer feedback.'):
           result.withheld?topicName(result.withheld.topic)+' · '+valueName(result.withheld.value)+L(' · 30일간 자동 참고에서 뺄게.',' · Auto paused for 30 days.'):
+          result.saved==='remedy'?L('이 방법을 언제 피할지 기억해 뒀어.','Saved when to avoid this method.'):
           result.saved==='solution'?L('이 작업을 멈춘 이유와 해결 방법을 함께 기억했어.','Saved the solution with the original interruption.'):
           result.saved==='pending'?L('아직 정하지 않은 일로 남겨 뒀어.','Saved as an open question.'):
           result.saved==='plan'?L('결정을 여기에 기억해 뒀어.','Saved your decision locally.'):L('말해 준 내용을 30일간 기억할게.','I’ll remember that for 30 days.'));

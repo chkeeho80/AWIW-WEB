@@ -1,9 +1,10 @@
-import { experienceTopic, experienceHint } from './reminique-remedies.mjs';
+import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
+import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { episodeQuestion } from '../src/reminique-episodes.js';
 import { episodeFacts, solutionParent } from './reminique-episodes.mjs';
 import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
 import { audio, mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
@@ -15,6 +16,8 @@ import { decisionSubject, subjectOf } from '../src/reminique-decisions.js';
 import { earliestRecall, firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;
+const journalOnly=row=>row.kind==='solution'||row.kind==='remedy';
+const fingerprint=({message,reply})=>createHash('sha256').update(JSON.stringify([message,reply.trim()])).digest('hex');
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const invalid=()=>fail(400,'Invalid memory request.');
 const stale=()=>fail(409,'Memory settings have changed.');
@@ -64,6 +67,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // Only bounded, indexed reads on a matching request. Resolve the original
   // interruption by ID, never by proximity or a title. Do not reinforce a hint.
   const recentFixes=db.prepare("SELECT * FROM companion_memories WHERE kind='solution' ORDER BY at DESC,rowid DESC LIMIT 96");
+  const reactions=select("WHERE kind='remedy' AND ("+workField+"=? OR "+workField+" IS NULL) AND json_extract(content,'$.topic')=?");
+  const retireFailure=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) "+
+    "WHERE kind='remedy' AND "+workField+"=? AND json_extract(content,'$.topic')=? "+
+    "AND json_extract(content,'$.label')=? AND json_extract(content,'$.rejected')=0 AND at<?");
   const byNote=select("WHERE kind='note' AND area=? AND json_extract(content,'$.text')=?");
   const reasonsOnly=select("WHERE kind='reason'");
   const one=db.prepare('SELECT * FROM companion_memories WHERE id=?');
@@ -94,8 +101,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const rows=statement.all(...args).map(({content,...row})=>{
       const {retired,uses,priority,...record}=JSON.parse(content);
       const item={...row,...record};
-      if(retired&&row.kind==='solution')item.past=true;
-      const subject=item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
+      if(retired&&journalOnly(row))item.past=true;
+      const subject=!journalOnly(row)&&item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
       if(subject){
         const key=JSON.stringify([item.workKey,subject]);
         item.subject=subject;
@@ -119,8 +126,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function allowed(record,state,reasons) {
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
+    if(record.kind==='remedy'&&record.topic==='music'&&state.omitted.has('tempo'))return false;
     const line=orderSource(record);
-    if((record.subject==='next'||record.kind==='solution')&&state.omitted.has('sound')&&(audio.test(line)||/음악|목소리|보컬|발음|반주|녹음/.test(line)))return false;
+    if((record.subject==='next'||journalOnly(record))&&state.omitted.has('sound')&&(audio.test(line)||/음악|목소리|보컬|발음|반주|녹음/.test(line)))return false;
     const step=progressOf(record);
     const topic=step?.task&&subjectOf(step.task)||record.subject?.split('.')[0];
     if((step?.type==='purpose'||step?.type==='stopped')&&state.omitted.has('sound')&&
@@ -182,12 +190,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function save(record,area,at=Date.now(),state) {
     const all=record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
       items(byNote,area,record.text):items(decisions,record.workKey??null);
-    let replaced;
+    let replaced,recovered;
     if(record.kind==='solution'){
       const parent=solutionParent(all,record,at);
       if(!parent||!allowed(parent,state))return;
       replaced=items(remedies,record.workKey,parent.id).find(row=>!row.past);
       if(replaced?.text===record.text||replaced?.at>=at)return 'skipped';
+      recovered=remedyFor(parent,record);
       record={...record,solutionFor:parent.id};
     }
     if(record.edit){
@@ -215,6 +224,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     const id=transition?randomUUID():prior?.id??randomUUID();
     transaction(()=>{
+      // Only a confirmed, paired success here supersedes a failed trial.
+      // A direct request not to suggest it remains a separate instruction.
+      if(recovered)retireFailure.run(record.workKey,recovered.topic,recovered.label,at);
       // Forgetting a newer answer must not expose a superseded method.
       if(replaced)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?").run(replaced.id);
       // A mix adjustment belongs to the selection in force at the time.
@@ -258,16 +270,31 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       bump.run();db.exec('COMMIT');
     }catch(error){db.exec('ROLLBACK');throw error;}
   }
-  function experience(topic,key,catalog,revision){
+  function experience(topic,key,catalog,revision,capture){
     const state=settings();
     if(!topic||!state.active||state.auto.revision!==revision)return;
     const now=Date.now();
     return experienceHint({topic,key,catalog,now,omitted:state.omitted,
+      feedback:items(reactions,key,topic).filter(row=>!row.past&&!isResting(row)&&allowed(row,state)),
+      offer:capture&&((offer)=>capture({...offer,revision,memory:state.revision})),
       solutions:recentFixes.iterate(),parent:id=>one.get(id),visible:row=>allowed(row,state)});
   }
+  function rememberReaction(offer,message,key,catalog,revision,area){
+    if(!offer||offer.key!==key||offer.revision!==revision||offer.memory!==prefs.get().revision)return;
+    const record=remedyReaction(offer,message);
+    if(!record)return;
+    // Re-read the source under current permissions before writing anything.
+    let current;
+    experience(offer.topic,key,catalog,revision,next=>{current=next;});
+    if(current?.label!==offer.label||!allowed(record,settings()))return;
+    return save(record,area,reserve(1));
+  }
+  let lastOffer;
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
-  async function prepare({message,area,work,reused=[],started=false},signal) {
+  async function prepare({message,area,work,reused=[],started=false,previous},signal) {
+    const last=lastOffer;
+    lastOffer=undefined;
     if (skip(message)) return;
     const initial=settings(),autoRevision=initial.auto.revision;
     if (!initial.active) return;
@@ -276,7 +303,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const single=rows.length?undefined:personalDecision(message);
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
     const candidate=rows[0]??(local?single:undefined);
-    const topic=work&&!candidate&&!reused.length?experienceTopic(message):undefined;
+    const free=work&&!candidate&&!reused.length;
+    const reaction=free&&last&&previous&&last.digest===fingerprint(previous)&&
+      last.key===keyOf(work.kind,work.id)&&remedyReaction(last,message);
+    const topic=free&&!reaction?experienceTopic(message):undefined;
+    const feedbackCatalog=reaction?await works.catalog():undefined;
+    let offer;
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
     // Exact repetitions count. Inside a longer message, require both the
@@ -310,11 +342,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     };
     return {
       voice:persona?.voice,
-      readExperience:topic?async(revision,bound)=>{
+      readExperience:(topic||reaction)?async(revision,bound)=>{
         if(revision!==autoRevision||!current())return;
+        if(reaction)return reactionHint;
         const catalog=await works.catalog();
         if(bound.aborted||!current())return;
-        return experience(topic,keyOf(work.kind,work.id),catalog,revision);
+        return experience(topic,keyOf(work.kind,work.id),catalog,revision,next=>{offer=next;});
       }:undefined,
       withheld:candidate&&isObjection(candidate)?{topic:candidate.topic,value:candidate.value}:undefined,
       preferences(topics,briefItems=[]) {
@@ -340,12 +373,20 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         }
         return values.length?'The user has explicitly preferred '+values.join(', ')+'. Use quietly for unspecified choices only. Follow the current request first.':'';
       },
+      review(reply,language){
+        return (reaction||offer?.blocked.length)&&current()?reviewSuggestion(reply,language,offer,reaction):reply;
+      },
       finish(reply) {
         const live=current();
         if(live&&persona)persona.finish(reply,talks.reasons.read());
         if(started&&included&&live?.reasons.enabled&&journal.enabled&&journal.relationship?.enabled&&
            live.reasons.revision===journal.revision)
           talks.reasons.recordStar?.('started',journal.relationship.revision);
+        if(offer&&live){
+          const sent=delivered(offer,reply);
+          if(sent)lastOffer={...sent,digest:fingerprint({message,reply})};
+        }
+        if(reaction&&live)return rememberReaction(last,message,last.key,feedbackCatalog,autoRevision,area);
         if(matches.length&&live){
           const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
           for(const row of eligible)reuse(row,Date.now());
@@ -435,7 +476,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const {revision,auto}=state;
     if (action==='recent') {
       if (!exact('area') || !areas.has(body.area)) throw invalid();
-      const last=state.active && (!scoped||selected) && items(byWork,selected?.key??null).filter(row=>row.kind!=='solution'&&!row.past && row.text && !isResting(row) &&
+      const last=state.active && (!scoped||selected) && items(byWork,selected?.key??null).filter(row=>!journalOnly(row)&&!row.past && row.text && !isResting(row) &&
         row.area===body.area && row.workKey===selected?.key && allowed(row,state)).sort(firstRecalled)[0];
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
@@ -496,7 +537,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const quick=action==='read'&&body.quick;
     let memories=scoped?(selected?items(byWork,selected.key):[]):quick?activeItems():items();
     const visible=row=>allowed(row,latest,journal);
-    if(quick)memories=memories.filter(row=>row.kind!=='solution'&&!row.past&&!isResting(row)&&visible(row)).sort(firstRecalled).slice(0,5);
+    if(quick)memories=memories.filter(row=>!journalOnly(row)&&!row.past&&!isResting(row)&&visible(row)).sort(firstRecalled).slice(0,5);
     const page=paged?journalPage(memories,body.journal):null;
     if(page){
       page.info.recall=memories.some(row=>row.recall&&visible(row));
@@ -516,7 +557,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const state=settings(),journal=reasons.read([],checkHint&&state.active&&state.auto.style==='suggest');
     return {active:state.active,omitted:state.omitted,revision:[state.revision,journal.revision,state.auto.revision].join('/'),
       mayHint:!!journal.relationship&&!journal.relationship.quietUntil&&readPace().pace!=='manual',
-      rows:state.active?(workKey?items(byWork,workKey):includePast?items():activeItems()).filter(row=>row.kind!=='solution'&&(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
+      rows:state.active?(workKey?items(byWork,workKey):includePast?items():activeItems()).filter(row=>!journalOnly(row)&&(includePast||(!row.past&&!isResting(row)))&&allowed(row,state,journal)):[]};
   }
   // The dream and edit greetings compete for the same quiet interval as Synavique.
   async function dreamTurn(writing=false) {
@@ -572,7 +613,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,episode,experience,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,episode,experience,rememberReaction,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

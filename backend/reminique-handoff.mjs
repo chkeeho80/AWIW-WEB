@@ -1,3 +1,4 @@
+import { delivered, reactionHint, remedyReaction } from './reminique-remedy-feedback.mjs';
 import { experienceTopic } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText } from '../src/reminique-episodes.js';
 import { orderForHandoff } from './reminique-work-sequence.mjs';
@@ -79,9 +80,17 @@ export function createWorkHandoff({workMemory,store,runs}){
     if(link){
       link.sequence=sequence;
       if(last&&last.room===link.roomId&&last.token===link.token&&last.revision===link.revision&&
-          last.until>Date.now())link.focus=last.focus;
+          last.until>Date.now()){
+        link.focus=last.focus;
+        link.previous=last.offer;
+      }
     }
     last=undefined;
+  }
+  function completed(link,provider,reply){
+    if(!link?.offer||sequence!==link.sequence||link.provider!==provider)return;
+    const offer=delivered(link.offer,reply);
+    if(offer)last={room:link.roomId,token:link.token,revision:link.revision,offer,until:offer.until};
   }
   const roomLink=id=>{
     if(typeof id!=='string'||!store.isGeneralRoom(id))throw denied();
@@ -141,7 +150,8 @@ export function createWorkHandoff({workMemory,store,runs}){
   async function resolve(link,text,signal){
     const words=requestWords(text);
     const intent=requestIntent(words);
-    if(!['standard','continue'].includes(intent)||unrelated.test(words))return;
+    const reaction=remedyReaction(link.previous,text);
+    if(!['standard','continue'].includes(intent)||(!reaction&&unrelated.test(words)))return;
     const decisions=workDecisions(text);
     const episode=episodeQuestion(words);
     const focus=workContextQuestion(words);
@@ -152,7 +162,7 @@ export function createWorkHandoff({workMemory,store,runs}){
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));
     const topic=!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall?experienceTopic(text):undefined;
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
-    if(!ordinary&&!topic)return;
+    if(!ordinary&&!topic&&!reaction)return;
     const {works,continuity,reference}=await workMemory();
     const review=recall||episode?await works.review?.(link.key):null;
     const catalog=review?null:await works.catalog();
@@ -161,6 +171,14 @@ export function createWorkHandoff({workMemory,store,runs}){
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
       continuity.enabled()&&reference.read().revision===link.revision;
     if(!live())return {state:'paused'};
+    if(reaction&&!decisions.length&&!follow&&!episode&&!focus&&!question&&!recall){
+      if(!link.saved){
+        const saved=continuity.rememberReaction?.(link.previous,text,link.key,catalog,link.revision,'synavique');
+        link.saved=saved?'saved':'empty';
+      }
+      if(link.saved==='saved')return {state:link.saved,prompt:['<reminique_work>',reactionHint,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
+      return {state:link.saved};
+    }
     if(episode){
       // Explicit history only. Never fold evidence from a previous stop
       // into the active plan, a new creative request, or a room preview.
@@ -184,7 +202,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     }
     const snapshot=await continuity.snapshot(false,false,link.key);
     if(!snapshot.active||!live())return {state:'paused'};
-    const experience=topic&&continuity.experience?.(topic,link.key,catalog,link.revision);
+    const experience=topic&&continuity.experience?.(topic,link.key,catalog,link.revision,next=>{link.offer=next;});
     if(!ordinary){
       if(!experience)return;
       return {state:'included',count:1,prompt:['<reminique_work>',experience,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
@@ -237,6 +255,7 @@ export function createWorkHandoff({workMemory,store,runs}){
   }
   async function prepare(link,text,signal){
     if(!link||!isWorkspaceRequest())return;
+    link.offer=undefined;
     const bound=AbortSignal.any([signal,AbortSignal.timeout(3500)]);
     let stop;
     try{
@@ -248,5 +267,5 @@ export function createWorkHandoff({workMemory,store,runs}){
     }catch{return {state:'unavailable'};}
     finally{bound.removeEventListener('abort',stop);}
   }
-  return {handle,check,accepted,prepare};
+  return {handle,check,accepted,prepare,completed};
 }
