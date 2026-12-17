@@ -51,8 +51,6 @@ body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-wor
 /* AI editing: fixed settings/results with the actual canvas between them. */
 #main .image-editor-workspace .ie-layout { --ie-settings-width:400px; --ie-results-width:330px; display:grid; grid-template-columns:var(--ie-settings-track,var(--ie-settings-width)) 12px var(--ie-canvas-track,minmax(0,1fr)) var(--ie-results-width); gap:0; min-height:0; overflow:hidden; }
 #main .image-editor-workspace .ie-settings { position:relative; grid-column:1; grid-row:1; display:flex; flex-direction:column; min-height:0; border:0; border-right:1px solid var(--line); border-radius:0; background:var(--surface); }
-#main .image-editor-workspace .ie-settings-heading { position:absolute; top:10px; right:12px; z-index:2; width:28px; height:28px; min-height:28px; padding:0; border:0; background:transparent; }
-#main .image-editor-workspace .ie-settings-heading > span { display:none; }
 #main .image-editor-workspace .ie-settings-scroll { flex:1; min-height:0; overflow:auto; }
 #main .image-editor-workspace .ie-controls { flex:none; overflow:visible; padding:18px; scrollbar-gutter:auto; }
 #main .image-editor-workspace .ie-layout > .composer-region-divider { grid-column:2; grid-row:1; }
@@ -64,9 +62,6 @@ body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-wor
 #main .image-editor-workspace .ie-method-cards .button { white-space:nowrap; min-height:36px; padding:7px 6px; border-radius:8px; font-size:13px; }
 #main .image-editor-workspace :is(.ie-method-cards,.ie-generation-mode) .button[aria-pressed=true] { color:var(--accent); border-color:var(--accent); background:var(--accent-soft); }
 #main .image-editor-workspace .ie-step-heading { display:flex; align-items:center; gap:10px; margin:0 0 12px; font-size:14px; font-weight:600; }
-#main .image-editor-workspace .ie-area-refinement { margin:10px 0; padding:9px 12px; border:1px solid var(--line); border-radius:8px; }
-#main .image-editor-workspace .ie-area-refinement > summary { color:var(--muted); font-size:12px; }
-#main .image-editor-workspace .ie-area-refinement .ie-region-options { padding-top:12px; }
 #main .image-editor-workspace .ie-control-section h3 { font-size:14px; }
 #main .image-editor-workspace .ie-control-section:has(> .ie-step-heading) > .ie-instruction > span { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
 #main .image-editor-workspace .ie-control-section + .ie-control-section { margin-top:16px; padding-top:16px; border-top:1px solid var(--line); }
@@ -76,7 +71,6 @@ body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-wor
 #main .image-editor-workspace .ie-brush > span { font-size:12px; }
 #main .image-editor-workspace .ie-selection-bottom { gap:8px; }
 #main .image-editor-workspace .ie-selection-bottom .ie-mask-summary { flex:1; font-size:12px; }
-#main .image-editor-workspace .ie-area-refinement { margin:4px 0 0; padding:8px 10px; }
 #main .image-editor-workspace .ie-generation-dock [data-ie-blocker] { white-space:normal; }
 #main .image-editor-workspace .ie-generation-dock .ie-dock-actions > div:not(:empty) { width:100%; }
 #main .image-editor-workspace .ie-workspace[data-ie-reviewing=true] .ie-generation-dock { display:none; }
@@ -85,7 +79,6 @@ body.composer-page:has(:is(.image-editor-workspace,.ev-workspace)) .composer-wor
 #main .image-editor-workspace [data-ie-work-save] { display:flex; align-items:center; gap:4px; }
 #main .image-editor-workspace .ie-results-heading h3 { margin:0; font-size:14px; }
 #main .image-editor-workspace .ie-settings[data-collapsed=true] :is(.ie-settings-scroll,.ie-generation-dock) { display:none; }
-#main .image-editor-workspace .ie-settings[data-collapsed=true] .ie-settings-heading { top:0; right:0; width:100%; height:100%; }
 #main .image-editor-workspace .ie-canvas-panel[data-collapsed=true] { padding:0; }
 #main .image-editor-workspace .ie-results-list { flex:1; min-height:0; overflow:auto; padding:0 14px 16px; }
 #main .image-editor-workspace .ie-result-card { display:flex; align-items:flex-start; gap:12px; width:100%; margin:0 0 10px; padding:10px; border:1px solid transparent; border-radius:10px; background:transparent; color:var(--ink); text-align:left; }

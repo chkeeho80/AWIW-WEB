@@ -3,7 +3,6 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 /* Stories: the list and a story's bible. Laid out for a 1920 x 1080 screen; the same tokens as the canvas. */
 .ds { --ds-ground:#0C0D0F; --ds-card:#17191D; --ds-panel:#1F2126; --ds-raise:#262930; --ds-line:rgb(255 255 255 / .09); --ds-line2:rgb(255 255 255 / .15); --ds-ink:#F2F3F5; --ds-soft:#9AA0AA; --ds-faint:#6B717B; --ds-accent:#7FB2FF; --ds-ok:#4ADE80; --ds-warn:#FBBF24; --ds-pink:#F0A8C8; --ds-bad:#FF8A80;
   position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; height:100%; background:var(--ds-ground); color:var(--ds-ink); font-size:13.5px; line-height:1.55; }
-:root[data-theme="light"] .ds { --ds-ground:#EDEEF0; --ds-card:#FFFFFF; --ds-panel:#FFFFFF; --ds-raise:#F1F2F4; --ds-line:rgb(0 0 0 / .1); --ds-line2:rgb(0 0 0 / .18); --ds-ink:#17191D; --ds-soft:#5E646E; --ds-faint:#8A9099; --ds-accent:#1D5FBF; --ds-pink:#B4467A; }
 .ds svg { width:16px; height:16px; flex:0 0 auto; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .ds-grow { flex:1; }
 .ds-muted { color:var(--ds-soft); margin:0; }
@@ -173,7 +172,6 @@ body.composer-page #director-stories-content { display:flex; flex-direction:colu
 .ds-x { display:grid; place-items:center; width:28px; height:28px; padding:0; border:0; border-radius:8px; background:transparent; color:var(--ds-faint); cursor:pointer; }
 .ds-x:hover { color:var(--ds-bad); background:color-mix(in srgb, var(--ds-bad) 10%, transparent); }
 .ds-add select { max-width:280px; }
-.ds-place-pick { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:8px; }
 .ds-form .ds-pick { position:relative; flex-direction:column; gap:5px; padding:6px; border-radius:10px; box-shadow:inset 0 0 0 1px var(--ds-line); font-weight:600; color:var(--ds-ink); cursor:pointer; }
 .ds-pick input { position:absolute; top:10px; left:10px; z-index:1; }
 .ds-pick img { width:100%; aspect-ratio:16 / 9; object-fit:cover; border-radius:7px; }

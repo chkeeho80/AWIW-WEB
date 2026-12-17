@@ -25,7 +25,6 @@ export function motionPose(time) {
 
 const PALETTE = {
   dark: { cool: '124,196,255', warm: '255,185,138', bone: '150,210,255', joint: '220,240,255', bodyTop: 'rgba(255,214,186,.92)', bodyBottom: 'rgba(255,160,110,.55)', glow: .22 },
-  light: { cool: '44,127,208', warm: '226,122,64', bone: '44,127,208', joint: '30,96,170', bodyTop: 'rgba(240,150,100,.95)', bodyBottom: 'rgba(224,112,62,.7)', glow: .16 },
 };
 
 /** root: the workbench element (.cmw). Returns { update(step), stop() }. */
@@ -85,7 +84,7 @@ export function mountMotionScene(root) {
   }
   function draw(t) {
     size(); ctx.clearRect(0, 0, W, H);
-    const ref = spot('ref'), base = spot('base'), c = PALETTE[html.dataset.theme === 'dark' ? 'dark' : 'light'];
+    const ref = spot('ref'), base = spot('base'), c = PALETTE.dark;
     for (const [kind, s] of [['ref', ref], ['base', base]]) {
       const beam = beams[kind]; if (!beam || !s) continue;
       beam.style.transform = `translateX(${Math.round(s.x)}px)`; beam.style.height = `${Math.round(s.floor + 40)}px`; beam.classList.toggle('is-dim', !s.open);

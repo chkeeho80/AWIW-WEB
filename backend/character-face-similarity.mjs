@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import sharp from 'sharp';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { characterIsDeleted, characterIsPurged, characterVersionView, characterVersionNeedsRepresentative, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
+import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
 import { fail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
@@ -43,15 +43,15 @@ export function createCharacterFaceSimilarityService({ dataDir, characterStudio,
   const pairKey = (model, anchorHash, imageHash) => JSON.stringify([model, anchorHash, imageHash]);
   const anchorKey = (model, hash) => JSON.stringify([model, hash]);
   async function metadata(characterId) {
-    open(); const saved = await characterStudio.get(), all = saved.state?.items || [];
-    const original = all.find(item => item.id === characterId);
+    open(); const saved = await characterStudio.get();
+    const original = (saved.state?.items || []).find(item => item.id === characterId);
     if (!original || characterIsDeleted(original) || characterIsPurged(original)) throw fail(404, 'Choose an active saved Character.');
-    const character = characterVersionView(original, all);
+    const character = characterCurrentView(original);
     const canonicalId = typeof character.canonicalId === 'string' && ID.test(character.canonicalId) ? character.canonicalId : '';
     const candidates = [...new Map((character.candidates || []).filter(item => ID.test(item.assetId || '') && item.assetId !== canonicalId).map(item => [item.assetId, item])).values()];
     const rows = CHARACTER_PRIMARY_REFERENCE_ROLES.map(role => ({ role, assetId: ID.test(character.references?.[role]?.assetId || '') ? character.references[role].assetId : '', view:view(role) }));
     rows.push(...candidates.slice(-MAX_CANDIDATES).map(item => ({ role:'candidate', assetId:item.assetId, view:'frontal' })));
-    const needsRepresentative = !canonicalId || characterVersionNeedsRepresentative(original, all);
+    const needsRepresentative = !canonicalId;
     const key = digest(JSON.stringify([characterId, canonicalId, needsRepresentative, rows.map(row => [row.role, row.assetId])]));
     return { characterId, canonicalId, revision:saved.revision, rows, key, needsRepresentative, candidateTotal:candidates.length, candidateTruncated:Math.max(0, candidates.length - MAX_CANDIDATES) };
   }

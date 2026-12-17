@@ -1,13 +1,10 @@
 /* Approved 29: compact file table, registered folders, and a file inspector.
    No inferred subtype or bundle usage is added to existing library records. */
 
-[data-studio-page=components] body.asset-library-page #main .components-library { padding:0 24px;border:0;border-radius:0;background:var(--background);box-shadow:none; }
-
-[data-studio-page=components] body.asset-library-page #main .components-library>[data-components-list] { padding:0; }
 
 
 
-[data-studio-page=components] body.asset-library-page #main .components-inspector-body { padding:7px 22px 20px;scrollbar-gutter:auto; }
+
 
 [data-studio-page=components] body.asset-library-page #main [data-c-file-availability=available] { background:var(--success-bg);color:var(--success); }
 [data-studio-page=components] body.asset-library-page #main [data-c-file-availability=missing] { background:var(--warning-bg);color:var(--warning); }
@@ -16,9 +13,7 @@
 
 @container components-workspace (max-width:620px) {
 
-  [data-studio-page=components] body.asset-library-page #main .components-library { padding-inline:12px; }
 
-  [data-studio-page=components] body.asset-library-page #main .components-inspector-body { padding-inline:16px; }
 }
 
 /* Redesign: the list reads in type sections with a coloured mark per type and
@@ -38,7 +33,5 @@
 
 /* Detail */
 
-[data-studio-page=components] body.asset-library-page #main .components-inspector-body { padding:4px 28px 28px; }
 
-@keyframes cx-rise { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:none; } }
 

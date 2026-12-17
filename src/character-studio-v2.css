@@ -117,28 +117,11 @@
 #main .character-studio[data-character-layout=v2] .cs-prompt-heading .cs-prompt-tools {flex:none;margin:0;gap:4px;}
 #main .character-studio[data-character-layout=v2] .cs-prompt-heading .composer-icon-button {flex:0 0 32px;width:32px;min-width:32px;height:32px;min-height:32px;padding:7px;}
 #main .character-studio[data-character-layout=v2] .cs-generation-scroll .cs-prompt textarea {height:128px;min-height:100px;max-height:260px;padding:10px 12px;font-size:13px;line-height:1.6;}
-#main .character-studio[data-character-layout=v2] .cs-profile-summary {margin:10px 0;gap:6px;padding-bottom:10px;}
-#main .character-studio[data-character-layout=v2] .cs-profile-title {padding-bottom:0;}
-#main .character-studio[data-character-layout=v2] .cs-profile-title .cs-name {flex:1;min-width:0;}
-#main .character-studio[data-character-layout=v2] .cs-profile-title [data-cs-name] {height:34px;padding:0;border:0;border-radius:0;background:transparent;font-size:20px;font-weight:600;box-shadow:none;}
-#main .character-studio[data-character-layout=v2] .cs-profile-title [data-cs-name]:focus {border-bottom:1px solid var(--line);outline:0;}
-#main .character-studio[data-character-layout=v2] .cs-profile-summary p {font-size:12px;}
 #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions {display:flex;justify-content:flex-start;align-items:center;gap:8px;}
 #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions>a.button {min-height:28px;padding:2px 0;border:0;background:transparent;font-size:12px;}
-#main .character-studio[data-character-layout=v2] .cs-profile-summary>strong {font-size:16px;}
-#main .character-studio[data-character-layout=v2] .cs-identity-meta {display:grid;gap:5px;min-width:0;}
-#main .character-studio[data-character-layout=v2] .cs-identity-meta [data-cs-name] {width:100%;height:32px;min-height:32px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;font-size:20px;font-weight:600;}
-#main .character-studio[data-character-layout=v2] .cs-identity-meta [data-cs-name]:focus {border-bottom:1px solid var(--line);}
-#main .character-studio[data-character-layout=v2] .cs-identity-meta :is(p,small) {margin:0;color:var(--muted);font-size:12px;line-height:1.6;}
-#main .character-studio[data-character-layout=v2] .cs-identity-meta small {font-size:11px;}
 #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions {flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px;min-height:28px;margin:0;}
-#main .character-studio[data-character-layout=v2] .cs-result-actions .cs-confirmed-identity {display:inline-flex;justify-content:center;flex:none;width:24px;height:24px;padding:0;color:var(--success,var(--accent));}
-#main .character-studio[data-character-layout=v2] .cs-result-actions .cs-candidate-history-link {display:inline-flex;flex:none;align-items:center;justify-content:center;gap:5px;min-height:28px;padding:4px 8px;border-radius:6px;background:var(--surface-2);font-size:11px;line-height:16px;}
 #main .character-studio[data-character-layout=v2] .cs-identity-pane .cs-result-actions>a.cs-identity-asset-link {display:inline-flex;flex:0 0 28px;align-items:center;justify-content:center;width:28px;min-width:28px;height:28px;min-height:28px;padding:6px;margin-left:auto;border:0;background:transparent;}
 #main .character-studio[data-character-layout=v2] .cs-identity-asset-link>.icon {width:16px;height:16px;}
-#main .character-studio[data-character-layout=v2] .cs-original-settings-button {display:flex;align-items:center;justify-content:flex-start;gap:8px;width:100%;min-height:36px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink);font-size:12px;text-align:left;}
-#main .character-studio[data-character-layout=v2] .cs-original-settings-button>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-#main .character-studio[data-character-layout=v2] .cs-original-settings-button>.icon {flex:none;width:16px;height:16px;}
 #main .character-studio[data-character-layout=v2] .cs-setup-footer {padding:10px 18px;border-top:1px solid var(--line);}
 #main .character-studio[data-character-layout=v2] :is(input:not([type=checkbox],[type=range]),select,textarea) {border-radius:8px;font-size:13px;}
 #main .character-studio[data-character-layout=v2] .button {border-radius:7px;}
@@ -176,12 +159,6 @@
 #main .character-studio[data-character-layout=v2] .cs-review-actions>.button {display:grid;grid-template-columns:18px minmax(0,1fr);align-items:center;justify-content:start;gap:8px;min-width:0;height:38px;min-height:38px;max-height:38px;padding:0 12px;text-align:left;font-size:12px;line-height:18px;}
 #main .character-studio[data-character-layout=v2] .cs-review-actions>.button>.icon {width:16px;height:16px;margin:0;}
 #main .character-studio[data-character-layout=v2] .cs-review-actions>.button>span {min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-#main .character-studio[data-character-layout=v2] .cs-review-history {display:grid;gap:10px;padding-top:16px;border-top:1px solid var(--line);}
-#main .character-studio[data-character-layout=v2] .cs-review-history>header {display:flex;align-items:center;justify-content:space-between;gap:8px;}
-#main .character-studio[data-character-layout=v2] .cs-review-history h3 {margin:0;font-size:13px;}
-#main .character-studio[data-character-layout=v2] .cs-review-history>div {display:flex;gap:8px;overflow:auto;}
-#main .character-studio[data-character-layout=v2] .cs-review-history>div>button {width:66px;height:88px;flex:none;border:1px solid var(--line);border-radius:7px;padding:0;background:var(--background);overflow:hidden;cursor:pointer;}
-#main .character-studio[data-character-layout=v2] .cs-review-history img {width:100%;height:100%;object-fit:contain;}
 #main .character-studio[data-character-layout=v2] .cs-review-empty {display:flex;flex:1;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:var(--muted);font-size:13px;line-height:1.7;}
 #main .character-studio[data-character-layout=v2] .cs-review-empty .icon {width:32px;height:32px;}
 /* The reference stage keeps its full height after the initial face is chosen. */
@@ -191,9 +168,6 @@
 #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-review-pane {display:flex;}
 #main .character-studio[data-character-layout=v2] .cs-workspace[data-cs-identity-confirmed=true] .cs-portrait-open {height:clamp(260px,36dvh,390px);min-height:260px;}
 #main .character-studio[data-character-layout=v2] .cs-reference-state.is-approved {color:var(--success,var(--accent));background:var(--success-soft,var(--accent-soft));padding:3px 7px;border-radius:16px;}
-#main .character-studio[data-character-layout=v2] .cs-reference-caption .cs-reference-state.is-approved.cs-reference-status-icon {display:inline-flex;align-items:center;justify-content:center;flex:0 0 20px;width:20px;min-width:20px;height:20px;min-height:20px;padding:0;border:0;border-radius:50%;}
-#main .character-studio[data-character-layout=v2] .cs-reference-caption .cs-reference-status-icon::before {content:'';width:14px;height:14px;background:currentColor;mask:url('/public/icons/check.svg') center / contain no-repeat;}
-#main .character-studio[data-character-layout=v2] .cs-reference-caption .cs-reference-status-icon>.icon {display:none;width:14px;height:14px;}
 /* Model preparation is a bounded, centered surface, with a scrolling body
    rather than stretching the dialog or the creation inspector. */
 #main .character-studio[data-character-layout=v2] .cs-model-settings {box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(800px,calc(var(--awiw-viewport-width,100vw) - 48px));max-width:none;height:fit-content;max-height:calc(var(--awiw-viewport-height,100dvh) - 48px);padding:0;overflow:hidden;border:1px solid var(--border-strong,var(--line));border-radius:14px;background:var(--surface);color:var(--ink);}
@@ -249,7 +223,6 @@
 [data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-progress-steps {overflow:auto;gap:20px;}
 [data-ui-viewport=mobile] #main .character-studio[data-character-layout=v2] .cs-progress-steps li {min-width:140px;}
 
-#main .character-studio[data-character-layout=v2] .cs-reference-group-title {margin:18px 0 10px;font-size:13px;font-weight:600;color:var(--muted, inherit);opacity:.8;}
 
 /* The view being reviewed: its tries chosen by looking at them large, then what else can be done to it. */
 #main .character-studio[data-character-layout=v2] .cs-review-primary {display:flex;gap:8px;flex-wrap:wrap;}
@@ -371,7 +344,6 @@
 #main .character-studio[data-character-layout=v2] .cs-ref-badge.is-waiting {color:#f5a524;}
 #main .character-studio[data-character-layout=v2] .cs-ref-tries {position:absolute;right:7px;top:7px;padding:2px 7px;border-radius:7px;background:rgb(0 0 0/.75);color:#fff;font-size:11px;}
 #main .character-studio[data-character-layout=v2] .cs-ref-empty {position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;color:var(--muted);}
-#main .character-studio[data-character-layout=v2] .cs-reference-caption .cs-reference-status-icon {display:none !important;}
 #main .character-studio[data-character-layout=v2] .cs-body-cell {display:grid;grid-template-rows:auto 1fr;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:10px;}
 #main .character-studio[data-character-layout=v2] .cs-body-cell>p {margin:0;font-size:12px;color:var(--muted);}
 #main .character-studio[data-character-layout=v2] .cs-body-cell>div {display:grid;grid-template-columns:1fr 1fr;gap:8px;min-height:0;}
@@ -451,20 +423,7 @@
 #main .character-studio[data-character-layout=v2] .cs-voice-text {font-size:12.5px;color:var(--ink-soft,inherit);}
 
 /* Scene outfits: one card per outfit (picture, name, what they wear, earlier takes, actions) and the new-outfit form. */
-#main .character-studio[data-character-layout=v2] .cs-outfit-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;}
 #main .character-studio[data-character-layout=v2] .cs-outfit {display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
 #main .character-studio[data-character-layout=v2] .cs-outfit.is-kept {border-color:color-mix(in srgb,var(--accent) 50%,var(--line));}
-#main .character-studio[data-character-layout=v2] .cs-outfit-pic {position:relative;aspect-ratio:2/3;border-radius:9px;overflow:hidden;background:var(--surface-2);}
-#main .character-studio[data-character-layout=v2] .cs-outfit-pic img {display:block;width:100%;height:100%;object-fit:cover;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-pic .cs-ref-badge {position:absolute;left:8px;top:8px;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-wait {position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:12px;background:color-mix(in srgb,var(--surface) 70%,transparent);font-size:12px;text-align:center;}
 #main .character-studio[data-character-layout=v2] .cs-outfit strong {font-size:13.5px;}
 #main .character-studio[data-character-layout=v2] .cs-outfit small {color:var(--muted);font-size:12px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-tries {display:flex;gap:4px;flex-wrap:wrap;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-tries button {width:34px;height:46px;padding:0;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface-2);cursor:pointer;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-tries img {display:block;width:100%;height:100%;object-fit:cover;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-actions {display:flex;gap:6px;flex-wrap:wrap;margin-top:auto;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-actions .button {min-height:30px;padding:0 10px;font-size:12.5px;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-new {display:flex;flex-direction:column;gap:6px;padding:10px;border:1px dashed var(--line);border-radius:12px;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-new input,#main .character-studio[data-character-layout=v2] .cs-outfit-new textarea {width:100%;}
-#main .character-studio[data-character-layout=v2] .cs-outfit-score {margin-left:6px;color:var(--muted);font-size:11.5px;font-weight:500;}

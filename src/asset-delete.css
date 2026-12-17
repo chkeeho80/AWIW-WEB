@@ -5,7 +5,6 @@
 .asset-delete-dialog header,.asset-delete-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .asset-delete-dialog h2{font-size:20px;margin:7px 0 18px}.asset-delete-step{font-size:11px;font-weight:700;letter-spacing:.08em;color:#b42332}
 .asset-delete-dialog header>.button{align-self:flex-start}.asset-delete-dialog footer{justify-content:flex-end;margin-top:24px;flex-wrap:wrap}
-.asset-delete-target{padding:14px 16px;border:1px solid var(--line,#d7dfda);border-radius:9px;overflow-wrap:anywhere}.asset-delete-target p{margin:5px 0 0;font-size:12px;opacity:.7}
 .asset-delete-dialog p{line-height:1.6}.asset-delete-check{display:flex;align-items:flex-start;gap:12px;padding:16px 0;cursor:pointer}.asset-delete-check input{width:17px;height:17px;flex:0 0 17px;margin:2px 0;accent-color:#b42332}.asset-delete-check small{display:block;margin-top:7px;line-height:1.6;opacity:.75}
 .asset-delete-dialog dl{display:grid;gap:14px}.asset-delete-dialog dl>div{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;font-size:13px}.asset-delete-dialog dt{opacity:.65}.asset-delete-dialog dd{margin:0;overflow-wrap:anywhere;line-height:1.5}
 .asset-delete-note{font-size:12px;opacity:.7}.asset-delete-error{padding:12px;border:1px solid #d95a67;border-radius:8px;color:#b42332;background:#fff1f1}
@@ -57,7 +56,7 @@ dialog.asset-delete-dialog .asset-delete-check input{accent-color:#d8f36a}
 dialog.asset-delete-dialog .asset-delete-check small{margin-top:4px;font-size:12px;color:#8c8a82;opacity:1}
 dialog.asset-delete-dialog .asset-delete-note{margin:0;font-size:12px;color:#6f6d66;opacity:1}
 dialog.asset-delete-dialog .asset-delete-error{padding:0 0 0 12px;border:0;border-left:2px solid #f0785f;border-radius:0;background:none;color:#ffb5a3}
-dialog.asset-delete-dialog .asset-delete-target,dialog.asset-delete-dialog .asset-move-destination{padding:0 0 0 12px;border:0;border-left:2px solid rgba(255,255,255,.14);border-radius:0;background:none}
+dialog.asset-delete-dialog .asset-move-destination{padding:0 0 0 12px;border:0;border-left:2px solid rgba(255,255,255,.14);border-radius:0;background:none}
 dialog.asset-delete-dialog dl>div{font-size:13px}
 dialog.asset-delete-dialog dt{color:#8c8a82;opacity:1}
 dialog.asset-delete-dialog .asset-move-source{gap:8px;font-size:12.5px;color:#8c8a82}

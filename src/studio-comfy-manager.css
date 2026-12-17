@@ -308,7 +308,6 @@
 [data-studio-page=comfy-updates] #main .cm-manager .upx[data-found=true] .upx-bg::after{opacity:1}
 [data-studio-page=comfy-updates] #main .cm-manager .upx .upx-beam{position:absolute;left:calc(var(--px) - 180px);width:480px;top:-10%;bottom:-10%;pointer-events:none;background:linear-gradient(#0000,#9fb0ff12 45%,#a790ff22 70%,#0000);filter:blur(46px);animation:upx-breathe 7s ease-in-out infinite}
 @keyframes upx-breathe{50%{opacity:.55;transform:scaleX(1.12)}}
-@keyframes upx-bob{50%{margin-top:calc(var(--s)/-2 - 7px)}}
 @keyframes upx-run{from{background-position:-40% 0,0 0}to{background-position:140% 0,0 0}}
 /* top words */
 [data-studio-page=comfy-updates] #main .cm-manager .upx .upx-top{position:absolute;left:56px;right:56px;top:26px;display:flex;gap:22px;align-items:center;font-size:13px;color:var(--dim);z-index:20}

@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
-import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterVersionView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
+import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterCurrentView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
 import { fail as appFail } from './app-error.mjs';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
@@ -196,7 +196,7 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
     const state = clone(current.state), assetIds = new Set();
     for (const retained of state.items) {
       if (retained.id === excludeCharacterId) continue;
-      const character = characterVersionView(retained, state.items);
+      const character = characterCurrentView(retained);
       if (character.canonicalId) assetIds.add(character.canonicalId);
       const rows = [...character.candidates, ...Object.values(character.references).filter(Boolean), ...Object.values(character.referenceHistory || {}).flat(), ...character.jobs];
       for (const row of rows) for (const key of ['assetId', 'sourceAssetId', 'canonicalId']) if (typeof row[key] === 'string' && row[key]) assetIds.add(row[key]);
@@ -214,7 +214,7 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
   async function reminiqueWorks(collect) {
     open(); await mutations;
     const items = current.state.items;
-    collect(items.filter(item => !characterIsDeleted(item) && !characterIsPurged(item)).map(item => characterVersionView(item, items)));
+    collect(items.filter(item => !characterIsDeleted(item) && !characterIsPurged(item)).map(item => characterCurrentView(item)));
   }
   return { get, save, reminiqueWorks, importCollection, lifecycle: body => lifecycle(body), referenceUsage, referenceDefaults,
     purgeReviewed(body, token) {

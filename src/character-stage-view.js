@@ -74,7 +74,7 @@ export function characterStageTray({ field, appearance, esc, disabled = false, l
  */
 export function characterStageView(ctx) {
   const { draft, mode, esc, icon, imageUrl, busy, readOnly, loading, ready, candidateRun, faceWay } = ctx;
-  const faces = draft.candidates.filter(row => !row.versionSource);
+  const faces = draft.candidates;
   const field = ctx.fields.find(row => row.key === ctx.openWord);
   const words = mode === 'who'
     ? `<section class="cs-stage-words"><p class="cs-stage-kicker">${esc(st('kicker'))}</p><h2>${esc(st('whoTitle'))}</h2><p class="cs-stage-help">${esc(st('whoHelp'))}</p>

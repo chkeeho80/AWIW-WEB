@@ -9,7 +9,6 @@ const U0 = 36, MW = 150, MH = Math.ceil(7.7 * U0) + 8, COUNT = 4200, EDGE = 900;
 
 const PALETTE = {
   dark: { dot: '243,189,146', edge: '255,220,189', mote: '255,226,200', key: '255,224,196', floor: '255,207,168', shadow: 'rgba(0,0,0,.5)', mode: 'lighter' },
-  light: { dot: '196,112,58', edge: '160,82,36', mote: '196,120,70', key: '255,200,160', floor: '196,120,70', shadow: 'rgba(60,40,20,.16)', mode: 'source-over' },
 };
 
 function outline(cx, top, u, w, curvy) {
@@ -31,7 +30,7 @@ export function mountCharacterScene(root) {
   let state = { mode: 'who', build: 'athletic' }, width = CHARACTER_STAGE_BUILDS.athletic, alpha = 1, alphaTarget = 1, spin = 0;
   let frame = 0, on = false, last = 0, W = 0, H = 0, flying = null;
   const reduced = () => html.dataset.motion === 'reduced' || (html.dataset.motion !== 'full' && matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  const palette = () => PALETTE[html.dataset.theme === 'light' || html.classList.contains('light') ? 'light' : 'dark'];
+  const palette = () => PALETTE.dark;
 
   // Rows of the figure's silhouette at a small fixed size: every particle keeps its place across a row, so a new build flows.
   function buildMask() {

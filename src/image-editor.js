@@ -1047,14 +1047,12 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
     if(guideJob?.promptId){guideBusy=true;void pollGuide();}
     if(pendingRestore&&!restoring)void restoreState(pendingRestore);
   }
-  async function open({environmentId: nextEnvironment, executionBinding: nextBinding, request: selection, editPrompt}={}) {
-    if(editPrompt!==undefined&&(typeof editPrompt!=='string'||editPrompt.length>4000||editPrompt.includes('\0')))return false;
+  async function open({environmentId: nextEnvironment, executionBinding: nextBinding, request: selection}={}) {
     if(!host)return false;
     pendingRestore=null;
     epoch++;controller?.abort();clearTimeout(timer);controller=new AbortController();
     // Rebind listeners to the new source revision as well as aborting I/O.
     const element=host;environmentId=nextEnvironment||'';executionBinding=composerExecutionBinding(nextBinding);source=null;catalog=null;candidate=null;accepted=[];history=[];points=[];maskCanvas=null;maskId='';hasMask=false;wholeImage=false;job=null;busy='loading';error='';uncertain=false;checking=false;compare=false;engine='reference-edit';operation='modify';replacementPrompt='';reference=null;scenePrompt='';referenceRevision++;preparationStatus=null;invalidatePreparation();resourceAssessment=null;disclosures.clear();
-    if(editPrompt?.trim())generationMode='masked';
     resetEditOptions();mount(element,{loading:true});const own=epoch;
     if(!environmentId){busy='';error=tr('environmentMissing');catalog={selection:{available:false,reason:error},editing:{available:false,reason:error},action:'openLauncher'};paintControls();return false;}
     try {
@@ -1065,7 +1063,7 @@ export function createImageEditor({ fetcher = (...args) => fetch(...args), escap
       engine=catalog.editing?.preferredEngine==='native-inpaint'&&nativeAvailable()?'native-inpaint':referenceAvailable()?'reference-edit':nativeAvailable()?'native-inpaint':flux3Available()?'flux3-reference-edit':mossAvailable()?'moss-reference-edit':'reference-edit';
       generationMode=moss()?'whole-image':generationMode;mossSettings=null;mossSettingsInvalid=false;sourceDigest='';comparisonResults=[];candidateDraft=null;
       resourceAssessment=catalogAssessment();
-      tool=catalog.selection?.available?'include':'paint';busy='';changeSource(image.source||image);if(editPrompt?.trim()){replacementPrompt=editPrompt;invalidatePreparation();paintControls();}void refreshPreparationStatus();return true;
+      tool=catalog.selection?.available?'include':'paint';busy='';changeSource(image.source||image);void refreshPreparationStatus();return true;
     } catch(issue){if(isCurrent(own)&&issue.name!=='AbortError'){busy='';error=reportEngineError(environmentId,issue)?'':issue.message;paintControls();}return false;}
   }
   async function restoreState(value) {

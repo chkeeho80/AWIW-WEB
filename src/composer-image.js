@@ -416,8 +416,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   async function loadPendingImage(){
     if(!host||unmounting||!workSession.hasCurrent()||!pendingImage||sourceOpening)return false;
     const value=pendingImage,environmentId=state.environmentId;
-    const editPrompt=characterEdit&&!characterEdit.canceled&&value.assetId===characterEdit.context.sourceAssetId?characterEdit.context.editPrompt:undefined;
-    const needsEnvironment=Boolean(editPrompt?.trim())||editor.requiresExecutionEnvironment?.(value)!==false;
+    const needsEnvironment=editor.requiresExecutionEnvironment?.(value)!==false;
     if(needsEnvironment&&state.loading)return false;
     if(!environmentId&&needsEnvironment)return false;
     if(needsEnvironment&&!state.environments.some(item=>item.id===environmentId)){
@@ -442,7 +441,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const request=value.assetId?{assetId:value.assetId}:value.sourceId?{sourceId:value.sourceId}:value.imageDataUrl?{imageDataUrl:value.imageDataUrl,name:value.name}:{promptId:value.promptId,fileIndex:value.fileIndex};
     if(value.environmentId!==environmentId&&value.environmentId&&(value.sourceId||value.promptId))request.sourceEnvironmentId=value.environmentId;
     if(!await ensureEditorReady()||own!==epoch||revision!==sourceRevision)return false;
-    const opened=await editor.open({environmentId,executionBinding:state.executionBinding,request,...(editPrompt?{editPrompt}:{})});
+    const opened=await editor.open({environmentId,executionBinding:state.executionBinding,request});
     if(own!==epoch||revision!==sourceRevision)return false;
     if(!opened&&previous){
       const problem=host.querySelector('[data-ci-editor] .ipp-error:not([hidden]),[data-ci-editor] .ie-status [role=alert]')?.textContent;

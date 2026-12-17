@@ -13,8 +13,6 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-wash img { position:absolute; inset:-12%; width:124%; height:124%; object-fit:cover; filter:blur(90px) saturate(1.4) brightness(.34); opacity:0; transition:opacity 1s var(--ea-ease); }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-wash img.is-shown { opacity:.9; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-wash::after { content:''; position:absolute; inset:0; background:radial-gradient(ellipse 55% 55% at 45% 44%,transparent,color-mix(in srgb,var(--background) 62%,transparent)); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ea-wash img { filter:blur(90px) saturate(1.2) brightness(1.15); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ea-wash img.is-shown { opacity:.5; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-canvas-panel { position:absolute; z-index:1; inset:var(--ea-top) var(--ea-side) var(--ea-foot) 28px; width:auto; height:auto; padding:0; border:0; background:transparent; overflow:visible; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-viewport { width:100%; height:100%; padding:0; border:0; border-radius:0; background:transparent; overflow:visible; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-stage { border-radius:4px; box-shadow:0 40px 100px -30px rgba(0,0,0,.85); animation:ea-develop 1.2s var(--ea-ease) both; }
@@ -47,7 +45,6 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button:hover { color:var(--ink); background:transparent; transform:translateX(4px); }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true] { height:46px; font-size:28px; font-weight:650; letter-spacing:-.02em; color:var(--ink); background:transparent; transform:none; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true]::before { content:''; position:absolute; left:-17px; top:20px; width:6px; height:6px; border-radius:50%; background:var(--accent); box-shadow:0 0 14px var(--accent); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ie-tools .button[aria-pressed=true]::before { background:var(--accent-ink,var(--accent)); box-shadow:none; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-brush { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:10px; max-width:none; margin:12px 0 4px; font-size:12px; color:var(--ea-quiet); }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-brush input[type=range] { height:12px; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-selection-bottom { display:flex; align-items:center; gap:2px; margin:6px 0 0 -9px; padding:0; border:0; background:transparent; }
@@ -70,7 +67,6 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card[aria-pressed=true]:not([data-ie-action=operation]) { color:var(--ink); font-weight:650; background:transparent; border:0; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-method-card span { font-size:inherit; white-space:nowrap; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-light { position:absolute; z-index:5; height:2px; border-radius:2px; background:var(--accent); box-shadow:0 0 16px 1px var(--accent); pointer-events:none; transition:left .45s var(--ea-ease), width .45s var(--ea-ease), opacity .3s; }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ea-light { background:var(--accent-ink,var(--accent)); box-shadow:none; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction { position:absolute; z-index:6; left:calc(calc((100% - var(--ea-side) + 28px) / 2) - var(--ea-w) / 2 + var(--ea-ops-w,360px)); bottom:calc(79px + var(--ea-extra,0px)); width:calc(var(--ea-w) - var(--ea-ops-w,360px)); margin:0; display:block; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea { display:block; width:100%; height:42px; min-height:0; padding:5px 0 6px; border:0; border-bottom:1px solid color-mix(in srgb,var(--ink) 18%,transparent); border-radius:0; background:transparent; font-size:22px; line-height:30px; letter-spacing:-.02em; color:var(--ink); resize:none; overflow:hidden; box-shadow:none; transition:border-color .3s; scrollbar-width:none; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea:focus { border-color:var(--accent); outline:0; box-shadow:none; }
@@ -135,7 +131,6 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .ie-control-actions { display:flex; gap:2px; margin:0; padding:0; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .ie-review-primary { flex-basis:100%; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button.primary { width:auto; min-height:0; height:30px; padding:0; border:0; background:transparent; box-shadow:none; font-size:15px; font-weight:650; color:var(--accent); }
-:root[data-ui-viewport=wide]:not([data-theme=dark]) #main .image-editor-workspace .ie-workspace .ie-review .button.primary { color:var(--accent-ink,var(--accent)); }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button.primary:hover { text-decoration:underline; text-underline-offset:4px; transform:none; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button:not(.primary) { border:0; background:transparent; color:var(--ea-quiet); }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-review .button:not(.primary):not(.composer-icon-button) { width:auto; min-height:0; height:26px; padding:0; font-size:12.5px; }
@@ -229,7 +224,6 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea::placeholder { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 /* no picture yet: the same frame of light as basic editing, waiting for one */
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace { --ea-warm:255,236,196; }
-[data-ui-viewport=wide][data-theme=light] #main .image-editor-workspace .ie-workspace { --ea-warm:120,96,40; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-empty-source { position:absolute; left:calc(50% + (var(--ea-side) - 28px) / 2); top:calc(42dvh - var(--ea-top)); width:340px; max-width:none; height:340px; margin:0; transform:translate(-50%,-50%); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:0; text-align:center; border-radius:8px; background:linear-gradient(160deg,rgba(var(--ea-warm),.16),rgba(var(--ea-warm),.05)); box-shadow:0 0 90px 10px rgba(var(--ea-warm),.12), 0 0 0 1px rgba(var(--ea-warm),.2) inset; animation:ea-rise .6s var(--ea-ease) both; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-empty-source::before { content:''; position:absolute; z-index:-1; left:50%; top:52%; width:900px; height:620px; transform:translate(-50%,-50%); background:radial-gradient(ellipse at center,rgba(var(--ea-warm),.13),rgba(var(--ea-warm),.04) 45%,transparent 70%); pointer-events:none; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-empty-source::after { content:''; position:absolute; inset:0; border-radius:8px; background:linear-gradient(115deg,transparent 42%,rgba(255,255,255,.1) 50%,transparent 58%) 0 0 / 300% 100%; animation:ea-sheen 6s ease-in-out infinite; pointer-events:none; }

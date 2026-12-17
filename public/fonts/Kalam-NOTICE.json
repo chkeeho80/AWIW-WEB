@@ -1,0 +1,12 @@
+{
+  "family": "Kalam",
+  "file": "Kalam-Regular.ttf",
+  "source": "https://github.com/google/fonts/tree/main/ofl/kalam",
+  "download": "https://github.com/google/fonts/raw/main/ofl/kalam/Kalam-Regular.ttf",
+  "license": "SIL Open Font License 1.1",
+  "licenseFile": "Kalam-LICENSE.txt",
+  "sha256": "57cecb63d4608019371954274ae1d8c397764debd5b19d4a33c1efa4dc923c0b",
+  "licenseSha256": "f62ef357d3a1c3d27edd35a6e1ba350e8a8d13499797964eeadefbf0b3b15d1f",
+  "modified": false,
+  "purpose": "English letters in the Music lyrics notebook handwriting; Korean stays in Nanum Pen Script. Shipped unmodified."
+}

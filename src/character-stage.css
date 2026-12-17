@@ -22,7 +22,6 @@
 .character-studio .cs-stage-help { margin:0; color:var(--muted); font-size:13.5px; }
 .character-studio .cs-stage-words { position:absolute; z-index:2; left:52%; width:min(640px,44%); top:50%; transform:translateY(calc(-50% - var(--cs-dock) / 2)); animation:cs-stage-in .7s cubic-bezier(.2,.8,.2,1) backwards; }
 @keyframes cs-stage-in { from { opacity:0; transform:translateY(calc(-50% - var(--cs-dock) / 2 + 12px)); } }
-@keyframes cs-title-in { from { opacity:0; transform:translateY(-10px); } }
 /* The sentence: every changeable word is underlined and opens its choices. */
 .character-studio .cs-sentence { margin:22px 0 0; font-size:25px; line-height:1.62; font-weight:500; letter-spacing:-.01em; color:color-mix(in srgb,var(--ink) 82%,transparent); }
 .character-studio .cs-word { font:inherit; color:var(--ink); font-weight:650; background:none; border:0; padding:0 1px; cursor:pointer; border-bottom:1.5px solid rgba(255,207,168,.35); border-radius:0; transition:color .2s,border-color .2s; }
@@ -67,7 +66,6 @@
 .character-studio .cs-stage-make:disabled, .character-studio .cs-stage-ghost:disabled { opacity:.45; cursor:default; }
 .character-studio .cs-stage-ghost { height:34px; padding:0 14px; border:0; border-radius:17px; background:color-mix(in srgb,var(--ink) 7%,transparent); color:var(--ink); font-size:12.5px; cursor:pointer; }
 .character-studio .cs-stage-run { display:inline-flex; align-items:center; gap:8px; color:var(--ink); }
-.character-studio .cs-stage-details .cs-appearance-edit { max-height:min(70dvh,720px); overflow:auto; }
 @media (max-width:1400px) {
   .character-studio .cs-sentence { font-size:22px; }
   .character-studio .cs-stage-words { left:50%; width:min(560px,46%); }
@@ -180,12 +178,6 @@
 .character-studio .cs-more-menu { min-width:250px; }
 .character-studio .cs-more-menu button span { white-space:nowrap; }
 /* Light appearance: the warm accents and the greens darken so they read on paper-white. */
-:root[data-theme=light] .character-studio .cs-stage-kicker { color:#b0602c; }
-:root[data-theme=light] .character-studio .cs-note-score strong { color:#5b7a0e; }
-:root[data-theme=light] .character-studio .cs-ring-item img { box-shadow:0 10px 22px rgba(60,40,20,.22); }
-:root[data-theme=light] .character-studio .cs-studio-stage { background:radial-gradient(60% 70% at var(--cx) 42%, #f3eee8 0, var(--background) 70%); }
-:root[data-theme=light] .character-studio .cs-person-pool { background:radial-gradient(closest-side, rgba(232,230,226,1) 0, rgba(226,224,220,.7) 52%, rgba(220,216,210,.2) 78%, transparent 100%); }
-:root[data-theme=light] .character-studio .cs-stage-dock { box-shadow:0 18px 50px rgba(60,40,20,.14); }
 
 /* More details: a second paragraph of the sentence, a little quieter, that folds in under the first. */
 .character-studio .cs-sentence-more { display:block; margin-top:14px; font-size:.8em; color:color-mix(in srgb,var(--ink) 70%,transparent); animation:cs-more-in .45s cubic-bezier(.2,.8,.2,1); }

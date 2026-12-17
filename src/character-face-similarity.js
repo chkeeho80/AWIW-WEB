@@ -5,7 +5,7 @@ export function characterFaceComparisonContext(character) {
     characterId: character.id,
     canonicalId: character.canonicalId,
     images: [...Object.entries(character.references || {}).map(([role, row]) => [role, row?.assetId || '']),
-      ...(character.candidates || []).filter(row => !row.versionSource).map(row => ['candidate', row.assetId || ''])]
+      ...(character.candidates || []).map(row => ['candidate', row.assetId || ''])]
       .sort(([roleA, idA], [roleB, idB]) => roleA.localeCompare(roleB) || idA.localeCompare(idB)),
   };
 }

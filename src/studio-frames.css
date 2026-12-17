@@ -69,10 +69,6 @@
   [data-studio-page="music"] #main .cm-columns:not([data-cm-listen-collapsed="true"]) {
     --cm-studio-listen-track:var(--cm-listen-width,clamp(240px,20%,360px));
   }
-  [data-studio-page="radio"] #main .cr-columns {
-    --cr-idea-default:clamp(340px,28%,480px);
-    --cr-listen-default:clamp(260px,20%,360px);
-  }
 }
 @media(min-width:1000px) and (max-width:1100px) {
   [data-studio-page="video"] #main .video-studio .cv-fields { grid-template-columns:minmax(0,1fr); }
@@ -83,7 +79,7 @@
 
 /* Every numbered label begins at the first card's same 16px inner inset.
    Prompt has two real work areas; its editable title stays in the writing card. */
-[data-studio-page="image"] #main .ci-workspace .studio-workarea-card, [data-studio-page="video"] #main .video-studio .studio-workarea-card, [data-studio-page="prompt-composer"] #main .p-editor-writing, [data-studio-page="music"] #main :is(.cm-idea-card,.cm-lyrics-card,.cm-listen-card), [data-studio-page="radio"] #main .cr-card[data-cr-step] {
+[data-studio-page="image"] #main .ci-workspace .studio-workarea-card,[data-studio-page="video"] #main .video-studio .studio-workarea-card,[data-studio-page="music"] #main :is(.cm-idea-card,.cm-lyrics-card,.cm-listen-card) {
   padding:var(--studio-workarea-inset);
 }
 [data-studio-page="image"] #main .ci-workspace .studio-workarea-card > .studio-pane-header {
