@@ -165,11 +165,13 @@ export function createForecastActions(db,history,settings,onUse){
     for(const {scope:s,cue} of candidates){
       if(context?.withheld.has(s.target))continue;
       const weak=context?.reconsidered.has(s.target);
-      const bucket=s.kind+(weak?'-reconsidered':cue.strong?'-repeated':cue.changed?'-changed':'-once');
+      const restored=context?.recovered.has(s.target);
+      const bucket=s.kind+(weak?'-reconsidered':restored?'-recovered':cue.strong?'-repeated':cue.changed?'-changed':'-once');
       const t=totals.get(bucket)??{kind:s.kind,support:0,contradict:0,strong:0,changed:0};
       t[cue.direction]++;
       if(weak)t.reconsidered=(t.reconsidered??0)+1;
       else if(cue.strong)t.strong++;
+      if(restored)t.recovered=(t.recovered??0)+1;
       if(cue.changed)t.changed++;
       totals.set(bucket,t);
     }

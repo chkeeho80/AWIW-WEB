@@ -1,29 +1,16 @@
-import { calibration } from './reminique-forecast-calibration.mjs';
+import { calibration, ratingScope } from './reminique-forecast-calibration.mjs';
 import { diagnoseReactions } from './reminique-forecast-causes.mjs';
-
-const day=stamp=>new Date(stamp).toDateString();
 
 // Test a frozen contrast with the first two independent ratings of each
 // action. Choose the samples without looking at whether they agree.
 export function checkHypothesis(guess,basis,ratings,collect){
   const {kind,setting}=basis[0];
-  const days=new Set(),works=new Set(),assets=new Set();
-  const remember=r=>{
-    days.add(day(r.observed));
-    days.add(day(r.firstRated));
-    works.add(r.owner);
-    for(const key of r.links)works.add(key);
-    for(const asset of r.assets)assets.add(asset);
-  };
+  const {days,works,assets,remember,take}=ratingScope();
   for(const r of basis)remember(r);
   const samples=new Map([[guess.pattern,[]],[guess.other,[]]]);
   for(const r of ratings){
     const group=samples.get(r.pattern);
-    if(!group||group.length>=2||kind!==r.kind||setting!==r.setting||
-      !(r.started>guess.issued&&r.observed>r.started&&r.firstRated>r.observed&&r.at>=r.firstRated)||
-      days.has(day(r.observed))||days.has(day(r.firstRated))||works.has(r.owner)||
-      r.links.some(k=>works.has(k))||r.assets.some(a=>assets.has(a)))continue;
-    remember(r);
+    if(!group||group.length>=2||kind!==r.kind||setting!==r.setting||!take(r,guess.issued))continue;
     group.push(r);
   }
   const groups=[...samples.values()];
@@ -37,7 +24,7 @@ export function checkHypothesis(guess,basis,ratings,collect){
   const result={kind,cause:guess.cause,pattern:guess.pattern,other:guess.other,
     positive:!!guess.positive,checked,supporting,state,
     samples:groups.map((g,i)=>({checked:g.length,supporting:matches[i]}))};
-  collect?.(result,groups,works,assets);
+  collect?.(result,groups,works,assets,days);
   return result;
 }
 
@@ -83,8 +70,8 @@ export function createHypothesisReview(db){
       // evaluation must not displace an earlier completed comparison.
       ratings.sort((a,b)=>a.firstRated-b.firstRated||a.observed-b.observed||a.target.localeCompare(b.target));
       const outcomes=ratings.concat(unpaired);
-      function collect(result,groups,works,assets){
-        const rule=calibration(result,groups,works,assets,outcomes);
+      function collect(result,groups,works,assets,days){
+        const rule=calibration(result,groups,works,assets,outcomes,days);
         if(rule)adjustments.push(rule);
       }
       for(const guess of saved){

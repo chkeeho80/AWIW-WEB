@@ -74,7 +74,8 @@ export function createForecastLearning(db,history){
     put.run(row.target,row.owner,row.observed,row.pattern,row.positive,row.held,row.refs,row.assets,row.reason??null,row.firstRated??null);
   }
   function review(candidates,{pending,graded,point,until,explanation,changedGoal},state,catalog,tests){
-    const known=new Map(),records=[],buckets=new Map(),withheld=new Set(),reconsidered=new Set(),next=new Map();
+    const known=new Map(),records=[],buckets=new Map(),withheld=new Set(),next=new Map();
+    const reconsidered=new Set(),recovered=new Set();
     function bucket(kind,pattern){
       const key=kind+'/'+pattern;
       if(!buckets.has(key))buckets.set(key,{kind,pattern,agree:0,disagree:0,held:0,pendingHeld:0});
@@ -156,6 +157,7 @@ export function createForecastLearning(db,history){
       const action=!row.reason&&calibratedAction(adjustments,row);
       const held=Number(check.hold||action==='hold');
       if(!held&&action==='weak')reconsidered.add(target);
+      if(!held&&action==='recovered')recovered.add(target);
       if(row.held!==held){
         row.held=held;
         if(!point)store(row);
@@ -194,7 +196,7 @@ export function createForecastLearning(db,history){
     // A report may arrive before the debounced check, or without opening
     // the star. Its preparation sees earlier events only, never the answer.
     if(point)prepared.set(point,{next,records,changedGoal});
-    return {withheld,reconsidered,adjustments,learning:[...buckets.values()],verification};
+    return {withheld,reconsidered,recovered,adjustments,learning:[...buckets.values()],verification};
   }
   function finish(target,point,at,outcome){
     const prior=prepared.get(point),frozen=prior?.next.get(target);

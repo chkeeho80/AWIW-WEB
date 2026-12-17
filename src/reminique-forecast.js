@@ -175,8 +175,9 @@ export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
   if(behavior.length){
     lines.push(L('결과를 기다리는 동안 사용 기록에서 찾은 단서야. 적중률에는 넣지 않았어.',
       'These are clues from how you used the results. They don’t count toward accuracy.'));
-    for(const {kind,support,contradict,strong,changed,reconsidered} of behavior){
-      const reason=reconsidered?L('반복해서 쓴 뒤의 평가가 내 짐작과 달라서 이번엔 약한 단서로만 봤어','Later ratings challenged my guess about repeated reuse, so I’m treating it as a weak clue'):
+    for(const {kind,support,contradict,strong,changed,reconsidered,recovered} of behavior){
+      const reason=recovered?L('이후 다른 두 작품에서도 반복 사용 뒤 평가가 연달아 좋아서 다시 뚜렷한 단서로 봤어','For two works in a row, repeated reuse was followed by positive feedback. I’m giving it more weight again'):
+        reconsidered?L('반복 사용이 만족을 뜻하는지 더 확인하려고 약한 단서로만 봤어','I’m treating repeated reuse as a weak clue until I have more feedback'):
         strong?L('여러 날 다른 작품에 다시 써서 단서가 더 뚜렷해','Reuse across works and days gives a clearer clue'):
         changed?L('설정을 여러 번 바꾼 뒤 다른 결과를 썼어','You tried several settings and used another result'):
           L('다른 작품에 가져다 썼어','You used the result in another work');
@@ -201,7 +202,9 @@ export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
       lines.push(detail.join(' · '));
       if(pendingShift)lines.push(L('같은 설정에서 여러 행동 뒤의 평가가 달라져서 이번 '+pendingShift+'건은 판단을 미뤘어.',
         'Ratings changed across different actions at this setting. I held off on '+pendingShift+' pending.'));
-      if(pendingVerified)lines.push(L('같은 설정에서 이 행동을 보고 짐작한 것과 실제 평가가 두 번 다 달랐어. 이번 '+pendingVerified+'건은 판단을 미뤘어.',
+      if(pendingVerified&&pattern==='repeated')lines.push(L('같은 설정에서 여러 번 써도 평가가 좋지 않았던 적이 있어. 이번 '+pendingVerified+'건은 판단을 미뤘어.',
+        'Repeated reuse at this setting hasn’t always meant a good result. I held off on '+pendingVerified+' pending.'));
+      else if(pendingVerified)lines.push(L('같은 설정에서 이 행동을 보고 짐작한 것과 실제 평가가 두 번 다 달랐어. 이번 '+pendingVerified+'건은 판단을 미뤘어.',
         'Both ratings at this setting differed from what this action suggested. I held off on '+pendingVerified+' pending.'));
       const repeatedMiss=pendingHeld-pendingShift-pendingVerified;
       if(repeatedMiss)lines.push(L('최근 이 행동을 자주 잘못 읽어서 이번 '+repeatedMiss+'건은 판단을 미뤘어.',
