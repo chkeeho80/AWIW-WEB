@@ -1,3 +1,4 @@
+import { forecastValueKey as hash } from './reminique-forecast-causes.mjs';
 import { createForecastLearning } from './reminique-forecast-learning.mjs';
 import { keyOf,receiptKey } from './reminique-creation.mjs';
 import { axis } from '../src/reminique-forecast.js';
@@ -9,7 +10,7 @@ import { revisionKey } from './reminique-evidence.mjs';
 import { verifiedForecastOutputs } from './reminique-forecast-outputs.mjs';
 
 const day=86400000;
-const hash=(key,value)=>keyOf(key,['setting',value]);
+
 const group=(key,point)=>point.kind==='edit'?keyOf(key,trialValues(point,0)):point.series;
 const size=point=>point.kind==='edit'?point.fontSize:point[axis[point.kind].field];
 const alive=item=>item&&!item.deletedAt&&!item.purgedAt;

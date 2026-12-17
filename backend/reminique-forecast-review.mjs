@@ -73,7 +73,7 @@ export function createForecastReview(db,eligible,history,settings,onUse){
     if(!ids.every(id=>live.has(id)))return;
     return live.get(row.result).outcome===row.expected?'hit':'miss';
   }
-  function scores(state,kind=null,catalog,pending,graded){
+  function scores(state,kind=null,catalog,pending,graded,setting){
     if(!state.active)return [];
     expire.run(Date.now()-lifetime);
     const rows=select.all(kind,kind);
@@ -92,7 +92,7 @@ export function createForecastReview(db,eligible,history,settings,onUse){
       if(!row.refs.every(id=>live.has(id)))continue;
       const actual=live.get(row.result)?.outcome;
       if(row.result&&!actual)continue;
-      if(actual&&graded)graded.set(row.target,{kind:row.kind,at:live.get(row.result).at,outcome:actual});
+      if(actual&&graded)graded.set(row.target,{kind:row.kind,at:live.get(row.result).at,outcome:actual,setting:setting?.(live.get(row.result))});
       const score=totals.get(row.kind)??{kind:row.kind,hits:0,misses:0,pending:0};
       if(!actual){score.pending++;pending?.add(row.target);}
       else if(actual===row.expected)score.hits++;

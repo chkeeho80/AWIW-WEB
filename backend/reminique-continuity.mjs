@@ -68,6 +68,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const list=select('');
   const byWork=select('WHERE '+workField+' IS ?');
   const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
+  const goalAt=db.prepare("SELECT * FROM companion_memories WHERE "+workField+"=? AND at<=? "+
+    "AND json_extract(content,'$.subject')='purpose' ORDER BY at DESC,rowid DESC LIMIT 1");
   const history=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending','solution') AND (at>=? OR "+extended+")");
   const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?");
   // Only bounded, indexed reads on a matching request. Resolve the original
@@ -139,8 +141,21 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     validate();
     const pending=new Set(),graded=new Map();
-    const scores=reviewForecasts.scores(initial,null,catalog,pending,graded);
-    const context={pending,graded,point,until,validate,explanation};
+    const scores=reviewForecasts.scores(initial,null,catalog,pending,graded,row=>{
+      const situation=situations.get(row);
+      return situation?.[situation.kind==='edit'?'fontSize':axis[situation.kind]?.field];
+    });
+    // An initial statement of intent after reuse is not evidence of a
+    // change. Require two live, dated journal entries for the same work.
+    function changedGoal(owner,observed,at){
+      const [last]=items(goalAt,owner,at);
+      if(!last||last.at<=observed||last.past||isResting(last)||!allowed(last,initial))return false;
+      const [first]=items(goalAt,owner,observed);
+      return !!first&&!first.past&&!isResting(first)&&allowed(first,initial)&&
+        progressOf(first)?.type==='purpose'&&first.text!==last.text&&
+        ['purpose','withdrawn'].includes(progressOf(last)?.type);
+    }
+    const context={pending,graded,point,until,validate,explanation,changedGoal};
     let behavior=[];
     try { behavior=await reviewForecasts.assess(pending,initial,catalog,signal,context); }
     catch { /* Unavailable evidence must not block a direct report. */ }

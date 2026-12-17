@@ -162,7 +162,11 @@ export function createWorkHandoff({workMemory,store,runs}){
     const words=requestWords(text);
     const intent=requestIntent(words);
     const reaction=remedyReaction(link.previous,text);
-    if(!['standard','continue'].includes(intent)||(!reaction&&unrelated.test(words)))return;
+    // An explicit past use limited to this work can explain a misreading.
+    // Keep one-off instructions and all other experiments out of memory.
+    const explanation=reuseReason(text);
+    const pastUse=intent==='experiment'&&explanation==='project';
+    if((!pastUse&&!['standard','continue'].includes(intent))||(!reaction&&unrelated.test(words)))return;
     const decisions=workDecisions(text);
     const episode=episodeQuestion(words);
     const focus=workContextQuestion(words);
@@ -174,7 +178,8 @@ export function createWorkHandoff({workMemory,store,runs}){
     const retry=!reaction&&!episode&&!focus&&!follow&&!question&&!recall&&
       (!decisions.length||(decisions.length===1&&decisions[0].kind==='solution'))&&retryReport(text,link.previous);
     const free=!reaction&&!retry&&!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall;
-    const purpose=free&&reuseReason(text);
+    const purpose=free&&explanation;
+    if(pastUse&&!purpose)return;
     const outcome=free&&outcomeRequest(text);
     const topic=free&&!outcome?experienceTopic(text):undefined;
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);

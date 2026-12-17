@@ -1,20 +1,31 @@
+import { diagnoseReactions, forecastValueKey } from './reminique-forecast-causes.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { permitsSituation } from './reminique-situation.mjs';
 
 // Learn whether a signal is useful, never the opposite preference. A held
 // interpretation remains a private hypothesis so later answers can restore it.
-export function checkInterpretation(records,kind,pattern,owner,observed=Infinity){
-  const works=new Set([owner]),days=new Set();
+export function checkInterpretation(records,kind,pattern,owner,observed=Infinity,value){
+  // Use only information available before this action. Only an explicit
+  // explanation of reuse can apply across different settings.
+  const earlier=records.filter(r=>r.at<observed&&r.kind===kind&&r.owner!==owner);
+  const setting=value==null?undefined:earlier.find(r=>r.outcome&&Number.isFinite(r.setting)&&
+    forecastValueKey(owner,r.setting)===value)?.setting;
+  const comparable=earlier.filter(r=>!r.outcome||value==null||setting!=null&&r.setting===setting);
+  const works=new Set(),days=new Set();
   let errors=0;
-  for(const row of records){
-    if(row.at>=observed||row.kind!==kind||row.pattern!==pattern||works.has(row.owner))continue;
+  for(const row of comparable){
+    if(row.pattern!==pattern||works.has(row.owner))continue;
     works.add(row.owner);
     days.add(new Date(row.at).toDateString());
     if(!row.agrees)errors++;
-    if(works.size===5)break;
+    if(works.size===4)break;
   }
-  return {checked:works.size-1,errors,hold:errors>=3&&days.size>=3};
+  // Don't wait for three misses of each individual action if ratings
+  // already reversed together. Reconsider on the next confirmed rating.
+  const movement=comparable.length>=6&&[...diagnoseReactions(comparable)].some(
+    ([r,cause])=>cause==='movement'&&r.pattern===pattern);
+  return {checked:works.size,errors,hold:movement||errors>=3&&days.size>=3,movement};
 }
 
 // The original answer remains in the journal. Only the pre-answer
@@ -22,13 +33,22 @@ export function checkInterpretation(records,kind,pattern,owner,observed=Infinity
 export function createForecastLearning(db,history){
   db.exec(`CREATE TABLE IF NOT EXISTS companion_forecast_readings(
     target TEXT PRIMARY KEY,owner TEXT NOT NULL,observed INTEGER NOT NULL,pattern TEXT NOT NULL,
-    positive INTEGER NOT NULL,held INTEGER NOT NULL,refs TEXT NOT NULL,assets TEXT NOT NULL,reason TEXT);
+    positive INTEGER NOT NULL,held INTEGER NOT NULL,refs TEXT NOT NULL,assets TEXT NOT NULL,reason TEXT,firstRated INTEGER);
     CREATE TRIGGER IF NOT EXISTS companion_drop_reading AFTER DELETE ON companion_forecasts BEGIN
       DELETE FROM companion_forecast_readings WHERE target=OLD.target;
     END;`);
+  // Corrections update the verdict, not the time at which the user first
+  // judged the work. Older journals can supply only the retained verdict.
+  if(!db.prepare('PRAGMA table_info(companion_forecast_readings)').all().some(c=>c.name==='firstRated')){
+    db.exec(`ALTER TABLE companion_forecast_readings ADD COLUMN firstRated INTEGER;
+      UPDATE companion_forecast_readings AS r SET firstRated=(
+        SELECT m.at FROM companion_forecasts f JOIN companion_memories m ON m.id=f.result
+        WHERE f.target=r.target);`);
+  }
   const rows=db.prepare('SELECT * FROM companion_forecast_readings');
   const remove=db.prepare('DELETE FROM companion_forecast_readings WHERE target=?');
-  const put=db.prepare('INSERT OR REPLACE INTO companion_forecast_readings VALUES(?,?,?,?,?,?,?,?,?)');
+  const put=db.prepare(`INSERT OR REPLACE INTO companion_forecast_readings
+    (target,owner,observed,pattern,positive,held,refs,assets,reason,firstRated) VALUES(?,?,?,?,?,?,?,?,?,?)`);
   const prepared=new WeakMap();
   let use;
   function visible(row,kind,state,catalog,tests,explanation){
@@ -47,23 +67,30 @@ export function createForecastLearning(db,history){
     });
   }
   function store(row){
-    put.run(row.target,row.owner,row.observed,row.pattern,row.positive,row.held,row.refs,row.assets,row.reason??null);
+    put.run(row.target,row.owner,row.observed,row.pattern,row.positive,row.held,row.refs,row.assets,row.reason??null,row.firstRated??null);
   }
-  function review(candidates,{pending,graded,point,until,explanation},state,catalog,tests){
+  function review(candidates,{pending,graded,point,until,explanation,changedGoal},state,catalog,tests){
     const known=new Map(),records=[],buckets=new Map(),withheld=new Set(),next=new Map();
     function bucket(kind,pattern){
       const key=kind+'/'+pattern;
       if(!buckets.has(key))buckets.set(key,{kind,pattern,agree:0,disagree:0,held:0,pendingHeld:0});
       return buckets.get(key);
     }
+    function countCause(group,reason){
+      group.causes??={};
+      group.causes[reason]=(group.causes[reason]??0)+1;
+    }
     const annotated=new Map();
     function explained(row,kind){
       const answer=JSON.parse(row.reason);
       if(!answer||answer.at>=until)return false;
       const group=bucket(kind,row.pattern);
-      const field=answer.reason==='repair'?'repair':'liked';
-      group[field]=(group[field]??0)+1;
-      records.push({kind,at:answer.at,pattern:row.pattern,owner:row.owner,agrees:field==='liked'});
+      const field=answer.reason;
+      if(field==='repair'||field==='liked'){
+        group[field]=(group[field]??0)+1;
+        records.push({kind,at:answer.at,pattern:row.pattern,owner:row.owner,agrees:field==='liked'});
+      }
+      if(field==='repair'||field==='project'||field==='shift')countCause(group,field);
       withheld.add(row.target);
       return true;
     }
@@ -74,8 +101,12 @@ export function createForecastLearning(db,history){
       if(explanation&&row.pattern!=='changed')annotated.set(row.target,row);
       if(explained(row,answer.kind))continue;
       const agrees=!!row.positive===(answer.outcome==='worked');
-      records.push({...answer,pattern:row.pattern,owner:row.owner,agrees});
       const group=bucket(answer.kind,row.pattern);
+      if(changedGoal?.(row.owner,row.observed,row.firstRated??answer.at)){
+        countCause(group,'goalChange');
+        continue;
+      }
+      records.push({...answer,pattern:row.pattern,owner:row.owner,observed:row.observed,agrees});
       if(row.held)group.held++;
       else if(agrees)group.agree++;
       else group.disagree++;
@@ -92,7 +123,7 @@ export function createForecastLearning(db,history){
       const same=previous&&previous.pattern===pattern&&previous.refs===refs&&previous.assets===assets&&previous.observed===observed;
       const prior=previous?.reason&&JSON.parse(previous.reason);
       const reason=prior&&relevant.some(u=>u.seq===prior.seq)?previous.reason:null;
-      const row={target,owner,observed,pattern,positive:Number(!cue.changed),held:same?previous.held:null,refs,assets,reason,kind};
+      const row={target,owner,observed,pattern,positive:Number(!cue.changed),held:same?previous.held:null,refs,assets,reason,kind,value:scope.value};
       next.set(target,row);
       if(explanation&&!cue.changed){
         annotated.set(target,row);
@@ -100,19 +131,26 @@ export function createForecastLearning(db,history){
       }
       if(reason)explained(row,kind);
     }
+    if(!point&&!explanation){
+      const causes=diagnoseReactions(records);
+      for(const r of records)if(r.outcome&&!r.agrees)countCause(bucket(r.kind,r.pattern),causes.get(r)??'unknown');
+    }
     records.sort((a,b)=>b.at-a.at);
     for(const row of next.values()){
       const {target,kind,owner,pattern}=row;
       // Recompute pending caution when supporting answers are forgotten.
       // Never import feedback received after this action into its reading.
-      const held=Number(checkInterpretation(records,kind,pattern,owner,row.observed).hold);
+      const check=checkInterpretation(records,kind,pattern,owner,row.observed,row.value);
+      const held=Number(check.hold);
       if(row.held!==held){
         row.held=held;
         if(!point)store(row);
       }
       if(row.held&&!row.reason){
         withheld.add(target);
-        bucket(kind,pattern).pendingHeld++;
+        const group=bucket(kind,pattern);
+        group.pendingHeld++;
+        if(check.movement)group.pendingShift=(group.pendingShift??0)+1;
       }
     }
     // A stated reason takes priority over indirect agreement with a later
@@ -145,7 +183,7 @@ export function createForecastLearning(db,history){
   }
   function finish(target,point,at){
     const frozen=prepared.get(point)?.get(target);
-    if(frozen&&frozen.observed<at)store(frozen);
+    if(frozen&&frozen.observed<at)store({...frozen,firstRated:at});
     else remove.run(target);
   }
   return {review,finish};

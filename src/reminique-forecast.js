@@ -40,6 +40,10 @@ export function reuseReason(message){
   if(typeof message!=='string'||message.length>140||/[\r\n]/.test(message))return;
   const t=message.normalize('NFKC').trim().replace(/^레미(?:니크)?야?[, ]+/,'').replaceAll(' ','').replace(/[.!~ㅋㅎ。]+$/,'');
   const line=t.replace(/^(?:이거|그거|이곡|이그림|이영상)(?:는|를|을|,)?/,'');
+  if(/^(?:(?:평소)?(?:내)?취향(?:이|은)?아니지만,?)?(?:이번|이)(?:작품|작업|프로젝트|영상|곡)(?:에만|에서만)(?:필요해서|맞아서|어울려서)(?:다시|계속)(?:썼어|쓴거야|썼어요|가져왔어)$/.test(line)||
+    /^Ireuseditonlyforthisproject$/i.test(line))return 'project';
+  if(/^(?:그때는|그땐|예전에는|예전엔)(?:좋아서|마음에들어서)(?:다시|계속)썼는데,?(?:지금은|지금은좀|요즘은|이젠|이제는)(?:내)?취향이(?:달라졌어|바뀌었어|바뀌었어요)$/.test(line)||
+    /^IreuseditbecauseIlikeditthen,?butmytastehaschanged$/i.test(line))return 'shift';
   if(/^(?:다시|계속|여러번)쓴이유(?:는|를)?(?:잊어줘|지워줘)$/.test(line))return 'clear';
   if(/^(?:(?:좋아서|마음에들어서)(?:다시|계속|여러번)(?:쓴|가져온)(?:게|건)아니라,?)?(?:고치려고|수정하려고)(?:계속|다시|여러번)(?:썼어|썼어요|가져왔어|(?:가져온|쓴|가져다쓴)(?:거야|거예요|건데[?]?))$/.test(line)||
     /^Ireuseditto(?:fix|edit)it$/i.test(line))return 'repair';
@@ -51,10 +55,47 @@ export function reuseReasonLabel(reason,recorded,L){
   if(!recorded)return L('어떤 결과를 다시 썼는지 하나로 좁히지 못했어. 해석은 그대로 둘게.',
     'I couldn’t identify one result with confidence, so I left my interpretation alone.');
   if(reason==='clear')return L('알려준 재사용 이유를 지웠어.','I forgot the reason you gave for reusing it.');
+  if(reason==='project')return L('이번 작업에만 필요했던 거구나. 평소 취향을 판단할 때는 빼둘게.',
+    'You needed it for this project only. I’ll keep it separate from your usual preferences.');
+  if(reason==='shift')return L('그때는 좋았고 지금은 취향이 바뀌었구나. 지금 평가로 그때의 선택을 다시 판단하지 않을게.',
+    'You liked it then and your taste changed later. I won’t judge that choice by today’s rating.');
   if(reason==='repair')return L('고치려고 다시 쓴 거구나. 이 사용 기록으로 만족했는지는 짐작하지 않을게.',
     'You reused it to make changes. I won’t take that as a sign you liked it.');
   return L('마음에 들어서 다시 쓴 거구나. 이 작품을 다시 쓴 이유로 기억할게.',
     'I’ll remember that you reused this result because you liked it.');
+}
+
+export function asksInterpretationCause(message){
+  return /^(?:레미(?:니크)?야?[, ]+)?(?:(?:내\s*행동을?|나를?)\s*)?왜\s*(?:오해했어|잘못\s*(?:읽었어|이해했어|해석했어))[?？!.~ㅋㅎ ]*$|^why did you misread my actions[?!. ]*$/i.test(message);
+}
+
+const mediaNames=L=>({edit:L('자막','Captions'),image:L('이미지','Images'),music:L('음악','Music'),motion:L('동작 영상','Motion'),voice:L('음성','Voice')});
+const patternNames=L=>({single:L('다른 작품에 사용','Reuse'),repeated:L('여러 날 반복 사용','Repeated reuse'),changed:L('설정 변경 후 사용','Changed settings')});
+
+export function interpretationCauseLabel(learning=[],L){
+  const labels=mediaNames(L),patterns=patternNames(L),byKind=new Map();
+  for(const {kind,pattern,causes} of learning){
+    if(!causes)continue;
+    if(!byKind.has(kind))byKind.set(kind,{signals:[]});
+    const counts=byKind.get(kind);
+    if(causes.signal)counts.signals.push(patterns[pattern]);
+    for(const key of ['project','repair','shift','goalChange','movement','unknown'])
+      counts[key]=(counts[key]??0)+(causes[key]??0);
+  }
+  if(!byKind.size)return L('최근 30일 동안 오해한 이유를 짚을 근거가 아직 없어.','I don’t have enough evidence from the last 30 days to explain a misunderstanding.');
+  const lines=[];
+  for(const [kind,c] of byKind){
+    const details=[];
+    if(c.project)details.push(L('이번 작업에만 필요했다고 알려줬어. 평소 취향과 따로 봤어.','You said the reuse was specific to this project. I kept it separate.'));
+    if(c.repair)details.push(L('고치려고 다시 썼다고 알려줬어. 다시 썼다는 이유로 마음에 들었다고 보면 안 됐어.','You reused it for edits. I shouldn’t take reuse as a sign you liked it.'));
+    if(c.shift)details.push(L('그때는 좋았지만 지금은 취향이 달라졌다고 알려줬어. 당시 선택은 그대로 뒀어.','You said you liked it then and your taste changed later. I kept the original choice intact.'));
+    if(c.goalChange)details.push(L('다시 쓴 뒤 평가하기 전에 작품 목표가 바뀌었어. 어느 쪽이 이유인지 몰라서 따로 뒀어.','The goal changed between reuse and feedback. I set those cases aside.'));
+    if(c.movement)details.push(L('같은 설정에서 여러 행동 뒤의 평가가 함께 뒤집혔어. 취향이 달라졌을 수도 있지만 아직 확실하지 않아.','Ratings for the same setting reversed across different actions. A change in taste is possible.'));
+    if(c.signals.length)details.push(L('같은 설정에서 다른 행동은 평가와 맞았어. “'+c.signals.join(' · ')+'”의 의미를 잘못 읽었을 수 있어.','Other actions matched later ratings at the same setting. I may have misread '+c.signals.join(' · ')+'.'));
+    if(c.unknown)details.push(L('해석과 평가가 달랐던 '+c.unknown+'건은 이유를 아직 모르겠어.',c.unknown+' differences are still unexplained.'));
+    if(details.length)lines.push(labels[kind]+' · '+details.join(' '));
+  }
+  return lines.join('\n');
 }
 
 export function asksForecastReview(message){
@@ -72,7 +113,7 @@ export function verdictLabel(verdict,L){
 export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
   if(!scores.length)return L('최근 30일 동안 비교할 예상이 아직 없어. 판단을 보류하거나 과거 결과를 떠올린 건 세지 않아.',
     'No forecasts to check in the last 30 days. I leave out past results and cases where I held off.');
-  const labels={edit:L('자막','Captions'),image:L('이미지','Images'),music:L('음악','Music'),motion:L('동작 영상','Motion'),voice:L('음성','Voice')};
+  const labels=mediaNames(L);
   const lines=[],total=scores.reduce((n,s)=>n+s.hits+s.misses,0);
   lines.push(total?L('최근 30일 동안 네가 결과를 알려준 예상만 비교했어.','I checked forecasts from the last 30 days against your feedback.'):
     L('아직 결과를 알려준 예상이 없어서 맞혔는지는 몰라.','I’m still waiting for feedback before judging my predictions.'));
@@ -103,18 +144,25 @@ export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
   if(learning.length){
     lines.push(L('다시 쓴 이유나 나중 평가를 내 해석과 비교했어. 설정 예측 점수와는 따로 봐.',
       'I track reuse and later feedback separately from forecast accuracy.'));
-    const patterns={single:L('다른 작품에 사용','Reuse'),repeated:L('여러 날 반복 사용','Repeated reuse'),changed:L('설정 변경 후 사용','Changed settings')};
-    for(const {kind,pattern,agree,disagree,held,pendingHeld,repair,liked} of learning){
+    const patterns=patternNames(L);
+    for(const {kind,pattern,agree,disagree,held,pendingHeld,pendingShift=0,repair,liked,causes} of learning){
       const detail=[labels[kind],patterns[pattern]];
       if(agree+disagree)detail.push(L('나중 평가와 일치 '+agree+'건, 불일치 '+disagree+'건',
         agree+' agreed with later ratings, '+disagree+' differed'));
       if(repair)detail.push(L('수정하려고 쓴 경우 '+repair+'건',repair+' reused for edits'));
       if(liked)detail.push(L('마음에 들어서 쓴 경우 '+liked+'건',liked+' reused because you liked it'));
+      const separate=(causes?.goalChange??0)+(causes?.project??0)+(causes?.shift??0);
+      if(separate)detail.push(L('작업 목적이나 취향이 달라 따로 본 경우 '+separate+'건',separate+' set aside for context or taste'));
       if(held)detail.push(L('해석 보류 '+held+'건',held+' held back'));
       lines.push(detail.join(' · '));
-      if(pendingHeld)lines.push(L('최근 이 행동을 자주 잘못 읽어서 이번 '+pendingHeld+'건은 판단을 미뤘어.',
-        'I’ve misread this behavior recently, so I’m holding off on '+pendingHeld+' pending.'));
+      if(pendingShift)lines.push(L('같은 설정에서 여러 행동 뒤의 평가가 달라져서 이번 '+pendingShift+'건은 판단을 미뤘어.',
+        'Ratings changed across different actions at this setting. I held off on '+pendingShift+' pending.'));
+      const repeatedMiss=pendingHeld-pendingShift;
+      if(repeatedMiss)lines.push(L('최근 이 행동을 자주 잘못 읽어서 이번 '+repeatedMiss+'건은 판단을 미뤘어.',
+        'I’ve misread this behavior recently, so I’m holding off on '+repeatedMiss+' pending.'));
     }
+    if(learning.some(g=>g.causes))lines.push(L('이유가 궁금하면 “내 행동을 왜 오해했어?”라고 물어봐 줘.',
+      'Ask “Why did you misread my actions?” for details.'));
   }
   return lines.join('\n');
 }
