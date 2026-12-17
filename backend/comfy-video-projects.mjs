@@ -492,11 +492,21 @@ export async function createComfyVideoProjects({
     if ([...projects.values()].filter(countsAsSavedWork).length + [...deferredProjects.values()].filter(item => item.savedWork).length > MAX_PROJECTS)
       throw fail(503, 'Too many saved video projects.');
   }
+  // Deleting a saved video work removes it: its saved file and the films assembled for it go. Its takes stay in
+  // the library, and so do films saved to a folder. Works that an older version only marked deleted go at start.
+  async function purge(project) {
+    await media?.purgeExports?.(project.environmentId, project.id, project.exports.map(record => record.id));
+    await checkRoot();
+    await unlink(join(root, project.id + '.json')).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    projects.delete(project.id); deferredProjects.delete(project.id); directorInspectors.delete(project.id);
+  }
+  for (const [id, summary] of [...deferredProjects]) if (!summary.savedWork) await loadSavedProject(id + '.json', true);
+  for (const project of [...projects.values()]) if (project.deletedAt) await purge(project);
   function owned(environmentId, projectId, { includeDeleted = false } = {}) {
     identifier(projectId, 'video project');
     const project = projects.get(projectId);
     if (!project || project.environmentId !== environmentId) throw fail(404, 'This video project does not belong to the selected environment.');
-    if (project.deletedAt && !includeDeleted) throw Object.assign(fail(409, 'This saved video work was deleted. Restore it from Saved works before opening or changing it.'), { code: 'video_project_deleted' });
+    if (project.deletedAt && !includeDeleted) throw Object.assign(fail(409, 'This saved video work was deleted.'), { code: 'video_project_deleted' });
     return project;
   }
   function lock(id, fn) {
@@ -870,16 +880,18 @@ export async function createComfyVideoProjects({
     directorInspectors.set(projectId, { contextFingerprint, inspector, reviseTakeDirection });
     return result;
   }
-  async function setDeleted(environmentId, projectId, body, deleted) {
+  async function deleteProject(environmentId, projectId, body) {
     assertOrdinaryVideoMutation(owned(environmentId, projectId, { includeDeleted: true }));
     const revision = requireRevision(body);
     if (Object.keys(body).some(key => key !== 'revision')) throw fail(400, 'Provide only the current saved work revision.');
-    return commit(environmentId, projectId, project => {
-      if (active(project) || project.scenes.some(scene => scene.candidates.some(candidate => ACTIVE.has(candidate.status)))) throw fail(409, 'Wait for this work’s generation or export to finish before deleting or restoring it.');
-      if (Boolean(project.deletedAt) === deleted) return false;
-      if (!deleted && [...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached. Delete another work before restoring this one.');
-      project.deletedAt = deleted ? now() : null;
+    // Mark first (the same checks and history as any save), then remove the file and its films.
+    const result = await commit(environmentId, projectId, project => {
+      if (active(project) || project.scenes.some(scene => scene.candidates.some(candidate => ACTIVE.has(candidate.status)))) throw fail(409, 'Wait for this work’s generation or export to finish before deleting it.');
+      if (project.deletedAt) return false;
+      project.deletedAt = now();
     }, { revision, includeDeleted: true, collection: true });
+    await lock(projectId, () => referenceMutation(() => lock('collection', async () => { const project = projects.get(projectId); if (project?.deletedAt) await purge(project); })));
+    return result;
   }
   async function removeTake(environmentId, projectId, body) {
     assertOrdinaryVideoMutation(owned(environmentId, projectId));
@@ -1618,7 +1630,8 @@ export async function createComfyVideoProjects({
     }
     if (!projectId && method === 'POST') return { status: 201, data: await runOperation(() => create(environmentId, body)) };
     if (projectId && !action && method === 'GET') return { data: await runOperation(() => get(environmentId, projectId)) };
-    const operations = { save, duplicate, delete: (env, id, body) => setDeleted(env, id, body, true), restore: (env, id, body) => setDeleted(env, id, body, false), generate: generateProject, stop: (env, id) => stop(env, id), export: exportProject, 'takes/remove': removeTake };
+    const operations = { save, duplicate, delete: deleteProject, generate: generateProject, stop: (env, id) => stop(env, id), export: exportProject, 'takes/remove': removeTake };
+    if (projectId && action && method === 'POST' && !Object.hasOwn(operations, action)) throw fail(404, 'Unknown video project action.');
     if (projectId && action && method === 'POST') return { ...(action === 'generate' || action === 'export' ? { status: 202 } : action==='duplicate'?{status:201}:{}), data: await runOperation(() => operations[action](environmentId, projectId, body)) };
     throw fail(405, 'This video project action does not support that method.');
   }
@@ -1633,7 +1646,7 @@ export async function createComfyVideoProjects({
     list: (env, options) => runOperation(() => list(env, options)), listAll: options => runOperation(() => listAll(options)), create: (env, body) => runOperation(() => create(env, body)), get: (env, id) => runOperation(() => get(env, id)),
     save: (env, id, body) => runOperation(() => save(env, id, body)), generate: (env, id, body) => runOperation(() => generateProject(env, id, body)),
     duplicate: (env, id, body) => runOperation(() => duplicate(env, id, body)),
-    delete: (env, id, body) => runOperation(() => setDeleted(env, id, body, true)), restore: (env, id, body) => runOperation(() => setDeleted(env, id, body, false)),
+    delete: (env, id, body) => runOperation(() => deleteProject(env, id, body)),
     removeTake: (env, id, body) => runOperation(() => removeTake(env, id, body)),
     configureDirectorVerification: (env, id, context, inspector, reviseTakeDirection) => runOperation(() => configureDirectorVerification(env, id, context, inspector, reviseTakeDirection)),
     saveExport: (env, id, exportId, body) => runOperation(() => filmOperation(env, id, exportId, body, 'saveFilm')),

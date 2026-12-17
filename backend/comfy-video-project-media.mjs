@@ -329,6 +329,21 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       for (const item of files) await fs.unlink(owned(item.trash)); return dto(record);
     });
   }
+  // A deleted video work takes the films assembled for it along: each film's file, preview, recovery copy and
+  // receipt. Copies saved to a folder (the library) are separate files and stay.
+  async function purgeExports(environmentId, projectId, ids) {
+    return enqueue(async () => {
+      await checkRoot(); const names = await fs.readdir(root);
+      for (const id of ids) {
+        if (!UUID.test(id)) continue;
+        await prepareRecord(id); const record = records.get(id);
+        if (record && (record.environmentId !== environmentId || record.projectId !== projectId)) continue;
+        for (const name of names) if (name.startsWith(id + '.') || name.startsWith('trash-' + id + '.'))
+          await fs.unlink(owned(name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        records.delete(id);
+      }
+    });
+  }
   // Only complete export receipts live here; active work remains in the queue.
   // A missing/damaged receipt is not cached as a successful preparation.
   async function prepareRecord(id) {
@@ -805,7 +820,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
     running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, measureAudio, frame, temporalIndex, frameSheet, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport,
+  return { probe, probeAudio, measureAudio, frame, temporalIndex, frameSheet, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport, purgeExports,
     validateFilmFolder: (folder, context) => { if (!filmSave) throw fail(503, 'Director film saving is unavailable.'); return filmSave.validateFolder(folder, context); },
     get, open, openSource, openAudioSource, handle, close };
 }
