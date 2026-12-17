@@ -1,3 +1,4 @@
+import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder } from './reminique-work-sequence.mjs';
 import { randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
 import { audio, mentionedTopics } from './reminique-context.mjs';
@@ -81,7 +82,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     // Group before filtering. A paused or forgotten decision must never
     // put a superseded one back in force.
     const seen=new Set(),now=Date.now(),observe=progressHistory();
-    return statement.all(...args).map(({content,...row})=>{
+    const rows=statement.all(...args).map(({content,...row})=>{
       const {retired,uses,priority,...record}=JSON.parse(content);
       const item={...row,...record};
       const subject=item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
@@ -90,12 +91,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         item.subject=subject;
         if(retired||seen.has(key))item.past=true;
         seen.add(key);
-        observe(item);
+        if(!item.starts)observe(item);
       }
       const recall=recallOf(item,uses,priority,now);
       if(recall)item.recall=recall;
       return item;
     });
+    return projectOrders(rows,progressOf);
   }
   const activeItems=()=>items(candidates,{since:earliestRecall(Date.now())});
   function related(id) {
@@ -107,6 +109,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function allowed(record,state,reasons) {
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
+    const line=orderSource(record);
+    if(record.subject==='next'&&state.omitted.has('sound')&&(audio.test(line)||/음악|목소리|보컬|발음|반주|녹음/.test(line)))return false;
     const step=progressOf(record);
     const topic=step?.task&&subjectOf(step.task)||record.subject?.split('.')[0];
     if((step?.type==='purpose'||step?.type==='stopped')&&state.omitted.has('sound')&&
@@ -114,7 +118,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(musicSubject.test(topic)&&
       (state.omitted.has('tempo')||state.omitted.has('sound')))return false;
     if(['voice','leadVoice'].includes(topic)&&state.omitted.has('sound'))return false;
-    return ![...mentionedTopics(record.text)].some(topic=>state.omitted.has(topic));
+    return ![...mentionedTopics(line)].some(topic=>state.omitted.has(topic));
   }
   // A compound message either reaches the journal together or not at all.
   function transaction(fn){
@@ -128,14 +132,23 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     lastDecisionAt=start+count-1;
     return start;
   }
+  // Only consecutive saves of accepted statements in the *same* work can
+  // finish out of order. A setting change, forget, clear or priority update
+  // breaks the range. Never use this exception for preferences or edits.
+  let workWrites;
   function saveWork(rows,key,area,at,state){
     const accepted=rows.filter(row=>allowed(row,state));
     if(!accepted.length)return;
-    return transaction(()=>{
-      let result;
-      for(const [i,row] of accepted.entries())result=save({...row,workKey:key},area,at+i);
-      return result;
+    const result=transaction(()=>{
+      let saved;
+      for(const [i,row] of accepted.entries())saved=save({...row,workKey:key},area,at+i,state)??saved;
+      return saved;
     });
+    if(result){
+      const previous=workWrites?.key===key&&workWrites.to===state.revision;
+      workWrites={key,from:previous?workWrites.from:state.revision,to:prefs.get().revision};
+    }
+    return result;
   }
   // Store the bounded reinforcement history with its source so forgetting
   // removes it too. Keep the original date and identity of dream evidence.
@@ -156,19 +169,26 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return true;
     });
   }
-  function save(record,area,at=Date.now()) {
+  function save(record,area,at=Date.now(),state) {
     const all=record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
       items(byNote,area,record.text):items(decisions,record.workKey??null);
+    if(record.edit){
+      const current=all.find(row=>row.subject==='next'&&!row.past);
+      if(!current||!allowed(current,state))return;
+      const updated=reviseOrder(current,record.edit,at);
+      if(!updated||!allowed(updated,state))return;
+      record={...updated,workKey:record.workKey};
+    }
     const exactReason=record.kind==='reason'&&all.find(item=>item.kind==='reason'&&item.topic===record.topic&&
       item.action===record.action&&item.value===record.value);
     const prior=exactReason||all.find(item=>record.kind==='reason'
       ? item.kind==='reason' && item.topic===record.topic && item.action===record.action
         && !isObjection(item)&&!isObjection(record)
-      : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && item.text===record.text);
+      : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && orderSource(item)===record.text);
     if(prior&&record.kind==='reason'&&prior.at>at)return 'skipped';
     const step=progressOf(record);
     // Repeating a completion after making a new plan is a new event.
-    const transition=step&&prior&&all.some(row=>!row.past&&row.at>prior.at&&row.at<=at&&supersedes(step,progressOf(row)));
+    const transition=step&&prior&&all.some(row=>!row.past&&row.at>prior.at&&row.at<=at&&(supersedes(step,progressOf(row))||repeatsAfterPlan(row,step)));
     if(prior?.recall&&!transition){
       reuse(prior,at);
       return record.kind;
@@ -201,6 +221,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(row.subject){
         const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
         for(const older of all){
+          // Do not expose a previously closed step by erasing its evidence.
+          if(orderUses(older,id))retire.run(older.id);
           if(!older.past||older.workKey!==row.workKey||older.at>row.at||older.id===id)continue;
           // Once the newer event is forgotten it can no longer mask the
           // superseded record on read. Persist that retirement first.
@@ -215,9 +237,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // Personal notes and plans are available for local recall, never included here.
   async function prepare({message,area,work,reused=[],started=false},signal) {
     if (skip(message)) return;
-    const initial=settings();
+    const initial=settings(),autoRevision=initial.auto.revision;
     if (!initial.active) return;
     const rows=work?workDecisions(message):[];
+    if(rows.length&&!rows.every(row=>allowed(row,initial)))return;
     const single=rows.length?undefined:personalDecision(message);
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
     const candidate=rows[0]??(local?single:undefined);
@@ -249,7 +272,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const persona=included && personality.prepare(journal,message);
     const current=()=>{
       const state=settings(),reasons=talks.reasons.read([],false);
-      if (!state.active || initial.revision!==state.revision || initial.auto.revision!==state.auto.revision) return;
+      if (!state.active || initial.revision!==state.revision || autoRevision!==state.auto.revision) return;
       return {state,reasons};
     };
     return {
@@ -290,7 +313,15 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           if(eligible.some(row=>row.text===message))return;
         }
         if (!candidate) return;
-        if(rows.length)return live&&saveWork(rows,workKey,area,at,live.state);
+        if(rows.length){
+          if(live)return saveWork(rows,workKey,area,at,live.state);
+          const now=settings();
+          if(now.active&&workWrites?.key===workKey&&initial.revision>=workWrites.from&&now.revision===workWrites.to&&
+              autoRevision===now.auto.revision&&rows.every(row=>!row.edit&&
+                (row.subject==='next'||progressOf(row)?.key)))
+            return saveWork(rows,workKey,area,at,now);
+          return;
+        }
         if (live && allowed(candidate,live.state,live.reasons)) {
           const {clarified,...record}=candidate;
           const result=save(record,area,at);

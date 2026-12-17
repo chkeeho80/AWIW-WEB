@@ -1,3 +1,4 @@
+import { orderDecision } from './reminique-work-sequence.mjs';
 import { workContext } from './reminique-work-context.mjs';
 import { decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
@@ -226,6 +227,9 @@ export function followUp(row,message){
 // Preserve order, including self-corrections within a single submission.
 export function workDecisions(message){
   if(!canRecordWork(message))return [];
+  const whole=strip(message);
+  const ordered=safeLine(whole)&&orderDecision(whole);
+  if(ordered)return [ordered];
   const lines=message.trim().split(/(?:[.!。]+\s*|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고),\s+|(?<=했는데|였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|로 정했고|로 바꿨고|보류하고|완료했고|다 됐고)\s+)/)
     .map(s=>s.trim()).filter(Boolean);
   if(!lines.length||lines.length>8)return [];
@@ -237,12 +241,12 @@ export function workDecisions(message){
     if(!safeLine(line))return [];
     // “로 하고 싶어” is a wish. A joining verb needs a second decision.
     if(line!==lines[i]&&(!lines[i+1]||!withReason(lines[i+1]))){previous=undefined;continue;}
-    let row=withReason(line);
+    let row=orderDecision(line)??withReason(line);
     if(!row&&previous)row=previous.subject==='next'?changePlan(previous,line):correction(previous.name,line);
     if(row&&!safeLine(row.text))return [];
     previous=row?.subject==='next'?row:row&&target(strip(row.text));
     if(!row)continue;
-    if(!row.why&&lines[i+1]&&reasonText(strip(lines[i+1]),suffixEnd)){
+    if(!row.edit&&!row.why&&lines[i+1]&&reasonText(strip(lines[i+1]),suffixEnd)){
       const pair=line+'. '+lines[i+1]+'.';
       if(safeLine(pair)){
         const linked=withReason(pair);

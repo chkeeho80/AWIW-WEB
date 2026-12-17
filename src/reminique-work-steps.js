@@ -6,7 +6,7 @@ const ordinal='(?:'+Object.keys(order).join('|')+')';
 const number='(?:제? ?[0-9]{1,3}(?: ?번째|번)?|'+ordinal+' ?번째|첫|마지막)';
 const task='(?:'+number+' ?)?(?:장면|컷|오프닝|인트로|엔딩|배경|주인공|인물|표정|캐릭터|영상|음악|대사|자막|보컬|반주|후렴|목소리|나레이션|색감|조명|음성|내레이션|효과음|콘티|스토리보드|편집|이미지|녹음|믹싱)(?: ?(?:[0-9]{1,3}|장면|컷|편집|음악|작업|녹음|믹싱|디자인|색보정|조명|촬영|생성|제작|자막|대사|수정)){0,2}';
 const named=new RegExp('^(?:내가 |우리 |이번에 |아까 |아까 정한 |전에 정한 |아까 말한 |보류한 |보류했던 |중단했던 )?('+task+')(?: ?(계획|일정))?(까지만|까지는|까지|만|은|는|을|를|이|가|부터)? *(.*)$');
-const planned=new RegExp('^다음(?:에는|엔|에|은|으로는|으로) +(?:(?:다시 )?(?:켜면|열면) +)?('+task+')(?:을|를|부터|으로|로)? *(하자|진행하자|만들자|다듬자|손보자|수정하자|작업하자|넘어가자|해 보자|해보자|하기로 했어)$');
+const planned=new RegExp('^다음(?:에는|엔|에|은|으로는|으로) +(?:(?:다시 )?(?:켜면|열면) +)?('+task+')(?:을|를|부터|으로|로)? *(하자|진행하자|만들자|다듬자|손보자|수정하자|작업하자|넣자|추가하자|편집하자|녹음하자|확인하자|넘어가자|해 보자|해보자|하기로 했어)$');
 const english=/^(I finished|we completed|next,? let's (?:edit|make|work on|finish)|(?:I |we )?(?:cancelled|canceled|paused|resumed)|cancel|pause|resume) (?:the )?((?:opening|ending|scene|shot|clip|music|lighting|voiceover|subtitles|storyboard|dialogue|mix|color grade)(?: [0-9]{1,3}| music| edit)?)$/i;
 const koNumber=new RegExp('^('+ordinal+')번째');
 export function workTarget(line){
@@ -23,6 +23,13 @@ export function step(type,task,verb='',plan=false){
     key=key.slice(0,-2);
   }else if(/수정|다듬|손보| edit$/i.test(verb))action='revise';
   else if(/만들|생성|제작| make$/i.test(verb))action='make';
+  else if(/넣|추가/.test(verb))action='insert';
+  // Checking or recording a target does not complete its planned edit.
+  if(/확인/.test(verb))action='check';
+  else if(/녹음/.test(verb))action='record';
+  else if(/편집/.test(verb))action='edit';
+  else if(/촬영/.test(verb))action='shoot';
+  else if(/믹싱/.test(verb))action='mix';
   return {type,task,key,action,plan};
 }
 export function workStep(text){
@@ -47,6 +54,8 @@ export function workStep(text){
   if(/^(?:일단 )?(?:취소|철회)(?:야|했어|할게|하자|해|해 줘|해줘)(?:요)?$/.test(verb))
     return step('cancelled',name,verb,!!plan);
   if(plan)return;
+  if(/^(?:다 )?(?:다듬었어|수정했어|손봤어|넣었어|추가했어|만들었어|녹음했어|편집했어|확인했어)(?:요)?$/.test(verb))
+    return step('completed',name,verb);
   if(/^(?:아직 (?:안 끝났어|못 끝냈어|미완성이야)|완료(?:를|는)? 취소했어)(?:요)?$/.test(verb))
     return step('incomplete',name);
   if(/(?:작업|수정)$/.test(name)&&/^중(?:이야|이에요|입니다)?$/.test(verb))return step('resumed',name);
@@ -67,12 +76,14 @@ export function workContextQuestion(text){
   if(/^(?:(?:이|이번|우리) ?(?:작품|영상|그림|곡|프로젝트|작업)(?:의|은|는)? )?(?:작품의 |작업의 )?(?:목표|목적|의도|주제)(?:는|가|은|이)? (?:뭐(?:였지|였더라|야|지|더라|였어|였나요)|알려 ?줘)$/.test(line)||
      /^(?:(?:이걸|이거|이 (?:작품|영상|그림|곡)(?:을|를)) )?(?:왜|어떤 목적으로|누구(?:를 위해|한테 보여 주려고)) (?:(?:이걸|이거|이 (?:작품|영상|그림|곡)(?:을|를)) )?(?:하고 있었|만들고 있었|만들기로 했|만들려고 했|만들었|만들던 거였|만드는 거였|하는 거였|그렸)(?:지|더라|어|나요)$/.test(line)||
      /^(?:what (?:is|was) (?:the|our) (?:goal|purpose)(?: of this (?:work|project))?|why (?:are|were) we making this)$/i.test(line))return {focus:'purpose'};
+  if(/^(?:(?:남은 |다음 )?(?:작업 |진행 )?순서(?:가|는|를)? (?:뭐였지|뭐야|어떻게 돼|어떻게 되지|알려 ?줘|보여 ?줘)|(?:다음엔|다음에|이제|먼저) (?:뭘|뭐|무엇을|뭐부터|어떤 작업부터) (?:해야 (?:돼|하지|하더라)|하기로 했지|하면 돼|하지)|what(?:'s| is) (?:next|the (?:work )?order))$/i.test(line))return {focus:'order'};
   const target=workTarget(line);
   const rest=target?.rest??line;
   if(/^(?:(?:왜|어디(?:에서|서)?(?: 왜)?|뭐 때문에) (?:작업을 )?(?:멈췄|멈춰 뒀|중단했|보류했|막혔)(?:지|더라|어|었지|었더라|나요)|(?:멈춘|중단한|보류한) 이유(?:가|는)? (?:뭐였지|뭐야|뭐였더라|알려 ?줘)|(?:why|where) did we (?:stop|pause))$/i.test(rest))
     return {focus:'stop',reason:/왜|때문|이유|^why/i.test(rest),...(target?{key:step('stopped',target.task).key}:{})};
 }
 export function matchesWorkContext(row,query){
+  if(query.focus==='order')return row.subject==='next';
   if(query.focus==='purpose')return row.phase==='purpose'||row.phase==='withdrawn';
   return (row.phase==='stopped'||row.phase==='pending')&&(!query.key||row.taskKey===query.key);
 }
@@ -83,6 +94,7 @@ export function stepLabel(type,L){
     case 'withdrawn':return L('목표 철회','Goal withdrawn');
     case 'stopped':return L('중단','Stopped');
     case 'completed':return L('완료','Done');
+    case 'waiting':return L('순서 대기','Waiting');
     case 'next':return L('다음','Next');
     case 'pending':return L('보류','On hold');
     case 'cancelled':return L('취소','Cancelled');

@@ -178,6 +178,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     const visible=info.memories.filter(m=>!m.paused&&!m.past&&!resting(m)).sort(byRecall);
     if(intent.focus){
       const rows=visible.filter(row=>matchesWorkContext(row,intent));
+      if(!rows.length&&intent.focus==='order')return L('이 작품에서 확인되는 다음 작업이 없어.','No next step is recorded for this work.');
       if(!rows.length)return intent.focus==='purpose'?
         L('이 작품의 목표는 아직 기록에서 확인할 수 없어.','I can’t find a recorded goal for this work.'):
         L('지금 확인되는 중단 기록이 없어.','There is no current record of a pause.');

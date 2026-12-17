@@ -31,7 +31,7 @@ const cues=[
 const uncertain=/[?？]|(?:빼[고자줘기야]|쓰지|빼는|금하|피하|넣지|제치|하지\s*마|빼\s*줘|뺀|제외|없[는이다어게애]|싫|말고|말자|말아|말기|제거|지 말|않[아는고을게기]|아니|그만|대신|아닌|안\s*(?:쓰|넣|쓸|할|하|써|보기)|금지|삭제|취소|버리|고민|보류)|\b(?:no|not|never|without|remove|avoid|instead|drop|skip|exclude|omit|discard|rather than|maybe|unsure|don['’]t)\b/i;
 const normalized=text=>text.toLowerCase().replace(/[\s\p{P}]+/gu,'');
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
-const note=row=>row.workKey&&row.subject!=='purpose'&&(row.kind==='note'||row.kind==='plan');
+const note=row=>row.workKey&&!row.sequence&&row.subject!=='purpose'&&(row.kind==='note'||row.kind==='plan');
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const idOf=(left,right)=>digest([left.token,right.token].sort());
 function canPair(left,right,a,b){
