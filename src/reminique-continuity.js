@@ -1,3 +1,4 @@
+import { forecastLabel, parseOutcome } from './reminique-forecast.js';
 import { episodeQuestion, episodeText } from './reminique-episodes.js';
 import { matchesWorkContext, stepLabel, workContextQuestion } from './reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
@@ -56,7 +57,7 @@ export function comparisonLabel(c,L){
     hold:L('이전 문제가 나아졌는지는 아직 몰라.','It is unclear whether this addressed the issue.'),
     same:L('비교할 수 있는 항목은 그대로야.','The comparable settings match.'),
   })[c.state];
-  return [target,...changes,decision].filter(Boolean).join(' · ');
+  return [target,...changes,c.forecast&&c.forecast.reason!=='sparse'?forecastLabel(c.forecast,L):decision].filter(Boolean).join(' · ');
 }
 
 export function situationLabel(s,L){
@@ -80,6 +81,7 @@ export function situationLabel(s,L){
   if(s.steps)parts.push(L(s.steps+'단계',s.steps+' steps'));
   if(s.cfg!=null)parts.push('CFG '+s.cfg);
   if(s.bpm)parts.push(s.bpm+' BPM');
+  if(s.letters)parts.push(L('대본 '+s.letters+'자',s.letters+' characters'));
   if(s.seconds)parts.push(s.seconds+L('초','s'));
   if(s.reference)parts.push(L('참조 음성','Voice reference'));
   if(s.clips!=null)parts.push(L('클립 '+s.clips+'개',s.clips+' clips'));
@@ -103,6 +105,9 @@ const api=async(body,signal)=>{
   return response.json();
 };
 export function localIntent(text) {
+  const message=text.trim();
+  const request=parseOutcome(message.normalize('NFKC').replace(/[ \t]+/g,' '));
+  if(request&&!request.outcome)return {action:'forecast',message};
   if(/^(?:(?:레미니크야|레미니크|reminique)[, ]+)?(?:작품\s*감상(?:\s*보여\s*줘)?|(?:이\s*)?작품\s*같이\s*보자|show impressions)[!?.~ㅋㅎ ]*$/i.test(text.trim()))return {action:'observe'};
   const line=text.trim().replace(/^(?:레미니크(?:야)?|reminique)[, ]+/i,'').replace(/[.!~ㅋㅎ ]+$/,'');
   if(/^(?:(?:요즘\s*)?(?:넌|너는|너|네|너의|니)?\s*(?:요즘\s*)?(?:어떤\s*성격(?:이야|이니)|성격(?:과\s*빛|이\s*어때|은\s*어때|을?\s*보여\s*줘|이\s*뭐야|이\s*어떻게\s*바뀌었어))|(?:요즘\s*)?넌\s*(?:요즘\s*)?어때|(?:show (?:me )?your personality|what are you like))[?？ㅋㅎ! ]*$/i.test(line))
@@ -245,6 +250,14 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   async function local(intent,area,signal) {
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
+    if(intent.action==='forecast'){
+      if(!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
+      const displayed=displayedEditResult(scope.work);
+      const answer=await api({...intent,...scope,...(displayed?{displayed}:{})},signal);
+      const now=currentWork().work;
+      if(identity(scope.work)!==identity(now)||displayedEditResult(now)!==displayed)throw new Error('409');
+      return forecastLabel(answer.forecast,L);
+    }
     if((intent.focus||intent.episode)&&!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
     const info=await api({action:'read',...scope,...(intent.episode?{episode:intent.episode}:intent.action==='decisions'||intent.focus?{}:{quick:true})},signal);
     if(identity(scope.work)!==identity(currentWork().work))throw new Error('409');
@@ -429,7 +442,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         const focused=past.some(r=>r.id===focusMemory&&!r.paused);
         if (focused||row.id===focusMemory && !row.paused) {target=block;block.tabIndex=-1;}
         const date=new Date(row.at).toLocaleDateString(getLocale(),{year:'numeric',month:'short',day:'numeric'});
-        const type=row.kind==='remedy'||row.retryOf?reactionType(row):row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
+        const type=row.kind==='trial'?L('설정별 결과','Setting outcome'):row.kind==='remedy'||row.retryOf?reactionType(row):row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
         if(row.situation)element(block,'small',situationLabel(row.situation,L),'rmc-situation');

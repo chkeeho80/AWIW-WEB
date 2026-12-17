@@ -1,3 +1,4 @@
+import { forecastLabel } from '../src/reminique-forecast.js';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { editResultId } from './reminique-situation.mjs';
 import { validWork } from './reminique-works.mjs';
@@ -51,6 +52,12 @@ export function createCompanion(brain,continuity,connections) {
       const started=!history.length&&!body.invitation&&!body.proposals&&!body.reused;
       try {memory=await continuity?.prepare({message,area,work:body.work,displayed:body.displayed,reused:body.reused,started,previous:history.at(-1)},bound);} catch { /* Memory outages do not prevent chat. */ }
       bound.throwIfAborted();
+      // Keep direct predictions local and out of subsequent provider history.
+      if(memory?.forecast&&!body.proposals&&!body.invitation){
+        const forecast=memory.forecast()??{direction:'unsure',reason:'sparse'};
+        const reply=forecastLabel(forecast,(ko,en)=>language==='ko'?ko:en);
+        return {data:{reply,forecast}};
+      }
       const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
       const voice=memory?.voice;
       const {data}=await brain.ask({system:voice?system+'\n'+voice:system,prompt:JSON.stringify({language,area,history,...invited,message}),

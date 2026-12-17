@@ -51,7 +51,33 @@ function editor(key,w,state,displayed){
   return point;
 }
 
-export function observeSituation(key,kind,w,state,displayed){
+// Build a local equality token only for explicit setting questions or
+// reports. A missing setting is not evidence of the default setting.
+function seriesOf(key,kind,snapshot,point){
+  const d=snapshot.draft;
+  switch(kind){
+    case 'image':
+      if(snapshot.workspace!=='edit-image'&&point.model&&point.width&&point.height&&point.cfg!=null&&
+          (point.loras===0||point.adapters))return [point.model,point.width,point.height,point.cfg,point.adapters,
+            d.recipeId,d.generation.sampler,d.generation.scheduler,!!d.includeUpscale,!!d.includeRefiner];
+      break;
+    case 'music':
+      if(point.model&&point.engine&&point.steps&&point.bpm)return [point.model,point.engine,point.steps,
+        d.maxDuration,d.timesignature,d.language];
+      break;
+    case 'motion':
+      if(point.engine&&point.width&&point.height)return [point.engine,point.width,point.height,modelKey(key,d.modelName),
+        snapshot.base?.id,snapshot.ref?.id,d.quality,d.start,d.options?.frame,d.options?.faces,d.options?.neighbors,d.options?.sound];
+      break;
+    case 'voice':
+      if(snapshot.mode!=='tts'||d.way!=='reader'||!point.model||!token(d.language)||!token(d.speaker)||
+         point.reference||snapshot.referenceChoice&&snapshot.referenceChoice!=='auto'||d.instruct||typeof d.text!=='string'||!d.text.trim()||d.text.length>6000)return;
+      point.letters=bounded(Array.from(d.text.trim()).length,1,3000);
+      if(point.letters)return [point.model,d.language,d.speaker];
+  }
+}
+
+export function observeSituation(key,kind,w,state,displayed,setting){
   if(displayed&&kind!=='edit')return;
   if(kind==='edit')return editor(key,w,state,displayed);
   const snap=w.snapshot,d=snap?.draft;
@@ -75,6 +101,10 @@ export function observeSituation(key,kind,w,state,displayed){
   }else if(kind==='canvas'){
     facts={cards:count(w.nodes?.filter(n=>n.kind==='video'||n.kind==='image'))};
   }
+  if(setting===kind&&facts){
+    const series=seriesOf(key,kind,snap,facts);
+    if(series)facts.series=keyOf(key,[kind,...series]);
+  }
   if(facts&&Object.values(facts).some(x=>x!==undefined))return {basis:'saved',...facts};
 }
 
@@ -93,7 +123,7 @@ export function situationSummary(point,omitted){
   const info={kind,basis};
   if(mode==='preview'||mode==='export')info.mode=mode;
   for(const name of ['revision','savedRevision','width','height','fontSize','outline','brightness','bars','gainDb',
-    'steps','cfg','loras','seconds','bpm','clips','timeline','scenes','references','cards']){
+    'steps','cfg','loras','seconds','bpm','letters','clips','timeline','scenes','references','cards']){
     if(Number.isFinite(point[name]))info[name]=point[name];
   }
   for(const name of ['subtitles','muted','reference'])if(typeof point[name]==='boolean')info[name]=point[name];

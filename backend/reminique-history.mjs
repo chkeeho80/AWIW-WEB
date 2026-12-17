@@ -308,7 +308,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     // after its work changes. Keep the user's own decision or veto intact.
     if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_memories'").get()){
       connection.prepare(`UPDATE companion_memories SET content=json_remove(content,'$.situation')
-        WHERE kind IN ('pending','plan','solution','remedy') AND json_type(content,'$.situation.assets')='array'
+        WHERE kind IN ('pending','plan','solution','remedy','trial') AND json_type(content,'$.situation.assets')='array'
           AND EXISTS (SELECT 1 FROM json_each(content,'$.situation.assets') WHERE value=?)`)
         .run(keyOf('situation-asset',asset));
     }

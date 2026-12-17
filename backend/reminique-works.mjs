@@ -105,13 +105,13 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
   }
   // Reuse the same saved identities and direct asset membership as review().
   // Take the point before an AI reply. Check revocation again at commit.
-  async function capture(key,only,displayed,omitted){
+  async function capture(key,only,displayed,omitted,setting){
     const version=memoryHistory?.choiceReferenceVersion?.(),workVersion=memoryHistory?.workVersion?.();
     let point;
     const focus={key,direct:true,displayed,capture(kind,work,state){
       if(version===undefined||!permitsSituation(kind,omitted))return;
       try{
-        const values=observeSituation(key,kind,work,state,displayed);
+        const values=observeSituation(key,kind,work,state,displayed,setting);
         if(values)point={kind,...values};
       }catch{ /* An incomplete observation must not prevent the conversation. */ }
     }};

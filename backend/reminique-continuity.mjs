@@ -1,4 +1,6 @@
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
+import { axis } from '../src/reminique-forecast.js';
+import { outcomeRequest, captionForecast, forecastSetting, settingTrial } from './reminique-forecast.mjs';
 import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-retries.mjs';
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
@@ -19,7 +21,7 @@ import { decisionSubject, subjectOf } from '../src/reminique-decisions.js';
 import { earliestRecall, firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;
-const journalOnly=row=>row.kind==='solution'||row.kind==='remedy';
+const journalOnly=row=>row.kind==='trial'||row.kind==='solution'||row.kind==='remedy';
 const fingerprint=({message,reply})=>createHash('sha256').update(JSON.stringify([message,reply.trim()])).digest('hex');
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const invalid=()=>fail(400,'Invalid memory request.');
@@ -70,6 +72,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // Only bounded, indexed reads on a matching request. Resolve the original
   // interruption by ID, never by proximity or a title. Do not reinforce a hint.
   const recentFixes=db.prepare("SELECT * FROM companion_memories WHERE kind='solution' ORDER BY at DESC,rowid DESC LIMIT 96");
+  const settingsTrials=select("WHERE kind='trial' AND "+workField+"=? AND json_extract(content,'$.topic')=?");
   const reactions=select("WHERE (kind='remedy' OR (kind='solution' AND json_extract(content,'$.retryOf') IS NOT NULL)) AND ("+workField+"=? OR "+workField+" IS NULL) AND json_extract(content,'$.topic')=?");
   const retireFailure=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) "+
     "WHERE kind='remedy' AND "+workField+"=? AND json_extract(content,'$.topic')=? "+
@@ -133,6 +136,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function allowed(record,state,reasons) {
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
+    if(record.kind==='trial')return permitsSituation(record.topic,state.omitted);
     if(record.kind==='remedy'&&record.topic==='music'&&state.omitted.has('tempo'))return false;
     const line=orderSource(record);
     if((record.subject==='next'||journalOnly(record))&&state.omitted.has('sound')&&(audio.test(line)||/음악|목소리|보컬|발음|반주|녹음/.test(line)))return false;
@@ -170,7 +174,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       const attempts=feedbackFor(key,compare,state);
       if(attempts.some(row=>row.rejected)||!attempts.some(row=>situations.has(row)))return;
     }
-    try{return await works.capture?.(key,only,displayed,state.omitted);}
+    try{return await works.capture?.(key,only,displayed,state.omitted,compare?.kind);}
     catch{ /* Use the normal work lookup without attaching a situation. */ }
   }
   function observed(row,key,state,observation){
@@ -325,11 +329,41 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const ids=new Set(rows.map(row=>row.id));
     return rows.filter(row=>row.outcome!=='worked'&&!ids.has(row.retryOf));
   }
+  function activeTrials(key,kind,state){
+    return items(settingsTrials,key,kind).filter(r=>!r.past&&!isResting(r)&&allowed(r,state));
+  }
+  function recordTrial(request,key,point,revision,area){
+    const state=settings();
+    if(!request.outcome||!state.active||state.auto.revision!==revision||!point?.current?.())return;
+    const now=observed({},key,state,point.observation).situation;
+    const record=settingTrial(request,now,key);
+    if(!record||!allowed(record,state))return;
+    const prior=activeTrials(key,request.kind,state).find(r=>{
+      const prev=situations.get(r);
+      return prev?.series===now.series&&prev[axis[request.kind].field]===request.value;
+    });
+    if(prior?.outcome===record.outcome)return;
+    return transaction(()=>{
+      if(prior)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?").run(prior.id);
+      return save(record,area,reserve(1));
+    });
+  }
+  function forecast(request,key,point,revision){
+    const state=settings();
+    if(!state.active||state.auto.revision!==revision||!point?.current?.())return;
+    const now=observed({},key,state,point.observation).situation;
+    if(!now||now.kind!==request.kind)return;
+    if(now.kind!=='edit')return forecastSetting(request,now,key,activeTrials(key,now.kind,state),situations);
+    const visible=feedbackFor(key,'caption',state);
+    if(visible.length!==1||visible[0].rejected)return;
+    const target=request.value?{...now,fontSize:request.value}:now;
+    return captionForecast(visible[0],key,target,attemptsFor(key,'caption',state),situations)??{direction:'unsure',reason:'context'};
+  }
   function comparisonAt(point,key,state){
     if(!point?.current?.()||!state.active)return;
     const now=observed({},key,state,point.observation).situation;
     if(!now)return;
-    let outcomes;
+    let outcomes,attempts,eligible;
     return row=>{
       const result=compareSituation(row,key,situations.get(row),now);
       if(!result||result.reason||row.topic!=='caption'||row.kind!=='remedy'&&!row.retryOf)return result;
@@ -337,12 +371,19 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(row.outcome)return {...result,state:sameTrial(situations.get(row),now)?row.outcome:'changed'};
       if(!outcomes){
         outcomes=new Map();
-        for(const trial of attemptsFor(key,row.topic,state)){
+        attempts=attemptsFor(key,row.topic,state);
+        eligible=feedbackFor(key,row.topic,state);
+        for(const trial of attempts){
           if(trial.retryOf&&!outcomes.has(trial.retryOf)&&sameTrial(situations.get(trial),now))
             outcomes.set(trial.retryOf,trial.outcome);
         }
       }
-      return outcomes.has(row.id)?{...result,state:outcomes.get(row.id)}:result;
+      if(outcomes.has(row.id))return {...result,state:outcomes.get(row.id)};
+      if(eligible.length===1&&eligible[0].id===row.id&&result.state==='review'){
+        const estimate=captionForecast(row,key,now,attempts,situations);
+        if(estimate)return {...result,forecast:estimate};
+      }
+      return result;
     };
   }
   function experience(topic,key,catalog,revision,capture,point){
@@ -407,10 +448,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const receipt=free&&last&&previous&&last.digest===fingerprint(previous)&&last.key===keyOf(work.kind,work.id)?last:undefined;
     const reaction=remedyReaction(receipt,message);
     const retry=work&&!reaction&&!reused.length&&(free||(rows.length===1&&rows[0].kind==='solution'))&&retryReport(message,receipt);
-    const topic=free&&!reaction&&!retry?experienceTopic(message):undefined;
+    const request=free&&!reaction&&!retry&&outcomeRequest(message);
+    const topic=free&&!reaction&&!retry&&!request?experienceTopic(message):undefined;
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
-    const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed,!rows.length&&retry?.topic);
+    const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed,request||(!rows.length&&retry?.topic));
     const feedbackCatalog=reaction?(point?.catalog??await works.catalog()):undefined;
     let offer,comparisonPoint;
     // Exact repetitions count. Inside a longer message, require both the
@@ -444,6 +486,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     };
     return {
       voice:persona?.voice,
+      forecast:request&&!request.outcome?()=>current()&&forecast(request,keyOf(work.kind,work.id),point,autoRevision):undefined,
       readExperience:(topic||reaction)?async(revision,bound)=>{
         if(revision!==autoRevision||!current())return;
         if(reaction)return reactionHint;
@@ -495,6 +538,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           const sent=reviewReceipt(offer,reply)??delivered(offer,reply);
           if(sent)lastOffer={...sent,digest:fingerprint({message,reply})};
         }
+        if(request?.outcome&&live)return recordTrial(request,keyOf(work.kind,work.id),point,autoRevision,area);
         if(reaction&&live)return rememberReaction(last,message,last.key,feedbackCatalog,autoRevision,area,point?.observation);
         if(matches.length&&live){
           const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
@@ -562,8 +606,22 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         !page||Object.keys(page).length!==3||!Number.isSafeInteger(page.index)||page.index<0||
         typeof page.focus!=='string'||page.focus.length>64||typeof page.query!=='string'||page.query.length>180)throw invalid();
     }
-    if (scoped && (!['read','recent','keep','invite'].includes(action) || !validWork(body.work,body.area))) throw invalid();
+    if (scoped && (!['read','recent','keep','invite','forecast'].includes(action) || !validWork(body.work,body.area))) throw invalid();
     const exact=(...keys)=>body && Object.keys(body).length===keys.length+1+Number(scoped)+Number(paged)+Number(comparing) && keys.every(k=>Object.hasOwn(body,k));
+    if(action==='forecast'){
+      const shown=Object.hasOwn(body,'displayed');
+      const request=outcomeRequest(body.message);
+      if(!scoped||!exact('message',...(shown?['displayed']:[]))||!request||request.outcome||
+         (shown&&(body.work.kind!=='edit'||!editResultId(body.displayed))))throw invalid();
+      lastOffer=undefined;
+      const initial=settings();
+      if(!initial.active)throw stale();
+      const key=keyOf(body.work.kind,body.work.id);
+      const point=await capture(key,[],null,body.work,body.displayed,request);
+      signal?.throwIfAborted();
+      if(!point?.current?.()||prefs.get().revision!==initial.revision)throw stale();
+      return {data:{forecast:forecast(request,key,point,initial.auto.revision)??{direction:'unsure',reason:'sparse'}}};
+    }
     if (action==='invite') {
       if (!exact('kind') || typeof body.kind!=='string') throw invalid();
       const ready=early=>memoryHistory.signals?.ready(body.kind,settings().omitted,body.work,early);
@@ -754,7 +812,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,episode,experience,capture,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,episode,experience,capture,forecast,recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

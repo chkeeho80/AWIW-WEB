@@ -345,7 +345,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       const reply=result.reply;
       draftSources.clear();proposals.clear();
       invitation='';
-      history.push({message,reply,brain,scopeId});
+      if(!result.forecast)history.push({message,reply,brain,scopeId});
       if (history.length>4) history.shift();
       entry('reply',reply);
       if(result.comparison&&scopeId){
@@ -362,6 +362,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
           result.saved==='failed'?L('기억을 남기지 못했어.','Could not save this memory.'):
           result.saved==='skipped'?L('더 최근에 말해 준 내용을 유지했어.','I kept the newer feedback.'):
           result.withheld?topicName(result.withheld.topic)+' · '+valueName(result.withheld.value)+L(' · 30일간 자동 참고에서 뺄게.',' · Auto paused for 30 days.'):
+          result.saved==='trial'?L('이 작품의 설정과 네가 알려준 결과를 함께 기억했어.','Saved the result with this work’s settings.'):
           result.saved==='outcome'?L('조건을 바꿔 다시 시도한 결과를 앞선 경험과 연결했어.','Linked this result to the earlier attempt.'):
           result.saved==='remedy'?L('이 방법을 언제 피할지 기억해 뒀어.','Saved when to avoid this method.'):
           result.saved==='solution'?L('이 작업을 멈춘 이유와 해결 방법을 함께 기억했어.','Saved the solution with the original interruption.'):

@@ -1,4 +1,6 @@
 import { delivered, reactionHint, remedyReaction } from './reminique-remedy-feedback.mjs';
+import { outcomeRequest } from './reminique-forecast.mjs';
+import { forecastHint } from '../src/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceTopic } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText } from '../src/reminique-episodes.js';
@@ -163,19 +165,31 @@ export function createWorkHandoff({workMemory,store,runs}){
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));
     const retry=!reaction&&!episode&&!focus&&!follow&&!question&&!recall&&
       (!decisions.length||(decisions.length===1&&decisions[0].kind==='solution'))&&retryReport(text,link.previous);
-    const topic=!retry&&!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall?experienceTopic(text):undefined;
+    const free=!reaction&&!retry&&!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall;
+    const outcome=free&&outcomeRequest(text);
+    const topic=free&&!outcome?experienceTopic(text):undefined;
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
-    if(!ordinary&&!topic&&!reaction&&!retry)return;
+    if(!ordinary&&!topic&&!reaction&&!retry&&!outcome)return;
     const {works,continuity,reference}=await workMemory();
     const review=recall||episode?await works.review?.(link.key):null;
     // A room link proves the saved work, not what a player is displaying.
-    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,!decisions.length&&retry?.topic||(!reaction&&topic));
+    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,outcome||(!decisions.length&&retry?.topic)||(!reaction&&topic));
     const catalog=review?null:point?.catalog??await works.catalog();
     const work=review?review.work:catalog.get(link.key);
     if(!work)return {state:'missing'};
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
       continuity.enabled()&&reference.read().revision===link.revision;
     if(!live())return {state:'paused'};
+    if(outcome){
+      if(outcome.outcome){
+        if(!link.saved)link.saved=continuity.recordTrial?.(outcome,link.key,point,link.revision,'synavique')?'saved':'empty';
+        return {state:link.saved};
+      }
+      const estimate=continuity.forecast?.(outcome,link.key,point,link.revision);
+      if(!estimate)return {state:'empty'};
+      return {state:'included',count:1,prompt:['<reminique_work>',forecastHint(estimate)+
+        '결과 예상만 짧게 답하세요. 방법을 다시 권하거나 작업을 실행하지 마세요.',JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
+    }
     if(retry&&!decisions.length){
       if(!link.saved)link.saved=continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique')?'saved':'empty';
       return {state:link.saved};
