@@ -72,13 +72,15 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   let works = null;
   if (worksDirectory) {
     works = createWorksStore({ dataDir: worksDirectory });
-    try {
-      if (works.has('edit-video')) state.works = works.read('edit-video').state.items;
-      else {
-        works.bringIn('edit-video', { revision: 0, state: { items: state.works } }, 'edit-video/state.json');
-        if (!isDeepStrictEqual(works.read('edit-video').state.items, state.works)) { works.forget('edit-video'); throw new Error('The video editing works did not read back the same from the database.'); }
-        try { await fs.copyFile(stateFile, stateFile + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-      }
+    if (works.has('edit-video')) {
+      // Once moved, state.json keeps no works: the database is the only copy, so a failed read keeps it and stops here.
+      try { state.works = works.read('edit-video').state.items; }
+      catch (error) { works.close(); throw fail(503, 'The video editing works could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing videos. (' + error.message + ')'); }
+    } else try {
+      // Only the copy brought in just now is undone; state.json still holds these works.
+      works.bringIn('edit-video', { revision: 0, state: { items: state.works } }, 'edit-video/state.json');
+      if (!isDeepStrictEqual(works.read('edit-video').state.items, state.works)) throw new Error('The video editing works did not read back the same from the database.');
+      try { await fs.copyFile(stateFile, stateFile + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     } catch (error) { console.error('AWIW video editing works stay in state.json:', error.message); try { works.forget('edit-video'); } catch {} works.close(); works = null; }
   }
   const fileState = () => works ? { ...state, works: [] } : state;

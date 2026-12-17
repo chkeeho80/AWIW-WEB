@@ -92,7 +92,12 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
         if (!isDeepStrictEqual(works.read('character'), current)) { works.forget('character'); throw new Error('The characters did not read back the same from the database.'); }
       }
       if (fromFile) await replaceAtomicFile(path, path + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-'));
-    } catch (error) { console.error('AWIW characters stay in character-studio.json:', error.message); try { works.forget('character'); } catch {} works.close(); works = null; }
+    } catch (error) {
+      // Without the old file the database is the only copy: keep it and refuse every read and write rather than start empty.
+      if (!fromFile) { console.error('AWIW characters could not be read from works.sqlite3:', error.message); storageError = fail(503, 'The saved characters could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing characters.', 'CHARACTER_STORAGE_INVALID'); }
+      else { console.error('AWIW characters stay in character-studio.json:', error.message); try { works.forget('character'); } catch {} }
+      works.close(); works = null;
+    }
   }
   const store = works ? { save: async value => works.save('character', { revision: value.revision, state: value.state }), flush: async () => {} } : atomicStoreFactory({ path, initialState: { schemaVersion: 1, ...current } });
   const snapshot = () => clone(current);
