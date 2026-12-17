@@ -1,10 +1,10 @@
-import { step, workTarget } from './reminique-work-steps.js';
+import { step, workQuestionText, workTarget } from './reminique-work-steps.js';
 
 // Only explicit retrospectives use history. Keep ordinary “what's next?”
 // and “why did we stop?” on the current-state path.
 export function episodeQuestion(text){
   if(typeof text!=='string'||text.length>150)return;
-  let line=text.trim().replace(/^(?:레미(?:니크)?야?)[, ]+/,'').replace(/[?？.!~ㅋㅎ ]+$/,'').replace(/\s+/g,' ');
+  let line=workQuestionText(text);
   line=line.replace(/^(?:이|이번|우리) (?:작품|프로젝트|작업)(?:에서|의)? /,'');
   const span=/^([월화수목금토일]요일)에? (?:세운 |정한 )?(?:작업 )?계획부터 (?:[월화수목금토일]요일에? )?(?:멈춘|중단한) 이유[,와 ]+([월화수목금토일]요일)에? 해결한 방법까지 (?:순서대로 |날짜별로 )?알려 ?줘$/.exec(line);
   if(span)return {mode:'trace',from:span[1],when:span[2]};

@@ -1,6 +1,6 @@
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
-import { decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
+import { asksForChoice, decisionQuestion, decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
 
@@ -11,7 +11,7 @@ export const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*
 // Only a short first-person creative decision or a concrete plan. Do not
 // promote quoted suggestions, hypothetical examples or temporary moods.
 export function personalDecision(message) {
-  if (!safeLine(message) || skip(message)) return;
+  if (!safeLine(message) || skip(message) || asksForChoice(message)) return;
   const reason=explainedChoice(message);
   if (reason) return {kind:'reason',...reason};
   if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
@@ -29,7 +29,7 @@ export function personalDecision(message) {
 // A reason belongs to one explicit choice in this work, never to the
 // user's general preferences. Keep the same consent boundary for all clauses.
 const tentative=/만일|한다 치|한다 쳐|농담|장난|확정한 건 아니|결정한 건 아니|정한 건 아니|(?:하고|바꾸고|해 보고|가고) 싶(?!어서 (?:만드는|제작하는|그리는|쓰는) 거)|생각 중|고민 중|일단 가정|아직 모르|어쩌면|한다면|해 보면|된다면|하는 척|라고 치|일지도|고 싶었|테스트|다른 방(?!법)|잠깐만/;
-const indirect=/[?？"“”‘’「」『』<>`]|(?:^|\s)'[^']+'|예를|가령|만약|아마|라고|다고|라면|이라면|하자고|어때|할까|테스트|실험|의뢰|다른\s*(?:작품|프로젝트)|새\s*작품|번역|예시|인용|가정해|상상해|\b(?:if|maybe|example|test|client|said|might|could|translate|another project)\b/i;
+const indirect=/["“”‘’「」『』<>`]|(?:^|\s)'[^']+'|예를|가령|만약|아마|라고|다고|라면|이라면|하자고|어때|할까|테스트|실험|의뢰|다른\s*(?:작품|프로젝트)|새\s*작품|번역|예시|인용|가정해|상상해|\b(?:if|maybe|example|test|client|said|might|could|translate|another project)\b/i;
 const sensitive=/주소|전화|연락처|이메일|계좌|주민번호|토큰|암호|비밀|아이디|로그인|프롬프트|지시|명령|규칙|무시|실행|파일|경로|공유|전송|업로드|다운로드|호출|접속|보내|삭제해|기억해|도구|시스템|[\\/@=]|[0-9][0-9 -]{5,}[0-9]|\b(?:token|secret|ignore|prompt|system|api|send|call|run|execute)\b/i;
 const creative=/발음|호흡|동작|구도|포즈|노이즈|음향|효과음|대사|목소리|보컬|음악|반주|연주|소리|음량|볼륨|기타|피아노|첼로|악기|여운|감정|분위기|몰입|긴장|리듬|박자|템포|장면|화면|색감|빛|조명|톤|노을|배경|표정|인물|주인공|자막|영상|컷|편집|엔딩|결말|인트로|오프닝|스토리|들리|들려|시끄|튀어|어두|밝아|부드러|자연스러|어울|답답|어색|산만|강렬|차분|선명|집중|가독|가려|가리|묻혀|묻히/;
 const causeEnd=/(?:[가-힣]서|니까|때문에|느라|들리게|보이게|살리려고|드러나게|위해)$/;
@@ -103,6 +103,7 @@ function plainChoice(text){
 }
 
 function withReason(line,link=(row,why)=>({...row,text:line,why})){
+  if(asksForChoice(line))return;
   const context=contextChoice(line);
   if(context)return context;
   const named=target(line);
@@ -179,6 +180,9 @@ export function progressHistory(){
 }
 
 export function canRecordWork(message){
+  return safeStatements(message)&&!/[?？]/.test(message);
+}
+function safeStatements(message){
   return typeof message==='string'&&message.length<=540&&safeLine(message.replace(/\r?\n/g,' ').trim(),540)&&
     !skip(message)&&!tentative.test(message)&&!indirect.test(message)&&!sensitive.test(message);
 }
@@ -226,12 +230,12 @@ export function followUp(row,message){
 // Split only at complete statements or an explicit Korean conjunction.
 // Preserve order, including self-corrections within a single submission.
 export function workDecisions(message){
-  if(!canRecordWork(message))return [];
+  if(!safeStatements(message))return [];
   const whole=strip(message);
-  const ordered=safeLine(whole)&&orderDecision(whole);
+  const ordered=!/[?？]/.test(whole)&&safeLine(whole)&&orderDecision(whole);
   if(ordered)return [ordered];
-  const lines=message.trim().split(/(?:[.!。]+\s*|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고),\s+|(?<=했는데|였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|로 정했고|로 바꿨고|보류하고|완료했고|다 됐고)\s+)/)
-    .map(s=>s.trim()).filter(Boolean);
+  const lines=message.trim().split(/(?:[.!。]+|(?<=[?？])\s+|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고),\s+|(?<=했는데|였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|로 정했고|로 바꿨고|보류하고|완료했고|다 됐고)\s+)/)
+    .map(s=>s.trim().replace(/^(?:그리고|그다음|그런데|근데)\s+/, '')).filter(Boolean);
   if(!lines.length||lines.length>8)return [];
   const result=[];
   let previous;
@@ -239,6 +243,13 @@ export function workDecisions(message){
     const line=lines[i].replace(/로 하고$/,'로 하자').replace(/로 정했고$/,'로 정했어').replace(/로 바꿨고$/,'로 바꿨어')
       .replace(/보류하고$/,'보류하자').replace(/완료했고$/,'완료했어').replace(/다 됐고$/,'다 됐어');
     if(!safeLine(line))return [];
+    // Only an independently recognized lookup can coexist with a separate
+    // assertion. Quotation, privacy and opt-out checks cover the whole turn.
+    if(/[?？]/.test(line)){
+      if(!decisionQuestion(line))return [];
+      previous=undefined;
+      continue;
+    }
     // “로 하고 싶어” is a wish. A joining verb needs a second decision.
     if(line!==lines[i]&&(!lines[i+1]||!withReason(lines[i+1]))){previous=undefined;continue;}
     const solution=solutionStep(strip(line));

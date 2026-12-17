@@ -167,11 +167,12 @@ export function createWorkHandoff({workMemory,store,runs}){
     const explanation=reuseReason(text);
     const pastUse=intent==='experiment'&&explanation==='project';
     if((!pastUse&&!['standard','continue'].includes(intent))||(!reaction&&unrelated.test(words)))return;
-    const decisions=workDecisions(text);
     const episode=episodeQuestion(words);
     const focus=workContextQuestion(words);
     const question=decisionQuestion(words);
-    const follow=link.focus&&isFollowUp(text);
+    // A recognized lookup is read-only even if it resembles a correction.
+    const decisions=question?[]:workDecisions(text);
+    const follow=!question&&link.focus&&isFollowUp(text);
     const request=instructions(words);
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));

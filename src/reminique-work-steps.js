@@ -66,13 +66,19 @@ export function workStep(text){
 }
 
 
+// Synavique normalizes ㅋ and ㅎ to leading jamo. Treat both spellings
+// alike when reading a question, without changing the stored statement.
+export function workQuestionText(text){
+  return text.trim().replace(/[?？.!。~ㅋㅎ\u110f\u1112 ]+$/,'')
+    .replace(/^(?:레미(?:니크)?(?:야)?|reminique)[, ]+/i,'').replace(/\s+/g,' ');
+}
+
 // Both the star and a linked room answer these narrow questions from the
 // same current work. A new request or a reference to another work must fall
 // through rather than consulting an unrelated journal.
 export function workContextQuestion(text){
   if(text.length>110)return;
-  const line=text.trim().replace(/[?？.!~ㅋㅎ ]+$/,'').replace(/^(?:레미(?:니크)?(?:야)?|reminique)[, ]+/i,'')
-    .replace(/^(?:(?:내가|우리가?|지난번에?|어제|아까|그때|이 작품에서) +){0,3}/,'').replace(/\s+/g,' ');
+  const line=workQuestionText(text).replace(/^(?:(?:내가|우리가?|지난번에?|어제|아까|그때|이 작품에서) +){0,3}/,'');
   if(/^(?:(?:이|이번|우리) ?(?:작품|영상|그림|곡|프로젝트|작업)(?:의|은|는)? )?(?:작품의 |작업의 )?(?:목표|목적|의도|주제)(?:는|가|은|이)? (?:뭐(?:였지|였더라|야|지|더라|였어|였나요)|알려 ?줘)$/.test(line)||
      /^(?:(?:이걸|이거|이 (?:작품|영상|그림|곡)(?:을|를)) )?(?:왜|어떤 목적으로|누구(?:를 위해|한테 보여 주려고)) (?:(?:이걸|이거|이 (?:작품|영상|그림|곡)(?:을|를)) )?(?:하고 있었|만들고 있었|만들기로 했|만들려고 했|만들었|만들던 거였|만드는 거였|하는 거였|그렸)(?:지|더라|어|나요)$/.test(line)||
      /^(?:what (?:is|was) (?:the|our) (?:goal|purpose)(?: of this (?:work|project))?|why (?:are|were) we making this)$/i.test(line))return {focus:'purpose'};

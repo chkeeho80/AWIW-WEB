@@ -1,4 +1,4 @@
-import { workStep } from './reminique-work-steps.js';
+import { workQuestionText, workStep } from './reminique-work-steps.js';
 export { workStep };
 
 // A subject must name one choice, not just mention a medium. The same
@@ -24,7 +24,16 @@ const pending=/^(?:일단 |다시 |아직 )?(?:안 정했어|안 골랐어|정�
 const direct=/^(?:빼|넣|없애|쓰|유지하|삭제하|생략하|바꾸)(?:자|기로 (?:했어(?:요)?|정했어|결정했어))$/;
 const choice=/^[가-힣a-z0-9+ -]{1,22}?(?:으?로)\s*(?:가자|하자|결정했어|정했어|바꿨어|변경했어|(?:가|하|바꾸)기로 (?:했어(?:요)?|정했어|결정했어))$/i;
 const use=/^[가-힣a-z0-9+ -]{1,18}?(?:을|를)\s*(?:쓰|사용하|넣)기로 (?:했어|정했어)$/i;
+// A question can fit the same "...로 정했어" grammar as a concrete
+// choice. Even when the subject is unknown, a missing value cannot supply
+// a decision. Keep the check local to each clause, including corrections.
+const interrogative=/(?:^|[\s,은는을를이가])(?:어떤|어느(?!새)|무슨|몇(?!몇)|(?:뭐|뭘|무엇|무얼|누구|어디|얼마|어떻게|왜|언제)(?=\s|$|으?로|[을를의]|에서|서 |부터|까지))/;
+export function asksForChoice(text){
+  if(/(?:^|\s)(?:무엇|누구|어디|얼마)(?:이?야|이에요|예요)[.!。~ㅋㅎ ]*$/.test(text))return true;
+  return interrogative.test(text)&&/정했|기로\s*했|바꾸|바꿨|변경|선택|골랐|확정|하자|가자|보류|취소/.test(text);
+}
 function isChoice(value){
+  if(asksForChoice(value))return false;
   const corrected=value.replace(/^[가-힣a-z0-9+ -]{1,16} (?:대신|말고) +/i,'');
   const tail=corrected.replace(/^(?:(?:최종적으로|이번엔|다시|그냥|아예|결국)\s*){0,3}/,'');
   // A separate attribute or another clause is not a replacement.
@@ -74,9 +83,9 @@ export function decisionSubject(text,kind){
 
 export function decisionQuestion(line){
   if(line.length>110)return;
-  const text=line.replace(/[?？!~ㅋㅎ ]+$/,'');
+  const text=workQuestionText(line);
   const query=text.replace(/^(?:(?:우리|결국|지난번에|최종적으로|그래서|이 작품에서)\s*){0,3}/,'');
-  const specific=/^(.{1,25}?)(?:은|는|을|를|이|가)?\s*(?:결국\s*|최종적으로\s*)?(?:(?:뭐|뭘|무엇|어떻게)(?:로|으로)?\s*(?:하기로\s*했|결정했|정했|했)|어떻게\s*(?:바뀌었|변했|됐)|뭘로\s*바꿨)(?:지|더라|어|었지|었더라|니|나|나요|어요)$/.exec(query);
+  const specific=/^(.{1,25}?)(?:은|는|을|를|이|가)?\s*(?:결국\s*|최종적으로\s*)?(?:(?:뭐|뭘|무엇|어떻게)(?:로|으로)?\s*(?:(?:하기로|바꾸기로)\s*했|결정했|정했|변경했|바꿨|했)|어떻게\s*(?:바뀌었|변했|됐))(?:지|더라|어|었지|었더라|니|나|나요|어요)$/.exec(query);
   const en=/^what did we (?:finally |ultimately )?decide (?:about|on|for) (?:the )?(.+)$/i.exec(text)||
     /^how did (?:the )?(.+) change$/i.exec(text);
   const why=/^(.{1,25}?)(?:은|는|을|를|이|가)?\s*(?:왜\s*(?:그렇게\s*)?(?:하기로 했|정했|결정했|바꿨|변경했|했)(?:지|더라|었지|었더라|어|나요|어요)|(?:정한|바꾼|변경한) 이유(?:가|는)?(?: 뭐(?:였지|야|더라)| 알려 ?줘)?)$/.exec(query)||
