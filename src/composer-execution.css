@@ -13,7 +13,7 @@
 .composer-execution .creation-dock-status { flex:1; min-width:0; display:flex; align-items:center; gap:10px; }
 .composer-execution .creation-dock-status > div { display:grid; gap:4px; min-width:0; }
 /* Nothing to say (ComfyUI off is said once, under the composer): the status takes no room. */
-.composer-execution[data-quiet] > .creation-dock-status { display:none !important; }
+.composer-execution[data-quiet] > .creation-dock-status { display:none; }
 /* The status used to push the buttons to the far end; without it they keep their place. */
 .composer-execution[data-quiet] > .composer-execution-actions { margin-left:auto; }
 .composer-execution-heading { display:flex; align-items:baseline; gap:12px; min-width:0; }
@@ -31,7 +31,7 @@
 .composer-execution-progress progress { display:block; width:100%; }
 [data-composer-measurement] { font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums; }
 .composer-execution-actions { display:flex; align-items:center; gap:8px; min-width:0; flex-wrap:wrap; justify-content:flex-end; }
-.composer-execution [hidden] { display:none!important; }
+.composer-execution [hidden] { display:none; }
 .composer-execution[data-state=disconnected] progress:indeterminate { animation:none!important; background:var(--line)!important; }
 @keyframes composer-execution-spin { to { transform:rotate(-360deg); } }
 :root[data-motion=reduced] .composer-execution * { animation:none!important; transition:none!important; }

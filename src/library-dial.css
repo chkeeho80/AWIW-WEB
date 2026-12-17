@@ -43,7 +43,7 @@
 .library-dial .ld-find{display:flex;align-items:center;gap:10px;width:460px;height:46px;padding:0 20px;border-radius:999px;background:rgba(30,30,32,.78);backdrop-filter:blur(18px);box-shadow:0 0 0 1px rgba(255,255,255,.08),0 14px 40px rgba(0,0,0,.45);color:#8c8a82;transition:width .45s var(--ease),color .3s}
 .library-dial .ld-find svg{width:16px;height:16px}
 .library-dial .ld-find:focus-within{width:560px;color:#d8f36a}
-.library-dial .ld-find input{flex:1;min-width:0;height:44px;padding:0;background:none;border:0;border-radius:0!important;outline:0;box-shadow:none;font:inherit;font-size:14.5px;color:#f3f2ee}
+.library-dial .ld-find input{flex:1;min-width:0;height:44px;padding:0;background:none;border:0;border-radius:0;outline:0;box-shadow:none;font:inherit;font-size:14.5px;color:#f3f2ee}
 .library-dial .ld-find input::placeholder{color:#77756e}
 .ld-find-n{font-size:12.5px;color:#a8a69e;white-space:nowrap}
 .ld-side{position:absolute;right:30px;top:26px;z-index:6;display:flex;gap:4px}
@@ -161,7 +161,7 @@
 .library-dial .ld-sheet header button{width:36px;height:36px;border-radius:50%;color:#a8a69e;display:grid;place-items:center}
 .library-dial .ld-sheet header button:hover{background:rgba(255,255,255,.08);color:#fff}
 .ld-sheet-find{display:block;margin:18px 30px 6px}
-.library-dial .ld-sheet-find input,.library-dial .ld-sheet-find input:focus{width:100%;height:40px!important;padding:0 14px!important;border:0!important;border-radius:10px!important;outline:0!important;box-shadow:none!important;background:rgba(255,255,255,.055)!important;font:inherit;font-size:14px;color:#f3f2ee}
+.library-dial .ld-sheet-find input,.library-dial .ld-sheet-find input:focus{width:100%;height:40px;padding:0 14px;border:0;border-radius:10px!important;outline:0;box-shadow:none;background:rgba(255,255,255,.055);font:inherit;font-size:14px;color:#f3f2ee}
 .library-dial .ld-sheet-find input:focus{background:rgba(255,255,255,.1)!important;box-shadow:inset 0 0 0 1px rgba(216,243,106,.55)!important}
 .ld-sheet-list{flex:1;min-height:0;overflow-y:auto;padding:4px 18px 30px;scrollbar-width:thin}
 .ld-sheet-list h4{position:sticky;top:0;margin:0;padding:16px 12px 7px;font-size:11.5px;font-weight:500;letter-spacing:.06em;color:#8c8a82;background:linear-gradient(rgba(20,20,22,.96) 70%,transparent)}
@@ -199,7 +199,7 @@
 .library-dial .ld-vacant button{height:40px;padding:0 20px;border-radius:999px;background:#d8f36a;color:#141412;font-weight:600}
 .ld-stage.is-vacant :is(.ld-ring,.ld-hero,.ld-hero-text,.ld-scrub){opacity:.12;transition:opacity .5s}
 @media (prefers-reduced-motion:reduce){.ld-hero-text>*,.ld-vacant-slot{animation:none}}
-.library-dial .ld-find input,.library-dial .ld-find input:focus{border:0!important;border-radius:0!important;outline:0!important;box-shadow:none!important;background:none!important}
+.library-dial .ld-find input,.library-dial .ld-find input:focus{border:0;border-radius:0!important;outline:0;box-shadow:none;background:none}
 .library-dial .ld-side button.is-on{color:#141412;background:#d8f36a}
 .library-dial.is-picking .ld-stage.is-detail .ld-tray{display:none}
 .ld-rc-img u{position:absolute;right:7px;top:7px;width:22px;height:22px;border-radius:50%;background:#d8f36a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23141412' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat;transform:scale(0);transition:transform .3s var(--ease)}

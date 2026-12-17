@@ -219,7 +219,7 @@
 .cv-result-save strong { font-size:12px; }
 .cv-result-save > .button { justify-self:start;font-size:12px; }
 /* Single-video creation keeps the shared orientation controls. */
-.cv-workspace [hidden] { display:none!important; }
+.cv-workspace [hidden] { display:none; }
 .cv-orientation { display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:8px; }
 .cv-orientation .button { background:transparent;border-color:transparent;white-space:nowrap; }
 .cv-orientation .button[aria-pressed=true] { background:var(--accent-soft);color:var(--accent);border-color:var(--accent); }

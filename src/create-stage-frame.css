@@ -820,10 +820,10 @@
 .cvoice-workspace .cvoice-mark { display:inline-flex; align-items:center; justify-content:center; gap:2.5px; width:34px; height:34px; border-radius:10px; background:linear-gradient(160deg,color-mix(in srgb,var(--cvoice-c1) 20%,var(--surface)),var(--surface) 70%); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--cvoice-c1) 26%,transparent); }
 .cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i { display:block; flex:none; border-radius:2px; background:linear-gradient(var(--cvoice-c1),var(--cvoice-c2)); transform-origin:center; }
 .cvoice-workspace .cvoice-mark > i { width:3px; height:calc(var(--h) * 18px); }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(2) { animation-delay:-.4s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(3) { animation-delay:-.8s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(4) { animation-delay:-.2s !important; }
-.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(5) { animation-delay:-.6s !important; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(2) { animation-delay:-.4s; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(3) { animation-delay:-.8s; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(4) { animation-delay:-.2s; }
+.cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(5) { animation-delay:-.6s; }
 .cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(6) { animation-delay:-.95s !important; }
 .cvoice-workspace :is(.cvoice-mark,.cvoice-sig) > i:nth-child(7) { animation-delay:-.3s !important; }
 .cvoice-workspace .cvoice-rail-take:is([aria-pressed=true],[data-status=queued],[data-status=running]) .cvoice-mark > i { animation:cvoice-eq 1.1s ease-in-out infinite alternate; }
@@ -1000,7 +1000,7 @@
 /* a song's mark in the list: its own bars in the song colours */
 .cm-workspace .cm-mark { display:inline-flex; align-items:center; justify-content:center; gap:2.5px; width:34px; height:34px; border-radius:10px; background:linear-gradient(160deg,color-mix(in srgb,#ff9d5c 20%,var(--surface)),var(--surface) 70%); box-shadow:inset 0 0 0 1px color-mix(in srgb,#ff9d5c 24%,transparent); }
 .cm-workspace .cm-mark > i { display:block; flex:none; width:3px; height:calc(var(--h) * 18px); border-radius:2px; background:linear-gradient(#ffb27a,#8b7bff); transform-origin:center; }
-.cm-workspace .cm-mark > i:nth-child(2) { animation-delay:-.4s !important; } .cm-workspace .cm-mark > i:nth-child(3) { animation-delay:-.8s !important; } .cm-workspace .cm-mark > i:nth-child(4) { animation-delay:-.2s !important; } .cm-workspace .cm-mark > i:nth-child(5) { animation-delay:-.6s !important; }
+.cm-workspace .cm-mark > i:nth-child(2) { animation-delay:-.4s; } .cm-workspace .cm-mark > i:nth-child(3) { animation-delay:-.8s; } .cm-workspace .cm-mark > i:nth-child(4) { animation-delay:-.2s; } .cm-workspace .cm-mark > i:nth-child(5) { animation-delay:-.6s; }
 .cm-workspace .cm-history-row:is([data-status=queued],[data-status=running],[data-status=pending]) .cm-mark > i, .cm-workspace [data-cm-hero][data-playing=true] ~ * .cm-mark > i { animation:cm-eq 1.1s ease-in-out infinite alternate; }
 :root:not([data-ui-viewport=wide]) .cm-workspace :is(.cm-transport,.cm-sections) { display:none; }
 @keyframes cm-eq { from { transform:scaleY(.35); } to { transform:scaleY(1); } }
@@ -1397,7 +1397,7 @@
 [data-ui-viewport=wide] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-cim-open] .ci-run-list { bottom:auto; height:calc(var(--cim-room,400px) + 24px); padding-bottom:28px; }
 /* The shelf head: lines stay straight. The find field is a plain line with no rounded ends (the app's input rounding bent it into a bowl). */
 #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { border-radius:0; }
-#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { border:0 !important; border-radius:999px !important; }
+#main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-find { border:0; border-radius:999px !important; }
 /* The chosen group's underline is drawn inside the word's own box. As a shadow it sat outside, where the row's clipping cut it to slivers down both sides. */
 #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button { padding:0 0 4px; background:linear-gradient(var(--cat),var(--cat)) 0 100% / 0 1.5px no-repeat; box-shadow:none; transition:color .2s, background-size .4s cubic-bezier(.2,.8,.2,1); }
 #main .ci-workspace[data-image-layout=v2][data-image-workspace=create] .cim-groups button[aria-pressed=true] { box-shadow:none; background-size:100% 1.5px; }

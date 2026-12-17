@@ -4,7 +4,7 @@
 .cmo { --cmo-line: var(--line, #24242a); --cmo-panel: var(--surface, #111113); --cmo-panel2: var(--surface-2, #16161a);
   --cmo-muted: var(--muted, #8a8a94); --cmo-dim: #5d5d66; --cmo-accent: var(--accent, #c9e86a); --cmo-accent-ink: #1b2006; --cmo-ok: #5fd18a; --cmo-warn: #f0b955; --cmo-bad: #ef6b6b;
   display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; width: 100%; font-size: 13px; line-height: 1.45; }
-.cmo [hidden] { display: none !important; }
+.cmo [hidden] { display: none; }
 .cmo-workbar { flex: none; }
 .cmo-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 300px; }
 .cmo-main { padding: 14px; display: flex; flex-direction: column; gap: 12px; min-height: 0; min-width: 0; }

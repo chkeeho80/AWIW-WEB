@@ -1,6 +1,6 @@
 /* Output, saved commands and command entry own their adjoining regions. */
 .comfy-terminal { display:flex; flex-direction:column; flex:1 1 0; min-height:0; min-width:0; padding:0; border:0; border-radius:0; box-shadow:none; background:var(--surface); overflow:hidden; }
-.comfy-terminal [hidden] { display:none!important; }
+.comfy-terminal [hidden] { display:none; }
 .comfy-terminal .field, .comfy-terminal p { margin:0; }
 .comfy-terminal .button { white-space:nowrap; min-height:30px; padding:5px 9px; font-size:11px; }
 .comfy-terminal-toolbar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-height:40px; box-sizing:border-box; padding:4px 12px; border-bottom:1px solid var(--line); }

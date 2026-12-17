@@ -117,8 +117,8 @@
   transition:transform .7s var(--cl-ease),width .7s var(--cl-ease),height .7s var(--cl-ease),color .35s,background-color .5s .15s,opacity .35s}
  & .cl-ln.t-w{color:var(--cl-warn)}& .cl-ln.t-x{color:var(--cl-bad)}& .cl-ln.t-y{color:var(--cl-ink)}& .cl-ln.t-s{color:#b9cf55}
  & .cl-ln a{color:var(--cl-ink);text-decoration:underline;text-underline-offset:3px}
- & .cl-ln.k{color:transparent!important;background:#4a4a50;pointer-events:none;user-select:none}
- & .cl-ln.k *{color:transparent!important}
+ & .cl-ln.k{color:transparent;background:#4a4a50;pointer-events:none;user-select:none}
+ & .cl-ln.k *{color:transparent}
  & .cl-ln.k.t-s{background:#8fa13f}& .cl-ln.k.t-y{background:#b9b8b1}& .cl-ln.k.t-o{background:#5e5e66}& .cl-ln.k.t-w{background:var(--cl-warn)}& .cl-ln.k.t-x{background:var(--cl-bad)}
  & .cl-ln.in{animation:cl-arrive .35s ease-out}
  & .cl-ansi-red{color:var(--cl-bad)}& .cl-ansi-green{color:#b9cf55}& .cl-ansi-yellow{color:var(--cl-warn)}& .cl-ansi-blue{color:#8bbce8}& .cl-ansi-magenta{color:#d6a3e8}& .cl-ansi-cyan{color:#8fd6d0}& .cl-ansi-muted{color:var(--cl-dim)}& .cl-ansi-bold{font-weight:700}
@@ -270,7 +270,7 @@
 @keyframes cl-sheet{from{opacity:0;transform:scale(1.02)}}
 @media (max-width:1400px){.cl-ignite{column-gap:40px;--cl-padl:44px;--cl-padr:36px;& .cl-head{font-size:46px}& .cl-say{font-size:17.5px}& .cl-acts{font-size:15px}& .cl-tools{gap:4px 16px;padding-left:0;font-size:13px}& .cl-tools>span{gap:14px}& .cl-find{width:112px}& .cl-find:is(:focus,:not(:placeholder-shown)){width:150px}}}
 @media (max-height:780px){.cl-ignite{& .cl-runs{padding:18px 0 18px}& .cl-say{margin-top:3vh}& .cl-acts{margin-top:3vh}& .cl-ticks{height:44px}& .cl-top{top:14px}}}
-@media (prefers-reduced-motion:reduce){.cl-ignite,.cl-ignite *{transition-duration:.01s!important;animation:none!important}}
+@media (prefers-reduced-motion:reduce){.cl-ignite,.cl-ignite *{transition-duration:.01s!important;animation:none}}
 /* The remote connection window belongs to comfy.js and is shared by every ComfyUI screen. */
 [data-studio-page=comfy-launcher] .cl-ignite>dialog.comfy-environment-dialog{--e-ink:#f4f3ee;--e-muted:#a3a29b;--e-dim:#6f6e68;--e-accent:#d7ff5f;--e-mono:ui-monospace,"Cascadia Code",Consolas,monospace;position:fixed;inset:0;margin:auto;height:fit-content;max-width:none;max-height:min(86dvh,920px);padding:0;border:0;border-radius:26px;background:radial-gradient(70% 190px at 22% 0,color-mix(in srgb,var(--cl-state,#d7f25c) 20%,transparent),transparent 72%),#151518;color:var(--cl-ink,#f4f3ee);box-shadow:0 0 0 1px #ffffff17,0 50px 140px -30px #000,0 0 120px -40px color-mix(in srgb,var(--cl-state,#d7f25c) 40%,transparent);overflow:auto;width:min(760px,calc(100vw - 96px));padding:36px 40px 38px;box-sizing:border-box;scrollbar-width:thin;scrollbar-color:#3a3a40 transparent;
  &::backdrop{background:#060608b3;backdrop-filter:blur(18px) saturate(.7)}
@@ -549,7 +549,7 @@
 [data-studio-page=comfy-launcher] .comfy-live dialog.cl-settings-dialog .cl-preset small{position:static!important;font-size:12.5px!important;color:#6f6e68!important}
 [data-studio-page=comfy-launcher] .comfy-live dialog.cl-settings-dialog .cl-preset-save .cl-ask{margin:14px 0!important}
 /* the small choosers that drop from the sentence */
-[data-studio-page=comfy-launcher] .comfy-live .cl-sheet{border-radius:22px!important;padding:12px!important;background:#18181ce8!important;backdrop-filter:blur(26px) saturate(1.2);box-shadow:0 30px 80px #000c!important}
+[data-studio-page=comfy-launcher] .comfy-live .cl-sheet{border-radius:22px;padding:12px;background:#18181ce8;backdrop-filter:blur(26px) saturate(1.2);box-shadow:0 30px 80px #000c}
 [data-studio-page=comfy-launcher] .comfy-live .cl-sheet button{border-radius:12px!important;padding:9px 14px!important}
 [data-studio-page=comfy-launcher] .comfy-live .cl-sheet hr{border-top-color:#0000!important;margin:6px 0!important}
 [data-studio-page=comfy-launcher] .comfy-live .cl-sheet p{margin:6px 14px 8px!important;color:#8b8a84!important}

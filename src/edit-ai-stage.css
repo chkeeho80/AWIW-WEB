@@ -417,7 +417,7 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup .ie-engine-summary .button.ie-settings-button, [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-task-step > h3 .button.composer-icon-button { min-width:0; width:22px; }
 
 /* ── no windows: settings are words on the quiet line, and the stage speaks in one line above the sentence ───── */
-[data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup .ie-engine-summary .button.ie-settings-button, [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace [data-ie-action=open-dialog][data-value=selection-help] { display:none !important; }
+[data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup .ie-engine-summary .button.ie-settings-button, [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace [data-ie-action=open-dialog][data-value=selection-help] { display:none; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup .ie-model-readiness { cursor:pointer; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-set { display:flex; align-items:center; gap:14px; height:22px; font-size:12.5px; line-height:22px; white-space:nowrap; color:var(--ea-quiet); }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-set:empty { display:none; }
@@ -450,4 +450,4 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ea-set-num { gap:3px; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-tight] .ie-dock-setup .ie-memory-compact[data-status=ready] .ie-memory-summary > span { display:none; }
 /* memory is watched in the sidebar; here it speaks only when it stops the work (the line above the sentence) */
-[data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup .ie-memory-compact { display:none !important; }
+[data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-dock-setup .ie-memory-compact { display:none; }

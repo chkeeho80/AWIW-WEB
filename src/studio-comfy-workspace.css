@@ -7,7 +7,7 @@
  & .comfy-canvas-actions{margin-left:auto;display:flex;gap:5px;flex-wrap:nowrap}
  & .comfy-canvas-toolbar .button{min-height:30px;padding:5px 8px;white-space:nowrap;font-size:12px;border:0;background:transparent;color:var(--muted)}
  & .comfy-canvas-toolbar .button .icon{width:14px;height:14px}
- & .comfy-node-pack-trigger{max-width:220px;overflow:hidden;text-overflow:ellipsis;border-radius:7px!important;background:var(--info-bg,var(--surface-2))!important;color:var(--info,var(--muted))!important}
+ & .comfy-node-pack-trigger{max-width:220px;overflow:hidden;text-overflow:ellipsis;border-radius:7px!important;background:var(--info-bg,var(--surface-2))!important;color:var(--info,var(--muted))}
  & .comfy-canvas-connection{position:absolute;width:1px;max-width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
  & .comfy-canvas-connection::before{content:none}
  & .comfy-status-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
@@ -110,14 +110,14 @@ html:root[data-studio-page=comfy-workspace]{
  & .comfy-dock>nav{display:flex;align-items:center;gap:2px;padding:0 0 0 8px;margin:0;border:0;border-left:1px solid #ffffff17}
  & .comfy-dock .comfy-dock-go{background:#d7f25c;color:#14160a;font-weight:650;padding:9px 20px;margin-right:4px}
  & .comfy-dock .comfy-dock-go:hover{background:#e3f98a;color:#14160a}
- & .comfy-dock-env{padding-left:14px!important}
+ & .comfy-dock-env{padding-left:14px}
  & .comfy-dock-env::before{content:'';width:9px;height:9px;border-radius:50%;background:#d7f25c;box-shadow:0 0 14px #d7f25c;animation:cw-lamp 3s ease-in-out infinite}
  & .comfy-canvas-surface:has(.comfy-canvas-connection:not([data-state=ready])) .comfy-dock-env::before{background:none;box-shadow:inset 0 0 0 1.5px #8f9199;animation:none}
  & .comfy-dock-status{display:flex;align-items:center}
  & .comfy-dock .comfy-canvas-toolbar{display:flex;align-items:center;gap:2px;padding:0;margin:0;border:0;background:none;min-height:0}
  & .comfy-dock .comfy-canvas-actions{display:flex;gap:0;padding:0;margin:0;border:0;background:none;order:9}
  & .comfy-dock .comfy-canvas-actions button{width:38px;padding:9px 0;justify-content:center;color:#8f8e88}
- & .comfy-dock .comfy-node-pack-trigger{max-width:none;padding:6px 12px;font:12px ui-monospace,"Cascadia Mono",Consolas,monospace;color:#8f8e88!important;background:none!important;border:0!important;box-shadow:none!important}
+ & .comfy-dock .comfy-node-pack-trigger{max-width:none;padding:6px 12px;font:12px ui-monospace,"Cascadia Mono",Consolas,monospace;color:#8f8e88!important;background:none;border:0;box-shadow:none}
  & .comfy-dock .comfy-node-pack-trigger>:is(svg,.icon){display:none}
  & .comfy-dock .comfy-node-pack-trigger:is([data-node-state=missing],[data-node-state=update-available],[data-node-state=unloaded]){color:#e9c27a;background:#e9c27a1c}
  & .comfy-dock .comfy-canvas-connection{display:none}

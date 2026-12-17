@@ -1,5 +1,5 @@
 .cm-workspace { display:flex; flex:1; flex-direction:column; width:100%; min-width:0; min-height:0; max-width:none; gap:0; container-type:inline-size; }
-.cm-workspace [hidden] { display:none !important; }
+.cm-workspace [hidden] { display:none; }
 .cm-workspace > [data-cm-start] { display:flex; flex:1; min-height:0; }
 .cm-workspace .cm-actions { display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; }
 [data-cm-requirement] .button { border:0; padding:4px; color:var(--muted); background:transparent; font-size:11px; }

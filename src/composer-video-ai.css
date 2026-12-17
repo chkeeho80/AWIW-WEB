@@ -18,6 +18,6 @@
 .creation-workbench .cv-ai-recovery h4 { margin:0; font-size:12px; }
 .creation-workbench .cv-ai-recovery .cv-prompt-assist-body > :is(p:first-child,label.field,label.cv-check,[data-cvp-model],.cv-prompt-assist-advanced,[data-cvp-readiness]),
 .creation-workbench .cv-ai-recovery :is([data-cvp-action=generate],[data-cvp-action=refresh],[data-cvp-action=models]) { display:none!important; }
-.creation-workbench .cv-ai-assistant [hidden] { display:none!important; }
+.creation-workbench .cv-ai-assistant [hidden] { display:none; }
 .creation-workbench .cv-ai-assistant :is(.cv-ideas,.cv-prompt-assist) { border:0; border-radius:0; background:transparent; padding:0; }
 .creation-workbench .cv-ai-assistant .cv-ideas-body { padding:0; }

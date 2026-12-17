@@ -15,7 +15,7 @@
 .library-disc .ld-words button:hover{color:var(--dim)}
 .library-disc .ld-words button.is-on{color:var(--ink)}
 .library-disc .ld-words button i{font-style:normal;font-size:.8em;margin-left:.4em;opacity:.7;letter-spacing:0}
-.library-disc .ld-find{width:calc(280px*var(--k));height:calc(44px*var(--k))!important;min-height:0!important;border:0!important;outline:0!important;border-radius:999px!important;background:rgba(255,255,255,.05)!important;box-shadow:none!important;color:var(--ink);font:inherit;font-size:calc(15px*var(--k));padding:0 calc(20px*var(--k))!important;transition:background .2s}
+.library-disc .ld-find{width:calc(280px*var(--k));height:calc(44px*var(--k));min-height:0;border:0;outline:0;border-radius:999px!important;background:rgba(255,255,255,.05);box-shadow:none;color:var(--ink);font:inherit;font-size:calc(15px*var(--k));padding:0 calc(20px*var(--k))!important;transition:background .2s}
 .library-disc .ld-find:focus{background:rgba(255,255,255,.09)!important}
 .library-disc .ld-find::placeholder{color:var(--faint)}
 .library-disc .ld-find::-webkit-search-cancel-button{display:none}

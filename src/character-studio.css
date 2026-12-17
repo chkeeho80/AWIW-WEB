@@ -58,7 +58,7 @@
   gap:0; overflow:hidden; color:var(--ink); background:var(--surface);
 }
 .character-studio *, .character-studio *::before, .character-studio *::after { box-sizing:border-box; }
-.character-studio [hidden] { display:none!important; }
+.character-studio [hidden] { display:none; }
 .character-studio > [data-cs-picker]:empty { display:none; }
 .character-studio.creation-workbench > .composer-workbench-toolbar.composer-workbar[data-composer-workbar] {
   flex:0 0 48px; height:48px; min-height:48px; padding:6px var(--studio-frame-inset,24px);

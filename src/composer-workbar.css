@@ -26,7 +26,7 @@ body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-sele
 .composer-save-warning.is-error { color:var(--warning,var(--danger)); }
 .composer-save-warning-slot { display:flex; align-items:center; }
 .composer-save-warning-slot:empty { display:none; }
-.composer-work-save-status[hidden] { display:none!important; }
+.composer-work-save-status[hidden] { display:none; }
 .composer-work-save[data-phase=pending] { color:var(--ink); }
 .composer-work-save[data-phase=saving] { color:var(--accent); }
 .composer-work-save[data-phase=error] { color:var(--warning,var(--danger)); }
@@ -84,7 +84,7 @@ body.composer-page .composer-saved-work-actions .composer-icon-button { flex:0 0
 /* Landing hosts fill the same workspace frame even when a route has no editor.
    Authoring padding and gaps belong to the open work, not the home screen. */
 body.composer-page .composer-start-host { display:flex; flex-direction:column; flex:1 1 0; width:100%; min-width:0; min-height:0; overflow:hidden; gap:0; padding:0; box-sizing:border-box; background:var(--background); }
-.composer-start-host[hidden] { display:none!important; }
+.composer-start-host[hidden] { display:none; }
 .composer-start { flex:1 1 auto; display:grid; place-items:center; min-width:0; min-height:0; overflow:auto; padding:28px; box-sizing:border-box; background:var(--background); }
 .composer-start[hidden] { display:none!important; }
 .composer-start-copy { width:min(100%,680px); padding-block:12px; }

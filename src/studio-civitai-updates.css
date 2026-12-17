@@ -122,13 +122,13 @@ body.civitai-updates-page #page-heading{display:none}
 @media(max-width:1100px){.un{--un-pad:28px}}
 
 /* The shared studio skin styles every button and input; these are plain text here. */
-#main .un :is(.un-tool,.un-word,.un-a,.un-next,.un-seen li>button,.un-outline nav button){min-width:0!important;height:auto!important;border:0!important;border-radius:0;background:none!important;box-shadow:none!important}
-#main .un :is(.un-tool,.un-word){min-height:32px!important;padding:0!important;font-weight:400}
+#main .un :is(.un-tool,.un-word,.un-a,.un-next,.un-seen li>button,.un-outline nav button){min-width:0;height:auto;border:0!important;border-radius:0;background:none!important;box-shadow:none!important}
+#main .un :is(.un-tool,.un-word){min-height:32px;padding:0;font-weight:400}
 #main .un .un-word[aria-pressed=true],#main .un .un-topic-words .un-tool[aria-pressed=true]{font-weight:600}
-#main .un :is(.un-a,.un-seen li>button){min-height:0!important;padding:0!important;white-space:normal!important;justify-content:flex-start;align-items:start;text-align:left}
+#main .un :is(.un-a,.un-seen li>button){min-height:0;padding:0;white-space:normal;justify-content:flex-start;align-items:start;text-align:left}
 #main .un .un-next{min-height:0!important;padding:26px 0 0!important;border-top:1px solid color-mix(in srgb,var(--ink) 10%,transparent)!important;white-space:normal!important}
 #main .un .un-outline nav button{min-height:0!important;padding:4px 0!important;white-space:normal!important;font-weight:400}
 #main .un .un-outline nav button:is([data-level="3"],[data-level="4"]){padding-left:14px!important}
-#main .un .un-field{box-sizing:border-box!important;height:36px!important;min-height:36px!important;padding:0 14px!important;border:0!important;border-radius:10px!important;background:color-mix(in srgb,var(--ink) 7%,transparent)!important;box-shadow:none!important;outline:0!important;color:var(--ink)!important;font-size:13.5px!important}
+#main .un .un-field{box-sizing:border-box;height:36px;min-height:36px;padding:0 14px;border:0;border-radius:10px;background:color-mix(in srgb,var(--ink) 7%,transparent)!important;box-shadow:none;outline:0;color:var(--ink);font-size:13.5px}
 #main .un .un-outline{margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;position:absolute!important}
 #main .un .un-outline[hidden]{display:none!important}
