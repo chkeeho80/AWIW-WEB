@@ -1,10 +1,11 @@
 import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, asksHypothesisReview, hypothesisReviewLabel, reuseReason, reuseReasonLabel } from './reminique-forecast.js';
 import { episodeQuestion, episodeText } from './reminique-episodes.js';
-import { matchesWorkContext, stepLabel, workContextQuestion } from './reminique-work-steps.js';
+import { workQuestion } from './reminique-work-questions.js';
+import { matchesWorkContext, stepLabel } from './reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
-import { decisionQuestion, sameDecisionTopic } from './reminique-decisions.js';
+import { sameDecisionTopic } from './reminique-decisions.js';
 import { byRecall, resting, recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
 
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
@@ -124,8 +125,8 @@ export function localIntent(text,offline=false) {
   if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'dream',day:/어제|어젯밤|간밤|last night/i.test(line)?'yesterday':line.startsWith('오늘')?'today':''};
   if(episodeQuestion(line))return {action:'read',episode:line};
-  const context=workContextQuestion(line);
-  if(context)return {action:'read',...context};
+  const question=workQuestion(line);
+  if(question?.action==='read')return question;
   if (asksWorkHistory(line))
     return {action:'read'};
   if (/^(?:오늘(?:은|만)?\s*(?:묻지\s*마|질문(?:은)?\s*쉬자|(?:먼저\s*)?말\s*걸지\s*마|조용히\s*있어\s*줘)|no questions today|don't ask me today)$/i.test(line))
@@ -144,8 +145,8 @@ export function localIntent(text,offline=false) {
     return {action:'association'};
   if(/^(?:(?:지금\s*)?(?:이\s*작품(?:에|으로|에서|을\s*위한)?\s*)?(?:창작\s*)?(?:아이디어|제안)(?:를|을)?\s*(?:하나\s*)?(?:내\s*줘|줘|해\s*줘|있어|들려\s*줘)|(?:suggest|give me) (?:a creative |an |one )?idea for this(?: work)?)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'propose'};
-  const question=recallIntent(line)||decisionQuestion(line);
-  if(question)return question;
+  const recall=recallIntent(line)||question;
+  if(recall)return recall;
   const note=/^(?:기억해\s*줘|기억해\s*주세요|remember(?: this)?)[\s:：,]+(.+)$/i.exec(line) ||
     /^(.+?)\s+기억해\s*(?:줘|주세요)$/.exec(line);
   if (note) return {action:'keep',text:note[1].trim()};
@@ -253,6 +254,13 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     code==='400'?L('주소나 비밀번호 없이 한 줄로 짧게 적어 줘.','Use one short line without links or passwords.'):
     L('기억을 확인할 수 없어. 잠시 뒤 다시 시도해 줘.','Could not reach your memories. Try again shortly.');
   async function local(intent,area,signal) {
+    if(intent.action==='clarify'){
+      if(intent.topic==='sound')return L('음악, 목소리, 효과음 중 어떤 소리를 말하는 거야?','Do you mean music, voices or sound effects?');
+      if(intent.topic==='music')return L('인트로 음악, 엔딩 음악, 배경음악, 주제곡 중 어느 걸 말하는 거야?','Do you mean the opening music, ending music, background score or theme song?');
+      if(intent.topic==='voice')return L('주인공 목소리와 내레이션 중 어느 쪽이야?','Do you mean the lead voice or the narration?');
+      if(intent.topic==='light')return L('첫 장면과 마지막 장면 중 어디 조명을 말하는 거야?','Do you mean the opening or closing lighting?');
+      return L('어떤 장면의 어떤 결정을 찾을까? 한 가지씩 물어봐 줘.','Which scene and choice do you mean? Ask about one at a time.');
+    }
     if (intent.action==='help') return L('기억해 줘 뒤에 남길 한 문장을 적어 줘.','Write one sentence after “Remember this”.');
     const scope=currentWork();
     if(intent.action==='forecastReview'){

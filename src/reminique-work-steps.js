@@ -89,7 +89,14 @@ export function workContextQuestion(text){
     return {focus:'stop',reason:/왜|때문|이유|^why/i.test(rest),...(target?{key:step('stopped',target.task).key}:{})};
 }
 export function matchesWorkContext(row,query){
-  if(query.focus==='order')return row.subject==='next';
+  if(query.focus==='order'){
+    if(row.subject!=='next'||!query.after)return row.subject==='next';
+    // A named step must still belong to the visible sequence.
+    return !!row.sequence?.some(({label})=>{
+      const task=workTarget(label)?.task;
+      return task&&step('next',task).key===query.after;
+    });
+  }
   if(query.focus==='purpose')return row.phase==='purpose'||row.phase==='withdrawn';
   return (row.phase==='stopped'||row.phase==='pending')&&(!query.key||row.taskKey===query.key);
 }

@@ -5,12 +5,13 @@ import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceTopic } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText } from '../src/reminique-episodes.js';
 import { orderForHandoff } from './reminique-work-sequence.mjs';
-import { matchesWorkContext, stepLabel, workContextQuestion } from '../src/reminique-work-steps.js';
+import { otherWork, workQuestion } from '../src/reminique-work-questions.js';
+import { matchesWorkContext, stepLabel } from '../src/reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from '../src/reminique-work-activity.js';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { instructions, requestIntent, requestWords, shape, audio, tempo } from './reminique-intent.mjs';
 import { disputedTopics, isFollowUp, musicSubject, progressOf, workDecisions } from './reminique-work-decisions.mjs';
-import { decisionQuestion, sameDecisionTopic } from '../src/reminique-decisions.js';
+import { sameDecisionTopic } from '../src/reminique-decisions.js';
 import { synaviqueError } from './synavique-store.mjs';
 
 const denied=()=>synaviqueError('작품 연결을 다시 확인해 주세요.',409,'WORK_LINK_CHANGED');
@@ -167,12 +168,15 @@ export function createWorkHandoff({workMemory,store,runs}){
     const explanation=reuseReason(text);
     const pastUse=intent==='experiment'&&explanation==='project';
     if((!pastUse&&!['standard','continue'].includes(intent))||(!reaction&&unrelated.test(words)))return;
+    if(otherWork.test(words)&&/[?？]|기억나|했더라|했었지|였지/.test(words))return {state:'empty'};
     const episode=episodeQuestion(words);
-    const focus=workContextQuestion(words);
-    const question=decisionQuestion(words);
+    const lookup=!episode&&workQuestion(words);
+    if(lookup?.action==='clarify')return {state:'empty'};
+    const focus=lookup?.focus?lookup:undefined;
+    const question=lookup?.action==='decisions'?lookup:undefined;
     // A recognized lookup is read-only even if it resembles a correction.
-    const decisions=question?[]:workDecisions(text);
-    const follow=!question&&link.focus&&isFollowUp(text);
+    const decisions=lookup?[]:workDecisions(text);
+    const follow=!lookup&&link.focus&&isFollowUp(text);
     const request=instructions(words);
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));

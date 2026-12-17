@@ -1,6 +1,7 @@
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
-import { asksForChoice, decisionQuestion, decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
+import { workQuestion } from '../src/reminique-work-questions.js';
+import { asksForChoice, decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
 
@@ -246,7 +247,8 @@ export function workDecisions(message){
     // Only an independently recognized lookup can coexist with a separate
     // assertion. Quotation, privacy and opt-out checks cover the whole turn.
     if(/[?？]/.test(line)){
-      if(!decisionQuestion(line))return [];
+      const lookup=workQuestion(line);
+      if(!lookup||lookup.action==='clarify')return [];
       previous=undefined;
       continue;
     }
