@@ -50,7 +50,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
-  const assets = createAssetKnowledge({dataDir,gallery,excluded});
+  const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy});
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
   for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource,advisor);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
@@ -59,7 +59,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const signals={db,conversations,creations,dataDir,excluded,signalIds:gallery?.reminiqueSignalIds,
     lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
     outcomes:memoryHistory?.imageChoices?.outcomes};
-  dreamHost?.onYield?.(()=>{dreams?.yieldWork();evaluations.yieldWork();});
+  dreamHost?.onYield?.(()=>{
+    dreams?.yieldWork();
+    evaluations.yieldWork();
+    assets.activity();
+  });
   const insert = db.prepare('INSERT OR IGNORE INTO links VALUES(?,?,?,?,?,?)');
   let fingerprint;
   let readingVision=false;
@@ -192,7 +196,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     return intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope,automatic:true,recipesOnly,onVerified});
   }
   return {
-    close: () => {evaluations.close();assets.close();dreams?.close();db.close();},
+    close: () => {
+      evaluations.close();
+      const released=assets.close();
+      dreams?.close();db.close();
+      return released;
+    },
     async pairRecipes(text,revision,signal) {
       if (!isWorkspaceRequest()) return [];
       const result=await promptPairs({text},signal,{revision,recipesOnly:true});

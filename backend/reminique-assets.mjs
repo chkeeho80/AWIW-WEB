@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { revisionKey } from './reminique-evidence.mjs';
-import { wemm } from './reminique-wemm.mjs';
+import { createWemm } from './reminique-wemm.mjs';
 
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const validId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
@@ -43,7 +43,7 @@ function validate(body) {
 
 // The writer owns only the rebuildable index and its own preference. The
 // reader joins the live Gallery read-only. No memory log or model prompts.
-export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
+export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
   let writer, reader, active, closed = false, epoch = 0;
   const allowed = id => validId(id) && !excluded.has(id);
@@ -317,7 +317,10 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
       if (body.action==='configure') {
         writer.prepare('INSERT OR REPLACE INTO settings VALUES(1,?)').run(Number(body.enabled));
         epoch++;
-        if (!body.enabled) active?.controller.abort();
+        if (!body.enabled) {
+          active?.controller.abort();
+          await encoder.release?.();
+        }
         return {enabled:body.enabled};
       }
       if (active) throw fail(409,'Asset search busy.');
@@ -348,6 +351,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
     forget,
     nearby,
     choiceSource,
+    activity:()=>encoder.activity?.(),
     // Typing in Composer must never initialize a new index or run WeMM.
     promptScope() {
       if (closed || active) return null;
@@ -358,6 +362,11 @@ export function createAssetKnowledge({dataDir,gallery,excluded,encoder=wemm}) {
     request:(body,signal)=>request(body,signal),
     compare:(buffer,text,signal)=>request({action:'search',text},signal,false,buffer),
     scene:(text,signal)=>request({action:'search',text},signal,true),
-    close() { closed=true; active?.controller.abort(); reader?.close(); writer?.close(); },
+    close() {
+      closed=true;
+      active?.controller.abort();
+      reader?.close(); writer?.close();
+      return encoder.release?.();
+    },
   };
 }
