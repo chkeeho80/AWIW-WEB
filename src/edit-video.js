@@ -169,6 +169,10 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     stage.replaceChildren();mediaKey=key;
     if(!selected){stage.innerHTML=renderVideoEditEmpty(state);return;}
     const media=host.ownerDocument.createElement('video');media.controls=false;media.loop=!edit;media.autoplay=!edit;media.playsInline=true;media.preload='metadata';media.src=selected;media.setAttribute('aria-label',tr(before?'original':'processed'));
+    if(state.compare==='after'&&state.job?.workId===state.work.id){
+      media.dataset.evResult=state.job.id;
+      media.dataset.evWork=state.work.id;
+    }
     media.addEventListener('loadedmetadata',()=>{if(mediaKey!==key)return;const pending=media.dataset.evSourceSeek;try{media.currentTime=Math.min(Math.max(0,pending===undefined?alignedTime:Number(pending)),Math.max(0,media.duration-.001));}catch{}delete media.dataset.evSourceSeek;livePreview?.update();},{once:true});
     media.addEventListener('error',()=>{const node=host?.querySelector('[data-ev-player-error]');if(node){node.hidden=false;node.textContent=tr('mediaError');}});
     for(const event of ['timeupdate','seeked','loadedmetadata'])media.addEventListener(event,()=>{timeline?.update();if(event==='loadedmetadata')stageView?.layout();});

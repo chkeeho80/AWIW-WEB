@@ -292,6 +292,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     signals.reset();
     return status(true);
   }
+  function allowSituationAssets(ids){
+    return !open().prepare(`SELECT 1 FROM json_each(?) WHERE value IN (SELECT asset FROM excluded)
+      OR value IN (SELECT asset FROM memory_omitted) LIMIT 1`).get(JSON.stringify(ids));
+  }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
     referenceVersion++;
@@ -300,6 +304,14 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     discardChoices();
     signals.reset();
     modelExperience.exclude(asset);
+    // A library exclusion also removes snapshots tied to that asset, even
+    // after its work changes. Keep the user's own decision or veto intact.
+    if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_memories'").get()){
+      connection.prepare(`UPDATE companion_memories SET content=json_remove(content,'$.situation')
+        WHERE kind IN ('pending','plan','solution','remedy') AND json_type(content,'$.situation.assets')='array'
+          AND EXISTS (SELECT 1 FROM json_each(content,'$.situation.assets') WHERE value=?)`)
+        .run(keyOf('situation-asset',asset));
+    }
     const condition=" WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)";
     connection.prepare("DELETE FROM memory_events"+condition).run(asset,'a:'+asset,asset);
     recovery.purge(connection,condition,asset);
@@ -454,7 +466,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
   return { commit, message, saved, choice, status, read, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
-    workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
+    allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
     close(){ closed=true; modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };

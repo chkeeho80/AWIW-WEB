@@ -1,5 +1,5 @@
 import { createLight } from './reminique-light.js';
-import { currentWork, localIntent, mountContinuity } from './reminique-continuity.js';
+import { currentWork, displayedEditResult, localIntent, mountContinuity } from './reminique-continuity.js';
 import { mountDreams } from './reminique-dreams.js';
 import { mountImpressions } from './reminique-impressions.js';
 import { mountAssociation } from './reminique-association.js';
@@ -305,6 +305,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     for(let i=history.length-1;i>=0 && recent.length<4 && history[i].brain===brain && history[i].scopeId===scopeId;i--)
       recent.unshift({message:history[i].message,reply:history[i].reply});
     const payload={brain,message,history:recent,language:getLocale()==='ko'?'ko':'en',area:currentArea(),...scope};
+    const displayed=displayedEditResult(scope.work);
+    if(displayed)payload.displayed=displayed;
     const lines=new Set(message.split('\n'));
     const reused=[...draftSources].filter(([,text])=>lines.has(text)).map(([id])=>id);
     if(reused.length)payload.reused=reused;

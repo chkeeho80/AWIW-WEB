@@ -1,4 +1,5 @@
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { editResultId } from './reminique-situation.mjs';
 import { validWork } from './reminique-works.mjs';
 
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, code });
@@ -23,7 +24,10 @@ export function createCompanion(brain,continuity,connections) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
     if (method!=='POST') throw fail(405,'Send a message with POST.');
     const extra=invitations.has(body?.invitation)?['invitation']:[];
-    if(validWork(body?.work,body?.area))extra.push('work');
+    if(validWork(body?.work,body?.area)){
+      extra.push('work');
+      if(body.work.kind==='edit'&&editResultId(body.displayed))extra.push('displayed');
+    }
     if(connections&&Array.isArray(body?.proposals)&&body.proposals.length>0&&body.proposals.length<=12&&
         body.proposals.every(key=>typeof key==='string'&&/^[a-f0-9-]{36}$/.test(key))){
       if(extra.includes('work'))extra.push('proposals');
@@ -45,7 +49,7 @@ export function createCompanion(brain,continuity,connections) {
       bound.throwIfAborted();
       let memory;
       const started=!history.length&&!body.invitation&&!body.proposals&&!body.reused;
-      try {memory=await continuity?.prepare({message,area,work:body.work,reused:body.reused,started,previous:history.at(-1)},bound);} catch { /* Memory outages do not prevent chat. */ }
+      try {memory=await continuity?.prepare({message,area,work:body.work,displayed:body.displayed,reused:body.reused,started,previous:history.at(-1)},bound);} catch { /* Memory outages do not prevent chat. */ }
       bound.throwIfAborted();
       const invited=body.invitation?{checkIn:'The user accepted an invitation to talk through their '+body.invitation+' work. Ask for any missing detail.'}:{};
       const voice=memory?.voice;

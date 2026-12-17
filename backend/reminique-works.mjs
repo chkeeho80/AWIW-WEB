@@ -1,3 +1,4 @@
+import { observeSituation, permitsSituation } from './reminique-situation.mjs';
 import { creationGraph, keyOf } from './reminique-creation.mjs';
 
 const areas={image:'composer',music:'composer',motion:'composer',voice:'composer',video:'composer',character:'composer',canvas:'director',edit:'edit'};
@@ -16,7 +17,7 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
     // Rebuild just this work's membership from the live saved state. A past
     // memory event may still mention a result that the creator has replaced.
     const graph=focus&&creationGraph({resolveTimelineJobs:!focus.direct}),pending=[],links=[];
-    function add(kind,work,progress={}) {
+    function add(kind,work,progress={},state) {
       if (!work || work.deletedAt || work.purgedAt || work.trashedAt || work.deleted ||
           !validWork({kind,id:work.id}) || (only && (only.kind!==kind || work.id!==only.id))) return;
       const key=keyOf(kind,work.id);
@@ -24,6 +25,7 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
       const title=String(work.name||work.title||'').trim().slice(0,100);
       found.set(key,{key,kind,title,at:stamp(work.updatedAt||work.createdAt),...progress});
       if(key!==focus?.key)return false;
+      if(focus.capture)focus.capture(kind,work,state);
       if(focus.direct)focus.id=work.id;
       return true;
     }
@@ -59,8 +61,10 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
             graph.characters([item]);
         },
         edits(state) {
-          for(const work of rows(state.works))if(add('edit',work))
-            graph.edits({sources:rows(state.sources),works:[work],jobs:rows(state.jobs)});
+          for(const work of rows(state.works))if(add('edit',work,{},state)){
+            const jobs=rows(state.jobs);
+            graph.edits({sources:rows(state.sources),works:[work],jobs:focus.capture?jobs.filter(j=>j.id===focus.displayed):jobs});
+          }
         },
         videos(list,videoFile) {
           for (const p of list) {
@@ -99,5 +103,26 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
       }catch{return [];} // Optional facts must not block decisions or a reply.
     }};
   }
-  return {catalog,find,review};
+  // Reuse the same saved identities and direct asset membership as review().
+  // Take the point before an AI reply. Check revocation again at commit.
+  async function capture(key,only,displayed,omitted){
+    const version=memoryHistory?.choiceReferenceVersion?.();
+    let point;
+    const focus={key,direct:true,displayed,capture(kind,work,state){
+      if(version===undefined||!permitsSituation(kind,omitted))return;
+      try{
+        const values=observeSituation(key,kind,work,state,displayed);
+        if(values)point={kind,...values};
+      }catch{ /* An incomplete observation must not prevent the conversation. */ }
+    }};
+    const selected=await catalog(only,null,focus);
+    const assets=[...focus.members.keys()];
+    return {catalog:selected,observation:(workKey,hidden)=>{
+      if(!point||workKey!==key||!selected.has(key)||!permitsSituation(point.kind,hidden)||
+          version!==memoryHistory.choiceReferenceVersion()||assets.length>64)return;
+      if(assets.length&&!memoryHistory.allowSituationAssets?.(assets))return;
+      return {...point,...(assets.length?{assets:assets.map(id=>keyOf('situation-asset',id))}:{})};
+    }};
+  }
+  return {catalog,find,review,capture};
 }

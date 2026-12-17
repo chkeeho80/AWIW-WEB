@@ -9,6 +9,47 @@ import { byRecall, resting, recallLabel, recallIntent, renderRecall } from './re
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
   'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
 const here=()=>areas[location.hash.slice(1).split('?')[0]];
+// The active tab identifies a work. Only a loaded, single result player
+// identifies an output. The server checks ownership and source revision.
+export function displayedEditResult(work){
+  if(work?.kind!=='edit'||document.hidden)return;
+  const videos=document.querySelectorAll('[data-ev-stage] video[data-ev-result]');
+  const video=videos[0];
+  if(videos.length!==1||video.dataset.evWork!==work.id||video.error||video.readyState<2||
+      video.closest('[hidden]')||!video.getClientRects().length)return;
+  const id=video.dataset.evResult;
+  if(id&&video.currentSrc===location.origin+'/api/edit-video/jobs/'+id+'/file')return id;
+}
+
+export function situationLabel(s,L){
+  const names={edit:L('영상 편집','Video edit'),image:L('이미지','Image'),motion:L('모션','Motion'),
+    music:L('음악','Music'),voice:L('음성','Voice'),video:L('영상','Video'),
+    canvas:L('캔버스','Canvas'),character:L('캐릭터','Character')};
+  const parts=[names[s.kind],s.basis!=='displayed'?L('당시 저장값','Saved at the time'):
+    s.mode==='preview'?L('표시된 미리보기','Displayed preview'):L('표시된 출력','Displayed export')];
+  if(s.revision)parts.push(L('버전 ','Version ')+s.revision);
+  if(s.savedRevision&&s.savedRevision!==s.revision)parts.push(L('당시 저장본은 버전 ','Saved version ')+s.savedRevision);
+  if(s.width&&s.height)parts.push(s.width+' × '+s.height);
+  if(s.fontSize)parts.push(L('자막 ','Captions ')+s.fontSize+'px');
+  if(s.outline!=null)parts.push(L('테두리 ','Outline ')+s.outline+'px');
+  if(s.subtitles===false)parts.push(L('자막 꺼짐','Captions off'));
+  if(s.brightness)parts.push(L('밝기 ','Brightness ')+s.brightness);
+  if(s.bars)parts.push(L('상하 여백 ','Letterbox ')+Math.round(s.bars*100)+'%');
+  if(s.muted)parts.push(L('음소거','Muted'));
+  else if(s.gainDb)parts.push(s.gainDb+' dB');
+  if(s.modelRecorded)parts.push(L('같은 모델인지 비교 가능','Model available for comparison'));
+  if(s.loras!=null)parts.push(L('LoRA '+s.loras+'개',s.loras+' LoRAs'));
+  if(s.steps)parts.push(L(s.steps+'단계',s.steps+' steps'));
+  if(s.cfg!=null)parts.push('CFG '+s.cfg);
+  if(s.bpm)parts.push(s.bpm+' BPM');
+  if(s.seconds)parts.push(s.seconds+L('초','s'));
+  if(s.reference)parts.push(L('참조 음성','Voice reference'));
+  if(s.clips!=null)parts.push(L('클립 '+s.clips+'개',s.clips+' clips'));
+  if(s.references!=null)parts.push(L('참조 '+s.references+'개',s.references+' references'));
+  if(s.cards!=null)parts.push(L('카드 '+s.cards+'개',s.cards+' cards'));
+  return parts.join(' · ');
+}
+
 export function currentWork() {
   const kind=here();
   if(!kind)return {};
@@ -130,6 +171,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       const step=element(body,'span','','rmc-decision-step');
       element(step,'small',stamp(row)+' · '+status(row)+(row.paused?L(' · 참고 중지',' · Paused'):''));
       element(step,'span',row.text);
+      if(row.situation)element(step,'small',situationLabel(row.situation,L),'rmc-situation');
       if(forget)forget(step,row);
     }
     expand(open);
@@ -335,6 +377,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         const type=row.kind==='remedy'?L('방법에 대한 반응','Method feedback'):row.kind==='solution'?L('해결 방법','Solution'):['plan','pending'].includes(row.kind)?status(row):row.kind==='note'?L('직접 남김','Note'):L('직접 말한 이유와 취향','Reason or preference');
         element(block,'small',(past.length?stamp(row):date)+' · '+type+(row.paused?L(' · 참고 중지',' · Paused'):''));
         element(block,'div',describe(row));
+        if(row.situation)element(block,'small',situationLabel(row.situation,L),'rmc-situation');
         if(!row.paused && row.text) button(block,L('입력창에 넣기','Add to draft'),()=>insert(row.text,row.id));
         if(row.recall&&!row.paused){
           block.dataset.level=row.recall.level;

@@ -1,3 +1,4 @@
+import { situationSummary } from './reminique-situation.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
 import { keyOf } from './reminique-creation.mjs';
@@ -93,14 +94,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   }
   const personality=createPersonality(db,settings);
   const journal=async()=>(await conversations()).reasons.read();
+  // Keep private comparison keys outside the objects used by recall,
+  // handoff, dreams and provider context. Only the journal projects details.
+  const situations=new WeakMap();
   function items(statement=list,...args) {
     expire.run(Date.now()-30*day);
     // Group before filtering. A paused or forgotten decision must never
     // put a superseded one back in force.
     const seen=new Set(),now=Date.now(),observe=progressHistory();
     const rows=statement.all(...args).map(({content,...row})=>{
-      const {retired,uses,priority,...record}=JSON.parse(content);
+      const {retired,uses,priority,situation,...record}=JSON.parse(content);
       const item={...row,...record};
+      if(situation)situations.set(item,situation);
       if(retired&&journalOnly(row))item.past=true;
       const subject=!journalOnly(row)&&item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
       if(subject){
@@ -154,12 +159,31 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // finish out of order. A setting change, forget, clear or priority update
   // breaks the range. Never use this exception for preferences or edits.
   let workWrites;
-  function saveWork(rows,key,area,at,state){
+  const experiential=row=>row.kind==='solution'||progressOf(row)?.type==='stopped';
+  async function capture(key,rows,reaction,only,displayed){
+    if(reaction?reaction.rejected||!reaction.workKey:!rows.some(experiential))return;
+    const state=settings();
+    if(!state.active)return;
+    try{return await works.capture?.(key,only,displayed,state.omitted);}
+    catch{ /* Use the normal work lookup without attaching a situation. */ }
+  }
+  function observed(row,key,state,observation){
+    if(!observation||!state.active)return row;
+    try{
+      const situation=observation(key,state.omitted);
+      if(situation)return {...row,situation};
+    }catch{ /* Preserve explicit user statements if metadata is unavailable. */ }
+    return row;
+  }
+  function saveWork(rows,key,area,at,state,observation){
     const accepted=rows.filter(row=>allowed(row,state));
     if(!accepted.length)return;
     const result=transaction(()=>{
       let saved;
-      for(const [i,row] of accepted.entries())saved=save({...row,workKey:key},area,at+i,state)??saved;
+      for(const [i,row] of accepted.entries()){
+        const item=experiential(row)?observed(row,key,state,observation):row;
+        saved=save({...item,workKey:key},area,at+i,state)??saved;
+      }
       return saved;
     });
     if(result){
@@ -279,20 +303,22 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       offer:capture&&((offer)=>capture({...offer,revision,memory:state.revision})),
       solutions:recentFixes.iterate(),parent:id=>one.get(id),visible:row=>allowed(row,state)});
   }
-  function rememberReaction(offer,message,key,catalog,revision,area){
+  function rememberReaction(offer,message,key,catalog,revision,area,observation){
     if(!offer||offer.key!==key||offer.revision!==revision||offer.memory!==prefs.get().revision)return;
     const record=remedyReaction(offer,message);
     if(!record)return;
     // Re-read the source under current permissions before writing anything.
     let current;
     experience(offer.topic,key,catalog,revision,next=>{current=next;});
-    if(current?.label!==offer.label||!allowed(record,settings()))return;
-    return save(record,area,reserve(1));
+    const state=settings();
+    if(current?.label!==offer.label||!allowed(record,state))return;
+    const trial=record.workKey===key&&!record.rejected;
+    return save(trial?observed(record,key,state,observation):record,area,reserve(1));
   }
   let lastOffer;
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
-  async function prepare({message,area,work,reused=[],started=false,previous},signal) {
+  async function prepare({message,area,work,displayed,reused=[],started=false,previous},signal) {
     const last=lastOffer;
     lastOffer=undefined;
     if (skip(message)) return;
@@ -307,10 +333,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const reaction=free&&last&&previous&&last.digest===fingerprint(previous)&&
       last.key===keyOf(work.kind,work.id)&&remedyReaction(last,message);
     const topic=free&&!reaction?experienceTopic(message):undefined;
-    const feedbackCatalog=reaction?await works.catalog():undefined;
-    let offer;
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'?reserve(1):undefined;
+    const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed);
+    const feedbackCatalog=reaction?(point?.catalog??await works.catalog()):undefined;
+    let offer;
     // Exact repetitions count. Inside a longer message, require both the
     // user's explicit insertion and a complete, unchanged line.
     const inserted=new Set(reused),lines=new Set(message.split(/\r?\n/));
@@ -325,7 +352,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     let workKey;
     if (work && (matches.length || (candidate && candidate.kind!=='reason'))) {
-      const selected=await works.find(work);
+      const selected=point?point.catalog.get(keyOf(work.kind,work.id)):await works.find(work);
       if(!selected) return;
       workKey=selected.key;
       if(candidate&&!rows.length)candidate.workKey=workKey;
@@ -386,7 +413,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           const sent=delivered(offer,reply);
           if(sent)lastOffer={...sent,digest:fingerprint({message,reply})};
         }
-        if(reaction&&live)return rememberReaction(last,message,last.key,feedbackCatalog,autoRevision,area);
+        if(reaction&&live)return rememberReaction(last,message,last.key,feedbackCatalog,autoRevision,area,point?.observation);
         if(matches.length&&live){
           const eligible=matches.filter(row=>row.workKey===workKey&&allowed(row,live.state,live.reasons));
           for(const row of eligible)reuse(row,Date.now());
@@ -394,12 +421,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         }
         if (!candidate) return;
         if(rows.length){
-          if(live)return saveWork(rows,workKey,area,at,live.state);
+          if(live)return saveWork(rows,workKey,area,at,live.state,point?.observation);
           const now=settings();
           if(now.active&&workWrites?.key===workKey&&initial.revision>=workWrites.from&&now.revision===workWrites.to&&
               autoRevision===now.auto.revision&&rows.every(row=>!row.edit&&
                 (row.subject==='next'||progressOf(row)?.key)))
-            return saveWork(rows,workKey,area,at,now);
+            return saveWork(rows,workKey,area,at,now,point?.observation);
           return;
         }
         if (live && allowed(candidate,live.state,live.reasons)) {
@@ -544,7 +571,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       page.info.resting=memories.some(row=>isResting(row)&&visible(row));
     }
     const resting=quick&&!scoped&&latest.active&&!memories.length&&items().some(row=>isResting(row)&&visible(row));
-    memories=(page?.rows??memories).map(row=>({...row,paused:!visible(row)}));
+    memories=(page?.rows??memories).map(row=>{
+      const paused=!visible(row);
+      const situation=!paused&&!quick&&situationSummary(situations.get(row),latest.omitted);
+      return {...row,paused,...(situation?{situation}:{})};
+    });
     const activity=review&&latest.active&&review.activity(latest.omitted);
     return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,
       style:latest.auto.style,questions:journal.enabled && questions.enabled,...paceInfo(latest,journal),memories,
@@ -588,7 +619,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function rememberDecision(workKey,text,revision){
     return rememberTurn(workKey,text,revision)?.kind;
   }
-  function rememberTurn(workKey,text,revision,focus){
+  function rememberTurn(workKey,text,revision,focus,observation){
     const state=settings();
     if(!state.active||state.auto.revision!==revision)return;
     const rows=workDecisions(text);
@@ -600,7 +631,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       }
     }
     if(!rows.length)return;
-    const kind=saveWork(rows,workKey,'synavique',reserve(rows.length),state);
+    const kind=saveWork(rows,workKey,'synavique',reserve(rows.length),state,observation);
     if(!kind)return;
     return {kind,focus:rows.length===1&&rows[0].subject?{workKey,revision:prefs.get().revision,subject:rows[0].subject}:undefined};
   }
@@ -613,7 +644,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,snapshot,episode,experience,rememberReaction,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,snapshot,episode,experience,capture,rememberReaction,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

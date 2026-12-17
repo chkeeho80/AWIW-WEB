@@ -165,7 +165,9 @@ export function createWorkHandoff({workMemory,store,runs}){
     if(!ordinary&&!topic&&!reaction)return;
     const {works,continuity,reference}=await workMemory();
     const review=recall||episode?await works.review?.(link.key):null;
-    const catalog=review?null:await works.catalog();
+    // A room link proves the saved work, not what a player is displaying.
+    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction);
+    const catalog=review?null:point?.catalog??await works.catalog();
     const work=review?review.work:catalog.get(link.key);
     if(!work)return {state:'missing'};
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
@@ -173,7 +175,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     if(!live())return {state:'paused'};
     if(reaction&&!decisions.length&&!follow&&!episode&&!focus&&!question&&!recall){
       if(!link.saved){
-        const saved=continuity.rememberReaction?.(link.previous,text,link.key,catalog,link.revision,'synavique');
+        const saved=continuity.rememberReaction?.(link.previous,text,link.key,catalog,link.revision,'synavique',point?.observation);
         link.saved=saved?'saved':'empty';
       }
       if(link.saved==='saved')return {state:link.saved,prompt:['<reminique_work>',reactionHint,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
@@ -193,7 +195,7 @@ export function createWorkHandoff({workMemory,store,runs}){
       // Record the accepted user statement exactly once, before a provider
       // retry. The statement itself is already part of this turn.
       if(!link.saved){
-        const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus);
+        const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus,point?.observation);
         if(saved?.focus&&sequence===link.sequence)
           last={room:link.roomId,token:link.token,revision:link.revision,focus:saved.focus,until:Date.now()+300000};
         link.saved=saved?'saved':decisions.length?'paused':'empty';
