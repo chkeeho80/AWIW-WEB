@@ -104,7 +104,8 @@ export function experienceHint({topic,key,catalog,solutions,parent,visible,omitt
   if(!catalog.has(key)||(omitted.has('sound')&&['music','effect','speech'].includes(topic))||
     (topic==='music'&&omitted.has('tempo')))return;
   const excluded=new Set(feedback.map(row=>row.label)),blocked=new Set();
-  let local,other;
+  // fixesFor yields the current work before cross-work candidates.
+  let label;
   // Reject the method across duplicate successes, not just one source row.
   // Re-derive even a blocked label from visible evidence. No stored text is sent.
   for(const record of solutions){
@@ -116,13 +117,10 @@ export function experienceHint({topic,key,catalog,solutions,parent,visible,omitt
     if(!stop||stop.workKey!==fix.workKey)continue;
     const remedy=remedyFor(stop.decision,fix.decision);
     if(!remedy||remedy.topic!==topic)continue;
-    const {label}=remedy;
-    if(excluded.has(label))blocked.add(label);
-    else if(fix.workKey===key)local??=label;
-    else other??=label;
-    if(local&&blocked.size===excluded.size)break;
+    if(excluded.has(remedy.label))blocked.add(remedy.label);
+    else label??=remedy.label;
+    if(label&&blocked.size===excluded.size)break;
   }
-  const label=local??other;
   const guard=blocked.size?'이 작품에서 보류 중인 방법은 “'+[...blocked].join('”, “')+'”입니다. 이번 제안에서는 해당 방법을 제외하세요. 이전 대화에 나와도 다시 권하거나 변형해서 제안하지 마세요. ':'';
   // Compare only active, verified failures for this work. A second
   // unresolved failure or an explicit refusal prevents reconsideration.

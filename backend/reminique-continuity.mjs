@@ -59,10 +59,15 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   let pendingReaction;
   const bump=db.prepare('UPDATE companion_control SET revision=revision+1 WHERE id=1');
   const workField="json_extract(content,'$.workKey')";
+  const reactionScope="(kind='remedy' OR (kind='solution' AND json_extract(content,'$.retryOf') IS NOT NULL))";
+  const fixTopic="json_extract(content,'$.remedyTopic')";
   const extended="json_extract(content,'$.priority')='hold' OR json_extract(content,'$.uses[#-1]') IS NOT NULL";
   db.exec(`CREATE INDEX IF NOT EXISTS companion_work ON companion_memories(${workField},at);
     CREATE INDEX IF NOT EXISTS companion_time ON companion_memories(at);
     CREATE INDEX IF NOT EXISTS companion_kind ON companion_memories(kind,at);
+    CREATE INDEX IF NOT EXISTS companion_reactions ON companion_memories(json_extract(content,'$.topic'),at) WHERE ${reactionScope};
+    CREATE INDEX IF NOT EXISTS companion_fix_local ON companion_memories(${fixTopic},${workField},at) WHERE kind='solution';
+    CREATE INDEX IF NOT EXISTS companion_fix_topic ON companion_memories(${fixTopic},at) WHERE kind='solution';
     CREATE INDEX IF NOT EXISTS companion_extended ON companion_memories(at) WHERE ${extended};
     CREATE INDEX IF NOT EXISTS companion_note ON companion_memories(area,json_extract(content,'$.text')) WHERE kind='note';`);
   const select=where=>db.prepare('SELECT * FROM companion_memories '+where+' ORDER BY at DESC,rowid DESC');
@@ -73,11 +78,38 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     "AND json_extract(content,'$.subject')='purpose' ORDER BY at DESC,rowid DESC LIMIT 1");
   const history=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending','solution') AND (at>=? OR "+extended+")");
   const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?");
-  // Only bounded, indexed reads on a matching request. Resolve the original
-  // interruption by ID, never by proximity or a title. Do not reinforce a hint.
-  const recentFixes=db.prepare("SELECT * FROM companion_memories WHERE kind='solution' ORDER BY at DESC,rowid DESC LIMIT 96");
+  // Backfill only the search key of older journals. An empty key marks an
+  // unclassified pair. Keep it on the source so forget/clear need no cleanup.
+  // Bind NULL so SQLite seeks the topic index instead of scanning all fixes.
+  const unindexedFixes=db.prepare(`SELECT rowid,at,content FROM companion_memories
+    WHERE kind='solution' AND ${fixTopic} IS ? LIMIT 256`);
+  const indexFix=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.remedyTopic',?) WHERE rowid=?");
+  function indexEarlierFixes(){
+    if(!unindexedFixes.get(null))return;
+    transaction(()=>{
+      for(let batch=unindexedFixes.all(null);batch.length;batch=unindexedFixes.all(null)){
+        for(const {rowid,at,content} of batch){
+          const fix=JSON.parse(content);
+          const parent=typeof fix.solutionFor==='string'&&one.get(fix.solutionFor);
+          const stop=parent?.kind==='pending'&&parent.at<at&&{...JSON.parse(parent.content),kind:parent.kind};
+          const remedy=stop&&typeof stop.subject==='string'&&stop.workKey===fix.workKey&&remedyFor(stop,fix);
+          indexFix.run(remedy?.topic??'',rowid);
+        }
+      }
+    });
+  }
+  // Stream this work first, then other works, newest first in each.
+  // The index only routes candidates. Revalidate both sources at use time.
+  const byProblem=`WHERE kind='solution' AND ${fixTopic}=? AND ${workField}`;
+  const ownFixes=select(byProblem+'=?');
+  const otherFixes=select(byProblem+'<>?');
+  function* fixesFor(topic,key){
+    indexEarlierFixes();
+    yield* ownFixes.iterate(topic,key);
+    yield* otherFixes.iterate(topic,key);
+  }
   const settingsTrials=select("WHERE kind='trial' AND "+workField+"=? AND json_extract(content,'$.topic')=?");
-  const reactions=select("WHERE (kind='remedy' OR (kind='solution' AND json_extract(content,'$.retryOf') IS NOT NULL)) AND ("+workField+"=? OR "+workField+" IS NULL) AND json_extract(content,'$.topic')=?");
+  const reactions=select(`WHERE ${reactionScope} AND (${workField}=? OR ${workField} IS NULL) AND json_extract(content,'$.topic')=?`);
   const retireFailure=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) "+
     "WHERE kind='remedy' AND "+workField+"=? AND json_extract(content,'$.topic')=? "+
     "AND json_extract(content,'$.label')=? AND json_extract(content,'$.rejected')=0 AND at<?");
@@ -186,7 +218,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     // put a superseded one back in force.
     const seen=new Set(),now=Date.now(),observe=progressHistory();
     const rows=statement.all(...args).map(({content,...row})=>{
-      const {retired,uses,priority,situation,...record}=JSON.parse(content);
+      const {retired,uses,priority,situation,remedyTopic,...record}=JSON.parse(content);
       const item={...row,...record};
       if(situation)situations.set(item,situation);
       if(retired&&journalOnly(row))item.past=true;
@@ -322,7 +354,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       replaced=items(remedies,record.workKey,parent.id).find(row=>!row.past);
       if(replaced?.text===record.text||replaced?.at>=at)return 'skipped';
       recovered=remedyFor(parent,record);
-      record={...record,solutionFor:parent.id};
+      record={...record,solutionFor:parent.id,remedyTopic:recovered?.topic??''};
       // One confirmed result can answer both a recorded interruption and
       // an earlier failed attempt. Retain a single, independently forgettable row.
       if(recovered?.topic==='caption'&&record.situation){
@@ -516,7 +548,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         }
         capture({...offer,revision,memory:state.revision});
       }),
-      solutions:recentFixes.iterate(),parent:id=>one.get(id),visible:row=>allowed(row,state)});
+      solutions:fixesFor(topic,key),parent:id=>one.get(id),visible:row=>allowed(row,state)});
   }
   function rememberReaction(offer,message,key,catalog,revision,area,observation){
     if(!offer||offer.key!==key||offer.revision!==revision||offer.memory!==prefs.get().revision)return;
