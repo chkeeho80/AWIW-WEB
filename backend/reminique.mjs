@@ -199,7 +199,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     close: () => {
       evaluations.close();
       const released=assets.close();
-      dreams?.close();db.close();
+      continuity?.close();dreams?.close();db.close();
       return released;
     },
     async pairRecipes(text,revision,signal) {

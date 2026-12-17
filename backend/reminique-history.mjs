@@ -318,6 +318,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       connection.prepare('DELETE FROM companion_forecasts WHERE ? IN (SELECT value FROM json_each(assets))')
         .run(keyOf('situation-asset',asset));
     }
+    if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_forecast_readings'").get()){
+      connection.prepare('DELETE FROM companion_forecast_readings WHERE ? IN (SELECT value FROM json_each(assets))')
+        .run(keyOf('situation-asset',asset));
+    }
     const condition=" WHERE asset=? OR owner=? OR (action='refined' AND anchor=?)";
     connection.prepare("DELETE FROM memory_events"+condition).run(asset,'a:'+asset,asset);
     recovery.purge(connection,condition,asset);

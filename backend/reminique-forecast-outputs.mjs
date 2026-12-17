@@ -15,8 +15,7 @@ function submitted(kind,scope,d){
   if(p?.series===scope.series)return p.letters??p.bpm??p.steps;
 }
 
-export async function verifiedForecastOutputs(db,history,source,runKey,hash,signal){
-  const api=history.forecastMedia(),tests=await api.tests();
+export async function verifiedForecastOutputs(db,history,source,runKey,hash,signal,api,tests){
   const jobs=matchingJobs(api,source,j=>runKey(j.origin==='composer-image'?'image':'music',j.environmentId,j.promptId));
   const now=Date.now(),found=new Map(),slots=new Map(),denied=new Set(),outputs=new Map();
   const saved=db.prepare("SELECT at FROM memory_events WHERE action='saved' AND asset=? AND anchor=?");

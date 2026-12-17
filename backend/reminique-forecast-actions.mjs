@@ -1,3 +1,4 @@
+import { createForecastLearning } from './reminique-forecast-learning.mjs';
 import { keyOf,receiptKey } from './reminique-creation.mjs';
 import { axis } from '../src/reminique-forecast.js';
 import { trialValues } from './reminique-retries.mjs';
@@ -17,7 +18,7 @@ const date=at=>new Date(at).toDateString();
 
 // Store only equality keys for issued forecasts, newly attached runs and
 // pointers to real input events. No additional copy of a draft or media.
-export function createForecastActions(db,history,settings){
+export function createForecastActions(db,history,settings,onUse){
   if(!history?.onForecastCommit||!history.forecastAsset||!history.forecastMedia)
     return {issued(){},assess:async()=>[]};
   db.exec(`CREATE TABLE IF NOT EXISTS companion_forecast_scope(
@@ -37,6 +38,10 @@ export function createForecastActions(db,history,settings){
       DELETE FROM companion_forecast_runs WHERE target=OLD.target;
       DELETE FROM companion_forecast_uses WHERE NOT EXISTS(SELECT 1 FROM companion_forecast_scope);
     END;`);
+  const learning=createForecastLearning(db,history);
+  const hasUse=db.prepare('SELECT 1 FROM companion_forecast_uses LIMIT 1');
+  const interested=db.prepare(`SELECT 1 FROM companion_forecast_scope s
+    JOIN companion_forecast_runs r USING(target) WHERE s.owner=? LIMIT 1`);
   const pending=db.prepare(`SELECT s.*,f.kind,f.at,f.expected FROM companion_forecast_scope s
     JOIN companion_forecasts f USING(target) WHERE f.result IS NULL AND f.at>? ORDER BY f.at DESC`);
   const start=db.prepare('INSERT OR IGNORE INTO companion_forecast_scope VALUES(?,?,?,?,?)');
@@ -109,14 +114,16 @@ export function createForecastActions(db,history,settings){
       const stamp=version(e.asset);
       if(stamp&&use.run(e.seq,stamp).changes)added=true;
     }
-    if(added)db.prepare(`DELETE FROM companion_forecast_uses WHERE seq IN (
+    if(!added)return;
+    db.prepare(`DELETE FROM companion_forecast_uses WHERE seq IN (
       SELECT seq FROM companion_forecast_uses ORDER BY seq DESC LIMIT -1 OFFSET 4096)
       OR seq IN (SELECT u.seq FROM companion_forecast_uses u JOIN memory_events e ON e.seq=u.seq WHERE e.at<?)`).run(new Date(at-30*day).toISOString());
+    onUse?.();
   }
   history.onForecastCommit?.(committed);
   let eventTable;
-  function uses(output,s,state,catalog){
-    eventTable??=db.prepare(`SELECT e.owner,e.at,u.stamp FROM memory_events e
+  function uses(output,s,state,catalog,until){
+    eventTable??=db.prepare(`SELECT e.seq,e.owner,e.at,u.stamp FROM memory_events e
     JOIN companion_forecast_uses u ON u.seq=e.seq WHERE e.asset=? AND e.at>=?
     AND NOT EXISTS(SELECT 1 FROM memory_events later WHERE later.owner=e.owner AND later.asset=e.asset
       AND later.seq>e.seq AND later.action IN ('removed','role','added'))
@@ -124,27 +131,36 @@ export function createForecastActions(db,history,settings){
     const {asset,stamp,at}=output;
     return eventTable.all(asset,new Date(at).toISOString()).flatMap(e=>{
       const key=e.owner.slice(2),w=catalog.get(key),time=Date.parse(e.at);
-      if(!w||key===s.owner||!permitsSituation(w.kind,state.omitted)||e.stamp!==stamp||!(time>at&&time<=Date.now()))return [];
-      return [{key,day:date(time)}];
+      if(!w||key===s.owner||!permitsSituation(w.kind,state.omitted)||e.stamp!==stamp||!(time>at&&time<=Date.now()&&time<until))return [];
+      return [{key,day:date(time),at:time,seq:e.seq}];
     });
   }
-  async function assess(live,state,catalog,signal){
-    if(!state.active||!live.size||!db.prepare('SELECT 1 FROM companion_forecast_uses LIMIT 1').get())return [];
-    const scopes=pending.all(Date.now()-30*day).filter(s=>live.has(s.target)&&
-      catalog.get(s.owner)?.kind===s.kind&&permitsSituation(s.kind,state.omitted));
+  async function assess(live,state,catalog,signal,context){
+    if(!state.active)return [];
+    const until=context?.until??Infinity;
+    const scopes=live.size&&hasUse.get()?pending.all(Date.now()-30*day).filter(s=>live.has(s.target)&&
+      catalog.get(s.owner)?.kind===s.kind&&permitsSituation(s.kind,state.omitted)):[];
+    if(!scopes.length&&!context?.graded.size)return [];
     const source=new Map();
     for(const s of scopes)for(const run of runs.all(s.target)){
       if(!source.has(run.run))source.set(run.run,[]);
       source.get(run.run).push({...run,scope:s});
     }
-    if(!source.size)return [];
-    const outputs=await verifiedForecastOutputs(db,history,source,runKey,hash,signal);
-    const totals=new Map();
+    const candidates=[];
+    const api=history.forecastMedia(),tests=await api.tests();
+    const outputs=source.size?await verifiedForecastOutputs(db,history,source,runKey,hash,signal,api,tests):new Map();
+    signal?.throwIfAborted();
+    context?.validate();
     for(const s of scopes){
-      const evidence=outputs.get(s.target)??[];
-      const seen=evidence.flatMap(o=>uses(o,s,state,catalog).map(u=>({...u,output:o})));
+      const evidence=(outputs.get(s.target)??[]).filter(o=>o.at<until);
+      const seen=evidence.flatMap(o=>uses(o,s,state,catalog,until).map(u=>({...u,output:o})));
       const cue=forecastCue(s,evidence,seen);
-      if(!cue)continue;
+      if(cue)candidates.push({scope:s,evidence,seen,cue});
+    }
+    const totals=new Map();
+    if(context)Object.assign(context,learning.review(candidates,context,state,catalog,tests));
+    for(const {scope:s,cue} of candidates){
+      if(context?.withheld.has(s.target))continue;
       const bucket=s.kind+(cue.strong?'-repeated':cue.changed?'-changed':'-once');
       const t=totals.get(bucket)??{kind:s.kind,support:0,contradict:0,strong:0,changed:0};
       t[cue.direction]++;
@@ -154,7 +170,7 @@ export function createForecastActions(db,history,settings){
     }
     return [...totals.values()];
   }
-  return {issued,assess};
+  return {issued,assess,finish:learning.finish,hasInputs:key=>!!(hasUse.get()&&interested.get(key))};
 }
 
 // One setting, one tentative interpretation. Never turn a save, removal,

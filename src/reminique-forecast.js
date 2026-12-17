@@ -34,10 +34,31 @@ export function parseOutcome(words){
   return {kind:'edit',value};
 }
 
-// Only these fixed phrases can accompany an estimate outside the journal.
-// No user supplied text, values, source ids or counts cross this boundary.
+// A local clarification must describe reuse of this work, never a
+// generic revision, a quoted story, or a dislike inferred from deletion.
+export function reuseReason(message){
+  if(typeof message!=='string'||message.length>140||/[\r\n]/.test(message))return;
+  const t=message.normalize('NFKC').trim().replace(/^레미(?:니크)?야?[, ]+/,'').replaceAll(' ','').replace(/[.!~ㅋㅎ。]+$/,'');
+  const line=t.replace(/^(?:이거|그거|이곡|이그림|이영상)(?:는|를|을|,)?/,'');
+  if(/^(?:다시|계속|여러번)쓴이유(?:는|를)?(?:잊어줘|지워줘)$/.test(line))return 'clear';
+  if(/^(?:(?:좋아서|마음에들어서)(?:다시|계속|여러번)(?:쓴|가져온)(?:게|건)아니라,?)?(?:고치려고|수정하려고)(?:계속|다시|여러번)(?:썼어|썼어요|가져왔어|(?:가져온|쓴|가져다쓴)(?:거야|거예요|건데[?]?))$/.test(line)||
+    /^Ireuseditto(?:fix|edit)it$/i.test(line))return 'repair';
+  if(/^(?:마음에들어서|맘에들어서|좋아서)(?:다시|계속|여러번)(?:썼어|가져왔어|쓴거야|가져온거야|쓰는거야|썼어요)$/.test(line)||
+    /^IreuseditbecauseIlikedit$/i.test(line))return 'liked';
+}
+
+export function reuseReasonLabel(reason,recorded,L){
+  if(!recorded)return L('어떤 결과를 다시 썼는지 하나로 좁히지 못했어. 해석은 그대로 둘게.',
+    'I couldn’t identify one result with confidence, so I left my interpretation alone.');
+  if(reason==='clear')return L('알려준 재사용 이유를 지웠어.','I forgot the reason you gave for reusing it.');
+  if(reason==='repair')return L('고치려고 다시 쓴 거구나. 이 사용 기록으로 만족했는지는 짐작하지 않을게.',
+    'You reused it to make changes. I won’t take that as a sign you liked it.');
+  return L('마음에 들어서 다시 쓴 거구나. 이 작품을 다시 쓴 이유로 기억할게.',
+    'I’ll remember that you reused this result because you liked it.');
+}
 
 export function asksForecastReview(message){
+  if(/^(?:레미(?:니크)?야?[, ]+)?(?:내\s*)?행동(?:을|은)?\s*(?:얼마나\s*)?(?:잘\s*)?(?:이해했어|읽었어|해석했어)[?？!.~ㅋㅎ ]*$|^how well did you understand my actions[?!. ]*$/i.test(message))return true;
   if(/^(?:레미(?:니크)?야?[, ]+)?(?:내\s*)?(?:행동|사용\s*기록)(?:으로|을|를)\s*(?:보면|봤을\s*때|보고)?\s*(?:네\s*)?(?:예상|예측)(?:이|은)?\s*(?:얼마나\s*)?맞았어[?？!.~ㅋㅎ ]*$/.test(message))return true;
   return /^(?:(?:레미(?:니크)?야?|reminique)[, ]+)?(?:(?:(?:내|네|너의|그동안|최근|요즘)\s*)?(?:예측|예상)(?:을|이|은|는)?\s*(?:얼마나\s*(?:잘\s*)?(?:맞았어|맞혔어|맞췄어|맞아)|몇\s*번\s*(?:맞았어|맞혔어|맞췄어)|(?:성적|결과|정확도|적중률)(?:가|를|이|은|는)?\s*(?:어때|알려\s*줘|보여\s*줘|확인해\s*줘)?)|how accurate are your predictions|prediction accuracy)[?？!.~ㅋㅎ ]*$/i.test(message);
 }
@@ -48,7 +69,7 @@ export function verdictLabel(verdict,L){
   return '';
 }
 
-export function forecastReviewLabel(scores,L,behavior=[]){
+export function forecastReviewLabel(scores,L,behavior=[],learning=[]){
   if(!scores.length)return L('최근 30일 동안 비교할 예상이 아직 없어. 판단을 보류하거나 과거 결과를 떠올린 건 세지 않아.',
     'No forecasts to check in the last 30 days. I leave out past results and cases where I held off.');
   const labels={edit:L('자막','Captions'),image:L('이미지','Images'),music:L('음악','Music'),motion:L('동작 영상','Motion'),voice:L('음성','Voice')};
@@ -79,6 +100,22 @@ export function forecastReviewLabel(scores,L,behavior=[]){
       lines.push([labels[kind],reason,same,opposite].filter(Boolean).join(' · '));
     }
   }
+  if(learning.length){
+    lines.push(L('다시 쓴 이유나 나중 평가를 내 해석과 비교했어. 설정 예측 점수와는 따로 봐.',
+      'I track reuse and later feedback separately from forecast accuracy.'));
+    const patterns={single:L('다른 작품에 사용','Reuse'),repeated:L('여러 날 반복 사용','Repeated reuse'),changed:L('설정 변경 후 사용','Changed settings')};
+    for(const {kind,pattern,agree,disagree,held,pendingHeld,repair,liked} of learning){
+      const detail=[labels[kind],patterns[pattern]];
+      if(agree+disagree)detail.push(L('나중 평가와 일치 '+agree+'건, 불일치 '+disagree+'건',
+        agree+' agreed with later ratings, '+disagree+' differed'));
+      if(repair)detail.push(L('수정하려고 쓴 경우 '+repair+'건',repair+' reused for edits'));
+      if(liked)detail.push(L('마음에 들어서 쓴 경우 '+liked+'건',liked+' reused because you liked it'));
+      if(held)detail.push(L('해석 보류 '+held+'건',held+' held back'));
+      lines.push(detail.join(' · '));
+      if(pendingHeld)lines.push(L('최근 이 행동을 자주 잘못 읽어서 이번 '+pendingHeld+'건은 판단을 미뤘어.',
+        'I’ve misread this behavior recently, so I’m holding off on '+pendingHeld+' pending.'));
+    }
+  }
   return lines.join('\n');
 }
 export const minimumChecks=3;
@@ -107,6 +144,8 @@ export function forecastLabel(value,L){
   }
 }
 
+// Only these fixed phrases can accompany an estimate outside the journal.
+// No user supplied text, values, source ids or counts cross this boundary.
 export function forecastHint(value){
   const summary={
     worked:'같은 조건에서 이전에 좋은 결과를 확인했습니다.',

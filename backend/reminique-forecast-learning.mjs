@@ -1,0 +1,152 @@
+import { keyOf } from './reminique-creation.mjs';
+import { revisionKey } from './reminique-evidence.mjs';
+import { permitsSituation } from './reminique-situation.mjs';
+
+// Learn whether a signal is useful, never the opposite preference. A held
+// interpretation remains a private hypothesis so later answers can restore it.
+export function checkInterpretation(records,kind,pattern,owner,observed=Infinity){
+  const works=new Set([owner]),days=new Set();
+  let errors=0;
+  for(const row of records){
+    if(row.at>=observed||row.kind!==kind||row.pattern!==pattern||works.has(row.owner))continue;
+    works.add(row.owner);
+    days.add(new Date(row.at).toDateString());
+    if(!row.agrees)errors++;
+    if(works.size===5)break;
+  }
+  return {checked:works.size-1,errors,hold:errors>=3&&days.size>=3};
+}
+
+// The original answer remains in the journal. Only the pre-answer
+// interpretation and pointers to the verified evidence live here.
+export function createForecastLearning(db,history){
+  db.exec(`CREATE TABLE IF NOT EXISTS companion_forecast_readings(
+    target TEXT PRIMARY KEY,owner TEXT NOT NULL,observed INTEGER NOT NULL,pattern TEXT NOT NULL,
+    positive INTEGER NOT NULL,held INTEGER NOT NULL,refs TEXT NOT NULL,assets TEXT NOT NULL,reason TEXT);
+    CREATE TRIGGER IF NOT EXISTS companion_drop_reading AFTER DELETE ON companion_forecasts BEGIN
+      DELETE FROM companion_forecast_readings WHERE target=OLD.target;
+    END;`);
+  const rows=db.prepare('SELECT * FROM companion_forecast_readings');
+  const remove=db.prepare('DELETE FROM companion_forecast_readings WHERE target=?');
+  const put=db.prepare('INSERT OR REPLACE INTO companion_forecast_readings VALUES(?,?,?,?,?,?,?,?,?)');
+  const prepared=new WeakMap();
+  let use;
+  function visible(row,kind,state,catalog,tests,explanation){
+    if(catalog.get(row.owner)?.kind!==kind||!permitsSituation(kind,state.omitted))return false;
+    use??=db.prepare(`SELECT e.owner,e.asset FROM memory_events e
+      WHERE e.seq=? AND NOT EXISTS(SELECT 1 FROM excluded WHERE asset=e.asset)
+      AND NOT EXISTS(SELECT 1 FROM memory_omitted WHERE asset=e.asset)
+      AND NOT EXISTS(SELECT 1 FROM memory_result_feedback WHERE asset=e.asset AND field='bpm' AND delivery<>'match')`);
+    return JSON.parse(row.refs).every(([seq,stamp])=>{
+      const ref=use.get(seq),work=ref&&catalog.get(ref.owner.slice(2));
+      if(!work||!permitsSituation(work.kind,state.omitted)||tests.has(stamp))return false;
+      if(explanation&&work.key===explanation.key)explanation.matches.add(row.target);
+      const item=history.forecastAsset(ref.asset);
+      return item?.id===ref.asset&&item.availability==='available'&&!!item.signature&&
+        revisionKey(ref.asset,item.signature)===stamp;
+    });
+  }
+  function store(row){
+    put.run(row.target,row.owner,row.observed,row.pattern,row.positive,row.held,row.refs,row.assets,row.reason??null);
+  }
+  function review(candidates,{pending,graded,point,until,explanation},state,catalog,tests){
+    const known=new Map(),records=[],buckets=new Map(),withheld=new Set(),next=new Map();
+    function bucket(kind,pattern){
+      const key=kind+'/'+pattern;
+      if(!buckets.has(key))buckets.set(key,{kind,pattern,agree:0,disagree:0,held:0,pendingHeld:0});
+      return buckets.get(key);
+    }
+    const annotated=new Map();
+    function explained(row,kind){
+      const answer=JSON.parse(row.reason);
+      if(!answer||answer.at>=until)return false;
+      const group=bucket(kind,row.pattern);
+      const field=answer.reason==='repair'?'repair':'liked';
+      group[field]=(group[field]??0)+1;
+      records.push({kind,at:answer.at,pattern:row.pattern,owner:row.owner,agrees:field==='liked'});
+      withheld.add(row.target);
+      return true;
+    }
+    for(const row of rows.all()){
+      if(pending.has(row.target)){known.set(row.target,row);continue;}
+      const answer=graded.get(row.target);
+      if(!answer||answer.at<=row.observed||answer.at>=until||!visible(row,answer.kind,state,catalog,tests,explanation))continue;
+      if(explanation&&row.pattern!=='changed')annotated.set(row.target,row);
+      if(explained(row,answer.kind))continue;
+      const agrees=!!row.positive===(answer.outcome==='worked');
+      records.push({...answer,pattern:row.pattern,owner:row.owner,agrees});
+      const group=bucket(answer.kind,row.pattern);
+      if(row.held)group.held++;
+      else if(agrees)group.agree++;
+      else group.disagree++;
+    }
+    for(const {scope,cue,seen,evidence} of candidates){
+      const {owner,kind,target}=scope;
+      const pattern=cue.changed?'changed':cue.strong?'repeated':'single';
+      const relevant=seen.filter(u=>(u.output.value===scope.value)!==cue.changed);
+      const refs=JSON.stringify(relevant.map(u=>[u.seq,u.output.stamp]).sort((a,b)=>a[0]-b[0]));
+      const assets=JSON.stringify([...new Set(evidence.map(o=>keyOf('situation-asset',o.asset)))].sort());
+      const observed=Math.max(...relevant.map(u=>u.at),...evidence.map(o=>o.at));
+      if(!relevant.length||!(observed<until))continue;
+      const previous=known.get(target);
+      const same=previous&&previous.pattern===pattern&&previous.refs===refs&&previous.assets===assets&&previous.observed===observed;
+      const prior=previous?.reason&&JSON.parse(previous.reason);
+      const reason=prior&&relevant.some(u=>u.seq===prior.seq)?previous.reason:null;
+      const row={target,owner,observed,pattern,positive:Number(!cue.changed),held:same?previous.held:null,refs,assets,reason,kind};
+      next.set(target,row);
+      if(explanation&&!cue.changed){
+        annotated.set(target,row);
+        if(relevant.some(u=>u.key===explanation.key))explanation.matches.add(target);
+      }
+      if(reason)explained(row,kind);
+    }
+    records.sort((a,b)=>b.at-a.at);
+    for(const row of next.values()){
+      const {target,kind,owner,pattern}=row;
+      // Recompute pending caution when supporting answers are forgotten.
+      // Never import feedback received after this action into its reading.
+      const held=Number(checkInterpretation(records,kind,pattern,owner,row.observed).hold);
+      if(row.held!==held){
+        row.held=held;
+        if(!point)store(row);
+      }
+      if(row.held&&!row.reason){
+        withheld.add(target);
+        bucket(kind,pattern).pendingHeld++;
+      }
+    }
+    // A stated reason takes priority over indirect agreement with a later
+    // rating. Never attach "that one" when more than one result could fit.
+    if(explanation){
+      const {key,reason,matches}=explanation;
+      const list=[...annotated.values()].filter(r=>r.owner===key||matches.has(r.target));
+      if(list.length===1){
+        const row=list[0],refs=JSON.parse(row.refs);
+        const event=db.prepare('SELECT owner FROM memory_events WHERE seq=?');
+        const prev=JSON.parse(row.reason);
+        // One setting can produce several files. A vague explanation
+        // must not be applied to all of them.
+        const unique=new Set(refs.map(([,stamp])=>stamp)).size===1;
+        if(reason==='clear'?!!prev:unique){
+          const seq=refs.find(([id])=>event.get(id)?.owner==='w:'+key)?.[0]??refs[0][0];
+          explanation.recorded=true;
+          if(prev?.reason!==reason){
+            db.prepare('UPDATE companion_forecast_readings SET reason=? WHERE target=?')
+              .run(reason==='clear'?null:JSON.stringify({reason,at:until,seq}),row.target);
+            explanation.changed=true;
+          }
+        }
+      }
+    }
+    // A report may arrive before the debounced check, or without opening
+    // the star. Its preparation sees earlier events only, never the answer.
+    if(point)prepared.set(point,next);
+    return {withheld,learning:[...buckets.values()]};
+  }
+  function finish(target,point,at){
+    const frozen=prepared.get(point)?.get(target);
+    if(frozen&&frozen.observed<at)store(frozen);
+    else remove.run(target);
+  }
+  return {review,finish};
+}

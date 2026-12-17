@@ -1,4 +1,5 @@
-import { forecastLabel } from '../src/reminique-forecast.js';
+import { forecastLabel, reuseReason, reuseReasonLabel } from '../src/reminique-forecast.js';
+import { keyOf } from './reminique-creation.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { editResultId } from './reminique-situation.mjs';
 import { validWork } from './reminique-works.mjs';
@@ -48,6 +49,11 @@ export function createCompanion(brain,continuity,connections) {
     running=true;
     try {
       bound.throwIfAborted();
+      const purpose=body.work&&!body.proposals&&!body.invitation&&!body.reused&&reuseReason(message);
+      if(purpose){
+        const recorded=await continuity?.explainReuse?.(keyOf(body.work.kind,body.work.id),message,bound);
+        return {data:{reply:reuseReasonLabel(purpose,recorded,(ko,en)=>language==='ko'?ko:en)}};
+      }
       let memory;
       const started=!history.length&&!body.invitation&&!body.proposals&&!body.reused;
       try {memory=await continuity?.prepare({message,area,work:body.work,displayed:body.displayed,reused:body.reused,started,previous:history.at(-1)},bound);} catch { /* Memory outages do not prevent chat. */ }

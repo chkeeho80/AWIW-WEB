@@ -1,6 +1,6 @@
 import { delivered, reactionHint, remedyReaction } from './reminique-remedy-feedback.mjs';
 import { outcomeRequest } from './reminique-forecast.mjs';
-import { forecastHint } from '../src/reminique-forecast.js';
+import { forecastHint, reuseReason } from '../src/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceTopic } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText } from '../src/reminique-episodes.js';
@@ -174,21 +174,26 @@ export function createWorkHandoff({workMemory,store,runs}){
     const retry=!reaction&&!episode&&!focus&&!follow&&!question&&!recall&&
       (!decisions.length||(decisions.length===1&&decisions[0].kind==='solution'))&&retryReport(text,link.previous);
     const free=!reaction&&!retry&&!episode&&!focus&&!decisions.length&&!follow&&!question&&!recall;
+    const purpose=free&&reuseReason(text);
     const outcome=free&&outcomeRequest(text);
     const topic=free&&!outcome?experienceTopic(text):undefined;
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
-    if(!ordinary&&!topic&&!reaction&&!retry&&!outcome)return;
+    if(!ordinary&&!topic&&!reaction&&!retry&&!outcome&&!purpose)return;
     const {works,continuity,reference}=await workMemory();
     const reportedAt=retry||outcome?.outcome?continuity.reportTime?.():undefined;
     const review=recall||episode?await works.review?.(link.key):null;
     // A room link proves the saved work, not what a player is displaying.
-    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,outcome||(!decisions.length&&retry?.topic)||(!reaction&&topic));
+    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,outcome||(!decisions.length&&retry?.topic)||(!reaction&&topic),reportedAt);
     const catalog=review?null:point?.catalog??await works.catalog();
     const work=review?review.work:catalog.get(link.key);
     if(!work)return {state:'missing'};
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
       continuity.enabled()&&reference.read().revision===link.revision;
     if(!live())return {state:'paused'};
+    if(purpose){
+      if(!link.saved)link.saved=await continuity.explainReuse?.(link.key,text,signal,live)?'saved':'empty';
+      return {state:link.saved};
+    }
     if(outcome){
       if(outcome.outcome){
         if(!link.saved)link.saved=continuity.recordTrial?.(outcome,link.key,point,link.revision,'synavique',reportedAt)?'saved':'empty';

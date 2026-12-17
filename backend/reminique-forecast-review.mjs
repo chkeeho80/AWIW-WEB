@@ -12,7 +12,7 @@ function identity(key,point,root,value){
   if(series&&Object.hasOwn(axis,kind))return keyOf(key,[kind,series,value??point[axis[kind].field]]);
 }
 
-export function createForecastReview(db,eligible,history,settings){
+export function createForecastReview(db,eligible,history,settings,onUse){
   db.exec(`CREATE TABLE IF NOT EXISTS companion_forecasts(
       target TEXT PRIMARY KEY,kind TEXT NOT NULL,at INTEGER NOT NULL,
       expected TEXT NOT NULL,evidence TEXT NOT NULL,assets TEXT NOT NULL,result TEXT);
@@ -26,7 +26,7 @@ export function createForecastReview(db,eligible,history,settings){
     BEGIN
       DELETE FROM companion_forecasts WHERE result=OLD.id OR OLD.id IN (SELECT value FROM json_each(evidence));
     END;`);
-  const actions=createForecastActions(db,history,settings);
+  const actions=createForecastActions(db,history,settings,onUse);
   const expire=db.prepare('DELETE FROM companion_forecasts WHERE at<=?');
   expire.run(Date.now()-lifetime);
   const ready=db.prepare('SELECT 1 FROM companion_forecasts WHERE kind=? AND result IS NOT NULL AND at>? LIMIT 1 OFFSET ?');
@@ -51,13 +51,17 @@ export function createForecastReview(db,eligible,history,settings){
     if(inserted.changes)actions.issued(target,key,point,request);
     trim.run();
   }
-  function observe(row,id,at){
+  const open=db.prepare('SELECT 1 FROM companion_forecasts WHERE target=? AND result IS NULL AND at<?');
+  function observe(row,id,at,point){
     if(!row.outcome||!row.situation||(!row.retryOf&&row.kind!=='trial'))return;
     const target=identity(row.workKey,row.situation,row.retryOf);
     if(!target)return;
     // The user may have reported the result before an asynchronous reply
     // completed. No credit for a forecast made after hearing the answer.
     premature.run(target,at);
+    // A correction replaces the outcome. Never replace the earlier reading
+    // with a guess reconstructed from actions after the first answer.
+    if(actions.finish&&open.get(target,at))actions.finish(target,point,at);
     grade.run(id,target,at);
   }
   function feedback(state,key,at){
@@ -69,7 +73,7 @@ export function createForecastReview(db,eligible,history,settings){
     if(!ids.every(id=>live.has(id)))return;
     return live.get(row.result).outcome===row.expected?'hit':'miss';
   }
-  function scores(state,kind=null,catalog,pending){
+  function scores(state,kind=null,catalog,pending,graded){
     if(!state.active)return [];
     expire.run(Date.now()-lifetime);
     const rows=select.all(kind,kind);
@@ -88,6 +92,7 @@ export function createForecastReview(db,eligible,history,settings){
       if(!row.refs.every(id=>live.has(id)))continue;
       const actual=live.get(row.result)?.outcome;
       if(row.result&&!actual)continue;
+      if(actual&&graded)graded.set(row.target,{kind:row.kind,at:live.get(row.result).at,outcome:actual});
       const score=totals.get(row.kind)??{kind:row.kind,hits:0,misses:0,pending:0};
       if(!actual){score.pending++;pending?.add(row.target);}
       else if(actual===row.expected)score.hits++;
@@ -97,7 +102,7 @@ export function createForecastReview(db,eligible,history,settings){
     return [...totals.values()];
   }
   const canTemper=kind=>!!ready.get(kind,Date.now()-lifetime,minimumChecks-1);
-  return {issue,observe,scores,feedback,assess:actions.assess,canTemper,last:()=>latest.get().at||0,clear:()=>clear.run()};
+  return {issue,observe,scores,feedback,assess:actions.assess,hasInputs:actions.hasInputs,canTemper,last:()=>latest.get().at||0,clear:()=>clear.run()};
 }
 
 // A poor record can soften a prediction, never manufacture one or
