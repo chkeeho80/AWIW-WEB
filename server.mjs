@@ -43,7 +43,6 @@ import { withWorkspaceReferences } from './backend/reminique-assist.mjs';
 import { readAssistantPair } from './backend/reminique-assistant-pairs.mjs';
 import { createGalleryService } from './backend/gallery.mjs';
 import { createCharacterAssetGenerationVerifier } from './backend/character-asset-provenance.mjs';
-import { createProductionMaterials } from './backend/production-materials.mjs';
 import { createImagePostprocessingService, POSTPROCESS_JSON_LIMIT } from './backend/image-postprocessing.mjs';
 import { createImagePostprocessingHdr } from './backend/image-postprocessing-hdr.mjs';
 import {matchVideoColor} from './backend/video-color-match.mjs';
@@ -310,8 +309,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
       promptIds:new Set([...(comfy.videos.projects?.referencedPromptIds?.()||[]),...composer.promptIds]),complete:characters.complete!==false};};
   const assetMentions=createAssetMentions({dataDir:resolve(dataDir)});
-  const productionMaterials=await start('productionMaterials',createProductionMaterials,{dataDir:resolve(dataDir),gallery,getJobs:()=>comfy.productionMaterialJobs?.()||[],
-    getAssetUsage:outsideAssetUsage});
   // What a canvas made belongs to that canvas: the library keeps it out of its general list until it is kept.
   const canvasAssets=createCanvasAssets({directory:resolve(dataDir,'director-canvas'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),
     outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
@@ -324,21 +321,14 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // (A job whose files the library has not read yet is looked at again next time.)
     const missing=new Set(paths.flatMap((row,at)=>found[at]?[]:[row.path]));for(const row of fresh)if(!row.files.some(file=>missing.has(resolve(output,file))))originsSeen.add(row.promptId);};
   gallery.setOriginWorksProvider?.(()=>canvasAssets.works());
-  // The library keeps what a production made along the way out of its lists. Asking production for that read the production
-  // database, its jobs and the library catalog again on the first page of every list (0.1-0.4 s, while the server waited),
-  // though nothing had changed. The answer is kept while the production database, the production jobs and the pictures
-  // in the library (added, removed, moved, replaced: not thumbnails or details still being prepared) stay as they were;
-  // a production copy removed outside the app is noticed within a minute. A canvas's own list is
-  // cheap and read every time.
-  let productionMemo=null;
-  const productionFingerprint=async()=>{const file=resolve(dataDir,'director','director.sqlite3'),mark=async name=>{try{const info=await stat(name);return info.size+':'+info.mtimeMs;}catch{return'-';}};
-    return JSON.stringify([await mark(file),await mark(file+'-wal'),gallery.catalogRevision?.()??randomUUID(),(comfy.jobOrigins?.()||[]).length,comfy.productionMaterialJobs?.()||[]]);};
+  // Reading the job origins again on the first page of every list cost time while nothing had changed: they are read again
+  // when the pictures in the library or the jobs that say where they came from change, or after a minute. A canvas's own
+  // list is cheap and read every time.
+  let originsMemo=null;
   gallery.setProductionLinksProvider?.(async options=>{const stage=typeof options?.onStage==='function'?options.onStage:null,timed=async(name,work)=>{const started=performance.now();try{return await work();}finally{stage?.(name,performance.now()-started);}};
-    const fingerprint=await timed('productionFingerprint',productionFingerprint);let owned;
-    if(!options?.force&&productionMemo?.fingerprint===fingerprint&&Date.now()-productionMemo.at<60000){owned=productionMemo.rows;stage?.('productionReusedAnswer',0);}
-    else{await timed('jobOrigins',()=>recordJobOrigins().catch(()=>{}));owned=await timed('materialLinks',()=>productionMaterials.links(options));productionMemo={fingerprint,at:Date.now(),rows:owned};}
-    return[...owned,...await timed('canvasLinks',()=>canvasAssets.links().catch(()=>[]))];});
-  comfy.setProductionMaterialContextValidator?.((context,request)=>productionMaterials.validateCreationContext(context,request));
+    const fingerprint=JSON.stringify([gallery.catalogRevision?.()??randomUUID(),(comfy.jobOrigins?.()||[]).length]);
+    if(options?.force||originsMemo?.fingerprint!==fingerprint||Date.now()-originsMemo.at>=60000){await timed('jobOrigins',()=>recordJobOrigins().catch(()=>{}));originsMemo={fingerprint,at:Date.now()};}
+    return timed('canvasLinks',()=>canvasAssets.links().catch(()=>[]));});
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
@@ -403,7 +393,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     ffmpeg:async()=>(await import('ffmpeg-static')).default,
     // Taking pictures off a character: the character store, what else in the app uses a picture, and the app's own reviewed deletion to the Recycle Bin.
     characters:()=>characterStudio,
-    usedAssets:async()=>{const outside=await outsideAssetUsage(),works=await productionMaterials.referenceUsage();if(outside.complete===false||works.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so no file was removed.'),{statusCode:409});return new Set([...outside.assetIds,...works.assetIds]);},
+    usedAssets:async()=>{const outside=await outsideAssetUsage();if(outside.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so no file was removed.'),{statusCode:409});return outside.assetIds;},
     recycle:async assetIds=>{const done=[];for(const assetId of assetIds){try{const {review}=await assetDeletions.review({items:[{kind:'image',assetId}],deleteMetadata:true}),result=await assetDeletions.apply({reviewId:review.id,nonce:review.nonce,mode:'recycle'});for(const item of result.operation.items)if(item.status==='completed')done.push(item.assetId);}catch{/* reported as not removed */}}return done;},
     app:async request=>{for(const owner of [mcpComposers,comfy,characterAssets]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{}});if(result)return result;}throw new Error('The app could not answer the walk request.');},
     environmentId:async()=>{const items=comfy?.listEnvironments?.()||[];return (items.find(item=>item.setup?.managed===true&&item.setup.origin==='awiw')||items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id||'';}})),{workspace:false});
@@ -548,10 +538,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'What the voice said is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A video on a canvas is kept in the library as a copy in the Director output folder, indexed like a saved film.
     assetOf:(environmentId,promptId,index)=>canvasAssets.find(environmentId,promptId,index),forgetAssets:()=>canvasAssets.forget(),
-    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),assetsAt:(environmentId,rows)=>canvasAssets.findMany(environmentId,rows),usedAssets:async options=>{const outside=await outsideAssetUsage(),works=await productionMaterials.referenceUsage(),mentioned=await assetMentions.referenceUsage(options);
+    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),assetsAt:(environmentId,rows)=>canvasAssets.findMany(environmentId,rows),usedAssets:async options=>{const outside=await outsideAssetUsage(),mentioned=await assetMentions.referenceUsage(options);
       // (Deleting is only right when everything that could use an asset was read: otherwise nothing is recycled, and the person is told.)
-      if(outside.complete===false||works.complete===false||mentioned.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so nothing was removed. Try again in a moment.'),{status:409,code:'asset_usage_incomplete'});
-      return new Set([...outside.assetIds,...works.assetIds,...mentioned.assetIds]);},
+      if(outside.complete===false||mentioned.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so nothing was removed. Try again in a moment.'),{status:409,code:'asset_usage_incomplete'});
+      return new Set([...outside.assetIds,...mentioned.assetIds]);},
     // Tidying a canvas sends files to the Recycle Bin through the app's own reviewed deletion, never around it.
     recycleAssets:async assetIds=>{const done=[],send=async ids=>{const {review}=await assetDeletions.review({items:ids.map(assetId=>({kind:'image',assetId})),deleteMetadata:true});
         const result=await assetDeletions.apply({reviewId:review.id,nonce:review.nonce,mode:'recycle'});for(const item of result.operation.items)if(item.status==='completed')done.push(item.assetId);};
@@ -579,8 +569,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const characterPermanentDelete=defer('characterPermanentDelete','character-deletion','/api/character-studio/characters',featureFactory('characterPermanentDelete','./backend/character-permanent-delete.mjs','createCharacterPermanentDelete',()=>({
     dataDir:resolve(dataDir),characterStudio,characterAssets,gallery,assetDeletions,purgeToken:characterPurgeToken,beginReferenceDeletion:assetReferenceGuard.beginDeletion,
     assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.())throw Object.assign(failure(409,'Wait for active generation or saved-media work to finish before permanently deleting Character files.'),{code:'CHARACTER_DELETE_REFERENCE_BUSY'});},
-    getAssetUsage:async characterId=>{const [composer,characters,films]=await Promise.all([composerWorks.referenceUsage(),characterStudio.referenceUsage({excludeCharacterId:characterId}),productionMaterials.referenceUsage()]);
-      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...films.assetIds,...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false&&films.complete!==false};},
+    getAssetUsage:async characterId=>{const [composer,characters]=await Promise.all([composerWorks.referenceUsage(),characterStudio.referenceUsage({excludeCharacterId:characterId})]);
+      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false};},
     // Names for the trash: the saved Create works and other Characters that still use a kept picture.
     describeAssetUsers:async(assetIds,characterId)=>{const wanted=new Set(assetIds),users=(await composerWorks.referencingWorks?.(assetIds)||[]).map(row=>({assetId:row.assetId,kind:'composer',workKind:row.kind,id:row.id,title:row.title,deleted:row.deleted,route:row.deleted?'':(row.kind==='image'&&row.workspace==='edit-image'?'#edit/image':'#composer/'+row.kind)+'?work='+encodeURIComponent(row.id)}));
       for(const other of (await characterStudio.get()).state.items){if(other.id===characterId||other.purgedAt)continue;const used=new Set();(function visit(v){if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object')for(const [key,item] of Object.entries(v)){if(['assetId','sourceAssetId','canonicalId','coverId'].includes(key)&&wanted.has(item))used.add(item);else if(item&&typeof item==='object')visit(item);}})(other);
@@ -738,10 +728,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       characterStudio.ready().then(service=>service.reminiqueWorks(graph.characters)),
       editVideo.ready().then(service=>service.reminiqueWorks(graph.edits)),
       comfy.videos.projects.reminiqueWorks(graph.videos),
-      productionMaterials.reminiqueWorks(graph.director),
     ]),
   })),{workspace:false});
-  const services=[reminique,editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,productionMaterials,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
+  const services=[reminique,editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,prompts,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
   services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,

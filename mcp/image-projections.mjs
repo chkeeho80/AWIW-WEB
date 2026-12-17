@@ -66,12 +66,5 @@ export function imageJob(value, input) {
     ...(Number.isSafeInteger(value.asset.fileIndex) && value.asset.fileIndex >= 0 ? { fileIndex: value.asset.fileIndex } : {}),
     url: `#assets/images?asset=${encodeURIComponent(value.asset.assetId)}`,
   };
-  const material=value?.productionMaterial;
-  if(material?.authority==='production-materials-owner-v1'&&identifier(material.workId)&&material.role==='reference'
-    &&Number.isSafeInteger(material.projectRevision)&&material.projectRevision>0){
-    result.productionMaterial={workId:material.workId,projectRevision:material.projectRevision,role:'reference',
-      ...(identifier(material.shotId)?{shotId:material.shotId}:{}),...(identifier(material.materialId)?{materialId:material.materialId}:{}),
-      url:'#assets/production?work='+encodeURIComponent(material.workId)};
-  }
   return result;
 }

@@ -136,7 +136,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   const activityObserver=onActivity;onActivity=event=>{try{const environment=state.environments.find(e=>e.id===event.data?.environmentId);activityObserver({...event,data:{...event.data,environmentName:environment?.name||event.data?.environmentName||'Removed environment'}});}catch{ /* Logging cannot block the operation. */ }};
   const dir = join(resolve(dataDir), 'comfy'), statePath = join(dir, 'state.json');
   await mkdir(join(dir, 'results'), { recursive: true });
-  let state,productionMaterialContextValidator=null,characterOutputContextValidator=null;
+  let state,characterOutputContextValidator=null;
   let fromFile = false;
   try { state = JSON.parse(await readFile(statePath, 'utf8')); fromFile = true; } catch (error) { if (error.code !== 'ENOENT') throw error; state = null; }
   let memory = null;
@@ -806,10 +806,6 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   const imageMcp = await lifecycle.start('mcp-images', () => createComfyImageMcp({ images: imageService, getEnvironment: env,
     getState: () => state, saveState: save, isClosing: () => stopping || lifecycle.closing,
     validateCharacterContext:(context,request)=>{if(typeof characterOutputContextValidator!=='function')throw fail(503,'Character output ownership is unavailable.');return characterOutputContextValidator(context,request);},
-    validateProductionContext:(context,request)=>{
-      if(typeof productionMaterialContextValidator!=='function')throw fail(503,'Production material ownership is not available; no image was submitted.');
-      return productionMaterialContextValidator(context,request);
-    },
     getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
     indexImage: (filename, options) => {
       if (typeof indexImageAsset !== 'function') throw fail(503, 'Image asset registration is unavailable. The saved original remains intact.');
@@ -1353,7 +1349,6 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   return {
     peekCharacterImageAsset: assetId => imageMcp.peekAsset(assetId),
     setCharacterOutputContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the Character output owner.');characterOutputContextValidator=validator;},
-    setProductionMaterialContextValidator:validator=>{if(typeof validator!=='function')throw new TypeError('Use the production material owner.');productionMaterialContextValidator=validator;},
     // The output files of finished jobs, as far as this app still remembers them (null where it does not).
     // The finished jobs whose results stand in a section of the library of their own, with their output files (paths under the output folder).
     reminiqueJobEvidence:()=>jobEvidence(state.jobs),
@@ -1370,10 +1365,6 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));
       return promptIds.map(id=>found.get(id)||null);},
-    productionMaterialJobs:()=>state.jobs.filter(job=>job.directorOwner||job.productionMaterial).map(job=>structuredClone(Object.fromEntries([
-      'environmentId','promptId','requestId','requestFingerprint','origin','mcpComposerRequest','mcpComposerKind','directorOwner','productionMaterial','mcpImageRequest','mcpImageAsset',
-      'assetRegistrations','status','outputsFinalized','files','submittedAt','finishedAt','createdAt'
-    ].filter(key=>job[key]!==undefined).map(key=>[key,job[key]])))),
     attachExecutionManager: (manager,{excludedOperations=()=>[]}={}) => { executionManager=manager;excludedExecutionOperations=excludedOperations;
       for (const job of stoppedAtStart) if (job.promptId) void manager.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:'interrupted'}).catch(()=>{}); },
     validateExecutionBinding,

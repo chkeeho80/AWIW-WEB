@@ -2,7 +2,6 @@ import * as z from 'zod/v4';
 import { IMAGE_EDIT_REGION_LIMITS } from './comfy-image-edit-region-options.mjs';
 import { normalizeStructureGuide } from './comfy-image-edit-engine.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
-import { productionMaterialContextSchema } from './production-material-context.mjs';
 import { characterOutputContextSchema } from './generation-output-folders.mjs';
 
 export const nativeId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/);
@@ -27,7 +26,7 @@ export const nativeImageSettingsSchema = z.strictObject({
 });
 export const nativeImageCatalogQuerySchema=z.strictObject({recipeId:text(100).optional(),choiceField:z.enum(['modelChoices','vaeChoices','modelName','clipName1','clipName2','vaeName','loras']).default('modelChoices'),choiceOffset:z.coerce.number().int().min(0).max(Number.MAX_SAFE_INTEGER).default(0),choiceLimit:z.coerce.number().int().min(1).max(100).default(30)});
 export const nativeRemixReferenceSchema=z.strictObject({runId:nativeId,candidateId:nativeId});
-export const nativeImageRequestSchema=z.strictObject({requestId:nativeRequestId,settings:nativeImageSettingsSchema,name:nativeName.optional(),remix:nativeRemixReferenceSchema.optional(),productionContext:productionMaterialContextSchema.optional(),characterContext:characterOutputContextSchema.optional()});
+export const nativeImageRequestSchema=z.strictObject({requestId:nativeRequestId,settings:nativeImageSettingsSchema,name:nativeName.optional(),remix:nativeRemixReferenceSchema.optional(),characterContext:characterOutputContextSchema.optional()});
 export const nativeEditSourceSchema=z.union([
   z.strictObject({assetId:nativeId}),
   z.strictObject({sourceId:nativeId,sourceEnvironmentId:nativeId.optional()}),
