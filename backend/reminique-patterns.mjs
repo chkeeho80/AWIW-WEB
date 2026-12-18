@@ -120,7 +120,47 @@ function styleHistory(today,blocked){
   return {observe,summary};
 }
 
-export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidence=evidenceSources(new Set()),excluded=[],imageGroups) {
+// Keep a disconnected edit in its history without treating it as an
+// independent creation or inferring a preference from an unverified path.
+const disconnected=(event,decisions)=>event.needsLink && !decisions?.tree.changes.has(event.id.slice(2));
+
+// Keep every edit in the calendar, but never make one work vote on
+// multiple days. A crop after a grade can retain it. Opposing adjustments
+// on the same path do not prove the net appearance of the final image.
+function editVotes(groups,decisions,outputs) {
+  const byWork=new Map();
+  for (const event of outputs.values()) {
+    if (event.values.medium!=='image' || !event.verified) continue;
+    const id=event.id.slice(2),root=groups?.get(id)??id;
+    if (disconnected(event,decisions)) continue;
+    if (!byWork.has(root)) byWork.set(root,[]);
+    byWork.get(root).push(event);
+  }
+  const accepted=new Map();
+  for (const [root,events] of byWork) {
+    const work=decisions?.works.get(root);
+    const path=work?.path && new Set(work.path);
+    const votes=new Map();
+    const attemptCount=work ? work.members.filter(id=>decisions.tree.changes.has(id)).length : events.length;
+    if (!path && (attemptCount>1 || work?.state==='mixed' || work?.state==='incomplete')) continue;
+    for (const event of events) {
+      if (path && !path.has(event.id.slice(2))) continue;
+      for (const [key,value] of Object.entries(event.values)) {
+        if (!value || styleFields[key]?.source!=='edit') continue;
+        const prior=votes.get(key);
+        if (prior===null || (prior && prior.values[key]!==value)) votes.set(key,null);
+        else if (!prior || event.stamp>prior.stamp) votes.set(key,event);
+      }
+    }
+    for (const [key,event] of votes) if (event) {
+      if (!accepted.has(key)) accepted.set(key,new Set());
+      accepted.get(key).add(event.id);
+    }
+  }
+  return (key,id)=>!!accepted.get(key)?.has(id);
+}
+
+export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidence=evidenceSources(new Set()),excluded=[],imageGroups,readDecisions) {
   let calendar;
   try {
     calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'});
@@ -162,7 +202,9 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
     if (old && (old.action==='saved' || action==='film')) return;
     const exact=action==='saved' && receipts.get(id.slice(2))?.find(r=>
       prior?r.at===stamp:r.fingerprint===row.anchor);
-    outputs.set(id,{id,action,stamp,job:exact?.job,verified:!!exact,values:{medium:kind,...exact?.values}});
+    outputs.set(id,{id,action,stamp,job:exact?.job,verified:!!exact,
+      needsLink:!!readDecisions && exact?.type==='image' && !!exact.info.sourceAssetId,
+      values:{medium:kind,...exact?.values}});
   }
   function finish({recording,incomplete},hidden) {
     const buckets=new Map(topics.filter(t=>!hidden.includes(t)).map(t=>[t,new Map()]));
@@ -189,6 +231,10 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
     // Keep one creation date and framing vote. Individual grade adjustments
     // and deliberate selections are observations in their own right.
     const groups=imageGroups?.(),works=new Map();
+    const decisions=readDecisions?.(new Set([...picks.values()].filter(p=>p.kind==='image' &&
+      dayNumber(p.date)<=today && evidence.basis(p.id.slice(2))!=='test').map(p=>p.id.slice(2))));
+    const accepted=editVotes(groups,decisions,outputs);
+    const isGrade=key=>styleFields[key]?.domain==='image' && styleFields[key]?.source==='edit';
     if (groups?.size) {
       for (const event of outputs.values()) {
         if (event.values.medium!=='image') continue;
@@ -201,7 +247,7 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
     for (const event of [...outputs.values()].sort((a,b)=>b.stamp-a.stamp||a.id.localeCompare(b.id))) {
       const id=event.id.slice(2);
       const work=event.values.medium==='image' && works.get(groups?.get(id)??id);
-      const derived=work && event!==work;
+      const derived=(work && event!==work) || disconnected(event,decisions);
       if (!derived && event.job) {
         if (jobs.has(event.job)) continue;
         jobs.add(event.job);
@@ -214,7 +260,8 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
       } else note({...event,date});
       if(styles&&event.action==='saved'&&evidence.basis(event.id.slice(2))!=='test'){
         const {medium,direction,imageShape,...values}=event.values;
-        const grade=Object.entries(values).filter(([key])=>styleFields[key]?.source==='edit');
+        const grade=Object.entries(values).filter(([key,v])=>v && styleFields[key]?.source==='edit' &&
+          (!isGrade(key) || accepted(key,event.id)));
         if(grade.length)styles.observe(medium,'grade',date,derived?event.id:event.job||event.id,{direction,imageShape,...Object.fromEntries(grade)});
       }
     }
@@ -238,7 +285,8 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
       const settings={...event.values,...style};
       if(verified&&event.kind==='video')settings.duration=saved.values.duration;
       if(verified&&event.kind==='audio'&&receipt.type==='sound'&&!receipt.info.kind)settings.tempo=saved.values.tempo;
-      styles.observe(event.kind,'pick',event.date,receipt?.job||event.id,settings);
+      const work=event.kind==='image' && decisions?.works.get(groups?.get(id)??id);
+      if (!work || work.chosen===id) styles.observe(event.kind,'pick',event.date,receipt?.job||event.id,settings);
       if(!verified||event.kind!=='video'||receipt.type!=='musicVideo')continue;
       const song=receipt.info.source?.assetId,tracks=receipts.get(song);
       const track=outputs.get('a:'+song);
@@ -266,7 +314,27 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
         return {date,value,counts,basis,points:records.slice(0,200)};
       });
       const recent=period(days.slice(-7)), earlier=period(days.slice(0,-7));
-      items.push({topic,recent,earlier,assessment:assess(dates,bucket,today,topic,cautious)});
+      const counted=new Set();
+      let votes=bucket;
+      if (isGrade(topic) || topic==='pickedImage' || topic==='pickedImagePalette') {
+        votes=new Map();
+        for (const date of [...dates].reverse()) {
+          const rows=bucket.get(date).filter(({id})=>{
+            if (isGrade(topic)) return accepted(topic,id);
+            const asset=id.slice(2),root=groups?.get(asset)??asset;
+            const work=decisions?.works.get(root);
+            if (!work) return true;
+            if (work.chosen!==asset) return false;
+            if (counted.has(root)) return false;
+            counted.add(root);
+            return true;
+          });
+          if (rows.length) votes.set(date,rows);
+        }
+      }
+      const effective=dates.filter(date=>votes.has(date));
+      const assessment=effective.length?assess(effective,votes,today,topic,cautious):{state:'thin',days:0,latest:dates.at(-1)};
+      items.push({topic,recent,earlier,assessment});
     }
     const rank=({assessment:a})=>a.state==='changed'?0:a.top?1:a.state==='past'?3:2;
     items.sort((a,b)=>rank(a)-rank(b));

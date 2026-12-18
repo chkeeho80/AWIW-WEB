@@ -32,6 +32,81 @@ const stages = {
   grain:['필름 입자','Film grain'], lut:['LUT 적용','Apply LUT'], color:['색 보정','Color correction'],
 };
 
+const editFields={
+  exposure:['노출','Exposure'],brightness:['밝기','Brightness'],contrast:['대비','Contrast'],
+  highlights:['하이라이트','Highlights'],shadows:['그림자','Shadows'],temperature:['색온도','Temperature'],
+  tint:['색조','Tint'],saturation:['채도','Saturation'],vibrance:['생동감','Vibrance'],
+  sharpness:['선명도','Sharpness'],vignette:['비네트','Vignette'],
+};
+const adoptionStates={
+  confirmed:['직접 지정한 최종본','Confirmed final'],
+  supported:['직접 고르고 다시 쓴 버전','Picked and reused'],
+  picked:['비교에서 고른 버전','Picked in comparison'],
+  reused:['다른 작업에 쓴 버전','Reused in another work'],
+  mixed:['여러 버전을 사용했어요','Multiple versions in use'],
+  incomplete:['일부 기록만 확인했어요','Partial history'],
+  open:['최종본 미지정','No final chosen'],
+};
+
+function mountEditMemory(box,id,signal,esc,L) {
+  if (!box) return;
+  const field=key=>L(...(editFields[key]||stages[key]));
+  const request=async(action,token)=>{
+    const response=await fetch('/api/reminique/picture-adoption',{method:'POST',signal,cache:'no-store',
+      headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id,action,token})});
+    if (!response.ok) throw new Error();
+    return response.json();
+  };
+  const version=(v,current,final=false)=>{
+    const labels=[];
+    if (current) labels.push(L('현재 그림','Current image'));
+    if (final) labels.push(L('최종본','Final'));
+    if (v.picked) labels.push(L('직접 선택','Picked'));
+    if (v.reused) labels.push(L('재사용','Reused'));
+    if (v.favorite) labels.push(L('즐겨찾기','Favorite'));
+    if (v.inferred) labels.push(L('추정 경로','Inferred link'));
+    const changes=v.adjustments.map(({key,delta})=>field(key)+(delta>0?' ↑':' ↓'));
+    const edits=v.steps.filter(s=>!changes.length||!['photo','adjust','edit'].includes(s)).map(field);
+    const caption=[...labels,...edits,...changes].join(' · ')||L('원본','Source');
+    const tile=`<img alt="" loading="lazy" src="/api/gallery/images/${encodeURIComponent(v.id)}/thumbnail"><span>${esc(caption)}</span>`;
+    return current?`<div aria-current="step">${tile}</div>`:`<button type="button" data-pair-example="${esc(v.id)}">${tile}</button>`;
+  };
+  async function load() {
+    const data=await request('read');
+    if (signal.aborted) return;
+    const confirmed=data.state==='confirmed',clear=confirmed&&data.chosen===id;
+    const route=new Map(data.steps.map(v=>[v.id,v]));
+    const others=data.evidence.filter(v=>!route.has(v.id));
+    const outside=!route.has(id)&&!others.some(v=>v.id===id);
+    const action=clear?L('최종본 지정 해제','Clear final choice'):confirmed?
+      L('이 그림으로 최종본 변경','Replace final with this version'):L('이 그림을 최종본으로 지정','Set this version as final');
+    const heading=data.chosen===id&&confirmed?L('현재 그림이 최종본이에요','This is the final version'):
+      L(...adoptionStates[data.state]);
+    box.innerHTML=`<h4>${L('편집 흐름','Edit history')}<span>${data.total}${L('개 버전',' versions')}</span></h4>
+      <p>${heading}</p>
+      ${data.depth>route.size?`<small>${L('마지막 12단계','Last 12 steps')}</small>`:''}
+      <div class="rm-edit-route">${data.steps.map(v=>version(v,v.id===id,confirmed&&v.id===data.chosen)).join('')}</div>
+      ${others.length?`<p>${L('함께 사용한 버전','Other versions used')}</p><div class="rm-edit-route">${others.map(v=>version(v,v.id===id)).join('')}</div>`:''}
+      ${data.repeated.length?`<p>${L('이 작품에서 반복한 수정','Repeated edits in this work')} · ${data.repeated.map(x=>field(x.field)+' × '+x.count).join(' · ')}</p>`:''}
+      ${outside?`<div class="rm-edit-route">${version(data.current,true)}</div>`:''}
+      <button type="button" data-edit-confirm>${action}</button>
+      <p>${L('레미의 기억에만 반영해요. 파일은 그대로 남아요.','Only updates memory. All files stay in place.')}</p>`;
+    box.hidden=false;
+    const button=box.querySelector('[data-edit-confirm]');
+    button.addEventListener('click',async()=>{
+      button.disabled=true;
+      try {
+        await request(clear?'clear':'confirm',data.token);
+        await load();
+      } catch {
+        if (signal.aborted) return;
+        box.textContent=L('그림 정보를 다시 열어 현재 선택을 확인해 주세요.','Reopen picture info to check the current selection.');
+      }
+    });
+  }
+  load().catch(()=>{}); // Optional, including while recording is off.
+}
+
 function productionPath(link,esc,L) {
   if (!link) return '';
   const {role,peer,original,processed,steps,recorded}=link;
@@ -97,6 +172,7 @@ function render(panel,data,esc,L,id,signal) {
   const {recovery}=data;
   panel.innerHTML=`<h3>${L(...verdict[status])}</h3>
     ${notes.map(text=>`<p>${text}</p>`).join('')}
+    ${data.edits?.length||data.production?'<section class="rm-edit-memory" aria-live="polite" hidden></section>':''}
     ${(data.edits||[]).map(item=>productionPath(item,esc,L)).join('')}
     ${productionPath(data.production,esc,L)}
     ${resources.length?`<h4>${L('보유 자산','In your library')} <span>${matched} / ${resources.length}</span></h4>
@@ -112,6 +188,7 @@ function render(panel,data,esc,L,id,signal) {
       <p data-recovered hidden dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
       ${facts(recovery.settings)}`:''}
     ${width&&height?`<p>${L('현재 이미지','Current image')} · ${esc(String(width))} × ${esc(String(height))} px</p>`:''}`;
+  if (data.edits?.length || data.production) mountEditMemory(panel.querySelector('.rm-edit-memory'),id,signal,esc,L);
   const show=panel.querySelector('[data-show-prompt]');
   show?.addEventListener('click',async()=>{
     const prompt=panel.querySelector('[data-recovered]');

@@ -89,6 +89,16 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-picture-info>nav [aria-pressed=true]{color:var(--rm-teal);border-color:currentColor}
 .rm-reading>svg,.rm-picture-info [hidden]{display:none}
 .rm-knowledge{flex:1;min-height:0;padding:5px 14px 12px 3px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#88e6dc55 transparent;line-height:1.6;font-size:14px;overflow-wrap:anywhere;color:var(--rm-muted);font-variant-numeric:tabular-nums}
+.rm-edit-memory{margin:12px 0;padding:2px 14px 14px;border-radius:16px;background:linear-gradient(130deg,#62dfcf10,#87b6fa08)}
+.rm-edit-memory h4{justify-content:space-between}
+.rm-edit-route{display:grid;gap:6px;margin:9px 0;max-height:260px;overflow:auto;scrollbar-width:thin}
+.rm-edit-route>*{display:flex;align-items:center;gap:10px;min-width:0;padding:4px 8px;border-radius:10px;text-align:left;font-size:13px;line-height:1.55;word-break:keep-all}
+.rm-edit-route button:is(:hover,:focus-visible){background:#68dfd114}
+.rm-edit-route [aria-current]{color:var(--rm-ink);background:#68dfd10b;box-shadow:inset 2px 0 var(--rm-teal)}
+.rm-edit-route img{width:38px;height:44px;flex:none;object-fit:contain;border-radius:6px}
+.rm-edit-memory [data-edit-confirm]{margin:10px 0 3px;padding:8px 14px;border-radius:15px;background:#68dfd114;font-size:13px}
+.rm-edit-memory [data-edit-confirm]:is(:hover,:focus-visible){background:#68dfd127}
+.rm-edit-memory [data-edit-confirm]:disabled{opacity:.55}
 .rm-production h4 span{font-size:12px}
 .rm-production-path{position:relative;display:grid;gap:5px;padding:11px 0 11px 19px;font-variant-numeric:tabular-nums}
 .rm-production-path:before{content:'';position:absolute;left:4px;top:21px;bottom:21px;width:1px;background:linear-gradient(var(--rm-teal),var(--rm-peach))}

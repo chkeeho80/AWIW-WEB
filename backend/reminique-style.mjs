@@ -1,3 +1,4 @@
+import { photoAdjustmentKeys } from '../src/image-postprocessing-photo.js';
 import { styleFields, styleValues } from '../src/reminique-style-fields.js';
 
 // Read only the final export receipt. Small nudges and neutral controls
@@ -7,16 +8,44 @@ function change(n,min,zero,max,step,up,down) {
   if (n>=zero+step) return up;
   if (n<=zero-step) return down;
 }
-export function savedGrade(type,info) {
-  if (type==='image' && info.operation==='basic-image-edit') {
-    const a=info.designState?.awiwPhotoAdjustments;
-    if (!a) return;
-    return {
-      photoTemperature:change(a.temperature,-100,0,100,10,'warmer','cooler'),
-      photoContrast:change(a.contrast,-100,0,100,10,'strongerContrast','softerContrast'),
-      photoSaturation:change(a.saturation,-100,0,100,10,'richerColor','mutedColor'),
-    };
+// Use the same control names for the editor and the transform service.
+// 'adjust' uses multipliers around 1, 'photo' uses signed slider positions.
+export function imageAdjustments(info) {
+  const basic=info?.operation==='basic-image-edit';
+  const operations=basic ? [info.designState?.awiwPhotoAdjustments] :
+    info?.operation==='image-transform' ? info.designState?.operations : null;
+  const changes=[];
+  if (!Array.isArray(operations) || operations.length>16) return changes;
+  for (const op of operations) {
+    if (!op || (!basic && !['photo','adjust'].includes(op.type))) continue;
+    const factor=!basic && op.type==='adjust';
+    for (const key of factor?['brightness','contrast','saturation']:photoAdjustmentKeys) {
+      const n=op[key];
+      if (!Number.isFinite(n) || (factor?(n<0||n>2):Math.abs(n)>100)) continue;
+      const delta=factor?Math.round((n-1)*100000)/1000:n;
+      if (delta) changes.push({key,delta});
+    }
   }
+  return changes;
+}
+
+function imageGrade(info) {
+  const changes=imageAdjustments(info);
+  if (!changes.length) return;
+  function direction(key,up,down) {
+    const values=changes.filter(c=>c.key===key).map(c=>c.delta);
+    if (values.some(v=>v>0) && values.some(v=>v<0)) return;
+    return change(values.find(v=>Math.abs(v)>=10),-100,0,100,10,up,down);
+  }
+  return {
+    photoTemperature:direction('temperature','warmer','cooler'),
+    photoContrast:direction('contrast','strongerContrast','softerContrast'),
+    photoSaturation:direction('saturation','richerColor','mutedColor'),
+  };
+}
+
+export function savedGrade(type,info) {
+  if (type==='image') return imageGrade(info);
   if (type==='video' && info.kind==='video-edit') {
     const a=info.settings?.color;
     if (!a) return;

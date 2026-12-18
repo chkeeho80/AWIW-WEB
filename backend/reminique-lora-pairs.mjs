@@ -13,7 +13,7 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
-export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,excluded,now=Date.now()}) {
+export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,now=Date.now()}) {
   const graph=creationGraph(), referenced=new Set(), picks=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=?${independentEvents(db)} ORDER BY seq DESC LIMIT 2001`)
@@ -45,7 +45,9 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
     for(const id of picks.keys())if(!allowed.has(id))picks.delete(id);
   }
   const snapshot=await imageGroups?.({excluded,tests,signal});
-  return {referenced,picks,partial:!!partial,tests,get groups(){return snapshot?.();}};
+  const memory=editMemory?.resolve(snapshot,picks,graph.catalog,partial);
+  const decisions=()=>snapshot?.() ? memory : undefined;
+  return {referenced,picks,partial:!!partial,tests,decisions,get groups(){return snapshot?.();}};
 }
 
 const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(revisionKey(row.id,row.signature));
@@ -69,19 +71,30 @@ const from=relationSource('JOIN');
 const sceneSource=relationSource('CROSS JOIN');
 const historyLimit=16000;
 
-const chosen=(row,experience)=>!!row.favorite || !!experience.picks.get(row.id)?.has(receiptKey(row.signature));
+const chosen=(row,experience,confirmed)=>confirmed?.has(row.id) || !!row.favorite || !!experience.picks.get(row.id)?.has(receiptKey(row.signature));
+
+function preferences(experience) {
+  const memory=experience.decisions?.();
+  if (!memory) return {};
+  const confirmed=new Set(),preferred=new Map();
+  for (const work of memory.works.values()) {
+    if (work.final) confirmed.add(work.final);
+    if (work.chosen) preferred.set(work.root,work.chosen);
+  }
+  return {confirmed,preferred};
+}
 
 // Keep the best visual example (otherwise the original) intact. Never
 // manufacture a stack from two files. A direct choice on a matching edit
 // still counts, at most once for that work.
-function distinctWorks(rows,groups) {
+function distinctWorks(rows,groups,preferred) {
   if (!groups?.size) return rows;
   const works=new Map();
   for (const row of rows) {
     const root=groups.get(row.id)??row.id,prior=works.get(root);
     if (!prior) { works.set(root,row); continue; }
     const best=(row.match && (!prior.match || row.match.index<prior.match.index)) ||
-      (!row.match && !prior.match && row.score===undefined && row.id===root) ? row : prior;
+      (!row.match && !prior.match && row.score===undefined && row.id===(preferred?.get(root)??root)) ? row : prior;
     if (row.models.length===prior.models.length && row.models.every(id=>prior.models.includes(id))) {
       best.selected=row.selected||prior.selected;
       best.reference=row.reference||prior.reference;
@@ -96,6 +109,7 @@ function distinctWorks(rows,groups) {
 export function intentHistory({db,excluded,experience,matches,models,localFilenameAnswersFor}) {
   const scope=pairingScope(excluded);
   const groups=experience.groups;
+  const {confirmed,preferred}=preferences(experience);
   const limit=historyLimit+(groups?.size||0);
   const relevant=new Map(matches.map((row,index)=>[row.id,{...row,index}]));
   const accept=models && sceneImageModels({db,models,localFilenameAnswersFor});
@@ -114,10 +128,10 @@ export function intentHistory({db,excluded,experience,matches,models,localFilena
     const ids=JSON.parse(row.models);
     if (accept && !accept(row.relations,ids)) continue;
     const match=relevant.get(row.id);
-    rows.push({id:row.id,revision:row.signature,models:ids,selected:chosen(row,experience),
+    rows.push({id:row.id,revision:row.signature,models:ids,selected:chosen(row,experience,confirmed),
       reference:experience.referenced.has(row.id),match:match?.revision===row.signature ? match : undefined});
   }
-  const works=distinctWorks(rows,groups);
+  const works=distinctWorks(rows,groups,preferred);
   return {rows:works.slice(0,historyLimit),partial:count>limit || works.length>historyLimit || !!experience.partial};
 }
 
@@ -139,6 +153,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
     for (const root of roots) ids.add(root);
     for (const [child,root] of groups) if (roots.has(root)) ids.add(child);
   }
+  const {confirmed}=preferences(experience);
   const sources=new Map(),scope=pairingScope(excluded);
   const records=db.prepare(`SELECT i.id,i.signature,i.favorite,l.model_id ${from}
     WHERE l.image_id IN (SELECT value FROM json_each(?)) AND l.confidence IN ('exact','resource')
@@ -147,7 +162,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
     const match=nearby.get(row.id);
     if ((match && row.signature!==match.revision) || testOutput(row,experience)) continue;
     if (!sources.has(row.id)) {
-      const selected=chosen(row,experience),reference=experience.referenced.has(row.id);
+      const selected=chosen(row,experience,confirmed),reference=experience.referenced.has(row.id);
       if (!match && !selected && !reference) continue;
       sources.set(row.id,{models:[],id:row.id,revision:row.signature,score:match?.score??0,selected,reference});
     }
@@ -205,6 +220,7 @@ function history({db,asset,base,excluded,experience,candidates,baseIds}) {
         WHERE second.image_id=i.id AND second.model_id<>b.model_id
           AND second.confidence IN ('exact','resource') AND second.model_id IN (SELECT value FROM json_each(?)))`);
   const groups=experience.groups,target=groups?.get(asset)??asset;
+  const {confirmed}=preferences(experience);
   const counts=new Map(),works=new Map();
   // Each confirmed (model, work) pair contributes at most once.
   for (const row of query.iterate(base.id,asset,pool,...scope.args,JSON.stringify(baseIds))) {
@@ -214,7 +230,7 @@ function history({db,asset,base,excluded,experience,candidates,baseIds}) {
     if (!works.has(row.model_id)) works.set(row.model_id,new Map());
     const byWork=works.get(row.model_id);
     const vote=byWork.get(root)||{};
-    vote.selected||=chosen(row,experience);
+    vote.selected||=chosen(row,experience,confirmed);
     vote.reference||=experience.referenced.has(row.id);
     byWork.set(root,vote);
   }

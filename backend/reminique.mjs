@@ -15,6 +15,7 @@ import { createDreams } from './reminique-dreams.mjs';
 import { createConnections } from './reminique-connections.mjs';
 import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
+import { createEditMemory } from './reminique-edit-memory.mjs';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { readVisual } from './reminique-visual.mjs';
 import { createAssetKnowledge } from './reminique-assets.mjs';
@@ -57,7 +58,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
-  const signals={db,conversations,creations,dataDir,excluded,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
+  const editMemory=createEditMemory(db);
+  const signals={db,conversations,creations,dataDir,excluded,editMemory,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
     lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
     outcomes:memoryHistory?.imageChoices?.outcomes};
   dreamHost?.onYield?.(()=>{
@@ -240,6 +242,22 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           await intentPairs({body,signal,assets,gallery,excluded,pairHost,signals,scope:combinationScope,onVerified});
         if(review&&pair&&data.status==='ready')data.reviewTicket=evaluations.issue(data,body.text,review,pair);
         return {data};
+      }
+      if (path==='/api/reminique/picture-adoption') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
+        const {asset,action,token}=body||{};
+        if (query.size || typeof asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(asset) ||
+            !['read','confirm','clear'].includes(action) || Object.keys(body).length!==(action==='read'?2:3) ||
+            (action!=='read' && (typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))))
+          throw fail(400,'Choose one edit version.');
+        const available=()=>!excluded.has(asset) && memoryHistory?.recording?.();
+        if (!available()) throw fail(409,'Edit memory is unavailable.');
+        const before=image(asset).revision;
+        const experience=await pictureSignals({...signals,signal});
+        signal?.throwIfAborted();
+        if (!available() || image(asset).revision!==before) throw fail(409,'Picture changed.');
+        return {data:editMemory.review(experience.decisions(),asset,action,token)};
       }
       const draft=path==='/api/reminique/picture-draft';
       const combinations=draft || path==='/api/reminique/picture-combinations';
@@ -441,7 +459,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const tests=trends||collector ? await verifiedTests(dataDir) : null;
       const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
       const groups=trends ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;
-      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded,groups) : null;
+      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded,
+        groups,picks=>editMemory.resolve(groups,picks,collector?.catalog)) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
       const picture = id && image(id, imagesOnly);

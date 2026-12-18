@@ -3,6 +3,7 @@ import { decodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
+import { imageAdjustments } from './reminique-style.mjs';
 import { generationArchive } from './reminique-knowledge.mjs';
 import { pairingScope } from './reminique-lora-pairs.mjs';
 import { productionCandidate, recordedEdits } from './reminique-production.mjs';
@@ -104,7 +105,7 @@ export function createImageGroups(context) {
     // shown by the detail panel. Verify normalized source bytes per request.
     const edits=db.prepare(`SELECT p.image_id,p.signature FROM gallery_image_postprocessing p
       JOIN images i ON i.id=p.image_id AND i.signature=p.signature WHERE p.provenance<>''`).all();
-    const links=new Map(parents),digests=new Map();
+    const links=new Map(parents),digests=new Map(),changes=new Map();
     const receipt=db.prepare('SELECT image_id,signature,provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?');
     for (const {image_id:id,signature} of edits) {
       signal?.throwIfAborted();
@@ -113,10 +114,23 @@ export function createImageGroups(context) {
       const item=receipt.get(id,signature);
       if (!item) continue;
       const [link]=await recordedEdits({...context,id,signature,receipts:[item],digests,verifyOutput:true,excluded,tests,signal});
-      if (link?.role==='processed') links.set(id,link.peer);
+      if (link?.role==='processed') {
+        links.set(id,link.peer);
+        changes.set(id,{steps:link.steps,adjustments:imageAdjustments(JSON.parse(item.provenance))});
+      }
     }
     const roots=creationRoots(links);
-    return ()=>current()?roots:undefined;
+    const snapshot=()=>current()?roots:undefined;
+    // Only the local decision reader needs the individual verified edges.
+    // Do not copy filenames, design states, prompts or pixels into memory.
+    snapshot.lineage=()=>{
+      if (!current() || !roots.size) return;
+      const ids=new Set([...roots.keys(),...roots.values()]);
+      const versions=new Map(db.prepare('SELECT id,signature,favorite FROM images WHERE id IN (SELECT value FROM json_each(?))')
+        .all(JSON.stringify([...ids])).map(row=>[row.id,row]));
+      if (versions.size===ids.size && current()) return {roots,parents:links,changes,versions};
+    };
+    return snapshot;
   }
   return {read,invalidate(){generation++;cached=undefined;}};
 }
