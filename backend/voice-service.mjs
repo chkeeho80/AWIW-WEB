@@ -103,6 +103,7 @@ async function directoryAnchor(directory, create = true) {
 }
 
 export { normalizeVoiceRequest };
+const VOICE_STATE_LIMIT_BYTES = 16 * 1024 * 1024, VOICE_STATE_HEADROOM_BYTES = 1024 * 1024;
 
 // Voice is intentionally independent of Radio's cast/script contract. Its
 // immutable runs contain one utterance or one transcription and its source.
@@ -115,7 +116,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   let state = { version: 1, runs: [], sources: [] };
   try {
     const stat = await fs.lstat(statePath);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 16 * 1024 * 1024) throw fail(403, 'Voice history storage is invalid.');
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > VOICE_STATE_LIMIT_BYTES) throw fail(403, 'Voice history storage is invalid.');
     const loaded = JSON.parse(await fs.readFile(statePath, 'utf8'));
     if (loaded.version !== 1 || !Array.isArray(loaded.runs) || !Array.isArray(loaded.sources)) throw fail(409, 'Voice history needs recovery before it can be replaced.');
     // Never accept recovered filesystem paths: all private result names derive
@@ -265,6 +266,8 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       if (input.settings.voice && voices.length && !voices.includes(input.settings.voice)) throw fail(400, 'Choose a preset voice supported by the selected speech model.');
     }
     if (state.runs.filter(active).length >= 8) throw fail(409, 'Wait for the queued Voice runs to finish before adding more.');
+    // The history file must stay readable at the next start: keep room for the runs already queued to finish.
+    if (Buffer.byteLength(JSON.stringify(state, null, 2)) > VOICE_STATE_LIMIT_BYTES - VOICE_STATE_HEADROOM_BYTES) throw fail(409, 'Voice history is full. No new Voice run was added; the existing history was kept.');
     const run = { id: admission.requestId || randomUUID(), ...input, status: 'queued', phase: 'queued', createdAt: stamp(), updatedAt: stamp(),
       ...(admission.requestId ? { mcpRequestFingerprint: admission.fingerprint } : {}) };
     if (input.sourceId) { run.source = structuredClone(findSource(input.sourceId)); await sourceFile(run.source); }

@@ -71,12 +71,18 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
   if (typeof normalizeImage !== 'function') throw new TypeError('Collections require an image normalizer.');
   await mkdir(dataDir, { recursive: true });
   const file = join(dataDir, 'civitai-collections.json');
-  let state = { version: 1, items: [], cache: {} };
+  let state = { version: 1, items: [], cache: {} }, storageError = null;
   try {
     const saved = JSON.parse(await readFile(file, 'utf8'));
     if (saved?.version !== 1 || !Array.isArray(saved.items) || !saved.cache || typeof saved.cache !== 'object' || Array.isArray(saved.cache)) throw new Error('Invalid collection library.');
     state = saved;
-  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  } catch (error) {
+    if (error.code !== 'ENOENT') {
+      // Start without the unreadable list and never overwrite the file, so the saved collections stay recoverable.
+      console.error('AWIW image collections stay unread in civitai-collections.json:', error.message);
+      storageError = fail(503, 'The saved image collections could not be read. The file was kept unchanged, so collections cannot be changed until it is readable.');
+    }
+  }
   const sessions = new Map(), busy = new Set(), active = new Set();
   let writing = Promise.resolve(), closed = false, generation = 0, closing = null, resetting = null, resetRequired = false;
   const ratings = () => getContentRatings ? { ...requireContentRatings(getContentRatings()) } : null;
@@ -89,6 +95,8 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
   }
   function assertAvailable() {
     if (closed) throw fail(503, 'The collection service is closing.');
+    // A reset that failed is started again here instead of blocking collections until a restart.
+    if (resetRequired && !resetting) void resetProviderCache().catch(error => { if (!closed) console.error('AWIW collection cache reset failed:', error.message); });
     if (resetting || resetRequired) throw fail(503, 'Civitai settings are changing. Retry the collection shortly.');
   }
   function operation(action) {
@@ -109,6 +117,7 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
   function commit(change, { signal, changedItemId, onPublished } = {}) {
     const result = writing.then(async () => {
       check(signal);
+      if (storageError) throw storageError;
       const previous = new Map(state.items.map(item => [item.id, item])), draft = copy(state);
       const value = change(draft);
       try {
@@ -379,7 +388,9 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
     const controller = new AbortController(), record = { controller, promise: null };
     record.promise = (async () => {
       await Promise.allSettled([...active].map(operation => operation.promise));
-      await commit(draft => { draft.cache = {}; }, { signal: controller.signal });
+      // An unreadable saved file is never overwritten; only the in-memory cache is cleared then.
+      if (storageError) state = { ...state, cache: {} };
+      else await commit(draft => { draft.cache = {}; }, { signal: controller.signal });
       resetRequired = false;
     })();
     active.add(record);

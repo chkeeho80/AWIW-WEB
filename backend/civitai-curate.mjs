@@ -37,8 +37,12 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
     throw error;
   }
   const resources = createCurateResourceLookup({ client, mediaURL, resolveResources, getContentRatings });
+  let resetsRunning = 0, resetRetry = null;
   const requireFeedCacheReady = () => {
-    if (cacheResetRequired) throw fail(503, 'Civitai settings are changing. Retry the library reset before loading feeds.');
+    if (!cacheResetRequired) return;
+    // A reset that failed is started again by the next feed request instead of blocking feeds until a restart.
+    if (!resetsRunning && !resetRetry) resetRetry = resetProviderCache().catch(error => { if (!closing) console.error('AWIW Curate cache reset failed:', error.message); }).finally(() => { resetRetry = null; });
+    throw fail(503, 'Civitai settings are changing. Retry the library reset before loading feeds.');
   };
   function operation(run, { validate } = {}) {
     return (value = {}, options = {}) => {
@@ -146,10 +150,12 @@ export async function createCivitaiCurate({ dataDir, client, mediaURL = () => nu
   const resourceOperations = createCurateResourceActions({ lookup: resources, operation, requireFeedCacheReady });
   const handle = createCurateHttpHandler(operations, { queryOperations, resourceOperations });
   const resetProviderCache = operation(async () => {
-    cacheResetRequired = true;
-    resources.clear();
-    await Promise.all([queries.resetProviderCache(library.clearCache), collections.resetProviderCache(), featured.resetProviderCache()]);
-    cacheResetRequired = false;
+    cacheResetRequired = true; resetsRunning++;
+    try {
+      resources.clear();
+      await Promise.all([queries.resetProviderCache(library.clearCache), collections.resetProviderCache(), featured.resetProviderCache()]);
+      cacheResetRequired = false;
+    } finally { resetsRunning--; }
   });
   function close() {
     if (!closePromise) {

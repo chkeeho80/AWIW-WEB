@@ -146,7 +146,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
   }
   const initial = await fs.lstat(directory);
   if (!initial.isDirectory() || initial.isSymbolicLink()) throw unavailable();
-  const root = await fs.realpath(directory), records = new Map(), admissions = new Map(), reservations = new Set(), workers = new Map(), controllers = new Map();
+  const root = await fs.realpath(directory), records = new Map(), admissions = new Map(), reservations = new Set(), damaged = new Set(), workers = new Map(), controllers = new Map();
   let mediaPromise, sharpPromise, stopping = false, closing, stopPromise;
   const stamp = () => new Date(clock()).toISOString();
   const owned = name => { const value = path.resolve(root, name); if (path.dirname(value) !== root || name !== path.basename(name)) throw unavailable(); return value; };
@@ -391,6 +391,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
   }
   async function prepareInner(body, options = {}) {
     checkOpen(); checkSignal(options.signal); const raw = normalizeInput(body);
+    if (damaged.has(raw.requestId)) throw fail(409, 'media_analysis_record_unreadable', 'The saved record for this request ID could not be read. It was kept unchanged; start a new analysis with a new request ID.');
     const existing = records.get(raw.requestId);
     if (existing) {
       if (digest(normalizeInput(body, existing.mediaType)) !== existing.fingerprint) throw fail(409, 'media_analysis_request_conflict', 'This request ID belongs to different analysis inputs. Recover the original request without changing its identity.');
@@ -485,10 +486,18 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
   }
   for (const filename of await fs.readdir(root)) {
     if (!/^[a-f0-9-]{36}\.json$/.test(filename)) continue;
-    const id = filename.slice(0, -5); if (!UUID.test(id)) throw unavailable();
-    const file = owned(filename); await checkedFile(file, MAX_RECORD_BYTES);
-    let record; try { record = JSON.parse(await fs.readFile(file, 'utf8')); } catch { throw unavailable(); }
-    if (!validRecoveredRecord(record, id)) throw unavailable();
+    const id = filename.slice(0, -5);
+    await guard();
+    let record;
+    try {
+      if (!UUID.test(id)) throw unavailable();
+      const file = owned(filename); await checkedFile(file, MAX_RECORD_BYTES);
+      record = JSON.parse(await fs.readFile(file, 'utf8'));
+      if (!validRecoveredRecord(record, id)) throw unavailable();
+    } catch (error) {
+      // One unreadable record must not stop media analysis; the file is kept unchanged and its ID is never reused.
+      console.error('AWIW skipped an unreadable media analysis record:', filename, error.message); damaged.add(id.toLowerCase()); continue;
+    }
     records.set(id, record);
     if (ACTIVE.has(record.status)) {
       if (record.transcription && record.transcription.status !== 'complete') record.transcription.status = 'interrupted';
