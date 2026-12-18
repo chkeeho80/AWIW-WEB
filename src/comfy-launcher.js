@@ -1,4 +1,4 @@
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import './locales/comfy-launcher.js';
 import { createFolderPicker } from './folder-picker.js';
 import { formatComfyLogEntries } from './comfy-launcher-log-format.js';

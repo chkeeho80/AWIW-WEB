@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('imageEditor', {
   en: {
     guideOff:'Off',selectionGuideTitle:'Structure guide for selection',selectionGuideHelp:'Optional: keep outlines, pose or spatial structure while redrawing the selected area. This does not change the selection.',guideDetails:'Guide details',

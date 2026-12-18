@@ -1,4 +1,4 @@
-import { getLocale, enKo as tr } from './i18n.js';
+import { getLocale, enKo as tr } from '../shared/i18n.js';
 
 // These are provider file.type values, not model.type or filename guesses.
 const modelTypes = new Set(['Model', 'Pruned Model', 'UNet', 'Diffusion Model']);

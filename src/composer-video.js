@@ -14,7 +14,7 @@ import { logicalRect } from './ui-geometry.js';
 export { restoreVideoDraft, videoFrameCount } from './composer-video-settings.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import './locales/composer-video.js';
@@ -63,7 +63,7 @@ import { bindStageTilt } from './stage-motion.js';
 import { openVideoPresetEditor } from './composer-video-preset-editor.js';
 import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest, appRequestInit, appRequestError } from './app-request.js';
+import { appRequest, appRequestInit, appRequestError } from '../shared/app-request.js';
 import { datedOutputFolder } from './generation-output-folders.js';
 
 const STORAGE = 'awiw.composer.video.v1';

@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 // Only the duration field's validity message remains; the length guidance panel was never shown.
 export const composerVideoGuidanceMessages = {

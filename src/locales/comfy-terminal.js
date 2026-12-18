@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('comfyTerminal', {
   en: {
     hello:'Talk to ComfyUI’s Python',helloSub:'Install or remove packages and check versions here. ComfyUI does not have to be on.',often:'Often used',saveThis:'+ Save what I typed',backToNew:'↓ Back to the newest output',stopShort:'Stop',openSession:'Open a session',placeholder:'Type a command or pick one below',placeholderReply:'Running · if it asks something, answer here',otherPython:'As typed, this goes to this PC’s own Python, not ComfyUI’s.',useEnvPython:'Use ComfyUI’s Python',placeholderWait:'Waiting for the shell…',placeholderClosed:'Open a session to type commands',

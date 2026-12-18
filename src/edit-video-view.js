@@ -1,4 +1,4 @@
-import {t} from './i18n.js';
+import {t} from '../shared/i18n.js';
 import {renderSavedWorkRow,workEscape as esc} from './composer-workbar.js';
 import {renderComposerIconButton} from './composer-controls.js';
 import {videoEditMediaUrl,videoEditRenderFingerprint,videoEditResultDimensionsMatch} from './edit-video-state.js';

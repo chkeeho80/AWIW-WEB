@@ -1,4 +1,4 @@
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 const PAGE_SIZE = 24, MAX_SEARCH_RESULTS = 72, MAX_CANDIDATES = 12;
 const text = (value, limit = 500) => typeof value === 'string' ? value.trim().slice(0, limit) : '';
 const normalizeName = value => value.replaceAll('\\', '/');

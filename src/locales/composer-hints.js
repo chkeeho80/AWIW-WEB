@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 // Catalogs retain English diagnostics for API consumers. These messages are
 // presentation-only and must never translate model filenames or node names.

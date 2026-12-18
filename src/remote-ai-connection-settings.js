@@ -1,9 +1,9 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { arrangeRemoteAiConnection } from './settings-layout-v2.js';
 import { readToolPermissions, sameCapabilities, renderToolPermissionOptions, patchToolPermissionOptions, changeCapability,
   capabilityLabels, capabilityToolCount, capabilitiesForScopes, AI_TOOL_SCOPES, hasCreativePermission, hasAppPermission, hasAuthoringPermission, hasAppOption,
   requestedCapabilitiesAllowed, savedPermissionSummary } from './ai-capability-options.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const ENDPOINT = '/api/ai-connections/remote';
 const STATES = new Set(['stopped', 'starting', 'ready', 'stopping', 'error']);

@@ -1,6 +1,6 @@
 // Output sizing is authored through the native public state API. Crop ROI,
 // photographic filters, annotations and the view zoom remain native-owned.
-import {getLocale} from './i18n.js';
+import {getLocale} from '../shared/i18n.js';
 import {renderIcon} from './icons.js';
 import {imagePostprocessingOutputDimensions} from './image-postprocessing-summary.js';
 import { escapeHtml } from './html-escape.js';

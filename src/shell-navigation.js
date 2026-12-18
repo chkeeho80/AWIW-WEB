@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/shell.js';
 
 // Route IDs stay independent of the current display language.

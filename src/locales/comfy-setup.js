@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 const rows = [
   ['title', 'Set up ComfyUI', 'ComfyUI 준비'],

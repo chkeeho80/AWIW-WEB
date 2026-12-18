@@ -1,4 +1,4 @@
-import { registerMessages, t, getLocale } from './i18n.js';
+import { registerMessages, t, getLocale } from '../shared/i18n.js';
 import { rr, characterPickView } from './character-room.js';
 
 // Character's stage before a face is chosen: one sentence says who the person is (each underlined word opens its choices),

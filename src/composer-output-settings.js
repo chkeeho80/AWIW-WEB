@@ -1,4 +1,4 @@
-import { registerMessages, t } from './i18n.js';
+import { registerMessages, t } from '../shared/i18n.js';
 import { renderIcon } from './icons.js';
 import { renderComposerIconButton } from './composer-controls.js';
 import { escapeHtml } from './html-escape.js';

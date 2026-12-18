@@ -1,7 +1,7 @@
-import {t} from './i18n.js';
+import {t} from '../shared/i18n.js';
 import {renderIcon} from './icons.js';
 import './locales/composer-voice.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const tr=(key,values)=>t('composerVoice.'+key,values);
 const supported=new Set(['qwen3-tts-custom-voice','qwen3-tts-0.6b-custom-voice']);

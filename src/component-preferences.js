@@ -1,4 +1,4 @@
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 // One server preference controls both navigation and the Models list scope.
 export function createComponentPreferences({request = (...args) => fetch(...args), onChange = () => {}} = {}) {
   let state = {loaded: false, visibility: 'auto', activated: false, visible: false, busy: false, error: ''};

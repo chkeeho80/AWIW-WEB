@@ -1,4 +1,4 @@
-import { getLocale, registerMessages, t } from './i18n.js';
+import { getLocale, registerMessages, t } from '../shared/i18n.js';
 import { escapeHtml as escapeText } from './html-escape.js';
 
 registerMessages('assetFolderSort', {

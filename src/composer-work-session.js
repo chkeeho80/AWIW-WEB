@@ -3,7 +3,7 @@ import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, ren
 import { renderComposerIconButton } from './composer-controls.js';
 import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted, COMPOSER_WORK_LIMIT } from './composer-work-merge.js';
 import { iconPath } from './icons.js';
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { autoWorkTitle, describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
 import { composerRecentItems, renderComposerRecentWorks, bindComposerRecentThumbnails } from './composer-recent.js';
 export { renderComposerWorkbar, renderWorkMode, workText, workEscape } from './composer-workbar.js';

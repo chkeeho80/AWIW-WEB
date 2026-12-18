@@ -1,4 +1,4 @@
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 const id = value => {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value)) throw new Error('Choose an existing environment or request.');
   return encodeURIComponent(value);

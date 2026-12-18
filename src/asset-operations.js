@@ -1,4 +1,4 @@
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 export function normalizeOperationItems(value){
   const items=Array.isArray(value)?value:value?.items||[value],seen=new Set();
   return items.filter(Boolean).flatMap(item=>{const assetId=item.assetId||item.id,key=item.kind+':'+assetId;if(!assetId||!['image','model'].includes(item.kind)||seen.has(key))return[];seen.add(key);return[{...item,assetId}];});

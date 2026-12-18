@@ -1,4 +1,4 @@
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const endpoint='/api/reminique/model-experience';
 

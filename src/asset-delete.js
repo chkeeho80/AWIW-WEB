@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js';
+import {getLocale} from '../shared/i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 

@@ -1,4 +1,4 @@
-import { getLocale, koEn as L } from './i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { openReminique, memoryIcon } from './reminique.js';
 
 // Library › Images as one table: every picture lies on a single surface. Distance is the only control —
@@ -23,7 +23,7 @@ import { sourceProgress } from './asset-progress.js';
 import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
 import { pageZoom } from './ui-geometry.js';
-import { appRequest, appRequestInit } from './app-request.js';
+import { appRequest, appRequestInit } from '../shared/app-request.js';
 import { renderLibraryTitle } from './library-title.js';
 export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, openPromptReference, openCreate, door, openModel, openMotion, openStudio, openWorkflow, openMetadataWorkflow, openImageSettings }) {
   let root = null, canvas = null, ctx = null, events = null, raf = 0, alive = 0, statusTimer = 0, findTimer = 0, settleTimer = 0, resizeObserver = null;

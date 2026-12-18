@@ -2,7 +2,7 @@ import { mountMusicSettingsDeck } from './composer-music-settings-deck.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import './locales/composer-music.js';
@@ -31,7 +31,7 @@ import { bindStageTilt } from './stage-motion.js';
 import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 import { datedOutputFolder } from './generation-output-folders.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 

@@ -7,7 +7,7 @@ import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparat
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
-import { t, getLocale, koEn } from './i18n.js';
+import { t, getLocale, koEn } from '../shared/i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import './locales/composer-image.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
@@ -38,7 +38,7 @@ import { mountImageSettingsDeck } from './composer-image-settings-deck.js';
 import { libraryHasResult, withoutDeletedOutputs } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequestInit, appRequestError } from './app-request.js';
+import { appRequestInit, appRequestError } from '../shared/app-request.js';
 import { GENERATION_OUTPUT_FOLDERS, localDateFolder } from './generation-output-folders.js';
 
 const STORAGE = 'awiw.composer.image.v1';

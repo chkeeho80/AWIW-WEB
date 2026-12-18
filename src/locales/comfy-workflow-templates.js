@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('comfyTemplates',{
   en:{prepareModels:'Prepare required models',openUpdates:'Open ComfyUI updates',unsupported_runtime:'This model needs a newer ComfyUI runtime. Update ComfyUI and restart it before creating this workflow.'},
   ko:{prepareModels:'필요한 모델 준비',openUpdates:'ComfyUI 업데이트 열기',unsupported_runtime:'이 모델은 더 새로운 ComfyUI가 필요해요. ComfyUI를 업데이트하고 다시 실행한 뒤 워크플로를 만드세요.'},

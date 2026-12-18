@@ -1,5 +1,5 @@
 import {sharedLiveFetch} from './shared-live-fetch.js';
-import {getLocale} from './i18n.js';
+import {getLocale} from '../shared/i18n.js';
 
 const phases={
   queued:['Queued','대기 중'],submitting:['Submitting','작업 전달 중'],checking:['Checking status','상태 확인 중'],

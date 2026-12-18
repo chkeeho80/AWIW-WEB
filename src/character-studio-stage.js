@@ -1,4 +1,4 @@
-import { registerMessages, t } from './i18n.js';
+import { registerMessages, t } from '../shared/i18n.js';
 import { pageZoom } from './ui-geometry.js';
 
 // Character's stage once the face is chosen: the person stands in a pool of light with every view of them on a ring of

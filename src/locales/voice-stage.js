@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 // Voice's stage-first layout: the chosen voice on the stage, takes in the rail.
 registerMessages('voiceStage', {

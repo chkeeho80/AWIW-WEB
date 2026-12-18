@@ -1,5 +1,5 @@
 import { mountVoiceSettingsDeck } from './composer-voice-settings-deck.js';
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
 import './locales/composer-voice.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe } from './create-stage-frame.js';
@@ -26,7 +26,7 @@ import { mountVoiceLightLine } from './voice-light-line.js';
 import { createTranscribeStage, transcribeColor, clock as listenClock } from './voice-transcribe-stage.js';
 import { createVoiceCharacterStage, restoreCharacterDraft, CANDIDATE_COLORS } from './voice-character-stage.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const STORAGE = 'awiw.composer.voice.v1';
 const TTS_MODEL = 'qwen3-tts-custom-voice';

@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('settingsDeck', {
   en: {
     shape: 'Shape', size: 'Size', length: 'Length', fps: 'FPS', audio: 'Audio', on: 'On', off: 'Off',

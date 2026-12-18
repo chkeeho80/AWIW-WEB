@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 const rows = [
   ['local', 'Local AI', '로컬 AI'],
   ['setup', 'AI setup', 'AI 준비'],

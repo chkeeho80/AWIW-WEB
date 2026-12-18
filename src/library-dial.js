@@ -1,4 +1,4 @@
-import { koEn as L } from './i18n.js';
+import { koEn as L } from '../shared/i18n.js';
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
@@ -6,7 +6,7 @@ import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { createFolderPicker } from './folder-picker.js';
 import { createModelDownloadDialog } from './model-download.js';
 import { pageZoom } from './ui-geometry.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 import { renderLibraryTitle } from './library-title.js';
 
 // Library › Models as a dial: one base model stands in the middle and the LoRAs of its family turn on an

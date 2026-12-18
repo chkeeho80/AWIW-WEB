@@ -1,7 +1,7 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/composer-video-moves.js';
 import { pageZoom } from './ui-geometry.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 // Create › Video: one line becomes three timed moves. A picture is the recommended start; words alone are the other way.
 // The English sentence stays in the work's prompt; what the person reads and changes here is the Korean plan kept beside it.

@@ -1,7 +1,7 @@
 // Settings › Storage: what AWIW's own leftovers take, what goes by itself (previews over their cap, logs past 90 days,
 // cleanup-trash batches past 30 days) and what moves only when asked (working copies no record names).
-import { enKo as tr } from './i18n.js';
-import { appRequest } from './app-request.js';
+import { enKo as tr } from '../shared/i18n.js';
+import { appRequest } from '../shared/app-request.js';
 import { escapeHtml as esc } from './html-escape.js';
 
 const size = bytes => !bytes ? '0' : bytes >= 1e9 ? (bytes / 1e9).toFixed(2) + ' GB' : bytes >= 1e6 ? (bytes / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1e3)) + ' KB';

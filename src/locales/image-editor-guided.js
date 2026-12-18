@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('imageEditor', {
   en: {
     generationModeLabel:'Image workflow',maskedMode:'Edit an area',guidedMode:'Generate from a guide',generateFromGuide:'Generate image',guidedGenerating:'Generating from the guide…',guideExtracting:'Preparing the guide…',

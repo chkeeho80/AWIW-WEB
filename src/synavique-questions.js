@@ -1,4 +1,4 @@
-import { koEn as L } from './i18n.js';
+import { koEn as L } from '../shared/i18n.js';
 import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 
 function questionText(q) {

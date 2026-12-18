@@ -1,5 +1,5 @@
-import { registerMessages, t } from './i18n.js';
-import { appRequest } from './app-request.js';
+import { registerMessages, t } from '../shared/i18n.js';
+import { appRequest } from '../shared/app-request.js';
 
 // Finding the character's own voice, in the room: at face distance the person says one line three times, each in a
 // different voice; the one that is kept is the voice every later video of them speaks with. The making and keeping are

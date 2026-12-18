@@ -1,7 +1,7 @@
-import { registerMessages, t } from './i18n.js';
+import { registerMessages, t } from '../shared/i18n.js';
 import { engineDown, engineOfScreen, engineState, watchEngine } from './comfy-engine.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 registerMessages('comfyOffNotice', {
   en: { off: 'ComfyUI is off', on: 'Switch on', starting: 'Switching ComfyUI on…', seconds: '{seconds} s', failed: 'ComfyUI did not come on', slow: 'This is taking much longer than usual', launcher: 'Check in Launcher →' },

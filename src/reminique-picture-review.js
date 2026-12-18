@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { waveformPaths } from './gallery-audio-waveforms.js';
 
 const l = (ko,en) => getLocale()==='en' ? en : ko;

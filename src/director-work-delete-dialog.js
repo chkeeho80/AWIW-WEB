@@ -1,4 +1,4 @@
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import './locales/director-work-delete-dialog.js';
 import { escapeHtml } from './html-escape.js';
 

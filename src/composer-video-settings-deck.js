@@ -1,7 +1,7 @@
 // Video's settings deck: the values a film is shot with sit in one row like a camera's display —
 // shape, length and frame rate change by dragging the number sideways. The page's own form stays the
 // source of truth: these controls write into its fields, and repaint from them after every change.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/settings-deck.js';
 import { attachDeck, clickSetting, createDial, createFootLine, createSavePanel, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';
 

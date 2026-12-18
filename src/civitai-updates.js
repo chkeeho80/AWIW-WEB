@@ -1,9 +1,9 @@
 import { UPDATE_NEW_WINDOW } from './civitai-update-labels.js';
 import { createCivitaiUpdatesViews } from './civitai-updates-view.js';
 import { logicalRect } from './ui-geometry.js';
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const escape = escapeHtml;
 export function createCivitaiUpdates({escapeHtml=escape,now=Date.now,scheduleTask=setTimeout,cancelTask=clearTimeout,openContentRatings=()=>{}}={}) {

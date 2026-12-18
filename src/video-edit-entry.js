@@ -1,4 +1,4 @@
-import {t,registerMessages} from './i18n.js';
+import {t,registerMessages} from '../shared/i18n.js';
 import {renderIcon} from './icons.js';
 import {workEscape} from './composer-workbar.js';
 

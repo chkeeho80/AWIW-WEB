@@ -2,7 +2,7 @@
 // The picture gives the face, the clothes and the place; the video gives only the movement and the expression.
 // The hard parts (finding people, framing, blurring the reference face, following the person) run on local AI
 // in the app's backend; this screen chooses the inputs, shows what was done and plays the result.
-import { getLocale, t } from './i18n.js';
+import { getLocale, t } from '../shared/i18n.js';
 import { createStageFrame, renderStageRecipe, paintStageRecipe, paintStageWash } from './create-stage-frame.js';
 import './locales/create-stage-frame.js';
 import { mountMotionSettingsDeck } from './composer-motion-settings-deck.js';
@@ -16,7 +16,7 @@ import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;
 const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };

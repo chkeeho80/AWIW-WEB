@@ -1,7 +1,7 @@
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import './locales/composer-image-remix-stage.js';
 import { loadMaterialCatalog } from './composer-image-materials.js';
-import { appRequest, serverMessage } from './app-request.js';
+import { appRequest, serverMessage } from '../shared/app-request.js';
 
 // Remix of a result, on the stage. The picture is read into seven lines, the lines to change are chosen, and three
 // new pictures are made at once. On this PC's AI the new details are drawn from the app's own materials (never twice

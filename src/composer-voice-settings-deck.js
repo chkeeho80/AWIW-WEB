@@ -2,7 +2,7 @@
 // sideways (the page's own speaker picker, laid out by CSS: its filters, select and preview buttons
 // stay the source of truth), then the delivery note and a save line. Every control writes into the
 // page's own fields and repaints whenever the page changes them.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/settings-deck.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { attachDeck, createFootLine, createPick, createSavePanel, writeField } from './settings-controls.js';

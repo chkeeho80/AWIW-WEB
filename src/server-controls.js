@@ -1,6 +1,6 @@
-import { getLocale, enKo } from './i18n.js';
+import { getLocale, enKo } from '../shared/i18n.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 
 export function createServerControls({ escapeHtml, fetchImpl = (...args) => fetch(...args), pollIntervalMs = 1000, pollTimeoutMs = 30000, requestTimeoutMs = 5000, onRestarted = () => {} } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;

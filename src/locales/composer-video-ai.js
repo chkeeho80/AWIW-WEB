@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 registerMessages('composerVideoAI', {
   en: { close:'Close AI assistant', referenceVideo:'References · {count} images', endingFrame:'Ending frame', title: 'Video AI assistant', textVideo: 'Text to video', noImage: 'No starting image', duration: '{seconds} s', audioOn: 'Audio on', audioOff: 'Silent video', planning: 'Working…', recovery: 'Previously started motion request', recovering: 'Resuming previous request…' },

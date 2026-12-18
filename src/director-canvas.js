@@ -3,11 +3,11 @@
 // ("this goes into that"). A picture or video card makes itself from its own
 // words and from what is wired into it; making again never replaces what was
 // made — the new one appears beside it.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import { createDirectorRecall } from './reminique-director.js';
 import './locales/director-canvas.js';
 import { CANVAS_RECIPES, CANVAS_RECIPE_SETS, canvasRecipe, firstBlank } from './canvas-recipes.js';
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { readUiScale } from './ui-geometry.js';
 import { createSoundPanel } from './director-canvas-sound.js';
@@ -15,7 +15,7 @@ import { createFilmView } from './director-canvas-film.js';
 import { createTrimPanel } from './director-canvas-trim.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
 import { escapeHtml as fallbackEscape } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const tr = (key, values) => t('directorCanvas.' + key, values);
 const uid = () => globalThis.crypto.randomUUID();

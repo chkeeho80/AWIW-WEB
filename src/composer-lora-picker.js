@@ -3,12 +3,12 @@
 // side) turns the arc, and pressing the picture in the middle adds it. "All" shows every family, and there the
 // ComfyUI files that have no asset record stand at the end as name plates. Adding still checks that this
 // ComfyUI environment uses the exact local file.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/composer-lora-picker.js';
 import { presentationFromAsset } from './composer-lora-assets.js';
 import { loadWorkspaceStyles } from './lazy-workspace.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 
 const tr = (key, values) => t('composerLoraPicker.' + key, values);
 const nameKey = value => String(value || '').replaceAll('\\', '/');

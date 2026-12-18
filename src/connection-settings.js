@@ -1,8 +1,8 @@
-import { getLocale, enKo } from './i18n.js';
+import { getLocale, enKo } from '../shared/i18n.js';
 import { renderCivitaiSettings, CIVITAI_SETTINGS_RATINGS } from './civitai-settings-view.js';
 import { CONTENT_RATING_OPTIONS } from './civitai-content-ratings.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 export function createConnectionSettings({ escapeHtml, toast = () => {} } = {}) {
   const e = escapeHtml || defaultEscapeHtml;

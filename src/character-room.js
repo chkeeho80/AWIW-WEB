@@ -1,4 +1,4 @@
-import { registerMessages, t } from './i18n.js';
+import { registerMessages, t } from '../shared/i18n.js';
 import { mountCharacterScene } from './character-stage-scene.js';
 
 // Character's room once the face is chosen: one person stands under one lamp. The pictures a video takes of them are not

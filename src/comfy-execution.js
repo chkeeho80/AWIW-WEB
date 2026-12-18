@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/comfy-execution.js';
 
 const CHANNEL='awiw-comfy-execution';

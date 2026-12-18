@@ -1,4 +1,4 @@
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 export const CHARACTER_PACK_EXTENSION = '.awiw-character-pack';
 export const CHARACTER_PACK_MIME = 'application/vnd.awiw.character-pack+json';
 export const CHARACTER_PACK_MAX_BYTES = 64 * 1024 * 1024;

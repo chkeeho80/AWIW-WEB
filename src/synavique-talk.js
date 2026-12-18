@@ -6,7 +6,7 @@ import { createCreativeChoice, creativeReceipt } from './synavique-reminique.js'
 import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createWorkChoice, handoffReceipt } from './synavique-handoff.js';
 import { createReasonQuestion } from './synavique-questions.js';
-import { getLocale, enKo as tr, koEn } from './i18n.js';
+import { getLocale, enKo as tr, koEn } from '../shared/i18n.js';
 import { renderSynaviqueMarkdown } from './synavique-markdown.js';
 import { synaviquePreviewItem } from './synavique-media-previews.js';
 import { attachmentAccept, attachmentLimits, inspectAttachmentFile, readAttachmentChunk, attachmentChunkBase64 } from './synavique-materials-ui.js';
@@ -21,7 +21,7 @@ const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' 
 
 import { newComposerEnvironment } from './composer-execution-environment.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {
   let root = null, alive = 0, events = null, poll = null, usageTimer = null, tick = null, loginTimer = null, picker = null, pickerHost = null;

@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('composerVideo',{
   en:{
     retiredModel:'Retired',retiredRef2va:'H3 Ref2VA is retired. Select FastH3 Omni explicitly before generating; saved settings and results are preserved.',

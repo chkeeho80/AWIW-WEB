@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import { createFolderPicker } from './folder-picker.js';
 import './locales/comfy-setup.js';
 import { escapeHtml } from './html-escape.js';

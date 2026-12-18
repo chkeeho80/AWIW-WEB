@@ -2,7 +2,7 @@
 // under the sentence; a word opens its materials as prints on the stage, and a
 // chosen print becomes a coloured word that is added to the sentence when the
 // picture is made. The Prompt page keeps its own, fuller authoring.
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, materialIllustration } from './prompts-materials.js';
 import './locales/composer-image-materials.js';
 import { pageZoom } from './ui-geometry.js';

@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 registerMessages('composerImage', {
   en: {createHomeTitle:'Start your next image',createHomeHelp:'Create an image with your models, prompts and references.',editHomeTitle:'Give your image a new direction',editHomeHelp:'Open an image for basic adjustments or AI editing. Your original stays unchanged.',editTitle:'Image editor',editKicker:'EDIT / IMAGE',editHelp:'Adjust, transform and save a new version of your image.'},

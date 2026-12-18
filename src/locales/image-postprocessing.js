@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 // Kept local so the editor never contacts its remote translation service.
 export const filerobotKoreanMessages = {

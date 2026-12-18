@@ -1,9 +1,9 @@
-import { getLocale, enKo } from './i18n.js';
+import { getLocale, enKo } from '../shared/i18n.js';
 import { createCreatorFeedPicker } from './civitai-creator-actions.js';
 import { createCurateGallery } from './civitai-curate-gallery.js';
 import { contentRatingSummary } from './civitai-content-ratings.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 export function createCivitaiCurate({ icon = () => '', escapeHtml, toast = () => {}, navigate = () => {}, openPrompt = () => {}, openSearch = () => navigate('civitai', 'search'), openModel = () => {}, openContentRatings = () => {} } = {}) {
   const esc = escapeHtml || defaultEscapeHtml;
   const tr = enKo;

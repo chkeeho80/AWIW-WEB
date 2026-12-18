@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('composerWork',{
   en:{unmodified:'Autosaves when you start editing'},
   ko:{unmodified:'편집을 시작하면 자동 저장돼요'},

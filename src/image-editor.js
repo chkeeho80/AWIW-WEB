@@ -1,5 +1,5 @@
 import { composerExecutionBinding, composerExecutionRequest } from './composer-execution-environment.js';
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/image-editor.js';
 import './locales/image-editor-guided.js';
 import './locales/image-editor-flux3.js';
@@ -15,7 +15,7 @@ import { renderIcon } from './icons.js';
 import { modelHubTarget } from './composer-hints.js';
 import { bindEditAiTouch } from './edit-ai-touch.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 import { onEngineReady, reportEngineError, useEngine } from './comfy-engine.js';
 
 const tr = (key, values) => t('imageEditor.' + key, values);

@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/comfy-workflow-check.js';
 const tr = (key, values) => t(`comfyWorkflowCheck.${key}`, values);
 const byteLimit = 3500000;

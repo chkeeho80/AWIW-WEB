@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/comfy.js';
 import { createComfySetup } from './comfy-setup.js';
 import { createComfyLauncher } from './comfy-launcher.js';
@@ -10,7 +10,7 @@ import { enhanceChoicePickers } from './choice-picker.js';
 import { modelHubTarget, readModelHubTarget } from './composer-hints.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 import { engineState, engineStateOfRow, reportEngine, watchEngine } from './comfy-engine.js';
 
 const tr=(key,values)=>t(`comfy.${key}`,values);

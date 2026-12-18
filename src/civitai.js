@@ -1,11 +1,11 @@
-import { enKo } from './i18n.js';
+import { enKo } from '../shared/i18n.js';
 import {createModelDownloadFlow,renderModelFileGroups} from './model-download.js';
 import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-creator-actions.js';
 import {describeCivitaiFile} from './civitai-file-presentation.js';
 import {contentRatingSummary} from './civitai-content-ratings.js';
 import {pageZoom,logicalRect} from './ui-geometry.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openPrompt=()=>{},openModel=()=>{},openContentRatings=()=>{},chooseFolder}={}) {
   const esc = escapeHtml || defaultEscapeHtml;

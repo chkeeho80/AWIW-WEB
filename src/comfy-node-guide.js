@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js';
+import {getLocale} from '../shared/i18n.js';
 import {NODE_GUIDE} from './comfy-node-guide-data.js';
 import {NODE_GUIDE_IMAGES} from './comfy-node-guide-images.js';
 import {CONNECTION_GUIDE,NODE_CONNECTIONS} from './comfy-node-connections-data.js';

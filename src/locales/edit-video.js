@@ -1,4 +1,4 @@
-import {registerMessages} from '../i18n.js';
+import {registerMessages} from '../../shared/i18n.js';
 
 registerMessages('editVideo',{
   en:{upscale4kScale:'4K needs 1–4× enlargement. Choose an input that fits this range; it will not be reduced silently.',upscaleInputLimit:'The edited input must contain at most 4 megapixels.',upscaleTargetUnavailable:'This engine does not support the selected output.'},

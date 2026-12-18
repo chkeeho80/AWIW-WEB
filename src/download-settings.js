@@ -1,10 +1,10 @@
-import { enKo } from './i18n.js';
+import { enKo } from '../shared/i18n.js';
 import { FAMILY_ORDER, FAMILY_DESCRIPTIONS } from './model-families.js';
 import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from './download-categories.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import { iconPath } from './icons.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const emptyRouting = () => ({ defaultPath: '', kinds: {}, categories: {} });
 const defaultTransfer = () => ({ engine: 'auto', thresholdMiB: 2048, aria2Path: '', connections: 4 });

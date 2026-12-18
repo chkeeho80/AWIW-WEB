@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
 function label(kind) {

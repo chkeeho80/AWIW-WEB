@@ -1,4 +1,4 @@
-import { enKo as text } from './i18n.js';
+import { enKo as text } from '../shared/i18n.js';
 import { isMotionReduced } from './motion.js';
 
 const paths = {
