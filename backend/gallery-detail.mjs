@@ -11,6 +11,8 @@ import { normalizeCachedMusicSettings } from './gallery-audio.mjs';
 import { isAudio } from './gallery-media-types.mjs';
 import { normalizeGalleryTags } from './gallery-tags.mjs';
 import path from 'node:path';
+import { galleryModelCheck } from './gallery-relations-index.mjs';
+import { imageModelReader } from './reminique-image-knowledge.mjs';
 import { pictureKnowledge } from './reminique-knowledge.mjs';
 import { fileSignature as signature } from './file-paths.mjs';
 import { failure, json, key, metadataRevisionSql, now } from './gallery-common.mjs';
@@ -58,20 +60,35 @@ export function createGalleryDetail({db,enqueuePreparation,library,localFilename
     }
     return{items,total:model.availability==='available'?result.total:0,coverage,limit,offset,relationIndex:result.index,...productionStatus(productionState)};
   }
+  // A knowledge lookup must not run the detail page's metadata repair,
+  // remote resolution, summary writes or search queue maintenance.
   async function reminiquePicture(id,excluded,signal,experience){
-    const picture=await detail(id,{remote:false});
     signal?.throwIfAborted();
+    if(live.closed)throw failure(503,'Gallery is closed.');
+    if(excluded.has(id))throw failure(409,'The picture changed.');
     const r=row(id);
-    if(r.source_status!=='ready'||r.metadata_signature!==r.signature||r.metadata_revision!==galleryMetadataRevision(r.format))
-      throw failure(409,'The picture index is updating.');
+    if(r.availability!=='available'||r.source_status!=='ready'||r.metadata_signature!==r.signature||
+      r.metadata_revision!==galleryMetadataRevision(r.format))throw failure(409,'The picture index is updating.');
     const checked=await openFile(r);
     await checked.handle.close();
     signal?.throwIfAborted();
+    if(live.closed)throw failure(503,'Gallery is closed.');
     const current=row(id);
-    if(current.signature!==r.signature||current.metadata!==r.metadata||current.source_status!=='ready'||excluded.has(id)
-      ||modelLinks.revision(current,picture.generationReferences)!==picture.modelLinksRevision)
-      throw failure(409,'The picture changed.');
-    return pictureKnowledge({picture,library:library,db:db,excluded,experience});
+    if(current.signature!==r.signature||current.file!==r.file||current.relative_path!==r.relative_path||
+      current.source_path!==r.source_path||current.metadata!==r.metadata||current.source_status!=='ready'||
+      current.availability!=='available'||current.metadata_signature!==r.signature||
+      current.metadata_revision!==r.metadata_revision||excluded.has(id))throw failure(409,'The picture changed.');
+    const indexed=relationIndex.forImage(id);
+    const cached=decodeGalleryMetadata(current.metadata);
+    if(indexed?.state!=='ready'||indexed.stale||!Array.isArray(indexed.relations)||
+      !Array.isArray(cached?.references)||!Array.isArray(cached?.parameters))
+      throw failure(409,'The picture index is updating.');
+    const metadata=normalizeCachedGeneration(cached,{filename:current.file});
+    const post=db.prepare('SELECT provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?').get(id,current.signature);
+    const picture={id,file:current.file,width:metadata.width,height:metadata.height,originalMetadata:metadata,
+      relations:indexed.relations,postprocessing:json(post?.provenance,null)};
+    const reader=imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
+    return pictureKnowledge({picture,library,db,excluded,experience,reader});
   }
 
   async function detail(id,{remote=false,_attempt=0}={}){

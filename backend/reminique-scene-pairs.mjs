@@ -1,3 +1,4 @@
+import { currentVisualModel } from './reminique-image-knowledge.mjs';
 import { judgePairing } from './reminique-pair-outcomes.mjs';
 import { wantsImagePair } from '../src/reminique-pair-intent.js';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
@@ -9,7 +10,7 @@ import { guidePictureChoices, pictureIntentTopics, promptLessons, repairPictureP
 import { verifiedTests } from './reminique-evidence.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
-const usable=m=>m.domain==='visual' && m.refreshState==='current' && m.availability==='available' &&
+const usable=m=>currentVisualModel(m) &&
   m.fileRevision && m.family && typeof m.file==='string' && !!m.file && !/[:\\/\p{Cc}\p{Cf}]/u.test(m.file);
 const tokens=text=>text.normalize('NFKC').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[];
 
@@ -222,7 +223,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
       const current=snapshot();
       if (!current || initial!==scope()) return;
       const {models,limited}=libraryPool(pairHost.library);
-      const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience});
+      const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience,models});
       const lessons=recipesOnly?undefined:signals.lessons?.(text,experience.tests);
       const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches,lessons});
       return {choices,partial:partial||limited,vision:current.vision};

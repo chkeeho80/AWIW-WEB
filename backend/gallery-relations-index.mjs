@@ -20,6 +20,19 @@ const rank = { exact: 0, resource: 1, candidate: 2 };
 const metadataCurrent = `i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}`;
 const enqueue = `INSERT INTO gallery_relation_queue(image_id) VALUES(?) ON CONFLICT(image_id) DO UPDATE SET state='pending',error='',generation=generation+1`;
 
+// Compare against the same model snapshot used to publish the relations.
+// A file may have changed since the last gallery catalog refresh.
+export function galleryModelCheck(db) {
+  const fetch=db.prepare('SELECT evidence FROM gallery_relation_catalog WHERE id=?');
+  return model=>{
+    const previous=parse(fetch.get(model.id)?.evidence);
+    return !!previous && previous.id===model.id && previous.availability==='available' &&
+      previous.path===model.path && previous.sizeBytes===model.sizeBytes &&
+      previous.modifiedAt===model.modifiedAt && previous.kind===model.kind &&
+      previous.hashStatus===model.hashStatus && previous.hash===model.hash;
+  };
+}
+
 // This projection owns no files and performs no network requests. The caller
 // schedules short batches after metadata/search publication and catalog changes.
 export function createGalleryRelationsIndex(db, { resolveResources, prepareReferences = (_row,references) => references, decorateRelations = relations => relations } = {}) {

@@ -1,17 +1,11 @@
 import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.js';
 import { comfySelection, parseGenerationJson } from './gallery-metadata.mjs';
 import { pairingScope, recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
+import { currentVisualModel as current, groupOf, imageModelReader } from './reminique-image-knowledge.mjs';
 
-const confirmed = item => ['exact','resource'].includes(item?.confidence);
-const current = item => item?.availability === 'available' && item.refreshState === 'current' && item.domain === 'visual';
 const nameOf = value => typeof value === 'string' && !value.includes('://')
   ? value.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,180) : '';
 const stem = value => nameOf(value).replace(/\.(safetensors|ckpt|pt|bin|gguf)$/i,'').toLowerCase();
-const groups = { loras:/^(lora|loras|locon|lycoris|loha)$/, checkpoints:/^checkpoints?$/, diffusion:/^(unet|diffusion|diffusionmodels?)$/ };
-function groupOf(type) {
-  const key=String(type||'').toLowerCase().replace(/[^a-z]/g,'');
-  return Object.keys(groups).find(group=>groups[group].test(key));
-}
 const familyOf = code => Object.hasOwn(FAMILY_DESCRIPTIONS,code) && !['OTHER','H3','WAN','LTX','ACE','YUE2','SAM3','SEEDVR2'].includes(code) ? code : '';
 const roles = [
   ['speed', /\b(lightning|hyper sd|lcm|acceleration|distill(?:ed)?)\b|가속/],
@@ -123,7 +117,8 @@ function sharedPictures(db,asset,excluded,base,loras) {
   return counts;
 }
 
-export function pictureKnowledge({picture,library,db,excluded=new Set(),experience}) {
+export function pictureKnowledge({picture,library,db,excluded=new Set(),experience,
+  reader=imageModelReader({getModel:id=>library.getModel(id)})}) {
   const meta=picture.originalMetadata, weights=experience ? new Map() : recordedWeights(meta,picture.file);
   const repeated=new Set(), seen=new Set();
   for (const {reference} of picture.relations) {
@@ -132,36 +127,18 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
     if (key && seen.has(key)) repeated.add(key);
     seen.add(key);
   }
-  const used=new Set(), models=new Map(), pools=new Map();
-  function read(id) {
-    if (!models.has(id)) {
-      try { models.set(id,library.getModel(id)); }
-      catch (error) { if (error.statusCode!==404) throw error; models.set(id,null); }
-    }
-    return models.get(id);
-  }
+  const used=new Set(), pools=new Map();
+  const {read,resolve}=reader;
   const rows=picture.relations.map(relation=>{
     const ref=relation.reference;
-    const remote=confirmed(relation.remote)||relation.userLink ? relation.remote : null;
-    const rejected=relation.localAnswers?.some(answer=>answer.choice==='refused');
-    const candidates=relation.candidates || [];
-    for (const hit of candidates) used.add(hit.id);
-    const strong=candidates.filter(confirmed);
-    const hit=strong.length===1 && !relation.error && relation.status!=='error' && !rejected ? strong[0] : null;
-    const found=hit && read(hit.id);
-    const group=groupOf(ref.kind)||groupOf(remote?.type)||groupOf(found?.group)||'';
-    const model=current(found) && found.group===group ? found : null;
+    for (const hit of relation.candidates||[]) used.add(hit.id);
+    const {group,state,model,remote,possible}=resolve(relation);
     const name=nameOf(ref.name)||nameOf(remote?.modelName)||nameOf(model?.file);
     const family=familyOf(model?.family) || (group && remote?.baseModel ?
       familyOf(classifyModelFamily({group,path:'resource.safetensors',base:remote.baseModel}).family) : '');
-    const state=model ? (relation.userLink?'linked':hit.confidence) : rejected ? 'refused' :
-      relation.status==='error'||relation.error||!group ? 'unknown' : strong.length>1 ? 'ambiguous' :
-      strong.length ? 'unchecked' : candidates.length ? 'candidate' : 'missing';
-    const possible=['candidate','ambiguous'].includes(state) ? (strong.length?strong:candidates)
-      .slice(0,5).map(c=>read(c.id)).filter(m=>current(m)&&m.group===group).slice(0,2).map(m=>nameOf(m.file)) : [];
     const key=weights.has(stem(name)) ? stem(name) : 'version:'+ref.versionId;
     const strength=group==='loras' && !repeated.has(key) ? weights.get(key) ?? null : null;
-    return {group,name,state,model,family,role:roleFor(group,model,name,remote),possible,strength};
+    return {group,name,state,model,family,role:roleFor(group,model,name,remote),possible:possible.map(m=>nameOf(m.file)),strength};
   });
   const bases=rows.filter(row=>['checkpoints','diffusion'].includes(row.group));
   const base=bases.length===1 ? bases[0] : null;
@@ -174,7 +151,7 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
     // attributed example. Never fill in missing metadata on the source.
     const lookup=id=>{
       const model=read(id);
-      if (!current(model) || !nameOf(model.file)) return null;
+      if (!model || !nameOf(model.file)) return null;
       return {id,file:nameOf(model.file),group:model.group,family:familyOf(model.family)};
     };
     const capture=(slot,model,lora)=>experience.capture?.(slot,read(model),read(lora));

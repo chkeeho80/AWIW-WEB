@@ -1,3 +1,4 @@
+import { sceneImageModels } from './reminique-image-knowledge.mjs';
 import { independentEvents } from './reminique-choice-origin.mjs';
 import { createHash } from 'node:crypto';
 import { creationGraph, receiptKey } from './reminique-creation.mjs';
@@ -71,20 +72,29 @@ const chosen=(row,experience)=>!!row.favorite || !!experience.picks.get(row.id)?
 
 // Read only relationships that the Gallery has confirmed on the same picture.
 // Group before limiting so an ambiguous second base is never cut off.
-export function intentHistory({db,excluded,experience,matches}) {
+export function intentHistory({db,excluded,experience,matches,models,localFilenameAnswersFor}) {
   const scope=pairingScope(excluded);
   const relevant=new Map(matches.map((row,index)=>[row.id,{...row,index}]));
-  const records=db.prepare(`SELECT i.id,i.signature,i.favorite,json_group_array(DISTINCT l.model_id) AS models ${sceneSource}
+  const accept=models && sceneImageModels({db,models,localFilenameAnswersFor});
+  const history=`SELECT i.id,i.signature,i.favorite,json_group_array(DISTINCT l.model_id) AS models ${sceneSource}
     WHERE l.confidence IN ('exact','resource') AND ${scope.sql}
     GROUP BY i.id
-    ORDER BY i.id IN (SELECT value FROM json_each(?)) DESC,COUNT(DISTINCT l.model_id)>1 DESC,i.modified DESC,i.id LIMIT ?`)
-    .all(...scope.args,JSON.stringify([...relevant.keys()]),historyLimit+1);
-  const rows=records.slice(0,historyLimit).filter(row=>!testOutput(row,experience)).map(row=>{
+    ORDER BY i.id IN (SELECT value FROM json_each(?)) DESC,COUNT(DISTINCT l.model_id)>1 DESC,i.modified DESC,i.id LIMIT ?`;
+  // Read the relation payload only after grouping and limiting compact IDs.
+  const sql=accept ? `SELECT h.*,d.relations FROM (${history}) h
+    CROSS JOIN gallery_relation_documents d ON d.image_id=h.id` : history;
+  const rows=[];
+  let count=0;
+  for (const row of db.prepare(sql).iterate(...scope.args,JSON.stringify([...relevant.keys()]),historyLimit+1)) {
+    if (++count>historyLimit) break;
+    if (testOutput(row,experience)) continue;
+    const ids=JSON.parse(row.models);
+    if (accept && !accept(row.relations,ids)) continue;
     const match=relevant.get(row.id);
-    return {id:row.id,revision:row.signature,models:JSON.parse(row.models),selected:chosen(row,experience),
-      reference:experience.referenced.has(row.id),match:match?.revision===row.signature ? match : undefined};
-  });
-  return {rows,partial:records.length>historyLimit || !!experience.partial};
+    rows.push({id:row.id,revision:row.signature,models:ids,selected:chosen(row,experience),
+      reference:experience.referenced.has(row.id),match:match?.revision===row.signature ? match : undefined});
+  }
+  return {rows,partial:count>historyLimit || !!experience.partial};
 }
 
 // A visual match supplies an example, never the unknown recipe of the target.
