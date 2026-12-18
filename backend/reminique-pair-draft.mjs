@@ -28,6 +28,17 @@ export function pairChoice(context,slot,base,lora) {
   return {token,recipeId,base,lora};
 }
 
+// Bind the optional draft to one visual example, all of its files, their
+// order and the exact recorded controls. Only the digest is round-tripped.
+export function exampleChoice(pair,recipe) {
+  if (!pair || !recipe?.values || recipe.base.id!==pair.base.id || recipe.base.fileRevision!==pair.base.fileRevision ||
+      !recipe.models.some(m=>m.id===pair.lora.id && m.fileRevision===pair.lora.fileRevision) ||
+      !recipe.models.every(m=>usable(m) && m.group==='loras' && m.family===pair.base.family)) return;
+  const proof=[pair.token,recipe.card.id,recipe.revision,recipe.values,recipe.models.map(m=>[m.id,m.fileRevision])];
+  const token=createHash('sha256').update(JSON.stringify(proof)).digest('hex');
+  return {...pair,token,example:{models:recipe.models,values:recipe.values}};
+}
+
 function uniqueChoice(choices,name) {
   if (!safe(name) || !Array.isArray(choices)) return;
   const matches=choices.filter(item=>safe(item) && key(item)===key(name));
@@ -88,7 +99,15 @@ function settingsFor(recipe,modelName,loraName) {
 
 // No workflow preparation, submission, file transfer or environment startup.
 export async function preparePairDraft({comfy,library},pair,signal,resolvePaths=resolveHubModelPaths) {
-  const {base,lora,recipeId}=pair;
+  const {base,lora,recipeId,example}=pair;
+  const stack=example?.models || [lora];
+  async function filesCurrent() {
+    for (const model of [base,...stack]) {
+      signal?.throwIfAborted();
+      if (!await unchanged(library,model)) return false;
+    }
+    return true;
+  }
   let issue='environment';
   try {
     const environments=async()=>{
@@ -105,7 +124,7 @@ export async function preparePairDraft({comfy,library},pair,signal,resolvePaths=
     issue='paths';
     const {folders}=await resolvePaths(context,{signal});
     issue='changed';
-    if (!await unchanged(library,base) || !await unchanged(library,lora)) return unavailable(issue);
+    if (!await filesCurrent()) return unavailable(issue);
     issue='catalog';
     const catalog=await comfy.images.catalog(id);
     signal?.throwIfAborted();
@@ -116,16 +135,30 @@ export async function preparePairDraft({comfy,library},pair,signal,resolvePaths=
     const modelName=await baseChoice(base,folders[role],recipe.modelFields?.modelName?.choices);
     if (!modelName) return unavailable(issue);
     issue='lora';
-    const mapped=await comfy.execution.prepareLoraTransfer(id,{modelId:lora.id,fileRevision:lora.fileRevision});
-    signal?.throwIfAborted();
-    if (!mapped?.verified || mapped.modelId!==lora.id || mapped.fileRevision!==lora.fileRevision || mapped.environmentId!==id) return unavailable(issue);
-    const loraName=uniqueChoice(catalog.options.loras,mapped.lora?.name);
-    if (!loraName) return unavailable(issue);
-    const settings=settingsFor(recipe,modelName,loraName);
+    const names=[];
+    for (const model of stack) {
+      const mapped=await comfy.execution.prepareLoraTransfer(id,{modelId:model.id,fileRevision:model.fileRevision});
+      signal?.throwIfAborted();
+      if (!mapped?.verified || mapped.modelId!==model.id || mapped.fileRevision!==model.fileRevision || mapped.environmentId!==id) return unavailable(issue);
+      const name=uniqueChoice(catalog.options.loras,mapped.lora?.name);
+      if (!name || names.some(previous=>key(previous)===key(name))) return unavailable(issue);
+      names.push(name);
+    }
+    const settings=settingsFor(recipe,modelName,names[0]);
     if (!settings) return unavailable('components');
+    if (example) {
+      const {generation,width,height,loras}=example.values;
+      if (names.length!==loras.length || !Array.isArray(catalog.options.samplers) || !Array.isArray(catalog.options.schedulers) ||
+          !catalog.options.samplers.includes(generation.sampler) || !catalog.options.schedulers.includes(generation.scheduler))
+        return unavailable('settings');
+      const restored=loras.map((row,i)=>({...row,name:names[i]}));
+      if (recipe.requiredLoras?.some(required=>!restored.some(r=>key(r.name)===key(required.name) &&
+          r.strengthModel===required.strengthModel && r.strengthClip===required.strengthClip))) return unavailable('settings');
+      Object.assign(settings,{width,height,loras:restored});
+      Object.assign(settings.generation,generation);
+    }
     issue='changed';
-    if (JSON.stringify(environment)!==JSON.stringify(await environments()) ||
-        !await unchanged(library,base) || !await unchanged(library,lora)) return unavailable(issue);
+    if (JSON.stringify(environment)!==JSON.stringify(await environments()) || !await filesCurrent()) return unavailable(issue);
     signal?.throwIfAborted();
     return {status:'ready',environment,settings};
   } catch {

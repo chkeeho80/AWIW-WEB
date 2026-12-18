@@ -99,7 +99,7 @@ export function intentHistory({db,excluded,experience,matches,models,localFilena
 
 // A visual match supplies an example, never the unknown recipe of the target.
 // Keep the two model IDs paired on the same live, unambiguous source image.
-export function visualPairing({db,asset,excluded,experience,lookup,baseId,family}) {
+export function visualPairing({db,asset,excluded,experience,lookup,baseId,family,verify}) {
   const matches=experience.nearby?.();
   if (!matches) return;
   if (matches.status!=='ranked') return {status:matches.status};
@@ -113,7 +113,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
   for (const row of records) {
     const match=nearby.get(row.id);
     if (row.signature!==match?.revision||testOutput(row,experience)) continue;
-    if (!sources.has(row.id)) sources.set(row.id,{models:[],id:row.id,score:match.score,
+    if (!sources.has(row.id)) sources.set(row.id,{models:[],id:row.id,revision:row.signature,score:match.score,
       selected:chosen(row,experience),referenced:experience.referenced.has(row.id)});
     sources.get(row.id).models.push(row.model_id);
   }
@@ -125,6 +125,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
   const ranked=[...sources.values()].sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
   const closest=ranked.slice(0,5).filter(row=>row.score>=0.55 && row.score>=ranked[0].score-0.08);
   for (const source of closest) {
+    if (verify && !verify(source)) continue;
     const models=source.models.map(lookup);
     if (models.some(m=>!m)) continue;
     const bases=models.filter(m=>m.group==='checkpoints'||m.group==='diffusion');

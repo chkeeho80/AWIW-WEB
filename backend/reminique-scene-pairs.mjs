@@ -6,7 +6,7 @@ import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { specifiesPictureLook } from './reminique-style.mjs';
 import { automaticTopics, skipsMemory } from './reminique-intent.mjs';
-import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
+import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { guidePictureChoices, pictureIntentTopics, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';
 
@@ -154,7 +154,7 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
       const item={base:base.file,file:lora.file,family:base.family,terms:terms.slice(0,5),examples:examples.map(m=>m.id),
         count:h?.count||0,selected:h?.selected||0,references:h?.references||0,baseCount,token:pair.token};
       const sceneKey=JSON.stringify([hits,baseHits,h?.visual]);
-      choices.push({pair,item,score,sceneKey,samples:h?.samples});
+      choices.push({pair,item,score,sceneKey,samples:h?.samples,source:examples[0]});
     }
   }
   choices.sort((a,b)=>b.score-a.score||a.item.file.localeCompare(b.item.file)||a.item.base.localeCompare(b.item.base));
@@ -227,6 +227,14 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
       const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience,models});
       const lessons=recipesOnly?undefined:signals.lessons?.(text,experience.tests);
       const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches,lessons});
+      if (!automatic && !recipesOnly && gallery.reminiqueVisualRecipes && choices.some(c=>c.source)) {
+        const lookup=gallery.reminiqueVisualRecipes(excluded,experience.tests);
+        for (const choice of choices) {
+          if (!choice.source) continue;
+          const recipe=lookup(choice.source);
+          if (recipe?.base.id===choice.pair.base.id && recipe.ids.has(choice.pair.lora.id)) choice.recipe=recipe;
+        }
+      }
       return {choices,partial:partial||limited,vision:current.vision};
     };
     const data=collect();
@@ -266,20 +274,29 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   if (!draft) {
     // Attach references only to the local UI, after ranking. Never feed
     // provider examples to assistant recipes, lessons or drafts.
-    const items=data.choices.map(({item,pair})=>{
+    const items=data.choices.map(({item,pair,recipe})=>{
       const external=modelExample(pair.lora,pairHost.cachedExamples);
-      return external ? {...item,external} : item;
+      const example=recipe && {...recipe.card,token:exampleChoice(pair,recipe)?.token};
+      return {...item,...(example?{example}:{}),...(external?{external}:{})};
     });
     return {status:'ready',vision:data.vision,partial:data.partial,items};
   }
-  const choice=data.choices.find(c=>c.pair.token===token);
+  function resolve(choices) {
+    for (const choice of choices) {
+      if (choice.pair.token===token) return choice;
+      const pair=exampleChoice(choice.pair,choice.recipe);
+      if (pair?.token===token) return {...choice,pair};
+    }
+  }
+  const choice=resolve(data.choices);
   if (!choice) return changed;
   const result=await preparePairDraft(pairHost,choice.pair,signal);
   if (result.status!=='ready') return result;
   const latest=await read();
   if (!latest) return paused;
-  const verified=latest.choices.find(c=>c.pair.token===token);
+  const verified=resolve(latest.choices);
   if(!verified)return changed;
+  if (verified.pair.example) return result;
   onVerified?.({...verified.pair,byPictureChoice:verified.item.byPictureChoice===true});
   if(verified.item.lesson)result.lesson=verified.item.lesson;
   const topics=pictureIntentTopics(text);

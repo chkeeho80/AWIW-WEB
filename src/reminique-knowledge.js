@@ -1,4 +1,5 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
+import { visualRecipe, reuseLabel, incompatible } from './reminique-visual-recipe.js';
 import { renderVisual } from './reminique-visual.js';
 import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
@@ -111,7 +112,7 @@ function render(panel,data,esc,L,id,signal) {
   });
 }
 
-function renderNearby(panel,match,esc,L) {
+function renderNearby(panel,match,esc,L,transfer) {
   if (!match) return;
   const block=document.createElement('div');
   block.className='rm-nearby';
@@ -136,6 +137,7 @@ function renderNearby(panel,match,esc,L) {
       aria-label="${L('비교 그림 제작 정보 보기','View example details')} ${i+1}"><img alt="" src="/api/gallery/images/${encodeURIComponent(key)}/thumbnail"></button>`).join('')}</div>
     <p>${reasons.join(' · ')}</p>
     <dl><dt>${L('기본 모델','Base model')}</dt><dd>${esc(base)} · ${esc(FAMILY_DESCRIPTIONS[match.family])}</dd><dt>LoRA</dt><dd>${esc(file)}</dd></dl>
+    ${visualRecipe(match.example,transfer,esc,L)}
     <p>${L('위 그림을 누르면 해당 그림의 제작 정보를 볼 수 있어요.','Select an example to see how it was made.')}</p>`;
   const copy=block.querySelector('[data-copy-pair]');
   copy.addEventListener('click',async()=>{
@@ -203,7 +205,7 @@ function renderCombinations(panel,data,esc,L) {
 function mountDraftButtons(panel,data,{id,signal,L}) {
   const changed=L('추천이나 실행 환경이 바뀌었어요. 조합 추천을 다시 열어 주세요.','Recommendations or your environment changed. Reopen Pairings.');
   const messages={
-    changed,
+    changed,settings:incompatible(L),
     paused:L('조합 추천이 일시 중지됐어요.','Pairings are paused.'),
     environment:L('이미지 만들기에 사용할 Comfy 환경을 먼저 실행해 주세요.','Start the Comfy environment for Image Composer first.'),
     paths:L('이 기기에서 모델 폴더를 확인할 수 없어요.','Could not verify the local model folders.'),
@@ -214,17 +216,19 @@ function mountDraftButtons(panel,data,{id,signal,L}) {
     busy:L('이미지 만들기의 진행 중인 작업을 확인한 뒤 다시 시도해 주세요.','Check the current image task and try again.'),
   };
   const buttons=[];
-  for (const slot of ['nearby','familiar','discovery']) {
-    const token=data.drafts?.[slot];
-    if (!token || !data[slot]?.file) continue;
-    const row=slot==='nearby' ? panel.querySelector('.rm-nearby dl') :
+  for (const slot of ['nearby','example','familiar','discovery']) {
+    const token=data.drafts?.[slot], reuse=slot==='example';
+    const item=reuse?data.nearby:data[slot];
+    if (!token || !item?.file) continue;
+    const row=reuse ? panel.querySelector('[data-example-controls]') : slot==='nearby' ? panel.querySelector('.rm-nearby dl') :
       panel.querySelector(`[data-copy-lora="${slot}"]`)?.closest('.rm-pair-file');
     if (!row) continue;
     const box=document.createElement('div');
     box.className='rm-pair-draft';
-    box.innerHTML=`<button type="button" data-pair-draft="${slot}">${L('이미지 만들기로','Open in Image Composer')} ↗</button>
+    box.innerHTML=`<button type="button" data-pair-draft="${slot}">${reuse?reuseLabel(L):slot==='nearby' && item.example?L('기본 조합으로 열기','Open basic pairing'):L('이미지 만들기로','Open in Image Composer')} ↗</button>
       <span role="status">${L('새 작업에서 편집 · 자동 생성 안 함','Editable new draft · No automatic generation')}</span>`;
-    row.after(box);
+    if (reuse) row.append(box);
+    else row.after(box);
     const button=box.querySelector('button'),status=box.querySelector('span');
     buttons.push(button);
     button.addEventListener('click',async()=>{
@@ -240,7 +244,7 @@ function mountDraftButtons(panel,data,{id,signal,L}) {
           status.textContent=messages[result.status]||changed;
           return;
         }
-        const title=L('레미니크 · ','Reminique · ')+data[slot].file.replace(/\.[^.]+$/,'').slice(0,120);
+        const title=L('레미니크 · ','Reminique · ')+item.file.replace(/\.[^.]+$/,'').slice(0,120);
         const opened=await openRecommendedPair({settings:result.settings,environment:result.environment,title,changedMessage:changed,signal});
         if (opened) panel.closest('dialog')?.close();
         else status.textContent=messages.busy;
@@ -300,7 +304,7 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked,tab,onTab}) 
       if (button===visual) renderVisual(panel,data,{id,signal:active,esc,L});
       else if (button===pairs) {
         renderCombinations(panel,data,esc,L);
-        renderNearby(panel,data.nearby,esc,L);
+        renderNearby(panel,data.nearby,esc,L,!!data.drafts?.example);
         mountDraftButtons(panel,data,{id,signal:active,L});
         panel.querySelector('[data-index-pair]')?.addEventListener('click',()=>read(button,true));
       } else render(panel,data,esc,L,id,active);

@@ -113,6 +113,14 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-nearby{padding:0 0 17px;margin-bottom:16px;border-bottom:1px solid #b8c7f42b;overflow-wrap:anywhere}
 .rm-knowledge [data-unknown-base]{margin:0 0 12px;color:var(--rm-peach)}
 .rm-knowledge .rm-nearby h4{margin:0 0 8px;padding:0;border:0;color:var(--rm-teal);font-weight:570;flex-wrap:wrap}
+.rm-example-record{grid-column:1/-1;min-width:0;padding:10px 12px;border-radius:10px;background:linear-gradient(115deg,#63ead50e,#a998f00c);border:1px solid #a2efed21;font-size:13px;line-height:1.55;overflow-wrap:anywhere;color:var(--rm-muted)}
+.rm-example-record summary{cursor:pointer;color:var(--rm-teal);font-weight:550}
+.rm-example-record summary:focus-visible{outline:2px solid var(--rm-teal);outline-offset:3px}
+.rm-example-record section{margin:8px 0}
+.rm-example-record section>div{display:flex;align-items:baseline;justify-content:space-between;gap:2px 12px;flex-wrap:wrap;padding:5px 0;border-top:1px solid #b8c7f419}
+.rm-example-record b{font-weight:500;color:var(--rm-ink)}
+.rm-example-record small{font-size:12px;font-variant-numeric:tabular-nums;color:var(--rm-teal)}
+.rm-example-record [data-example-controls] button{margin-top:6px;white-space:normal}
 .rm-nearby>button{padding:7px 0 0;font-size:13px}
 .rm-nearby .rm-examples{display:flex;gap:6px;margin:4px 0 9px}
 .rm-nearby [data-pair-example]{padding:0;width:min(84px,18%);overflow:hidden;border-radius:7px;aspect-ratio:1.08;background:#060911}

@@ -18,7 +18,7 @@ import { createContinuity } from './reminique-continuity.mjs';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { readVisual } from './reminique-visual.mjs';
 import { createAssetKnowledge } from './reminique-assets.mjs';
-import { pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
+import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { intentPairs } from './reminique-scene-pairs.mjs';
 import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
 
@@ -251,7 +251,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const versioned=typeof body?.revision==='string' && /^[a-f0-9]{64}$/.test(body.revision);
         const withVision=visual && body?.action==='interpret' && versioned;
         const preview=!visual && !combinations && body?.action==='preview' && versioned;
-        if (draft && (!['nearby','familiar','discovery'].includes(body?.slot) || typeof body.token!=='string' || !/^[0-9a-f]{64}$/.test(body.token)))
+        if (draft && (!['nearby','familiar','discovery','example'].includes(body?.slot) || typeof body.token!=='string' || !/^[0-9a-f]{64}$/.test(body.token)))
           throw fail(400,'Choose one recommended pair.');
         if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==((draft||withVision||preview)?3:1))
           throw fail(400,'Choose one picture.');
@@ -282,9 +282,14 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           const experience=combinations ? await pictureSignals({...signals,signal}) : undefined;
           if (experience && initial===scope() && !excluded.has(id)) {
             experience.nearby=await assets.nearby(id,signal);
-            if (pairHost) experience.capture=(slot,base,lora)=>{
-              const choice=pairChoice([id,revision,initial],slot,base,lora);
+            experience.visualRecipe=gallery.reminiqueVisualRecipes?.(excluded,experience.tests);
+            if (pairHost) experience.capture=(slot,base,lora,recipe)=>{
+              const context=[id,revision,initial];
+              if (recipe) context.push(recipe.card.id,recipe.revision);
+              const choice=pairChoice(context,slot,base,lora);
               if (choice) choices.set(slot,choice);
+              const example=exampleChoice(choice,recipe);
+              if (example) choices.set('example',example);
             };
           }
           signal?.throwIfAborted();

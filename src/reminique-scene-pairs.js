@@ -1,4 +1,5 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
+import { visualRecipe, reuseLabel, incompatible } from './reminique-visual-recipe.js';
 import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
 import { chooseOnePicture, pictureChoiceNote } from './reminique-one-picture.js';
@@ -15,7 +16,7 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
   const paused=L('기억을 참조하지 않는 요청이거나 조합 추천이 꺼져 있어요.','Memory was excluded or pairings are paused.');
   const changed=L('추천 근거나 실행 환경이 바뀌었어요. 다시 추천받아 주세요.','The evidence or environment changed. Ask for pairings again.');
   const problems={
-    paused,changed,
+    paused,changed,settings:incompatible(L),
     environment:L('이미지 만들기에 사용할 Comfy 환경을 먼저 실행해 주세요.','Start your Comfy environment for Image Composer first.'),
     catalog:L('이 환경에서 해당 모델의 생성 설정을 사용할 수 없어요.','The image recipe is unavailable in this environment.'),
     paths:L('이 기기의 모델 폴더를 확인할 수 없어요.','Could not verify the local model folders.'),
@@ -40,6 +41,7 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
       <dl><dt>${L('기본 모델','Base')}</dt><dd>${esc(item.base)}</dd><dt>LoRA</dt><dd>${esc(item.file)}</dd></dl>
       <div class="rma-proof">${examples.map((id,i)=>`<button type="button" data-pair-example="${esc(id)}" aria-label="${L('근거 그림 보기','View matching picture')} ${i+1}"><img src="${thumbnail(id)}" alt=""></button>`).join('')}
         <p>${notes.join(' · ')}</p></div>
+      ${visualRecipe(item.example,!!item.example?.token,esc,L)}
       ${item.external?`<p>${esc(exampleNote(item.external,L))}</p>`:''}
       <button type="button" data-scene-draft="${index}">${L('설명과 조합으로 새 작업 열기','Open draft with description and pairing')} ↗</button>
     </article>`;
@@ -58,6 +60,15 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
     grid.innerHTML=`<section class="rma-suggestions">
       <button type="button" class="rm-one-choose" data-scene-choose>✦ ${L('레미니크에 한 장 맡기기','Let Reminique pick for one image')} <span>›</span></button>
       ${data.items.map(row).join('')}</section>`;
+    for (const [index,article] of grid.querySelectorAll('article').entries()) {
+      const controls=article.querySelector('[data-example-controls]');
+      if (!controls) continue;
+      const button=root.ownerDocument.createElement('button');
+      button.type='button';
+      button.dataset.sceneDraft=String(index);
+      button.textContent=reuseLabel(L)+' ↗';
+      controls.append(button);
+    }
     const choose=grid.querySelector('[data-scene-choose]');
     choose.addEventListener('click',()=>void run(async()=>{
       const valid=()=>input.value.trim()===text && grid.contains(choose);
@@ -76,8 +87,10 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
       button.addEventListener('click',()=>void run(async()=>{
         if (input.value.trim()!==text) return message(changed);
         message(L('실제 모델 파일과 실행 환경을 확인하고 있어요…','Verifying files and environment…'));
-        const result=await request(text,item.token);
-        if (signal.aborted) return;
+        const token=button.closest('[data-example-controls]')?item.example?.token:item.token;
+        if (!token) return message(changed);
+        const result=await request(text,token);
+        if (signal.aborted || input.value.trim()!==text || !grid.contains(button)) return;
         if (result.status!=='ready') {
           if (['changed','paused'].includes(result.status)) grid.replaceChildren();
           return message(problems[result.status]||changed);

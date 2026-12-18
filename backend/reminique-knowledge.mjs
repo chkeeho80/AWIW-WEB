@@ -90,7 +90,7 @@ const parameterFormats = new Map([
   ['Size',/^\d{1,6}\s*[x×]\s*\d{1,6}$/i],['Seed',/^-?\d{1,20}$/],['Steps',/^\d{1,6}$/],
   ['Sampler',/^[\w +().-]{1,64}$/],['Scheduler',/^[\w +().-]{1,64}$/],['Clip skip',/^-?\d{1,3}$/],
 ]);
-function parameters(metadata) {
+export function recordedParameters(metadata) {
   return (metadata.parameters||[]).flatMap(({label,value})=>{
     if (typeof value==='number' && !Number.isSafeInteger(value) && label==='Seed') return [];
     const text=String(value).trim();
@@ -118,12 +118,12 @@ function sharedPictures(db,asset,excluded,base,loras) {
   return counts;
 }
 
-export function pictureKnowledge({picture,library,db,excluded=new Set(),experience,cachedExamples,annotation,
-  reader=imageModelReader({getModel:id=>library.getModel(id)})}) {
+// One interpretation of the recorded resources for details and visual examples.
+export function pictureResources(picture,reader,withWeights=true) {
   const meta=picture.originalMetadata;
   let selection;
   const select=()=>selection??=comfySelection(meta.promptGraph,picture.file);
-  const weights=experience ? new Map() : recordedWeights(meta,select);
+  const weights=withWeights ? recordedWeights(meta,select) : new Map();
   const repeated=new Set(), seen=new Set();
   for (const {reference} of picture.relations) {
     if (groupOf(reference.kind)!=='loras') continue;
@@ -131,8 +131,8 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
     if (key && seen.has(key)) repeated.add(key);
     seen.add(key);
   }
-  const used=new Set(), pools=new Map();
-  const {read,resolve}=reader;
+  const used=new Set();
+  const {resolve}=reader;
   const rows=picture.relations.map(relation=>{
     const ref=relation.reference;
     for (const hit of relation.candidates||[]) used.add(hit.id);
@@ -144,6 +144,14 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
     const strength=group==='loras' && !repeated.has(key) ? weights.get(key) ?? null : null;
     return {group,name,state,model,family,role:roleFor(group,model,name,remote),possible:possible.map(m=>nameOf(m.file)),strength};
   });
+  return {used,select,rows,weights};
+}
+
+export function pictureKnowledge({picture,library,db,excluded=new Set(),experience,cachedExamples,annotation,
+  reader=imageModelReader({getModel:id=>library.getModel(id)})}) {
+  const meta=picture.originalMetadata,pools=new Map();
+  const {used,select,rows}=pictureResources(picture,reader,!experience);
+  const {read}=reader;
   const bases=rows.filter(row=>['checkpoints','diffusion'].includes(row.group));
   const base=bases.length===1 ? bases[0] : null;
   const known=rows.filter(row=>row.model);
@@ -159,9 +167,20 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
       return {id,file:nameOf(model.file),group:model.group,family:familyOf(model.family)};
     };
     const capture=(slot,model,lora)=>experience.capture?.(slot,read(model),read(lora));
-    const {loraId,baseId,...nearby}=visualPairing({db,asset:picture.id,excluded,experience,lookup,
+    const recipes=new Map();
+    const verify=experience.visualRecipe && (source=>{
+      const recipe=experience.visualRecipe(source);
+      if (!recipe || !source.models.every(id=>recipe.ids.has(id))) return false;
+      recipes.set(source.id,recipe);
+      return true;
+    });
+    const {loraId,baseId,...nearby}=visualPairing({db,asset:picture.id,excluded,experience,lookup,verify,
       baseId:base?.model.id,family:[...families][0]}) || {};
-    if (nearby.status==='found') capture('nearby',baseId,loraId);
+    if (nearby.status==='found') {
+      const recipe=recipes.get(nearby.examples[0]);
+      if (recipe) nearby.example=recipe.card;
+      experience.capture?.('nearby',read(baseId),read(loraId),recipe);
+    }
     const extra=nearby.status ? {nearby} : {};
     if (!base) return {status:'base',...extra};
     const page=library.listModels({group:'loras',family:base.family,domain:'visual',status:'available',view:'summary',limit:500});
@@ -203,7 +222,7 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
       .slice(0,2).map(m=>({file:nameOf(m.file),family}));
   }
 
-  const settings=parameters(meta);
+  const settings=recordedParameters(meta);
   const recovery=savedGeneration(meta,picture.file,annotation,select);
   const examples=new Map();
   if (cachedExamples && meta.status!=='invalid') {
@@ -216,7 +235,7 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
     families.size>1 ? 'conflict' : !base || known.length!==rows.length ? 'partial' : 'matched';
   return {
     status, width:picture.width, height:picture.height, postprocessed:!!picture.postprocessing,
-    ...(recovery?{recovery:{settings:parameters(recovery)}}:{}),
+    ...(recovery?{recovery:{settings:recordedParameters(recovery)}}:{}),
     settings, resources:rows.map(({model,...row})=>({
       ...(examples.get(model?.id)?{external:examples.get(model.id)}:{}),
       ...row, file:nameOf(model?.file), alternatives:alternatives(row), shared:other.get(model?.id)||0,
