@@ -6,6 +6,7 @@ import { createComponentSettings } from './component-settings.js';
 import { resetPanelSizes } from './panel-size-preferences.js';
 import { escapeHtml } from './html-escape.js';
 import { loadPart } from './lazy-workspace.js';
+import { openStorageCleanup } from './settings-storage-cleanup.js';
 
 const esc = escapeHtml;
 
@@ -55,5 +56,6 @@ export function createGlobePanels({ toast = () => {}, navigate = () => {}, compo
     }, { signal: stop.signal });
     return () => { stop.abort(); stopScale(); };
   }
-  return { has: id => id === 'home' || id === 'screen', open: (id, host) => (id === 'screen' ? screen : home)(host) };
+  const storage = host => openStorageCleanup(host, { toast });
+  return { has: id => ['home', 'screen', 'storage'].includes(id), open: (id, host) => ({ screen, storage })[id]?.(host) ?? home(host) };
 }

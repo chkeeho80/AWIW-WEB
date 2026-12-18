@@ -235,7 +235,7 @@ export async function createComfyVideoProjects({
   validateUpscale,
   validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
   pollMs = 1500, persistRename = rename,
-  referenceMutation = task => task(), maxProjects = MAX_PROJECTS,
+  referenceMutation = task => task(), maxProjects = MAX_PROJECTS, onCopiesReleased = () => {},
 }) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(directory, { recursive: true });
@@ -398,6 +398,8 @@ export async function createComfyVideoProjects({
     await checkRoot();
     await unlink(join(root, project.id + '.json')).catch(error => { if (error.code !== 'ENOENT') throw error; });
     projects.delete(project.id); deferredProjects.delete(project.id);
+    // The start pictures and reference clips only this work named are deleted with it (another work keeps what it names).
+    try { void Promise.resolve(onCopiesReleased({ reason: 'deleted-video-work', label: project.title || project.name || project.id, text: JSON.stringify(project) })).catch(() => {}); } catch { /* releasing copies never blocks the deletion */ }
   }
   for (const [id, summary] of [...deferredProjects]) if (!summary.savedWork) {
     try { await loadSavedProject(id + '.json', true); }

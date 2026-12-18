@@ -100,7 +100,7 @@ const nativeTextRecipes = {
 const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
-export async function createComfyService({ dataDir, memoryHistory, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
+export async function createComfyService({ dataDir, memoryHistory, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onCopiesReleased = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'video-projects', 'video-delivery', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
@@ -963,7 +963,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   memory.register('submitting', id => Boolean(pendingSubmissions.get(id)?.count));
   for (const name of Object.keys(generationWork)) memory.register(name, id => generationWork[name](id));
   memory.register('maintenance', id => Boolean(maintenanceBusy(id)));
-  videoProjects = await factories.videoProjects({ memoryHistory, directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
+  videoProjects = await factories.videoProjects({ memoryHistory, onCopiesReleased, directory: join(dir, 'video-projects'), getEnvironment: env, validateExecutionBinding, referenceMutation,
     generate: videoService.generate, getJob: getVideoJob, listJobs: listVideoJobs,
     cancelJob: (environmentId, promptId) => cancelOwnedJob(env(environmentId), promptId),
     sources: videoSources, media: videoProjectMedia, validateUpscale: videoUpscale.validate, onActivity, assertModelNoticeAcknowledged: modelNotices.assertAcknowledged });
@@ -1378,6 +1378,8 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     memory: { release: (id, options) => memory.release(id, options), register: (name, check) => memory.register(name, check), releases: id => memory.releases(id) },
     // What ComfyUI reports of the machine's memory now (RAM and VRAM, in bytes), for a caller about to load a large model.
     gpuNow: async () => (await resourceMonitor.snapshot())?.gpus || [],
+    // Whether AWIW has something queued or being made in any engine (storage cleanup waits for it).
+    hasActiveJobs: () => state.jobs.some(job => ['queued', 'running'].includes(job.status) && !job.activityUnverified),
     queueBusy: async id => { const value = await request(env(id), 'queue', { reportErrors: false }); return Boolean((value?.queue_running || []).length || (value?.queue_pending || []).length); },
     systemStats: async id => { const value = await request(env(id), 'system_stats', { reportErrors: false }); const device = Array.isArray(value?.devices) ? value.devices[0] : null;
       return { ramTotal: value?.system?.ram_total ?? null, ramFree: value?.system?.ram_free ?? null, vramTotal: device?.vram_total ?? null, vramFree: device?.vram_free ?? null }; },

@@ -115,8 +115,8 @@ export async function createVideoAudioSources({ directory, maxBytes = VIDEO_AUDI
       await assertCurrent(); return { path: file, filename: record.filename, mimeType: record.mimeType, revision: record.revision, assertCurrent };
     });
   }
-  // Only a failed, newly accepted upload can be discarded; clearing a project
-  // soundtrack never deletes a library asset or an existing uploaded source.
+  // Discarded: a failed, newly accepted upload, or a Voice sample no run or work names any more (its work was deleted
+  // for good). Clearing a project soundtrack never deletes a library asset or an existing uploaded source.
   function discard(environmentId, uploadId) {
     return run(async () => {
       await check(); const record = get(environmentId, uploadId);

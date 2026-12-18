@@ -45,6 +45,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
     const version = d.updates?.current?.version || '', open = d.openai?.runtime, remote = d.remote?.runtime, civitai = d.civitai, yt = d.youtube, engine = d.downloads?.downloadTransfer?.engine;
     add('home', 0, true, tr('This AWIW', '이 AWIW'), [version, tr('running', '켜져 있음'), home.city && tr(`near ${home.city}`, `${home.city} 근처`)].filter(Boolean).join(' · '), '#settings/general?open=home');
     add('screen', 0, true, tr('Screen', '화면'), tr(getLocale() === 'ko' ? '한국어' : 'English', getLocale() === 'ko' ? '한국어' : 'English'), '#settings/general?open=screen');
+    add('storage', 0, true, tr('Storage', '저장 공간'), tr('previews · copies · logs', '미리보기 · 사본 · 기록'), '#settings/general?open=storage');
     add('updates', 0, true, tr('New version', '새 버전'), d.updates?.available ? tr('ready to install', '설치할 수 있음') : d.updates?.status === 'error' ? tr('could not check', '확인하지 못함') : d.updates ? tr('up to date', '최신') : '', '#settings/updates', d.updates?.available ? 'ok' : d.updates?.status === 'error' || !d.updates ? 'off' : 'ok');
     const tunnel = open?.ready ? ['ok', tr('tunnel on', '터널 이어짐')] : open?.state === 'error' ? ['bad', tr('cut off', '끊김')] : ['off', tr('off', '꺼져 있음')];
     add('openai', 1, false, 'ChatGPT · Codex', tunnel[1], '#settings/ai-connections?show=openai', tunnel[0]);
@@ -165,7 +166,7 @@ export function createSettingsGlobe({ toast = () => {}, pages, ...rest } = {}) {
   function show(leaf, params) { if (!root) return; clearInterval(sync); try { closePage?.(); } catch { /* the page had already gone */ } closePage = null; shown = keyOf(leaf, params);
     const box = root.querySelector('.sg'), host = root.querySelector('.sg-page-in'), own = leaf === 'general', ai = leaf === 'ai-connections'; mode = own && !params?.get?.('open') ? 'map' : 'page'; host.innerHTML = '';
     box.classList.toggle('is-page', mode === 'page'); box.classList.toggle('is-tell', mode === 'page'); box.classList.toggle('is-ai', mode === 'page' && ai);
-    openId = mode !== 'page' ? '' : own ? (params.get('open') === 'screen' ? 'screen' : 'home') : ai ? params?.get?.('show') || 'openai' : leaf; if (mode !== 'page') { void load(); return; }
+    openId = mode !== 'page' ? '' : own ? (['screen', 'storage'].includes(params.get('open')) ? params.get('open') : 'home') : ai ? params?.get?.('show') || 'openai' : leaf; if (mode !== 'page') { void load(); return; }
     // five or six lights go round the moon, nameless; how many and on which paths is worked out from the setting's own name, so it is the same every time
     const sr = steady('moon:' + openId), count = 5 + (sr() < .5 ? 0 : 1); moons = Array.from({ length: count }, (_, i) => ({ r: 132 + i * 21 + sr() * 14, tx: .35 + sr() * .5, tz: (i % 2 ? 1 : -1) * (.2 + sr() * .6), sp: (i % 2 ? -1 : 1) * (.2 + sr() * .16), a0: sr() * Math.PI * 2, size: 2.2 + sr() * 1.6, seed: i * 5.3 + sr() * 9 }));
     host.scrollTop = 0; host.classList.add('is-arriving'); clearTimeout(arrive); arrive = setTimeout(() => host.classList.remove('is-arriving'), 1400);

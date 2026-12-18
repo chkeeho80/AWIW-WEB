@@ -89,7 +89,7 @@ function preserveWorkLifecycle(incoming,previous){
   return compactWorks(normalizeComposerWorks({items,openIds,activeId,...(markers.size?{tombstones:[...markers.values()]}:{})}));
 }
 
-export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task()}) {
+export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task(),onCopiesReleased=()=>{}}) {
   if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
@@ -151,6 +151,8 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
       memoryHistory?.commit(kind,collections[kind]?.state,safeState);
       collections=next;
       for(const {kind:deletedKind,item} of deletedNow)announceDeleted(deletedKind,[item]);
+      // The working copies (edit pictures, start pictures, clips) only a deleted work named are deleted with it.
+      for(const {kind:deletedKind,item} of deletedNow)try{void Promise.resolve(onCopiesReleased({reason:'deleted-'+deletedKind+'-work',label:item.title||item.name||item.id,text:JSON.stringify(item)})).catch(()=>{});}catch{/* never blocks the deletion */}
       return get(kind);
     });
   }

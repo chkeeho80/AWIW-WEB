@@ -386,6 +386,15 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     await persist();
     await results.guard();
     for (const run of gone) await fs.unlink(results.owned(run.id + '.wav')).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    // The voice samples only those runs used go with them, unless a remaining run or a Voice work (kept or in the
+    // trash) still names them. A sample that was never run stays in the list.
+    let kept = JSON.stringify(state.runs); if (works?.reminiqueWorks) await works.reminiqueWorks(collections => { kept += JSON.stringify(collections?.voice || null); });
+    const used = new Set(gone.flatMap(run => [run.sourceId, run.referenceSourceId, run.source?.id]).filter(Boolean));
+    const samples = state.sources.filter(source => used.has(source.id) && !kept.includes(source.id));
+    if (samples.length) {
+      state.sources = state.sources.filter(source => !samples.includes(source)); await persist();
+      for (const source of samples) await uploads.discard('voice', source.uploadId).catch(error => { if (error.statusCode !== 404) console.error('AWIW could not remove a voice sample of a deleted work:', error.message); });
+    }
     return gone.map(run => run.id);
   }
   works?.followDeletedWorkRuns('voice', ids => track(() => forgetRuns(ids)));
