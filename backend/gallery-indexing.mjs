@@ -2,14 +2,14 @@
 // Part of the Gallery service (gallery.mjs), split out by what it does. It gets only what it uses; live holds the
 // service's values that change while it runs, read when they are used.
 import { promises as fs, watch as watchDirectory } from 'node:fs';
-import { fileIdentity as identity, containsPath as inside, relativeKey as relativeKeyOf, fileSignature as signature } from './file-paths.mjs';
+import { fileIdentity as identity, containsPath as inside, relativeKey as relativeKeyOf, fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
 import { managedComfyOutputDirectory, managedComfyPaths } from './comfy-managed-paths.mjs';
 import { measureRuntimeSync } from './runtime-latency-probe.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
-import { failure, insertFileRow, json, key, now, refreshFileRow } from './gallery-common.mjs';
+import { failure, insertFileRow, json, now, refreshFileRow } from './gallery-common.mjs';
 import { IMAGE_MIME, MEDIA_MIME } from './media-types.mjs';
 
 export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,deletionSources,enqueuePreparation,listSources,memoryHistory,onActivity,preparationProgress,queries,relationIndex,removingSources,scans,schedulePreparation,scheduleSearch,searchIndex,source,startup,validateRoot,watchDebounceMs,watchStarts,watchers,writeProgress,live}){

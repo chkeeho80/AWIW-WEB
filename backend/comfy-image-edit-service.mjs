@@ -1,3 +1,5 @@
+import { isObject as plain } from './plain-values.mjs';
+import { fail } from './app-error.mjs';
 import { randomUUID, randomInt, createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { createImageEditAssets, decodeEditMaskData, decodeEditImageData, normalizeEditRegionOptions, EDIT_MAX_BYTES } from './comfy-image-edit-assets.mjs';
@@ -12,8 +14,6 @@ import { GENERATION_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { boundedWebpPreview } from './bounded-image-preview.mjs';
 
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const offlineReason = 'ComfyUI is not running or cannot be reached. Open Launcher and start the selected environment.';
 
 // Editing is an application service. The HTTP adapter exposes opaque source and

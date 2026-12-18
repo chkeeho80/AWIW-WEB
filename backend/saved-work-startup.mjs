@@ -1,10 +1,10 @@
+import { isObject as plain } from './plain-values.mjs';
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { dirname, isAbsolute, resolve } from 'node:path';
 
 const MAX_PREFIX_BYTES = 1024;
 const ownerName = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(value);
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const unavailable = () => Object.assign(new Error('Saved work startup state could not be checked. Its original files were preserved.'),
   { statusCode: 503, code: 'workspace_startup_state_unavailable' });
 

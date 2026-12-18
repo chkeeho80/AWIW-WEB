@@ -1,7 +1,7 @@
+import { isObject as plain } from './plain-values.mjs';
 import { randomUUID } from 'node:crypto';
 
 export const IMAGE_REMIX_CATEGORIES = Object.freeze(['subject', 'composition', 'background', 'lighting', 'color', 'style', 'mood']);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export const imageRemixError = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
 const outputError = (message, code = 'image-remix-invalid-output') => Object.assign(imageRemixError(422, code, message), { retryableOutput: true });
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);

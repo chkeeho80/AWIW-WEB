@@ -2,8 +2,8 @@
 // itself: what it answers becomes proposals, one a part of the story (or one a scene), each with why, and nothing changes
 // until the person applies one. What it is told: the story as it is now (without its history), the common rules and the
 // story's own, the app's people it may cast, and — for a scene — the scene before it, what that left and the scene after.
+import { isObject as plain } from './plain-values.mjs';
 import { CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
-const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 export const AI_FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'intent', 'tags', 'kinds', 'devices', 'cast', 'needs', 'rules', 'episodes'];
 export const SCENE_PARTS = ['title', 'line', 'beats', 'situation', 'carryIn', 'setup', 'place', 'flow', 'cuts', 'lines', 'memo', 'carryOut', 'devices'];

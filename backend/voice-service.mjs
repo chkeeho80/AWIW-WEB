@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -21,7 +22,6 @@ function publicSetupPrerequisite(error) {
   return {code:prerequisiteCode,action:'openLauncher',message:'Voice preparation needs a local ComfyUI Python runtime. Open Launcher to check ComfyUI preparation.',
     prerequisite:{id:'comfy-python',required:true,ready:false,status,code:prerequisiteCode,action:'openLauncher'}};
 }
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');

@@ -1,9 +1,9 @@
+import { fail as error } from './app-error.mjs';
 export const CONTENT_RATING_LEVELS = Object.freeze(['PG', 'PG13', 'R', 'X', 'XXX']);
 export const CONTENT_RATING_BITS = Object.freeze({ PG: 1, PG13: 2, R: 4, X: 8, XXX: 16 });
 // Civitai's models/collections REST switch maps false to PG only (not PG+PG13).
 // Widen the provider query for any other choice, then project exact image bits.
 export const requiresExpandedCatalog = mask => Boolean(mask & 30);
-const error = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const unknown = () => ({ mask: 0, known: false, blocked: false, level: null });
 
 function ratingValue(value) {

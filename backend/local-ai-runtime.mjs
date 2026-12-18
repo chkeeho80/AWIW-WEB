@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import {promises as fs, createReadStream, createWriteStream} from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -13,7 +14,6 @@ import { containsPath as inside } from './file-paths.mjs';
 
 const error = (code,message,statusCode=503) => Object.assign(new Error(message),{code,statusCode});
 const stopped = () => error('generation-cancelled','Local AI work was cancelled.',499);
-const plain = value => value!==null&&typeof value==='object'&&!Array.isArray(value);
 const identity = stat => ({size:stat.size,mtimeMs:stat.mtimeMs,ino:stat.ino});
 const same = (a,b) => a&&b&&a.size===b.size&&a.mtimeMs===b.mtimeMs&&a.ino===b.ino;
 const pegNativeMalformedMessage='The model produced output that does not match the expected peg-native format';

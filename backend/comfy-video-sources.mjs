@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { createVideoReferenceSources, isVideoMediaReference } from './comfy-video-reference-sources.mjs';
@@ -5,7 +6,6 @@ import { createImageEditAssets, EDIT_MAX_BYTES } from './comfy-image-edit-assets
 import { fail } from './app-error.mjs';
 
 export const VIDEO_SOURCE_MAX_BYTES = 16 * 1024 * 1024;
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 export function decodeVideoSource(value) {
   const match = typeof value === 'string' && value.match(/^data:image\/(?:png|jpeg|webp|avif);base64,([A-Za-z0-9+/]+={0,2})$/);

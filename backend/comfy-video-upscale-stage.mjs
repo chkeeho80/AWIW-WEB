@@ -3,10 +3,9 @@ import {constants} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {isAbsolute,join,parse,resolve} from 'node:path';
 import { fail as appFail } from './app-error.mjs';
-import { fileSignature } from './file-paths.mjs';
+import { fileSignature, pathKey as key } from './file-paths.mjs';
 
 const fail = (statusCode,message) => appFail(statusCode, message, 'video_upscale_stage_invalid');
-const key=value=>process.platform==='win32'?resolve(value).toLowerCase():resolve(value);
 const directoryIdentity=stat=>[stat.dev,stat.ino,stat.birthtimeNs].join(':');
 const canceled=signal=>{if(signal?.aborted)throw fail(499,'Video upscale staging was canceled.');};
 

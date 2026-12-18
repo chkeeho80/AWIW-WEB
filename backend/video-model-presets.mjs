@@ -2,6 +2,7 @@
 // the sampler, steps and LoRAs it wants, so it can be chosen again in the video composer and on Director video cards.
 // A preset only names files ComfyUI already lists; it never downloads, moves or checks a file's architecture. Which H3
 // way it is used for (reference pictures = FastH3 Omni, a starting picture or words = MiniMax H3) is the person's choice.
+import { isObject as plain } from './plain-values.mjs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -10,7 +11,6 @@ import { fail as appFail } from './app-error.mjs';
 export const VIDEO_PRESET_RECIPES = Object.freeze(['fasth3-omni', 'minimax-h3']);
 const LIMIT = 100;
 const fail = (statusCode, message) => appFail(statusCode, message, 'video_model_preset');
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const file = value => typeof value === 'string' && value.length > 0 && value.length <= 1000 && !value.includes('\0');
 
 function clean(input, previous) {

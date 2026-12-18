@@ -1,10 +1,9 @@
+import { isObject as object } from './plain-values.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
-import { containsPath as inside, fileSignature as signature } from './file-paths.mjs';
+import { containsPath as inside, fileSignature as signature, pathKey as keyPath } from './file-paths.mjs';
 
 const MAX_SIDECAR_BYTES = 2 * 1024 * 1024;
-const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const text = (value, limit = 512) => typeof value === 'string' ? value.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, limit) : '';
 const first = (...values) => values.map(value => text(value)).find(Boolean) || '';
 const description = value => text(value, 16000).replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, '').replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, '').replace(/<[^>]*>/g, ' ').replace(/&(?:nbsp|amp|lt|gt|quot|#39);/g, entity => ({'&nbsp;':' ', '&amp;':'&', '&lt;':'<', '&gt;':'>', '&quot;':'"', '&#39;':"'"}[entity])).replace(/\s+/g, ' ').trim().slice(0, 2048);

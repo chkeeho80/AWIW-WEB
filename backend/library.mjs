@@ -1,3 +1,4 @@
+import { fail as error } from './app-error.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
@@ -13,13 +14,11 @@ import { createLibraryQueries } from './library-queries.mjs';
 import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-catalog.mjs';
 import { validModelRoleEvidence } from './model-role-evidence.mjs';
 import { normalizeExcludedFolders, readExcludedFolders, isExcludedPath, isInsideFolder } from './source-folder-exclusion.mjs';
-import { containsPath as inside, fileSignature as signature, fileIdentity as identity, relativeKey as relativeKeyOf } from './file-paths.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity, relativeKey as relativeKeyOf, pathKey as keyPath } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 
 const QUICK_FINGERPRINT_OFFSET = 1024 * 1024, QUICK_FINGERPRINT_LENGTH = 64 * 1024;
 const PREVIEWS = Object.entries(mimeTypesFor(['.png', '.jpg', '.jpeg', '.webp']));
-const keyPath = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
-const error = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const safeJson = (value, fallback) => { try { return JSON.parse(value); } catch { return fallback; } };
 
 function closeFailedInitialization(db, cause) {

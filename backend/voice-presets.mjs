@@ -1,3 +1,5 @@
+import { isObject as plain } from './plain-values.mjs';
+import { fail } from './app-error.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -5,8 +7,6 @@ import { fileURLToPath } from 'node:url';
 
 const bundledDirectory = fileURLToPath(new URL('../resources/voice-presets/', import.meta.url));
 const identifiers = new Set(['ko-male', 'ko-female', 'en-male', 'en-female']);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const signature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 const string = (value, maximum) => typeof value === 'string' && value.trim() && value.length <= maximum && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(value);

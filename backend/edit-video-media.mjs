@@ -1,14 +1,12 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
 import { parseVideoEditSrt, videoEditRange } from './edit-video-settings.mjs';
 import { videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { fail } from './app-error.mjs';
 
-const require = createRequire(import.meta.url);
 const fraction = value => { const [a, b = 1] = String(value || '').split('/').map(Number); return a / b; };
-const tool = name => process.env[`AWIW_${name.toUpperCase()}_PATH`] || (() => { const item = require(name === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe'); return typeof item === 'string' ? item : item.path; })();
 const hex = value => value.replace('#', '0x');
 export const escapeVideoFilterPath = value => String(value).replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "'\\''").replaceAll('[', '\\[').replaceAll(']', '\\]');
 

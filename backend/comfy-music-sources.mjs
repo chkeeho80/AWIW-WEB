@@ -1,3 +1,5 @@
+import { isObject as plain } from './plain-values.mjs';
+import { pathKey as key } from './file-paths.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,8 +13,6 @@ const require = createRequire(import.meta.url), execute = promisify(execFile);
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value);
 const revision = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const MAX_BYTES = 128 * 1024 ** 2, MAX_SECONDS = 600, MAX_DECODED_BYTES = 256 * 1024 ** 2;
 

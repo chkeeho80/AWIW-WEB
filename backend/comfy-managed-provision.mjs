@@ -1,14 +1,13 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { mkdir, open, lstat, readdir, readFile, writeFile, rename, unlink, statfs } from 'node:fs/promises';
 import { join, dirname, relative, isAbsolute, sep } from 'node:path';
 import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { validateManagedSoftware } from './comfy-managed-release.mjs';
 import { createManagedSageProvision } from './comfy-managed-sage.mjs';
-import { createManagedVcRuntime } from './comfy-managed-vc-runtime.mjs';
+import { createManagedVcRuntime, digest as hashFile } from './comfy-managed-vc-runtime.mjs';
 import { installAceEditNodes, ACE_EDIT_PROFILE } from './comfy-ace-edit-install.mjs';
 import { fail } from './app-error.mjs';
 
@@ -94,9 +93,6 @@ async function plainTree(path) {
   if (info.isSymbolicLink()) throw fail(409, 'The managed installation contains a linked path.');
   if (info.isDirectory()) for (const item of await readdir(path)) await plainTree(join(path, item));
   else if (!info.isFile()) throw fail(409, 'The managed installation contains an unsupported file.');
-}
-async function hashFile(file) {
-  const hash = createHash('sha256'); for await (const chunk of createReadStream(file)) hash.update(chunk); return hash.digest('hex');
 }
 async function terminate(child) {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;

@@ -23,8 +23,10 @@ import { comfySourceReviewSummary, verifyComfySourceReview } from './comfy-sourc
 import { readComfyNodeChanges } from './comfy-node-changes.mjs';
 import { createComfyRecoveryBackups } from './comfy-recovery-backups.mjs';
 import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { fail } from './app-error.mjs';
+import { terminate as terminateOwned } from './comfy-runtime.mjs';
 
-const exec = promisify(execFile), fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+const exec = promisify(execFile);
 const token = value => { if (typeof value !== 'string' || !/^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_. -]{0,179}$/u.test(value) || value.includes('..') || /[. ]$/.test(value) || /^(?:con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(?:\.|$)/i.test(value)) throw fail(400, 'Choose a valid package folder name (not a path or reserved name).'); return value; };
 export function comfyNodeInstallName({ name, repository, source } = {}) {
   let inferred;
@@ -76,12 +78,6 @@ async function dependencyManifest(packageRoot) {
   async function read(path) { const canonical = await realpath(path); if (!inside(packageRoot, canonical)) throw fail(400, 'Requirements must stay inside the selected package.'); if (visited.has(canonical)) return; visited.add(canonical); if (visited.size > 32) throw fail(413, 'Too many included requirements files.'); const text = await readFile(canonical, 'utf8'); if (text.length > 256000) throw fail(413, 'Requirements file is too large.'); entries.push({ path: canonical, text, hash: createHash('sha256').update(text).digest('hex') }); for (const line of text.split(/\r?\n/)) { const match = line.trim().match(/^(?:-r\s*|--requirement(?:=|\s+)|-c\s*|--constraint(?:=|\s+))(.+)$/); if (match) { const target = match[1].trim().replace(/^['"]|['"]$/g, ''); if (target.includes('://')) throw fail(400, 'Remote included requirements cannot be reviewed.'); await read(resolve(dirname(canonical), target)); } } }
   await read(join(packageRoot, 'requirements.txt')); return entries;
 }
-async function terminateOwned(child) {
-  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
-  if (process.platform === 'win32') await exec('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 }).catch(() => child.kill());
-  else { try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); } }
-}
-
 export async function createComfyManagement({ dir, recoveryDir = null, getEnv, saveEnvironments, log, isEnvironmentBusy = () => false, getEnvironmentActivity = null, fetchImpl = fetch, createOperations = createComfyManagerOperations, onActivity = () => {},
   commandRunner = runComfyCommand, createStateStore = createAtomicStateStore, inspectUpdateRuntime = null, stopUpdateRuntime = null }) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(event);}catch{ /* Logging cannot block the operation. */ }};

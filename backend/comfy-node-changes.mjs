@@ -1,3 +1,4 @@
+import { fail } from './app-error.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { lstat, readdir, realpath } from 'node:fs/promises';
@@ -7,7 +8,6 @@ import { installBase, directoryIdentity, verifyContainedUnlinkedPath } from './c
 import { fileSignatureMs } from './file-paths.mjs';
 
 const exec = promisify(execFile);
-const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const PATCH_LIMIT = 256 * 1024, METADATA_LIMIT = 4 * 1024 * 1024;
 const missing = error => { if (['ENOENT', 'ENOTDIR'].includes(error.code)) return null; throw error; };
 const stamp = info => info ? fileSignatureMs(info) : 'missing';

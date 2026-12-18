@@ -1,7 +1,8 @@
+import { isObject as plain } from './plain-values.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
+import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
 import sharp from 'sharp';
 import { boundedWebpPreview } from './bounded-image-preview.mjs';
@@ -13,8 +14,6 @@ import { fail } from './app-error.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 
-const require = createRequire(import.meta.url);
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const exactKeys = (value, fields) => plain(value) && Object.keys(value).every(key => fields.includes(key));
 const finiteNumber = value => typeof value === 'number' && Number.isFinite(value);
 // Exports saved by the retired Film feature can carry a cue mix (audioMix); new exports no longer make one,
@@ -58,11 +57,6 @@ export function validateAnimatedWebpExport({ width, height, fps, durations }) {
   if (duration > limits.duration || frames > limits.frames) throw fail(413, 'Animated WebP supports up to 20 seconds and 600 frames. Shorten the sequence or lower its FPS.');
   if (width > limits.side || height > limits.side || width * height > limits.pixels) throw fail(413, 'Animated WebP supports sides up to 2048 pixels and 2 megapixels per frame. Choose a smaller export size.');
   if (width * height * frames > limits.totalPixels) throw fail(413, 'This animated WebP would exceed the bounded animation memory budget. Reduce its dimensions, duration or FPS; video formats support longer sequences.');
-}
-function tool(name) {
-  if (process.env[`AWIW_${name.toUpperCase()}_PATH`]) return process.env[`AWIW_${name.toUpperCase()}_PATH`];
-  const value = require(name === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe');
-  return typeof value === 'string' ? value : value.path;
 }
 function reference(value) {
   if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'promptId', 'fileIndex', 'trimStart', 'trimEnd', 'sceneId', 'timelineId', 'time', 'at', 'signal', 'colorTransform'].includes(key))

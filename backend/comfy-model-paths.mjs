@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, opendir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { strictlyInsidePath as inside, pathKey } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -132,7 +132,7 @@ function expandBase(value, yamlPath) {
   return resolve(dirname(yamlPath), base);
 }
 
-const mappingIdentity = (category, path) => `${category}\0${process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path)}`;
+const mappingIdentity = (category, path) => `${category}\0${pathKey(path)}`;
 const mappingValues = value => (Array.isArray(value) ? value : [value]).flatMap(item => typeof item === 'string' ? item.split(/\r?\n/).filter(Boolean) : []);
 
 export async function describeModelPathConfig(path, { managedDirectory = '', modelMappings = null } = {}) {

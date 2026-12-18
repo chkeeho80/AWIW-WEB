@@ -1,3 +1,5 @@
+import { isObject as plain } from './plain-values.mjs';
+import { pathKey as fold } from './file-paths.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -20,11 +22,9 @@ const COVERAGE_SCOPE = 'Prepared bounded evidence and optional local ASR; not a 
 const MAX_PART_BYTES = 2_500_000;
 const MAX_RECORD_BYTES = 512 * 1024;
 const copy = value => structuredClone(value);
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const exact = (value, keys) => plain(value) && Object.keys(value).every(key => keys.includes(key));
 const sha = value => createHash('sha256').update(value).digest('hex');
 const digest = value => sha(JSON.stringify(value));
-const fold = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const fail = (statusCode, code, message) => Object.assign(Error(message), { statusCode, code, assetMediaAnalysisError: true });
 const invalid = () => fail(400, 'media_analysis_invalid', 'Choose an exact registered media asset, revision and bounded analysis options.');
 const changed = () => fail(409, 'media_analysis_source_changed', 'The registered source changed. Preserve this request and inspect the current asset before starting a new analysis.');

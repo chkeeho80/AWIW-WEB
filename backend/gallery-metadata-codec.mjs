@@ -1,9 +1,9 @@
+import { isObject as object } from './plain-values.mjs';
 import { parseGenerationJson } from './gallery-metadata.mjs';
 
 const MARKER = '__awiwGalleryMetadata';
 // This storage version is independent of gallery metadata reader revisions.
 const GRAPH_RAW_KEYS = { workflow: 'workflow', promptGraph: 'prompt' };
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validGraph = (key, value) => object(value) && (key !== 'workflow' || Array.isArray(value.nodes));
 
 function rawGraphKeys(raw) {

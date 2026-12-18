@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -9,7 +10,6 @@ export const MINIMAX_H3_MODEL_NOTICE = Object.freeze({
   requestUrl: 'https://platform.minimax.io/h3-license',
 });
 const fail = (statusCode, code, message) => appFail(statusCode, message, code);
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const receiptKeys = ['id', 'version', 'acknowledgedAt', 'licenseUrl', 'requestUrl'];
 const validReceipt = value => plain(value) && Object.keys(value).length === receiptKeys.length
   && receiptKeys.every(key => typeof value[key] === 'string' && value[key].length > 0 && value[key].length <= 500)

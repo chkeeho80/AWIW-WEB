@@ -7,8 +7,7 @@
 // - a failing read either ends the wait at once (readErrorsMs: 0) or, when it is lost contact (lostContact), is
 //   tolerated for a while, but never forever.
 import { setTimeout as pause } from 'node:timers/promises';
-
-const problem = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
+import { fail as problem } from './app-error.mjs';
 export const jobStopped = (code) => problem(499, 'Stopped.', code);
 export const jobTooLong = () => problem(504, 'This took too long and was stopped.');
 export const jobLost = () => problem(503, 'AWIW lost contact with the engine while waiting for this job, so it was stopped.', 'job_wait_lost');

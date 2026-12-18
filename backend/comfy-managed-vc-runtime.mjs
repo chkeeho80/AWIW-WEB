@@ -1,3 +1,4 @@
+import { pathKey } from './file-paths.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdir, open, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
@@ -12,7 +13,6 @@ const script = fileURLToPath(new URL('../resources/comfy-vc-runtime.ps1', import
 const maxBytes = 64 * 1024 ** 2;
 const stateName = '.awiw-vc-runtime-state.json';
 const fail = (code, message, details) => Object.assign(new Error(message), { code, statusCode: 409, ...(details ? { vcRuntime: details } : {}) });
-const pathKey = value => process.platform === 'win32' ? resolve(value).toLowerCase() : resolve(value);
 const version = value => typeof value === 'string' && /^\d+\.\d+\.\d+\.\d+$/.test(value);
 const newer = (left, right) => {
   const a = left.split('.').map(Number), b = right.split('.').map(Number);
@@ -42,7 +42,7 @@ function probeResult(value) {
   return { ready: value.ready, installedVersion: value.installedVersion, bootId: value.bootId,
     dlls: value.dlls.map(({ name, loadable, errorCode }) => ({ name, loadable, errorCode })) };
 }
-async function digest(file) {
+export async function digest(file) {
   const hash = createHash('sha256');
   for await (const chunk of createReadStream(file)) hash.update(chunk);
   return hash.digest('hex');

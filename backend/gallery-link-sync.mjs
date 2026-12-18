@@ -3,10 +3,10 @@
 // service's values that change while it runs, read when they are used.
 import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
 import { createHash } from 'node:crypto';
-import { containsPath as inside, relativeKey as relativeKeyOf } from './file-paths.mjs';
+import { containsPath as inside, relativeKey as relativeKeyOf, pathKey as key } from './file-paths.mjs';
 import { mediaTypeOf } from './gallery-media-types.mjs';
 import path from 'node:path';
-import { failure, json, key } from './gallery-common.mjs';
+import { failure, json } from './gallery-common.mjs';
 
 export function createGalleryLinkSync({db,listSources,managedSourceIds,origins,productionLinks,queries,live}){
   let legacyPlaced=false;

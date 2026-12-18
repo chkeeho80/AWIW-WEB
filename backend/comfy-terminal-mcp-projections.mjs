@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { redactSensitiveText } from './sensitive-text.mjs';
 
-export const terminalRecordFailure = (statusCode, message) => Object.assign(new Error(message), { statusCode });
+import { fail as terminalRecordFailure } from './app-error.mjs';
 export const terminalRecordIdentifier = value => typeof value === 'string' && value.length >= 1 && value.length <= 200
   && !/[\p{Cc}\p{Cf}]/u.test(value) && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 export const terminalRecordRevision = value => typeof value === 'string' && value.length === 64 && /^[a-f0-9]{64}$/.test(value);

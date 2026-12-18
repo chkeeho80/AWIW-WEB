@@ -1,6 +1,6 @@
+import { pathKey as key } from './file-paths.mjs';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
-import { platform } from 'node:os';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 
 // First-run state for Home. The welcome flow shows while nothing of the
@@ -8,7 +8,6 @@ import { managedComfyPaths } from './comfy-managed-paths.mjs';
 // skipped: bringing in folders must not end it before the later steps. The
 // built-in ComfyUI output folder is registered by the app itself and does not count.
 const STEPS = ['assets', 'engine', 'civitai', 'ai', 'picture'];
-const key = value => platform() === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 
 export function createOnboarding({ dataDir, appRoot, listModelSources, listImageSources }) {
   const file = path.join(dataDir, 'onboarding.json');

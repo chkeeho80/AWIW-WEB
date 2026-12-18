@@ -1,3 +1,4 @@
+import { isObject as object } from './plain-values.mjs';
 import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { referenceFor } from './reminique-assist.mjs';
@@ -41,7 +42,6 @@ function pacingFor(duration) {
     ? 'This clip is at most three seconds: use only ONE simple visible action or purposeful camera reveal per concept. Start/middle/end are the initial state, the same action developing and its completed or clearly changed final state, not three separate events. A short duration does not require the subject to remain motionless.'
     : 'Use the available duration for a clear main action with at most two or three closely linked developments and a visible resulting state. Do not default to barely moving, a slow zoom, hair settling or a light shift merely to be safe. Keep the action physically feasible within the clip; do not invent unrelated cuts, locations or actors.';
 }
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const clone = value => structuredClone(value);
 const outputError = message => Object.assign(fail(422, message), { retryableOutput: true });
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);

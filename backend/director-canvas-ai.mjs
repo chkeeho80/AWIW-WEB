@@ -7,6 +7,7 @@
 // the library is offered, not used silently; and a step that takes something
 // away (removing a card, cutting a wire, rewriting a card that was not pointed
 // at) is shown first and happens only on a yes.
+import { isObject as plain } from './plain-values.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
@@ -65,7 +66,6 @@ const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL
 // A request the AI watches: how many rounds of "make, look, go on" it may take, how often one card may be made again as a fix,
 // and how long one round of making may take.
 const ROUNDS = 40, REDO = 2, ROUND_LIMIT_MS = 90 * 60000, THINKING = ['thinking', 'checking', 'looking'];
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const short = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
 // A thing found for the AI is a library item (assetId) or a file another canvas keeps (canvasFile).
 const thingKey = item => item.assetId || item.canvasFile;

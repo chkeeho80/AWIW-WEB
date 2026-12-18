@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
@@ -7,7 +8,6 @@ import { plainRecoveryPath } from './comfy-recovery-storage.mjs';
 const KEY = '_awiwVideoStartup', PREFIX = '{"' + KEY + '":', MAX_HEADER = 64 * 1024, MAX_FILE = 32 * 1024 * 1024;
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PROJECT = /^[a-f0-9-]{36}$/;
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const hash = value => createHash('sha256').update(value).digest('hex');
 const unavailable = () => Object.assign(new Error('Saved video startup references could not be checked. Their original files were preserved.'),
   { statusCode: 503, code: 'video_project_startup_unavailable' });

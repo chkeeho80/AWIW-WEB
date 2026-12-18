@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { datedOutputFolder } from '../src/generation-output-folders.js';
@@ -8,7 +9,6 @@ import { compileSfxWorkflow, inspectSfxCatalog, SFX_RECIPE } from './comfy-sfx-w
 import { fail as appFail } from './app-error.mjs';
 
 const fail = (code, message) => appFail(400, message, code);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = new Set(['recipeId', 'checkpoint', 'style', 'lyrics', 'maxDuration', 'seed', 'steps', 'planning', 'format', 'folder']);
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
 // Only the supported all-in-one checkpoints include all three outputs this

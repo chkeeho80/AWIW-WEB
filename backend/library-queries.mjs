@@ -1,3 +1,4 @@
+import { fail as error } from './app-error.mjs';
 import path from 'node:path';
 import { effectiveModelFamily, FAMILY_ORDER } from '../src/model-families.js';
 import { COMPONENT_KINDS } from './component-kinds.mjs';
@@ -9,7 +10,6 @@ const availabilitySql = "CASE WHEN s.status IN ('ready','scanning','paused') THE
 const matchDataSql = "CASE WHEN json_valid(cm.data) THEN cm.data ELSE '{}' END";
 const provenanceDataSql = "CASE WHEN json_valid(ps.data) THEN ps.data ELSE '{}' END";
 const modelDetailsSql = "CASE WHEN json_valid(m.metadata_details) THEN m.metadata_details ELSE '{}' END";
-const error = (statusCode, message) => Object.assign(new Error(message), { statusCode });
 const parseJson = (value, fallback) => {
   try { return JSON.parse(value); }
   catch { return fallback; }

@@ -6,7 +6,6 @@ import { relativeKey as relativeKeyOf } from './file-paths.mjs';
 import { fail as failure } from './app-error.mjs';
 export { failure };
 
-export const key=p=>process.platform==='win32'?path.resolve(p).toLowerCase():path.resolve(p);
 // One way to put a file on the list, whoever adds it (a folder read, a saved picture, a saved film or song):
 // the same key, file name, folder and format (.jpeg is kept as jpg, as folder reads always did).
 export const fileFormat=relative=>{const ext=path.extname(relative).slice(1).toLowerCase();return ext==='jpeg'?'jpg':ext;};

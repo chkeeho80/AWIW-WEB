@@ -14,8 +14,8 @@ import path from 'node:path';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
 import { pictureKnowledge } from './reminique-knowledge.mjs';
-import { fileSignature as signature } from './file-paths.mjs';
-import { failure, json, key, metadataRevisionSql, now } from './gallery-common.mjs';
+import { fileSignature as signature, pathKey as key } from './file-paths.mjs';
+import { failure, json, metadataRevisionSql, now } from './gallery-common.mjs';
 
 export function createGalleryDetail({db,enqueuePreparation,library,localFilenameAnswer,localFilenameAnswersFor,modelLinks,openFile,preparationProgress,productionStatus,readMetadata,refreshCharacterLinks,refreshProductionLinks,refreshRelationCatalog,relationIndex,resolveResources,row,schedulePreparation,scheduleRelations,scheduleSearch,searchIndex,live}){
   async function fallbackRelations(references){

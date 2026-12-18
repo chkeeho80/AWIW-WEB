@@ -1,7 +1,4 @@
-function freeze(value) {
-  if (value && typeof value === 'object') { for (const child of Object.values(value)) freeze(child); Object.freeze(value); }
-  return value;
-}
+import { deepFreeze as freeze } from './plain-values.mjs';
 
 // Validate against the shared installation owner before preparation and retain
 // that exact identity for admission; a later replacement must not be rebound.
