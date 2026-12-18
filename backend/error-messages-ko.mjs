@@ -1,6 +1,6 @@
 // Korean words for the server's English error messages, used by error-language.mjs. Generated 2026-12-17 from the
 // messages in backend/*.mjs and server.mjs; a message added later stays English until it is added here.
-export default {"messages":{"Assemble a timeline up to one hour.":"최대 1시간까지 타임라인을 조립할 수 있어요.",
+export default {"messages":{
 "Choose audio up to 128 MiB for Voice transcription.":"Voice 받아쓰기에는 128 MiB 이하의 오디오를 선택해 주세요.",
 "Video editing stopped making progress for two minutes, so it was stopped.":"영상 편집이 2분 동안 진행되지 않아 멈췄어요.",
 "The AI CLI did not answer in time.":"AI CLI가 제때 응답하지 않았어요.",
@@ -351,7 +351,6 @@ export default {"messages":{"Assemble a timeline up to one hour.":"최대 1시�
 "Choose a bounded native model-choice page.":"제한된 기본 모델 선택 페이지를 선택해 주세요.",
 "Choose a bounded set of execution environments.":"제한된 실행 환경 집합을 선택해 주세요.",
 "Choose a bounded source page.":"제한된 원본 페이지를 선택해 주세요.",
-"Choose a bounded video timeline and supported output size.":"제한된 영상 타임라인과 지원되는 출력 크기를 선택해 주세요.",
 "Choose a bundled Voice preset.":"기본 제공 Voice 프리셋을 선택해 주세요.",
 "Choose a bundled recorded voice.":"기본 제공 녹음 음성을 선택해 주세요.",
 "Choose a bundled voice preset without another audio source or file path.":"다른 오디오 원본이나 파일 경로 없이 기본 제공 음성 프리셋을 선택해 주세요.",
@@ -775,7 +774,6 @@ export default {"messages":{"Assemble a timeline up to one hour.":"최대 1시�
 "Choose only supported authoring state paths.":"지원되는 편집 상태 경로만 선택해 주세요.",
 "Choose output dimensions from 512 to 2048 in multiples of 64.":"출력 크기는 64의 배수로 512에서 2048 사이로 선택해 주세요.",
 "Choose readable Music source audio up to 10 minutes and 256 MiB when decoded.":"디코딩했을 때 10분, 256 MiB 이하인 읽을 수 있는 음악 원본 오디오를 선택해 주세요.",
-"Choose readable SDR cuts with a non-empty trim inside each source.":"각 원본 안에 비어 있지 않은 트림이 있는 읽을 수 있는 SDR 컷을 선택해 주세요.",
 "Choose readable audio up to one hour long, with up to eight channels and a sample rate from 8 to 192 kHz.":"8채널 이하, 샘플 레이트 8~192 kHz의 1시간 이하 오디오를 선택해 주세요.",
 "Choose readable audio up to one hour long.":"1시간 이하의 읽을 수 있는 오디오를 선택해 주세요.",
 "Choose recorded clips to assemble.":"조립할 기록된 클립을 선택해 주세요.",
@@ -2326,7 +2324,6 @@ export default {"messages":{"Assemble a timeline up to one hour.":"최대 1시�
 "The assembled film changed during saving.":"저장하는 동안 조립한 영상이 바뀌었어요.",
 "The assembled film changed. Its files were kept.":"조립한 영상이 바뀌었어요. 파일은 그대로 두었어요.",
 "The assembled film is empty or exceeds the local save limit.":"조립한 영상이 비어 있거나 로컬 저장 한도를 넘어요.",
-"The assembled timeline did not preserve its expected size, duration or audio streams.":"조립한 타임라인이 예상한 크기, 길이 또는 오디오 스트림을 유지하지 못했어요.",
 "The asset changed while creating its thumbnail.":"썸네일을 만드는 동안 에셋이 바뀌었어요.",
 "The asset read was cancelled.":"에셋 읽기가 취소되었어요.",
 "The attached Asset material was not found in this conversation.":"첨부한 에셋 소재를 이 대화에서 찾을 수 없어요.",
