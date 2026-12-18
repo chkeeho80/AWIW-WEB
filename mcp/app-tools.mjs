@@ -16,13 +16,14 @@ import {createAppImageTransformTools} from './app-image-transform-tools.mjs';
 import {createAppSignatureTools} from './app-signature-tools.mjs';
 import {createAppMotionTools} from './app-motion-tools.mjs';
 import {createAppVoiceCharacterTools} from './app-voice-character-tools.mjs';
+import {createAppStorageTools} from './app-storage-tools.mjs';
 
 export function createAppTools(http) {
   return [
     createReminiqueTool(http),
     ...createAppManagementTools(http), ...createAppAssetTools(http), ...createAppCivitaiTools(http),
     ...createAppVideoTools(http), ...createAppVideoEditTools(http), ...createAppMotionTools(http), ...createAppVoiceCharacterTools(http), ...createAppImageTransformTools(http), ...createAppSignatureTools(http), ...createAppNativeComposerTools(http),
-    ...createAppAuthoringTools(http), ...createAppCharacterTools(http), ...createAppCharacterCheckTools(http), ...createAppCanvasTools(http), ...createAppYouTubeTools(http), ...createAppManagementExtraTools(http),
+    ...createAppAuthoringTools(http), ...createAppCharacterTools(http), ...createAppCharacterCheckTools(http), ...createAppCanvasTools(http), ...createAppYouTubeTools(http), ...createAppManagementExtraTools(http), ...createAppStorageTools(http),
     createHttpTool(http, { name: 'operations_list', title: 'Read requested application operations',
       description: 'Read recent MCP operations awaiting local approval or their execution receipts. Chat-confirmed connections execute through their host tool-permission policy without another AWIW click. This read tool cannot approve, deny or execute a request.',
       inputSchema: z.strictObject({ status: z.enum(['pending', 'all']).default('pending') }),

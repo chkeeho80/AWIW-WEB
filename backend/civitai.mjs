@@ -63,6 +63,18 @@ function commonCachedGenerationBase(reference,versions,hashes,fileFits){
   // never choose a version, file, preview or trigger words on this evidence.
   return {baseModel:base,confidence:'resource',basis:'cached-hash'};
 }
+// The cached previews of what the user saved (Studio drafts and Curate items in the records table, registered image
+// collections, saved Curate feeds): the storage cap never removes them. A saved list that cannot be read throws, so
+// that pass leaves the whole cache alone. Saved items name a preview by its id or by its remote address.
+export async function savedCivitaiMedia({db,dataDir}){
+  const texts=db.prepare("SELECT data FROM records WHERE kind IN ('curate','draft')").all().map(row=>row.data);
+  for(const name of ['civitai-collections.json','civitai-curate.json'])try{texts.push(await fs.readFile(path.join(dataDir,name),'utf8'));}catch(error){if(error.code!=='ENOENT')throw error;}
+  const ids=new Set(),addresses=new Set();
+  for(const text of texts){for(const [id] of text.matchAll(/[a-f\d]{64}/g))ids.add(id);for(const [address] of text.matchAll(/https?:\/\/[^\s"'\\<>]+/g))addresses.add(address);}
+  if(addresses.size)for(const row of db.prepare('SELECT id,url,fallback_url FROM media WHERE path IS NOT NULL').iterate())if(addresses.has(row.url)||addresses.has(row.fallback_url))ids.add(row.id);
+  return ids;
+}
+
 export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{},downloadReviewClock=Date.now,aria2Options={},getDownloadModelDefaults=()=>null}={}) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(structuredClone(event));}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
@@ -86,6 +98,9 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   const mediaColumns=new Set(db.prepare('PRAGMA table_info(media)').all().map(column=>column.name));
   if(!mediaColumns.has('expected_type'))db.exec("ALTER TABLE media ADD COLUMN expected_type TEXT NOT NULL DEFAULT 'image'");
   if(!mediaColumns.has('fallback_url'))db.exec('ALTER TABLE media ADD COLUMN fallback_url TEXT');
+  // When a cached preview was last shown, so the storage cap lets the least recently seen go first (written at most hourly per preview).
+  if(!mediaColumns.has('used_at'))db.exec('ALTER TABLE media ADD COLUMN used_at INTEGER');
+  const mediaUseWritten=new Map(),noteMediaUse=id=>{const now=Date.now();if(now-(mediaUseWritten.get(id)||0)<3600000)return;mediaUseWritten.set(id,now);if(mediaUseWritten.size>20000)mediaUseWritten.clear();try{db.prepare('UPDATE media SET used_at=? WHERE id=?').run(now,id);}catch{/* the use time only orders the cache trim */}};
   library.attachCivitaiMetadata?.();
   const running=new Map(),mediaRequests=new Map(),registeredMedia=new Map(),modelSyncs=new Map(),resourceVersionCache=new Map();let closing=false,sourceSync=null,videoPrefetch=null,filenameLookup=null,mediaThumbnails=null,syncTail=Promise.resolve(),resourceDataVersion=null;
   const activeCalls=new Set(),lifecycleController=new AbortController();let closePromise;
@@ -494,7 +509,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       request.promise.then(value=>finish(null,value),error=>finish(error));if(signal?.aborted)abort();
     });
   }
-  async function media(id,{signal}={}){const mime=await ensureMedia(id,{signal});signal?.throwIfAborted();if(!settings().mediaEnabled)throw fail(403,'Online previews are disabled.');return {handle:await openCached(id),mime,cacheKey:id};}
+  async function media(id,{signal}={}){const mime=await ensureMedia(id,{signal});signal?.throwIfAborted();if(!settings().mediaEnabled)throw fail(403,'Online previews are disabled.');const handle=await openCached(id);noteMediaUse(id);return {handle,mime,cacheKey:id};}
   async function cachedMime(id,row){const file=await openCached(id);try{const stat=await file.stat(),limit=row.expected_type==='video'?VIDEO_RESPONSE_BYTES:IMAGE_RESPONSE_BYTES;if(!stat.size||stat.size>limit)throw fail(502,'The cached preview exceeds the byte limit.');const bytes=Buffer.alloc(Math.min(stat.size,4096));await file.read(bytes,0,bytes.length,0);return verifyMedia(bytes,row.expected_type,row.mime||'');}finally{await file.close();}}
   async function fetchPreview(initial,expected,{signal}={}){
     let url=initial,response;
@@ -775,5 +790,5 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       db.close();
     })();return closePromise;
   }
-  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:(reference,modelId)=>filenameLookup.localAnswer(reference,modelId),localFilenameAnswersFor:reference=>filenameLookup.localAnswersFor(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
+  return {operations,savedMedia:()=>savedCivitaiMedia({db,dataDir}),mediaUse:async()=>new Map(db.prepare('SELECT path,used_at FROM media WHERE path IS NOT NULL AND used_at IS NOT NULL').all().map(row=>[row.path,Number(row.used_at)])),activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:(reference,modelId)=>filenameLookup.localAnswer(reference,modelId),localFilenameAnswersFor:reference=>filenameLookup.localAnswersFor(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
 }

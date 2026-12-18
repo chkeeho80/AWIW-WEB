@@ -1,3 +1,4 @@
+import { copyTokens } from './storage-cleanup.mjs';
 import { isObject as object } from './plain-values.mjs';
 import { promises as fs, constants, createReadStream } from 'node:fs';
 import path from 'node:path';
@@ -281,7 +282,19 @@ export async function createVideoEditService({ directory, worksDirectory, memory
     return mutate(async () => {
       const work = getWorkRecord(workId); expected(work, body);
       if (state.jobs.some(job => job.workId === workId && active(job))) throw fail(409, 'Stop or finish this work’s render before removing it.');
-      if (operation === 'purge') { if (!work.deletedAt) throw fail(409, 'Move the editing work to Trash before removing its record permanently.'); const works = state.works.filter(item => item.id !== workId); assertCapacity({ ...state, works }); state.works = works; await persist(); return { deleted: true, workId, preservedMedia: true }; }
+      if (operation === 'purge') {
+        if (!work.deletedAt) throw fail(409, 'Move the editing work to Trash before removing its record permanently.');
+        // A work deleted for good takes its renders along (a render saved to a folder is a separate file and stays) and the
+        // clips and pictures it brought in that no other work or render names.
+        const works = state.works.filter(item => item.id !== workId), renders = state.jobs.filter(job => job.workId === workId), jobsLeft = state.jobs.filter(job => job.workId !== workId);
+        const others = JSON.stringify([works, jobsLeft]), named = copyTokens(JSON.stringify([work, renders]));
+        const gone = state.sources.filter(item => named.has(item.id) && !others.includes(item.id)), goneIds = new Set(gone.map(item => item.id));
+        const next = { ...state, works, jobs: jobsLeft, sources: state.sources.filter(item => !goneIds.has(item.id)), uploads: state.uploads.filter(item => !goneIds.has(item.sourceId)) };
+        assertCapacity(next); state.works = next.works; state.jobs = next.jobs; state.sources = next.sources; state.uploads = next.uploads; await persist();
+        for (const job of renders) { await jobs.guard(); await fs.rm(jobs.owned(job.id), { recursive: true, force: true }); }
+        for (const item of gone) { await sources.guard(); for (const name of [item.id + item.extension, item.id + '.poster.png']) await fs.unlink(sources.owned(name)).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+        return { deleted: true, workId, preservedMedia: true, removedRenders: renders.length, removedSources: gone.length };
+      }
       const previous = {...work};
       const next = { ...work, revision: work.revision + 1, updatedAt: stamp() };
       if (operation === 'trash') next.deletedAt = stamp(); else delete next.deletedAt;
