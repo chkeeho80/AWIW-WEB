@@ -341,8 +341,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   let originsMemo=null;
   gallery.setProductionLinksProvider?.(async options=>{const stage=typeof options?.onStage==='function'?options.onStage:null,timed=async(name,work)=>{const started=performance.now();try{return await work();}finally{stage?.(name,performance.now()-started);}};
     const fingerprint=JSON.stringify([gallery.catalogRevision?.()??randomUUID(),(comfy.jobOrigins?.()||[]).length]);
-    if(options?.force||originsMemo?.fingerprint!==fingerprint||Date.now()-originsMemo.at>=60000){await timed('jobOrigins',()=>recordJobOrigins().catch(()=>{}));originsMemo={fingerprint,at:Date.now()};}
-    return timed('canvasLinks',()=>canvasAssets.links().catch(()=>[]));});
+    if(options?.force||originsMemo?.fingerprint!==fingerprint||Date.now()-originsMemo.at>=60000){await timed('jobOrigins',recordJobOrigins);originsMemo={fingerprint,at:Date.now()};}
+    return timed('canvasLinks',()=>canvasAssets.links());});
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});

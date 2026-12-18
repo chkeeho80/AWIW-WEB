@@ -18,7 +18,7 @@ export function createGalleryLinkSync({db,listSources,managedSourceIds,origins,p
   async function refreshCharacterLinks(){
     if(!characterLinksProvider||live.closed)return;
     if(characterRefreshing)return characterRefreshing;
-    characterRefreshing=Promise.resolve().then(()=>characterLinksProvider()).then(syncCharacterLinks).catch(()=>{const result=characterLinks.refresh();if(result.changed)queries.invalidateFolders();}).finally(()=>{characterRefreshing=null;});
+    characterRefreshing=Promise.resolve().then(()=>characterLinksProvider()).then(syncCharacterLinks).catch(()=>{const result=characterLinks.refresh();if(result.changed)queries.invalidateFolders();return false;}).finally(()=>{characterRefreshing=null;});
     return characterRefreshing;
   }
   productionLinks.replace([]);

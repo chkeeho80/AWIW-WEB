@@ -15,7 +15,7 @@ export function refreshCounts(reader,model) {
 }
 
 export function maintenancePage(reader,writer,model,after,limit,waiting) {
-  const page=reader.prepare(`SELECT e.asset AS id,i.signature,i.id IS NULL OR NOT allowed(e.asset) AS removed,
+  const page=reader.prepare(`SELECT e.asset AS id,e.managed,i.signature,i.id IS NULL OR NOT allowed(e.asset) AS removed,
     (${eligibleImage} AND ${changed}) AS changed,(${eligibleImage} AND ${needsUpdate}) AS pending
     ${saved} WHERE e.asset>? ORDER BY e.asset LIMIT 256`).all(model,model,after);
   const rows=[],drop=[],reset=[];

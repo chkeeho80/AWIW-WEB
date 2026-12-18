@@ -1,7 +1,7 @@
 import { scenePairings } from './reminique-scene-pairs.js';
 
 // Search state lives with this open dialog. Only vectors and the engine's
-// independent search and maintenance settings survive closing it.
+// preferences and the selected background batch survive closing it.
 export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   const number = n=>n.toLocaleString();
   body.innerHTML = `<div class="rm-assets">
@@ -18,13 +18,30 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
         placeholder="${L('비가 그친 뒤 노을이 비치는 기차역','A train station at sunset after rain')}">
         <button>${L('찾기','Find')}</button></form>
       <button type="button" data-reference hidden></button>
-      <button type="button" data-add-one hidden>${L('이 그림 분석','Index this')}</button>
+      <button type="button" data-add-one hidden>${L('원본 분석','Analyze original')}</button>
     </div>
     <div class="rma-index" hidden>
       <span></span>
       <select aria-label="${L('분석할 최근 그림 수','Recent pictures to analyze')}"></select>
       <button type="button" data-index>${L('분석 시작','Analyze')}</button>
       <button type="button" data-stop hidden>${L('중지','Stop')}</button>
+    </div>
+    <div class="rma-build" hidden>
+      <div>
+        <strong>${L('기존 그림 · 백그라운드 분석','Library · Background analysis')}</strong>
+        <select data-amount aria-label="${L('분석할 일반 그림 범위','Library image selection')}">
+          ${[12,100,1000].map(n=>`<option value="${n}">${L('최근 등록 '+number(n)+'장',number(n)+' newest')}</option>`).join('')}
+          <option value="all">${L('현재 일반 그림 전체','All current library pictures')}</option>
+        </select>
+        <button type="button" data-build="build">${L('한가할 때 분석','Start when idle')}</button>
+        <button type="button" data-build="pause" hidden>${L('일시 정지','Pause')}</button>
+        <button type="button" data-build="resume" hidden>${L('이어가기','Resume')}</button>
+        <button type="button" data-build="cancel" hidden>${L('남은 분석 취소','Cancel remaining')}</button>
+      </div>
+      <progress hidden aria-label="${L('기존 그림 분석 진행률','Library analysis progress')}"></progress>
+      <span role="status"></span>
+      <small>${L('미분석 일반 그림만 이 PC에서 처리해요. 미리보기가 없으면 원본을 읽어요. 창을 닫아도 계속되고 앱을 다시 열면 이어져요.',
+        'Only unindexed library images on this device. Uses previews when available, otherwise originals. Continues after closing this panel and resumes on app restart.')}</small>
     </div>
     <div class="rma-maintenance" hidden>
       <button type="button" data-renew role="switch" aria-checked="false"><i></i>${L('변경된 그림 자동 갱신','Refresh changed images')}</button>
@@ -40,7 +57,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   const power=$('[data-power]'), grid=$('.rma-grid'), input=$('input'), stop=$('[data-stop]');
   const reference=$('[data-reference]'), size=$('select'), index=$('[data-index]');
   const renew=$('[data-renew]');
-  const message=text=>{ $('[role=status]').textContent=text; };
+  const message=text=>{ $('.rma-message span').textContent=text; };
   const scene=scenePairings({root,signal,thumbnail,esc,L,run,message});
   const hint=L('장면에 어울리는 보유 모델과 LoRA를 찾아요. 예를 들어 ‘노을이 비치는 수채화 풍경’처럼 적어 보세요.',
     'Describe the scene, lighting or style, for example “a watercolor landscape at sunset”.');
@@ -50,6 +67,75 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
       headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({action,...args})});
     if (!response.ok) throw Error(String(response.status));
     return response.json();
+  }
+  let poll;
+  signal.addEventListener('abort',()=>clearTimeout(poll),{once:true});
+  async function progress() {
+    const snapshot=info,selection=info.build;
+    try {
+      const result=await request('progress');
+      if (busy || signal.aborted || snapshot!==info || selection!==info.build) return;
+      if (result.enabled===false) info=result;
+      else {
+        const same=result.build.job===info.build.job;
+        if (!same || result.build.state!=='running') {
+          const updated=await request('status');
+          if (busy || signal.aborted || snapshot!==info || selection!==info.build) return;
+          info=updated;
+          if (info.enabled && !state.sceneMode && !state.similar && !state.text) {
+            show(info.items);
+            message(L('최근에 수정한 그림부터 보여드려요.','Recently modified pictures first.'));
+          }
+        } else {
+          const added=result.build.added-info.build.added;
+          info.indexed+=added;
+          info.remaining=Math.max(0,info.remaining-added);
+          info.build=result.build;
+          info.refresh.recording=result.recording;
+        }
+      }
+      if (!info.enabled) {
+        grid.replaceChildren();
+        message(L('그림 검색이 꺼져 있어요.','Image search is off.'));
+      }
+      controls();
+    } catch {
+      if (!busy && !signal.aborted && snapshot===info && selection===info.build) {
+        $('.rma-build span').textContent=L('진행 상황을 다시 확인하고 있어요.','Rechecking progress…');
+        poll=setTimeout(progress,8000);
+      }
+    }
+  }
+  function buildControls() {
+    clearTimeout(poll);
+    const b=info?.build;
+    $('.rma-build').hidden=!info?.enabled || !b;
+    if (!info?.enabled || !b) return;
+    const running=b.state==='running', paused=b.state==='paused', active=running || paused;
+    const recording=info.refresh.recording;
+    $('[data-amount]').hidden=$('[data-build="build"]').hidden=active;
+    $('[data-build="pause"]').hidden=!running;
+    $('[data-build="resume"]').hidden=!paused;
+    $('[data-build="cancel"]').hidden=!active;
+    $('[data-build="build"]').disabled=$('[data-build="resume"]').disabled=busy || !recording || !info.ready;
+    const meter=$('.rma-build progress');
+    meter.hidden=!active;
+    meter.max=b.total||1;
+    meter.value=(b.added||0)+(b.skipped||0);
+    const lines=[];
+    if (running) lines.push(L('한가할 때 진행', 'Runs when idle'));
+    if (paused) lines.push(L('일시 정지됨','Paused'));
+    if (b.state==='complete') lines.push(b.total ? L('분석 종료','Finished') : L('대상 그림 없음','No eligible pictures'));
+    if (b.state==='cancelled') lines.push(L('남은 분석 취소됨','Remainder cancelled'));
+    if (b.total) {
+      lines.push(number(meter.value)+' / '+number(b.total),L('추가 '+number(b.added)+'장',number(b.added)+' added'));
+      if (b.previews) lines.push(L('미리보기 사용 '+number(b.previews)+'장',number(b.previews)+' from previews'));
+      if (b.skipped) lines.push(L('건너뜀 '+number(b.skipped)+'장',number(b.skipped)+' skipped'));
+    }
+    if (!recording) lines.push(L('기억 기록이 꺼져 있어요','Memory recording is off'));
+    if (!info.ready) lines.push(L('WeMM 확인 필요','Check WeMM'));
+    $('.rma-build span').textContent=lines.join(' · ');
+    if (running && !busy && !signal.aborted) poll=setTimeout(progress,4000);
   }
   function controls() {
     const on=!!info?.enabled, ready=on && info.ready;
@@ -73,6 +159,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     $('[data-add-one]').hidden=!ready || !state.reference;
     if (state.reference) reference.innerHTML=`<img src="${thumbnail(state.reference.id)}" alt="">${L('비슷한 그림','Similar')}`;
     for (const el of root.querySelectorAll('button,input,select')) el.disabled=busy && el!==stop;
+    buildControls();
     const selecting=!!state.sceneMode;
     $('[data-find-mode]').setAttribute('aria-pressed',String(!selecting));
     $('[data-scene-mode]').setAttribute('aria-pressed',String(selecting));
@@ -168,7 +255,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
       message(L('이 기기에서 WeMM 실행 파일과 모델을 확인할 수 없어요.','Local WeMM components are missing or could not be verified.'));
       $('[data-refresh]').hidden=false;
     } else if (!info.indexed && !note) {
-      message(info.remaining ? L('먼저 최근 그림을 분석해 보세요. 이 창을 닫으면 분석이 멈춰요.','Analyze recent pictures to begin. Closing this window stops analysis.')
+      message(info.remaining ? L('바로 분석하거나 한가할 때 분석하도록 예약해 보세요.','Analyze now or choose background analysis.')
         : L('분석할 그림이 없어요. 갤러리에 그림을 추가해 주세요.','Add pictures to the Gallery to begin.'));
     } else message(note || L('최근에 수정한 그림부터 보여드려요.','Recently modified pictures first.'));
   }
@@ -234,6 +321,12 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     else if (el===power) void run(async()=>{
       await request('configure',{enabled:!info.enabled});
       await refresh();
+    });
+    else if (el.dataset.build) void run(async()=>{
+      const action=el.dataset.build, value=$('[data-amount]').value;
+      const args=action==='build' ? {amount:value==='all'?value:Number(value)} : {job:info.build.job};
+      info.build=await request(action,args);
+      if (action!=='build') info=await request('status');
     });
     else if (el===renew) void run(async()=>{
       const result=await request('refresh',{enabled:!info.refresh.enabled});
