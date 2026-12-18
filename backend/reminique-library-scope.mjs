@@ -15,6 +15,35 @@ export function libraryPictures(media='image'){
     AND ${scope.sql}`,args:scope.args};
 }
 
+const recipe=`'${SFX_RECIPE}'`;
+const effectMarker=`COALESCE(json_extract(g.generation,'$.kind'),'') IN ('sfx','effect')
+  OR COALESCE(json_extract(g.generation,'$.recipeId'),'')=${recipe}
+  OR COALESCE(json_extract(g.generation,'$.settings.recipeId'),'')=${recipe}`;
+const effectDescription=`(SELECT CASE WHEN json_valid(g.generation) THEN
+  CASE WHEN COALESCE(json_extract(g.generation,'$.kind'),'music') IN ('music','sfx','effect')
+    AND COALESCE(json_extract(g.generation,'$.creationSource'),'')<>'test'
+    AND COALESCE(json_extract(g.generation,'$.recipeId'),${recipe})=${recipe}
+    AND COALESCE(json_extract(g.generation,'$.settings.recipeId'),${recipe})=${recipe}
+    AND (${effectMarker})
+    AND json_type(g.generation,'$.settings.style')='text'
+    AND json_type(g.generation,'$.settings.text') IS NULL
+    AND json_type(g.generation,'$.settings.lyrics') IS NULL
+  THEN json_extract(g.generation,'$.settings.style') END END
+  FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature)`;
+
+// A saved audio receipt and a catalog comparison must use the same evidence.
+// A stale audio tag can veto an effect, but cannot supply a missing recipe.
+export function recordedSoundType(db) {
+  const {audioKindExpression,recordedAudioKind}=galleryAudioClassification(db);
+  return `CASE WHEN json_valid(g.generation) THEN CASE
+    WHEN ${effectMarker} THEN CASE WHEN ${audioKindExpression}='other' AND trim(${effectDescription})<>''
+      THEN 'sfx' ELSE 'audio' END
+    WHEN ${recordedAudioKind} IN ('voice','radio') THEN 'sound'
+    WHEN COALESCE(json_extract(g.generation,'$.kind'),'music')='music'
+      AND ${recordedAudioKind}='music' THEN 'sound'
+    ELSE 'audio' END END`;
+}
+
 // Audio transport alone says nothing about the kind of work. Use the
 // gallery's current classification and refuse conflicting or test receipts.
 function audioScope(db,domain){
@@ -23,31 +52,15 @@ function audioScope(db,domain){
     // Effects are saved in the music pipeline. Require positive, current
     // generation evidence. Neither an extension nor "other" proves SFX.
     if(!hasAudioReceipts)return {line:'',where:' AND 0'};
-    const recipe=`'${SFX_RECIPE}'`;
-    const description=`(SELECT CASE WHEN json_valid(g.generation) THEN
-      CASE WHEN COALESCE(json_extract(g.generation,'$.kind'),'music') IN ('music','sfx','effect')
-        AND COALESCE(json_extract(g.generation,'$.creationSource'),'')<>'test'
-        AND COALESCE(json_extract(g.generation,'$.recipeId'),${recipe})=${recipe}
-        AND COALESCE(json_extract(g.generation,'$.settings.recipeId'),${recipe})=${recipe}
-        AND (json_extract(g.generation,'$.kind') IN ('sfx','effect')
-          OR json_extract(g.generation,'$.recipeId')=${recipe}
-          OR json_extract(g.generation,'$.settings.recipeId')=${recipe})
-        AND json_type(g.generation,'$.settings.style')='text'
-        AND json_type(g.generation,'$.settings.text') IS NULL
-        AND json_type(g.generation,'$.settings.lyrics') IS NULL
-      THEN json_extract(g.generation,'$.settings.style') END END
-      FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature)`;
-    return {line:`, ${description} AS line`,where:` AND ${audioKindExpression}='other'`};
+    return {line:`, ${effectDescription} AS line`,where:` AND ${audioKindExpression}='other'`};
   }
   const voice=domain==='voice';
   const other=voice?'music':'voice';
   const conflict=hasAudioReceipts?` AND NOT EXISTS (
     SELECT 1 FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature
       AND CASE WHEN json_valid(g.generation) THEN
-         json_extract(g.generation,'$.kind') IN ('sfx','effect','radio','${other}')
+         ${effectMarker} OR json_extract(g.generation,'$.kind') IN ('radio','${other}')
          OR json_extract(g.generation,'$.creationSource')='test'
-         OR json_extract(g.generation,'$.recipeId')='${SFX_RECIPE}'
-         OR json_extract(g.generation,'$.settings.recipeId')='${SFX_RECIPE}'
       ELSE 1 END)`:'';
   const receipt=hasAudioReceipts?`(SELECT CASE WHEN json_valid(g.generation) THEN
       CASE WHEN json_extract(g.generation,'$.kind')='voice' AND json_type(g.generation,'$.settings.text')='text'

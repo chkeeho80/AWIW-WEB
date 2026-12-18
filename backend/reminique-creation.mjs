@@ -1,5 +1,7 @@
 // Only explicit Library references belong here. Temporary source IDs, names,
 // prompts and paths are not asset identities. Never merge two drafts by title.
+import { liveWork } from './reminique-references.mjs';
+import { canvasPromptIds } from './director-canvas-assets.mjs';
 import { createHash } from 'node:crypto';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
 import { extname } from 'node:path';
@@ -21,7 +23,7 @@ export function mediaKind(name) {
 export const receiptKey = info => createHash('sha256').update(JSON.stringify(info)).digest('hex');
 
 export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}={}) {
-  const receiptKeys=new Map();
+  const receiptKeys=new Map(), boards=new Map(), order=new Map();
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();
   const catalog = new Map();
   const works = new Map(), outputs = new Map(), pending = [], voice = new Set();
@@ -29,28 +31,40 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
     const key = keyOf(kind, id);
     const entry = { key, kind, title: typeof title === 'string' ? title.trim().slice(0, 180) : '', at: date(at), result, members: new Map() };
     // Work identity exists before a draft has its first Library reference.
-    if (!result && valid(id) && !catalog.has(key)) catalog.set(key,entry);
-    return (asset, role) => {
-      if (!valid(asset) || !valid(id)) return;
+    const current=!result && kind!=='canvasEarlier';
+    if (current && valid(id) && !catalog.has(key)) catalog.set(key,entry);
+    return (asset, role, position) => {
+      if (!valid(asset) || !valid(id) || (asset===result && role!=='result')) return;
       if (!works.has(key)) works.set(key, entry);
-      if (!result) catalog.set(key,works.get(key));
+      if (current) catalog.set(key,works.get(key));
       const members = works.get(key).members;
       if (!members.has(asset)) members.set(asset, new Set());
       members.get(asset).add(role);
+      if (position!==undefined) {
+        if (!order.has(key)) order.set(key,new Map());
+        const places=order.get(key);
+        if (!places.has(asset)) places.set(asset,[]);
+        places.get(asset).push({role,position});
+      }
     };
   }
 
-  function media(add, source, role, environment) {
-    if (source?.kind === 'asset' || source?.kind === 'video-audio') add(source.assetId, role);
+  function media(add, source, role, environment, position) {
+    if (source?.kind === 'asset' || source?.kind === 'video-audio') add(source.assetId, role, position);
     if (source?.kind === 'job') {
       const key = outputKey(source.environmentId || environment, source.promptId, source.fileIndex);
       if (key && resolveTimelineJobs) {
         // A focused comparison has no receipt scan. Match only the exact
         // output selected on the saved timeline, never an adjacent render.
         requestJob(source.environmentId || environment,source.promptId,outputs=>{
-          add(outputs.find(row=>row.index===source.fileIndex)?.assetId,role);
+          add(outputs.find(row=>row.index===source.fileIndex)?.assetId,role,position);
         });
-      } else if (key) pending.push({ add, role, key });
+      } else if (key) {
+        pending.push({ add, role, key, position });
+        // The gallery receipt can outlive a job, and the canvas job ledger
+        // can still identify a clip that never had a receipt.
+        requestJob(source.environmentId || environment,source.promptId);
+      }
     }
   }
 
@@ -78,10 +92,16 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
     if (!jobs.has(env)) jobs.set(env, new Map());
     const requests = jobs.get(env);
     if (!requests.has(id)) requests.set(id, []);
-    requests.get(id).push(receive);
+    if (receive) requests.get(id).push(receive);
   }
   async function resolveJobs(lookup, signal, cards = [], links = []) {
     if (!lookup) return;
+    for (const {env,prompts,prior,add} of boards.values()) {
+      if (!prior.size) continue;
+      for (const prompt of prompts) requestJob(env,prompt,rows=>{
+        for (const row of rows) if (Number.isSafeInteger(row.index) && row.index>=0 && prior.has(row.assetId)) add(row.assetId,'earlier');
+      });
+    }
     for (const card of cards) requestJob(card.env,card.prompt,outputs => {
       const asset = outputs.find(result => result.index === card.index)?.assetId;
       if (asset) links.push({ ...card.link, asset });
@@ -91,17 +111,31 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
       for (let start = 0; start < ids.length; start += 128) {
         signal?.throwIfAborted();
         const part = ids.slice(start, start + 128);
-        const outputs = await lookup(env, part);
+        const results = await lookup(env, part);
+        signal?.throwIfAborted();
         part.forEach((id,index) => {
-          for (const receive of requests.get(id)) receive(outputs[index] || []);
+          const slots=new Map(),unindexed=[];
+          for (const row of rows(results[index])) {
+            if (!valid(row?.assetId)) continue;
+            const key=outputKey(env,id,row.index);
+            if (!key) { unindexed.push(row); continue; }
+            remember(key,row.assetId);
+            slots.set(key,row);
+          }
+          const unique=[...slots].filter(([key,row])=>outputs.get(key)===row.assetId).map(([,row])=>row);
+          for (const receive of requests.get(id)) receive([...unique,...unindexed]);
         });
       }
     }
   }
+  // Contradictory identities stay ambiguous, even on a third observation.
+  function remember(key,asset) {
+    if (key) outputs.set(key,outputs.has(key) && outputs.get(key)!==asset ? null : asset);
+  }
   function composers(collections) {
     for (const kind of ['image','music','voice','motion']) {
       for (const item of rows(collections[kind]?.state?.items)) {
-        if (!item || item.deletedAt) continue;
+        if (!liveWork(item)) continue;
         const s = item.snapshot || {}, edit = s.editor?.basic;
         const add = work(kind, item.id, item.title, item.updatedAt);
         for (const job of new Set(rows(s.jobIds).filter(valid))) {
@@ -137,7 +171,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
 
   function characters(items) {
     for (const c of items) {
-      if (c.deletedAt || c.purgedAt) continue;
+      if (!liveWork(c)) continue;
       const add = work('character', c.id, c.name, c.updatedAt);
       add(c.canonicalId, 'canonical');
       for (const [view, picture] of Object.entries(c.references || {})) {
@@ -154,7 +188,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
     const sources = new Map(state.sources.map(s => [s.id, s.assetId]));
     const live = new Map();
     for (const item of state.works) {
-      if (item.deletedAt) continue;
+      if (!liveWork(item)) continue;
       const add = work('edit', item.id, item.name, item.updatedAt);
       add(sources.get(item.sourceId), 'input');
       live.set(item.id, add);
@@ -166,13 +200,13 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
 
   function videos(projects, videoFile) {
     for (const p of projects) {
-      if (p.deletedAt || p.externalDirector || ['director-external','film','ai-influencer','music-video'].includes(p.workspace)) continue;
+      if (!liveWork(p) || p.externalDirector || ['director-external','film','ai-influencer','music-video'].includes(p.workspace)) continue;
       const add = work('video', p.id, p.name, p.updatedAt);
       for (const row of rows(p.clips)) media(add, row.source, 'clip', p.environmentId);
-      for (const row of rows(p.timeline)) media(add, row.source, 'timeline', p.environmentId);
+      for (const [index,row] of rows(p.timeline).entries()) media(add, row.source, 'timeline', p.environmentId,index);
       media(add, p.audioTrack?.source, 'sound', p.environmentId);
       for (const scene of rows(p.scenes)) for (const candidate of rows(scene.candidates)) {
-        if (candidate.deletedAt) continue;
+        if (!liveWork(candidate)) continue;
         media(add, candidate.continuation?.source, 'input', p.environmentId);
         if (candidate.status !== 'complete') continue;
         let index;
@@ -184,7 +218,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
 
   function director({ works: projects, links, adopted }) {
     const active = new Map();
-    for (const p of projects) if (!p.deleted_at) active.set(p.id, work('director', p.id, p.title, p.updated_at));
+    for (const p of projects) if (liveWork(p)) active.set(p.id, work('director', p.id, p.title, p.updated_at));
     for (const row of links) {
       const role = ({'scene-take':'take','assembly-preview':'preview','final-result':'final','generated-reference':'reference'})[row.role];
       if (role) active.get(row.workId)?.(row.assetId, role);
@@ -201,14 +235,15 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
       add(asset, 'result');
       return add;
     };
-    if (type === 'video' || type === 'sound') {
-      const key = outputKey(info.environmentId, info.promptId, info.fileIndex);
-      if (key) outputs.set(key, outputs.has(key) && outputs.get(key) !== asset ? null : asset);
+    if (['video','sound','sfx','audio'].includes(type)) {
+      remember(outputKey(info.environmentId,info.promptId,info.fileIndex),asset);
     }
     if (type === 'image') {
       const add = recorded('imageEdit');
       add(info.sourceAssetId, 'input');
       if (info.originalAssetId !== info.sourceAssetId) add(info.originalAssetId, 'original');
+    } else if (type === 'sfx' || type === 'audio') {
+      recorded(type==='sfx'?'sfxSave':'audioSave');
     } else if (type === 'sound') {
       if (info.kind === 'voice') {
         voice.add(asset);
@@ -223,7 +258,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
       if (info.kind === 'video-edit') recorded('editSave')(info.source?.assetId, 'input');
       else if (info.kind === 'ai-influencer-assembly') {
         const add = recorded('assembly');
-        for (const cut of rows(info.cuts)) add(cut?.take?.assetId, 'clip');
+        for (const [index,cut] of rows(info.cuts).entries()) add(cut?.take?.assetId,'clip',index);
       } else {
         const add = recorded(info.kind === 'motion' ? 'motionSave' : 'videoSave');
         const settings = info.settings || {};
@@ -235,23 +270,42 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
     } else if (type === 'film' || type === 'musicVideo') {
       const add = recorded(type === 'film' ? 'filmSave' : 'musicVideo');
       if (type === 'musicVideo') add(info.source?.assetId, 'sound');
-      for (const cut of rows(info.clips)) media(add, cut?.source, 'clip', info.environmentId);
+      for (const [index,cut] of rows(info.clips).entries()) media(add,cut?.source,'clip',info.environmentId,index);
       for (const cue of [...rows(info.audioMix?.cues), ...rows(info.audioTimeMap)]) media(add, cue?.source, 'sound', info.environmentId);
     }
   }
 
-  function film(board) { work('canvas',board.id,board.name,board.updatedAt); }
+  function film(board) {
+    if (!liveWork(board) || !valid(board.id)) return;
+    work('canvas',board.id,board.name,board.updatedAt);
+    // The card reader already handles visible slots (including earlier cards).
+    // Recover off-card attempts only when the board and gallery agree.
+    const cards=new Set(Object.values(board.results||{}).map(result=>result?.promptId));
+    boards.set(board.id,{env:board.environmentId,prior:new Set(),
+      prompts:canvasPromptIds(board).filter(id=>!cards.has(id)),
+      add:work('canvasEarlier',board.id,board.name,board.updatedAt)});
+  }
+  function earlier(owner,asset) { boards.get(owner)?.prior.add(asset); }
   function films(other) {
     for (const row of other) {
-      if (!['attachment','preview'].includes(row.kind)) {
-        const role = row.kind === 'kept' ? 'saved' : row.kind === 'made' ? 'job' : row.kind === 'earlier' ? 'earlier' : 'reference';
+      if (row.kind==='earlier') {
+        boards.get(row.owner)?.add(row.asset,'earlier');
+      } else if (!['attachment','preview'].includes(row.kind)) {
+        const role = row.kind === 'kept' ? 'saved' : row.kind === 'made' ? 'job' : 'reference';
         work('canvas', row.owner, row.title, row.at)(row.asset, role);
       }
     }
   }
   function finish({ resolve, excluded, other, includeSingleFilms = false }) {
     films(other);
-    for (const { key, role, add } of pending) add(outputs.get(key), role);
+    for (const { key, role, add, position } of pending) add(outputs.get(key), role, position);
+    for (const [owner] of boards) {
+      const prior=works.get(keyOf('canvasEarlier',owner));
+      if (!prior) continue;
+      for (const [id,roles] of catalog.get(keyOf('canvas',owner)).members) {
+        if (roles.has('job') || roles.has('saved')) prior.members.delete(id);
+      }
+    }
     const ids = new Set(other.map(row => row.asset));
     for (const { members } of works.values()) for (const id of members.keys()) ids.add(id);
     const assets = resolve([...ids].filter(id => valid(id) && !excluded.has(id)));
@@ -271,7 +325,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
         links.push({asset, kind:'work', owner:key, anchor:[...roles].sort().join(','), at});
       }
     }
-    return { assets, links, summaries, catalog, receiptKeys };
+    return { assets, links, summaries, catalog, receiptKeys, order };
   }
-  return { composers, characters, edits, videos, director, receipt, resolveOrigins, resolveJobs, finish, catalog, films, film };
+  return { composers, characters, edits, videos, director, receipt, resolveOrigins, resolveJobs, finish, catalog, films, film, earlier };
 }

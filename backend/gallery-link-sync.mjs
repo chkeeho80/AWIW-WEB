@@ -1,6 +1,7 @@
 // Keeps the library's links to characters, canvases/productions and Reminique in step with their owners.
 // Part of the Gallery service (gallery.mjs), split out by what it does. It gets only what it uses; live holds the
 // service's values that change while it runs, read when they are used.
+import { linkedAssets, readProductionRecords } from './reminique-production-records.mjs';
 import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
 import { createHash } from 'node:crypto';
 import { containsPath as inside, relativeKey as relativeKeyOf, pathKey as key } from './file-paths.mjs';
@@ -76,50 +77,8 @@ export function createGalleryLinkSync({db,listSources,managedSourceIds,origins,p
       for(const s of sources){if(!inside(s.path,full))continue;const relative=path.relative(s.path,full),found=read.get(s.id,relativeKeyOf(relative));if(found)return{assetId:found.id,signature:found.signature};}
       return null;});
   }
-  // Only read saved outputs and their exact Library references. Avoid the
-  // full gallery, raw file paths and metadata parsing for unrelated files.
-  function reminiqueReceipts(collect, evidence) {
-    if (evidence) {
-      // Classify only owned outputs. A reference or an unrelated version
-      // with the same id must not acquire a project's constraints.
-      for (const row of db.prepare(`SELECT o.image_id AS id,o.feature,NULL AS role FROM gallery_origin o
-          WHERE o.feature IN ('test','film','internal','set-studio')
-          UNION ALL SELECT l.image_id AS id,NULL,l.role FROM gallery_production_links l
-          JOIN images i ON l.image_id=i.id AND l.signature=i.signature
-          WHERE l.generated=1`).iterate()) evidence.catalog(row);
-    }
-    for (const [table, field, kind] of [
-      ['gallery_video_generations','generation','video'],
-      ['gallery_music_generations','generation','sound'],
-      ['gallery_image_postprocessing','provenance','image'],
-      ['gallery_music_videos','provenance','musicVideo'],
-      ['gallery_director_films','provenance','film'],
-    ]) {
-      const pin = kind === 'film' ? '' : ' AND r.signature=i.signature';
-      for (const row of db.prepare(`SELECT r.image_id AS id,i.signature,r.${field} AS receipt
-          FROM ${table} r JOIN images i ON r.image_id=i.id${pin}
-          WHERE i.availability='available'`).iterate()) {
-        const value = json(row.receipt);
-        if (value) {
-          if (evidence?.checkRevisions) evidence.catalog(row);
-          collect(kind, row.id, value);
-        }
-      }
-    }
-  }
-  function reminiqueAssets(ids) {
-    const found = new Map();
-    for (let i = 0; i < ids.length; i += 500) {
-      const page = ids.slice(i,i+500);
-      const sql = `SELECT i.id,i.file AS name,i.format FROM images i JOIN sources s ON i.source_id=s.id
-        WHERE i.id IN (${page.map(() => '?').join(',')}) AND i.availability='available' AND s.status<>'error'`;
-      for (const row of db.prepare(sql).iterate(...page)) {
-        const media = mediaTypeOf(row.format);
-        found.set(row.id, { id:row.id, name:row.name, media });
-      }
-    }
-    return found;
-  }
+  const reminiqueReceipts=(collect,evidence,options)=>readProductionRecords(db,collect,evidence,options);
+  const reminiqueAssets=(ids,tests)=>linkedAssets(db,ids,tests);
   function productionCatalog({assetIds}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');
     if(assetIds!==undefined&&(!Array.isArray(assetIds)||assetIds.length>200000||assetIds.some(id=>typeof id!=='string'||!id||id.length>200)))throw failure(400,'Use bounded exact asset IDs.');

@@ -1,4 +1,5 @@
 import { observeSituation, permitsSituation } from './reminique-situation.mjs';
+import { liveWork } from './reminique-references.mjs';
 import { creationGraph, keyOf } from './reminique-creation.mjs';
 
 const areas={image:'composer',music:'composer',motion:'composer',voice:'composer',video:'composer',character:'composer',canvas:'director',edit:'edit'};
@@ -18,7 +19,7 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
     // memory event may still mention a result that the creator has replaced.
     const graph=focus&&creationGraph({resolveTimelineJobs:!focus.direct}),pending=[],links=[];
     function add(kind,work,progress={},state) {
-      if (!work || work.deletedAt || work.purgedAt || work.trashedAt || work.deleted ||
+      if (!liveWork(work) ||
           !validWork({kind,id:work.id}) || (only && (only.kind!==kind || work.id!==only.id))) return;
       const key=keyOf(kind,work.id);
       inspect?.(key,kind,work);

@@ -77,11 +77,13 @@ function connect(stage) {
 
 // Keep the role vocabulary at the presentation boundary.
 const words = {
-  all:['전체','All'], works:['저장한 작업','Saved works'], image:['이미지','Image'], video:['영상','Video'], audio:['음악·음성','Audio'],
+  all:['전체','All'], works:['저장한 작업','Saved works'], image:['이미지','Image'], video:['영상','Video'], audio:['오디오','Audio'],
   voice:['음성','Voice'], music:['음악','Music'], motion:['동작','Motion'], character:['캐릭터','Character'], edit:['영상 편집','Video edit'],
   director:['디렉터','Director'], canvas:['필름','Film'], imageEdit:['이미지 편집','Image edit'], editSave:['영상 편집','Video edit'],
   videoSave:['영상 만들기','Video generation'], motionSave:['동작 따라하기','Motion transfer'], musicSave:['음악 만들기','Music generation'],
-  voiceSave:['음성 만들기','Voice generation'], radioSave:['라디오 드라마','Radio drama'], filmSave:['영상 내보내기','Film export'],
+  sfxSave:['효과음 만들기','Sound effect generation'], audioSave:['오디오 · 분류 보류','Unclassified audio'],
+  canvasEarlier:['필름 · 이전 시도','Film · Earlier takes'],
+  voiceSave:['음성 만들기','Voice generation'], radioSave:['라디오 드라마','Radio drama'], filmSave:['필름 내보내기 기록 · 현재 파일 미확인','Film export · Current file unverified'],
   musicVideo:['뮤직비디오','Music video'], assembly:['영상 조립','Assembly'],
   ...roleTerms,
 };
@@ -90,7 +92,7 @@ const roles = item => item.roles.map(term).join(' · ');
 const mediaPath = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const library = row => '#assets/' + (row.media === 'image' ? 'images' : row.media === 'video' ? 'videos' : 'music') + '?asset=' + encodeURIComponent(row.id);
 const count = n => L('자료 ' + n + '개', n === 1 ? '1 asset' : n + ' assets');
-const workLabel = work => term(work.kind) + ' · ' + (work.receipt ? L('저장 당시', 'At export') : L('현재 작업', 'Current work'));
+const workLabel = work => work.kind==='canvasEarlier' ? term(work.kind) : term(work.kind) + ' · ' + (work.receipt ? L('저장 당시', 'At export') : L('현재 작업', 'Current work'));
 export function artwork(row, large = false) {
   if (row.media === 'image') return `<img class="rm-art" src="${thumbnail(row.id)}" alt="" loading="lazy">`;
   if (row.media === 'video') return large

@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto';
 
+export const liveWork=work=>!!work && !work.deletedAt && !work.purgedAt && !work.trashedAt &&
+  !work.deleted && !work.trashed && !work.deleted_at;
+
 // A copied card can still point to the same render. Identify the output,
 // independently of the card's current title, position and modification time.
 function production(board,node,item) {
@@ -17,6 +20,7 @@ function production(board,node,item) {
 export function filmImageReferences(boards, resolveMedia, pending) {
   const links = [];
   for (const board of boards) {
+    if (!liveWork(board)) continue;
     const cards = new Map(board.nodes.map(node => [node.id, node]));
     const destinations = new Map();
     for (const { from, to } of board.wires || []) {
@@ -39,7 +43,7 @@ export function filmImageReferences(boards, resolveMedia, pending) {
         pending.push({ env:board.environmentId, prompt:item.promptId, index:item.index,
           link:{ ...meta, ...production(board,node,item), kind:board.results?.[node.id]?.earlier ? 'earlier' : 'made' } });
       }
-      const kind = portrait ? 'portrait' : kept ? 'kept' : item?.kind === 'audio' ? 'sound' : item?.kind === 'video' ? 'video' : 'picture';
+      const kind = !portrait && board.results?.[node.id]?.earlier ? 'earlier' : portrait ? 'portrait' : kept ? 'kept' : item?.kind === 'audio' ? 'sound' : item?.kind === 'video' ? 'video' : 'picture';
       for (const asset of new Set(ids.filter(Boolean))) links.push({ ...meta, asset, kind });
     }
   }

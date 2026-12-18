@@ -140,7 +140,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const items = db.prepare("SELECT asset,anchor FROM links WHERE kind='work' AND owner=? ORDER BY asset").all(work)
         .map(row => ({ ...graph.assets.get(row.asset), roles:row.anchor.split(',') }));
       const rank = x => x.roles.includes('result') ? 0 : x.roles.includes('canonical') ? 1 : 2;
-      items.sort((a,b) => rank(a)-rank(b) || a.name.localeCompare(b.name));
+      // Sort by the saved timeline or export, never by async completion
+      // or filename. Do not expose hidden positions or raw job identifiers.
+      const sequence=graph.order.get(work);
+      const position=item=>sequence?.get(item.id)?.[0].position ?? Infinity;
+      items.sort((a,b) => rank(a)-rank(b) || position(a)-position(b) || a.name.localeCompare(b.name));
       return slice(items, { work:summary });
     }
     if (filter === 'works') {
@@ -419,15 +423,16 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
-      const evidence = trends ? evidenceSources(await verifiedTests(dataDir),jobEvidence?.()) : null;
-      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded) : null;
       const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
+      const tests=trends||collector ? await verifiedTests(dataDir) : null;
+      const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
+      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
       const picture = id && image(id, imagesOnly);
       if (id && excluded.has(id)) return { data: { id, name: picture.name, media:picture.media, excluded:true, items:[], next:null } };
       const pending = [];
-      const filmLinks = canvas.reminiqueReferences(pending,history ? collector?.film : undefined);
+      const filmLinks = canvas.reminiqueReferences(pending,collector?.film);
       if (!collector) {
         if (space || history) throw fail(503, 'Memory map is unavailable.');
         sync([...talks.reminiqueReferences(), ...filmLinks]);
@@ -436,17 +441,18 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
         collector.receipt(kind,id,info,modified);
         patterns.receipt(kind,id,info);
-      } : collector.receipt,evidence);
+      } : collector.receipt,evidence,{tests,earlier:history ? undefined : collector.earlier,includeFilmArchive:!history});
       const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
       const incomplete = reads.some(row => row.status === 'rejected');
       signal?.throwIfAborted();
       if (id && excluded.has(id)) return { data:{id,name:picture.name,media:picture.media,excluded:true,items:[],next:null} };
       const sources = [...talks.reminiqueReferences(), ...filmLinks];
-      const graph = collector.finish({ resolve:gallery.reminiqueAssets, excluded, other:sources,
+      const resolve=ids=>gallery.reminiqueAssets(ids,tests);
+      const graph = collector.finish({ resolve, excluded, other:sources,
         includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
       // Only the library views consume links, and each refreshes them before use.
       if (!brief) sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve:gallery.reminiqueAssets,query,flashback,brief,
+      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve,query,flashback,brief,
         patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
           .filter(a=>a.availability==='available' && a.signature).map(a=>{
             if (evidence?.checkRevisions) evidence.catalog(a);
