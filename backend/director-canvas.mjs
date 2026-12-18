@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, readdir, readFile, writeFile, rename, open, rm, stat } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
+import { waitForJob, jobOver, jobListingFiles, jobMoved, voiceRunMoved } from './job-wait.mjs';
 import { deflateSync } from 'node:zlib';
 import { filmImageReferences } from './reminique-references.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
@@ -38,7 +38,11 @@ const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
 const UPLOADS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'audio/flac': 'flac' };
 const FULL = 'This canvas holds the most cards it can (2000). Remove cards you no longer need, or go on in a new canvas.';
-const LIMITS = { boards: 500, nodes: 2000, wires: 6000, groups: 400, text: 20000, prompt: 8000, name: 160, uploadBytes: 96 * 1024 * 1024, files: 2000 };
+// boards / files: a person's own canvases and what they made on them are never refused for being many — the numbers only
+// keep one canvas file from growing without end (a canvas file of 20000 file rows is still a few MB).
+// text: a long script or cut list fits on a text card (200000 characters ≈ a hundred pages); prompt: far past what an
+// engine reads. A card over either is refused with its name (cardText), never cut short without a word.
+const LIMITS = { boards: 100000, nodes: 2000, wires: 6000, groups: 400, text: 200000, prompt: 8000, name: 160, uploadBytes: 96 * 1024 * 1024, files: 20000 };
 // Sizes the picture and video models are comfortable with, by shape.
 export const CANVAS_RATIOS = { '16:9': [1344, 768], '9:16': [768, 1344], '1:1': [1024, 1024], '4:3': [1024, 768], '3:4': [768, 1024], '2:3': [768, 1152], '3:2': [1152, 768] };
 // A video may hold no more pixels than 1344 × 768: a square one is a little smaller than a square picture (1024 × 1024 was refused).
@@ -219,6 +223,10 @@ export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? 
 const stamp = () => new Date().toISOString();
 const clone = value => structuredClone(value);
 const words = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
+// A card's own writing (text, prompt, lyrics) as the person or the AI wrote it: too long is refused, not cut short.
+const cardText = (row, key, max) => { const value = typeof row[key] === 'string' ? row[key] : '';
+  if (value.length > max) throw fail(413, `The card "${String(row.title || row.kind || '').slice(0, 80)}" holds ${value.length} characters in its ${key}; a card holds at most ${max}. Split it over more cards.`, 'canvas_card_too_long');
+  return value; };
 const within = (value, min, max, fallback) => Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 
 // Width and height of a PNG, JPEG or WebP, read from its header.
@@ -291,19 +299,19 @@ export function cleanCanvasLayout(body, files = {}) {
     const sized = () => { if (Array.isArray(row.size) && row.size.length === 2 && row.size.every(part => Number.isInteger(part) && part > 0 && part < 20000)) node.size = [row.size[0], row.size[1]]; };
     // A card may hold a file put on the canvas, or something from the library.
     const held = () => { if (ID.test(row.fileId || '') && files[row.fileId]) node.fileId = row.fileId; else if (ID.test(row.assetId || '')) node.assetId = row.assetId; };
-    if (row.kind === 'text') node.text = words(row.text, LIMITS.text);
+    if (row.kind === 'text') node.text = cardText(row, 'text', LIMITS.text);
     else if (row.kind === 'character') { sized(); const wear = words(row.wear, 300).replace(/[\r\n]+/g, ' ').trim(); if (wear) node.wear = wear;
       node.pictures = (Array.isArray(row.pictures) ? row.pictures : []).filter(item => plain(item) && ID.test(item.assetId || '')).slice(0, 16).map(item => ({ assetId: item.assetId, view: words(item.view, 40) }));
       // A card being cast holds no person yet: it carries who they should be, and the draft of the Character once there is one.
       if (row.casting === true && !node.pictures.length) { node.casting = true; node.prompt = words(row.prompt, 2000); { const models = Array.isArray(row.models) ? [...new Set(row.models.filter(id => CANVAS_CAST_MODELS.includes(id)))] : []; if (models.length) node.models = models; if (row.spread === true) node.spread = true; } if (ID.test(row.characterId || '')) node.characterId = row.characterId; const brief = cleanCastBrief(row.brief); if (brief) node.brief = brief; }
       else { if (!ID.test(row.characterId || '') || !node.pictures.length) continue; node.characterId = row.characterId; const about = words(row.about, 2000).trim(); if (about) node.about = about; } }
-    else if (row.kind === 'audio') { node.mode = row.mode === 'music' ? 'music' : row.mode === 'sound' ? 'sound' : 'voice'; node.prompt = words(row.prompt, LIMITS.prompt); node.lyrics = words(row.lyrics, LIMITS.text);
+    else if (row.kind === 'audio') { node.mode = row.mode === 'music' ? 'music' : row.mode === 'sound' ? 'sound' : 'voice'; node.prompt = cardText(row, 'prompt', LIMITS.prompt); node.lyrics = cardText(row, 'lyrics', LIMITS.text);
       if (typeof row.voiceId === 'string' && /^[a-z0-9][a-z0-9-]{0,79}$/.test(row.voiceId)) node.voiceId = row.voiceId; node.seconds = Math.round(within(row.seconds, 10, 300, row.mode === 'music' ? CANVAS_SONG_SECONDS : 60)); held();
       // A song card may also hold its voice alone (the vocal track separated from the band): lip sync follows that voice.
       // The stretch of a film a song is laid over ("C6-C12"), as its music flow says: the joining card's sound takes it from there.
       if ((node.mode === 'music' || node.mode === 'sound') && canvasCutSpan(row.cuts)) node.cuts = canvasCutSpan(row.cuts);
       if (node.mode === 'music' && ID.test(row.vocalsFileId || '') && String(files[row.vocalsFileId]?.mime || '').startsWith('audio/')) node.vocalsFileId = row.vocalsFileId; }
-    else { node.prompt = words(row.prompt, LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
+    else { node.prompt = cardText(row, 'prompt', LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
       // What a viewer must see in it — the moment, written before it is made and held against what is seen once it is.
       { const intent = words(row.intent, 400).trim(); if (intent) node.intent = intent; if (row.kind === 'video' && row.ends === true) node.ends = true; }
       // A card put down by hand (the add window, not a preset or the AI): made as asked, once, with none of the checks after it.
@@ -840,7 +848,7 @@ export function canvasQuoteFlows(board, flow = []) {
   const onlyListed = listed.filter(id => !onCanvas.includes(id)), onlyCanvas = onCanvas.filter(id => !listed.includes(id));
   const apart = onCanvas.length && (onlyListed.length || onlyCanvas.length) ? `${CUTS_APART}${[onlyListed.length ? `목록에만 ${onlyListed.map(id => 'C' + id).join(', ')}` : '', onlyCanvas.length ? `캔버스에만 ${onlyCanvas.map(id => 'C' + id).join(', ')}` : ''].filter(Boolean).join(' / ')}. 컷 카드(제목·길이·대사·연결)를 목록에 맞춰야 해요.` : '';
   const missing = flow.map((row, index) => index + 1).filter(n => !taken.has(n)), text = [...(missing.length ? [`${FLOW_MISSING}${missing.join(', ')}`] : []), ...(apart ? [apart] : []), ...out].join('\n');
-  if (text === card.text) return false; card.text = text.slice(0, LIMITS.text); return true; }
+  if (text === card.text) return false; card.text = text.length > LIMITS.text ? text.slice(0, LIMITS.text - 60) + '\n… (the rest of the flow did not fit on this card)' : text; return true; }
 // The pictures and videos a made card was made from, as they were wired when it was made. A card wired to another place or picture
 // after it was made shows what is no longer its input — even one the person had passed: the first cut's picture, passed, then wired
 // to the whole place picture, stayed "passed" and the next picture was made on top of the old one.
@@ -1549,11 +1557,12 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
   // Cancels one ComfyUI prompt AWIW started (videoCancel cancels any of them by its ID, never other work on the engine).
   const stopPrompt = (env, promptId) => promptId ? Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}) : undefined;
   // Every card waits through the one shared wait (job-wait.mjs). `stop` cancels this card's own job: stopped, too long,
-  // or a read that fails, the engine does not keep working on it.
+  // or a read that fails, the engine does not keep working on it. limitMs is how long the job may stand still (no change in
+  // its state, queue place or the engine's progress), not its whole running time: a long job that keeps moving is not stopped.
   // (A finished job lists its files a moment after it says it is complete: it is read again until they are there, for a short while.)
   // (A job the engine lost when it stopped — "interrupted" — is over too: waiting on it ran the card to its 45-minute limit.)
-  async function wait(read, job, signal, limitMs, stop) {
-    if (!jobOver(job) || jobListingFiles(job)) job = await waitForJob({ read, signal, intervalMs: pollMs, timeoutMs: limitMs, sleepFirst: true,
+  async function wait(read, job, signal, limitMs, stop, moved = jobMoved) {
+    if (!jobOver(job) || jobListingFiles(job)) job = await waitForJob({ read, signal, intervalMs: pollMs, timeoutMs: limitMs, sleepFirst: true, progress: moved,
       done: jobOver, settling: jobListingFiles, settleReads: 30, cancel: stop, stopped: () => fail(499, 'Stopped.', 'canvas_stopped') });
     const reason = typeof job.error === 'string' ? job.error : typeof job.error?.message === 'string' ? job.error.message : '';
     if (job.status !== 'complete') throw fail(409, reason || (job.status === 'canceled' ? 'Stopped.' : 'The engine could not make this.'), job.status === 'canceled' ? 'canvas_stopped' : undefined);
@@ -2121,7 +2130,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     const started = await motion.start(env, swap ? { engine: 'swap', baseSourceId, referenceSourceId, start: node.begin || 0, seconds: Math.max(2, Math.min(60, node.seconds || 5)), title, requestId, ...(node.pace === 'fast' ? { options: { windowFrames: 124 } } : {}) }
       : { baseSourceId, referenceSourceId, start: node.begin || 0, seconds: Math.max(3.4, Math.min(30, node.seconds || 5)), width: size(width), height: size(height), quality: 'fast', title, requestId });
     let state = started;
-    const read = async () => { state = await motion.job(env, started.id); return { status: state.status === 'done' ? 'complete' : state.status === 'failed' ? 'failed' : state.status === 'stopped' ? 'canceled' : 'running', error: state.error }; };
+    const read = async () => { state = await motion.job(env, started.id); return { status: state.status === 'done' ? 'complete' : state.status === 'failed' ? 'failed' : state.status === 'stopped' ? 'canceled' : 'running', error: state.error, progress: state.steps }; };
     await wait(read, { status: 'running' }, job.controller.signal, (swap ? 90 : 20) * 60 * 1000, () => motion.stop(env, started.id).catch(() => {}));
     const bytes = await motion.file(env, started.id), folder = join(fileRoot, board.id), fileId = randomUUID();
     await mkdir(folder, { recursive: true }); await writeFile(join(folder, fileId + '.mp4'), bytes, { flag: 'wx', mode: 0o600 });
@@ -2370,25 +2379,28 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       // The voice alone, when the lip-sync component is there to take the band out (kept with the song card for lip sync too).
       let sung = null, apart = ''; if (lyrics && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = join(fileRoot, id, fileId + '.' + UPLOADS[file.mime]); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
-      const song = await measureSong({ ffmpegPath, input, folder, lyrics, voice: sung, align: typeof songLines === 'function' ? songLines : undefined, hear: typeof voice?.putSource === 'function' ? songHear : undefined, signal });
+      let late = false; const hear = typeof voice?.putSource === 'function' ? args => songHear({ ...args, late: () => { late = true; } }) : undefined;
+      const song = await measureSong({ ffmpegPath, input, folder, lyrics, voice: sung, align: typeof songLines === 'function' ? songLines : undefined, hear, signal });
+      if (late) song.unheard = true; // the screen says part of the song was not listened to (the transcriber stood still)
       if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
       return owned(id).songs?.[nodeId] || null; }
     finally { await rm(folder, { recursive: true, force: true }).catch(() => {}); }
   }
-  // A transcription run, waited on until it is over; null when it took more than five minutes (it is then cancelled).
-  async function transcribed(run, signal) {
+  // A transcription run, waited on until it is over; null when, once started, it stood still (no change in its phase or progress) for
+  // five minutes — it is then cancelled and late() is called, so the card can say what was not listened to.
+  async function transcribed(run, signal, late) {
     if (!['queued', 'running'].includes(run?.status)) return run;
     const tooLong = Symbol('too long');
     try {
-      return await waitForJob({ read: () => voice.get(run.id), signal, intervalMs: Math.max(250, pollMs), timeoutMs: 5 * 60000, sleepFirst: true,
+      return await waitForJob({ read: () => voice.get(run.id), signal, intervalMs: Math.max(250, pollMs), timeoutMs: 5 * 60000, sleepFirst: true, progress: voiceRunMoved,
         done: row => !['queued', 'running'].includes(row?.status), cancel: () => voice.cancel?.(run.id), timedOut: () => Object.assign(new Error('Too long.'), { [tooLong]: true }) });
-    } catch (error) { if (error?.[tooLong]) return null; throw error; }
+    } catch (error) { if (error?.[tooLong]) { late?.(); return null; } throw error; }
   }
   // What is sung in a stretch of a song, written down by the app's transcriber — null when it cannot be listened to.
-  async function songHear({ inputPath, text, signal }) {
+  async function songHear({ inputPath, text, signal, late }) {
     try { const source = await voice.putSource({ name: 'canvas-song-check.wav', dataUrl: 'data:audio/wav;base64,' + (await readFile(inputPath)).toString('base64') });
-      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: lineLanguage(text) }, sourceId: source?.id || source?.source?.id }), signal);
+      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: lineLanguage(text) }, sourceId: source?.id || source?.source?.id }), signal, late);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? run.result.text : null; }
     catch (error) { if (signal?.aborted) throw error; return null; }
   }
@@ -2568,7 +2580,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       const source = await once(`voice:${node.voiceId}`, async () => sourceId(await voice.putSource({ presetId: node.voiceId })));
       settings = { text: prompt, language: preset.language || 'Auto', modelId: CLONE_SPEECH_MODEL, referenceSourceId: source, referenceText: preset.referenceText }; }
     let run = await voice.submit({ kind: 'tts', settings: { ...settings, seed: seed() } }); if (!ID.test(run?.id || '')) throw fail(502, 'The voice could not be started.');
-    run = await wait(() => voice.get(run.id), run, job.controller.signal, 15 * 60000, () => Promise.resolve(voice.cancel?.(run.id)).catch(() => {}));
+    run = await wait(() => voice.get(run.id), run, job.controller.signal, 15 * 60000, () => Promise.resolve(voice.cancel?.(run.id)).catch(() => {}), voiceRunMoved);
     const saved = await keepFile(board.id, await readSpeech(run.id), 'audio/wav', (node.title || 'Voice') + '.wav');
     return { kind: 'audio', fileId: saved.fileId };
   }

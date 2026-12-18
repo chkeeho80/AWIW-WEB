@@ -54,7 +54,7 @@ import { originOfJob } from './backend/gallery-origins.mjs';
 import { createComfyPreviewResponder } from './backend/comfy-preview-http.mjs';
 import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } from './backend/comfy-video-asset-resolver.mjs';
 import { AUDIO_MIME, mimeTypesFor } from './backend/media-types.mjs';
-import { VIDEO_AUDIO_UPLOAD_JSON_LIMIT } from './backend/comfy-video-audio-sources.mjs';
+import { VIDEO_AUDIO_UPLOAD_JSON_LIMIT, VOICE_AUDIO_UPLOAD_JSON_LIMIT } from './backend/comfy-video-audio-sources.mjs';
 import { createComfyModelHub } from './backend/comfy-model-hub.mjs';
 import { downloadRegistrationRoot } from './backend/download-routing.mjs';
 import { resolveHubModelPaths } from './backend/comfy-model-hub-paths.mjs';
@@ -105,7 +105,7 @@ import { errorLocale, localizedErrorMessage } from './backend/error-language.mjs
 import { fail as failure } from './backend/app-error.mjs';
 
 const root = await realpath(dirname(fileURLToPath(import.meta.url)));
-const requestBodyLimits = { audioUploadJsonLimit: VIDEO_AUDIO_UPLOAD_JSON_LIMIT, postprocessingJsonLimit: POSTPROCESS_JSON_LIMIT };
+const requestBodyLimits = { audioUploadJsonLimit: VIDEO_AUDIO_UPLOAD_JSON_LIMIT, voiceUploadJsonLimit: VOICE_AUDIO_UPLOAD_JSON_LIMIT, postprocessingJsonLimit: POSTPROCESS_JSON_LIMIT };
 const contentTypes = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8',...mimeTypesFor(['.svg','.png','.jpg','.jpeg','.webp','.gif','.avif','.ico']),'.woff':'font/woff','.woff2':'font/woff2'};
 const securityHeaders = {
   'Cache-Control':'no-store',

@@ -17,6 +17,7 @@ const NAMES = { codex: 'Codex', claude: 'Claude Code', grok: 'Grok Build', gemin
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_TEXT = 2 * 1024 * 1024;
 const MAX_LINE = 1024 * 1024;
+// How long an AI CLI run may send nothing before it is stopped (not its whole time: a long answer that keeps streaming runs on).
 const RUN_TIMEOUT = 10 * 60 * 1000;
 const MAX_ATTACHMENT_BYTES = 12 * 1024 * 1024;
 const MAX_ATTACHMENT_INPUT = 20 * 1024 * 1024;
@@ -107,7 +108,8 @@ export function terminateProviderProcess(child) {
   }
 }
 
-function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, onLine, onInput, env = subscriptionEnvironment() } = {}) {
+// idle: timeout counts from the CLI's last output (a run), not from its start (a quick status check).
+function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, idle = false, onLine, onInput, env = subscriptionEnvironment() } = {}) {
   if (signal?.aborted) return Promise.reject(error('CANCELLED', 'AI request was cancelled.'));
   return new Promise((resolve, reject) => {
     let child;
@@ -121,8 +123,10 @@ function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, o
     const stop = failure => { if (!stopError) stopError = failure; terminateProviderProcess(child); };
     const abort = () => stop(error('CANCELLED', 'AI request was cancelled.'));
     signal?.addEventListener('abort', abort, { once: true });
-    const timer = setTimeout(() => stop(error('TIMEOUT', 'The AI CLI exceeded the ten minute time limit.')), timeout);
-    timer.unref?.();
+    let timer;
+    const still = () => { clearTimeout(timer); if (settled) return; timer = setTimeout(() => stop(idle ? error('TIMEOUT', `The AI CLI sent nothing for ${Math.max(1, Math.round(timeout / 60000))} minutes, so it was stopped.`)
+      : error('TIMEOUT', 'The AI CLI did not answer in time.')), timeout); timer.unref?.(); };
+    still();
     const consume = text => {
       pending += text;
       if (pending.length > MAX_LINE && !pending.includes('\n')) { stop(error('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
@@ -136,13 +140,13 @@ function execute(spec, args, { cwd, input = '', signal, timeout = RUN_TIMEOUT, o
     child.stdout.on('data', data => {
       bytes += data.length;
       if (bytes > MAX_OUTPUT) { stop(error('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
-      const text = decoder.write(data); stdout += text; consume(text);
+      if (idle) still(); const text = decoder.write(data); stdout += text; consume(text);
     });
     child.stderr.on('data', data => {
       bytes += data.length;
       if (bytes > MAX_OUTPUT) { stop(error('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
       // Only used internally to classify failures. Never returned to the UI.
-      stderr += data.toString('utf8');
+      if (idle) still(); stderr += data.toString('utf8');
     });
     child.stdin.on('error', () => {});
     child.on('error', () => {
@@ -609,7 +613,7 @@ async function runProviderNow({ provider, settings = {}, sessionId, prompt, atta
     const result = interactive && provider === 'claude'
       ? await runInteractiveClaude({spec,args,material,env:{...subscriptionEnvironment(),...(appConfig ? {ENABLE_TOOL_SEARCH:'false'} : {})},cwd,signal,parseLine:parser.parse, appProfile, localReadOnly: true,
         onInput:()=>onEvent({type:'input-submitted'}),onInteraction,terminate:terminateProviderProcess,timeout})
-      : await execute(spec, args, { cwd, input, signal, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
+      : await execute(spec, args, { cwd, input, signal, timeout, idle: true, onLine: parser.parse, onInput: () => onEvent({ type: 'input-submitted' }) });
     if (result.code !== 0 || parser.state.failed) throw classifyFailure(result.stderr + '\n' + result.stdout + '\n' + parser.state.errorText, Boolean(sess));
     let text = parser.state.finalText || parser.state.text;
     if (tempDir) {

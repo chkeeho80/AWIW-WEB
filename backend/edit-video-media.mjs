@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { parseVideoEditSrt, videoEditRange } from './edit-video-settings.mjs';
 import { videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { fail } from './app-error.mjs';
+import { FFMPEG_TIME_PER_SECOND_MS, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 
 const fraction = value => { const [a, b = 1] = String(value || '').split('/').map(Number); return a / b; };
 const hex = value => value.replace('#', '0x');
@@ -64,22 +65,26 @@ export async function readVideoEditFontInfo(filename) {
 export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess = spawn, processTimeoutMs = 1800000 } = {}) {
   const processes = new Set();
   let closed = false;
-  function execute(binary, args, { signal, limit = 2 * 1024 ** 2, progress } = {}) {
+  // A run that reports progress (a render of `seconds` of video) may take processTimeoutMs plus time in step with its length
+  // (ffmpeg-watch.mjs), and is stopped once it stops reporting progress for FFMPEG_STALL_MS; a short probe keeps the fixed limit.
+  function execute(binary, args, { signal, limit = 2 * 1024 ** 2, progress, seconds = 0 } = {}) {
     if (closed || signal?.aborted) return Promise.reject(fail(499, 'Video editing was stopped.'));
     return new Promise((resolve, reject) => {
       let child, settled = false, stopped, bytes = 0, errorBytes = 0, tail = '';
       const output = [], errors = [];
-      const finish = (error, result) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); processes.delete(stop); error ? reject(error) : resolve(result); };
+      const finish = (error, result) => { if (settled) return; settled = true; clearTimeout(timer); clearTimeout(stall); signal?.removeEventListener('abort', abort); processes.delete(stop); error ? reject(error) : resolve(result); };
       const stop = error => { if (stopped) return; stopped = error; child?.kill('SIGKILL'); };
       const abort = () => stop(fail(499, 'Video editing was canceled.'));
-      const timer = setTimeout(() => stop(fail(408, 'Video editing exceeded its processing time limit.')), processTimeoutMs);
+      const timer = setTimeout(() => stop(fail(408, 'Video editing exceeded its processing time limit.')), processTimeoutMs + (progress && seconds > 0 ? seconds * FFMPEG_TIME_PER_SECOND_MS : 0));
+      let stall; const still = () => { if (!progress || settled) return; clearTimeout(stall); stall = setTimeout(() => stop(fail(408, 'Video editing stopped making progress for two minutes, so it was stopped.')), FFMPEG_STALL_MS); };
+      still();
       signal?.addEventListener('abort', abort, { once: true }); processes.add(stop);
       try { child = spawnProcess(binary, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
       catch (error) { finish(error); return; }
       child.stdout.on('data', part => {
         if (progress) {
           tail += part.toString('utf8'); const lines = tail.split(/\r?\n/); tail = lines.pop() || '';
-          for (const line of lines) { const match = /^out_time_us=(\d+)$/.exec(line); if (match) progress(Number(match[1]) / 1000000); }
+          for (const line of lines) { if (/^[a-z_0-9]+=/.test(line)) still(); const match = /^out_time_us=(\d+)$/.exec(line); if (match) progress(Number(match[1]) / 1000000); }
           if (tail.length > 8192) tail = '';
         } else { bytes += part.length; if (bytes > limit) stop(fail(413, 'The media response exceeds its size limit.')); else output.push(part); }
       });
@@ -229,7 +234,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if (['bt709', 'bt470bg', 'smpte170m', 'smpte240m', 'bt2020nc'].includes(source.colorSpace)) args.push('-colorspace', source.colorSpace);
     if (['pc', 'tv'].includes(source.colorRange)) args.push('-color_range', source.colorRange);
     args.push('-map_metadata', '-1', '-progress', 'pipe:1', '-nostats', outputFile);
-    await execute(ffmpegPath, args, { signal, progress: time => onProgress(Math.max(0, Math.min(0.99, time / seconds))) });
+    await execute(ffmpegPath, args, { signal, seconds, progress: time => onProgress(Math.max(0, Math.min(0.99, time / seconds))) });
     return { ...await probe(outputFile, signal), format: settings.output.format, mode, sourceStart: selection.start + offset, ...(signed ? { signature: { tone: signed.tone, brightness: signed.brightness } } : {}) };
   }
   async function finishUpscale({processed,editedFile,outputFile,settings,signal,onProgress=()=>{}}){
@@ -237,7 +242,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if(settings.output.format==='webm')args.push('-c:v','libvpx-vp9','-crf',settings.output.quality==='high'?'20':'30','-b:v','0','-row-mt','1');
     else args.push('-c:v','copy','-movflags','+faststart');
     args.push('-progress','pipe:1','-nostats',outputFile);
-    await execute(ffmpegPath,args,{signal,progress:time=>onProgress(Math.min(.99,time/processed.duration))});
+    await execute(ffmpegPath,args,{signal,seconds:processed.duration,progress:time=>onProgress(Math.min(.99,time/processed.duration))});
     const result=await probe(outputFile,signal);
     if(result.width!==processed.width||result.height!==processed.height||Math.abs(result.fps-processed.fps)>.0001||Math.abs(result.duration-processed.duration)>Math.max(.1,1/processed.fps))throw fail(422,'The final upscale must preserve its exact processed size, frame rate and duration.');
     return result;
@@ -246,8 +251,9 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
   // caller supplies only verified local sources and typed trim/output values.
   async function assemble({clips,outputFile,width,height,fps=24,format='mp4',preview=false,signal,onProgress=()=>{}}){
     if(!Array.isArray(clips)||!clips.length||clips.length>32||!['mp4','webm'].includes(format)||![width,height].every(value=>Number.isSafeInteger(value)&&value>=2&&value<=4096&&value%2===0)||!Number.isFinite(fps)||fps<1||fps>60)throw fail(400,'Choose a bounded video timeline and supported output size.');
-    const rows=clips.map(clip=>{const start=clip.start??0,end=clip.end??clip.duration,duration=end-start;if(!path.isAbsolute(clip.path)||clip.path.includes('\0')||!Number.isFinite(start)||start<0||!Number.isFinite(duration)||duration<=0||duration>600||end>clip.duration+.001||clip.hdr)throw fail(400,'Choose readable SDR cuts with a non-empty trim inside each source.');return {...clip,start,end,duration};});
-    const duration=rows.reduce((sum,row)=>sum+row.duration,0);if(duration>600)throw fail(400,'Assemble a timeline up to ten minutes.');
+    const rows=clips.map(clip=>{const start=clip.start??0,end=clip.end??clip.duration,duration=end-start;if(!path.isAbsolute(clip.path)||clip.path.includes('\0')||!Number.isFinite(start)||start<0||!Number.isFinite(duration)||duration<=0||duration>3600||end>clip.duration+.001||clip.hdr)throw fail(400,'Choose readable SDR cuts with a non-empty trim inside each source.');return {...clip,start,end,duration};});
+    const duration=rows.reduce((sum,row)=>sum+row.duration,0);// One hour, the longest source the editor takes in (edit-video.mjs); the render time grows with it (execute).
+    if(duration>3600)throw fail(400,'Assemble a timeline up to one hour.');
     const hasAudio=rows.some(row=>row.hasAudio),args=['-v','error','-nostdin','-n','-threads','2','-filter_complex_threads','1'],filters=[],labels=[];
     for(const row of rows)args.push('-protocol_whitelist','file,pipe','-i',row.path);
     rows.forEach((row,index)=>{
@@ -262,7 +268,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if(hasAudio)args.push('-map','[outa]','-c:a',format==='webm'?'libopus':'aac','-b:a','192k','-ar','48000','-ac','2');else args.push('-an');
     args.push('-sn','-dn','-map_metadata','-1','-t',String(duration),'-r',String(fps));
     if(format==='webm')args.push('-c:v','libvpx-vp9','-crf','25','-b:v','0','-row-mt','1');else args.push('-c:v','libx264','-preset',preview?'veryfast':'medium','-crf','20','-movflags','+faststart');
-    args.push('-progress','pipe:1','-nostats',outputFile);await execute(ffmpegPath,args,{signal,progress:time=>onProgress(Math.min(.99,time/duration))});
+    args.push('-progress','pipe:1','-nostats',outputFile);await execute(ffmpegPath,args,{signal,seconds:duration,progress:time=>onProgress(Math.min(.99,time/duration))});
     const result=await probe(outputFile,signal);if(result.width!==width||result.height!==height||Math.abs(result.fps-fps)>.01||Math.abs(result.duration-duration)>Math.max(.2,2/fps)||result.hasAudio!==hasAudio)throw fail(422,'The assembled timeline did not preserve its expected size, duration or audio streams.');
     return {...result,format};
   }

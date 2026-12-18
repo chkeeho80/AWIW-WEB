@@ -3,7 +3,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
+import { createVideoAudioSources, VOICE_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
 import { voiceAudioGeneration } from './voice-assets.mjs';
 import { createVoicePresets } from './voice-presets.mjs';
 import { normalizeVoiceRequest, ttsModelId, TTS_DEFAULT, TTS_SMALL, TTS_REFERENCE } from './voice-request.mjs';
@@ -110,7 +110,7 @@ const VOICE_STATE_LIMIT_BYTES = 16 * 1024 * 1024, VOICE_STATE_HEADROOM_BYTES = 1
 export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, beforePreview = async () => {}, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {}, works = null } = {}) {
   if (typeof runtime?.inspect !== 'function' || typeof runtime?.synthesize !== 'function' || typeof runtime?.transcribe !== 'function') throw new TypeError('Voice requires speech synthesis and transcription runtime adapters.');
   const storage = await directoryAnchor(directory), outputs = await directoryAnchor(outputDirectory), results = await directoryAnchor(path.join(storage.root, 'results'));
-  const uploads = await createVideoAudioSources({ directory: path.join(storage.root, 'sources') });
+  const uploads = await createVideoAudioSources({ directory: path.join(storage.root, 'sources'), maxBytes: VOICE_AUDIO_UPLOAD_LIMIT });
   const presets = createVoicePresets({ directory: presetDirectory });
   const statePath = storage.owned('state.json');
   let state = { version: 1, runs: [], sources: [] };
@@ -175,7 +175,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       let bytes;
       try {
         const before = await handle.stat();
-        if (!before.isFile() || before.size < 1 || before.size > VIDEO_AUDIO_UPLOAD_LIMIT) throw fail(413, 'Choose audio up to 32 MiB for Voice transcription.');
+        if (!before.isFile() || before.size < 1 || before.size > VOICE_AUDIO_UPLOAD_LIMIT) throw fail(413, 'Choose audio up to 128 MiB for Voice transcription.');
         bytes = await handle.readFile();
         if (signature(await handle.stat()) !== signature(before)) throw fail(409, 'The registered audio changed while importing.');
         await resolved.assertCurrent();
@@ -441,7 +441,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     });
     return structuredClone(setupState);
   }
-  async function catalog() { const value = await previews.decorate(await runtime.inspect()); return { ...value, voicePresets: (await presets.list()).map(preset => ({ ...preset, ...(preset.ready ? { sampleUrl: `/api/voice/presets/${preset.id}/file` } : {}) })), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VIDEO_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: 3000, referenceMinSeconds: 3, referenceMaxSeconds: 30, activeRunCount: state.runs.filter(active).length }; }
+  async function catalog() { const value = await previews.decorate(await runtime.inspect()); return { ...value, voicePresets: (await presets.list()).map(preset => ({ ...preset, ...(preset.ready ? { sampleUrl: `/api/voice/presets/${preset.id}/file` } : {}) })), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VOICE_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: 3000, referenceMinSeconds: 3, referenceMaxSeconds: 30, activeRunCount: state.runs.filter(active).length }; }
   async function measuredWaveform(kind, id, query, signal) {
     const entries = query instanceof URLSearchParams ? [...query] : Object.entries(query);
     if (entries.some(([key]) => key !== 'bins') || entries.length > 1) throw fail(400, 'Choose waveform bins only.');

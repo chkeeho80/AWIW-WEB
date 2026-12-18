@@ -159,7 +159,7 @@ export function createMusicWritingAi({fetcher,escapeHtml:esc,getDraft,getAuthorS
     finally{state.pending=false;paint();}
   }
   function handleError(error){if(error.name!=='AbortError'&&host){state.error=error.message;paint();}}
-  function inputTooLong(draft){return draft.style.length>4000||draft.lyrics.length>16000||(draft.materials?.theme||'').length>1200||(draft.materials?.keyphrase||'').length>400;}
+  function inputTooLong(draft){return draft.style.length>4000||draft.lyrics.length>50000||(draft.materials?.theme||'').length>1200||(draft.materials?.keyphrase||'').length>400;}
   function unmount(){aiSetup.close({notify:false,restoreFocus:false});stopAutoApply();if(state.pending)state.uncertain=true;epoch++;controller?.abort();clearInterval(timer);polling=false;state.pending=false;host=null;runRead++;}
   function mount(element){unmount();host=element;controller=new AbortController();resultsHtml=historyHtml=runtimeHtml='';host.innerHTML=render();const signal=controller.signal;
     host.addEventListener('input',event=>{if(event.target.matches('[data-cm-ai-direction]')){state.direction=event.target.value;paint();}},{signal});

@@ -8,6 +8,8 @@ import { studioImageEditingPatch } from './civitai-studio-image-editing.mjs';
 import { validateStudioPortableDocument, studioPortableExport } from './civitai-studio-portable.mjs';
 import { studioEditingFields } from './civitai-studio-editing-input.mjs';
 import { studioReferenceSnapshot } from './civitai-studio-reference-evidence.mjs';
+// A person's own drafts (one row each in the Studio database): roomy, refused with a message when full (it was 128).
+const DRAFT_LIMIT = 10000;
 
 // SQLite commits publish complete local edits. File preparation is finished
 // before the transaction, so a failed import or copy leaves no partial draft.
@@ -48,7 +50,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
  function save(draft,{bump=false}={}){
   return transaction(()=>{
    if(bump&&(!Number.isSafeInteger(draft.revision)||draft.revision>=Number.MAX_SAFE_INTEGER))throw fail(409,'This draft revision cannot be incremented. Duplicate it before editing.');
-   if(!db.prepare('SELECT 1 FROM drafts WHERE id=?').get(draft.id)&&db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=128)throw fail(400,'The local Studio draft limit is 128.');
+   if(!db.prepare('SELECT 1 FROM drafts WHERE id=?').get(draft.id)&&db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=DRAFT_LIMIT)throw fail(400,`The local Studio keeps at most ${DRAFT_LIMIT} drafts. Delete some before adding more.`);
    const next={...draft,revision:draft.revision+(bump?1:0),updatedAt:stamp()};
    db.prepare('INSERT INTO drafts VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,payload=excluded.payload,revision=excluded.revision,updated=excluded.updated,state=excluded.state,error=excluded.error').run(next.id,next.kind,next.title,JSON.stringify(next),next.revision,next.updatedAt,next.state,next.error||'');
    if(bump)db.prepare('DELETE FROM reviews WHERE draft_id=?').run(next.id);
@@ -71,7 +73,7 @@ try{db.exec(`PRAGMA journal_mode=WAL;PRAGMA foreign_keys=ON;PRAGMA busy_timeout=
   for(const parameter of meta.parameters||[]){if(typeof parameter.label!=='string'||parameter.label==='__proto__')continue;raw[Object.hasOwn(fields,parameter.label)?fields[parameter.label]:parameter.label]=parameter.value;}
   const references=studioReferenceSnapshot(detail).references,resources=resourceSnapshot(detail);
   return{galleryId:detail.id,name:detail.file,width:detail.width,height:detail.height,size:detail.size,modified:detail.modified,...(video?{mediaType:'video',mime:VIDEO_MIME[String(detail.format).toLowerCase()],duration:Math.round(Number(detail.duration||0)*1000)/1000,audio:detail.hasAudio===true}:{}),positive:meta.positive||'',negative:meta.negative||'',hideMeta:false,meta:raw,resources,references:safeMetadata(references),upload:null,hideApplied:false,resourcesApplied:[]};
- } async function stage(body={}){if(db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=128)throw fail(400,'The local Studio draft limit is 128.');const draft={id:'studio_'+randomUUID(),kind:body.kind==='article'?'article':'images',title:body.title===undefined?'':text(body.title,body.kind==='article'?100:200,'Title'),detail:'',content:'',tags:[],rating:'PG',category:null,coverId:'',modelVersionId:null,images:[],remote:null,uploads:{},state:'local',revision:1,error:'',createdAt:stamp()};
+ } async function stage(body={}){if(db.prepare('SELECT COUNT(*) AS n FROM drafts').get().n>=DRAFT_LIMIT)throw fail(400,`The local Studio keeps at most ${DRAFT_LIMIT} drafts. Delete some before adding more.`);const draft={id:'studio_'+randomUUID(),kind:body.kind==='article'?'article':'images',title:body.title===undefined?'':text(body.title,body.kind==='article'?100:200,'Title'),detail:'',content:'',tags:[],rating:'PG',category:null,coverId:'',modelVersionId:null,images:[],remote:null,uploads:{},state:'local',revision:1,error:'',createdAt:stamp()};
   if(body.content!==undefined)draft.content=text(body.content,MiB,'Article body');
   if(body.template){text(body.template,180,'Template ID');const template=STUDIO_TEMPLATES.find(t=>t.id===body.template)||db.prepare('SELECT * FROM templates WHERE id=?').get(body.template);if(template)draft.content=template.content;}
   if(body.imageIds!==undefined){for(const imageId of selectedGalleryIds(body.imageIds,draft))draft.images.push(await snapshot(imageId,draft.kind));}return draft;

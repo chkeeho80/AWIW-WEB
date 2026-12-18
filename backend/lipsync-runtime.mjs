@@ -17,15 +17,18 @@ const pythonAt = root => path.join(root, process.platform === 'win32' ? 'Scripts
 const absolute = value => typeof value === 'string' && value.length <= 4096 && path.isAbsolute(value);
 const exists = async file => { try { await fs.access(file); return true; } catch { return false; } };
 
+// timeoutMs is how long the process may print nothing (pip, model downloads and the lip-sync steps print as they go): a long
+// song or a slow download that keeps reporting is not stopped, a process that has gone quiet is.
 export function runLipsyncProcess(executable, args, { cwd, env = {}, signal, timeoutMs = 600000, onLine } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(fail('Stopped.', 499));
     const child = spawn(executable, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PYTHONNOUSERSITE: '1', PYTHONUTF8: '1', PYTHONUNBUFFERED: '1', ...env } });
     let tail = '', stopped, settled = false, buffer = '';
-    const keep = text => { tail = (tail + text).slice(-8000); buffer += text; const lines = buffer.split(/\r?\n|\r/); buffer = lines.pop(); for (const line of lines) if (line.trim()) try { onLine?.(line); } catch { /* progress only */ } };
+    const keep = text => { still(); tail = (tail + text).slice(-8000); buffer += text; const lines = buffer.split(/\r?\n|\r/); buffer = lines.pop(); for (const line of lines) if (line.trim()) try { onLine?.(line); } catch { /* progress only */ } };
     const stop = error => { stopped ??= error; child.kill(); };
     const abort = () => stop(fail('Stopped.', 499));
-    const timer = setTimeout(() => stop(fail('The lip-sync runtime took too long.', 408)), timeoutMs);
+    let timer; const still = () => { clearTimeout(timer); if (settled) return; timer = setTimeout(() => stop(fail(`The lip-sync runtime printed nothing for ${Math.max(1, Math.round(timeoutMs / 60000))} minutes, so it was stopped.`, 408)), timeoutMs); };
+    still();
     signal?.addEventListener('abort', abort, { once: true });
     const finish = error => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', abort); error ? reject(error) : resolve(tail); };
     child.stdout.on('data', bytes => keep(bytes.toString('utf8')));

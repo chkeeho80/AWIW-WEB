@@ -52,6 +52,7 @@ export async function createVoicePreviews({ directory, runtime, beforePreview = 
       await fs.unlink(directory.owned(entry.id + '.wav')).catch(error => { if (error.code !== 'ENOENT') throw error; });
       await fs.unlink(directory.owned(entry.id + '.json')).catch(error => { if (error.code !== 'ENOENT') throw error; });
       entries.delete(entry.id); count--; bytes -= entry.size;
+      console.log('AWIW removed the least recently played Voice preview to make room:', entry.voice, entry.modelId);
     }
     if (count + Number(adding) > maxCache || bytes + extraBytes > maxBytes) throw fail(503, 'The Voice preview cache is full. Try again after playback stops.');
     trimTerminalEntries();

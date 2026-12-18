@@ -657,6 +657,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // named could not be made — instead of leaving its words ("making the next picture now") as if something were running.
       if (answer.watch && !queued.length && !entry.blocked) { const names = (plan.make || []).map(key => owned(id).nodes.find(row => row.id === (done.refs[key] || key))?.title).filter(Boolean);
         entry.blocked = entry.error || (names.length ? `nothing was started: ${names.map(name => `"${name}"`).join(', ')} could not be made now.` : 'nothing was started: the answer said what comes next but named no card to make.'); }
+      if (answer.watch && queued.length && round + 1 >= ROUNDS) entry.roundsOut = true; // said under the answer when the request ends
       if (!answer.watch || !queued.length || round + 1 >= ROUNDS) break;
       entry.status = 'making'; entry.watching = queued; await settle(entry, queued); entry.watching = [];
       entry.status = 'looking'; entry.error = '';
@@ -701,6 +702,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (entry.blocked && !entry.stuck) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`); entry.say = `${korean ? '만들지 못한 카드가 있어 멈췄어요 — ' : 'Stopped: a card could not be made — '}${entry.blocked}${entry.say ? `\n\n${korean ? '(AI가 그 전에 남긴 말) ' : '(What the AI said before that) '}${entry.say}` : ''}`; }
       // What the app did not take of the answer is said under it: the AI said it had rewired the first cut's pictures, and the
       // steps had been left out (outside the group the request was for) — the person read that it was done.
+      // The AI still meant to go on when its rounds ran out: what it started is made, but it did not look at it — said, not left silent.
+      if (entry.roundsOut) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`);
+        entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 이 요청의 ${ROUNDS}회 확인을 다 써서 AI가 지켜보기를 멈췄어요. 마지막에 시작한 카드는 만들어지지만 AI가 확인하지는 않았어요. 이어서 하려면 다시 요청해 주세요.` : `⚠ This request used all ${ROUNDS} rounds, so the AI stopped watching. The cards it last started are being made, but it has not looked at them. Ask again to go on.`}`.trim(); }
       if (entry.skipped > 0 && !(entry.wants?.length)) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`), names = [...new Set((entry.why || []).map(row => row.what).filter(Boolean))].slice(0, 6);
         entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 앱이 적용하지 않은 단계 ${entry.skipped}개${names.length ? ` (${names.join(', ')})` : ''}: 위 말 중 이 카드들에 대한 부분은 실제로 바뀌지 않았어요.` : `⚠ ${entry.skipped} step(s) were not applied${names.length ? ` (${names.join(', ')})` : ''}: what is said above about these cards did not happen.`}`.trim(); } }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
       .then(async () => { entry.took = Math.round((Date.now() - began) / 1000);

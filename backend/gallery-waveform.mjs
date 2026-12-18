@@ -38,8 +38,11 @@ export function parseWaveformPeaks(text, duration, bins, frameSeconds = duration
   return peaks.map(value => Math.round(value * 100000) / 100000);
 }
 
+// durationLimit: four hours (a long mix or a recorded talk; it was 30 minutes). Only peak lines leave FFmpeg, so the length
+// costs time, not memory: the decoding run is given processTimeoutMs plus 50 ms per second of audio (decoding runs at well
+// over 100x realtime; estimated, not measured here), the 512 MiB copy limit stays.
 export function createGalleryWaveforms({ scratchDir, validateScratch = async () => {}, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'),
-  spawnProcess = spawn, maxPending = 12, maxCache = 128, inputLimit = 512 * 1024 ** 2, durationLimit = 1800, processTimeoutMs = 30000 } = {}) {
+  spawnProcess = spawn, maxPending = 12, maxCache = 128, inputLimit = 512 * 1024 ** 2, durationLimit = 14400, processTimeoutMs = 30000 } = {}) {
   let closed = false, running = null;
   const queue = [], cache = new Map(), cancellations = new Set();
   const stopped = () => fail(503, 'Waveform preparation is stopped.');
@@ -58,14 +61,14 @@ export function createGalleryWaveforms({ scratchDir, validateScratch = async () 
       signal?.addEventListener('abort', job.cancel, { once: true }); queue.push(job); pump();
     });
   }
-  function execute(binary, args, signal, limit) {
+  function execute(binary, args, signal, limit, timeoutMs = processTimeoutMs) {
     check(signal);
     return new Promise((resolve, reject) => {
       let child, settled = false, problem = null, length = 0; const chunks = [];
       const finish = (error, value) => { if (settled) return; settled = true; clearTimeout(timer); signal?.removeEventListener('abort', cancel); cancellations.delete(stop); error ? reject(error) : resolve(value); };
       const stop = error => { if (problem) return; problem = error; child?.kill('SIGKILL'); };
       const cancel = () => stop(aborted());
-      const timer = setTimeout(() => stop(fail(408, 'Audio waveform preparation exceeded its time limit.')), processTimeoutMs);
+      const timer = setTimeout(() => stop(fail(408, 'Audio waveform preparation exceeded its time limit.')), timeoutMs);
       try { child = spawnProcess(binary, args, { windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe'] }); }
       catch { finish(fail(503, 'The audio decoder is unavailable.')); return; }
       cancellations.add(stop); signal?.addEventListener('abort', cancel, { once: true }); if (signal?.aborted) cancel();
@@ -108,12 +111,12 @@ export function createGalleryWaveforms({ scratchDir, validateScratch = async () 
         let probe; try { probe = JSON.parse(probeBytes.toString('utf8')); } catch { throw fail(422, 'The audio duration could not be read.'); }
         const stream = probe.streams?.[0], streamDuration = Number(stream?.duration), duration = Number.isFinite(streamDuration) && streamDuration > 0 ? streamDuration : Number(probe.format?.duration), rate = Number(stream?.sample_rate), channels = Number(stream?.channels);
         if (!stream || !Number.isFinite(duration) || duration <= 0 || !Number.isInteger(rate) || rate < 1 || rate > 192000 || !Number.isInteger(channels) || channels < 1 || channels > 8) throw fail(422, 'This audio stream is unsupported for waveform previews.');
-        if (duration > durationLimit) throw fail(413, 'Waveform previews support audio up to 30 minutes.');
+        if (duration > durationLimit) throw fail(413, `Waveform previews support audio up to ${Math.round(durationLimit / 60)} minutes.`);
         // Keep filter frames small even for long/multichannel recordings; only
         // compact measured peak lines cross into JavaScript, never decoded PCM.
         const samples = Math.min(65536, Math.max(1, Math.ceil(duration * rate / bins)));
         const filter = `asetnsamples=n=${samples}:p=0,astats=metadata=1:reset=1:measure_perchannel=none:measure_overall=Peak_level,ametadata=print:key=lavfi.astats.Overall.Peak_level:file=-`;
-        const bytes = await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '1', '-i', input, '-map', '0:a:0', '-vn', '-sn', '-dn', '-t', String(durationLimit + 1), '-af', filter, '-filter_threads', '1', '-threads', '1', '-f', 'null', '-'], signal, 1024 ** 2);
+        const bytes = await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '1', '-i', input, '-map', '0:a:0', '-vn', '-sn', '-dn', '-t', String(durationLimit + 1), '-af', filter, '-filter_threads', '1', '-threads', '1', '-f', 'null', '-'], signal, 4 * 1024 ** 2, processTimeoutMs + duration * 50); // (a frame of at most 65536 samples per peak line: four hours at 48 kHz is about 10 000 lines)
         const value = { peaks: parseWaveformPeaks(bytes.toString('utf8'), duration, bins, samples / rate), duration, bins, revision, method: 'ffmpeg-native-channel-peaks-v1' };
         await verify(); if (cache.size >= maxCache) cache.delete(cache.keys().next().value); cache.set(key, value); return structuredClone(value);
       } finally { await output?.close(); await fs.unlink(input).catch(() => {}); }

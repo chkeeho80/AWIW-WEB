@@ -138,11 +138,12 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
     };
     const abort = () => stop(fail('CANCELLED', 'AI request was cancelled.'));
     signal?.addEventListener('abort', abort, { once: true });
-    const timeoutMessage = timeout === 90 * 60 * 1000
-      ? 'The AI CLI exceeded the ninety minute production time limit.'
-      : timeout === 600000 ? 'The AI CLI exceeded the ten minute time limit.' : 'The AI CLI exceeded this response’s time limit.';
-    const timer = setTimeout(() => stop(fail('TIMEOUT', timeoutMessage)), timeout);
-    timer.unref?.();
+    // timeout is how long the CLI may send nothing at all: a long answer that keeps streaming is never cut off, and the time
+    // a tool call waits for the person's yes does not count (the clock starts again once it is answered).
+    let timer;
+    const still = () => { clearTimeout(timer); if (settled || stopError || waiting.size) return;
+      timer = setTimeout(() => stop(fail('TIMEOUT', `The AI CLI sent nothing for ${Math.max(1, Math.round(timeout / 60000))} minutes, so it was stopped.`)), timeout); timer.unref?.(); };
+    still();
     const write = value => {
       if (settled || stopError || inputEnded || child.stdin.destroyed) return false;
       try { child.stdin.write(JSON.stringify(value) + '\n'); return true; }
@@ -182,7 +183,7 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
         deny(id, 'This local tool cannot be approved here. Check the existing room and native CLI permission rules.'); return;
       }
       if (typeof onInteraction !== 'function') { deny(id, 'No approval handler is available.'); return; }
-      const controller = new AbortController(); waiting.set(id, controller);
+      const controller = new AbortController(); waiting.set(id, controller); still();
       try {
         const display = displayRequest(request);
         if (request.tool_name === 'AskUserQuestion') {
@@ -209,7 +210,7 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
         else deny(id, 'The user declined this tool call.');
       } catch {
         if (!controller.signal.aborted && !settled && !stopError && !resultReceived) deny(id, 'The approval could not be completed.');
-      } finally { if (waiting.get(id) === controller) waiting.delete(id); }
+      } finally { if (waiting.get(id) === controller) waiting.delete(id); still(); }
     };
     const consumeLine = line => {
       if (!line.trim() || stopError) return;
@@ -252,7 +253,7 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
         void requestPermission(value).catch(() => stop(fail('CLI_PROTOCOL_ERROR', 'Could not handle AI CLI control request.')));
       } else if (value.type === 'control_cancel_request') {
         const controller = waiting.get(value.request_id);
-        if (controller) { waiting.delete(value.request_id); controller.abort(); }
+        if (controller) { waiting.delete(value.request_id); controller.abort(); still(); }
       } else {
         parseLine(line);
         if (value.type === 'result') { resultReceived = true; cancelPending(); endInput(); }
@@ -271,12 +272,12 @@ export function runInteractiveClaude({ spec, args, material, env, cwd, signal, p
     child.stdout.on('data', data => {
       bytes += data.length;
       if (bytes > maxOutput) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
-      const text = decoder.write(data); stdout += text; consume(text);
+      still(); const text = decoder.write(data); stdout += text; consume(text);
     });
     child.stderr.on('data', data => {
       bytes += data.length;
       if (bytes > maxOutput) { stop(fail('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); return; }
-      stderr += data.toString('utf8');
+      still(); stderr += data.toString('utf8');
     });
     child.stdin.on('error', () => {
       if (!resultReceived && !settled && !stopError) stop(fail('CLI_PROTOCOL_ERROR', 'The AI CLI closed its control input early.'));
