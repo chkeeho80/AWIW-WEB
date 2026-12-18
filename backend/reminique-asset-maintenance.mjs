@@ -1,0 +1,47 @@
+// Walk only assets the user previously indexed, in key order. A temporarily
+// missing file still has its Gallery row. Only an authoritative row removal
+// (or explicit exclusion) removes the corresponding search record.
+export const eligibleImage = `i.availability='available' AND s.status='ready' AND i.size BETWEEN 1 AND 67108864
+    AND i.format IN ('png','jpeg','jpg','webp','avif') AND allowed(i.id)`;
+const saved=` FROM embedding e LEFT JOIN catalog.images i ON i.id=e.asset
+  LEFT JOIN catalog.sources s ON i.source_id=s.id`;
+const changed='(e.revision<>i.signature OR e.model<>?)';
+const needsUpdate=`(e.vector IS NULL AND e.retry=0 OR e.vector IS NOT NULL AND ${changed})`;
+
+export function refreshCounts(reader,model) {
+  return reader.prepare(`SELECT count(*) FILTER (WHERE ${eligibleImage} AND ${needsUpdate}) AS pending,
+    count(*) FILTER (WHERE NOT (${eligibleImage})) AS unavailable
+    ${saved} WHERE allowed(e.asset) AND (e.vector IS NOT NULL OR e.retry=0)`).get(model);
+}
+
+export function maintenancePage(reader,writer,model,after,limit,waiting) {
+  const page=reader.prepare(`SELECT e.asset AS id,i.signature,i.id IS NULL OR NOT allowed(e.asset) AS removed,
+    (${eligibleImage} AND ${changed}) AS changed,(${eligibleImage} AND ${needsUpdate}) AS pending
+    ${saved} WHERE e.asset>? ORDER BY e.asset LIMIT 256`).all(model,model,after);
+  const rows=[],drop=[],reset=[];
+  let last=after;
+  for (const row of page) {
+    last=row.id;
+    if (row.removed) drop.push(row.id);
+    else {
+      if (row.changed) reset.push(row);
+      if (row.pending && limit && !waiting(row)) rows.push(row);
+      if (rows.length && rows.length===limit) break;
+    }
+  }
+  // No await between the read above and this transaction. Null with no
+  // retry deadline marks a previously successful analysis waiting for refresh.
+  if (drop.length || reset.length) {
+    const remove=writer.prepare('DELETE FROM embedding WHERE asset=?');
+    const invalidate=writer.prepare(`UPDATE embedding SET revision=?,model=?,vector=NULL,retry=0 WHERE asset=?
+      AND (vector IS NOT NULL OR retry=0)`);
+    writer.exec('BEGIN');
+    try {
+      for (const id of drop) remove.run(id);
+      for (const row of reset) invalidate.run(row.signature,model,row.id);
+      writer.exec('COMMIT');
+    } catch (error) {writer.exec('ROLLBACK');throw error;}
+  }
+  const more=page.length===256 || (page.length>0 && last!==page.at(-1).id);
+  return {rows,next:more?last:''};
+}

@@ -1104,6 +1104,16 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   library.reconcileSources?.();
   // The Library's image list is made once shortly after start (or read back from its saved file), so the first visit to
   // Images finds it ready. It only reads the catalog; a failure leaves the visit to make it as before.
+  // Resume an existing local image index even when the user never opens chat.
+  // Do not initialize asset storage on machines where search was never used.
+  const resumeAssets=setTimeout(async()=>{
+    if(lifecycle.closing)return;
+    try {
+      await (await import('node:fs/promises')).access(resolve(dataDir,'reminique-assets.sqlite'));
+      if(!lifecycle.closing)await reminique.ready();
+    } catch { /* Optional index. A direct request can retry initialization. */ }
+  },10000);
+  resumeAssets.unref?.();
   if(process.env.AWIW_WARM_LIBRARY!=='0'){const warm=setTimeout(()=>{gallery?.warmTable?.('image').catch(()=>{});},1500);warm.unref?.();}
   return {server,synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }

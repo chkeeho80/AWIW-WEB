@@ -50,7 +50,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
-  const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy});
+  const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
+    recording:memoryHistory?.recording});
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
   for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource,advisor);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
@@ -408,7 +409,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if(Object.keys(body).length!==3)throw fail(400,'Invalid recovery request.');
         return {data:memoryHistory.acknowledgeGap(body)};
       }
-      if (history && !flashback && !brief && method==='PUT') return {data:trends?controls.update(body||{}):memoryHistory.setRecording(body?.recording)};
+      if (history && !flashback && !brief && method==='PUT') {
+        if (trends) return {data:controls.update(body||{})};
+        const data=memoryHistory.setRecording(body?.recording);
+        if (!data.recording) assets.activity();
+        return {data};
+      }
       const match = imageRoute.exec(path);
       if (!match && !space && !history) return null;
       const imagesOnly = match?.[1] === 'images', id = match?.[2], offset = Number(query.get('offset') || '0');

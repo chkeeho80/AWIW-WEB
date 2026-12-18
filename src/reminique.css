@@ -227,8 +227,12 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-assets button{font-size:13px;white-space:nowrap;color:var(--rm-teal)}
 .rm-assets button:disabled,.rm-assets :disabled{opacity:.6;cursor:default}
 .rm-assets [data-power]{gap:9px;color:var(--rm-muted);padding-right:2px}
-.rma-title i{display:block;width:32px;padding:3px;background:#464859;border-radius:14px}
-.rma-title i:before{content:"";display:block;aspect-ratio:1;width:13px;border-radius:50%;background:white}
+.rma-maintenance{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;color:var(--rm-muted);font-size:13px;line-height:1.5}
+.rma-maintenance[hidden]{display:none}
+.rma-maintenance span{flex:1 1 220px}
+.rma-maintenance button{display:flex;align-items:center;gap:8px}
+.rm-assets [role=switch] i{display:block;width:32px;padding:3px;background:#464859;border-radius:14px}
+.rm-assets [role=switch] i:before{content:"";display:block;aspect-ratio:1;width:13px;border-radius:50%;background:white}
 .rm-assets [aria-checked=true]>i{background:#28776d}
 .rm-assets [aria-checked=true]>i:before{margin-left:auto;background:#befff5}
 .rma-tools form{flex:1;min-width:0;gap:0;background:#060a1259;border:1px solid #89cfcf47;padding:5px 7px 5px 16px;border-radius:12px}

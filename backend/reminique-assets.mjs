@@ -1,3 +1,5 @@
+import { wemmMemoryLow } from './reminique-wemm-session.mjs';
+import { eligibleImage, maintenancePage, refreshCounts } from './reminique-asset-maintenance.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -10,12 +12,9 @@ const validId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$
 const dimension = 512;
 const batchSize = 4;
 const limit = 12;
-const eligible = ` FROM catalog.images i JOIN catalog.sources s ON i.source_id=s.id
-  WHERE i.availability='available' AND s.status='ready' AND i.size BETWEEN 1 AND 67108864
-    AND i.format IN ('png','jpeg','jpg','webp','avif') AND allowed(i.id)`;
+const eligible = ` FROM catalog.images i JOIN catalog.sources s ON i.source_id=s.id WHERE ${eligibleImage}`;
 const linked = ` FROM embedding e JOIN catalog.images i ON i.id=e.asset AND i.signature=e.revision
-  JOIN catalog.sources s ON s.id=i.source_id WHERE e.model=? AND e.vector IS NOT NULL
-  AND i.availability='available' AND s.status='ready' AND allowed(i.id)`;
+  JOIN catalog.sources s ON s.id=i.source_id WHERE e.model=? AND e.vector IS NOT NULL AND ${eligibleImage}`;
 
 function unit(values) {
   if (!Array.isArray(values) || values.length!==dimension || !values.every(Number.isFinite)) throw Error('Invalid embedding');
@@ -34,7 +33,7 @@ function validate(body) {
   const {action,asset,text,enabled} = body || {};
   const count = Object.keys(body || {}).length;
   if (action==='status' && count===1) return;
-  if (action==='configure' && count===2 && typeof enabled==='boolean') return;
+  if ((action==='configure'||action==='refresh') && count===2 && typeof enabled==='boolean') return;
   if (action==='index' && (count===1 || (count===2 && validId(asset)))) return;
   if (action==='search' && count===2 && (validId(asset) || (typeof text==='string' && text.trim() && text.length<=240 &&
       !/<[|_]|<embedding>|\p{Cc}/u.test(text)))) return;
@@ -43,7 +42,7 @@ function validate(body) {
 
 // The writer owns only the rebuildable index and its own preference. The
 // reader joins the live Gallery read-only. No memory log or model prompts.
-export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=createWemm({busy})}) {
+export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()=>false,available,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
   let writer, reader, active, closed = false, epoch = 0;
   const allowed = id => validId(id) && !excluded.has(id);
@@ -56,6 +55,8 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
         CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS embedding(asset TEXT PRIMARY KEY,revision TEXT NOT NULL,model TEXT NOT NULL,
           vector BLOB CHECK(length(vector)=2048),retry INTEGER NOT NULL);`);
+      if (!writer.prepare('PRAGMA table_info(settings)').all().some(c=>c.name==='refresh'))
+        writer.exec('ALTER TABLE settings ADD COLUMN refresh INTEGER NOT NULL DEFAULT 0');
       reader = new DatabaseSync(file,{readOnly:true});
       reader.prepare('ATTACH DATABASE ? AS catalog').run(join(dataDir,'gallery.sqlite3'));
       reader.function('allowed',id=>Number(allowed(id)));
@@ -69,7 +70,15 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
   function enabled() {
     return writer.prepare('SELECT enabled FROM settings WHERE id=1').get()?.enabled!==0;
   }
+  function canRecord() {
+    try {return recording()===true;} catch {return false;}
+  }
+  function automatic() {
+    return writer.prepare('SELECT refresh FROM settings WHERE id=1').get()?.refresh===1;
+  }
   function forget(id) {
+    pauseRefresh();
+    retryAt.delete(id);
     epoch++;
     if (!writer && !existsSync(file)) return;
     try {
@@ -98,17 +107,21 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
     const items = reader.prepare('SELECT i.id,i.file AS name'+linked+' ORDER BY i.modified DESC,i.id LIMIT ?').all(encoder.key,limit);
     const indexed = reader.prepare('SELECT count(*) AS n'+linked).get(encoder.key).n;
     const remaining = reader.prepare('SELECT count(*) AS n'+pending).get(encoder.key,Date.now()).n;
-    return {enabled:true,ready,indexed,remaining,items};
+    const refresh={enabled:automatic(),recording:canRecord(),...refreshCounts(reader,encoder.key)};
+    return {enabled:true,ready,indexed,remaining,items,refresh};
   }
 
-  async function index(asset,signal) {
-    const rows = asset ? [current(asset)] : reader.prepare('SELECT i.id,i.signature'+pending+
-      ' ORDER BY i.modified DESC,i.id LIMIT ?').all(encoder.key,Date.now(),batchSize);
+  async function index(asset,signal,refreshRows,guard) {
+    const model=encoder.key;
+    const rows = refreshRows || (asset ? [current(asset)] : reader.prepare('SELECT i.id,i.signature'+pending+
+      ' ORDER BY i.modified DESC,i.id LIMIT ?').all(model,Date.now(),batchSize));
     if (!rows[0] && asset) throw fail(404,'Picture unavailable.');
     if (!rows.length || (asset && cached(asset))) return {added:0,skipped:0};
     const pictures = [];
     for (const row of rows) {
+      if (guard) await guard();
       signal.throwIfAborted();
+      if (current(row.id)?.signature!==row.signature || (refreshRows && cached(row.id))) continue;
       try {
         const {buffer} = await gallery.readImageForEdit(row.id,{original:true});
         const prepared = await encoder.prepare(buffer);
@@ -121,9 +134,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
       }
     }
     signal.throwIfAborted();
-    const vectors = pictures.length ? (await encoder.embed({dataDir,pictures,signal})).map(unit) : [];
+    if (guard) await guard();
+    let vectors;
+    try {
+      vectors=pictures.length ? (await encoder.embed({dataDir,pictures,signal})).map(unit) : [];
+      if (vectors.length!==pictures.length) throw Error('Incomplete batch');
+    } catch (error) {
+      if (!guard) throw error;
+      await guard();
+      return {failed:true};
+    }
     signal.throwIfAborted();
-    if (vectors.length!==pictures.length) throw Error('Incomplete batch');
+    if (guard) await guard();
+    signal.throwIfAborted();
+    if (encoder.key!==model) throw Error('Encoder changed');
     let added = 0;
     const save = writer.prepare('INSERT OR REPLACE INTO embedding(asset,revision,model,vector,retry) VALUES(?,?,?,?,?)');
     writer.exec('BEGIN');
@@ -131,7 +155,11 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
       for (const row of rows) {
         if (current(row.id)?.signature!==row.signature) continue;
         const vector = vectors[row.slot];
-        save.run(row.id,row.signature,encoder.key,vector ? Buffer.from(vector.buffer) : null,vector ? 0 : Date.now()+3600000);
+        if (refreshRows && !vector) {
+          if (!cached(row.id)) deferImage(row);
+          continue;
+        }
+        save.run(row.id,row.signature,model,vector ? Buffer.from(vector.buffer) : null,vector ? 0 : Date.now()+3600000);
         if (vector) added++;
       }
       writer.exec('COMMIT');
@@ -209,7 +237,10 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
         } catch { return; }
         if (!hasOther) return {status:'start'};
         if (!query) return {status:'needed'};
-        return {status:'ranked',rows};
+        try {
+          const valid=rows.filter(row=>current(row.id)?.signature===row.revision);
+          return valid.length ? {status:'ranked',rows:valid} : {status:'start'};
+        } catch { return; }
       };
     } catch {
       signal.throwIfAborted();
@@ -293,11 +324,92 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
     return {model:encoder.key,current,lookup,analyze,compareRequests};
   }
 
-  async function withWorker(signal,run,background=false) {
+  // Never create a search database or load WeMM on a timer for a new user.
+  // data_version includes changes made by the Gallery while this service slept.
+  let timer, cursor='', completed, sweep, nextCheck=0, isolateThrough='';
+  const retryAt=new Map();
+  const retryMs=15*60000;
+  function deferImage({id,signature}) {
+    retryAt.set(id,{signature,until:Date.now()+retryMs});
+  }
+  function waiting({id,signature}) {
+    const entry=retryAt.get(id);
+    if (entry?.signature===signature && Date.now()<entry.until) return true;
+    retryAt.delete(id);
+    return false;
+  }
+  function schedule(delay=30000) {
+    if (closed || timer) return;
+    timer=setTimeout(async()=>{
+      timer=null;
+      let more=false;
+      try {more=await maintain();}
+      catch { /* Unavailable optional services are retried on the next idle turn. */ }
+      finally {schedule(more?1500:30000);}
+    },delay);
+    timer.unref?.();
+  }
+  function pauseRefresh() {
+    if (active?.maintenance) active.controller.abort();
+    cursor=''; completed=undefined; isolateThrough='';
+  }
+  const idle=async()=>!closed && !(await busy?.()) && !closed && enabled() &&
+    automatic() && canRecord() && !wemmMemoryLow(available);
+  async function maintain() {
+    if (closed || active || !writer && !existsSync(file)) return;
+    open();
+    if (!enabled()) return;
+    const model=encoder.key, auto=automatic() && canRecord();
+    if (!cursor) {
+      sweep=model+':'+auto+':'+reader.prepare('PRAGMA catalog.data_version').get().data_version;
+      if (sweep===completed && Date.now()<nextCheck) return;
+    }
+    const limit=auto ? (isolateThrough?1:batchSize) : 0;
+    const {rows,next}=maintenancePage(reader,writer,model,cursor,limit,waiting);
+    if (rows.length) {
+      if (!await idle() || active || closed || model!==encoder.key) return;
+      const result=await withWorker(null,async signal=>{
+        const guard=async()=>{
+          signal.throwIfAborted();
+          if (!await idle() || model!==encoder.key) throw Error('Refresh paused');
+          signal.throwIfAborted();
+        };
+        await guard();
+        if (!await encoder.check(signal)) throw Error('Encoder unavailable');
+        await guard();
+        return index(null,signal,rows,guard);
+      },true,true);
+      // Retry only the affected batch one file at a time. Never let a bad
+      // first picture prevent the rest of the catalog from being refreshed.
+      if (result.failed) {
+        if (rows.length>1) {
+          isolateThrough=rows.at(-1).id;
+          return;
+        }
+        deferImage(rows[0]);
+      }
+    }
+    if (!next || next>=isolateThrough) isolateThrough='';
+    cursor=next;
+    if (!cursor) {
+      completed=sweep;
+      // Periodic fallback for skipped files, missing notifications and transient I/O.
+      const now=Date.now();
+      nextCheck=now+retryMs;
+      for (const [id,entry] of retryAt) {
+        nextCheck=Math.min(nextCheck,entry.until);
+        if (entry.until<=now) retryAt.delete(id);
+      }
+    }
+    return !!next;
+  }
+  if (existsSync(file)) schedule(10000);
+
+  async function withWorker(signal,run,background=false,maintenance=false) {
     if(active)throw fail(409,'Asset search busy.');
     const controller=new AbortController();
     let finish;
-    active={controller,background,done:new Promise(resolve=>{finish=resolve;})};
+    active={controller,background,maintenance,done:new Promise(resolve=>{finish=resolve;})};
     try {
       const job=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
       job.throwIfAborted();
@@ -310,12 +422,22 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
     try {
       // Closing the worker and removing its temporary inputs may finish just
       // after a browser abort. A follow-up status read must see the final count.
-      if(active?.background&&body.action!=='configure'&&body.action!=='status')active.controller.abort();
+      if(active?.maintenance || (active?.background && body.action!=='configure' && body.action!=='status' && body.action!=='refresh'))
+        active.controller.abort();
       if(active&&(active.background&&body.action!=='configure'||body.action==='status'))await active.done;
       signal?.throwIfAborted();
       open();
+      schedule();
+      if (body.action==='refresh') {
+        if (!enabled()) throw fail(409,'Asset search disabled.');
+        writer.prepare('INSERT INTO settings(id,enabled,refresh) VALUES(1,1,?) ON CONFLICT(id) DO UPDATE SET refresh=excluded.refresh').run(Number(body.enabled));
+        pauseRefresh();
+        clearTimeout(timer);timer=null;schedule(10000);
+        return {enabled:body.enabled};
+      }
       if (body.action==='configure') {
-        writer.prepare('INSERT OR REPLACE INTO settings VALUES(1,?)').run(Number(body.enabled));
+        writer.prepare('INSERT INTO settings(id,enabled) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').run(Number(body.enabled));
+        pauseRefresh();
         epoch++;
         if (!body.enabled) {
           active?.controller.abort();
@@ -351,10 +473,15 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
     forget,
     nearby,
     choiceSource,
-    activity:()=>encoder.activity?.(),
+    maintain,
+    activity() {
+      if (active?.maintenance) active.controller.abort();
+      encoder.activity?.();
+    },
     // Typing in Composer must never initialize a new index or run WeMM.
     promptScope() {
-      if (closed || active) return null;
+      if (closed || (active && !active.maintenance)) return null;
+      if (active?.maintenance) active.controller.abort();
       if (!writer && !existsSync(file)) return epoch;
       open();
       return enabled() ? epoch : null;
@@ -364,6 +491,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,encoder=crea
     scene:(text,signal)=>request({action:'search',text},signal,true),
     close() {
       closed=true;
+      clearTimeout(timer);
       active?.controller.abort();
       reader?.close(); writer?.close();
       return encoder.release?.();

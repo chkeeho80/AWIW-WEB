@@ -103,6 +103,15 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
   const memo = new Map();
   const queue = db.prepare(enqueue);
 
+  // A catalog notification can arrive while a batch is awaiting resolution.
+  // Reject that batch immediately, even if rebuilding the catalog must wait.
+  function invalidateCatalog() {
+    if (!catalogReady) return;
+    catalogReady=false;
+    epoch++;
+    memo.clear();
+  }
+
   function invalidateImage(id) {
     if (db.prepare('SELECT 1 FROM images WHERE id=?').get(id)) queue.run(id);
   }
@@ -357,5 +366,5 @@ export function createGalleryRelationsIndex(db, { resolveResources, prepareRefer
       LEFT JOIN gallery_search_docs d ON d.image_id=i.id LEFT JOIN gallery_search_queue sq ON sq.image_id=i.id ${preparationJoin}
       WHERE q.state='pending' ${includePaused ? '' : 'AND s.paused=0'} AND (i.availability<>'available' OR sq.state='failed' OR (NOT (${metadataCurrent}) AND ${terminalDependency}) OR (${metadataCurrent} AND d.revision=${GALLERY_SEARCH_REVISION} AND sq.image_id IS NULL)) LIMIT 1`).get();
   }
-  return { updateCatalog, step, counts, countsByMedia, forModel, forImage, invalidateImage, invalidateReferences, retry, hasWork };
+  return { updateCatalog, invalidateCatalog, step, counts, countsByMedia, forModel, forImage, invalidateImage, invalidateReferences, retry, hasWork };
 }

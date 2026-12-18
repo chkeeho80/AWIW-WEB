@@ -158,8 +158,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       return db;
     } catch (error) { connection.close(); throw error; }
   }
+  // Background eligibility checks must not initiate recovery of activity logs.
+  const control=()=>open().prepare('SELECT * FROM memory_control WHERE id=1').get();
   function status(force=false) {
-    const row=open().prepare('SELECT * FROM memory_control WHERE id=1').get();
+    const row=control();
     recovery.recover(db,row,entries=>append(entries).length,force);
     return {recording:!!row.recording,started:row.started,...recovery.status()};
   }
@@ -475,7 +477,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       connection.exec('COMMIT');
     }catch(error){connection.exec('ROLLBACK');throw error;}
   }
-  return { commit, message, saved, choice, status, read, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
+  return { commit, message, saved, choice, status, read, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
     forecastAsset:resultAsset,forecastMedia:workMedia,onForecastCommit(fn){forecastCommit=fn;},
     allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,

@@ -1,7 +1,7 @@
 import { scenePairings } from './reminique-scene-pairs.js';
 
 // Search state lives with this open dialog. Only vectors and the engine's
-// independent on/off setting survive closing it.
+// independent search and maintenance settings survive closing it.
 export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   const number = n=>n.toLocaleString();
   body.innerHTML = `<div class="rm-assets">
@@ -26,6 +26,10 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
       <button type="button" data-index>${L('분석 시작','Analyze')}</button>
       <button type="button" data-stop hidden>${L('중지','Stop')}</button>
     </div>
+    <div class="rma-maintenance" hidden>
+      <button type="button" data-renew role="switch" aria-checked="false"><i></i>${L('변경된 그림 자동 갱신','Refresh changed images')}</button>
+      <span></span>
+    </div>
     <div class="rma-message"><span role="status"></span><button type="button" data-latest hidden>${L('최근 그림','Latest')}</button>
       <button type="button" data-refresh hidden>${L('다시 확인','Check again')}</button></div>
     <div class="rma-grid"></div>
@@ -35,6 +39,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   const $=selector=>root.querySelector(selector);
   const power=$('[data-power]'), grid=$('.rma-grid'), input=$('input'), stop=$('[data-stop]');
   const reference=$('[data-reference]'), size=$('select'), index=$('[data-index]');
+  const renew=$('[data-renew]');
   const message=text=>{ $('[role=status]').textContent=text; };
   const scene=scenePairings({root,signal,thumbnail,esc,L,run,message});
   const hint=L('장면에 어울리는 보유 모델과 LoRA를 찾아요. 예를 들어 ‘노을이 비치는 수채화 풍경’처럼 적어 보세요.',
@@ -52,6 +57,16 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     power.setAttribute('aria-checked',String(on));
     $('.rma-tools').hidden=!on;
     $('.rma-index').hidden=!on;
+    const update=info?.refresh;
+    $('.rma-maintenance').hidden=!on || !update;
+    if (on && update) {
+      renew.setAttribute('aria-checked',String(update.enabled));
+      const notes=[L('분석한 그림이 바뀌면 앱이 한가할 때만 다시 분석해요.','Only previously indexed images are reanalyzed when the app is idle.')];
+      if (update.enabled && !update.recording) notes.push(L('기억 기록 중지로 대기 중','Paused while recording is off'));
+      if (update.pending) notes.push(L('갱신 필요 '+number(update.pending)+'장',number(update.pending)+' to refresh'));
+      if (update.unavailable) notes.push(L('연결 확인 필요 '+number(update.unavailable)+'장',number(update.unavailable)+' unavailable'));
+      $('.rma-maintenance span').textContent=notes.join(' · ');
+    }
     index.hidden=size.hidden=!ready || !info.remaining || !!task;
     stop.hidden=!task;
     reference.hidden=!!state.sceneMode || !state.reference || !info?.indexed;
@@ -219,6 +234,10 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     else if (el===power) void run(async()=>{
       await request('configure',{enabled:!info.enabled});
       await refresh();
+    });
+    else if (el===renew) void run(async()=>{
+      const result=await request('refresh',{enabled:!info.refresh.enabled});
+      info.refresh.enabled=result.enabled;
     });
     else if (el===stop) task?.abort();
     else if (el===index) void run(()=>analyze());
