@@ -46,7 +46,6 @@
 .ie-guidance-recommendations .button { padding:5px 7px;font-size:11px;white-space:nowrap; }.ie-guidance-recommendations .button[aria-pressed=true] { background:var(--accent-soft);border-color:var(--accent); }
 .ie-guidance-availability { max-width:100px;font-size:10px;color:var(--muted);text-align:right; }
 .ie-guidance-note,.ie-guidance-error { margin:6px 0;font-size:11px;overflow-wrap:anywhere; }.ie-guidance-error { color:var(--danger-ink,#bd5050); }
-.ie-guidance-model { margin-top:7px; }.ie-guidance-model > summary { overflow-wrap:anywhere;color:var(--muted); }.ie-guidance-model .field { margin:7px 0; }.ie-guidance-model select { width:100%;min-width:0; }.ie-guidance-model p { margin:5px 0;font-size:11px;color:var(--muted); }
 .ie-guidance-help-row { padding:6px 0;border-top:1px solid var(--line); }.ie-guidance-help-row dt { display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:12px;font-weight:500; }.ie-guidance-help-row dt small { flex:none;font-size:10px;font-weight:400;color:var(--muted); }.ie-guidance-help-row dd { margin:3px 0 0;font-size:11px;color:var(--muted); }
 @media(max-width:1200px) { .ie-controls { padding:12px; }.ie-workspace .button { padding:7px 9px; } }
 @media(max-width:999px) { .ie-layout { grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;overflow:auto;align-content:start; }.ie-layout > :is(.ie-settings,.composer-region-divider,.ie-canvas-panel) { grid-column:1;grid-row:auto; }.ie-canvas-panel { min-height:400px;height:56dvh;flex:none; }.ie-canvas-panel[data-collapsed=true] { min-height:40px;height:40px; }.ie-settings { display:block;overflow:visible; }.ie-controls { overflow:visible; }.ie-viewport { min-height:0; } }
@@ -61,7 +60,6 @@
 .ie-control-section > .ie-instruction { margin:10px 0; }.ie-control-section > .ie-instruction:first-child { margin-top:0; }
 .ie-controls .ie-operation .button { min-height:30px;padding:5px 8px;font-size:11px; }
 .ie-generation-mode { gap:5px;margin-bottom:8px; }.ie-generation-mode .button { padding:6px 8px;min-height:30px;font-size:11px; }
-.ie-guidance-stop { position:absolute;top:1px;right:0;min-height:26px!important;padding:4px 7px!important;font-size:10px!important; }
 .ie-selection-toolbar { display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:7px 12px; }
 .ie-selection-row { flex:0 1 auto;gap:8px; }.ie-tools { gap:4px; }.ie-tools .button { min-width:0;min-height:30px;padding:5px 8px;font-size:11px; }
 .ie-brush { flex:0 1 150px;min-width:110px;max-width:150px; }.ie-brush span { font-size:10px; }.ie-brush input[type=range] { margin-top:3px; }

@@ -57,9 +57,6 @@
     --video-input-default:max(460px,calc(100% - 420px - var(--panel-layout-gap,12px)));
     grid-template-columns:minmax(460px,var(--cv-input-width,var(--video-input-default))) minmax(280px,1fr);
   }
-  [data-studio-page="video"] #main .video-studio[data-view="generate"][data-input-collapsed="true"] .cv-editing-grid {
-    grid-template-columns:36px minmax(280px,1fr);
-  }
   [data-studio-page="video"] #main .video-studio .cv-fields {
     grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);
   }

@@ -173,7 +173,7 @@ export function createVideoEditor({icon=()=>'',toast=()=>{},navigate=()=>{},fetc
     media.addEventListener('error',()=>{const node=host?.querySelector('[data-ev-player-error]');if(node){node.hidden=false;node.textContent=tr('mediaError');}});
     for(const event of ['timeupdate','seeked','loadedmetadata'])media.addEventListener(event,()=>{timeline?.update();if(event==='loadedmetadata')stageView?.layout();});
     stage.append(media);
-    if(edit){const workId=state.work.id;livePreview=createVideoEditPreview({stage,media,playbackHost:host.querySelector('[data-ev-timeline-playback]')||host.querySelector('.ev-timeline-header'),compactPlayback:true,labels:tr,onSelect:(kind,target)=>{
+    if(edit){const workId=state.work.id;livePreview=createVideoEditPreview({stage,media,playbackHost:host.querySelector('[data-ev-timeline-playback]')||host.querySelector('.ev-timeline-header'),labels:tr,onSelect:(kind,target)=>{
       if(kind.startsWith('crop:'))selectPanel('frame');else if(kind==='caption'){const cues=videoEditCaptionCues(state.draft.subtitles.srt).map((cue,index)=>({...cue,index})),cue=cues[Number(target?.dataset.evCueIndex)]||cues.find(cue=>media.currentTime>=cue.start&&media.currentTime<cue.end);if(cue)selectCaption(cue,false);else selectPanel('captions');}else if(kind==='watermark')selectPanel('text');
     },getState:()=>({source:state.work.source,settings:state.draft,fonts:state.capabilities.fonts,tool:state.tool,disabled:state.loading||state.importing||state.conflict,panel:state.panel,subtool:'watermark',selectedCue:state.selectedCue}),onEdit:(parts,{phase,key})=>{
       if(state.work?.id!==workId)return;clearTimeout(saveTimer);if(parts)for(const [name,value]of Object.entries(parts))state.draft[name]=copy(value);

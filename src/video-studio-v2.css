@@ -43,7 +43,6 @@
   grid-template-rows:minmax(0,1fr); gap:0; width:100%; max-width:none;
   margin:0; padding:0 0 0 20px; min-height:0; overflow:hidden;
 }
-[data-studio-page=video] #main .video-studio[data-video-layout=v2][data-input-collapsed=true] .cv-editing-grid { --cv-input-track:44px; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-main-stage {
   grid-column:1; grid-row:1; display:flex; flex-direction:column; gap:12px;
   min-width:0; min-height:0; padding:20px 12px 18px 0; overflow:hidden;
@@ -54,8 +53,6 @@
   position:relative; padding:20px 22px; background:var(--surface); border-left:1px solid var(--line);
   border-radius:0; overflow:auto; container:none; scrollbar-gutter:auto;
 }
-[data-studio-page=video] #main .video-studio[data-video-layout=v2][data-input-collapsed=true] .cv-inspector { padding:0; }
-[data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-inspector .composer-region-rail { width:44px; border-radius:0; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.cv-input-heading,.cv-result-heading) :is(.studio-kicker,.video-pane-description,.studio-pane-icon) { display:none; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] :is(.cv-input-heading,.cv-result-heading) h2 { margin:0; font-size:14px; }
 [data-studio-page=video] #main .video-studio[data-video-layout=v2] .cv-form { display:block; min-width:0; }

@@ -1,33 +1,4 @@
-// Run before stylesheets so a saved dark theme never waits for app startup.
-(() => {
-  const key = 'awiw.theme';
-  // Dark is the only theme; a saved light or system choice from an older
-  // version opens in dark.
-  const available = ['dark'];
-  const valid = value => available.includes(value);
-  const root = document.documentElement;
-  let preference = 'dark';
-  try { const saved = localStorage.getItem(key); if (valid(saved)) preference = saved; } catch {}
-  function apply() {
-    const theme = preference;
-    root.dataset.theme = theme;
-    root.dataset.themePreference = preference;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#101112');
-    window.dispatchEvent(new CustomEvent('awiw:themechange', { detail: { theme, preference } }));
-  }
-  function set(value) {
-    if (!valid(value)) return;
-    preference = value;
-    let saved = true;
-    try { localStorage.setItem(key, preference); } catch { saved = false; }
-    apply();
-    return saved;
-  }
-  window.awiwTheme = Object.freeze({ set, get: () => preference, available: () => [...available] });
-  window.addEventListener('storage', event => {
-    if (event.key === key || event.key === null) {
-      preference = valid(event.newValue) ? event.newValue : 'dark'; apply();
-    }
-  });
-  apply();
-})();
+// Run before stylesheets: dark is the only theme, so the page and the browser
+// chrome are dark before the app starts.
+document.documentElement.dataset.theme = 'dark';
+document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#101112');
