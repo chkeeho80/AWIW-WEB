@@ -45,6 +45,10 @@ async function normalizedImage(buffer) {
   } catch (error) { if (error.statusCode) throw error; throw fail(400, 'Choose a readable still PNG, JPEG, WebP or AVIF image up to 40 megapixels.'); }
 }
 
+export async function editorSourceDigest(buffer) {
+  return digest((await normalizedImage(buffer)).buffer);
+}
+
 function stateValue(value) {
   if (value === undefined || value === null) return null;
   if (!object(value)) throw fail(400, 'The image editing state is invalid.');

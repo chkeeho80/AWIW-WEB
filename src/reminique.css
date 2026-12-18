@@ -89,6 +89,17 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-picture-info>nav [aria-pressed=true]{color:var(--rm-teal);border-color:currentColor}
 .rm-reading>svg,.rm-picture-info [hidden]{display:none}
 .rm-knowledge{flex:1;min-height:0;padding:5px 14px 12px 3px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#88e6dc55 transparent;line-height:1.6;font-size:14px;overflow-wrap:anywhere;color:var(--rm-muted);font-variant-numeric:tabular-nums}
+.rm-production h4 span{font-size:12px}
+.rm-production-path{position:relative;display:grid;gap:5px;padding:11px 0 11px 19px;font-variant-numeric:tabular-nums}
+.rm-production-path:before{content:'';position:absolute;left:4px;top:21px;bottom:21px;width:1px;background:linear-gradient(var(--rm-teal),var(--rm-peach))}
+.rm-production-path span{position:relative;font-size:13px;color:var(--rm-ink)}
+.rm-production-path span:before{content:'';position:absolute;left:-18px;top:7px;background:var(--rm-teal);width:7px;height:7px;border-radius:50%}
+.rm-production-path span:last-child:before{background:var(--rm-peach)}
+.rm-production-path [aria-current]:before{box-shadow:0 0 9px 1px currentColor}
+.rm-production-path small{font-size:12px;word-break:keep-all}
+.rm-knowledge .rm-production button{display:flex;align-items:center;gap:12px;padding:5px 12px 5px 5px;background:#68dfd112;border-radius:10px;text-align:left}
+.rm-production button img{width:39px;height:48px;object-fit:contain;border-radius:6px}
+.rm-knowledge .rm-production button:is(:hover,:focus-visible){background:#68dfd126}
 .rm-knowledge h3{font-size:19px;letter-spacing:-.035em;color:var(--rm-ink);margin:0 0 6px;font-weight:580}
 .rm-knowledge h4{display:flex;align-items:center;gap:10px;font-weight:520;color:var(--rm-ink);font-size:14px;margin:12px 0 0;border-bottom:1px solid #ffffff20;padding:0 0 5px}
 .rm-knowledge h4 span,.rm-knowledge .rm-shared,.rm-knowledge .is-owned em,.rm-knowledge button{color:var(--rm-teal)}

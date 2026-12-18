@@ -83,6 +83,11 @@ function addEmbeddedWeights(metadata,relations,rows,weights) {
   }
 }
 
+export function generationArchive(metadata) {
+  const stored=Object.entries(metadata?.raw||{}).find(([key])=>key.toLowerCase()==='anythingwhatiwant_generation_archive')?.[1];
+  return parseGenerationJson(stored);
+}
+
 function recordedWeights(metadata,select,rows,relations) {
   // Never combine independent branches, a disabled loader or repeated names
   // into a fictitious single strength. Zero is a valid CLIP/model value.
@@ -94,8 +99,7 @@ function recordedWeights(metadata,select,rows,relations) {
   }
   // AWIW traces the actual sampler's model chain, including LoRA Studio's
   // stack. A text tag can describe an older draft or a different strength.
-  const stored=Object.entries(metadata.raw||{}).find(([key])=>key.toLowerCase()==='anythingwhatiwant_generation_archive')?.[1];
-  const archive=parseGenerationJson(stored);
+  const archive=generationArchive(metadata);
   if (archive?.schema_version===1 && Array.isArray(archive.loras) && archive.loras.some(row=>row?.node_id!=null && row.source!=='positive_prompt_tag')) {
     for (const row of archive.loras.slice(0,256)) {
       if (row?.node_id==null || row.enabled===false || row.source==='positive_prompt_tag') continue;

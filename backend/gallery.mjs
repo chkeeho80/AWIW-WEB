@@ -35,6 +35,7 @@ import { createGalleryFileAccess } from './gallery-file-access.mjs';
 import { createGalleryPreparation } from './gallery-preparation.mjs';
 import { createGalleryIndexing } from './gallery-indexing.mjs';
 import { createGalleryDetail } from './gallery-detail.mjs';
+import { indexEditSources } from './reminique-production.mjs';
 import { createGalleryFileOperations } from './gallery-file-operations.mjs';
 import { createGalleryRoutes } from './gallery-routes.mjs';
 import { initializeGalleryMaintenance, shrinkGalleryFileIfWanted, startMetadataCompaction } from './gallery-metadata-compaction.mjs';
@@ -56,6 +57,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     db.exec('CREATE TABLE IF NOT EXISTS gallery_music_generations(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, generation TEXT NOT NULL)');
     db.exec('CREATE TABLE IF NOT EXISTS gallery_music_videos(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, provenance TEXT NOT NULL)');
     db.exec("CREATE TABLE IF NOT EXISTS gallery_image_postprocessing(image_id TEXT PRIMARY KEY REFERENCES images(id) ON DELETE CASCADE, signature TEXT NOT NULL, preview_path TEXT NOT NULL DEFAULT '', preview_signature TEXT NOT NULL DEFAULT '', provenance TEXT NOT NULL)");
+    indexEditSources(db);
     searchIndex=createGallerySearch(db);
     presenceIndex=createGalleryPresence(db,{metadataRevisionSql});
     modelLinks=createGalleryModelLinks(db,{getCachedVersion});
@@ -203,7 +205,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   const {clearPreparationTimer,publishMetadata,readMetadata,readOpenedMetadata,schedulePreparation}=preparation;
   const indexing=createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,deletionSources,enqueuePreparation,listSources,memoryHistory,onActivity,preparationProgress,queries,relationIndex,removingSources,scans,schedulePreparation,scheduleSearch,searchIndex,source,startup,validateRoot,watchDebounceMs,watchStarts,watchers,writeProgress,live});
   const {addSource,pauseSource,resumeSource,scanSource,startWatch,stopWatch}=indexing;
-  const details=createGalleryDetail({db,enqueuePreparation,library,localFilenameAnswer,localFilenameAnswersFor,modelLinks,openFile,preparationProgress,productionStatus,readMetadata,refreshCharacterLinks,refreshProductionLinks,refreshRelationCatalog,relationIndex,resolveResources,row,schedulePreparation,scheduleRelations,scheduleSearch,searchIndex,live});
+  const details=createGalleryDetail({db,readImageForEdit:fileAccess.readImageForEdit,enqueuePreparation,library,localFilenameAnswer,localFilenameAnswersFor,modelLinks,openFile,preparationProgress,productionStatus,readMetadata,refreshCharacterLinks,refreshProductionLinks,refreshRelationCatalog,relationIndex,resolveResources,row,schedulePreparation,scheduleRelations,scheduleSearch,searchIndex,live});
   const fileOperations=createGalleryFileOperations({cacheDir,cacheFile,checked,clearPreparationTimer,clearProgressTimer,db,deletionSources,metadataJobs,openFile,preparationProgress,productionLinks,publishMetadata,queries,readOpenedMetadata,removingSources,row,scanSource,scans,schedulePreparation,scheduleRelations,scheduleSearch,source,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,validateRoot,live});
   const routes=createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail:details.detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,originCounts,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord:fileOperations.removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row,scanSource,scans,scheduleRelations,scheduleSearch,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live});
   // Old rows still hold each ComfyUI graph twice; rewrite them compactly while nothing else is busy.

@@ -295,7 +295,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           signal?.throwIfAborted();
           if (combinations && initial!==scope()) return;
           if (excluded.has(id)) throw fail(409,'Picture changed.');
-          const data=await gallery.reminiquePicture(id,excluded,signal,experience,{preview,cachedExamples:pairHost?.cachedExamples});
+          const data=await gallery.reminiquePicture(id,excluded,signal,experience,{preview,cachedExamples:pairHost?.cachedExamples,readTests:()=>verifiedTests(dataDir)});
           signal?.throwIfAborted();
           if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
           if (combinations && initial!==scope()) return;

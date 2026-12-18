@@ -14,11 +14,12 @@ import path from 'node:path';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
 import { savedGeneration } from './reminique-recovery.mjs';
-import { pictureKnowledge } from './reminique-knowledge.mjs';
+import { generationArchive, pictureKnowledge } from './reminique-knowledge.mjs';
+import { productionCandidate, editReceipts, recordedEdits } from './reminique-production.mjs';
 import { fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { failure, json, metadataRevisionSql, now } from './gallery-common.mjs';
 
-export function createGalleryDetail({db,enqueuePreparation,library,localFilenameAnswer,localFilenameAnswersFor,modelLinks,openFile,preparationProgress,productionStatus,readMetadata,refreshCharacterLinks,refreshProductionLinks,refreshRelationCatalog,relationIndex,resolveResources,row,schedulePreparation,scheduleRelations,scheduleSearch,searchIndex,live}){
+export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,library,localFilenameAnswer,localFilenameAnswersFor,modelLinks,openFile,preparationProgress,productionStatus,readMetadata,refreshCharacterLinks,refreshProductionLinks,refreshRelationCatalog,relationIndex,resolveResources,row,schedulePreparation,scheduleRelations,scheduleSearch,searchIndex,live}){
   async function fallbackRelations(references){
     if(!library?.listModels)return references.map(reference=>({reference,candidates:[],remote:null,status:'unresolved'}));
     const models=[];let offset=0;while(models.length<250000){const page=await library.listModels({offset,limit:120});models.push(...page.items);offset+=page.items.length;if(offset>=page.total||!page.items.length)break;}
@@ -63,7 +64,7 @@ export function createGalleryDetail({db,enqueuePreparation,library,localFilename
   }
   // A knowledge lookup must not run the detail page's metadata repair,
   // remote resolution, summary writes or search queue maintenance.
-  async function reminiquePicture(id,excluded,signal,experience,{preview=false,cachedExamples}={}){
+  async function reminiquePicture(id,excluded,signal,experience,{preview=false,cachedExamples,readTests}={}){
     signal?.throwIfAborted();
     if(live.closed)throw failure(503,'Gallery is closed.');
     if(excluded.has(id))throw failure(409,'The picture changed.');
@@ -94,8 +95,37 @@ export function createGalleryDetail({db,enqueuePreparation,library,localFilename
     const post=db.prepare('SELECT provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?').get(id,current.signature);
     const picture={id,file:current.file,width:metadata.width,height:metadata.height,originalMetadata:metadata,
       relations:indexed.relations,postprocessing:json(post?.provenance,null)};
-    const reader=imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
-    return pictureKnowledge({picture,library,db,excluded,experience,reader,cachedExamples,annotation});
+    const makeReader=()=>imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
+    const details=pictureKnowledge({picture,library,db,excluded,experience,reader:makeReader(),cachedExamples,annotation});
+    // This cross-file lookup is local to the detail tab. It cannot change
+    // pairing votes, the selected picture's settings or draft eligibility.
+    if (experience || !readTests) return details;
+    try {
+      const archive=!post && generationArchive(metadata);
+      const receipts=readImageForEdit ? editReceipts(db,id) : [];
+      if (!archive && !receipts.length) return details;
+      const tests=await readTests();
+      if (receipts.length) {
+        const edits=await recordedEdits({db,id,signature:current.signature,receipts,readImageForEdit,openFile,row,signal,excluded,tests});
+        if (edits.length) details.edits=edits;
+      }
+      if (!archive) return details;
+      const lookup=()=>productionCandidate({db,id,signature:current.signature,archive,reader:makeReader(),excluded,tests});
+      signal?.throwIfAborted();
+      const candidate=lookup();
+      if (candidate) {
+        const peer=row(candidate.other.id);
+        if (peer.signature!==candidate.other.signature) return details;
+        const opened=await openFile(peer);
+        await opened.handle.close();
+        signal?.throwIfAborted();
+        const fresh=lookup();
+        if (fresh?.other.id===peer.id && fresh.other.signature===peer.signature) details.production=fresh.info;
+      }
+    } catch {
+      signal?.throwIfAborted(); // Optional evidence must never hide the selected picture.
+    }
+    return details;
   }
 
   async function detail(id,{remote=false,_attempt=0}={}){

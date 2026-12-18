@@ -23,6 +23,37 @@ const roles = {
   scene:['배경·풍경','Scenery'], detail:['질감·디테일','Texture and detail'], style:['화풍','Art style'],
 };
 
+const stages = {
+  edit:['이미지 편집','Image edit'], resize:['크기 변경','Resize'], rotate:['회전','Rotate'],
+  crop:['자르기','Crop'], flip:['뒤집기','Flip'], adjust:['톤 조정','Adjust tone'],
+  photo:['사진 보정','Photo adjustments'], stamp:['서명 추가','Signature'], hdr:['HDR 변환','HDR conversion'],
+  detail:['디테일 보정','Detail refinement'], upscale:['확대','Upscale'],
+  blend:['확대본 혼합','Blend upscaled copy'], sharpen:['선명도 보정','Sharpen'],
+  grain:['필름 입자','Film grain'], lut:['LUT 적용','Apply LUT'], color:['색 보정','Color correction'],
+};
+
+function productionPath(link,esc,L) {
+  if (!link) return '';
+  const {role,peer,original,processed,steps,recorded}=link;
+  const open=recorded
+    ? (role==='processed' ? L('편집 전 그림 보기','View source image') : L('편집한 그림 보기','View edited image'))
+    : role==='processed' ? L('원본 후보 보기','View possible original') : L('후처리본 후보 보기','View possible edit');
+  const point=(key,title,size)=>`<span${role===key?' aria-current="step"':''}>${title} · ${esc(size.join(' × '))}${role===key?' · '+L('현재','Current'):''}</span>`;
+  return `<section class="rm-production">
+    <h4>${L('제작 과정','Production steps')}<span>${recorded ? L('편집 기록','Edit history') : L('추정','Inferred')}</span></h4>
+    <div class="rm-production-path">
+      ${point('original',recorded ? L('편집 전','Before edit') : L('원본','Original'),original)}
+      <small>${steps.map(step=>L(...stages[step])).join(' → ')}</small>
+      ${point('processed',L('후처리본','Processed'),processed)}
+    </div>
+    <button type="button" data-pair-example="${esc(peer)}">
+      <img alt="" loading="lazy" src="/api/gallery/images/${encodeURIComponent(peer)}/thumbnail">
+      <span>${open} →</span>
+    </button>
+    ${recorded ? '' : `<p>${L('생성 설정과 처리 순서가 일치하는 그림을 찾았어요.','This picture matches the recorded settings and processing path.')}</p>`}
+  </section>`;
+}
+
 function render(panel,data,esc,L,id,signal) {
   const {resources,settings,status,width,height,postprocessed}=data;
   const title=row=>row.group==='loras' ? 'LoRA' : row.group==='checkpoints' ? 'Checkpoint' :
@@ -66,6 +97,8 @@ function render(panel,data,esc,L,id,signal) {
   const {recovery}=data;
   panel.innerHTML=`<h3>${L(...verdict[status])}</h3>
     ${notes.map(text=>`<p>${text}</p>`).join('')}
+    ${(data.edits||[]).map(item=>productionPath(item,esc,L)).join('')}
+    ${productionPath(data.production,esc,L)}
     ${resources.length?`<h4>${L('보유 자산','In your library')} <span>${matched} / ${resources.length}</span></h4>
       <ol>${resources.map(describe).join('')}</ol>`:''}
     <h4>${L('기록된 생성 설정','Recorded settings')}
