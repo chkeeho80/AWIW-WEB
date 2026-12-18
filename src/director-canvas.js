@@ -1202,7 +1202,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       : `<p class="dc-pulse-step">${esc(pulseDone.failed ? tr('pulseFailed', { reason: pulseDone.error || tr('error') }) : tr('pulseDone'))}</p>`;
     { const now = box.querySelector('[data-dc-pulse-said]'); if (now) now.scrollTop = now.textContent === wasText ? wasTop : 0; }
     tick(); if (recent && !ask && !active) setTimeout(paintPulse, pulseDone.failed ? 30100 : 6100); }
-  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintStart(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintRowNav(); paintSound(); paintFilm(); followRoute(); }
+  function paint(force = false) { if (!host || !s.board) { paintTop(); return; } paintNodes(force); paintBar(); paintTools(); paintGrab(); paintMenu(); paintStart(); paintAi(); paintAsking(); paintPulse(); if (s.look) paintLook(); place(); paintTop(); paintSteps(); paintSound(); paintFilm(); followRoute(); }
   // Director › Film and › Canvas are this canvas's two views: the address says which is shown, and a switch made inside
   // ("Film view", the film's way back to its cards, a card opened from elsewhere) moves the address and the menu along.
   function followRoute() { const view = filmView.on() ? 'film' : 'canvas', where = doc().defaultView?.location; if (!where || s.route === view && where.hash.startsWith('#director/' + view)) return;
