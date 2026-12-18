@@ -15,7 +15,7 @@ import {createVideoEditWaveforms,normalizeVideoEditWaveformQuery} from './edit-v
 import { fileSignature as signature, caseKey as key } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 import { IMAGE_MIME, VIDEO_MIME } from './media-types.mjs';
-import { digest as hashFile } from './comfy-managed-vc-runtime.mjs';
+import { hashFile } from './file-digest.mjs';
 
 export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
 const RENDER_METADATA_RESERVE_BYTES = 8192, UPLOAD_METADATA_RESERVE_BYTES = 2048;

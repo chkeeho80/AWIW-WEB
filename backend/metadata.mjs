@@ -8,6 +8,10 @@ import { isObject as object } from './plain-values.mjs';
 // One answer to "is this a model file?" for scanning, name matching, relations and evidence.
 // A workflow loader's own accepted list is a different question and stays with that workflow.
 export const MODEL_EXTENSIONS = new Set(['.safetensors', '.sft', '.ckpt', '.pt', '.pth', '.bin', '.gguf']);
+// .sft is the same safetensors format under a short name; every header read, hash fast path and
+// embedded-metadata source asks this one question.
+export const SAFETENSORS_EXTENSIONS = new Set(['.safetensors', '.sft']);
+export const isSafetensorsFile = value => SAFETENSORS_EXTENSIONS.has(extname(String(value || '')).toLowerCase());
 export const MODEL_EXTENSION_PATTERN = new RegExp(`(?:${[...MODEL_EXTENSIONS].map(extension => '\\' + extension).join('|')})$`, 'i');
 const MAX_HEADER_BYTES = 8 * 1024 * 1024;
 const MAX_METADATA_FIELDS = 128;
@@ -190,12 +194,12 @@ export async function inspectModel(path, { relativePath = '', expectedSignature 
   const extension = extname(String(path)).toLowerCase();
   let metadata = {}; let keys = []; let metadataError = null; let modelStructure;
   if (!MODEL_EXTENSIONS.has(extension)) metadataError = 'Unsupported model file extension.';
-  else if (extension === '.safetensors') {
+  else if (isSafetensorsFile(path)) {
     try { const header = await readSafetensors(path, expectedSignature); metadata = boundedMetadata(header.rawMetadata); keys = header.tensorKeys; modelStructure = header.modelStructure; }
     catch (error) { metadataError = error.code ? `Could not read model metadata (${error.code}).` : safeText(error.message, 240); }
   }
   const classification = classify(path, relativePath, metadata, keys);
-  const {sidecarTriggerWords, sidecarType, ...summary} = await summarizeMetadata({filePath:path, relativePath, sourceRoot, metadata, metadataError, kind:classification.kind, tensorArchitecture:tensorArchitecture(keys)});
+  const {sidecarTriggerWords, sidecarType, ...summary} = await summarizeMetadata({filePath:path, relativePath, sourceRoot, metadata, metadataError, embeddedHeader:isSafetensorsFile(path), kind:classification.kind, tensorArchitecture:tensorArchitecture(keys)});
   if (classification.group === 'other' && sidecarType) {
     const kind = sidecarType.toLowerCase();
     if (['lora', 'locon', 'lycoris'].includes(kind)) { classification.group = 'loras'; classification.kind = 'LoRA'; }

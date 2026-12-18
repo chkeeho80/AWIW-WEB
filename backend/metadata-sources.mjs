@@ -93,11 +93,11 @@ function sidecarSummary(raw, filename, kind, file) {
   };
 }
 
-export async function summarizeMetadata({ filePath, relativePath = '', sourceRoot, metadata = {}, metadataError = null, kind = 'Other', tensorArchitecture = '' }) {
+export async function summarizeMetadata({ filePath, relativePath = '', sourceRoot, metadata = {}, metadataError = null, embeddedHeader = false, kind = 'Other', tensorArchitecture = '' }) {
   const embeddedBases = [metadata['modelspec.architecture'], metadata.ss_base_model_version, metadata.ss_sd_model_name, metadata.base_model, metadata.baseModel].map(value => text(value));
   const embeddedBase = embeddedBases.find(value => normalizeBase(value) !== 'Unknown') || first(...embeddedBases);
   const summary = { title: first(metadata['modelspec.title'], metadata.ss_output_name), version: first(metadata['modelspec.version']), creator: first(metadata['modelspec.author']), description: description(metadata['modelspec.description']), architecture: first(metadata['modelspec.architecture'], metadata.ss_network_module), precision: first(metadata['modelspec.precision'], metadata.ss_mixed_precision), modelType: kind, baseModel: embeddedBase, tags: list(metadata['modelspec.tags']), source: Object.keys(metadata).length ? 'embedded' : 'none' };
-  const sources = path.extname(filePath).toLowerCase() === '.safetensors' ? [{kind:'embedded', file:path.basename(filePath), status:metadataError ? 'error' : 'ready', error:metadataError || ''}] : [];
+  const sources = embeddedHeader ? [{kind:'embedded', file:path.basename(filePath), status:metadataError ? 'error' : 'ready', error:metadataError || ''}] : [];
   // Training metadata can name hashes of the base model rather than this file.
   // Keep those in raw metadata; only explicitly attached file hashes go here.
   const hashes = [];

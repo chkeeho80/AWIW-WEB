@@ -5,7 +5,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fail } from './app-error.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
-import { digest as hashFile } from './comfy-managed-vc-runtime.mjs';
+import { hashFile } from './file-digest.mjs';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
