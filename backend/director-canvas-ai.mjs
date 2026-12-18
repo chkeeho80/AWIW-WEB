@@ -61,7 +61,7 @@ export function stageWaiting(board, card) {
 }
 
 
-const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'via', 'videoModel', 'view', 'facing', 'sides', 'outfitId', 'prop', 'worn', 'lyrics', 'ratio', 'editEngine', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
+const KINDS = ['text', 'image', 'video', 'audio', 'character'], FIELDS = ['title', 'text', 'prompt', 'via', 'videoModel', 'view', 'facing', 'sides', 'prop', 'worn', 'lyrics', 'ratio', 'editEngine', 'seconds', 'start', 'mode', 'voiceId', 'wear', 'at', 'sing', 'skip', 'hold', 'titled', 'subtitled', 'intent', 'ends', 'move', 'mute', 'tight', 'close', 'touch', 'touchAt', 'keep', 'cut', 'carry', 'lookFrom', 'faceSize', 'heads', 'ambience', 'cuts', 'sound'];
 const REF = /^[A-Za-z][A-Za-z0-9_]{0,31}$/, ID = /^[A-Za-z0-9_-]{1,128}$/, MODEL = /^[^\r\n\0]{1,160}$/, EFFORT = /^[a-z][a-z0-9_-]{0,39}$/;
 // A request the AI watches: how many rounds of "make, look, go on" it may take, how often one card may be made again as a fix,
 // and how long one round of making may take.
@@ -196,7 +196,7 @@ export function canvasAiPrompt({ outline, cardIds = [], text, thread = [], chara
     watching ? 'The pictures attached to this message are named further down, where what was just made is listed.'
       : seen.length ? `Pictures attached to this message, in order: ${seen.map((item, index) => `Image ${index + 1} = card ${item.cardId}${item.title ? ` "${item.title}"` : ''}`).join('; ')}. Look at them before you write, and describe changes against what is really in the picture.`
       : 'No picture is attached: you know the cards only by their words.',
-    `Characters that can be put on the canvas: ${JSON.stringify(characters.map(item => ({ characterId: item.characterId, name: item.name, ...(item.voiceId ? { voiceId: item.voiceId } : {}), ...(item.ownVoice ? { ownVoice: true } : {}), ...(item.outfits?.length ? { outfits: item.outfits } : {}) })))}`,
+    `Characters that can be put on the canvas: ${JSON.stringify(characters.map(item => ({ characterId: item.characterId, name: item.name, ...(item.voiceId ? { voiceId: item.voiceId } : {}), ...(item.ownVoice ? { ownVoice: true } : {}) })))}`,
     characters.some(item => item.voiceId || item.ownVoice) ? 'A character\'s own voice. A character with "ownVoice": true has a saved voice of their own: every video they speak in takes it by itself, so add NO voice card for them and wire none into their videos. A character with a "voiceId" (and no ownVoice) speaks with that voice: their voice card uses it, never another.' : '',
     voices.length ? `Recorded voices (voiceId): ${voices.join(', ')}` : '',
     videoModels.length ? `The person's own video models (a video card's "videoModel" is one of these ids; leave it out for the default model). Put one on a video card ONLY when the person asks for that model, by its name or for the cards made with it: ${JSON.stringify(videoModels.map(row => ({ videoModel: row.id, name: row.name, usedFor: row.recipes.map(id => id === 'fasth3-omni' ? 'videos made from reference pictures' : 'videos begun on one picture or made from words') })))}. A model used for only one of these ways leaves the other kind of video on the default model.` : '',
@@ -579,7 +579,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // A stage waits for the one before it: nothing of a later stage is made while an earlier stage is not approved as it now is
       // (its cards changed after it was approved, or it was never approved). The person approves it, and the work goes on from there.
       // (Pictures were made again and videos went on while the stage bar still asked to approve the direction.)
-      const held = nodeId => { const now = owned(id), card = now.nodes.find(row => row.id === nodeId), waiting = card && ['shorts', 'drama', 'film'].includes(now.preset?.id) ? stageWaiting(now, card) : null; if (!waiting) return false;
+      const held = nodeId => { const now = owned(id), card = now.nodes.find(row => row.id === nodeId), waiting = card && ['shorts', 'drama'].includes(now.preset?.id) ? stageWaiting(now, card) : null; if (!waiting) return false;
         const korean = /[가-힣]/.test(`${now.name || ''} ${waiting.name || ''}`); entry.error = short(korean ? `'${waiting.name}' 묶음(카드 ${waiting.nodeIds.length}장)이 ${waiting.approved ? '바뀌어서 다시 ' : ''}승인을 기다려요. 승인하시면 '${card.title || '다음 카드'}'부터 이어서 만들어요.` : `The group "${waiting.name}" (${waiting.nodeIds.length} cards) is waiting to be ${waiting.approved ? 'approved again (it changed)' : 'approved'}. Once it is, "${card.title || 'the next card'}" is made.`, 400); entry.blocked = entry.error; return true; };
       const queued = [], spent = () => entry.symptoms?.length && entry.made.length + queued.length >= FIX_BUDGET;
       // A drama's base pictures are made one at a time, in the order of the cuts: the next is made only once the one before it is
@@ -657,6 +657,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       // named could not be made — instead of leaving its words ("making the next picture now") as if something were running.
       if (answer.watch && !queued.length && !entry.blocked) { const names = (plan.make || []).map(key => owned(id).nodes.find(row => row.id === (done.refs[key] || key))?.title).filter(Boolean);
         entry.blocked = entry.error || (names.length ? `nothing was started: ${names.map(name => `"${name}"`).join(', ')} could not be made now.` : 'nothing was started: the answer said what comes next but named no card to make.'); }
+      if (answer.watch && queued.length && round + 1 >= ROUNDS) entry.roundsOut = true; // said under the answer when the request ends
       if (!answer.watch || !queued.length || round + 1 >= ROUNDS) break;
       entry.status = 'making'; entry.watching = queued; await settle(entry, queued); entry.watching = [];
       entry.status = 'looking'; entry.error = '';
@@ -701,6 +702,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
       if (entry.blocked && !entry.stuck) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`); entry.say = `${korean ? '만들지 못한 카드가 있어 멈췄어요 — ' : 'Stopped: a card could not be made — '}${entry.blocked}${entry.say ? `\n\n${korean ? '(AI가 그 전에 남긴 말) ' : '(What the AI said before that) '}${entry.say}` : ''}`; }
       // What the app did not take of the answer is said under it: the AI said it had rewired the first cut's pictures, and the
       // steps had been left out (outside the group the request was for) — the person read that it was done.
+      // The AI still meant to go on when its rounds ran out: what it started is made, but it did not look at it — said, not left silent.
+      if (entry.roundsOut) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`);
+        entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 이 요청의 ${ROUNDS}회 확인을 다 써서 AI가 지켜보기를 멈췄어요. 마지막에 시작한 카드는 만들어지지만 AI가 확인하지는 않았어요. 이어서 하려면 다시 요청해 주세요.` : `⚠ This request used all ${ROUNDS} rounds, so the AI stopped watching. The cards it last started are being made, but it has not looked at them. Ask again to go on.`}`.trim(); }
       if (entry.skipped > 0 && !(entry.wants?.length)) { const korean = /[가-힣]/.test(`${board.name || ''} ${text || ''}`), names = [...new Set((entry.why || []).map(row => row.what).filter(Boolean))].slice(0, 6);
         entry.say = `${entry.say || ''}\n\n${korean ? `⚠ 앱이 적용하지 않은 단계 ${entry.skipped}개${names.length ? ` (${names.join(', ')})` : ''}: 위 말 중 이 카드들에 대한 부분은 실제로 바뀌지 않았어요.` : `⚠ ${entry.skipped} step(s) were not applied${names.length ? ` (${names.join(', ')})` : ''}: what is said above about these cards did not happen.`}`.trim(); } }, error => { entry.status = entry.controller.signal.aborted ? 'stopped' : 'failed'; entry.error = entry.status === 'stopped' ? '' : short(error?.message || 'The AI could not answer.', 400); })
       .then(async () => { entry.took = Math.round((Date.now() - began) / 1000);

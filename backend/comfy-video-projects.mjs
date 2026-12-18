@@ -25,7 +25,11 @@ const RUNNING = new Set(['running', 'stopping']);
 const TERMINAL = new Set(['complete', 'failed', 'canceled', 'interrupted']);
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 const PROJECT_FILE = /^[a-f0-9-]{36}\.json$/;
-const MAX_SCENES = 96, MAX_CLIPS = 500, MAX_CLIP_NAMES = 1000, MAX_HIDDEN_JOBS = 2000, MAX_CANDIDATES = 40, MAX_PROJECTS = 300, MAX_BYTES = 32 * 1024 * 1024;
+// A person's projects, scenes, clips and takes are their own work: the counts are roomy (they were 96 scenes, 500 clips, 40 takes,
+// 300 projects) and each is refused with a message, never trimmed. MAX_BYTES (one project file, read into memory at start) is what
+// really bounds a project; the largest one in use is about 54 KB.
+const MAX_SCENES = 500, MAX_CLIPS = 3000, MAX_CLIP_NAMES = 3000, MAX_HIDDEN_JOBS = 20000, MAX_CANDIDATES = 200, MAX_PROJECTS = 5000, MAX_BYTES = 32 * 1024 * 1024;
+export const VIDEO_PROJECT_LIMITS = Object.freeze({ scenes: MAX_SCENES, clips: MAX_CLIPS, clipNames: MAX_CLIP_NAMES, hiddenJobs: MAX_HIDDEN_JOBS, takes: MAX_CANDIDATES, projects: MAX_PROJECTS });
 const SETTINGS = new Set(['recipeId', 'sampler', 'mode', 'prompt', 'negativePrompt', 'width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'memoryMode', 'generateAudio', 'models', 'loras', 'sourceId', 'lastSourceId', 'guideSourceId', 'guideAudioSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'refImageSize', 'samplingProfileId', 'decodingProfileId', 'output', 'contextWindows']);
 const FORMATS = new Set(['mp4', 'webm', 'avi', 'webp']);
 function saveKind(value = 'auto') {
@@ -231,7 +235,7 @@ export async function createComfyVideoProjects({
   validateUpscale,
   validateExecutionBinding, onActivity, assertModelNoticeAcknowledged,
   pollMs = 1500, persistRename = rename,
-  referenceMutation = task => task(),
+  referenceMutation = task => task(), maxProjects = MAX_PROJECTS,
 }) {
   if (typeof referenceMutation !== 'function') throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(directory, { recursive: true });
@@ -356,7 +360,7 @@ export async function createComfyVideoProjects({
     }
     if (recovered) { project.revision++; project.updatedAt = now(); await write(project); }
     else if (!knownHeader) await write(original, { summary: startupSummary(project) });
-    if (countsAsSavedWork(project) && [...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(503, 'Too many saved video projects.');
+    if (countsAsSavedWork(project) && [...projects.values()].filter(countsAsSavedWork).length >= maxProjects) throw fail(503, 'Too many saved video projects.');
     projects.set(project.id, project);
     deferredProjects.delete(project.id);
   }
@@ -384,7 +388,7 @@ export async function createComfyVideoProjects({
       if (startup.legacy || startup.summary.hasPending) await loadSavedProject(filename, !startup.legacy);
       else deferredProjects.set(startup.summary.projectId, startup.summary);
     } catch (error) { skipUnreadable(filename, error); if (startup && !startup.legacy) deferredProjects.set(startup.summary.projectId, startup.summary); }
-    if ([...projects.values()].filter(countsAsSavedWork).length + [...deferredProjects.values()].filter(item => item.savedWork).length > MAX_PROJECTS)
+    if ([...projects.values()].filter(countsAsSavedWork).length + [...deferredProjects.values()].filter(item => item.savedWork).length > maxProjects)
       throw fail(503, 'Too many saved video projects.');
   }
   // Deleting a saved video work removes it: its saved file and the films assembled for it go. Its takes stay in
@@ -636,7 +640,7 @@ export async function createComfyVideoProjects({
     const executionBinding = body.executionBinding === undefined ? undefined
       : await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     return lock('collection', () => referenceMutation(async () => {
-      if ([...projects.values()].filter(countsAsSavedWork).length >= MAX_PROJECTS) throw fail(409, 'The saved video project limit has been reached.');
+      if ([...projects.values()].filter(countsAsSavedWork).length >= maxProjects) throw fail(409, 'The saved video project limit has been reached.');
       const id = randomUUID(), timestamp = now();
       const rows = body.scenes || [{ id: randomUUID(), name: 'Scene 1', settings: body.draft || {}, random: body.random !== false }];
       const clips = await normalizeClips(environmentId, body.clips || []);
@@ -658,7 +662,7 @@ export async function createComfyVideoProjects({
       const source=owned(environmentId,projectId);
       if(source.revision!==revision)throw fail(409,'This project changed in another view. Reload the saved project before duplicating it.');
       if(active(source)||source.scenes.some(scene=>scene.candidates.some(candidate=>ACTIVE.has(candidate.status))))throw fail(409,'Wait for this project’s generation or export to finish before duplicating it.');
-      if([...projects.values()].filter(countsAsSavedWork).length>=MAX_PROJECTS)throw fail(409,'The saved video project limit has been reached.');
+      if([...projects.values()].filter(countsAsSavedWork).length>=maxProjects)throw fail(409,'The saved video project limit has been reached.');
       const project=clone(source),timestamp=now();
       const sceneIds=new Map(project.scenes.map(scene=>[scene.id,randomUUID()])),clipIds=new Map(project.clips.map(clip=>[clip.id,randomUUID()])),timelineIds=new Map(project.timeline.map(clip=>[clip.id,randomUUID()]));
       for(const scene of project.scenes){

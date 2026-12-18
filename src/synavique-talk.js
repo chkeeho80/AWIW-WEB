@@ -513,6 +513,13 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   function grow() { const input = refs.input; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 168) + 'px'; refs.composer.toggleAttribute('data-tall', input.scrollHeight > 44); }
 
   function click(event) {
+    // "Copy code" on an answer's code box copies that box's code as it was written (its text, not the shown markup).
+    const copy = event.target.closest('[data-syn-action="copy-code"]');
+    if (copy && root.contains(copy)) {
+      const code = copy.closest('.synavique-code-block')?.querySelector('pre code')?.textContent ?? '';
+      void (async () => { try { await globalThis.navigator.clipboard.writeText(code); toast(tr('Copied.', '복사했어요.'), { kind: 'success' }); } catch { toast(tr('Could not copy. Check clipboard permission.', '복사하지 못했어요. 클립보드 권한을 확인해 주세요.'), { kind: 'error' }); } })();
+      return;
+    }
     const node = event.target.closest('[data-act]'); if (!node || !root.contains(node)) return; const act = node.dataset.act;
     question.clear();
     if (act === 'close') { sheet = ''; openModels = ''; refs.links.removeAttribute('data-filled'); paint(); }

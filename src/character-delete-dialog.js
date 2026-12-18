@@ -39,7 +39,9 @@ export function createCharacterDeletionDialog({ getRoot, fetcher = (...args) => 
   const request = async (path, body) => {
     const response = await fetcher(path, appRequestInit(body));
     const value = await response.json();
-    if (!response.ok) throw Object.assign(error(), { code: value?.error?.code || 'character_delete_unconfirmed' });
+    if (!response.ok) throw Object.assign(error(), { code: value?.error?.code || 'character_delete_unconfirmed',
+      // (The server's own words for why, in the screen's language: a Character still on a canvas names the canvas.)
+      ...(typeof value?.error?.message === 'string' ? { detail: value.error.message } : {}) });
     return value;
   };
   return createReviewedWorkDeletionDialog({ getRoot, request, isCurrent, escapeHtml, namespace:'characterDelete',

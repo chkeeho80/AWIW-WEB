@@ -34,7 +34,9 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
     const base = await validateUrl(environment.url), params = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' });
     await guard();
     const controller = new AbortController(); controllers.add(controller);
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    // timeoutMs is how long the download may receive nothing (a large result arriving steadily is not cut off at ten minutes).
+    let timeout; const still = () => { clearTimeout(timeout); timeout = setTimeout(() => controller.abort(), timeoutMs); };
+    still();
     const temporary = join(rootReal, '.video-download-' + randomUUID());
     let handle;
     try {
@@ -47,7 +49,7 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
       let total = 0;
       for await (const chunk of response.body) {
         if (controller.signal.aborted || closed) throw fail(503, 'Video output preparation was stopped.');
-        total += chunk.length;
+        still(); total += chunk.length;
         if (total > maxBytes) { controller.abort(); throw fail(413, 'This recorded video exceeds the preparation limit.'); }
         let offset = 0;
         while (offset < chunk.length) { const { bytesWritten } = await handle.write(chunk, offset, chunk.length - offset); if (!bytesWritten) throw fail(500, 'The recorded video cache could not be written.'); offset += bytesWritten; }

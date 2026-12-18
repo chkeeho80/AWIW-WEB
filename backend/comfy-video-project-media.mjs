@@ -11,6 +11,7 @@ import { audioMixPlan } from './comfy-video-audio-filter.mjs';
 import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
+import { watchFfmpeg, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 
@@ -105,7 +106,7 @@ function voiceVideoRecord(value){
 // Timeline work is CPU-only and serialized. References are resolved by the job
 // service, so neither an HTTP path nor an FFmpeg option can become an input file.
 export async function createComfyVideoProjectMedia({ directory, resolveJobFile, resolveAssetFile, resolveAudioFile, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'),
-  processTimeoutMs = 600000, maxPending = 16, spawnProcess = spawn, upscale, filmSave } = {}) {
+  processTimeoutMs = 600000, stallTimeoutMs = FFMPEG_STALL_MS, maxPending = 16, spawnProcess = spawn, upscale, filmSave } = {}) {
   if (!directory || typeof resolveJobFile !== 'function') throw fail(500, 'Video project media requires private storage and a job-file resolver.');
   await fs.mkdir(directory, { recursive: true });
   if ((await fs.lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project media storage must be a private directory.');
@@ -146,21 +147,25 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     signal?.addEventListener('abort', abort, { once: true });
     pending.add(job); queue.push(job); pump(); return promise;
   }
-  function execute(binary, args, signal, limit = 2 * 1024 * 1024, rejectErrorOutput = false) {
+  // seconds: the length of video an FFmpeg run writes (an export step); its time limit grows with it and a stall stops it (ffmpeg-watch.mjs).
+  function execute(binary, args, signal, limit = 2 * 1024 * 1024, rejectErrorOutput = false, seconds = 0) {
     check(signal);
     return new Promise((resolve, reject) => {
       let child, finished = false, failure, size = 0, errorSize = 0; const chunks = [], errors = [];
-      const finish = (error, output) => { if (finished) return; finished = true; clearTimeout(timer); signal.removeEventListener('abort', abort); error ? reject(error) : resolve(output); };
+      const finish = (error, output) => { if (finished) return; finished = true; watch.clear(); signal.removeEventListener('abort', abort); error ? reject(error) : resolve(output); };
       const stop = error => { if (!failure) failure = error; child?.kill('SIGKILL'); };
       const abort = () => stop(closed ? stopped() : canceled());
-      const timer = setTimeout(() => stop(fail(408, 'Video processing exceeded its time limit.')), processTimeoutMs);
+      const keep = data => { if (errorSize >= 8192 || !data.length) return; const part = data.subarray(0, 8192 - errorSize); errorSize += part.length; errors.push(part); };
+      const watch = watchFfmpeg({ args, seconds, baseMs: processTimeoutMs, stallMs: stallTimeoutMs,
+        onTimeout: () => stop(fail(408, 'Video processing exceeded its time limit.')), onStall: () => stop(fail(408, 'Video processing stopped making progress for two minutes, so it was stopped.')) });
       signal.addEventListener('abort', abort, { once: true });
-      try { child = spawnProcess(binary, args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+      try { child = spawnProcess(binary, watch.args, { shell: false, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
       catch (error) { finish(error); return; }
       child.stdout.on('data', data => { size += data.length; if (size > limit) stop(fail(413, 'Video processing output exceeded its limit.')); else chunks.push(data); });
-      child.stderr.on('data', data => { if (errorSize >= 8192) return; const part = data.subarray(0, 8192 - errorSize); errorSize += part.length; errors.push(part); });
+      child.stderr.on('data', data => keep(watch.text(data)));
       child.on('error', error => finish(error.code === 'ENOENT' ? fail(503, 'FFmpeg or FFprobe is unavailable. Reinstall AWIW dependencies.') : error));
       child.on('close', code => {
+        keep(watch.flush());
         if (failure) { finish(failure); return; }
         if (code !== 0) { finish(fail(422, 'The video could not be processed. ' + Buffer.concat(errors).toString('utf8').trim().slice(-1200))); return; }
         if (rejectErrorOutput && errorSize) { finish(fail(422, 'The complete evidence could not be decoded without media errors.')); return; }
@@ -642,7 +647,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           // The unchanged fixed-rate native clip already has the desired frames.
           // Remux it into the export container instead of compressing it again.
           await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', first.path, '-map', '0:v:0', ...audioOutput,
-            '-sn', '-dn', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1', '-c:v', 'copy', '-movflags', '+faststart', '-n', joined], signal);
+            '-sn', '-dn', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1', '-c:v', 'copy', '-movflags', '+faststart', '-n', joined], signal, undefined, false, first.duration);
           await first.assertCurrent();
         } else if (direct) {
           // A completed scene already has its canonical MP4. Encode its chosen
@@ -672,10 +677,10 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
             if (copyProcessed) {
               await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed.path,
                 '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1',
-                '-c:v', 'copy', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal);
+                '-c:v', 'copy', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal, undefined, false, duration);
               copiedUpscaleVideo = true;
             } else {
-              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed?.path || input.path, '-ss', String(processed ? 0 : input.trimStart), '-t', String(processed ? duration : input.trimEnd - input.trimStart), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps}${colorFilter ? ',' + colorFilter : ''}`, '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-bf', '0', '-pix_fmt', 'yuv420p', ...(colorFilter ? input.colorOptions : []), '-threads', '2', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal);
+              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed?.path || input.path, '-ss', String(processed ? 0 : input.trimStart), '-t', String(processed ? duration : input.trimEnd - input.trimStart), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps}${colorFilter ? ',' + colorFilter : ''}`, '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-bf', '0', '-pix_fmt', 'yuv420p', ...(colorFilter ? input.colorOptions : []), '-threads', '2', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal, undefined, false, duration);
             }
             await input.assertCurrent(); manifest.push(`file '${filename}'`, `duration ${duration}`);
             if (withOriginalAudio) {
@@ -685,7 +690,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
               const audioFilename = `audio-${String(index).padStart(4, '0')}.wav`, samples = Math.round(duration * 48000);
               const audioInput = input.hasAudio ? [...inputOptions, '-threads', '2', '-i', input.path] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'];
               const trim = input.hasAudio ? `atrim=start=${input.trimStart}:end=${input.trimEnd},asetpts=PTS-${input.trimStart}/TB,` : '';
-              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...audioInput, '-map', '0:a:0', '-vn', '-sn', '-dn', '-map_metadata', '-1', '-af', `${trim}aresample=48000:async=1:first_pts=0,aformat=sample_fmts=s16:channel_layouts=stereo,apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB`, '-c:a', 'pcm_s16le', '-threads', '2', '-n', path.join(scratch, audioFilename)], signal);
+              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...audioInput, '-map', '0:a:0', '-vn', '-sn', '-dn', '-map_metadata', '-1', '-af', `${trim}aresample=48000:async=1:first_pts=0,aformat=sample_fmts=s16:channel_layouts=stereo,apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB`, '-c:a', 'pcm_s16le', '-threads', '2', '-n', path.join(scratch, audioFilename)], signal, undefined, false, duration);
               await input.assertCurrent(); audioManifest.push(`file '${audioFilename}'`);
             }
           }
@@ -700,7 +705,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           // exact encoded packet payload while the original audio is restored.
           const videoInput = copiedUpscaleVideo ? [...inputOptions, '-i', path.join(scratch, 'clip-0000.mp4')]
             : ['-protocol_whitelist', 'file,pipe', '-f', 'concat', '-safe', '1', '-i', list];
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...videoInput, ...audioInput, '-map', '0:v:0', ...audioOutput, '-c:v', 'copy', '-t', String(assembledDuration), '-threads', '2', '-map_metadata', '-1', '-movflags', '+faststart', '-n', joined], signal);
+          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...videoInput, ...audioInput, '-map', '0:v:0', ...audioOutput, '-c:v', 'copy', '-t', String(assembledDuration), '-threads', '2', '-map_metadata', '-1', '-movflags', '+faststart', '-n', joined], signal, undefined, false, assembledDuration);
         }
         let actual = direct ? { width: first.width, height: first.height, fps: first.fps, duration: first.duration, hasAudio: first.hasAudio } : await inspect(joined, signal), encoded = joined;
         if (trackInput) {
@@ -711,7 +716,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           await report({ stage: 'mixing-audio' });
           await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined, ...audioInputOptions, '-threads', '2', '-i', trackInput.path,
             '-filter_complex_threads', '2', '-filter_complex', mix.filter, '-map', '0:v:0', '-map', mix.output, '-sn', '-dn', '-map_metadata', '-1',
-            '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-t', String(actual.duration), '-threads', '2', '-movflags', '+faststart', '-n', mixed], signal);
+            '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-t', String(actual.duration), '-threads', '2', '-movflags', '+faststart', '-n', mixed], signal, undefined, false, actual.duration);
           await trackInput.assertCurrent();
           joined = mixed; encoded = joined; actual = await inspect(joined, signal);
         }
@@ -724,7 +729,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
             webp: ['-c:v', 'libwebp_anim', '-lossless', '0', '-quality', '85', '-compression_level', '4', '-loop', '0'],
           };
           const audioOutput = actual.hasAudio && format !== 'webp' ? ['-map', '0:a:0', '-c:a', format === 'webm' ? 'libopus' : 'pcm_s16le', ...(format === 'webm' ? ['-b:a', '160k'] : []), '-ar', '48000', '-ac', '2'] : ['-an'];
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined, '-map', '0:v:0', ...audioOutput, '-sn', '-dn', '-map_metadata', '-1', ...codecs[format], '-t', String(actual.duration), '-threads', '2', '-n', encoded], signal);
+          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined, '-map', '0:v:0', ...audioOutput, '-sn', '-dn', '-map_metadata', '-1', ...codecs[format], '-t', String(actual.duration), '-threads', '2', '-n', encoded], signal, undefined, false, actual.duration);
           if (format === 'webp') {
             // Bundled FFmpeg can encode animated WebP but cannot decode it.
             // Buffering compressed bytes avoids libvips retaining a Windows

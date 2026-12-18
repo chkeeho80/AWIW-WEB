@@ -1,7 +1,7 @@
 import { createWorkControls } from './reminique-work-controls.js';
 import { renderComposerWorkbar, patchComposerWorkTabs, syncComposerWorkPill, renderWorkDialogs, renderSavedWorkRow, renderSavedWorkControls, renderWorkMoreMenu, bindWorkMoreMenu, renderWorkSaved, workSavedText, workText, workEscape, isDefaultWorkTitle } from './composer-workbar.js';
 import { renderComposerIconButton } from './composer-controls.js';
-import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted } from './composer-work-merge.js';
+import { mergeComposerWorks, sameComposerWorkState, composerWorkIsDeleted, COMPOSER_WORK_LIMIT } from './composer-work-merge.js';
 import { iconPath } from './icons.js';
 import { getLocale } from './i18n.js';
 import { autoWorkTitle, describeSavedWork, savedWorkMatches } from './composer-work-summary.js';
@@ -19,7 +19,7 @@ const changeKey=value=>JSON.stringify(value,(key,item)=>{
 });
 const id=()=>globalThis.crypto.randomUUID();
 const now=()=>new Date().toISOString();
-const validState=value=>value && Array.isArray(value.items) && value.items.filter(item=>!composerWorkIsDeleted(item)).length<=128 && Array.isArray(value.openIds) && value.openIds.length<=16
+const validState=value=>value && Array.isArray(value.items) && value.items.filter(item=>!composerWorkIsDeleted(item)).length<=COMPOSER_WORK_LIMIT && Array.isArray(value.openIds) && value.openIds.length<=16
   && value.items.every(item=>item && typeof item.id==='string' && typeof item.title==='string' && item.snapshot && typeof item.snapshot==='object')
   && (value.tombstones===undefined||Array.isArray(value.tombstones)&&value.tombstones.every(row=>row&&typeof row.id==='string'&&typeof row.deletedAt==='string'&&Number.isFinite(Date.parse(row.deletedAt))))
   && new Set(value.items.map(item=>item.id)).size===value.items.length && value.openIds.every(key=>value.items.some(item=>item.id===key&&!composerWorkIsDeleted(item)))
@@ -83,7 +83,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   function makeRoom(){while(state.openIds.length>=16){const oldest=state.openIds.find(key=>key!==state.activeId);if(!oldest)break;state.openIds=state.openIds.filter(key=>key!==oldest);stateVersion++;dirty=true;}}
   function promoteDraft(){
     if(!draftActive||!draftWork)return true;
-    makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){draftNeedsRecovery=true;serverError=workText(state.openIds.length>=16?'limit':'mergeLimit');writeCache();return false;}
+    makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=COMPOSER_WORK_LIMIT){draftNeedsRecovery=true;serverError=workText(state.openIds.length>=16?'limit':'mergeLimit');writeCache();return false;}
     state.items.push(draftWork);state.openIds.push(draftWork.id);state.activeId=draftWork.id;
     draftWork=null;draftActive=false;draftNeedsRecovery=false;serverError='';stateVersion++;dirty=true;workDirty=true;writeCache();schedule();return true;
   }
@@ -322,7 +322,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
   }
   async function add(snapshot,title){
     if(blocked()){toast(workText('busy'));return false;}
-    makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128){toast(workText('limit'));return false;}
+    makeRoom();if(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=COMPOSER_WORK_LIMIT){toast(workText(state.openIds.length>=16?'limit':'countLimit',{count:COMPOSER_WORK_LIMIT}));return false;}
     capture();const item={id:id(),title:title.slice(0,160),snapshot:copy(snapshot),updatedAt:now(),saveKind:'auto'};
     state.items.push(item);try{if(!await select(item.id)){state.items=state.items.filter(row=>row.id!==item.id);return false;}changed();return true;}
     catch(cause){state.items=state.items.filter(row=>row.id!==item.id);writeCache();notify();throw cause;}
@@ -333,7 +333,7 @@ export function createComposerWorkSession({kind,storage,store,getSnapshot,applyS
     const own=lifecycle,next=snapshot===undefined?await createSnapshot():snapshot;
     if(own!==lifecycle||blocked())return false;
     if(!transient)return add(next,title);
-    if(hasAuthoredContent(next))makeRoom();if(hasAuthoredContent(next)&&(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=128)){toast(workText('limit'));return false;}
+    if(hasAuthoredContent(next))makeRoom();if(hasAuthoredContent(next)&&(state.openIds.length>=16||state.items.filter(item=>!composerWorkIsDeleted(item)).length>=COMPOSER_WORK_LIMIT)){toast(workText(state.openIds.length>=16?'limit':'countLimit',{count:COMPOSER_WORK_LIMIT}));return false;}
     capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId,previousId=state.activeId,previousOpen=[...state.openIds];
     const created={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};
     draftWork=created;draftActive=true;home=false;appliedWorkId='';

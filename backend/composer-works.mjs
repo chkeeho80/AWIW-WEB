@@ -7,6 +7,7 @@ import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 import { fail } from './app-error.mjs';
+import { COMPOSER_WORK_LIMIT } from '../src/composer-work-merge.js';
 
 const kinds=['image','music','voice','motion'];
 const object=value=>value && typeof value==='object' && !Array.isArray(value);
@@ -41,7 +42,7 @@ export function normalizeComposerWorks(value) {
     return {id:item.id,title:item.title.trim(),snapshot:structuredClone(item.snapshot),updatedAt:item.updatedAt,
       ...(item.saveKind?{saveKind:item.saveKind}:{}),...(item.autoTitle&&item.autoTitle===item.title.trim()?{autoTitle:item.autoTitle}:{}),...Object.fromEntries(['savedAt','deletedAt','restoredAt'].filter(key=>item[key]!==undefined).map(key=>[key,item[key]]))};
   });
-  if(items.filter(item=>!item.deletedAt).length>128)throw fail(400,'Too many active composer works.');
+  if(items.filter(item=>!item.deletedAt).length>COMPOSER_WORK_LIMIT)throw fail(400,`One kind keeps at most ${COMPOSER_WORK_LIMIT} works outside the trash. Delete some before adding more.`);
   const openIds=[...new Set(value.openIds)];
   if(openIds.length!==value.openIds.length||openIds.some(id=>!identifiers.has(id)||items.find(item=>item.id===id).deletedAt)||typeof value.activeId!=='string'||(value.activeId&&!openIds.includes(value.activeId))||(!value.activeId&&openIds.length))throw fail(400,'Invalid open work tabs.');
   const markers=deletionMarkers(value.tombstones),result={items,openIds,activeId:value.activeId,...(markers.length?{tombstones:markers}:{})};

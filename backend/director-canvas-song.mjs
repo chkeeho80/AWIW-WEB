@@ -9,7 +9,6 @@ import { probeClip, runFfmpeg } from './director-canvas-join.mjs';
 import { fail } from './app-error.mjs';
 
 const round = value => Math.round(value * 100) / 100;
-export const SONG_CUT = Object.freeze({ min: 2, max: 15, slack: 0.06, lead: 2.5, tail: 3.5 });
 const SONG_PAD = 1.5, SONG_ALIGN_CALLS = 20, SONG_HEARD = 0.5;
 // Listening for a line that looks too long: stretches of this many seconds, this far apart; at most this many lines of a song.
 const SONG_EAR = 3, SONG_EAR_STEP = 1.5, SONG_LONG = 1.6, SONG_EAR_LINES = 6;
@@ -161,31 +160,4 @@ export function layoutSong(seconds, cuts) {
   scale = Math.max(SONG_LAYOUT.minWidth / seconds, Math.min(SONG_LAYOUT.maxWidth / seconds, scale));
   const ends = [], columns = cuts.map(cut => { const x = Math.round(cut.at * scale); let lane = ends.findIndex(end => x >= end); if (lane < 0) lane = ends.length; ends[lane] = x + SONG_LAYOUT.column; return { x, lane }; });
   return { scale, width: Math.round(seconds * scale), columns };
-}
-
-// The bar line nearest to a moment of the song, when one is near enough.
-export function nearestBar(song, time, within = 0.75) { let best = null; for (const bar of song?.bars || []) if (Math.abs(bar - time) <= within && (best === null || Math.abs(bar - time) < Math.abs(best - time))) best = bar; return best; }
-
-// A cut list against its song: the cuts follow one another without a gap from the first second to the last, each
-// is a length a video can be, and no sung line is cut through. cuts: [{ title, at, seconds, sing }], in any order.
-export function lintSongCuts(cuts, song) {
-  const problems = [], list = cuts.filter(cut => Number.isFinite(cut.at)).sort((a, b) => a.at - b.at), name = cut => cut.title || `the cut at ${cut.at}`;
-  if (!list.length) return ['No video card says where in the song it sits ("at").'];
-  if (list[0].at > SONG_CUT.slack) problems.push(`The first cut starts at ${list[0].at}, not at 0: the song has no picture before it.`);
-  list.forEach((cut, index) => { const next = list[index + 1], until = next ? next.at : song.seconds, slot = round(until - cut.at);
-    if (slot < SONG_CUT.min - SONG_CUT.slack) problems.push(`${name(cut)} lasts ${slot} s until the next cut: a video is at least ${SONG_CUT.min} s.`);
-    if (slot > SONG_CUT.max + SONG_CUT.slack) problems.push(`${name(cut)} lasts ${slot} s until the next cut: a video is at most ${SONG_CUT.max} s — cut it in two.`);
-    if (Number.isFinite(cut.seconds) && cut.seconds + SONG_CUT.slack < Math.min(slot, SONG_CUT.max)) problems.push(`${name(cut)} is ${cut.seconds} s long but has to fill ${slot} s: set "seconds" to ${Math.min(SONG_CUT.max, Math.ceil(slot - SONG_CUT.slack))}.`);
-    if (next) for (const line of song.lines || []) if (line.from + (line.about ? 1 : 0.25) < next.at && line.to - (line.about ? 1 : 0.25) > next.at) { problems.push(`The cut at ${next.at} falls inside the sung line "${line.text.slice(0, 40)}" (${line.from}–${line.to}): cut before or after the line.`); break; } });
-  // Where the singer sings, there are words to sing: a performance cut holds lines and little else.
-  if (song.lines?.length) { let running = 0; list.forEach((cut, index) => { const until = list[index + 1] ? list[index + 1].at : song.seconds, sung = song.lines.filter(line => line.to - 0.25 > cut.at && line.from + 0.25 < until);
-    running = cut.sing ? running + 1 : 0; if (running === 3) problems.push(`${name(cut)} is the third performance cut running: put an image cut between, or make one of the three an image cut.`);
-    if (!cut.sing) return;
-    if (!sung.length) { problems.push(`${name(cut)} is a performance cut, but no line is sung between ${cut.at} and ${round(until)}: make it an image cut ("sing" left out).`); return; }
-    const lead = round(sung[0].from - cut.at), tail = round(until - sung.at(-1).to);
-    if (lead > SONG_CUT.lead) problems.push(`${name(cut)} begins ${lead} s before its first line ("${sung[0].text.slice(0, 30)}" at ${sung[0].from}): the singer would stand there with nothing to sing. Begin it nearer the line and give the seconds before to an image cut.`);
-    if (tail > SONG_CUT.tail) problems.push(`${name(cut)} goes on ${tail} s after its last line ("${sung.at(-1).text.slice(0, 30)}" ends at ${sung.at(-1).to}): end it nearer the line and give the seconds after to an image cut.`); }); }
-  const end = list.at(-1).at + (Number.isFinite(list.at(-1).seconds) ? list.at(-1).seconds : SONG_CUT.max);
-  if (end + SONG_CUT.slack < song.seconds && song.seconds - list.at(-1).at > SONG_CUT.max) problems.push(`The last cut ends at ${round(end)} but the song is ${song.seconds} s long: the end has no picture.`);
-  return problems.slice(0, 12);
 }

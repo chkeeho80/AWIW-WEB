@@ -73,13 +73,11 @@ const fields = APPEARANCE_GROUPS.flatMap(group => group.fields);
 const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const placeText = (value, limit) => typeof value === 'string' ? value.replace(/[\0]+/g, '').replace(/[\r\n]+/g, ' ').trim().slice(0, limit) : '';
-// Scene outfits: what this person wears in a given scene ("a white towel around the waist, wet hair, barefoot"), each with a
-// full-body picture of them in it made from their approved full-body view. The base views stay in swimwear; a shoot or a
-// realization picks an outfit so the video model dresses them from that picture. "tries" keeps the earlier takes to go back to;
-// "pending" is the generation being made (its request, to read back).
-export const CHARACTER_OUTFIT_LIMIT = 12, CHARACTER_OUTFIT_TRIES = 6;
+// Scene outfits were removed (2026-12-18): clothes are made on the canvas for each scene. A saved character may still hold its
+// old outfits; they are read and kept as they are (never changed or dropped), and their pictures stay protected from deletion.
+const CHARACTER_OUTFIT_LIMIT = 12, CHARACTER_OUTFIT_TRIES = 6;
 const outfitPicture = item => item && typeof item === 'object' && identifier(item.assetId) ? { assetId: item.assetId, ...(Number.isInteger(item.width) && item.width > 0 ? { width: item.width } : {}), ...(Number.isInteger(item.height) && item.height > 0 ? { height: item.height } : {}), ...(Number.isFinite(item.score) ? { score: Math.round(item.score * 1000) / 1000 } : {}) } : null;
-export function characterOutfits(value) {
+function characterOutfits(value) {
   const seen = new Set();
   return (Array.isArray(value) ? value : []).filter(row => row && typeof row === 'object' && identifier(row.id) && placeText(row.name, 60) && !seen.has(row.id) && seen.add(row.id)).slice(0, CHARACTER_OUTFIT_LIMIT)
     .map(row => { const picture = outfitPicture(row), pending = row.pending && typeof row.pending === 'object' && /^[0-9a-f-]{36}$/.test(row.pending.requestId || '') && identifier(row.pending.environmentId) ? row.pending : null;

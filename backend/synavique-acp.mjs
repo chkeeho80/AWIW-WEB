@@ -25,9 +25,13 @@ export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminat
   const abort = () => finish(failure('CANCELLED', 'AI request was cancelled.'));
   child.stdin.on('error', () => {});
   child.stderr.on('data', chunk => { bytes += chunk.length; if (bytes > 8 * MAX_LINE) finish(failure('OUTPUT_LIMIT', 'CLI output limit exceeded.')); });
+  // An idle request (the prompt itself) is timed from the CLI's last output, and not at all while it waits for the person's yes.
+  let asking = 0;
+  const rearm = () => { for (const entry of pending.values()) if (entry.idle) entry.arm(); };
   child.stdout.on('data', chunk => {
     bytes += chunk.length;
     if (bytes > 16 * MAX_LINE) { finish(failure('OUTPUT_LIMIT', 'CLI output limit exceeded.')); return; }
+    rearm();
     buffer += decoder.write(chunk);
     if (buffer.length > MAX_LINE && !buffer.includes('\n')) { finish(failure('OUTPUT_LIMIT', 'ACP message limit exceeded.')); return; }
     let index;
@@ -41,9 +45,10 @@ export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminat
           try { onUpdate(message.params); } catch { finish(failure('ACP_PROTOCOL', 'Unsupported ACP update.')); }
         } else if (message.id !== undefined) {
           if (message.method === 'session/request_permission') {
+            asking += 1; rearm();
             Promise.resolve().then(() => onPermission?.(message.params)).then(outcome => {
               send({ id: message.id, result: { outcome: outcome || { outcome: 'cancelled' } } });
-            }).catch(() => send({ id: message.id, result: { outcome: { outcome: 'cancelled' } } }));
+            }).catch(() => send({ id: message.id, result: { outcome: { outcome: 'cancelled' } } })).finally(() => { asking -= 1; rearm(); });
           } else send({ id: message.id, error: { code: -32601, message: 'This client capability is not available.' } });
         }
       } else if (pending.has(message.id)) {
@@ -59,12 +64,14 @@ export function connectSynaviqueAcp({ provider, spec, cwd, env, signal, terminat
   signal?.addEventListener('abort', abort, { once: true });
   if (signal?.aborted) abort();
   return {
-    request(method, params, timeout = 20000) {
+    request(method, params, timeout = 20000, idle = false) {
       if (closed) return Promise.reject(failure('CLI_CLOSED', 'The AI CLI connection closed.'));
       return new Promise((resolve, reject) => {
-        const id = ++serial;
-        const timer = setTimeout(() => { finish(failure('TIMEOUT', 'The AI CLI request timed out.')); }, timeout);
-        timer.unref?.(); pending.set(id, { resolve, reject, timer }); send({ id, method, params });
+        const id = ++serial, entry = { resolve, reject, timer: null, idle };
+        entry.arm = () => { clearTimeout(entry.timer); entry.timer = null; if (idle && asking) return;
+          entry.timer = setTimeout(() => { finish(failure('TIMEOUT', idle ? `The AI CLI sent nothing for ${Math.max(1, Math.round(timeout / 60000))} minutes, so it was stopped.` : 'The AI CLI request timed out.')); }, timeout);
+          entry.timer.unref?.(); };
+        entry.arm(); pending.set(id, entry); send({ id, method, params });
       });
     },
     close() { finish(failure('CLI_CLOSED', 'The AI CLI connection closed.')); return whenClosed; },
@@ -149,7 +156,7 @@ export async function runSynaviqueAcp({ client, provider, cwd, material, setting
   if (material.images.length && initialize.agentCapabilities?.promptCapabilities?.image !== true) throw failure('ATTACHMENT_UNSUPPORTED', 'This CLI does not support image input.');
   const prompt = [{ type: 'text', text: material.text }, ...material.images.map(image => ({ type: 'image', mimeType: image.mime, data: image.bytes.toString('base64') }))];
   onEvent({ type: 'input-submitted' });
-  const result = await client.request('session/prompt', { sessionId: session.sessionId, prompt }, 10 * 60 * 1000);
+  const result = await client.request('session/prompt', { sessionId: session.sessionId, prompt }, 10 * 60 * 1000, true);
   if (!['end_turn', 'max_tokens'].includes(result.stopReason)) throw failure(result.stopReason === 'cancelled' ? 'CANCELLED' : 'ACP_TURN_FAILED', 'The AI did not complete its response.');
   return result;
 }

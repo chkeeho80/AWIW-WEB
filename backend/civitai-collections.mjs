@@ -6,7 +6,8 @@ import { allowedMedia, fail, plainText } from './civitai-client.mjs';
 import { requiresExpandedCatalog, requireContentRatings, normalizeMediaRating, mediaAllowed } from './civitai-content-ratings.mjs';
 
 const ROOT = '/api/civitai/curate/collections';
-const MAX_REGISTERED = 100, MAX_CACHES = 16, MAX_SESSIONS = 64, SESSION_TTL = 10 * 60_000;
+// MAX_REGISTERED: collections a person registers (a small record each); roomy, refused with a message (it was 100).
+const MAX_REGISTERED = 1000, MAX_CACHES = 16, MAX_SESSIONS = 64, SESSION_TTL = 10 * 60_000;
 const positiveId = value => typeof value !== 'boolean' && /^[1-9]\d{0,9}$/.test(String(value)) && Number(value) <= 2147483647;
 const copy = value => structuredClone(value);
 const itemRevision = item => Number.isSafeInteger(item?.revision) && item.revision > 0 ? item.revision : 1;
@@ -200,7 +201,7 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
       let value;
       await commit(draft => {
         if (state.items.find(item => item.id === id) !== existing) throw fail(409, 'The registered collection changed while loading. Reopen it.');
-        if (!existing && draft.items.length >= MAX_REGISTERED) throw fail(409, 'This library already contains 100 collections.');
+        if (!existing && draft.items.length >= MAX_REGISTERED) throw fail(409, `This library already contains ${MAX_REGISTERED} collections.`);
         if (existing && itemRevision(existing) === Number.MAX_SAFE_INTEGER) throw fail(409, 'The registered collection revision cannot be incremented.');
         value = { ...item, itemCount: item.itemCount ?? existing?.itemCount ?? null, registeredAt: existing?.registeredAt || new Date().toISOString(), updatedAt: new Date().toISOString(), revision: existing ? itemRevision(existing) + 1 : 1 };
         if (existing) draft.items[draft.items.findIndex(item => item.id === id)] = value; else draft.items.push(value);

@@ -32,7 +32,10 @@ const FIELDS = ['title', 'working', 'genres', 'ratio', 'minutes', 'logline', 'in
 // (A change sets these first: what comes after is held against them.)
 const FIRST = ['tags', 'kinds', 'devices'];
 const firstOrder = (a, b) => (FIRST.includes(a) ? FIRST.indexOf(a) : 9) - (FIRST.includes(b) ? FIRST.indexOf(b) : 9);
-const LIMIT = { stories: 200, history: 400, episodes: 60, scenes: 40, cast: 12, kinds: 12, devices: 80, flow: 30, pairs: 12, lines: 20 };
+// How many a story holds. The counts a long series can reach (episodes, scenes, cast, devices, cuts and lines of a scene) are
+// roomy and refused with a message when passed (most), never cut off without a word; history drops its oldest (an undo list).
+const LIMIT = { stories: 100000, history: 400, episodes: 500, scenes: 200, cast: 60, kinds: 12, devices: 300, flow: 200, pairs: 12, lines: 200 };
+const most = (list, max, what) => { if (list.length > max) throw fail(413, `A story holds at most ${max} ${what}; this change has ${list.length}. Split it over another story or scene.`, 'story_too_many'); return list; };
 // A short list of "label: value" pairs (what a scene takes on, is set in, and leaves).
 const pairs = value => (Array.isArray(value) ? value : []).filter(plain).map(row => ({ k: words(row.k, 30).trim(), v: words(row.v, 200).trim() })).filter(row => row.k || row.v).slice(0, LIMIT.pairs);
 const keyed = (value, max) => { const seen = new Set(); return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ ...row, key: TAG_KEY.test(row.key || '') && !seen.has(row.key) ? row.key : 't' + randomUUID().slice(0, 8) }))
@@ -50,28 +53,28 @@ export function cleanField(name, value, story = null) {
     case 'intent': return words(value, 2000);
     case 'kinds': { const list = value === undefined ? structuredClone(BASE_KINDS) : keyed(value, LIMIT.kinds); return list.map(row => ({ key: row.key, name: words(row.name, 20).trim(), colour: TAG_COLOURS.includes(row.colour) ? row.colour : 'gray' })).filter(row => row.name); }
     case 'devices': { const kinds = story?.kinds || BASE_KINDS, seen = new Set();
-      return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ id: ID.test(row.id || '') && !seen.has(row.id) ? row.id : randomUUID(), kind: kinds.some(kind => kind.key === row.kind) ? row.kind : kinds[0]?.key || 'base',
+      return most((Array.isArray(value) ? value : []).filter(plain).map(row => ({ id: ID.test(row.id || '') && !seen.has(row.id) ? row.id : randomUUID(), kind: kinds.some(kind => kind.key === row.kind) ? row.kind : kinds[0]?.key || 'base',
         title: words(row.title, 120).trim(), line: words(row.line, 600), points: lines(row.points, 12, 200), state: DEVICE_STATES.includes(row.state) ? row.state : 'ready', planned: words(row.planned, 120).trim(), reveal: words(row.reveal, 120).trim() }))
-        .filter(row => row.title && !seen.has(row.id) && seen.add(row.id)).slice(0, LIMIT.devices); }
-    case 'cast': return (Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '')).slice(0, LIMIT.cast)
+        .filter(row => row.title && !seen.has(row.id) && seen.add(row.id)), LIMIT.devices, 'devices'); }
+    case 'cast': return most((Array.isArray(value) ? value : []).filter(row => plain(row) && CHAR.test(row.characterId || '')), LIMIT.cast, 'people in its cast')
       .map(row => ({ characterId: row.characterId, role: words(row.role, 80), want: words(row.want, 400), hide: words(row.hide, 400), speech: words(row.speech, 400), bond: words(row.bond, 600) }));
     case 'needs': return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ name: words(row.name, 80).trim(), by: words(row.by, 80).trim() })).filter(row => row.name).slice(0, 20);
     case 'rules': return lines(value, 40, 300);
     case 'tags': { const seen = new Set(); return (Array.isArray(value) ? value : []).filter(plain).map(row => ({ key: TAG_KEY.test(row.key || '') && !seen.has(row.key) ? row.key : 't' + randomUUID().slice(0, 8), name: words(row.name, 20).trim(), colour: TAG_COLOURS.includes(row.colour) ? row.colour : 'gray' }))
       .filter(row => row.name && !seen.has(row.key) && seen.add(row.key)).slice(0, 8); }
-    case 'episodes': return (Array.isArray(value) ? value : []).filter(plain).slice(0, LIMIT.episodes).map((row, index) => ({
+    case 'episodes': return most((Array.isArray(value) ? value : []).filter(plain), LIMIT.episodes, 'episodes').map((row, index) => ({
       id: ID.test(row.id || '') ? row.id : randomUUID(), no: index + 1, title: words(row.title, 120), line: words(row.line, 400),
-      scenes: (Array.isArray(row.scenes) ? row.scenes : []).filter(plain).slice(0, LIMIT.scenes).map(scene => ({
+      scenes: most((Array.isArray(row.scenes) ? row.scenes : []).filter(plain), LIMIT.scenes, 'scenes in one episode').map(scene => ({
         id: ID.test(scene.id || '') ? scene.id : randomUUID(), title: words(scene.title, 120), line: words(scene.line, 600),
         beats: [...new Set((Array.isArray(scene.beats) ? scene.beats : []).filter(beat => TAG_KEY.test(beat || '') && (!story?.tags || story.tags.some(tag => tag.key === beat))))].slice(0, 8),
         memo: words(scene.memo, 600), situation: words(scene.situation, 1200), carryIn: pairs(scene.carryIn), setup: pairs(scene.setup), carryOut: pairs(scene.carryOut),
-        flow: (Array.isArray(scene.flow) ? scene.flow : []).filter(plain).map(cut => ({ text: words(cut.text, 300).trim(),
+        flow: most((Array.isArray(scene.flow) ? scene.flow : []).filter(plain).map(cut => ({ text: words(cut.text, 300).trim(),
           // What the viewer must see or feel in the cut (kept whatever happens in the making), and how it is shown (size, view,
           // who comes into the frame): the director's choice, which the canvas may change with the person's yes, writing it back here.
           ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 200).trim() ? { shot: words(cut.shot, 200).trim() } : {}),
-          ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}), tag: story?.tags?.some(tag => tag.key === cut.tag) ? cut.tag : '', secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
+          ...(words(cut.changed, 300).trim() ? { changed: words(cut.changed, 300).trim() } : {}), tag: story?.tags?.some(tag => tag.key === cut.tag) ? cut.tag : '', secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text), LIMIT.flow, 'cuts in one scene'),
         // The scene's direction (a pass of its own after the story): the cuts the canvas makes, each with the flow steps it shows.
-        cuts: (Array.isArray(scene.cuts) ? scene.cuts : []).filter(plain).map(cut => ({ flow: [...new Set((Array.isArray(cut.flow) ? cut.flow : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= LIMIT.flow))].slice(0, 6),
+        cuts: most((Array.isArray(scene.cuts) ? scene.cuts : []).filter(plain).map(cut => ({ flow: [...new Set((Array.isArray(cut.flow) ? cut.flow : []).map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= LIMIT.flow))].slice(0, 6),
           // Its beat: the one moment the viewer must see (the cut plays that and nothing more, 2026-12-01).
           ...(words(cut.beat, 200).trim() ? { beat: words(cut.beat, 200).trim() } : {}),
           text: words(cut.text, 300).trim(), ...(words(cut.intent, 200).trim() ? { intent: words(cut.intent, 200).trim() } : {}), ...(words(cut.shot, 300).trim() ? { shot: words(cut.shot, 300).trim() } : {}),
@@ -79,8 +82,8 @@ export function cleanField(name, value, story = null) {
           // Where its camera stands and what it looks at, in words, and how it moves.
           ...(plain(cut.camera) ? { camera: { ...(words(cut.camera.where, 240).trim() ? { where: words(cut.camera.where, 240).trim() } : {}),
             ...(['fixed', 'follow', 'follow-two', 'push', 'pull'].includes(cut.camera.move) ? { move: cut.camera.move } : {}) } } : {}),
-          secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text).slice(0, LIMIT.flow),
-        lines: (Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text).slice(0, LIMIT.lines),
+          secs: Math.max(0, Math.min(600, Math.round(Number(cut.secs) || 0))) })).filter(cut => cut.text), LIMIT.flow, 'cuts in one scene'),
+        lines: most((Array.isArray(scene.lines) ? scene.lines : []).filter(plain).map(row => ({ who: CHAR.test(row.who || '') ? row.who : '', text: words(row.text, 300).trim(), tone: words(row.tone, 80).trim() })).filter(row => row.text), LIMIT.lines, 'lines in one scene'),
         devices: (Array.isArray(scene.devices) ? scene.devices : []).filter(plain).filter((row, i, all) => (!story?.devices || story.devices.some(device => device.id === row.id)) && ID.test(row.id || '') && all.findIndex(other => other.id === row.id) === i)
           .map(row => ({ id: row.id, use: SCENE_USES.includes(row.use) ? row.use : 'use' })).slice(0, 20),
         // Where it happens: a place, in words.

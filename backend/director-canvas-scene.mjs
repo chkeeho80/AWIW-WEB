@@ -115,7 +115,7 @@ export function sceneLint(steps = []) {
   if (!cuts.length) return problems;
   const wired = step => (Array.isArray(step.from) ? step.from : step.from === undefined ? [] : [step.from]).map(ref => byRef.get(ref)).filter(Boolean);
   const dressed = new Set(steps.filter(step => step?.op === 'wire' && byRef.get(step.to)?.kind === 'character' && byRef.get(step.from)?.kind === 'image').map(step => step.to));
-  for (const person of people) if (person.ref && !dressed.has(person.ref) && !person.outfitId) problems.push(`"${person.title}" has nothing to wear: make a picture of the clothes alone (an image card with "prop": true) and wire it into the character card, or the clothes change from cut to cut.`);
+  for (const person of people) if (person.ref && !dressed.has(person.ref)) problems.push(`"${person.title}" has nothing to wear: make a picture of the clothes alone (an image card with "prop": true) and wire it into the character card, or the clothes change from cut to cut.`);
   for (const cut of cuts) { const name = String(cut.title || 'a cut'), from = wired(cut), cast = from.filter(step => step.kind === 'character'), words = String(cut.prompt || '');
     if (!cast.length) continue;
     if (cut.via !== 'reference' || cut.start !== false) problems.push(`"${name}" is not drawn from the people's pictures: give it "via": "reference" and "start": false, and wire in the place view and each character — never a picture with the people already in it.`);

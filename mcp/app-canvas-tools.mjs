@@ -47,14 +47,14 @@ export const CANVAS_GUIDE = [
 // The characters a canvas can hold: those of Character Studio that have approved pictures.
 export const canvasCharacterList = data => (data?.state?.items || []).filter(item => item && typeof item === 'object' && typeof item.id === 'string').map(item => ({ characterId: item.id, name: item.name || '',
   pictures: VIEWS.map(view => ({ view, ...item.references?.[view] })).filter(row => row.approved === true && typeof row.assetId === 'string').map(row => ({ assetId: row.assetId, view: row.view })),
-  ...(typeof item.voiceId === 'string' && item.voiceId ? { voiceId: item.voiceId } : {}), ...(item.voice?.savedAt ? { ownVoice: true } : {}), ...(Array.isArray(item.outfits) && item.outfits.length ? { outfits: item.outfits.map(row => ({ id: row.id, name: row.name, wear: row.wear || '', kept: row.approved === true && Boolean(row.assetId) })) } : {}) })).filter(item => item.pictures.length);
+  ...(typeof item.voiceId === 'string' && item.voiceId ? { voiceId: item.voiceId } : {}), ...(item.voice?.savedAt ? { ownVoice: true } : {}) })).filter(item => item.pictures.length);
 
 export function createAppCanvasTools(http) {
   const tools = [];
   const request = (spec, options) => { options?.signal?.throwIfAborted(); return http.request(spec, options); };
   const add = (name, title, description, shape, readOnly, execute) => { const inputSchema = z.strictObject(shape);
     tools.push({ name: `awiw_canvas_${name}`, title, description: description + (readOnly ? '' : recover), inputSchema, annotations: { ...(readOnly ? readonlyHints : writeHints) },
-      appEffect: { domain: 'video', action: readOnly ? 'read' : name, confirmation: name === 'trash_purge' ? 'required' : 'none', summary: title },
+      appEffect: { domain: 'video', action: readOnly ? 'read' : name, confirmation: ['trash_purge', 'sweep'].includes(name) ? 'required' : 'none', summary: title },
       async execute(input, options = {}) { const parsed = inputSchema.parse(input); options.signal?.throwIfAborted(); const value = await execute(parsed, options);
         if (Buffer.byteLength(JSON.stringify(value)) > 390000) throw fail(413, 'The canvas response is too large.'); return value; } });
   };

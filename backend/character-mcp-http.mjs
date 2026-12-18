@@ -1,8 +1,5 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { characterOutfits, CHARACTER_OUTFIT_TRIES } from '../src/character-studio-state.js';
-import { normalizeCharacterGeneration } from '../src/character-studio-state.js';
-import { randomUUID } from 'node:crypto';
 import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance, characterCurrentView } from '../src/character-studio-state.js';
 import { createCharacterStudioApi } from '../src/character-studio-api.js';
 import { characterCandidateSettings,characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
@@ -41,7 +38,7 @@ function response(saved,id,extra={}){
 }
 
 /** The same collection, API adapter and pure generation builders used by the Character UI. */
-export function createCharacterMcpService({characterStudio,sharedRequest,readAsset,faceScore=null}={}){
+export function createCharacterMcpService({characterStudio,sharedRequest,readAsset}={}){
   if(!characterStudio?.get||!characterStudio?.save||!characterStudio?.lifecycle||typeof sharedRequest!=='function'||typeof readAsset!=='function')throw new TypeError('Use the existing Character collection, shared Composer connection and Gallery owners.');
   let tail=Promise.resolve();
   function apiFor(context){
@@ -168,88 +165,6 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     });
     return response(saved,draft.id,{job:publicJob(saved.state.items.find(row=>row.id===draft.id).jobs.find(row=>row.requestId===job.requestId)),savedAssetId:asset?.assetId});
   }
-  // ---------- scene outfits ----------
-  // The same person dressed for a scene: made from their approved full-body view (else the front view, else the face) with
-  // FLUX.3 reference edit, which keeps the face, hair and build and changes the clothes. Nothing in the base views changes.
-  const outfitPrompt=(row,face)=>'The same man as in the first picture'+(face?', with his face exactly as in the second picture (a close-up of the same man): the same eyes, nose, mouth, jaw and face shape':'')+'. Keep his face, hair, skin tone, body build and proportions exactly as they are. Change only what he wears: '+row.wear.replace(/[.\s]+$/,'')+'. '+
-    'Full body from head to feet, standing straight and facing the camera, arms relaxed at his sides, a calm neutral expression. Plain light gray studio background, soft even light. Anything worn stays securely in place and covers what it covers; no nudity. Nothing else changes.';
-  const outfitOf=(row,outfitId)=>{const found=(row.outfits||[]).find(value=>value.id===outfitId);if(!found)throw fail(404,'CHARACTER_OUTFIT_NOT_FOUND','Choose one of this character\u2019s outfits.');return found;};
-  const publicOutfit=value=>value?{id:value.id,name:value.name,wear:value.wear,...(value.assetId?{assetId:value.assetId,width:value.width,height:value.height,...(Number.isFinite((value.tries||[]).find(row=>row.assetId===value.assetId)?.score)?{faceScore:(value.tries||[]).find(row=>row.assetId===value.assetId).score}:{})}:{}),approved:value.approved===true,tries:(value.tries||[]).map(row=>({assetId:row.assetId,...(Number.isFinite(row.score)?{faceScore:row.score}:{})})),...(value.pending?{pending:{status:value.pending.status,...(value.pending.error?{error:value.pending.error}:{})}}:{})}:null;
-  // Up to three takes are drawn and the one whose face is closest to the character's is kept as the outfit's picture (the same
-  // way as Character Studio's automatic views). A take is close enough to stop at 0.8: a 0.745 towel outfit was seen as clearly
-  // less like Leo, so the bar is above the full-body views' 0.6.
-  const OUTFIT_TAKES=3,OUTFIT_ENOUGH=.8;
-  async function outfitTake(api,draft,outfit,{environmentId,requestId}){
-    const ok=key=>draft.references?.[key]?.approved?draft.references[key]:null;
-    const anchor=ok('fullbody')||ok('front')||draft.candidates.find(row=>row.assetId===draft.canonicalId);
-    // The face close-up goes in as a second picture: a full-body source alone let the face drift.
-    const faceRow=ok('portrait')||draft.candidates.find(row=>row.assetId===draft.canonicalId);
-    const capability=(await api.editCatalog(environmentId)).editing?.flux3ReferenceEdit;
-    if(!capability?.available||capability.outputSize?.available!==true)throw fail(409,'CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
-    const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration?.fullbody,{dimensions:capability.outputSize});
-    const source=await api.prepareReferenceSource(environmentId,{assetId:anchor.assetId});
-    const face=faceRow?.assetId&&faceRow.assetId!==anchor.assetId?await api.prepareReferenceSource(environmentId,{assetId:faceRow.assetId}):null;
-    const mask=await sharp({create:{width:source.width,height:source.height,channels:3,background:'#fff'}}).png().toBuffer();
-    const settings=characterReferenceSettings({generationSettings,replacementPrompt:outfitPrompt(outfit,Boolean(face)),...(face?{referenceAssetId:faceRow.assetId}:{})},{source,reference:face,maskDataUrl:'data:image/png;base64,'+mask.toString('base64'),capability});
-    return api.generateReference(environmentId,{requestId,settings,name:'Character Studio · '+(draft.name||'Untitled')+' · 의상 · '+outfit.name});
-  }
-  async function outfitMake(input,context){
-    const api=apiFor(context),initial=await characterStudio.get(),draft=clone(rowOf(initial,input.characterId));
-    if(!draft.canonicalId)throw fail(409,'CHARACTER_IDENTITY_REQUIRED','Choose this character\u2019s face first.');
-    const ok=key=>draft.references?.[key]?.approved?draft.references[key]:null;
-    const anchor=ok('fullbody')||ok('front')||draft.candidates.find(row=>row.assetId===draft.canonicalId);
-    if(!anchor?.assetId)throw fail(409,'CHARACTER_IDENTITY_REQUIRED','Choose this character\u2019s face first.');
-    const outfitId=input.outfitId||'outfit_'+randomUUID().replace(/-/g,'').slice(0,16),now=new Date().toISOString();
-    const existing=(draft.outfits||[]).find(row=>row.id===outfitId);
-    if(input.outfitId&&!existing)throw fail(404,'CHARACTER_OUTFIT_NOT_FOUND','Choose one of this character\u2019s outfits.');
-    if(existing?.pending&&!['complete','failed','canceled'].includes(existing.pending.status))throw fail(409,'CHARACTER_BUSY','This outfit is still being made.');
-    if(!existing&&(draft.outfits||[]).length>=12)throw fail(409,'CHARACTER_OUTFIT_LIMIT','Keep at most 12 outfits; remove one first.');
-    const outfit={...(existing||{id:outfitId,createdAt:now,tries:[]}),name:input.name.trim(),wear:input.wear.trim(),pending:{requestId:input.requestId,environmentId:input.environmentId,status:'running',attempt:1,since:(existing?.tries||[]).length,createdAt:now}};
-    await mutate(draft.id,row=>{row.outfits=characterOutfits([...(row.outfits||[]).filter(value=>value.id!==outfitId),outfit]);});
-    try{
-      const result=await outfitTake(api,draft,outfit,{environmentId:input.environmentId,requestId:input.requestId});
-      outfit.pending={...outfit.pending,...(result.nativeId?{nativeId:result.nativeId}:{}),...(result.promptId?{promptId:result.promptId}:{}),status:result.status==='failed'?'failed':'running'};
-    }catch(error){outfit.pending={...outfit.pending,status:'failed',error:String(error?.message||error).slice(0,300)};}
-    const saved=await mutate(draft.id,row=>{row.outfits=characterOutfits([...(row.outfits||[]).filter(value=>value.id!==outfitId),outfit]);});
-    return response(saved,draft.id,{outfit:publicOutfit(characterOutfits(saved.state.items.find(row=>row.id===draft.id).outfits).find(row=>row.id===outfitId)),next:'Read the outfit again (about 15 seconds) until it has a picture, look at it, then keep it with approved true.'});
-  }
-  async function outfitRead(input,context){
-    const initial=await characterStudio.get(),draft=rowOf(initial,input.characterId,{live:false}),outfit=clone(outfitOf(draft,input.outfitId));
-    const pending=outfit.pending;
-    if(!pending||['complete','failed','canceled'].includes(pending.status))return response(initial,draft.id,{outfit:publicOutfit(outfit)});
-    const api=apiFor(context),result=await api.getReferenceJob(pending.environmentId,pending.requestId);
-    if(['failed','canceled'].includes(result.status))outfit.pending={...pending,status:result.status};
-    else if(result.status==='complete'){
-      const saved=result.asset?.assetId?result:await api.saveReference(pending.environmentId,{requestId:pending.requestId,name:'Character Studio · '+(draft.name||'Untitled')+' · 의상 · '+outfit.name});
-      const asset=saved.asset||saved;if(!asset.assetId)return response(initial,draft.id,{outfit:publicOutfit(outfit)});
-      const score=typeof faceScore==='function'?Number((await faceScore(draft.id,[asset.assetId]).catch(()=>[]))?.[0]?.score):NaN;
-      const picture={assetId:asset.assetId,width:result.result?.width||asset.width||0,height:result.result?.height||asset.height||0,...(Number.isFinite(score)?{score}:{})};
-      outfit.tries=[...(outfit.tries||[]).filter(row=>row.assetId!==picture.assetId),picture].slice(-CHARACTER_OUTFIT_TRIES);
-      const round=outfit.tries.slice(pending.since??0),attempt=pending.attempt||1;
-      if(pending.auto!==false&&Number.isFinite(score)&&score<OUTFIT_ENOUGH&&attempt<OUTFIT_TAKES){
-        // Not close enough yet: the next take of the same round.
-        const requestId=randomUUID();
-        try{const next=await outfitTake(apiFor(context),draft,outfit,{environmentId:pending.environmentId,requestId});outfit.pending={...pending,requestId,attempt:attempt+1,...(next.nativeId?{nativeId:next.nativeId}:{}),...(next.promptId?{promptId:next.promptId}:{}),status:'running'};}
-        catch(error){outfit.pending={...pending,status:'complete',error:String(error?.message||error).slice(0,300)};}
-      }else outfit.pending={...pending,status:'complete'};
-      // The outfit's picture is the closest take of this round (the last one when there are no scores); not kept yet.
-      const best=[...round].sort((a,b)=>(b.score??-1)-(a.score??-1))[0]||picture;
-      Object.assign(outfit,{assetId:best.assetId,width:best.width,height:best.height});delete outfit.approved;
-    }else return response(initial,draft.id,{outfit:publicOutfit(outfit)});
-    const saved=await mutate(draft.id,row=>{row.outfits=characterOutfits((row.outfits||[]).map(value=>value.id===outfit.id?outfit:value));});
-    return response(saved,draft.id,{outfit:publicOutfit(characterOutfits(saved.state.items.find(row=>row.id===draft.id).outfits).find(row=>row.id===outfit.id))});
-  }
-  async function outfitSet(input){
-    let gone=false;
-    const saved=await mutate(input.characterId,row=>{const outfit=outfitOf(row,input.outfitId);
-      if(input.remove){row.outfits=(row.outfits||[]).filter(value=>value.id!==input.outfitId);gone=true;return;}
-      if(input.name!==undefined&&input.name.trim())outfit.name=input.name.trim();
-      if(input.wear!==undefined&&input.wear.trim())outfit.wear=input.wear.trim();
-      if(input.use){const take=(outfit.tries||[]).find(value=>value.assetId===input.use);if(!take)throw fail(409,'CHARACTER_OUTFIT_TAKE','Choose one of this outfit\u2019s takes.');Object.assign(outfit,take);delete outfit.approved;}
-      if(input.approved!==undefined){if(input.approved&&!outfit.assetId)throw fail(409,'CHARACTER_OUTFIT_EMPTY','Make the outfit\u2019s picture first.');if(input.approved)outfit.approved=true;else delete outfit.approved;}
-      row.outfits=characterOutfits(row.outfits);});
-    return response(saved,input.characterId,{outfit:gone?null:publicOutfit(characterOutfits(saved.state.items.find(row=>row.id===input.characterId).outfits).find(row=>row.id===input.outfitId))});
-  }
   async function changeAsset(input){const asset=await image(input.assetId);return response(await mutate(input.characterId,row=>{idle(row);if(input.role==='candidate'){if(row.canonicalId)throw fail(409,'CHARACTER_IDENTITY_LOCKED','This character’s face is already chosen; start a new character for a different face.');if(!row.candidates.some(value=>value.assetId===asset.assetId))row.candidates.push(asset);}else{if(row.canonicalId!==input.canonicalId)throw fail(409,'CHARACTER_IDENTITY_CHANGED','Pin the current Character identity before replacing its reference.');replaceCharacterReference(row,input.role,asset);}}),input.characterId);}
   async function edited(input){const asset=await image(input.assetId),context={...input,token:input.requestId};return response(await mutate(input.characterId,row=>{if(row.lifecycleVersion!==context.expectedLifecycleVersion)throw fail(409,'CHARACTER_EDIT_TARGET_CHANGED','The Character lifecycle changed while this image was being edited.');const current=row.references[input.role];if(current?.assetId===asset.assetId&&current.characterEditToken===context.token)return;idle(row);applyCharacterEditedReceipt(row,context,{...asset,origin:'character-edit',characterEditToken:context.token,sourceAssetId:context.sourceAssetId,approved:false});}),input.characterId);}
   async function execute(name,input,context){
@@ -265,9 +180,6 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     if(name==='edited')return edited(input);
     if(name==='identity')return response(await mutate(input.characterId,row=>{idle(row);if(row.canonicalId){if(row.canonicalId!==input.assetId)throw fail(409,'CHARACTER_IDENTITY_LOCKED','This character’s face is already chosen; start a new character for a different face.');return;}const candidate=row.candidates.find(value=>value.assetId===input.assetId);if(!candidate)throw fail(409,'CHARACTER_CANDIDATE_REQUIRED','Select one of this character’s saved candidates.');if(candidate.appearance)row.appearance={...candidate.appearance};row.canonicalId=candidate.assetId;row.references.front={...candidate,approved:true};}),input.characterId);
     if(name==='approve')return response(await mutate(input.characterId,row=>{idle(row);const reference=characterCurrentView(row).references[input.role];if(reference?.assetId!==input.assetId)throw fail(409,'CHARACTER_REFERENCE_CHANGED','Inspect and approve this character’s current exact saved reference.');row.references[input.role].approved=input.approved;}),input.characterId);
-    if(name==='outfit')return outfitMake(input,context);
-    if(name==='outfitGet')return outfitRead(input,context);
-    if(name==='outfitSet')return outfitSet(input);
     if(name==='lifecycle'){const saved=await characterStudio.lifecycle({revision:input.revision,id:input.characterId,action:input.action});return response(saved,input.characterId);}
     throw fail(404,'CHARACTER_MCP_ROUTE_UNKNOWN','This Character operation is unavailable.');
   }
@@ -275,10 +187,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     if(!route?.startsWith(prefix+'/'))return null;
     const inputQuery=query instanceof URLSearchParams?Object.fromEntries(query):query;
     let name,input;const match=new RegExp('^'+prefix+'/characters/([A-Za-z0-9_-]{1,200})(?:/(candidate|reference|identity|asset|approve|edited|reference-settings|lifecycle|update|jobs/([A-Za-z0-9-]{1,200})(/save)?))?$').exec(route);
-    // Scene outfits: POST .../characters/:id/outfits (make or remake), GET .../outfits/:outfitId (read back), POST .../outfits/:outfitId (keep, rename, choose a take, remove).
-    const dressed=new RegExp('^'+prefix+'/characters/([A-Za-z0-9_-]{1,200})/outfits(?:/([A-Za-z0-9_-]{1,200}))?$').exec(route);
-    if(dressed){const characterId=dressed[1];if(!dressed[2]&&method==='POST'){name='outfit';input={...body,characterId};}else if(dressed[2]&&method==='GET'){name='outfitGet';input={characterId,outfitId:dressed[2]};}else if(dressed[2]&&method==='POST'){name='outfitSet';input={...body,characterId,outfitId:dressed[2]};}}
-    else if(route===prefix+'/catalog'&&method==='GET'){name='catalog';input=inputQuery;}
+    if(route===prefix+'/catalog'&&method==='GET'){name='catalog';input=inputQuery;}
     else if(route===prefix+'/characters'&&method==='GET'){name='list';input=inputQuery;}
     else if(route===prefix+'/characters'&&method==='POST'){name='create';input=body;}
     else if(match){const characterId=match[1];if(!match[2]&&method==='GET'){name='get';input={characterId};}else if(match[3]&&((!match[4]&&method==='GET')||(match[4]&&method==='POST'))){name=match[4]?'save':'job';input={...body,characterId,requestId:match[3]};}else if(method==='POST'&&!match[3]){name=match[2];input={...body,characterId};}}

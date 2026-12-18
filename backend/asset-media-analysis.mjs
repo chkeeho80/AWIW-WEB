@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
-import { waitForJob } from './job-wait.mjs';
+import { waitForJob, voiceRunMoved } from './job-wait.mjs';
 
 const require = createRequire(import.meta.url);
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/;
@@ -266,7 +266,9 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
     if (typeof resolved?.path !== 'string' || !path.isAbsolute(resolved.path)) throw unavailable();
     const binary = ffmpegPath || require('ffmpeg-static');
     const args = ['-v', 'error', '-nostdin', '-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'wav,mp3,flac,ogg,mov,aac',
-      '-i', resolved.path, '-ss', String(record.range.start), '-t', String(record.range.end - record.range.start), '-map', '0:a:0', '-vn', '-sn', '-dn', '-map_metadata', '-1',
+      // The seek is before -i: FFmpeg jumps to the range (still sample-exact when decoding) instead of decoding the whole
+      // file up to it, so a 30-second range near the end of a four-hour recording takes as long as one at its start.
+      '-ss', String(record.range.start), '-i', resolved.path, '-t', String(record.range.end - record.range.start), '-map', '0:a:0', '-vn', '-sn', '-dn', '-map_metadata', '-1',
       '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', '-f', 'wav', 'pipe:1'];
     const bytes = await new Promise((resolve, reject) => {
       checkSignal(signal); let child, settled = false, count = 0; const chunks = [];
@@ -322,7 +324,9 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
     catch (error) { try { run = await voice.get(record.requestId); } catch { throw error; } }
     // (A failed or stopped analysis cancels this exact run afterwards, in execute(), once it is verified as its own.)
     assertVoiceRun(record, run); checkSignal(signal);
-    run = await waitForJob({ signal, intervalMs: Math.max(10, Math.min(5000, pollIntervalMs)), timeoutMs: processTimeoutMs, now: clock,
+    // processTimeoutMs is how long the run may stand still (its state, phase and progress unchanged): waiting in the voice
+    // queue behind other runs, or a long first model load that reports its phase, is not cut short.
+    run = await waitForJob({ signal, intervalMs: Math.max(10, Math.min(5000, pollIntervalMs)), timeoutMs: processTimeoutMs, now: clock, progress: row => voiceRunMoved(row, clock),
       sleep: (_ms, s) => pause(s), stopped: () => cancelled(), done: row => !ACTIVE.has(row.status),
       timedOut: () => fail(504, 'media_analysis_timeout', 'The retained transcription exceeded its elapsed time limit.'),
       read: async () => { const row = assertVoiceRun(record, run.status && !ACTIVE.has(run.status) ? run : await voice.get(record.requestId)); checkSignal(signal); return row; } });
@@ -389,6 +393,29 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
         error: { code: failure.code, message: failure.message } }).catch(() => {});
     } finally { controllers.delete(record.requestId); }
   }
+  // The history keeps at most maxRecords analyses. A new one removes the oldest finished analyses (record and its parts);
+  // only a history made entirely of running analyses refuses new work.
+  const historyFull = () => fail(429, 'media_analysis_cache_full', 'Every retained media analysis is still running. Wait for one to finish or cancel it before preparing another.');
+  const pendingOthers = id => [...reservations].filter(key => key !== id && !records.has(key)).length;
+  const finishedRecords = () => [...records.values()].filter(record => !ACTIVE.has(record.status) && !workers.has(record.requestId) && !controllers.has(record.requestId))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const roomFor = id => records.size + pendingOthers(id) - finishedRecords().length < maxRecords;
+  async function removeRecord(record) {
+    records.delete(record.requestId);
+    await guard();
+    for (const filename of await fs.readdir(root)) {
+      if (filename !== record.requestId + '.json' && !filename.startsWith(record.requestId + '-')) continue;
+      await fs.unlink(owned(filename)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    }
+    console.log('AWIW removed the oldest finished media analysis to make room:', record.requestId, record.assetId, record.createdAt);
+  }
+  async function makeRoom(id) {
+    while (records.size + pendingOthers(id) >= maxRecords) {
+      const oldest = finishedRecords()[0];
+      if (!oldest) throw historyFull();
+      await removeRecord(oldest);
+    }
+  }
   async function prepareInner(body, options = {}) {
     checkOpen(); checkSignal(options.signal); const raw = normalizeInput(body);
     if (damaged.has(raw.requestId)) throw fail(409, 'media_analysis_record_unreadable', 'The saved record for this request ID could not be read. It was kept unchanged; start a new analysis with a new request ID.');
@@ -397,7 +424,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
       if (digest(normalizeInput(body, existing.mediaType)) !== existing.fingerprint) throw fail(409, 'media_analysis_request_conflict', 'This request ID belongs to different analysis inputs. Recover the original request without changing its identity.');
       await assertSource(existing, options.signal); return publicRecord(existing);
     }
-    if (records.size >= maxRecords) throw fail(429, 'media_analysis_cache_full', 'The bounded analysis history is full. Existing analyses were preserved.');
+    if (!roomFor(raw.requestId)) throw historyFull();
     if ([...records.values()].filter(record => ACTIVE.has(record.status)).length >= maxPending) throw fail(429, 'media_analysis_busy', 'Wait for an existing media analysis to finish or cancel it before preparing another.');
     const info = await inspectInner(raw.assetId, { signal: options.signal });
     if (info.sourceRevision !== raw.sourceRevision) throw changed();
@@ -413,7 +440,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
         sampledFrames: input.frameCount > 0, fullFrameCoverage: false, requestedFrameCount: input.frameCount, frameTimes: [], decodedAudioPrepared: false,
         scope: COVERAGE_SCOPE }, parts: [], limitations: [...limitations],
       ...(input.transcription ? { transcription: { status: 'queued', ...copy(input.transcription), kind: 'asr-transcript-not-audio-quality-review', timing: voiceTranscriptionTiming(input.transcription.modelId), actualListeningVerified: false } } : {}) };
-    await persist(record); records.set(record.requestId, record);
+    await makeRoom(record.requestId); await persist(record); records.set(record.requestId, record);
     const controller = new AbortController(); if (stopping) controller.abort(); controllers.set(record.requestId, controller);
     const promise = Promise.resolve().then(() => execute(record, controller)); workers.set(record.requestId, promise);
     void promise.finally(() => workers.delete(record.requestId)).catch(() => {});
@@ -426,7 +453,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
     if (admission) return admission.rawDigest === rawDigest ? admission.promise : admission.promise.then(() => prepare(body, options));
     if (!records.has(id)) {
       const reserved = [...reservations].filter(key => !records.has(key)).length;
-      if (records.size + reserved >= maxRecords) return Promise.reject(fail(429, 'media_analysis_cache_full', 'The bounded analysis history is full. Existing analyses were preserved.'));
+      if (!roomFor(id)) return Promise.reject(historyFull());
       if ([...records.values()].filter(record => ACTIVE.has(record.status)).length + reserved >= maxPending) return Promise.reject(fail(429, 'media_analysis_busy', 'Wait for an existing media analysis to finish or cancel it before preparing another.'));
       reservations.add(id);
     }

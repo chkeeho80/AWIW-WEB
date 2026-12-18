@@ -102,9 +102,12 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     let threadId = sessionId, turnId = null, terminalResult = null, terminalError = null, exitTimer;
     let usage = null;
     const rpc = new Map(), requests = new Map(), seenRequests = new Set(), messages = new Map(), mcpItems = new Map(), mediaInputs = new Map(), decoder = new StringDecoder('utf8');
-    const timeoutMessage = timeout === 600000 ? 'The AI CLI exceeded the ten minute time limit.' : 'The AI CLI exceeded this response’s time limit.';
-    const timer = setTimeout(() => stop(failure('TIMEOUT', timeoutMessage)), timeout);
-    timer.unref?.();
+    // timeout is how long Codex may send nothing at all: a long turn that keeps streaming is never cut off, and the time a
+    // request waits for the person's answer does not count (the clock starts again once it is answered).
+    let timer;
+    const still = () => { clearTimeout(timer); if (settled || closing || requests.size) return;
+      timer = setTimeout(() => stop(failure('TIMEOUT', `The AI CLI sent nothing for ${Math.max(1, Math.round(timeout / 60000))} minutes, so it was stopped.`)), timeout); timer.unref?.(); };
+    still();
     const activity = (label, status = 'declined', id = null) => parseLine(JSON.stringify({ type: 'item.completed', item: { id: id || `synavique:native-${++activitySequence}`, type: 'tool_call', tool: clean(label, 160), status } }));
     const cancelRequests = () => { for (const controller of requests.values()) controller.abort(); requests.clear(); };
     const settle = () => {
@@ -145,10 +148,10 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     };
     const ask = async (request, payload) => {
       if (!onInteraction || requests.size >= 8) return { decision: 'deny' };
-      const controller = new AbortController(); requests.set(request.id, controller);
+      const controller = new AbortController(); requests.set(request.id, controller); still();
       try { return await onInteraction(payload, { signal: controller.signal }); }
       catch { return { decision: 'deny' }; }
-      finally { if (requests.get(request.id) === controller) requests.delete(request.id); }
+      finally { if (requests.get(request.id) === controller) requests.delete(request.id); still(); }
     };
     const answerRequest = async request => {
       const p = request.params || {}, method = request.method;
@@ -262,7 +265,7 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
       if (value.method === 'serverRequest/resolved') {
         if (p.threadId && threadId && p.threadId !== threadId) return;
         resolved.add(p.requestId); if (resolved.size > 1000) { stop(failure('OUTPUT_LIMIT', 'Too many native request events.')); return; }
-        requests.get(p.requestId)?.abort(); requests.delete(p.requestId); return;
+        requests.get(p.requestId)?.abort(); requests.delete(p.requestId); still(); return;
       }
       if (p.threadId && threadId && p.threadId !== threadId) return;
       if (p.turnId && turnId && p.turnId !== turnId) return;
@@ -332,8 +335,8 @@ export function runInteractiveCodex({ spec, args, env, cwd, signal, parseLine = 
     try { child = spawn(spec.executable, [...(spec.prefix || []), ...args], { cwd, env, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['pipe', 'pipe', 'pipe'] }); }
     catch { stop(failure('CLI_START_FAILED', 'Could not start Codex app-server.')); return; }
     signal?.addEventListener('abort', abort, { once: true });
-    child.stdout.on('data', data => { outputBytes += data.length; if (outputBytes > maxOutput) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); else consume(decoder.write(data)); });
-    child.stderr.on('data', data => { outputBytes += data.length; if (outputBytes > maxOutput) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); });
+    child.stdout.on('data', data => { outputBytes += data.length; if (outputBytes > maxOutput) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); else { still(); consume(decoder.write(data)); } });
+    child.stderr.on('data', data => { outputBytes += data.length; if (outputBytes > maxOutput) stop(failure('OUTPUT_LIMIT', 'AI CLI output exceeded the allowed size.')); else still(); });
     child.stdin.on('error', () => { if (!closing) stop(failure('CLI_PROTOCOL_ERROR', 'The native Codex input connection closed.')); });
     child.on('error', () => { terminalError ||= failure('CLI_START_FAILED', 'Could not start Codex app-server.'); settle(); });
     child.on('close', () => { if (pendingText.trim() && !closing) { try { handle(JSON.parse(pendingText)); } catch {} } settle(); });

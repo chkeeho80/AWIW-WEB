@@ -53,7 +53,7 @@ export function normalizeMusicAiInput(body) {
     kind,
     style: text(body.style ?? '', 4000, 'musical style'),
     styleLocked: body.styleLocked === true,
-    lyrics: text(body.lyrics ?? '', 16000, 'lyrics', kind === 'refine'),
+    lyrics: text(body.lyrics ?? '', 50000, 'lyrics', kind === 'refine'), // as long as the music engine takes (comfy-music-workflow.mjs)
     materials,
     direction: text(body.direction ?? '', 2000, 'writing direction'),
   };
@@ -84,7 +84,7 @@ export const musicIdeaSchema = {
       properties: Object.fromEntries(Object.entries(materialLimits).map(([key, maximum]) => [key, { type: 'string', maxLength: maximum, ...(ideaMaterialEnums[key] ? { enum: ideaMaterialEnums[key] } : {}) }])),
       required: Object.keys(materialLimits),
     },
-    lyrics: { type: 'string', maxLength: 16000 },
+    lyrics: { type: 'string', maxLength: 50000 },
   },
   required: ['title', 'summary', 'style', 'materials', 'lyrics'],
 };
@@ -177,7 +177,7 @@ export function musicCandidateMessages(input, index = 0, earlier = []) {
 
 export function normalizeMusicCandidate(output) {
   if (!object(output)) throw fail(422, 'The local AI returned an invalid music candidate.');
-  const candidate = Object.fromEntries([['title', 180], ['style', 4000], ['lyrics', 16000], ['summary', 1200]].map(([key, maximum]) => {
+  const candidate = Object.fromEntries([['title', 180], ['style', 4000], ['lyrics', 50000], ['summary', 1200]].map(([key, maximum]) => {
     try { return [key, text(output[key], maximum, `candidate ${key}`, true).trim()]; }
     catch { throw fail(422, `The local AI returned an empty or oversized ${key}. Try another request.`); }
   }));
@@ -350,7 +350,8 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
   function save(run) {
     run.updatedAt = now();
     const payload = JSON.stringify(run);
-    if (Buffer.byteLength(payload) > 256 * 1024) throw fail(413, 'This music AI request is too large to keep.');
+    // (Room for the lyrics given and the lyrics written back, 50000 characters each, in any script; one row of a small table.)
+    if (Buffer.byteLength(payload) > 1024 * 1024) throw fail(413, 'This music AI request is too large to keep.');
     db.prepare('INSERT INTO music_ai_runs(id,status,created_at,updated_at,payload) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at,payload=excluded.payload').run(run.id, run.status, run.createdAt, run.updatedAt, payload);
     try { onActivity({ kind: 'music-ai', data: summary(run) }); } catch { /* Activity logging cannot block authoring. */ }
     db.prepare("DELETE FROM music_ai_runs WHERE id IN (SELECT id FROM music_ai_runs WHERE status NOT IN ('queued','running') ORDER BY created_at DESC,rowid DESC LIMIT -1 OFFSET 40)").run();

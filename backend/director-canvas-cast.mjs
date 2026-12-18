@@ -8,7 +8,7 @@ import { isObject as plain } from './plain-values.mjs';
 import { randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { waitForJob } from './job-wait.mjs';
+import { waitForJob, jobMoved } from './job-wait.mjs';
 import { APPEARANCE_GROUPS, createCharacterDraft, characterCandidatePrompt } from '../src/character-studio-state.js';
 import { fail } from './app-error.mjs';
 
@@ -55,7 +55,8 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
   const ready = () => { if (typeof characters !== 'function') throw fail(503, 'Characters cannot be made here.', 'canvas_cast_unavailable'); };
   async function finish(characterId, requestId, signal) {
     // (Stopping does not cancel the face: the engine goes on making it and adopt() takes it in later.)
-    const data = await waitForJob({ signal, intervalMs: pollMs, timeoutMs: limitMs, stopped: () => fail(499, 'Stopped.', 'canvas_stopped'),
+    // limitMs is how long the face job may stand still (its state, queue place and progress unchanged), not its whole time.
+    const data = await waitForJob({ signal, intervalMs: pollMs, timeoutMs: limitMs, progress: data => jobMoved(data?.job), stopped: () => fail(499, 'Stopped.', 'canvas_stopped'),
       read: () => characters('GET', `/characters/${characterId}/jobs/${requestId}`), done: data => ['complete', 'failed', 'canceled', 'uncertain'].includes(data?.job?.status) });
     {
       const status = data.job.status;

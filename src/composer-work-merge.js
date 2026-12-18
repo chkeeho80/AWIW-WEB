@@ -6,6 +6,9 @@ const metadata=value=>({saveKind:value.saveKind||'auto',savedAt:value.savedAt||'
 export const sameComposerWork=(left,right)=>sameContent(left,right)&&equal(metadata(left),metadata(right));
 export const sameComposerWorkState=(left,right)=>equal(left,right);
 export const composerWorkIsDeleted=value=>Boolean(value?.deletedAt);
+// How many works of one kind (not in the trash) are kept: a person's own works are not refused at a small number (it was 128).
+// The whole collection of a kind is still saved as one record of at most 32 MiB (composer-works.mjs), which bounds it first.
+export const COMPOSER_WORK_LIMIT=1000;
 const stamp=value=>Date.parse(value)||0;
 function lifecycle(left,right){
   const leftAt=Math.max(stamp(left.deletedAt),stamp(left.restoredAt)),rightAt=Math.max(stamp(right.deletedAt),stamp(right.restoredAt));
@@ -64,7 +67,7 @@ export function mergeComposerWorks({baseline,local,remote,createId=()=>globalThi
     }
     return true;
   });
-  if(liveItems.filter(item=>!composerWorkIsDeleted(item)).length>128)throw Object.assign(new Error('The merged collection exceeds the saved-work limit.'),{code:'WORK_MERGE_LIMIT'});
+  if(liveItems.filter(item=>!composerWorkIsDeleted(item)).length>COMPOSER_WORK_LIMIT)throw Object.assign(new Error('The merged collection exceeds the saved-work limit.'),{code:'WORK_MERGE_LIMIT'});
   const localActive=mapped.get(local.activeId)||local.activeId;
   const localChanged=!baseline||local.items.some(item=>!sameComposerWork(item,ancestors.get(item.id)));
   const tabsChanged=baseline&&!equal({openIds:local.openIds,activeId:local.activeId},{openIds:baseline.openIds,activeId:baseline.activeId});

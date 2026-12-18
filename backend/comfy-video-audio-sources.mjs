@@ -7,13 +7,20 @@ import { fileSignatureMs as signature } from './file-paths.mjs';
 
 export const VIDEO_AUDIO_UPLOAD_LIMIT = 32 * 1024 ** 2;
 export const VIDEO_AUDIO_UPLOAD_JSON_LIMIT = Math.ceil(VIDEO_AUDIO_UPLOAD_LIMIT / 3) * 4 + 8192;
+// Voice (transcription, a voice to copy) takes a whole song or a long talk: 128 MiB is about thirteen minutes of CD-quality
+// WAV or two hours of MP3. The file arrives and is checked as base64 in memory, so the size stays bounded (32 MiB stopped a
+// four-minute WAV).
+export const VOICE_AUDIO_UPLOAD_LIMIT = 128 * 1024 ** 2;
+export const VOICE_AUDIO_UPLOAD_JSON_LIMIT = Math.ceil(VOICE_AUDIO_UPLOAD_LIMIT / 3) * 4 + 8192;
+const mib = bytes => Math.round(bytes / 1024 ** 2);
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
 const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 
 // External soundtracks are copied into private AWIW storage. Neither the saved
 // source reference nor a user filename can become an arbitrary filesystem path.
-export async function createVideoAudioSources({ directory } = {}) {
+export async function createVideoAudioSources({ directory, maxBytes = VIDEO_AUDIO_UPLOAD_LIMIT } = {}) {
+  const maxJson = Math.ceil(maxBytes / 3) * 4 + 8192;
   await fs.mkdir(directory, { recursive: true });
   const initial = await fs.lstat(directory);
   if (!initial.isDirectory() || initial.isSymbolicLink()) throw fail(403, 'Audio input storage must be a private directory.');
@@ -45,7 +52,7 @@ export async function createVideoAudioSources({ directory } = {}) {
             && Object.hasOwn(AUDIO_MIME, value.extension) && AUDIO_MIME[value.extension] === value.mimeType && typeof value.filename === 'string'
             && value.filename.length <= 255 && !/[\\/\x00-\x1f]/.test(value.filename)
             && /^[a-f0-9]{64}$/.test(value.revision) && typeof value.signature === 'string'
-            && Number.isSafeInteger(value.size) && value.size > 0 && value.size <= VIDEO_AUDIO_UPLOAD_LIMIT) restored.set(value.id, value);
+            && Number.isSafeInteger(value.size) && value.size > 0 && value.size <= maxBytes) restored.set(value.id, value);
         } catch { /* An unfinished or damaged upload is never exposed. */ }
       }
       await check();
@@ -75,12 +82,12 @@ export async function createVideoAudioSources({ directory } = {}) {
       const extension = path.extname(name.trim()).toLowerCase(), mimeType = AUDIO_MIME[extension];
       if (!mimeType) throw fail(400, 'Choose WAV, MP3, FLAC, Ogg, Opus, M4A or AAC audio.');
       const value = body.dataUrl;
-      if (typeof value !== 'string' || value.length > VIDEO_AUDIO_UPLOAD_JSON_LIMIT) throw fail(413, 'Use an external audio file up to 32 MiB.');
+      if (typeof value !== 'string' || value.length > maxJson) throw fail(413, `Use an external audio file up to ${mib(maxBytes)} MiB.`);
       const comma = value.indexOf(','), header = value.slice(0, comma), base64 = value.slice(comma + 1);
       if (comma < 0 || !/^data:(?:audio\/[\w.+-]+|application\/(?:octet-stream|ogg))?;base64$/i.test(header)
         || !base64 || base64.length % 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) throw fail(400, 'Provide a base64 encoded audio file.');
       const bytes = Buffer.from(base64, 'base64');
-      if (!bytes.length || bytes.length > VIDEO_AUDIO_UPLOAD_LIMIT) throw fail(413, 'Use an external audio file up to 32 MiB.');
+      if (!bytes.length || bytes.length > maxBytes) throw fail(413, `Use an external audio file up to ${mib(maxBytes)} MiB.`);
       if (bytes.toString('base64') !== base64) throw fail(400, 'The encoded audio file is invalid.');
       const id = randomUUID(), file = owned(id + extension), json = owned(id + '.json'), temporary = owned(id + '.json.tmp');
       let written = false, committed = false;

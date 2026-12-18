@@ -5,7 +5,9 @@
 // - on every way out that is not "finished" (stopped, too long, lost contact, a read that fails)
 //   it cancels that one job (cancel), never anything else on the engine;
 // - a failing read either ends the wait at once (readErrorsMs: 0) or, when it is lost contact (lostContact), is
-//   tolerated for a while, but never forever.
+//   tolerated for a while, but never forever;
+// - with progress (job => a value that changes while the engine works on it), timeoutMs is the time the job may go without
+//   moving, not its whole running time: a long job that keeps moving is never stopped, one that stands still is.
 import { setTimeout as pause } from 'node:timers/promises';
 import { fail as problem } from './app-error.mjs';
 export const jobStopped = (code) => problem(499, 'Stopped.', code);
@@ -16,13 +18,12 @@ export const LOST_CONTACT_MS = 120000;
 
 export async function waitForJob({
   read, done, settling = () => false, settleReads = 0,
-  signal, intervalMs, timeoutMs = Infinity, sleepFirst = false, readErrorsMs = 0, lostContact = () => true,
+  signal, intervalMs, timeoutMs = Infinity, sleepFirst = false, readErrorsMs = 0, lostContact = () => true, progress,
   sleep = (ms, signal) => pause(ms, undefined, signal ? { signal } : undefined), now = Date.now,
   cancel, stopped = () => jobStopped(), timedOut = jobTooLong, lost = jobLost,
 }) {
   if (typeof read !== 'function' || typeof done !== 'function' || !(intervalMs > 0)) throw new TypeError('waitForJob needs read, done and intervalMs.');
-  const started = now();
-  let failingSince = 0, settled = 0;
+  let started = now(), failingSince = 0, settled = 0, seen;
   const giveUp = async error => { try { await cancel?.(); } catch {} throw error; };
   const rest = async () => {
     try { await sleep(intervalMs, signal); }
@@ -40,6 +41,7 @@ export async function waitForJob({
       if (now() - failingSince > readErrorsMs) await giveUp(lost(error));
     }
     if (fresh && done(job) && !(settling(job) && settled++ < settleReads)) return job;
+    if (fresh && progress) { const moved = JSON.stringify(progress(job) ?? null); if (moved !== seen) { seen = moved; started = now(); } }
     if (now() - started > timeoutMs) await giveUp(timedOut());
     await rest();
   }
@@ -53,6 +55,12 @@ export const comfyHistoryError = record => record?.status?.status_str === 'error
 // AWIW's job records: over once they reach one of these; a complete job may still be listing its files.
 export const JOB_OVER = Object.freeze(['complete', 'failed', 'canceled', 'interrupted']);
 export const jobOver = job => JOB_OVER.includes(job?.status);
+// What shows an AWIW job record is moving: its state, its place in the engine queue, and the engine's own progress
+// (nodes done, the step of the running node; a voice run's phase and fraction). For waitForJob's progress option.
+export const jobMoved = job => [job?.status, job?.queuePosition, job?.phase, job?.message, job?.progress];
+// A voice run moves while it waits in the voice queue too: the queue runs one at a time and every run in it has its own time
+// limit (voice-runtime.mjs), so waiting there always ends; only a run that has started and then stands still is stopped.
+export const voiceRunMoved = (job, now = Date.now) => job?.status === 'queued' ? ['queued', now()] : jobMoved(job);
 export const jobListingFiles = job => job?.status === 'complete' && job.outputsFinalized === false;
 // Waiting on ComfyUI's own record of one prompt (for services that read it directly rather than through a job record).
 // Stopped (the caller's own abort reason is passed on) or too long, that prompt and only it is cancelled.
