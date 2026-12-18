@@ -29,8 +29,8 @@
   --color-progress: #F0B35A;
 
   /* Type. Half sizes of the old screens round down to these. */
-  --font-ui: Pretendard, "Malgun Gothic", system-ui, sans-serif;
-  --font-mono: ui-monospace, Consolas, monospace;
+  --font-family-ui: 'Pretendard Variable', Inter, 'Segoe UI', sans-serif;
+  --font-family-mono: ui-monospace, Consolas, monospace;
   --font-size-10: 10px;
   --font-size-11: 11px;
   --font-size-12: 12px;

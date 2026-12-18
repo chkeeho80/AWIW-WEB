@@ -73,7 +73,7 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   const { lines, groups } = browserStyleGroups(sourceHtml), destination = inside(output, 'public/app');
   const artifacts = new Map(), inputs = new Set();
   const put = (path, bytes) => { const name = portable(relative(output, path)); if (!name.startsWith('public/app/')) throw new Error('Unexpected browser output.'); artifacts.set(name, Buffer.from(bytes)); };
-  const js = await build({ absWorkingDir: root, entryPoints: { app: 'src/app.js', 'route-preload': 'src/route-preload.js' },
+  const js = await build({ absWorkingDir: root, entryPoints: { app: 'src/app.js', 'route-preload': 'src/route-preload.js', ui: 'ui/main.ts' },
     outdir: join(root, 'public/app'), entryNames: '[name]', chunkNames: 'chunks/[name]-[hash]',
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true,
     legalComments: 'eof', write: false, metafile: true, charset: 'utf8', plugins: [{ name: 'awiw-staged-vendor', setup(build) {
