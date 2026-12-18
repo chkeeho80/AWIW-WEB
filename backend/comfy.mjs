@@ -73,6 +73,8 @@ import { createComfyMemory } from './comfy-memory.mjs';
 import { createComfyVideoUpscaleService } from './comfy-video-upscale-service.mjs';
 import { createVideoUpscaleMedia } from './comfy-video-upscale-media.mjs';
 import { createVideoStorageInspector } from './comfy-video-storage.mjs';
+import { createJobHistoryWindow } from './comfy-job-history-window.mjs';
+import { promptIdsInUse as recordsNamingPromptIds } from './storage-cleanup-stores.mjs';
 import { videoJobStage } from './comfy-video-stage.mjs';
 import { musicJobStage } from './comfy-music-stage.mjs';
 import { imageJobStage } from './comfy-image-stage.mjs';
@@ -100,7 +102,7 @@ const nativeTextRecipes = {
 const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
-export async function createComfyService({ dataDir, memoryHistory, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onCopiesReleased = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
+export async function createComfyService({ dataDir, memoryHistory, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onCopiesReleased = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task(), promptIdsInUse = ids => recordsNamingPromptIds(dataDir, ids) }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
     'video-job-assets', 'music-job-assets', 'video-projects', 'video-delivery', 'video-project-media', 'video-audio-sources', 'video-storage', 'image-edits',
@@ -175,7 +177,13 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   const stateCommit = createComfyStateCommit({ getState: () => state, saveSnapshot: value => stateStore.save(value), initialCommitted,
     ...(stateDatabase ? { snapshotOf: comfyStateSnapshot } : {}) });
   const save = stateCommit.save;
-  lifecycle.register('state', async () => { await stateCommit.flush(); await stateStore.flush(); stateDatabase?.close(); });
+  // Old jobs leave the history unless a work, board, project or other live record still shows them (see the module).
+  const jobHistory = createJobHistoryWindow({ getJobs: () => state.jobs, setJobs: jobs => { state.jobs = jobs; }, promptIdsInUse, save,
+    alwaysKept: () => { const projectJobs = videoProjects?.referencedPromptIds() || new Set();
+      // Uncertain/in-flight MCP submissions stay: a missing old request ID is never evidence that it did not execute.
+      return job => job.retainUntilDirectorSettled === true || (job.mcpImageRequest === true || job.mcpComposerRequest === true) && ['submitting', 'unknown', 'queued', 'running'].includes(job.status) || projectJobs.has(job.promptId); },
+    onError: error => console.error('AWIW kept every generation job this time; the records naming them could not be read:', error.message) });
+  lifecycle.register('state', async () => { await jobHistory.settled(); await stateCommit.flush(); await stateStore.flush(); stateDatabase?.close(); });
   const modelNotices = await lifecycle.start('model-notices', () => factories.modelNotices({ directory: dir }));
   const assertWorkflowAllowed = workflow => {
     // Mirror the API prompt wrapper accepted by workflow normalization before
@@ -369,16 +377,10 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     { const who = madeByScope.getStore() || { feature: 'internal' }, folder = String(job.settings?.output?.folder || job.settings?.output?.subfolder || job.settings?.filenamePrefix || job.settings?.folder || '');
       job.madeBy = { ...who, ...(job.characterOutput ? { feature: 'character' } : {}), ...(isTestOutput(folder) || who.test ? { test: true } : {}) }; }
     if (!body.jobReservation) state.jobs.push(job);
-    const projectJobs = videoProjects?.referencedPromptIds() || new Set();
-    // Keep uncertain/in-flight MCP submissions while ordinary completed jobs
-    // share the existing 2000-row history window. A missing old request ID is
-    // never evidence that it did not execute and must not be retried blindly.
-    state.jobs = state.jobs.filter((value, index) => value.retainUntilDirectorSettled === true
-      || (value.mcpImageRequest === true || value.mcpComposerRequest === true) && ['submitting', 'unknown', 'queued', 'running'].includes(value.status)
-      || index >= state.jobs.length - 2000 || projectJobs.has(value.promptId));
     executionTracker(job);
     release(result.prompt_id);
     await save(); log(item.id, 'execution', 'Workflow submitted.', { promptId: result.prompt_id });
+    if (!stopping && !lifecycle.closing) void jobHistory.trim().catch(error => console.error('AWIW could not trim the generation job history:', error.message));
     return { ...result, ...(composer ? { job: composerJobSnapshot(job) } : {}) };
   }
   function composerJobSnapshot(job, detail = false) {

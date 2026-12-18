@@ -5,7 +5,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
-import { copyTokens, sqliteRecords } from './storage-cleanup.mjs';
+import { copyTokens, findReferences, sqliteRecords } from './storage-cleanup.mjs';
 
 const GB = 1e9;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -78,8 +78,11 @@ export function storageCleanupLayout({ dataDir, appRoot }) {
     fileStore({ key: 'comfy-input-edits', label: ['Edit inputs sent to ComfyUI', 'ComfyUI로 보낸 편집 입력'], root: path.join(input, 'awiw_edits'), pattern: new RegExp(`^awiw-edit-(${UUID})\\.png$`), tokens: id => [id] }),
     fileStore({ key: 'comfy-input-video', label: ['Video inputs sent to ComfyUI', 'ComfyUI로 보낸 영상 입력'], root: path.join(input, 'awiw_video_inputs'), pattern: /^(awiw-(?:video|reference)-[0-9a-f]{64})\.(?:png|mp4|wav)$/, tokens: id => [id] }),
   ];
-  // A store's own list of its copies never makes them owned.
-  const own = { 'image-edits': ['comfy/image-edits/assets.sqlite3'], 'video-source-images': ['comfy/video-sources/assets.sqlite3'], postprocessing: ['image-postprocessing/postprocessing.sqlite3:sources'] };
+  // A store's own list of its copies never makes them owned. The inputs sent to ComfyUI are uploaded again for every
+  // run (edit inputs under a new random name, video inputs from AWIW's own copy), so a finished job's record does not
+  // keep them; a job that is still submitting, queued or running does.
+  const own = { 'image-edits': ['comfy/image-edits/assets.sqlite3'], 'video-source-images': ['comfy/video-sources/assets.sqlite3'], postprocessing: ['image-postprocessing/postprocessing.sqlite3:sources'],
+    'comfy-input-edits': [FINISHED_JOBS], 'comfy-input-video': [FINISHED_JOBS] };
   for (const store of stores) store.ownRecords = own[store.key] || [];
   return { caches, logs, stores, owners: () => ownerSources(dataDir), trashDirectory: data('storage-cleanup', 'trash'), stateFile: data('storage-cleanup', 'state.json') };
 }
@@ -87,6 +90,7 @@ export function storageCleanupLayout({ dataDir, appRoot }) {
 // Records that are logs, receipts, catalogs of models and settings never own a working copy.
 const NOT_OWNERS = new Set(['activity', 'asset-deletions', 'asset-moves', 'civitai', 'civitai-updates', 'hash-enrichment', 'model-actions', 'prompt-ai', 'components', 'character-deletions', 'music-ai']);
 const textFile = name => /\.(?:json|jsonl|txt|md)$/i.test(name);
+const FINISHED_JOBS = 'comfy/state.sqlite3:jobs', ACTIVE_JOB = new Set(['submitting', 'queued', 'running', 'unknown']);
 /** Every record that can own a working copy, with its group: live, trash, history (job records), archive (deleted works), gallery. */
 export async function ownerSources(dataDir) {
   const at = (...parts) => path.join(dataDir, ...parts), rel = file => path.relative(dataDir, file).split(path.sep).join('/');
@@ -101,10 +105,36 @@ export async function ownerSources(dataDir) {
     else if (/\.json$/.test(entry.name)) sources.push({ label: entry.name, group: 'live', file: at(entry.name) });
   }
   for (const file of [at('comfy', 'image-edits', 'assets.sqlite3'), at('comfy', 'video-sources', 'assets.sqlite3'), at('image-postprocessing', 'postprocessing.sqlite3'), at('synavique', 'synavique.sqlite')]) sources.push({ label: rel(file), group: 'live', sqlite: file });
-  sources.push({ label: 'comfy/state.sqlite3', group: 'history', sqlite: at('comfy', 'state.sqlite3') });
+  // A job that has not finished still needs its inputs: it counts as live. Finished jobs are history.
+  sources.push({ label: 'comfy/state.sqlite3', group: 'history', sqlite: at('comfy', 'state.sqlite3'), *rows(db) {
+    for (const row of db.prepare('SELECT body FROM comfy_jobs').iterate()) {
+      let status = ''; try { status = JSON.parse(row.body)?.status; } catch { /* an unreadable row counts as unfinished */ status = 'unknown'; }
+      const active = ACTIVE_JOB.has(status);
+      yield { label: active ? 'comfy/state.sqlite3:active' : FINISHED_JOBS, group: active ? 'live' : 'history', text: row.body };
+    }
+    if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='comfy_state'").get()) for (const row of db.prepare('SELECT body FROM comfy_state').iterate()) yield { label: 'comfy/state.sqlite3:comfy_state', group: 'history', text: row.body };
+  } });
   for (const [file, group] of [[at('comfy', 'motion', 'jobs.json'), 'live'], [at('voice', 'state.json'), 'live'], [at('edit-video', 'state.json'), 'live'], [at('mcp-composers', 'state.json'), 'history']]) sources.push({ label: rel(file), group, file });
   for (const [folder, group] of [[at('comfy', 'video-projects'), 'live'], [at('comfy', 'video-deliveries'), 'live'], [at('comfy', 'video-upscale-results'), 'live'], [at('comfy', 'voice-video'), 'live'],
     [at('director-canvas'), 'live'], [at('synavique'), 'live'], [at('voice-character'), 'live'], [at('voice-video-save'), 'live'], [at('music-lyric-timing'), 'live'], [at('home'), 'live'], [at('youtube'), 'live'],
     [at('character-studio'), 'live'], [at('director-film-save'), 'live'], [at('mcp-operations'), 'history'], [at('composer-work-archive'), 'archive']]) sources.push({ label: rel(folder), group, directory: folder, accept: textFile });
   return sources;
+}
+
+/**
+ * Which of these job numbers (promptIds) a live or binned record still names: works and their bin, canvas boards,
+ * video projects, motion, voice, characters, picture edits and every other owner record above. The job history
+ * itself, deleted-work archives and the gallery do not hold a job, so a work deleted for good lets its jobs go.
+ * Throws when a record cannot be read: the caller then keeps every job.
+ */
+export async function promptIdsInUse(dataDir, promptIds, options) {
+  const byToken = new Map();
+  for (const id of promptIds) if (typeof id === 'string' && id) for (const token of copyTokens(id, new Set([id]))) { let ids = byToken.get(token); if (!ids) byToken.set(token, ids = []); ids.push(id); }
+  if (!byToken.size) return new Set();
+  // works.sqlite3 gives each row its own group (live, trash, archive), so the group is checked per record found.
+  const holds = group => group === 'live' || group === 'trash';
+  const sources = (await ownerSources(dataDir)).filter(source => source.label !== 'comfy/state.sqlite3' && (!source.group || holds(source.group)));
+  const hits = await findReferences(sources, new Set(byToken.keys()), options), used = new Set();
+  for (const [token, owners] of hits) if ([...owners.values()].some(holds)) for (const id of byToken.get(token) || []) used.add(id);
+  return used;
 }
