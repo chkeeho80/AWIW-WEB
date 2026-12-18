@@ -1,6 +1,6 @@
 import { opendir, open, realpath, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
-import { containsPath as inside } from './file-paths.mjs';
+import { containsPath as inside, caseKey } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const fullPath = (value, label) => {
@@ -99,7 +99,7 @@ export async function inspectComfyInstallation(options = {}, fileSystem = defaul
   async function candidate(file, source) {
     const path = await pythonFile(resolve(file));
     if (!path) return false;
-    const key = process.platform === 'win32' ? path.toLowerCase() : path;
+    const key = caseKey(path);
     if (!candidatePaths.has(key)) { candidatePaths.add(key); candidates.push({ path, source }); }
     return true;
   }

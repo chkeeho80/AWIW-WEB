@@ -1,8 +1,9 @@
 // What a canvas made belongs to that canvas. The library is told so, and keeps those things out of its general
 // list until one is kept ("Save to Assets"); the canvas stays the place where they are seen and worked with.
 // This reads the saved canvases from disk, so it works whether or not the canvas feature has been opened.
-import { readdir, readFile, stat, writeFile, rename } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const PROMPT = /^[A-Za-z0-9_-]{1,100}$/, ASSET = /^[A-Za-z0-9_-]{1,200}$/;
 export const CANVAS_MADE = 'canvas-made', CANVAS_KEPT = 'canvas-kept', CANVAS_EARLIER = 'canvas-earlier';
@@ -28,7 +29,7 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
   let book = null, saving = Promise.resolve(), memo = null;
   // Where the output files of a job are is written down once known: the app forgets old jobs, the canvas must not.
   async function openBook() { if (book) return book; try { const value = JSON.parse(await readFile(bookPath, 'utf8')); book = value && typeof value === 'object' && !Array.isArray(value) ? value : {}; } catch { book = {}; } return book; }
-  const saveBook = () => { const text = JSON.stringify(book); saving = saving.then(async () => { const temp = bookPath + '.' + process.pid + '.tmp'; await writeFile(temp, text); await rename(temp, bookPath); }).catch(() => {}); return saving; };
+  const saveBook = () => { const text = JSON.stringify(book); saving = saving.then(async () => { const temp = bookPath + '.' + process.pid + '.tmp'; await writeFile(temp, text); await replaceAtomicFile(temp, bookPath); }).catch(() => {}); return saving; };
   const safe = file => { const name = String(file.subfolder || '').replaceAll('\\', '/').split('/').filter(Boolean).concat(file.filename).join('/'), full = resolve(outputDirectory, name), inside = relative(outputDirectory, full);
     return inside && !inside.startsWith('..') && !isAbsolute(inside) ? name : null; };
   // Files the library moved inside the output folder: the book follows them, so the canvas still owns what it made.

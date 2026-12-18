@@ -4,6 +4,7 @@
 // resources/prompt tags naming this file or matching its hash). The middle value is the suggestion.
 const STEP = 0.05;
 const finite = value => typeof value === 'number' && Number.isFinite(value) && value >= -10 && value <= 10;
+// LoRA strength matching: LoRA files are never GGUF, so this list is narrower than metadata.mjs on purpose.
 const stem = value => String(value || '').replace(/^.*[\\/]/, '').replace(/\.(safetensors|ckpt|pt|pth|bin)$/i, '').trim().toLowerCase();
 const weightOf = value => { const number = typeof value === 'string' ? Number(value) : value; return finite(number) ? number : null; };
 

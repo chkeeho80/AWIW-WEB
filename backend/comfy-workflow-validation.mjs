@@ -1,11 +1,10 @@
 import { normalizeWorkflow } from './comfy-workflows.mjs';
+import { isPlainObject as record } from './plain-values.mjs';
 
 export const COMFY_WORKFLOW_VALIDATION_LIMITS = Object.freeze({
   nodes: 2000, bytes: 3_500_000, schemaBytes: 32_000_000, depth: 64, properties: 200_000, diagnostics: 100,
 });
 const own = (value, key) => Object.hasOwn(value, key);
-const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
-  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const link = value => Array.isArray(value) && value.length === 2 && typeof value[0] === 'string' && Number.isInteger(value[1]);
 const label = value => String(value).slice(0, 160);
 const reserved = new Set(['__proto__', 'constructor', 'prototype']);

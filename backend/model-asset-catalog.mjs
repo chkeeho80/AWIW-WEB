@@ -6,12 +6,12 @@ import { createModelRoleClassifier } from './model-role-classifier.mjs';
 import { containsPath as inside } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 import { civitaiStrength } from './model-civitai-strength.mjs';
+import { isObject as plain } from './plain-values.mjs';
 
 const groups = [['checkpoints','Checkpoints'],['diffusion','Diffusion'],['loras','LoRAs'],['auxiliary','Auxiliary models'],['other','Other']];
 const primaryGroups = new Set(['checkpoints','diffusion','loras']);
 const statuses = [['available','Available'],['missing','Missing local file'],['unverified','Unverified']];
 const key = value => { const resolved = path.resolve(value || '.'); return process.platform === 'win32' ? resolved.toLowerCase() : resolved; };
-const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const array = value => Array.isArray(value) ? value : [];
 const count = (rows, pick) => { const result = new Map(); for (const row of rows) { const id = pick(row); result.set(id, (result.get(id) || 0) + 1); } return result; };
 const facet = (choices, counts) => choices.map(([id,label]) => ({ id, label, count: counts.get(id) || 0 }));

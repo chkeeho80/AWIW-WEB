@@ -7,6 +7,7 @@ import { containsPath as inside } from './file-paths.mjs';
 // First-run discovery: looks for the folders other image apps keep their
 // models and outputs in, and counts what is there. It only lists and counts;
 // registering a folder stays the user's choice through the source owners.
+// No .bin here: a wide folder search would take unrelated .bin data files for model folders.
 const MODEL_EXTENSIONS = new Set(['.safetensors', '.ckpt', '.gguf', '.pt', '.pth', '.sft']);
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const SKIP_DIRS = new Set(['windows', 'program files', 'program files (x86)', 'programdata', '$recycle.bin', 'system volume information',

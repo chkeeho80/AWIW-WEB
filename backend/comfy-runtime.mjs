@@ -17,7 +17,7 @@ import { ensureRecoveryDirectory } from './comfy-recovery-storage.mjs';
 import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION, MANAGED_SAGE_WHEELS } from './comfy-managed-sage.mjs';
 import { fail } from './app-error.mjs';
-import { pathKey } from './file-paths.mjs';
+import { pathKey, caseKey } from './file-paths.mjs';
 
 const exec = promisify(execFile);
 const copy = value => structuredClone(value);
@@ -276,9 +276,9 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     config: { ...defaultComfyLaunchOptions(), extraModelPathsConfigs: [...(settings(id).builtinModelPathsConfigs || [])] } }, ...settings(id).presets]
     .map(item => ({ ...item, config: withOwnedOutput(getEnv(id), item.config) }));
   function includeImportedModelPaths(config, selected) {
-    const directory = resolve(dir, 'launch-configs'), canonical = value => process.platform === 'win32' ? value.toLowerCase() : value;
+    const directory = resolve(dir, 'launch-configs');
     const imported = (selected?.config.extraModelPathsConfigs || []).filter(path =>
-      typeof path === 'string' && canonical(dirname(resolve(path))) === canonical(directory)
+      typeof path === 'string' && caseKey(dirname(resolve(path))) === caseKey(directory)
       && /^migration-models-[a-f0-9]{24}\.yaml$/.test(basename(path)));
     if (!imported.length) return config;
     return { ...config, extraModelPathsConfigs: [...new Set([...(config.extraModelPathsConfigs || []), ...imported])] };

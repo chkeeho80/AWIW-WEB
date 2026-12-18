@@ -1,7 +1,6 @@
 import { fail as appFail } from './app-error.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 const fail = message => appFail(400, message);
-const plain = value => value && typeof value === 'object' && !Array.isArray(value)
-  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const ID = /^[a-zA-Z0-9_-]{1,128}$/;
 export const AUDIO_TRACK_MAX_SECONDS = 3600;
 export const isAudioSourceRevision = value => typeof value === 'string' && value.length === 64 && /^[a-f0-9]{64}$/.test(value);

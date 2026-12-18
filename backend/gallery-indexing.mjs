@@ -2,7 +2,7 @@
 // Part of the Gallery service (gallery.mjs), split out by what it does. It gets only what it uses; live holds the
 // service's values that change while it runs, read when they are used.
 import { promises as fs, watch as watchDirectory } from 'node:fs';
-import { fileIdentity as identity, containsPath as inside, relativeKey as relativeKeyOf, fileSignature as signature, pathKey as key } from './file-paths.mjs';
+import { fileIdentity as identity, containsPath as inside, caseKey as relativeKeyOf, fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
 import { managedComfyOutputDirectory, managedComfyPaths } from './comfy-managed-paths.mjs';
 import { measureRuntimeSync } from './runtime-latency-probe.mjs';

@@ -1,8 +1,10 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from 'node:crypto';
-import { lstat, open, readFile, rename, unlink } from 'node:fs/promises';
+import { lstat, open, readFile, unlink } from 'node:fs/promises';
 import { errors } from 'oidc-provider';
 import { runTunnelDpapi } from './mcp-tunnel-credentials.mjs';
 import { ensureTunnelDirectory, inspectTunnelPath, tunnelChildPath } from './mcp-tunnel-storage.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { isObject as plainObject } from './plain-values.mjs';
 
 const FILE = 'remote-oauth.dpapi.json';
 const MAX_BYTES = 8 * 1024 * 1024;
@@ -10,7 +12,6 @@ const MAX_RECORDS = 768;
 const DAY_SECONDS = 24 * 60 * 60;
 const failure = () => Object.assign(new Error('Saved remote OAuth approval could not be protected or restored. Forget the saved approval before authorizing again.'), { code: 'REMOTE_OAUTH_STORAGE_UNAVAILABLE', statusCode: 503 });
 const hashIssuer = issuer => createHash('sha256').update(new URL(issuer).origin).digest('hex');
-const plainObject = value => value && typeof value === 'object' && !Array.isArray(value);
 const encoded = (value, min, max) => typeof value === 'string' && value.length >= min && value.length <= max && /^[A-Za-z0-9+/]+={0,2}$/.test(value);
 const unexpired = item => item.expiresAt === null || item.expiresAt > Date.now();
 
@@ -79,7 +80,7 @@ export async function createDurableRemoteOAuthStore({ issuer, persistence, creat
       const handle = await open(temporary, 'wx', 0o600);
       try { await handle.writeFile(output, 'utf8'); await handle.sync(); } finally { await handle.close(); }
       await inspectTunnelPath(temporary); await inspectTunnelPath(file, { allowMissing: true });
-      await rename(temporary, file); temporary = undefined;
+      await replaceAtomicFile(temporary, file); temporary = undefined;
     } catch { throw failure(); }
     finally { if (temporary) { try { await inspectTunnelPath(temporary, { allowMissing: true }); await unlink(temporary); } catch {} } }
   }

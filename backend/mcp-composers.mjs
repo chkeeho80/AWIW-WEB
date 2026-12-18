@@ -7,6 +7,8 @@ import { composerCatalog, composerJob, composerSettings, voiceTranscriptWork } f
 import { nativeEditRequestSchema, nativeVoiceRequestSchema, nativeVoiceSaveSchema, nativeResultSaveSchema, nativeVoiceResultSaveSchema } from './native-composer-contracts.mjs';
 import { nativeComposerSettings, nativeComposerJob, nativeComposerFailure } from '../mcp/native-composer-projections.mjs';
 import { fail } from './app-error.mjs';
+import { caseKey as fold } from './file-paths.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
@@ -15,7 +17,6 @@ const canonical = value => Array.isArray(value) ? value.map(canonical) : value &
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 const hash = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const extensions = { video: /\.(mp4|m4v|mov|webm|mkv|avi|webp)$/i, music: /\.(mp3|wav|flac|ogg|m4a|aac|opus)$/i, 'image-edit': /\.(png|jpe?g|webp|avif)$/i };
-const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const parse = (schema, body) => { const result = schema.safeParse(body); if (!result.success) throw fail(400, 'Use the supported Composer fields and registered asset IDs. Paths, URLs and workflows are not accepted.'); return result.data; };
 
 async function anchorDirectory(directory) {
@@ -58,7 +59,7 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       catch (error) { if (error.code !== 'ENOENT') throw error; }
       const temporary = path.join(storage.root, 'state-' + randomUUID() + '.tmp');
       try { const output = await fs.open(temporary, 'wx', 0o600); try { await output.writeFile(serialized); await output.sync(); } finally { await output.close(); }
-        await storage.check(); await fs.rename(temporary, statePath);
+        await storage.check(); await replaceAtomicFile(temporary, statePath);
       } catch (error) { await fs.unlink(temporary).catch(() => {}); throw error; }
     });
     writeQueue = work; return work;

@@ -1,8 +1,8 @@
 import { parse as parseDevalue } from 'devalue';
 import { fail } from './app-error.mjs';
+import { isObject as record } from './plain-values.mjs';
 
 const positive = value => Number.isSafeInteger(value) && value > 0;
-const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const route = (name, input) => '/api/trpc/' + name + '?input=' + encodeURIComponent(JSON.stringify({ json: input }));
 const unsupported = () => fail(502, 'Civitai returned unsupported website model details.');
 const active = signal => { if (signal?.aborted) throw fail(499, 'The operation was cancelled.'); };

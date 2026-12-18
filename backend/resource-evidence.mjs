@@ -1,3 +1,4 @@
+import { MODEL_EXTENSION_PATTERN } from './metadata.mjs';
 // Local evidence is intentionally broader than hashes supported by Civitai's API.
 // SHA256_12 and AutoV3 have equal lengths but identify different bytes.
 const algorithms = {SHA256:64, AutoV1:8, AutoV2:10, SHA256_12:12, AutoV3:12, AutoV3Full:64, BLAKE3:64, CRC32:8};
@@ -43,7 +44,7 @@ export function nameMatch(reference, model, normalizedReference = modelName(refe
   let evidence = filenameEvidence.get(model);
   if (!evidence || evidence.source !== source) {
     const filename = modelName(source);
-    evidence = {source, filename, stem: filename.replace(/\.(safetensors|ckpt|pt|pth|bin|gguf)$/i, '')};
+    evidence = {source, filename, stem: filename.replace(MODEL_EXTENSION_PATTERN, '')};
     filenameEvidence.set(model, evidence);
   }
   // Strip only the catalog filename's known extension, never a reference suffix.

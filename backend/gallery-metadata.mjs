@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib';
 import { AUDIO_FORMATS } from './gallery-media-types.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 export const GALLERY_METADATA_REVISION = 2;
 export const GALLERY_EXIF_METADATA_REVISION = 3;
@@ -25,7 +26,6 @@ export const parseGenerationJson = value => {
 };
 const parse = parseGenerationJson;
 const scalar = value => ['string', 'number', 'boolean'].includes(typeof value) ? String(value).slice(0, 2048) : '';
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 
 function decode(buf, unicode = false, bigEndian = false) {
   if (buf.subarray(0, 8).toString('ascii') === 'ASCII\0\0\0') return buf.subarray(8).toString('utf8');

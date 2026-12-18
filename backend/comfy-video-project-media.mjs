@@ -14,6 +14,7 @@ import { fail } from './app-error.mjs';
 import { watchFfmpeg, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const exactKeys = (value, fields) => plain(value) && Object.keys(value).every(key => fields.includes(key));
 const finiteNumber = value => typeof value === 'number' && Number.isFinite(value);
@@ -298,7 +299,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   }
   async function persistRecord(record) {
     await checkRoot(); const temporary = owned(`${record.id}.${randomUUID()}.record.tmp`);
-    try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await checkRoot(); await fs.rename(temporary, owned(record.id + '.json')); records.set(record.id, record); }
+    try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await checkRoot(); await replaceAtomicFile(temporary, owned(record.id + '.json')); records.set(record.id, record); }
     finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
   const ownedRecord = (environmentId, id) => { const record = UUID.test(id) && records.get(id); if (!record || record.environmentId !== environmentId) throw fail(404, 'Video export not found.'); return record; };
@@ -761,7 +762,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           if (direct) await first.assertCurrent();
         }
         await fs.writeFile(temporaryRecord, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); madeRecord = true;
-        check(signal); await fs.rename(temporaryRecord, recordFile); committed = true; records.set(id, record);
+        check(signal); await replaceAtomicFile(temporaryRecord, recordFile); committed = true; records.set(id, record);
         return dto(record);
       } finally {
         // Only UUID-derived entries inside the verified private root are removed.

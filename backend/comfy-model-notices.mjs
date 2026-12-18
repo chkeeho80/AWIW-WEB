@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail as appFail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 export const MINIMAX_H3_MODEL_NOTICE = Object.freeze({
   id: 'minimax-h3', version: '2026-10-05-v1',
@@ -59,7 +60,7 @@ export async function createComfyModelNotices({ directory, clock = () => new Dat
       const temporary = join(dir, `.model-notices-${randomUUID()}.tmp`);
       try {
         await io.writeFile(temporary, JSON.stringify({ schemaVersion: 1, receipts: next }, null, 2), { flag: 'wx', mode: 0o600 });
-        await io.rename(temporary, path);
+        await replaceAtomicFile(temporary, path, { rename: io.rename });
       } catch {
         throw fail(503, 'model_notice_save_failed', 'The notice confirmation could not be saved. Try again.');
       } finally { await io.unlink(temporary).catch(() => {}); }

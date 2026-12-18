@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { fail as appFail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const sha = /^[a-f0-9]{64}$/;
@@ -50,7 +51,7 @@ export async function createMcpOperationReceiptStore({ directory, now = Date.now
     const temporary = filename + '.tmp-' + randomUUID();
     const handle = await files.open(temporary, 'wx', 0o600);
     try { await handle.writeFile(body); await handle.sync(); } finally { await handle.close(); }
-    await files.rename(temporary, filename);
+    await replaceAtomicFile(temporary, filename, { rename: files.rename });
   }
   async function quarantine(filename, bytes) {
     if (!bytes) return;

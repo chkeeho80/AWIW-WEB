@@ -1,4 +1,4 @@
-import { rename as nativeRename } from 'node:fs/promises';
+import { promises as fs } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const RETRY_DELAYS = [10, 20, 40, 80, 160];
@@ -22,7 +22,8 @@ const BUSY_ERRORS = new Set(['EPERM', 'EACCES', 'EBUSY']);
  * @returns {Promise<void>}
  */
 export async function replaceAtomicFile(stagedPath, targetPath, {
-  rename = nativeRename, beforeAttempt = () => {}, wait = delay,
+  // Read from the fs object at call time, so whatever stands in for fs.rename (a test's gate, say) is the one that runs.
+  rename = (from, to) => fs.rename(from, to), beforeAttempt = () => {}, wait = delay,
 } = {}) {
   for (let attempt = 0; ; attempt++) {
     await beforeAttempt();

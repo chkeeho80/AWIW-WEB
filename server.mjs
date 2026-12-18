@@ -104,6 +104,7 @@ import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
 import { errorLocale, localizedErrorMessage } from './backend/error-language.mjs';
 import { fail as failure } from './backend/app-error.mjs';
+import { caseKey } from './backend/file-paths.mjs';
 
 const root = await realpath(dirname(fileURLToPath(import.meta.url)));
 const requestBodyLimits = { audioUploadJsonLimit: VIDEO_AUDIO_UPLOAD_JSON_LIMIT, voiceUploadJsonLimit: VOICE_AUDIO_UPLOAD_JSON_LIMIT, postprocessingJsonLimit: POSTPROCESS_JSON_LIMIT };
@@ -807,11 +808,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         // another ComfyUI registered in the Library. A copy in a backup folder is not it. A file written after its job
         // finished (t, in ms) is a newer picture that took the same name, so it is not that job's result either.
         if(pathname==='/api/gallery/results-present'&&method==='GET'){
-          const asked=url.searchParams.getAll('f').slice(0,48),times=url.searchParams.getAll('t'),fold=value=>process.platform==='win32'?value.toLowerCase():value;
-          const roots=new Map([[fold(resolve(managedComfyPaths(resolve(appRoot)).outputDirectory)),resolve(managedComfyPaths(resolve(appRoot)).outputDirectory)]]);
+          const asked=url.searchParams.getAll('f').slice(0,48),times=url.searchParams.getAll('t');
+          const roots=new Map([[caseKey(resolve(managedComfyPaths(resolve(appRoot)).outputDirectory)),resolve(managedComfyPaths(resolve(appRoot)).outputDirectory)]]);
           for(const source of gallery.listSources({},{count:false})){
             const own=resolve(source.path),output=await comfyOutputFolder(own)||(await comfyOutputFolder(dirname(own))===own?own:null);
-            if(output)roots.set(fold(resolve(output)),resolve(output));
+            if(output)roots.set(caseKey(resolve(output)),resolve(output));
           }
           const present=[];
           for(const [index,file] of asked.entries()){

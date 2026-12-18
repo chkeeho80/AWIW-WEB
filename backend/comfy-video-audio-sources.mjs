@@ -4,6 +4,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { AUDIO_MIME } from './media-types.mjs';
 import { fail } from './app-error.mjs';
 import { fileSignatureMs as signature } from './file-paths.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { isObject as plain } from './plain-values.mjs';
 
 export const VIDEO_AUDIO_UPLOAD_LIMIT = 32 * 1024 ** 2;
 export const VIDEO_AUDIO_UPLOAD_JSON_LIMIT = Math.ceil(VIDEO_AUDIO_UPLOAD_LIMIT / 3) * 4 + 8192;
@@ -15,7 +17,6 @@ export const VOICE_AUDIO_UPLOAD_JSON_LIMIT = Math.ceil(VOICE_AUDIO_UPLOAD_LIMIT 
 const mib = bytes => Math.round(bytes / 1024 ** 2);
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
-const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 
 // External soundtracks are copied into private AWIW storage. Neither the saved
 // source reference nor a user filename can become an arbitrary filesystem path.
@@ -96,7 +97,7 @@ export async function createVideoAudioSources({ directory, maxBytes = VIDEO_AUDI
         const record = { version: 1, id, environmentId, filename: name.trim(), extension, mimeType, size: bytes.length,
           revision: createHash('sha256').update(bytes).digest('hex'), signature: signature(await fs.lstat(file)) };
         await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 });
-        await check(); await fs.rename(temporary, json); committed = true; records.set(id, record); return dto(record);
+        await check(); await replaceAtomicFile(temporary, json); committed = true; records.set(id, record); return dto(record);
       } finally {
         await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
         if (!committed && written) await fs.unlink(file).catch(error => { if (error.code !== 'ENOENT') throw error; });

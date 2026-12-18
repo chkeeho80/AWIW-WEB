@@ -6,6 +6,7 @@ import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { strictlyInsidePath } from './file-paths.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const commit = '38d790ded00650681fa3645362efe28c8560cf40';
 const files = [
@@ -94,7 +95,7 @@ export async function downloadVerified(item, target, { fetcher, signal, onProgre
       digest.update(chunk); if (size - lastReport > 4 * 1024 ** 2) { lastReport = size; onProgress({ stage: 'downloading', downloadedBytes: size, downloadBytes: item.bytes }); } callback(null, chunk);
     } }), createWriteStream(temporary, { flags: 'wx' }), { signal });
     if (size !== item.bytes || digest.digest('hex') !== item.sha256) throw failure('The official RTX VSR download did not match its pinned SHA256. Nothing was installed.');
-    await fs.rename(temporary, target);
+    await replaceAtomicFile(temporary, target);
   } finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
 }
 export async function installNvidiaVfx({ comfyRoot, python, cacheDir, signal, beforeMutate = async () => {},
@@ -128,6 +129,6 @@ export async function installNvidiaVfx({ comfyRoot, python, cacheDir, signal, be
   await beforeMutate(); await unlinked(current.root, join(current.target, '.awiw-vfx-install.json'));
   const receiptTemporary = join(current.target, '.awiw-vfx-install-' + randomUUID() + '.tmp');
   await fs.writeFile(receiptTemporary, JSON.stringify(receipt, null, 2), { flag: 'wx' });
-  await fs.rename(receiptTemporary, join(current.target, '.awiw-vfx-install.json'));
+  await replaceAtomicFile(receiptTemporary, join(current.target, '.awiw-vfx-install.json'));
   onProgress({ stage: 'installed' }); return receipt;
 }

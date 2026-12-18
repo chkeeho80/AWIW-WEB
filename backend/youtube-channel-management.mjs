@@ -8,12 +8,12 @@ import { canonicalPublishAt, normalizeSchedule, requireFuturePublication } from 
 import { createYouTubeUpload } from './youtube-upload.mjs';
 import { getYouTubeUploadCardApproval } from './youtube-upload-card.mjs';
 import { getYouTubeActionCardApproval } from './youtube-action-card.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 
 const tools={upload:'awiw_youtube_video_upload',video_update:'awiw_youtube_video_update',playlist_create:'awiw_youtube_playlist_create',playlist_add:'awiw_youtube_playlist_video_add',playlist_remove:'awiw_youtube_playlist_video_remove',comment_reply:'awiw_youtube_comment_reply'};
 const id=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(value);
 const remoteId=value=>typeof value==='string'&&/^[A-Za-z0-9_.:-]{1,200}$/.test(value);
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(value);
-const plain=value=>value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const canonical=value=>Array.isArray(value)?value.map(canonical):plain(value)?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
 const fingerprint=value=>createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
 const pick=(value,keys)=>Object.fromEntries(keys.filter(key=>value?.[key]!==undefined).map(key=>[key,structuredClone(value[key])]));

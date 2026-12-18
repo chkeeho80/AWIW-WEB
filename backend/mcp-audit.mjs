@@ -2,12 +2,12 @@ import { activityId } from './activity-store.mjs';
 import { appOperationEffect } from '../mcp/app-operation-policy.mjs';
 import { mcpActorLabel, sanitizeMcpActor } from '../mcp/actor.mjs';
 import { fail } from './app-error.mjs';
+import { isObject as plain } from './plain-values.mjs';
 
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
 const phases = new Set(['started', 'completed', 'failed']);
 const gatewayNames = new Set(['awiw_app_read', 'awiw_app_action', 'awiw_app_owner_request']);
 const fields = new Set(['id', 'toolName', 'gatewayName', 'actor', 'phase', 'at', 'statusCode']);
-const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const fact = (labelEn, labelKo, value) => ({ labelEn, labelKo, value: String(value) });
 
 // Only transport-owned, bounded metadata enters Activity. The route is not an

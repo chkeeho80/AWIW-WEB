@@ -99,6 +99,7 @@ function processingAvailability(schemas, tileSize) {
   const selectedTileSize = tileSize ?? (definitions.tile_size && defaultValue(definitions.tile_size));
   const fileReady = name => {
     const value = definitions[name] && defaultValue(definitions[name]);
+    // Formats this workflow's loaders accept, not the general model-file list in metadata.mjs.
     return typeof value === 'string' && /\.(safetensors|sft|pt|pth|bin|gguf)$/i.test(value)
       && choicesOf(definitions[name])?.includes(value);
   };

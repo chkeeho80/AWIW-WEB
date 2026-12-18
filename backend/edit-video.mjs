@@ -1,6 +1,6 @@
 import { copyTokens } from './storage-cleanup.mjs';
 import { isObject as object } from './plain-values.mjs';
-import { promises as fs, constants, createReadStream } from 'node:fs';
+import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -12,9 +12,10 @@ import { createVideoEditMedia, readVideoEditFontInfo } from './edit-video-media.
 import { VIDEO_EDIT_DEFAULTS, VIDEO_EDIT_LIMITS, normalizeVideoEditSettings, videoEditRange } from './edit-video-settings.mjs';
 import {validateVideoEditUpscaleGeometry,videoEditUpscaleSelection} from './edit-video-upscale.mjs';
 import {createVideoEditWaveforms,normalizeVideoEditWaveformQuery} from './edit-video-waveform.mjs';
-import { fileSignature as signature } from './file-paths.mjs';
+import { fileSignature as signature, caseKey as key } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 import { IMAGE_MIME, VIDEO_MIME } from './media-types.mjs';
+import { digest as hashFile } from './comfy-managed-vc-runtime.mjs';
 
 export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
 const RENDER_METADATA_RESERVE_BYTES = 8192, UPLOAD_METADATA_RESERVE_BYTES = 2048;
@@ -23,13 +24,11 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 const id = (value, prefix) => typeof value === 'string' && new RegExp(`^${prefix}_[a-f0-9-]{36}$`).test(value);
 const requestId = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 const active = job => ['queued', 'running'].includes(job.status);
-const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const cleanName = (value, fallback = 'Video edit') => {
   if (value === undefined) return fallback;
   if (typeof value !== 'string' || value.length > 200 || /[\x00-\x1f]/.test(value)) throw fail(400, 'Choose a name up to 200 characters.');
   return value.replace(/[<>:"/\\|?*]/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 120) || fallback;
 };
-async function hashFile(filename) { const hash = createHash('sha256'); for await (const part of createReadStream(filename)) hash.update(part); return hash.digest('hex'); }
 async function anchor(directory, create = true) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory) || directory.length > 2048 || directory.includes('\0')) throw fail(400, 'Choose an absolute output folder.');
   const target = path.resolve(directory); let current = path.parse(target).root;

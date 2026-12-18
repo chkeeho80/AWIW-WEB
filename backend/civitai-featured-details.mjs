@@ -2,9 +2,9 @@ import { mkdir, open } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { fail } from './civitai-client.mjs';
+import { isPlainObject as object } from './plain-values.mjs';
 
 const DAY = 86400000;
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const text = (value, maximum) => typeof value === 'string' && value.length <= maximum;
 const scalar = value => typeof value === 'string' && value.length <= 2000 || typeof value === 'number' && Number.isFinite(value) || typeof value === 'boolean';

@@ -1,5 +1,5 @@
 import { updateBodySnapshot } from './civitai-updates-cached-body.mjs';
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -64,10 +64,9 @@ export function normalizeUpdate(raw, source, { body = false, mediaUrl, expectedA
 export async function createUpdatesLibrary({ dataDir, getContentRatings }) {
   await fs.mkdir(dataDir, { recursive: true });
   const mediaDir = path.join(dataDir, 'civitai-updates-media'); await fs.mkdir(mediaDir, { recursive: true });
-  const db = new DatabaseSync(path.join(dataDir, 'civitai-updates.sqlite3'));
+  const db = openAppDatabase(path.join(dataDir, 'civitai-updates.sqlite3'));
   try {
-    db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-      CREATE TABLE IF NOT EXISTS feeds(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+    db.exec(`CREATE TABLE IF NOT EXISTS feeds(id TEXT PRIMARY KEY,data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS items(key TEXT PRIMARY KEY,bucket TEXT NOT NULL,data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,url TEXT NOT NULL,mime TEXT);`);
   } catch (error) { db.close(); throw error; }

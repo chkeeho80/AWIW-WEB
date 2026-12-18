@@ -5,9 +5,8 @@ import { fail } from './civitai-client.mjs';
 import { normalizeContentRatingLevels } from './civitai-content-ratings.mjs';
 import { validateDownloadRouting, inspectDownloadDirectory } from './download-routing.mjs';
 import { normalizeDownloadTransfer } from './download-transfer-settings.mjs';
+import { isPlainObject as plainObject } from './plain-values.mjs';
 
-const plainObject = value => value && typeof value === 'object' && !Array.isArray(value)
-  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const parse = (value, fallback = null) => { try { return JSON.parse(value); } catch { return fallback; } };
 const now = () => new Date().toISOString();
 const visitDomains = new Set(['civitai.com', 'civitai.red']);

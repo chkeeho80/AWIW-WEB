@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream, createWriteStream, promises as fs } from 'node:fs';
+import { createWriteStream, promises as fs } from 'node:fs';
 import path from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { digest as hashFile } from './comfy-managed-vc-runtime.mjs';
 
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -36,7 +38,6 @@ export const WALK_CUT_PROFILE = Object.freeze({
 const fixed = (item, bytes) => { if (item.name !== WALK_CUT_PROFILE.fix.name) return bytes;
   return Buffer.from(WALK_CUT_PROFILE.fix.edits.reduce((text, { from, to }) => {
     if (text.split(from).length !== 2) throw fail(502, 'The BEN3 node is not the pinned revision.'); return text.replace(from, to); }, bytes.toString('utf8')), 'utf8'); };
-const hashFile = file => new Promise((resolve, reject) => { const digest = createHash('sha256'); createReadStream(file).on('data', chunk => digest.update(chunk)).on('error', reject).on('end', () => resolve(digest.digest('hex'))); });
 
 // What is on disk. A file that is there but is neither the pinned one nor the one this installer writes was put
 // there by someone else: it is reported and never overwritten.
@@ -85,7 +86,7 @@ export async function installWalkCut(root, { fetcher = fetch, onProgress = () =>
         digest.update(chunk); if (size - told > 4 * 1024 ** 2) { told = size; onProgress({ stage: 'model', downloadedBytes: size }); } done(null, chunk);
       } }), createWriteStream(part, { flags: 'wx' }), { signal });
       if (size !== item.bytes || digest.digest('hex') !== item.sha256) throw fail(502, 'The BEN3 model download did not match its pinned hash. Nothing was installed.');
-      await fs.rename(part, now.target);
+      await replaceAtomicFile(part, now.target);
     } finally { await fs.rm(part, { force: true }).catch(() => {}); }
   } else if (await hashFile(now.target) !== WALK_CUT_PROFILE.model.sha256) throw fail(409, 'The ben3.pth in ComfyUI is not the expected file. It was kept; move it away to let the app install BEN3.');
 }

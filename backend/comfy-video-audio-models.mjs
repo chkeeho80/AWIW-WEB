@@ -7,6 +7,7 @@ const fail = message => appFail(400, message, 'video_audio_model_incompatible');
 // Inspect only the bounded safetensors header, never its tensor payload. Paths
 // come from the configured Comfy model resolver, not from request bodies.
 async function capabilities(path) {
+  // Only safetensors-format files have a header to read; not the general model-file list in metadata.mjs.
   if (!path || !/\.(safetensors|sft)$/i.test(path)) return null;
   let handle;
   try { handle = await open(path, 'r'); }

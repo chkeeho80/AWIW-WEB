@@ -5,6 +5,7 @@ import path from 'node:path';
 import {parseComfyArguments} from './comfy-runtime.mjs';
 import {inspectDownloadDirectory,pathKey,validateDownloadPath,safeDownloadFilename} from './download-routing.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { MODEL_EXTENSION_PATTERN } from './metadata.mjs';
 
 const fail = message => appFail(409, message, 'model-paths-unavailable');
 const digest=value=>createHash('sha256').update(value).digest('hex');
@@ -94,7 +95,7 @@ export async function inventoryHubFiles(folders,filenames,{limit=60000,sizeBytes
           const absolute=path.join(directory,entry.name);
           if(entry.isSymbolicLink()){issues.push('A linked model folder or file was not inspected: '+absolute);continue;}
           if(entry.isDirectory()){await walk(absolute,depth+1);continue;}
-          if(entry.isFile()&&(wanted.has(entry.name.toLowerCase())||/\.(safetensors|ckpt|pt|pth|bin|gguf)$/i.test(entry.name))){
+          if(entry.isFile()&&(wanted.has(entry.name.toLowerCase())||MODEL_EXTENSION_PATTERN.test(entry.name))){
             const data={path:absolute,folderId:folder.id,sizeBytes:(await lstat(absolute)).size};signal?.throwIfAborted();
             if(wanted.has(entry.name.toLowerCase())){if(!matches.has(entry.name.toLowerCase()))matches.set(entry.name.toLowerCase(),[]);matches.get(entry.name.toLowerCase()).push(data);}
             if(wanted.has(entry.name.toLowerCase())||sizes.has(data.sizeBytes))files.push(data);

@@ -1,4 +1,4 @@
-import { mkdir, readFile, lstat, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readFile, lstat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
@@ -7,11 +7,11 @@ import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterCurrentView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
 import { fail as appFail } from './app-error.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 
 export const CHARACTER_COLLECTION_MAX_BYTES = 4 * 1024 * 1024;
 const collectionPath = '/api/character-studio/collection', defaultsRoute = '/api/character-studio/reference-defaults';
 const fail = (statusCode, code, message) => appFail(statusCode, message, code);
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const clone = value => structuredClone(value);
 const activeJobs = row => row?.jobs?.some(job => !['complete', 'failed', 'canceled'].includes(job.status));
 const lifecycleVersion = row => row?.lifecycleVersion || 0;
@@ -215,7 +215,7 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
   // Words the person adds to a reference view's prompt for every character (kept apart from the characters themselves).
   const defaultsPath = join(dataDir, 'character-reference-defaults.json');
   async function referenceDefaults() { try { return normalizeCharacterReferenceDefaults(JSON.parse(await readFile(defaultsPath, 'utf8'))); } catch { return {}; } }
-  async function saveReferenceDefaults(body) { const value = normalizeCharacterReferenceDefaults(body?.defaults ?? body); await writeFile(defaultsPath + '.tmp', JSON.stringify(value, null, 2)); await rename(defaultsPath + '.tmp', defaultsPath); return value; }
+  async function saveReferenceDefaults(body) { const value = normalizeCharacterReferenceDefaults(body?.defaults ?? body); await writeFile(defaultsPath + '.tmp', JSON.stringify(value, null, 2)); await replaceAtomicFile(defaultsPath + '.tmp', defaultsPath); return value; }
   async function reminiqueWorks(collect) {
     open(); await mutations;
     const items = current.state.items;

@@ -13,6 +13,7 @@ import { withStartupState } from './saved-work-startup.mjs';
 import { createVoicePreviews } from './voice-previews.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 import { fail } from './app-error.mjs';
+import { caseKey as fold } from './file-paths.mjs';
 
 const prerequisiteCode = 'voice-comfy-python-required';
 const prerequisiteStates = new Set(['preparing','failed','missing','incomplete','unsupported','unknown']);
@@ -23,7 +24,6 @@ function publicSetupPrerequisite(error) {
     prerequisite:{id:'comfy-python',required:true,ready:false,status,code:prerequisiteCode,action:'openLauncher'}};
 }
 const uuid = value => typeof value === 'string' && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
-const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const signature = stat => [stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs].join(':');
 const text = (value, maximum, label, fallback = '') => {
   if (value === undefined) return fallback;

@@ -282,13 +282,13 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     if(preferencesTask||preparationTask||running||queue.length)throw error('local-ai-busy','Wait for local AI work to finish before changing models.',409);
     preferencesTask=(async()=>{
       await assertPrivate(preferencesPath);const temporary=preferencesPath+'.'+randomUUID()+'.tmp';
-      try{await fs.writeFile(temporary,JSON.stringify({version:1,modelIds:selected}),{flag:'wx',mode:0o600});await fs.rename(temporary,preferencesPath);selectedModelIds=selected;lastError='';}
+      try{await fs.writeFile(temporary,JSON.stringify({version:1,modelIds:selected}),{flag:'wx',mode:0o600});await replaceAtomicFile(temporary,preferencesPath);selectedModelIds=selected;lastError='';}
       finally{await fs.unlink(temporary).catch(cause=>{if(cause.code!=='ENOENT')throw cause;});}
     })();
     try{await preferencesTask;}finally{preferencesTask=null;}
     return status();
   }
-  async function persist(){await assertPrivate(receiptPath);const temporary=receiptPath+'.'+randomUUID()+'.tmp';await fs.writeFile(temporary,JSON.stringify(receipts),{flag:'wx',mode:0o600});await fs.rename(temporary,receiptPath);}
+  async function persist(){await assertPrivate(receiptPath);const temporary=receiptPath+'.'+randomUUID()+'.tmp';await fs.writeFile(temporary,JSON.stringify(receipts),{flag:'wx',mode:0o600});await replaceAtomicFile(temporary,receiptPath);}
   async function installedModel(model){await assertPrivate(modelPath(model));const stat=await fs.lstat(modelPath(model)).catch(()=>null),record=receipts.models[model.id];return Boolean(stat?.isFile()&&record?.sha256===model.sha256&&same(identity(stat),record.identity));}
   async function installedRuntime(spec=runtimeSpec){
     const receipt=receipts.runtimes[spec?.id];
@@ -351,7 +351,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
       if(received!==spec.bytes)throw error('ai-download-size-invalid','The AI download was incomplete. Retry to resume it.');
     }else preparation.downloadedBytes+=offset;
     phase='verifying';if(await digestFile(partial,signal)!==spec.sha256){await fs.unlink(partial);throw error('ai-download-hash-invalid','The AI package checksum did not match. Retry to download a fresh copy.');}
-    await assertPrivate(target);await fs.rename(partial,target);return target;
+    await assertPrivate(target);await replaceAtomicFile(partial,target);return target;
   }
   async function prepare({modelIds=selectedModelIds,visionModelId=null}={}){
     assertOpen();if(!runtimeSpec)throw error('unsupported-platform','Managed local AI is not yet packaged for this operating system.',422);

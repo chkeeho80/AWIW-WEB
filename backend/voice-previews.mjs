@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { TTS_DEFAULT, TTS_SMALL } from './voice-request.mjs';
 import { VOICE_SPEAKER_METADATA } from './voice-runtime.mjs';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const signature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -138,7 +139,7 @@ export async function createVoicePreviews({ directory, runtime, beforePreview = 
       Object.assign(entry, { version: 1, status: 'complete', duration: generated.duration, signature: signature(final), size: final.size, usedAt: clock(), completedAt: stamp() });
       const { controller: _controller, ...saved } = entry; void _controller;
       const receipt = directory.owned(entry.id + '.pending-' + randomUUID() + '.json');
-      try { await fs.writeFile(receipt, JSON.stringify(saved), { flag: 'wx', mode: 0o600 }); await directory.guard(); await fs.rename(receipt, directory.owned(entry.id + '.json')); }
+      try { await fs.writeFile(receipt, JSON.stringify(saved), { flag: 'wx', mode: 0o600 }); await directory.guard(); await replaceAtomicFile(receipt, directory.owned(entry.id + '.json')); }
       finally { await fs.unlink(receipt).catch(() => {}); }
     } catch (error) {
       entry.status = controller.signal.aborted && controller.signal.reason?.statusCode !== 408 ? 'cancelled' : 'failed';

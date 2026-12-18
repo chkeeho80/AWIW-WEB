@@ -2,9 +2,10 @@ import {promises as fs,constants,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {Worker} from 'node:worker_threads';
-import {DatabaseSync} from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import {browseScope} from './gallery-queries.mjs';
 import { fail as failure } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // The Library "table": every picture of the library on one surface.
 // A screen cannot ask for 40,000 thumbnails, so each picture also has a tiny 16x16 "far tile"
@@ -61,14 +62,14 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
     try{
       await fs.mkdir(directory,{recursive:true});
       await fs.writeFile(temporary,keptListBody(made),{flag:'wx'});
-      await fs.rename(temporary,target);
+      await replaceAtomicFile(temporary,target);
     }catch{saved.delete(mark);}finally{await fs.unlink(temporary).catch(()=>{});}
   }
   async function open(){
     ready??=(async()=>{
       await fs.mkdir(directory,{recursive:true});
-      tiles=new DatabaseSync(path.join(directory,'far-tiles.sqlite3'));
-      tiles.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS tiles(id TEXT PRIMARY KEY,signature TEXT NOT NULL,rgb BLOB NOT NULL)');
+      tiles=openAppDatabase(path.join(directory,'far-tiles.sqlite3'));
+      tiles.exec('CREATE TABLE IF NOT EXISTS tiles(id TEXT PRIMARY KEY,signature TEXT NOT NULL,rgb BLOB NOT NULL)');
       // A new tiles file starts its version from the clock, so a browser never mistakes its sheets for an older file's.
       // What survives a restart: the version the screen asks sheets by, a count of every tile written, and which list and
       // tiles each sheet file on disk was drawn from. A sheet whose record still matches is sent as it is.
@@ -209,7 +210,7 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
       }
       const output=await sharp(pixels,{raw:{width:SHEET_PIXELS,height:SHEET_PIXELS,channels:3}}).jpeg({quality:86,chromaSubsampling:'4:4:4'}).toBuffer();
       const temporary=path.join(directory,'.'+name+'.'+randomUUID()+'.tmp');
-      try{await fs.writeFile(temporary,output,{flag:'wx'});await fs.rename(temporary,path.join(directory,name));}finally{await fs.unlink(temporary).catch(()=>{});}
+      try{await fs.writeFile(temporary,output,{flag:'wx'});await replaceAtomicFile(temporary,path.join(directory,name));}finally{await fs.unlink(temporary).catch(()=>{});}
       sheets.set(name,mark);
       tiles.prepare('INSERT INTO sheet_files(name,mark,changes) VALUES(?,?,?) ON CONFLICT(name) DO UPDATE SET mark=excluded.mark,changes=excluded.changes').run(name,mark,changes);
     }

@@ -1,6 +1,6 @@
+import { MODEL_EXTENSION_PATTERN } from './metadata.mjs';
 // Filename lookup is discovery evidence, never a hash match. Results and retry
 // windows are shared across images; provider metadata stays in its own cache.
-const MODEL_EXT = /\.(safetensors|ckpt|pt|pth|bin|gguf)$/i;
 const role = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const family = value => ({checkpoint:'base',checkpoints:'base',diffusion:'base',diffusionmodel:'base',unet:'base',lora:'lora',locon:'lora',lycoris:'lora',loha:'lora',model:'model'})[role(value)] || '';
 const keyText = value => String(value || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -12,13 +12,13 @@ const interrupted = () => Object.assign(new Error('Filename lookup was cancelled
 function identity(reference) {
   if (!reference || typeof reference.name !== 'string' || !reference.name.trim() || reference.name.length > 512 || /[\p{C}]/u.test(reference.name))return null;
   if (['hash','air','url','versionId','modelId','fileId'].some(field => reference[field] != null && reference[field] !== '') || (Array.isArray(reference.hashes) ? reference.hashes.length : reference.hashes && Object.keys(reference.hashes).length))return null;
-  const kind = family(reference.kind), name = leaf(reference.name), extension = name.match(MODEL_EXT)?.[0] || '', stem = name.replace(MODEL_EXT, '').trim();
+  const kind = family(reference.kind), name = leaf(reference.name), extension = name.match(MODEL_EXTENSION_PATTERN)?.[0] || '', stem = name.replace(MODEL_EXTENSION_PATTERN, '').trim();
   if (!kind || !stem || ['.','..'].includes(stem))return null;
   return {key:kind + ':' + keyText(name), kind, name, stem, extension, nameKey:keyText(name), stemKey:keyText(stem), reference:{kind:reference.kind, name:reference.name}};
 }
 
 export function filenameSearchQueries(name) {
-  const stem = leaf(name).replace(MODEL_EXT, '');
+  const stem = leaf(name).replace(MODEL_EXTENSION_PATTERN, '');
   const full = stem.replace(/[_\-.()[\]{}]+/g, ' ').replace(/\s+/g, ' ').trim();
   const terms = stem.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_\-.()[\]{}]+/g, ' ').split(/\s+/).filter(Boolean);
   const stripped = [...terms];
@@ -50,7 +50,7 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
   db.exec('CREATE TABLE IF NOT EXISTS local_filename_choices(lookup_key TEXT PRIMARY KEY,model_id TEXT NOT NULL,choice TEXT NOT NULL,chosen_at INTEGER NOT NULL)');
   // An answer says "this file name is (or is not) that model of my library", whatever kind word or folder the picture wrote.
   let localChoices = null;
-  const localKey = (reference, modelId) => {const stem = reference && typeof reference.name === 'string' && reference.name.length <= 512 ? keyText(leaf(reference.name).replace(MODEL_EXT,'')) : '';return stem && typeof modelId === 'string' && modelId ? stem + '|' + modelId : '';};
+  const localKey = (reference, modelId) => {const stem = reference && typeof reference.name === 'string' && reference.name.length <= 512 ? keyText(leaf(reference.name).replace(MODEL_EXTENSION_PATTERN,'')) : '';return stem && typeof modelId === 'string' && modelId ? stem + '|' + modelId : '';};
   const localMap = () => localChoices || (localChoices = new Map(db.prepare('SELECT * FROM local_filename_choices').all().map(row => [row.lookup_key,{modelId:row.model_id,choice:row.choice,chosenAt:row.chosen_at}])));
   function localAnswer(reference, modelId) {const key = localKey(reference,modelId);return key ? localMap().get(key) || null : null;}
   const localAnswers = () => [...localMap().values()];
@@ -80,7 +80,7 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
   }
   function fileMatches(ref, version, file) {
     return validId(version.id) && validId(version.modelId) && validId(file.id) && compatible(ref.kind,family(version.type)) && (!file.type || role(file.type) === 'model') &&
-      MODEL_EXT.test(leaf(file.name)) && (ref.extension ? keyText(leaf(file.name)) === ref.nameKey : keyText(leaf(file.name).replace(MODEL_EXT,'')) === ref.stemKey);
+      MODEL_EXTENSION_PATTERN.test(leaf(file.name)) && (ref.extension ? keyText(leaf(file.name)) === ref.nameKey : keyText(leaf(file.name).replace(MODEL_EXTENSION_PATTERN,'')) === ref.stemKey);
   }
   function candidate(version, file) {return {modelId:version.modelId,versionId:version.id,fileId:file.id};}
   function cached(ref) {
@@ -92,8 +92,8 @@ export function createCivitaiFilenameLookup({db, client, getVersions, storeVersi
         if (!kind || kind === 'model')continue;
         for (const file of version.files || []) {
           const name = leaf(file.name);
-          if (!validId(version.id) || !validId(version.modelId) || !validId(file.id) || !MODEL_EXT.test(name) || file.type && role(file.type) !== 'model')continue;
-          for (const familyKey of [kind,'model'])for (const nameKey of [keyText(name),keyText(name.replace(MODEL_EXT,''))]) {
+          if (!validId(version.id) || !validId(version.modelId) || !validId(file.id) || !MODEL_EXTENSION_PATTERN.test(name) || file.type && role(file.type) !== 'model')continue;
+          for (const familyKey of [kind,'model'])for (const nameKey of [keyText(name),keyText(name.replace(MODEL_EXTENSION_PATTERN,''))]) {
             const indexKey = familyKey + ':' + nameKey;
             if (!index.has(indexKey))index.set(indexKey,new Map());
             index.get(indexKey).set(`${version.modelId}:${version.id}:${file.id}`,candidate(version,file));

@@ -253,6 +253,7 @@ function samplingProfiles(profile, schemas, lora) {
 }
 
 function modelOptions(profile, schemas) {
+  // UNETLoader weight formats used by these video workflows; not the general model-file list in metadata.mjs.
   const diffusion = files(schemas, 'UNETLoader', 'unet_name').filter(name => /\.(safetensors|sft|pt|bin)$/i.test(name));
   const text = files(schemas, profile.family === 'ltx23' ? 'DualCLIPLoader' : 'CLIPLoader', profile.family === 'ltx23' ? 'clip_name1' : 'clip_name');
   const vaes = files(schemas, 'VAELoader', 'vae_name');

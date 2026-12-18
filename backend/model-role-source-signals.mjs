@@ -1,4 +1,4 @@
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
+import { isObject as object } from './plain-values.mjs';
 const sha = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value) ? value.toLowerCase() : '';
 const positive = value => Number.isSafeInteger(value) && value > 0;
 const normalize = value => typeof value === 'string' ? value.trim().toLowerCase().replace(/[_\s]+/g, ' ').slice(0, 100) : '';

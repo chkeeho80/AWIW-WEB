@@ -1,9 +1,10 @@
-import { mkdir, realpath, lstat, open, rename, unlink } from 'node:fs/promises';
+import { mkdir, realpath, lstat, open, unlink } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
 import { fail } from './app-error.mjs';
 import { mimeTypesFor } from './media-types.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const OUTPUT_VIDEO_MIME = mimeTypesFor(['.mp4', '.webm', '.mov']);
 const MAX_BYTES = 4 * 1024 ** 3;
@@ -57,7 +58,7 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
       if (!total) throw fail(502, 'The recorded video response is empty.');
       await handle.close(); handle = null; await guard();
       // Other preview consumers can publish this same immutable output first.
-      if (!await existing(destination)) await rename(temporary, destination);
+      if (!await existing(destination)) await replaceAtomicFile(temporary, destination);
     } catch (error) {
       if (error.statusCode) throw error;
       throw fail(502, controller.signal.aborted ? 'Preparing the recorded video timed out or was stopped.' : 'The recorded video could not be prepared.');

@@ -3,11 +3,11 @@ import { link, lstat, open, readFile, unlink } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { ensureRecoveryDirectory, plainRecoveryPath } from './comfy-recovery-storage.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { caseKey as key } from './file-paths.mjs';
 
 const fail = message => appFail(409, message);
 const aliases = new Map([['clip', 'text_encoders'], ['unet', 'diffusion_models'], ['t2i_adapter', 'controlnet']]);
 const excluded = new Set(['custom_nodes', 'datasets', 'input', 'output', 'temp', 'user', 'web', 'node_modules', 'models', 'base_path', 'is_default']);
-const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 
 // The import review supplies explicit Comfy category folders. Do not infer a
 // loader from weight filenames, copy weights, or rewrite external YAML files.

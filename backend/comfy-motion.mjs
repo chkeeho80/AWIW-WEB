@@ -8,15 +8,13 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
+import { mediaToolPath as tool } from './media-tools.mjs';
 import { createMotionStock } from './comfy-motion-stock.mjs';
 import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP_FPS, SWAP_MIN_SECONDS, SWAP_MAX_SECONDS } from './comfy-motion-swap.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { waitForComfyPrompt, comfyHistoryError, LOST_CONTACT_MS } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
 
-const require = createRequire(import.meta.url);
-const tool = name => process.env[`AWIW_${name.toUpperCase()}_PATH`] || (name === 'ffmpeg' ? require('ffmpeg-static') : require('@ffprobe-installer/ffprobe').path);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export const MOTION_FPS = 24;

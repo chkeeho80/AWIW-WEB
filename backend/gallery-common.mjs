@@ -2,7 +2,7 @@
 import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { relativeKey as relativeKeyOf } from './file-paths.mjs';
+import { caseKey as relativeKeyOf } from './file-paths.mjs';
 import { fail as failure } from './app-error.mjs';
 export { failure };
 

@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename, open, realpath, stat, readdir, unlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, open, realpath, stat, readdir, unlink } from 'node:fs/promises';
 import { resolve, join, extname, relative, isAbsolute } from 'node:path';
 import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { randomUUID, createHash } from 'node:crypto';
@@ -267,7 +267,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
           // Audio metadata/range requests can arrive together. Only publish a
           // completed file so every reader sees the same complete byte stream.
           await writeFile(temporary,result.buffer,{flag:'wx',mode:0o600});
-          await rename(temporary,cached);
+          await replaceAtomicFile(temporary,cached);
         }finally{await unlink(temporary).catch(error=>{if(error.code!=='ENOENT')throw error;});}
       })();
       outputCachePending.set(key,operation);

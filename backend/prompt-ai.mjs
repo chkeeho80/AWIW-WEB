@@ -1,13 +1,13 @@
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fail } from './app-error.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 // Prompt writing runs are no longer started (the Prompt composer was removed); the service owns the
 // managed local AI runtime and keeps the retained run history visible in tasks and activity.
 const PREFIX = '/api/prompts/ai';
 const ACTIVE = new Set(['queued', 'running']);
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const clone = value => structuredClone(value);
 function summary(run) {
   return {
@@ -27,8 +27,8 @@ export async function createPromptAiService({ dataDir, runtime: injectedRuntime,
   if (!path.isAbsolute(dataDir || '')) throw fail(400, 'The AI data directory must be absolute.');
   await mkdir(dataDir, { recursive: true });
   const runtime = injectedRuntime || await (await import('./local-ai-runtime.mjs')).createLocalAiRuntime({ ...runtimeOptions, dataDir });
-  const db = new DatabaseSync(path.join(dataDir, 'prompt-ai.sqlite3'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS prompt_ai_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS prompt_ai_runs_created ON prompt_ai_runs(created_at DESC); CREATE INDEX IF NOT EXISTS prompt_ai_runs_status ON prompt_ai_runs(status);');
+  const db = openAppDatabase(path.join(dataDir, 'prompt-ai.sqlite3'));
+  db.exec('CREATE TABLE IF NOT EXISTS prompt_ai_runs (id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS prompt_ai_runs_created ON prompt_ai_runs(created_at DESC); CREATE INDEX IF NOT EXISTS prompt_ai_runs_status ON prompt_ai_runs(status);');
   let closed = false, closing = null;
   const now = () => new Date().toISOString();
   function assertOpen() {

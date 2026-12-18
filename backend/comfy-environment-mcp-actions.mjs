@@ -4,6 +4,7 @@ import { environmentIdentifier, environmentDigest, environmentRequestId, environ
   environmentInput, localInstallationPath, environmentEndpoint, installationSummary, installationReviewDigest,
   systemSummary } from './comfy-environment-mcp-projections.mjs';
 import { fail } from './app-error.mjs';
+import { caseKey } from './file-paths.mjs';
 
 const REVIEW_TTL_MS = 10 * 60 * 1000, MAX_REVIEWS = 24;
 async function inspectionIdentity(value) {
@@ -142,8 +143,7 @@ export function createComfyEnvironmentMcpActions({ ready, rows, find, identityOf
       for (const other of rows()) {
         if (other.id === id || !other.root) continue;
         const root = await realpath(other.root).catch(() => other.root);
-        const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
-        if (key(root) === key(checkedIdentity.root.path))
+        if (caseKey(root) === caseKey(checkedIdentity.root.path))
           throw fail(409, 'This ComfyUI folder is already registered. Select its environment to edit it.');
       }
       const reviewGuard = () => {

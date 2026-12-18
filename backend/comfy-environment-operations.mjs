@@ -5,12 +5,12 @@ import { createComfyEnvironmentMcpActions } from './comfy-environment-mcp-action
 import { environmentSummary } from './comfy-environment-mcp-projections.mjs';
 import { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision, comfyEnvironmentRevision } from './comfy-environment-identity.mjs';
 import { fail } from './app-error.mjs';
+import { caseKey as canonicalPath } from './file-paths.mjs';
 export { comfyEnvironmentIdentity, comfyEnvironmentCatalogRevision, comfyEnvironmentRevision } from './comfy-environment-identity.mjs';
 
 const cleanText = (value, max) => String(value ?? '').trim().slice(0, max);
 const loopback = host => host === 'localhost' || host === '::1' || /^127\./.test(host);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
-const canonicalPath = value => process.platform === 'win32' ? value.toLowerCase() : value;
 
 function ownInput(value, fields) {
   if (!value || typeof value !== 'object' || Array.isArray(value)

@@ -1,4 +1,4 @@
-import {DatabaseSync} from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';
@@ -7,20 +7,20 @@ import {containsPath,inspectDownloadDirectory,pathKey} from './download-routing.
 import {COMPONENT_KINDS,COMPONENT_ROLES,pairedModelFamilies} from './component-kinds.mjs';
 import {createComponentFolderSync} from './component-folder-sync.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { isPlainObject as plainObject } from './plain-values.mjs';
 
 const fail = (code,message) => appFail(code, message);
 const stamp=()=>new Date().toISOString();
 const validKind=kind=>COMPONENT_KINDS.some(([id])=>id===kind);
 const qget=(query,key)=>query?.get?query.get(key):query?.[key];
 const verified=model=>model?.hashStatus==='ready'&&/^[a-f0-9]{64}$/i.test(model.hash||'');
-const plainObject=value=>value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const signalAborted=Object.getOwnPropertyDescriptor(AbortSignal.prototype,'aborted').get;
 
 // Only preferences and resumable operation state live here. Every model, source,
 // classification and content hash remains in the shared Assets library.
 export async function createComponentsService({dataDir,library,getEnvironment,listEnvironments=()=>[],getVerifiedHash=async()=>null,onActivity=()=>{},resolvePaths=resolveHubModelPaths,pollMs=300,discoveryPollMs=15000}={}){
-  await fs.mkdir(dataDir,{recursive:true});const db=new DatabaseSync(path.join(dataDir,'components.sqlite3'));
-  db.exec("PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,data TEXT NOT NULL);");
+  await fs.mkdir(dataDir,{recursive:true});const db=openAppDatabase(path.join(dataDir,'components.sqlite3'));
+  db.exec("CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,data TEXT NOT NULL);");
   const read=(key,fallback)=>{const row=db.prepare('SELECT data FROM state WHERE key=?').get(key);return row?JSON.parse(row.data):fallback;};
   const write=(key,value)=>db.prepare('INSERT INTO state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data').run(key,JSON.stringify(value));
   let preference=read('settings',{visibility:'auto',activated:false}),job=read('job',null),timer=null,running=null,controller=null,activeScan=null,closed=false,registering=false,dirtyAll=true;

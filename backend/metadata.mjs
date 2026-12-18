@@ -5,7 +5,10 @@ import { inspectModelStructure } from './model-structure.mjs';
 import { fileSignature } from './file-paths.mjs';
 import { isObject as object } from './plain-values.mjs';
 
-export const MODEL_EXTENSIONS = new Set(['.safetensors', '.ckpt', '.pt', '.pth', '.bin', '.gguf']);
+// One answer to "is this a model file?" for scanning, name matching, relations and evidence.
+// A workflow loader's own accepted list is a different question and stays with that workflow.
+export const MODEL_EXTENSIONS = new Set(['.safetensors', '.sft', '.ckpt', '.pt', '.pth', '.bin', '.gguf']);
+export const MODEL_EXTENSION_PATTERN = new RegExp(`(?:${[...MODEL_EXTENSIONS].map(extension => '\\' + extension).join('|')})$`, 'i');
 const MAX_HEADER_BYTES = 8 * 1024 * 1024;
 const MAX_METADATA_FIELDS = 128;
 const MAX_METADATA_TEXT = 4096;

@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { civitaiModelRoleSignal } from './model-role-source-signals.mjs';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
@@ -28,6 +28,7 @@ import { canLinkGalleryReference } from './gallery-model-links.mjs';
 import { normalizeMediaRating, requireContentRatings, mediaAllowed } from './civitai-content-ratings.mjs';
 import { validateDownloadPath, routeDownload, pathKey, inspectDownloadDirectory, assertDownloadDirectory, createDownloadDirectory, downloadRegistrationRoot } from './download-routing.mjs';
 import { fileSignature as statSignature } from './file-paths.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const now=()=>new Date().toISOString();
 const parse=(s,f=null)=>{try{return JSON.parse(s);}catch{return f;}};
@@ -83,9 +84,8 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
   if(cacheAnchor.isSymbolicLink()||!cacheAnchor.isDirectory())throw fail(409,'The preview cache must be a real directory.');
   async function checkCache(){const current=await fs.lstat(cacheDir,{bigint:true});if(current.isSymbolicLink()||!current.isDirectory()||current.dev!==cacheAnchor.dev||current.ino!==cacheAnchor.ino||await fs.realpath(cacheDir)!==cacheRoot)throw fail(409,'The preview cache directory changed. Restart after restoring it.');}
   async function openCached(id){await checkCache();const file=path.join(cacheDir,id),before=await fs.lstat(file,{bigint:true});if(before.isSymbolicLink()||!before.isFile())throw fail(409,'The cached preview is not a regular file.');const handle=await fs.open(file,constants.O_RDONLY|(constants.O_NOFOLLOW||0));try{const opened=await handle.stat({bigint:true});await checkCache();if(opened.dev!==before.dev||opened.ino!==before.ino||opened.size!==before.size||opened.mtimeNs!==before.mtimeNs)throw fail(409,'The cached preview changed.');return handle;}catch(e){await handle.close();throw e;}}
-  const db=new DatabaseSync(path.join(dataDir,'civitai.sqlite3'));
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+  const db=openAppDatabase(path.join(dataDir,'civitai.sqlite3'));
+  db.exec(`CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS versions(id INTEGER PRIMARY KEY,data TEXT NOT NULL,updated_at TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS matches(asset_id TEXT PRIMARY KEY,revision TEXT NOT NULL,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS media(id TEXT PRIMARY KEY,url TEXT NOT NULL,mime TEXT,path TEXT);
@@ -526,7 +526,7 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
     const request=mediaRequests.get(id);if(request)request.network=true;
     let result;try{result=await fetchPreview(row.url,row.expected_type,{signal});}catch(error){if(signal?.aborted||!row.fallback_url||row.expected_type!=='image'||error.statusCode!==502)throw error;result=await fetchPreview(row.fallback_url,'image',{signal});}
     const {bytes,mime}=result,temporary=path.join(cacheDir,id+'.'+randomUUID()+'.tmp');
-    try{signal?.throwIfAborted();if(!settings().mediaEnabled)throw fail(403,'Online previews are disabled.');await checkCache();await fs.writeFile(temporary,bytes,{flag:'wx'});signal?.throwIfAborted();await checkCache();await fs.rename(temporary,path.join(cacheDir,id));db.prepare('UPDATE media SET path=?,mime=? WHERE id=?').run(id,mime,id);return mime;}finally{await fs.rm(temporary,{force:true});}
+    try{signal?.throwIfAborted();if(!settings().mediaEnabled)throw fail(403,'Online previews are disabled.');await checkCache();await fs.writeFile(temporary,bytes,{flag:'wx'});signal?.throwIfAborted();await checkCache();await replaceAtomicFile(temporary,path.join(cacheDir,id));db.prepare('UPDATE media SET path=?,mime=? WHERE id=?').run(id,mime,id);return mime;}finally{await fs.rm(temporary,{force:true});}
   }
   mediaThumbnails=createCivitaiMediaThumbnails({source:id=>{const row=db.prepare('SELECT url,expected_type FROM media WHERE id=?').get(id);return row?{url:row.url,type:row.expected_type}:null;},readCached:media,isEnabled:()=>!closing&&settings().mediaEnabled});
   const record=(id,kind)=>{const row=db.prepare('SELECT * FROM records WHERE id=? AND kind=?').get(id,kind);if(!row)throw fail(404,'The saved item was not found.');return parse(row.data);};

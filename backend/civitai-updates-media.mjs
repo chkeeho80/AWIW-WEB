@@ -3,6 +3,7 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { allowedMedia, fail } from './civitai-client.mjs';
 import { assertUpdatesActive, updateResponse, updateBytes, waitForUpdate } from './civitai-updates-provider.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const MAXIMUM = 16 * 1024 * 1024;
 const mimeOf = bytes => bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])) ? 'image/png'
@@ -63,7 +64,7 @@ export async function createUpdatesMedia({ db, mediaDir, fetchImpl, signal }) {
       const handle = await fs.open(temporary, 'wx'); owned = true;
       try { await handle.writeFile(bytes); } finally { await handle.close(); }
       await checkCache(); assertUpdatesActive(signal);
-      await fs.rename(temporary, path.join(mediaDir, id)); assertUpdatesActive(signal);
+      await replaceAtomicFile(temporary, path.join(mediaDir, id)); assertUpdatesActive(signal);
       db.prepare('UPDATE media SET mime=? WHERE id=?').run(mime, id);
     } finally { if (owned) await fs.rm(temporary, { force: true }); }
     return mime;

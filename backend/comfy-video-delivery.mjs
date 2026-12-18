@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { fail } from './app-error.mjs';
 import { fileSignatureMs as stamp } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const FORMATS = mimeTypesFor(['webm', 'avi', 'webp']);
 const identity = value => typeof value === 'string' && value.length > 0 && value.length <= 256 && !/[\x00-\x1f/\\]/.test(value);
@@ -36,7 +37,7 @@ export async function createComfyVideoDelivery({ directory, media, getJob, getOu
   await guard();
   async function save(record) {
     await guard(); const key = keyFor(record.environmentId, record.promptId), destination = path.join(root, `${key}.json`), temporary = path.join(root, `${key}.${randomUUID()}.tmp`);
-    try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await guard(); await fs.rename(temporary, destination); }
+    try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await guard(); await replaceAtomicFile(temporary, destination); }
     finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
   for (const filename of await fs.readdir(root)) {

@@ -4,7 +4,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
 import { readImageMetadata } from './gallery-metadata.mjs';
@@ -13,6 +13,7 @@ import { managedOutputDirectory, verifiedCharacterOutput } from './generation-ou
 import { normalizeImageTransformRequest, renderImageTransforms } from './image-postprocessing-transforms.mjs';
 import { createSignatureStore } from './signature-store.mjs';
 import { fail } from './app-error.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 export const POSTPROCESS_MAX_BYTES = 64 * 1024 * 1024;
 export const POSTPROCESS_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -21,7 +22,6 @@ const MAX_STATE_BYTES = 512 * 1024, MAX_PIXELS = 40_000_000;
 const options = { limitInputPixels: MAX_PIXELS, animated: false, failOn: 'error' };
 const digest = value => createHash('sha256').update(value).digest('hex');
 const cleanName = value => String(value || 'Image.png').split(/[\\/]/).at(-1).replace(/[\x00-\x1f]/g, '').slice(0, 200) || 'Image.png';
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const idPattern = /^post_[a-f0-9-]{36}$/, lutPattern = /^lut_[a-f0-9]{64}$/;
 const require = createRequire(import.meta.url);
 
@@ -111,9 +111,8 @@ async function anchoredDirectory(directory) {
 
 export async function createImagePostprocessingService({ directory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, drawSignatures, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
   const storage = await anchoredDirectory(directory), output = await anchoredDirectory(outputDirectory);
-  const db = new DatabaseSync(join(storage.path, 'postprocessing.sqlite3'));
-  db.exec(`PRAGMA journal_mode=WAL;
-    CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,data TEXT NOT NULL);
+  const db = openAppDatabase(join(storage.path, 'postprocessing.sqlite3'));
+  db.exec(`CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS luts(id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS results(asset_id TEXT PRIMARY KEY,data TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS transform_requests(id TEXT PRIMARY KEY,digest TEXT NOT NULL,data TEXT NOT NULL);`);

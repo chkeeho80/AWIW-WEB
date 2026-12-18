@@ -1,7 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
-import {DatabaseSync} from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import {MODEL_HUB_CATALOG} from './comfy-model-hub-catalog.mjs';
 import {resolveHubModelPaths,hubComponentDirectory} from './comfy-model-hub-paths.mjs';
 import {createHubInventory} from './comfy-model-hub-inventory.mjs';
@@ -20,9 +20,9 @@ import {attachVoiceHubAvailability,isVoiceHubBundle} from './comfy-model-hub-voi
 import {bindHubRouting,hubDestinations,hubOneTimeDestination,hubFamilyCode} from './comfy-model-hub-routing.mjs';
 import { fileSignature as statSignature } from './file-paths.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 const fail = (statusCode,message,code='model-hub-error') => appFail(statusCode, message, code);
-const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
 const exact=(value,keys)=>{if(!object(value)||Object.keys(value).some(key=>!keys.includes(key)))throw fail(400,'Invalid Model Hub request.');};
 const json=value=>JSON.stringify(value,(_,v)=>typeof v==='bigint'?{_hubBigInt:String(v)}:v);
 const parse=value=>JSON.parse(value,(_,v)=>object(v)&&Object.keys(v).length===1&&typeof v._hubBigInt==='string'?BigInt(v._hubBigInt):v);
@@ -36,7 +36,7 @@ async function settleValues(tasks){const results=await Promise.allSettled(tasks)
 export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels=async()=>[],getVoiceInventory,onVerified=async()=>{},onActivity=()=>{},onFilesPublished=async()=>{},onDownloadPublished=async()=>{},getDownloadRouting=()=>({}),catalog=MODEL_HUB_CATALOG,fetchImpl=fetch,resolvePaths=resolveHubModelPaths,clock=()=>Date.now(),idleTimeoutMs=120000,getDownloadTransfer=()=>({}),aria2Options={}}={}){
   if(!dataDir||typeof getEnvironment!=='function')throw new Error('Model Hub needs storage and a selected Comfy environment.');
   const directory=path.resolve(dataDir,'comfy-model-hub');await fs.mkdir(directory,{recursive:true});await inspectDownloadDirectory(directory);
-  const db=new DatabaseSync(path.join(directory,'hub.sqlite3'));db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS metadata(id TEXT PRIMARY KEY,data TEXT NOT NULL);');
+  const db=openAppDatabase(path.join(directory,'hub.sqlite3'));db.exec('CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS metadata(id TEXT PRIMARY KEY,data TEXT NOT NULL);');
   const owned=createHubInventory({db,getLocalModels,onVerified,clock,roleEvidenceForHash:sha256=>createVerifiedDownloadRolesForHash({catalog,sha256})});
   const bundles=catalog.bundles||catalog,catalogId=digest(JSON.stringify(bundles)),purposeCatalog=createModelPurposeCatalog({catalog}),reviews=new Map(),controllers=new Map(),pending=new Set(),targets=new Map();let closed=false,working=false,closing;
   const now=()=>new Date(clock()).toISOString();

@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {ensureTunnelDirectory,inspectTunnelPath} from './mcp-tunnel-storage.mjs';
 import {replaceAtomicFile} from './atomic-file-replace.mjs';
 import {readYouTubeCardProcessing} from './youtube-action-card-processing.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 
 const SOURCE='app-card-youtube-action';
 const tools={upload:'awiw_youtube_video_upload',video_update:'awiw_youtube_video_update',playlist_create:'awiw_youtube_playlist_create',playlist_add:'awiw_youtube_playlist_video_add',playlist_remove:'awiw_youtube_playlist_video_remove',comment_reply:'awiw_youtube_comment_reply'};
@@ -14,7 +15,6 @@ const remoteId=value=>typeof value==='string'&&/^[A-Za-z0-9_.:-]{1,200}$/.test(v
 const privacy=value=>['private','unlisted','public'].includes(value);
 const pick=(value,keys)=>Object.fromEntries(keys.filter(key=>value?.[key]!==undefined).map(key=>[key,structuredClone(value[key])]));
 const MAX_RECORDS=1000,MAX_BYTES=16*1024*1024,MAX_REVIEW=128*1024,MAX_VIDEO=32*1024**3;
-const plain=value=>value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const uuid=value=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value);
 const hex=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const cap=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{43}$/.test(value);
