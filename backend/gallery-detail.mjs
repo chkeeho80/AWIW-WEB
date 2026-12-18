@@ -13,6 +13,7 @@ import { normalizeGalleryTags } from './gallery-tags.mjs';
 import path from 'node:path';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
+import { savedGeneration } from './reminique-recovery.mjs';
 import { pictureKnowledge } from './reminique-knowledge.mjs';
 import { fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { failure, json, metadataRevisionSql, now } from './gallery-common.mjs';
@@ -62,7 +63,7 @@ export function createGalleryDetail({db,enqueuePreparation,library,localFilename
   }
   // A knowledge lookup must not run the detail page's metadata repair,
   // remote resolution, summary writes or search queue maintenance.
-  async function reminiquePicture(id,excluded,signal,experience){
+  async function reminiquePicture(id,excluded,signal,experience,{preview=false,cachedExamples}={}){
     signal?.throwIfAborted();
     if(live.closed)throw failure(503,'Gallery is closed.');
     if(excluded.has(id))throw failure(409,'The picture changed.');
@@ -84,11 +85,17 @@ export function createGalleryDetail({db,enqueuePreparation,library,localFilename
       !Array.isArray(cached?.references)||!Array.isArray(cached?.parameters))
       throw failure(409,'The picture index is updating.');
     const metadata=normalizeCachedGeneration(cached,{filename:current.file});
+    const annotation=json(current.annotation,null);
+    if (preview) {
+      const recovery=savedGeneration(metadata,current.file,annotation);
+      if (!recovery) throw failure(409,'The generation candidate changed.');
+      return {prompt:recovery.prompt};
+    }
     const post=db.prepare('SELECT provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?').get(id,current.signature);
     const picture={id,file:current.file,width:metadata.width,height:metadata.height,originalMetadata:metadata,
       relations:indexed.relations,postprocessing:json(post?.provenance,null)};
     const reader=imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
-    return pictureKnowledge({picture,library,db,excluded,experience,reader});
+    return pictureKnowledge({picture,library,db,excluded,experience,reader,cachedExamples,annotation});
   }
 
   async function detail(id,{remote=false,_attempt=0}={}){

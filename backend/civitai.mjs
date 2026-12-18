@@ -63,6 +63,33 @@ function commonCachedGenerationBase(reference,versions,hashes,fileFits){
   // never choose a version, file, preview or trigger words on this evidence.
   return {baseModel:base,confidence:'resource',basis:'cached-hash'};
 }
+// Reading examples must not adapt media URLs (that registers new media),
+// contact the provider, or use a provisional/old match for a replaced file.
+export function createCachedExampleReader({db,settings,contentRatings}) {
+  return item=>{
+    const hash=item?.hashStatus==='ready' && referenceHash('SHA256',item.hash)?.digest;
+    if (!hash || item.availability!=='available' || item.refreshState!=='current') return;
+    const config=settings(), prefs=contentRatings();
+    if (!config.configured || !config.mediaEnabled || !prefs?.configured) return;
+    const row=db.prepare('SELECT data FROM matches WHERE asset_id=? AND revision=?').get(item.id,revision(item));
+    const match=parse(row?.data), version=match?.version;
+    if (match?.status!=='matched' || match.provisional || match.algorithm!=='SHA256' ||
+        referenceHash(match.algorithm,match.digest)?.digest!==hash || !match.fileId ||
+        !version?.id || (match.versionId!=null && match.versionId!==version.id) ||
+        (match.modelId!=null && match.modelId!==version.modelId) || !kindMatch(version,item) || !Array.isArray(version.files) ||
+        !version.files.some(file=>file?.id===match.fileId && referenceHash('SHA256',file.hashes?.SHA256)?.digest===hash) ||
+        !Array.isArray(version.images)) return;
+    const seen=new Set(), samples=[];
+    for (const image of version.images) {
+      if (image?.type!=='image' || typeof image.url!=='string' || !image.url || seen.has(image.url) ||
+          !normalizeMediaRating(image).known || !mediaAllowed(image,prefs.mask)) continue;
+      seen.add(image.url);
+      samples.push({steps:image.meta?.steps,cfgScale:image.meta?.cfgScale});
+    }
+    if (samples.length) return {samples,triggerWords:version.triggerWords};
+  };
+}
+
 export async function createCivitaiService({dataDir,library,fetchImpl=fetch,baseUrl='https://civitai.com',galleryProvider=()=>null,sourceSyncOptions={},videoPrefetchOptions={},filenameLookupOptions={},isForegroundBusy=()=>false,onActivity=()=>{},downloadReviewClock=Date.now,aria2Options={},getDownloadModelDefaults=()=>null}={}) {
   const activityObserver=onActivity;onActivity=event=>{try{activityObserver(structuredClone(event));}catch{ /* Logging cannot block the operation. */ }};
   await fs.mkdir(dataDir,{recursive:true});
@@ -775,5 +802,5 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       db.close();
     })();return closePromise;
   }
-  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:(reference,modelId)=>filenameLookup.localAnswer(reference,modelId),localFilenameAnswersFor:reference=>filenameLookup.localAnswersFor(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,record,saveRecord,tokenProvider:token,close};
+  return {operations,activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:(reference,modelId)=>filenameLookup.localAnswer(reference,modelId),localFilenameAnswersFor:reference=>filenameLookup.localAnswersFor(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,cachedExamples:createCachedExampleReader({db,settings,contentRatings}),record,saveRecord,tokenProvider:token,close};
 }

@@ -247,19 +247,21 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
         const id=body?.asset;
-        const withVision=visual && body?.action==='interpret' && typeof body.revision==='string' && /^[a-f0-9]{64}$/.test(body.revision);
+        const versioned=typeof body?.revision==='string' && /^[a-f0-9]{64}$/.test(body.revision);
+        const withVision=visual && body?.action==='interpret' && versioned;
+        const preview=!visual && !combinations && body?.action==='preview' && versioned;
         if (draft && (!['nearby','familiar','discovery'].includes(body?.slot) || typeof body.token!=='string' || !/^[0-9a-f]{64}$/.test(body.token)))
           throw fail(400,'Choose one recommended pair.');
-        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==((draft||withVision)?3:1))
+        if (query.size || typeof id!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id) || Object.keys(body).length!==((draft||withVision||preview)?3:1))
           throw fail(400,'Choose one picture.');
         if (excluded.has(id)) throw fail(404,'Picture unavailable.');
         const {revision}=image(id);
         signal?.throwIfAborted();
+        if ((preview || withVision) && body.revision!==revision) throw fail(409,'Picture changed.');
         if (visual) {
           const validate=()=>{
             if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
           };
-          if (withVision && body.revision!==revision) throw fail(409,'Picture changed.');
           if (withVision && readingVision) return {data:{status:'busy'}};
           if (withVision) readingVision=true;
           try {
@@ -287,7 +289,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           signal?.throwIfAborted();
           if (combinations && initial!==scope()) return;
           if (excluded.has(id)) throw fail(409,'Picture changed.');
-          const data=await gallery.reminiquePicture(id,excluded,signal,experience);
+          const data=await gallery.reminiquePicture(id,excluded,signal,experience,{preview,cachedExamples:pairHost?.cachedExamples});
           signal?.throwIfAborted();
           if (excluded.has(id) || revision!==image(id).revision) throw fail(409,'Picture changed.');
           if (combinations && initial!==scope()) return;
@@ -296,6 +298,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const data=await read();
         if (!data) return paused;
         if (!draft) {
+          if (data.recovery) data.recovery.revision=revision;
           if (choices.size) data.drafts=Object.fromEntries([...choices].map(([slot,pair])=>[slot,pair.token]));
           return {data};
         }

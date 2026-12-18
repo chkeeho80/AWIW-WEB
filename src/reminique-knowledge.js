@@ -1,5 +1,6 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
 import { renderVisual } from './reminique-visual.js';
+import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
 
 const verdict = {
@@ -21,7 +22,7 @@ const roles = {
   scene:['배경·풍경','Scenery'], detail:['질감·디테일','Texture and detail'], style:['화풍','Art style'],
 };
 
-function render(panel,data,esc,L) {
+function render(panel,data,esc,L,id,signal) {
   const {resources,settings,status,width,height,postprocessed}=data;
   const title=row=>row.group==='loras' ? 'LoRA' : row.group==='checkpoints' ? 'Checkpoint' :
     row.group==='diffusion' ? 'Diffusion' : L('모델','Model');
@@ -40,6 +41,7 @@ function render(panel,data,esc,L) {
       ${!sameName && row.file!==row.name?hint(L('보유 파일','Local file'),row.file):''}
       <p>${role}</p>
       ${hint(L('모델의 트리거 단어','Model trigger words'),row.triggers.join(', '))}
+      ${row.external?`<p><span>${esc(exampleNote(row.external,L))}</span></p>`:''}
       ${row.shared?`<p class="rm-shared">${L('같은 기본 모델과 함께 확인된 다른 이미지 '+row.shared+'장','Paired with this base in '+row.shared+' other images')}</p>`:''}
       ${hint(L('확인할 파일','Check files'),row.possible.join(' · '))}
       ${alternative?hint(L('대체 후보','Possible alternatives')+' · '+esc(FAMILY_DESCRIPTIONS[alternative.family])+
@@ -56,6 +58,8 @@ function render(panel,data,esc,L) {
   if (resources.some(r=>r.alternatives.length)) notes.push(L('대체 후보는 같은 계열에서 골랐어요. 호환성은 확인이 필요해요.','Alternatives share a family. Compatibility is unverified.'));
   if (postprocessed) notes.push(L('후처리된 그림이라 생성 당시 크기와 다를 수 있어요.','Post-processing may have changed the image size.'));
   const matched=resources.filter(r=>r.file).length;
+  const facts=items=>items.length?`<dl>${items.map(item=>`<div><dt>${esc(item.label)}</dt><dd>${esc(item.value)}</dd></div>`).join('')}</dl>`:'';
+  const {recovery}=data;
   panel.innerHTML=`<h3>${L(...verdict[status])}</h3>
     ${notes.map(text=>`<p>${text}</p>`).join('')}
     ${resources.length?`<h4>${L('보유 자산','In your library')} <span>${matched} / ${resources.length}</span></h4>
@@ -63,9 +67,40 @@ function render(panel,data,esc,L) {
     <h4>${L('기록된 생성 설정','Recorded settings')}
       ${settings.length?`<button type="button" data-copy-settings>${L('설정 복사','Copy settings')}</button>`:''}
     </h4>
-    ${settings.length?`<dl>${settings.map(item=>`<div><dt>${esc(item.label)}</dt><dd>${esc(item.value)}</dd></div>`).join('')}</dl>`:
+    ${facts(settings)||
       `<p>${L('저장된 설정이 없어요.','No settings were recorded.')}</p>`}
+    ${recovery?`<h4>${L('워크플로에서 찾은 복구 후보','Candidate from the saved workflow')}
+        <button type="button" data-show-prompt aria-expanded="false">${L('문장 보기','Show prompt')}</button></h4>
+      <p>${L('저장 단계까지 이어진 생성 기록이에요. 최종 그림에 쓰인 문장이나 설정과 다를 수 있어요.','One render led to a save step. The final picture may use a different prompt or settings.')}</p>
+      <p data-recovered hidden dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere"></p>
+      ${facts(recovery.settings)}`:''}
     ${width&&height?`<p>${L('현재 이미지','Current image')} · ${esc(String(width))} × ${esc(String(height))} px</p>`:''}`;
+  const show=panel.querySelector('[data-show-prompt]');
+  show?.addEventListener('click',async()=>{
+    const prompt=panel.querySelector('[data-recovered]');
+    if (!prompt.hidden) {
+      prompt.hidden=true;
+      prompt.textContent='';
+      show.textContent=L('문장 보기','Show prompt');
+      show.setAttribute('aria-expanded','false');
+      return;
+    }
+    show.disabled=true;
+    try {
+      const response=await fetch('/api/reminique/picture-knowledge',{method:'POST',signal,cache:'no-store',
+        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
+        body:JSON.stringify({asset:id,action:'preview',revision:recovery.revision})});
+      if (!response.ok) throw new Error();
+      const result=await response.json();
+      if (signal.aborted) return;
+      prompt.textContent=result.prompt;
+      prompt.hidden=false;
+      show.setAttribute('aria-expanded','true');
+      show.textContent=L('문장 닫기','Hide prompt');
+    } catch {
+      if (!signal.aborted) show.textContent=L('확인 실패 · 다시 보기','Unavailable · Retry');
+    } finally { show.disabled=false; }
+  });
   const copy=panel.querySelector('[data-copy-settings]');
   copy?.addEventListener('click',async()=>{
     const lines=settings.map(item=>item.label+': '+item.value);
@@ -268,7 +303,7 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked,tab,onTab}) 
         renderNearby(panel,data.nearby,esc,L);
         mountDraftButtons(panel,data,{id,signal:active,L});
         panel.querySelector('[data-index-pair]')?.addEventListener('click',()=>read(button,true));
-      } else render(panel,data,esc,L);
+      } else render(panel,data,esc,L,id,active);
     } catch {
       if (!active.aborted) {
         panel.innerHTML=`<p>${L('지금은 이 그림을 확인할 수 없어요.','Could not check this picture right now.')}</p>

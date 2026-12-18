@@ -712,7 +712,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
   let yieldDream;
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
-    pairHost:{library,comfy},
+    pairHost:{library,comfy,cachedExamples:civitai.cachedExamples},
     dreamHost:{ runtime:promptAi.runtime,onYield:fn=>{yieldDream=fn;},
       busy:async()=>{
         const {data}=await runtimeControl.handle({method:'GET',path:'/api/app/runtime'});

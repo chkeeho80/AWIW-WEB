@@ -1,4 +1,5 @@
 import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.js';
+import { modelExample, savedGeneration } from './reminique-recovery.mjs';
 import { comfySelection, parseGenerationJson } from './gallery-metadata.mjs';
 import { pairingScope, recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
 import { currentVisualModel as current, groupOf, imageModelReader } from './reminique-image-knowledge.mjs';
@@ -27,7 +28,7 @@ function roleFor(group,model,name,remote) {
 }
 
 const decimal = value => (typeof value==='number'||typeof value==='string') && /^[-+]?(?:\d{1,4}(?:\.\d{1,10})?|\.\d{1,10})$/.test(String(value)) ? String(value) : '';
-function recordedWeights(metadata,file) {
+function recordedWeights(metadata,select) {
   // Never combine independent branches, a disabled loader or repeated names
   // into a fictitious single strength. Zero is a valid CLIP/model value.
   const results=new Map();
@@ -49,7 +50,7 @@ function recordedWeights(metadata,file) {
     return results;
   }
   if (metadata.promptGraph) {
-    const {entries,selected}=comfySelection(metadata.promptGraph,file);
+    const {entries,selected}=select();
     function loader(input) {
       if (!input || input.enabled===false || input.on===false || input.active===false || input.enable===false) return;
       const model=decimal(input.strength_model ?? input.strength), clip=decimal(input.strength_clip);
@@ -117,9 +118,12 @@ function sharedPictures(db,asset,excluded,base,loras) {
   return counts;
 }
 
-export function pictureKnowledge({picture,library,db,excluded=new Set(),experience,
+export function pictureKnowledge({picture,library,db,excluded=new Set(),experience,cachedExamples,annotation,
   reader=imageModelReader({getModel:id=>library.getModel(id)})}) {
-  const meta=picture.originalMetadata, weights=experience ? new Map() : recordedWeights(meta,picture.file);
+  const meta=picture.originalMetadata;
+  let selection;
+  const select=()=>selection??=comfySelection(meta.promptGraph,picture.file);
+  const weights=experience ? new Map() : recordedWeights(meta,select);
   const repeated=new Set(), seen=new Set();
   for (const {reference} of picture.relations) {
     if (groupOf(reference.kind)!=='loras') continue;
@@ -200,11 +204,21 @@ export function pictureKnowledge({picture,library,db,excluded=new Set(),experien
   }
 
   const settings=parameters(meta);
+  const recovery=savedGeneration(meta,picture.file,annotation,select);
+  const examples=new Map();
+  if (cachedExamples && meta.status!=='invalid') {
+    for (const {model} of known) {
+      if (examples.size>=32) break;
+      if (!examples.has(model.id)) examples.set(model.id,modelExample(model,cachedExamples));
+    }
+  }
   const status=meta.status==='invalid' ? 'unreadable' : !rows.length ? 'unknown' :
     families.size>1 ? 'conflict' : !base || known.length!==rows.length ? 'partial' : 'matched';
   return {
     status, width:picture.width, height:picture.height, postprocessed:!!picture.postprocessing,
+    ...(recovery?{recovery:{settings:parameters(recovery)}}:{}),
     settings, resources:rows.map(({model,...row})=>({
+      ...(examples.get(model?.id)?{external:examples.get(model.id)}:{}),
       ...row, file:nameOf(model?.file), alternatives:alternatives(row), shared:other.get(model?.id)||0,
       triggers:row.group==='loras'&&Array.isArray(model?.triggerWords) ? model.triggerWords.slice(0,4).map(nameOf).filter(Boolean) : [],
     })),

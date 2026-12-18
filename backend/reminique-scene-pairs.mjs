@@ -1,3 +1,4 @@
+import { modelExample } from './reminique-recovery.mjs';
 import { currentVisualModel } from './reminique-image-knowledge.mjs';
 import { judgePairing } from './reminique-pair-outcomes.mjs';
 import { wantsImagePair } from '../src/reminique-pair-intent.js';
@@ -262,7 +263,15 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   const data=await read();
   if (!data) return paused;
   if (recipesOnly) return {recipes:data.choices.map(({pair})=>({recipeId:pair.recipeId}))};
-  if (!draft) return {status:'ready',vision:data.vision,partial:data.partial,items:data.choices.map(c=>c.item)};
+  if (!draft) {
+    // Attach references only to the local UI, after ranking. Never feed
+    // provider examples to assistant recipes, lessons or drafts.
+    const items=data.choices.map(({item,pair})=>{
+      const external=modelExample(pair.lora,pairHost.cachedExamples);
+      return external ? {...item,external} : item;
+    });
+    return {status:'ready',vision:data.vision,partial:data.partial,items};
+  }
   const choice=data.choices.find(c=>c.pair.token===token);
   if (!choice) return changed;
   const result=await preparePairDraft(pairHost,choice.pair,signal);

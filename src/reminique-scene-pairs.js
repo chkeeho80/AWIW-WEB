@@ -1,4 +1,5 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
+import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
 import { chooseOnePicture, pictureChoiceNote } from './reminique-one-picture.js';
 
@@ -39,6 +40,7 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
       <dl><dt>${L('기본 모델','Base')}</dt><dd>${esc(item.base)}</dd><dt>LoRA</dt><dd>${esc(item.file)}</dd></dl>
       <div class="rma-proof">${examples.map((id,i)=>`<button type="button" data-pair-example="${esc(id)}" aria-label="${L('근거 그림 보기','View matching picture')} ${i+1}"><img src="${thumbnail(id)}" alt=""></button>`).join('')}
         <p>${notes.join(' · ')}</p></div>
+      ${item.external?`<p>${esc(exampleNote(item.external,L))}</p>`:''}
       <button type="button" data-scene-draft="${index}">${L('설명과 조합으로 새 작업 열기','Open draft with description and pairing')} ↗</button>
     </article>`;
   }
