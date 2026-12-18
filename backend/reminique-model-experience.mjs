@@ -1,3 +1,4 @@
+import { createRenderMemory, imageIntent, setupRenderMemory } from './reminique-render-memory.mjs';
 import { forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
 import { setupVideoChoices } from './reminique-video-choices.mjs';
@@ -92,6 +93,7 @@ export function setupModelExperience(db) {
   setupEditLimits(db);
   setupCorrectionChoices(db);
   setupWriter(db);
+  setupRenderMemory(db);
   setupImageChoices(db);
   setupVideoChoices(db);
   setupMusicChoices(db);
@@ -147,6 +149,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope});
   const readUses=results.uses.read;
   const works=createWorkResults({open,settings,now,allowed,results,resultAsset,workMedia});
+  const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,resultAssets,now});
   const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
@@ -164,7 +167,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
-  const timedTables=['memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes',
+  const timedTables=['memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes',
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {
@@ -233,7 +236,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   function begin(idea) {
     if (!isWorkspaceRequest() || skipsMemory(idea)) return;
     try {
-      const {scope,blocked,style} = settings();
+      const initial=settings();
+      const {scope,blocked,style} = initial;
       if (!scope) return;
       let guidance,offer,compare,reminder,creativeTask;
       const finish = (proposal,brain,checks=[],verified=[]) => {
@@ -266,6 +270,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         // Bind interventions on the server. The client can edit the proposal
         // or pick a different model, but cannot declare what was advised.
         pending.set(receipt, {scope,blocked,writer,checks,verified,pairs,offer,stage,
+          intention:stage==='render'&&imageScope(initial)&&imageChoiceScope()===scope?imageIntent(idea):undefined,
           focus:guidance?.actor===writer ? guidance.topics : null,
           manual,direction,hints,hash:fingerprint({...proposal,...patch}),until:now()+30*60000});
         return {...patch,[stage==='render'?'pictureReceipt':stage+'Receipt']:receipt};
@@ -375,6 +380,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       try {
         const {scope,blocked} = settings();
         if (scope !== plan.scope) return;
+        if(plan.intention&&final.requestId){
+          const recipe=FIRST_PICTURE_MODELS.find(m=>m.id===final.model)?.recipeId;
+          void renders.home(asset,review,final,scope,{recipe,intent:plan.intention,edited:!unchanged})
+            .catch(()=>{}); // A missing gallery receipt cannot invalidate the picture.
+        }
         const records = [];
         function add(stage,actor,{topic,state}) {
           if (blocked.has(topic) || plan.blocked.has(topic)) return;
@@ -467,8 +477,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const {active,scope,blocked}=settings();
     return active && !['medium','pickedImage','imageShape'].some(topic=>blocked.has(topic)) ? scope : null;
   }
-  function imageChoiceScope(){
-    const {active,scope,blocked}=settings();
+  function imageChoiceScope(){return imageScope(settings());}
+  function imageScope({active,scope,blocked}){
     return active && !['medium','pickedImage','imageShape','pickedImagePalette','photoTemperature','photoContrast','photoSaturation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
@@ -492,5 +502,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  return {renders,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }

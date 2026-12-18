@@ -1,7 +1,7 @@
 import { expressionAllowed } from './reminique-expression.mjs';
 import { paletteOf } from './reminique-palette.mjs';
 import { randomUUID } from 'node:crypto';
-import { completedOutput, revisionKey, matchingJobs, visitImageFiles, matchesOutputTime } from './reminique-evidence.mjs';
+import { completedOutput, runKey, revisionKey, matchingJobs, visitImageFiles, matchesOutputTime } from './reminique-evidence.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { projectKey, cardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
@@ -13,7 +13,6 @@ import { reviewMusic } from './reminique-music-review.mjs';
 import { reviewReaderPreset } from './reminique-voice.mjs';
 
 const age=90*86400000;
-const runKey=(env,id)=>env&&id?receiptKey([env,id]):null;
 const applied=row=>['automatic','selected','kept'].includes(row.outcome);
 const invalid=statusCode=>Object.assign(new Error('Work result unavailable.'),{statusCode});
 const media={image:'image',video:'video',music:'audio',voice:'audio'};

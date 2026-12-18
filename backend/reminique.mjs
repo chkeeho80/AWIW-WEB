@@ -336,6 +336,15 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       }
       if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
         if (method!=='POST') throw fail(405,'Use POST.');
+        if(body?.action==='renders'){
+          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
+          const {asset,model}=body;
+          const valid=Object.keys(body).length===1 || (Object.keys(body).length===2 &&
+            (typeof asset==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(asset)||
+             typeof model==='string'&&/^[a-f0-9]{64}$/.test(model)));
+          if(query.size||!valid)throw fail(400,'Unexpected render parameters.');
+          return {data:await memoryHistory.modelExperience.renders.read(()=>pictureSignals({...signals,signal}),signal,body)};
+        }
         if(body?.action==='compose'){
           const data=await memoryHistory.modelExperience.recall(body,async()=>{
             const talks=await conversations();

@@ -147,6 +147,8 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   // Pre-accept reservations have no native identity yet. Publish their final
   // accepted/unknown state so one submission cannot leave two Activity rows.
   const committedJob = job => { if (job.status !== 'submitting') { memory?.used(job.environmentId); onActivity({ kind: 'comfy-job', data: job }); }
+    if (job.origin==='composer-image' && job.madeBy?.feature==='composer' && !['queued','running'].includes(job.status))
+      memoryHistory?.modelExperience?.renders?.wake();
     if (job.promptId && ['complete','completed','failed','canceled','cancelled','interrupted'].includes(job.status))
       void executionManager?.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:job.status==='completed'?'complete':job.status==='cancelled'?'canceled':job.status}).catch(()=>{});
   };
@@ -319,6 +321,11 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   }
   async function nativeSubmitWorkflow(item, body = {}) {
     assertWorkflowAllowed(body.prompt || body.workflow);
+    let rememberImage;
+    if (body.image && !body.image.purpose && madeByScope.getStore()?.feature==='composer') {
+      try { rememberImage=memoryHistory?.modelExperience?.renders?.prepare(); }
+      catch { /* Optional memory may be offline. */ }
+    }
     if (videoUpscale?.busy(item.id) && !body.videoUpscale) throw fail(409, 'Wait for AI video upscaling to finish before starting another generation in this environment.');
     const requirePromptAssistantIdle = () => {
       if (promptAssist()?.busy?.(item.id)) throw Object.assign(fail(409, 'Wait for the English edit description to finish preparing before submitting generation.'), { code: 'prompt_assist_busy' });
@@ -380,6 +387,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     executionTracker(job);
     release(result.prompt_id);
     await save(); log(item.id, 'execution', 'Workflow submitted.', { promptId: result.prompt_id });
+    try { rememberImage?.(job); } catch { /* The job was already submitted. */ }
     if (!stopping && !lifecycle.closing) void jobHistory.trim().catch(error => console.error('AWIW could not trim the generation job history:', error.message));
     return { ...result, ...(composer ? { job: composerJobSnapshot(job) } : {}) };
   }

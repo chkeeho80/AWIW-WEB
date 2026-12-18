@@ -482,5 +482,5 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
-    close(){ closed=true; modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
+    close(){ closed=true; modelExperience.renders.close(); modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
 }

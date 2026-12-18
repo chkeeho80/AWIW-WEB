@@ -244,6 +244,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
       jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
       receipts:(collect,evidence)=>gallery.reminiqueReceipts(collect,evidence),
+      imageLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'image'),
       image:id=>gallery.readImageForEdit(id,{original:true}),video:videoAssets.resolve,audio:audioAssets.resolve,
     }),
     allowPictureSuggestion:async()=>!(await synavique.directorConversationStore()).reasons.read().relationship.quietUntil});
@@ -328,6 +329,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const canvasAssets=createCanvasAssets({directory:resolve(dataDir,'director-canvas'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),
     outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
     signaturesOf:async ids=>new Map((gallery.productionCatalog({assetIds:ids}).items||[]).map(item=>[item.id,item.signature]))});
+  memoryHistory.modelExperience.renders.wake();
   // What the other features made stands in their own sections of the library: written there from the jobs that say so, while
   // the job history still holds them (it is cut after about 2000 jobs). A canvas's own results are told by the canvas.
   const originsSeen=new Set(),recordJobOrigins=async()=>{const output=resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),fresh=(comfy.jobOrigins?.()||[]).filter(row=>!originsSeen.has(row.promptId));if(!fresh.length){gallery.recordOrigins?.([]);return;}

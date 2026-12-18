@@ -1,3 +1,4 @@
+import { receiptKey } from './reminique-creation.mjs';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -27,6 +28,13 @@ export function completedOutput(job,kind,index,asset) {
     job.origin==='composer-'+kind && !!job.settings && !!file && file.role!=='download' &&
     (!registered || registered.assetId===asset);
 }
+
+export function soleImageOutput(job) {
+  const slots=(job.files||[]).flatMap((f,i)=>f?.type==='output' && f.role!=='download'?[i]:[]);
+  return slots.length===1?slots[0]:-1;
+}
+
+export const runKey=(env,id)=>env&&id?receiptKey([env,id]):null;
 
 // Use the same job identity and output slots for work reviews and forecasts.
 // Duplicated job identities are ambiguous even if only one job is complete.

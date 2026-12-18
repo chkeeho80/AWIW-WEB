@@ -12,6 +12,11 @@ const scales = {
 const decode = async buffer => (await import('sharp')).default(buffer, { limitInputPixels: 16_000_000, failOn: 'error' }).rotate();
 export const imageDigest = buffer => createHash('sha256').update(buffer).digest('hex');
 
+// Include neutral pictures as controls without adding measurements to the
+// public review or decoding the saved image again.
+const readings=new WeakMap();
+export const pictureReadings=review=>readings.get(review);
+
 export async function measurePicture(buffer, { shape, prompt }) {
   const image = await decode(buffer);
   const { data, info: {width, height, channels} } = await image.toColourspace('srgb').ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -33,15 +38,19 @@ export async function measurePicture(buffer, { shape, prompt }) {
     photoSaturation: saturation*100/count,
   };
   const actualShape = width === height ? 'square' : width > height ? 'landscape' : 'portrait';
+  const values={};
+  if (count) for (const [topic,value] of Object.entries(measured)) values[topic]=Math.round(value*10)/10;
   const checks = [{ topic:'imageShape', target:shape, actual:actualShape, state:shape === actualShape ? 'match' : 'different' }];
   for (const [topic, target] of Object.entries(pictureTargets(prompt))) {
     const [low, high, lower, higher] = scales[topic];
     const value = measured[topic];
     const actual = !count ? null : value <= low ? lower : value >= high ? higher : null;
-    checks.push({topic, target, actual, value:count ? Math.round(value*10)/10 : null,
+    checks.push({topic, target, actual, value:values[topic] ?? null,
       state:!actual ? 'uncertain' : actual === target ? 'match' : 'different'});
   }
-  return rememberPalette({ width, height, checks },paletteSample(data,width,height));
+  const review=rememberPalette({ width, height, checks },paletteSample(data,width,height));
+  if (count) readings.set(review,values);
+  return review;
 }
 
 // Make one local, composition-preserving attempt. Keep the trial in memory;

@@ -19,13 +19,15 @@ const shapes = {
   landscape: frameWords('가로|수평형', 'horizontal|landscape', 'horizontal'),
   square: frameWords('정사각형?', 'square'),
 };
-function choice(text, options, fallback) {
+function choice(text, options, fallback, accept) {
   const found = new Set();
   let mentioned = false;
   for (const [value, pattern] of Object.entries(options)) {
     for (const match of text.matchAll(new RegExp(pattern, 'gi'))) {
       mentioned = true;
-      if (!negative.test(text.slice(0, match.index)) && !rejected.test(text.slice(match.index + match[0].length))) found.add(value);
+      if (negative.test(text.slice(0, match.index)) || rejected.test(text.slice(match.index + match[0].length))) continue;
+      found.add(value);
+      accept?.(match[0]);
     }
   }
   if (!mentioned) return Object.hasOwn(options, fallback) ? fallback : undefined;
@@ -108,7 +110,7 @@ export function alignShot(text,prompt,shape) {
   return result.length<=4000?result:prompt;
 }
 
-function gradeTargets(idea, defaults) {
+function gradeTargets(idea, defaults, collect) {
   // The writer and final check can receive precomputed defaults. Check the
   // original request before using them, never as a veto on explicit choices.
   const text = unquoted(idea);
@@ -118,7 +120,7 @@ function gradeTargets(idea, defaults) {
   return grades.map(({ topic, cases }) => {
     const patterns = Object.fromEntries(Object.entries(cases).map(([key, [pattern]]) => [key, pattern]));
     const fallback = open?.has(topic) ? defaults[topic] || (topic === 'photoTemperature' && palette) : undefined;
-    const target = choice(text, patterns, fallback);
+    const target = choice(text, patterns, fallback, collect && (phrase=>collect(topic,phrase)));
     return { topic, cases, target, seen: false };
   }).filter(row => row.target);
 }
@@ -126,6 +128,16 @@ function gradeTargets(idea, defaults) {
 // Judge only the settings actually submitted, including any last-minute edits.
 export function pictureTargets(prompt) {
   return Object.fromEntries(gradeTargets(prompt, {}).map(row => [row.topic, row.target]));
+}
+
+// Only retain words matched by the same finite grade vocabulary. A caption,
+// veto, conflicting target or multiple phrasings cannot name a single cue.
+export function pictureExpressions(prompt) {
+  const words=new Map();
+  const targets=gradeTargets(prompt,{},(topic,phrase)=>{
+    words.set(topic,words.has(topic)?null:phrase.toLowerCase());
+  });
+  return targets.map(({topic,target})=>({topic,target,phrase:words.get(topic)}));
 }
 
 // The same closed choices drive both the short drafting instruction and the

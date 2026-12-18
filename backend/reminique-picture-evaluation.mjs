@@ -1,7 +1,7 @@
 import { setupPairOutcomes, pairReaction, validReaction } from './reminique-pair-outcomes.mjs';
 import { randomUUID } from 'node:crypto';
 import { receiptKey } from './reminique-creation.mjs';
-import { completedOutput, revisionKey, verifiedTests } from './reminique-evidence.mjs';
+import { completedOutput, revisionKey, soleImageOutput, verifiedTests } from './reminique-evidence.mjs';
 import { skipsMemory } from './reminique-intent.mjs';
 import { checkPictureScene, measurePicture, imageDigest } from './reminique-picture-review.mjs';
 import { diagnosePicture, readPictureLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
@@ -102,7 +102,7 @@ export function createPictureEvaluations({db,dataDir,scope,imageChoices,gallery,
     const rows=comfy.activityJobs().filter(j=>j.environmentId===environmentId&&j.promptId===promptId);
     const job=rows[0];
     if(rows.length!==1||job.madeBy?.feature!=='composer'||!job.settings?.prompt||
-        job.files?.[index]?.type!=='output'||job.files.filter(f=>f?.type==='output'&&f.role!=='download').length!==1)return;
+        soleImageOutput(job)!==index)return;
     return job;
   }
   async function request(body,signal) {
