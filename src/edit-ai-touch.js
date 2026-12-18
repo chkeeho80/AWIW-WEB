@@ -1,7 +1,7 @@
 // AI editing as one stage (edit-ai-stage.css): the small moving parts the stylesheet cannot do alone.
 // The editor redraws its controls often, so everything added here lives in the layout (which stays) and is
 // measured again whenever the controls change.
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { logicalRect, logicalViewport } from './ui-geometry.js';
 
 const say = (en, ko) => (String(getLocale?.() || 'en').toLowerCase().startsWith('ko') ? ko : en);

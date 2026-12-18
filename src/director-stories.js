@@ -2,10 +2,10 @@
 // the rules its scenes follow, its episodes and scenes (each
 // with the canvas it is made on), and, beside them, what the AI proposes to change and what each scene left for the next one.
 // Every part is changed by hand in place; every change is kept and can be put back.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/director-stories.js';
 import { escapeHtml as fallbackEscape } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const tr = (key, values) => t('directorStories.' + key, values);
 const DEVICE_STATES = ['ready', 'live', 'used'], TAG_COLOURS = ['yellow', 'pink', 'red', 'blue', 'green', 'purple', 'gray'], STATES = ['plan', 'making', 'done'], RATIOS = ['16:9', '9:16', '1:1', '2.39:1'];

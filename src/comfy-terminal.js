@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/comfy-terminal.js';
 import {updateTerminalCommandRecords} from './comfy-terminal-records.js';
 import { escapeHtml } from './html-escape.js';

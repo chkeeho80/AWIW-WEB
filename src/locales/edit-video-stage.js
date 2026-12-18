@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 // Words of the Edit > Video stage (edit-video-stage.js). Older editVideo.* messages stay for dialogs and server-side reasons.
 registerMessages('editVideoStage', {

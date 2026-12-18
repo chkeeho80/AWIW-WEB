@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 registerMessages('createStage', {
   en: {settings:'Settings',allSettings:'All settings',closeSettings:'Close settings',randomSeed:'Random seed',seed:'Seed {seed}',sampling:'{steps} steps · CFG {cfg} · {sampler}',lora:'LoRA',avoid:'Avoid',finish:'Upscale {target}',polish:'Polish',noModel:'Choose a model',takes:'Takes',resultActions:'Result actions',listen:'Listen',lyricsFace:'Lyrics',faces:'Stage view',upTo:'Up to {time}',fromLyrics:'from lyrics',lyricsLanguage:'{language} lyrics',planning:'{value} planning',format:'{format}'},

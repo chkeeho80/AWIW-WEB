@@ -1,4 +1,4 @@
-import { getLocale, t } from './i18n.js';
+import { getLocale, t } from '../shared/i18n.js';
 import { filerobotKoreanMessages } from './locales/image-postprocessing.js';
 import { createImagePostprocessingViewport, imagePostprocessingDraftGeometry } from './image-postprocessing-viewport.js';
 import { createImagePostprocessingPan } from './image-postprocessing-pan.js';
@@ -18,7 +18,7 @@ import {createImagePostprocessingResize} from './image-postprocessing-resize.js'
 import {createImagePostprocessingSignature} from './image-postprocessing-signature.js';
 import {createImagePostprocessingFilters,normalizeFilterStrength,filterStrengthFromState,prepareFilterDesignState} from './image-postprocessing-filters.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const API = '/api/image-postprocessing';
 const VENDOR_URL = '/public/vendor/filerobot/filerobot-4.9.1.awiw-crop-zoom.min.js';

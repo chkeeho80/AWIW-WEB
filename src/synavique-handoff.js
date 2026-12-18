@@ -1,4 +1,4 @@
-import { getLocale, koEn as L } from './i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 
 const icon='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 17C5 9 19 15 19 7M5 17C5 9 8 6 12 6"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="6" r="1" fill="currentColor"/></svg>';
 const kindName=kind=>({

@@ -1,4 +1,4 @@
-import { enKo as text } from './i18n.js';
+import { enKo as text } from '../shared/i18n.js';
 import {relatedPreviewUrl} from './related-assets.js';
 import { escapeHtml } from './html-escape.js';
 

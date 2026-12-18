@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 registerMessages('characterEdit',{
   en:{title:'Edit for {name}',unnamed:'Character',help:'Save the edited image, then apply it to this Character. The source image stays in Assets.',save:'Save edited image',apply:'Apply to Character',back:'Back to Character',cancel:'Cancel return link',saved:'Saved image ready to apply',waiting:'No saved edit yet',applied:'Applied to Character',canceled:'Return link canceled. Images and editing work are preserved.',saveFailed:'Save an edited image before applying it to Character.',busy:'Finish the current edit before continuing.',error:'The Character could not accept this image. Your saved image remains in Assets.',targetChanged:'This Character or reference changed. Your saved image remains in Assets.'},

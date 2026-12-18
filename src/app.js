@@ -10,7 +10,7 @@ import { createCivitaiUpdates } from './civitai-updates.js';
 import { createCivitaiCurate } from './civitai-curate.js';
 import { createContentRatingControl } from './civitai-content-ratings.js';
 import { createAppUpdates, createAppUpdateIndicator } from './app-updates.js';
-import { t, getLocale, setLocale, translateDocument } from './i18n.js';
+import { t, getLocale, setLocale, translateDocument } from '../shared/i18n.js';
 import './locales/shell.js';
 import { categories, categoryName, leafName, navigationTitles, navigationGroups, canonicalWorkspaceRoute } from './shell-navigation.js';
 import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';

@@ -1,8 +1,8 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import { renderMusicLyrics } from './music-lyrics-editor.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const tr = (key,values) => t(`composerMusic.${key}`,values);
 const isActive = run => ['queued','running'].includes(run?.status);

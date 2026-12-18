@@ -1,6 +1,6 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 

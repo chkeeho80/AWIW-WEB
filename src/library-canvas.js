@@ -4,10 +4,10 @@
 // with the cut. Under it the film lies as its cuts, each as wide as it is long. The wheel turns to the next canvas. One step
 // back all canvases stand as posters; one step in is everything the canvas made, by kind, and its earlier takes.
 // A canvas with nothing joined yet plays its cuts in their order; one with pictures only shows them one after another.
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import './locales/library-canvas.js';
 import './locales/director-canvas.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 import { renderLibraryTitle } from './library-title.js';
 
 const KINDS = ['film', 'cut', 'place', 'prop', 'picture', 'sound', 'take'];

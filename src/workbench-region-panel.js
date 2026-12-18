@@ -1,5 +1,5 @@
 import { bindComposerSplitters } from './composer-regions.js';
-import { registerMessages, t } from './i18n.js';
+import { registerMessages, t } from '../shared/i18n.js';
 import { escapeHtml } from './html-escape.js';
 
 registerMessages('workbenchRegions', {

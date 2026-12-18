@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { renderStudioMarkdown } from './studio-markdown.js';
 import {studioImageReadiness,studioArticleStats,studioImageReferences,studioSuggestedTags} from './civitai-studio-layout.js';
 

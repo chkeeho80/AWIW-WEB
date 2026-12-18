@@ -1,4 +1,4 @@
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import { musicStyles, musicStyleName, musicThemeIdeas, musicSoundChoices } from './music-writing-materials.js';
 import { musicRecipeName } from './music-engine-drafts.js';
 import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';

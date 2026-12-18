@@ -1,7 +1,7 @@
 import { createReviewedWorkDeletionDialog } from './director-work-delete-dialog.js';
 import { validateDirectorWorkDeletionReview } from './director-work-trash.js';
 import './locales/character-delete.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const error = () => Object.assign(new Error('The Character deletion receipt could not be verified.'), { code: 'character_delete_unconfirmed' });

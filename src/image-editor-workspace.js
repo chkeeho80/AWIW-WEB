@@ -1,6 +1,6 @@
 import { createImageEditor } from './image-editor.js';
 import { createImagePostprocessing } from './image-postprocessing.js';
-import { enKo as label } from './i18n.js';
+import { enKo as label } from '../shared/i18n.js';
 import { engineDown, onEngineReady } from './comfy-engine.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));

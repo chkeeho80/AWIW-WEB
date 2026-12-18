@@ -1,4 +1,4 @@
-import { enKo } from './i18n.js';
+import { enKo } from '../shared/i18n.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 
 // Record-only cleanup. Physical files always use the separate deletion flow.

@@ -1,7 +1,7 @@
 // Library › Videos: the folders the videos are read from. It opens over the film, which stays behind slightly out of focus,
 // and is plain lines of text: one folder a line, with what can be done with it under its name. The folders are the same ones
 // Images and Music read from, so unregistering one here takes it away there too, and the line says so.
-import { getLocale, koEn as L } from './i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { sourceProgress } from './asset-progress.js';
 import { createFolderPicker } from './folder-picker.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';

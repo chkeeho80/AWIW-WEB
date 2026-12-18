@@ -1,4 +1,4 @@
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 // Video model presets in the video composer: a person's own H3 checkpoint saved under a name with its sampler, steps and
 // LoRAs (backend/video-model-presets.mjs). They are listed with the models, used in one choice, and made in the
 // "Model files · Advanced" sheet from what is set there. Director video cards choose the same presets.

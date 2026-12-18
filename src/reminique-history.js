@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';
 import { valueName } from './reminique-labels.js';

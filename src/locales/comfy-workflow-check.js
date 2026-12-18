@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('comfyWorkflowCheck', {
   en: {
     title: 'Check workflow', help: 'Load exported ComfyUI workflow or API JSON to check its nodes and connections. This check does not generate, upload or save anything.',

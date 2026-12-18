@@ -1,7 +1,7 @@
-import { getLocale, enKo as text } from './i18n.js';
+import { getLocale, enKo as text } from '../shared/i18n.js';
 import { renderIcon } from './icons.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const escape = escapeHtml;
 const READ_REPORTS = ['summary','daily','videos','retention','traffic'];

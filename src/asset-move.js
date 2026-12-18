@@ -1,4 +1,4 @@
-import { enKo } from './i18n.js';
+import { enKo } from '../shared/i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 

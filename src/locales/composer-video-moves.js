@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('composerVideoMoves', {
   en: { startLabel: 'Where the video starts', fromPicture: 'From a picture', recommended: 'Best', fromText: 'From words',
     printsTitle: 'Pictures made in Create › Image', printsEmpty: 'The Library has no pictures yet.', usePicture: 'Start from this picture', chooseLibrary: 'Choose a picture from the Library', orFile: 'or from a file', recent: 'Recent', favorites: 'Favorites', allLibrary: 'Whole Library →', fromFile: 'From a file', fold: 'Fold', noFavorites: 'No favorite pictures yet.', writerIs: 'Writing AI ·', linePlaceholder: 'What happens? One line is enough',

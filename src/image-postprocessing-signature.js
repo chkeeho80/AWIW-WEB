@@ -1,8 +1,8 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/image-signature.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { renderIcon } from './icons.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 // The picture editor's "서명" tool: choose one of my signatures, drag it onto the picture, turn it, and it is
 // stamped when the picture is saved (by the server, over the finished picture, keeping the prompt and models).

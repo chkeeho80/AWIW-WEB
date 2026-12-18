@@ -1,6 +1,6 @@
 import {createComfyManagerLayout,recoverableRemovals,removedNodeRow} from './comfy-manager-layout.js';
 import {createComfyNodePack} from './comfy-node-pack.js';
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/comfy-manager.js';
 import { classifyComfyJobWorkspace } from './comfy-job-scope.js';
 import { createFolderPicker } from './folder-picker.js';

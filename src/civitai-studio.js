@@ -1,5 +1,5 @@
 import {bindStudioTitleSize} from './studio-title-sizing.js';
-import { enKo } from './i18n.js';
+import { enKo } from '../shared/i18n.js';
 import { createStudioView,STUDIO_PARAMETER_FIELDS as parameterFields,studioTemplateContent as templateContent } from './civitai-studio-view.js';
 import { createStudioArticleEditor } from './vendor/studio-rich-editor.js';
 import {setStudioImageAvailability} from './studio-image-fallback.js';
@@ -8,7 +8,7 @@ import { createImageEditSourcePicker } from './image-edit-source-picker.js';
 import { isMotionReduced } from './motion.js';
 import {pageZoom} from './ui-geometry.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 export function createCivitaiStudio({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},openGallery,articleEditorFactory=createStudioArticleEditor}={}){
  const esc = escapeHtml || defaultEscapeHtml;

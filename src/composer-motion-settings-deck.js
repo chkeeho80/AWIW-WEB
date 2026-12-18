@@ -1,7 +1,7 @@
 // Motion's settings deck: the take's shape, length and mode sit in one row; the automatic clean-ups are
 // switches on one line. The page's own controls stay the source of truth: these press its buttons and
 // write into its fields, and repaint from them whenever the page redraws its settings.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/settings-deck.js';
 import { attachDeck, createDial, createSegment, createShapeTiles, escapeText, writeField } from './settings-controls.js';
 

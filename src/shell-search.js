@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import { categories, categoryName, leafName } from './shell-navigation.js';
 import { renderIcon } from './icons.js';
 import { escapeHtml } from './html-escape.js';

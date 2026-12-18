@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('comfyImport',{
   en:{noEnvironment:'Register a ComfyUI installation in Launcher to open this workflow.',offline:'Start ComfyUI in Launcher, then check the connection to open this workflow.'},
   ko:{noEnvironment:'이 워크플로를 열려면 먼저 런처에서 ComfyUI 설치 폴더를 등록하세요.',offline:'런처에서 ComfyUI를 실행한 뒤 연결을 확인하면 이 워크플로가 열립니다.'}

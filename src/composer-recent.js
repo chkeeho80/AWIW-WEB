@@ -1,5 +1,5 @@
 import { renderIcon, resolveIconName } from './icons.js';
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { workEscape, workText } from './composer-workbar.js';
 import { composerStartText } from './composer-start.js';
 

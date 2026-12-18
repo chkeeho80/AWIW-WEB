@@ -1,11 +1,11 @@
 // Library › Characters as a stage. One dark room holds one person at their real height. A strip of faces picks who;
 // when the strip rests, that person walks out of the dark (a see-through walk video, if they have one) or rises out of
 // it as a still. A click brings them near, and from far away the whole cast stands in rows. The people are the cut-outs Create › Character already keeps, so both screens are one room.
-import { enKo } from './i18n.js';
+import { enKo } from '../shared/i18n.js';
 import { createCharacterStudioApi } from './character-studio-api.js';
 import { createCharacterDeletionDialog } from './character-delete-dialog.js';
 import { createAssetDelete } from './asset-delete.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 import { renderLibraryTitle } from './library-title.js';
 
 const BASE = 1000; // every picture is laid out 1000px tall and scaled, so one transform moves a person

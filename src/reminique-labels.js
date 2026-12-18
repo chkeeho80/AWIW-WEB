@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { styleFields, styleValues } from './reminique-style-fields.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;

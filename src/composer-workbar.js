@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/composer-work.js';
 import { iconPath, renderIcon } from './icons.js';
 import { renderComposerIconButton } from './composer-controls.js';

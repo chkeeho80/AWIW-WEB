@@ -1,6 +1,6 @@
 import { musicStyles } from './music-sound-core.js';
 export { musicStyles, musicSoundChoices, MUSIC_SOUND_VERSION, musicSoundDefaults, restoreMusicSound, buildMusicStyle, mergeMusicSoundStyle, randomMusicSound } from './music-sound-core.js';
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 
 export const musicMaterialChoices = {
   mood:['tender','hopeful','wistful','defiant','calm'], viewpoint:['first','second','third'],

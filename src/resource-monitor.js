@@ -1,5 +1,5 @@
 import {sharedLiveFetch} from './shared-live-fetch.js';
-import {getLocale,t} from './i18n.js';
+import {getLocale,t} from '../shared/i18n.js';
 import './locales/resource-monitor.js';
 
 const gpuKey='awiw.resources-gpu';

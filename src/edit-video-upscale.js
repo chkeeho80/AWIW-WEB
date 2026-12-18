@@ -1,4 +1,4 @@
-import {t} from './i18n.js';
+import {t} from '../shared/i18n.js';
 import {renderIcon} from './icons.js';
 import {composerHint} from './composer-hints.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';

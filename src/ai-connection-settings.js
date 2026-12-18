@@ -1,11 +1,11 @@
-import { getLocale, enKo } from './i18n.js';
+import { getLocale, enKo } from '../shared/i18n.js';
 import {arrangeAiConnectionHelp} from './settings-layout-v2.js';
 import { createRemoteAiConnectionSettings } from './remote-ai-connection-settings.js';
 import { keyExpiryPresentation, renderKeyExpiryFields, renderOpenAiConnectionGuide } from './openai-connection-guide.js';
 import { readToolPermissions, sameCapabilities, renderToolPermissionOptions, patchToolPermissionOptions,
   changeCapability, hasAuthoringPermission, hasAppOption, savedPermissionSummary } from './ai-capability-options.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const STATES = new Set(['stopped', 'starting', 'running', 'ready', 'stopping', 'error']);
 const ACTIVE = new Set(['starting', 'running', 'ready', 'stopping']);

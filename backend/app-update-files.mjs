@@ -9,7 +9,7 @@ import { fail as appFail } from './app-error.mjs';
 const executeFile = promisify(execFile);
 const sourceManifest = 'resources/app-update-source-files.json';
 const contractPath = 'resources/app-update-contract.json';
-const roots = new Set(['backend', 'src', 'public', 'resources', 'mcp', 'scripts', 'docs', 'ui']);
+const roots = new Set(['backend', 'src', 'public', 'resources', 'mcp', 'scripts', 'docs', 'ui', 'shared']);
 const rootFiles = new Set(['package.json', 'package-lock.json', 'LICENSE', 'README.md', 'README.ko.md', 'index.html', 'server.mjs', 'start.cmd', '.gitignore', '.gitattributes']);
 const excludedDirectories = new Set(['.development', '.git', '.awiw-data', 'runtimes', 'output', 'tests', 'test', 'tools', 'node_modules', '__tests__', '__pycache__', 'fixtures', 'benchmarks', '.venv', 'venv', 'logs']);
 const allowedExtensions = new Set(['.mjs', '.js', '.ts', '.json', '.css', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.md', '.txt', '.ps1', '.py', '.wav', '.html', '.cs', '.cmd']);

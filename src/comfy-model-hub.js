@@ -1,10 +1,10 @@
-import { t, getLocale, enKo as uiText } from './i18n.js';
+import { t, getLocale, enKo as uiText } from '../shared/i18n.js';
 import {createFolderPicker} from './folder-picker.js';
 import {enhanceChoicePickers} from './choice-picker.js';
 import {modelHubVariantStatus,modelHubDefaultVariant,modelHubBundleFileSummary} from './comfy-model-hub-status.js';
 import './locales/comfy-model-hub.js';
 import {readModelHubTarget} from './composer-hints.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const tr=(key,values)=>t('comfyModelHub.'+key,values);
 const catalogText=(record,field)=>record.translations?.[getLocale()]?.[field]??record[field]??'';

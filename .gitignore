@@ -6,6 +6,7 @@
 !/public/
 !/resources/
 !/scripts/
+!/shared/
 !/src/
 !/ui/
 !/.gitattributes

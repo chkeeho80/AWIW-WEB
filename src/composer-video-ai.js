@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/composer-video-ai.js';
 import { createVideoIdeasAssistant } from './video-ideas.js';
 import { createVideoPromptAssistant, restoreVideoPromptAssistance } from './composer-video-prompt.js';

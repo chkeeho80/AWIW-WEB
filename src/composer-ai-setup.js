@@ -1,5 +1,5 @@
 import { createPromptAi } from './prompt-ai.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const activeSetups = new WeakMap();
 let titleSequence=0;

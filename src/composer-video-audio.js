@@ -1,8 +1,8 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/composer-video-audio.js';
 import { videoAudioSourceKey as sourceKey, videoAudioTrackFields as fields } from './composer-video-audio-record.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 export { videoAudioTrackPayload } from './composer-video-audio-record.js';
 
 const tr = (key, values) => t('videoAudio.' + key, values);

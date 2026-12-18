@@ -2,7 +2,7 @@
 // film whose two ends are pulled to trim, with the captions over the film and the sound under it. The tools are words
 // under the film, the tool in hand shows its few words beside the picture, and the picture itself is where things are
 // moved. The saving, rendering and upload engine is edit-video.js; this file draws and listens only.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import { logicalRect, pageZoom } from './ui-geometry.js';
 import { renderIcon } from './icons.js';
 import { videoEditCaptionCues, videoEditMediaUrl, changeVideoEditCaption, videoEditFingerprint } from './edit-video-state.js';

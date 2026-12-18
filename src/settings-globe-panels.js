@@ -1,6 +1,6 @@
 // What opens beside the globe for the settings AWIW keeps itself: plain words, the chosen one lit.
 // Each choice is saved the way it was saved before; only how it is shown is new.
-import { getLocale, enKo } from './i18n.js';
+import { getLocale, enKo } from '../shared/i18n.js';
 import { createServerControls } from './server-controls.js';
 import { createComponentSettings } from './component-settings.js';
 import { resetPanelSizes } from './panel-size-preferences.js';

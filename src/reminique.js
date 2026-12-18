@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { mountPictureKnowledge } from './reminique-knowledge.js';
 import { mountAssetKnowledge } from './reminique-assets.js';
 

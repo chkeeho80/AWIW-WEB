@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 registerMessages('imageMaterials', {
   en: { label: 'Materials added to the sentence', styles: 'Style', colors: 'Color', composition: 'Framing', lighting: 'Light', mood: 'Mood', action: 'Action', camera: 'Camera', environment: 'Place', find: 'Find', all: 'All', one: 'Pick one. Its sentence is added after yours when the picture is made.', mix: 'Shuffle', mixHelp: 'Pick one of each at random', clear: 'Clear', remove: 'Remove {name}', loading: 'Bringing the materials…', failed: 'The materials could not be loaded.', retry: 'Try again', none: 'Nothing matches.' },

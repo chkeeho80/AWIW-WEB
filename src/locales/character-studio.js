@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 const en={selectView:'Select {view}',emptyViewHelp:'Create this view from the representative image, or choose an image from Assets.',originalGenerationSettings:'Original generation settings',reviewEdit:'Edit image',reviewSettings:'View settings',loraWeight:'Strength',loraAdvanced:'Separate model and text weights',loraMixedWeights:'Model and text weights differ.',storageConflict:'This collection changed in another tab. Export your current draft, then reload before continuing.',viewZoom:'View zoom',zoomFor:'View zoom for {view}',zoomHelp:'Adjust each view and scroll to compare faces. Original and saved images stay unchanged.',inspectTitle:'Compare with the reference face',inspectView:'Inspect {view}',addCandidate:'Use as a face candidate',chooseImageHelp:'Add an existing image to your candidates, then choose your reference face.',
   title:'Character Studio',description:'Shape a character. Choose the face you want to keep.',untitled:'New character',name:'Character name',namePlaceholder:'Give your character a name',

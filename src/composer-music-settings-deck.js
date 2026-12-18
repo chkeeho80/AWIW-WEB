@@ -2,7 +2,7 @@
 // row; lyric language, mood and the vocal choices as small picks with their own "keep" switch; the
 // song idea and style stay the page's own text fields, laid out as two wide lines. Everything presses
 // the page's own controls or writes into its fields, and repaints whenever the page changes them.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/settings-deck.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { attachDeck, createDial, createFootLine, createPick, createSavePanel, createSwitchDial, escapeText, writeField } from './settings-controls.js';

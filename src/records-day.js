@@ -2,9 +2,9 @@
 // made stands with its picture; what the app did on its own (folder scans, ComfyUI starting) and what an outside AI asked
 // for are folded into one line each and open in place. The four earlier pages (Tasks, Activity, AI connections, Folder
 // sync issues) are four words at the top. Nothing about how records are kept is changed: only how they are shown.
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const BAD = new Set(['failed', 'partial', 'interrupted']);
 const LIVE = new Set(['running', 'queued', 'pending', 'paused', 'waiting']);

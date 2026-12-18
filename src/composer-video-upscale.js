@@ -1,9 +1,9 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/composer-video-upscale.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 
 const tr = (key, values) => t('videoUpscale.' + key, values);
 const escape = escapeHtml;

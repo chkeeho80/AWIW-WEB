@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/composer-start.js';
 import { workEscape, workText } from './composer-workbar.js';
 import { renderIcon } from './icons.js';

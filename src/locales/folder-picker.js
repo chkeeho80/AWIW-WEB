@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 registerMessages('folderPicker', {
   en: {
     title: 'Choose a folder', cancel: 'Cancel', nativePending: 'Choose a folder in the system selection window.', nativeHelp: 'The folder selection window may appear behind this browser. You can also choose a folder inside AWIW.', chooseInAwiw: 'Choose in AWIW', fallbackHelp: 'Choose a folder here if system folder selection is unavailable.',

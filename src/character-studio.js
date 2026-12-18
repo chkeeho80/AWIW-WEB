@@ -1,5 +1,5 @@
 import { onEngineReady, reportEngine, reportEngineError, useEngine } from './comfy-engine.js';
-import { t, getLocale } from './i18n.js';
+import { t, getLocale } from '../shared/i18n.js';
 import './locales/character-studio.js';
 import './locales/character-evolution.js';
 import { exportCharacterPack, readCharacterPack, importCharacterPack } from './character-pack.js';
@@ -28,7 +28,7 @@ import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterCurrentView } from './character-studio-state.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequestInit } from './app-request.js';
+import { appRequestInit } from '../shared/app-request.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.
 const NUMBER_FIELDS = { age: [CHARACTER_AGE_MIN, CHARACTER_AGE_MAX], height: [CHARACTER_HEIGHT_MIN, CHARACTER_HEIGHT_MAX] };
 

@@ -1,8 +1,8 @@
-import { getLocale, enKo } from './i18n.js';
+import { getLocale, enKo } from '../shared/i18n.js';
 import { renderIcon } from './icons.js';
 import { createYouTubeManagementUi } from './youtube-management-ui.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const ENDPOINT = '/api/youtube';
 const APP_ORIGIN = 'http://127.0.0.1:4173';

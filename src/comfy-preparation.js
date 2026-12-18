@@ -1,4 +1,4 @@
-import { registerMessages, t } from './i18n.js';
+import { registerMessages, t } from '../shared/i18n.js';
 
 const statuses = new Set(['not-prepared','queued','running','failed','canceled','interrupted','complete','registration-missing','unsupported']);
 const stages = new Set(['preparation','tools','source','python','dependencies','nodes','verify','register','start','accelerators']);

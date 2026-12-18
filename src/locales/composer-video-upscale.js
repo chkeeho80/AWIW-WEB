@@ -1,4 +1,4 @@
-import { registerMessages } from '../i18n.js';
+import { registerMessages } from '../../shared/i18n.js';
 
 registerMessages('videoUpscale',{en:{modelHub:'Prepare SeedVR2 models',nodeSetup:'Prepare AWIW nodes',size2x:'2×',wayRtx:'Fast · up to 4K',waySeed:'Slow · 2× only',more:'More'},ko:{modelHub:'SeedVR2 모델 준비',nodeSetup:'AWIW 노드 준비',size2x:'2배',wayRtx:'빠름 · 4K까지',waySeed:'느림 · 2배만',more:'자세히'}});
 

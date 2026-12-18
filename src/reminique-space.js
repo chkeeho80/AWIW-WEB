@@ -1,5 +1,5 @@
 import { createFlashbackPlayer } from './reminique-flashback.js';
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { isMotionReduced } from './motion.js';
 import { openReminique, artwork, term, memoryIcon } from './reminique.js';
 import { arrangeMemories, group, tones } from './reminique-layout.js';

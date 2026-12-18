@@ -1,4 +1,4 @@
-import {getLocale} from './i18n.js';
+import {getLocale} from '../shared/i18n.js';
 
 export const imageLutName = item => (item?.name||item?.title||item?.id||'').replace(/\.cube$/i,'');
 

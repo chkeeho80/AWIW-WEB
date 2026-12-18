@@ -1,4 +1,4 @@
-import { enKo as text } from './i18n.js';
+import { enKo as text } from '../shared/i18n.js';
 import {renderIcon} from './icons.js';
 import {imagePostprocessingCropSnapshot,rebaseImagePostprocessingCrop} from './image-postprocessing-viewport.js';
 import { escapeHtml } from './html-escape.js';

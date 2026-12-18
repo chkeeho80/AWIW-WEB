@@ -1,4 +1,4 @@
-import { getLocale, enKo as tr } from './i18n.js';
+import { getLocale, enKo as tr } from '../shared/i18n.js';
 import { updateTopics, meaningfulUpdateLabel } from './civitai-update-labels.js';
 import { contentRatingSummary } from './civitai-content-ratings.js';
 

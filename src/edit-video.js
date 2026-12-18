@@ -11,7 +11,7 @@ import {createEditVideoUpscale,videoEditUpscaleStatus,videoEditUpscaleWithDefaul
 import {createVideoEditHistory,videoEditIdentifier,videoEditFingerprint,videoEditRenderFingerprint,videoEditMediaUrl,setVideoEditField,changeVideoEditCaption,videoEditCaptionCues} from './edit-video-state.js';
 import {renderVideoEditDialogs,renderVideoEditSavedRows,videoEditResultState,editVideoText as tr} from './edit-video-view.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const STORAGE='awiw.edit.video.v1',ROOT='/api/edit-video',copy=value=>JSON.parse(JSON.stringify(value));
 const running=job=>['queued','running','stopping'].includes(job?.status);

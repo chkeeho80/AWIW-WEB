@@ -1,7 +1,7 @@
 import { markControl, controlHeaders } from './reminique-control-delivery.js';
 import { variationPicker } from './reminique-variation.js';
 import { isExpression, expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { standaloneCard, cardSetting, cardValue } from './reminique-director-fields.js';
 
 const endpoint='/api/reminique/model-experience';

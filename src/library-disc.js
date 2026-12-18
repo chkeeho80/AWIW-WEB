@@ -4,14 +4,14 @@
 // the sound plays, and colour flows across the wave while it does. Folders, choosing what to show, choosing several and
 // the details are all here; the earlier three-column screen is no longer used for sounds.
 import { openReminique } from './reminique.js';
-import { getLocale, koEn as L } from './i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { isMotionReduced } from './motion.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createReelFolders } from './library-reel-folders.js';
 import { createReelPick, pickAll, pickQuery, pickLabel } from './library-reel-pick.js';
 import { pageZoom } from './ui-geometry.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 import { watchLibraryList } from './library-watch.js';
 import { renderLibraryTitle } from './library-title.js';
 

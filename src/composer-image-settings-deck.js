@@ -1,7 +1,7 @@
 // Image's settings deck: the picture's shape and how hard the model works on it sit in one row —
 // shape, size, steps, CFG and seed — with sampler and scheduler as a quiet line beneath. The page's
 // own form stays the source of truth: these controls write into its fields and repaint from them.
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/settings-deck.js';
 import { enhanceChoicePickers } from './choice-picker.js';
 import { attachDeck, clickSetting, createDial, createFootLine, createPick, createSavePanel, createSegment, createShapeTiles, createSwitchDial, escapeText, writeField } from './settings-controls.js';

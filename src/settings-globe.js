@@ -4,7 +4,7 @@
 // pointer stops the turning and shows the way from this PC to it; pressing it opens that settings page beside the
 // globe. The categories come from one list and their paths are worked out from it, so one more category is one more
 // entry. The settings themselves, and how they are saved, are the pages that were already there.
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { LAND, ZONES } from './settings-globe-map.js';
 import { createGlobePanels } from './settings-globe-panels.js';
 import { escapeHtml } from './html-escape.js';

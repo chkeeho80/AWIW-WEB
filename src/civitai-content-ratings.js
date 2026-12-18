@@ -1,6 +1,6 @@
-import { getLocale, enKo as tr } from './i18n.js';
+import { getLocale, enKo as tr } from '../shared/i18n.js';
 import { escapeHtml } from './html-escape.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 
 const escape = escapeHtml;
 export const CONTENT_RATING_OPTIONS=[

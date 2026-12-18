@@ -1,4 +1,4 @@
-import { getLocale } from './i18n.js';
+import { getLocale } from '../shared/i18n.js';
 import { compilePlayback } from './reminique-playback.js';
 import { description } from './reminique-history.js';
 import { tones } from './reminique-layout.js';

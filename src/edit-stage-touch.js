@@ -6,7 +6,7 @@
 // - A light under the tool words slides to the chosen tool.
 // The sliders stay real inputs (keyboard, numbers and the MCP tools go through them as before):
 // this only sets their value and sends the same input events a hand on the slider would.
-import { enKo as say } from './i18n.js';
+import { enKo as say } from '../shared/i18n.js';
 
 const HOLD_MS = 340, SLOP = 5;
 export function bindEditStageTouch(host, { signal } = {}) {

@@ -1,4 +1,4 @@
-import { t } from './i18n.js';
+import { t } from '../shared/i18n.js';
 import './locales/comfy-prompt-send.js';
 import { createNodeBridge } from './comfy-node-bridge.js';
 

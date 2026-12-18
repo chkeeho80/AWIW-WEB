@@ -1,6 +1,6 @@
 import { variationPicker } from './reminique-variation.js';
 import { expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
-import { getLocale, koEn as L } from './i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 
 const titles={
   shape:['화면 비율','Framing'],seconds:['길이','Duration'],generateAudio:['소리','Sound'],

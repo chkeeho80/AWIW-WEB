@@ -3,7 +3,7 @@
 // every video small. A video opens large with what can be done with it. Folders, choosing what to show, choosing several
 // and the details are all here; the earlier three-column screen is no longer used for videos.
 import { openReminique } from './reminique.js';
-import { getLocale, koEn as L } from './i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
@@ -12,7 +12,7 @@ import { createReelFolders } from './library-reel-folders.js';
 import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './library-reel-pick.js';
 import { pageZoom } from './ui-geometry.js';
-import { appRequest } from './app-request.js';
+import { appRequest } from '../shared/app-request.js';
 import { watchLibraryList } from './library-watch.js';
 import { renderLibraryTitle } from './library-title.js';
 

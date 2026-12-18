@@ -1,4 +1,4 @@
-import { getLocale, t } from './i18n.js';
+import { getLocale, t } from '../shared/i18n.js';
 import { composerHintMessages } from './locales/composer-hints.js';
 
 const known = code => Object.hasOwn(composerHintMessages.en, code);
