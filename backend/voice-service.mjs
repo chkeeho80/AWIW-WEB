@@ -2,7 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT, VIDEO_AUDIO_UPLOAD_JSON_LIMIT } from './comfy-video-audio-sources.mjs';
+import { createVideoAudioSources, VIDEO_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
 import { voiceAudioGeneration } from './voice-assets.mjs';
 import { createVoicePresets } from './voice-presets.mjs';
 import { normalizeVoiceRequest, ttsModelId, TTS_DEFAULT, TTS_SMALL, TTS_REFERENCE } from './voice-request.mjs';
@@ -13,7 +13,6 @@ import { createVoicePreviews } from './voice-previews.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 import { fail } from './app-error.mjs';
 
-export const VOICE_SOURCE_JSON_LIMIT = VIDEO_AUDIO_UPLOAD_JSON_LIMIT;
 const prerequisiteCode = 'voice-comfy-python-required';
 const prerequisiteStates = new Set(['preparing','failed','missing','incomplete','unsupported','unknown']);
 function publicSetupPrerequisite(error) {

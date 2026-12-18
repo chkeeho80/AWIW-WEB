@@ -99,7 +99,6 @@ const nativeTextRecipes = {
 const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
-export const madeByNow = () => madeByScope.getStore() || null;
 export async function createComfyService({ dataDir, memoryHistory, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',

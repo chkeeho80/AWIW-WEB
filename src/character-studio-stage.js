@@ -32,17 +32,6 @@ registerMessages('characterStudioStage', {
 });
 export const ss = (key, values) => t('characterStudioStage.' + key, values);
 
-// Around the ring, starting just left of the front and going round the back: the faces at the front left, the backs at the
-// back, the bodies at the front right. A gap stays open at the very front, under the person's feet.
-export const STUDIO_RING_ORDER = ['portrait', 'smile', 'talking', 'hands', 'back', 'fullbodyBack', 'bodyBack', 'bodyFront', 'seated', 'fullbody', 'front'];
-export function studioRingPlaces(roles) {
-  const gap = .95, n = roles.length, step = (2 * Math.PI - gap) / Math.max(1, n - 1);
-  return roles.map((role, index) => {
-    const a = Math.PI / 2 + gap / 2 + index * step, x = Math.cos(a), y = Math.sin(a);
-    return { role, x: +x.toFixed(4), y: +y.toFixed(4), depth: +((y + 1) / 2).toFixed(3) };
-  });
-}
-
 // What was where before a repaint, so that what moved can glide to where it is now.
 let flight = null, lastShown = '';
 /** Called before the page replaces the stage: a picture clicked on the floor remembers where it was. */

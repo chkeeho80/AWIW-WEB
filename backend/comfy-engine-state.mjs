@@ -2,7 +2,6 @@
 // A connection check carries it as engineState; a service that cannot run says so with
 // engineOffline(), so screens read one code (environmentOffline) and one state.
 export const ENGINE_OFFLINE = 'environmentOffline';
-export const ENGINE_STATES = Object.freeze(['ready', 'starting', 'offline', 'failed']);
 
 // A process that runs but does not answer yet is still coming up.
 const STARTING = new Set(['starting', 'starting-slow', 'running']);

@@ -150,7 +150,7 @@ export function createAwiwHttpClient({ url = 'http://127.0.0.1:4173', fetchImpl 
         if (controller.signal.aborted) throw controller.signal.reason;
         return fetchImpl(target.href, { method, redirect: 'manual', signal: controller.signal,
           headers: { Accept: 'application/json', 'x-awiw-request': '1',
-            ...(approvalCardKey !== undefined && method === 'POST' && /^\/api\/youtube\/(?:approval-probe|private-upload-card|action-card)\/(?:prepare|status|decide)$/.test(path)
+            ...(approvalCardKey !== undefined && method === 'POST' && /^\/api\/youtube\/(?:private-upload-card|action-card)\/(?:prepare|status|decide)$/.test(path)
               ? { 'x-awiw-approval-card-bridge': approvalCardKey } : {}),
             ...(actor ? { 'x-awiw-mcp-actor': Buffer.from(JSON.stringify(actor)).toString('base64url') } : {}),
             ...(execution ? { 'x-awiw-mcp-operation': Buffer.from(JSON.stringify(execution)).toString('base64url') } : {}),

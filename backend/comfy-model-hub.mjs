@@ -29,19 +29,9 @@ const parse=value=>JSON.parse(value,(_,v)=>object(v)&&Object.keys(v).length===1&
 const digest=value=>createHash('sha256').update(value).digest('hex');
 const terminal=new Set(['complete','failed','canceled','interrupted']);
 const metadataKey=spec=>[spec.repo,spec.revision||'main',spec.path].join('\0');
-const original=info=>({dev:info.dev,ino:info.ino,size:info.size,modified:info.mtimeMs});
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.size===b.size&&a.modified===b.modified;
 // A canceled branch must finish before its tracked request releases the DB.
 async function settleValues(tasks){const results=await Promise.allSettled(tasks),failed=results.find(result=>result.status==='rejected');if(failed)throw failed.reason;return results.map(result=>result.value);}
-
-export async function hashHubFile(file,expected,signal){
-  signal?.throwIfAborted();
-  const directory=await inspectDownloadDirectory(path.dirname(file));const before=await fs.lstat(file);
-  if(!before.isFile()||before.isSymbolicLink())throw fail(409,'An existing model path is not a regular file.','destination-conflict');
-  if(before.size!==expected.sizeBytes)return null;
-  const handle=await fs.open(file,'r'),hash=createHash('sha256'),buffer=Buffer.alloc(1024*1024);let total=0;
-  try{await assertDownloadDirectory(directory);if(!same(original(before),original(await handle.stat())))throw fail(409,'The existing file changed during verification.');while(true){signal?.throwIfAborted();const{bytesRead}=await handle.read(buffer,0,buffer.length,null);if(!bytesRead)break;total+=bytesRead;if(total>expected.sizeBytes)return null;hash.update(buffer.subarray(0,bytesRead));}const after=await fs.lstat(file);await assertDownloadDirectory(directory);if(!same(original(before),original(after))||!same(original(before),original(await handle.stat())))throw fail(409,'The existing file changed during verification.');return total===expected.sizeBytes&&hash.digest('hex')===expected.sha256?original(after):null;}finally{await handle.close();}
-}
 
 export async function createComfyModelHub({dataDir,getEnvironment,getLocalModels=async()=>[],getVoiceInventory,onVerified=async()=>{},onActivity=()=>{},onFilesPublished=async()=>{},onDownloadPublished=async()=>{},getDownloadRouting=()=>({}),catalog=MODEL_HUB_CATALOG,fetchImpl=fetch,resolvePaths=resolveHubModelPaths,clock=()=>Date.now(),idleTimeoutMs=120000,getDownloadTransfer=()=>({}),aria2Options={}}={}){
   if(!dataDir||typeof getEnvironment!=='function')throw new Error('Model Hub needs storage and a selected Comfy environment.');

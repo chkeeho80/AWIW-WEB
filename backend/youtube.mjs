@@ -426,7 +426,7 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     finally { if (connectionReserved) controlBusy = false; }
     return {status:303,data:'',headers:{...noStore,'Set-Cookie':cookie('',0),Location:'/#settings/youtube?youtube='+encodeURIComponent(outcome)}};
   }
-  async function disconnect(removeClient = false) {
+  async function disconnect() {
     if (controlBusy) throw fail('youtube_connection_busy');
     if (admissions || management?.activeJobs().length) throw fail('youtube_job_busy');
     controlBusy = true;
@@ -438,7 +438,6 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
     // usable grant on disk for the next application launch.
     await commit(async () => {
       try { await storage.remove('tokens'); } catch { await storage.write('tokens',{version:1,disconnected:true}); }
-      if (removeClient) { await storage.remove('client'); imported = null; }
     });
     let revoked = !previous, revocationErrorCode;
     if (previous) {
@@ -478,10 +477,6 @@ export async function createYouTubeService({ dataDir, env = process.env, fetchIm
       if(path===PREFIX+'/mutations/execute'){fields(body,['action','input']);return {status:202,data:await management.executeMutation(body.action,body.input,{operationExecution,signal}),headers:noStore};}
       fields(body,[]);
       if (path === PREFIX+'/disconnect') return {data:await disconnect(),headers:noStore};
-      if (path === PREFIX+'/client/remove') {
-        if (env.AWIW_GOOGLE_CLIENT_ID !== undefined || env.AWIW_GOOGLE_CLIENT_SECRET !== undefined) throw fail('youtube_environment_managed');
-        const result = await disconnect(true); return {data:{...result,...status()},headers:noStore};
-      }
       throw fail('youtube_invalid_request');
     } catch (error) { throw safeError(error); }
   }

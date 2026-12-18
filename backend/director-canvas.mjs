@@ -11,24 +11,22 @@ import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 import { deflateSync } from 'node:zlib';
-import { filmShotFrames } from './film-plan.mjs';
 import { filmImageReferences } from './reminique-references.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES, CANVAS_PRESET_PICTURE_TAKES, CANVAS_PRESET_FACE_TRIES } from './director-canvas-presets.mjs';
-import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
+import { joinClips, blendedStart, probeClip, runFfmpeg, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, ovalMask, headOf, FAR_FACE, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
 import { nearestAngle, yawOf, expectedTurn, faceBar, turnWords, turnedScore, FRONT_FLOOR, faceShort, OTHER_PERSON, TURN_SIDE_ON } from './director-canvas-angles.mjs';
-import { runFfmpeg } from './film-audio.mjs';
 import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
 import { soundLevels, facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { createDirectorStories } from './director-stories.mjs';
 import { videoPresetSettings } from './video-model-presets.mjs';
-import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
+import { flickerOf, FLICKER, videoShotFrames, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 import { isEngineOffline } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { canvasThingKeys, canvasUseIndex, canvasAlsoIn, canvasFileHeld } from './director-canvas-shared.mjs';
@@ -2259,7 +2257,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     // photograph of each person, their clothes picture, and that one cut to its upper part) — nobody could see the clothes went in
     // without their trousers (2026-12-04).
     let sent = null;
-    const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: filmShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings, began = null, lead = 0;
+    const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: videoShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings, began = null, lead = 0;
     // The card's own video model (a preset of the person's: another H3 file with its sampler, steps and LoRAs) replaces the
     // default file for the way this cut is made, when the preset was made for that way; otherwise the cut keeps the default.
     const preset = node.videoModel && typeof videoModelPreset === 'function' ? await videoModelPreset(node.videoModel) : null;
@@ -2275,7 +2273,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     // follows from which stretch of the song the engine hears far more than from chance (ten takes of one cut, other seeds and
     // other sampling, moved the mouth the same way; another stretch did not), so another stretch is what gives another take.
     if (sung) { const want = Math.min(CANVAS_SUNG_LEADS[(board.results?.[node.id]?.again || 0) % CANVAS_SUNG_LEADS.length], Math.floor(node.at * fps + 1e-6));
-      if (want > 0) try { common.frames = filmShotFrames((node.seconds || 5) + want / fps, fps, recipe); lead = want; } catch { /* already the longest video the model makes: no room to begin early */ }
+      if (want > 0) try { common.frames = videoShotFrames((node.seconds || 5) + want / fps, fps, recipe); lead = want; } catch { /* already the longest video the model makes: no room to begin early */ }
       sung.from = Math.round((node.at - lead / fps) * 1000) / 1000; sung.to = Math.round(Math.min(sung.from + common.frames / fps, ends || Infinity, sung.from + 15) * 1000) / 1000; }
     if (carried) { const quick = CANVAS_CARRY_QUICK ? (recipe.samplingProfiles || []).find(row => row.id === CANVAS_CARRY_SAMPLING && row.available !== false) : null; began = pictures[0];
       settings = { ...common, mode: 'image', sourceId: await forVideoShaped(board, pictures[0], [width, height]), ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : {}),

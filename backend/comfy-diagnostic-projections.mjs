@@ -10,8 +10,6 @@ export const diagnosticIdentifier = value => typeof value === 'string'
   && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(value);
 export const diagnosticRequestId = value => typeof value === 'string' && value.length === 36
   && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(value);
-export const diagnosticRevision = value => typeof value === 'string' && value.length === 64
-  && /^[a-f0-9]{64}$/.test(value);
 export const diagnosticDigest = (...values) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
 export const diagnosticJobRevision = (job, environment) => diagnosticDigest('diagnostic', comfyEnvironmentIdentity(environment), job);
 

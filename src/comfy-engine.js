@@ -66,5 +66,4 @@ export function publishEnvironments(data) {
   for (const row of data.items) if (row?.id && row.runtimeState) reportEngine(row.id, engineStateOfRow(row));
   for (const watch of [...listWatchers]) { try { watch(data); } catch { /* One screen cannot stop the others hearing. */ } }
 }
-export const latestEnvironments = () => latest;
 export function watchEnvironments(watch) { listWatchers.add(watch); return () => listWatchers.delete(watch); }

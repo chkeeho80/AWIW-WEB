@@ -44,7 +44,6 @@ export const capabilitiesForScopes = value => canonicalCapabilities(AI_TOOL_CAPA
 export const hasCreativePermission = value => value.includes(CREATIVE_CAPABILITY);
 export const hasAppPermission = value => value.includes(APP_CAPABILITY);
 export const hasAuthoringPermission = value => hasAppPermission(value) || hasCreativePermission(value);
-export const hasCreativeOption = permissions => permissions.available.some(item => item.id === CREATIVE_CAPABILITY);
 export const hasAppOption = permissions => permissions.available.some(item => item.id === APP_CAPABILITY);
 export const requestedCapabilitiesAllowed = (requested, selected) => hasAppPermission(selected)
   || !hasAppPermission(requested) && (hasCreativePermission(selected) || requested.every(id => selected.includes(id)));

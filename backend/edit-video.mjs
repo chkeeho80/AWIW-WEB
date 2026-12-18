@@ -14,7 +14,6 @@ import { fileSignature as signature } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 import { IMAGE_MIME, VIDEO_MIME } from './media-types.mjs';
 
-export const VIDEO_EDIT_JSON_LIMIT = 15 * 1024 ** 2;
 export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
 const RENDER_METADATA_RESERVE_BYTES = 8192, UPLOAD_METADATA_RESERVE_BYTES = 2048;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -43,8 +42,6 @@ async function anchor(directory, create = true) {
     const stat = await fs.lstat(target); if (!stat.isDirectory() || stat.isSymbolicLink() || stat.dev !== initial.dev || stat.ino !== initial.ino || key(await fs.realpath(target)) !== key(root)) throw fail(409, 'The editing folder moved. Restore it before continuing.');
   } };
 }
-// Shared trusted media owners use the same non-redirected storage boundary.
-export {anchor as createVideoEditStorageAnchor};
 
 // This owner uses registered-original snapshots and private uploads. It never
 // accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.

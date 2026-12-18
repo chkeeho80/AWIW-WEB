@@ -95,7 +95,3 @@ export function preparePhotoDesignState(state){
   const result={...state,finetunes:(Array.isArray(state.finetunes)?state.finetunes:[]).filter(filter=>!ownedFilter(filter)),finetunesProps:{...state.finetunesProps}};
   delete result.finetunesProps[photoAdjustmentAttribute];delete result[photoAdjustmentAttribute];return result;
 }
-
-export function migratePhotoAdjustments(state,sidecar){
-  return {designState:preparePhotoDesignState(state),photoAdjustments:photoAdjustmentsFromState(state,sidecar)};
-}

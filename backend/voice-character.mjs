@@ -1,9 +1,8 @@
 import { mkdir, readFile, writeFile, readdir, rm, open, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { filmShotFrames } from './film-plan.mjs';
-import { runFfmpeg } from './film-audio.mjs';
-import { nativeLines, speechRule } from './director-canvas-frames.mjs';
+import { nativeLines, speechRule, videoShotFrames } from './director-canvas-frames.mjs';
+import { runFfmpeg } from './director-canvas-join.mjs';
 import { environmentForNewWork } from '../src/composer-execution-environment.js';
 import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 
@@ -168,7 +167,7 @@ export async function createVoiceCharacterService({ dataDir, voiceRoot, environm
       if (!recipe?.available) throw fail(409, recipe?.reason || 'The FastH3 video model is not ready.');
       const sources = [];
       for (const assetId of who.pictures) { const made = await videoSource(env, { assetId }); const sourceId = made?.source?.id || made?.id; if (!sourceId) throw fail(502, 'A picture of the character could not be prepared.'); sources.push(sourceId); }
-      const fps = recipe.defaults?.fps || 24, frames = filmShotFrames(run.seconds, fps, recipe);
+      const fps = recipe.defaults?.fps || 24, frames = videoShotFrames(run.seconds, fps, recipe);
       if (typeof releaseMemory === 'function') await Promise.resolve(releaseMemory(env, 'room for the FastH3 model')).catch(() => {});
       for (const row of run.candidates) {
         if (signal.aborted) throw fail(499, 'Stopped.');

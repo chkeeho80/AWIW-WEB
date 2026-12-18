@@ -5,8 +5,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { analyzeSong, songWaveform } from '../src/song-analysis.js';
-import { runFfmpeg } from './film-audio.mjs';
-import { probeClip } from './director-canvas-join.mjs';
+import { probeClip, runFfmpeg } from './director-canvas-join.mjs';
 import { fail } from './app-error.mjs';
 
 const round = value => Math.round(value * 100) / 100;

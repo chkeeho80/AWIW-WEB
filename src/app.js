@@ -358,7 +358,7 @@ document.addEventListener('click',e=>{
   if(action==='close-preview')$('#preview-dialog').close();
 });
 document.addEventListener('change',async e=>{
-  const field=e.target.name==='appearance-theme'?'theme':e.target.id==='reduce-motion'?'reducedMotion':e.target.id==='language-select'?'locale':null;
+  const field=e.target.id==='reduce-motion'?'reducedMotion':e.target.id==='language-select'?'locale':null;
   if(!field)return;
   try{
     const result=await browserPreferences.saveBrowserSettings({[field]:field==='reducedMotion'?e.target.checked:e.target.value});

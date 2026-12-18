@@ -829,7 +829,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         emit(id, 'changed');
         return { status: 200, data: { room } };
       }
-      if (!action && ['PUT', 'PATCH'].includes(method)) {
+      if (!action && method === 'PUT') {
         // A new name changes nothing about a running answer, so a talk can be renamed (also by its own AI) while it answers.
         if (body && Object.keys(body).length === 1 && typeof body.title === 'string') { const result = store.updateRoom(id, { title: body.title }); emit(id, 'changed'); return { status: 200, data: result }; }
         if (runs.has(id)) throw synaviqueError('응답 중에는 설정을 변경할 수 없습니다. 응답 완료 후 저장해 주세요.', 409, 'ROOM_BUSY');

@@ -33,7 +33,6 @@ Authorization verifies a ten-minute single-use state, browser-bound HttpOnly Sam
 | `POST /api/youtube/action-card/status` | Read the same `{cardId}` decision, progress and result without repeating its change |
 | `POST /api/youtube/action-card/decide` | App-UI-only approval/denial from the person's card button |
 | `POST /api/youtube/disconnect` | Clear local tokens and attempt revocation |
-| `POST /api/youtube/client/remove` | Remove imported client and disconnect |
 
 Analytics supports summary, daily, video comparison, audience retention and traffic-source reports. Dates are inclusive, up to 3660 days; `videoIds` contains at most 20 comma-separated owned IDs, exactly one for retention. Video rankings are bounded to 200 rows. Watch time is in minutes and average view duration in seconds. `no_data`, missing values and delayed/privacy-limited data do not establish a measured zero. No monetary scope is requested.
 

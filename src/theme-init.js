@@ -13,7 +13,6 @@
     root.dataset.theme = theme;
     root.dataset.themePreference = preference;
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#101112');
-    document.querySelectorAll('input[name="appearance-theme"]').forEach(input => { input.checked = input.value === preference; });
     window.dispatchEvent(new CustomEvent('awiw:themechange', { detail: { theme, preference } }));
   }
   function set(value) {

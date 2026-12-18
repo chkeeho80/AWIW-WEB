@@ -219,7 +219,7 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeApprovalProbe','youtubeAnalytics','youtube',
+const appCloseOrder = ['httpStop','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeAnalytics','youtube',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','modelNotes','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'musicAi','promptAi','characterStudio','composerWorks','reminique','memoryHistory','library','activity'];
@@ -632,17 +632,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     const factory=serviceFactories.youtubeAnalytics||(await import('./backend/youtube-analytics.mjs')).createYouTubeAnalytics;
     return factory({youtube:await youtube.ready()});
   },{workspace:false});
-  const youtubeApprovalProbe=defer('youtubeApprovalProbe','youtube-approval-probe','/api/youtube/approval-probe',async()=>{
-    const [{createYouTubeApprovalProbe},{createYouTubeApprovalProbeHttp}]=await Promise.all([
-      import('./backend/youtube-approval-probe.mjs'),import('./backend/youtube-approval-probe-http.mjs')]);
-    const probe=await createYouTubeApprovalProbe({dataDir:resolve(dataDir),prepareReview:async(input,{signal}={})=>{
-      // Only the existing read-only review adapter is reachable. Deliberately
-      // no executeMutation, operation permit, job creation or Google write.
-      const {requestId,...uploadInput}=input;void requestId;
-      return (await youtube.ready()).prepareMutation('upload',uploadInput,{signal});
-    }});
-    return createYouTubeApprovalProbeHttp({probe,authorizeKey:key=>aiConnections.approvalCardAuthorization(key)});
-  },{workspace:false});
   const youtubeUploadCards=defer('youtubeUploadCards','youtube-upload-cards','/api/youtube/private-upload-card',async()=>{
     const [{createYouTubeUploadCard},{createYouTubeUploadCardHttp},owner]=await Promise.all([
       import('./backend/youtube-upload-card.mjs'),import('./backend/youtube-upload-card-http.mjs'),youtube.ready()]);
@@ -740,7 +729,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     ]),
   })),{workspace:false});
   const services=[reminique,editVideo,appUpdates,synavique,runtimeControl,mcpAudit,mcpOperations,executionEnvironments,environmentMigration,activity,settings,youtube,remoteAiConnections,aiConnections,assetMediaAnalysis,mcpAssets,mcpComposers,characterMcp,characterAssets,components,characterPermanentDelete,assetDeletions,assetMoves,assetProvenance,modelHub,studio,updates,curateImagePreview,curate,modelActions,imagePostprocessingHdr,imagePostprocessing,gallery,civitai,imageEditPromptAssist,imageEditGuidance,comfy,voice,musicAi,videoIdeas,voiceCharacter,directorCanvas,imageRemix,promptAi,promptCatalog,characterPacks,characterCutout,characterFaceSimilarity,characterStudio,composerWorks];
-  services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeApprovalProbe,youtubeAnalytics);
+  services.splice(services.indexOf(youtube),0,youtubeActionCards,youtubeUploadCards,youtubeAnalytics);
   const hashEnrichment=await start('hashEnrichment',createHashEnrichment,{
     ...hashEnrichmentOptions,dataDir:resolve(dataDir),library,
     isForegroundBusy:()=>library.isForegroundBusy()||
@@ -863,11 +852,11 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
             youtubeContext={operationExecution};
           }
           const result=await service.handle({method,path:pathname,query:url.searchParams,body:body||{},signal,
-            ...(service===youtubeApprovalProbe||service===youtubeUploadCards||service===youtubeActionCards?{approvalCardKey:request.headers['x-awiw-approval-card-bridge']}:{ }),
+            ...(service===youtubeUploadCards||service===youtubeActionCards?{approvalCardKey:request.headers['x-awiw-approval-card-bridge']}:{ }),
             ...(service===youtube?{requestHeaders:{cookie:request.headers.cookie,host:request.headers.host}}:{}),
             ...(youtubeContext||{})});
           if(!result)continue;
-          if(service!==youtube&&service!==youtubeAnalytics&&service!==youtubeApprovalProbe&&service!==youtubeUploadCards&&service!==youtubeActionCards)activity.capture(describeActivityRequest(activityContext,result));
+          if(service!==youtube&&service!==youtubeAnalytics&&service!==youtubeUploadCards&&service!==youtubeActionCards)activity.capture(describeActivityRequest(activityContext,result));
           if(result.afterResponse){
             response.once('finish',()=>setImmediate(()=>Promise.resolve().then(()=>result.afterResponse()).catch(()=>console.error('AWIW server action could not be completed.'))));
             response.once('close',()=>{if(!response.writableFinished)result.abandonResponse?.();});
@@ -885,7 +874,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           }
           else if(Buffer.isBuffer(result.buffer)&&pathname.startsWith('/api/image-postprocessing/')){response.writeHead(200,{...securityHeaders,'Content-Type':result.mime,'Content-Length':result.buffer.length});response.end(method==='HEAD'?undefined:result.buffer);}
           else if(Buffer.isBuffer(result.buffer))servePreview(request,response,result,securityHeaders);
-          else send(request,response,result.status||200,result.data??{},service===youtube||service===youtubeAnalytics||service===youtubeApprovalProbe||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
+          else send(request,response,result.status||200,result.data??{},service===youtube||service===youtubeAnalytics||service===youtubeUploadCards||service===youtubeActionCards?{'Cache-Control':'no-store','Referrer-Policy':'no-referrer',...(result.headers||{})}:{});
           return;
         }
         if(pathname==='/api/health'&&['GET','HEAD'].includes(method)){
@@ -1024,13 +1013,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           if(method!=='GET')throw failure(405,'Method not allowed');
           let id;try{id=decodeURIComponent(modelAsset[1]);}catch{throw failure(400,'Invalid model asset ID.');}
           send(request,response,200,await modelAssetCatalog.read(id));return;
-        }
-        if(pathname==='/api/models/hash-enrichment'&&method==='GET'){
-          send(request,response,200,hashEnrichment.getStatus());return;
-        }
-        if(pathname==='/api/models/voice'){
-          if(method!=='GET')throw failure(405,'Method not allowed');
-          send(request,response,200,await voiceModelAssets.list());return;
         }
         if(pathname==='/api/models'&&method==='GET'){
           const query=Object.fromEntries(['q','group','sourceId','folder','status','base','family','metadata','sort','scope','componentKind','domain','view','offset','limit'].map(key=>[key,url.searchParams.get(key)??undefined]).filter(([,v])=>v!==undefined));
