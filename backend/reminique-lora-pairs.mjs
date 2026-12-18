@@ -13,7 +13,7 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
-export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,excluded,now=Date.now()}) {
+export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,excluded,now=Date.now()}) {
   const graph=creationGraph(), referenced=new Set(), picks=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=?${independentEvents(db)} ORDER BY seq DESC LIMIT 2001`)
@@ -44,7 +44,8 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
     for(const id of referenced)if(!allowed.has(id))referenced.delete(id);
     for(const id of picks.keys())if(!allowed.has(id))picks.delete(id);
   }
-  return {referenced,picks,partial:!!partial,tests};
+  const snapshot=await imageGroups?.({excluded,tests,signal});
+  return {referenced,picks,partial:!!partial,tests,get groups(){return snapshot?.();}};
 }
 
 const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(revisionKey(row.id,row.signature));
@@ -70,10 +71,32 @@ const historyLimit=16000;
 
 const chosen=(row,experience)=>!!row.favorite || !!experience.picks.get(row.id)?.has(receiptKey(row.signature));
 
+// Keep the best visual example (otherwise the original) intact. Never
+// manufacture a stack from two files. A direct choice on a matching edit
+// still counts, at most once for that work.
+function distinctWorks(rows,groups) {
+  if (!groups?.size) return rows;
+  const works=new Map();
+  for (const row of rows) {
+    const root=groups.get(row.id)??row.id,prior=works.get(root);
+    if (!prior) { works.set(root,row); continue; }
+    const best=(row.match && (!prior.match || row.match.index<prior.match.index)) ||
+      (!row.match && !prior.match && row.score===undefined && row.id===root) ? row : prior;
+    if (row.models.length===prior.models.length && row.models.every(id=>prior.models.includes(id))) {
+      best.selected=row.selected||prior.selected;
+      best.reference=row.reference||prior.reference;
+    }
+    works.set(root,best);
+  }
+  return [...works.values()];
+}
+
 // Read only relationships that the Gallery has confirmed on the same picture.
 // Group before limiting so an ambiguous second base is never cut off.
 export function intentHistory({db,excluded,experience,matches,models,localFilenameAnswersFor}) {
   const scope=pairingScope(excluded);
+  const groups=experience.groups;
+  const limit=historyLimit+(groups?.size||0);
   const relevant=new Map(matches.map((row,index)=>[row.id,{...row,index}]));
   const accept=models && sceneImageModels({db,models,localFilenameAnswersFor});
   const history=`SELECT i.id,i.signature,i.favorite,json_group_array(DISTINCT l.model_id) AS models ${sceneSource}
@@ -85,8 +108,8 @@ export function intentHistory({db,excluded,experience,matches,models,localFilena
     CROSS JOIN gallery_relation_documents d ON d.image_id=h.id` : history;
   const rows=[];
   let count=0;
-  for (const row of db.prepare(sql).iterate(...scope.args,JSON.stringify([...relevant.keys()]),historyLimit+1)) {
-    if (++count>historyLimit) break;
+  for (const row of db.prepare(sql).iterate(...scope.args,JSON.stringify([...relevant.keys()]),limit+1)) {
+    if (++count>limit) break;
     if (testOutput(row,experience)) continue;
     const ids=JSON.parse(row.models);
     if (accept && !accept(row.relations,ids)) continue;
@@ -94,7 +117,8 @@ export function intentHistory({db,excluded,experience,matches,models,localFilena
     rows.push({id:row.id,revision:row.signature,models:ids,selected:chosen(row,experience),
       reference:experience.referenced.has(row.id),match:match?.revision===row.signature ? match : undefined});
   }
-  return {rows,partial:count>historyLimit || !!experience.partial};
+  const works=distinctWorks(rows,groups);
+  return {rows:works.slice(0,historyLimit),partial:count>limit || works.length>historyLimit || !!experience.partial};
 }
 
 // A visual match supplies an example, never the unknown recipe of the target.
@@ -103,18 +127,30 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
   const matches=experience.nearby?.();
   if (!matches) return;
   if (matches.status!=='ranked') return {status:matches.status};
-  const nearby=new Map(matches.rows.filter(row=>row.id!==asset && !excluded.has(row.id) &&
+  const groups=experience.groups,target=groups?.get(asset)??asset;
+  const nearby=new Map(matches.rows.filter(row=>(groups?.get(row.id)??row.id)!==target && !excluded.has(row.id) &&
     Number.isFinite(row.score) && row.score>0).map(row=>[row.id,row]));
   if (!nearby.size) return {status:'none'};
+  // The vector reader already chose one example per work. A sibling can
+  // corroborate a direct choice on the same stack, never a visual score.
+  const ids=new Set(nearby.keys());
+  if (groups?.size) {
+    const roots=new Set([...ids].map(id=>groups.get(id)??id));
+    for (const root of roots) ids.add(root);
+    for (const [child,root] of groups) if (roots.has(root)) ids.add(child);
+  }
   const sources=new Map(),scope=pairingScope(excluded);
   const records=db.prepare(`SELECT i.id,i.signature,i.favorite,l.model_id ${from}
     WHERE l.image_id IN (SELECT value FROM json_each(?)) AND l.confidence IN ('exact','resource')
-      AND ${scope.sql}`).iterate(JSON.stringify([...nearby.keys()]),...scope.args);
+      AND ${scope.sql}`).iterate(JSON.stringify([...ids]),...scope.args);
   for (const row of records) {
     const match=nearby.get(row.id);
-    if (row.signature!==match?.revision||testOutput(row,experience)) continue;
-    if (!sources.has(row.id)) sources.set(row.id,{models:[],id:row.id,revision:row.signature,score:match.score,
-      selected:chosen(row,experience),referenced:experience.referenced.has(row.id)});
+    if ((match && row.signature!==match.revision) || testOutput(row,experience)) continue;
+    if (!sources.has(row.id)) {
+      const selected=chosen(row,experience),reference=experience.referenced.has(row.id);
+      if (!match && !selected && !reference) continue;
+      sources.set(row.id,{models:[],id:row.id,revision:row.signature,score:match?.score??0,selected,reference});
+    }
     sources.get(row.id).models.push(row.model_id);
   }
   const pairs=new Map();
@@ -123,7 +159,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
   // These are conservative cosine cutoffs for the current WeMM index, not
   // confidence percentages. Small indexes can have no useful neighbor at all.
   const ranked=[...sources.values()].sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
-  const closest=ranked.slice(0,5).filter(row=>row.score>=0.55 && row.score>=ranked[0].score-0.08);
+  const closest=distinctWorks(ranked,groups).slice(0,5).filter(row=>row.score>=0.55 && row.score>=ranked[0].score-0.08);
   for (const source of closest) {
     if (verify && !verify(source)) continue;
     const models=source.models.map(lookup);
@@ -140,7 +176,7 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
       const pair=pairs.get(key);
       pair.examples.push(source.id);
       if (source.selected) pair.selected++;
-      if (source.referenced) pair.references++;
+      if (source.reference) pair.references++;
     }
   }
   const [best]=[...pairs.values()].sort((a,b)=>b.selected-a.selected || b.references-a.references ||
@@ -153,10 +189,13 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
 // Filename matches can rule out novelty but never prove use.
 function history({db,asset,base,excluded,experience,candidates,baseIds}) {
   const scope=pairingScope(excluded), pool=JSON.stringify(candidates.map(row=>row.id));
-  const seen=new Set();
-  for(const row of db.prepare(`SELECT l.model_id,i.id,i.signature ${from}
-    WHERE l.model_id IN (SELECT value FROM json_each(?)) AND ${scope.sql}`).iterate(pool,...scope.args)){
-    if(!seen.has(row.model_id)&&!testOutput(row,experience))seen.add(row.model_id);
+  // Novelty is a file-level existence check. Visit only ranked discovery
+  // candidates and stop at the first visible, non-test use of each.
+  const uses=db.prepare(`SELECT i.id,i.signature ${sceneSource}
+    WHERE l.model_id=? AND ${scope.sql}`);
+  function seen(model) {
+    for (const row of uses.iterate(model,...scope.args)) if (!testOutput(row,experience)) return true;
+    return false;
   }
   const query=db.prepare(`SELECT i.id,i.signature,i.favorite,l.model_id ${from}
     JOIN gallery_model_relations b ON b.image_id=i.id AND b.model_id=?
@@ -165,16 +204,27 @@ function history({db,asset,base,excluded,experience,candidates,baseIds}) {
       AND NOT EXISTS(SELECT 1 FROM gallery_model_relations second
         WHERE second.image_id=i.id AND second.model_id<>b.model_id
           AND second.confidence IN ('exact','resource') AND second.model_id IN (SELECT value FROM json_each(?)))`);
-  const counts=new Map();
-  // gallery_model_relations has a primary key on (image_id,model_id).
-  // Count an image once even when it is both a favorite and a verified pick.
+  const groups=experience.groups,target=groups?.get(asset)??asset;
+  const counts=new Map(),works=new Map();
+  // Each confirmed (model, work) pair contributes at most once.
   for (const row of query.iterate(base.id,asset,pool,...scope.args,JSON.stringify(baseIds))) {
-    if(testOutput(row,experience))continue;
-    const count=counts.get(row.model_id) || {pictures:0,selected:0,references:0};
-    count.pictures++;
-    if (chosen(row,experience)) count.selected++;
-    if (experience.referenced.has(row.id)) count.references++;
-    counts.set(row.model_id,count);
+    if (testOutput(row,experience)) continue;
+    const root=groups?.get(row.id)??row.id;
+    if (root===target) continue;
+    if (!works.has(row.model_id)) works.set(row.model_id,new Map());
+    const byWork=works.get(row.model_id);
+    const vote=byWork.get(root)||{};
+    vote.selected||=chosen(row,experience);
+    vote.reference||=experience.referenced.has(row.id);
+    byWork.set(root,vote);
+  }
+  for (const [model,byWork] of works) {
+    const count={pictures:byWork.size,selected:0,references:0};
+    for (const vote of byWork.values()) {
+      if (vote.selected) count.selected++;
+      if (vote.reference) count.references++;
+    }
+    counts.set(model,count);
   }
   return {seen,counts};
 }
@@ -204,9 +254,10 @@ export function recommendCombinations(input) {
   if (familiar) roles.add(familiar.role);
   // Stable for a picture. Avoid proposing a new identity or changing sampler
   // requirements just because a model happens to have the right family.
-  const fresh=!updating && candidates.filter(row=>!row.present && !row.duplicate && !seen.has(row.id) && creativeRoles.has(row.role))
+  const fresh=!updating && candidates.filter(row=>!row.present && !row.duplicate && creativeRoles.has(row.role))
     .map(row=>({row,similar:roles.has(row.role),order:order(asset,row.id)}))
-    .sort((a,b)=>Number(b.similar)-Number(a.similar)||a.order.localeCompare(b.order))[0];
+    .sort((a,b)=>Number(b.similar)-Number(a.similar)||a.order.localeCompare(b.order))
+    .find(({row})=>!seen(row.id));
   if (familiar && familiar.id!==input.nearbyId) input.capture?.('familiar',base.id,familiar.id);
   if (fresh) input.capture?.('discovery',base.id,fresh.row.id);
   return {...head,status:'ready',updating,

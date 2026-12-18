@@ -215,11 +215,13 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
     if(initial!==scope())return paused;
     return repairPicturePrompt(text,translated,promptLessons(signals.lessons(text,tests)));
   }
-  const snapshot=automatic ? ()=>({vision:'metadata',matches:[]}) : await assets.scene(text.trim(),signal);
+  let snapshot=automatic ? ()=>({vision:'metadata',matches:[]}) : null;
   const read=async()=>{
     if (initial!==scope()) return;
     const experience=await pictureSignals({...signals,signal});
     signal?.throwIfAborted();
+    if (initial!==scope()) return;
+    snapshot??=await assets.scene(text.trim(),signal,experience.groups);
     const collect=()=>{
       const current=snapshot();
       if (!current || initial!==scope()) return;

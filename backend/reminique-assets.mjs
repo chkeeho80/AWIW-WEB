@@ -281,14 +281,25 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     return {items,reference:reference ? {id:asset,name:reference.name} : null};
   }
 
-  async function nearest(query,asset,signal) {
+  async function nearest(query,asset,signal,groups) {
+    const target=groups?.get(asset)??asset;
     const top = [];
     for await (const rows of entries('e.vector',signal)) {
       for (const row of rows) {
-        if (row.id===asset) continue;
+        const root=groups?.get(row.id)??row.id;
+        if (root===target) continue;
         const vector = new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
         const score=cosine(query,vector);
         if (top.length===limit && score<=top.at(-1).score) continue;
+        // Keep the closest actual file from each work before applying the
+        // search cap. Ordinary asset searches still return individual files.
+        if (groups?.size) {
+          const prior=top.findIndex(item=>(groups.get(item.id)??item.id)===root);
+          if (prior>=0) {
+            if (top[prior].score>=score) continue;
+            top.splice(prior,1);
+          }
+        }
         top.push({id:row.id,revision:row.revision,score});
         top.sort((a,b)=>b.score-a.score);
         if (top.length>limit) top.pop();
@@ -299,7 +310,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   // Internal to the pairing reader. Never launch the encoder or start indexing
   // on a recommendation request. Recheck after async Gallery work, before use.
-  async function nearby(asset,signal=new AbortController().signal) {
+  async function nearby(asset,signal=new AbortController().signal,groups) {
     const start=epoch;
     try {
       signal.throwIfAborted();
@@ -310,7 +321,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       if (!source) return;
       const query=cached(asset);
       const hasOther=reader.prepare('SELECT 1'+linked+' AND i.id<>? LIMIT 1').get(encoder.key,asset);
-      const rows=query && hasOther ? await nearest(query,asset,signal) : [];
+      const rows=query && hasOther ? await nearest(query,asset,signal,groups) : [];
       signal.throwIfAborted();
       return ()=>{
         if (closed || start!==epoch) return;
@@ -332,13 +343,13 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   // Only an explicit scene request can run the text encoder. With no index
   // or no optional runtime, the local file and relationship evidence still works.
-  async function scene(text,signal) {
+  async function scene(text,signal,groups) {
     const start=epoch;
     let matches=[],vision='empty';
     if (reader.prepare('SELECT 1'+linked+' LIMIT 1').get(encoder.key)) {
       try {
         const query=unit((await encoder.embed({dataDir,text,signal}))[0]);
-        matches=await nearest(query,null,signal);
+        matches=await nearest(query,null,signal,groups);
         vision='searched';
       } catch {
         signal.throwIfAborted();
@@ -514,7 +525,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     } finally {active=null;finish();}
   }
 
-  async function request(body,signal,forScene=false,original) {
+  async function request(body,signal,forScene=false,original,groups) {
     validate(body);
     try {
       if (body.action==='progress') {
@@ -575,7 +586,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
           job.throwIfAborted();
           return Math.round(1000*cosine(unit(query),unit(picture)))/1000;
         }
-        if (forScene) return await scene(body.text.trim(),job);
+        if (forScene) return await scene(body.text.trim(),job,groups);
         return await search(body,job);
       });
     } catch (error) {
@@ -604,7 +615,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     },
     request:(body,signal)=>request(body,signal),
     compare:(buffer,text,signal)=>request({action:'search',text},signal,false,buffer),
-    scene:(text,signal)=>request({action:'search',text},signal,true),
+    scene:(text,signal,groups)=>request({action:'search',text},signal,true,undefined,groups),
     close() {
       closed=true;
       clearTimeout(timer);

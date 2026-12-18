@@ -57,7 +57,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
-  const signals={db,conversations,creations,dataDir,excluded,signalIds:gallery?.reminiqueSignalIds,
+  const signals={db,conversations,creations,dataDir,excluded,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
     lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
     outcomes:memoryHistory?.imageChoices?.outcomes};
   dreamHost?.onYield?.(()=>{
@@ -281,7 +281,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           choices.clear();
           const experience=combinations ? await pictureSignals({...signals,signal}) : undefined;
           if (experience && initial===scope() && !excluded.has(id)) {
-            experience.nearby=await assets.nearby(id,signal);
+            experience.nearby=await assets.nearby(id,signal,experience.groups);
             experience.visualRecipe=gallery.reminiqueVisualRecipes?.(excluded,experience.tests);
             if (pairHost) experience.capture=(slot,base,lora,recipe)=>{
               const context=[id,revision,initial];
@@ -440,7 +440,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
       const tests=trends||collector ? await verifiedTests(dataDir) : null;
       const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
-      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded) : null;
+      const groups=trends ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;
+      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded,groups) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
       const picture = id && image(id, imagesOnly);

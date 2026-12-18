@@ -165,9 +165,9 @@ function renderNearby(panel,match,esc,L,transfer) {
     return;
   }
   const {examples,base,file,selected,references}=match;
-  const reasons=[L(`두 파일을 함께 확인한 그림 ${examples.length}장`,`Both files appear in ${examples.length} ${examples.length===1?'picture':'pictures'}`)];
-  if (selected) reasons.push(L(`즐겨찾기하거나 직접 고른 그림 ${selected}장`,`${selected} favorites or recent picks`));
-  if (references) reasons.push(L(`저장 작업에 참조한 그림 ${references}장`,`${references} saved references`));
+  const reasons=[L(`두 파일을 함께 쓴 작품 ${examples.length}개`,`Both files appear in ${examples.length} ${examples.length===1?'work':'works'}`)];
+  if (selected) reasons.push(L(`즐겨찾기하거나 직접 고른 작품 ${selected}개`,`${selected} favorited or picked`));
+  if (references) reasons.push(L(`저장한 작업에 참조한 작품 ${references}개`,`${references} used as references`));
   block.innerHTML=`<h4>${title}<button type="button" data-copy-pair>${L('파일명 복사','Copy names')}</button></h4>
     <div class="rm-examples">${examples.map((key,i)=>`<button type="button" data-pair-example="${esc(key)}"
       aria-label="${L('비교 그림 제작 정보 보기','View example details')} ${i+1}"><img alt="" src="/api/gallery/images/${encodeURIComponent(key)}/thumbnail"></button>`).join('')}</div>
@@ -203,9 +203,9 @@ function renderCombinations(panel,data,esc,L) {
     <button type="button" data-copy-lora="${slot}">${L('파일명 복사','Copy name')}</button></div>`;
   const details=[];
   if (familiar) {
-    details.push(L(`같은 기본 모델과 함께 확인된 다른 그림 ${familiar.pictures}장`,`Paired with this base in ${familiar.pictures} other images`));
-    if (familiar.selected) details.push(L(`그중 즐겨찾기하거나 직접 고른 그림 ${familiar.selected}장`,`${familiar.selected} of them were favorites or recent picks`));
-    if (familiar.references) details.push(L(`저장한 작업에 참조한 그림 ${familiar.references}장`,`${familiar.references} used as inputs in saved work`));
+    details.push(L(`같은 기본 모델과 함께 쓴 다른 작품 ${familiar.pictures}개`,`Paired with this base in ${familiar.pictures} other ${familiar.pictures===1?'work':'works'}`));
+    if (familiar.selected) details.push(L(`그중 즐겨찾기하거나 직접 고른 작품 ${familiar.selected}개`,`${familiar.selected} favorited or picked`));
+    if (familiar.references) details.push(L(`저장한 작업에 참조한 작품 ${familiar.references}개`,`${familiar.references} used as references`));
   }
   const first=familiar?.selected ? L('직접 고른 그림의 조합','From your selections') :
     familiar?.references ? L('작업에 참조한 조합','From your references') : L('자주 함께 등장한 조합','Frequently paired');

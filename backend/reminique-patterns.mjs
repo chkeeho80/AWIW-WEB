@@ -120,7 +120,7 @@ function styleHistory(today,blocked){
   return {observe,summary};
 }
 
-export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidence=evidenceSources(new Set()),excluded=[]) {
+export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidence=evidenceSources(new Set()),excluded=[],imageGroups) {
   let calendar;
   try {
     calendar=new Intl.DateTimeFormat('sv-SE',{timeZone:timeZone||undefined,year:'numeric',month:'2-digit',day:'2-digit'});
@@ -186,17 +186,36 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
       }
     }
     const styles=recording&&!incomplete&&excluded?styleHistory(today,new Set([...hidden,...excluded])):null;
+    // Keep one creation date and framing vote. Individual grade adjustments
+    // and deliberate selections are observations in their own right.
+    const groups=imageGroups?.(),works=new Map();
+    if (groups?.size) {
+      for (const event of outputs.values()) {
+        if (event.values.medium!=='image') continue;
+        const id=event.id.slice(2),root=groups.get(id)??id;
+        const current=works.get(root);
+        if (!current || id===root || (current.id.slice(2)!==root && event.stamp<current.stamp)) works.set(root,event);
+      }
+    }
     const jobs=new Set();
     for (const event of [...outputs.values()].sort((a,b)=>b.stamp-a.stamp||a.id.localeCompare(b.id))) {
-      if (event.job && jobs.has(event.job)) continue;
-      if (event.job) jobs.add(event.job);
-      if (event.action==='film') evidence.tag(event.id.slice(2),'canvas');
+      const id=event.id.slice(2);
+      const work=event.values.medium==='image' && works.get(groups?.get(id)??id);
+      const derived=work && event!==work;
+      if (!derived && event.job) {
+        if (jobs.has(event.job)) continue;
+        jobs.add(event.job);
+      }
+      if (event.action==='film') evidence.tag(id,'canvas');
       const date=calendar.format(event.stamp);
-      note({...event,date});
+      if (derived) {
+        const {medium,imageShape,...adjustments}=event.values;
+        note({...event,date,values:adjustments});
+      } else note({...event,date});
       if(styles&&event.action==='saved'&&evidence.basis(event.id.slice(2))!=='test'){
         const {medium,direction,imageShape,...values}=event.values;
         const grade=Object.entries(values).filter(([key])=>styleFields[key]?.source==='edit');
-        if(grade.length)styles.observe(medium,'grade',date,event.job||event.id,{direction,imageShape,...Object.fromEntries(grade)});
+        if(grade.length)styles.observe(medium,'grade',date,derived?event.id:event.job||event.id,{direction,imageShape,...Object.fromEntries(grade)});
       }
     }
     for (const event of changes.values()) note(event,true);

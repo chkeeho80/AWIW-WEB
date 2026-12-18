@@ -174,7 +174,7 @@ function editSteps(p) {
   return steps;
 }
 
-export async function recordedEdits({db,id,signature,receipts,readImageForEdit,openFile,row,signal,excluded,tests}) {
+export async function recordedEdits({db,id,signature,receipts,readImageForEdit,openFile,row,signal,excluded,tests,digests=new Map(),verifyOutput=false}) {
   const lookup=key=>{
     const scope=pairingScope(excluded);
     const item=db.prepare(`SELECT i.id,i.width,i.height,i.signature FROM images i JOIN sources s ON s.id=i.source_id
@@ -184,7 +184,7 @@ export async function recordedEdits({db,id,signature,receipts,readImageForEdit,o
   const current=lookup(id);
   if (current?.signature!==signature) return [];
   const {editorSourceDigest}=await import('./image-postprocessing.mjs');
-  const edits=[],digests=new Map();
+  const edits=[];
   for (const receipt of receipts) {
     signal?.throwIfAborted();
     try {
@@ -203,7 +203,7 @@ export async function recordedEdits({db,id,signature,receipts,readImageForEdit,o
         digests.set(key,await editorSourceDigest(buffer));
       }
       if (digests.get(key)!==p.sourceDigest) continue;
-      if (source===id) {
+      if (source===id || verifyOutput) {
         const target=row(after.id);
         if (target.signature!==after.signature) continue;
         const opened=await openFile(target);

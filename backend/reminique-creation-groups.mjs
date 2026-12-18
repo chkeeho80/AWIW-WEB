@@ -1,0 +1,122 @@
+import { setImmediate as yieldTurn } from 'node:timers/promises';
+import { decodeGalleryMetadata } from './gallery-metadata-codec.mjs';
+import { galleryModelCheck } from './gallery-relations-index.mjs';
+import { revisionKey } from './reminique-evidence.mjs';
+import { imageModelReader } from './reminique-image-knowledge.mjs';
+import { generationArchive } from './reminique-knowledge.mjs';
+import { pairingScope } from './reminique-lora-pairs.mjs';
+import { productionCandidate, recordedEdits } from './reminique-production.mjs';
+
+// Keep only child -> first visible source. A cycle (including any path
+// leading into it) cannot establish a common origin.
+export function creationRoots(parents) {
+  const roots=new Map(),invalid=new Set();
+  for (const child of parents.keys()) {
+    if (roots.has(child) || invalid.has(child)) continue;
+    const path=new Set();
+    let id=child;
+    while (parents.has(id) && !roots.has(id) && !invalid.has(id) && !path.has(id)) {
+      path.add(id);
+      id=parents.get(id);
+    }
+    if (path.has(id) || invalid.has(id)) {
+      for (const member of path) invalid.add(member);
+    } else {
+      for (const member of path) roots.set(member,roots.get(id)??id);
+    }
+  }
+  return roots;
+}
+
+// The graph is present on the original. Start with the gallery's compact
+// presence projection, then let the detail reader prove both ends. Neither
+// filenames nor proximity in the embedding index can establish ancestry.
+async function inferredParents({db,library,localFilenameAnswersFor,live},excluded,tests,signal) {
+  const parents=new Map();
+  if (!library?.getModel) return parents;
+  const scope=pairingScope(excluded);
+  const ids=db.prepare(`SELECT i.id,i.signature FROM gallery_presence p
+    CROSS JOIN images i ON i.id=p.image_id CROSS JOIN sources s ON s.id=i.source_id
+    CROSS JOIN gallery_relation_documents d ON d.image_id=i.id
+    WHERE p.has_prompt_graph=1
+      AND p.image_id IN (SELECT image_id FROM gallery_model_relations WHERE confidence IN ('exact','resource'))
+      AND ${scope.sql}`)
+    .all(...scope.args);
+  const fetch=db.prepare('SELECT metadata FROM images WHERE id=? AND signature=?');
+  const reader=imageModelReader({getModel:id=>library.getModel(id),localFilenameAnswersFor,matchesCatalog:galleryModelCheck(db)});
+  let start=performance.now();
+  for (const {id,signature} of ids) {
+    if (performance.now()-start>=12) {
+      await yieldTurn();
+      start=performance.now();
+    }
+    signal?.throwIfAborted();
+    if (live.closed) break;
+    if (tests.has(revisionKey(id,signature))) continue;
+    try {
+      const archive=generationArchive(decodeGalleryMetadata(fetch.get(id,signature)?.metadata));
+      const pair=productionCandidate({db,id,signature,archive,reader,excluded,tests});
+      if (pair?.info.role==='original') parents.set(pair.info.peer,id);
+    } catch {
+      // A damaged optional archive must not suppress an independent work.
+    }
+  }
+  return parents;
+}
+
+// A snapshot is scoped to this gallery, current visibility and test list.
+// Cache IDs only, never graphs, prompts, model data or image buffers.
+export function createImageGroups(context) {
+  const {db,live}=context;
+  // Reuse gallery revisions so progress writes do not force a graph scan.
+  // Readers without the live gallery's triggers use the conservative fallback.
+  const characters=db.prepare('SELECT awiw_gallery_character_ids() AS ids');
+  const revision=context.revision??(()=>{
+    const changes=db.prepare('SELECT total_changes() AS n'),external=db.prepare('PRAGMA data_version');
+    return ()=>[changes.get().n,external.get().data_version];
+  })();
+  const post=db.prepare('SELECT image_id,signature FROM gallery_image_postprocessing');
+  let generation=0,cached,pending;
+  function stamp(excluded,tests) {
+    return JSON.stringify([generation,revision(),characters.get().ids,post.all(),[...excluded],[...tests]]);
+  }
+  async function read({excluded,tests,signal}) {
+    signal?.throwIfAborted();
+    if (live.closed) return;
+    const key=stamp(excluded,tests);
+    const current=()=>!live.closed && key===stamp(excluded,tests);
+    // A brief and a recommendation often open together. Join the same scan.
+    // If its owner cancels, another reader can still start its own scan.
+    let parents=cached?.key===key ? cached.parents : null;
+    while (!parents) {
+      if (pending?.key!==key) {
+        pending={key,signal,task:inferredParents(context,excluded,tests,signal)};
+      }
+      const scan=pending;
+      try { parents=await scan.task; }
+      catch (error) { if (!scan.signal?.aborted) throw error; }
+      finally { if (pending===scan) pending=undefined; }
+      signal?.throwIfAborted();
+      if (!current()) return;
+      if (parents) cached={key,parents};
+    }
+    // Read incoming edges, including earlier edits beyond the four previews
+    // shown by the detail panel. Verify normalized source bytes per request.
+    const edits=db.prepare(`SELECT p.image_id,p.signature FROM gallery_image_postprocessing p
+      JOIN images i ON i.id=p.image_id AND i.signature=p.signature WHERE p.provenance<>''`).all();
+    const links=new Map(parents),digests=new Map();
+    const receipt=db.prepare('SELECT image_id,signature,provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?');
+    for (const {image_id:id,signature} of edits) {
+      signal?.throwIfAborted();
+      if (live.closed) return;
+      if (excluded.has(id) || tests.has(revisionKey(id,signature))) continue;
+      const item=receipt.get(id,signature);
+      if (!item) continue;
+      const [link]=await recordedEdits({...context,id,signature,receipts:[item],digests,verifyOutput:true,excluded,tests,signal});
+      if (link?.role==='processed') links.set(id,link.peer);
+    }
+    const roots=creationRoots(links);
+    return ()=>current()?roots:undefined;
+  }
+  return {read,invalidate(){generation++;cached=undefined;}};
+}

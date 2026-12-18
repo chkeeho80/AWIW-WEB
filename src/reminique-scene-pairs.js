@@ -28,13 +28,13 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
     const {count,selected,references,examples}=item;
     const notes=[pictureChoiceNote(item,L)].filter(Boolean);
     if (examples.length) notes.push(L('장면과 가까운 그림 '+examples.length+'장',examples.length+' visual matches'));
-    if (count) notes.push(L('함께 쓴 그림 '+count+'장',count+' pictures with both files'));
+    if (count) notes.push(L('함께 쓴 작품 '+count+'개',count+(count===1?' work':' works')+' with both files'));
     else {
-      if (item.baseCount) notes.push(L('기본 모델 사용 '+item.baseCount+'장','Base used in '+item.baseCount+' pictures'));
+      if (item.baseCount) notes.push(L('기본 모델을 쓴 작품 '+item.baseCount+'개','Base used in '+item.baseCount+(item.baseCount===1?' work':' works')));
       notes.push(L('같은 계열 · 함께 쓴 기록 미확인','Same family · No confirmed use together'));
     }
-    if (selected) notes.push(L('직접 선택 '+selected+'장',selected+' picked or favorited'));
-    if (references) notes.push(L('작업에 참조 '+references+'장',references+' used as references'));
+    if (selected) notes.push(L('직접 고른 작품 '+selected+'개',selected+' picked or favorited'));
+    if (references) notes.push(L('참조한 작품 '+references+'개',references+' used as references'));
     return `<article>
       <div class="rma-reason"><b>${esc(FAMILY_DESCRIPTIONS[item.family]||item.family)}</b>
         ${item.terms.length ? '<span>'+L('일치한 표현','Matched')+' · '+item.terms.map(esc).join(' / ')+'</span>' : ''}</div>
