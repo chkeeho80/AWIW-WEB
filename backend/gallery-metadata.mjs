@@ -351,6 +351,26 @@ function manualSigmaSteps(nodes, link, resolve) {
   return sigmas.length - 1;
 }
 
+// Read the same text block for gallery indexing and on-demand lookups of
+// archived resource weights. Older gallery caches retain the raw comment.
+const lowerKeys=raw=>Object.fromEntries(Object.entries(raw).map(([k,v])=>[k.toLowerCase(),v]));
+const generationText=folded=>folded.parameters||folded.usercomment||folded.comment||folded.xpcomment||folded.imagedescription;
+function parameterText(text) {
+  const p=text.search(/(?:^|\n)Steps:\s*\d/i),prompt=p>=0?text.slice(0,p).trim():text, facts=p>=0?text.slice(p).trim():'';
+  const entries=facts.split(/,\s*(?=[A-Za-z][A-Za-z0-9 _./-]{0,48}:)/).map(token=>{const i=token.indexOf(':');return i<0?['','']:[token.slice(0,i).trim().toLowerCase(),token.slice(i+1).trim()];});
+  return {prompt,entries};
+}
+
+export function embeddedCivitaiResources(metadata) {
+  if (metadata.metadataFormat!=='parameters-text') return [];
+  const text=generationText(lowerKeys(metadata.raw||{}));
+  if (typeof text!=='string' || text.length>MAX_TEXT || !/civitai resources:/i.test(text)) return [];
+  const fields=parameterText(text).entries.filter(([key])=>key==='civitai resources');
+  if (fields.length!==1) return [];
+  const list=parse(fields[0][1]);
+  return Array.isArray(list) && list.length<=64 ? list : [];
+}
+
 export function normalizeGeneration(raw, options = {}) {
   const result={status:'not_found',source:'',metadataFormat:'unknown',positive:'',negative:'',parameters:[],references:[],workflow:null,promptGraph:null,keys:Object.keys(raw).slice(0,64),raw};
   const params=new Map(), refs=new Map();
@@ -375,16 +395,16 @@ export function normalizeGeneration(raw, options = {}) {
     }
     for(const [key,nested]of Object.entries(value).slice(0,256))if(nested&&typeof nested==='object'||typeof nested==='string'&&/resources|metadata|civitai/i.test(key))resources(nested,/resources|civitai/i.test(key),depth+1);
   }
-  const folded=Object.fromEntries(Object.entries(raw).map(([k,v])=>[k.toLowerCase(),v]));
-  const text=folded.parameters||folded.usercomment||folded.comment||folded.xpcomment||folded.imagedescription;
+  const folded=lowerKeys(raw);
+  const text=generationText(folded);
   if(typeof text==='string'){
     const parsed=parse(text);
     if(object(parsed)){resources(parsed,true);for(const [k,v]of Object.entries(parsed))addParam(k,v);result.positive=bounded(parsed.prompt||parsed.positive);result.negative=bounded(parsed.negativePrompt||parsed.negative);result.source='Structured metadata';result.metadataFormat='structured';}
     else if(!text.trim().startsWith('<')){
-      const p=text.search(/(?:^|\n)Steps:\s*\d/i),prompt=p>=0?text.slice(0,p).trim():text, facts=p>=0?text.slice(p).trim():'';
+      const {prompt,entries}=parameterText(text);
       const neg=prompt.search(/(?:^|\n)Negative prompt:\s*/i);
       result.positive=bounded(neg<0?prompt:prompt.slice(0,neg));result.negative=bounded(neg<0?'':prompt.slice(neg).replace(/^\s*Negative prompt:\s*/i,''));result.source='Generation parameters';result.metadataFormat='parameters-text';
-      const map=Object.fromEntries(facts.split(/,\s*(?=[A-Za-z][A-Za-z0-9 _./-]{0,48}:)/).map(token=>{const i=token.indexOf(':');return i<0?['','']:[token.slice(0,i).trim().toLowerCase(),token.slice(i+1).trim()];}));
+      const map=Object.fromEntries(entries);
       for(const[k,v]of Object.entries(map))addParam(k,v);
       // A1111 sd_models.CheckpointInfo uses SHA-256[:10] for Model hash.
       // This does not identify arbitrary short hashes (or LoRA/addnet hashes).

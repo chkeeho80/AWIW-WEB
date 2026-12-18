@@ -1,9 +1,9 @@
 import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.js';
 import { executedManagerStack, samplerManager } from './reminique-execution.mjs';
 import { modelExample, savedGeneration } from './reminique-recovery.mjs';
-import { comfySelection, parseGenerationJson } from './gallery-metadata.mjs';
+import { comfySelection, embeddedCivitaiResources, parseGenerationJson } from './gallery-metadata.mjs';
 import { pairingScope, recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
-import { currentVisualModel as current, groupOf, imageModelReader } from './reminique-image-knowledge.mjs';
+import { currentVisualModel as current, groupOf, imageModelReader, resourceIdentity } from './reminique-image-knowledge.mjs';
 
 const nameOf = value => typeof value === 'string' && !value.includes('://')
   ? value.split(/[\\/]/).at(-1).replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,180) : '';
@@ -53,6 +53,34 @@ function managerWeights(execution,archive,rows,relations) {
     weights.set(key,{model,clip});
   }
   return weights;
+}
+
+// An embedded Civitai weight belongs to one version, not to every file
+// sharing its display name. No CLIP value or loader order is implied.
+function addEmbeddedWeights(metadata,relations,rows,weights) {
+  const list=embeddedCivitaiResources(metadata);
+  if (!list.length) return;
+  const versions=new Map();
+  for (const item of list) {
+    if (!item?.air) continue;
+    const key=item.air;
+    versions.set(key,versions.has(key)?null:item);
+  }
+  for (const [i,{reference:ref,candidates,remote}] of relations.entries()) {
+    const row=rows[i],item=versions.get(ref.air);
+    if (!item || row.group!=='loras' || !['resource','missing'].includes(row.state)) continue;
+    const air=resourceIdentity(ref);
+    if (!air || !decimal(item.weight) || (item.type && groupOf(item.type)!=='loras')) continue;
+    const provider=candidates?.[0]?.provider;
+    if (row.model && (candidates.length!==1 || !provider)) continue;
+    if ([provider,remote,item].some(v=>v && (
+      (v.modelId!=null && String(v.modelId)!==String(air.modelId)) ||
+      (v.versionId!=null && String(v.versionId)!==String(air.versionId)) ||
+      (v.modelVersionId!=null && String(v.modelVersionId)!==String(air.versionId))))) continue;
+    const name=stem(row.name),key='version:'+air.versionId;
+    if (weights.has(name)) weights.set(name,null);
+    weights.set(key,weights.has(name)||weights.has(key)?null:{model:decimal(item.weight),clip:''});
+  }
 }
 
 function recordedWeights(metadata,select,rows,relations) {
@@ -118,6 +146,7 @@ function recordedWeights(metadata,select,rows,relations) {
         if (keyName) add(keyName,decimal(item.weight),'');
       }
     }
+    addEmbeddedWeights(metadata,relations,rows,results);
   }
   return results;
 }
@@ -182,6 +211,8 @@ export function pictureResources(picture,reader,withWeights=true) {
     const key=weights.has(stem(row.name)) ? stem(row.name) : 'version:'+picture.relations[i].reference.versionId;
     if (!repeated.has(key)) row.strength=weights.get(key) ?? null;
   }
+  const alias=reader.baseAlias(picture.relations,rows);
+  if (alias>=0) rows.splice(alias,1);
   return {used,select,rows,weights};
 }
 

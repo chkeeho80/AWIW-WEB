@@ -1,4 +1,5 @@
-import { kindMatch } from './resource-evidence.mjs';
+import { parseIdentity } from './civitai-client.mjs';
+import { kindMatch, uniqueFilenameMatch } from './resource-evidence.mjs';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 
 // One synchronous read of the gallery and model catalog. Never retain a model
@@ -17,6 +18,15 @@ const kind={checkpoints:'checkpoint',diffusion:'diffusion',loras:'lora'};
 function matchesGroup(model,group) {
   return !!model && Object.hasOwn(kind,group) && Object.hasOwn(kind,model.group) &&
     kindMatch({kind:kind[group]},{kind:kind[model.group]});
+}
+
+// Both the version and its parent must agree with the recorded AIR.
+export function resourceIdentity(ref) {
+  if (typeof ref?.air!=='string' || !ref.modelId || !ref.versionId) return;
+  let air;
+  try { air=parseIdentity(ref.air); } catch { return; }
+  if (air.kind==='air' && String(air.modelId)===String(ref.modelId) &&
+      String(air.versionId)===String(ref.versionId) && (!air.fileId || !ref.fileId || String(air.fileId)===String(ref.fileId))) return air;
 }
 
 export function imageModelReader({getModel, localFilenameAnswersFor, matchesCatalog}) {
@@ -53,7 +63,27 @@ export function imageModelReader({getModel, localFilenameAnswersFor, matchesCata
       .slice(0,5).map(c=>read(c.id)).filter(m=>matchesGroup(m,group)).slice(0,2) : [];
     return {group,state,model,remote,possible,basis:model ? hit.basis : undefined};
   }
-  return {read,resolve};
+  // The compatibility Model field may repeat an AIR checkpoint under a
+  // different title. Discard only that one weak row, never upgrade it.
+  function baseAlias(relations,rows) {
+    const bases=rows.map((row,i)=>({row,i})).filter(({row})=>row.group==='checkpoints'||row.group==='diffusion');
+    if (bases.length!==2 || !matchesCatalog) return -1;
+    const weak=bases.find(({row})=>row.state==='candidate');
+    const strong=bases.find(({row})=>row.state==='resource');
+    if (!weak || !strong) return -1;
+    const a=relations[weak.i],b=relations[strong.i],model=strong.row.model;
+    if (a.candidates.length!==1 || b.candidates.length!==1 || a.remote || a.userLink || b.userLink ||
+        a.candidates[0].confidence!=='candidate' || a.candidates[0].basis!=='filename' ||
+        a.candidates[0].id!==model.id || !uniqueFilenameMatch(a.reference,[model])) return -1;
+    const ref=b.reference,provider=b.candidates[0].provider;
+    const air=resourceIdentity(ref);
+    if (!air || !/^[1-9]\d*$/.test(provider?.fileId) || !confirmed(b.remote) || ref.url || ref.hash || ref.hashes?.length) return -1;
+    const consistent=value=>String(value.modelId)===String(air.modelId) &&
+      String(value.versionId)===String(air.versionId) && (!value.fileId || String(value.fileId)===String(provider.fileId));
+    if (![air,ref,provider,b.remote,a.candidates[0].provider].filter(Boolean).every(consistent)) return -1;
+    return matchesCatalog(model,{provider}) ? weak.i : -1;
+  }
+  return {read,resolve,baseAlias};
 }
 
 // Narrow the compact index result, never manufacture a pair from different

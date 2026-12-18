@@ -1,11 +1,16 @@
+export function recordedStrength(strength,L) {
+  if (!strength) return L('강도 미확인','Weight unknown');
+  if (strength.clip) return strength.model+' / CLIP '+strength.clip;
+  return L('기록 강도 '+strength.model+' · CLIP 미확인','Recorded weight '+strength.model+' · CLIP unknown');
+}
+
 // Both search surfaces refer to the first thumbnail. The remaining
 // examples support the pairing count, not the controls on this card.
 export function visualRecipe(example,transfer,esc,L) {
   if (!example) return '';
   const details=example.settings.map(({label,value})=>esc(label)+' '+esc(value)).join(' · ');
   const weights=example.loras.map(({file,strength})=>{
-    const note=strength ? esc(strength.model)+(strength.clip?' / CLIP '+esc(strength.clip):'') :
-      L('강도 미확인','Weight unknown');
+    const note=esc(recordedStrength(strength,L));
     return `<div><b>${esc(file)}</b><small>${note}</small></div>`;
   }).join('');
   const summary=L('첫 그림의 제작 기록','First picture’s settings');

@@ -1,5 +1,5 @@
 import { FAMILY_DESCRIPTIONS } from './model-families.js';
-import { visualRecipe, reuseLabel, incompatible } from './reminique-visual-recipe.js';
+import { visualRecipe, reuseLabel, incompatible, recordedStrength } from './reminique-visual-recipe.js';
 import { renderVisual } from './reminique-visual.js';
 import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
@@ -27,7 +27,7 @@ function render(panel,data,esc,L,id,signal) {
   const {resources,settings,status,width,height,postprocessed}=data;
   const title=row=>row.group==='loras' ? 'LoRA' : row.group==='checkpoints' ? 'Checkpoint' :
     row.group==='diffusion' ? 'Diffusion' : L('모델','Model');
-  const strength=row=>row.strength ? ` · ${row.strength.model}${row.strength.clip ? ' / CLIP '+row.strength.clip : ''}` : '';
+  const strength=row=>row.strength ? ' · '+recordedStrength(row.strength,L) : '';
   const describe=row=>{
     const family=FAMILY_DESCRIPTIONS[row.family];
     const role=row.role==='base' ? L('이미지의 기본 표현을 결정하는 모델','Primary rendering model') :
@@ -51,7 +51,10 @@ function render(panel,data,esc,L,id,signal) {
   };
   const baseCount=resources.filter(r=>['checkpoints','diffusion'].includes(r.group)).length;
   const notes=[];
-  if (status==='matched') notes.push(L('보유 파일로 재현을 시도할 수 있어요. 같은 결과가 보장되지는 않아요.','You can try these local files. Results may vary.'));
+  if (status==='matched') notes.push(resources.some(r=>r.strength && !r.strength.clip)
+    ? L('CLIP 강도가 빠진 항목이 있어 조합과 수치는 참고용으로 보여드려요.',
+        'Some CLIP weights are missing. The combination and weights are for reference only.')
+    : L('보유 파일로 재현을 시도할 수 있어요. 같은 결과가 보장되지는 않아요.','You can try these local files. Results may vary.'));
   if (status==='unknown') notes.push(L('이 그림에 저장된 생성 기록에서 모델과 LoRA를 찾지 못했어요.','No model or LoRA references were found in this picture.'));
   if (status==='conflict') notes.push(L('함께 쓰기 전에 호환성을 확인해 주세요.','Check compatibility before combining them.'));
   if (resources.length && !baseCount) notes.push(L('기본 모델을 확인하지 못했어요.','The base model is unknown.'));

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { referenceHash } from './resource-evidence.mjs';
 import { GALLERY_SEARCH_REVISION, normalizeSearch } from './gallery-search.mjs';
 import { galleryMetadataRevisionSql, generationModelReferences } from './gallery-metadata.mjs';
 import { filterGenerationModelRelations } from './gallery-model-relations.mjs';
@@ -24,12 +25,24 @@ const enqueue = `INSERT INTO gallery_relation_queue(image_id) VALUES(?) ON CONFL
 // A file may have changed since the last gallery catalog refresh.
 export function galleryModelCheck(db) {
   const fetch=db.prepare('SELECT evidence FROM gallery_relation_catalog WHERE id=?');
-  return model=>{
+  return (model,{provider}={})=>{
     const previous=parse(fetch.get(model.id)?.evidence);
-    return !!previous && previous.id===model.id && previous.availability==='available' &&
+    const current=!!previous && previous.id===model.id && previous.availability==='available' &&
       previous.path===model.path && previous.sizeBytes===model.sizeBytes &&
       previous.modifiedAt===model.modifiedAt && previous.kind===model.kind &&
       previous.hashStatus===model.hashStatus && previous.hash===model.hash;
+    if (!current || !provider) return current;
+    // A Civitai version may ship several files. Require this file's current
+    // local digest and the cached version file to agree before folding aliases.
+    const link=previous.provider,sha=referenceHash('SHA256',model.hash)?.digest;
+    if (model.hashStatus!=='ready' || !sha || link?.algorithm!=='SHA256' ||
+        referenceHash('SHA256',link.digest)?.digest!==sha ||
+        !['modelId','versionId','fileId'].every(k=>String(link[k])===String(provider[k]))) return false;
+    const key='civitai:'+provider.versionId,version=parse(fetch.get(key)?.evidence);
+    if (version?.id!==key || String(version.modelId)!==String(provider.modelId) ||
+        String(version.versionId)!==String(provider.versionId) || !Array.isArray(version.files)) return false;
+    const files=version.files.filter(f=>String(f?.id)===String(provider.fileId));
+    return files.length===1 && referenceHash('SHA256',files[0].hashes?.SHA256)?.digest===sha;
   };
 }
 
