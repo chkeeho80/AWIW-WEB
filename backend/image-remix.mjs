@@ -4,13 +4,13 @@ import { mkdir, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import sharp from 'sharp';
+import { deepFreeze as freeze } from './plain-values.mjs';
 import { imageRemixError as fail, normalizeImageRemixAnalysisInput, normalizeImageRemixInput, imageRemixAnalysisSchema, imageRemixSchema, imageRemixAnalysisMessages, imageRemixMessages, normalizeImageRemixAnalysis, normalizeImageRemixOutput } from './image-remix-workflow.mjs';
 
 const PREFIX = '/api/image/remix';
 const ACTIVE = new Set(['queued', 'running']);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const clone = value => structuredClone(value);
-function freeze(value) { if (value && typeof value === 'object') { for (const child of Object.values(value)) freeze(child); Object.freeze(value); } return value; }
 
 async function sourceImage(readSourceImage, input, forAnalysis) {
   const original = await readSourceImage(input.environmentId, input.sourceId);

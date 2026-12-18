@@ -1,11 +1,11 @@
 // Create › Video: one written line becomes three timed movements.
 // The AI answers two small questions (what is in the picture, how the action splits); the structure, the times,
 // the checks and the sentence sent to the video model are kept here in code.
+import { isObject as plain } from './plain-values.mjs';
 import { referenceFor } from './reminique-assist.mjs';
 import { fail } from './app-error.mjs';
 const PREFIX = '/api/video/moves';
 const PAID_NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const text = (value, max) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
 const pairSchema = { type: 'object', additionalProperties: false, required: ['en', 'ko'], properties: { en: { type: 'string' }, ko: { type: 'string' } } };
 const hasSchema = { type: 'object', additionalProperties: false, required: ['has', 'place', 'first'], properties: {

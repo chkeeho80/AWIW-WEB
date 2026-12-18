@@ -3,6 +3,7 @@
 // the rules its scenes follow, and its episodes and scenes — each scene with its detail (what it
 // takes on, its situation, its flow of cuts, its lines, what it leaves for the next one, the devices it uses) and the canvas
 // it is made on. Every change is written down and can be put back. A story that is removed goes to the trash first.
+import { isObject as plain } from './plain-values.mjs';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,6 @@ import { storyAiPrompt, readStoryAiAnswer, mergeEpisodes, SCENE_PARTS, reviewPro
 import { fail } from './app-error.mjs';
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/, CHAR = /^[A-Za-z0-9_-]{1,120}$/;
-const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const words = (value, max = 2000) => typeof value === 'string' ? value.replace(/\r\n/g, '\n').slice(0, max) : '';
 const lines = (value, max = 40, each = 400) => (Array.isArray(value) ? value : []).map(row => words(row, each).trim()).filter(Boolean).slice(0, max);
 const stamp = () => new Date().toISOString();

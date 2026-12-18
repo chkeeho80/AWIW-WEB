@@ -4,7 +4,7 @@ import path from 'node:path';
 import { nativeImageSettingsSchema, nativeRemixReferenceSchema, nativeImageCatalogQuerySchema } from './native-composer-contracts.mjs';
 import { nativeImageCatalog, nativeImageSettings } from '../mcp/native-composer-projections.mjs';
 import { characterOutputContextSchema, verifiedCharacterOutput } from './generation-output-folders.mjs';
-import { strictlyInsidePath as inside, fileSignature as signature } from './file-paths.mjs';
+import { strictlyInsidePath as inside, fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -12,7 +12,6 @@ const identity = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const settingsKeys = ['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'clipName1', 'clipName2', 'vaeName', 'generation'];
 const generationKeys = ['seed', 'steps', 'cfg', 'sampler', 'scheduler'];
 const imageExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp', '.avif']);
-const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 
 function fields(value, names) {
   if (!value || typeof value !== 'object' || ![Object.prototype, null].includes(Object.getPrototypeOf(value))

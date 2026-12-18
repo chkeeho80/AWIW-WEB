@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { createHash } from 'node:crypto';
 import { fail } from './app-error.mjs';
 
@@ -37,8 +38,6 @@ import { fail } from './app-error.mjs';
 /** @typedef {{files?: (RecordedVideoFile | null | undefined)[] | null}} VideoFileCandidate */
 
 /** @param {number} statusCode @param {string} message */
-/** @param {unknown} value @returns {value is Record<string, unknown>} */
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 /** @param {unknown} value @returns {unknown} */
 const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
 /** @param {unknown} value @returns {string} */

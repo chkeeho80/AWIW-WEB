@@ -3,6 +3,7 @@
 // what it is made from. Layout and content belong to the person and are saved
 // as sent; what a card made belongs to the server (results), so saving the
 // layout never loses a result and a result never moves a card.
+import { isObject as plain } from './plain-values.mjs';
 import { freemem as freeRam } from 'node:os';
 import { randomUUID, createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -31,6 +32,7 @@ import { isEngineOffline } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { canvasThingKeys, canvasUseIndex, canvasAlsoIn, canvasFileHeld } from './director-canvas-shared.mjs';
 import { joinedFrom } from '../src/director-canvas-joined.js';
+import { mimeTypesFor } from './media-types.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
@@ -214,7 +216,6 @@ export const calmSkin = words => { const text = String(words || ''); if (!BARE.t
   return /build is exactly/.test(calm) ? calm : `${calm}\n\nEach person's build is exactly as in their reference picture; the skin is matte and dry, never oiled or shining — only the hair may be wet.`; };
 export const withCleanSkin = words => ASKS_FOR_SKIN.test(String(words || '')) ? words : `${words}\n\n${CLEAN_SKIN}`;
 
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const stamp = () => new Date().toISOString();
 const clone = value => structuredClone(value);
 const words = (value, max) => typeof value === 'string' ? value.slice(0, max) : '';
@@ -2420,7 +2421,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
   const AUDIO_EXT = bytes => bytes.subarray(0, 4).toString('latin1') === 'fLaC' ? 'flac' : bytes.subarray(0, 4).toString('latin1') === 'RIFF' ? 'wav' : bytes.subarray(0, 4).toString('latin1') === 'OggS' ? 'ogg' : 'mp3';
   // A song the canvas made or was handed as a file goes to the video engine as the file itself, named for what it really is
   // (the engine's reference store takes an uploaded file or a library item, not "what that job made").
-  const AUDIO_MIME = { flac: 'audio/flac', wav: 'audio/wav', ogg: 'audio/ogg', mp3: 'audio/mpeg' };
+  const AUDIO_MIME = mimeTypesFor(['flac', 'wav', 'ogg', 'mp3']);
   async function songUpload(board, item) { const bytes = await bytesOf(board, item), kind = AUDIO_EXT(bytes); return { dataUrl: `data:${AUDIO_MIME[kind]};base64,${bytes.toString('base64')}`, name: (item.fileId && board.files[item.fileId].name) || 'Canvas song.' + kind }; }
   const measuring = new Map(), retimed = new Set();
   // (Asked for twice at once — by the card that just made the song and by an AI about to plan with it — it is measured once.)

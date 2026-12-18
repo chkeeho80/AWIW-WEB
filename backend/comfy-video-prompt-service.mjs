@@ -1,8 +1,8 @@
+import { isObject as plain } from './plain-values.mjs';
 import { compileVideoPromptWorkflow, inspectVideoPromptCatalog } from './comfy-video-prompt-workflow.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 
 export function createComfyVideoPromptService({ getEnvironment, request, check, submit, getJob, cancelJob, sources }) {

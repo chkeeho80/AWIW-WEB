@@ -4,6 +4,7 @@
 // and only then is the card a character that pictures and videos can use. What
 // is made here is an ordinary saved Character: it shows in the Character menu
 // and can be used anywhere in the app.
+import { isObject as plain } from './plain-values.mjs';
 import { randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -11,7 +12,6 @@ import { waitForJob } from './job-wait.mjs';
 import { APPEARANCE_GROUPS, createCharacterDraft, characterCandidatePrompt } from '../src/character-studio-state.js';
 import { fail } from './app-error.mjs';
 
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 // What a person looks like, in the Character owner's own choices. Clothes are left at its neutral default: a
 // character is a face and a body; what they wear belongs to the scene.
 export const CAST_OPTIONS = Object.fromEntries(APPEARANCE_GROUPS.flatMap(group => group.fields).filter(field => field.key !== 'outfit').map(field => [field.key, field.options.map(option => option.value)]));

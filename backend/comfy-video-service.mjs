@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { normalizeVideoReferenceIds } from './comfy-video-reference-contract.mjs';
 import { inspectVideoCatalog, compileVideoWorkflow, videoOutputPrefix } from './comfy-video-workflow.mjs';
 import { imageOutputLocation } from './comfy-image-service.mjs';
@@ -10,7 +11,6 @@ import { videoDurationGuidance, videoResourceSnapshot } from './comfy-video-dura
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const modelRoles = { primary: 'diffusion_models', secondary: 'diffusion_models', textEncoder: 'text_encoders', projection: 'text_encoders', vae: 'vae', audioVae: 'vae', videoDecoder: 'vae' };
 const selectedModels = settings => Object.entries(modelRoles).flatMap(([key, role]) => settings?.models?.[key] && (key !== 'audioVae' || settings.generateAudio || settings.referenceVideoSourceIds?.length || settings.referenceAudioSourceIds?.length || settings.guideAudioSourceId)
   && (key !== 'videoDecoder' || settings.decodingProfileId === 'lightvae-lite-int8') ? [{ role, name: settings.models[key] }] : []);

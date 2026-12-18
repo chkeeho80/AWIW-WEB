@@ -102,6 +102,7 @@ import { readMcpRequestActor, readMcpOperationLocator } from './backend/mcp-requ
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
 import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
 import { errorLocale, localizedErrorMessage } from './backend/error-language.mjs';
+import { fail as failure } from './backend/app-error.mjs';
 
 const root = await realpath(dirname(fileURLToPath(import.meta.url)));
 const requestBodyLimits = { audioUploadJsonLimit: VIDEO_AUDIO_UPLOAD_JSON_LIMIT, postprocessingJsonLimit: POSTPROCESS_JSON_LIMIT };
@@ -147,7 +148,6 @@ function send(request,response,status,data,headers={}) {
   response.writeHead(status,{...head,'Content-Length':Buffer.byteLength(body)});
   response.end(request.method==='HEAD'?undefined:body);
 }
-function failure(statusCode,message){return Object.assign(new Error(message),{statusCode});}
 function allowedRequest(request) {
   const port=request.socket.localPort;
   const hosts=new Set(['127.0.0.1:'+port,'localhost:'+port]);

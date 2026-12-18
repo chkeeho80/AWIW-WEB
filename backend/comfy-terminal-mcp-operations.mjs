@@ -1,6 +1,7 @@
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { redactSensitiveEntries } from './sensitive-text.mjs';
-import { terminalRecordFailure as fail, terminalRecordIdentifier, terminalRecordRevision, terminalRecordInput, terminalRecordDigest,
+import { fail } from './app-error.mjs';
+import { terminalRecordIdentifier, terminalRecordRevision, terminalRecordInput, terminalRecordDigest,
   terminalRecordText, terminalSessionSummary, terminalSavedCommandSummary, terminalRecordPage, terminalTextPage, terminalRecordMcpError } from './comfy-terminal-mcp-projections.mjs';
 
 // Bounded record access shares the terminal's state and transaction queue.

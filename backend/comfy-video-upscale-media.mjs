@@ -1,22 +1,16 @@
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
+import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
 import { VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes, seedvr2WindowFrames, SEEDVR2_WINDOW_OVERLAP } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
 import { fileSignatureMs as stamp } from './file-paths.mjs';
 
-const require = createRequire(import.meta.url);
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
 const positive = value => Number.isFinite(value) && value > 0;
 export const VIDEO_UPSCALE_MEDIA_LIMITS = Object.freeze({ inputPixels: 4194304, outputPixels: VIDEO_UPSCALE_LIMITS.maxPixels,
   outputSide: VIDEO_UPSCALE_LIMITS.maxSide, duration: VIDEO_UPSCALE_LIMITS.maxDuration, fps: VIDEO_UPSCALE_LIMITS.maxFps,
   maxWorkingBytes: VIDEO_UPSCALE_LIMITS.maxWorkingBytes, memoryEstimate: VIDEO_UPSCALE_LIMITS.memoryEstimate });
-function tool(name) {
-  if (process.env[`AWIW_${name.toUpperCase()}_PATH`]) return process.env[`AWIW_${name.toUpperCase()}_PATH`];
-  const value = require(name === 'ffmpeg' ? 'ffmpeg-static' : '@ffprobe-installer/ffprobe');
-  return typeof value === 'string' ? value : value.path;
-}
 const inputOptions = ['-max_alloc', '268435456', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'mov,matroska,webm,avi'];
 
 // The timeline service owns durable exports and original audio. This hook owns

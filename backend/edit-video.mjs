@@ -1,3 +1,4 @@
+import { isObject as object } from './plain-values.mjs';
 import { promises as fs, constants, createReadStream } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
@@ -16,7 +17,6 @@ import { IMAGE_MIME, VIDEO_MIME } from './media-types.mjs';
 
 export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
 const RENDER_METADATA_RESERVE_BYTES = 8192, UPLOAD_METADATA_RESERVE_BYTES = 2048;
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const strict = (body, keys) => { if (!object(body) || Object.keys(body).some(key => !keys.includes(key))) throw fail(400, 'Provide only the documented video editing fields.'); return body; };
 const digest = value => createHash('sha256').update(value).digest('hex');
 const id = (value, prefix) => typeof value === 'string' && new RegExp(`^${prefix}_[a-f0-9-]{36}$`).test(value);

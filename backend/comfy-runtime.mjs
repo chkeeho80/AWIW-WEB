@@ -17,6 +17,7 @@ import { ensureRecoveryDirectory } from './comfy-recovery-storage.mjs';
 import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION, MANAGED_SAGE_WHEELS } from './comfy-managed-sage.mjs';
 import { fail } from './app-error.mjs';
+import { pathKey } from './file-paths.mjs';
 
 const exec = promisify(execFile);
 const copy = value => structuredClone(value);
@@ -58,7 +59,7 @@ async function installation(env) {
 }
 
 const samePath = (left, right) => typeof left === 'string' && typeof right === 'string' && isAbsolute(left) && isAbsolute(right)
-  && (process.platform === 'win32' ? resolve(left).toLowerCase() === resolve(right).toLowerCase() : resolve(left) === resolve(right));
+  && pathKey(left) === pathKey(right);
 const distributionName = value => String(value).toLowerCase().replace(/[-_.]+/g, '-');
 async function installedDistribution(sitePackages, entries, name) {
   const candidates = entries.filter(entry => entry.isDirectory() && entry.name.endsWith('.dist-info')
@@ -176,7 +177,7 @@ export async function validateComfyLaunchOptions(env, value = {}) {
 async function portOpen({ host, port }) {
   return new Promise(done => { const socket = createConnection({ host, port }); let settled = false; const finish = value => { if (settled) return; settled = true; socket.destroy(); done(value); }; socket.setTimeout(500); socket.once('connect', () => finish(true)); socket.once('error', () => finish(false)); socket.once('timeout', () => finish(false)); });
 }
-async function terminate(child) {
+export async function terminate(child) {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === 'win32') await exec('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 }).catch(() => child.kill());
   else { try { process.kill(-child.pid, 'SIGTERM'); } catch { child.kill('SIGTERM'); } }

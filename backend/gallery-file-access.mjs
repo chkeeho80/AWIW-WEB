@@ -4,10 +4,10 @@
 import { audioThumbnail } from './gallery-audio.mjs';
 import { constants, promises as fs } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { fileIdentity as identity, containsPath as inside, fileSignature as signature } from './file-paths.mjs';
+import { fileIdentity as identity, containsPath as inside, fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
 import path from 'node:path';
-import { failure, key } from './gallery-common.mjs';
+import { failure } from './gallery-common.mjs';
 import { MEDIA_MIME } from './media-types.mjs';
 
 export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,preparationIssues,preparationProgress,removingSources,renderThumbnail,row,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,thumbnailWaiters,videoProcessor,waveformRequests,waveforms,live}){

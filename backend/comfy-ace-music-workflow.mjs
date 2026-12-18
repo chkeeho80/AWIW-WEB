@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { fail as appFail } from './app-error.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
@@ -6,7 +7,6 @@ import { audioGraphFor, audioOutputChoices, audioCheckValue as checkValue, audio
   audioChoices as choices, audioKind as kind, audioNumericLimits as numericLimits } from './comfy-audio-workflow.mjs';
 
 const fail = (code, message) => appFail(400, message, code);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const keys = new Set(['recipeId', 'checkpoint', 'style', 'lyrics', 'maxDuration', 'seed', 'steps', 'format', 'folder',
   'bpm', 'keyscale', 'timesignature', 'language', 'taskType', 'sourceAssetId', 'sourceRevision', 'repaintingStart', 'repaintingEnd']);
 const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;

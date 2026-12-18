@@ -3,9 +3,9 @@
 // service's values that change while it runs, read when they are used.
 import { constants, promises as fs } from 'node:fs';
 import { galleryAssetSummary as dto } from './gallery-records.mjs';
-import { fileIdentity as identity, containsPath as inside, relativeKey as relativeKeyOf, fileSignature as signature } from './file-paths.mjs';
+import { fileIdentity as identity, containsPath as inside, relativeKey as relativeKeyOf, fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import path from 'node:path';
-import { failure, json, key } from './gallery-common.mjs';
+import { failure, json } from './gallery-common.mjs';
 
 export function createGalleryFileOperations({cacheDir,cacheFile,checked,clearPreparationTimer,clearProgressTimer,db,deletionSources,metadataJobs,openFile,preparationProgress,productionLinks,publishMetadata,queries,readOpenedMetadata,removingSources,row,scanSource,scans,schedulePreparation,scheduleRelations,scheduleSearch,source,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,validateRoot,live}){
   function assertFileOperation(id){

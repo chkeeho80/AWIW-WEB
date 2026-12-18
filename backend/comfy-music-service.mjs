@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { compileMusicWorkflow, inspectMusicCatalog } from './comfy-music-workflow.mjs';
 import { imageOutputLocation } from './comfy-image-service.mjs';
 import { preflightVideoOutput } from './comfy-video-output.mjs';
@@ -7,7 +8,6 @@ import { inspectAceMusicCatalog, normalizeAceMusicSettings } from './comfy-ace-m
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // Native audio and video writers share the same Comfy output-directory rules.
 async function preflightMusicOutput(prefix, location, beforeMutation) {

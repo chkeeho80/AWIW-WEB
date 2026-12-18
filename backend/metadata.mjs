@@ -3,6 +3,7 @@ import { extname } from 'node:path';
 import { summarizeMetadata } from './metadata-sources.mjs';
 import { inspectModelStructure } from './model-structure.mjs';
 import { fileSignature } from './file-paths.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 export const MODEL_EXTENSIONS = new Set(['.safetensors', '.ckpt', '.pt', '.pth', '.bin', '.gguf']);
 const MAX_HEADER_BYTES = 8 * 1024 * 1024;
@@ -14,7 +15,6 @@ const TRIGGER_KEYS = ['modelspec.trigger_phrase', 'trigger_words', 'triggerWords
 // Format and bit sizes: https://github.com/huggingface/safetensors#format
 const DTYPE_BITS = Object.freeze({ BOOL: 8, F4: 4, F6_E2M3: 6, F6_E3M2: 6, U8: 8, I8: 8, F8_E5M2: 8, F8_E4M3: 8, F8_E8M0: 8, F8_E4M3FNUZ: 8, F8_E5M2FNUZ: 8, I16: 16, U16: 16, F16: 16, BF16: 16, I32: 32, U32: 32, F32: 32, I64: 64, U64: 64, F64: 64, C64: 64 });
 
-function object(value) { return value !== null && typeof value === 'object' && !Array.isArray(value); }
 function fail(message) { throw new Error(message); }
 function safeText(value, maximum = MAX_METADATA_TEXT) { return typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, maximum) : ''; }
 

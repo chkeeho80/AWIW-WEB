@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { compileImageWorkflow, listImageRecipes, imageWorkflowSnapshot } from './comfy-image-workflow.mjs';
 import { workflowOptions } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { win32, posix } from 'node:path';
@@ -7,7 +8,6 @@ import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 
 // Live process arguments describe the current launch. A saved Launcher preset
 // may have changed while ComfyUI was running and must not override them.

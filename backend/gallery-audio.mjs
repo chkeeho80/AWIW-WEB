@@ -1,3 +1,4 @@
+import { isObject as object } from './plain-values.mjs';
 import sharp from 'sharp';
 import { normalizeRadioSettings } from './comfy-radio-workflow.mjs';
 
@@ -51,7 +52,6 @@ export function normalizeCachedMusicSettings(metadata){
   return {...metadata,music:{...metadata.music,settings:next}};
 }
 
-const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const audioSaveFormats={SaveAudio:'flac',SaveAudioWAV:'wav',SaveAudioMP3:'mp3'};
 function radioSettings(value){
   if(!object(value)||typeof value.model!=='string'||!value.model||value.model.length>500||/[<>:"|?*\x00-\x1f]/.test(value.model)||value.model.startsWith('[')||value.model.replaceAll('\\','/').split('/').some(part=>!part||part==='.'||part==='..'))return null;

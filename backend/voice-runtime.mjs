@@ -6,6 +6,7 @@ import { normalizeVoiceAudio, publishVoiceAudio } from './voice-audio-level.mjs'
 
 import { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { pathKey } from './file-paths.mjs';
 export { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 export const VOICE_TTS_LANGUAGES = ['Auto','Korean','English','Chinese','Japanese','German','French','Russian','Portuguese','Spanish','Italian'];
 export const VOICE_ASR_LANGUAGES = ['Auto','Chinese','English','Cantonese','Arabic','German','French','Spanish','Portuguese','Indonesian','Italian','Korean','Russian','Thai','Vietnamese','Japanese','Turkish','Hindi','Malay','Dutch','Swedish','Danish','Finnish','Polish','Czech','Filipino','Persian','Greek','Hungarian','Macedonian','Romanian'];
@@ -183,7 +184,7 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
     const folderKind=speechKind(kind)?'tts':'asr';
     const found=[],visited=new Set();
     const check=async(candidate,root)=>{
-      const key=process.platform==='win32'?path.resolve(candidate).toLowerCase():path.resolve(candidate);
+      const key=pathKey(candidate);
       if(visited.has(key))return;visited.add(key);
       if(!await inspectVoiceModel(candidate,kind))return;
       const modelPath=path.resolve(candidate),files=[];

@@ -1,9 +1,8 @@
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import { strictlyInsidePath as inside, fileSignature as signature } from './file-paths.mjs';
+import { strictlyInsidePath as inside, fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
-const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const validName = value => typeof value === 'string' && value.length > 0 && value.length <= 1024 && !/[\u0000-\u001f]/.test(value) && !path.win32.isAbsolute(value) && !value.replaceAll('\\', '/').split('/').some(part => !part || part === '.' || part === '..');
 
 function trainedWords(values) {

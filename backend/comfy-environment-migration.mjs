@@ -4,11 +4,10 @@ import { join, resolve, relative, isAbsolute, sep, dirname, basename } from 'nod
 import { createHash, randomUUID } from 'node:crypto';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { strictlyInsidePath as inside, pathKey as canonical } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
-const canonical = path => process.platform === 'win32' ? resolve(path).toLowerCase() : resolve(path);
 const samePath = (left, right) => canonical(left) === canonical(right);
 const nodeFiles = ['ModelStudio/model_presets.json', 'SamplerStudio/sampler_presets.json', 'PromptCardLibrary/prompt_boards.json', 'ResolutionStudio/presets.json'];
 const nodeBases = ['user/Anythingwhatiwant', 'user/default/Anythingwhatiwant'];

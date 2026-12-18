@@ -1,12 +1,11 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { fileSignature as signature } from './file-paths.mjs';
+import { fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 import { VIDEO_MIME } from './media-types.mjs';
 
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
-const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 
 // getDeletionAsset is Gallery's read-only registered-original snapshot. Opening
 // through Gallery retains its source identity, link and indexed-revision checks.

@@ -1,3 +1,4 @@
+import { isObject as object } from './plain-values.mjs';
 import { createHash } from 'node:crypto';
 import { waitForJob } from './job-wait.mjs';
 import { isDeepStrictEqual } from 'node:util';
@@ -16,7 +17,6 @@ const purposes = {
   'image-remix': { label: 'image remix', name: 'Image · AI remix', metadata: 'imageRemix', recipeId: IMAGE_REMIX_COMFY_RECIPE_ID, outputNodeId: IMAGE_REMIX_COMFY_OUTPUT_ID },
 };
 const fail = (code, message, statusCode = 400) => appFail(statusCode, message, code);
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const fields = node => ({ ...node?.input?.required, ...node?.input?.optional });
 const choices = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;

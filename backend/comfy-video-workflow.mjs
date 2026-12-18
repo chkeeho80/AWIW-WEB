@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
@@ -7,7 +8,6 @@ import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
 import { fail as appFail } from './app-error.mjs';
 
 const fail = (code, message) => appFail(400, message, code);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const definitions = schema => ({ ...schema?.input?.required, ...schema?.input?.optional });
 const choices = spec => Array.isArray(spec?.[0]) ? spec[0] : spec?.[1]?.options;
 const files = (schemas, type, input) => (choices(definitions(schemas[type])[input]) ?? []).filter(value => typeof value === 'string');

@@ -1,3 +1,4 @@
+import { isObject as object } from './plain-values.mjs';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -6,7 +7,6 @@ import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { normalizeCurateRules, fold, text } from './civitai-curate-rules.mjs';
 
 const copy = value => structuredClone(value);
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const timestamp = () => new Date().toISOString();
 function input(value) {
   if (!object(value)) throw fail(400, 'Provide a saved feed action object.');

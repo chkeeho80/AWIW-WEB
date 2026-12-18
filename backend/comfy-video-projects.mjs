@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { randomUUID, randomInt } from 'node:crypto';
 import { mkdir, readdir, rename, writeFile, unlink, lstat, realpath, open } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -16,7 +17,6 @@ import { normalizeH3ContextWindowsShape } from './comfy-video-context-windows.mj
 import { waitForJob, LOST_CONTACT_MS } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
 
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const countsAsSavedWork = project => !project.deletedAt;
 const clone = value => structuredClone(value);
 const now = () => new Date().toISOString();

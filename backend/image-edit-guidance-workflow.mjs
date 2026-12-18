@@ -1,6 +1,6 @@
+import { isObject as plain } from './plain-values.mjs';
 export const IMAGE_EDIT_GUIDANCE_METHODS = Object.freeze(['remove', 'modify', 'add', 'canny', 'pose', 'depth', 'grayscale', 'hed', 'lineart', 'mlsd', 'scribble']);
 export const imageEditGuidanceError = (statusCode, code, message) => Object.assign(new Error(message), { statusCode, code });
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const invalid = message => Object.assign(imageEditGuidanceError(422, 'edit_guidance_invalid_output', message), { retryableOutput: true });
 const unsafe = /(?:https?:\/\/|data:|<\/?(?:script|iframe)|ignore (?:all |previous |prior )?instructions|system prompt|sexual intercourse|(?:oral|anal) sex|masturbat|penetrat(?:ion|ing|e)|pornograph|성행위|성교|자위|구강성교|항문성교|삽입)/i;
 function text(value, max, required = true) {

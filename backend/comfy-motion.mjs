@@ -3,6 +3,7 @@
 // One ComfyUI engine does the work (SCAIL-2). Everything a person cannot easily do by hand is done here first:
 // finding the person in the video and in the picture, framing the video like the picture, and blurring the
 // face of the person in the video, so that face does not leak into the result.
+import { isObject as plain } from './plain-values.mjs';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -15,7 +16,6 @@ import { waitForComfyPrompt, comfyHistoryError, LOST_CONTACT_MS } from './job-wa
 import { fail } from './app-error.mjs';
 
 const require = createRequire(import.meta.url);
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const tool = name => process.env[`AWIW_${name.toUpperCase()}_PATH`] || (name === 'ffmpeg' ? require('ffmpeg-static') : require('@ffprobe-installer/ffprobe').path);
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 

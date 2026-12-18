@@ -1,11 +1,11 @@
+import { pathKey as rootKey } from './file-paths.mjs';
 import { createConnection } from 'node:net';
-import { isAbsolute, resolve } from 'node:path';
+import { isAbsolute } from 'node:path';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { nodePackInput, nodePackReviewId, nodePackStatusSummary, nodePackReviewSummary, nodePackMcpError } from './comfy-node-pack-mcp-projections.mjs';
 import { fail as failure } from './app-error.mjs';
 
 const workflowNodes = ['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'EmptyLatentStudio', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'GenerationArchive', 'SeedMemory'].map(name => `Anythingwhatiwant_${name}`);
-const rootKey = root => process.platform === 'win32' ? resolve(root).toLowerCase() : resolve(root);
 
 // A refused local connection proves stopped; timeouts and other errors do not.
 export function probeNodePackRuntime(environment) {

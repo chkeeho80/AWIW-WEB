@@ -1,3 +1,4 @@
+import { isObject as object } from './plain-values.mjs';
 import { spawn } from 'node:child_process';
 import { StringDecoder } from 'node:string_decoder';
 import { randomUUID } from 'node:crypto';
@@ -12,7 +13,6 @@ const MAX_APP_OUTPUT = 64 * 1024 * 1024, MAX_APP_LINE = 32 * 1024 * 1024;
 const localWriteTools = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'PowerShell']);
 const fileWriteTools = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const fail = (code, message) => Object.assign(new Error(message), { name: 'ProviderError', code });
-const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const valueOf = (args, flag) => args.find(value => value.startsWith(flag + '='))?.slice(flag.length + 1)
   ?? (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
 

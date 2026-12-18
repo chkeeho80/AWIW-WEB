@@ -1,9 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { VOICE_MODEL_DEFINITIONS, voiceModelFiles, voiceModelFileRole, classifyVoiceModelFile } from './voice-model-catalog.mjs';
-import { containsPath as inside } from './file-paths.mjs';
+import { containsPath as inside, pathKey as key } from './file-paths.mjs';
 
-const key = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 const absolute = value => typeof value === 'string' && path.isAbsolute(value) && !value.includes('\0');
 
 // Package cards are a read-only projection. Individual model rows remain the

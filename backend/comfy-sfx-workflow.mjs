@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { datedOutputFolder } from '../src/generation-output-folders.js';
@@ -8,7 +9,6 @@ import { fail as appFail } from './app-error.mjs';
 // its T5Gemma text encoder. A music model asked for "rain" made a melody with bars of silence in it; this one makes sound.
 // Sampling follows the model card's example (8 steps, CFG 1, a ping-pong sampler — ComfyUI's "lcm" samples the same way).
 const fail = (code, message) => appFail(400, message, code);
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 export const SFX_RECIPE = 'stable-audio-3-sfx';
 const keys = new Set(['recipeId', 'checkpoint', 'textEncoder', 'style', 'maxDuration', 'seed', 'steps', 'format', 'folder']);
 const CHECKPOINT = /(?:^|[\\/])stable_audio_3_small_sfx\.safetensors$/i, ENCODER = /(?:^|[\\/])t5gemma_b_b_ul2\.safetensors$/i;

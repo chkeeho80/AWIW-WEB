@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
 import { normalizeSynaviqueMetadataSummary } from './synavique-material-media.mjs';
@@ -10,7 +11,6 @@ const maxPixels = 40_000_000;
 const text = (value, limit = 500) => typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, limit) : undefined;
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const integer = value => Number.isSafeInteger(value) && value >= 0 ? value : undefined;
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const choose = (value, keys, limit = 500) => Object.fromEntries(keys.flatMap(key => {
   const item = value?.[key];
   return typeof item === 'string' ? [[key, text(item, limit)]] : typeof item === 'number' && Number.isFinite(item) || typeof item === 'boolean' ? [[key, item]] : [];

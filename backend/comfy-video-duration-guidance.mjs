@@ -1,6 +1,6 @@
+import { isObject as plain } from './plain-values.mjs';
 import { createHash } from 'node:crypto';
 
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const text = value => typeof value === 'string' && value.trim() ? value.trim().slice(0, 2048) : null;
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
 const bytes = value => Number.isSafeInteger(value) && value > 0 ? value : null;

@@ -1,4 +1,5 @@
-import { terminalRecordFailure as fail, terminalRecordIdentifier, terminalRecordInput, terminalRecordMcpError } from './comfy-terminal-mcp-projections.mjs';
+import { fail } from './app-error.mjs';
+import { terminalRecordIdentifier, terminalRecordInput, terminalRecordMcpError } from './comfy-terminal-mcp-projections.mjs';
 
 function queryInput(query, fields) {
   const entries = query instanceof URLSearchParams ? [...query] : Object.entries(terminalRecordInput(query || {},fields)), seen = new Set(), result = {};

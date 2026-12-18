@@ -1,3 +1,4 @@
+import { isObject as plain } from './plain-values.mjs';
 import { graphFor, choices, definitions, kind } from './comfy-composer-graph.mjs';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
@@ -69,7 +70,6 @@ export const VIDEO_UPSCALE_RECIPE_ID = 'seedvr2';
 export const VIDEO_UPSCALE_NODE_ID = 'Anythingwhatiwant_UpscaleStudio';
 const documentation = 'https://github.com/Comfy-Org/ComfyUI/blob/master/comfy_extras/nodes_seedvr.py';
 const fail = (code, message) => appFail(400, message, code);
-const plain = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
 const leaf = value => value.split(/[\\/]/).at(-1).toLowerCase();
 const safeModelPath = value => typeof value === 'string' && value.length <= 500 && !/[<>:"|?*\x00-\x1f]/.test(value)
   && !value.split(/[\\/]/).some(part => !part || part === '.' || part === '..');
