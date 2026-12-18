@@ -1,4 +1,5 @@
 import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.js';
+import { executedManagerStack, samplerManager } from './reminique-execution.mjs';
 import { modelExample, savedGeneration } from './reminique-recovery.mjs';
 import { comfySelection, parseGenerationJson } from './gallery-metadata.mjs';
 import { pairingScope, recommendCombinations, visualPairing } from './reminique-lora-pairs.mjs';
@@ -28,7 +29,33 @@ function roleFor(group,model,name,remote) {
 }
 
 const decimal = value => (typeof value==='number'||typeof value==='string') && /^[-+]?(?:\d{1,4}(?:\.\d{1,10})?|\.\d{1,10})$/.test(String(value)) ? String(value) : '';
-function recordedWeights(metadata,select) {
+// Pair one selected execution with its archive and the current gallery rows.
+// A tag alone cannot supply weights, and a partial stack cannot be reordered.
+function managerWeights(execution,archive,rows,relations) {
+  if (!execution || rows.length!==execution.active.length+1 ||
+      relations.some(r=>r.candidates?.length!==1) ||
+      rows.some(r=>r.state!=='exact' || !r.model || !r.family || r.family!==rows[0].family) ||
+      new Set(rows.map(r=>r.model.id)).size!==rows.length) return;
+  const base=rows.find(r=>r.group==='checkpoints' || r.group==='diffusion');
+  const matches=(row,key)=>row && key && key===stem(row.name) && key===stem(row.model.file);
+  const baseKey=stem(execution.base);
+  if (!matches(base,baseKey) || baseKey!==stem(archive.fields.model.value)) return;
+  const stack=new Map(rows.filter(r=>r.group==='loras').map(r=>[stem(r.name),r]));
+  if (stack.size!==execution.active.length) return;
+  const weights=new Map();
+  for (const [i,item] of execution.active.entries()) {
+    const ref=archive.loras[i],key=stem(item.name);
+    if (ref?.source!=='positive_prompt_tag' || ref.node_id!=null || ref.enabled===false ||
+        key!==stem(ref.name) || key!==stem(ref.tag_name) || !matches(stack.get(key),key) || weights.has(key)) return;
+    const model=decimal(item.strength),clip=decimal(item.clipStrength);
+    if (!model || !clip || (+model===0 && +clip===0) ||
+        +model!==ref.strength_model || +clip!==ref.strength_clip) return;
+    weights.set(key,{model,clip});
+  }
+  return weights;
+}
+
+function recordedWeights(metadata,select,rows,relations) {
   // Never combine independent branches, a disabled loader or repeated names
   // into a fictitious single strength. Zero is a valid CLIP/model value.
   const results=new Map();
@@ -41,16 +68,24 @@ function recordedWeights(metadata,select) {
   // stack. A text tag can describe an older draft or a different strength.
   const stored=Object.entries(metadata.raw||{}).find(([key])=>key.toLowerCase()==='anythingwhatiwant_generation_archive')?.[1];
   const archive=parseGenerationJson(stored);
-  if (archive?.schema_version===1 && Array.isArray(archive.loras) && archive.loras.some(row=>row?.node_id!=null)) {
+  if (archive?.schema_version===1 && Array.isArray(archive.loras) && archive.loras.some(row=>row?.node_id!=null && row.source!=='positive_prompt_tag')) {
     for (const row of archive.loras.slice(0,256)) {
-      if (row?.node_id==null || row.enabled===false) continue;
+      if (row?.node_id==null || row.enabled===false || row.source==='positive_prompt_tag') continue;
       const model=decimal(row.strength_model), clip=decimal(row.strength_clip);
       add(row.name,+model===0 && +clip===0?'':model,clip);
     }
     return results;
   }
+  // Native tag-only archives must not fall back to prompt text or an
+  // unrelated loader when the execution proof is missing or rejected.
+  const tags=Array.isArray(archive?.loras) && archive.loras.some(row=>row?.source==='positive_prompt_tag');
   if (metadata.promptGraph) {
     const {entries,selected}=select();
+    const manager=samplerManager(metadata.promptGraph,selected);
+    if (manager || tags) {
+      const execution=executedManagerStack(metadata,archive,selected,manager);
+      return managerWeights(execution,archive,rows,relations) ?? results;
+    }
     function loader(input) {
       if (!input || input.enabled===false || input.on===false || input.active===false || input.enable===false) return;
       const model=decimal(input.strength_model ?? input.strength), clip=decimal(input.strength_clip);
@@ -65,7 +100,7 @@ function recordedWeights(metadata,select) {
         loader(value.__value__ ?? value);
       }
     }
-  } else {
+  } else if (!tags) {
     for (const match of (metadata.positive||'').matchAll(/<lora:([^:<>]{1,512}):([^:<>]{1,32})(?::([^:<>]{1,32}))?>/gi))
       add(match[1],decimal(match[2]),decimal(match[3]));
     // A structured resource sometimes has a Civitai version but no filename.
@@ -123,7 +158,6 @@ export function pictureResources(picture,reader,withWeights=true) {
   const meta=picture.originalMetadata;
   let selection;
   const select=()=>selection??=comfySelection(meta.promptGraph,picture.file);
-  const weights=withWeights ? recordedWeights(meta,select) : new Map();
   const repeated=new Set(), seen=new Set();
   for (const {reference} of picture.relations) {
     if (groupOf(reference.kind)!=='loras') continue;
@@ -140,10 +174,14 @@ export function pictureResources(picture,reader,withWeights=true) {
     const name=nameOf(ref.name)||nameOf(remote?.modelName)||nameOf(model?.file);
     const family=familyOf(model?.family) || (group && remote?.baseModel ?
       familyOf(classifyModelFamily({group,path:'resource.safetensors',base:remote.baseModel}).family) : '');
-    const key=weights.has(stem(name)) ? stem(name) : 'version:'+ref.versionId;
-    const strength=group==='loras' && !repeated.has(key) ? weights.get(key) ?? null : null;
-    return {group,name,state,model,family,role:roleFor(group,model,name,remote),possible:possible.map(m=>nameOf(m.file)),strength};
+    return {group,name,state,model,family,role:roleFor(group,model,name,remote),possible:possible.map(m=>nameOf(m.file)),strength:null};
   });
+  const weights=withWeights ? recordedWeights(meta,select,rows,picture.relations) : new Map();
+  if (weights.size) for (const [i,row] of rows.entries()) {
+    if (row.group!=='loras') continue;
+    const key=weights.has(stem(row.name)) ? stem(row.name) : 'version:'+picture.relations[i].reference.versionId;
+    if (!repeated.has(key)) row.strength=weights.get(key) ?? null;
+  }
   return {used,select,rows,weights};
 }
 
