@@ -47,16 +47,6 @@ body.settings-page .settings-facts dt { color:var(--muted); }
 body.settings-page .settings-facts dd { margin:0; overflow-wrap:anywhere; }
 body.settings-page .download-location-notice { max-width:680px; }
 
-/* Appearance controls remain compact; the theme previews are selectable options. */
-body.settings-page .theme-settings { margin:0; padding:0; border:0; }
-body.settings-page .theme-settings legend { margin-bottom:12px; font-size:12px; }
-body.settings-page .theme-options { gap:8px; }
-body.settings-page .theme-choice { padding:8px; border-radius:6px; gap:4px; }
-body.settings-page .theme-choice input { right:8px; top:82px; bottom:auto; }
-body.settings-page .theme-choice-title { font-size:12px; line-height:18px; }
-
-body.settings-page .theme-choice small { min-height:33px; font-size:11px; }
-body.settings-page .theme-settings > p { margin:12px 0 0; font-size:11px; line-height:1.6; }
 body.settings-page .settings-components-section .button { margin-top:12px; }
 body.settings-page [data-u-panel-sizes-status]:empty { display:none; }
 

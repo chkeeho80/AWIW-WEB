@@ -365,18 +365,25 @@ export async function createComfyVideoProjects({
     if (!loadingProjects) loadingProjects = Promise.resolve().then(async () => {
       for (const [id] of deferredProjects) {
         if (closed) throw fail(503, 'Video projects are shutting down.');
-        await loadSavedProject(id + '.json', true);
+        try { await loadSavedProject(id + '.json', true); }
+        catch (error) { skipUnreadable(id + '.json', error); }
       }
     }).finally(() => { loadingProjects = null; });
     return loadingProjects;
   }
   // Retain only recovery ownership and exact cleanup references for idle work.
   // Active or older documents still use the established validation/recovery.
+  // One unreadable saved work is skipped and logged once; its file stays unchanged and the other works still open. When its
+  // startup summary was read it stays deferred, so the pictures it names stay protected and the next request tries it again.
+  const reported = new Set(), skipUnreadable = (filename, error) => { if (reported.has(filename)) return; reported.add(filename); console.error('AWIW skipped an unreadable saved video project:', filename, error.message); };
   for (const filename of (await readdir(root)).filter(name => PROJECT_FILE.test(name))) {
-    const { legacy, summary } = await readVideoProjectStartup(join(root, filename));
-    if (!legacy && summary.projectId + '.json' !== filename) throw fail(503, 'Saved video startup ownership is invalid. Its file was preserved.');
-    if (legacy || summary.hasPending) await loadSavedProject(filename, !legacy);
-    else deferredProjects.set(summary.projectId, summary);
+    let startup = null;
+    try {
+      startup = await readVideoProjectStartup(join(root, filename));
+      if (!startup.legacy && startup.summary.projectId + '.json' !== filename) { startup = null; throw fail(503, 'Saved video startup ownership is invalid. Its file was preserved.'); }
+      if (startup.legacy || startup.summary.hasPending) await loadSavedProject(filename, !startup.legacy);
+      else deferredProjects.set(startup.summary.projectId, startup.summary);
+    } catch (error) { skipUnreadable(filename, error); if (startup && !startup.legacy) deferredProjects.set(startup.summary.projectId, startup.summary); }
     if ([...projects.values()].filter(countsAsSavedWork).length + [...deferredProjects.values()].filter(item => item.savedWork).length > MAX_PROJECTS)
       throw fail(503, 'Too many saved video projects.');
   }
@@ -388,7 +395,10 @@ export async function createComfyVideoProjects({
     await unlink(join(root, project.id + '.json')).catch(error => { if (error.code !== 'ENOENT') throw error; });
     projects.delete(project.id); deferredProjects.delete(project.id);
   }
-  for (const [id, summary] of [...deferredProjects]) if (!summary.savedWork) await loadSavedProject(id + '.json', true);
+  for (const [id, summary] of [...deferredProjects]) if (!summary.savedWork) {
+    try { await loadSavedProject(id + '.json', true); }
+    catch (error) { skipUnreadable(id + '.json', error); }
+  }
   for (const project of [...projects.values()]) if (project.deletedAt) await purge(project);
   function owned(environmentId, projectId, { includeDeleted = false } = {}) {
     identifier(projectId, 'video project');

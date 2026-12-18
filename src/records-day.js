@@ -91,11 +91,11 @@ export function createRecordsDay({ toast = () => {}, navigate = null } = {}) {
       s.items = mode === 'more' ? [...s.items, ...history.items.filter(row => !have.has(row.id))] : mode === 'poll' && s.items.length > history.items.length ? [...history.items, ...s.items.filter(row => !history.items.some(fresh => fresh.id === row.id))] : history.items;
       if (mode !== 'poll' || !s.next) s.next = history.nextCursor || null; s.counts = history.counts || s.counts;
       if (tasks) s.live = tasks.items || []; if (films) s.films = films.items || [];
-    } catch (error) { if (mode !== 'poll') toast(error.message || String(error), 'error'); }
+    } catch (error) { if (mode !== 'poll') toast(error.message || String(error), { kind: 'error' }); }
     s.loading = false; s.more = false; if (mine === epoch) paint(); }
 
   async function control(value) { const [id, index] = value.split('|'), row = [...s.items, ...s.live].find(entry => entry.id === id), act = row?.controls?.[Number(index)]; if (!act) return;
-    try { if (act.url) await api(act.url, act.body || {}); else await api('/api/activity/' + encodeURIComponent(id) + '/control', { action: act.action }); await load('poll'); } catch (error) { toast(error.message || String(error), 'error'); } }
+    try { if (act.url) await api(act.url, act.body || {}); else await api('/api/activity/' + encodeURIComponent(id) + '/control', { action: act.action }); await load('poll'); } catch (error) { toast(error.message || String(error), { kind: 'error' }); } }
   function click(event) { const target = event.target;
     const filter = target.closest('[data-rd-filter]'); if (filter) { s.filter = filter.dataset.rdFilter; rise = true; root.querySelector('.rd').scrollTop = 0; return paint(true); }
     const open = target.closest('[data-rd-open]'); if (open) { const id = open.dataset.rdOpen; if (s.open.has(id)) s.open.delete(id); else { s.open.add(id); fresh = id; } return paint(true); }

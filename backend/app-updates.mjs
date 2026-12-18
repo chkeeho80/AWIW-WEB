@@ -11,6 +11,9 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-
 const active = new Set(['preparing', 'ready', 'applying']);
 const safeCode = value => typeof value === 'string' && /^(update|runtime)_[a-z_]{1,90}$/.test(value) ? value : 'update_failed';
 const failure = (code, message, statusCode = 409) => appFail(statusCode, message, code);
+// The helper the replacement runs from (copied as runner.mjs) and every file it imports, so the frozen copy loads without
+// the application sources it replaces. A test keeps this list equal to the runner's relative imports.
+export const FROZEN_UPDATE_HELPERS = [['app-update-runner.mjs', 'runner.mjs'], ['app-update-files.mjs'], ['app-update-releases.mjs'], ['app-error.mjs']];
 const publicError = error => ({ code: safeCode(error?.code), message: error?.code?.startsWith('update_') || error?.code?.startsWith('runtime_') ? String(error.message).slice(0, 500) : 'The update could not be completed. Existing files have been preserved.' });
 
 export async function writeUpdateJson(path, value) {
@@ -190,9 +193,7 @@ export async function createAppUpdates({ appRoot, dataDir, runtime, catalog, pre
             supervisorId: live.supervisorId, runtimeInstanceId: live.instanceId, port: owner.port, oldVersion: version, version: body.version, release: confirmed.release, plan };
           await writeUpdateJson(join(operationDir, 'transaction.json'), transaction);
           // Freeze the minimal helper before any application source is replaced.
-          await copyFile(join(projectRoot, 'backend', 'app-update-runner.mjs'), join(operationDir, 'runner.mjs'));
-          await copyFile(join(projectRoot, 'backend', 'app-update-files.mjs'), join(operationDir, 'app-update-files.mjs'));
-          await copyFile(join(projectRoot, 'backend', 'app-update-releases.mjs'), join(operationDir, 'app-update-releases.mjs'));
+          for (const [name, frozenName = name] of FROZEN_UPDATE_HELPERS) await copyFile(join(projectRoot, 'backend', name), join(operationDir, frozenName));
           state.status = 'applying'; state.operation = { ...operation, status: 'applying', phase: 'restarting', progress: null }; await save();
           await writeUpdateJson(join(projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId: id, status: 'applying', phase: 'restarting' });
           await runtime.requestUpdate(id);

@@ -55,9 +55,6 @@
     left:var(--cv-input-width,var(--video-input-default));
     width:var(--panel-layout-gap); min-width:var(--panel-layout-gap);
   }
-  [data-studio-page] #main .video-studio[data-view="generate"][data-input-collapsed="true"] .cv-input-divider {
-    left:36px;
-  }
 }
 
 /* Stacked cards and closed horizontal rails retain the same breathing space.

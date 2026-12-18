@@ -151,7 +151,7 @@ export function createAppAssetTools(http) {
     { idea: z.string().min(1).max(600), language: z.enum(['ko', 'en']).optional() }, input => ({ method: 'POST', path: '/api/first-picture/suggest', body: input }), read('assets', 'first-picture-suggest', 'Ask the app AI which model and prompt suit an idea.'));
   add('first_picture_create', 'Make the first picture in the background: download the missing files of the chosen model from the official catalog source when needed, generate with the built-in drawing engine and save the picture as an image asset. Poll first_picture_job. Downloads can be many gigabytes; start only when the user chose it.',
     { model: z.enum(['z-image-turbo', 'krea2', 'moss-image']), prompt: z.string().min(1).max(4000), shape: z.enum(['square', 'portrait', 'landscape']).optional() },
-    input => ({ method: 'POST', path: '/api/first-picture/create', body: input }), write('assets', 'first-picture-create', 'Download any missing model files, generate the first picture and save it as an asset.', true));
+    input => ({ method: 'POST', path: '/api/first-picture/create', body: input }), write('assets', 'first-picture-create', 'Download any missing model files, generate the first picture and save it as an asset.', true), changed(false, false, true));
   add('first_picture_job', 'Read the first-picture job: status downloading, generating, saving, complete, failed or stopped, download bytes, generation progress and the saved asset.',
     {}, () => ({ path: '/api/first-picture/job' }), read('assets', 'first-picture-job', 'Read the first-picture progress.'));
   add('first_picture_stop', 'Stop the running first-picture job. A model download already started keeps its own Model Hub job.',
@@ -166,7 +166,7 @@ export function createAppAssetTools(http) {
       prompt: z.string().min(1).max(4000), shape: z.enum(['square', 'portrait', 'landscape']).optional(), lyrics: z.string().max(8000).optional(),
       seconds: z.number().min(1).max(240).optional(), voice: z.enum(['sohee', 'ryan', 'aiden', 'ono_anna', 'vivian', 'serena', 'eric', 'dylan', 'uncle_fu']).optional(),
       language: z.string().max(40).optional(), instruction: z.string().max(500).optional() },
-    input => ({ method: 'POST', path: '/api/home/create', body: input }), write('assets', 'home-create', 'Make one result on Home and save it as an asset.', true));
+    input => ({ method: 'POST', path: '/api/home/create', body: input }), write('assets', 'home-create', 'Make one result on Home and save it as an asset.', true), changed(false, false, true));
   add('home_job', 'Read the running Home job: status downloading, preparing, generating, saving, complete, failed or stopped, progress and the saved result.',
     {}, () => ({ path: '/api/home/job' }), read('assets', 'home-job', 'Read the Home making progress.'));
   add('home_stop', 'Stop the running Home job.',

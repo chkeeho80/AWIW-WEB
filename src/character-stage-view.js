@@ -70,10 +70,10 @@ export function characterStageTray({ field, appearance, esc, disabled = false, l
 
 /**
  * The whole stage. mode: 'who' (the look), 'faces' (the people to choose from, standing in the room). Returns the markup; the scene is mounted after.
- * ctx: { draft, mode, openWord, fields, optionLabel, esc, icon, imageUrl, recipes, faceWay, candidateRun, busy, readOnly, loading, ready, size, loras }
+ * ctx: { draft, mode, openWord, fields, optionLabel, esc, icon, imageUrl, recipes, faceWay, candidateRun, busy, loading, ready, size, loras }
  */
 export function characterStageView(ctx) {
-  const { draft, mode, esc, icon, imageUrl, busy, readOnly, loading, ready, candidateRun, faceWay } = ctx;
+  const { draft, mode, esc, icon, imageUrl, busy, loading, ready, candidateRun, faceWay } = ctx;
   const faces = draft.candidates;
   const field = ctx.fields.find(row => row.key === ctx.openWord);
   const words = mode === 'who'
@@ -88,18 +88,18 @@ export function characterStageView(ctx) {
   // Choosing the face happens in the room: whoever stands in front is the one the button takes.
   const count = faceWay.spread ? faceWay.models.length : 3;
   const front = faces.find(row => row.assetId === ctx.look) || faces[0] || null;
-  const pick = mode === 'faces' ? characterPickView({ id: draft.id, name: draft.name, faces, front: front?.assetId || '', label: index => t('characterStudio.candidateNumber', { number: index + 1 }), cutUrl: ctx.cutUrl, rawUrl: imageUrl, esc, count, running: Boolean(candidateRun), busy, blocked: readOnly || loading || busy || !ready }) : '';
+  const pick = mode === 'faces' ? characterPickView({ id: draft.id, name: draft.name, faces, front: front?.assetId || '', label: index => t('characterStudio.candidateNumber', { number: index + 1 }), cutUrl: ctx.cutUrl, rawUrl: imageUrl, esc, count, running: Boolean(candidateRun), busy, blocked: loading || busy || !ready }) : '';
   const way = `<span class="cs-stage-way" role="group" aria-label="${esc(t('characterStudio.faceWay'))}"><button type="button" data-cs-action="face-way" data-value="one" aria-pressed="${!faceWay.spread}"${candidateRun ? ' disabled' : ''}>${esc(st('wayOne'))}</button><button type="button" data-cs-action="face-way" data-value="many" aria-pressed="${faceWay.spread}"${candidateRun ? ' disabled' : ''}>${esc(st('wayMany'))}</button></span>`;
   const model = faceWay.spread
     ? ctx.recipes.filter(row => faceWay.models.includes(row.id)).map(row => `<span class="sf-chip">${esc(row.name)}</span>`).join('')
     : `<label class="sf-chip is-strong cs-stage-model"><i class="sf-dot" style="--sf-dot:#ffcfa8"></i><span class="sr-only">${esc(t('characterStudio.model'))}</span><select data-cs-recipe${busy ? ' disabled' : ''}>${ctx.recipes.map(row => `<option value="${esc(row.id)}"${row.id === draft.candidateRecipeId ? ' selected' : ''}${row.available === false ? ' disabled' : ''}>${esc(row.name)}</option>`).join('')}</select></label>`;
   const chips = `<div class="cs-stage-chips">${model}${way}${mode === 'who' ? `<label class="sf-chip cs-stage-model cs-dock-size"><span class="sr-only">${esc(st('size'))}</span><select data-cs-size-preset data-target="candidate"${busy ? ' disabled' : ''}>${SIZE_PRESETS.map(size => `<option value="${size}"${ctx.sizeValue === size ? ' selected' : ''}>${size.replace('x', ' × ')}</option>`).join('')}${SIZE_PRESETS.includes(ctx.sizeValue) ? '' : `<option value="custom" selected>${esc(ctx.size)}</option>`}</select></label><button type="button" class="sf-chip" data-cs-action="add-lora" data-target="candidate" aria-haspopup="dialog"${busy || !ready ? ' disabled' : ''}>LoRA <span data-cs-lora-count="candidate">${ctx.loras}</span></button>` : `<span class="sf-chip">${esc(ctx.size)}</span><span class="sf-chip">LoRA ${ctx.loras}</span>`}<span class="cs-grow"></span><button type="button" class="sf-chip" data-cs-action="assets"${loading || busy ? ' disabled' : ''}>${icon('folder-open')}<span>${esc(st('fromAssets'))}</span></button><button type="button" class="sf-chip" data-cs-action="stage-details" aria-pressed="${ctx.more ? 'true' : 'false'}">${esc(st('details'))}</button>${mode === 'who' ? `<button type="button" class="sf-chip" data-cs-action="stage-settings" aria-pressed="${ctx.sent ? 'true' : 'false'}">${esc(st('sent'))}</button>` : ''}</div>`;
-  const nameLine = `<label class="cs-stage-name"><span>${esc(st('name'))}</span><input data-cs-name maxlength="160" placeholder="${esc(st('namePlaceholder'))}" value="${esc(draft.name)}"${busy || readOnly ? ' disabled' : ''}></label>`;
+  const nameLine = `<label class="cs-stage-name"><span>${esc(st('name'))}</span><input data-cs-name maxlength="160" placeholder="${esc(st('namePlaceholder'))}" value="${esc(draft.name)}"${busy ? ' disabled' : ''}></label>`;
   const make = candidateRun
     ? `<span class="cs-stage-run" role="status"><span class="cs-spin"></span>${esc(st('making', { done: candidateRun.done, total: candidateRun.total }))}</span><button type="button" class="cs-stage-ghost" data-cs-action="candidates-stop"${candidateRun.stopped ? ' disabled' : ''}>${esc(st('stop'))}</button>`
     : mode === 'faces'
-      ? `<span>${esc(rr('pickNote'))}</span><button type="button" class="cs-stage-make" data-cs-action="confirm" data-id="${esc(front?.assetId || '')}"${busy || readOnly || !front ? ' disabled' : ''}>${icon('check')}<span>${esc(rr('pickChoose'))}</span></button>`
-      : `<span>${esc(st('plan', { count }))}</span><button type="button" class="cs-stage-make" data-cs-action="generate"${readOnly || loading || busy || !ready ? ' disabled' : ''}>${icon('sparkles')}<span>${esc(loading ? t('characterStudio.loading') : st('makeFaces'))}</span></button>`;
+      ? `<span>${esc(rr('pickNote'))}</span><button type="button" class="cs-stage-make" data-cs-action="confirm" data-id="${esc(front?.assetId || '')}"${busy || !front ? ' disabled' : ''}>${icon('check')}<span>${esc(rr('pickChoose'))}</span></button>`
+      : `<span>${esc(st('plan', { count }))}</span><button type="button" class="cs-stage-make" data-cs-action="generate"${loading || busy || !ready ? ' disabled' : ''}>${icon('sparkles')}<span>${esc(loading ? t('characterStudio.loading') : st('makeFaces'))}</span></button>`;
   return `<div class="cs-stage" data-cs-stage="${mode}">
     <div class="cs-scene" data-cs-scene aria-hidden="true"><canvas></canvas></div>
     ${mode === 'faces' ? pick : '<div class="cs-stage-spot" aria-hidden="true"></div>' + words}

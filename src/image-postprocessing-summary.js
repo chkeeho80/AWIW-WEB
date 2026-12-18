@@ -19,23 +19,6 @@ function filterIdentity(value) {
   return {name:neutral?'':name,active:!neutral&&Boolean(name||callable)};
 }
 
-const anonymousNativeFilters=Object.freeze({Invert:'Invert',Sepia:'Sepia',Solarize:'Solarize',Inkwell:'Grayscale',Grayscale:'Grayscale'});
-
-// These four pinned Konva filters lack both filterName and function.name, while
-// Filerobot serializes filters with those fields. Preserve their vendor identity
-// using only the selected built-in label (or its already serialized identity).
-// A named/custom function must keep its own identity, even when labels collide.
-export function identifyImagePostprocessingFilter(state,label) {
-  const filter=state?.filter;
-  if(typeof filter!=='function'||clean(filter.filterName).trim()||clean(filter.name).trim())return filterIdentity(filter).name;
-  const key=clean(label).trim();
-  if(!Object.hasOwn(anonymousNativeFilters,key))return '';
-  const name=anonymousNativeFilters[key];
-  try {Object.defineProperty(filter,'filterName',{value:name,writable:true,configurable:true});}
-  catch {return '';}
-  return name;
-}
-
 function geometry(source,designState) {
   const original=size(source);
   if(!original)return {original:null,cropped:null,cropChanged:false,rotation:0,flipX:false,flipY:false};

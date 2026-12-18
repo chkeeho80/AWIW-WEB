@@ -1,5 +1,5 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createExecutionEnvironmentsHttpHandler } from './execution-environments-http.mjs';
@@ -28,32 +28,45 @@ export async function createExecutionEnvironmentManager({ dataDir, adapters = {}
   const file = join(dataDir, 'execution-environments.json');
   let state = { schemaVersion: EXECUTION_ENVIRONMENTS_SCHEMA_VERSION, selectionRevision: 0,
     defaultEnvironmentId: '', environments: [], operations: [] };
+  // A broken row is left out and a broken file starts empty, so one bad entry cannot stop every generation.
+  // A copy of the file as it was is kept before the next save replaces it.
+  let unreadable = null, raw = null;
+  const kept = check => { try { check(); return true; } catch (reason) { unreadable ||= reason; return false; } };
   try {
-    const stored = JSON.parse(await readFile(file, 'utf8'));
+    raw = await readFile(file);
+    const stored = JSON.parse(raw.toString('utf8'));
     if (stored.schemaVersion !== EXECUTION_ENVIRONMENTS_SCHEMA_VERSION || !Array.isArray(stored.environments)
       || !Array.isArray(stored.operations) || !Number.isSafeInteger(stored.selectionRevision)
       || stored.selectionRevision < 0 || typeof stored.defaultEnvironmentId !== 'string')
       throw new Error('Unsupported or invalid execution environment storage.');
-    for (const row of stored.environments) {
+    const environmentIds = new Set();
+    const environments = stored.environments.filter(row => kept(() => {
       executionIdentifier(row.adapterId); executionIdentifier(row.environmentId);
       if (row.id !== executionEnvironmentKey(row.adapterId, row.environmentId) || typeof row.identity !== 'string'
         || !Array.isArray(row.resourceKeys)) throw new Error('Invalid stored execution environment.');
       executionJson(row);
-    }
+      if (environmentIds.has(row.id)) throw new Error('Duplicate stored execution environments.');
+      environmentIds.add(row.id);
+    }));
     const ids = new Set();
-    for (const operation of stored.operations) {
+    const operations = stored.operations.filter(operation => kept(() => {
       executionJson(operation); executionIdentifier(operation.id);
       if (ids.has(operation.id) || !['reserved', 'attached', 'reconciliation-required', 'released'].includes(operation.phase)
         || !EXECUTION_OPERATION_KINDS.includes(operation.kind) || !Array.isArray(operation.resourceKeys)
         || !operation.binding || operation.registryId !== operation.binding.registryId)
         throw new Error('Invalid stored execution admission.');
-      ids.add(operation.id);
       if (operation.owner) normalizeExecutionOwner(operation.owner);
-    }
-    if (new Set(stored.environments.map(row => row.id)).size !== stored.environments.length)
-      throw new Error('Duplicate stored execution environments.');
-    state = stored;
-  } catch (error) { if (error.code !== 'ENOENT') throw error; }
+      ids.add(operation.id);
+    }));
+    state = { ...stored, environments, operations };
+  } catch (error) { if (error.code !== 'ENOENT') unreadable = error; }
+  if (unreadable) {
+    if (!raw) throw unreadable;
+    // Named by its contents: the same broken file kept again at the next start is one copy, not a new one each time.
+    const copy = `${file}.unreadable-${createHash('sha256').update(raw).digest('hex').slice(0, 16)}`;
+    await writeFile(copy, raw, { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+    console.error('AWIW left unreadable execution environment entries out; the file as it was is kept at', copy, '-', unreadable.message);
+  }
   const providers = new Map(Object.entries(adapters).map(([id, adapter]) => [id, validateExecutionAdapter(id, adapter)]));
   const observed = new Map(), canceling = new Set();
   let tail = Promise.resolve(), closing = false;

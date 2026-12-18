@@ -3,10 +3,6 @@
 .comfy-terminal [hidden] { display:none; }
 .comfy-terminal .field, .comfy-terminal p { margin:0; }
 .comfy-terminal .button { white-space:nowrap; min-height:30px; padding:5px 9px; font-size:11px; }
-.comfy-terminal-session { display:flex; align-items:center; gap:8px; flex:0 1 265px; font-size:11px; }
-.comfy-terminal-session>span { flex:0 0 auto; }
-.comfy-terminal-session select { min-height:32px; padding:6px 8px; }
-.comfy-terminal-session [data-terminal-single-session] { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:550; }
 .comfy-terminal-removed { flex:0 0 auto; border-bottom:1px solid var(--line); padding:6px 12px; font-size:11px; }
 .comfy-terminal-removed>summary { color:var(--muted); cursor:pointer; width:fit-content; }
 .comfy-terminal-removed [data-terminal-removed-list] { max-height:140px; overflow:auto; margin-top:5px; }
@@ -34,7 +30,6 @@
 .comfy-terminal-help summary { cursor:pointer; }
 .comfy-terminal-help p { margin-top:10px; }
 @media(max-width:760px) {
-  .comfy-terminal-session { flex:1 1 180px; }
   .comfy-terminal-output { padding:12px; font-size:12px; }
   .comfy-terminal-composer { padding:10px; }
   .comfy-terminal-composer form { gap:6px; }

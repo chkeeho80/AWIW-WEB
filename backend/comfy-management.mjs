@@ -1,6 +1,6 @@
-import { spawn, execFile } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, readFile, writeFile, rename, realpath, stat, lstat, readdir, copyFile, cp } from 'node:fs/promises';
+import { mkdir, readFile, realpath, stat, lstat, readdir, copyFile, cp } from 'node:fs/promises';
 import { join, resolve, relative, dirname, basename } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createConnection } from 'node:net';
@@ -76,12 +76,6 @@ async function dependencyManifest(packageRoot) {
   async function read(path) { const canonical = await realpath(path); if (!inside(packageRoot, canonical)) throw fail(400, 'Requirements must stay inside the selected package.'); if (visited.has(canonical)) return; visited.add(canonical); if (visited.size > 32) throw fail(413, 'Too many included requirements files.'); const text = await readFile(canonical, 'utf8'); if (text.length > 256000) throw fail(413, 'Requirements file is too large.'); entries.push({ path: canonical, text, hash: createHash('sha256').update(text).digest('hex') }); for (const line of text.split(/\r?\n/)) { const match = line.trim().match(/^(?:-r\s*|--requirement(?:=|\s+)|-c\s*|--constraint(?:=|\s+))(.+)$/); if (match) { const target = match[1].trim().replace(/^['"]|['"]$/g, ''); if (target.includes('://')) throw fail(400, 'Remote included requirements cannot be reviewed.'); await read(resolve(dirname(canonical), target)); } } }
   await read(join(packageRoot, 'requirements.txt')); return entries;
 }
-export function parseConsoleCommand(input) {
-  const text = String(input || '').trim(); if (!text || text.length > 8000 || /[\0\r\n]/.test(text)) throw fail(400, 'Enter one command on one line.');
-  const result = []; let current = '', quote = '', started = false;
-  for (let i = 0; i < text.length; i++) { const c = text[i]; if (quote) { if (c === quote) quote = ''; else if (c === '\\' && text[i + 1] === quote) current += text[++i]; else current += c; started = true; } else if (c === '"' || c === "'") { quote = c; started = true; } else if (/\s/.test(c)) { if (started) { result.push(current); current = ''; started = false; } } else { current += c; started = true; } }
-  if (quote) throw fail(400, 'Close the quote in this command.'); if (started) result.push(current); if (!result.length) throw fail(400, 'Enter a command.'); return result;
-}
 async function terminateOwned(child) {
   if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
   if (process.platform === 'win32') await exec('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, timeout: 10000 }).catch(() => child.kill());
@@ -94,6 +88,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   const path = join(dir, 'management.json'); let saved;
   const recoveryBaseFor = env => recoveryDir ? join(resolve(recoveryDir), createHash('sha256').update(env.id).digest('hex').slice(0, 20)) : join(env.root, 'awiw-backups');
   try { saved = JSON.parse(await readFile(path, 'utf8')); } catch (error) { if (error.code !== 'ENOENT') throw error; saved = { jobs: [] }; }
+  // sessions/commands belong to the retired management console; they are carried through unchanged so saved data is kept.
   const jobs = saved.jobs || [], sessions = saved.sessions || [], commands = saved.commands || [];
   const updateChecks = Array.isArray(saved.updateChecks) ? saved.updateChecks.slice(-30) : [];
   const stateStore = createStateStore({
@@ -103,9 +98,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     onRecordCommitted: job => onActivity({ kind: 'comfy-job', data: job }),
   });
   for (const job of jobs) if (['running', 'queued'].includes(job.status)) { job.status = 'interrupted'; job.error = 'AWIW stopped before this action finished. Inspect the recorded target before retrying.'; }
-  for (const session of sessions) if (session.status === 'running') session.status = 'interrupted';
-  const plans = new Map(), processes = new Map(), children = new Map(), tasks = new Set(), locks = new Set(), inspections = new Set();
-  const activeCalls = new Set(), processFinishes = new Set();
+  const plans = new Map(), children = new Map(), tasks = new Set(), locks = new Set(), inspections = new Set();
+  const activeCalls = new Set();
   let closed = false, closing = null;
   const persist = () => stateStore.save({ jobs: jobs.slice(-100), sessions: sessions.slice(-30), commands, updateChecks: updateChecks.slice(-30) });
   function trackTask(task, environmentId) {
@@ -145,8 +139,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   const updatePreview = kind => ['core-update', 'nodes-update', 'git-update'].includes(kind);
   const runtimeActive = runtime => runtime.owned || ['starting', 'starting-slow', 'running', 'stopping'].includes(runtime.state);
   function operation(env, { ignoreInspection = false, externalListening = false } = {}) {
-    const activity = getEnvironmentActivity?.(env.id) || {}, legacy = processes.get(env.id);
-    const runtime = legacy ? { state: 'running', owned: true, pid: legacy.child.pid } : { state: activity.runtime?.state || 'stopped', owned: activity.runtime?.owned === true, pid: activity.runtime?.pid || null };
+    const activity = getEnvironmentActivity?.(env.id) || {};
+    const runtime = { state: activity.runtime?.state || 'stopped', owned: activity.runtime?.owned === true, pid: activity.runtime?.pid || null };
     if (externalListening && !runtimeActive(runtime)) Object.assign(runtime, { state: 'running', owned: false, pid: null });
     let blocker = null;
     if (activity.maintenanceBusy || locks.has(env.id) || !ignoreInspection && inspections.has(env.id)) blocker = { kind: 'management', code: 'management_busy', message: 'Another installation action or update review is running. Wait for it to finish.' };
@@ -190,21 +184,11 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
     try { if (validate) await validate(); return await prepareReview(env, body); } finally { inspections.delete(env.id); }
   }
   async function prepareReview(env, body) {
-    const kind = body.kind, allowed = ['launch', 'node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'install', 'core-update', 'nodes-update', 'node-registry-install'];
+    const kind = body.kind, allowed = ['node-enable', 'node-disable', 'node-remove', 'node-restore', 'node-git-install', 'node-local-install', 'node-dependencies', 'git-update', 'core-update', 'nodes-update', 'node-registry-install'];
     if (kind === 'install') throw fail(410, 'Use the official installation guide in Launcher, then register the existing installation.');
     if (!allowed.includes(kind)) throw fail(400, 'Unknown management action.');
     const plan = { id: randomUUID(), environmentId: env.id, kind, createdAt: new Date().toISOString(), expiresAt: Date.now() + 10 * 60_000, commands: [], warnings: [], environmentSnapshot: JSON.stringify([env.root, env.python, env.url]) };
-    if (kind === 'install') {
-      if (await exists(resolve(body.target || ''))) throw fail(409, 'Choose a new installation folder that does not already exist.');
-      const parent = await directory(dirname(resolve(body.target))), target = join(parent, basename(resolve(body.target))); if (!inside(parent, target)) throw fail(400, 'Invalid installation destination.');
-      const python = await realpath(body.python || '').catch(() => { throw fail(400, 'Choose the full path to an existing Python executable.'); });
-      const repository = 'https://github.com/Comfy-Org/ComfyUI.git', remote = await git(parent, ['ls-remote', '--symref', repository, 'HEAD']), commit = remote.match(/^([a-f0-9]{40})\s+HEAD$/m)?.[1], branch = remote.match(/^ref: refs\/heads\/([^\s]+)\s+HEAD$/m)?.[1]; if (!commit || !branch) throw fail(502, 'The official ComfyUI revision could not be resolved.');
-      const profiles = { cpu: { name: 'CPU', index: 'https://download.pytorch.org/whl/cpu' }, cu128: { name: 'NVIDIA CUDA 12.8', index: 'https://download.pytorch.org/whl/cu128' }, cu130: { name: 'NVIDIA CUDA 13.0', index: 'https://download.pytorch.org/whl/cu130' }, mps: { name: 'Apple Silicon MPS', index: 'https://pypi.org/simple' } }, profile = profiles[body.runtime || 'cpu'];
-      if (!profile || body.runtime === 'mps' && process.platform !== 'darwin' || ['cu128', 'cu130'].includes(body.runtime) && process.platform === 'darwin') throw fail(400, 'Choose a runtime profile supported by this operating system.');
-      Object.assign(plan, { root: target, target, parent, parentProof: await fingerprint(parent), python, repository, commit, branch, runtime: body.runtime || 'cpu', packageIndex: profile.index, description: `Install official ComfyUI with a separate ${profile.name} Python environment.` });
-      plan.commands = [['git', 'clone', repository, target], [python, '-m', 'venv', join(target, 'venv')], ['venv Python', '-m', 'pip', 'install', '--index-url', profile.index, 'torch', 'torchvision', 'torchaudio'], ['venv Python', '-m', 'pip', 'install', '-r', join(target, 'requirements.txt')]];
-      plan.warnings.push('Downloads ComfyUI and Python packages and executes package build/install code. The chosen runtime must match your hardware and installed driver. A failed installation is retained for inspection; existing installations are never overwritten.');
-    } else {
+    {
       const root = await rootFor(env); plan.root = root; plan.recoveryBase = recoveryBaseFor({ ...env, root });
       if (extended(kind)) {
         const occupied = await listening(env);
@@ -213,13 +197,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
         plan.operation = await liveOperation(env, { ignoreInspection: true, externalListening: occupied }); plan.canApply = plan.operation.canApply; plan.applyBlocker = plan.operation.blocker;
         plans.set(plan.id, plan); return plan;
       }
-      if (kind === 'launch') {
-        const url = new URL(env.url); if (!['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || url.protocol !== 'http:' || url.pathname !== '/') throw fail(400, 'Managed startup requires a plain localhost HTTP connection.');
-        if (await listening(env)) throw fail(409, 'The configured address is already in use. AWIW will not start or stop that process.');
-        const python = await pythonFor(env, root), flags = Array.isArray(body.flags) ? body.flags : [], permitted = new Set(['--cpu', '--lowvram', '--normalvram', '--highvram', '--novram', '--disable-smart-memory', '--use-pytorch-cross-attention', '--disable-xformers']);
-        if (flags.some(flag => !permitted.has(flag))) throw fail(400, 'One or more launch options are unsupported.');
-        Object.assign(plan, { python, flags, port: Number(url.port || 80), description: 'Start this ComfyUI installation and capture its output inside AWIW.' }); plan.commands = [[python, join(root, 'main.py'), '--listen', url.hostname === '[::1]' ? '::1' : url.hostname, '--port', String(plan.port), ...flags]];
-      } else {
+      {
         if (await listening(env)) throw fail(409, 'Stop the ComfyUI environment before changing its installation.');
         if (['node-enable', 'node-disable', 'node-remove'].includes(kind)) {
           const target = await packagePath(root, body.name); Object.assign(plan, { target, targetProof: await fingerprint(target), name: body.name, description: `${kind}: ${body.name}` });
@@ -286,7 +264,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       const current = getEnv(env.id);
       if (JSON.stringify([current.root, current.python, current.url]) !== plan.environmentSnapshot)
         throw fail(409, 'The environment changed after review. Review again.');
-      if (plan.kind !== 'install' && await rootFor(current) !== plan.root) throw fail(409, 'The installation folder changed after review.');
+      if (await rootFor(current) !== plan.root) throw fail(409, 'The installation folder changed after review.');
       if (plan.targetProof && await fingerprint(plan.target) !== plan.targetProof) throw fail(409, 'The target changed after review. Review again.');
     };
     try {
@@ -297,16 +275,15 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       if (!readiness.canStopForUpdate) throw blocked(readiness.blocker || state.blocker);
       managedRunId = readiness.runId;
     }
-    if (plan.kind !== 'install' && await rootFor(env) !== plan.root) throw fail(409, 'The installation folder changed after review.');
+    if (await rootFor(env) !== plan.root) throw fail(409, 'The installation folder changed after review.');
     if (!managedRunId && await listening(env)) throw blocked({ kind: 'runtime', code: 'runtime_running', message: 'The configured address is in use. Stop ComfyUI before applying this action.' });
     if (plan.targetProof && await fingerprint(plan.target) !== plan.targetProof) throw fail(409, 'The target changed after review. Review again.');
     if (plan.moveBase) await verifyComfyNodeMove(plan, await rootFor(env));
     if (plan.kind === 'node-dependencies') await verifyDependencyLocation(env, plan);
     if (plan.installBase) await verifyInstallBase(plan);
     if (plan.destination && await exists(plan.destination)) throw fail(409, 'The destination now exists. Review again.');
-    if (plan.kind === 'install' && await exists(plan.target)) throw fail(409, 'The installation destination now exists.');
     await assertReviewedEnvironment();
-    job = { id: randomUUID(), planId: plan.id, environmentId: env.id, kind: plan.kind, name: plan.name || plan.description, status: 'queued', target: plan.target || plan.destination || plan.root, canCancel: ['install', 'node-dependencies', 'core-update', 'nodes-update', 'git-update', 'node-registry-install'].includes(plan.kind), startedAt: new Date().toISOString(), output: '', nodeNames:(plan.targets||[]).map(target=>target.name).filter(Boolean),commands: plan.commands,
+    job = { id: randomUUID(), planId: plan.id, environmentId: env.id, kind: plan.kind, name: plan.name || plan.description, status: 'queued', target: plan.target || plan.destination || plan.root, canCancel: ['node-dependencies', 'core-update', 'nodes-update', 'git-update', 'node-registry-install'].includes(plan.kind), startedAt: new Date().toISOString(), output: '', nodeNames:(plan.targets||[]).map(target=>target.name).filter(Boolean),commands: plan.commands,
       ...(managedRunId ? { stage: 'stopping-runtime', canCancel: false, runtimeStop: { runId: managedRunId, status: 'requested', automaticRestart: false } } : {}),
       ...(plan.maintenance ? { maintenance: structuredClone(plan.maintenance) } : {}) }; jobs.push(job); await persist();
     if (!managedRunId) plans.delete(id);
@@ -323,24 +300,6 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
           await assertReviewedEnvironment();
           job.canCancel = true; delete job.stage; plans.delete(id);
           append(job, 'Stopped the owned ComfyUI process. It will remain stopped after this update; start it again in Launcher when ready.\n'); await persist();
-        }
-        if (plan.kind === 'launch') {
-          const args = plan.commands[0].slice(1), child = spawn(plan.python, args, { cwd: plan.root, windowsHide: true, shell: false, detached: process.platform !== 'win32', env: { ...process.env, PYTHONUNBUFFERED: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
-          await new Promise((resolveSpawn, reject) => { child.once('spawn', resolveSpawn); child.once('error', reject); });
-          job.pid = child.pid;
-          let resolveDone, rejectDone;
-          const done = new Promise((resolve, reject) => { resolveDone = resolve; rejectDone = reject; });
-          const owned = { child, job, done };
-          processes.set(env.id, owned);
-          processFinishes.add(done);
-          void done.finally(() => processFinishes.delete(done)).catch(error => log(env.id, 'error', `Could not save the finished environment action: ${error.message}`));
-          child.stdout.on('data', data => append(job, data.toString())); child.stderr.on('data', data => append(job, data.toString()));
-          child.once('close', code => {
-            job.exitCode = code; job.status = code === 0 || job.stopRequested ? 'stopped' : 'failed'; job.finishedAt = new Date().toISOString();
-            if (processes.get(env.id) === owned) processes.delete(env.id);
-            persist().then(resolveDone, rejectDone);
-          });
-          job.status = 'running'; log(env.id, 'runtime', 'ComfyUI process started by AWIW.', { pid: child.pid }); return;
         }
         if (extended(plan.kind)) await operations.execute(env, plan, job);
         else if (['node-enable', 'node-disable', 'node-remove', 'node-restore'].includes(plan.kind)) {
@@ -382,13 +341,6 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
         } else if (plan.kind === 'git-update') {
           const now = await repoInfo(plan.target); if (now.dirty || now.head !== plan.head || now.branch !== plan.branch) throw fail(409, 'The repository changed after review.');
           job.backup = `awiw-backup/${plan.id}`; await git(plan.target, ['branch', job.backup, plan.head]); await git(plan.target, ['merge', '--ff-only', plan.commit]); if (await git(plan.target, ['rev-parse', 'HEAD']) !== plan.commit) throw fail(409, 'Updated revision could not be verified.'); append(job, `Updated ${plan.head}\nto ${plan.commit}\nRecovery branch: ${job.backup}\n`);
-        } else if (plan.kind === 'install') {
-          await mkdir(plan.target); await git(plan.target, ['init']); await git(plan.target, ['remote', 'add', 'origin', plan.repository]); await git(plan.target, ['fetch', '--depth=1', 'origin', plan.branch], 120_000); if (await git(plan.target, ['rev-parse', 'FETCH_HEAD']) !== plan.commit) throw fail(409, 'The official revision changed after review. Review again before installing.'); await git(plan.target, ['checkout', '-b', plan.branch, plan.commit]); await git(plan.target, ['branch', '--set-upstream-to=origin/' + plan.branch, plan.branch]);
-          await runCommand(job, plan.python, ['-m', 'venv', join(plan.target, 'venv')], plan.target);
-          const python = join(plan.target, 'venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
-          await runCommand(job, python, ['-m', 'pip', 'install', '--index-url', plan.packageIndex, 'torch', 'torchvision', 'torchaudio'], plan.target);
-          await runCommand(job, python, ['-m', 'pip', 'install', '-r', join(plan.target, 'requirements.txt')], plan.target);
-          env.root = plan.target; env.python = python; await saveEnvironments(); append(job, `Installed ${plan.runtime} environment at ${plan.target}. ComfyUI has not been started.\n`);
         }
         job.status = 'complete'; job.finishedAt = new Date().toISOString(); log(env.id, 'management', `${plan.description}: complete.`);
       } catch (error) {
@@ -418,49 +370,11 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   }
   const diagnosticRunner = createComfyDiagnosticRunner({
     jobs, locks, inspections, getEnv,
-    isEnvironmentBusy: id => processes.has(id) || isEnvironmentBusy(id), rootFor, pythonFor,
+    isEnvironmentBusy, rootFor, pythonFor,
     persist, removeUnstartedJob, runCommand, trackTask, isClosing: () => closed,
   });
   async function diagnostic(env, body) {
     return publicJob((await diagnosticRunner(env, body)).job);
-  }
-  async function consoleAction(env, body) {
-    const action = body.action;
-    if (action === 'create') { const root = await rootFor(env); const session = { id: randomUUID(), environmentId: env.id, title: String(body.title || `Console ${sessions.filter(s => s.environmentId === env.id).length + 1}`).slice(0, 100), root, status: 'ready', createdAt: new Date().toISOString(), jobIds: [] }; sessions.push(session); try { await persist(); } catch (error) { sessions.splice(sessions.indexOf(session), 1); throw error; } return session; }
-    if (action === 'save-command') { const command = String(body.command || '').trim(); parseConsoleCommand(command); const item = { id: randomUUID(), environmentId: env.id, name: String(body.name || command).slice(0, 100), command }; commands.push(item); if (commands.length > 100) commands.shift(); await persist(); return item; }
-    if (action === 'delete-command') { const index = commands.findIndex(c => c.id === body.id && c.environmentId === env.id); if (index < 0) throw fail(404, 'Saved command not found.'); commands.splice(index, 1); await persist(); return { removed: true }; }
-    const session = sessions.find(s => s.id === body.sessionId && s.environmentId === env.id); if (!session) throw fail(404, 'Console session not found.');
-    if (action === 'clear') { if (session.status === 'running') throw fail(409, 'Interrupt the active command before clearing its output.'); session.jobIds = []; await persist(); return session; }
-    if (action === 'interrupt' || action === 'end') {
-      const job = jobs.find(j => j.id === session.activeJobId); if (job && ['running', 'queued'].includes(job.status)) { job.cancelRequested = true; await terminateOwned(children.get(job.id)); }
-      if (action === 'end') session.status = 'ended'; await persist(); return session;
-    }
-    if (action !== 'run') throw fail(400, 'Unknown console action.');
-    if (session.status === 'ended' || session.status === 'running') throw fail(409, 'This console is not ready for another command.');
-    if (locks.has(env.id) || inspections.has(env.id) || isEnvironmentBusy(env.id)) throw fail(409, 'Another operation is using this environment.');
-    locks.add(env.id); let root, executable, args, job;
-    const previousStatus = session.status, previousActiveJobId = session.activeJobId;
-    try {
-    root = await rootFor(env); if (root !== session.root) throw fail(409, 'The installation changed. Create a new console session.');
-    const argv = parseConsoleCommand(body.command), python = await pythonFor(env, root); executable = argv.shift(); args = argv;
-    if (['python', 'python3', 'python.exe'].includes(executable.toLowerCase())) executable = python;
-    else if (['pip', 'pip3', 'pip.exe'].includes(executable.toLowerCase())) { executable = python; args = ['-m', 'pip', ...args]; }
-    // Explicitly typed commands run directly, without a shell interpreting operators.
-    // Nothing from workflow metadata, registry descriptions, or package README is executed.
-    job = { id: randomUUID(), environmentId: env.id, kind: 'console', name: String(body.command).slice(0, 140), status: 'running', target: root, sessionId: session.id, canCancel: true, startedAt: new Date().toISOString(), output: '' };
-    jobs.push(job); session.status = 'running'; session.activeJobId = job.id; session.jobIds.push(job.id); await persist();
-    } catch (error) {
-      if (job) {
-        session.jobIds = session.jobIds.filter(id => id !== job.id);
-        if (session.activeJobId === job.id) {
-          if (previousActiveJobId === undefined) delete session.activeJobId; else session.activeJobId = previousActiveJobId;
-          if (session.status === 'running') session.status = previousStatus;
-        }
-      }
-      try { await removeUnstartedJob(job); } finally { locks.delete(env.id); }
-      throw error;
-    }
-    const task = Promise.resolve().then(() => runCommand(job, executable, args, root, { timeout: 60 * 60_000 })).then(() => { job.status = 'complete'; }, error => { job.status = job.cancelRequested ? 'canceled' : 'failed'; job.error = error.message; }).finally(async () => { locks.delete(env.id); job.finishedAt = new Date().toISOString(); if (session.status !== 'ended') session.status = 'ready'; delete session.activeJobId; await persist(); }); trackTask(task, env.id); return session;
   }
   function assertAvailable() { if (closed) throw fail(503, 'ComfyUI environment management is closing.'); }
   async function checkUpdates(env) {
@@ -534,17 +448,8 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       return comfySourceReviewSummary(plan, env.id);
     }),
     applyAction: environmentOperation((env, body) => apply(env, body.planId, { stopRuntime: body.stopRuntime, expectedReviewDigest: body.expectedReviewDigest })),
-    stopOwnedRuntime: environmentOperation(async env => {
-      const runtime = processes.get(env.id); if (!runtime) throw fail(409, 'AWIW does not own a running process for this connection.');
-      runtime.job.stopRequested = true; await terminateOwned(runtime.child); return { requested: true };
-    }),
     runDiagnostic: environmentOperation(diagnostic),
     cancelJob: environmentOperation(cancelJob),
-    getConsole: environmentOperation(env => ({
-      sessions: sessions.filter(s => s.environmentId === env.id).map(s => ({ ...s, jobs: jobs.filter(j => s.jobIds.includes(j.id)).map(publicJob) })),
-      commands: commands.filter(c => c.environmentId === env.id),
-    })),
-    consoleAction: environmentOperation(consoleAction),
     searchRegistry: environmentOperation((env, body) => operations.search(body.query)),
     getRegistryPackage: environmentOperation((env, body) => operations.registry(body.packageId, body.version)),
     getRecoveryBackups: environmentOperation(env => recoveryBackups.list(env)),
@@ -569,21 +474,11 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   async function shutdown() {
     // Finish admission already in progress before collecting the owned work.
     await Promise.allSettled([...activeCalls]);
-    const owned = [...processes.values()], finishing = new Set([...processFinishes, ...owned.map(value => value.done)]);
     const errors = [];
     const recordErrors = results => { for (const result of results) if (result.status === 'rejected') errors.push(result.reason); };
     recordErrors(await Promise.allSettled([
-      ...owned.map(async ({ child, job }) => { job.stopRequested = true; await terminateOwned(child); }),
       ...[...children].map(async ([id, child]) => { const job = jobs.find(value => value.id === id); if (job) job.cancelRequested = true; await terminateOwned(child); }),
     ]));
-    const waitForFinish = async done => {
-      let timer;
-      try { await Promise.race([done, new Promise((_, reject) => {
-        timer = setTimeout(() => reject(fail(409, 'An owned ComfyUI process has not exited yet. Inspect its recorded output before retrying.')), 12000);
-        timer.unref?.();
-      })]); } finally { clearTimeout(timer); }
-    };
-    recordErrors(await Promise.allSettled([...finishing].map(waitForFinish)));
     recordErrors(await Promise.allSettled([...tasks]));
     // A failed task or termination must not skip recording the other exits.
     try { await persist(); await stateStore.flush(); } catch (error) { errors.push(error); }

@@ -4,7 +4,7 @@ import { videoDecodingSelection } from './composer-video-decoding.js';
 import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';
 
 // Presentation only: the composer owns drafts, projects and generation requests.
-export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, lengthGuidance, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, presets = [], presetId = '', presetPart = '', samplerControl = '', tr, esc, button, number, check, choices }) {
+export function videoGenerationView({ draft: d, recipe: r, catalog, scene, controls, modelFields, modelChoice, source, lastSource, references = '', referenceSummary = '', guideSource = '', audio, audioModels = '', loras, storageWarning, samplingInfo, modelActions = '', runtimeSettings, outputFolder, disabled, presets = [], presetId = '', presetPart = '', samplerControl = '', tr, esc, button, number, check, choices }) {
   const limits = { ...r?.limits, frames: videoFrameLimits(r, d), fps: videoFpsLimits(r, d) }, duration = videoDurationOptions(r, d);
   const nativeRange = r?.durationLimits?.scope === 'technical-node-range' || ['ltx23', 'wan22'].includes(r?.family || ({ ltx23: 'ltx23', 'wan22-i2v': 'wan22' })[r?.id]);
   const recipes = videoComposerModelRecipes(videoComposerCatalog(catalog)), modes = videoComposerInputModes(r, catalog);
@@ -75,7 +75,6 @@ export function videoGenerationView({ draft: d, recipe: r, catalog, scene, contr
         <section class="cv-settings-part"><h3>${tr('runtimeOptions')}</h3><div class="cv-execution-settings">${runtimeSettings || ''}</div></section>
         ${r?.supportsNegativePrompt!==false ? `<section class="cv-settings-part"><h3>${tr('negative')}</h3><textarea class="cv-negative" data-cv-field="negativePrompt" aria-label="${tr('negative')}" maxlength="16000" placeholder="${tr('negativePlaceholder')}">${esc(d.negativePrompt)}</textarea></section>` : ''}
         <section class="cv-settings-part cv-generation-controls"><label class="field"><span>${tr('sceneLabel')}</span><input data-cv-scene-name maxlength="100" value="${esc(scene?.name || '')}"${disabled ? ' disabled' : ''}></label>${controls}</section>
-        <div hidden><p data-cv-duration-range></p><div data-cv-length-guidance></div></div>
       </fieldset>
     </div>
     <footer class="cv-settings-footer">${button('close-settings',tr('settingsDone'),{primary:true})}</footer>

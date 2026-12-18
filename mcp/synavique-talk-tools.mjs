@@ -96,7 +96,7 @@ export function createSynaviqueTalkTools(http) {
     createHttpTool(http, { name: 'synavique_cli_update', title: 'Update one AI CLI',
       description: 'Update one AI CLI (codex, claude, grok or gemini) to its newest version the way it was installed, as the Update button in the Connected AIs panel does. Refused while an AI is answering in Synavique or another update runs. It can take a few minutes. If this call times out the update keeps running: check again later with awiw_synavique_cli_updates. Returns the version before and after; updated false with status already_latest when nothing newer was available from that source.',
       inputSchema: z.strictObject({ ai: z.enum(PROVIDERS) }),
-      request: input => ({ method: 'POST', path: `${base}/providers/${input.ai}/update`, body: {}, timeoutMs: 300000 }),
+      request: input => ({ method: 'POST', path: `${base}/providers/${input.ai}/update`, body: {}, timeoutMs: 120000 }),
       project: data => ({ ai: data?.provider, installedWith: data?.method, before: data?.before, after: data?.after, updated: Boolean(data?.updated), status: data?.status, ...(data?.detail ? { detail: data.detail } : {}) }),
       annotations: write, appEffect: effect('cli-update', 'Install a newer version of one AI CLI on this computer.', 'required') }),
   ];

@@ -29,6 +29,7 @@ import { createComfyResourceOperations } from './comfy-resource-operations.mjs';
 import { createComfyInspectionOperations } from './comfy-inspection-operations.mjs';
 import { createComfyInspectionHttpHandler } from './comfy-inspection-http.mjs';
 import { createComfyJobOperations } from './comfy-job-operations.mjs';
+import { JOB_OVER } from './job-wait.mjs';
 import { createComfyObservationWindow } from './comfy-observation-window.mjs';
 import { createComfyPreviewStore, BASE_PREVIEW_MAX_BYTES, validComfyPreviewImage } from './comfy-preview.mjs';
 import { createComfyManagement } from './comfy-management.mjs';
@@ -99,7 +100,6 @@ const nativeTextRecipes = {
 const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
-export const madeByNow = () => madeByScope.getStore() || null;
 export async function createComfyService({ dataDir, memoryHistory, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task() }) {
   const lifecycle = createServiceLifecycle({ order: [
     'managed-setup', 'mcp-images', 'jobs', 'connections', 'catalog', 'connection-checks', 'consumers-stop', 'nvidia-vfx', 'node-pack', 'video-upscale-media', 'video-upscale', 'video-upscale-cache', 'output-downloads', 'video-output-cache',
@@ -864,7 +864,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     submit: submitWorkflow, getJob: getVideoPromptJob, sources: videoSources,
     cancelJob: async (environmentId, promptId) => {
       const job = await getVideoPromptJob(environmentId, promptId);
-      if (['complete', 'failed', 'canceled'].includes(job.status)) return { promptId, requested: false, status: job.status };
+      if (JOB_OVER.includes(job.status)) return { promptId, requested: false, status: job.status };
       return cancelOwnedJob(env(environmentId), promptId);
     } }));
   const videoIdeasRuntime = await lifecycle.start('video-ideas-runtime', () => factories.videoIdeasRuntime({ getEnvironment: env, request, check, validateExecutionBinding,
@@ -1033,7 +1033,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     }
     await beforeMutation();
     await history(item, promptId);
-    const terminal = ['complete', 'failed', 'canceled'].includes(job.status);
+    const terminal = JOB_OVER.includes(job.status);
     if (!terminal && current) {
       job.status = current; delete job.activityUnverified; await save();
       if (legacy || result?.cancelled === false) throw fail(409, current === 'running'

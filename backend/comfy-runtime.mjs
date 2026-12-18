@@ -579,7 +579,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     const errors = results.filter(result => result.status === 'rejected').map(result => result.reason);
     await persistenceQueue;
     try { await stateStore.flush(); } catch (error) { if (!errors.includes(error)) errors.push(error); }
-    for (const error of errors) log(`ComfyUI could not be closed: ${error?.message || error}`);
+    for (const error of errors) log(null, 'comfy-runtime-close-error', `ComfyUI could not be closed: ${error?.message || error}`);
     if (errors.length) throw new AggregateError(errors, 'ComfyUI runtime cleanup failed.');
   }
   function close() {
@@ -591,9 +591,9 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
   for (const command of leftBehind) {
     const at = command.indexOf('--port'), listen = command.indexOf('--listen'), target = { host: String(listen > 0 ? command[listen + 1] : '127.0.0.1'), port: Number(at > 0 ? command[at + 1] : 0) };
     if (!target.port || !(await portOpen(target))) continue;
-    if (await comfyQueueBusy(target)) { log(`A ComfyUI left running by an earlier AWIW session is still working (port ${target.port}); it was left as it is.`); continue; }
+    if (await comfyQueueBusy(target)) { log(null, 'comfy-runtime-leftover-busy', `A ComfyUI left running by an earlier AWIW session is still working (port ${target.port}); it was left as it is.`); continue; }
     const ids = await terminateComfyByCommand(command);
-    if (ids.length) log(`A ComfyUI left running by an earlier AWIW session was stopped (port ${target.port}; ${ids.join(', ')}).`);
+    if (ids.length) log(null, 'comfy-runtime-leftover-stopped', `A ComfyUI left running by an earlier AWIW session was stopped (port ${target.port}; ${ids.join(', ')}).`);
   }
   await persist();
   // When AWIW starts: each environment set to start with it, not already running, is started with the preset it was last started
@@ -601,8 +601,8 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
   // started elsewhere, say) is left as it is.
   async function startWithApp() { const started = [];
     for (const [id, prefs] of Object.entries(environments)) { if (prefs?.startWithApp !== true || processes.has(id) || locks.has(id) || closed) continue;
-      try { const env = await getEnv(id); if (!env) continue; await operations.startRuntime({ environmentId: id, presetId: prefs.selectedPresetId || prefs.defaultPresetId || 'default' }); started.push(id); log(`ComfyUI started with AWIW: ${env.name || id}`); }
-      catch (error) { log(`ComfyUI did not start with AWIW (${id}): ${error?.message || error}`); } }
+      try { const env = await getEnv(id); if (!env) continue; await operations.startRuntime({ environmentId: id, presetId: prefs.selectedPresetId || prefs.defaultPresetId || 'default' }); started.push(id); log(id, 'comfy-runtime-start-with-app', `ComfyUI started with AWIW: ${env.name || id}`); }
+      catch (error) { log(id, 'comfy-runtime-start-with-app-error', `ComfyUI did not start with AWIW (${id}): ${error?.message || error}`); } }
     return started; }
   return { activityRuns:()=>runs.map(publicRun), handle, operations, startWithApp, isActive: id => processes.has(id) || locks.has(id),
     // True when any launch preset of this ComfyUI saves results somewhere other than its default folder.

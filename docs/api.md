@@ -33,7 +33,6 @@
 | `POST /api/youtube/action-card/status` | 같은 `{cardId}`의 결정·진행률·실행 결과 조회. 변경을 재실행하지 않음 |
 | `POST /api/youtube/action-card/decide` | 카드의 사람 클릭만 사용하는 앱 UI 전용 승인/거절 |
 | `POST /api/youtube/disconnect` | 로컬 계정 연결 제거·Google 승인 철회 시도 |
-| `POST /api/youtube/client/remove` | 저장 클라이언트 제거·계정 연결 해제 |
 
 Analytics는 요약·일별·영상별 비교·시청자 유지율·유입 경로를 지원합니다. `videoIds`는 쉼표로 구분한 본인 영상 최대 20개이며 유지율은 정확히 1개를 선택합니다. 기간은 최대 3660일, 영상 순위는 최대 200행입니다. 시청 시간은 분, 평균 시청 지속 시간은 초입니다. 응답의 `no_data`, 누락 값, 최근 데이터 지연·개인정보 보호 제한을 실제 측정값 0으로 해석하지 마세요. 수익 권한은 요청하지 않습니다.
 

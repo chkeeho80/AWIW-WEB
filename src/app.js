@@ -14,7 +14,6 @@ import { t, getLocale, setLocale, translateDocument } from './i18n.js';
 import './locales/shell.js';
 import { categories, categoryName, leafName, navigationTitles, navigationGroups, canonicalWorkspaceRoute } from './shell-navigation.js';
 import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
-import { createAssetActivity } from './asset-activity.js';
 import { createGlobalTaskStatus } from './global-task-status.js';
 import { createSidebar, sidebarMobileViewport } from './sidebar.js';
 import { createHomeWorkspace } from './home-workspace.js';
@@ -40,7 +39,7 @@ import { escapeHtml } from './html-escape.js';
 initializeMotionPreference();
 bindCreateWashCarry();
 const startupDiagnostics=createStartupDiagnostics({readRoute:()=> '#'+canonicalWorkspaceRoute(location.hash)});
-const browserPreferences=createBrowserPreferences({readTheme:()=>window.awiwTheme.get(),saveTheme:value=>window.awiwTheme.set(value),readLocale:getLocale,saveLocale:setLocale,readMotion:isMotionReduced,saveMotion:setMotionReduced,readUiScale:()=>window.awiwUiScale.get(),saveUiScale:value=>{window.awiwUiScale.set(value);return window.awiwUiScale.snapshot().persisted;}});
+const browserPreferences=createBrowserPreferences({readTheme:()=>'dark',saveTheme:()=>true,readLocale:getLocale,saveLocale:setLocale,readMotion:isMotionReduced,saveMotion:setMotionReduced,readUiScale:()=>window.awiwUiScale.get(),saveUiScale:value=>{window.awiwUiScale.set(value);return window.awiwUiScale.snapshot().persisted;}});
 const shellPresentation = new AbortController();
 mountShellPresentation(document, shellPresentation.signal);
 mountComposerTooltips(document, shellPresentation.signal);
@@ -102,8 +101,8 @@ const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(m
 const renderOnMount = workspace => ({...workspace,mount:(target,...args)=>{
   target.innerHTML=workspace.render(...args);return workspace.mount(target,...args);
 }});
-const imageWorkspaceStyles=['/src/composer-image.css','/src/image-remix.css','/src/image-editor.css','/src/image-postprocessing.css','/src/image-edit-source-picker.css','/src/composer-lora-picker.css','/src/prompt-ai.css','/src/studio-image.css','/src/create-studio-v2.css','/src/create-stage-frame.css','/src/edit-workbench.css','/src/edit-studio-v2.css','/src/edit-stage-frame.css','/src/edit-ai-stage.css','/src/composer-loras.css','/src/image-signature.css'];
-const videoWorkspaceStyles=['/src/composer-video.css','/src/composer-video-moves.css','/src/composer-video-guidance.css','/src/video-ideas.css','/src/composer-video-upscale.css','/src/composer-video-assets.css','/src/composer-video-audio.css','/src/composer-video-workbench.css','/src/image-edit-source-picker.css','/src/composer-lora-picker.css','/src/studio-video.css','/src/video-studio-v2.css','/src/composer-loras.css','/src/create-stage-frame.css'];
+const imageWorkspaceStyles=['/src/composer-image.css','/src/image-editor.css','/src/image-postprocessing.css','/src/image-edit-source-picker.css','/src/composer-lora-picker.css','/src/prompt-ai.css','/src/studio-image.css','/src/create-studio-v2.css','/src/create-stage-frame.css','/src/edit-workbench.css','/src/edit-studio-v2.css','/src/edit-stage-frame.css','/src/edit-ai-stage.css','/src/composer-loras.css','/src/image-signature.css'];
+const videoWorkspaceStyles=['/src/composer-video.css','/src/composer-video-moves.css','/src/video-ideas.css','/src/composer-video-upscale.css','/src/composer-video-assets.css','/src/composer-video-audio.css','/src/composer-video-workbench.css','/src/image-edit-source-picker.css','/src/composer-lora-picker.css','/src/studio-video.css','/src/video-studio-v2.css','/src/composer-loras.css','/src/create-stage-frame.css'];
 const prepareWorkspace = createWorkspacePreparation();
 const videoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./composer-video.js'),create:module=>module.createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)}),styles:videoWorkspaceStyles});
@@ -358,7 +357,7 @@ document.addEventListener('click',e=>{
   if(action==='close-preview')$('#preview-dialog').close();
 });
 document.addEventListener('change',async e=>{
-  const field=e.target.name==='appearance-theme'?'theme':e.target.id==='reduce-motion'?'reducedMotion':e.target.id==='language-select'?'locale':null;
+  const field=e.target.id==='reduce-motion'?'reducedMotion':e.target.id==='language-select'?'locale':null;
   if(!field)return;
   try{
     const result=await browserPreferences.saveBrowserSettings({[field]:field==='reducedMotion'?e.target.checked:e.target.value});
@@ -366,7 +365,7 @@ document.addEventListener('change',async e=>{
     if(!result.persisted)toast(t('shell.storageUnavailable'),{kind:'error'});
   }catch(error){toast(error.message,{kind:'error'});}
 });
-window.addEventListener('awiw:languagechange',()=>{ notifications.clear();shellSearch.refresh();assetActivity.refresh();globalTaskStatus.refresh();assetNavigation.sync({force:true,restoreCurrent:true}); });
+window.addEventListener('awiw:languagechange',()=>{ notifications.clear();shellSearch.refresh();globalTaskStatus.refresh();assetNavigation.sync({force:true,restoreCurrent:true}); });
 document.addEventListener('awiw:civitai-ratings-changed',()=>{void contentRatings.load();});
 window.addEventListener('pagehide',()=>{notifications.clear();startupDiagnostics.dispose();});
 $('#overlay-backdrop').onclick=()=>{state.navOpen=false;syncNav();$('.mobile-menu').focus();};
@@ -388,10 +387,8 @@ window.addEventListener('resize',syncViewportNavigation);
 window.addEventListener('awiw:uiscalechange',syncViewportNavigation);
 window.addEventListener('hashchange',()=>assetNavigation.sync());
 window.addEventListener('popstate',()=>assetNavigation.sync());
-const assetActivity=createAssetActivity({element:$('#asset-activity'),navigate,showIndicator:false,
-  shouldObserve:()=>canonicalWorkspaceRoute(location.hash).split('?')[0]==='assets/models'});
 const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();memorySpace.unmount();assetActivity.dispose();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();memorySpace.unmount();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();appUpdates.dispose();appUpdateIndicator.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 if(!location.hash)history.replaceState(history.state,'','#home/overview');
 assetNavigation.sync({force:true});

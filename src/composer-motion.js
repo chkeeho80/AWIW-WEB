@@ -336,7 +336,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
   // The making shows on the person frame: what is done, what runs now and about how long is left.
   function making() {
     const job = state.job; if (!job || !['queued', 'running'].includes(job.status)) return '';
-    const total = job.engine === 'swap' ? estimateSwapSeconds(job.seconds, job.options?.windowFrames ? 'fast' : 'detail') : estimateSeconds(job.seconds, job.quality);
+    const total = job.engine === 'swap' ? estimateSwapSeconds(job.seconds, job.options?.tune?.windowFrames ? 'fast' : 'detail') : estimateSeconds(job.seconds, job.quality);
     const passed = job.startedAt ? (Date.now() - Date.parse(job.startedAt)) / 1000 : 0, left = Math.max(0, total - passed);
     const rows = steps(), doneRows = (rows.match(/cmo-st done|cmo-st skip/g) || []).length, allRows = (rows.match(/class="cmo-st /g) || []).length || 1;
     return `<div class="cmw-mk"><h4>${esc(tr('makingTitle'))}<small>${esc(left > 5 ? tr('timeLeft', { t: clock(left) }) : tr('almostDone'))}</small></h4>
@@ -906,7 +906,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     if (event.type === 'dragleave') { if (!zone.contains(event.relatedTarget)) zone.classList.remove('is-over'); return; }
     event.preventDefault(); zone.classList.remove('is-over');
     const file = event.dataTransfer?.files?.[0], kind = zone.dataset.cmwDrop; if (!file) return;
-    if (!String(file.type).startsWith(kind === 'ref' ? 'video/' : 'image/')) { toast(tr(kind === 'ref' ? 'dropNeedsVideo' : 'dropNeedsImage'), 'error'); return; }
+    if (!String(file.type).startsWith(kind === 'ref' ? 'video/' : 'image/')) { toast(tr(kind === 'ref' ? 'dropNeedsVideo' : 'dropNeedsImage'), { kind: 'error' }); return; }
     useFile(kind, file);
   }
 
@@ -917,7 +917,7 @@ export function createMotionComposer({ escapeHtml, icon = () => '', toast = () =
     const value = pending; pending = null;
     // A work that already has results keeps them as they are: what is sent starts a work of its own.
     if (state.takes.length) await workSession.createWork({ snapshot: { draft: freshDraft() } });
-    try { await fromAsset(value.role, value); edited(); } catch (error) { toast(error.message, 'error'); }
+    try { await fromAsset(value.role, value); edited(); } catch (error) { toast(error.message, { kind: 'error' }); }
   }
 
   return {

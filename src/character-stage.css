@@ -157,7 +157,6 @@
 .character-studio .cs-studio-archive .cs-archive-head { position:absolute; z-index:5; top:24px; left:40px; right:40px; display:flex; align-items:center; gap:16px; }
 .character-studio .cs-studio-archive .cs-archive-head p { margin:0; }
 .character-studio .cs-studio-archive .cs-archive-body { position:absolute; left:40px; right:40px; top:76px; bottom:calc(var(--cs-dock) + 34px); overflow:auto; }
-.character-studio .cs-stage-compare { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
 @media (max-width:1400px) {
   .character-studio .cs-studio-stage { --cx:33%; --rrx:min(27%, 400px); --rry:40px; }
   .character-studio .cs-note { top:28px; }

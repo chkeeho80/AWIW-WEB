@@ -37,11 +37,6 @@ export function videoEditMediaUrl(value){
   return /^\/api\/edit-video\/(?:sources|jobs)\/[A-Za-z0-9_-]{1,200}\/(?:file|poster)$/.test(value)||/^\/api\/edit-video\/jobs\/[A-Za-z0-9_-]{1,200}\/before$/.test(value)||/^\/api\/gallery\/images\/[A-Za-z0-9_-]{1,200}\/(?:file|thumbnail)$/.test(value)?value:'';
 }
 
-export function videoEditRecentItem(work){
-  const result=(work.exports||[]).filter(row=>videoEditIdentifier(row.assetId)&&!row.deletedAt).sort((a,b)=>Date.parse(b.createdAt||b.savedAt||0)-Date.parse(a.createdAt||a.savedAt||0))[0];
-  return {...work,title:work.name,preview:result?{type:'video',src:'/api/gallery/images/'+encodeURIComponent(result.assetId)+'/file',poster:'/api/gallery/images/'+encodeURIComponent(result.assetId)+'/thumbnail'}:work.source?.url?{type:'video',src:videoEditMediaUrl(work.source.url),poster:videoEditMediaUrl(work.source.posterUrl),provenance:'source'}:null};
-}
-
 export function createVideoEditHistory(limit=60){
   let previous=[],next=[],last='',snapshot=null,group='';
   return {
@@ -65,12 +60,6 @@ export function videoEditSrtTimestamp(seconds){
   return String(hours).padStart(2,'0')+':'+String(minutes).padStart(2,'0')+':'+String(secs).padStart(2,'0')+','+String(millis).padStart(3,'0');
 }
 
-export function appendVideoEditCaption(srt,{start,end,text}){
-  if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end<=start||end>3600||typeof text!=='string'||!text.trim())return null;
-  const source=String(srt||'').replace(/\r\n?/g,'\n').trim(),count=source?source.split(/\n\s*\n/).length:0;
-  return (source?source+'\n\n':'')+(count+1)+'\n'+videoEditSrtTimestamp(start)+' --> '+videoEditSrtTimestamp(end)+'\n'+text.trim();
-}
-
 export function changeVideoEditCaption(srt,index,caption){
   const cues=videoEditCaptionCues(srt);if(index>=cues.length)return null;
   if(caption!==null){
@@ -79,16 +68,6 @@ export function changeVideoEditCaption(srt,index,caption){
     if(index<0)cues.push(next);else cues[index]=next;
   }else if(index>=0)cues.splice(index,1);else return null;
   return cues.sort((a,b)=>a.start-b.start).map((cue,at)=>(at+1)+'\n'+videoEditSrtTimestamp(cue.start)+' --> '+videoEditSrtTimestamp(cue.end)+'\n'+cue.text).join('\n\n');
-}
-
-export function videoEditFieldValue(element){
-  if(element.type==='checkbox')return element.checked;
-  if(element.dataset.evNullable!==undefined&&element.value==='')return null;
-  if(element.type==='number'||element.type==='range'){
-    if(element.value===''||!Number.isFinite(Number(element.value)))return undefined;
-    return Number(element.value)/(element.dataset.evPercent!==undefined?100:1);
-  }
-  return element.value;
 }
 
 export function setVideoEditField(settings,path,value){

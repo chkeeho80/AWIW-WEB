@@ -4,8 +4,17 @@
 // narration) is mixed in without changing how loud the clips themselves are.
 import { spawn } from 'node:child_process';
 import { rm } from 'node:fs/promises';
-import { runFfmpeg } from './film-audio.mjs';
 import { fail } from './app-error.mjs';
+
+export function runFfmpeg(ffmpegPath, args, { signal } = {}) {
+  return new Promise((resolve, reject) => {
+    if (!ffmpegPath) { reject(fail(503, 'FFmpeg is unavailable for film sound.')); return; }
+    const child = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-nostdin', ...args], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], signal });
+    const errors = []; child.stderr.on('data', chunk => { if (errors.length < 64) errors.push(chunk); });
+    child.on('error', error => reject(error.name === 'AbortError' ? error : fail(503, 'FFmpeg could not start for film sound.')));
+    child.on('close', code => code === 0 ? resolve() : reject(fail(422, 'Film sound could not be prepared. ' + Buffer.concat(errors).toString('utf8').trim().slice(-600))));
+  });
+}
 
 
 // What a clip is — its frame, its length, whether it has sound — read from what FFmpeg says about the file.

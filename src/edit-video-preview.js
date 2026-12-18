@@ -8,7 +8,7 @@ const px=value=>Math.round(value*1000)/1000+'px';
 
 /** Browser editing aid. It never changes or replaces an encoded render result.
  * Source crop and output overlay coordinates are deliberately separate. */
-export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=>{},playbackHost,compactPlayback=false,labels}){
+export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=>{},playbackHost,labels}){
   const doc=stage.ownerDocument,view=doc.defaultView,controller=new view.AbortController(),signal=controller.signal;
   let geometry=null,drag=null,destroyed=false,resize=null,loadedCues='',cues=[],lastCaption=null,colorStamp='',fontPending=new Set(),selectedKind='';
   const sourcePin=state=>JSON.stringify([state.source?.id||'',state.source?.revision||'',state.source?.width,state.source?.height]);
@@ -30,11 +30,8 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
   stage.append(frame,svg);
   const playback=doc.createElement('div');playback.className='ev-live-playback';playback.dataset.evLivePlayback='';
   const play=doc.createElement('button');play.type='button';play.className='button';play.textContent=labels('play');play.dataset.evPlay='';
-  const seek=doc.createElement('input');seek.type='range';seek.min='0';seek.step='.01';seek.dataset.evSeek='';seek.setAttribute('aria-label',labels('playhead'));
-  if(compactPlayback){seek.hidden=true;seek.disabled=true;seek.tabIndex=-1;}
-  const time=doc.createElement('span');time.className='ev-live-time';playback.append(play,seek,time);if(playbackHost)playbackHost.append(playback);else stage.after(playback);
+  const time=doc.createElement('span');time.className='ev-live-time';playback.append(play,time);if(playbackHost)playbackHost.append(playback);else stage.after(playback);
   play.addEventListener('click',()=>{if(media.paused)void media.play()?.catch(()=>{});else media.pause();},{signal});
-  seek.addEventListener('input',()=>{media.currentTime=Number(seek.value);updateTime();},{signal});
   for(const event of ['timeupdate','seeked','play','pause','loadedmetadata'])media.addEventListener(event,()=>{update();updateTime();},{signal});
 
   function ensureFont(fontId,fonts){
@@ -50,7 +47,6 @@ export function createVideoEditPreview({stage,media,getState,onEdit,onSelect=()=
   }
   function updateTime(){
     const state=getState(),duration=Number(state.source.duration)||0,position=Number(media.currentTime)||0;
-    seek.max=String(duration);if(doc.activeElement!==seek)seek.value=String(position);
     play.textContent=labels(media.paused?'play':'pause');time.textContent=clock(position)+' / '+clock(duration);
   }
   function place(element,options,{captionMode=false}={}){

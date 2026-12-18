@@ -4,7 +4,6 @@
 
 /* Character uses the shared panel controller, splitter persistence and reset. */
 .character-studio .cs-workspace[data-workbench-region-layout] {grid-template-columns:minmax(280px,var(--workbench-region-size,var(--workbench-region-default,300px))) minmax(0,1fr);gap:0;}
-.character-studio .cs-workspace[data-workbench-region-collapsed=true] {grid-template-columns:32px minmax(0,1fr);gap:12px;}
 .character-studio .cs-setup.workbench-region-panel {display:flex;flex-direction:row;border:0;background:transparent;overflow:visible;}
 .character-studio .workbench-region-content {display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden;}
 .character-studio .cs-batch-toolbar {display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;padding-bottom:6px;}
@@ -171,10 +170,6 @@
 .character-studio .cs-candidate-strip button > span { position:absolute; inset:auto 2px 2px; padding:2px; color:var(--ink); background:var(--surface); text-align:center; font-size:9px; line-height:1.4; }
 .character-studio .cs-result-actions { display:flex; flex:0 0 auto; justify-content:center; flex-wrap:wrap; gap:8px; }
 .character-studio .cs-reference-progress {display:block;margin-top:8px;color:var(--muted);font-size:11px;font-variant-numeric:tabular-nums;}
-.character-studio .cs-history-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px;max-height:62dvh;overflow:auto;}
-.character-studio .cs-history-grid article {display:flex;flex-direction:column;min-width:0;padding:8px;gap:8px;border:1px solid var(--line);}
-.character-studio .cs-history-grid img {display:block;width:100%;height:180px;object-fit:contain;background:var(--studio-preview,var(--background));}
-.character-studio .cs-history-grid p {margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;color:var(--muted);}
 .character-studio .cs-muted { margin:0; color:var(--muted); font-size:11px; line-height:1.65; overflow-wrap:anywhere; }
 .character-studio .cs-reference-grid {
   display:grid; flex:none; width:100%; min-width:0; gap:8px; padding:2px 2px 6px;
@@ -194,9 +189,6 @@
 .character-studio .cs-reference-image .icon { width:23px; height:23px; }
 .character-studio .cs-reference-card > footer { margin-top:auto; padding:3px 4px; border-top:1px solid var(--line); }
 .character-studio .cs-reference-card > footer small { display:none; }
-.character-studio .cs-execution { display:flex; flex:0 0 54px; align-items:center; min-width:0; height:54px; min-height:54px; gap:14px; padding:8px var(--studio-frame-inset,24px); border-top:1px solid var(--line); background:var(--studio-chrome,var(--surface)); }
-.character-studio .cs-execution > div { display:flex; align-items:center; min-width:0; gap:7px; }
-.character-studio .cs-summary { min-width:0; margin-left:auto; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--muted); font-size:10px; }
 
 @container character-references (min-width:450px) {
   .character-studio .cs-reference-grid--base { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -207,11 +199,8 @@
 @media (max-width:900px) {
   .character-studio .cs-heading > p { display:none; }
   .character-studio .cs-group-nav { position:static; }
-  .character-studio .cs-execution { padding-inline:16px; }
-  .character-studio .cs-summary { max-width:42%; }
 }
 @media (max-width:540px) {
-  .character-studio .cs-history-grid {grid-template-columns:repeat(2,minmax(0,1fr));}
   .character-studio.creation-workbench > .composer-workbench-toolbar.composer-workbar[data-composer-workbar] { gap:4px; padding-inline:10px; }
   .character-studio .composer-workbar-tools { gap:4px; }
   .character-studio .composer-workbar-tools .button { width:30px; min-height:30px; padding:0; }
@@ -220,7 +209,6 @@
   .character-studio .cs-workspace { padding-inline:10px; }
   .character-studio .cs-pane-heading { align-items:flex-start; flex-wrap:wrap; }
   .character-studio .cs-reference-image { height:180px; }
-  .character-studio .cs-summary { display:none; }
 }
 .character-studio .cs-output-size { display:grid; gap:8px; margin-block:12px; }
 .character-studio .cs-size-pair { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
@@ -246,7 +234,6 @@
 
 /* Separate appearance, generation and result regions share the same splitter/reset owner. */
 .character-studio .cs-generation-workspace {display:grid;grid-template-columns:minmax(300px,var(--character-generation-region-size,var(--character-generation-region-default,340px))) minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-width:0;min-height:0;overflow:hidden;}
-.character-studio .cs-generation-workspace[data-character-generation-region-collapsed=true] {grid-template-columns:32px minmax(0,1fr);column-gap:12px;}
 .character-studio .cs-generation {display:flex;min-width:0;min-height:0;}
 .character-studio .cs-generation-scroll {flex:1 1 0;min-width:0;min-height:0;padding:14px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;}
 .character-studio .cs-generation-scroll > .cs-generation-settings {margin:0;padding:0;border:0;}
@@ -277,7 +264,6 @@
  .character-studio .cs-form-scroll {flex:1 1 auto;overflow:auto;}
  .character-studio .cs-generation-workspace {flex:none;min-height:600px;overflow:hidden;}
  .character-studio .cs-generation-workspace .cs-results {min-height:0;overflow:hidden;}
-  .character-studio .cs-workspace[data-workbench-region-collapsed=true] .cs-setup {min-height:32px;}
   }
 @media(max-width:650px) {
  .character-studio .cs-generation-workspace {display:flex;flex-direction:column;gap:12px;}

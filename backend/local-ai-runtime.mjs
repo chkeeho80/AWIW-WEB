@@ -181,7 +181,11 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   const downloads=path.join(runtimesDir,'downloads'),modelsDir=path.join(root,'models'),receiptPath=path.join(root,'installed.json'),preferencesPath=path.join(root,'preferences.json');
   for(const folder of [downloads,modelsDir])await createPrivateDirectory(folder);
   await assertPrivate(receiptPath);
-  let receipts={models:{},runtimes:{}};try{const value=JSON.parse(await fs.readFile(receiptPath,'utf8'));if(plain(value)&&plain(value.models)){receipts=value;receipts.runtimes||={};if(value.runtime)receipts.runtimes[value.runtime.id]=value.runtime;}}catch{}
+  // A missing receipt means nothing is installed yet. A receipt that cannot be read is not taken as "nothing installed":
+  // preparing would download gigabytes again and overwrite it, so preparation is refused and the file is kept as it is.
+  let receipts={models:{},runtimes:{}},receiptsUnreadable=null;
+  try{const value=JSON.parse(await fs.readFile(receiptPath,'utf8'));if(!plain(value)||!plain(value.models))throw new Error('Unexpected receipt contents.');receipts=value;receipts.runtimes||={};if(value.runtime)receipts.runtimes[value.runtime.id]=value.runtime;}
+  catch(cause){if(cause.code!=='ENOENT'){receiptsUnreadable=cause;console.error('AWIW local AI receipt installed.json could not be read:',cause.message);}}
   let closed=false,closing=null,preparationTask=null,preparationController=null,preferencesTask=null,phase='idle',lastError='',active=null,idleTimer=null,running=null,queued=0,stoppingTask=null,fallbackReason='';
   let preparation={status:'idle',current:'',downloadedBytes:0,totalBytes:0,error:'',startedAt:null,completedAt:null};
   const queue=[],activeControllers=new Set();
@@ -351,6 +355,7 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
   }
   async function prepare({modelIds=selectedModelIds,visionModelId=null}={}){
     assertOpen();if(!runtimeSpec)throw error('unsupported-platform','Managed local AI is not yet packaged for this operating system.',422);
+    if(receiptsUnreadable)throw error('install-receipt-unreadable','The local AI install record (installed.json) could not be read. It was kept unchanged and nothing was downloaded again.',409);
     const pair=validatePair(modelIds);
     if(pair.some((id,index)=>id!==selectedModelIds[index]))throw error('model-selection-changed','Save the selected model pair before preparing it.',409);
     // Preparing the AI on this PC always includes the part that reads pictures (image remix needs it).

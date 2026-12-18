@@ -71,7 +71,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
         return { id: row.id, face: thumbs.portrait || thumbs.front || thumbs.fullbody || row.preview?.thumbnailUrl || '', walk: walks.get(row.id) || null, name: row.name || L('No name', '이름 없음'), revision: d?.revision ?? revision, cm: Number(a.height) || 175, age: a.age || '', heritage: word('heritage', a.heritage), body: word('body', a.bodyType), voice: c.voice?.text || '', voiceAt: c.voice?.savedAt || '',
           roles, approved: (d?.approved || []).length, ready: row.approvedCount >= 5, made: (d?.history?.items || []).filter(m => m.available !== false), madeTotal: Math.max(0, (d?.history?.total || 0) - (d?.history?.items || []).filter(m => m.available === false).length), composerUrl: c.composerUrl || '#composer/character-studio?characterId=' + encodeURIComponent(row.id), canDelete: Boolean(c.canPermanentlyDelete) && !c.purgedAt, canRestore: Boolean(c.canRestore), kept: kept[i] || null };
       });
-    } catch (error) { if (mine !== token || !root) return; cast = []; toast(error.message, 'error'); }
+    } catch (error) { if (mine !== token || !root) return; cast = []; toast(error.message, { kind: 'error' }); }
     const index = keep ? cast.findIndex(p => p.id === keep) : -1; target = index >= 0 ? index : clamp(target, 0, Math.max(0, cast.length - 1)); pos = target;
     build(); root.dataset.state = cast.length ? 'ready' : 'empty'; $('empty').hidden = cast.length > 0;
     $('emptyText').textContent = trash ? L('The trash is empty.', '휴지통이 비어 있습니다.') : L('No one is here yet. Make the first one in Create.', '아직 아무도 없습니다. 만들기에서 첫 사람을 만들어 보세요.');
@@ -114,14 +114,14 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   async function makeWalk() {
     const p = cast[at()]; if (!p || walkMaking.has(p.id)) return; asking = '';
     try { const response = await fetcher('/api/character-studio/cutout/walk/' + encodeURIComponent(p.id), appRequestInit({})); if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || L('The walk could not be started.', '워킹을 시작하지 못했습니다.')); walkMaking.set(p.id, 'video'); watchWalks(); }
-    catch (error) { toast(error.message, 'error'); }
+    catch (error) { toast(error.message, { kind: 'error' }); }
     if (root && mode === 'near') paintNear();
   }
   // Removing a walk: the character stands still on the stage again. Its generated video stays in the Library.
   async function removeWalk() {
     const p = cast[at()]; if (!p?.walk) return; asking = '';
     try { const response = await fetcher('/api/character-studio/cutout/walk/' + encodeURIComponent(p.id), appRequestInit({}, { method: 'DELETE' })); if (!response.ok) throw new Error((await response.json().catch(() => null))?.error?.message || L('The walk could not be removed.', '워킹을 지우지 못했습니다.')); await load(p.id); }
-    catch (error) { toast(error.message, 'error'); if (root && mode === 'near') paintNear(); }
+    catch (error) { toast(error.message, { kind: 'error' }); if (root && mode === 'near') paintNear(); }
   }
   // A walk is cut out with the BEN3 model, which is installed once into ComfyUI (about 465 MB, then ComfyUI restarts).
   // Asking for a walk looks first whether it is there; when it is not, the same place offers the install and shows it.
@@ -136,7 +136,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   }
   async function installSetup() {
     try { const response = await fetcher('/api/character-studio/cutout/walk-setup', appRequestInit({})), value = await response.json().catch(() => null); if (!response.ok) throw new Error(value?.error?.message || L('BEN3 could not be installed.', 'BEN3를 설치하지 못했습니다.')); walkSetup = value?.data || value; watchSetup(); }
-    catch (error) { toast(error.message, 'error'); }
+    catch (error) { toast(error.message, { kind: 'error' }); }
     if (root && mode === 'near') paintNear();
   }
   function watchSetup() {
@@ -145,7 +145,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       walkSetup = now;
       if (now.installing) watchSetup();
       else if (now.ready) { toast(L('BEN3 is installed.', 'BEN3를 설치했습니다.')); const same = asking === 'setup' && cast[at()]?.id === setupFor; if (asking === 'setup') asking = ''; if (same) { void makeWalk(); return; } }
-      else if (now.error) toast(L('BEN3 could not be installed: ', 'BEN3를 설치하지 못했습니다: ') + now.error, 'error');
+      else if (now.error) toast(L('BEN3 could not be installed: ', 'BEN3를 설치하지 못했습니다: ') + now.error, { kind: 'error' });
       if (mode === 'near') paintNear();
     }, 2000);
   }
@@ -155,7 +155,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
       const now = new Map((made.making || []).map(item => [item.characterId, item.stage]));
       for (const id of walkMaking.keys()) if (!now.has(id)) {
         const p = cast.find(one => one.id === id), fig = figs.find(one => one.p === p), walk = (made.items || []).find(item => item.characterId === id), why = (made.failed || []).find(item => item.characterId === id);
-        if (why) toast(L('The walk could not be made: ', '워킹을 만들지 못했습니다: ') + why.message, 'error');
+        if (why) toast(L('The walk could not be made: ', '워킹을 만들지 못했습니다: ') + why.message, { kind: 'error' });
         else if (p && fig && walk) { p.walk = walk; still(fig); fig.walk.removeAttribute('src'); fig.walk.load(); fig.canWalk = false; toast(L(p.name + ' has a walk now.', p.name + '의 워킹이 만들어졌습니다.')); if (mode !== 'far') void setRole(fig, stageRole(p)).then(() => { if (!root) return; if (mode === 'line' && on === fig.i) on = -1; else { fig.fresh = true; if (mode === 'near') paintNear(); } }); }
       }
       walkMaking = now; if (mode === 'near') paintNear(); if (walkMaking.size) watchWalks();
@@ -268,7 +268,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
           const response = await fetcher('/api/mcp-characters/characters/' + encodeURIComponent(p.id) + '/update', appRequestInit({ name }));
           if (!response.ok) throw new Error(L('The name could not be changed.', '이름을 바꾸지 못했습니다.'));
           p.name = name; const fig = figs.find(f => f.p === p); if (fig) fig.tag.textContent = name; shown = -1;
-        } catch (error) { toast(error.message, 'error'); }
+        } catch (error) { toast(error.message, { kind: 'error' }); }
       }
       if (root) { $('name').textContent = p.name; names(); }
     };
@@ -278,7 +278,7 @@ export function createLibraryLineup({ escapeHtml: esc, toast = () => {}, fetcher
   async function lifecycle(action) {
     const p = cast[at()]; if (!p) return;
     try { await api.lifecycle({ revision: p.revision, id: p.id, action }); toast(action === 'trash' ? L('Moved to the trash.', '휴지통으로 옮겼습니다.') : L('Brought back.', '되살렸습니다.')); }
-    catch (error) { toast(error.message, 'error'); }
+    catch (error) { toast(error.message, { kind: 'error' }); }
     if (!root) return; hideShot(); setMode('line'); if (action === 'restore') trash = false; paintTop(); writeRoute(); await load(action === 'restore' ? p.id : '');
   }
   async function purge() {

@@ -11,24 +11,22 @@ import { join, dirname } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 import { deflateSync } from 'node:zlib';
-import { filmShotFrames } from './film-plan.mjs';
 import { filmImageReferences } from './reminique-references.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
 import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES, CANVAS_PRESET_PICTURE_TAKES, CANVAS_PRESET_FACE_TRIES } from './director-canvas-presets.mjs';
-import { joinClips, blendedStart, probeClip, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
+import { joinClips, blendedStart, probeClip, runFfmpeg, speechSpan, dialogueCaptions, clipLevel, levelGains, frameTone, samePicture, toneMatch, toned, cutMatch, loudness, SOUND_LOUDNESS } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { createCanvasCasting, cleanCastBrief, CAST_VIEW } from './director-canvas-cast.mjs';
 import { measureSong, layoutSong } from './director-canvas-song.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { placeTwo, placeOne, boxMask, ovalMask, headOf, FAR_FACE, closeOn, sidesTold, fitShape, cutBox } from './director-canvas-people.mjs';
 import { nearestAngle, yawOf, expectedTurn, faceBar, turnWords, turnedScore, FRONT_FLOOR, faceShort, OTHER_PERSON, TURN_SIDE_ON } from './director-canvas-angles.mjs';
-import { runFfmpeg } from './film-audio.mjs';
 import { soundFlatness, SOUND_MUSIC_BELOW } from './director-canvas-sound-measure.mjs';
 import { soundLevels, facesOf, grayFrames, mouthMotion, linesSpoken, speakersHeld, mouthTimeline, trackFaces } from './director-canvas-measure.mjs';
 import { fileURLToPath as pathOfUrl } from 'node:url';
 import { createDirectorStories } from './director-stories.mjs';
 import { videoPresetSettings } from './video-model-presets.mjs';
-import { flickerOf, FLICKER, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
+import { flickerOf, FLICKER, videoShotFrames, lastFrame, frameStrip, framesAt, soundtrack, spokenLines, lineSpeakers, nativeLines, lineLanguage, lineSlack, judgeSound, soundScore, speechRule, startDistance, START_OFF } from './director-canvas-frames.mjs';
 import { isEngineOffline } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { canvasThingKeys, canvasUseIndex, canvasAlsoIn, canvasFileHeld } from './director-canvas-shared.mjs';
@@ -1001,14 +999,16 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     // A character renamed on its card is renamed in the Character menu too: it is one character, wherever it is seen.
     const before = new Map(owned(id).nodes.filter(node => node.kind === 'character').map(node => [node.id, node.title || '']));
     const renamed = layout.nodes.filter(node => node.kind === 'character' && !node.casting && node.characterId && (node.title || '').trim() && before.has(node.id) && before.get(node.id) !== node.title);
-    for (const node of renamed) await casting.rename(node.characterId, node.title).catch(() => {});
-    return view(await update(id, board => {
+    // (Renamed only once the save is taken: a save refused as made in an older window renames nobody.)
+    const saved = await update(id, board => {
       if (body.layoutRevision !== board.layoutRevision) throw fail(409, 'This canvas was changed in another window. Reload to see it.', 'canvas_changed_elsewhere');
       const approvals = new Map((board.groups || []).filter(group => group.approved).map(group => [group.id, group.approved])); // approving is the approve call's alone
       Object.assign(board, layout); for (const group of board.groups) { if (approvals.has(group.id)) group.approved = approvals.get(group.id); else delete group.approved; } board.layoutRevision += 1; if (typeof body.name === 'string' && body.name.trim()) board.name = words(body.name, LIMITS.name).trim();
       // A copied card shows what its original made.
       for (const [to, from] of Object.entries(plain(body.copies) ? body.copies : {}).slice(0, LIMITS.nodes)) if (kept.has(to) && !board.results[to] && board.results[from]?.status === 'done') board.results[to] = clone(board.results[from]);
-      for (const key of Object.keys(board.results)) if (!kept.has(key)) delete board.results[key]; }));
+      for (const key of Object.keys(board.results)) if (!kept.has(key)) delete board.results[key]; });
+    for (const node of renamed) await casting.rename(node.characterId, node.title).catch(() => {});
+    return view(saved);
   }
   // Steps taken by something other than the screen (an AI, a preset): cards are put down, wired, written and removed
   // in one go. Screens that have the canvas open show the result within a few seconds.
@@ -1047,7 +1047,9 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     // A picture brought to the colours of another, by measure, not drawn again: each colour plane of it is given the brightness and
     // spread of the one it is to look like (a gain and an offset, as a cut is matched when a film is joined). Faces, clothes and
     // framing stay as they are, pixel for pixel. (Told in words to make C4 "warm like C3", the picture editor painted it orange.)
-    const toned = new Map();
+    // Files made for these steps are saved before the steps are checked; when a step is refused they go again (see the catch below).
+    const toned = new Map(), made = [], had = new Set(Object.keys(owned(id).files || {}));
+    try {
     for (const [index, op] of body.ops.entries()) { if (op.op !== 'tone') continue; const board = owned(id), node = board.nodes.find(row => row.id === op.id), like = board.nodes.find(row => row.id === op.like);
       if (!node || node.kind !== 'image' || board.results[node.id]?.status !== 'done' || board.results[node.id].earlier) throw step(index, 'give a made picture card to bring to other colours.');
       if (!like || !['image', 'video'].includes(like.kind) || board.results[like.id]?.status !== 'done') throw step(index, 'give a made picture or video to take the colours from ("like").');
@@ -1064,7 +1066,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       const offset = full ? mine.map((row, channel) => strength * (theirs[channel].mean - row.mean * (1 + (gain[channel] - 1) / strength))) : [0, 0, 0];
       // (A balance that would brighten or darken the whole is brought back to the picture's own brightness.)
       if (!full) { const before = lum(mine), after = (mine[0].mean * gain[0] + mine[1].mean * gain[1] + mine[2].mean * gain[2]) / 3, keep = before / Math.max(1, after); for (const channel of [0, 1, 2]) gain[channel] *= keep; }
-      const out = await sharp(bytes).removeAlpha().linear(gain, offset).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'}.png`);
+      const out = await sharp(bytes).removeAlpha().linear(gain, offset).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'}.png`); made.push(saved.fileId);
       toned.set(index, { fileId: saved.fileId, fix: { like: like.title || like.id, mode: full ? 'full' : 'balance', gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) } }); }
     // A moment of a made video taken out as a picture card of its own (the second chosen by the person, not only the last
     // moment a wire carries on), and a stretch of a video cut out as a video card of its own: two stretches of one take joined
@@ -1077,7 +1079,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       if (typeof imageEdit?.upscale !== 'function' || typeof readOutput !== 'function') throw fail(409, 'Pictures cannot be made larger here.');
       const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), sharpLib = (await import('sharp')).default, meta = await sharpLib(bytes).metadata();
       const { started, index: at } = await upscaled(id, { imageDataUrl: `data:image/${meta.format === 'jpeg' ? 'jpeg' : 'png'};base64,` + bytes.toString('base64'), name: 'Picture.' + (meta.format === 'jpeg' ? 'jpg' : 'png') });
-      const out = await sharpLib(await readOutput(owned(id).environmentId, started, at)).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'} · larger.png`);
+      const out = await sharpLib(await readOutput(owned(id).environmentId, started, at)).png().toBuffer(), saved = await keepFile(id, out, 'image/png', `${node.title || 'Picture'} · larger.png`); made.push(saved.fileId);
       grabbed.set(index, { fileId: saved.fileId, size: saved.size }); }
     for (const [index, op] of body.ops.entries()) { if (op.op !== 'frame' && op.op !== 'clip') continue; const board = owned(id), node = board.nodes.find(row => row.id === op.id), item = node && canvasMedia(board, node);
       if (!node || node.kind !== 'video' || item?.kind !== 'video') throw step(index, 'give a video card that holds a video.');
@@ -1089,16 +1091,16 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
           const frame = Math.max(0, Math.min(count - 1, Math.round(at * fps)));
           await runFfmpeg(ffmpeg, ['-y', '-i', input, '-vf', `select=eq(n\\,${frame})`, '-fps_mode', 'passthrough', '-frames:v', '1', output]);
           return { at: Math.round(frame / fps * 100) / 100, frame: frame + 1, ...(frame === count - 1 ? { last: true } : {}) }; });
-        const saved = await keepFile(id, got.bytes, 'image/png', `${node.title || 'Video'} · ${got.last ? 'last frame' : got.at + 's'}.png`); grabbed.set(index, { fileId: saved.fileId, size: saved.size, at: got.at, frame: got.frame, ...(got.last ? { last: true } : {}) }); }
+        const saved = await keepFile(id, got.bytes, 'image/png', `${node.title || 'Video'} · ${got.last ? 'last frame' : got.at + 's'}.png`); made.push(saved.fileId); grabbed.set(index, { fileId: saved.fileId, size: saved.size, at: got.at, frame: got.frame, ...(got.last ? { last: true } : {}) }); }
       else { const from = Number(op.from), to = Number(op.to); if (!(Number.isFinite(from) && Number.isFinite(to) && from >= 0 && to - from >= 0.2)) throw step(index, 'say where the piece begins and ends ("from", "to"), at least 0.2 s apart.');
         const got = await fromVideo(board, item, 'piece.mp4', async (ffmpeg, input, output) => { const info = await probeClip(ffmpeg, input), end = Math.min(to, info.seconds || to), start = Math.min(from, Math.max(0, end - 0.2));
           await runFfmpeg(ffmpeg, ['-y', '-ss', start.toFixed(3), '-i', input, '-t', (end - start).toFixed(3), '-c:v', 'libx264', '-crf', '16', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', output]);
           return { span: [Math.round(start * 100) / 100, Math.round(end * 100) / 100] }; });
-        const saved = await keepFile(id, got.bytes, 'video/mp4', `${node.title || 'Video'} · ${got.span[0]}-${got.span[1]}s.mp4`); grabbed.set(index, { fileId: saved.fileId, span: got.span }); } }
+        const saved = await keepFile(id, got.bytes, 'video/mp4', `${node.title || 'Video'} · ${got.span[0]}-${got.span[1]}s.mp4`); made.push(saved.fileId); grabbed.set(index, { fileId: saved.fileId, span: got.span }); } }
     // A file another canvas keeps, put on a card here ("fromCanvas" and its "fileId"): copied onto this canvas first (see bringFile).
     const brought = new Map();
     for (const [index, op] of body.ops.entries()) { if (op.op !== 'add' || op.fromCanvas === undefined) continue; if (!ID.test(op.fromCanvas || '') || !ID.test(op.fileId || '')) throw step(index, 'say which canvas ("fromCanvas") and which of its files ("fileId").');
-      const got = await bringFile(id, op.fromCanvas, op.fileId).catch(error => { throw step(index, String(error?.message || error)); }); if (!String(got.mime || '').startsWith(op.kind + '/')) throw step(index, `that file is not a ${op.kind}.`); brought.set(index, got); }
+      const got = await bringFile(id, op.fromCanvas, op.fileId).catch(error => { throw step(index, String(error?.message || error)); }); if (!had.has(got.fileId)) made.push(got.fileId); if (!String(got.mime || '').startsWith(op.kind + '/')) throw step(index, `that file is not a ${op.kind}.`); brought.set(index, got); }
     const refs = {}, added = [], ignored = [], sets = [], spot = plain(body.at) && Number.isFinite(body.at.x) && Number.isFinite(body.at.y) ? { x: Math.round(body.at.x), y: Math.round(body.at.y) } : null;
     // (Laying the cards out again after the screen measured them — asked by itself, "quiet" — is not a change to the canvas.)
     const quiet = body.quiet === true && body.ops.every(op => op.op === 'arrange');
@@ -1259,6 +1261,10 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
       for (const group of (next.groups || []).filter(group => keep.includes(group.id) && group.approved)) group.approved = { key: canvasGroupKey(next, group), at: group.approved.at, by: 'chosen' }; }, { quiet }));
     if (body.outfitCards !== false && body.ops.some(op => plain(op) && (op.outfitId || plain(op.fields) && op.fields.outfitId))) await showOutfits(id).catch(() => {});
     return { refs, added, ...(ignored.length ? { ignored } : {}), ...describeCanvas(owned(id), state(owned(id))) };
+    } catch (error) {
+      for (const fileId of made) await dropUnusedFile(id, fileId).catch(() => {});
+      throw error;
+    }
   }
   // A canvas is put away, not destroyed: its file moves to the trash folder.
   async function remove(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'This canvas is still making something. Stop it first.');
@@ -2259,7 +2265,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     // photograph of each person, their clothes picture, and that one cut to its upper part) — nobody could see the clothes went in
     // without their trousers (2026-12-04).
     let sent = null;
-    const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: filmShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings, began = null, lead = 0;
+    const fps = recipe.defaults?.fps || 24, common = { ...clone(recipe.defaults || {}), recipeId, width, height, frames: videoShotFrames(node.seconds || 5, fps, recipe), seed: seed() }; let settings, began = null, lead = 0;
     // The card's own video model (a preset of the person's: another H3 file with its sampler, steps and LoRAs) replaces the
     // default file for the way this cut is made, when the preset was made for that way; otherwise the cut keeps the default.
     const preset = node.videoModel && typeof videoModelPreset === 'function' ? await videoModelPreset(node.videoModel) : null;
@@ -2275,7 +2281,7 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
     // follows from which stretch of the song the engine hears far more than from chance (ten takes of one cut, other seeds and
     // other sampling, moved the mouth the same way; another stretch did not), so another stretch is what gives another take.
     if (sung) { const want = Math.min(CANVAS_SUNG_LEADS[(board.results?.[node.id]?.again || 0) % CANVAS_SUNG_LEADS.length], Math.floor(node.at * fps + 1e-6));
-      if (want > 0) try { common.frames = filmShotFrames((node.seconds || 5) + want / fps, fps, recipe); lead = want; } catch { /* already the longest video the model makes: no room to begin early */ }
+      if (want > 0) try { common.frames = videoShotFrames((node.seconds || 5) + want / fps, fps, recipe); lead = want; } catch { /* already the longest video the model makes: no room to begin early */ }
       sung.from = Math.round((node.at - lead / fps) * 1000) / 1000; sung.to = Math.round(Math.min(sung.from + common.frames / fps, ends || Infinity, sung.from + 15) * 1000) / 1000; }
     if (carried) { const quick = CANVAS_CARRY_QUICK ? (recipe.samplingProfiles || []).find(row => row.id === CANVAS_CARRY_SAMPLING && row.available !== false) : null; began = pictures[0];
       settings = { ...common, mode: 'image', sourceId: await forVideoShaped(board, pictures[0], [width, height]), ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : {}),
@@ -2954,11 +2960,14 @@ export async function createDirectorCanvas({ memoryHistory, videoModelPreset = n
   // another card, an earlier take of its own, the scene it was made for). A take something was made from in the meantime stays.
   async function dropJoinTake(id, copyId) { const was = owned(id).results[copyId]; if (!was?.earlier || !was.fileId) return;
     await update(id, next => { next.nodes = next.nodes.filter(node => node.id !== copyId); next.wires = next.wires.filter(wire => wire.to !== copyId); for (const group of next.groups || []) group.nodeIds = group.nodeIds.filter(key => key !== copyId); delete next.results[copyId]; next.layoutRevision += 1; });
-    const board = owned(id); if (!board.files[was.fileId] || canvasFileHeld(board, was.fileId)) return; const path = filePath(board, was.fileId);
-    await update(id, next => { delete next.files[was.fileId]; }); await rm(path, { force: true }).catch(() => {}); await rm(join(fileRoot, id, 'thumbs', was.fileId + '.jpg'), { force: true }).catch(() => {}); }
+    await dropUnusedFile(id, was.fileId); }
+  // A file of the canvas that nothing names goes, from the canvas and from the disk.
+  async function dropUnusedFile(id, fileId) {
+    const board = owned(id); if (!board.files[fileId] || canvasFileHeld(board, fileId)) return; const path = filePath(board, fileId);
+    await update(id, next => { delete next.files[fileId]; }); await rm(path, { force: true }).catch(() => {}); await rm(join(fileRoot, id, 'thumbs', fileId + '.jpg'), { force: true }).catch(() => {}); }
   // Files of a canvas no card uses any more (earlier passes, takes put away, joins made again) are deleted, from the canvas and
   // from the disk. A file is kept when its id is anywhere in the canvas (a card, a result, an earlier take, a request's note).
-  async function sweep(id) { const board = owned(id); if (board.state?.active || board.state?.queued?.length) throw fail(409, 'Wait until nothing is being made on this canvas.');
+  async function sweep(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'Wait until nothing is being made on this canvas.');
     const files = board.files || {}, gone = Object.keys(files).filter(key => !canvasFileHeld(board, key)); if (!gone.length) return { removed: 0, bytes: 0 };
     const paths = gone.map(key => ({ key, path: filePath(board, key), bytes: Number(files[key]?.bytes) || 0 }));
     await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));

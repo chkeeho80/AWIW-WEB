@@ -3,8 +3,6 @@ import { mountPromptPair } from './reminique-prompt-pair.js';
 import { takeOnePicture } from './reminique-one-picture.js';
 import { rememberPictureReview, showPictureReview } from './reminique-picture-evaluation.js';
 import { imagePostprocessingSummaryRows } from './image-postprocessing-summary.js';
-import { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
-export { imageRecentWorkItem, imageRecentWorkRequests } from './composer-recent-image.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
@@ -19,7 +17,6 @@ import { hasPromptTrigger, insertPromptTriggers, relativeOutputFolder } from './
 import { createFolderPicker } from './folder-picker.js';
 import { createImageEditorWorkspace as createImageEditor } from './image-editor-workspace.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
-import { createImageRemixAssistant } from './image-remix.js';
 import { createImageRemixStage } from './composer-image-remix-stage.js';
 import { createComposerAiSetup } from './composer-ai-setup.js';
 import { patchAssetWorkspace } from './asset-dom.js';
@@ -30,8 +27,6 @@ import { composerOutputText, renderComposerOutputSettings, renderComposerOutputF
 import { readPanelGeometry } from './composer-regions.js';
 import { createComposerWorkSession, composerWorkEntry } from './composer-work-session.js';
 import { imageWorkSupportsWorkspace } from './image-workspace-kind.js';
-import { renderComposerStart, composerStartText } from './composer-start.js';
-import { composerRecentItems, updateComposerRecentPreview } from './composer-recent.js';
 import { createComposerHomePainter } from './composer-home-dom.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
 import { restoreCharacterEditSession, characterEditSaveBinding, characterEditOutputContext, recordCharacterEditSaved, applyCharacterEditSaved } from './character-edit-session.js';
@@ -54,19 +49,13 @@ const clone = value => JSON.parse(JSON.stringify(value));
 const defaults = () => ({recipeId:'', prompt:'', negativePrompt:'', width:1024, height:1024, modelName:'', clipName1:'', clipName2:'', vaeName:'', generation:{seed:0,steps:8,cfg:1,sampler:'euler',scheduler:'simple'}, loras:[], output:{format:'png',quality:95,pngCompression:4,embedWorkflow:true,subfolder:''}, includeRefiner:false,refiner:{mode:'polish',strength:0.55},includeUpscale:false,upscale:{target:'4k',tileSize:0,tileOverlap:128}});
 // The only workspace boundary separates all authoring controls from the result.
 // Old LoRA rail widths and collapsed preferences intentionally do not participate.
-function imageComposerResultMinimum(available,gap,collapsedColumns){
-  return collapsedColumns.settings||collapsedColumns.result?320:Math.min(available*.7,Math.max(320,available-gap-1400));
-}
-export function imageComposerColumnLayout({availableWidth,previewHeight,ratio=2/3,collapsedColumns={},preferredWidths={},dividerWidth=12,collapsedWidth=20}){
+export function imageComposerColumnLayout({availableWidth,previewHeight,ratio=2/3,preferredWidths={},dividerWidth=12}){
   const available=Math.max(0,Number.isFinite(availableWidth)?availableWidth:1600),height=Math.max(280,Math.min(1280,Number.isFinite(previewHeight)?previewHeight:620));
-  const collapsed=Math.max(0,Number.isFinite(collapsedWidth)?collapsedWidth:20),gap=Math.min(available,Math.max(0,Number.isFinite(dividerWidth)?dividerWidth:12));
+  const gap=Math.min(available,Math.max(0,Number.isFinite(dividerWidth)?dividerWidth:12));
   const room=Math.max(0,available-gap),minimum=Math.min(320,room/2),previewWidthLimit=Math.max(840,height/620*840);
   const preferred=Number.isFinite(preferredWidths.result)?Math.max(0,preferredWidths.result):Math.max(320,Math.min(previewWidthLimit,height*(Number.isFinite(ratio)&&ratio>0?ratio:2/3)+36));
   const widths={settings:0,result:0};
-  if(collapsedColumns.settings&&collapsedColumns.result){widths.settings=Math.min(collapsed,room/2);widths.result=Math.min(collapsed,room-widths.settings);}
-  else if(collapsedColumns.settings){widths.settings=Math.min(collapsed,room);widths.result=room-widths.settings;}
-  else if(collapsedColumns.result){widths.result=Math.min(collapsed,room);widths.settings=room-widths.result;}
-  else{widths.result=Math.min(room-minimum,Math.max(minimum,preferred,imageComposerResultMinimum(available,gap,collapsedColumns)));widths.settings=room-widths.result;}
+  widths.result=Math.min(room-minimum,Math.max(minimum,preferred,Math.min(available*.7,Math.max(320,available-gap-1400))));widths.settings=room-widths.result;
   return {widths,workspaceWidth:available};
 }
 const imageOutputFiles=job=>(job?.files||[]).filter(file=>/\.(?:png|jpe?g|webp|avif)$/i.test(file.filename)&&file.type==='output'&&typeof file.url==='string'&&file.url.startsWith('/api/comfy/'));
@@ -117,13 +106,9 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   let upscaleManualTileSize=manualTileSize(state.draft.upscale.tileSize)?state.draft.upscale.tileSize:manualTileSize(saved?.upscaleManualTileSize)?saved.upscaleManualTileSize:1024;
   let loraViewPreference=typeof saved?.loraAdvanced==='boolean'?saved.loraAdvanced:null;
   const loraAdvancedByName=Object.fromEntries(Object.entries(saved?.loraAdvancedByName||{}).filter(([key,value])=>key.length<1400&&typeof value==='boolean').slice(-256));
-  const collapsedColumns=Object.fromEntries(['settings','result'].map(name=>[name,saved?.collapsedColumns?.[name]===true]));
-  if(collapsedColumns.settings&&collapsedColumns.result)collapsedColumns.result=false;
-  const columnFocus=new Map();
   // Until the first engine check settles, the dock says nothing: no launcher, no
   // 'not ready' text and no generation gauge for a check that is not a generation.
   let host,epoch=0,controller,timer,polling=false,checking=false,settled=false,liveChecking=false,environmentStamp='',resultHtml='',stageHtml='',loraHydrating=false,loraController,layoutObserver,nextPollAt=0;
-  const recentPreviews=new Map(),recentJobs=new Map();let recentHydration,recentController,recentRetry;
   const executionNoticeMarkup=new WeakMap();
   let pendingImage=saved?.pendingImage||null,pendingNeedsConfirmation=saved?.pendingNeedsConfirmation===true,editorVisible=saved?.editorVisible===true,editorStarted=false,choosingSource=saved?.choosingSource!==false,sourceOpening=false,sourceRevision=0;
   let resolveSourceConfirmation=null,editSourceError='',sourceOpeningCharacter=null;
@@ -187,13 +172,13 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   function createEditor(){let owner;owner=createImageEditor({fetcher,escapeHtml:esc,navigate,...(loadEditorBitmap?{loadBitmap:loadEditorBitmap}:{}),...(loadBasicEditor?{loadEditor:loadBasicEditor}:{}),getModeHost:()=>host?.querySelector('[data-ci-edit-modes]'),getWorkTitle:()=>host?.querySelector('.composer-work-tab-button[aria-selected="true"]')?.title||'',renderSaveButton:()=>workSession?.renderSaveButton()||'',getSaveContext:()=>characterEditSaveBinding(characterEdit,workSession?.getActiveId()),getCharacterContext:()=>characterEditOutputContext(characterEdit),onSaved:(asset,binding)=>{if(editor!==owner)return;const next=recordCharacterEditSaved(characterEdit,asset,binding,workSession?.getActiveId());if(next){characterEdit=next;characterEditError='';persist();paintCharacterEdit();}},onBack:()=>{choosingSource=true;paintEditorMode();persist();},onAddSource:(kind,assetId)=>{if(mountingWork||editorPreparing||sourceOpening||!editorSession().canChangeSource)return;if(kind==='asset'){if(typeof assetId==='string'&&assetId)void beginImageEdit({assetId},{activate:editorVisible});}else if(kind==='assets')sourcePicker.openAssets();else sourcePicker.openFile();},onStateChange:()=>{if(editor!==owner||!editorMounted)return;paintEditorMode();if(!applyingWork&&editorRestored)persist();}});return owner;}
   let editor=createEditor();
   const sourcePicker=createImageEditSourcePicker({escapeHtml:esc,icon,fetcher,toast,dialogContainer:element=>element.ownerDocument.body,onError:message=>{editSourceError=message;paintEditorMode();},onChoose:value=>beginImageEdit(value,{activate:editorVisible})});
-  const remix=createImageRemixAssistant({fetcher,escapeHtml:esc,icon,pollMs,getContext:()=>({workId:workSession?.getActiveId()||'',environmentId:state.environmentId,prompt:state.draft.prompt,negativePrompt:state.draft.negativePrompt,disabled:editorVisible||state.submitting||state.uncertain||state.loading||Boolean(executionJob())}),applyPrompt:value=>{if(!workSession.hasCurrent()||editorVisible||state.submitting||state.uncertain)return false;cleanupUndo=null;state.draft.prompt=value.prompt;state.draft.negativePrompt=value.negativePrompt;persist();updatePromptFields();return true;},onChange:()=>{if(!applyingWork)persist();paintRemixToggle();},onBusyChange:()=>{workSession?.paint();paintConnection();}});
-  /* The old remix panel has no way in any more: a work saved with it open must not bring it back. */
-  remix.restoreState(saved?.remix?{...saved.remix,opened:false}:saved?.remix);
-  let remixHost=null;
+  /* A remix-made picture's settings carry its run and candidate; reusing them sends that proof with the next generation. */
+  const proofId=value=>typeof value==='string'&&value.length>0&&value.length<=1024&&!/[\\/\u0000-\u001f]/.test(value);
+  const restoreProof=value=>proofId(value?.runId)&&proofId(value?.candidateId)?{runId:value.runId,candidateId:value.candidateId}:null;
+  let generationProof=restoreProof(saved?.remix?.appliedProof);
   // The picker is transient navigation. A work with a source (or an admitted
   // AI operation) must reopen its editor instead of saving an empty chooser.
-  function snapshot(){const editState=!sourceOpening&&editorMounted&&editorRestored?editor.exportState():retainedEditorState,editContext=sourceOpening?sourceOpeningCharacter:characterEdit;return clone({...(['edit-image','create-image'].includes(workWorkspace)?{workspace:workWorkspace}:{}),draft:state.draft,random:state.random,preserveModelSelection,environmentId:state.environmentId,executionBinding:state.executionBinding,remix:remix.exportState(),loraLabels,loraAdvancedByName,cleanupNewlines,upscaleManualTileSize,materials:imageMaterials,materialRuns,remixStage:remixStage.exportState(),collapsedColumns,...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference}),editorVisible,choosingSource:!editing()&&!retainedSource(editState)&&!retainedAiPending(editState),editor:editState,...(characterEditPresent||editContext?{characterEdit:editContext}:{}),selectedId:state.selectedId,file:state.file,jobIds:workJobIds,historyEnvironmentId,jobEnvironments:state.jobEnvironments,imageUncertain:state.uncertain||state.submitting,...(pendingImage&&!pendingImage.imageDataUrl?{pendingImage}:{}),pendingNeedsConfirmation});}
+  function snapshot(){const editState=!sourceOpening&&editorMounted&&editorRestored?editor.exportState():retainedEditorState,editContext=sourceOpening?sourceOpeningCharacter:characterEdit;return clone({...(['edit-image','create-image'].includes(workWorkspace)?{workspace:workWorkspace}:{}),draft:state.draft,random:state.random,preserveModelSelection,environmentId:state.environmentId,executionBinding:state.executionBinding,remix:{appliedProof:generationProof},loraLabels,loraAdvancedByName,cleanupNewlines,upscaleManualTileSize,materials:imageMaterials,materialRuns,remixStage:remixStage.exportState(),...(loraViewPreference===null?{}:{loraAdvanced:loraViewPreference}),editorVisible,choosingSource:!editing()&&!retainedSource(editState)&&!retainedAiPending(editState),editor:editState,...(characterEditPresent||editContext?{characterEdit:editContext}:{}),selectedId:state.selectedId,file:state.file,jobIds:workJobIds,historyEnvironmentId,jobEnvironments:state.jobEnvironments,imageUncertain:state.uncertain||state.submitting,...(pendingImage&&!pendingImage.imageDataUrl?{pendingImage}:{}),pendingNeedsConfirmation});}
   // Keep the full saved edit outside unmounted owners. Reusing an old AI
   // owner would briefly resume its previous job when mounting the next work.
   function suspendEditor(){if(editorMounted&&editorRestored&&!sourceOpening)retainedEditorState=editor.exportState();editor.unmount();editorMounted=false;editorPreparing=false;editorReadyPromise=null;editorRestored=false;editor=createEditor();}
@@ -213,7 +198,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       finishSourceConfirmation(false);sourcePicker.cancelPendingRead();sourcePicker.closeAssets({restoreFocus:false});pendingImage=value.pendingImage||null;pendingNeedsConfirmation=value.pendingNeedsConfirmation===true;sourceOpening=false;sourceOpeningCharacter=null;sourceRevision++;
       characterEdit=restoreCharacterEditSession(value.characterEdit);characterEditPresent=Object.hasOwn(value,'characterEdit');characterEditBusy=false;characterEditError='';
       cleanupUndo=null;state.draft=restoreImageDraft(value.draft);state.random=value.random!==false;preserveModelSelection=value.preserveModelSelection===true;state.environmentId=typeof value.environmentId==='string'?value.environmentId:'';state.executionBinding=composerExecutionBinding(value.executionBinding);state.catalog=null;state.selected=null;state.selectedId=typeof value.selectedId==='string'?value.selectedId:'';state.file=Number.isInteger(value.file)&&value.file>=0?value.file:0;
-      remix.restoreState(value.remix?{...value.remix,opened:false}:value.remix);
+      generationProof=restoreProof(value.remix?.appliedProof);
       workJobIds=jobIds(value.jobIds);imageMaterials=restoreImageMaterials(value.materials);materialRuns=restoreImageMaterialRuns(value.materialRuns,workJobIds||[]);materialsUi.close();remixStage.restoreState(value.remixStage,workJobIds);
       historyEnvironmentId=value.historyEnvironmentId||state.environmentId;
       state.jobEnvironments=restoreComposerJobEnvironments(value.jobEnvironments,[...(workJobIds||[]),state.selectedId].filter(Boolean),state.environmentId);
@@ -222,8 +207,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       upscaleManualTileSize=manualTileSize(state.draft.upscale.tileSize)?state.draft.upscale.tileSize:manualTileSize(value.upscaleManualTileSize)?value.upscaleManualTileSize:1024;
       for(const key of Object.keys(loraLabels))delete loraLabels[key];Object.assign(loraLabels,Object.fromEntries(Object.entries(value.loraLabels||{}).filter(([key,label])=>key.length<1400&&typeof label==='string').slice(-256)));
       loraViewPreference=typeof value.loraAdvanced==='boolean'?value.loraAdvanced:null;for(const key of Object.keys(loraAdvancedByName))delete loraAdvancedByName[key];Object.assign(loraAdvancedByName,Object.fromEntries(Object.entries(value.loraAdvancedByName||{}).filter(([key,advanced])=>key.length<1400&&typeof advanced==='boolean').slice(-256)));const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();
-      for(const name of Object.keys(collapsedColumns))collapsedColumns[name]=value.collapsedColumns?.[name]===true;if(collapsedColumns.settings&&collapsedColumns.result)collapsedColumns.result=false;
-      loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();columnFocus.clear();resultHtml='';stageHtml='';editorVisible=editing();editorStarted=Boolean(retainedSource());choosingSource=!editing()&&!editorStarted&&!retainedAiPending();editSourceError='';
+      loraController?.abort();loraController=null;loraHydrating=false;loraAttempted.clear();loraPresentations.clear();resultHtml='';stageHtml='';editorVisible=editing();editorStarted=Boolean(retainedSource());choosingSource=!editing()&&!editorStarted&&!retainedAiPending();editSourceError='';
       // Filerobot needs the restored edit pane's measured size. Show it before
       // awaiting canvas readiness rather than relying on a later connection poll.
       paintEditorMode();
@@ -244,57 +228,9 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   };
   const aiEdited=ai=>Boolean(ai?.source&&(['generationPrompt','replacementPrompt','scenePrompt','manualReplacementPrompt','manualScenePrompt'].some(key=>text(ai[key]))||ai.hasMask||ai.maskId||ai.points?.length||ai.accepted?.length||ai.candidate||ai.job||ai.jobPoints?.length||ai.comparisonResults?.length||ai.reference||ai.guide||ai.prepared));
   const editorEdited=editor=>Boolean(editor&&(editor.workspaceVersion?basicEdited(editor.basic)||aiEdited(editor.ai):aiEdited(editor)||basicEdited(editor.basic)));
-  const authoredImage=value=>Boolean(value.draft?.prompt?.trim()||value.draft?.negativePrompt?.trim()||value.draft?.loras?.length||value.materials?.length||value.jobIds?.length||value.remix?.source||editorEdited(value.editor)||value.characterEdit?.savedAsset);
+  const authoredImage=value=>Boolean(value.draft?.prompt?.trim()||value.draft?.negativePrompt?.trim()||value.draft?.loras?.length||value.materials?.length||value.jobIds?.length||editorEdited(value.editor)||value.characterEdit?.savedAsset);
   const hasLegacyWork=Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.includeRefiner||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','refiner','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.characterEdit||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);
-  workSession=createComposerWorkSession({kind:'image',deferEmptyWork:true,saveSettingsOnlyDraft:false,hasAuthoredContent:authoredImage,isAuthoringAction:target=>['size','add-lora','remove-lora','reuse','cleanup-apply','starter','peek-take','photo-start'].includes(target.closest('[data-ci-action]')?.dataset.ciAction),acceptsWork:work=>imageWorkSupportsWorkspace(work,workspace),storage,store:workStore,hasLegacyWork,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>newWorkSnapshot(editing()),duplicateSnapshot:value=>({...value,materialRuns:{},remixStage:null,characterEdit:null,selectedId:'',file:0,jobIds:[],jobEnvironments:{},imageUncertain:false,...(value.editor?{editor:{...value.editor,job:null,uncertain:false,jobKind:'edit',jobPoints:[]}}:{})}),isBusy:()=>Boolean(workSession?.hasCurrent()&&(mountingWork||state.loading||remix.busy()||editorPreparing||state.submitting||state.uncertain||state.canceling||sourceOpening||resolveSourceConfirmation||characterEditBusy||!editorSession().canChangeSource||executionJob())),toast,onLastClose:()=>startWork(editing()),onChange:()=>{paintEditorMode();loadPendingEntry();}});
-  function recentWorkKey(work){const snapshot=work.snapshot||{},editor=snapshot.editor||{},ai=editor.workspaceVersion?editor.ai:editor;return JSON.stringify([imageRecentWorkRequests(work),snapshot.file,snapshot.editorVisible,editor.mode,ai?.candidate?.id,ai?.accepted?.at(-1)?.id,ai?.source?.id,editor.basic?.source?.id,editor.basic?.savedResult?.assetId,snapshot.characterEdit?.savedAsset?.assetId]);}
-  function recentWorkItem(work){
-    const cached=recentPreviews.get(work.id),key=recentWorkKey(work);
-    if(cached?.key===key)return {...work,preview:cached.preview,previewStatus:cached.status};
-    const requests=imageRecentWorkRequests(work),known=[state.selected,...state.jobs].filter(job=>requests.some(request=>request.promptId===job?.promptId&&request.environmentId===job.environmentId)),item=imageRecentWorkItem(work,known.length?known:undefined);
-    return item;
-  }
-  const recentWorks=()=>workSession.getRecentItems?workSession.getRecentItems():composerRecentItems(workSession.getState().items);
-  function startView(){
-    if(editing())return '';
-    const disabled=mountingWork||!workSession.canCreateWork(),items=recentWorks().map(recentWorkItem),loadingWorks=mountingWork||workSession.getSaveStatus().phase==='loading';
-    const statusHtml=`${loadingWorks?`<p data-ci-home-works>${esc(tr('loadingWorks'))}</p>`:''}${state.loading&&!editing()?`<p data-ci-home-preparing>${esc(tr('loading'))}</p>`:''}${!editing()&&(state.error||state.connectionError)?`<p>${esc(state.error||state.connectionError)}</p>`:''}`;
-    queueMicrotask(()=>void hydrateRecentPreviews());
-    return renderComposerStart({kind:editing()?'image-edit':'image',title:tr(editing()?'editHomeTitle':'createHomeTitle'),description:tr(editing()?'editHomeHelp':'createHomeHelp'),choices:[{label:composerStartText(editing()?'editImage':'createImage'),description:composerStartText(editing()?'editImageHelp':'createImageHelp'),icon:editing()?'action-edit-image':'image',attributes:`data-ci-action="${editing()?'start-edit':'start-create'}"`,disabled}],openDisabled:disabled,toolsHtml:workSession.renderSaveButton({statusOnly:true}),statusHtml,contentHtml:workSession.renderRecent({items,disabled})});
-  }
-  async function readRecentJob(request,signal){
-    const key=request.environmentId+':'+request.promptId,cached=recentJobs.get(key);if(cached&&cached.expires>Date.now()){if(cached.unavailable)throw new Error('Saved image result unavailable.');return cached.promise||cached.job;}
-    const pending=(async()=>{const url=`/api/comfy/environments/${encodeURIComponent(request.environmentId)}/image/jobs/${encodeURIComponent(request.promptId)}?view=recent`,response=await fetcher(url,{signal}),data=await response.json();if(!response.ok)throw new Error('Saved image result unavailable.');const job=data.job||data;if(job.promptId!==request.promptId||job.environmentId!==request.environmentId)throw new Error('Saved image result owner mismatch.');return job;})();
-    recentJobs.set(key,{promise:pending,expires:Infinity});
-    try{const job=await pending;if(signal.aborted){if(recentJobs.get(key)?.promise===pending)recentJobs.delete(key);throw new DOMException('Image recent view changed.','AbortError');}recentJobs.set(key,{job,expires:['queued','running','submitting','unknown'].includes(job.status)?Date.now()+10000:Infinity});while(recentJobs.size>128)recentJobs.delete(recentJobs.keys().next().value);return job;}
-    catch(error){if(recentJobs.get(key)?.promise===pending){if(signal.aborted||error.name==='AbortError')recentJobs.delete(key);else recentJobs.set(key,{unavailable:true,expires:Date.now()+30000});}throw error;}
-  }
-  async function hydrateRecentPreviews(){
-    if(editing()||!host||workSession.hasCurrent()||recentHydration)return;
-    const own=epoch,rows=recentWorks(),abort=new AbortController();recentController=abort;
-    const queue=rows.filter(work=>{const cached=recentPreviews.get(work.id);return !cached||cached.key!==recentWorkKey(work)||cached.expires<=Date.now();});if(!queue.length){recentController=null;return;}
-    const publish=(work,key,item)=>{
-      if(abort.signal.aborted||own!==epoch)return;
-      recentPreviews.delete(work.id);recentPreviews.set(work.id,{key,preview:item.preview,status:item.previewStatus,expires:item.previewStatus==='pending'?Date.now()+10000:item.previewStatus==='unavailable'?Date.now()+30000:Infinity});while(recentPreviews.size>64)recentPreviews.delete(recentPreviews.keys().next().value);
-      const current=recentWorks().find(row=>row.id===work.id);
-      if(host&&!workSession.hasCurrent()&&current&&recentWorkKey(current)===key)updateComposerRecentPreview(host,work.id,item.preview,{status:item.previewStatus});
-    };
-    const worker=async()=>{while(queue.length&&!abort.signal.aborted&&host&&!workSession.hasCurrent()){
-      const work=queue.shift(),key=recentWorkKey(work),known=imageRecentWorkItem(work,[state.selected,...state.jobs].filter(Boolean));
-      if(known.preview||!imageRecentWorkRequests(work).length){publish(work,key,known);continue;}
-      const jobs=[];let unavailable=false;
-      for(const request of imageRecentWorkRequests(work)){
-        if(abort.signal.aborted||workSession.hasCurrent())break;
-        try{
-          const job=await readRecentJob(request,abort.signal);jobs.push(job);
-          if(imageRecentWorkItem(work,jobs).preview)break;
-        }catch(error){if(error.name==='AbortError'||abort.signal.aborted)return;unavailable=true;}
-      }
-      publish(work,key,imageRecentWorkItem(work,jobs,{unavailable}));
-    }};
-    const pending=Promise.allSettled([worker(),worker()]);recentHydration=pending;
-    try{await pending;}finally{if(recentHydration===pending)recentHydration=null;if(recentController===abort)recentController=null;if(own!==epoch&&host&&!workSession.hasCurrent())queueMicrotask(()=>void hydrateRecentPreviews());else if(host&&!workSession.hasCurrent()&&rows.some(work=>recentPreviews.get(work.id)?.status==='pending')){clearTimeout(recentRetry);recentRetry=setTimeout(()=>void hydrateRecentPreviews(),10000);recentRetry.unref?.();}}
-  }
+  workSession=createComposerWorkSession({kind:'image',deferEmptyWork:true,saveSettingsOnlyDraft:false,hasAuthoredContent:authoredImage,isAuthoringAction:target=>['size','add-lora','remove-lora','reuse','cleanup-apply','starter','peek-take','photo-start'].includes(target.closest('[data-ci-action]')?.dataset.ciAction),acceptsWork:work=>imageWorkSupportsWorkspace(work,workspace),storage,store:workStore,hasLegacyWork,getSnapshot:snapshot,applySnapshot,createSnapshot:()=>newWorkSnapshot(editing()),duplicateSnapshot:value=>({...value,materialRuns:{},remixStage:null,characterEdit:null,selectedId:'',file:0,jobIds:[],jobEnvironments:{},imageUncertain:false,...(value.editor?{editor:{...value.editor,job:null,uncertain:false,jobKind:'edit',jobPoints:[]}}:{})}),isBusy:()=>Boolean(workSession?.hasCurrent()&&(mountingWork||state.loading||editorPreparing||state.submitting||state.uncertain||state.canceling||sourceOpening||resolveSourceConfirmation||characterEditBusy||!editorSession().canChangeSource||executionJob())),toast,onLastClose:()=>startWork(editing()),onChange:()=>{paintEditorMode();loadPendingEntry();}});
   async function startWork(edit=false,entry){const next=newWorkSnapshot(edit);if(entry?.kind==='image'){next.pendingImage=entry.value;next.characterEdit=restoreCharacterEditSession(entry.value.characterEdit);}if(entry?.kind==='prompt'){next.draft.prompt=entry.value.text.slice(0,262144);next.draft.negativePrompt=typeof entry.value.negativePrompt==='string'?entry.value.negativePrompt.slice(0,262144):'';}if(entry?.kind==='settings'){next.draft=restoreImageDraft(entry.value.settings);next.random=false;next.preserveModelSelection=true;}// A picture brought in to edit stays an unsaved draft until something in it is changed, like an empty editor.
     return workSession.createWork({snapshot:next,transient:!entry||entry.kind==='image'&&!next.characterEdit,...(next.characterEdit?{title:t('characterEdit.title',{name:next.characterEdit.context.characterName||t('characterEdit.unnamed')})}:entry?.kind==='settings'?{title:tr('reusedImageName',{name:String(entry.value.name||tr('title')).replace(/\.[^./\\]+$/,'').slice(0,130)})}:{})});}
   function loadPendingEntry(){
@@ -343,7 +279,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       if(entry.kind==='photo'){remixStage.close();setEditorMode(false);startFromPhoto(entry.value.file);return;}
       if(entry.kind==='image')await beginImageEdit(entry.value);
       else{
-        remix.setGenerationProof(null);setEditorMode(false);cleanupUndo=null;
+        generationProof=null;setEditorMode(false);cleanupUndo=null;
         state.draft.prompt=entry.value.text.slice(0,262144);
         if(typeof entry.value.negativePrompt==='string')state.draft.negativePrompt=entry.value.negativePrompt.slice(0,262144);
         persist();paintForm();paintEditorMode();toast(tr('imported'));
@@ -371,7 +307,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(!host||unmounting)return;
     promptPair?.sync();
     const session=editorSession(),empty=!workSession.hasCurrent(),start=host.querySelector('[data-ci-start]');
-    if(!empty)recentController?.abort();
     if(start){start.hidden=editing()||!empty;paintHome(start,!editing()&&empty?startView():'');paintSheet();}
     host.querySelector('.ci-workspace').dataset.emptyWorkspace=String(empty);
     const workbar=host.querySelector('[data-composer-workbar]');if(workbar)workbar.hidden=false;
@@ -401,7 +336,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(empty){const characterReturn=host.querySelector('[data-character-edit-return]');if(characterReturn)characterReturn.hidden=true;}else paintCharacterEdit();
     paintLayout();
     workSession?.paint();
-    if(remixHost)remix.sync();
   }
   function confirmSourceChange(value){
     const dialog=host?.querySelector('[data-ci-source-confirm]');
@@ -480,7 +414,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   const recipe=()=>state.catalog?.recipes?.find(item=>item.id===state.draft.recipeId);
   const requiredLora=row=>recipe()?.requiredLoras?.some(required=>required.name.replaceAll('\\','/')===row.name.replaceAll('\\','/'))===true;
   const path=(suffix,environmentId=state.environmentId)=>`/environments/${encodeURIComponent(environmentId)}${suffix}`;
-  function executionBusy(){return state.submitting||state.uncertain||state.canceling||state.jobs.some(active)||remix.busy()||!editorSession().canChangeSource;}
+  function executionBusy(){return state.submitting||state.uncertain||state.canceling||state.jobs.some(active)||!editorSession().canChangeSource;}
   const api=async(route,body)=>{
     if(body!==undefined&&/\/(?:prepare|generate)$/.test(route))body=composerExecutionRequest(state,body);
     const own=epoch;
@@ -648,7 +582,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       </section><section class="studio-authoring" aria-label="${tr('studioDirection')}">
       <section class="ci-section ci-prompts studio-workarea-card">${paneHeader('studioDirectionKicker','studioDirection','studioDirectionHelp','feather')}<div class="ci-prompt-tools"><label>${tr('cleanupNewlines')}<select data-ci-cleanup-newlines>${['keep','comma','space'].map(mode=>`<option value="${mode}" ${cleanupNewlines===mode?'selected':''}>${tr('newlines_'+mode)}</option>`).join('')}</select></label>${iconButton('cleanup',tr('cleanup'),'action-clean-prompt')}${iconButton('undo-cleanup',tr('undoCleanup'),'action-undo',{disabled:!cleanupUndo})}</div><label class="field"><span>${tr('positive')}</span><textarea data-ci-field="prompt" maxlength="262144" placeholder="${tr('positivePlaceholder')}" required>${esc(d.prompt)}</textarea></label>
         ${r?.supportsNegativePrompt===false?'':`<label class="field"><span>${tr('negative')}</span><textarea class="ci-negative" data-ci-field="negativePrompt" maxlength="262144" placeholder="${tr('negativePlaceholder')}">${esc(d.negativePrompt)}</textarea></label>`}
-        <div data-ci-remix>${remix.render()}</div>
       </section>
       <div class="studio-settings-grid ci-settings-controls"><details class="ci-prompt-options" data-ci-details="prompt-options"><summary>${tr('negative')} · ${tr('cleanup')}</summary><div data-ci-prompt-options>${r?.supportsNegativePrompt===false?`<p class="muted small">${tr('noNegative')}</p>`:''}</div></details>
       <section class="ci-section ci-generation"><div class="ci-section-heading"><h2>${tr('generation')}</h2><div class="ci-presets">${['square','portrait','landscape'].map(key=>button('size',tr(key),{value:key})).join('')}</div></div>
@@ -743,7 +676,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function settingsView(job){const s=job.settings;if(!s)return '';if(job.purpose)return `<details class="ci-result-settings"><summary title="${esc(tr('details'))}">${renderIcon('circle-info',{size:18})}<span>${tr('details')}</span></summary><dl><dt>${esc(t('imageRemixStage.details'))}</dt><dd>${esc(t('imageRemixStage.referenceMade'))}</dd><dt>${tr('preset')}</dt><dd>${esc(s.recipeId||s.engine||'')}</dd><dt>${esc(t('imageRemixStage.instruction'))}</dt><dd>${esc(s.replacementPrompt||s.prompt||'')}</dd></dl></details>`;return `<details class="ci-result-settings"><summary title="${esc(tr('details'))}">${renderIcon('circle-info',{size:18})}<span>${tr('details')}</span></summary><dl><dt>${tr('preset')}</dt><dd>${esc(s.recipeId)}</dd>${s.modelName?`<dt>${tr('model')}</dt><dd>${esc(s.modelName)}</dd>`:''}<dt>${tr('size')}</dt><dd>${s.width} × ${s.height}</dd><dt>${tr('usedSeed')}</dt><dd>${esc(s.generation?.seed)}</dd><dt>${tr('sampling')}</dt><dd>${esc(s.generation?.steps)} / CFG ${esc(s.generation?.cfg)} / ${esc(s.generation?.sampler)} / ${esc(s.generation?.scheduler)}</dd></dl><pre>${esc(s.prompt)}</pre></details>`;}
   const executionJob=()=>state.jobs.find(item=>item.status==='running')||state.jobs.find(active);
-  const submitBlocked=()=>!!onePicture||remix.busy()||!workSession.hasCurrent()||!state.catalog||!recipe()?.available||modelSetupMissing()||state.submitting||state.uncertain||state.draft.includeUpscale&&upscaleAvailability()?.available===false;
+  const submitBlocked=()=>!!onePicture||!workSession.hasCurrent()||!state.catalog||!recipe()?.available||modelSetupMissing()||state.submitting||state.uncertain||state.draft.includeUpscale&&upscaleAvailability()?.available===false;
   function submitView(){return `<div class="ci-submit"><small${workStore?' hidden':''}>${tr(state.storageError?'storageError':'local')}</small><div class="ci-run-controls">${workSession.renderSaveButton()}<button class="button primary" type="submit" form="ci-generation-form" ${submitBlocked()?'disabled':''}>${icon('play')}${tr(state.submitting?'submitting':'generate')}</button><button type="button" class="button" data-ci-action="stop" hidden>${tr('stop')}</button></div></div>`;}
   function executionView(){return renderComposerExecution({label:tr('generate'),attributes:'data-ci-execution',statusNotices:'<p class="ci-error" data-ci-form-error role="alert"></p><div class="ci-dock-notices" data-ci-execution-notices></div>',actions:`<div data-ci-connection>${connectionNotice()}</div><div data-ci-submit>${submitView()}</div>`});}
   function paintRecipe(){
@@ -754,10 +687,10 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function paintExecution(){
     if(!host)return;
-    const job=executionJob(),node=job?.progress?.node||{},waiting=state.loading||!settled,working=Boolean(job||remix.busy()||state.submitting),status=job?.status||(state.submitting||remix.busy()?'queued':waiting?'loading':state.uncertain||state.error||state.historyError||state.catalog&&state.connectionError?'failed':state.catalog&&recipe()?.available&&!modelSetupMissing()?'ready':state.catalog?'blocked':'disconnected');
+    const job=executionJob(),node=job?.progress?.node||{},waiting=state.loading||!settled,working=Boolean(job||state.submitting),status=job?.status||(state.submitting?'queued':waiting?'loading':state.uncertain||state.error||state.historyError||state.catalog&&state.connectionError?'failed':state.catalog&&recipe()?.available&&!modelSetupMissing()?'ready':state.catalog?'blocked':'disconnected');
     const start=Date.parse(job?.startedAt||job?.createdAt),end=Date.parse(job?.finishedAt)||Date.now(),elapsedMs=Number.isFinite(start)?Math.max(0,end-start):null;
     const preparation=preparationHint();
-    const title=job?jobTitle(job):remix.busy()?t('imageRemix.running'):state.submitting?tr('submitting'):waiting?'':state.catalog&&state.connectionError?tr('connectionError'):state.catalog?tr(modelSetupMissing()?'manualModelNeeded':recipe()?.available?'ready':'unavailable'):engineOff()?'':preparation?.title || tr(state.environments.length?'offline':'noEnvironment');
+    const title=job?jobTitle(job):state.submitting?tr('submitting'):waiting?'':state.catalog&&state.connectionError?tr('connectionError'):state.catalog?tr(modelSetupMissing()?'manualModelNeeded':recipe()?.available?'ready':'unavailable'):engineOff()?'':preparation?.title || tr(state.environments.length?'offline':'noEnvironment');
     const summary=[state.draft.modelName||recipe()?.name,Number.isFinite(state.draft.width)&&Number.isFinite(state.draft.height)?`${state.draft.width} × ${state.draft.height}`:''].filter(Boolean).join(' · ');
     const connectionDetail=state.connectionError||preparation?.detail||tr(state.environments.length?'offlineHelp':'registerHelp');
     const detail=job?`${hasObservedProgress(node)?`${node.value} / ${node.max} · `:''}${runningStage(job)==='upscaling'?tr('baseImageReady'):job.name||tr('result')}`:!waiting&&!state.catalog?(engineOff()?'':connectionDetail):waiting?'':summary;
@@ -770,12 +703,9 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   function hasObservedProgress(node){return Number.isFinite(node.value)&&Number.isFinite(node.max)&&node.max>0;}
   function columnView(name,label,content){
-    const id=`ci-${name}-content`,collapsed=collapsedColumns[name];
-    const railLabel=columnLabel(name),expand=tr('expandColumn',{name:railLabel});
-    return `<section class="ci-column" data-ci-column="${name}" data-collapsed="${collapsed}" aria-label="${esc(label)}"${name==='settings'?' data-sf-drawer-panel data-sf-drawer-scroll':''}><div class="ci-column-heading composer-panel-header" ${collapsed?'hidden':''}>${name==='result'?paneHeader('studioOutput','studioPreview','studioPreviewHelp','image'):`<h2>${esc(label)}</h2>`}${headerCollapse(name,name==='settings'?'left':'right')}</div><button type="button" class="ci-column-rail composer-region-rail" data-ci-action="toggle-column" data-value="${name}" aria-label="${esc(expand)}" title="${esc(expand)}" data-composer-tooltip="${esc(expand)}" aria-controls="${id}" aria-expanded="${!collapsed}" ${collapsed?'':'hidden'}><img class="icon" src="/public/icons/chevron-${name==='settings'?'right':'left'}.svg" alt="" aria-hidden="true"><span>${esc(railLabel)}</span></button><div id="${id}" class="ci-column-body" data-ci-column-content ${collapsed?'hidden':''}>${content}</div></section>`;
+    const id=`ci-${name}-content`;
+    return `<section class="ci-column" data-ci-column="${name}" aria-label="${esc(label)}"${name==='settings'?' data-sf-drawer-panel data-sf-drawer-scroll':''}><div class="ci-column-heading composer-panel-header">${name==='result'?paneHeader('studioOutput','studioPreview','studioPreviewHelp','image'):`<h2>${esc(label)}</h2>`}</div><div id="${id}" class="ci-column-body">${content}</div></section>`;
   }
-  const columnLabel=name=>tr(name==='settings'?'settingsColumn':'result');
-  const headerCollapse=(name,side)=>iconButton('toggle-column',tr('collapseColumn',{name:columnLabel(name)}),side==='left'?'chevron-left':'chevron-right',{value:name,className:'composer-region-collapse panel-header-toggle',attributes:`data-ci-side="${side}" aria-controls="ci-${name}-content" aria-expanded="${!collapsedColumns[name]}"`});
   function dividerView(){
     return `<div class="composer-region-divider panel-resize-gap" data-ci-divider="main"></div>`;
   }
@@ -786,54 +716,22 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const stage=host.querySelector('.ci-stage'),ratio=Number(stage?.style.getPropertyValue('--ci-media-ratio'))||2/3;
     const availableWidth=host.clientWidth||host.parentElement?.clientWidth||window.innerWidth;
     const preferredWidths=Object.fromEntries(['result'].map(name=>[name,parseFloat(columns?.style.getPropertyValue(`--ci-${name}-width`))]));
-    const layout=imageComposerColumnLayout({availableWidth,previewHeight:window.innerHeight*.62,ratio,collapsedColumns,preferredWidths,...readPanelGeometry(columns)});
+    const layout=imageComposerColumnLayout({availableWidth,previewHeight:window.innerHeight*.62,ratio,preferredWidths,...readPanelGeometry(columns)});
     for(const column of host.querySelectorAll('[data-ci-column]')){
-      const name=column.dataset.ciColumn,collapsed=editing()?collapsedColumns[name]:false;
-      column.dataset.collapsed=String(collapsed);
-      if(name==='result')columns.dataset.resultCollapsed=String(collapsed);
-      column.querySelector('.ci-column-heading').hidden=collapsed;
-      column.querySelector('.ci-column-rail').hidden=!collapsed;
-      column.querySelector('[data-ci-column-content]').hidden=collapsed;
-      const rail=column.querySelector('.ci-column-rail'),railLabel=columnLabel(name),expand=tr('expandColumn',{name:railLabel});
-      rail.setAttribute('aria-expanded',String(!collapsed));rail.setAttribute('aria-label',expand);rail.setAttribute('title',expand);rail.dataset.composerTooltip=expand;rail.querySelector('span').textContent=railLabel;
-      if(name==='settings')columns?.style.setProperty('--ci-settings-track',collapsed?'var(--composer-collapsed-width,20px)':'minmax(0,1fr)');
+      const name=column.dataset.ciColumn;
+      if(name==='settings')columns?.style.setProperty('--ci-settings-track','minmax(0,1fr)');
       else{
         columns?.style.setProperty(`--ci-${name}-default`,`${layout.widths[name]}px`);
-        columns?.style.setProperty(`--ci-${name}-track`,collapsed?'var(--composer-collapsed-width,20px)':collapsedColumns.settings?'minmax(0,1fr)':`var(--ci-${name}-width,var(--ci-${name}-default))`);
-        if(!collapsed&&!collapsedColumns.settings&&Number.isFinite(preferredWidths[name])&&preferredWidths[name]!==layout.widths[name])columns?.style.setProperty(`--ci-${name}-width`,`${layout.widths[name]}px`);
+        columns?.style.setProperty(`--ci-${name}-track`,`var(--ci-${name}-width,var(--ci-${name}-default))`);
+        if(Number.isFinite(preferredWidths[name])&&preferredWidths[name]!==layout.widths[name])columns?.style.setProperty(`--ci-${name}-width`,`${layout.widths[name]}px`);
       }
-    }
-    for(const control of host.querySelectorAll('.composer-region-collapse[data-ci-action="toggle-column"]')){
-      const name=control.dataset.value,collapsed=collapsedColumns[name],label=tr(collapsed?'expandColumn':'collapseColumn',{name:columnLabel(name)});
-      control.setAttribute('aria-expanded',String(!collapsed));control.setAttribute('aria-label',label);control.setAttribute('title',label);control.dataset.composerTooltip=label;
-      control.querySelector('img').src=`/public/icons/chevron-${(control.dataset.ciSide==='left')!==collapsed?'left':'right'}.svg`;
     }
     paintShape();
     for(const control of host.querySelectorAll('[data-ci-action="add-lora"]'))control.disabled=!state.catalog||state.submitting||state.draft.loras.length>=64;
   }
-  function rememberColumnFocus(element){
-    const column=element?.closest?.('[data-ci-column]');
-    if(column&&element.closest('[data-ci-column-content]'))columnFocus.set(column.dataset.ciColumn,{element,start:element.selectionStart,end:element.selectionEnd});
-  }
-  function toggleColumn(name){
-    if(!Object.hasOwn(collapsedColumns,name))return;
-    const column=host.querySelector(`[data-ci-column="${name}"]`);
-    if(!column)return;
-    const focusInside=column.contains(document.activeElement);
-    if(!collapsedColumns[name]&&focusInside)rememberColumnFocus(document.activeElement);
-    collapsedColumns[name]=!collapsedColumns[name];if(collapsedColumns[name])collapsedColumns[name==='settings'?'result':'settings']=false;paintLayout();persist();
-    if(collapsedColumns[name]){if(focusInside)column.querySelector('.ci-column-rail').focus();}
-    else{
-      const remembered=columnFocus.get(name);
-      if(remembered?.element.isConnected){remembered.element.focus();if(typeof remembered.element.setSelectionRange==='function'&&remembered.start!==null)try{remembered.element.setSelectionRange(remembered.start,remembered.end);}catch{}}
-      else{
-        [...host.querySelectorAll(`.composer-region-collapse[data-value="${name}"]`)].find(control=>!control.closest('[hidden]'))?.focus();
-      }
-    }
-  }
   function createPaneView(){return `
         <div class="studio-heading"><div><span class="studio-kicker">${tr('studioKicker')}</span><h1>${tr('studioTitle')}</h1></div><p>${tr('studioHelp')}</p></div>
-        <div class="ci-scroll"><div class="ci-columns studio-layout">${columnView('settings',tr('settingsColumn'),`<div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${icon('x')}</button></div><div data-ci-form>${fields()}</div>`)}${dividerView()}<div class="ci-v2-main"><div class="sf-wash" data-sf-wash aria-hidden="true"></div><div class="ci-stage-workspace">${columnView('result',tr('result'),`<div class="ci-results" data-ci-results>${resultView()}</div>`)}<div id="ci-remix-overlay" data-ci-remix-overlay></div></div><div class="ci-v2-dock" data-sf-composer><div data-sf-recipe-slot></div><div data-ci-prompt-dock></div><div class="ci-materials" data-ci-materials></div>${executionView()}</div></div></div></div>
+        <div class="ci-scroll"><div class="ci-columns studio-layout">${columnView('settings',tr('settingsColumn'),`<div class="sf-drawer-head"><h2>${esc(st('settings'))}</h2><button type="button" class="sf-drawer-close" data-sf-close aria-label="${esc(st('closeSettings'))}" title="${esc(st('closeSettings'))}">${icon('x')}</button></div><div data-ci-form>${fields()}</div>`)}${dividerView()}<div class="ci-v2-main"><div class="sf-wash" data-sf-wash aria-hidden="true"></div><div class="ci-stage-workspace">${columnView('result',tr('result'),`<div class="ci-results" data-ci-results>${resultView()}</div>`)}</div><div class="ci-v2-dock" data-sf-composer><div data-sf-recipe-slot></div><div data-ci-prompt-dock></div><div class="ci-materials" data-ci-materials></div>${executionView()}</div></div></div></div>
         <div data-ci-dialogs></div>${modelSettingsDialog()}<dialog class="ci-image-dialog" aria-label="${tr('enlarge')}"><div class="ci-dialog-header"><strong>${tr('result')}</strong>${button('close-preview',tr('close'))}</div><img alt="${tr('result')}"></dialog>`;}
   function editPaneView(){return `<div class="studio-heading" data-ci-edit-heading><div><h1>${tr('editTitle')}</h1></div></div><section class="ie-review character-edit-return" data-character-edit-return hidden></section><div class="ci-edit-landing" data-ci-edit-landing><div data-ci-source-picker></div></div><div class="ci-editor-slot" data-ci-editor></div><p class="ci-error" data-ci-source-error role="alert" hidden></p>`;}
   function ensureCreateDom(){
@@ -851,7 +749,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
       },
     });
     const Resize=globalThis.ResizeObserver||window.ResizeObserver;if(typeof Resize==='function'){layoutObserver=new Resize(()=>paintLayout());layoutObserver.observe(pane.querySelector('.ci-columns'));}
-    mountRemix();stageFrame.mount(host.querySelector('.ci-workspace'));imageDeck?.unmount();imageDeck=mountImageSettingsDeck(host.querySelector('[data-ci-column=settings] .sf-drawer-head')?.parentElement);paintLayout();
+    stageFrame.mount(host.querySelector('.ci-workspace'));imageDeck?.unmount();imageDeck=mountImageSettingsDeck(host.querySelector('[data-ci-column=settings] .sf-drawer-head')?.parentElement);paintLayout();
   }
   function ensureEditDom(){if(!host||editDomReady)return;editDomReady=true;host.querySelector('[data-ci-edit-pane]').innerHTML=editPaneView();sourcePickerMounted=true;sourcePicker.mount(host.querySelector('[data-ci-source-picker]'));}
   function ensureEditorReady(){
@@ -889,16 +787,13 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const slot=host?.querySelector('[data-ci-form]');if(!slot)return;
     const opened=[...host.querySelectorAll('details[open][data-ci-details]')].map(item=>item.dataset.ciDetails),focused=document.activeElement,focusKey=host.contains(focused)?focused.dataset.ciField:null,start=focused?.selectionStart,end=focused?.selectionEnd;
     const scrolls=['.studio-ingredients','.studio-authoring','.ci-scroll'].map(selector=>[selector,host.querySelector(selector)?.scrollTop||0]);
-    const retainedRemix=host.querySelector('[data-ci-remix]');
-    slot.innerHTML=fields();placeImagePromptDock(host);if(retainedRemix&&retainedRemix===remixHost)host.querySelector('[data-ci-remix]').replaceWith(retainedRemix);for(const item of host.querySelectorAll('[data-ci-details]'))if(opened.includes(item.dataset.ciDetails))item.open=true;
-    mountRemix();paintModelSettings();promptPair?.attachOption();
+    slot.innerHTML=fields();placeImagePromptDock(host);for(const item of host.querySelectorAll('[data-ci-details]'))if(opened.includes(item.dataset.ciDetails))item.open=true;
+    paintModelSettings();promptPair?.attachOption();
     paintLoras();paintExecution();materialsUi.paint();
     if(focusKey){const replacement=host.querySelector(`[data-ci-field="${focusKey}"]`);replacement?.focus();if(start!==null&&typeof replacement?.setSelectionRange==='function')try{replacement.setSelectionRange(start,end);}catch{}}
     for(const [selector,top] of scrolls){const element=host.querySelector(selector);if(element)element.scrollTop=top;}
     paintedFormContext=formContext();
   }
-  function paintRemixToggle(){const button=host?.querySelector('[data-ci-action="toggle-remix"]');if(button)button.setAttribute('aria-expanded',String(remix.exportState().opened));}
-  function mountRemix(){if(!workSession.hasCurrent()||editorVisible)return;const next=host?.querySelector('[data-ci-remix]');if(next&&next!==remixHost){remixHost=next;remix.mount(next);}if(remixHost)remix.sync();paintRemixToggle();}
   function paintConnection(){
     if(!host)return;
     const slot=host.querySelector('[data-ci-connection]');if(slot){const launcher=slot.querySelector('[data-ci-action=launcher]');if(settled&&!state.loading&&!state.catalog&&!engineOff()){if(!launcher)slot.innerHTML=connectionNotice();else {const label=preparationHint()?.actionLabel || tr('launcher');if(launcher.textContent!==label)launcher.textContent=label;}}else if(slot.firstChild)slot.replaceChildren();}
@@ -1029,7 +924,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
   }
   async function submit(ticket){
     if(onePicture && onePicture!==ticket)return;
-    if(remix.busy()||!workSession.hasCurrent()||state.loading||checking||state.submitting||state.uncertain||!recipe()?.available||modelSetupMissing()||state.draft.includeUpscale&&upscaleAvailability()?.available===false)return;
+    if(!workSession.hasCurrent()||state.loading||checking||state.submitting||state.uncertain||!recipe()?.available||modelSetupMissing()||state.draft.includeUpscale&&upscaleAvailability()?.available===false)return;
     const form=host?.querySelector('form');if(!form?.reportValidity())return;
     // Fetch the selected target and its current catalog at admission, then let
     // the backend guard that exact binding through preparation and dispatch.
@@ -1047,7 +942,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     const own=epoch,settings=clone(state.draft),sent={prompt:state.draft.prompt,materials:clone(imageMaterials)};settings.prompt=composeImagePrompt(settings.prompt,imageMaterials);if(recipe().supportsNegativePrompt===false)settings.negativePrompt='';
     if(state.random){const buffer=new Uint32Array(1);globalThis.crypto.getRandomValues(buffer);settings.generation.seed=buffer[0];}
     state.submitting=true;state.error='';persist();paintForm();paintConnection();
-    try{const proof=remix.getGenerationProof(),data=await api(path('/image/generate'),{settings,...(proof?{remix:proof}:{})});const job=data.job;state.selectedId=job?.promptId||data.prompt_id;
+    try{const proof=generationProof?{...generationProof}:null,data=await api(path('/image/generate'),{settings,...(proof?{remix:proof}:{})});const job=data.job;state.selectedId=job?.promptId||data.prompt_id;
       if(ticket)rememberPictureReview(storage,ticket.environmentId,state.selectedId,ticket.grant.reviewTicket);
       rememberComposerJobEnvironment(state,state.selectedId);if(workJobIds!==null&&!workJobIds.includes(state.selectedId))workJobIds.push(state.selectedId);if(sent.materials.length)materialRuns[state.selectedId]=sent;state.file=0;state.selected={...job,promptId:state.selectedId,settings:data.settings||job?.settings||settings,graph:data.graph||job?.graph};state.jobs=[state.selected,...state.jobs.filter(item=>item.promptId!==state.selectedId)];paintResults();await poll();}
     catch(error){if(error.name!=='AbortError'){state.error=error.message;if(!error.statusCode||error.statusCode>=500){state.uncertain=true;state.error=tr('networkHelp');}paintResults();}}
@@ -1074,7 +969,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     }
     if(modelKeys.includes(key)){field.title=String(value);const recipeField=host?.querySelector('[data-ci-field=recipeId]');if(recipeField)recipeField.title=[recipe()?.name,...modelFileNames()].filter(Boolean).join('\n');const status=host?.querySelector('.ci-model-status');if(status){status.textContent=modelSetupMissing()?tr('manualModelNeeded'):'Ready';status.dataset.ready=String(!modelSetupMissing());status.dataset.studioState=modelSetupMissing()?'setup':'ready';}paintExecution();}
     if(key==='width'||key==='height')paintShape();
-    if(key==='prompt'||key==='negativePrompt'){cleanupUndo=null;updatePromptFields();remix.sync();}
+    if(key==='prompt'||key==='negativePrompt'){cleanupUndo=null;updatePromptFields();}
     if(key==='upscale.target'){const summary=host?.querySelector('[data-ci-upscale-target]');if(summary)summary.textContent=String(value).toUpperCase();}
     if(key==='output.subfolder'){
       const output=host?.querySelector('.ci-output-folder'),template=document.createElement('div');template.innerHTML=outputFolderView();
@@ -1106,7 +1001,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='close-model-settings'){setModelSettingsOpen(false);return;}
     if(name==='photo-start'){const input=host.querySelector('[data-ci-photo]');if(input){input.value='';input.click();}return;}
     if(name==='remix-open'){const job=state.selected,files=imageFiles(job),file=files[state.file]||files[0];if(job&&file)void remixStage.open(job,file);return;}
-    if(name==='toggle-column'){toggleColumn(value);return;}
     if(name==='resume-edit'){choosingSource=false;setEditorMode(true);return;}
     if(name==='change-image'){if(!sourceOpening&&editorSession().canChangeSource){choosingSource=true;paintEditorMode();persist();}return;}
     if(name==='cancel-source'||name==='confirm-source'){finishSourceConfirmation(name==='confirm-source');return;}
@@ -1161,16 +1055,16 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(name==='open-recent')return openRecent(value);
     if(name==='rail-more'){state.railAll=!state.railAll;paintResults();return;}
     if(name==='peek-close'){state.peek=null;paintResults();return;}
-    if(name==='peek-take'){const job=state.peek;state.peek=null;if(job?.settings){cleanupUndo=null;state.draft=restoreImageDraft(job.settings);takeRunMaterials(job.promptId);remix.setGenerationProof(job.settings.remix);state.random=false;persist();paintForm();hydrateLoras();toast(st('tookSettings'));}paintResults();return;}
+    if(name==='peek-take'){const job=state.peek;state.peek=null;if(job?.settings){cleanupUndo=null;state.draft=restoreImageDraft(job.settings);takeRunMaterials(job.promptId);generationProof=restoreProof(job.settings.remix);state.random=false;persist();paintForm();hydrateLoras();toast(st('tookSettings'));}paintResults();return;}
     if(name==='starter'){const idea=starterIdeas[Number(value)];if(!idea||String(state.draft.prompt||'').trim())return;const sheet=host.querySelector('[data-ci-sheet]');if(sheet){sheet.classList.remove('is-developing');void sheet.offsetWidth;sheet.classList.add('is-developing');}state.draft.prompt=idea[1];persist();paintForm();host.querySelector('[data-sf-composer] textarea')?.focus();return;}
     if(name==='file'){state.file=Number(value);paintResults();persist();return;}
-    if(name==='reuse'&&state.selected?.settings&&!state.selected.purpose){cleanupUndo=null;state.draft=restoreImageDraft(state.selected.settings);takeRunMaterials(state.selected.promptId);remix.setGenerationProof(state.selected.settings.remix);if(manualTileSize(state.draft.upscale.tileSize))upscaleManualTileSize=state.draft.upscale.tileSize;state.random=false;persist();paintForm();hydrateLoras();return;}
+    if(name==='reuse'&&state.selected?.settings&&!state.selected.purpose){cleanupUndo=null;state.draft=restoreImageDraft(state.selected.settings);takeRunMaterials(state.selected.promptId);generationProof=restoreProof(state.selected.settings.remix);if(manualTileSize(state.draft.upscale.tileSize))upscaleManualTileSize=state.draft.upscale.tileSize;state.random=false;persist();paintForm();hydrateLoras();return;}
     if(name==='workflow'&&state.selected){const job=state.selected;return openWorkflow({name:job.name||'Image',environmentId:composerJobEnvironment(state,job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'});}
     if(name==='stop'){state.canceling=true;paintResults();try{await api(path('/cancel',composerJobEnvironment(state,value)),{promptId:value});toast(tr('cancelRequested'));await poll();}finally{if(own===epoch){state.canceling=false;paintResults();}}}
   }
   function unmount(){
     if(host && pendingEntry?.value?.approval)pendingEntry=null;
-    onePicture=null;promptPair=null;aiSetup.close({notify:false,restoreFocus:false});if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;recentController?.abort();clearTimeout(recentRetry);if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;remix.unmount();remixHost=null;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
+    onePicture=null;promptPair=null;aiSetup.close({notify:false,restoreFocus:false});if(host&&workSession.hasCurrent())lastWorkspaceWork.set(workspace,workSession.getActiveId());unmounting=true;if(host&&!applyingWork)persist();workSession.unmount();finishSourceConfirmation(false);sourceRevision++;if(editorMounted||editorPreparing)suspendEditor();if(sourceOpening)characterEdit=sourceOpeningCharacter;sourceOpening=false;sourceOpeningCharacter=null;sourcePicker.unmount();sourcePickerMounted=false;createDomReady=false;editDomReady=false;picker.cancel();loraPicker.unmount();const modelPanel=host?.querySelector('[data-ci-model-settings]');if(modelPanel?.open)modelPanel.close();host?.querySelector('.ci-image-dialog[open]')?.close();if(state.submitting)state.uncertain=true;epoch++;controller?.abort();layoutObserver?.disconnect();layoutObserver=null;stageFrame.unmount();imageDeck?.unmount();imageDeck=null;clearInterval(timer);host=null;polling=false;checking=false;liveChecking=false;environmentStamp='';loraHydrating=false;loraAttempted.clear();loraPresentations.clear();state.submitting=false;state.canceling=false;resultHtml='';unmounting=false;}
   function mount(element,options={}){const previousWorkspace=workspace;unmount();workspace=options.workspace==='edit'?'edit':'create';editorVisible=editing();const explicitEntry=composerWorkEntry(element.ownerDocument?.defaultView?.location.hash,'image');if(previousWorkspace!==workspace||explicitEntry||!options.restoreCurrent||!workSession.hasCurrent())workSession.showHome();mountingWork=true;state.loading=true;settled=false;host=element;controller=new AbortController();host.innerHTML=render();const signal=controller.signal;
     paintEditorMode();
     // Reflow all columns before splitter bounds inspect peer widths from the previous viewport.
@@ -1179,7 +1073,6 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     host.querySelector('[data-ci-source-confirm]').addEventListener('close',()=>{if(resolveSourceConfirmation)finishSourceConfirmation(false);},{signal});
     host.addEventListener('error',event=>{if(event.target.matches?.('.ci-lora-thumb > img'))event.target.remove();else if(event.target.matches?.('.ci-live-preview > img'))event.target.hidden=true;},{signal,capture:true});
     host.addEventListener('load',event=>{const image=event.target;if(image.matches?.('.ci-stage img')&&image.naturalWidth>0&&image.naturalHeight>0){image.closest('.ci-stage').style.setProperty('--ci-media-ratio',String(image.naturalWidth/image.naturalHeight));paintLayout();}},{signal,capture:true});
-    host.addEventListener('focusin',event=>rememberColumnFocus(event.target),{signal});
     host.addEventListener('close',event=>{if(event.target.matches('[data-ci-model-settings]'))host?.querySelector('[data-ci-action="model-settings"]')?.setAttribute('aria-expanded','false');},{signal,capture:true});
     host.addEventListener('invalid',event=>{for(let parent=event.target.parentElement;parent&&parent!==host;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;if(event.target.closest('[data-ci-model-settings]'))setModelSettingsOpen(true);const column=event.target.closest('[data-ci-column]');if(column&&collapsedColumns[column.dataset.ciColumn]){collapsedColumns[column.dataset.ciColumn]=false;paintLayout();persist();}},{signal,capture:true});
     host.addEventListener('change',event=>{if(event.target.matches('[data-ci-photo]'))startFromPhoto(event.target.files?.[0]);},{signal});
@@ -1213,7 +1106,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     timer=setInterval(async()=>{if(document.hidden||mountingWork)return;if(!workSession.hasCurrent())return;const live=state.jobs.some(active)||imageJobBasePreview(state.selected,composerJobEnvironment(state,state.selectedId));const inspect=Date.now()>=nextPollAt;if(!live&&!inspect)return;if(inspect)nextPollAt=Date.now()+pollMs;if(workSession.hasCurrent())void poll();},Math.min(pollMs,livePollMs));timer.unref?.();
   }
   function busyForSettings(){
-    return pendingEntry||entryPromise||state.submitting||state.uncertain||state.canceling||remix.busy()||sourceOpening||resolveSourceConfirmation||!editorSession().canChangeSource||workSession.hasCurrent()&&executionJob();
+    return pendingEntry||entryPromise||state.submitting||state.uncertain||state.canceling||sourceOpening||resolveSourceConfirmation||!editorSession().canChangeSource||workSession.hasCurrent()&&executionJob();
   }
   return {render,mount,unmount,openRecommendedPair(value){
     if(value?.signal?.aborted||!value?.settings?.modelName||!value.settings.loras?.length||!value.environment?.environmentId||busyForSettings())return false;
@@ -1229,7 +1122,7 @@ export function createImageComposer({escapeHtml,icon=()=>'',toast=()=>{},navigat
     if(value.characterEdit){
       const incoming=restoreCharacterEditSession(value.characterEdit);
       if(!incoming||incoming.canceled||incoming.appliedAssetId||value.assetId!==incoming.context.sourceAssetId)return false;
-      if(pendingEntry||entryPromise||state.submitting||state.uncertain||state.canceling||remix.busy()||characterEditBusy||sourceOpening||resolveSourceConfirmation||!editorSession().canChangeSource||workSession.hasCurrent()&&executionJob()){toast(tr('editSourceBusy'));return false;}
+      if(pendingEntry||entryPromise||state.submitting||state.uncertain||state.canceling||characterEditBusy||sourceOpening||resolveSourceConfirmation||!editorSession().canChangeSource||workSession.hasCurrent()&&executionJob()){toast(tr('editSourceBusy'));return false;}
       persist();pendingEntry={kind:'image',value:{...value,characterEdit:incoming}};navigate('edit','image');queueMicrotask(loadPendingEntry);return true;
     }
     // Route mounting restores the selected work snapshot. Keep an incoming

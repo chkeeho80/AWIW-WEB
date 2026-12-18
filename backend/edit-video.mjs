@@ -14,7 +14,6 @@ import { fileSignature as signature } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 import { IMAGE_MIME, VIDEO_MIME } from './media-types.mjs';
 
-export const VIDEO_EDIT_JSON_LIMIT = 15 * 1024 ** 2;
 export const VIDEO_EDIT_STATE_MAX_BYTES = 64 * 1024 ** 2;
 const RENDER_METADATA_RESERVE_BYTES = 8192, UPLOAD_METADATA_RESERVE_BYTES = 2048;
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -43,8 +42,6 @@ async function anchor(directory, create = true) {
     const stat = await fs.lstat(target); if (!stat.isDirectory() || stat.isSymbolicLink() || stat.dev !== initial.dev || stat.ino !== initial.ino || key(await fs.realpath(target)) !== key(root)) throw fail(409, 'The editing folder moved. Restore it before continuing.');
   } };
 }
-// Shared trusted media owners use the same non-redirected storage boundary.
-export {anchor as createVideoEditStorageAnchor};
 
 // This owner uses registered-original snapshots and private uploads. It never
 // accepts an input path, URL, FFmpeg option or arbitrary filter from a caller.
@@ -72,13 +69,15 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   let works = null;
   if (worksDirectory) {
     works = createWorksStore({ dataDir: worksDirectory });
-    try {
-      if (works.has('edit-video')) state.works = works.read('edit-video').state.items;
-      else {
-        works.bringIn('edit-video', { revision: 0, state: { items: state.works } }, 'edit-video/state.json');
-        if (!isDeepStrictEqual(works.read('edit-video').state.items, state.works)) { works.forget('edit-video'); throw new Error('The video editing works did not read back the same from the database.'); }
-        try { await fs.copyFile(stateFile, stateFile + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-      }
+    if (works.has('edit-video')) {
+      // Once moved, state.json keeps no works: the database is the only copy, so a failed read keeps it and stops here.
+      try { state.works = works.read('edit-video').state.items; }
+      catch (error) { works.close(); throw fail(503, 'The video editing works could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing videos. (' + error.message + ')'); }
+    } else try {
+      // Only the copy brought in just now is undone; state.json still holds these works.
+      works.bringIn('edit-video', { revision: 0, state: { items: state.works } }, 'edit-video/state.json');
+      if (!isDeepStrictEqual(works.read('edit-video').state.items, state.works)) throw new Error('The video editing works did not read back the same from the database.');
+      try { await fs.copyFile(stateFile, stateFile + '.moved-' + new Date().toISOString().replace(/[:.]/g, '-')); } catch (error) { if (error.code !== 'ENOENT') throw error; }
     } catch (error) { console.error('AWIW video editing works stay in state.json:', error.message); try { works.forget('edit-video'); } catch {} works.close(); works = null; }
   }
   const fileState = () => works ? { ...state, works: [] } : state;

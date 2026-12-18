@@ -5,14 +5,6 @@
 
 const clamp = (value, low, high) => Math.min(high, Math.max(low, value));
 
-export function monoSamples(channels) {
-  const list = Array.isArray(channels) ? channels : [channels];
-  if (list.length === 1) return list[0];
-  const out = new Float32Array(list[0].length);
-  for (const channel of list) for (let index = 0; index < out.length; index++) out[index] += channel[index] / list.length;
-  return out;
-}
-
 function downsample(samples, sampleRate, target) {
   const factor = Math.max(1, Math.floor(sampleRate / target)), out = new Float32Array(Math.floor(samples.length / factor));
   for (let index = 0; index < out.length; index++) { let sum = 0; for (let k = 0; k < factor; k++) sum += samples[index * factor + k]; out[index] = sum / factor; }

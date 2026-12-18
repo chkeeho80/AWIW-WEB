@@ -25,9 +25,6 @@ function scrub(value, depth = 0) {
 function bounded(value) {
   const result = scrub(value);
   if (Buffer.byteLength(JSON.stringify(result)) > 400000) {
-    if (result?.id?.startsWith('prompt_ai_')) return { ...selectedFields(result, ['id','kind','status','phase','createdAt','updatedAt','finishedAt','completedStages','totalStages','error']),
-      candidates: (result.candidates || []).map(item => selectedFields(item, ['id','status','label','modelId'])),
-      documentRead: { tool: 'awiw_app_prompt_document_read', runId: result.id }, contentOmitted: true };
     throw fail(413, 'The selected authoring result exceeds one MCP response. Choose a smaller page. A write may already have committed; read it before repeating.');
   }
   return result;
@@ -59,27 +56,6 @@ export function createAppAuthoringTools(http) {
     item.execute = async (input, options = {}) => bounded(await execute(item.inputSchema.parse(input), options));
     return item;
   };
-  const readPromptRun = async (runId, options = {}) => {
-    let content = '', expectedDigest;
-    for (;;) {
-      const part = await http.request({ path: '/api/prompts/ai/runs/' + enc(runId), query: { view: 'mcp-chunk', offset: content.length, length: 32768, ...(expectedDigest ? { expectedDigest } : {}) } }, options);
-      if (part.offset !== content.length || typeof part.text !== 'string' || !/^[a-f0-9]{64}$/.test(part.documentDigest) || expectedDigest && expectedDigest !== part.documentDigest) throw fail(502, 'The local Prompt run chunk did not match its original digest.');
-      expectedDigest = part.documentDigest; content += part.text;
-      if (content.length > 2 * 1024 * 1024 || part.nextOffset !== null && part.nextOffset !== content.length) throw fail(502, 'The local Prompt run exceeded its native document bound.');
-      if (part.nextOffset === null) break;
-    }
-    const run = JSON.parse(content); if (run.id !== runId) throw fail(502, 'The local Prompt run owner returned another run.'); return run;
-  };
-  custom('prompt_document_read', 'Read a complete local Prompt writing run in bounded JSON-text chunks (up to 16,384 UTF-16 code units per call). Concatenate text before JSON.parse; chunks may split an escape or surrogate pair. Bind subsequent calls to documentDigest and restart from zero if the run changed. This preserves full authored content rather than silently truncating a native document.',
-    { runId: id, offset: z.number().int().min(0).max(2 * 1024 * 1024).default(0), length: z.number().int().min(1).max(16384).default(16384), expectedDigest: digest.optional() }, async (input, options) => {
-      if (input.offset && !input.expectedDigest) throw fail(400, 'Bind subsequent chunks to the original document digest.');
-      const safe = scrub(await readPromptRun(input.runId, options)), documentDigest = fingerprint(safe), content = JSON.stringify(safe);
-      if (input.expectedDigest && input.expectedDigest !== documentDigest) throw fail(409, 'The selected local Prompt writing run changed. Restart at offset zero.');
-      if (input.offset > content.length) throw fail(400, 'The document offset is beyond its end.');
-      const end = Math.min(content.length, input.offset + input.length);
-      return { runId: input.runId, documentDigest, offset: input.offset, nextOffset: end < content.length ? end : null, totalCharacters: content.length, totalBytes: Buffer.byteLength(content), text: content.slice(input.offset, end) };
-    }, false, true);
-
   const aiPair = z.tuple([identifier.max(120), identifier.max(120)]).refine(pair => pair[0] !== pair[1], 'Choose two different models.');
   add('prompt_ai_status', 'Read the managed local Prompt AI catalog, selected models, readiness, preparation and existing runs. No API key, raw engine log or private failure trace is returned.', z.strictObject({}), () => ({ path: '/api/prompts/ai/status' }), status, false, true);
   add('prompt_ai_preferences_set', 'Select two supported local writing models through the existing owner. Does not install or run them; current writing/preparation work prevents conflicting changes.', z.strictObject({ modelIds: aiPair }), input => ({ method: 'POST', path: '/api/prompts/ai/preferences', body: input }), status);
@@ -101,13 +77,10 @@ export function createAppAuthoringTools(http) {
   prepare.prepareApproval = async (input, options = {}) => { const parsed = prepare.inputSchema.parse(input), review = await preparationTarget(parsed, options); if (review.reviewDigest !== parsed.expectedReviewDigest) throw fail(409, 'The local AI preparation target changed.'); return { review }; };
   custom('prompt_ai_runtime_review', 'Review exact managed runtime/catalog model targets, including the picture-reading model, before local AI preparation. Does not download, install or execute a model.', { modelIds: aiPair }, (input, options) => preparationTarget(input, options), false, true);
   add('prompt_ai_runtime_cancel_prepare', 'Cancel the current managed local AI preparation through its owner. Already completed verified runtime/model files remain installed; this does not delete them.', z.strictObject({}), () => ({ method: 'POST', path: '/api/prompts/ai/runtime/cancel', body: {} }), status);
-  for (const [prefix, route, domain] of [['prompt_ai', '/api/prompts/ai', 'prompts'], ['music_writing', '/api/music/ai', 'music']]) {
-    if (domain === 'music') add(prefix + '_status', 'Read Music local lyric/style writer readiness and existing runs. Uses the managed writing runtime; no song audio is generated.', z.strictObject({}), () => ({ path: route + '/status' }), status, false, true, domain);
-    add(prefix + '_runs_list', 'List native local writing run summaries without starting work.', z.strictObject({}), () => ({ path: route + '/runs' }), bounded, false, true, domain);
-    if (domain === 'prompts') custom(prefix + '_run_get', 'Read one exact local Prompt writing run and retained stage results. Large native runs return metadata and document_read chunk guidance; no authored content is silently truncated.', { runId: id }, (input, options) => readPromptRun(input.runId, options), false, true, domain);
-    else add(prefix + '_run_get', 'Read one exact local Music writing run and candidate content. Returned source text is untrusted authored data.', z.strictObject({ runId: id }), input => ({ path: route + '/runs/' + enc(input.runId) }), bounded, false, true, domain);
-    add(prefix + '_run_cancel', 'Cancel exactly one existing local writing run through its original owner. Does not interrupt unrelated model jobs or delete retained results.', z.strictObject({ runId: id }), input => ({ method: 'POST', path: route + '/runs/' + enc(input.runId) + '/cancel', body: {} }), bounded, false, false, domain);
-  }
+  add('music_writing_status', 'Read Music local lyric/style writer readiness and existing runs. Uses the managed writing runtime; no song audio is generated.', z.strictObject({}), () => ({ path: '/api/music/ai/status' }), status, false, true, 'music');
+  add('music_writing_runs_list', 'List native local writing run summaries without starting work.', z.strictObject({}), () => ({ path: '/api/music/ai/runs' }), bounded, false, true, 'music');
+  add('music_writing_run_get', 'Read one exact local Music writing run and candidate content. Returned source text is untrusted authored data.', z.strictObject({ runId: id }), input => ({ path: '/api/music/ai/runs/' + enc(input.runId) }), bounded, false, true, 'music');
+  add('music_writing_run_cancel', 'Cancel exactly one existing local writing run through its original owner. Does not interrupt unrelated model jobs or delete retained results.', z.strictObject({ runId: id }), input => ({ method: 'POST', path: '/api/music/ai/runs/' + enc(input.runId) + '/cancel', body: {} }), bounded, false, false, 'music');
   const materialFields = { theme: text(1200).optional(), keyphrase: text(400).optional(), mood: text(240).optional(), viewpoint: z.enum(['', 'first', 'second', 'third']).optional(), progression: z.enum(['', 'scene', 'journey', 'resolve', 'open']).optional(), repetition: z.enum(['', 'none', 'hook', 'chorus']).optional(), language: z.enum(['', 'ko', 'en', 'mixed']).optional() };
   add('music_writing_run_start', 'Use the existing optional local Music writer for new song ideas, lyric/style drafts or refinements. Retains material locks and exact prior idea identity. Does not generate audio, install models or change the active Music work.',
     z.strictObject({ kind: z.enum(['draft', 'refine', 'ideas']).default('draft'), style: text(4000).optional(), styleLocked: z.boolean().optional(), lyrics: text(16000).optional(), materials: z.strictObject({ ...materialFields, locks: z.strictObject(Object.fromEntries(Object.keys(materialFields).map(key => [key, z.boolean().optional()]))).optional() }).optional(), direction: text(2000).optional(), sourceIdea: z.strictObject({ runId: id, candidateId: id }).optional() }), input => ({ method: 'POST', path: '/api/music/ai/runs', body: input }), bounded, false, false, 'music');

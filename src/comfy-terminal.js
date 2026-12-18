@@ -43,16 +43,11 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     if (!host || !environmentId) return;
     const session = selected(), sessions = snapshot?.sessions || [], selector = element('[data-terminal-session]');
     if (selector) { const markup = sessions.map(item => `<option value="${esc(item.id)}" ${item.id === sessionId ? 'selected' : ''}>${esc(item.title)} · ${esc(tr(item.status))}</option>`).join('') || `<option>${esc(tr('noSession'))}</option>`; if(selector.terminalMarkup !== markup) { selector.innerHTML = markup; selector.terminalMarkup = markup; } selector.disabled = busy || !sessions.length; selector.hidden = sessions.length <= 1; selector.value = sessionId; }
-    const single = element('[data-terminal-single-session]'); if (single) { single.hidden = sessions.length > 1; single.textContent = session?.title || tr('idle'); }
-    const status = element('[data-terminal-status]'); if (status) { status.textContent = session ? tr(session.status) : tr(sessionId || !snapshot ? 'loading' : 'idle'); status.dataset.state = session?.status || 'idle'; }
-    const title=element('[data-terminal-current-title]');if(title)title.textContent=session?.title||tr('idle');
     const list=element('[data-terminal-session-list]');if(list){const markup=sessions.map(item=>`<button type="button" class="comfy-terminal-session-row" data-terminal-select="${esc(item.id)}" data-state="${esc(item.status)}" aria-pressed="${item.id===sessionId}" title="${esc(tr(item.status))}${item.currentCommand?' · '+esc(item.currentCommand):''}" ${busy?'disabled':''}><i aria-hidden="true"></i><strong>${esc(item.title)}</strong><small>${esc(tr(item.status))}</small></button>`).join('');if(list.terminalMarkup!==markup){list.innerHTML=markup;list.terminalMarkup=markup;}}
-    const environment=getEnvironment()||{},facts=[[tr('environment'),environment.name||environmentId],[tr('shell'),snapshot?.capabilities?.shell],[tr('workingFolder'),session?.cwd],[tr('pythonExecutable'),environment.python],[tr('started'),session?.createdAt?new Date(session.createdAt).toLocaleString():''],[tr('retainedCommands'),session?.history?String(session.history.length):'']],info=element('[data-terminal-info]');if(info)info.innerHTML=facts.filter(([,value])=>value!==null&&value!==undefined&&value!=='').map(([label,value])=>`<dt>${esc(label)}</dt><dd title="${esc(value)}">${esc(value)}</dd>`).join('');
+    const environment=getEnvironment()||{};
     const where=element('[data-terminal-where]');if(where){const folder=String(session?.cwd||'').split(/[\\/]/).filter(Boolean).slice(-3).join('\\');where.textContent=[environment.name,snapshot?.capabilities?.shell,folder].filter(Boolean).join(' · ');where.title=[session?.cwd,environment.python].filter(Boolean).join('\n');}
     const divider=element('[data-terminal-divider]');if(divider)divider.textContent=[session?.createdAt?new Date(session.createdAt).toLocaleString():'',snapshot?.capabilities?.shell,session?.cwd].filter(Boolean).join(' · ');
-    const command=element('[data-terminal-current-command]');if(command){command.textContent=session?.currentCommand||'';command.hidden=!session?.currentCommand;}
     const block=element('[data-terminal-block]');if(block)block.dataset.state=session?.status||'idle';
-    const cwd = element('[data-terminal-cwd]'); if (cwd) { cwd.textContent = session?.cwd || ''; cwd.title = session?.cwd || ''; }
     const notice = element('[data-terminal-notice]'); if (notice) { notice.textContent = [!session && !sessionId && snapshot && tr('noSession'), session?.restartCount > 0 && tr('reset'), session?.retainedFrom > 0 && tr('truncated'), session?.status === 'ended' && tr('endedHelp')].filter(Boolean).join(' '); notice.hidden = !notice.textContent; }
     const pre = element('[data-terminal-output]');
     if (pre && pre.textContent !== output) { const position = pre.scrollTop; pre.textContent = output; pre.scrollTop = follow ? pre.scrollHeight : position; }
@@ -73,16 +68,13 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     const recoverySummary = element('[data-terminal-removed-summary]'); if (recoverySummary) recoverySummary.textContent = tr('removedSessions', { count:removed.length });
     const recoveryList = element('[data-terminal-removed-list]');
     if (recoveryList) { const markup = removed.map(item => `<div class="comfy-terminal-removed-row"><span>${esc(item.title)}</span><button type="button" class="button" data-terminal-restore="${esc(item.id)}" aria-label="${esc(tr('restoreSessionNamed', { name:item.title }))}" ${busy ? 'disabled' : ''}>${esc(tr('restoreSession'))}</button></div>`).join(''); if (recoveryList.terminalMarkup !== markup) { recoveryList.innerHTML = markup; recoveryList.terminalMarkup = markup; } }
-    const input = element('[data-terminal-command]'), isReply = Boolean(session?.canInput), inputLabel = element('[data-terminal-input-label]'), help = element('[data-terminal-input-help]'), submit = element('[data-terminal-submit]');
+    const input = element('[data-terminal-command]'), isReply = Boolean(session?.canInput), submit = element('[data-terminal-submit]');
     if (input) { input.disabled = busy || !(session?.canCommand || isReply); input.setAttribute('aria-label', tr(isReply ? 'input' : 'command')); input.placeholder=tr(isReply?'placeholderReply':session?.canCommand?'placeholder':live?'placeholderWait':'placeholderClosed'); }
     const badge=element('[data-terminal-reply-badge]');if(badge)badge.hidden=!isReply;const composer=element('.comfy-terminal-composer');if(composer)composer.dataset.mode=isReply?'reply':'command';
     for(const control of host.querySelectorAll?.('[data-terminal-template-id]')||[])control.disabled=busy||!session?.canCommand;
-    if (inputLabel) inputLabel.textContent = tr(isReply ? 'input' : 'command');
-    if (help) help.textContent = tr(isReply ? 'inputHelp' : 'commandHelp');
     if (submit) { submit.textContent = tr(isReply ? 'sendInput' : 'run'); submit.disabled = busy || !(session?.canCommand || isReply); }
     hint();
     const saved = element('[data-terminal-saved]'); if (saved) { const markup = (snapshot?.savedCommands || []).map(item => `<div class="comfy-terminal-saved-row"><button type="button" class="button subtle" data-terminal-use="${esc(item.id)}" title="${esc(item.command)}" ${busy || !session?.canCommand ? 'disabled' : ''}>${esc(item.name)}</button><button type="button" class="button subtle" data-terminal-delete="${esc(item.id)}" aria-label="${esc(tr('remove'))}" ${busy ? 'disabled' : ''}>${icon('x') || '×'}</button></div>`).join('') || ''; if(saved.terminalMarkup !== markup) { saved.innerHTML = markup; saved.terminalMarkup = markup; } }
-    const templates = element('[data-terminal-template]'); if (templates) templates.disabled = busy || !session?.canCommand;
   }
   function rememberDraft() {
     if (!environmentId || !sessionId) return;
@@ -194,7 +186,6 @@ export function createComfyTerminal({ api, esc = escape, icon = () => '', toast 
     if (event.target.matches('[data-terminal-session]')) {
       selectSession(event.target.value);
     }
-    if (event.target.matches('[data-terminal-template]')) { const command = template(event.target.value); if (command) insert(command); event.target.value = ''; }
   }
   function mount(nextHost, options = {}) {
     if (host === nextHost && environmentId === (options.environmentId || '')) { update(); return; }

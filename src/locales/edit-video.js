@@ -11,8 +11,8 @@ registerMessages('editVideo',{
 });
 
 registerMessages('editVideo',{
-  en:{comparisonPosition:'Comparison position',sourceAudio:'Original audio',processed:'Rendered result',resetCrop:'Reset crop',outline:'Outline',dragTitle:'Move title',dragWatermark:'Move watermark',dragCaption:'Move captions',resizeCrop:'Resize crop',captionPosition:'Caption position',play:'Play',pause:'Pause',playhead:'Video playhead'},
-  ko:{comparisonPosition:'비교 경계 위치',sourceAudio:'원본 오디오',processed:'렌더링 결과',resetCrop:'크롭 초기화',outline:'외곽선',dragTitle:'제목 옮기기',dragWatermark:'워터마크 옮기기',dragCaption:'자막 옮기기',resizeCrop:'크롭 크기 조절',captionPosition:'자막 위치',play:'재생',pause:'일시 정지',playhead:'영상 재생 위치'}
+  en:{comparisonPosition:'Comparison position',sourceAudio:'Original audio',processed:'Rendered result',resetCrop:'Reset crop',outline:'Outline',dragTitle:'Move title',dragWatermark:'Move watermark',dragCaption:'Move captions',resizeCrop:'Resize crop',captionPosition:'Caption position',play:'Play',pause:'Pause',},
+  ko:{comparisonPosition:'비교 경계 위치',sourceAudio:'원본 오디오',processed:'렌더링 결과',resetCrop:'크롭 초기화',outline:'외곽선',dragTitle:'제목 옮기기',dragWatermark:'워터마크 옮기기',dragCaption:'자막 옮기기',resizeCrop:'크롭 크기 조절',captionPosition:'자막 위치',play:'재생',pause:'일시 정지',}
 });
 registerMessages('editVideo',{en:{sourceTool:'Source'},ko:{sourceTool:'원본'}});
 
@@ -32,8 +32,8 @@ registerMessages('editVideo',{
 });
 registerMessages('editVideo',{en:{processed:'Rendered result'},ko:{processed:'렌더링 결과'}});
 registerMessages('editVideo',{
-  en:{customSize:'Custom dimensions',previewHelp:'About this preview',previewRange:'Preview range',timeline:'Clip timing',timelineSource:'Source',trimIn:'Trim start',trimOut:'Trim end',playhead:'Playhead'},
-  ko:{customSize:'직접 크기 입력',previewHelp:'미리보기 안내',previewRange:'미리보기 구간',timeline:'클립 시간 편집',timelineSource:'원본',trimIn:'구간 시작',trimOut:'구간 끝',playhead:'재생 위치'}
+  en:{customSize:'Custom dimensions',previewHelp:'About this preview',previewRange:'Preview range',timeline:'Clip timing',timelineSource:'Source',trimIn:'Trim start',trimOut:'Trim end',},
+  ko:{customSize:'직접 크기 입력',previewHelp:'미리보기 안내',previewRange:'미리보기 구간',timeline:'클립 시간 편집',timelineSource:'원본',trimIn:'구간 시작',trimOut:'구간 끝',}
 });
 registerMessages('editVideo',{
   en:{original:'Original',durationShort:'Length',fileSize:'File',none:'None',onCanvas:'On canvas'},

@@ -44,11 +44,6 @@ try {
         return http.request({ method: 'POST', path: '/api/youtube/private-upload-card/' + op, body: input },
           { ...(signal ? { signal } : {}), actor: managedChatGptActor() });
       } } } : {}),
-      ...(approvalCardKey !== undefined ? { approvalCardBridge: { request: (op, input, { signal } = {}) => {
-        if (!['prepare', 'status', 'decide'].includes(op)) throw new TypeError('Invalid approval card operation.');
-        return http.request({ method: 'POST', path: '/api/youtube/approval-probe/' + op, body: input },
-          { ...(signal ? { signal } : {}), actor: managedChatGptActor() });
-      } } } : {}),
       ...(managedChatGpt ? { actor: managedChatGptActor(), onToolCall: async event => {
         try { await http.request({ method: 'POST', path: '/api/mcp/audit', body: event }, { signal: AbortSignal.timeout(2000) }); }
         catch { process.stderr.write('AWIW MCP audit event could not be recorded.\n'); throw new Error('Audit observer unavailable.'); }

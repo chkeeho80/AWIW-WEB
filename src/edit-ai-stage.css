@@ -396,8 +396,8 @@
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-task-step > h3 .button { width:22px; height:22px; min-height:0; padding:0; opacity:.5; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-task-step > h3 .button:hover { background:transparent; opacity:1; }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-task-step > h3 .button .icon { width:15px; height:15px; }
-[data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace/* the example sentence fades out at the edge instead of being cut */
-:root[data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea:placeholder-shown, [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-more] .ie-scene textarea:placeholder-shown { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 70px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 70px),transparent); }
+/* the example sentence fades out at the edge instead of being cut */
+[data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-more] .ie-scene textarea:placeholder-shown { -webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 70px),transparent); mask-image:linear-gradient(90deg,#000 calc(100% - 70px),transparent); }
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-instruction textarea:placeholder-shown:focus, [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace[data-ea-more] .ie-scene textarea:placeholder-shown:focus { -webkit-mask-image:none; mask-image:none; }
 /* the work's own save marks stand by its name at the top */
 [data-ui-viewport=wide] #main .image-editor-workspace .ie-workspace .ie-layout > [data-ie-work-save] { position:absolute; z-index:7; left:var(--ea-save-l,0); top:var(--ea-save-t,0); display:flex; align-items:center; gap:2px; height:28px; }

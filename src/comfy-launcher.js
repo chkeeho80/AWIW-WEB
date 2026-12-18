@@ -550,8 +550,8 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
     }
     if(target.matches?.('[data-cl-log-filter]')||Object.hasOwn(target.dataset||{},'clLogFilter')){state.filter=target.value;paintLive();}
   }
-  async function choosePreset(id,revert=()=>{}) {
-    if(dirty()&&!(await ask(tr('discardQuestion'),tr('discardYes')))){revert();return;}
+  async function choosePreset(id) {
+    if(dirty()&&!(await ask(tr('discardQuestion'),tr('discardYes'))))return;
     state.sheet='';
     await act(async()=>setOptions(await api(route('launch-options/presets'),{action:'select',id})));
   }
@@ -595,11 +595,7 @@ export function createComfyLauncher({ api, esc: escapeHtml, icon = () => '', toa
   }
   function change(event) {
     const target=event.target;
-    if(Object.hasOwn(target.dataset||{},'clPreset')){const prior=state.options?.selectedPresetId;void choosePreset(target.value,()=>{target.value=prior;});}
-    else if(Object.hasOwn(target.dataset||{},'clStartWithApp'))void setStartWithApp(target.checked);
-    else if(Object.hasOwn(target.dataset||{},'clHistory'))void viewRun(target.value);
-    else if(Object.hasOwn(target.dataset||{},'clStream')){state.stream=target.value;paintLive();}
-    else {input(event);if(target.dataset?.clField==='extraModelPathsConfigs')paint();}
+    input(event);if(target.dataset?.clField==='extraModelPathsConfigs')paint();
   }
   function hover(event) {
     const tick=event.target.closest?.('.cl-tk'),info=host?.querySelector('[data-cl-rinfo]');if(!info)return;

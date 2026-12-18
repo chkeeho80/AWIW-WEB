@@ -19,7 +19,6 @@ export function launcherStartupMilestones(snapshot){
  if(run?.readyAt)result.push({kind:'ready',at:run.readyAt,text:''});
  return result;
 }
-export const launcherLogLabel=row=>row.level==='warning'?'WARN':row.level==='error'?'ERROR':row.level==='success'?/ready|GUI/i.test(row.text)?'READY':'DONE':/got prompt|Requested to load|KSampler/i.test(row.text)?'RUN':row.stream==='system'||row.level==='info'?'INFO':row.stream==='stderr'?'ERR':'OUT';
 // The start of a ComfyUI process always passes the same stretches. Each line joins the stretch it was
 // printed in; a later stretch begins at its first recognisable line and never goes back.
 const stretches=[

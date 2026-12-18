@@ -120,6 +120,8 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
     }
     if(fromFile)await replaceAtomicFile(file,file+'.moved-'+new Date().toISOString().replace(/[:.]/g,'-'));
   }catch(error){
+    // Without the old file the database is the only copy: keep it and refuse to start rather than start empty.
+    if(!fromFile){works.close();throw fail(503,'The saved works could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing works. ('+error.message+')');}
     // The old file stays in use, so the database copy is cleared: the next start must not read an older copy.
     for(const kind of kinds)works.forget(kind);
     console.error('AWIW saved works stay in composer-works.json:',error.message);useDatabase=false;

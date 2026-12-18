@@ -64,24 +64,6 @@ export function applyAuthoringStatePatches(before, patches, { roots }) {
   return state;
 }
 
-export function authoringDocumentChunk(value, query) {
-  if (query instanceof URLSearchParams && new Set(query.keys()).size !== [...query.keys()].length) throw fail(400, 'Use each authoring document query once.');
-  const fields = query instanceof URLSearchParams ? Object.fromEntries(query) : query;
-  if (!plain(fields) || Object.keys(fields).some(key => !['view','offset','length','expectedDigest'].includes(key)) || fields.view !== 'mcp-chunk') throw fail(400, 'Use supported authoring document chunk fields.');
-  const integer = (key, fallback, maximum) => {
-    if (fields[key] === undefined) return fallback;
-    if (!/^(?:0|[1-9]\d*)$/.test(String(fields[key])) || !Number.isSafeInteger(Number(fields[key])) || Number(fields[key]) > maximum) throw fail(400, 'Choose a valid authoring document offset/length.');
-    return Number(fields[key]);
-  };
-  const offset = integer('offset', 0, 32 * 1024 * 1024), length = integer('length', 32768, 32768);
-  if (!length || fields.expectedDigest !== undefined && !/^[a-f0-9]{64}$/.test(fields.expectedDigest) || offset && !fields.expectedDigest) throw fail(400, 'Bind subsequent nonempty authoring chunks to the original document digest.');
-  const content = JSON.stringify(value), documentDigest = createHash('sha256').update(content).digest('hex');
-  if (fields.expectedDigest !== undefined && fields.expectedDigest !== documentDigest) throw fail(409, 'The authoring run changed. Restart from offset zero.');
-  if (offset > content.length) throw fail(400, 'The authoring document offset is beyond its end.');
-  const end = Math.min(content.length, offset + length);
-  return { documentDigest, offset, nextOffset: end < content.length ? end : null, totalCharacters: content.length, text: content.slice(offset, end) };
-}
-
 export function createAuthoringStatePatches(before, after) {
   const patches = [], copies = new Map();
   const serialized = value => JSON.stringify(value);
