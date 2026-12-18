@@ -23,7 +23,8 @@ body.settings-page .app-header .breadcrumb strong { font-size:18px; }
   & .button:disabled { opacity:.45; cursor:default; }
   & .button.primary { background:var(--action-fill); border-color:transparent; color:var(--on-accent); font-weight:600; }
   & .button.primary:hover:not(:disabled) { background:var(--action-hover); }
-  & .button.danger, & [data-u-action=remove-key] { color:var(--danger); border-color:transparent; background:transparent; }
+  & .button.danger { color:var(--danger); border-color:transparent; background:transparent; }
+  & [data-u-action=remove-key] { color:var(--danger); }
   & :is(input:not([type=checkbox],[type=radio]),select,textarea) { min-width:0; min-height:32px; padding:6px 10px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--surface-2); font:400 13px/1.5 var(--font-ui); }
   & :is(input,select,textarea):disabled { color:var(--muted); opacity:.6; }
   & :is(input,select,textarea)::placeholder { color:var(--subtle); }

@@ -1,138 +1,71 @@
-/* Account setup follows the existing Settings frame; remote media stays on YouTube. */
-body.settings-page .youtube-settings .youtube-library-panel { min-width:0; overflow:auto; padding:20px 24px; }
-body.settings-page .youtube-settings :is(h3,h4,p) { margin:0; }
-body.settings-page .youtube-settings h3 { font-size:13px; line-height:20px; }
-body.settings-page .youtube-settings .youtube-section-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; min-width:0; margin-bottom:12px; }
-body.settings-page .youtube-settings .button { display:inline-flex; align-items:center; justify-content:center; gap:7px; min-height:32px; padding:6px 10px; border-radius:6px; font-size:12px; line-height:18px; }
-body.settings-page .youtube-settings .settings-icon-button { flex:none; width:32px; padding:7px; }
-body.settings-page .youtube-settings .settings-field-note { margin:10px 0; color:var(--muted); font-size:12px; line-height:1.6; }
-body.settings-page .youtube-settings .youtube-readonly { color:var(--success,var(--muted)); font-size:11px; white-space:nowrap; }
-body.settings-page .youtube-settings .youtube-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; min-height:270px; padding:28px; color:var(--muted); text-align:center; }
-body.settings-page .youtube-settings .youtube-empty > :is(svg,img.icon) { width:28px; height:28px; }
-body.settings-page .youtube-settings .youtube-empty h3 { color:var(--ink); }
-body.settings-page .youtube-settings .youtube-empty p { max-width:420px; font-size:12px; line-height:1.6; }
-body.settings-page .youtube-settings .youtube-feedback { margin-bottom:16px; color:var(--success,var(--ink)); font-size:12px; line-height:1.6; }
-body.settings-page .youtube-settings .notice { margin-bottom:16px; font-size:12px; line-height:1.6; }
-body.settings-page .youtube-settings .youtube-channel-summary { display:grid; grid-template-columns:48px minmax(0,1fr) auto; gap:14px; padding:16px; border:1px solid var(--line); border-radius:10px; }
-body.settings-page .youtube-settings .youtube-channel-mark { display:grid; width:48px; height:48px; place-items:center; border-radius:10px; color:var(--ink); background:var(--surface-2,var(--background)); }
-body.settings-page .youtube-settings .youtube-channel-mark > :is(svg,img.icon) { width:22px; height:22px; }
-body.settings-page .youtube-settings .youtube-channel-copy { min-width:0; }
-body.settings-page .youtube-settings .youtube-channel-copy h3 { font-size:16px; }
-body.settings-page .youtube-settings .youtube-channel-copy > p { margin-top:6px; color:var(--muted); font-size:12px; line-height:1.5; overflow-wrap:anywhere; }
-body.settings-page .youtube-settings .youtube-channel-description { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
-body.settings-page .youtube-settings .youtube-channel-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); grid-column:2/-1; gap:16px; margin:0; }
-body.settings-page .youtube-settings .youtube-channel-stats dt { color:var(--muted); font-size:11px; }
-body.settings-page .youtube-settings .youtube-channel-stats dd { margin:5px 0 0; font-size:16px; font-weight:600; }
-body.settings-page .youtube-settings .youtube-channel-choice { display:flex; align-items:center; gap:10px; margin-bottom:14px; color:var(--muted); font-size:12px; }
-body.settings-page .youtube-settings .youtube-channel-choice select { flex:1; max-width:420px; min-height:32px; padding:6px 9px; border:1px solid var(--line); border-radius:6px; color:var(--ink); background:var(--surface); }
-body.settings-page .youtube-settings .youtube-upload-section { margin-top:22px; }
-body.settings-page .youtube-settings .youtube-results-empty { padding:20px 0; color:var(--muted); font-size:12px; }
-body.settings-page .youtube-settings .youtube-upload-list { border-top:1px solid var(--line); }
-body.settings-page .youtube-settings .youtube-upload-row { display:grid; grid-template-columns:36px minmax(0,1fr) auto; align-items:center; gap:12px; min-height:68px; padding:12px 0; border-bottom:1px solid var(--line); }
-body.settings-page .youtube-settings .youtube-upload-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:7px; color:var(--muted); background:var(--surface-2,var(--background)); }
-body.settings-page .youtube-settings .youtube-upload-row h4 { overflow:hidden; font-size:12px; font-weight:600; text-overflow:ellipsis; white-space:nowrap; }
-body.settings-page .youtube-settings .youtube-upload-row p { display:flex; flex-wrap:wrap; gap:12px; margin-top:7px; color:var(--muted); font-size:11px; }
-body.settings-page .youtube-settings .youtube-pagination { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; color:var(--muted); font-size:12px; }
-body.settings-page .youtube-settings .youtube-pagination > div { display:flex; gap:8px; }
+/* YouTube in Settings: the review and disconnect windows, and the management tools under My channel.
+   The tools only ever stand inside the Settings globe, which draws their look; their lines here are kept transparent to hold the spacing. */
 .youtube-disconnect-dialog { width:min(420px,calc(100vw - 40px)); padding:22px; border:1px solid var(--line); border-radius:12px; color:var(--ink); background:var(--surface); }
 .youtube-disconnect-dialog::backdrop { background:rgb(0 0 0 / 45%); }
 .youtube-disconnect-dialog h2 { margin:0; font-size:16px; }
 .youtube-disconnect-dialog p { margin:14px 0 20px; font-size:13px; line-height:1.6; color:var(--muted); }
 .youtube-disconnect-dialog > div { display:flex; justify-content:flex-end; gap:8px; }
-body.settings-page .youtube-settings [hidden] { display:none; }
-body.settings-page .youtube-settings .youtube-management-tabs { display:flex; flex-wrap:wrap; gap:4px; padding-bottom:12px; margin-bottom:18px; border-bottom:1px solid var(--line); }
-body.settings-page .youtube-settings .youtube-management-tabs button { padding:7px 12px; border:0; border-radius:6px; background:transparent; color:var(--muted); font:inherit; font-size:13px; cursor:pointer; }
-body.settings-page .youtube-settings .youtube-management-tabs button:hover { color:var(--ink); background:var(--surface-2); }
-body.settings-page .youtube-settings .youtube-management-tabs button.is-active { background:var(--surface-2); color:var(--ink); font-weight:600; }
-body.settings-page .youtube-settings .youtube-context-channel { display:flex; align-items:center; gap:10px; margin-bottom:18px; }
-body.settings-page .youtube-settings .youtube-context-channel > span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:13px; font-weight:600; }
-body.settings-page .youtube-settings .youtube-context-channel select { max-width:220px; min-width:100px; }
 .youtube-management { min-width:0; font-size:12px; }
-body.settings-page .youtube-settings .youtube-error { margin:0 0 14px; padding:10px 12px; border:1px solid var(--danger,#ed6a65); border-radius:6px; background:transparent; color:var(--danger,#ed6a65); font-size:12px; line-height:1.6; }
-.youtube-management .ytm-section { min-width:0; padding:16px; border:1px solid var(--line); border-radius:10px; }
-.youtube-management .ytm-section-title { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
-.youtube-management .ytm-section-title h3 { min-width:0; font-size:13px; line-height:20px; }
-.youtube-management .ytm-section-title > .settings-field-note { margin:0; font-size:11px; }
-.youtube-management .ytm-two-column { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
-.youtube-management .ytm-form { display:grid; gap:12px; }
-.youtube-management .ytm-form-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.youtube-management .ytm-field { display:grid; gap:6px; min-width:0; font-size:12px; }
-.youtube-management .ytm-field > span { color:var(--muted); line-height:18px; }
-.youtube-management .ytm-field :is(input,select,textarea), .youtube-context-channel select { box-sizing:border-box; width:100%; min-width:0; padding:7px 9px; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); font:inherit; font-size:12px; line-height:18px; }
-.youtube-management .ytm-field textarea { resize:vertical; min-height:64px; }
-.youtube-management .ytm-form-footer { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; padding-top:3px; }
+.youtube-management .ytm-section { min-width:0; border:1px solid transparent; border-radius:10px; }
+.youtube-management .ytm-section-title h3 { min-width:0; line-height:20px; }
+.youtube-management .ytm-section-title > .settings-field-note { margin:0; }
+.youtube-management .ytm-two-column { grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:16px; align-items:start; }
+.youtube-management .ytm-field { font-size:12px; }
+.youtube-management .ytm-field > span { line-height:18px; }
+.youtube-management .ytm-field :is(input,select,textarea), .youtube-context-channel select { box-sizing:border-box; }
+.youtube-management .ytm-form-footer { justify-content:space-between; }
 .youtube-management .ytm-form-footer > span { flex:1; min-width:160px; color:var(--muted); font-size:11px; line-height:1.5; }
-.youtube-management .ytm-inline { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
-.youtube-management .ytm-gate { display:flex; align-items:flex-start; gap:8px; padding:10px 12px; margin:0 0 14px; border-radius:6px; color:var(--muted); background:var(--surface-2); font-size:12px; line-height:1.6; }
+.youtube-management .ytm-gate { display:flex; align-items:flex-start; gap:8px; }
 .youtube-management .ytm-gate > :is(svg,img) { flex:none; margin-top:2px; }
-.youtube-management .ytm-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:140px; padding:16px; text-align:center; color:var(--muted); line-height:1.6; }
+.youtube-management .ytm-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; min-height:140px; text-align:center; color:var(--muted); line-height:1.6; }
 .youtube-management .ytm-empty p { max-width:400px; }
 .youtube-management .ytm-empty > :is(svg,img) { width:24px; height:24px; }
-.youtube-management .ytm-analytics-controls { display:grid; grid-template-columns:minmax(120px,1.1fr) repeat(2,minmax(110px,1fr)) auto; align-items:end; gap:10px; }
-.youtube-management .ytm-presets { margin:12px 0; }
-.youtube-management .ytm-presets > span { margin-left:2px; font-size:11px; color:var(--muted); }
+.youtube-management .ytm-presets > span { margin-left:2px; }
 .youtube-management .ytm-comparison { padding:10px 0; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
 .youtube-management .ytm-comparison summary { cursor:pointer; font-size:12px; color:var(--muted); }
 .youtube-management .ytm-comparison summary span { float:right; }
 .youtube-management .ytm-comparison-heading { display:flex; justify-content:flex-end; padding-top:10px; }
-.youtube-management .ytm-video-checks { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; padding:12px 0 0; }
-.youtube-management .ytm-video-checks label { display:flex; align-items:center; gap:8px; min-width:0; cursor:pointer; }
-.youtube-management .ytm-video-checks input { margin:0; flex:none; accent-color:var(--accent); }
-.youtube-management .ytm-video-checks span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.youtube-management .ytm-no-data { display:grid; justify-items:center; gap:8px; padding:38px 16px; text-align:center; color:var(--muted); }
+.youtube-management .ytm-video-checks { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.youtube-management .ytm-video-checks label { gap:8px; min-width:0; }
+.youtube-management .ytm-video-checks input { accent-color:var(--accent); }
+.youtube-management .ytm-no-data { display:grid; justify-items:center; gap:8px; text-align:center; color:var(--muted); }
 .youtube-management .ytm-no-data > strong { font-size:30px; font-weight:400; }
 .youtube-management .ytm-no-data p { line-height:1.6; }
-.youtube-management .ytm-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-top:18px; }
-.youtube-management .ytm-metrics > div { display:flex; flex-direction:column; gap:9px; padding:12px; border-radius:8px; background:var(--surface-2); }
-.youtube-management .ytm-metrics span { color:var(--muted); font-size:11px; }
-.youtube-management .ytm-metrics strong { color:var(--ink); font-size:20px; font-weight:600; }
-.youtube-management .ytm-table-scroll { overflow:auto; margin-top:16px; }
-.youtube-management .ytm-table { width:100%; border-collapse:collapse; font-size:12px; }
+.youtube-management .ytm-metrics > div { border-radius:8px; }
 .youtube-management .ytm-table caption { padding:0 0 10px; color:var(--muted); font-size:11px; text-align:left; }
-.youtube-management .ytm-table :is(th,td) { padding:10px; border-bottom:1px solid var(--line); text-align:left; font-weight:400; white-space:nowrap; }
-.youtube-management .ytm-table th { color:var(--muted); font-size:11px; }
-.youtube-management .ytm-chart { margin:20px 0 8px; }
+.youtube-management .ytm-table :is(th,td) { text-align:left; font-weight:400; }
 .youtube-management .ytm-chart figcaption { margin-bottom:10px; color:var(--muted); font-size:11px; }
 .youtube-management .ytm-chart svg { display:block; width:100%; height:140px; overflow:visible; }
 .youtube-management .ytm-chart polyline { fill:none; stroke:var(--accent); stroke-width:2; vector-effect:non-scaling-stroke; }
 .youtube-management .ytm-chart-axis { stroke:var(--line); stroke-width:1; }
-.youtube-management .ytm-asset-choice { display:flex; align-items:center; gap:10px; min-height:64px; padding:10px; margin-bottom:14px; border:1px dashed var(--line); border-radius:8px; }
+.youtube-management .ytm-asset-choice { min-height:64px; border-radius:8px; }
 .youtube-management .ytm-asset-choice > span:not(.youtube-upload-icon) { flex:1; min-width:0; }
 .youtube-management .ytm-asset-choice strong { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
 .youtube-management .ytm-asset-choice small { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
-.youtube-management :is(.ytm-video-item,.ytm-playlist) { display:flex; align-items:center; gap:10px; width:100%; min-width:0; padding:11px 9px; border:1px solid transparent; border-bottom-color:var(--line); background:transparent; color:var(--ink); text-align:left; cursor:pointer; }
-.youtube-management :is(.ytm-video-item,.ytm-playlist).is-selected { border-color:var(--accent); border-radius:7px; background:var(--surface-2); }
+.youtube-management :is(.ytm-video-item,.ytm-playlist) { min-width:0; cursor:pointer; }
 .youtube-management :is(.ytm-video-item,.ytm-playlist) > span:not(.youtube-upload-icon) { flex:1; min-width:0; }
-.youtube-management :is(.ytm-video-item,.ytm-playlist) strong { display:block; font-size:12px; font-weight:500; line-height:1.5; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.youtube-management :is(.ytm-video-item,.ytm-playlist) small { display:block; margin-top:4px; color:var(--muted); font-size:11px; }
-.youtube-management .ytm-editor { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
+.youtube-management .ytm-playlist strong { line-height:1.5; }
+.youtube-management :is(.ytm-video-item,.ytm-playlist) small { display:block; }
+.youtube-management .ytm-playlist small { margin-top:4px; }
 .youtube-management .ytm-editor a { display:inline-flex; align-items:center; gap:4px; color:var(--muted); text-decoration:none; }
 .youtube-management .ytm-add-video { display:flex; align-items:end; gap:10px; }
 .youtube-management .ytm-add-video .ytm-field { flex:1; }
-.youtube-management .ytm-playlist-items { list-style:none; padding:0; margin:14px 0 0; }
-.youtube-management .ytm-playlist-items li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid var(--line); }
+.youtube-management .ytm-playlist-items li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 0; border-bottom:1px solid transparent; }
 .youtube-management .ytm-playlist-items li > span { flex:1; min-width:0; line-height:1.5; }
-.youtube-management .ytm-comment-controls { display:flex; align-items:end; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+.youtube-management .ytm-comment-controls { flex-wrap:wrap; }
 .youtube-management .ytm-comment-controls .ytm-field { flex:1; min-width:200px; }
-.youtube-management .ytm-comments { display:grid; gap:14px; }
-.youtube-management .ytm-comment { border:1px solid var(--line); border-radius:8px; padding:14px; }
 .youtube-management .ytm-comment header { display:flex; gap:12px; align-items:center; margin-bottom:8px; }
-.youtube-management .ytm-comment time { margin-left:auto; color:var(--muted); font-size:11px; }
+.youtube-management .ytm-comment time { margin-left:auto; }
 .youtube-management .ytm-comment p { line-height:1.6; white-space:pre-wrap; overflow-wrap:anywhere; }
-.youtube-management .ytm-comment > .ytm-inline { margin-top:10px; }
-.youtube-management .ytm-replies { margin:12px 0 0 12px; padding-left:14px; border-left:1px solid var(--line); }
 .youtube-management .ytm-replies article { padding:8px 0; }
 .youtube-management .ytm-replies strong { display:block; margin-bottom:5px; font-size:11px; }
-.youtube-management .ytm-reply-form { display:flex; flex-direction:column; align-items:end; gap:8px; margin-top:12px; }
+.youtube-management .ytm-reply-form { flex-direction:column; align-items:end; }
 .youtube-management .ytm-reply-form .ytm-field { width:100%; }
-.youtube-management .ytm-task { padding:14px; margin-bottom:16px; border:1px solid var(--line); border-radius:8px; }
+.youtube-management .ytm-task { padding:14px; margin-bottom:16px; border:1px solid transparent; border-radius:8px; }
 .youtube-management .ytm-task > div:first-child { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-.youtube-management .ytm-task-state { font-size:11px; color:var(--muted); }
 .youtube-management .ytm-task p { margin:8px 0; line-height:1.5; color:var(--muted); }
-.youtube-management .ytm-task.is-complete .ytm-task-state { color:var(--success); }
 .youtube-management .ytm-task a { display:inline-block; margin-bottom:10px; }
-.youtube-management .ytm-history { margin-top:18px; }
-.youtube-management .ytm-history-list > div { display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
+.youtube-management .ytm-history-list > div { display:flex; align-items:center; gap:12px; padding:9px 0; border-bottom:1px solid transparent; }
 .youtube-management .ytm-history-list > div > :last-child { margin-left:auto; color:var(--muted); font-size:11px; }
 .ytm-review-dialog { box-sizing:border-box; width:min(680px,calc(100vw - 48px)); max-height:calc(100vh - 64px); overflow:auto; padding:0; border:1px solid var(--line); border-radius:12px; background:var(--surface); color:var(--ink); }
 .ytm-review-dialog::backdrop { background:rgb(0 0 0 / 50%); }
@@ -157,14 +90,8 @@ body.settings-page .youtube-settings .youtube-error { margin:0 0 14px; padding:1
 .ytm-review-dialog > footer { position:sticky; bottom:0; display:flex; justify-content:flex-end; gap:8px; padding:16px 22px; border-top:1px solid var(--line); background:var(--surface); }
 @media(max-width:1500px) {
   .youtube-management .ytm-two-column { grid-template-columns:minmax(0,1fr); }
-  .youtube-management .ytm-analytics-controls { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .youtube-management .ytm-analytics-controls > button { justify-self:end; }
 }
-@media(max-width:1100px) {
-  body.settings-page .youtube-settings .youtube-library-panel { padding:18px; }
-}
 @media(max-width:760px) {
-  body.settings-page .youtube-settings .youtube-library-panel { overflow:visible; }
-  body.settings-page .youtube-settings .youtube-channel-stats { grid-column:1/-1; }
-  .youtube-management .ytm-form-row, .youtube-management .ytm-video-checks { grid-template-columns:minmax(0,1fr); }
+  .youtube-management .ytm-video-checks { grid-template-columns:minmax(0,1fr); }
 }

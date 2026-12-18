@@ -63,7 +63,7 @@
   & .settings-field-note:empty { display:none; }
   & .settings-row { min-height:38px; gap:14px; padding:6px 0; font-size:13px; }
   & .settings-row small { display:block; margin-top:3px; font-size:12px; line-height:1.55; }
-  & .ai-v3-inspector { display:flex; flex-direction:column; gap:16px; min-width:0; min-height:0; padding:var(--settings-block-inset) var(--settings-inline-inset); border-left:1px solid var(--line); background:var(--surface); overflow:auto; }
+  & .ai-v3-inspector { display:flex; flex-direction:column; gap:16px; min-width:0; min-height:0; padding:var(--settings-block-inset) var(--settings-inline-inset); border-left:1px solid var(--line); overflow:auto; }
   & .ai-v3-inspector > .settings-section { margin:0; padding:0; border:0; border-radius:0; background:transparent; }
   & .ai-v3-inspector > .settings-section + .settings-section { padding-top:18px; border-top:1px solid var(--line); }
   & .ai-v3-inspector .settings-facts { display:flex; flex-direction:column; gap:10px; margin:0; }
