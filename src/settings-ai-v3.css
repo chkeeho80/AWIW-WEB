@@ -74,7 +74,6 @@
   & .ai-v3-address-heading .ai-v3-address-summary { margin:0; }
   & .ai-v3-address-choices { display:flex; padding:3px; border:1px solid var(--line); border-radius:9px; width:max-content; max-width:100%; }
   & .ai-v3-address-choices > button { min-height:28px; border:0; white-space:nowrap; }
-  & .ai-v3-address-summary { margin:4px 0 0; }
   & :is(.ai-remote-preparation,.ai-v3-flow) { display:flex; align-items:center; list-style:none; border:1px solid var(--line); border-radius:9px; }
   & :is(.ai-remote-preparation,.ai-v3-flow)>li { align-items:center; min-width:0; gap:6px; border:0; border-radius:0; background:none; color:var(--muted); font-size:12px; line-height:1.5; }
   & :is(.ai-remote-preparation,.ai-v3-flow)>li:not(:last-child)::after { display:block; flex:1; height:1px; min-width:8px; margin-left:2px; background:var(--line); }
@@ -98,7 +97,6 @@
   & .ai-remote-url { min-width:0; border:1px solid var(--line); font:12px/1.5 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; }
   & .ai-remote-registration-steps { margin:10px 0; }
   & .ai-remote-storage-options { gap:8px; margin-top:14px; padding-top:12px; border-top:1px solid var(--line); }
-  & .ai-remote-tailscale-facts { display:flex; flex-direction:column; gap:5px; }
   & .ai-remote-approval { padding:16px; border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line)); border-radius:12px; background:var(--accent-soft); }
   & .ai-remote-approval + .ai-remote-approval { margin-top:10px; }
   & .ai-v3-approval-empty { display:flex; align-items:center; gap:8px; border:0; border-radius:0; }

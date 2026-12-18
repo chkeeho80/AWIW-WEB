@@ -57,12 +57,11 @@
 
 /* The server's own controls keep their checks and warnings; here they sit in the same row of words. */
 #main .sg .sgp-server .server-controls, #main .sg .sgp-server .settings-region-header, #main .sg .sgp-server .settings-region-body, #main .sg .sgp-server .settings-section { background:transparent; border:0; box-shadow:none; padding:0; margin:0; min-height:0; }
-#main .sg .sgp-server .settings-region-header { display:flex; padding:13px 0; }
 .sgp-server .settings-region-header { align-items:baseline; gap:28px; }
 .sgp-server .settings-server-heading { flex:0 0 190px; display:block; }
 .sgp-server .settings-server-heading h2 { margin:0; font-size:17px; font-weight:400; color:rgb(241 238 232 / .46); }
 .sgp-server .settings-state { display:block; margin-top:6px; font-size:14px; color:#C8F25A; }
-#main .sg .sgp-server .settings-server-heading .settings-state { padding:0; background:none; border:0; }
+.sgp-server .settings-server-heading .settings-state { padding:0; background:none; border:0; }
 .sgp-server .server-controls:not([data-server-state="running"]) .settings-state { color:#F0B35A; }
 .sgp-server .server-control-actions { display:flex; flex-wrap:wrap; gap:10px; }
 .sgp-server .server-control-actions .button { font-size:16px; min-height:0; padding:9px 18px; border-radius:999px; color:#F1EEE8; }
@@ -74,11 +73,10 @@
 .sgp-server .settings-section:empty { display:none; }
 #main .sg .sgp-server .settings-section:not(:empty) { margin:6px 0 10px 218px; }
 .sgp-server .settings-section:not(:empty) { font-size:15px; }
-#main .sg .sgp-server .settings-region-body { padding-left:218px; }
 #main .sg .sgp-server .server-draft-note, #main .sg .sgp-server .settings-field-note, #main .sg .sgp-server .settings-section:not(:empty) { margin-left:0; }
 .sgp-server .settings-region-body .button { font-size:15px; min-height:0; padding:8px 16px; border-radius:999px; }
 #main .sg .sgp-server .settings-region-body .button { background:rgb(241 238 232 / .08); border:0; box-shadow:none; }
-@media (max-width:1500px) { .sgp-k, .sgp-server .settings-server-heading { flex-basis:150px; } #main .sg .sgp-server .settings-region-body { padding-left:178px; } .sgp-say { font-size:18px; } .sgp-words button { font-size:19px; } }
+@media (max-width:1500px) { .sgp-k, .sgp-server .settings-server-heading { flex-basis:150px; } .sgp-say { font-size:18px; } .sgp-words button { font-size:19px; } }
 @media (max-width:1500px) { .sgp-words { gap:4px 16px; } .sgp-row { gap:20px; } .sgp-title { margin-bottom:16px; } .sgp-say { margin-bottom:20px; } }
 
 /* Pages written as plain words: the old frame around them takes no room. */
@@ -172,7 +170,7 @@
 .sg.is-ai .sg-old input:not([type="checkbox"]):not([type="radio"]), .sg.is-ai .sg-old select, .sg.is-ai .sg-old textarea { background:rgb(241 238 232 / .06) !important; border-radius:12px; color:#F1EEE8; }
 .sg.is-ai .sg-old textarea { font-family:ui-monospace, Consolas, monospace; font-size:13px; }
 .sg.is-ai .settings-provider-status { display:flex; padding:0 0 6px; min-height:0; }
-.sg.is-ai .settings-state { padding:0 !important; font-size:15px; background:none !important; color:rgb(241 238 232 / .62); } .sg.is-ai .settings-state.is-ready { color:#C8F25A; }
+.sg.is-ai .settings-state { padding:0; font-size:15px; background:none; color:rgb(241 238 232 / .62); } .sg.is-ai .settings-state.is-ready { color:#C8F25A; }
 .sg.is-ai .settings-form-actions:not([hidden]) { position:sticky; bottom:0; z-index:2; display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px 0 18px; background:linear-gradient(to top, #08080A 66%, transparent); }
 .sg.is-ai .ai-v3-inspector:not([hidden]) { padding-bottom:40px !important; }
 .sg.is-ai .ai-v3-connection-guide summary { font-size:17px; color:rgb(241 238 232 / .46); cursor:pointer; }
@@ -247,7 +245,7 @@
 
 /* the server's own controls, in the same shape: name small, state large, what can be done under it */
 #main .sg .sgp-server .settings-region-header { display:block; padding:0; }
-#main .sg .sgp-server .settings-server-heading { display:block; margin:0 0 14px; }
+.sgp-server .settings-server-heading { display:block; margin:0 0 14px; }
 #main .sg .sgp-server .settings-server-heading h2 { margin:0 0 10px; font-size:14px; letter-spacing:.08em; color:rgb(241 238 232 / .5); }
 #main .sg .sgp-server .settings-state { margin:0; font-size:24px; font-weight:600; }
 #main .sg .sgp-server .server-control-actions { gap:12px; }
@@ -271,9 +269,9 @@
 @media (prefers-reduced-motion:reduce) { .sgp::after, .sgp-row[data-sg-done="false"]::before { animation:none; } }
 
 /* the server: state large, then what can be done, then the note; nothing sits over anything else */
-#main .sg .sgp-server .settings-region-header { position:static; height:auto; }
+.sgp-server .settings-region-header { position:static; height:auto; }
 #main .sg .sgp-server .settings-server-heading { display:block; }
-#main .sg .sgp-server .settings-server-heading h2 { display:block; }
+.sgp-server .settings-server-heading h2 { display:block; }
 #main .sg .sgp-server .settings-state { display:block; width:auto; }
 #main .sg .sgp-server .server-control-actions { position:static; display:flex; justify-content:flex-start; margin:0; transform:none; }
 #main .sg .sgp-server .settings-region-body { position:static; overflow:visible; height:auto; max-height:none; }
@@ -287,7 +285,7 @@
 .sg.is-ai .sg-old h3::before { content:none; }
 .sg.is-ai .sg-old h3 { margin:0 0 10px !important; font-size:14px !important; font-weight:400 !important; letter-spacing:.08em; color:rgb(241 238 232 / .5); }
 .sg.is-ai .sg-old p, .sg.is-ai .sg-old small, .sg.is-ai .settings-field-note { font-size:14.5px !important; line-height:1.65 !important; color:rgb(241 238 232 / .42) !important; }
-.sg.is-ai .settings-provider-status { padding:0 0 10px !important; } .sg.is-ai .settings-state { font-size:16px !important; }
+.sg.is-ai .settings-provider-status { padding:0 0 10px !important; } .sg.is-ai .settings-state { font-size:16px; }
 .sg.is-ai .ai-v3-address-header { display:block; }
 .sg.is-ai .ai-v3-address-choices { display:flex; flex-wrap:wrap; gap:6px 30px; margin:12px 0 4px; }
 .sg.is-ai .sg-old .ai-v3-address-choices .button { position:relative; height:auto !important; padding:4px 0 4px 18px !important; font-size:22px !important; font-weight:600 !important; color:rgb(241 238 232 / .38) !important; background:none !important; opacity:1; transition:color .25s; }
@@ -323,15 +321,15 @@
 .sg.is-ai .sg-old label.settings-row > span { min-width:0; font-size:19px; font-weight:500; color:rgb(241 238 232 / .5); transition:color .25s; }
 .sg.is-ai .sg-old label.settings-row:has(.settings-switch:checked) > span { color:#F1EEE8; }
 .sg.is-ai .sg-old label.settings-row small { display:block; margin-top:4px !important; font-size:14px !important; font-weight:400; }
-.sg.is-ai .sg-old input.settings-switch { appearance:none; -webkit-appearance:none; flex:0 0 46px !important; position:relative; width:46px !important; height:26px !important; margin:0; border-radius:999px; background:rgb(241 238 232 / .1) !important; cursor:pointer; transition:background .3s; }
+.sg.is-ai .sg-old input.settings-switch { appearance:none; -webkit-appearance:none; flex:0 0 46px; position:relative; width:46px; height:26px; margin:0; border-radius:999px; background:rgb(241 238 232 / .1); cursor:pointer; transition:background .3s; }
 .sg.is-ai .sg-old input.settings-switch::before, .sg.is-ai .sg-old input.settings-switch::after { content:none; }
-.sg.is-ai .sg-old input.settings-switch::after { content:"" !important; position:absolute; left:4px !important; top:4px !important; width:18px !important; height:18px !important; border-radius:50%; background:rgb(241 238 232 / .5) !important; transition:transform .35s cubic-bezier(.2,.7,.2,1), background .3s, box-shadow .3s; }
+.sg.is-ai .sg-old input.settings-switch::after { content:""; position:absolute; left:4px !important; top:4px !important; width:18px; height:18px; border-radius:50%; background:rgb(241 238 232 / .5); transition:transform .35s cubic-bezier(.2,.7,.2,1), background .3s, box-shadow .3s; }
 .sg.is-ai .sg-old input.settings-switch:checked { background:rgb(240 179 90 / .22) !important; }
 .sg.is-ai .sg-old input.settings-switch:checked::after { transform:translateX(20px); background:#F0B35A !important; box-shadow:0 0 14px 2px rgb(240 179 90 / .7); }
 .sg.is-ai .sg-old input.settings-switch:disabled { opacity:.45 !important; cursor:default !important; }
 .sg.is-ai .sg-old dl { margin:0; } .sg.is-ai .sg-old dl > div { display:flex !important; gap:18px !important; padding:5px 0; }
-.sg.is-ai .sg-old dt { flex:0 0 150px; font-size:14.5px; color:rgb(241 238 232 / .46) !important; } .sg.is-ai .sg-old dd { margin:0; min-width:0; font-size:15.5px; overflow-wrap:anywhere; }
-.sg.is-ai .settings-form-actions:not([hidden]) { justify-content:flex-start; gap:12px !important; padding:18px 0 20px !important; }
+.sg.is-ai .sg-old dt { flex:0 0 150px; font-size:14.5px; color:rgb(241 238 232 / .46); } .sg.is-ai .sg-old dd { margin:0; min-width:0; font-size:15.5px; overflow-wrap:anywhere; }
+.sg.is-ai .settings-form-actions:not([hidden]) { justify-content:flex-start; gap:12px; padding:18px 0 20px; }
 
 #main .sg .sgp-server .server-controls { display:block; height:auto; overflow:visible; }
 #main .sg .sgp-server .settings-region-header { max-height:none; min-height:0; }
@@ -376,7 +374,7 @@
 .sg.is-ai .sg-old label.field > small { display:block; margin-top:6px; letter-spacing:0; }
 .sg.is-ai .sg-old input:not([type="checkbox"]):not([type="radio"]), .sg.is-ai .sg-old select { display:block; width:100% !important; height:46px; margin-top:8px; padding:0 16px !important; font-size:16px !important; letter-spacing:0; border-radius:14px !important; color:#F1EEE8 !important; background-color:rgb(241 238 232 / .06); color-scheme:dark; outline:0; transition:background-color .2s, box-shadow .2s; }
 .sg.is-ai .sg-old input:not([type="checkbox"]):not([type="radio"]):focus, .sg.is-ai .sg-old select:focus { background-color:rgb(241 238 232 / .1) !important; box-shadow:0 0 0 1px rgb(240 179 90 / .55) !important; }
-.sg.is-ai .sg-old input:disabled, .sg.is-ai .sg-old select:disabled { opacity:.5 !important; }
+.sg.is-ai .sg-old input:disabled, .sg.is-ai .sg-old select:disabled { opacity:.5; }
 .sg.is-ai .sg-old .ai-tunnel-fields { display:grid; grid-template-columns:1fr 1fr; gap:18px 20px; margin:14px 0; }
 .sg.is-ai .sg-old .ai-tunnel-fields > .settings-row, .sg.is-ai .sg-old .ai-tunnel-fields > p, .sg.is-ai .sg-old .ai-tunnel-fields > div:not(.field) { grid-column:1 / -1; }
 .sg.is-ai .sg-old .ai-connection-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:12px 16px; margin-top:10px; }
@@ -418,7 +416,7 @@
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) .button { height:42px !important; min-height:0 !important; padding:0 20px; font-size:15.5px; white-space:nowrap; border:0 !important; border-radius:999px; color:#F1EEE8; background:rgb(241 238 232 / .08); box-shadow:none; transition:background .2s, transform .2s; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) .button:hover:not(:disabled) { background:rgb(241 238 232 / .16); } :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) .button:active:not(:disabled) { transform:scale(.97); }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) .button.primary:not(:disabled) { color:#08080A !important; background:#F0B35A !important; } :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) .button.primary:not(:disabled):hover { background:#F6C57C !important; }
-:root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) .button:disabled { opacity:.38 !important; }
+:root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) .button:disabled { opacity:.38; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) :is(input:not([type="checkbox"]), select) { display:block; width:100% !important; height:46px !important; margin:8px 0 0 !important; padding:0 16px !important; font:inherit; font-size:16px !important; color:#F1EEE8 !important; background-color:rgb(241 238 232 / .06) !important; border:0 !important; border-radius:14px !important; outline:0 !important; box-shadow:none !important; color-scheme:dark; transition:background-color .2s, box-shadow .2s; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) :is(input, select):focus { background-color:rgb(241 238 232 / .1) !important; box-shadow:0 0 0 1px rgb(240 179 90 / .55) !important; }
 :root:has(.sg) :is(dialog.download-folder-dialog, dialog.p-ai-settings-dialog, dialog.ai-openai-guide) label { display:block; font-size:14px; letter-spacing:.06em; color:rgb(241 238 232 / .5); }
@@ -426,7 +424,7 @@
 :root:has(.sg) dialog.download-folder-dialog .download-browse-form { display:flex; align-items:flex-end; gap:12px; margin:20px 0 12px; } :root:has(.sg) dialog.download-folder-dialog .download-browse-form .field { flex:1; margin:0; }
 :root:has(.sg) dialog.download-folder-dialog .download-browse-form input { font-family:ui-monospace, Consolas, monospace; font-size:14.5px !important; }
 :root:has(.sg) dialog.download-folder-dialog .toolbar { display:flex; gap:10px; margin:0 0 6px; }
-:root:has(.sg) dialog.download-folder-dialog .toolbar .button { height:36px !important; font-size:14.5px !important; padding:0 16px !important; }
+:root:has(.sg) dialog.download-folder-dialog .toolbar .button { height:36px !important; font-size:14.5px !important; padding:0 16px; }
 :root:has(.sg) dialog.download-folder-dialog .download-registered { margin:16px 0; }
 :root:has(.sg) dialog.download-folder-dialog .download-directory-list { margin:16px 0 0; padding:0; max-height:none; background:none; border:0; border-radius:0; overflow:visible; }
 :root:has(.sg) dialog.download-folder-dialog .download-directory-list * { border-color:transparent; }
@@ -435,7 +433,7 @@
 :root:has(.sg) dialog.download-folder-dialog .folder-directory-row img { opacity:.55; } :root:has(.sg) dialog.download-folder-dialog .folder-directory-row:hover img { opacity:1; }
 :root:has(.sg) dialog.download-folder-dialog .download-browser-footer { position:sticky; bottom:-42px; display:flex; align-items:center; gap:18px; margin:18px -10px -42px; padding:18px 10px 34px; background:linear-gradient(to top, rgb(13 13 16) 70%, transparent); }
 :root:has(.sg) dialog.download-folder-dialog .download-current-path { flex:1; font-family:ui-monospace, Consolas, monospace; font-size:13.5px; color:rgb(241 238 232 / .6) !important; overflow-wrap:anywhere; }
-:root:has(.sg) dialog.download-folder-dialog .download-browser-footer .button.primary { height:46px !important; padding:0 26px !important; }
+:root:has(.sg) dialog.download-folder-dialog .download-browser-footer .button.primary { height:46px !important; padding:0 26px; }
 /* the AI on this PC */
 :root:has(.sg) dialog.p-ai-settings-dialog .p-ai-model-selectors { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin:14px 0; }
 :root:has(.sg) dialog.p-ai-settings-dialog .p-ai-actions, :root:has(.sg) dialog.p-ai-settings-dialog .prompt-v2-toolbar { display:flex; gap:12px; margin:14px 0 0; padding:0; background:none; border:0; }
@@ -521,7 +519,7 @@
 
 /* The ticks of "What AWIW may do" are words; the box that holds their state is never seen, locked or not */
 .sgp-tick input { appearance:none; -webkit-appearance:none; opacity:0; width:1px; height:1px; margin:0; clip-path:inset(50%); }
-#main .sg .sgp .sgp-tick input:disabled { opacity:0; }
+.sgp .sgp-tick input:disabled { opacity:0; }
 
 /* My channel, connected: the channel as a name and three large figures, videos as plain lines that light under the pointer,
    forms as soft fields under small names, reports as large figures. One column: nothing is squeezed side by side. */
