@@ -1,11 +1,13 @@
-import { requestWords } from './reminique-intent.mjs';
+import { automaticTopics, requestWords } from './reminique-intent.mjs';
+import { vividColors } from './reminique-style.mjs';
 import { mentionedTopics } from './reminique-context.mjs';
 
 // Only correct the editable suggestion. Memory has already been scoped to
 // this request by workspaceHint. Never read history or run a second model here.
 const quoted = /"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'(?!\w)|「[^」]*」/g;
-const negative = /\b(?:not|no|avoid|without|except|never|exclude|instead of|don't use)\s+(?:(?:a|an|the)\s+)?$/i;
-const rejected = /^\s*(?:은|는|을|를|이|가|으로|로)?\s*(?:(?:이|추)?지\s*(?:마|말|않)|말고|대신|빼|제외|없이|아니|아닌|싫|금지|피해|하지\s*마|하지\s*않|안\s*돼)/;
+const unquoted = text => requestWords(text.replace(quoted, ' '));
+const negative = /\b(?:not|no|avoid|without|except|never|exclude|instead of|don't(?: use)?)\s+(?:(?:a|an|the)\s+)?$/i;
+const rejected = /^\s*(?:은|는|을|를|이|가|으로|로)?\s*(?:(?:이|추)?지\s*(?:마|말|않)|말고|대신|빼|제외|없이|아니|아닌|싫|금지|피해|(?:게\s*)?하지\s*(?:마|말|않)|안\s*돼)/;
 
 // A cue like "portrait of a woman" or "town square" is not a canvas size.
 const frameWords = (ko, en, direction) => new RegExp(
@@ -60,22 +62,22 @@ const grades = [
   {
     topic: 'photoTemperature',
     cases: {
-      warmer: [/따뜻한\s*(?:색감|색조|톤|색상)|웜톤|난색(?:계열)?|\bwarm(?:er)?[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )warm\b|(?<=(?:^|[.!?]\s+)(?:the )?(?:overall )?colou?rs are )warm(?=[,.!?]|$)/i, 'warm color palette'],
-      cooler: [/(?:차가운|차갑게|시원한)\s*(?:색감|색조|톤|색상)|쿨톤|한색(?:계열)?|\b(?:cool(?:er)?|cold)[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )cool\b|(?<=(?:^|[.!?]\s+)(?:the )?(?:overall )?colou?rs are )cool(?=[,.!?]|$)/i, 'cool color palette'],
+      warmer: [/색온도[를는만]?\s*(?:더\s*)?따뜻하|따뜻한\s*(?:색감|색조|톤|색상)|웜톤|난색(?:계열)?|\bwarm(?:er)?[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )warm\b|(?<=(?:^|[.!?]\s+)(?:the )?(?:overall )?colou?rs are )warm(?=[,.!?]|$)/i, 'warm color palette'],
+      cooler: [/색온도[를는만]?\s*(?:더\s*)?차갑게|(?:차가운|차갑게|시원한)\s*(?:색감|색조|톤|색상)|쿨톤|한색(?:계열)?|\b(?:cool(?:er)?|cold)[- ](?:colou?r palette|colou?rs?|tones?|palette|hues?|toned)\b|(?<=\bpalette is )cool\b|(?<=(?:^|[.!?]\s+)(?:the )?(?:overall )?colou?rs are )cool(?=[,.!?]|$)/i, 'cool color palette'],
     },
   },
   {
     topic: 'photoContrast',
     cases: {
-      strongerContrast: [/(?:강한|높은|뚜렷한)\s*(?:명암\s*)?대비|(?:명암\s*)?대비[를는]?\s*(?:높|강하)|고대비|\b(?:high|strong|stronger|more|increased)[- ]contrast\b/i, 'high contrast'],
-      softerContrast: [/(?:약한|낮은|부드러운)\s*(?:명암\s*)?대비|(?:명암\s*)?대비[를는]?\s*(?:낮|약하)|저대비|\b(?:low|soft|softer|less|reduced)[- ]contrast\b/i, 'low contrast'],
+      strongerContrast: [/(?:강한|높은|뚜렷한)\s*(?:명암\s*)?대비|(?:명암\s*)?대비[를는만]?\s*(?:더\s*)?(?:높|강하|올려|올리)|고대비|\b(?:high|strong|stronger|more|increase(?:d| the)?)[- ]contrast\b/i, 'high contrast'],
+      softerContrast: [/(?:약한|낮은|부드러운)\s*(?:명암\s*)?대비|(?:명암\s*)?대비[를는만]?\s*(?:더\s*)?(?:낮|약하|내려|내리|줄여|줄이)|저대비|\b(?:low|soft|softer|less|reduce(?:d| the)?)[- ]contrast\b/i, 'low contrast'],
     },
   },
   {
     topic: 'photoSaturation',
     cases: {
-      richerColor: [/높은\s*채도|채도[를는]?\s*높|고채도|\b(?:(?:high|more|increased)[- ]saturation|(?:highly saturated|vivid) colou?rs?)\b/i, 'high saturation'],
-      mutedColor: [/낮은\s*채도|채도[를는]?\s*낮|저채도|\b(?:(?:low|less|reduced)[- ]saturation|(?:muted|desaturated) colou?rs?)\b/i, 'low saturation'],
+      richerColor: [vividColors, 'high saturation'],
+      mutedColor: [/낮은\s*채도|채도[를는만]?\s*(?:더\s*)?(?:낮|내려|내리|줄여|줄이)|저채도|\b(?:(?:low|less|reduce(?:d| the)?)[- ]saturation|(?:muted|desaturated) colou?rs?)\b/i, 'low saturation'],
     },
   },
 ];
@@ -106,19 +108,24 @@ export function alignShot(text,prompt,shape) {
   return result.length<=4000?result:prompt;
 }
 
-function gradeTargets(text, defaults) {
+function gradeTargets(idea, defaults) {
+  // The writer and final check can receive precomputed defaults. Check the
+  // original request before using them, never as a veto on explicit choices.
+  const text = unquoted(idea);
+  const hasGrade = defaults.pickedImagePalette || grades.some(({topic}) => defaults[topic]);
+  const open = hasGrade ? automaticTopics(['imageShape'], idea, true) : null;
   const palette = { warmPalette: 'warmer', coolPalette: 'cooler' }[defaults.pickedImagePalette];
   return grades.map(({ topic, cases }) => {
     const patterns = Object.fromEntries(Object.entries(cases).map(([key, [pattern]]) => [key, pattern]));
-    const target = choice(text, patterns, defaults[topic] || (topic === 'photoTemperature' && palette));
+    const fallback = open?.has(topic) ? defaults[topic] || (topic === 'photoTemperature' && palette) : undefined;
+    const target = choice(text, patterns, fallback);
     return { topic, cases, target, seen: false };
   }).filter(row => row.target);
 }
 
 // Judge only the settings actually submitted, including any last-minute edits.
 export function pictureTargets(prompt) {
-  const text = requestWords(prompt.replace(quoted, ' '));
-  return Object.fromEntries(gradeTargets(text, {}).map(row => [row.topic, row.target]));
+  return Object.fromEntries(gradeTargets(prompt, {}).map(row => [row.topic, row.target]));
 }
 
 // The same closed choices drive both the short drafting instruction and the
@@ -126,18 +133,18 @@ export function pictureTargets(prompt) {
 export function pictureTask(task, idea, receipt) {
   const context = {task,text:idea,defaults:{},onDefaults:values=>{ context.defaults = values; }};
   if (!receipt?.focus) return context;
-  const text = requestWords(idea.replace(quoted, ' '));
+  const text = unquoted(idea);
   if (task === 'home') {
     const mentioned = mentionedTopics(text);
     if (!mentioned.has('imageShape') || mentioned.has('direction') || mentioned.has('tempo')) return context;
   }
   context.writerTopics = () => [
     ...(framing(text,context.defaults.imageShape)?['imageShape']:[]),
-    ...gradeTargets(text,context.defaults).map(row=>row.topic),
+    ...gradeTargets(idea,context.defaults).map(row=>row.topic),
   ];
   context.prepareDraft = (brain,system,schema) => {
     const shape = framing(text,context.defaults.imageShape);
-    const colors = gradeTargets(text,context.defaults);
+    const colors = gradeTargets(idea,context.defaults);
     if (!shape && !colors.length) return;
     const focus = receipt.focus(brain);
     const framingNeeded = shape && focus.has('imageShape');
@@ -158,14 +165,14 @@ export function pictureTask(task, idea, receipt) {
 }
 
 export function checkPictureProposal(idea, proposal, defaults = {}, checks, verified) {
-  const text = requestWords(idea.replace(quoted, ' '));
+  const text = unquoted(idea);
   const requestedShape = framing(text, defaults?.imageShape);
   const shape = requestedShape || proposal.shape || 'square';
   // With no writer the prompt is the original idea, not a draft to rewrite.
   if (!defaults) return { ...proposal, shape };
   const missing = [];
   const checkWeather = choice(text, { afterRain }) && !activeRain.test(text);
-  const targets = gradeTargets(text, defaults);
+  const targets = gradeTargets(idea, defaults);
   // Re-read both texts against the same targets. Applying a replacement is
   // not evidence that it worked, especially with conflicting or long drafts.
   function assess(draft, results) {

@@ -125,20 +125,42 @@ export function pickedStyle(kind,receipt,frames) {
   return result;
 }
 
+// A request to keep the original grade or change only a named control
+// leaves no other grade choices open to history, including sampled colors.
+// A requested adjustment is still read from the current turn by the writer.
+const gradeControls=['temperature','contrast','brightness','saturation'];
+const fixedGrade=[
+  /무\s*보정|무필터|노필터|(?:보정|필터|리터칭|그레이딩|후처리|색(?:상|감)?\s*(?:조정|조절|변경))[은는을를도가이]?\s*(?:없[이는게어]|빼|제외|금지|생략|안\s*(?:하|해|했|쓰|넣)|(?:하|쓰|넣|적용하)지\s*(?:마|말|않))/,
+  /원본[은을]?\s*그대로|(?:(?:원본|원래|본래|본연)의?\s*|(?<![가-힣]))(?:색(?:감|상)?|컬러|톤)[은는을를]?\s*(?:그대로|원래대로|유지|보존|살려|(?:바꾸|건드리|손대|조절하|변경하)지\s*(?:마|말|않))/,
+  /\b(?:unretouched|unedited|unfiltered|(?:no|without|skip|avoid|do not apply|don't apply)(?: any)? (?:colou?r[- ](?:grading|correction|adjustments?)|filters?|retouching|post[- ]?processing|edits?))\b/i,
+  /\b(?:(?:keep|preserve|retain|leave) (?:the )?(?:original|natural) colou?rs?|(?:colou?rs?|palette) (?:unchanged|intact|as is)|(?:don't|do not) (?:change|alter|adjust) (?:the )?colou?rs?)\b/i,
+  /(?:채도|대비|색온도|명암|밝기|명도|노출|색감)\s*만(?!큼|들|족|화)/,
+  /\b(?:only (?:(?:increase|reduce|raise|lower|adjust|change|boost) )?(?:the )?(?:contrast|saturation|colou?r temperature|brightness|exposure)|(?:contrast|saturation|colou?r temperature|brightness|exposure) only)\b/i,
+];
+const reservesGrade=text=>fixedGrade.some(pattern=>pattern.test(text));
+
+// A positive direction has to name colors or the image. A bright sun
+// (쨍한 햇살) is not an instruction to raise the whole picture's saturation.
+export const vividColors=/높은\s*채도|채도[를는만]?\s*(?:더\s*)?(?:높|올려|올리)|(?<![가-힣])(?:색(?:감|상)?|컬러)[이을가를은는]?\s*쨍(?:하게|하|한)|쨍한\s*(?:색|컬러|사진|이미지|영상)|고채도|\b(?:(?:high|more|increase(?:d| the)?)[- ]saturation|(?:highly saturated|vivid) colou?rs?)\b/i;
+
 const explicit={
   temperature:/색감|색조|색온도|따뜻|차갑|차가운|웜톤|쿨톤|한색|난색|푸른|붉은|파란|파랑|주황|빨간|청색|노란|황금색|흑백|모노톤|\b(?:palette|colou?r|cool(?:er)?|warm(?:er)?|cold|blue|orange|red|monochrome|grayscale|black and white)\b/i,
   contrast:/대비|명암|흑백|\bcontrast\b/i,
   brightness:/밝[기은게아]|어둡|어두운|노출|명도|하이키|로우키|\b(?:bright|dark|brightness|exposure|high[- ]key|low[- ]key)\b/i,
-  saturation:/채도|색감|저채|고채|선명|쨍한|파스텔|흑백|무채색|모노톤|\b(?:saturat\w*|desaturat\w*|vivid|muted|pastel|monochrome|grayscale|black and white)\b/i,
+  saturation:/채도|색감|저채|고채|선명|쨍하게|파스텔|흑백|무채색|모노톤|\b(?:saturat\w*|desaturat\w*|vivid|muted|pastel|monochrome|grayscale|black and white)\b/i,
   lighting:/조명|역광|순광|측광|정면광|직사광|광원|빛|라이팅|\b(?:light|lighting|backlit|frontlit|back[- ]?lighting|lit)\b/i,
   shot:/구도|전신|상반신|얼굴|클로즈|근접|원경|샷|숏(?!폼)|화각|앵글|\b(?:framing|composition|shot|close[- ]?up|full[- ]body|angle|portrait|waist[- ]up)\b/i,
   motion:/카메라|움직임|핸드헬드|정적인|정지된|고요한 화면|스틸컷|패닝|줌|고정|흔들|트래킹|달리\s*인|\b(?:camera|pan|zoom|motion|dolly|tracking|static|handheld)\b/i,
   arc:/강약|고조|고요|잔잔|클라이맥스|크레셴도|절정|점차|점점|일정한|잔잔히|\b(?:build\w*|crescendo|decrescendo|diminuendo|steady|constant|quiet|gradual\w*|climax|dynamics)\b/i,
 };
+function specified(control,text) {
+  return explicit[control].test(text)||(control==='saturation' && vividColors.test(text));
+}
+
 // A group of visual features is scored together. If the user has constrained
 // even one of them, leave the order to the scene search.
 export function specifiesPictureLook(text) {
-  return ['temperature','contrast','brightness','saturation','lighting','shot'].some(key=>explicit[key].test(text))||
+  return reservesGrade(text)||[...gradeControls,'lighting','shot'].some(key=>specified(key,text))||
     /(?:색상|[가-힣]색|\b(?:green|yellow|purple|violet|pink|cyan|magenta|teal|brown|black|white|grey|gray|gold|silver)\b|#[a-f\d]{6}\b|\d+\s*[x:×]\s*\d+)/i.test(text);
 }
 
@@ -152,9 +174,10 @@ export function openStyleTopics(topics,words) {
   const settings=words
     .replace(/(?:^|[.!?。]\s*|(?:포함해|정해\s*줘|추천해\s*줘|제안해\s*줘)\s+)(?:\s*(?:색감|채도|대비|조명|구도|카메라(?:\s*(?:연출|움직임))?|강약|밝기)(?:,|과|와|을|를|도|\s)+)+(?=\s*(?:포함|정해|제안|추천|알아서|맡길))/g,' ')
     .replace(/\b(?:choose|suggest|recommend|include) (?:the )?(?:(?:contrast|lighting|composition|framing|camera movement|saturation|colors?|colours?|palette|dynamics)(?:, | and |, and )?)+(?=\s*[.!?]|$)/gi,' ');
+  const fixed=reservesGrade(settings);
   return Object.keys(styleFields).filter(key=>{
     const {domain,control}=styleFields[key];
-    return domains.has(domain) && !explicit[control].test(settings);
+    return domains.has(domain) && !(fixed && gradeControls.includes(control)) && !specified(control,settings);
   });
 }
 

@@ -21,8 +21,8 @@ const quoted=/"[^"]*"|“[^“”]*”|「[^「」]*」|(?<!\w)'[^']*'(?!\w)/g;
 export function instructions(words){
   return words.replace(quoted,(part,index)=>{
     const before=words.slice(Math.max(0,index-24),index),after=words.slice(index+part.length,index+part.length+24);
-    return /(?:대사|자막|문구|가사|제목|간판|caption|lyrics|dialogue|title)(?:은|는|로|에|으로)?\s*[:=]?\s*$/i.test(before)||
-      /^\s*(?:이?라는\s*(?:글자|문구|대사|자막|제목|간판|가사|글씨)|이?라고\s*(?:쓴|적|말하는|말해|쓰|읽|붙))/.test(after)?' ':part;
+    return /(?:대사|자막|문구|가사|제목|간판|caption|lyrics|dialogue|title|\bsign (?:reading|saying|that (?:reads|says)))(?:은|는|로|에|으로)?\s*[:=]?\s*$/i.test(before)||
+      /^\s*(?:이?(?:라는|란)\s*(?:글자|문구|대사|자막|제목|간판|가사|글씨)|이?라고\s*(?:쓴|적|말하는|말해|쓰|읽|붙))/.test(after)?' ':part;
   });
 }
 
@@ -124,7 +124,7 @@ export function automaticTopics(topics,text,includeStyle=false){
   const result=openTopics(topics,intent,specified);
   if(includeStyle && intent==='standard'){
     const domains=noMusic?[...topics].filter(key=>key!=='tempo'):[...topics];
-    for(const topic of openStyleTopics(domains,words)) result.add(topic);
+    for(const topic of openStyleTopics(domains,instructions(words))) result.add(topic);
   }
   return result;
 }
