@@ -207,13 +207,13 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   const boardWhen = row => tr('boardWhen', { made: shortWhen(row.createdAt) || '–', edited: shortWhen(row.updatedAt, true) || '–' });
   // The film's sound, laid out in a panel at the bottom of the screen (see director-canvas-sound.js).
   // (The joining card the closed panel's tab brings back: the one it showed last, else the film's joining card.)
-  const soundJoin = () => s.board?.preset?.id === 'mv' ? null : s.board?.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !result(node)?.earlier && !/^C\d/.test(node.title || '')) || null;
+  const soundJoin = () => s.board?.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && !result(node)?.earlier && !/^C\d/.test(node.title || '')) || null;
   // Something asked of the AI from the timeline (an ambience card, the music, one cut looked at again).
   async function askFromTimeline(text, cardIds = []) { await flush(); const provider = aiProvider(), model = provider && aiModel(provider), depth = provider && aiDepth(provider, model), last = [...(s.asks?.running || []), ...(s.asks?.items || [])].filter(row => row?.provider).at(-1);
     const who = provider ? { provider: provider.id, model: model?.id, reasoning: depth?.id } : { provider: last?.provider || 'claude', ...(last?.model ? { model: last.model } : {}), ...(last?.reasoning ? { reasoning: last.reasoning } : {}) };
     const data = await request(base() + '/ask', { text, cardIds: cardIds.filter(byId), ...who }); s.asks.running.push(data.ask); paintAsking(); schedule(true); }
   const soundPanel = createSoundPanel({ board: () => s.board, byId, result, media, tr, esc, defaultJoin: () => soundJoin(), askAi: (text, ids) => askFromTimeline(text, ids), report, checkpoint: () => checkpoint(),
-    setLine: (id, index, from, to) => request(base() + '/line', { nodeId: id, index, from, to }).then(data => { if (data?.song && s.board?.songs) { s.board.songs[id] = data.song; paint(true); } }).catch(error => { paint(true); report(error); }), touch: () => touch(), paint: () => paint(), make: id => run(id),
+    touch: () => touch(), paint: () => paint(), make: id => run(id),
     go: id => { const box = geom.get(id); if (box) { showBox([box.x - 60, box.y - 60, box.x + box.w + 60, box.y + box.h + 60]); paint(); } } });
   // The joining card's edit panel (director-canvas-trim.js): its videos cut to the frame and put in order by hand.
   const trimPanel = createTrimPanel({ board: () => s.board, byId, result, media, tr, esc, request, base, working, report, touch: () => touch(), paint: () => paint(), checkpoint: () => checkpoint(), run: id => run(id) });
@@ -289,25 +289,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   function freeSpot(x, y, w, h, skip) { const hit = () => [...geom.entries()].find(([id, box]) => id !== skip && x < box.x + box.w + GAP && x + w + GAP > box.x && y < box.y + box.h + GAP && y + h + GAP > box.y);
     for (let tries = 0; tries < 200; tries++) { const found = hit(); if (!found) break; y = found[1].y + found[1].h + GAP; } return [Math.round(x), Math.round(y)]; }
   function applyView() { const host = layer(); if (!host) return; host.style.transform = `translate(${s.view.x}px,${s.view.y}px) scale(${s.view.k})`; host.style.setProperty('--dc-unzoom', String(Math.min(3, 1 / (s.view.k || 1)))); host.dataset.dcFar = s.view.k < 0.6 ? '1' : '0'; viewport().style.backgroundPosition = `${s.view.x}px ${s.view.y}px`; viewport().style.backgroundSize = `${24 * s.view.k}px ${24 * s.view.k}px`; place(); paintTop(); }
-  // The rows of a music video's song, as a list fixed at the left of the canvas: a press shows that row whole; while the
-  // song plays, its row is marked. The shared cards above the rows are the first entry.
-  function songRows() { const node = s.board?.preset?.id === 'mv' ? s.board.nodes.find(row => songOf(row)?.rows?.length) : null; return node ? { node, item: songOf(node), rows: songOf(node).rows } : null; }
-  function rowBox(index) { const lay = songRows(); if (!lay) return null; const boxes = [...geom.values()];
-    if (index < 0) { const above = boxes.filter(box => box.y < lay.node.y); return above.length ? [Math.min(...above.map(box => box.x)), Math.min(...above.map(box => box.y)), Math.max(...above.map(box => box.x + box.w)), Math.max(...above.map(box => box.y + box.h))] : null; }
-    const row = lay.rows[index], next = lay.rows[index + 1], inside = boxes.filter(box => box.y >= row.y && (!next || box.y < next.y) && box.x < row.x + row.w + 600);
-    return [row.x, row.y, Math.max(row.x + row.w, ...inside.map(box => box.x + box.w)), Math.max(row.y + 200, ...inside.map(box => box.y + box.h))]; }
   function showBox([left, top, right, bottom]) { const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), nav = 190;
     const k = Math.min(1, Math.max(.1, Math.min((width - nav - 80) / Math.max(1, right - left), (height - 250) / Math.max(1, bottom - top))));
     s.view = { k, x: nav + 30 - left * k, y: 175 - top * k }; applyView(); }
-  function paintRowNav(now = null) { const bar = host?.querySelector('[data-dc-rownav]'); if (!bar) return; const lay = songRows(); if (!lay) { bar.hidden = true; bar.dcHtml = ''; return; }
-    const cutsIn = row => cutsOf(lay.node).filter(cut => cut.at >= row.from - .01 && cut.at < row.to - .01);
-    const state = cut => { const picture = s.board.wires.filter(wire => wire.to === cut.id).map(wire => byId(wire.from)).find(node => node?.kind === 'image' && /^C\d/.test(node.title || '') && !result(node)?.earlier), made = node => result(node)?.status === 'done', off = node => result(node)?.status === 'failed' || result(node)?.check?.ok === false;
-      return off(cut) || off(picture) ? 'is-off' : made(cut) ? 'is-video' : made(picture) ? 'is-picture' : ''; };
-    const names = row => [...new Set((lay.item.parts || []).filter(part => part.from < row.to - 1 && part.to > row.from + 1).map(part => part.name.replace(/\s*\d+$/, '').replace(/PRE-CHORUS/i, 'PRE').toLowerCase()))].join(' · ');
-    const html = `<button type="button" class="dc-rownav-row is-top" data-dc-action="row-go" data-value="-1"><b>≡</b><span>${esc(tr('rowNavTop'))}</span></button>`
-      + lay.rows.map((row, index) => `<button type="button" class="dc-rownav-row" data-dc-action="row-go" data-value="${index}" data-dc-rownav-row="${index}"><b>${index + 1}</b><span><em>${esc(names(row))}</em><small>${clock(row.from)}–${clock(row.to)}</small><i>${cutsIn(row).map(cut => `<u class="${state(cut)}"></u>`).join('')}</i></span></button>`).join('');
-    bar.hidden = false; if (html !== bar.dcHtml) { bar.innerHTML = html; bar.dcHtml = html; }
-    for (const item of bar.querySelectorAll('[data-dc-rownav-row]')) item.classList.toggle('is-now', now !== null && Number(item.dataset.dcRownavRow) === now); }
   function zoomAt(factor, point) { if (s.dotOpen) closeDots(); const rect = viewport().getBoundingClientRect(), at = point || [rect.width / ui() / 2, rect.height / ui() / 2], k = Math.min(3, Math.max(.1, s.view.k * factor));
     s.view = { k, x: at[0] - (at[0] - s.view.x) * (k / s.view.k), y: at[1] - (at[1] - s.view.y) * (k / s.view.k) }; applyView(); }
   function fit(ids) { const boxes = Array.isArray(ids) ? ids.map(id => geom.get(id)).filter(Boolean) : [...geom.values()], rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui();
@@ -352,44 +336,10 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const slot = width / wave.length, mid = height / 2, half = value => Math.max(.6, value * (height - 8) / 2);
     pen.beginPath(); pen.moveTo(0, mid); wave.forEach((value, index) => pen.lineTo((index + .5) * slot, mid - half(value))); pen.lineTo(width, mid);
     for (let index = wave.length - 1; index >= 0; index -= 1) pen.lineTo((index + .5) * slot, mid + half(wave[index])); pen.closePath(); pen.fill(); }
-  // A music video's song laid out in rows (see arrangeSongRows): over each row of cuts, that stretch of the song — its parts,
-  // its shape, the lines sung in it — with where the song is now. A press on a row plays from there.
-  function paintSongRows() { const holder = host?.querySelector('[data-dc-songrows]'); if (!holder) return;
-    const songs = s.board.nodes.filter(node => songOf(node)?.rows?.length);
-    const html = songs.map(node => { const item = songOf(node); return item.rows.map((row, index) => { const span = Math.max(.1, row.to - row.from), at = time => ((time - row.from) / span * 100).toFixed(3) + '%', within = (a, b) => a < row.to && b > row.from;
-      const step = 5, ticks = []; for (let t = Math.ceil(row.from / step) * step; t <= row.to; t += step) ticks.push(`<span class="dc-song-tick" style="left:${at(t)}">${clock(t)}</span>`);
-      return `<div class="dc-songrow" data-dc-songrow="${esc(node.id)}" data-from="${row.from}" data-to="${row.to}" style="left:${row.x}px;top:${row.y}px;width:${row.w}px"><div class="dc-songrow-head"><span>${esc(titleOf(node))}</span><span>${clock(row.from)} – ${clock(row.to)}</span><span>${index + 1} / ${item.rows.length}</span></div>`
-        + `<div class="dc-song-lane" data-dc-row-lane><div class="dc-song-ruler">${ticks.join('')}</div>`
-        + `<div class="dc-song-parts">${(item.parts || []).filter(part => within(part.from, part.to)).map(part => { const a = Math.max(part.from, row.from), b = Math.min(part.to, row.to); return `<span class="dc-song-part" style="left:${at(a)};width:${((b - a) / span * 100).toFixed(3)}%">${esc(part.name)}</span>`; }).join('')}</div>`
-        + `<canvas class="dc-song-wave" data-dc-row-wave height="64"></canvas>`
-        + `<div class="dc-song-lines">${(item.lines || []).filter(line => within(line.from, line.to)).map(line => { const a = Math.max(line.from, row.from), b = Math.min(line.to, row.to); return `<span class="dc-song-line${line.about ? ' is-about' : ''}" data-row-line="${item.lines.indexOf(line)}" style="left:${at(a)};width:${((b - a) / span * 100).toFixed(3)}%" title="${esc(`${clock(line.from)} ${line.text}`)}">${esc(line.text)}</span>`; }).join('')}</div>`
-        + `<div class="dc-song-cuts">${cutsOf(node).map((cut, place, all) => { const until = all[place + 1] ? all[place + 1].at : item.seconds; if (!within(cut.at, until)) return ''; const a = Math.max(cut.at, row.from), b = Math.min(until, row.to);
-          return `<button type="button" class="dc-song-cut${cut.sing ? ' is-sung' : ''}${made(cut) ? ' is-made' : ''}${cut.at < row.from ? ' is-cont' : ''}" data-dc-action="song-cut" data-value="${esc(cut.id)}" data-row-cut="${esc(cut.id)}" style="left:${at(a)};width:${((b - a) / span * 100).toFixed(3)}%" title="${esc(`${clock(cut.at)}–${clock(until)} ${titleOf(cut)}`)}"><strong>${esc((cut.title || '').split(' ')[0])}</strong><span>${esc(clock(cut.at))}${cut.sing ? ' ♪' : ''}</span></button>`; }).join('')}</div>`
-        + `<div class="dc-song-now" data-dc-row-now hidden></div></div></div>`; }).join(''); }).join('');
-    if (html !== holder.dcHtml) { holder.innerHTML = html; holder.dcHtml = html;
-      for (const el of holder.querySelectorAll('[data-dc-songrow]')) { const node = byId(el.dataset.dcSongrow), item = node && songOf(node), canvas = el.querySelector('[data-dc-row-wave]'); if (!item || !canvas) continue;
-        const from = Number(el.dataset.from), to = Number(el.dataset.to), width = Math.max(200, Math.min(8000, Math.round(el.offsetWidth || 900))), height = 64; canvas.width = width; canvas.height = height; const pen = canvas.getContext?.('2d'); if (!pen) continue;
-        const style = doc().defaultView.getComputedStyle(el), wave = item.wave || [], x = time => (time - from) / (to - from) * width; pen.fillStyle = style.getPropertyValue('--dc-soft') || '#888';
-        pen.globalAlpha = .28; for (const bar of item.bars || []) if (bar >= from && bar <= to) pen.fillRect(Math.round(x(bar)), 0, 1, height);
-        if (!wave.length) continue; const first = Math.floor(from / item.seconds * wave.length), last = Math.min(wave.length, Math.ceil(to / item.seconds * wave.length)), mid = height / 2, half = value => Math.max(.6, value * (height - 8) / 2), at = index => x((index + .5) / wave.length * item.seconds);
-        pen.globalAlpha = .5; pen.beginPath(); pen.moveTo(0, mid); for (let index = first; index < last; index += 1) pen.lineTo(at(index), mid - half(wave[index])); pen.lineTo(width, mid);
-        for (let index = last - 1; index >= first; index -= 1) pen.lineTo(at(index), mid + half(wave[index])); pen.closePath(); pen.fill(); } }
-  }
   // The song is edited by hand on its own timeline: a line is dragged to where it is sung (its ends stretch it), and the
   // beginning of a cut is dragged along the song. An AI does the same through the same steps.
   let songDrag = null, songDragged = false, songPress = null; const within = (value, low, high) => Math.max(low, Math.min(high, value)), cents = value => Math.round(value * 100) / 100;
-  function songDown(event) { const rowLane = event.target.closest?.('[data-dc-row-lane]');
-    if (rowLane && event.button === 0) { const el = rowLane.closest('[data-dc-songrow]'), node = byId(el.dataset.dcSongrow), item = node && songOf(node), from = Number(el.dataset.from), to = Number(el.dataset.to), box = rowLane.getBoundingClientRect(); if (!item) return;
-      // In a row, a line and the beginning of a cut are moved as on the whole song: the same steps, at the row's own scale.
-      const span = to - from, per = span / box.width, pos = time => ((time - from) / span * 100).toFixed(3) + '%', len = time => (time / span * 100).toFixed(3) + '%', line = event.target.closest('[data-row-line]'), cut = event.target.closest('[data-row-cut]');
-      if (line) { const index = Number(line.dataset.rowLine), row = item.lines[index], edge = line.getBoundingClientRect(), grip = Math.min(8, edge.width / 3);
-        songDrag = { kind: 'line', node, item, index, edge: event.clientX - edge.left < grip ? 'from' : edge.right - event.clientX < grip ? 'to' : 'move', x: event.clientX, per, pos, len, from: row.from, to: row.to, el: line };
-        songPress = { node, x: event.clientX, time: row.from }; songDragged = false; event.preventDefault(); event.stopPropagation(); return; }
-      if (cut && !cut.classList.contains('is-cont') && event.clientX - cut.getBoundingClientRect().left < 8) { const cuts = cutsOf(node), index = cuts.findIndex(row => row.id === cut.dataset.rowCut); if (index >= 1) {
-        songDrag = { kind: 'cut', node, item, cuts, index, x: event.clientX, per, pos, len, at: cuts[index].at, el: cut, before: el.querySelector(`[data-row-cut="${cuts[index - 1].id}"]`), rowFrom: from, rowTo: to };
-        songPress = null; songDragged = false; event.preventDefault(); event.stopPropagation(); return; } }
-      if (cut) return;
-      songPress = { node, x: event.clientX, time: within(from + (event.clientX - box.left) / box.width * (to - from), 0, (songOf(node)?.seconds || to) - .05) }; songDragged = false; event.preventDefault(); event.stopPropagation(); return; }
+  function songDown(event) {
     const lane = event.target.closest?.('[data-dc-song-lane]'); if (!lane || event.button !== 0) return;
     const el = lane.closest('[data-dc-song]'), node = byId(el.dataset.dcSong), item = node && songOf(node); if (!item) return;
     const line = event.target.closest('[data-line]'), cut = event.target.closest('[data-cut]'), per = item.seconds / lane.getBoundingClientRect().width, share = time => (time / item.seconds * 100).toFixed(3) + '%';
@@ -405,7 +355,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       if (drag.edge === 'move') { from = within(drag.from + shift, low, Math.max(low, high - length)); to = Math.min(high, from + length); } else if (drag.edge === 'from') from = within(drag.from + shift, low, drag.to - .2); else to = within(drag.to + shift, drag.from + .2, high);
       drag.now = { from: cents(from), to: cents(to) }; drag.el.style.left = drag.pos(from); drag.el.style.width = drag.len(to - from); drag.el.classList.add('is-moving'); }
     else { const before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds; drag.now = cents(within(drag.at + shift, before.at + 2, until - 2));
-      drag.el.style.left = drag.pos(drag.now); drag.el.style.width = drag.len(Math.min(until, drag.rowTo ?? until) - drag.now); if (drag.before) drag.before.style.width = drag.len(drag.now - Math.max(before.at, drag.rowFrom ?? 0)); } }
+      drag.el.style.left = drag.pos(drag.now); drag.el.style.width = drag.len(until - drag.now); if (drag.before) drag.before.style.width = drag.len(drag.now - before.at); } }
   function songUp(event) { const press = songPress, drag = songDrag; songPress = null; songDrag = null;
     if (press && !songDragged && event?.type === 'pointerup' && Math.abs(event.clientX - press.x) < 4) void playSong(press.node, press.time);
     if (!drag || !songDragged || drag.now == null) return;
@@ -413,8 +363,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // A cut that begins elsewhere is as long as the stretch to the next one; so is the cut before it.
     checkpoint(); const cut = drag.cuts[drag.index], before = drag.cuts[drag.index - 1], after = drag.cuts[drag.index + 1], until = after ? after.at : drag.item.seconds, whole = value => within(Math.ceil(value - .001), 2, 15);
     cut.at = drag.now; cut.seconds = whole(until - cut.at); before.seconds = whole(cut.at - before.at); touch(); paint(true);
-    // (On a song in rows a cut that begins elsewhere may belong to another row: the canvas is laid out again.)
-    if (songOf(drag.node)?.rows?.length) void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).catch(report); }
+  }
   // Where the song is right now, on every timeline; and which cut is picked.
   let songActive = '';
   const activeSong = () => { const nodes = s.board ? s.board.nodes.filter(node => songOf(node)) : []; return nodes.find(node => node.id === songActive) || nodes.find(node => players.get(node.id) && !players.get(node.id).audio.paused) || nodes[0] || null; };
@@ -433,11 +382,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       for (const span of el.querySelectorAll('[data-line]')) span.classList.toggle('is-now', time > 0 && Number(span.dataset.line) === saying);
       el.querySelector('[data-dc-action="song-play"]').textContent = on ? '❚❚' : '▶'; const cuts = cutsOf(node), current = cuts.filter(cut => cut.at <= time + .02).at(-1);
       for (const block of el.querySelectorAll('[data-cut]')) { block.classList.toggle('is-picked', s.picked.has(block.dataset.cut)); block.classList.toggle('is-now', on && current?.id === block.dataset.cut); } }
-    let playingRow = null;
-    for (const el of host.querySelectorAll('[data-dc-songrow]')) { const audio = players.get(el.dataset.dcSongrow)?.audio, time = audio ? audio.currentTime : 0, from = Number(el.dataset.from), to = Number(el.dataset.to), now = el.querySelector('[data-dc-row-now]'); if (!now) continue;
-      const here = time > 0 && time >= from && time < to; now.hidden = !here; if (here && audio && !audio.paused) playingRow = [...el.parentNode.children].indexOf(el); if (here) now.style.left = ((time - from) / (to - from) * 100).toFixed(3) + '%';
-      const saying = here ? (songOf(byId(el.dataset.dcSongrow))?.lines || []).findIndex(line => time >= line.from - .05 && time < line.to) : -1; for (const span of el.querySelectorAll('[data-row-line]')) span.classList.toggle('is-now', Number(span.dataset.rowLine) === saying); }
-    for (const item of host.querySelectorAll('[data-dc-rownav-row]')) item.classList.toggle('is-now', playingRow !== null && Number(item.dataset.dcRownavRow) === playingRow);
     paintTransport(playing); if (playing) doc().defaultView.requestAnimationFrame(paintPlaying); }
   function seekSong(event) { const lane = event.target.closest('[data-dc-song-lane]'), el = lane?.closest('[data-dc-song]'), node = el && byId(el.dataset.dcSong), item = node && songOf(node), audio = node && playerOf(node); if (!item || !audio) return;
     const box = lane.getBoundingClientRect(); void playSong(node, Math.max(0, Math.min(item.seconds - .05, (event.clientX - box.left) / box.width * item.seconds))); }
@@ -612,7 +556,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const empty = hint => `<div class="dc-empty">${ICON[node.kind]}<span>${esc(value?.status === 'failed' ? value.error || tr('failed') : hint)}</span></div>`;
     if (node.kind === 'text') body = `<textarea class="dc-words" data-dc-text spellcheck="false" placeholder="${esc(tr('textPlaceholder'))}">${esc(node.text || '')}</textarea>`;
     else if (songOf(node)) body = songStrip(node, songOf(node));
-    else if (node.kind === 'audio') body = `${value?.status === 'done' && value.check && !value.check.ok ? `<p class="dc-note is-bad">${esc(tr('markOff', { note: value.check.note || '' }))}</p>` : ''}<div class="dc-snd${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? player(shown.url, `<span class="dc-sound-kind">${esc(tr(node.mode === 'music' ? 'music' : node.mode === 'sound' ? 'soundFx' : 'voice'))}</span>`) : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : node.mode === 'sound' ? 'emptySoundFx' : 'emptyVoice'))}${shown ? wait : ''}</div>${node.mode === 'music' && value?.status === 'done' && s.board.preset?.id === 'mv' && !s.board.nodes.some(row => row.kind === 'video') && !s.asks.running.length ? `<div class="dc-voice-pick">${button('song-go', tr('songGo'), { cls: 'is-primary', value: node.id, title: tr('songGoHint') })}</div>` : ''}`; // (A candidate song is chosen from its own card, as a voice is.)
+    else if (node.kind === 'audio') body = `${value?.status === 'done' && value.check && !value.check.ok ? `<p class="dc-note is-bad">${esc(tr('markOff', { note: value.check.note || '' }))}</p>` : ''}<div class="dc-snd${value?.status === 'failed' ? ' is-failed' : ''}">${shown ? player(shown.url, `<span class="dc-sound-kind">${esc(tr(node.mode === 'music' ? 'music' : node.mode === 'sound' ? 'soundFx' : 'voice'))}</span>`) : wait || empty(tr(node.mode === 'music' ? 'emptyMusic' : node.mode === 'sound' ? 'emptySoundFx' : 'emptyVoice'))}${shown ? wait : ''}</div>`;
     // A character being cast: the faces made so far, to choose from.
     else if (node.kind === 'character' && node.casting) { const faces = value?.candidates || [], busy = working(node);
       body = `<div class="dc-cast">${faces.length || busy ? `<p class="dc-cast-hint">${esc(tr(faces.length ? 'castPick' : 'castMaking'))}</p><div class="dc-cast-faces">${faces.map(item => `<button type="button" class="dc-cast-face" data-dc-action="cast-look" data-value="${esc(node.id + '|' + item.assetId)}"><img src="${esc(asset(item.assetId))}" alt="" draggable="false">${item.model && CAST_MODELS[item.model] ? `<em class="dc-cast-model">${esc(CAST_MODELS[item.model])}</em>` : ''}<span>${esc(tr('castLookHint'))}</span></button>`).join('')}${busy ? `<span class="dc-cast-face is-wait"><span class="dc-spin"></span><span data-dc-clock>${esc(tr(value.status))}</span></span>` : ''}</div>${value?.status === 'failed' ? `<p class="dc-note is-bad">${esc(value.error || tr('failed'))}</p>` : ''}` : empty(tr('emptyCast'))}</div>`; }
@@ -704,7 +648,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     for (const [id, row] of players) if (!keep.has(id)) { row.audio.pause(); players.delete(id); }
     measure(); paintWires(); paintPlaying();
   }
-  function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el && !el.hidden) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); else geom.delete(node.id); } paintGroups(); paintSongRows(); keepHeights(); }
+  function measure() { for (const node of s.board.nodes) { const el = els.get(node.id); if (el && !el.hidden) geom.set(node.id, { x: node.x, y: node.y, w: node.w, h: el.offsetHeight || 200 }); else geom.delete(node.id); } paintGroups(); keepHeights(); }
   // A preset lays its cards out by how tall each stands: the screen tells it (a card's notes and marks make it taller than its
   // picture), and when a card has grown or shrunk the layout is done again — so no card stands over the one under it.
   // (Laid out again once the heights have settled, and always after the last change: a card's takes opened and closed again
@@ -776,24 +720,21 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // A preset's work in its stages, shown once above the canvas: the direction, the base pictures, the videos, the joining.
   // Each stage is done, current or to come; only the current one has its buttons. A stage is pointed to by its group:
   // choosing it brings that group into view, and the cards it asks to approve are marked there.
-  // (A drama's places are a stage of their own, in "장소", before its base pictures; a music video's are "생성된 장소".)
-  const STEP_GROUPS = { sound: /^(?:사운드|Soundtrack)$/, direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: BASE_GROUP, places: /^(?:생성된 장소|Made here)$/, props: /^(?:소품|Props)$/ };
+  // (A drama's places are a stage of their own, in "장소", before its base pictures.)
+  const STEP_GROUPS = { direction: /^(?:연출|Direction)$/, voices: /^(?:소리|Sound)$/, pictures: BASE_GROUP, places: /^(?:생성된 장소|Made here)$/, props: /^(?:소품|Props)$/ };
   // (A short laid out by the new shorts preset is made the way a scene is: its places and its clothes are stages of their own.)
   const sceneLike = () => s.board?.preset?.id === 'drama' || s.board?.preset?.id === 'shorts' && s.board.preset.options?.way === 'reference';
   const stepRe = key => key === 'places' && sceneLike() ? /^(?:장소|Places)$/ : STEP_GROUPS[key];
   // A short's cut pictures stand each in its own cut's column, in no group of their own: their stage is approved as the
   // pictures it holds now ("stage:pictures"), noted on the board.
-  const stagePictures = () => { if (!['shorts', 'mv', 'film'].includes(s.board?.preset?.id)) return null;
+  const stagePictures = () => { if (s.board?.preset?.id !== 'shorts') return null;
     const ids = [...new Set(s.board.nodes.filter(node => node.kind === 'video' && node.mode !== 'join' && /^C\d/.test(node.title || '') && !result(node)?.earlier).flatMap(cut => s.board.wires.filter(wire => wire.to === cut.id).map(wire => byId(wire.from)).filter(node => node?.kind === 'image' && !result(node)?.earlier && /^C\d/.test(node.title || '')).map(node => node.id)))];
     return ids.length ? { id: 'stage:pictures', name: tr('stagePicturesName'), nodeIds: ids, approved: s.board.stages?.pictures || null, virtual: true } : null; };
-  // (A music video has the places made here as a stage of their own, approved before any cut picture; its pictures stage is
-  // the cuts' pictures.)
-  const stepGroup = key => !STEP_GROUPS[key] ? null : key === 'pictures' && ['mv', 'film'].includes(s.board?.preset?.id) ? stagePictures() : (s.board?.groups || []).find(group => stepRe(key).test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
+  const stepGroup = key => !STEP_GROUPS[key] ? null : (s.board?.groups || []).find(group => stepRe(key).test(group.name || '')) || (key === 'pictures' ? stagePictures() : null);
   const findGroup = id => (s.board?.groups || []).find(row => row.id === id) || (id === 'stage:pictures' ? stagePictures() : null);
-  // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own — a music video
-  // begins with its song, a film with its faces. A stage with a group waits for the person's approval there; the others
-  // are done when what they make is made, and choosing them brings their cards into view.
-  const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'props', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'], mv: ['song', 'direction', 'places', 'pictures', 'videos', 'join'], film: ['direction', 'faces', 'voices', 'places', 'pictures', 'videos', 'sound', 'join'] };
+  // Each preset's stages: the common ones (direction, voices, base pictures, videos, joining) and its own. A stage with a group
+  // waits for the person's approval there; the others are done when what they make is made, and choosing them brings their cards into view.
+  const PRESET_STEPS = { drama: ['direction', 'voices', 'places', 'props', 'pictures', 'videos', 'join'], shorts: ['direction', 'voices', 'pictures', 'videos', 'join'] };
   function steps() { const keys = s.board?.preset?.id === 'shorts' && sceneLike() ? ['direction', 'voices', 'places', 'props', 'videos', 'join'] : PRESET_STEPS[s.board?.preset?.id]; if (!keys) return [];
     // (A short is approved once — its direction; what changed since needs no new approval, and its places and clothes have none: they are done when made.)
     const once = s.board?.preset?.id === 'shorts', approved = key => { const group = stepGroup(key); return Boolean(group?.approved && (once || !group.approved.changed)); }, live = node => !result(node)?.earlier, made = node => result(node)?.status === 'done';
@@ -806,7 +747,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // The voices come right after the direction: a character who speaks and has no voice of their own gets one, chosen by ear,
     // before anything is drawn. The step is there only while someone still has none (or their candidates are on the canvas).
     const cast = s.board.nodes.filter(node => node.kind === 'character' && node.characterId && !node.casting), voiceless = cast.filter(node => !ownVoice(node.characterId)), candidates = s.board.nodes.filter(voiceCandidate);
-    const songs = s.board.nodes.filter(node => node.kind === 'audio' && node.mode === 'music'), casting = s.board.nodes.filter(node => node.kind === 'character' && node.casting);
     const STEP = {
       // (A board laid out before stages were approved has no direction group: its direction is done once anything is drawn.)
       direction: () => ({ done: stepGroup('direction') ? approved('direction') : pictures.some(made) || cuts.some(made) }),
@@ -818,11 +758,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // (Cut pictures are approved together once every one is made: while some are still to be made there is nothing to approve yet.)
       pictures: () => stepGroup('pictures')?.virtual && !(pictures.length && pictures.every(made)) ? { done: false, ids: pictures.map(node => node.id), unready: true } : stepGroup('pictures') ? { done: approved('pictures') } : { done: pictures.length > 0 && pictures.every(node => made(node) && result(node)?.check?.ok !== false), ids: pictures.map(node => node.id) },
       videos: () => ({ done: cuts.length > 0 && cuts.every(made), ids: cuts.map(node => node.id) }),
-      join: () => ({ done: Boolean(join && made(join)), ids: join ? [join.id] : [] }),
-      // The film's sound: its ambience cards and music flow approved like any stage (the "사운드" group), or, with no such group, laid out on the joining card.
-      sound: () => stepGroup('sound') ? { done: approved('sound') } : join?.sound ? { done: true, ids: [join.id] } : null,
-      song: () => ({ done: s.board.nodes.some(node => node.kind === 'video' && Number.isFinite(node.at)), ids: songs.map(node => node.id) }),
-      faces: () => ({ done: !casting.length && cast.length > 0, ids: [...casting, ...cast].map(node => node.id) }) };
+      join: () => ({ done: Boolean(join && made(join)), ids: join ? [join.id] : [] }) };
     const rows = keys.map(key => { const row = STEP[key](); return row ? { key, ...row } : null; }).filter(Boolean);
     const current = rows.findIndex(row => !row.done); return rows.map((row, index) => ({ ...row, current: index === current, group: row.unready ? null : stepGroup(row.key) })); }
   // The cards the last request stopped on (still not right after its remakes), while nothing is running: what the person decides
@@ -854,10 +790,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   // The cards the current stage asks to approve are marked on the canvas.
   const stageTarget = id => { const now = steps().find(row => row.current); return Boolean(now?.group && stageTargets(now.group).includes(id)); };
   function paintWires() { const svg = host?.querySelector('[data-dc-wires]'); if (!svg) return;
-    // (A song laid out in rows stands over its cuts row by row: its lines to the cuts are not drawn unless one end is picked.)
-    // (On a music video the song's time is in the timeline under the canvas: its lines to the cuts are drawn only when one end is picked.)
-    const inRows = wire => { const from = byId(wire.from), to = byId(wire.to); return Boolean((songOf(from)?.rows?.length || s.board.preset?.id === 'mv' && from?.kind === 'audio' && from.mode === 'music') && to?.kind === 'video' && Number.isFinite(to.at)); };
-    const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || item.rows?.length || to?.kind !== 'video' || !Number.isFinite(to.at) || result(to)?.earlier) return null;
+    const drop = wire => { const from = byId(wire.from), to = byId(wire.to), item = from && songOf(from); if (!item || to?.kind !== 'video' || !Number.isFinite(to.at) || result(to)?.earlier) return null;
       const cuts = cutsOf(from), index = cuts.findIndex(cut => cut.id === to.id); if (index < 0) return null; const until = cuts[index + 1] ? cuts[index + 1].at : item.seconds, box = geom.get(from.id), target = geom.get(to.id);
       // (It ends on top of whatever stands highest in the cut's column: its picture, when it has one.)
       const top = [...geom.entries()].filter(([id, row]) => id !== from.id && Math.abs(row.x - target.x) < 4 && row.y >= box.y + box.h && row.y <= target.y).reduce((best, [, row]) => row.y < best.y ? row : best, target);
@@ -866,14 +799,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const stack = wire => { const a = geom.get(wire.from), b = geom.get(wire.to); return Math.abs(a.x - b.x) < 4 && a.y + a.h <= b.y && b.y - (a.y + a.h) < 160 ? `M${a.x + a.w / 2} ${a.y + a.h}L${b.x + b.w / 2} ${b.y}` : null; };
     // What goes into many cards (a look, a singer, a song) would cover the canvas with lines: those stay faint until one of their ends is picked.
     const fan = new Map(); for (const wire of s.board.wires) fan.set(wire.from, (fan.get(wire.from) || 0) + 1);
-    // (On a song in rows, a line that runs far down the canvas — a place to a cut three rows below — stays faint until picked.)
-    const far = wire => { const a = geom.get(wire.from), b = geom.get(wire.to); return s.board.preset?.id === 'mv' && Math.abs(b.y - (a.y + a.h)) > 900; };
-    const lines = s.board.wires.filter(wire => geom.has(wire.from) && geom.has(wire.to)).map(wire => { const hot = wire.id === s.wire || s.picked.has(wire.from) || s.picked.has(wire.to); if (!hot && inRows(wire)) return '';
+    const lines = s.board.wires.filter(wire => geom.has(wire.from) && geom.has(wire.to)).map(wire => { const hot = wire.id === s.wire || s.picked.has(wire.from) || s.picked.has(wire.to);
       const down = drop(wire), d = down || stack(wire) || curve(outOf(wire.from), into(wire.to));
-      return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}${!hot && !down && far(wire) ? ' is-far' : !hot && !down && fan.get(wire.from) >= 4 ? ' is-faint' : ''}" d="${d}"/>`; });
+      return `<path class="dc-wire-hit" data-dc-wire="${esc(wire.id)}" d="${d}"/><path class="dc-wire${hot ? ' is-hot' : ''}${wire.id === s.wire ? ' is-picked' : ''}${!hot && !down && fan.get(wire.from) >= 4 ? ' is-faint' : ''}" d="${d}"/>`; });
     // A joining card that is picked shows the order it joins its videos in: 1, 2, 3 by each video, where its line leaves it.
     // (The order is the order the lines were drawn; ✂ Edit changes it.)
-    const joining = [...s.picked].map(byId).filter(node => node?.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at) && s.board.preset?.id !== 'mv');
+    const joining = [...s.picked].map(byId).filter(node => node?.kind === 'video' && node.mode === 'join' && !Number.isFinite(node.at));
     if (joining.length === 1) { const card = joining[0], size = Math.min(3, 1 / (s.view.k || 1)), r = 11 * size;
       s.board.wires.filter(wire => wire.to === card.id && geom.has(wire.from)).map(wire => byId(wire.from)).filter(node => node?.kind === 'video' && node.ambience !== true && !result(node)?.earlier && media(node))
         .forEach((node, index) => { const [x, y] = outOf(node.id); lines.push(`<g class="dc-order" transform="translate(${x + r + 4} ${y - r - 4})"><circle r="${r}"/><text font-size="${12 * size}" dy="${4.2 * size}">${index + 1}</text></g>`); }); }
@@ -946,7 +877,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
         + `<div class="dc-bar-row"><select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('soundKind'))}">${option('voice', tr('voice'), node.mode || 'voice')}${option('music', tr('music'), node.mode || 'voice')}</select>`
         + (music ? `<select class="dc-select" data-dc-field="seconds" aria-label="${esc(tr('length'))}">${[30, 60, 120, 180].map(n => option(n, tr('seconds', { n }), node.seconds || 60)).join('')}</select>`
           : `<select class="dc-select" data-dc-field="voiceId" aria-label="${esc(tr('voice'))}">${option('', tr('voiceDefault'), node.voiceId || '')}${s.voices.map(row => option(row.id, row.label, node.voiceId || '')).join('')}</select>`)
-        + `<span class="dc-grow"></span>${lib}${music && value?.status === 'done' && s.board.preset?.id === 'mv' && !s.board.nodes.some(row => row.kind === 'video') && !s.asks.running.length ? button('songs-more', tr('songsMore'), { cls: 'dc-ghost', title: tr('songsMoreHint') }) + button('song-go', tr('songGo'), { cls: 'dc-run', value: node.id, title: tr('songGoHint') }) : ''}${run}</div>`; }
+        + `<span class="dc-grow"></span>${lib}${run}</div>`; }
     // How a made video is made from what is wired in: left to the wiring (one picture carries on, more make it from references),
     // or chosen — a single start picture made with references, or several pictures where only the first is carried on.
     const way = node.kind === 'video' ? `<select class="dc-select" data-dc-field="mode" aria-label="${esc(tr('makeWay'))}" title="${esc(tr('makeWay'))}">${['make', 'join', 'motion'].map(mode => option(mode, tr({ make: 'modeMake', join: 'modeJoin', motion: 'modeMotion' }[mode]), ['join', 'motion'].includes(node.mode) ? node.mode : 'make')).join('')}</select>` : '';
@@ -968,7 +899,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       // With the song wired in it may also take a place in the song: then it is one cut made of its pieces, not the whole.
       const lyric = beds.some(song) && !['shorts', 'drama'].includes(s.board?.preset?.id);   // on a short the music is a bed without words: what is laid over are the spoken lines
       const pieces = Number.isFinite(node.at), place = beds.some(song) && (pieces || !['shorts', 'drama'].includes(s.board?.preset?.id)) ? `<label class="dc-check" title="${esc(tr('piecesAtHint'))}"><span>${esc(tr('songAt'))}</span><input type="number" class="dc-number" data-dc-field="at" min="0" max="3600" step="0.01" value="${pieces ? node.at : ''}" placeholder="–"></label>${pieces ? `<label class="dc-check" title="${esc(tr('songSkipHint'))}"><span>${esc(tr('songSkip'))}</span><input type="number" class="dc-number" data-dc-field="skip" min="0" max="96" step="1" value="${Number.isInteger(node.skip) ? node.skip : ''}" placeholder="0"></label>` : ''}` : '';
-      const soundRow = !pieces && clips.length && s.board?.preset?.id !== 'mv' ? `<div class="dc-sound-row"><span>${esc(soundPanel.summary(node) || tr('soundNone2'))}</span>${button('sound-open', tr('soundOpen'), { value: node.id })}</div>` : '';
+      const soundRow = !pieces && clips.length ? `<div class="dc-sound-row"><span>${esc(soundPanel.summary(node) || tr('soundNone2'))}</span>${button('sound-open', tr('soundOpen'), { value: node.id })}</div>` : '';
       return `${rows ? `<ol class="dc-join">${rows}</ol>` : ''}<p class="dc-note">${esc(tr(!clips.length ? 'joinEmpty' : pieces ? 'piecesNote' : 'joinNote'))}</p>${soundRow}${failed}${fixRow}<div class="dc-bar-row">${way}${place}${beds.some(song) && !pieces ? `<label class="dc-check" title="${esc(tr('joinTitledHint'))}"><input type="checkbox" data-dc-field="titled"${node.titled ? ' checked' : ''}><span>${esc(tr('joinTitled'))}</span></label>` : ''}${!pieces && (beds.some(song) || clips.length) ? `<label class="dc-check" title="${esc(tr(lyric ? 'joinSubtitledHint' : 'joinLinesHint'))}"><input type="checkbox" data-dc-field="subtitled"${node.subtitled ? ' checked' : ''}><span>${esc(tr(lyric ? 'joinSubtitled' : 'joinLines'))}</span></label>${node.subtitled && !lyric ? `<select class="dc-select" data-dc-field="captionAt" aria-label="${esc(tr('joinLinesAt'))}" title="${esc(tr('joinLinesAt'))}">${option('', tr('joinLinesAtDefault'), node.captionAt || '')}${option('top', tr('joinLinesAtTop'), node.captionAt || '')}${option('middle', tr('joinLinesAtMiddle'), node.captionAt || '')}${option('bottom', tr('joinLinesAtBottom'), node.captionAt || '')}</select>` : ''}` : ''}${button('add-input', tr('reference'), { icon: '+', cls: 'dc-ghost', value: node.id })}<span class="dc-grow"></span>${has && !busy ? (keptHere ? button('asset-open', tr('assetOpen'), { cls: 'dc-ghost', value: node.id, title: tr('assetOpenHint') }) : button('keep', tr('keepAsset'), { cls: 'dc-ghost', value: node.id })) : ''}${busy ? run : button('run', tr(has ? 'joinAgain' : 'joinRun'), { icon: ICON.run, cls: 'dc-run', value: node.id })}</div>`; }
     // The engine that will really make it: from words alone, or carried on from one picture (two when it also ends on one), MiniMax H3; with more, FastH3 Omni.
     const stills = ins.filter(row => ['image', 'video'].includes(row.kind) && media(row)).length, spoken = ins.some(row => row.kind === 'audio' && row.mode !== 'music');
@@ -1038,8 +969,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const nodes = [...s.picked].map(byId).filter(Boolean); if (!nodes.length || s.drag) { tool.hidden = true; toolKey = ''; return; }
     const one = nodes.length === 1 ? nodes[0] : null, shown = one && one.kind !== 'text' ? media(one) : null, group = s.board.groups.find(row => row.nodeIds.length === nodes.length && row.nodeIds.every(id => s.picked.has(id)));
     const key = JSON.stringify([nodes.map(node => node.id), shown?.key, group?.id]); if (key !== toolKey) { toolKey = key;
-      tool.innerHTML = (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) && s.board?.preset?.id !== 'mv' ? button('trim-open', tr('trimOpen'), { icon: ICON.cut, value: one.id, title: tr('trimOpenHint') }) : '') + (shown?.kind === 'video' && one.kind === 'video' ? button('grab-open', tr('grabOpen'), { icon: ICON.image, value: one.id, title: tr('grabOpenHint') }) + '<span class="dc-divider"></span>' : '') + (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + (one.kind === 'image' ? button('larger', tr('larger'), { icon: ICON.image, value: one.id, title: tr('largerHint') }) : '') + '<span class="dc-divider"></span>' : '')
-        + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) && s.board?.preset?.id !== 'mv' ? button('sound-open', tr('soundOpen'), { icon: ICON.audio, value: one.id }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
+      tool.innerHTML = (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) ? button('trim-open', tr('trimOpen'), { icon: ICON.cut, value: one.id, title: tr('trimOpenHint') }) : '') + (shown?.kind === 'video' && one.kind === 'video' ? button('grab-open', tr('grabOpen'), { icon: ICON.image, value: one.id, title: tr('grabOpenHint') }) + '<span class="dc-divider"></span>' : '') + (shown?.kind === 'image' ? button('next-image', tr(one.kind === 'character' ? 'personPicture' : 'changePicture'), { icon: ICON.image, value: one.id }) + button('next-video', tr('toVideo'), { icon: ICON.video, value: one.id }) + (one.kind === 'image' ? button('larger', tr('larger'), { icon: ICON.image, value: one.id, title: tr('largerHint') }) : '') + '<span class="dc-divider"></span>' : '')
+        + (nodes.length > 1 && nodes.every(node => node.kind === 'video' && media(node)) ? button('join', tr('joinTool'), { icon: ICON.video }) + '<span class="dc-divider"></span>' : '') + (one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at) ? button('sound-open', tr('soundOpen'), { icon: ICON.audio, value: one.id }) + '<span class="dc-divider"></span>' : '') + button('ask', tr('askAi'), { icon: ICON.ai }) + button('duplicate', tr('duplicate'), { icon: ICON.copy }) + (group ? button('ungroup', tr('ungroup'), { icon: ICON.group, value: group.id }) : nodes.length > 1 ? button('group', tr('groupUp'), { icon: ICON.group }) : '')
         + (s.board?.preset ? (nodes.every(node => /^\s*\((?:보류|set aside)\)/i.test(node.title || '')) ? button('bring-back', tr('bringBack'), { icon: ICON.group, title: tr('bringBackHint') }) : button('set-aside', tr('setAside'), { icon: ICON.group, title: tr('setAsideHint') })) : '') + (shown ? `<a class="dc-btn" href="${esc(shown.url)}" download="${esc(titleOf(one))}">${ICON.down}<span>${esc(tr('download'))}</span></a>` : '') + button('delete', tr('remove'), { icon: ICON.trash, cls: 'is-danger' }); }
     tool.hidden = false; if (!tool.matches(':hover')) tool.dataset.folded = tool.offsetWidth; }
   function paintMenu() { const menu = host?.querySelector('[data-dc-menu]'); if (!menu) return; if (!s.menu) { menu.hidden = true; return; }
@@ -1332,7 +1263,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     // Made by hand while an earlier stage waits for approval: the person decides, so it is made — and told which stage still waits.
     { const once = s.board.preset?.id === 'shorts', using = (s.board.groups || []).some(group => group.approved), open = group => using && group && !(group.approved && (once || !group.approved.changed)), inside = group => group?.nodeIds?.includes(node.id);
       const dir = stepGroup('direction'), base = stepGroup('pictures'), places = sceneLike() ? stepGroup('places') : null, placesWait = places && !inside(places) && open(places) && !(base?.approved && !base.approved.changed) && places.nodeIds.some(id => result(byId(id))?.status === 'done') ? places : null;
-      const wait = ['shorts', 'drama', 'film'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : once || (places && inside(places)) ? null : placesWait || (!inside(base) && open(base) ? base : null)) : null;
+      const wait = ['shorts', 'drama'].includes(s.board.preset?.id) && ['image', 'video'].includes(node.kind) && !inside(dir) ? (open(dir) ? dir : once || (places && inside(places)) ? null : placesWait || (!inside(base) && open(base) ? base : null)) : null;
       if (wait) toast(tr('stageWaitWarn', { name: wait.name })); }
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: node.id, ...(result(node)?.status === 'done' && node.kind !== 'character' ? { again: true } : {}), ...(reader ? { ai: reader } : {}), ...extra }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = [];
@@ -1467,16 +1398,12 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'trash-purge') { try { if (s.purging?.key !== value) { const data = await request('/api/canvas/trash', { purge: value }); s.purging = { key: value, found: data.found || { files: 0, left: 0, own: 0 } }; topKey = ''; return paintTop(); }
         s.purging = null; const data = await request('/api/canvas/trash', { purge: value, confirm: true }); s.trash = data.items || []; topKey = ''; paintTop(); } catch (error) { s.purging = null; topKey = ''; paintTop(); report(error); } return; }
     if (name === 'fit') return fit();
-    if (name === 'row-go') { const box = rowBox(Number(value)); if (box) showBox(box); return; }
     if (name === 'symptom') { const id = [...s.picked][0]; if (!id) return; if (s.symptoms?.id !== id) s.symptoms = { id, ids: new Set() }; if (s.symptoms.ids.has(value)) s.symptoms.ids.delete(value); else s.symptoms.ids.add(value); barKey = ''; return paintBar(); }
     if (name === 'symptom-go') { const node = byId(value), ids = s.symptoms?.id === value ? [...s.symptoms.ids] : []; if (!node || !ids.length) return; let target = node, where = '';
       // On a joined video the fault is where it was stopped: the cut that plays at that moment is the one to fix.
       if (node.mode === 'join' && !Number.isFinite(node.at)) { const time = els.get(node.id)?.querySelector('video')?.currentTime, songCard = inputs(node).find(row => songOf(row)), cuts = songCard ? cutsOf(songCard) : [];
         if (Number.isFinite(time) && cuts.length) { const moment = cuts[0].at + time; target = cuts.filter(cut => cut.at <= moment + .05).at(-1) || cuts[0]; where = ' ' + tr('fixWhere', { at: clock(time), cut: titleOf(target) }); } }
       s.symptoms = null; openAi([target.id], centre()); await loadAis(); return sendAsk(tr('fixAsk', { list: ids.map(key => tr('fix_' + key)).join(', ') }) + where, undefined, ids); }
-    // A music video begins with the song the person chose: the chosen card goes with the request to go on; or three other songs are asked for.
-    if (name === 'song-go') { openAi([value], centre()); await loadAis(); return sendAsk(tr('songGoAsk')); }
-    if (name === 'songs-more') { openAi([], centre()); await loadAis(); return sendAsk(tr('songsMoreAsk')); }
     // Tidying: the first press only counts what is not used; the second, within a short while, sends it to the Recycle Bin.
     if (name === 'tidy') { void flush().then(() => request(base() + '/clear', {})).then(data => { const found = data?.found || {}; if (!found.cards && !found.files) { s.tidy = null; toast(tr('tidyNone')); } else { s.tidy = { at: Date.now(), cards: found.cards, files: found.files }; toast(tr('tidyFound', found)); setTimeout(() => paintTop(), 20500); } paintTop(); }).catch(report); return; }
     if (name === 'tidy-go') { s.tidy = null; paintTop(); void flush().then(() => request(base() + '/clear', { confirm: true })).then(data => { toast(tr('tidyDone', data?.cleared || { cards: 0, files: 0 })); return reloadBoard(); }).catch(report); return; }
@@ -1487,7 +1414,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'takes-fold') { takesOpen = !takesShown(); try { storage?.setItem('awiw.director.canvas.takes.' + s.board.id, takesOpen ? 'shown' : 'folded'); } catch {}
       if (takesOpen && (['shorts', 'drama'].includes(s.board.preset?.id) || !s.board.preset?.id)) { void flush().then(() => request(base() + '/apply', { ops: [{ op: 'arrange' }] })).then(() => reloadBoard()).then(() => paint(true)).catch(report); return; }
       return paint(true); }
-    if (name === 'step-go' && value === 'sound') { const join = s.board.nodes.find(node => node.kind === 'video' && node.mode === 'join' && !result(node)?.earlier && !/^C\d/.test(node.title || '')); if (join) soundPanel.open(); }
     if (name === 'step-go') { const group = stepGroup(value), ids = group ? group.nodeIds : steps().find(row => row.key === value)?.ids || []; const boxes = ids.map(id => geom.get(id)).filter(Boolean); if (!boxes.length) return;
       const rect = viewport().getBoundingClientRect(), width = rect.width / ui(), height = rect.height / ui(), left = Math.min(...boxes.map(box => box.x)), top = Math.min(...boxes.map(box => box.y)), right = Math.max(...boxes.map(box => box.x + box.w)), bottom = Math.max(...boxes.map(box => box.y + box.h));
       s.view.k = Math.max(0.2, Math.min(1, Math.min((width - 120) / (right - left), (height - 200) / (bottom - top)))); s.view.x = width / 2 - (left + right) / 2 * s.view.k; s.view.y = 70 + (height - 70) / 2 - (top + bottom) / 2 * s.view.k; applyView(); return paint(); }
@@ -1535,7 +1461,6 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'pulse-card') { if (!byId(value)) return; s.picked = new Set([value]); paint(); return reveal([value]); }
     if (name === 'ai-open') return s.ai && !s.ai.cardIds.length ? closeAi() : openAi([], s.board.nodes.length ? centre() : [0, 0]);
     if (name === 'ask-here') { const words = host.querySelector('[data-dc-menu-q]')?.value.trim() || ''; openAi([], s.menu?.at || centre()); if (words && s.ai) { s.ai.text = words; const box = host.querySelector('[data-dc-ai-text]'); if (box) { box.value = words; box.focus(); } } return; }
-    // (A music video starts from its song: a picked song card goes with the request.)
     if (name === 'preset') return openAi([], s.menu?.at || (s.board.nodes.length ? centre() : [0, 0]), value);
     if (name === 'song-play') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; if (audio.paused || audio.ended) return playSong(node); songActive = value; audio.pause(); return paintPlaying(); }
     if (name === 'song-start') { const node = byId(value), audio = node && playerOf(node); if (!audio) return; const on = !audio.paused && !audio.ended; audio.currentTime = 0; songActive = value; return on ? playSong(node, 0) : paintPlaying(); }
@@ -1571,7 +1496,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     if (name === 'take-look-move') { const owner = byId(s.look?.nodeId), list = takesOf(owner), at = list.findIndex(row => row.id === s.look?.id); if (at < 0) return; s.look = { ...s.look, id: list[(at + Number(value) + list.length) % list.length].id }; return paintLook(); }
     if (name === 'unused-fold') { s.unusedHidden = !s.unusedHidden; try { storage?.setItem('awiw.director.canvas.unused.' + s.board.id, s.unusedHidden ? 'hidden' : 'shown'); } catch {} topKey = ''; paintTop(); return paintNodes(true); }
     if (name === 'take') { if (s.look?.takes) { s.look = null; paintLook(); } void flush().then(() => request(base() + '/apply', { ops: [{ op: 'take', id: value, by: 'person' }] })).then(() => reloadBoard()).catch(report); return; }
-    if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]') || target.closest('[data-dc-songrow]'), node = from && byId(from.dataset.dcSong || from.dataset.dcSongrow), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
+    if (name === 'song-cut') { const cut = byId(value), from = target.closest('[data-dc-song]'), node = from && byId(from.dataset.dcSong), audio = node && playerOf(node); if (!cut) return; if (audio) audio.currentTime = Math.max(0, cut.at); s.picked = new Set([value]); s.wire = ''; paint(); return; }
     if (name === 'pulse-fold') { const box0 = host.querySelector('[data-dc-pulse]'); if (box0?.classList.contains('is-tucked')) { pulseShownFor = [...s.picked][0] || ''; pulseFolded = false; } else pulseFolded = !pulseFolded; const box = host.querySelector('[data-dc-pulse]'); if (box) box.dataset.key = ''; paintPulse(); return place(); }
     if (name === 'ai-close') return closeAi();
     if (name === 'ai-send') return sendAsk();
@@ -1860,8 +1785,8 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       filmView.showCards(); s.picked = new Set(ids); paint(); fit(ids); event.detail.shown = true;
     }, options);
     host.innerHTML = `<section class="dc" aria-label="${esc(tr('canvas'))}"><div class="dc-stage"><div class="dc-top" data-dc-top data-dc-overlay></div><div class="dc-steps" data-dc-steps data-dc-overlay hidden></div>`
-      + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-songrows></div><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
-      + `<div class="dc-start" data-dc-start hidden></div><div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-rownav" data-dc-rownav data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-trim" data-dc-trim data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
+      + `<div class="dc-viewport" data-dc-viewport tabindex="0"><div class="dc-layer" data-dc-layer><div data-dc-groups></div><svg class="dc-wires" data-dc-wires aria-hidden="true"></svg></div>`
+      + `<div class="dc-start" data-dc-start hidden></div><div class="dc-marquee" data-dc-marquee hidden></div><div class="dc-transport" data-dc-transport data-dc-overlay hidden></div><div class="dc-tool" data-dc-tool data-dc-overlay hidden></div><div class="dc-grab" data-dc-grab data-dc-overlay hidden></div><div class="dc-bar" data-dc-bar data-dc-overlay hidden></div><div class="dc-pop dc-menu" data-dc-menu data-dc-overlay hidden></div><div class="dc-ai" data-dc-ai data-dc-overlay hidden></div><div class="dc-pulse" data-dc-pulse data-dc-overlay hidden></div><div class="dc-picker" data-dc-picker data-dc-overlay hidden></div><div class="dc-look" data-dc-look data-dc-overlay hidden></div><div class="dc-sound" data-dc-sound data-dc-overlay hidden></div><div class="dc-trim" data-dc-trim data-dc-overlay hidden></div><div class="dc-viewer" data-dc-viewer data-dc-overlay hidden></div><div class="dc-stale" data-dc-stale data-dc-overlay hidden></div></div><div class="dc-film" data-dc-film data-dc-overlay hidden></div></div>`
       + `<input type="file" data-dc-file hidden multiple accept="image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac"></section>`;
     const port = viewport(); soundPanel.bind(host.querySelector('[data-dc-sound]'), events.signal); trimPanel.bind(host.querySelector('[data-dc-trim]'), events.signal); filmView.bind(host.querySelector('[data-dc-film]'), events.signal);
     port.addEventListener('pointerdown', songDown, { ...options, capture: true }); doc().addEventListener('pointermove', songMove, options); doc().addEventListener('pointerup', songUp, options); doc().addEventListener('pointercancel', songUp, options);

@@ -23,7 +23,7 @@ const publicAsset = value => ({ assetId: value.assetId, name: value.name, role: 
 
 /** Character decisions select exact files; the existing Gallery deletion owner removes them. */
 export async function createCharacterPermanentDelete({ dataDir, characterStudio, characterAssets, gallery, assetDeletions,
-  beginReferenceDeletion, purgeToken, getAssetUsage, describeAssetUsers = async () => [], assertExternalIdle = () => {}, clock = () => Date.now() } = {}) {
+  beginReferenceDeletion, purgeToken, getAssetUsage, usedOnCanvases = async () => [], describeAssetUsers = async () => [], assertExternalIdle = () => {}, clock = () => Date.now() } = {}) {
   if (!characterStudio?.get || !characterStudio?.purgeReviewed || !characterAssets?.ownedLinks || !gallery?.productionCatalog
     || !gallery?.productionAliases || !gallery?.getDeletionAsset || !assetDeletions?.review || !assetDeletions?.apply
     || typeof beginReferenceDeletion !== 'function' || typeof getAssetUsage !== 'function' || !purgeToken)
@@ -58,6 +58,13 @@ export async function createCharacterPermanentDelete({ dataDir, characterStudio,
     if (!characterIsDeleted(character)) throw fail(409, 'CHARACTER_DELETE_REQUIRES_TRASH', 'Move this Character to Trash before permanently deleting it.');
     if (character.jobs?.some(row => !['complete', 'failed', 'canceled'].includes(row.status))) throw fail(409, 'CHARACTER_BUSY', 'Finish the retained generation request before deleting this Character.');
     return { snapshot, character };
+  }
+  // A Character still on an open canvas (a card of it, or one of its pictures on a card) is refused, naming the canvases.
+  async function assertOffCanvases(character) {
+    const canvases = await usedOnCanvases(character.id, assetsOf(character));
+    if (!Array.isArray(canvases) || !canvases.length) return;
+    const names = canvases.map(row => text(row?.name, 120) || text(row?.id, 200)).join(', ');
+    throw fail(409, 'CHARACTER_DELETE_USED_ON_CANVAS', `This Character is used on a canvas (${names}). Take it off the canvas before permanently deleting it.`);
   }
   async function plan(characterId, revision, deleteGeneratedFiles) {
     const { snapshot, character } = await current(characterId, revision);
@@ -100,7 +107,8 @@ export async function createCharacterPermanentDelete({ dataDir, characterStudio,
   async function review(characterId, body = {}) {
     open(); if (active.size) throw fail(409, 'CHARACTER_DELETE_APPLYING', 'Wait for the current deletion to finish.');
     if (!plain(body) || Object.keys(body).some(key => !['revision', 'deleteGeneratedFiles'].includes(key)) || typeof body.deleteGeneratedFiles !== 'boolean') throw fail(400, 'CHARACTER_DELETE_INPUT_INVALID', 'Choose the saved revision and whether to delete exclusive generated files.');
-    const { character } = await current(characterId, body.revision), before = await plan(characterId, body.revision, body.deleteGeneratedFiles);
+    const { character } = await current(characterId, body.revision); await assertOffCanvases(character);
+    const before = await plan(characterId, body.revision, body.deleteGeneratedFiles);
     const value = { id: randomUUID(), characterId, revision: body.revision, title: text(character.name, 180) || characterId,
       deleteGeneratedFiles: body.deleteGeneratedFiles, nonce: randomBytes(32).toString('hex'), expiresAt: clock() + 10 * 60 * 1000,
       status: 'review', characterDeleted: false, ...before }; value.planDigest = planHash(value);
@@ -126,7 +134,7 @@ export async function createCharacterPermanentDelete({ dataDir, characterStudio,
   async function perform(value) {
     let release;
     try {
-      await current(value.characterId, value.revision); assertExternalIdle();
+      await assertOffCanvases((await current(value.characterId, value.revision)).character); assertExternalIdle();
       if (planHash(await plan(value.characterId, value.revision, value.deleteGeneratedFiles)) !== value.planDigest) throw fail(409, 'CHARACTER_DELETE_STALE', 'A file or its references changed. Prepare a new review.');
       release = beginReferenceDeletion(); if (typeof release !== 'function') throw fail(503, 'CHARACTER_DELETE_GUARD_UNAVAILABLE', 'The shared reference guard is unavailable.');
       assertExternalIdle();

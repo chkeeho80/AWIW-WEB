@@ -312,6 +312,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
       promptIds:new Set([...(comfy.videos.projects?.referencedPromptIds?.()||[]),...composer.promptIds]),complete:characters.complete!==false};};
   const assetMentions=createAssetMentions({dataDir:resolve(dataDir)});
+  // What the canvases use: the open canvases (cards, kept items, made cards; and which canvases hold a Character or one of
+  // assetIds) and what the other stores mention (canvases in the trash, stories, voice). The one check of a Character's pictures.
+  const canvasUsage=async({characterId='',assetIds=[]}={})=>{const [open,mentioned]=await Promise.all([(await directorCanvas.ready()).assetUsage({characterId,assetIds}),assetMentions.referenceUsage()]);
+    return {assetIds:new Set([...open.assetIds,...mentioned.assetIds]),canvases:open.canvases,complete:mentioned.complete!==false};};
   // What a canvas made belongs to that canvas: the library keeps it out of its general list until it is kept.
   const canvasAssets=createCanvasAssets({directory:resolve(dataDir,'director-canvas'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),
     outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
@@ -397,7 +401,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     ffmpeg:async()=>(await import('ffmpeg-static')).default,
     // Taking pictures off a character: the character store, what else in the app uses a picture, and the app's own reviewed deletion to the Recycle Bin.
     characters:()=>characterStudio,
-    usedAssets:async()=>{const outside=await outsideAssetUsage();if(outside.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so no file was removed.'),{statusCode:409});return outside.assetIds;},
+    usedAssets:async()=>{const [outside,canvases]=await Promise.all([outsideAssetUsage(),canvasUsage()]);if(outside.complete===false||canvases.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so no file was removed.'),{statusCode:409});return new Set([...outside.assetIds,...canvases.assetIds]);},
     recycle:async assetIds=>{const done=[];for(const assetId of assetIds){try{const {review}=await assetDeletions.review({items:[{kind:'image',assetId}],deleteMetadata:true}),result=await assetDeletions.apply({reviewId:review.id,nonce:review.nonce,mode:'recycle'});for(const item of result.operation.items)if(item.status==='completed')done.push(item.assetId);}catch{/* reported as not removed */}}return done;},
     app:async request=>{for(const owner of [mcpComposers,comfy,characterAssets]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{}});if(result)return result;}throw new Error('The app could not answer the walk request.');},
     environmentId:async()=>{const items=comfy?.listEnvironments?.()||[];return (items.find(item=>item.setup?.managed===true&&item.setup.origin==='awiw')||items.find(item=>item.defaultForNewWork)||items.find(item=>item.connection==='connected')||items[0])?.id||'';}})),{workspace:false});
@@ -566,8 +570,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(!target)throw failure(409,'Too many videos in the library share this name.');const indexed=await gallery.indexSavedFilm(target);return{path:target,assetId:indexed?.assetId||indexed?.id||null};},
     readOutput:async(id,promptId,index)=>{const result=await comfy.handle({method:'GET',path:'/api/comfy/environments/'+encodeURIComponent(id)+'/output',query:new URLSearchParams({promptId,index:String(index)}),body:{}});if(!result?.file?.handle)throw failure(409,'What a wired card made is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}}})));
   const characterMcp=defer('characterMcp','mcp-characters','/api/mcp-characters',featureFactory('characterMcp','./backend/character-mcp-http.mjs','createCharacterMcpService',()=>({characterStudio,readAsset:id=>gallery.detail(id),
-    // How close a made picture's face is to the character's own (Character Studio's face similarity): outfits keep the closest take.
-    faceScore:async(characterId,assetIds)=>(await characterFaceSimilarity.handle({method:'POST',path:'/api/character-studio/face-similarity/score',query:new URLSearchParams(),body:{characterId,assetIds}}))?.data?.items||[],sharedRequest:async(request,context={})=>{
+    sharedRequest:async(request,context={})=>{
     for(const owner of [mcpComposers,comfy]){const result=await owner.handle({...request,method:request.method||'GET',query:new URLSearchParams(request.query||{}),body:request.body||{},...context});if(result){if(result.status>=400)throw Object.assign(failure(result.status,result.data?.error?.message||'The shared Character request did not finish.'),{code:result.data?.error?.code});return result.data;}}
     throw failure(404,'The shared Character generation route is unavailable.');
   }})),{workspace:false});
@@ -578,8 +581,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const characterPermanentDelete=defer('characterPermanentDelete','character-deletion','/api/character-studio/characters',featureFactory('characterPermanentDelete','./backend/character-permanent-delete.mjs','createCharacterPermanentDelete',()=>({
     dataDir:resolve(dataDir),characterStudio,characterAssets,gallery,assetDeletions,purgeToken:characterPurgeToken,beginReferenceDeletion:assetReferenceGuard.beginDeletion,
     assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.())throw Object.assign(failure(409,'Wait for active generation or saved-media work to finish before permanently deleting Character files.'),{code:'CHARACTER_DELETE_REFERENCE_BUSY'});},
-    getAssetUsage:async characterId=>{const [composer,characters]=await Promise.all([composerWorks.referenceUsage(),characterStudio.referenceUsage({excludeCharacterId:characterId})]);
-      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false};},
+    getAssetUsage:async characterId=>{const [composer,characters,canvases]=await Promise.all([composerWorks.referenceUsage(),characterStudio.referenceUsage({excludeCharacterId:characterId}),canvasUsage()]);
+      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...canvases.assetIds,...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false&&canvases.complete!==false};},
+    // A Character on an open canvas (a card of it, or one of its pictures on a card) is not deleted for good: the canvas would lose it.
+    usedOnCanvases:async(characterId,assetIds)=>(await canvasUsage({characterId,assetIds})).canvases,
     // Names for the trash: the saved Create works and other Characters that still use a kept picture.
     describeAssetUsers:async(assetIds,characterId)=>{const wanted=new Set(assetIds),users=(await composerWorks.referencingWorks?.(assetIds)||[]).map(row=>({assetId:row.assetId,kind:'composer',workKind:row.kind,id:row.id,title:row.title,deleted:row.deleted,route:row.deleted?'':(row.kind==='image'&&row.workspace==='edit-image'?'#edit/image':'#composer/'+row.kind)+'?work='+encodeURIComponent(row.id)}));
       for(const other of (await characterStudio.get()).state.items){if(other.id===characterId||other.purgedAt)continue;const used=new Set();(function visit(v){if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object')for(const [key,item] of Object.entries(v)){if(['assetId','sourceAssetId','canonicalId','coverId'].includes(key)&&wanted.has(item))used.add(item);else if(item&&typeof item==='object')visit(item);}})(other);

@@ -41,7 +41,7 @@ export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent =
   function render(run) {
     if (run.closed || run.detached || !run.dialog) return;
     const review = run.review, applying = run.phase === 'confirming', done = run.phase === 'result';
-    const error = run.errorKey ? `<p class="asset-delete-error" role="alert">${h(text(run.errorKey))}</p>` : '';
+    const error = run.errorKey ? `<p class="asset-delete-error" role="alert">${h(text(run.errorKey))}${run.errorDetail ? ` ${h(run.errorDetail)}` : ''}</p>` : '';
     const valid = run.phase === 'review' && review?.status === 'review' && Date.parse(review.expiresAt) > Date.now() && !run.expired;
     run.dialog.innerHTML = `<header><div><span class="asset-delete-step">${h(text('label'))}</span><h2 id="director-work-delete-title">${h(run.title || text('title'))}</h2></div><button type="button" class="button" data-work-delete-action="close" ${applying ? 'disabled' : ''}>${h(text(done || run.phase === 'error' ? 'close' : 'cancel'))}</button></header><div class="asset-operation-body">
       <p class="asset-delete-note"><strong>${h(text('warning'))}</strong></p>
@@ -65,7 +65,7 @@ export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent =
   async function prepare(run) {
     if (run.closed || run.phase === 'confirming') return;
     const serial = ++run.readSerial;
-    clearTimeout(run.expiryTimer); run.review = null; run.phase = 'reviewing'; run.errorKey = ''; run.expired = false; render(run);
+    clearTimeout(run.expiryTimer); run.review = null; run.phase = 'reviewing'; run.errorKey = ''; run.errorDetail = ''; run.expired = false; render(run);
     try {
       const review = await reviewDeletion({ request, ...run.snapshot, deleteMaterials: run.deleteMaterials });
       if (current !== run || run.closed || run.detached || serial !== run.readSerial) return;
@@ -73,7 +73,7 @@ export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent =
       run.review = review; run.phase = 'review'; expiry(run); render(run);
     } catch (error) {
       if (current !== run || run.closed || serial !== run.readSerial) return;
-      run.phase = 'error'; run.errorKey = error?.code === 'director_revision_conflict' ? 'stale' : 'reviewError'; render(run);
+      run.phase = 'error'; run.errorKey = error?.code === 'director_revision_conflict' ? 'stale' : 'reviewError'; run.errorDetail = typeof error?.detail === 'string' ? error.detail.slice(0, 600) : ''; render(run);
     }
   }
   async function confirm(run) {

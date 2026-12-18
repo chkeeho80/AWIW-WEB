@@ -10,7 +10,7 @@ const select = (value, strings = [], numbers = [], booleans = []) => Object.from
   ...booleans.map(key => [key, typeof value?.[key] === 'boolean' ? value[key] : undefined]),
 ].filter(([, value]) => value !== undefined));
 const safeChoices = value => many(value, item => choice(item) ? item : undefined);
-// A transcription is a Voice authoring work, not a media or Prompt asset.
+// A transcription is a Voice authoring work, not a media or Prompt asset (one saved earlier as an asset links to the Voice composer too).
 // Keep the owner receipt narrow; callers cannot supply another destination.
 export function voiceTranscriptWork(value) {
   if (value?.type !== 'voice-work' || typeof value.workId !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(value.workId)) return undefined;
@@ -109,7 +109,7 @@ export function composerJob(value, input) {
   };
   if (id(value?.asset?.assetId)) result.asset = { assetId: value.asset.assetId, ...(id(value.asset.sourceId) ? { sourceId: value.asset.sourceId } : {}),
     ...(Number.isSafeInteger(value.asset.fileIndex) ? { fileIndex: value.asset.fileIndex } : {}),
-    url: `#${input.composer === 'video' ? 'assets/videos' : input.composer === 'image-edit' ? 'assets/images' : (value.kindOfVoice || value.kind) === 'stt' ? 'prompts/library' : 'assets/music'}?asset=${encodeURIComponent(value.asset.assetId)}` };
+    url: `#${input.composer === 'video' ? 'assets/videos' : input.composer === 'image-edit' ? 'assets/images' : (value.kindOfVoice || value.kind) === 'stt' ? 'composer/voice' : 'assets/music'}?asset=${encodeURIComponent(value.asset.assetId)}` };
   const work = input.composer === 'voice' && result.kind === 'stt' ? voiceTranscriptWork(value?.work) : undefined;
   if (work) result.work = { ...work, url: work.route };
   if (value?.recoveryRequired === true) result.recoveryRequired = true;

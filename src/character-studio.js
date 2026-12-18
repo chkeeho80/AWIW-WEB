@@ -59,8 +59,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openImageEdit,fe
   let viewStep=null;
   // The stage before a face is chosen: which word of the sentence is open, and the drawing on it.
   let stageWord='',stageMore=false,stageSent=false,stageScene=null,studioStop=()=>{};
-  // Scene outfits: what is being drawn (per character|outfit), the new outfit being written, the last refusal.
-  let outfitWork={},outfitDraft={name:'',wear:''},outfitError='';
   let autoRun=null,reviewWithBody=false,usedIn={characterId:'',rows:null};
   let faceWay={spread:false,models:[...CHARACTER_RECIPE_IDS]},candidateRun=null,candidateLook='';
   let looking={role:'',assetId:''};const tryScores=new Map();const scoresPending=new Set();
@@ -649,16 +647,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openImageEdit,fe
   // What shows who the character is (as in the Character list): the display picture chosen for it, else its approved face close-up.
   function displayRow(draft){return draft.covers?.find(row=>row.assetId===draft.coverId)||(draft.references.portrait?.approved?draft.references.portrait:null);}
   // Using the character: what they usually wear, where to take them, their display picture, and the canvases they are in.
-  async function followOutfit(characterId,outfitId){
-    const url='/api/mcp-characters/characters/'+encodeURIComponent(characterId)+'/outfits/'+encodeURIComponent(outfitId);
-    for(let i=0;i<60&&visible();i++){
-      await new Promise(resolve=>setTimeout(resolve,4000));
-      try{const response=await fetcher(url),data=await response.json().catch(()=>null),outfit=(data?.data||data)?.outfit;
-        if(!response.ok||!outfit)return;
-        if(!outfit.pending||['complete','failed','canceled'].includes(outfit.pending.status)){await sync.loadLatest({apply:true});paintResults();return;}}
-      catch{return;}
-    }
-  }
   function useStepView({studio=false}={}){
     const draft=currentView();
     if(usedIn.characterId!==draft.id){usedIn={characterId:draft.id,rows:null};void loadUsedIn(draft.id);}
@@ -1131,29 +1119,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openImageEdit,fe
     if(name==='generate'){viewStep=1;return runCandidates();}
     if(name==='auto-references')return autoReferences(node.dataset.value==='room'?ROOM_NEEDED:AUTO_ROLES);
     if(name==='voice-remove'){if(!window.confirm(tr('voiceRemoveAsk')))return;try{clearTimeout(saveTimer);await sync.flush();const response=await fetcher('/api/voice-character/characters/'+encodeURIComponent(current().id)+'/voice',appRequestInit(undefined,{method:'DELETE'}));if(!response.ok)throw new Error(tr('generationFailed'));await sync.loadLatest({apply:true});}catch(error){toast(error.message,{kind:'error'});}if(visible())paintResults();return;}
-    // Scene outfits go through the server (the same route Canvas AI and MCP use): the shared collection is saved first and read
-    // back after, so this window and the server never hold two versions of the character.
-    if(['outfit-make','outfit-again','outfit-keep','outfit-unkeep','outfit-use','outfit-remove'].includes(name)){
-      const draft=current();if(!draft)return;
-      const outfitId=node.dataset.id||'',base='/api/mcp-characters/characters/'+encodeURIComponent(draft.id)+'/outfits';
-      if(name==='outfit-remove'&&!window.confirm(tr('outfitRemoveAsk')))return;
-      let url=base+(outfitId?'/'+encodeURIComponent(outfitId):''),body={};
-      if(name==='outfit-make'){const wanted={name:outfitDraft.name.trim(),wear:outfitDraft.wear.trim()};if(!wanted.name||!wanted.wear){outfitError=tr('outfitsEmpty');paintResults();return;}url=base;body={...wanted,requestId:crypto.randomUUID(),environmentId:effectiveEnvironment(draft)};}
-      else if(name==='outfit-again'){const row=(draft.outfits||[]).find(item=>item.id===outfitId);if(!row)return;url=base;body={outfitId,name:row.name,wear:row.wear,requestId:crypto.randomUUID(),environmentId:effectiveEnvironment(draft)};}
-      else body=name==='outfit-keep'?{approved:true}:name==='outfit-unkeep'?{approved:false}:name==='outfit-use'?{use:node.dataset.asset}:{remove:true};
-      const key=draft.id+'|'+(outfitId||'new');outfitWork[key]=true;outfitError='';paintResults();
-      try{
-        clearTimeout(saveTimer);await sync.flush();
-        const response=await fetcher(url,appRequestInit(body)),data=await response.json().catch(()=>null);
-        if(!response.ok)throw new Error(data?.error?.message||tr('generationFailed'));
-        if(name==='outfit-make')outfitDraft={name:'',wear:''};
-        const made=(data?.data||data)?.outfit;await sync.loadLatest({apply:true});
-        // A drawing outfit is read back until it has its picture (about 15 seconds).
-        if(made&&['outfit-make','outfit-again'].includes(name))void followOutfit(draft.id,made.id);
-      }catch(error){outfitError=error.message;}
-      finally{delete outfitWork[key];paintResults();}
-      return;
-    }
     // Two views laid over each other (a slider fades between them): does the body line up.
     if(name==='review-overlay'||name==='review-overlay-pick'){
       const draft=currentView(),roles=[...CHARACTER_BASE_REFERENCE_ROLES,...CHARACTER_BODY_REFERENCE_ROLES].filter(role=>draft.references[role]),dialog=host.querySelector('[data-cs-inspect]');if(roles.length<2)return;
@@ -1282,8 +1247,6 @@ export function createCharacterStudio({icon=()=>'',toast=()=>{},openImageEdit,fe
         return;
       }
       if(node.matches('[data-cs-overlay]')){void action('review-overlay-pick',node);return;}
-      if(node.matches('[data-cs-outfit-name]')){outfitDraft.name=node.value;return;}
-      if(node.matches('[data-cs-outfit-wear]')){outfitDraft.wear=node.value;return;}
       if(node.matches('[data-cs-wear]')){const wear=node.value.replace(/[\r\n]+/g,' ').trim().slice(0,300);if(wear)current().wear=wear;else delete current().wear;persist();return;}
       if(node.matches('[data-cs-input]')&&!current().canonicalId){let chosen=node.value;const range=NUMBER_FIELDS[node.dataset.csInput];if(range){const number=Math.round(Number(chosen));chosen=String(chosen.trim()&&Number.isFinite(number)?Math.min(range[1],Math.max(range[0],number)):current().appearance[node.dataset.csInput]);node.value=chosen;}current().appearance[node.dataset.csInput]=chosen;persist();paintEditableControls();}
       if(node.matches('[data-cs-recipe]')&&!current().canonicalId){current().candidateRecipeId=node.value;persist();paintEditableControls();}
