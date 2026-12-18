@@ -3,7 +3,7 @@ import { decodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
-import { imageAdjustments } from './reminique-style.mjs';
+import { imageAdjustments, isReminiqueCorrection } from './reminique-style.mjs';
 import { generationArchive } from './reminique-knowledge.mjs';
 import { pairingScope } from './reminique-lora-pairs.mjs';
 import { productionCandidate, recordedEdits } from './reminique-production.mjs';
@@ -116,7 +116,8 @@ export function createImageGroups(context) {
       const [link]=await recordedEdits({...context,id,signature,receipts:[item],digests,verifyOutput:true,excluded,tests,signal});
       if (link?.role==='processed') {
         links.set(id,link.peer);
-        changes.set(id,{steps:link.steps,adjustments:imageAdjustments(JSON.parse(item.provenance))});
+        const info=JSON.parse(item.provenance),adjustments=imageAdjustments(info);
+        changes.set(id,{steps:link.steps,adjustments,correction:adjustments.length>0 && isReminiqueCorrection(info)});
       }
     }
     const roots=creationRoots(links);

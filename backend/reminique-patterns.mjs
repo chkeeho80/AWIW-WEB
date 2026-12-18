@@ -1,7 +1,7 @@
 import { dayVote, evidenceSources } from './reminique-evidence.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { styleFields } from '../src/reminique-style-fields.js';
-import { pickedStyle, savedGrade } from './reminique-style.mjs';
+import { isReminiqueCorrection, pickedStyle, savedGrade } from './reminique-style.mjs';
 
 // Only these switches persist. All observations are derived afresh from the
 // visible journal, so forgetting an output also withdraws its evidence.
@@ -144,7 +144,8 @@ function editVotes(groups,decisions,outputs) {
     const attemptCount=work ? work.members.filter(id=>decisions.tree.changes.has(id)).length : events.length;
     if (!path && (attemptCount>1 || work?.state==='mixed' || work?.state==='incomplete')) continue;
     for (const event of events) {
-      if (path && !path.has(event.id.slice(2))) continue;
+      // Saving a suggested copy is not a vote for Reminique's own advice.
+      if (path ? !path.has(event.id.slice(2)) : event.correction) continue;
       for (const [key,value] of Object.entries(event.values)) {
         if (!value || styleFields[key]?.source!=='edit') continue;
         const prior=votes.get(key);
@@ -204,6 +205,7 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
       prior?r.at===stamp:r.fingerprint===row.anchor);
     outputs.set(id,{id,action,stamp,job:exact?.job,verified:!!exact,
       needsLink:!!readDecisions && exact?.type==='image' && !!exact.info.sourceAssetId,
+      correction:exact?.type==='image' && isReminiqueCorrection(exact.info),
       values:{medium:kind,...exact?.values}});
   }
   function finish({recording,incomplete},hidden) {

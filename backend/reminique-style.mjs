@@ -1,4 +1,4 @@
-import { photoAdjustmentKeys } from '../src/image-postprocessing-photo.js';
+import { photoAdjustmentAttribute, photoAdjustmentKeys } from '../src/image-postprocessing-photo.js';
 import { styleFields, styleValues } from '../src/reminique-style-fields.js';
 
 // Read only the final export receipt. Small nudges and neutral controls
@@ -8,18 +8,35 @@ function change(n,min,zero,max,step,up,down) {
   if (n>=zero+step) return up;
   if (n<=zero-step) return down;
 }
-// Use the same control names for the editor and the transform service.
+export const correctionAttribute='reminiqueCorrection';
+const correctionKeys=photoAdjustmentKeys.filter(key=>['temperature','contrast','saturation'].includes(key));
+const factorKeys=['brightness','contrast','saturation'];
+
+// A fresh slider export wins over retained editor state. Never add an
+// earlier correction twice, even when the current sliders are neutral.
+function sliders(state) {
+  return state?.[photoAdjustmentAttribute] ?? state?.finetunesProps?.[photoAdjustmentAttribute];
+}
+export function isReminiqueCorrection(info) {
+  return info?.operation==='basic-image-edit' && sliders(info.designState)==null &&
+    !!info.designState?.[correctionAttribute];
+}
+
+// Only record control movement. The correction's luminance contrast and
+// the editor's contrast slider do not imply identical pixel transforms.
 // 'adjust' uses multipliers around 1, 'photo' uses signed slider positions.
 export function imageAdjustments(info) {
   const basic=info?.operation==='basic-image-edit';
-  const operations=basic ? [info.designState?.awiwPhotoAdjustments] :
-    info?.operation==='image-transform' ? info.designState?.operations : null;
+  const state=info?.designState,correction=isReminiqueCorrection(info);
+  const operations=basic ? [correction ? state[correctionAttribute] : sliders(state)] :
+    info?.operation==='image-transform' ? state?.operations : null;
   const changes=[];
   if (!Array.isArray(operations) || operations.length>16) return changes;
   for (const op of operations) {
-    if (!op || (!basic && !['photo','adjust'].includes(op.type))) continue;
+    if (!op || typeof op!=='object' || Array.isArray(op) || (!basic && !['photo','adjust'].includes(op.type))) continue;
     const factor=!basic && op.type==='adjust';
-    for (const key of factor?['brightness','contrast','saturation']:photoAdjustmentKeys) {
+    const keys=correction ? correctionKeys : factor ? factorKeys : photoAdjustmentKeys;
+    for (const key of keys) {
       const n=op[key];
       if (!Number.isFinite(n) || (factor?(n<0||n>2):Math.abs(n)>100)) continue;
       const delta=factor?Math.round((n-1)*100000)/1000:n;

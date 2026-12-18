@@ -97,7 +97,7 @@ export function createEditMemory(db) {
     const versionInfo=key=>{
       const change=changes.get(key);
       return {id:key,picked:work.picked.has(key),reused:work.reused.has(key),favorite:!!versions.get(key).favorite,
-        inferred:key!==work.root&&!change,steps:change?.steps||[],adjustments:change?.adjustments||[]};
+        inferred:key!==work.root&&!change,correction:!!change?.correction,steps:change?.steps||[],adjustments:change?.adjustments||[]};
     };
     for (const key of work.members) {
       const change=changes.get(key);

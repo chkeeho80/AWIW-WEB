@@ -65,6 +65,7 @@ function mountEditMemory(box,id,signal,esc,L) {
     if (v.reused) labels.push(L('재사용','Reused'));
     if (v.favorite) labels.push(L('즐겨찾기','Favorite'));
     if (v.inferred) labels.push(L('추정 경로','Inferred link'));
+    if (v.correction) labels.push(L('레미 보정','Reminique correction'));
     const changes=v.adjustments.map(({key,delta})=>field(key)+(delta>0?' ↑':' ↓'));
     const edits=v.steps.filter(s=>!changes.length||!['photo','adjust','edit'].includes(s)).map(field);
     const caption=[...labels,...edits,...changes].join(' · ')||L('원본','Source');

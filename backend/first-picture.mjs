@@ -6,6 +6,7 @@ import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { correctionAttribute } from './reminique-style.mjs';
 import { measurePicture, correctionFor, correctPicture, imageDigest, checkPictureScene } from './reminique-picture-review.mjs';
 import { fail } from './app-error.mjs';
 
@@ -240,7 +241,7 @@ export function createFirstPicture({ ask, listEnvironments, modelHub, comfyReque
       const source = await pictureEditor.createSource({assetId:current.image.assetId});
       await original(body);
       const {assetId} = await pictureEditor.save({sourceId:source.id, dataUrl:current.draft.dataUrl,
-        designState:{reminiqueCorrection:current.draft.adjustments},name:'Reminique'});
+        designState:{[correctionAttribute]:current.draft.adjustments},name:'Reminique'});
       current.review.copyId = assetId; persist();
       try { current.comparison?.saved(current.draft.review); }
       catch { /* Saving the copy succeeded independently. */ }
