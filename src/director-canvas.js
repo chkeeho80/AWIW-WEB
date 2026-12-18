@@ -130,7 +130,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   };
   const base = () => '/api/canvas/boards/' + encodeURIComponent(s.board.id);
   // Which pictures here are a character's saved place (looked up once per board): picture → whose place, which.
-  const report = error => { if (error?.name === 'AbortError') return; toast(error?.message || tr('error'), 'error'); };
+  const report = error => { if (error?.name === 'AbortError') return; toast(error?.message || tr('error'), { kind: 'error' }); };
   const byId = id => s.board?.nodes.find(node => node.id === id);
   const preferences = createDirectorRecall({
     request, checkpoint, touch, paint,
@@ -1285,7 +1285,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     const seen = new Set(), walk = id => id === from || !seen.has(id) && (seen.add(id), s.board.wires.some(wire => wire.from === id && walk(wire.to))); return !walk(to); }
   const nearestRatio = size => size ? Object.keys(RATIOS).sort((a, b) => Math.abs(RATIOS[a][0] / RATIOS[a][1] - size[0] / size[1]) - Math.abs(RATIOS[b][0] / RATIOS[b][1] - size[0] / size[1]))[0] : '16:9';
   // A canvas holds so many cards; one more than that is refused with what to do about it, not dropped quietly.
-  function full(more = 1) { const limit = s.board?.limits?.cards; if (!limit || s.board.nodes.length + more <= limit) return false; toast(tr('canvasFull', { limit: limit.toLocaleString() }), 'error'); return true; }
+  function full(more = 1) { const limit = s.board?.limits?.cards; if (!limit || s.board.nodes.length + more <= limit) return false; toast(tr('canvasFull', { limit: limit.toLocaleString() }), { kind: 'error' }); return true; }
   function addNode(kind, at, { from = null, file = null, keep = false, props = null } = {}) {
     if (full()) return null;
     if (!keep) checkpoint(); const source = from && byId(from.id), node = { id: uid(), kind, title: '', x: Math.round(at[0]), y: Math.round(at[1]), w: WIDTH[kind] };
@@ -1324,9 +1324,9 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     s.board.groups.push({ id: uid(), name: '', nodeIds }); touch(); paint(); }
   // Making again keeps what was made: the server puts the new one down as its own card just below, fed by the same cards.
   async function run(id, extra = {}) { const node = byId(id); if (!node || node.kind === 'text' || working(node)) return;
-    if (node.mode === 'join' && node.kind === 'video') { if (!inputs(node).some(row => row.kind === 'video')) { toast(tr('joinEmpty'), 'error'); return; } }
-    else if (node.mode === 'motion' && node.kind === 'video') { const wired = inputs(node); if (wired.filter(row => row.kind === 'image').length !== 1 || wired.filter(row => row.kind === 'video').length !== 1) { toast(tr('motionNeed'), 'error'); return; } }
-    else if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), 'error'); host.querySelector('[data-dc-prompt]')?.focus(); return; }
+    if (node.mode === 'join' && node.kind === 'video') { if (!inputs(node).some(row => row.kind === 'video')) { toast(tr('joinEmpty'), { kind: 'error' }); return; } }
+    else if (node.mode === 'motion' && node.kind === 'video') { const wired = inputs(node); if (wired.filter(row => row.kind === 'image').length !== 1 || wired.filter(row => row.kind === 'video').length !== 1) { toast(tr('motionNeed'), { kind: 'error' }); return; } }
+    else if (!(node.prompt || '').trim() && !inputs(node).some(row => row.kind === 'text' && (row.text || '').trim())) { toast(tr('needWords'), { kind: 'error' }); host.querySelector('[data-dc-prompt]')?.focus(); return; }
     let reader = null; if (node.kind === 'character') { await loadAis(); const provider = aiProvider(), model = aiModel(provider); reader = provider ? { provider: provider.id, model: model?.id || '', reasoning: 'low' } : null; }
     // Made again from the screen, a card keeps its place and takes the new one on every canvas; what it held stands under it.
     // Made by hand while an earlier stage waits for approval: the person decides, so it is made — and told which stage still waits.
@@ -1342,18 +1342,18 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
   async function lipsyncRun(id) { const node = byId(id); if (!node || working(node)) return;
     let ready = await request('/api/canvas/lipsync');
     if (!ready.ready) { if (ready.state === 'preparing') return toast(tr('lipsyncPreparing', { phase: ready.phase || '…' }));
-      if (!ready.canPrepare) return toast(tr('lipsyncCannot', { reason: ready.reason || '' }), 'error');
+      if (!ready.canPrepare) return toast(tr('lipsyncCannot', { reason: ready.reason || '' }), { kind: 'error' });
       if (!doc().defaultView.confirm(tr('lipsyncAsk', { gb: ready.downloadGB || 7 }))) return;
       ready = await request('/api/canvas/lipsync', { prepare: true }); if (!ready.ready) { toast(tr('lipsyncPreparing', { phase: ready.phase || '…' })); return watchLipsync(); } }
     s.dirty = true; await flush(); const data = await request(base() + '/run', { nodeId: id, lipsync: true }); if (!host || s.board?.id !== data.id) return;
     for (const key of ['nodes', 'wires', 'groups', 'layoutRevision']) s.board[key] = data[key]; absorb(data); s.history = []; paint(); schedule(); }
   // While it is being prepared, the canvas says when it is ready (or why it could not be).
   function watchLipsync() { const tick = async () => { if (!host) return; let value; try { value = await request('/api/canvas/lipsync'); } catch { return; }
-      if (value.ready) return toast(tr('lipsyncReady')); if (value.state === 'failed') return toast(tr('lipsyncFailed', { reason: value.error || '' }), 'error'); setTimeout(tick, 15000); }; setTimeout(tick, 15000); }
+      if (value.ready) return toast(tr('lipsyncReady')); if (value.state === 'failed') return toast(tr('lipsyncFailed', { reason: value.error || '' }), { kind: 'error' }); setTimeout(tick, 15000); }; setTimeout(tick, 15000); }
   async function stop(id) { absorb(await request(base() + '/stop', { nodeId: id })); paint(); }
   const readFile = file => new Promise((resolve, reject) => { const reader = new (doc().defaultView.FileReader)(); reader.onload = () => resolve(reader.result); reader.onerror = () => reject(reader.error); reader.readAsDataURL(file); });
   async function addFiles(files, at, from = null) { let [x, y] = at;
-    for (const file of [...files].slice(0, 12)) { if (!/^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/.test(file.type)) { toast(tr('fileKind'), 'error'); continue; }
+    for (const file of [...files].slice(0, 12)) { if (!/^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/.test(file.type)) { toast(tr('fileKind'), { kind: 'error' }); continue; }
       try { await flush(); const saved = await request(base() + '/files', { dataUrl: await readFile(file), name: file.name }); s.board.files[saved.fileId] = { mime: saved.mime, name: saved.name, size: saved.size };
         const node = addNode(saved.mime.startsWith('video/') ? 'video' : saved.mime.startsWith('audio/') ? 'audio' : 'image', [x, y], { from, file: saved }); if (!node) break; x += node.w + 40; }
       catch (error) { report(error); } } }
@@ -1501,7 +1501,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
       try { await flush(); await request(base() + '/apply', { ops: [{ op: 'frame', id: value, at: last ? 'last' : at }] }); if (s.grab) s.grab.frame = last ? total - 1 : frame; await reloadBoard(); toast(last ? tr('vwLastDone') : tr('vwFrameDone', { at: at.toFixed(2) })); } catch (error) { report(error); } return; }
     if (name === 'grab-in' || name === 'grab-out') { const video = grabVideo(); if (!video || !Number.isFinite(video.duration)) return; video.pause(); if (s.clipSpan?.id !== value) s.clipSpan = { id: value };
       const { fps, at } = grabFrame(video); s.clipSpan[name === 'grab-in' ? 'from' : 'to'] = Math.round(at / fps * 100) / 100; return grabShow(); }
-    if (name === 'grab-clip') { if (!clipReady(value)) return toast(tr('vwClipNeed'), 'error'); const { from, to } = s.clipSpan, video = grabVideo();
+    if (name === 'grab-clip') { if (!clipReady(value)) return toast(tr('vwClipNeed'), { kind: 'error' }); const { from, to } = s.clipSpan, video = grabVideo();
       try { await flush(); await request(base() + '/apply', { ops: [{ op: 'clip', id: value, from, to }] }); s.clipSpan = null; if (s.grab && video) s.grab.frame = grabFrame(video).at; await reloadBoard(); toast(tr('vwClipDone', { from: from.toFixed(2), to: to.toFixed(2) })); } catch (error) { report(error); } return; }
     if (name === 'view-close') { s.viewing = ''; return paintViewer(); }
     if (name === 'view-step') return viewStep(Number(value) || 1);
@@ -1784,7 +1784,7 @@ export function createDirectorCanvas({ escapeHtml = fallbackEscape, toast = () =
     else if (drag.kind === 'wire') { const screen = local(event.clientX, event.clientY), other = doc().elementFromPoint(event.clientX, event.clientY)?.closest?.('.dc-node')?.dataset.id;
       // A press on the + asks what to add next to the card; a wire let go on empty ground asks what to put there.
       if (!drag.moved) return openMenu([screen[0] + (drag.side === 'out' ? 16 : -196), screen[1] - 18], null, { id: drag.from, side: drag.side });
-      if (other && other !== drag.from) { const [from, to] = drag.side === 'out' ? [drag.from, other] : [other, drag.from]; if (canWire(from, to)) { checkpoint(); s.board.wires.push({ id: uid(), from, to }); touch(); } else toast(tr('cannotWire'), 'error'); }
+      if (other && other !== drag.from) { const [from, to] = drag.side === 'out' ? [drag.from, other] : [other, drag.from]; if (canWire(from, to)) { checkpoint(); s.board.wires.push({ id: uid(), from, to }); touch(); } else toast(tr('cannotWire'), { kind: 'error' }); }
       else if (!other) return openMenu(screen, [drag.at[0] - (drag.side === 'out' ? 0 : WIDTH.image), drag.at[1] - 120], { id: drag.from, side: drag.side }); }
     paint(); }
   function editName(span, commit) { span.contentEditable = 'true'; span.focus(); doc().getSelection()?.selectAllChildren(span);

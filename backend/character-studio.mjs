@@ -71,12 +71,12 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
   let current = { revision: 0, state: { items: [], openIds: [], activeId: '' } }, closed = false, storageError = null, mutations = Promise.resolve(), fromFile = false;
   try {
     const info = await lstat(path);
-    if (!info.isFile() || info.isSymbolicLink() || info.size > CHARACTER_COLLECTION_MAX_BYTES + 65536) throw fail(503, 'CHARACTER_STORAGE_INVALID', 'The stored character collection needs recovery; it was not replaced.');
+    if (!info.isFile() || info.isSymbolicLink() || info.size > CHARACTER_COLLECTION_MAX_BYTES + 65536) throw fail(503, 'The stored character collection needs recovery; it was not replaced.', 'CHARACTER_STORAGE_INVALID');
     const saved = JSON.parse(await readFile(path, 'utf8'));
     if (!plain(saved) || saved.schemaVersion !== 1 || Object.keys(saved).some(key => !['schemaVersion', 'revision', 'state'].includes(key))) throw Error('Unsupported character storage version.');
     current = { revision: revision(saved.revision), state: normalize(saved.state) }; fromFile = true;
   } catch (error) {
-    if (error.code !== 'ENOENT') storageError = fail(503, 'CHARACTER_STORAGE_INVALID', 'The stored character collection could not be read. Preserve it before recovery.');
+    if (error.code !== 'ENOENT') storageError = fail(503, 'The stored character collection could not be read. Preserve it before recovery.', 'CHARACTER_STORAGE_INVALID');
   }
   // Characters live in works.sqlite3 with the other saved works (2026-12-16): brought in once from the old file, read back
   // and compared, the old file then set aside as character-studio.json.moved-<time>. A caller that hands its own store

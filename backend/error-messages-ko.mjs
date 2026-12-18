@@ -4518,6 +4518,9 @@ export default {"messages":{"A Civitai ID must be a positive integer.":"Civitai 
 "Write what the AI should do, in up to 4000 characters.":"AI가 할 일을 4000자 이하로 쓰세요.",
 "Write what this card should make.":"이 카드가 만들 내용을 쓰세요.",
 "Write who this character is first.":"먼저 이 캐릭터가 누구인지 쓰세요.",
+"The saved characters could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing characters.":"works.sqlite3에서 저장된 캐릭터를 읽지 못했어요. 캐릭터는 바꾸지 않고 그대로 두었어요. 캐릭터를 편집하기 전에 AWIW를 다시 시작해 주세요.",
+"The stored character collection needs recovery; it was not replaced.":"저장된 캐릭터 모음을 복구해야 해요. 기존 모음은 바꾸지 않았어요.",
+"The stored character collection could not be read. Preserve it before recovery.":"저장된 캐릭터 모음을 읽지 못했어요. 복구하기 전에 그대로 보관해 주세요.",
 "YouTube changes require local AWIW approval.":"YouTube 변경에는 로컬 AWIW 승인이 필요해요."},"patterns":[["Return two or three distinct recommendation keys. This candidate contains ${recommendations.length}${recommendations.length ? ' (' + recommendations.map(item => item.method).join(', ') + ')' : ''}. Multiple reasons for one method count as one method; choose another method only when this same image supports it.",
 "서로 다른 추천 키를 두세 개 돌려주세요. 이 후보에는 ${recommendations.length}${recommendations.length ? ' (' + recommendations.map(item => item.method).join(', ') + ')' : ''}개가 있어요. 한 방법에 이유가 여러 개여도 한 방법으로 세어요. 같은 이미지가 뒷받침할 때만 다른 방법을 고르세요."],
 ["Each video concept needs a complete English generation prompt, with only exact authored quoted dialogue kept in its original language (${candidate.approachId}.prompt).",
@@ -4843,4 +4846,8 @@ export default {"messages":{"A Civitai ID must be a positive integer.":"Civitai 
 ["Invalid ${label}.",
 "올바르지 않은 ${label}이에요."],
 ["Invalid ${name}.",
-"올바르지 않은 ${name}이에요."]]};
+"올바르지 않은 ${name}이에요."],
+["The saved works could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing works. (${error.message})",
+"works.sqlite3에서 저장된 작업을 읽지 못했어요. 작업은 바꾸지 않고 그대로 두었어요. 작업을 편집하기 전에 AWIW를 다시 시작해 주세요. (${error.message})"],
+["The video editing works could not be read from works.sqlite3. They were kept unchanged; restart AWIW before editing videos. (${error.message})",
+"works.sqlite3에서 영상 편집 작업을 읽지 못했어요. 작업은 바꾸지 않고 그대로 두었어요. 영상을 편집하기 전에 AWIW를 다시 시작해 주세요. (${error.message})"]]};

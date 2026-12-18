@@ -857,7 +857,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
         const response = await fetch(url(pic) + '/favorite', appRequestInit({ favorite: next }));
         if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error?.message || L('즐겨찾기를 바꾸지 못했어요.', 'The favourite could not be changed.'));
         next ? data.favoriteSet.add(pic) : data.favoriteSet.delete(pic); $('[data-lt-act="favorite"]')?.classList.toggle('is-on', next); schedule();
-      } catch (error) { toast?.(error.message, 'error'); }
+      } catch (error) { toast?.(error.message, { kind: 'error' }); }
     }
   }
 

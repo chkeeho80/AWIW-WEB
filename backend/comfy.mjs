@@ -29,6 +29,7 @@ import { createComfyResourceOperations } from './comfy-resource-operations.mjs';
 import { createComfyInspectionOperations } from './comfy-inspection-operations.mjs';
 import { createComfyInspectionHttpHandler } from './comfy-inspection-http.mjs';
 import { createComfyJobOperations } from './comfy-job-operations.mjs';
+import { JOB_OVER } from './job-wait.mjs';
 import { createComfyObservationWindow } from './comfy-observation-window.mjs';
 import { createComfyPreviewStore, BASE_PREVIEW_MAX_BYTES, validComfyPreviewImage } from './comfy-preview.mjs';
 import { createComfyManagement } from './comfy-management.mjs';
@@ -863,7 +864,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     submit: submitWorkflow, getJob: getVideoPromptJob, sources: videoSources,
     cancelJob: async (environmentId, promptId) => {
       const job = await getVideoPromptJob(environmentId, promptId);
-      if (['complete', 'failed', 'canceled'].includes(job.status)) return { promptId, requested: false, status: job.status };
+      if (JOB_OVER.includes(job.status)) return { promptId, requested: false, status: job.status };
       return cancelOwnedJob(env(environmentId), promptId);
     } }));
   const videoIdeasRuntime = await lifecycle.start('video-ideas-runtime', () => factories.videoIdeasRuntime({ getEnvironment: env, request, check, validateExecutionBinding,
@@ -1032,7 +1033,7 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
     }
     await beforeMutation();
     await history(item, promptId);
-    const terminal = ['complete', 'failed', 'canceled'].includes(job.status);
+    const terminal = JOB_OVER.includes(job.status);
     if (!terminal && current) {
       job.status = current; delete job.activityUnverified; await save();
       if (legacy || result?.cancelled === false) throw fail(409, current === 'running'

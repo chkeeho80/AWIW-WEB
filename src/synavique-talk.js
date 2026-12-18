@@ -38,7 +38,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   async function request(path, { method = 'GET', body, base = API } = {}) {
     return appRequest(base + path, { method, body });
   }
-  const fail = error => toast(error?.message || String(error), 'error');
+  const fail = error => toast(error?.message || String(error), { kind: 'error' });
   const $ = selector => root?.querySelector(selector);
 
   /* ---- what is known about each AI ---- */
@@ -375,7 +375,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
   async function send(text) {
     const content = String(text ?? refs.input.value).trim(); if (sending || running) return;
     if (!content && !staged.length) return;
-    if (!ready(answering)) { sheet = 'links'; paint(); toast(tr(`${NAMES[answering]} is not logged in. Choose another AI or log in.`, `${NAMES[answering]}가 로그인되어 있지 않아요. 다른 AI를 고르거나 로그인해 주세요.`), 'error'); return; }
+    if (!ready(answering)) { sheet = 'links'; paint(); toast(tr(`${NAMES[answering]} is not logged in. Choose another AI or log in.`, `${NAMES[answering]}가 로그인되어 있지 않아요. 다른 AI를 고르거나 로그인해 주세요.`), { kind: 'error' }); return; }
     question.clear();
     const option=remembrance.current(), workToken=handoff.token(), epoch=conversation, target=answering;
     const suggestPair=text===undefined && pairs?.canAdvise();
@@ -446,7 +446,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     if (decision === 'answer') { body.answers = {}; for (const input of box.querySelectorAll('input[data-q]')) { if (!input.value.trim()) { input.focus(); return; } body.answers[input.dataset.q] = input.value.trim(); } }
     try { await request(`/rooms/${roomId}/interactions/${id}`, { method: 'POST', body }); running = { ...running, interactions: running.interactions.filter(entry => entry.id !== id) }; paintTalk(); } catch (error) { fail(error); }
   }
-  function stage(item) { if (staged.length >= attachmentLimits.count) { toast(tr(`Up to ${attachmentLimits.count} files.`, `파일은 ${attachmentLimits.count}개까지예요.`), 'error'); return false; } staged.push(item); paintComposer(); return true; }
+  function stage(item) { if (staged.length >= attachmentLimits.count) { toast(tr(`Up to ${attachmentLimits.count} files.`, `파일은 ${attachmentLimits.count}개까지예요.`), { kind: 'error' }); return false; } staged.push(item); paintComposer(); return true; }
   function pickUp(id) { const item = recent.find(entry => entry.id === id); if (!item) return; leave(); seed = { ...assetItem(id, item.name || item.file, item.mediaType), width: item.width || 0, height: item.height || 0 }; staged = [{ assetId: id, name: item.name || item.file, thumb: thumbOf(id) }]; at = 0; paint(); refs.input.focus(); }
   function grow() { const input = refs.input; input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 168) + 'px'; refs.composer.toggleAttribute('data-tall', input.scrollHeight > 44); }
 
@@ -543,7 +543,7 @@ export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', es
     } catch (error) { sure = ''; await loadRooms(); paint(); fail(error); }
   }
   function files(list) {
-    for (const file of list) { const checked = inspectAttachmentFile(file); if (checked?.error) { toast(file.name + ' · ' + ({ size: tr('too large to attach.', '너무 커서 붙일 수 없어요.'), type: tr('this kind of file cannot be attached.', '붙일 수 없는 종류의 파일이에요.') }[checked.error] || tr('this file name cannot be used.', '쓸 수 없는 파일 이름이에요.')), 'error'); continue; } stage({ file, name: file.name, thumb: file.type.startsWith('image/') ? URL.createObjectURL(file) : '', progress: 0 }); }
+    for (const file of list) { const checked = inspectAttachmentFile(file); if (checked?.error) { toast(file.name + ' · ' + ({ size: tr('too large to attach.', '너무 커서 붙일 수 없어요.'), type: tr('this kind of file cannot be attached.', '붙일 수 없는 종류의 파일이에요.') }[checked.error] || tr('this file name cannot be used.', '쓸 수 없는 파일 이름이에요.')), { kind: 'error' }); continue; } stage({ file, name: file.name, thumb: file.type.startsWith('image/') ? URL.createObjectURL(file) : '', progress: 0 }); }
     refs.file.value = '';
   }
 

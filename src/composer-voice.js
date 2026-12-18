@@ -767,7 +767,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
       state.otherRuns=runs.filter(run=>validId(run?.id)&&!state.jobIds.includes(run.id)&&run.kind==='tts'&&run.purpose!=='reference'&&run.status==='complete').sort((a,b)=>String(b.createdAt||'').localeCompare(String(a.createdAt||''))).slice(0,24);
       if(state.peekRun&&!state.otherRuns.some(run=>run.id===state.peekRun.id))state.peekRun=null;
       const missing=state.jobIds.filter(id=>!runs.some(run=>run.id===id)&&!state.jobs.some(run=>run.id===id));
-      for(const id of missing){try{const value=await request('/api/voice/runs/'+encodeURIComponent(id));acceptRun(value.run||value);}catch(error){if(error.name==='AbortError')throw error;}}
+      for(const id of missing){try{const value=await request('/api/voice/runs/'+encodeURIComponent(id));acceptRun(value.run||value);}catch(error){if(error.name==='AbortError')throw error;/* A run the server no longer has leaves the work's list, so it is not asked for again. */if(error.statusCode===404){state.jobIds=state.jobIds.filter(item=>item!==id);if(state.selectedJobId===id)state.selectedJobId='';}}}
       state.historyError='';persist();
     }catch(error){if(error.name!=='AbortError')state.historyError=error.message;}
     finally{if(own===epoch){polling=false;paint();}}
@@ -877,7 +877,7 @@ export function createVoiceComposer({escapeHtml,toast=()=>{},navigate=()=>{},mic
     if(name==='show-asset'){
       const job=value?state.jobs.find(item=>item.id===value):current();if(!hasSavedResult(job)||busy())return;
       if(job.saved.workId){persist();await workSession.recover();return workSession.openWork(job.saved.workId);}
-      if(job.kind!=='tts')return toast(tr('legacyTranscript'),'info');
+      if(job.kind!=='tts')return toast(tr('legacyTranscript'), { kind: 'info' });
       const route=job.saved.route;if(typeof route==='string'&&/^#?assets\/music\?asset=/.test(route)){const [category,...rest]=route.replace(/^#/,'').split('/');return navigate(category,rest.join('/'));}return navigate('assets',`music?asset=${encodeURIComponent(job.saved.assetId)}`);
     }
     if(name==='reuse'&&!busy()){const job=value?state.jobs.find(item=>item.id===value)||state.otherRuns.find(item=>item.id===value):current();if(!job)return;state.mode=job.kind==='stt'?'stt':'tts';if(job.kind==='tts'){stopReferenceAsr({forget:true});state.draft=restoreVoiceDraft({...job.settings,...(ttsModel(job.settings?.modelId||job.settings?.model)!==TTS_MODEL?{instruct:state.draft.instruct}:{}),sttLanguage:state.draft.sttLanguage,sttModel:state.draft.sttModel,folder:state.draft.folder});state.reference=restoreReference(job.referenceSource||job.settings?.referenceSource,job.settings);state.referenceChoice=state.reference?.presetId||(state.reference?'custom':'auto');state.referenceTextVersion++;}else{state.draft.sttLanguage=job.settings?.language||'Auto';state.draft.sttModel=sttModel(job.settings?.modelId||job.settings?.model);state.source=restoreSource(job.source)||state.source;}state.error='';syncInputs();persist();paint();return;}

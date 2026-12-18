@@ -2,16 +2,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import { snapshotComfyWorkflow } from './comfy-workflow-validation.mjs';
 import { fail } from './app-error.mjs';
 import { waitForCaller } from './wait-for-caller.mjs';
+import { JOB_OVER } from './job-wait.mjs';
 // What a caller is told when it stops waiting (the work itself goes on).
 const STOPPED_WAITING = 'The wait was canceled. An accepted ComfyUI job continues.';
 
 const plain = value => value && typeof value === 'object' && [Object.prototype, null].includes(Object.getPrototypeOf(value))
   && Reflect.ownKeys(value).every(key => typeof key === 'string')
   && Object.values(Object.getOwnPropertyDescriptors(value)).every(field => field.enumerable && Object.hasOwn(field, 'value'));
-const statuses = new Set(['submitting', 'unknown', 'queued', 'running', 'complete', 'failed', 'canceled']);
+const statuses = new Set(['submitting', 'unknown', 'queued', 'running', ...JOB_OVER]);
 const text = (value, limit) => typeof value === 'string' ? value.slice(0, limit) : null;
 const number = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
-const terminal = status => ['complete', 'failed', 'canceled'].includes(status);
+const terminal = status => JOB_OVER.includes(status);
 
 function identifier(value, label) {
   if (typeof value !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value)) throw fail(400, `Choose a valid ${label}.`);

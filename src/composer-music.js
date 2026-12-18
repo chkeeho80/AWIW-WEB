@@ -695,7 +695,13 @@ export function createMusicComposer({escapeHtml, icon = () => '', toast = () => 
     paintHistoryVisibility();paintNowLine();
   }
   async function loadJob(id) {
-    const read = ++detailsRead, value = await api(route('/music/jobs/' + encodeURIComponent(id),composerJobEnvironment(state,id)));
+    const read = ++detailsRead; let value;
+    try { value = await api(route('/music/jobs/' + encodeURIComponent(id),composerJobEnvironment(state,id))); }
+    catch (error) {
+      // A result ComfyUI's records no longer hold leaves the work's list, so it is not asked for again.
+      if (error.statusCode !== 404 || state.selectedId !== id || read !== detailsRead) throw error;
+      state.jobIds = state.jobIds.filter(item => item !== id); state.selectedId = ''; state.selected = null; persist(); paintResults(); return;
+    }
     if (state.selectedId !== id || read !== detailsRead) return;
     state.selected = value.job || value; if (value.connectionError) state.historyError = value.connectionError;
     paintResults();
