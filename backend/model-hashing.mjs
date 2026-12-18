@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { crc32 } from 'node:zlib';
 import { createBLAKE3 } from 'hash-wasm';
-import { readSafetensorsHandle } from './metadata.mjs';
+import { readSafetensorsHandle, SAFETENSORS_EXTENSIONS } from './metadata.mjs';
 import { setTimeout as pause, setImmediate as yieldTurn } from 'node:timers/promises';
 
 export const HASH_PROFILE_VERSION = 2;
@@ -16,7 +16,7 @@ export async function computeModelHashes(handle, {extension, expectedSignature, 
   const auxiliary=profile==='full';
   const full = createHash('sha256'), partial = auxiliary?createHash('sha256'):null, tensor = auxiliary?createHash('sha256'):null, blake = auxiliary?(await createBLAKE3()).init():null;
   let crc = 0, position = 0, tensorOffset = null, tensorError = 'AutoV3 is available only for valid safetensors files.';
-  if (auxiliary && extension === '.safetensors') {
+  if (auxiliary && SAFETENSORS_EXTENSIONS.has(extension)) {
     try { tensorOffset = (await readSafetensorsHandle(handle, expectedSignature)).tensorDataOffset; tensorError = ''; }
     catch (cause) { tensorError = cause.message || String(cause); }
   }

@@ -8,6 +8,7 @@ import { getMcpOperationReview, isMcpOperationExecution } from './mcp-operations
 import { getYouTubeUploadCardApproval } from './youtube-upload-card.mjs';
 import { getYouTubeActionCardApproval } from './youtube-action-card.mjs';
 import { createYouTubeVideoProcessing } from './youtube-video-processing.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 
 export const YOUTUBE_CALLBACK_PATH = '/api/auth/google/callback';
 export const YOUTUBE_REDIRECT_URI = 'http://127.0.0.1:4173' + YOUTUBE_CALLBACK_PATH;
@@ -22,7 +23,6 @@ const TOKEN = 'https://oauth2.googleapis.com/token';
 const REVOKE = 'https://oauth2.googleapis.com/revoke';
 const PREFIX = '/api/youtube';
 const COOKIE = 'awiw_google_oauth';
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const digest = value => createHash('sha256').update(value).digest('hex');
 const validOpaque = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);

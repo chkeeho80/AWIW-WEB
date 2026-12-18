@@ -14,8 +14,9 @@ import { createLibraryQueries } from './library-queries.mjs';
 import { classifyVoiceModelFile, VOICE_MODEL_DEFINITIONS } from './voice-model-catalog.mjs';
 import { validModelRoleEvidence } from './model-role-evidence.mjs';
 import { normalizeExcludedFolders, readExcludedFolders, isExcludedPath, isInsideFolder } from './source-folder-exclusion.mjs';
-import { containsPath as inside, fileSignature as signature, fileIdentity as identity, relativeKey as relativeKeyOf, pathKey as keyPath } from './file-paths.mjs';
+import { containsPath as inside, fileSignature as signature, fileIdentity as identity, caseKey as relativeKeyOf, pathKey as keyPath } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const QUICK_FINGERPRINT_OFFSET = 1024 * 1024, QUICK_FINGERPRINT_LENGTH = 64 * 1024;
 const PREVIEWS = Object.entries(mimeTypesFor(['.png', '.jpg', '.jpeg', '.webp']));
@@ -156,7 +157,7 @@ export async function createLibrary({ dataDir, onActivity = () => {} }) {
     } finally { await handle.close(); }
     const prepared = await sharp(bytes, {limitInputPixels:64_000_000}).rotate().resize({width:640,height:960,fit:'inside',withoutEnlargement:true}).webp({quality:82}).toBuffer();
     const temporary = path.join(previewCacheDir, `${key}.${randomUUID()}.tmp`);
-    try { await fs.writeFile(temporary, prepared, {flag:'wx'}); await fs.rename(temporary, destination); }
+    try { await fs.writeFile(temporary, prepared, {flag:'wx'}); await replaceAtomicFile(temporary, destination); }
     finally { await fs.unlink(temporary).catch(()=>{}); }
     return key;
   }

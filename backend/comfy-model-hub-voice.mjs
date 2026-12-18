@@ -1,10 +1,9 @@
 import path from 'node:path';
 import {VOICE_MODEL_DEFINITIONS,voiceModelFiles} from './voice-runtime.mjs';
-import { strictlyInsidePath as inside } from './file-paths.mjs';
+import { strictlyInsidePath as inside, caseKey as fold } from './file-paths.mjs';
+import { isObject as plain } from './plain-values.mjs';
 
 const voiceBundles = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item=>[item.bundleId,item]));
-const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
-const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const localPath = value => typeof value === 'string' && path.isAbsolute(value) && !/[\x00-\x1f]/.test(value);
 
 export const isVoiceHubBundle = id => Object.hasOwn(voiceBundles, id);

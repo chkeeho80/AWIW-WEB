@@ -7,6 +7,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail as appFail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 export const VIDEO_PRESET_RECIPES = Object.freeze(['fasth3-omni', 'minimax-h3']);
 const LIMIT = 100;
@@ -53,7 +54,7 @@ export function createVideoModelPresets({ dataDir }) {
     writing = writing.catch(() => {}).then(async () => {
       await fs.mkdir(dataDir, { recursive: true });
       const temporary = `${target}.${randomUUID()}.tmp`;
-      try { await fs.writeFile(temporary, body, { flag: 'wx' }); await fs.rename(temporary, target); } finally { await fs.unlink(temporary).catch(() => {}); }
+      try { await fs.writeFile(temporary, body, { flag: 'wx' }); await replaceAtomicFile(temporary, target); } finally { await fs.unlink(temporary).catch(() => {}); }
     });
     return writing;
   }

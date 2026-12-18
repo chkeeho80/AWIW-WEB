@@ -4,7 +4,7 @@
 import { linkedAssets, readProductionRecords } from './reminique-production-records.mjs';
 import { createGalleryCharacterLinks } from './gallery-character-links.mjs';
 import { createHash } from 'node:crypto';
-import { containsPath as inside, relativeKey as relativeKeyOf, pathKey as key } from './file-paths.mjs';
+import { containsPath as inside, caseKey as relativeKeyOf, pathKey as key } from './file-paths.mjs';
 import { mediaTypeOf } from './gallery-media-types.mjs';
 import path from 'node:path';
 import { failure, json } from './gallery-common.mjs';

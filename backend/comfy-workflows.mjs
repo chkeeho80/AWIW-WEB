@@ -1,9 +1,9 @@
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 import { patchWirelessInputs, AWIW_WIRELESS_RULES } from '../resources/awiw-comfy-nodes/web/_awiw_core/wireless_autolink.js';
 import { fail as appFail } from './app-error.mjs';
+import { isObject as plain } from './plain-values.mjs';
 
 const fail = message => appFail(400, message);
-const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 
 export function validatePrompt(value) {
   const prompt = plain(value?.prompt) ? value.prompt : value;

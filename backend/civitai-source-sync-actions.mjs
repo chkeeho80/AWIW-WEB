@@ -1,6 +1,6 @@
 import {fail} from './civitai-client.mjs';
+import { isPlainObject as plainObject } from './plain-values.mjs';
 
-const plainObject=value=>value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const assertActive=signal=>{if(signal?.aborted)throw fail(499,'The folder synchronization operation was cancelled.');};
 const consentActions=new Set(['enable','disable']);
 const resumeActions=new Set(['enable','resume','retry']);

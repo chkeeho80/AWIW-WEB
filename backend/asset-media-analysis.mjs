@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
 import { waitForJob, voiceRunMoved } from './job-wait.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const require = createRequire(import.meta.url);
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/;
@@ -172,7 +173,7 @@ export async function createAssetMediaAnalysis({ directory, resolveAssetFile, re
     if (Buffer.byteLength(data) > MAX_RECORD_BYTES) throw unavailable();
     const handle = await fs.open(temporary, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW || 0), 0o600);
     try { await handle.writeFile(data); await handle.sync(); } finally { await handle.close(); }
-    try { await guard(); await fs.rename(temporary, filename); }
+    try { await guard(); await replaceAtomicFile(temporary, filename); }
     catch (error) { await fs.unlink(temporary).catch(() => {}); throw error; }
   }
   async function media() {

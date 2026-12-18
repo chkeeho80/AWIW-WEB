@@ -1,6 +1,6 @@
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { randomUUID, randomBytes, createHash, timingSafeEqual } from 'node:crypto';
 import { createServer as createIpcServer } from 'node:net';
@@ -17,6 +17,7 @@ import { partnerToolCount, capabilityCatalog } from '../mcp/permission-catalog.m
 import { PARTNER_PROFILE } from '../mcp/profiles.mjs';
 import { localAppMcpConfiguration } from '../mcp/local-app-connection.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const execute = promisify(execFile);
 const fail = (statusCode, code, message) => appFail(statusCode, message, code);
@@ -200,7 +201,7 @@ export async function createAiConnections({ dataDir, appRoot, getBaseUrl, platfo
       await inspectTunnelPath(settingsPath, { allowMissing: true });
       await inspectTunnelPath(settingsPath + '.tmp', { allowMissing: true });
       await writeFile(settingsPath + '.tmp', JSON.stringify({ version: nextCapabilities === null ? 3 : 4, tunnelId: nextTunnelId, autoStart: nextAutoStart, allowImageGeneration: nextAllowImageGeneration, ...(nextCapabilities === null ? {} : {toolCapabilities:nextCapabilities}) }), { mode: 0o600 });
-      await rename(settingsPath + '.tmp', settingsPath);
+      await replaceAtomicFile(settingsPath + '.tmp', settingsPath);
       tunnelId = nextTunnelId; autoStart = nextAutoStart; allowImageGeneration = nextAllowImageGeneration; toolCapabilities = nextCapabilities;
     } catch (error) {
       if (error.statusCode) throw error;

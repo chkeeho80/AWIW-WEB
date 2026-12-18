@@ -1,3 +1,4 @@
+import { isPlainObject as plain } from './plain-values.mjs';
 // Report combinations follow Google's channel report tables. Keep the query
 // surface fixed: account ownership, OAuth, refresh and network policy remain
 // with the existing YouTube owner, never a caller-supplied URL or metric list.
@@ -34,7 +35,6 @@ const ERRORS = {
   youtube_connection_busy:[409,'Wait for the current YouTube account connection change to finish.'],
 };
 const fail = code => Object.assign(new Error((ERRORS[code] || ERRORS.youtube_analytics_failed)[1]),{statusCode:(ERRORS[code] || ERRORS.youtube_analytics_failed)[0],code:Object.hasOwn(ERRORS,code)?code:'youtube_analytics_failed'});
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype,null].includes(Object.getPrototypeOf(value));
 function date(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw fail('youtube_analytics_invalid_request');
   const number = Date.parse(value+'T00:00:00.000Z');

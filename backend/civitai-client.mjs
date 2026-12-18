@@ -3,6 +3,7 @@ import { parse as parseDevalue } from 'devalue';
 import { normalizeMediaRating } from './civitai-content-ratings.mjs';
 import { readCivitaiWebsiteVersion } from './civitai-website-version.mjs';
 import { fail } from './app-error.mjs';
+import { sameFormat } from './resource-evidence.mjs';
 export { fail };
 
 export function networkFailure(error){
@@ -29,7 +30,6 @@ export function networkFailure(error){
 }
 export const plainText = (value, max=100000) => String(value??'').replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,'').replace(/<\/(?:p|div|li|h[1-6])>/gi,'\n').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,'').replace(/&nbsp;/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').slice(0,max).trim();
 const lengths={SHA256:64,BLAKE3:64,AutoV1:8,AutoV2:10,AutoV3:12,CRC32:8};
-const formatKey=value=>String(value||'').toLowerCase().replace(/^safetensors?$/,'safetensors');
 export function hashIdentity(algorithm,digest) {
   const key=Object.keys(lengths).find(k=>k.toLowerCase()===String(algorithm).replace(/-/g,'').toLowerCase());
   const value=String(digest||'').toUpperCase();
@@ -207,7 +207,7 @@ export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUr
       let model={};try{model=await request('/api/v1/models/'+v.modelId,options);}catch(error){if([429,499,503,504].includes(error.statusCode))throw error;}
       v=normalizeVersion(raw,model);return {identity:input,versions:[v],fileId:matches[0].id};
     }
-    if(input.versionId){v=await version(input.versionId,options);if(input.modelId&&input.modelId!==v.modelId)throw fail(409,'The model and version identifiers disagree.');if(input.fileId&&!v.files.some(f=>f.id===input.fileId))throw fail(409,'The AIR file does not belong to this version.');if(input.format&&!v.files.some(f=>(!input.fileId||f.id===input.fileId)&&formatKey(f.format)===formatKey(input.format)))throw fail(409,'The AIR file format does not match.');return {identity:input,versions:[v],fileId:input.fileId||null};}
+    if(input.versionId){v=await version(input.versionId,options);if(input.modelId&&input.modelId!==v.modelId)throw fail(409,'The model and version identifiers disagree.');if(input.fileId&&!v.files.some(f=>f.id===input.fileId))throw fail(409,'The AIR file does not belong to this version.');if(input.format&&!v.files.some(f=>(!input.fileId||f.id===input.fileId)&&sameFormat(f.format,input.format)))throw fail(409,'The AIR file format does not match.');return {identity:input,versions:[v],fileId:input.fileId||null};}
     const raw=await request('/api/v1/models/'+input.modelId,options);if(raw.id!==input.modelId)throw fail(502,'Civitai returned a different model.');
     return {identity:input,versions:(raw.modelVersions||[]).map(v=>normalizeVersion({...v,modelId:raw.id},raw)),fileId:null};
   }

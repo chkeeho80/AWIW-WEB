@@ -1,16 +1,16 @@
 import { promises as fs, constants, watch as watchFilesystem } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { MODEL_EXTENSIONS } from './metadata.mjs';
 import { containsPath as inside, fileSignature as signature, fileIdentity as identity, fileContentSignature as contentFacts } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 const unverifiedRecovery = message => Object.assign(fail(409,message),{modelFileUnverified:true});
 const key = value => path.resolve(value).toLocaleLowerCase('en-US');
 const factsFromSignature = value => typeof value==='string'&&value.split(':').length>=4?value.split(':').slice(0,4).join(':'):'';
 const now = () => new Date().toISOString();
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const checkedText = (value, name, max = 1000) => { if (typeof value !== 'string' || !value || value.length > max || /[\u0000-\u001f]/.test(value)) throw fail(400, `Invalid ${name}.`); return value; };
 const statOrNull = async file => { try { return await fs.lstat(file, { bigint:true }); } catch (error) { if (error.code === 'ENOENT') return null; throw error; } };
 // Shared by the asset operation service; these checks do not mutate files.
@@ -65,8 +65,8 @@ export async function createModelActionsService({ dataDir, library, io = fs, onA
   if (!path.isAbsolute(dataDir)) throw fail(400,'Model action data directory must be absolute.');
   await fs.mkdir(dataDir,{recursive:true}); await checkedPath(dataDir,true);
   const quarantine = path.join(dataDir,'model-quarantine'); await fs.mkdir(quarantine,{recursive:true}); await checkedPath(quarantine,true);
-  const db = new DatabaseSync(path.join(dataDir,'model-actions.sqlite3'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS model_operations(id TEXT PRIMARY KEY,status TEXT NOT NULL,payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS model_watches(source_id TEXT PRIMARY KEY,enabled INTEGER NOT NULL,debounce_ms INTEGER NOT NULL);');
+  const db = openAppDatabase(path.join(dataDir,'model-actions.sqlite3'));
+  db.exec('CREATE TABLE IF NOT EXISTS model_operations(id TEXT PRIMARY KEY,status TEXT NOT NULL,payload TEXT NOT NULL); CREATE TABLE IF NOT EXISTS model_watches(source_id TEXT PRIMARY KEY,enabled INTEGER NOT NULL,debounce_ms INTEGER NOT NULL);');
   const watchers = new Map(), active = new Set(); let closed = false;
   function save(op) { op.updatedAt = now(); db.prepare('INSERT INTO model_operations VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload').run(op.id,op.status,JSON.stringify(op)); onActivity({kind:'model-operation',data:exposed(op)}); }
   function load(id) { const row = db.prepare('SELECT payload FROM model_operations WHERE id=?').get(id); if (!row) throw fail(404,'Model operation was not found.'); return JSON.parse(row.payload); }

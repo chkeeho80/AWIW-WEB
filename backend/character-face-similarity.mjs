@@ -4,6 +4,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
 import { fail } from './app-error.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const BACK = new Set(['back', 'fullbodyBack', 'bodyBack', 'swimBack', 'shirtlessBack']);
@@ -13,7 +14,6 @@ const MAX_IMAGE_BYTES = 32 * 1024 * 1024;
 const MAX_BATCH_BYTES = 256 * 1024 * 1024;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const view = role => BACK.has(role) ? 'back' : PROFILE.has(role) ? 'profile' : 'frontal';
-const plain = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 function input(value, keys) {
   if (!plain(value) || Reflect.ownKeys(value).some(key => !keys.includes(key))) throw fail(400, 'Use only the Character face comparison fields.');
   return value;

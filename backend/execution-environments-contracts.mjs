@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { caseKey } from './file-paths.mjs';
 
 export const EXECUTION_ENVIRONMENTS_SCHEMA_VERSION = 1;
 export const EXECUTION_CAPABILITY_STATES = ['unknown', 'supported', 'unsupported'];
@@ -44,7 +45,6 @@ export function executionJson(value) {
 
 const text = (value, maximum = 200) => typeof value === 'string' ? value.trim().slice(0, maximum) : '';
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
-const pathKey = value => process.platform === 'win32' ? value.toLowerCase() : value;
 export const executionEnvironmentKey = (adapterId, environmentId) => `${executionIdentifier(adapterId, 'adapter')}:${executionIdentifier(environmentId, 'environment')}`;
 
 export function normalizeExecutionCapabilities(input = {}) {
@@ -72,7 +72,7 @@ export function normalizeExecutionEnvironment(adapterId, source) {
     const url = new URL(endpoint);
     endpoint = url.origin + url.pathname; // Credentials and query secrets are not provenance.
   }
-  const identity = text(value.identity, 200) || digest([adapterId, sourceId, pathKey(root), pathKey(python), endpoint]);
+  const identity = text(value.identity, 200) || digest([adapterId, sourceId, caseKey(root), caseKey(python), endpoint]);
   const ownership = value.ownership ?? 'external';
   if (!['internal', 'external'].includes(ownership))
     throw executionFailure(400, 'invalid_execution_environment', 'Declare internal or external environment ownership.');
@@ -80,7 +80,7 @@ export function normalizeExecutionEnvironment(adapterId, source) {
   if (!profile || Array.isArray(profile) || typeof profile !== 'object')
     throw executionFailure(400, 'invalid_execution_environment', 'Provide a version profile object.');
   const resources = new Set([`environment:${id}`]);
-  if (python) resources.add(`python:${digest(pathKey(python))}`);
+  if (python) resources.add(`python:${digest(caseKey(python))}`);
   if (value.resourceKeys !== undefined && (!Array.isArray(value.resourceKeys) || value.resourceKeys.length > 32))
     throw executionFailure(400, 'invalid_execution_environment', 'Provide at most 32 resource keys.');
   for (const resource of value.resourceKeys ?? []) resources.add(executionIdentifier(resource, 'resource'));

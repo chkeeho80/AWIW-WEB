@@ -8,9 +8,9 @@ import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 import { fail } from './app-error.mjs';
 import { COMPOSER_WORK_LIMIT } from '../src/composer-work-merge.js';
+import { isObject as object } from './plain-values.mjs';
 
 const kinds=['image','music','voice','motion'];
-const object=value=>value && typeof value==='object' && !Array.isArray(value);
 const MAX_BYTES=32*1024*1024;
 const timestamp=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)&&Number.isFinite(Date.parse(value));
 const identifier=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value);

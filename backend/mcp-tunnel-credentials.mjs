@@ -4,6 +4,7 @@ import { lstat, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ensureTunnelDirectory, inspectTunnelPath, tunnelChildPath, tunnelFailure } from './mcp-tunnel-storage.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const helper = fileURLToPath(new URL('./mcp-tunnel-dpapi.ps1', import.meta.url));
 const failure = () => tunnelFailure(503, 'The saved tunnel key could not be protected or read for this Windows user. Enter the key again.', 'MCP_CREDENTIAL_UNAVAILABLE');
@@ -94,7 +95,7 @@ export async function createTunnelCredentials({ directory, platform = process.pl
       await ensureTunnelDirectory(directory); await inspectTunnelPath(file, { allowMissing: true });
       temporary = tunnelChildPath(directory, '.credentials-' + randomUUID() + '.tmp');
       await io.writeFile(temporary, JSON.stringify({ version: 2, protection: 'windows-dpapi-current-user', ciphertext, expiry: nextExpiry }) + '\n', { flag: 'wx', mode: 0o600 });
-      await inspectTunnelPath(temporary); await inspectTunnelPath(file, { allowMissing: true }); await io.rename(temporary, file);
+      await inspectTunnelPath(temporary); await inspectTunnelPath(file, { allowMissing: true }); await replaceAtomicFile(temporary, file, { rename: io.rename });
       committed = true;
       // No fallible work follows publication: a failed attempt must never
       // report the old in-memory state after replacing the encrypted file.

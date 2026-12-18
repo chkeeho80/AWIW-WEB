@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { fail } from './app-error.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 const modes = new Set(['auto', 'creative', 'auxiliary', 'unknown']);
 const purposeOrder = ['image', 'video', 'music', 'voice', 'local-ai'];
@@ -10,7 +11,6 @@ const validPurposes = value => Array.isArray(value) && value.length <= purposeOr
 const orderedPurposes = value => purposeOrder.filter(item => value.includes(item));
 const digest = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const bounded = (value, limit) => typeof value === 'string' && value.length <= limit ? value : '';
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const sha256 = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value) ? value.toLowerCase() : '';
 const maxEntries = 10000, maxFileBytes = 5 * 1024 * 1024;
 

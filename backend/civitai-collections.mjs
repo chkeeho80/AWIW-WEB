@@ -1,9 +1,10 @@
-import { mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { parse as parseDevalue } from 'devalue';
 import { allowedMedia, fail, plainText } from './civitai-client.mjs';
 import { requiresExpandedCatalog, requireContentRatings, normalizeMediaRating, mediaAllowed } from './civitai-content-ratings.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const ROOT = '/api/civitai/curate/collections';
 // MAX_REGISTERED: collections a person registers (a small record each); roomy, refused with a message (it was 100).
@@ -124,7 +125,7 @@ export async function createCivitaiCollections({ dataDir, client, mediaURL = () 
       try {
         await writeFile(file + '.tmp', JSON.stringify(draft));
         check(signal);
-        await rename(file + '.tmp', file);
+        await replaceAtomicFile(file + '.tmp', file);
       } finally { await unlink(file + '.tmp').catch(() => {}); }
       // A cache write does not edit a registration. Preserve unchanged item
       // identities so parallel remote reads can still validate their snapshot.

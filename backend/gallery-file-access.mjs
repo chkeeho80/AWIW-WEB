@@ -9,6 +9,7 @@ import { isAudio, isVideo } from './gallery-media-types.mjs';
 import path from 'node:path';
 import { failure } from './gallery-common.mjs';
 import { MEDIA_MIME } from './media-types.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,preparationIssues,preparationProgress,removingSources,renderThumbnail,row,thumbName,thumbnailJobSources,thumbnailJobs,thumbnailRequests,thumbnailWaiters,videoProcessor,waveformRequests,waveforms,live}){
   let thumbnailActive=0;
@@ -129,7 +130,7 @@ export function createGalleryFileAccess({cacheDir,cacheReal,db,deletionSources,p
           if(live.closed||removingSources.has(r.source_id)||row(id).signature!==r.signature)throw failure(409,'The image index changed while creating its thumbnail.');
           if(key(await fs.realpath(cacheDir))!==key(cacheReal)||(await fs.lstat(cacheDir)).isSymbolicLink())throw failure(403,'The Gallery thumbnail cache moved.');
           const temporary=path.join(cacheDir,'.'+name+'.'+randomUUID()+'.tmp');
-          try{await fs.writeFile(temporary,output,{flag:'wx'});await fs.rename(temporary,path.join(cacheDir,name));}finally{await fs.unlink(temporary).catch(()=>{});}
+          try{await fs.writeFile(temporary,output,{flag:'wx'});await replaceAtomicFile(temporary,path.join(cacheDir,name));}finally{await fs.unlink(temporary).catch(()=>{});}
           db.prepare('UPDATE images SET thumbnail_signature=? WHERE id=? AND signature=?').run(r.signature,id,r.signature);
           db.prepare("UPDATE preparation SET thumbnail_state='ready',thumbnail_error='',thumbnail_reason='',thumbnail_limit_bytes=NULL WHERE image_id=? AND signature=?").run(id,r.signature);
           await discardThumbnail(r,r.thumbnail_signature);

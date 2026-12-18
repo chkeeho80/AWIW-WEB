@@ -4,12 +4,13 @@
 // takes on, its situation, its flow of cuts, its lines, what it leaves for the next one, the devices it uses) and the canvas
 // it is made on. Every change is written down and can be put back. A story that is removed goes to the trash first.
 import { isObject as plain } from './plain-values.mjs';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { storyAiPrompt, readStoryAiAnswer, mergeEpisodes, SCENE_PARTS, reviewPrompt, readReview } from './director-stories-ai.mjs';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const ID = /^[A-Za-z0-9_-]{8,80}$/, CHAR = /^[A-Za-z0-9_-]{1,120}$/;
 const words = (value, max = 2000) => typeof value === 'string' ? value.replace(/\r\n/g, '\n').slice(0, max) : '';
@@ -114,7 +115,7 @@ export async function createDirectorStories({ directory, think = null }) {
   // The rules every story is made under (what the engine can and cannot make): one list, its changes kept like a story's.
   const commonPath = join(root, '_common-rules.json'); let common = { rules: [], history: [] };
   try { const kept = JSON.parse(await readFile(commonPath, 'utf8')); if (plain(kept)) common = { rules: lines(kept.rules, 60, 300), history: Array.isArray(kept.history) ? kept.history.slice(-200) : [] }; } catch { /* none yet */ }
-  const saveCommon = async () => { const temp = commonPath + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(common), { mode: 0o600 }); await rename(temp, commonPath); };
+  const saveCommon = async () => { const temp = commonPath + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(common), { mode: 0o600 }); await replaceAtomicFile(temp, commonPath); };
   // A story kept before tags and common rules: its scene tags are the romantic-comedy three it was made with, and its making
   // rules join the common rules.
   let moved = false;
@@ -133,7 +134,7 @@ export async function createDirectorStories({ directory, think = null }) {
     if (!Array.isArray(story.proposals)) story.proposals = []; if (!Array.isArray(story.asks)) story.asks = [];
     for (const ask of story.asks) if (ask.status === 'thinking') Object.assign(ask, { status: 'failed', error: 'The app stopped before the AI answered.' }); }
   if (moved) await saveCommon();
-  const write = async (folder, story) => { const file = join(folder, story.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(story), { mode: 0o600 }); await rename(temp, file); };
+  const write = async (folder, story) => { const file = join(folder, story.id + '.json'), temp = file + '.' + randomUUID() + '.tmp'; await writeFile(temp, JSON.stringify(story), { mode: 0o600 }); await replaceAtomicFile(temp, file); };
   const owned = id => { const story = ID.test(id || '') && stories.get(id); if (!story) throw fail(404, 'This story was not found.'); return story; };
   let chain = Promise.resolve();
   const serial = work => { const next = chain.then(work, work); chain = next.catch(() => {}); return next; };

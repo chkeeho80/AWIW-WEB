@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile, rename, lstat, realpath } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, lstat, realpath } from 'node:fs/promises';
 import { resolve, join, dirname, parse, relative, isAbsolute, sep } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
@@ -7,11 +7,12 @@ import { resolveManagedComfyRelease, managedFallbackSelection, validateManagedSo
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION } from './comfy-managed-sage.mjs';
 import { fail } from './app-error.mjs';
+import { caseKey as key } from './file-paths.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const active = job => ['queued', 'running'].includes(job.status);
 const retryable = job => ['failed', 'canceled', 'interrupted'].includes(job.status);
 const acceleratorActive = job => job.status === 'complete' && ['queued', 'running'].includes(job.accelerators?.status);
-const key = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const ids = ['tools', 'source', 'python', 'dependencies', 'nodes', 'verify', 'register', 'start'];
 const snapshot = value => structuredClone(value);
 const ownershipFile = '.awiw-managed-install.json';
@@ -176,7 +177,7 @@ export async function createComfyManagedSetup({ dir, appRoot, systemInspector, p
       status: job.status, updatedAt: new Date(now()).toISOString(), installedNodes: job.installedNodes || null,
       modelPathsDigest: job.modelPathsDigest || null, accelerators: job.accelerators || null, vcRuntime: job.vcRuntime || null };
     const file = join(job.target, ownershipFile);
-    await writeFile(file + '.tmp', JSON.stringify(record, null, 2)); await rename(file + '.tmp', file);
+    await writeFile(file + '.tmp', JSON.stringify(record, null, 2)); await replaceAtomicFile(file + '.tmp', file);
   };
   async function info({ strictSystem = false } = {}) {
     available();

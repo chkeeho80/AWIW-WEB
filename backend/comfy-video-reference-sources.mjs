@@ -1,10 +1,9 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
+import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
 import { fail } from './app-error.mjs';
-const require = createRequire(import.meta.url);
 export const VIDEO_REFERENCE_MAX_BYTES = 64 * 1024 ** 2;
 // Motion follows a stretch of a longer dance, so its own videos may be kept whole up to five minutes.
 export const MOTION_REFERENCE_MAX_SECONDS = 300;
@@ -13,7 +12,6 @@ const AUDIO_MAX_BYTES = 32 * 1024 ** 2;
 const ID = /^video_ref_[a-f0-9-]{36}$/;
 const identity = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,160}$/.test(value);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
-const tool = name => process.env[`AWIW_${name.toUpperCase()}_PATH`] || (name === 'ffmpeg' ? require('ffmpeg-static') : require('@ffprobe-installer/ffprobe').path);
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
 function execute(binary, args) {
   return new Promise((resolve, reject) => {

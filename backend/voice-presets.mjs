@@ -4,10 +4,10 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { caseKey as fold } from './file-paths.mjs';
 
 const bundledDirectory = fileURLToPath(new URL('../resources/voice-presets/', import.meta.url));
 const identifiers = new Set(['ko-male', 'ko-female', 'en-male', 'en-female']);
-const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const signature = info => [info.dev, info.ino, info.size, info.mtimeMs, info.ctimeMs].join(':');
 const string = (value, maximum) => typeof value === 'string' && value.trim() && value.length <= maximum && !/[\x00-\x08\x0b\x0c\x0e-\x1f]/u.test(value);
 const attributionFields = new Set(['dataset', 'creator', 'license', 'licenseUrl', 'sourceUrl', 'sampleId', 'split', 'config', 'datasetUrl', 'modifications']);

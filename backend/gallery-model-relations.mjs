@@ -1,5 +1,6 @@
 import { parseIdentity } from './civitai-client.mjs';
 import { referenceHashes, strongHash } from './resource-evidence.mjs';
+import { MODEL_EXTENSION_PATTERN } from './metadata.mjs';
 
 const key = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const generationKinds = new Set(['checkpoint','checkpoints','diffusion','diffusionmodel','diffusionmodels','unet','lora','loras','locon','lycoris','loha']);
@@ -32,7 +33,7 @@ function evidence(relation,models) {
   for (const value of [ref.air, ref.url]) if (value) { try { addIds(parseIdentity(value)); } catch { invalidIdentity = true; } }
   for (const candidate of relation.candidates || []) if (confirmed(candidate)) { local.add(candidate.id); addIds(candidate.provider); }
   const hashes = referenceHashes(ref, []), full = hashes.filter(strongHash);
-  const path = String(ref.name || '').trim().replaceAll('\\','/').replace(/\/+/g,'/').toLowerCase().replace(/\.(safetensors|ckpt|pt|pth|bin|gguf)$/,'');
+  const path = String(ref.name || '').trim().replaceAll('\\','/').replace(/\/+/g,'/').toLowerCase().replace(MODEL_EXTENSION_PATTERN,'');
   const rank = (relation.candidates || []).some(c => c.confidence === 'exact') ? 1000 : relation.remote?.confidence === 'exact' ? 900 : (relation.candidates || []).some(confirmed) ? 800 : relation.remote ? 700 : full.length ? 500 : ids.versionId.size ? 400 : (relation.candidates || []).length ? 100 : 0;
   const role = [key(ref.kind),key(relation.remote?.type),...[...local].map(id=>kindOf(models.get(id)))].find(role=>generationKinds.has(role));
   const family = role && (['lora','loras','locon','lycoris','loha'].includes(role) ? 'lora' : 'base');

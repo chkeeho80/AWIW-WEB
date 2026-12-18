@@ -1,6 +1,6 @@
 import { modelBundlePurposes } from './model-purpose-catalog.mjs';
+import { isObject as object } from './plain-values.mjs';
 
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const sha256 = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value) ? value.toLowerCase() : '';
 const id = value => typeof value === 'string' && /^[a-z0-9][a-z0-9._:-]{0,159}$/i.test(value) ? value : '';
 const purpose = value => typeof value === 'string' && /^[a-z][a-z0-9-]{0,63}$/.test(value) && !['all', 'unknown'].includes(value);

@@ -3,8 +3,8 @@ import { createUpdatesLibrary, UPDATE_SOURCES, UPDATE_TTL, UPDATE_ARTICLE_REVISI
 import { createUpdatesProvider, assertUpdatesActive, waitForUpdate } from './civitai-updates-provider.mjs';
 import { createUpdatesMedia } from './civitai-updates-media.mjs';
 import { createUpdatesHttpHandler } from './civitai-updates-http.mjs';
+import { isPlainObject as plainObject } from './plain-values.mjs';
 
-const plainObject = value => value && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const UpdatesAbortController = AbortController;
 
 export async function createCivitaiUpdatesService({ dataDir, fetchImpl = fetch, getContentRatings } = {}) {

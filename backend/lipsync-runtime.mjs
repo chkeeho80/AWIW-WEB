@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // An optional, app-managed component: LatentSync 1.6 redraws the mouth of a video that is already made so it follows a
 // vocal track, and Demucs separates that vocal track from a song. Nothing is installed or downloaded until someone asks
@@ -81,7 +82,7 @@ export function createLipsyncRuntime({ appRoot, getBasePython = async () => '', 
       step('models');
       await runProcess(python, [path.join(resources, 'prepare.py')], { cwd: source, signal, timeoutMs: 90 * 60000, env, onLine: line => { if (/^(model|READY)|%\|/.test(line.trim())) detail = line.trim().slice(-160); } });
       const temporary = `${receipt}.${randomUUID()}.part`;
-      await fs.writeFile(temporary, JSON.stringify({ version: LIPSYNC_VERSION, sourceCommit: LIPSYNC_SOURCE_COMMIT, preparedAt: new Date().toISOString() }) + '\n', { flag: 'wx' }); await fs.rename(temporary, receipt);
+      await fs.writeFile(temporary, JSON.stringify({ version: LIPSYNC_VERSION, sourceCommit: LIPSYNC_SOURCE_COMMIT, preparedAt: new Date().toISOString() }) + '\n', { flag: 'wx' }); await replaceAtomicFile(temporary, receipt);
     })().catch(error => { lastError = error?.statusCode === 499 ? 'Preparation was stopped.' : 'Lip sync could not be prepared: ' + (error?.message || 'unknown error').slice(0, 500); })
       .finally(() => { preparation = null; phase = ''; detail = ''; controllers.delete(controller); });
     return status();

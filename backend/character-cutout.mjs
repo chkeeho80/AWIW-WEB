@@ -1,10 +1,11 @@
-import { mkdir, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, open, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
 import { createCharacterWalks } from './character-walk.mjs';
 import { createCharacterWalkSetup } from './character-walk-setup.mjs';
 import { createCharacterPictureRemoval } from './character-picture-removal.mjs';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const ROUTE=/^\/api\/character-studio\/cutout\/([A-Za-z0-9_-]{1,120})$/;
 const MAX_SIDE=2000;
@@ -48,7 +49,7 @@ export function createCharacterCutoutService({dataDir,readImage,cutout,environme
     const webp=await sharp(byFine?await smooth(result.buffer):result.buffer).webp({quality:92,alphaQuality:100}).toBuffer();
     await mkdir(directory,{recursive:true});
     const target=byFine?fineOf(id):fileOf(id),pending=target+'.'+process.pid+'.tmp';
-    try{await writeFile(pending,webp);await rename(pending,target);}catch(error){await rm(pending,{force:true}).catch(()=>{});throw error;}
+    try{await writeFile(pending,webp);await replaceAtomicFile(pending,target);}catch(error){await rm(pending,{force:true}).catch(()=>{});throw error;}
   }
   return {
     async handle({method,path:route,body}={}){

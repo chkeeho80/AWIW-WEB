@@ -6,6 +6,7 @@ import {spawn} from 'node:child_process';
 import {normalizeGeneration} from './gallery-metadata.mjs';
 import {musicSettingsFromGraph,radioSettingsFromGraph} from './gallery-audio.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 const require=createRequire(import.meta.url);
 const failure=(statusCode,message,extra={})=>Object.assign(new Error(message),{statusCode,...extra});
@@ -15,7 +16,6 @@ const CHUNK_BYTES=1024*1024;
 const TEXT_LIMIT=1024*1024;
 const PROBE_LIMIT=12*TEXT_LIMIT;
 const POSTER_LIMIT=2*TEXT_LIMIT;
-const object=value=>value&&typeof value==='object'&&!Array.isArray(value);
 const clean=value=>String(value||'').replaceAll('\0','').slice(0,256);
 const fraction=value=>{const parts=String(value||'').split('/').map(Number),number=parts.length===2?parts[0]/parts[1]:parts[0];return Number.isFinite(number)&&number>0?number:0;};
 

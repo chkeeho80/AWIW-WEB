@@ -1,12 +1,11 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
 import { cp, lstat, mkdir, readdir, realpath, rename, rm } from 'node:fs/promises';
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
-import { strictlyInsidePath as contains } from './file-paths.mjs';
+import { strictlyInsidePath as contains, caseKey as canonical } from './file-paths.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { hashFile } from './file-digest.mjs';
 
 const fail = message => appFail(409, message);
-const canonical = path => process.platform === 'win32' ? path.toLowerCase() : path;
 export async function plainRecoveryPath(path, { allowMissing = false } = {}) {
   if (typeof path !== 'string' || !isAbsolute(path) || /[\p{Cc}\p{Cf}]/u.test(path) || /^[\\/]{2}/.test(path)) throw fail('Recovery paths must be absolute local folders.');
   const value = resolve(path); let current = parse(value).root;
@@ -39,8 +38,7 @@ async function treeDigest(root) {
       if (info.isDirectory()) await walk(path);
       else if (info.isFile()) {
         bytes += info.size; if (bytes > 50 * 1024 ** 3) throw fail('The recovery copy exceeds its size limit.');
-        const fileHash = createHash('sha256'); for await (const chunk of createReadStream(path)) fileHash.update(chunk);
-        hash.update(String(info.size) + '\0' + fileHash.digest('hex') + '\0');
+        hash.update(String(info.size) + '\0' + await hashFile(path) + '\0');
       } else throw fail('The recovery copy contains an unsupported file type.');
     }
   }

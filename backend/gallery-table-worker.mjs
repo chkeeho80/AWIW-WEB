@@ -9,6 +9,7 @@ import {browseScope,galleryBasesSql} from './gallery-queries.mjs';
 import {createGalleryModelFamilyIndex} from './gallery-model-families.mjs';
 import {normalizeSearch} from './gallery-search.mjs';
 import {tableRowsSql,tableList,keptListBody} from './gallery-table.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 let db=null,openedAt='',bases=null,characters='[]';
 function open(location){
@@ -24,7 +25,7 @@ function open(location){
 }
 async function keep(file,made){
   const temporary=file+'.'+randomUUID()+'.tmp';
-  try{await fs.writeFile(temporary,keptListBody(made),{flag:'wx'});await fs.rename(temporary,file);}
+  try{await fs.writeFile(temporary,keptListBody(made),{flag:'wx'});await replaceAtomicFile(temporary,file);}
   catch{/* the next list made is kept instead */}finally{await fs.unlink(temporary).catch(()=>{});}
 }
 parentPort.on('message',async job=>{

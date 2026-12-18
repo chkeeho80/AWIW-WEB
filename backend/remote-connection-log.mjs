@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { lstat, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { lstat, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { ensureTunnelDirectory, inspectTunnelPath } from './mcp-tunnel-storage.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 export const REMOTE_CONNECTION_EVENTS = Object.freeze([
   'start', 'ready', 'exit', 'start_failed', 'reconnect_scheduled', 'reconnect_attempt',
@@ -98,7 +99,7 @@ export function createRemoteConnectionLog({ directory, nowImpl = Date.now, maxBy
       await inspectTunnelPath(temporary, { allowMissing: true });
       await writeFile(temporary, encode(), { mode: 0o600, flag: 'wx' });
       await inspectTunnelPath(path, { allowMissing: true });
-      await rename(temporary, path); temporary = null;
+      await replaceAtomicFile(temporary, path); temporary = null;
       storageError = null;
     } catch { storageError = unavailable; }
     finally { if (temporary) await unlink(temporary).catch(() => {}); }

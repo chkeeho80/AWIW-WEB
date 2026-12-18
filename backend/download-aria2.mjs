@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { createAria2Broker } from './download-http-broker.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const failure = (code, message, statusCode = 409, extra = {}) => Object.assign(new Error(message), { code, statusCode, ...extra });
 const canceled = () => failure('DOWNLOAD_CANCELED', 'The download was canceled.', 409);
@@ -107,7 +108,7 @@ export async function recoverAria2Control(targetPath, expectedSize, { expectedTe
     if (current) {
       const existing = await fs.lstat(control, { bigint: true });
       if (!exactIdentity(existing, expectedControlIdentity) || existing.isSymbolicLink() || existing.nlink !== 1n) return { recovered: false };
-      await fs.rename(temporary, control);
+      await replaceAtomicFile(temporary, control);
     } else {
       // link is an atomic no-overwrite publication, unlike rename on POSIX.
       await fs.link(temporary, control); await fs.unlink(temporary);

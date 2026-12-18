@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fail } from './app-error.mjs';
 import { fileContentSignature } from './file-paths.mjs';
 import { timeSongLyrics } from './song-lyrics.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // When each lyric line of a song in Library › Music is sung. A person asks for it on a song (it runs the local lyric
 // aligner, the same one Home's songs use); the result is kept in a small file of its own per song, tied to the song
@@ -62,7 +63,7 @@ export function createMusicLyricTiming({ dataDir, lyrics, songWords, audioDurati
       lines: result.lines.map(line => ({ text: line.text, section: line.section, start: round(line.start), end: round(line.end) })), unsung: result.unsung?.length || 0, alignedAt: new Date().toISOString() };
     await mkdir(root, { recursive: true });
     const file = fileOf(assetId), temporary = file + '.' + process.pid + '.tmp';
-    await writeFile(temporary, JSON.stringify(record)); await rename(temporary, file);
+    await writeFile(temporary, JSON.stringify(record)); await replaceAtomicFile(temporary, file);
   }
   // Starts placing the lyrics of one song; songs asked for at the same time wait their turn.
   async function start(input) {

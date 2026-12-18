@@ -3,11 +3,10 @@ import path from 'node:path';
 import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {recycleFile} from './recycle-file.mjs';
-import { fileSignature as signature, fileIdentity as identity } from './file-paths.mjs';
+import { fileSignature as signature, fileIdentity as identity, caseKey as fold } from './file-paths.mjs';
 import { fail as appFail } from './app-error.mjs';
 
 const fail = (code,message) => appFail(code, message);
-const fold=p=>process.platform==='win32'?p.toLowerCase():p;
 const equal=(a,b)=>fold(path.resolve(a))===fold(path.resolve(b));
 const text=(v)=>typeof v==='string'&&v.length>0&&v.length<200&&!/[\u0000-\u001f]/.test(v);
 async function absent(file){try{await fs.lstat(file);return false;}catch(e){if(e.code==='ENOENT')return true;throw e;}}

@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS, HOME_VOICES } from './home-media.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
@@ -11,6 +11,7 @@ import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { hintInstruction, hintSchema, readCreativeIntent } from './reminique-creative-intent.mjs';
 import { namesSfx, sfxTask } from './reminique-sfx.mjs';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // Home's one-shot making: one sentence becomes one finished result, saved as
 // an asset. Every result made here is remembered so Home's sky shows Home's
@@ -50,7 +51,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       await mkdir(dirname(file), { recursive: true });
       const temp = file + '.tmp';
       await writeFile(temp, JSON.stringify({ version: 1, items: creations }, null, 1));
-      await rename(temp, file);
+      await replaceAtomicFile(temp, file);
     });
     return writing;
   }

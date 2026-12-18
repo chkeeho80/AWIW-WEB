@@ -4,11 +4,11 @@ import { validModelStructure } from './model-structure.mjs';
 import { modelBundlePurposes } from './model-purpose-catalog.mjs';
 import { validModelRoleDeclaration, validModelRoleEvidence } from './model-role-evidence.mjs';
 import { modelRoleSourceClaims } from './model-role-source-signals.mjs';
+import { isObject as record } from './plain-values.mjs';
 import roleHistory from '../resources/model-hub/role-history.json' with {type:'json'};
 
 const text = value => typeof value === 'string' ? value.slice(0,160) : '';
 const sha = value => typeof value === 'string' && /^[a-f\d]{64}$/i.test(value) ? value.toLowerCase() : '';
-const record = value => value && typeof value === 'object' && !Array.isArray(value);
 const auxiliaryKinds = new Set(COMPONENT_KINDS.map(([id])=>id));
 const result = (role,source,reason,evidence=[]) => ({role,source,reason,evidence:structuredClone(evidence.slice(0,24))});
 const paired = claims => {

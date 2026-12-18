@@ -5,14 +5,14 @@ import { isDeepStrictEqual } from 'node:util';
 import sharp from 'sharp';
 import { CHARACTER_STORED_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
 import { fileSignature as signature, pathKey as fileKey } from './file-paths.mjs';
-import { mimeTypesFor } from './media-types.mjs';
+import { mimeTypesFor, extensionForMime } from './media-types.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 
 export const CHARACTER_PACK_LIMITS = Object.freeze({ jsonBytes: 64 * 1024 * 1024, imageBytes: 32 * 1024 * 1024, images: 64, pixels: 64 * 1024 * 1024 });
 const format = 'awiw-character-pack', prefix = '/api/character-studio/pack';
 // The picture formats sharp reads that a pack takes (an AV1 HEIF is taken as AVIF on its own).
 const DECODED_MIME = mimeTypesFor(['png', 'jpeg', 'webp']);
-const mimeExtensions = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/avif': '.avif' };
-const plain = value => value !== null && typeof value === 'object' && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
+const mimeExtensions = Object.fromEntries(['image/png', 'image/jpeg', 'image/webp', 'image/avif'].map(type => [type, extensionForMime(type)]));
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const fail = (statusCode, code, message, details) => Object.assign(new Error(message), { statusCode, code, ...(details ? { details } : {}) });

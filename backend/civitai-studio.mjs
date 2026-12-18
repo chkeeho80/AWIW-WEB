@@ -7,10 +7,10 @@ import { createStudioHttpHandler } from './civitai-studio-http.mjs';
 import { fail,json,categoryItems,parsedTrpc } from './civitai-studio-validation.mjs';
 import { validateStudioPortableDocument } from './civitai-studio-portable.mjs';
 import { studioEditingFields } from './civitai-studio-editing-input.mjs';
+import { isPlainObject as plainObject } from './plain-values.mjs';
 
 export { validateStudioUploadUrl } from './civitai-studio-validation.mjs';
 
-const plainObject=value=>value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
 const assertActive=signal=>{if(signal?.aborted)throw fail(499,'The Studio operation was cancelled.');};
 
 export async function createCivitaiStudioService({dataDir,client,civitai,tokenProvider=()=>'',galleryProvider=()=>null,fetchImpl=fetch,onActivity=()=>{},referenceMutation=task=>task()}={}){

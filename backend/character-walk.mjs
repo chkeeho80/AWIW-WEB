@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdir, mkdtemp, open, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
 import { waitForJob } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const ID=/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -98,7 +99,7 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
   // A walk being made, and the last failure, are kept on disk: a walk takes minutes, and an app restarted meanwhile
   // carries on waiting for the same video instead of losing it.
   const makingNote=id=>path.join(directory,id+'.making.json'),failedNote=id=>path.join(directory,id+'.failed.json');
-  const keep=async(file,value)=>{await mkdir(directory,{recursive:true});await writeFile(file+'.tmp',JSON.stringify(value));await rename(file+'.tmp',file);};
+  const keep=async(file,value)=>{await mkdir(directory,{recursive:true});await writeFile(file+'.tmp',JSON.stringify(value));await replaceAtomicFile(file+'.tmp',file);};
   const remember=(id,job)=>keep(makingNote(id),{stage:job.stage,startedAt:job.startedAt,...(job.requestId?{requestId:job.requestId,environment:job.environment}:{})});
   async function list(){
     const items=[];
@@ -161,7 +162,7 @@ export function createCharacterWalks({dataDir,app,cutout,environmentId,ffmpeg,st
       await mkdir(directory,{recursive:true});
       await writeFile(note(id)+'.tmp',JSON.stringify({...standing,frames:cut.frames.length,fps:FPS,picture:picture.assetId,face:close?.assetId||null,requestId,studio:'grey',cutModel:cut.model,tone:tone.bands.map(band=>band.map(value=>Math.round(value*1000)/1000)),madeAt:new Date().toISOString()}));
       await writeFile(video(id)+'.tmp',await readFile(path.join(folder,'walk.webm')));
-      await rename(video(id)+'.tmp',video(id));await rename(note(id)+'.tmp',note(id));
+      await replaceAtomicFile(video(id)+'.tmp',video(id));await replaceAtomicFile(note(id)+'.tmp',note(id));
     }finally{await rm(folder,{recursive:true,force:true}).catch(()=>{});await rm(video(id)+'.tmp',{force:true}).catch(()=>{});await rm(note(id)+'.tmp',{force:true}).catch(()=>{});}
   }
   function make(id,resume=null){

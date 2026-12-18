@@ -1,7 +1,7 @@
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {DatabaseSync} from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import {createModelRoleSourceSignal} from './model-role-source-signals.mjs';
 import {hashIdentity,parseIdentity,plainText} from './civitai-client.mjs';
 import {fetchCivArchiveHashPage} from './civarchive-public.mjs';
@@ -46,8 +46,8 @@ function parseSource(value){
 async function readLimited(response,limit){const chunks=[];let total=0;try{for await(const chunk of response.body){total+=chunk.length;if(total>limit)throw fail(502,'The provider response exceeds the metadata size limit.','error');chunks.push(chunk);}}catch(error){await response.body?.cancel?.().catch(()=>{});throw error;}return Buffer.concat(chunks).toString('utf8');}
 
 export async function createAssetProvenanceService({dataDir,library,civitai,fetchImpl=fetch,clock=()=>Date.now(),onActivity=()=>{}}){
- await fs.mkdir(dataDir,{recursive:true});const db=new DatabaseSync(path.join(dataDir,'asset-provenance.sqlite3'));
- db.exec('PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS assets(sha256 TEXT PRIMARY KEY,primary_source_id TEXT); CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,sha256 TEXT NOT NULL,provider TEXT NOT NULL,url TEXT NOT NULL,data TEXT NOT NULL,hidden INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS provenance_sources_hash ON sources(sha256);');
+ await fs.mkdir(dataDir,{recursive:true});const db=openAppDatabase(path.join(dataDir,'asset-provenance.sqlite3'));
+ db.exec('CREATE TABLE IF NOT EXISTS assets(sha256 TEXT PRIMARY KEY,primary_source_id TEXT); CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,sha256 TEXT NOT NULL,provider TEXT NOT NULL,url TEXT NOT NULL,data TEXT NOT NULL,hidden INTEGER NOT NULL DEFAULT 0); CREATE INDEX IF NOT EXISTS provenance_sources_hash ON sources(sha256);');
  let closed=false;const active=new Map(),controllers=new Set(),now=()=>new Date(clock()).toISOString();
  const media=await createProvenanceMedia({dataDir,fetchImpl,isEnabled:()=>civitai?.settings?.().mediaEnabled!==false});
  const ensureOpen=()=>{if(closed)throw fail(503,'The source service is stopping.');};

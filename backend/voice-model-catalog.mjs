@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { caseKey } from './file-paths.mjs';
 
 // This is the shared model layout, not an inference runtime. The Hub, indexed
 // asset library and Voice runtime must agree on what constitutes one model.
@@ -37,7 +38,6 @@ export function voiceModelFileRole(relativePath) {
 export function classifyVoiceModelFile(filename, { packageRoots = [] } = {}) {
   if (typeof filename !== 'string' || !filename || filename.includes('\0')) return null;
   const resolved = path.resolve(filename), parts = resolved.split(path.sep);
-  const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
   // Runtime-verified compatible snapshots may have a user-chosen directory
   // name. These trusted roots supplement, rather than guess from, filenames.
   for (const root of packageRoots) {
@@ -45,14 +45,14 @@ export function classifyVoiceModelFile(filename, { packageRoots = [] } = {}) {
     if (!definition || typeof root.packagePath !== 'string' || !path.isAbsolute(root.packagePath)) continue;
     const relative = path.relative(root.packagePath, resolved);
     if (!relative || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) continue;
-    const relativePath = relative.split(path.sep).join('/'), exact = voiceModelFiles(definition.kind).find(item => fold(item) === fold(relativePath));
+    const relativePath = relative.split(path.sep).join('/'), exact = voiceModelFiles(definition.kind).find(item => caseKey(item) === caseKey(relativePath));
     if (exact) return { domain: 'voice', modelId: definition.modelId, bundleId: definition.bundleId, packagePath: path.resolve(root.packagePath), relativePath: exact, role: voiceModelFileRole(exact) };
   }
   for (let index = parts.length - 2; index >= 0; index--) {
-    const definition = VOICE_MODEL_DEFINITIONS.find(item => fold(item.directory) === fold(parts[index]));
+    const definition = VOICE_MODEL_DEFINITIONS.find(item => caseKey(item.directory) === caseKey(parts[index]));
     if (!definition) continue;
     const relativePath = parts.slice(index + 1).join('/');
-    const exact = voiceModelFiles(definition.kind).find(item => fold(item) === fold(relativePath));
+    const exact = voiceModelFiles(definition.kind).find(item => caseKey(item) === caseKey(relativePath));
     if (!exact) continue;
     const packagePath = path.resolve(parts.slice(0, index + 1).join(path.sep) || path.sep);
     return { domain: 'voice', modelId: definition.modelId, bundleId: definition.bundleId, packagePath, relativePath: exact, role: voiceModelFileRole(exact) };

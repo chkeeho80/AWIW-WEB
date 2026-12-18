@@ -1,5 +1,6 @@
 import { open } from 'node:fs/promises';
 import { fail as appFail } from './app-error.mjs';
+import { isSafetensorsFile } from './metadata.mjs';
 
 const cache = new Map(), MAX_HEADER = 16 * 1024 * 1024;
 const fail = message => appFail(400, message, 'video_audio_model_incompatible');
@@ -7,7 +8,8 @@ const fail = message => appFail(400, message, 'video_audio_model_incompatible');
 // Inspect only the bounded safetensors header, never its tensor payload. Paths
 // come from the configured Comfy model resolver, not from request bodies.
 async function capabilities(path) {
-  if (!path || !/\.(safetensors|sft)$/i.test(path)) return null;
+  // Only safetensors-format files have a header to read; not the general model-file list.
+  if (!path || !isSafetensorsFile(path)) return null;
   let handle;
   try { handle = await open(path, 'r'); }
   catch (error) { if (['ENOENT', 'EACCES', 'EPERM', 'ENOTDIR'].includes(error.code)) return null; throw error; }

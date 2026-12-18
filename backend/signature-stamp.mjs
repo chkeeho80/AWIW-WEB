@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import { fail as appFail } from './app-error.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 // A signature is stamped onto a picture in one place, here, for every caller: the picture editor's save,
 // stamping many pictures at once, the AI tools and a video's watermark frame all send the same placement.
@@ -14,7 +15,6 @@ import { fail as appFail } from './app-error.mjs';
 export const BRIGHT_AT = 0.55, MARGIN = 0.035;
 const ANCHORS = [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.5, 0.5], [1, 0.5], [0, 1], [0.5, 1], [1, 1]];
 const fail = message => appFail(400, message);
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const number = (value, min, max) => typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max;
 
 export function normalizeSignaturePlacement(value) {

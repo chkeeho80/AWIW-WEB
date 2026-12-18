@@ -1,13 +1,13 @@
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { queuedReferences, referenceFor } from './reminique-assist.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail } from './app-error.mjs';
+import { isObject as object } from './plain-values.mjs';
 
 const PREFIX = '/api/music/ai';
 const ACTIVE = new Set(['queued', 'running']);
-const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const clone = value => structuredClone(value);
 const errorText = error => String(error?.message || 'The local AI request failed.').slice(0, 1200);
 const comparable = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -312,8 +312,8 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
   if (!path.isAbsolute(dataDir || '')) throw fail(400, 'The music AI data directory must be absolute.');
   if (typeof runtime?.generate !== 'function' || typeof runtime?.status !== 'function') throw fail(500, 'Music writing requires the shared local AI runtime.');
   await mkdir(dataDir, { recursive: true });
-  const db = new DatabaseSync(path.join(dataDir, 'music-ai.sqlite3'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS music_ai_runs (id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS music_ai_runs_created ON music_ai_runs(created_at DESC); CREATE INDEX IF NOT EXISTS music_ai_runs_status ON music_ai_runs(status);');
+  const db = openAppDatabase(path.join(dataDir, 'music-ai.sqlite3'));
+  db.exec('CREATE TABLE IF NOT EXISTS music_ai_runs (id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS music_ai_runs_created ON music_ai_runs(created_at DESC); CREATE INDEX IF NOT EXISTS music_ai_runs_status ON music_ai_runs(status);');
   let closed = false, closing = null, draining = null, active = null;
   const now = () => new Date().toISOString();
   const assertOpen = () => { if (closed) throw fail(503, 'Music AI is stopping.'); };

@@ -5,8 +5,8 @@ import sharp from 'sharp';
 import { embedPostprocessingMetadata,POSTPROCESS_MAX_BYTES } from './image-postprocessing.mjs';
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { fail } from './app-error.mjs';
+import { caseKey as key } from './file-paths.mjs';
 
-const key=value=>process.platform==='win32'?value.toLowerCase():value;
 async function anchor(directory){
   const path=resolve(directory);await fs.mkdir(path,{recursive:true});const initial=await fs.lstat(path),real=await fs.realpath(path);
   if(!initial.isDirectory()||initial.isSymbolicLink()||key(real)!==key(path))throw fail(409,'The HDR output folder cannot be redirected.');

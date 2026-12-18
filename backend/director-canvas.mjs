@@ -32,11 +32,12 @@ import { isEngineOffline } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { canvasThingKeys, canvasUseIndex, canvasAlsoIn, canvasFileHeld } from './director-canvas-shared.mjs';
 import { joinedFrom } from '../src/director-canvas-joined.js';
-import { mimeTypesFor } from './media-types.mjs';
+import { mimeTypesFor, extensionForMime } from './media-types.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const KINDS = new Set(['text', 'image', 'video', 'audio', 'character']);
-const UPLOADS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'video/mp4': 'mp4', 'video/webm': 'webm', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'audio/flac': 'flac' };
+const UPLOADS = Object.fromEntries(['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'audio/wav', 'audio/mpeg', 'audio/flac'].map(type => [type, extensionForMime(type).slice(1)]));
 const FULL = 'This canvas holds the most cards it can (2000). Remove cards you no longer need, or go on in a new canvas.';
 // boards / files: a person's own canvases and what they made on them are never refused for being many — the numbers only
 // keep one canvas file from growing without end (a canvas file of 20000 file rows is still a few MB).
@@ -1463,7 +1464,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
   const thumbSlot = async work => { if (thumbsRunning >= 3) await new Promise(go => thumbsWaiting.push(go)); thumbsRunning += 1; try { return await work(); } finally { thumbsRunning -= 1; thumbsWaiting.shift()?.(); } };
   async function makeThumb(source, target, video) { await mkdir(dirname(target), { recursive: true }); ffmpegPath ??= (await import('ffmpeg-static')).default; const temp = target + '.' + randomUUID() + '.jpg';
     const run = seek => runFfmpeg(ffmpegPath, ['-y', ...(seek ? ['-ss', '0.5'] : []), '-i', source, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '4', temp]);
-    try { try { await run(video); } catch (error) { if (!video) throw error; await run(false); } await stat(temp); await rename(temp, target); } finally { await rm(temp, { force: true }).catch(() => {}); } }
+    try { try { await run(video); } catch (error) { if (!video) throw error; await run(false); } await stat(temp); await replaceAtomicFile(temp, target); } finally { await rm(temp, { force: true }).catch(() => {}); } }
   async function openThumb(id, fileId) { const board = owned(id), file = board.files?.[fileId]; if (!file) throw fail(404, 'This file was not found.'); if (!/^(?:image|video)\//.test(file.mime || '')) return openFile(id, fileId);
     const target = join(fileRoot, board.id, 'thumbs', fileId + '.jpg');
     if (!(await stat(target).catch(() => null))) { if (!thumbsMaking.has(target)) thumbsMaking.set(target, thumbSlot(() => makeThumb(filePath(board, fileId), target, /^video\//.test(file.mime))).finally(() => thumbsMaking.delete(target))); await thumbsMaking.get(target); }
@@ -2930,7 +2931,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
   // Asked in place: an AI answers with steps and the canvas takes them (director-canvas-ai.mjs).
   // What was learned about the models on the way: kept beside the canvases, read before every later request, and open to the person.
   const lessonPath = join(directory, 'lessons.json'); let lessonList = []; try { const kept = JSON.parse(await readFile(lessonPath, 'utf8')); if (Array.isArray(kept)) lessonList = kept.filter(row => typeof row === 'string' && row.trim()).map(row => row.trim().slice(0, 300)).slice(0, 60); } catch {}
-  const saveLessons = async () => { const temp = lessonPath + '.tmp'; await writeFile(temp, JSON.stringify(lessonList, null, 1)); await rename(temp, lessonPath); };
+  const saveLessons = async () => { const temp = lessonPath + '.tmp'; await writeFile(temp, JSON.stringify(lessonList, null, 1)); await replaceAtomicFile(temp, lessonPath); };
   const learn = async text => { const line = words(text, 300).trim(); if (!line || lessonList.some(row => row.toLowerCase() === line.toLowerCase())) return; lessonList = [...lessonList, line].slice(-60); await saveLessons(); };
   // A canvas tied to a scene of a story is told the scene's bible with everything else it is told.
   // A cut's new shot, chosen by the person on the canvas when the bible's would not come out, written back into the story: the

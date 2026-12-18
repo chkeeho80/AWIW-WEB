@@ -1,4 +1,4 @@
-import {DatabaseSync} from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import {promises as fs} from 'node:fs';
 import path from 'node:path';
 
@@ -10,9 +10,8 @@ const verified=model=>model?.hashStatus==='ready'&&/^[\da-f]{64}$/i.test(model.h
 // Optional supplementary hashes have their own queue. They never delay SHA
 // lookup or change the validity of an already verified SHA-256 cache.
 export async function createHashEnrichment({dataDir,library,isForegroundBusy=()=>false,isSourcePaused=()=>false,idleMs=5000,pollMs=1000}={}){
-  await fs.mkdir(dataDir,{recursive:true});const db=new DatabaseSync(path.join(dataDir,'hash-enrichment.sqlite3'));
-  db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
-    CREATE TABLE IF NOT EXISTS enrichment_queue(model_id TEXT PRIMARY KEY,source_id TEXT NOT NULL,revision TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL);
+  await fs.mkdir(dataDir,{recursive:true});const db=openAppDatabase(path.join(dataDir,'hash-enrichment.sqlite3'));
+  db.exec(`CREATE TABLE IF NOT EXISTS enrichment_queue(model_id TEXT PRIMARY KEY,source_id TEXT NOT NULL,revision TEXT NOT NULL,state TEXT NOT NULL DEFAULT 'pending',error TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS enrichment_pending ON enrichment_queue(state,model_id);
     CREATE INDEX IF NOT EXISTS enrichment_source ON enrichment_queue(source_id);
     UPDATE enrichment_queue SET state='pending' WHERE state='running';`);

@@ -4,7 +4,7 @@ import { lookup } from 'node:dns/promises';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
-import { readFile, rename, writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { validateHostHeader } from '@modelcontextprotocol/server';
 import { createRemotePlanningMcp } from '../mcp/remote-http.mjs';
@@ -18,6 +18,7 @@ import { classifyRemoteRelayExit, createRemoteConnectionLog } from './remote-con
 import { CREATIVE_CAPABILITY, APP_CAPABILITY, expandMcpCapabilities, normalizeMcpCapabilities, scopesForCapabilities } from '../mcp/capabilities.mjs';
 import { partnerToolCount, capabilityCatalog } from '../mcp/permission-catalog.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 const fail = (statusCode, code, message) => appFail(statusCode, message, code);
 const PREFIX = '/api/ai-connections/remote';
 const quickUrl = /https:\/\/[a-z0-9]+(?:-[a-z0-9]+)*\.trycloudflare\.com(?=[\s/"']|$)/;
@@ -365,7 +366,7 @@ export function createRemoteAiConnections({ dataDir, getBaseUrl, platform = proc
       const temporary = join(directory, 'config-' + randomBytes(12).toString('hex') + '.tmp');
       await inspectTunnelPath(temporary, { allowMissing: true });
       await writeFile(temporary, JSON.stringify({ version: 1, ...nextConfiguration }) + '\n', { mode: 0o600, flag: 'wx' });
-      await rename(temporary, settingsPath);
+      await replaceAtomicFile(temporary, settingsPath);
       configuration = nextConfiguration; configurationError = null;
       eventLog.record('configure', { provider: configuration.provider, reason: 'settings_changed' });
     } finally { configuring = false; }

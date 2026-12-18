@@ -1,11 +1,10 @@
 const limits = Object.freeze({ text: 1000, description: 500, choices: 100, inputs: 256, outputs: 128, variants: 20, depth: 3 });
 const groups = ['required', 'optional', 'hidden'];
 import { fail } from './app-error.mjs';
+import { isPlainObject as plain } from './plain-values.mjs';
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const text = (value, maximum = limits.text) => typeof value === 'string' ? value.slice(0, maximum) : '';
 const field = (value, key) => value && typeof value === 'object' ? Object.getOwnPropertyDescriptor(value, key)?.value : undefined;
-const plain = value => value && typeof value === 'object' && !Array.isArray(value)
-  && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 
 function request(value, allowed) {
   try {

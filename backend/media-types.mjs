@@ -8,6 +8,11 @@ export const MEDIA_MIME = Object.freeze({ ...AUDIO_MIME, ...IMAGE_MIME, ...VIDEO
 // With the pictures the library does not list but the app still shows or serves.
 const ALL_MIME = Object.freeze({ ...MEDIA_MIME, '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' });
 
+/** The usual extension ('.jpg') for a content type: the first one written above for it. */
+export function extensionForMime(type) {
+  return Object.keys(ALL_MIME).find(extension => ALL_MIME[extension] === type);
+}
+
 /** The entries for the given extensions, keyed as written ('.mp4' or 'mp4'), in that order. */
 export function mimeTypesFor(extensions) {
   return Object.freeze(Object.fromEntries(extensions.map(extension => {

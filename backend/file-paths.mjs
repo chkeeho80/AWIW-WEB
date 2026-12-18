@@ -5,7 +5,7 @@ import path from 'node:path';
 /** The form two paths are compared in: absolute, and on Windows without letter case. */
 export const pathKey = value => process.platform === 'win32' ? path.resolve(value).toLowerCase() : path.resolve(value);
 /** A path relative to a registered folder, in the form the catalogs store as relative_key. */
-export const relativeKey = relative => process.platform === 'win32' ? relative.toLowerCase() : relative;
+export const caseKey = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const offset = (root, value) => path.relative(pathKey(root), pathKey(value));
 const below = relative => relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);
 /** The path is the folder itself or anything inside it. */

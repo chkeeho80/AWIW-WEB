@@ -1,9 +1,10 @@
 import { pathKey } from './file-paths.mjs';
-import { createHash, randomUUID } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { lstat, mkdir, open, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { lstat, mkdir, open, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { hashFile } from './file-digest.mjs';
 
 export const MANAGED_VC_RUNTIME_REVISION = 'windows-x64-vc14-load-check-v1';
 export const MANAGED_VC_RUNTIME_URL = 'https://aka.ms/vc14/vc_redist.x64.exe';
@@ -42,11 +43,6 @@ function probeResult(value) {
   return { ready: value.ready, installedVersion: value.installedVersion, bootId: value.bootId,
     dlls: value.dlls.map(({ name, loadable, errorCode }) => ({ name, loadable, errorCode })) };
 }
-export async function digest(file) {
-  const hash = createHash('sha256');
-  for await (const chunk of createReadStream(file)) hash.update(chunk);
-  return hash.digest('hex');
-}
 async function scope(job, control, { downloads = false } = {}) {
   control.signal.throwIfAborted();
   if (typeof control.guard !== 'function' || !job?.id || !job.ownerToken || typeof job.target !== 'string' || !isAbsolute(job.target))
@@ -79,7 +75,7 @@ async function writeInstallationState(job, control, value) {
   await scope(job, control);
   const file = join(job.target, stateName), temporary = file + '.' + randomUUID() + '.tmp';
   await writeFile(temporary, JSON.stringify(value), { flag: 'wx' });
-  try { await rename(temporary, file); } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+  try { await replaceAtomicFile(temporary, file); } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
 }
 function officialUrl(value) {
   try {
@@ -138,7 +134,7 @@ async function download(job, control, fetchImpl) {
     await scope(job, control, { downloads: true });
     if (await lstat(destination).catch(error => { if (error.code === 'ENOENT') return null; throw error; }))
       throw fail('managed-install-vc-runtime-integrity', 'The Microsoft runtime cache changed while downloading. Retry preparation after checking the installation log.');
-    await rename(temporary, destination);
+    await replaceAtomicFile(temporary, destination);
     return { path: destination, bytes, cached: false, sourceUrl: url };
   } finally {
     await handle?.close(); await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; });
@@ -209,7 +205,7 @@ export function createManagedVcRuntime({ run, fetchImpl = fetch, platform = proc
       const artifact = await download(job, control, fetchImpl);
       record({ status: 'verifying-installer' });
       const checked = await invoke(job, control, 'VerifyInstaller', ['-InstallerPath', artifact.path]);
-      const actualHash = await digest(artifact.path);
+      const actualHash = await hashFile(artifact.path);
       if (checked.valid !== true || checked.signatureStatus !== 'Valid' || checked.publisher !== 'Microsoft Corporation'
         || !version(checked.version) || checked.sha256 !== actualHash || checked.bytes !== artifact.bytes)
         throw fail('managed-install-vc-runtime-integrity', 'The cached runtime installer did not pass Microsoft signature, identity and integrity checks. It was not executed.');

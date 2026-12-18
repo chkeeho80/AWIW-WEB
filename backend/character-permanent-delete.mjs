@@ -4,6 +4,7 @@ import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypt
 import { DatabaseSync } from 'node:sqlite';
 import { characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
 import { fail as appFail } from './app-error.mjs';
+import { isObject as plain } from './plain-values.mjs';
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const fail = (statusCode, code, message) => appFail(statusCode, message, code);
@@ -12,7 +13,6 @@ const stable = value => Array.isArray(value) ? value.map(stable) : value && type
   ? Object.fromEntries(Object.keys(value).sort().map(key => [key, stable(value[key])])) : value;
 const digest = value => createHash('sha256').update(JSON.stringify(stable(value))).digest('hex');
 const terminal = new Set(['completed', 'partial', 'failed', 'interrupted', 'stale']);
-const plain = value => value && typeof value === 'object' && !Array.isArray(value);
 const list = value => value instanceof Set ? [...value] : Array.isArray(value) ? value : null;
 const text = (value, max = 4096) => typeof value === 'string' ? value.replace(/[\x00-\x1f\x7f]/g, '').slice(0, max) : '';
 const assetsOf = character => [...new Set([character.canonicalId,

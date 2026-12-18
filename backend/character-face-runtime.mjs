@@ -3,6 +3,7 @@ import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { fail as appFail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 export const CHARACTER_FACE_MODEL_VERSION = 'yunet-2023mar+sface-2021dec-opencv4.14-v1';
 const fail = (message, statusCode = 503) => appFail(statusCode, message);
@@ -147,7 +148,7 @@ export function createCharacterFaceRuntime({appRoot, dataDir, getBasePython = as
       if (total !== model.bytes || hash.digest('hex') !== model.sha256) throw fail('The face comparison model checksum did not match.');
       // Preserve a damaged prior installation rather than silently deleting it.
       try { await fs.lstat(target); await fs.rename(target, `${target}.previous-${randomUUID()}`); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-      await fs.rename(temporary, target);
+      await replaceAtomicFile(temporary, target);
     } finally { await file?.close(); try { await fs.unlink(temporary); } catch (error) { if (error.code !== 'ENOENT') throw error; } }
   }
   async function beginPreparation() {
@@ -171,7 +172,7 @@ export function createCharacterFaceRuntime({appRoot, dataDir, getBasePython = as
       if (probe.ready !== true || probe.modelVersion !== CHARACTER_FACE_MODEL_VERSION) throw fail('The prepared face runtime could not be verified.');
       const receipt = {modelVersion: CHARACTER_FACE_MODEL_VERSION, workerSha256: digest(await fs.readFile(worker)), preparedAt: new Date().toISOString()};
       const temporary = `${receiptPath}.${randomUUID()}.part`;
-      await fs.writeFile(temporary, JSON.stringify(receipt) + '\n', {flag: 'wx'}); await fs.rename(temporary, receiptPath);
+      await fs.writeFile(temporary, JSON.stringify(receipt) + '\n', {flag: 'wx'}); await replaceAtomicFile(temporary, receiptPath);
       verifiedFingerprint = ''; readyCache = false;
     })().catch(() => { lastError = 'Face comparison preparation failed. Check the local Python environment and network, then retry.'; })
       .finally(() => { preparation = null; phase = ''; controllers.delete(controller); });

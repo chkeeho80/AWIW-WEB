@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sanitizeActivityText, sanitizeCommandText } from './synavique-activity.mjs';
 import { SYNAVIQUE_APP_SERVER } from './synavique-app-permissions.mjs';
+import { caseKey } from './file-paths.mjs';
 
 const MAX_OUTPUT = 8 * 1024 * 1024;
 const MAX_LINE = 1024 * 1024;
@@ -63,7 +64,7 @@ export function isClaudeEditRequestWithinScope(request, roots, cwd) {
     if (!resolved) return false;
     if (process.platform === 'win32') resolved = resolved.toLowerCase();
     return roots.some(root => {
-      const relative = path.relative(process.platform === 'win32' ? root.toLowerCase() : root, resolved);
+      const relative = path.relative(caseKey(root), resolved);
       return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep);
     });
   });

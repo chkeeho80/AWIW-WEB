@@ -7,9 +7,11 @@ import { createServer } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { validateManagedSoftware } from './comfy-managed-release.mjs';
 import { createManagedSageProvision } from './comfy-managed-sage.mjs';
-import { createManagedVcRuntime, digest as hashFile } from './comfy-managed-vc-runtime.mjs';
+import { createManagedVcRuntime } from './comfy-managed-vc-runtime.mjs';
+import { hashFile } from './file-digest.mjs';
 import { installAceEditNodes, ACE_EDIT_PROFILE } from './comfy-ace-edit-install.mjs';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const exec = promisify(execFile);
 const processGuardSource = fileURLToPath(new URL('../resources/comfy-managed-process.ps1', import.meta.url));
@@ -165,7 +167,7 @@ export async function downloadManagedArchive(asset, destination, control, fetchI
   if (info && (!info.isFile() || info.isSymbolicLink())) throw fail(409, 'The partial download was redirected.');
   const offset = info?.size || 0;
   if (info && (!asset.bytes || offset === asset.bytes) && await hashFile(partial) === asset.sha256) {
-    await rename(partial, destination); return destination;
+    await replaceAtomicFile(partial, destination); return destination;
   }
   let response;
   try { response = await fetchImpl(asset.url, { signal: AbortSignal.any([control.signal, AbortSignal.timeout(30 * 60_000)]), headers: offset ? { Range: `bytes=${offset}-` } : {}, redirect: 'follow' }); }
@@ -204,7 +206,7 @@ export async function downloadManagedArchive(asset, destination, control, fetchI
   if (asset.bytes && bytes !== asset.bytes || await hashFile(partial) !== asset.sha256) {
     await rename(partial, partial + '.invalid-' + randomUUID()); throw fail(502, 'Runtime archive checksum verification failed.', 'managed-install-integrity');
   }
-  await rename(partial, destination); return destination;
+  await replaceAtomicFile(partial, destination); return destination;
 }
 
 export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = command, readinessTimeout = 180000, installAceEdit = installAceEditNodes, inspectStorage = inspectManagedInstallStorage, ensureVcRuntime = null } = {}) {
@@ -392,7 +394,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       const saveOwnership = async value => {
         const temporary = receipt + '.tmp-' + randomUUID();
         await writeFile(temporary, JSON.stringify({ schema: 1, id: job.id, ownerToken: job.ownerToken, ...value }), { flag: 'wx' });
-        await rename(temporary, receipt);
+        await replaceAtomicFile(temporary, receipt);
       };
       // Reference typed registered folders without copying weights into the
       // installation. A pending digest makes either side of a crash between
@@ -402,7 +404,7 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       const temporary = file + '.tmp-' + randomUUID();
       try {
         await writeFile(temporary, content, { flag: 'wx' });
-        await rename(temporary, file);
+        await replaceAtomicFile(temporary, file);
       } finally { await unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
       await saveOwnership({ digest, pendingDigest: null });
       job.modelPathsDigest = digest;

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, opendir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
-import { strictlyInsidePath as inside, pathKey } from './file-paths.mjs';
+import { strictlyInsidePath as inside, pathKey, caseKey } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -95,7 +95,7 @@ async function installedMappings(env) {
   const mappings = new Map();
   const add = (category, path) => {
     if (!allowedCategory(category) || !path) return;
-    mappings.set(process.platform === 'win32' ? path.toLowerCase() : path, canonicalCategory(category));
+    mappings.set(caseKey(path), canonicalCategory(category));
   };
   for (const name of fallbackCategories) add(name, name);
   const installed = await directoryNames(join(env.root, 'models')).catch(error => {

@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { synaviqueError } from './synavique-store.mjs';
 import { createSynaviqueMaterialMedia, createSynaviqueImageDelivery } from './synavique-material-media.mjs';
 import { IMAGE_MIME, mimeTypesFor } from './media-types.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 export { createSynaviqueImageDelivery, normalizeSynaviqueMetadataSummary } from './synavique-material-media.mjs';
 
 const ATTACHMENT_VIDEO_MIME = mimeTypesFor(['.mp4', '.webm', '.mov']);
@@ -233,7 +234,7 @@ export async function createSynaviqueMaterials({ directory }) {
   async function saveMetadata(data) {
     const parent = await safePath(data.roomId, 'attachments', data.id), temp = resolve(parent, `${randomUUID()}.tmp`);
     await writeFile(temp, JSON.stringify(data), { flag: 'wx', mode: 0o600 });
-    await rename(temp, await safePath(data.roomId, 'attachments', data.id, 'metadata.json'));
+    await replaceAtomicFile(temp, await safePath(data.roomId, 'attachments', data.id, 'metadata.json'));
   }
   let mediaProcessor;
   async function mediaInspector() {

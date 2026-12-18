@@ -1,7 +1,7 @@
 import { promises as fs, constants } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import sharp from 'sharp';
 import { crc32 } from 'node:zlib';
 import { normalizeEditRegionOptions } from './comfy-image-edit-region-options.mjs';
@@ -82,9 +82,8 @@ export async function createImageEditAssets({ directory }) {
   const dir = resolve(directory); await fs.mkdir(dir, { recursive: true });
   const anchor = await fs.lstat(dir, { bigint: true }), real = await fs.realpath(dir);
   if (!anchor.isDirectory() || anchor.isSymbolicLink() || real !== dir) throw fail(409, 'Image editing storage must be a regular local directory.');
-  const db = new DatabaseSync(join(dir, 'assets.sqlite3'));
-  db.exec(`PRAGMA journal_mode=WAL;
-    CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY,environment_id TEXT NOT NULL,kind TEXT NOT NULL,source_id TEXT NOT NULL DEFAULT '',artifact_key TEXT UNIQUE,data TEXT NOT NULL);`);
+  const db = openAppDatabase(join(dir, 'assets.sqlite3'));
+  db.exec(`CREATE TABLE IF NOT EXISTS assets(id TEXT PRIMARY KEY,environment_id TEXT NOT NULL,kind TEXT NOT NULL,source_id TEXT NOT NULL DEFAULT '',artifact_key TEXT UNIQUE,data TEXT NOT NULL);`);
   async function checkDirectory() {
     const current = await fs.lstat(dir, { bigint: true });
     if (!current.isDirectory() || current.isSymbolicLink() || current.dev !== anchor.dev || current.ino !== anchor.ino || await fs.realpath(dir) !== real) throw fail(409, 'Image editing storage changed. Restart after restoring its folder.');

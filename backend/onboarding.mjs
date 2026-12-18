@@ -1,7 +1,8 @@
 import { pathKey as key } from './file-paths.mjs';
-import { readFile, writeFile, rename } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 // First-run state for Home. The welcome flow shows while nothing of the
 // user's own is registered, or once it has begun until it is finished or
@@ -19,7 +20,7 @@ export function createOnboarding({ dataDir, appRoot, listModelSources, listImage
     const step = STEPS.includes(saved.step) ? saved.step : null;
     return { firstRun: !completedAt && (step !== null || (modelSources === 0 && imageSources === 0)), step, completedAt, outcome: saved.outcome || null, modelSources, imageSources };
   }
-  async function write(value) { const temp = file + '.tmp'; await writeFile(temp, JSON.stringify(value)); await rename(temp, file); }
+  async function write(value) { const temp = file + '.tmp'; await writeFile(temp, JSON.stringify(value)); await replaceAtomicFile(temp, file); }
   // Records the last step the flow finished, so it resumes there next visit.
   async function progress(step) {
     if (!STEPS.includes(step)) throw Object.assign(new Error(`Use one of: ${STEPS.join(', ')}.`), { statusCode: 400 });

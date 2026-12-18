@@ -1,4 +1,4 @@
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { referenceFor } from './reminique-assist.mjs';
 import { mkdir, lstat } from 'node:fs/promises';
 import path from 'node:path';
@@ -34,8 +34,8 @@ export async function createImageRemixService({ dataDir, runtime, textEncoderRun
   await mkdir(dataDir, { recursive: true });
   const databasePath = path.join(dataDir, 'image-remix.sqlite3');
   if ((await lstat(dataDir)).isSymbolicLink() || (await lstat(databasePath).catch(error => { if (error.code === 'ENOENT') return null; throw error; }))?.isSymbolicLink()) throw fail(403, 'image-remix-unsafe-storage', 'Image remix storage must be a regular local directory.');
-  const db = new DatabaseSync(databasePath);
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS image_remix_runs(id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,payload TEXT NOT NULL);');
+  const db = openAppDatabase(databasePath);
+  db.exec('CREATE TABLE IF NOT EXISTS image_remix_runs(id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,payload TEXT NOT NULL);');
   let closed = false, closing = null, starting = null, draining = null, active = null;
   const stamp = () => new Date().toISOString();
   const assertOpen = () => { if (closed) throw fail(503, 'image-remix-stopped', 'Image remix is stopping.'); };

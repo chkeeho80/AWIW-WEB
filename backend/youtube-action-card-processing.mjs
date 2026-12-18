@@ -1,6 +1,6 @@
 // This is an optional read after a confirmed upload, never approval or a write.
 import {YOUTUBE_PROCESSING_FAILURE_REASONS,YOUTUBE_PROCESSING_NOTICES} from './youtube-video-processing.mjs';
-const plain=value=>value&&typeof value==='object'&&!Array.isArray(value)&&[Object.prototype,null].includes(Object.getPrototypeOf(value));
+import { isPlainObject as plain } from './plain-values.mjs';
 const video=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{11}$/.test(value);
 const channel=value=>typeof value==='string'&&/^UC[A-Za-z0-9_-]{22}$/.test(value);
 const nullable=(value,values)=>value===null||values.includes(value);

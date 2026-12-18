@@ -3,11 +3,11 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
-import { fileSignatureMs as signature, strictlyInsidePath as inside } from './file-paths.mjs';
+import { fileSignatureMs as signature, strictlyInsidePath as inside, caseKey as fold } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
+import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
-const fold = value => process.platform === 'win32' ? value.toLowerCase() : value;
 const identity = stat => [stat.dev, stat.ino].join(':');
 const exists = async file => { try { return await fs.lstat(file); } catch (error) { if (error.code === 'ENOENT') return null; throw error; } };
 const name = (value,fallback='Director film') => String(value || fallback).replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 100) || fallback;
@@ -30,7 +30,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   const lock = (id, work) => { const next = (locks.get(id) || Promise.resolve()).catch(() => {}).then(work); locks.set(id, next); return next.finally(() => { if (locks.get(id) === next) locks.delete(id); }); };
   async function persist(record) {
     await guard(); const temporary = owned(`${record.id}.${randomUUID()}.tmp`);
-    try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await guard(); await fs.rename(temporary, owned(record.id + '.json')); records.set(record.id, record); }
+    try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await guard(); await replaceAtomicFile(temporary, owned(record.id + '.json')); records.set(record.id, record); }
     finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
   // These are completed-copy journals, not active jobs. Open only the exact

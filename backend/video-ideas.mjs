@@ -1,6 +1,6 @@
 import { isObject as object } from './plain-values.mjs';
 import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
-import { DatabaseSync } from 'node:sqlite';
+import { openAppDatabase } from './app-database.mjs';
 import { referenceFor } from './reminique-assist.mjs';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -387,8 +387,8 @@ function availableModels(state) {
 export async function createVideoIdeasService({ dataDir, runtime, textEncoderRuntime, readSourceImage, sources, validateExecutionBinding, onActivity = () => {} } = {}) {
   if (!path.isAbsolute(dataDir || '') || typeof runtime?.status !== 'function' || typeof runtime?.generate !== 'function') throw fail(500, 'Video ideas require an application data directory and the shared local AI runtime.');
   await mkdir(dataDir, { recursive: true });
-  const db = new DatabaseSync(path.join(dataDir, 'video-ideas.sqlite3'));
-  db.exec('PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS video_idea_runs(id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,payload TEXT NOT NULL);');
+  const db = openAppDatabase(path.join(dataDir, 'video-ideas.sqlite3'));
+  db.exec('CREATE TABLE IF NOT EXISTS video_idea_runs(id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,payload TEXT NOT NULL);');
   let closed = false, closing = null, starting = null, draining = null, active = null;
   const stamp = () => new Date().toISOString();
   const assertOpen = () => { if (closed) throw fail(503, 'Video idea composition is stopping.'); };
