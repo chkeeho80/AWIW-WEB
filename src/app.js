@@ -26,6 +26,9 @@ import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navig
 import { createResourceMonitor } from './resource-monitor.js';
 import { createComfyStatus } from './comfy-status.js';
 import { createComfyOffNotice } from './comfy-off-notice.js';
+import { engineState, engineStateOfEnvironment, engineStateOfRow, reportEngine, reportRuntime, watchEngine } from './comfy-engine.js';
+import { createWorkspaceLoading } from './workspace-loading.js';
+import { LEAVES as comfyLeaves } from '../ui/screens/comfy/view.ts';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
 import { mountCompanion } from './reminique-companion.js';
 import { bindCreateWashCarry } from './stage-motion.js';
@@ -163,29 +166,58 @@ const lazyStudio=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('.
   studioInstance=module.createCivitaiStudio({icon,escapeHtml,toast,navigate,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images')});return renderOnMount(studioInstance);
 },styles:['/src/civitai-studio.css','/src/studio-civitai-publishing.css']});
 const studio={...lazyStudio,open:data=>lazyStudio.invoke('open',data),setContentRatings:()=>studioInstance?.setContentRatings()};
-const lazyComfy=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./comfy.js'),create:module=>renderOnMount(module.createComfy({icon,escapeHtml,toast,navigate,openPrompt:promptToImage,openGallery:data=>{if(data?.id)showImage(data.id,{mediaType:data.mediaType});else navigate('assets/images');},onEnvironmentsChanged:()=>void componentPreferences.refresh({force:true}),onEnvironmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name,{followDefault:!id})})),
-  styles:['/src/comfy.css','/src/comfy-workspace.css','/src/comfy-node-guide.css','/src/comfy-execution.css','/src/comfy-manager.css','/src/comfy-model-hub.css','/src/comfy-terminal.css','/src/comfy-workbench.css','/src/studio-comfy.css','/src/studio-comfy-manager.css','/src/studio-comfy-model-hub.css','/src/studio-comfy-workspace.css','/src/studio-comfy-console.css']});
-const comfy={...lazyComfy,openLora:data=>lazyComfy.invoke('openLora',data),openWorkflow:data=>lazyComfy.invoke('openWorkflow',data),openMetadataWorkflow:data=>lazyComfy.invoke('openMetadataWorkflow',data)};
-const appUpdateIndicator = createAppUpdateIndicator();
-// What the settings screen (ui/screens/settings/index.ts SettingsContext) gets from this shell. The size, motion and
-// panel widths stay in this browser (their old owners here); the folder window is the app's one, inside the page.
-const settingsFolders=createFolderPicker({esc:escapeHtml,icon,inApp:true});
-let localAi=null,assetPicker=null,assetChosen=null;
-async function chooseSettingsAsset(words){
-  if(!assetPicker){
-    const [module]=await Promise.all([loadPart(()=>import('./image-edit-source-picker.js')),loadWorkspaceStyles(document,['/src/image-edit-source-picker.css'])]);
-    const host=document.createElement('div');host.hidden=true;document.body.append(host);
-    const settle=value=>{const resolve=assetChosen;assetChosen=null;resolve?.(value);return Boolean(resolve);};
-    assetPicker=module.createImageEditSourcePicker({escapeHtml,icon,assetsOnly:true,assetMediaType:'video',dialogContainer:()=>document.body,getMessage:(key,values)=>assetWords?.(key,values),
-      onChoose:settle,onAssetsClose:()=>settle(null),onError:message=>{if(message)toast(message,{kind:'error'});}});
-    assetPicker.mount(host);
+// ComfyUI (ui/screens/comfy, all six leaves since 2026-12-20). The workflow, LoRA and picture-record handoffs from the make
+// and asset screens wait in the workspace (ui/screens/comfy-workspace/handoff.ts), which then opens; a refused one says why and stays here.
+const handToComfy=(hand,data)=>loadPart(()=>import('../ui/screens/comfy/index.ts')).then(module=>{const leaf=module[hand](data,toast);if(leaf)navigate('comfy',leaf);}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});});
+const comfy={openLora:data=>handToComfy('handLora',data),openWorkflow:data=>handToComfy('handWorkflow',data),openMetadataWorkflow:data=>handToComfy('handDraft',data)};
+// The LoRA dial of Create › Image, for the ComfyUI new workflow window: one request at a time; a swap closes it after one pick.
+let comfyLoraDial=null,comfyLoraRequest=null;
+async function chooseComfyLora(request){
+  if(!comfyLoraDial){
+    const [module]=await Promise.all([loadPart(()=>import('./composer-lora-picker.js')),loadWorkspaceStyles(document,['/src/composer-lora-picker.css'])]);
+    comfyLoraDial??=module.createComposerLoraPicker({escapeHtml,getSelectedNames:()=>comfyLoraRequest?.selected()||[],onAdd:row=>{const asked=comfyLoraRequest;asked?.onAdd(row);if(asked?.single)comfyLoraDial.close();}});
   }
-  assetWords=words;assetChosen?.(null);
-  return new Promise(resolve=>{assetChosen=resolve;assetPicker.openAssets();});
+  comfyLoraRequest=request;comfyLoraDial.open({host:document.body,environmentId:request.environmentId,files:request.files,model:request.model});
 }
-let assetWords=null;
-const settingsContext={toast,navigate,chooseAsset:chooseSettingsAsset,origin:()=>location.origin,goTo:address=>location.assign(address),
-  chooseFolder:request=>settingsFolders.choose(request),
+// What the shell (ui/screens/comfy/index.ts ComfyContext) gets from this shell:
+const comfyContext={toast,navigate,chooseFolder:request=>appFolders.choose(request),
+  engine:{state:engineState,ofEnvironment:engineStateOfEnvironment,ofRow:engineStateOfRow,report:reportEngine,reportRuntime,watch:watchEngine},
+  environmentsChanged:()=>void componentPreferences.refresh({force:true}),environmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name,{followDefault:!id}),
+  loading:label=>createWorkspaceLoading({document,label}),pageClass:(name,on)=>document.body.classList.toggle(name,on),
+  placeCanvas:element=>$('#workspace-content').after(element),
+  chooseAsset:request=>chooseAsset(request),chooseLora:request=>void chooseComfyLora(request).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});})};
+const newComfyLeaves=new Set(comfyLeaves);
+const newComfy=(()=>{let shown=0,screen=null;return {
+  mount(target,leaf,params){const own=++shown;loadPart(()=>import('../ui/screens/comfy/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,comfyContext,leaf,params);}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
+  unmount(){shown++;screen?.unmount();}};})();
+const appUpdateIndicator = createAppUpdateIndicator();
+// The app's one folder window, inside the page: settings and the ComfyUI screens choose folders in it.
+const appFolders=createFolderPicker({esc:escapeHtml,icon,inApp:true});
+// The app's asset window, for Settings (YouTube upload: videos) and the ComfyUI workspace (From a picture: pictures with a
+// workflow). One window per kind, since its kind is fixed when it is made; the newest request wins and the one before gets null.
+// With `use`, the window stays open while the screen works with the chosen asset: true closes it, false keeps it open with
+// "could not open", null keeps it open quietly (the window's own onChoose rule); the promise then answers null on close.
+let localAi=null,assetChosen=null,assetWords=null,assetUse=null;
+const assetPickers=new Map();
+async function chooseAsset({mediaType='video',workflowFilter='',words,use=null}){
+  const kind=`${mediaType}:${workflowFilter}`;
+  if(!assetPickers.has(kind)){
+    const [module]=await Promise.all([loadPart(()=>import('./image-edit-source-picker.js')),loadWorkspaceStyles(document,['/src/image-edit-source-picker.css'])]);
+    if(!assetPickers.has(kind)){
+      const host=document.createElement('div');host.hidden=true;document.body.append(host);
+      const settle=value=>{const resolve=assetChosen;assetChosen=null;resolve?.(value);return Boolean(resolve);};
+      const picker=module.createImageEditSourcePicker({escapeHtml,icon,assetsOnly:true,...(mediaType==='video'?{assetMediaType:'video'}:{}),...(workflowFilter?{workflowFilter}:{}),dialogContainer:()=>document.body,
+        getMessage:(key,values)=>assetWords?.(key,values),onChoose:value=>assetUse?assetUse(value):settle(value),onAssetsClose:()=>settle(null),onError:message=>{if(message)toast(message,{kind:'error'});}});
+      picker.mount(host);assetPickers.set(kind,picker);
+    }
+  }
+  assetWords=words;assetUse=use;assetChosen?.(null);
+  return new Promise(resolve=>{assetChosen=resolve;assetPickers.get(kind).openAssets();});
+}
+// What the settings screen (ui/screens/settings/index.ts SettingsContext) gets from this shell. The size, motion and
+// panel widths stay in this browser (their old owners here).
+const settingsContext={toast,navigate,chooseAsset,origin:()=>location.origin,goTo:address=>location.assign(address),
+  chooseFolder:request=>appFolders.choose(request),
   openLocalAi:()=>void loadPart(()=>import('./composer-ai-setup.js')).then(module=>{localAi?.close({notify:false,restoreFocus:false});localAi=module.createComposerAiSetup({toast});localAi.open();}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});}),
   screen:{scale:()=>window.awiwUiScale.snapshot(),setScale:value=>window.awiwUiScale.set(value),reducedMotion:()=>isMotionReduced(),setReducedMotion:reduced=>setMotionReduced(reduced),resetPanels:()=>resetPanelSizes()}};
 const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,toast,navigate,settingsContext,
@@ -287,7 +319,7 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   homeWorkspace.unmount();
   memorySpace.unmount();synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
-  libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();comfy.unmount();utilities.unmount();
+  libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();newComfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -302,7 +334,7 @@ function renderRoute({restoreCurrent=false}={}) {
     restoreCurrent=restoreCurrent||visitedWorkRoutes.has(workRoute);
     visitedWorkRoutes.add(workRoute);
   }
-  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/film':'director-canvas','director/canvas':'director-canvas','director/stories':'director-stories','composer/character-studio':'character-studio','composer/music':'music','composer/voice':'voice','composer/motion':'motion','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/characters':'character-references','comfy/launcher':'comfy-launcher','comfy/workspace':'comfy-workspace','comfy/model-hub':'comfy-model-hub','comfy/updates':'comfy-updates','comfy/custom-nodes':'comfy-nodes','comfy/console':'comfy-console','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/youtube':'settings-youtube','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
+  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/film':'director-canvas','director/canvas':'director-canvas','director/stories':'director-stories','composer/character-studio':'character-studio','composer/music':'music','composer/voice':'voice','composer/motion':'motion','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/characters':'character-references','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','civitai/updates':'civitai-updates','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/youtube':'settings-youtube','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
   mountedUtilityQuery=utilityParams.toString();
   syncNav();
   const activityPage=['tasks','activity'].includes(category.id);
@@ -359,7 +391,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='composer') {host.innerHTML='';location.replace('#composer/image');}
   else if(category.id==='reminique') {document.body.dataset.barless='true';host.innerHTML='<div id="reminique-content"></div>';memorySpace.mount($('#reminique-content'));}
   else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}
-  else if(category.id==='comfy') {if(leaf[0]==='launcher')document.body.dataset.barless='true';host.innerHTML='<div id="comfy-content"></div>';comfy.mount($('#comfy-content'),leaf[0]);}
+  else if(category.id==='comfy') {document.body.dataset.barless='true';host.innerHTML='<div id="comfy-content"></div>';newComfy.mount($('#comfy-content'),newComfyLeaves.has(leaf[0])?leaf[0]:'launcher',utilityParams);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {document.body.dataset.barless='true';host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
   else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
   else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curateWorkspace.mount($('#curate-content'));}

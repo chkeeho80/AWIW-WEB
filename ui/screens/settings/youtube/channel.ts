@@ -248,7 +248,7 @@ export class ChannelTools implements ReactiveController {
     if (!this.#can('upload')) return;
     const words: Record<string, string> = Object.fromEntries(['assetsTitle', 'assetsDescription', 'close', 'search', 'loading', 'choosing', 'empty', 'noMatches',
       'pageEmpty', 'loadFailed', 'retry', 'previous', 'next', 'choose', 'openFailed'].map(key => [key, tyt(`picker-${key}`)]));
-    const chosen = await this.#host.context.chooseAsset((key, values) => key === 'range' ? tyt('picker-range', values) : words[key]);
+    const chosen = await this.#host.context.chooseAsset({ mediaType: 'video', words: (key, values) => key === 'range' ? tyt('picker-range', values) : words[key] });
     if (!chosen || !this.#host.isConnected || !this.#can('upload')) return;
     const asset = chosen.asset as { title?: string; filename?: string; file?: string; name?: string } | undefined;
     const name = String(asset?.name || asset?.filename || asset?.file || asset?.title || chosen.name || chosen.assetId);

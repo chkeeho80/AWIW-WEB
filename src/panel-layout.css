@@ -12,14 +12,12 @@
 /* These layouts carry their separator inside the outer panel track. Adding a
    grid gap as well would double the space and move the grip off its midpoint. */
 [data-studio-page] #main :is(
-  [data-comfy-region-layout],
   [data-civitai-region-layout],
   [data-asset-navigation-layout]:not([data-asset-navigation-external-resize])
 ) {
   column-gap:0; row-gap:var(--panel-layout-gap);
 }
 [data-studio-page] #main :is(
-  [data-comfy-region-layout][data-comfy-region-collapsed="true"],
   [data-civitai-region-layout][data-civitai-region-collapsed="true"],
   [data-asset-navigation-layout][data-asset-navigation-collapsed="true"]:not([data-asset-navigation-external-resize])
 ) { column-gap:var(--panel-layout-gap); }
@@ -66,7 +64,6 @@
 }
 @media(max-width:760px) {
   [data-studio-page] #main :is(
-    [data-comfy-region-layout],
     [data-civitai-region-layout],
     [data-asset-navigation-layout]:not([data-asset-navigation-external-resize]),
     [data-asset-navigation-layout][data-asset-navigation-collapsed]:not([data-asset-navigation-external-resize])

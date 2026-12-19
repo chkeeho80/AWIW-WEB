@@ -85,7 +85,6 @@ body #main :is(
   .cm-columns[data-cm-listen-collapsed=true] > .cm-side,
   .cr-columns[data-cr-idea-collapsed=true] .cr-preparation,
   .cr-columns[data-cr-listen-collapsed=true] > .cr-side,
-  .comfy-region-panel[data-comfy-region-collapsed=true],
   .civitai-region-panel[data-civitai-region-collapsed=true],
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true]
 ) {
@@ -98,7 +97,6 @@ body #main :is(
   .asset-detail-related:not([open]) > .asset-detail-related-heading,
   .components-inspector[data-collapsed=true] > .components-inspector-rail,
   .composer-region-rail,
-  .comfy-region-panel[data-comfy-region-collapsed=true] > .comfy-region-rail,
   .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] > .pa-inspector-region-rail
 ) {
@@ -111,7 +109,6 @@ body #main :is(
   .asset-detail-related:not([open]) > .asset-detail-related-heading,
   .components-inspector[data-collapsed=true] > .components-inspector-rail,
   .composer-region-rail,
-  .comfy-region-panel[data-comfy-region-collapsed=true] > .comfy-region-rail,
   .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] > .pa-inspector-region-rail
 ):hover {
@@ -125,7 +122,6 @@ body #main :is(
   .asset-detail-related:not([open]) .asset-detail-related-closed,
   .asset-detail-related:not([open]) .asset-region-toggle,
   .components-inspector[data-collapsed=true] .asset-region-toggle,
-  .comfy-region-panel[data-comfy-region-collapsed=true] .comfy-region-toggle,
   .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-toggle,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] .pa-inspector-region-toggle
 ) {
@@ -138,7 +134,6 @@ body #main :is(
   .asset-detail-related:not([open]) .asset-region-label,
   .components-inspector[data-collapsed=true] .asset-region-label,
   .composer-region-rail > span,
-  .comfy-region-panel[data-comfy-region-collapsed=true] .comfy-region-label,
   .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-label,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] .pa-inspector-region-label
 ) {

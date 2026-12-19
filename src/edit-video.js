@@ -4,7 +4,7 @@ import {workEscape as esc,renderComposerWorkbar,paintComposerWorkbar,renderWorkM
 import {renderComposerIconButton} from './composer-controls.js';
 import {createImageEditSourcePicker} from './image-edit-source-picker.js';
 import {createFolderPicker} from './folder-picker.js';
-import {modelHubTarget} from './composer-hints.js';
+import {modelHubTarget} from '../shared/model-hub-address.js';
 import {createVideoEditPreview} from './edit-video-preview.js';
 import {renderVideoEditStage,renderVideoEditEmpty,createVideoEditFilm,createVideoEditStage} from './edit-video-stage.js';
 import {createEditVideoUpscale,videoEditUpscaleStatus,videoEditUpscaleWithDefaults} from './edit-video-upscale.js';

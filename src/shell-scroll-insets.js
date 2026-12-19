@@ -2,8 +2,7 @@
 export const shellScrollInsetProperties = ['--shell-scroll-inset', '--shell-scrollbar-size', '--shell-scroll-outset'];
 export const shellScrollInsetSelector = '#main :is(' + [
   '.asset-library-scroll', '.ie-controls', '.settings-region-body', '.settings-connections-regions',
-  '.ai-v3-inspector', '.app-update-notes', '.mh-bundles', '.mh-detail-body', '.cm-package-list',
-  '.cm-package-detail-body', '.cm-registry-detail-body', '.comfy-terminal-output', '.curate-rules-scroll',
+  '.ai-v3-inspector', '.app-update-notes', '.curate-rules-scroll',
   '.studio-rich-host', '.ci-scroll', '.ci-column-body', '.cvoice-scroll', '.ci-lora-list', '.studio-ingredients',
   '.studio-authoring', '.cv-inspector', '.cv-lora-list', '.cv-drawer-body', '.cm-author', '.cm-writing', '.cm-side',
   '.cvoice-region',

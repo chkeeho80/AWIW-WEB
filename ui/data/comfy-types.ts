@@ -52,7 +52,7 @@ export type LaunchOptions = {
 /** `POST …/launch-options/preview` and `…/import-script`. */
 export type LaunchPlan = { config: LaunchConfig; command: string[]; warnings: string[] };
 
-/** One row of `GET /api/comfy/environments`, handed over by the old ComfyUI shell. */
+/** One row of `GET /api/comfy/environments` (environmentList). */
 export type EnvironmentRow = {
   id: string; name: string; root?: string; url?: string; python?: string; hasToken?: boolean;
   ownership?: string; defaultForNewWork?: boolean; connection?: string; engineState?: string; runtimeState?: string;
@@ -121,3 +121,134 @@ export type ManagedReview = {
   reviewId: string; expiresAt: string | number; resumeJobId?: string; steps?: JobStep[];
   target?: string; root?: string; python?: string; outputDirectory?: string; profile?: string | null; requirements?: Requirements;
 } & ReleaseFacts;
+
+/* ---------- the environment list (GET /api/comfy/environments) ---------- */
+
+/** `builtin` of the list (comfy-managed-install.mjs preparationStatus): the built-in installation as the shell watches it. */
+type BuiltinStatus = { required: boolean; status: string; jobId: string | null; environmentId: string | null };
+export type EnvironmentList = { items: EnvironmentRow[]; builtin: BuiltinStatus | null };
+
+/* ---------- the console (backend/comfy-terminal.mjs snapshot / publicSession) ---------- */
+
+type TerminalSessionSummary = {
+  id: string; title: string; status: string; cwd?: string; createdAt?: string; currentCommand?: string; restartCount?: number;
+  canInput: boolean; canCommand: boolean; canInterrupt: boolean; canEnd: boolean; canRemove: boolean; canRestore: boolean;
+};
+/** One command as the server recorded it (comfy-terminal-command-records.mjs). The screen never guesses commands from output. */
+export type CommandRecord = {
+  id: string; command: string; status: string; cwd?: string; output?: string;
+  exitCode?: number | null; durationMs?: number; startedAt?: string; outputTruncated?: boolean;
+};
+/** The selected session in full. `output` is only what follows `after` when `outputIsDelta`. */
+export type TerminalSession = TerminalSessionSummary & {
+  history: string[]; output: string; outputIsDelta: boolean; outputStart: number; outputEnd: number; retainedFrom: number;
+  commandRecordsVersion: number; commands: CommandRecord[]; legacyOutput: string; commandsDropped: number;
+};
+type SavedCommand = { id: string; name: string; command: string };
+export type TerminalReply = {
+  sessions: TerminalSessionSummary[]; removedSessions: TerminalSessionSummary[]; session: TerminalSession | null;
+  savedCommands: SavedCommand[]; capabilities: { shell: string; transcriptLimit: number };
+};
+
+/* ---------- replies the next rounds draw (their fields are written down when a screen reads them) ---------- */
+
+/** GET …/node-pack and its install/update answers (comfy-node-pack.mjs). */
+export type NodePackState = Record<string, unknown>;
+/** POST …/validate-workflow. */
+export type WorkflowCheck = Record<string, unknown>;
+/** POST …/lora-transfer. */
+export type LoraTransfer = Record<string, unknown>;
+/** GET /api/comfy/model-hub (backend/comfy-model-hub.mjs): the published bundles, their files and where they are. */
+type Translated = { translations?: Record<string, Record<string, string | undefined> | undefined> };
+type HubMatch = { match: string; configured?: boolean; path: string; sizeBytes?: number; sha256?: string };
+export type HubDestination = { id: string; path: string; label?: string; loaderRoot?: string; configured?: boolean; routingRule?: string };
+export type HubVariant = Translated & {
+  id: string; label?: string; filename: string; repo?: string; sha256?: string; sizeBytes?: number; sourceUrl?: string; note?: string;
+  status?: string; remoteStatus?: string; remoteReason?: string; presetCompatible?: boolean; connectionAvailable?: boolean; candidateCount?: number;
+  matches?: HubMatch[]; installedPaths?: (string | { path: string })[]; destinations?: HubDestination[]; destinationId?: string;
+  runtimePresence?: { present?: boolean; path?: string };
+};
+export type HubComponent = Translated & {
+  id: string; label?: string; role?: string; required?: boolean; availabilityStatus?: string;
+  defaultVariantId?: string; preferredVariantId?: string; variants: HubVariant[];
+};
+type HubRuntime = {
+  ready?: boolean; modelReady?: boolean; runtimeReady?: boolean; status?: string; modelPath?: string;
+  environmentName?: string; inSelectedEnvironment?: boolean; selectedEnvironmentName?: string;
+};
+export type HubBundle = Translated & {
+  id: string; name: string; family?: string; role?: string; summary?: string; availabilityStatus?: string; components: HubComponent[];
+  sources?: (Translated & { label?: string; author?: string; url?: string })[];
+  dependencies?: (string | (Translated & { label?: string; name?: string; message?: string; url?: string }))[];
+  runtimeAvailability?: HubRuntime;
+};
+export type HubInventory = {
+  configSource?: string; presetName?: string; folders?: { path: string; label?: string; role?: string }[];
+  manualFolders?: (string | { path: string })[]; extraConfigFiles?: (string | { path: string })[]; warnings?: (string | { message: string })[];
+};
+export type HubJob = {
+  id: string; status: string; environmentId?: string; bundleId?: string; title?: string; bytes?: number; totalBytes?: number;
+  currentFile?: string | { filename?: string } | null; files?: { componentId: string; sizeBytes?: number; status?: string }[];
+  error?: string | { message: string }; warning?: string | { message: string }; hasWarning?: boolean; retryable?: boolean; resumeAvailable?: boolean;
+  transfer?: { engine?: string; resumed?: boolean }; loaderConnection?: { status?: string; restartRequired?: boolean };
+};
+export type ModelHubReply = { bundles: HubBundle[]; inventory?: HubInventory | null; jobs?: HubJob[] };
+/** GET /api/comfy/model-hub/jobs. */
+export type ModelHubJobs = { jobs?: HubJob[] };
+/** POST /api/comfy/model-hub/review: what the reviewed download would do, valid until expiresAt. */
+export type HubReviewFile = {
+  componentId: string; variantId: string; status: string; filename: string; destination: string; sha256: string; revision: string;
+  sizeBytes: number; configured?: boolean; repo?: string; sourceUrl?: string; routingRule?: string; loaderRoot?: string;
+};
+export type HubReview = { reviewId: string; environmentId: string; bundleId: string; expiresAt: string; downloadSize?: number; files: HubReviewFile[]; warnings?: string[] };
+/** GET/POST /api/voice/setup. */
+export type VoiceSetup = { setup?: { id?: string; kind?: string; status?: string; message?: string; error?: string; errorCode?: string; settings?: { modelId?: string } } };
+/** What the server allows now (comfy-management.mjs liveOperation): a blocker stops applying, sometimes reviewing. */
+export type ManagementOperation = {
+  runtime?: { state?: string; owned?: boolean; pid?: number } | null;
+  blocker?: { kind?: string; code?: string; message?: string } | null;
+  canReview?: boolean; canApply?: boolean; canStopForUpdate?: boolean;
+};
+/** One installed custom node package (comfy-management.mjs inventory). */
+export type ManagementNode = {
+  id: string; name: string; path: string; disabled?: boolean; linked?: boolean; conflict?: boolean; git?: boolean;
+  head?: string; branch?: string; remote?: string; version?: string | null; registryId?: string | null; sourceKind?: string;
+  dirty?: boolean; trackedDirty?: boolean; changes?: string[]; trackedChanges?: string[]; untrackedChanges?: string[]; changesTruncated?: boolean;
+  dependencies?: string[]; includedNodes?: (string | RegistryIncluded)[]; nodeTypes?: (string | RegistryIncluded)[];
+  capabilities?: { canEnable?: boolean; canDisable?: boolean; canRemove?: boolean; canUpdate?: boolean };
+};
+type RegistryIncluded = { display_name?: string; name?: string; comfy_node_name?: string; id?: string };
+/** A management job (install, switch, update …) as the jobs list reports it. */
+export type ManagementJob = {
+  id: string; kind?: string; name: string; status: string; target?: string; backup?: string | null; purgedAt?: string | null;
+  startedAt?: string; createdAt?: string; stage?: string; canCancel?: boolean; output?: string; error?: string; errorCode?: string;
+  recovery?: string; nodeNames?: string[];
+  dependencyCheck?: { status?: string; phase?: string; error?: string } & Record<string, unknown>;
+};
+export type ManagementReply = {
+  root?: string; customNodesPath?: string; nodes?: ManagementNode[]; truncated?: boolean;
+  operation?: ManagementOperation; jobs?: ManagementJob[];
+} & Record<string, unknown>;
+export type ManagementJobs = { jobs?: ManagementJob[]; operation?: ManagementOperation };
+/** POST …/review: the reviewed plan, applied by its id within 10 minutes (comfy-management.mjs prepareReview). */
+export type ManagementPlan = {
+  id: string; kind?: string; name?: string; nodeName?: string; description?: string; target?: string; destination?: string; root?: string;
+  version?: string; archiveSha256?: string; archiveBytes?: number; warnings?: string[]; commands?: string[][];
+  dependencies?: string[]; dependencyFiles?: { path: string; text: string }[]; runInstallScript?: boolean;
+  targets?: { name: string; changed?: string[]; runInstallScript?: boolean; dependencyFiles?: { path: string; text: string }[];
+    installedVersion?: string | null; latestVersion?: string | null; installedRevision?: string | null; latestRevision?: string | null }[];
+  operation?: ManagementOperation;
+};
+/** GET …/nodes/:id/changes: a read-only receipt of a node's local source changes. */
+export type SourceReceipt = {
+  nodeId: string; name?: string; readOnly: boolean; sourceKind?: string; branch?: string; head?: string;
+  trackedChanges: string[]; untrackedChanges: string[]; patch: string; patchComplete: boolean; patchTruncated?: boolean; changesTruncated?: boolean;
+  patchUnavailableReason?: string; canUpdate?: boolean; blockers: { code: string; message?: string }[];
+};
+/** Comfy Registry: a search hit, a package with its versions, one version in detail (comfy-manager-operations.mjs registry). */
+export type RegistryNode = { id: string; name?: string; description?: string; repository?: string; publisher?: string | { id?: string; name?: string } };
+type RegistryVersion = { version: string; status?: string; deprecated?: boolean; changelog?: string; dependencies?: string[] };
+export type RegistryPackage = { node: RegistryNode; versions: RegistryVersion[] };
+export type RegistryVersionDetail = { node?: RegistryNode; version: RegistryVersion; includedNodes?: RegistryIncluded[]; includedNodesUnavailable?: boolean };
+/** GET …/recovery-backups. */
+export type RecoveryBackups = { measuring?: boolean; removing?: boolean } & Record<string, unknown>;

@@ -27,6 +27,46 @@
   --color-success: #5FD18A;
   --color-info: #78BEFF;
   --color-progress: #F0B35A;
+  /* The ComfyUI screens' own light: a program asking for a reply, the scenes' violet glow (old #B9A4FF, 2026-12-19). */
+  --color-violet: #B9A4FF;
+
+  /* The model hub's family light (2026-12-19 decision 14-2): the old hub coloured each model family by a hash of its name
+     on the whole colour wheel (hsl(hue 70% 72%)). The families of the catalogue fall into eight groups on that wheel;
+     these are the groups' middle hues (6·48.5·120.5·145.5·187·222·273·320) at the old lightness. A family wears the nearest. */
+  --color-family-1: #EA9086;
+  --color-family-2: #EAD686;
+  --color-family-3: #86EA86;
+  --color-family-4: #86EAB0;
+  --color-family-5: #86DEEA;
+  --color-family-6: #86A4EA;
+  --color-family-7: #BD86EA;
+  --color-family-8: #EA86C8;
+  /* The three slow lights behind the model, per family: the old hub's formulas on the group's hue h, hsl(h 75% 42% / .42),
+     hsl(h+50 70% 40% / .30) and hsl(h-40 70% 38% / .26) (old comfy-model-hub.css:15-17; restored 2026-12-19 after review). */
+  --color-family-1-light-1: rgb(187 43 27 / .42);
+  --color-family-1-light-2: rgb(173 164 31 / .30);
+  --color-family-1-light-3: rgb(165 29 106 / .26);
+  --color-family-2-light-1: rgb(187 157 27 / .42);
+  --color-family-2-light-2: rgb(82 173 31 / .30);
+  --color-family-2-light-3: rgb(165 48 29 / .26);
+  --color-family-3-light-1: rgb(27 187 28 / .42);
+  --color-family-3-light-2: rgb(31 173 151 / .30);
+  --color-family-3-light-3: rgb(118 165 29 / .26);
+  --color-family-4-light-1: rgb(27 187 95 / .42);
+  --color-family-4-light-2: rgb(31 137 173 / .30);
+  --color-family-4-light-3: rgb(62 165 29 / .26);
+  --color-family-5-light-1: rgb(27 169 187 / .42);
+  --color-family-5-light-2: rgb(31 38 173 / .30);
+  --color-family-5-light-3: rgb(29 165 90 / .26);
+  --color-family-6-light-1: rgb(27 75 187 / .42);
+  --color-family-6-light-2: rgb(107 31 173 / .30);
+  --color-family-6-light-3: rgb(29 160 165 / .26);
+  --color-family-7-light-1: rgb(115 27 187 / .42);
+  --color-family-7-light-2: rgb(173 31 119 / .30);
+  --color-family-7-light-3: rgb(29 45 165 / .26);
+  --color-family-8-light-1: rgb(187 27 134 / .42);
+  --color-family-8-light-2: rgb(173 54 31 / .30);
+  --color-family-8-light-3: rgb(120 29 165 / .26);
 
   /* Light drawn on the settings globe (2026-12-19 decision 9): the warm white of every light head, ring and arc
      (old 255,244,222; the ambered rings and arcs are this mixed towards the land colour), the land points, the sea points. */
@@ -51,6 +91,12 @@
   --font-size-44: 44px;
   /* The one headline that states a whole page (the launcher's "ComfyUI is on"; old 62 px, kept on 2026-12-19). */
   --font-size-display: 62px;
+  /* A page's greeting that grows with the page (the console's "Talk to ComfyUI's Python"; the old formula kept). */
+  --font-size-greeting: clamp(38px, 3.6cqw, 64px);
+  /* The model hub's model name and its neighbours at the edges, which grow with the window (the old formulas kept);
+     -short in a low window (under 800 px). */
+  --font-size-hero: clamp(50px, 6.6vw, 124px);
+  --font-size-hero-short: clamp(44px, 5.4vw, 96px);
 
   /* Corners. */
   --radius-4: 4px;
@@ -86,6 +132,21 @@
   /* Rings drawn inside an edge: a focused field (old 1.5px lime); an empty dot (old 1.5px grey). */
   --shadow-ring-accent: inset 0 0 0 1.5px var(--color-accent);
   --shadow-ring-faint: inset 0 0 0 1.5px var(--color-ink-faint);
+  /* A focused soft field (old 1px white .11); a live dot's glow (old 10px lime). */
+  --shadow-ring-line: 0 0 0 1px var(--color-line-strong);
+  --shadow-glow-accent: 0 0 10px var(--color-accent);
+  /* Light in the element's own colour (it sets color): a stretch of the model hub's file line (old 18px), a small mark
+     (old 10px), an empty mark's ring (old 1.5px); a hairline between rows of a list (old white .05). */
+  --shadow-glow-line: 0 0 18px currentcolor;
+  --shadow-glow-mark: 0 0 10px currentcolor;
+  --shadow-ring-current: inset 0 0 0 1.5px currentcolor;
+  --shadow-divider: 0 -1px 0 var(--color-line);
+  /* The custom-nodes switch knob's halo in its source colour (old 0 0 22px, the colour at 65%). */
+  --shadow-glow-wide: 0 0 22px color-mix(in srgb, currentcolor 65%, transparent);
+  /* ComfyUI › Check workflow: a checked node's mark, rimmed green; a failing one rimmed red with a red glow (old 1.5px #63d6a8;
+     1.5px #ff8f80 and 18px #ff8f80 at 53%). */
+  --shadow-check-node: inset 0 0 0 1.5px var(--color-success);
+  --shadow-check-node-bad: inset 0 0 0 1.5px var(--color-danger), 0 0 18px color-mix(in srgb, var(--color-danger) 53%, transparent);
   /* What lies behind a window or a board blurs (old blur 22px, saturate .6). */
   --backdrop-scrim: blur(22px) saturate(.6);
 
@@ -96,4 +157,90 @@
   --duration-slow: 450ms;
   --duration-breath: 1.8s;
   --ease-out: cubic-bezier(.2, .85, .2, 1);
+
+  /* ComfyUI › Custom nodes (moved from src/studio-comfy-manager.css, 2026-12-20). Where a node came from has its own
+     colour: Git blue, a folder on this PC mint (Comfy Registry is --color-violet); amber asks for a look. Two soft lights
+     lie behind the names. A name on the wall is as large as the page allows, between the two sizes below. */
+  --color-node-git: #8FD3FF;
+  --color-node-local: #7FE3CF;
+  --color-attention: #FFC765;
+  --color-nodes-light-1: rgb(27 42 58 / .33);
+  --color-nodes-light-2: rgb(42 33 63 / .25);
+  --font-size-wall-min: 26px;
+  --font-size-wall-max: 88px;
+  --font-size-node-title-max: 118px;
+  /* The light words of a wide search field and a waiting line (old 300). */
+  --weight-light: 300;
+  /* ComfyUI › Updates: the installed version in big numbers (old 92 px, 72 px at 1700 px wide or less, 54 px at 1400 or less),
+     and the picture of light beside it, kept layer for layer from the old screen (src/studio-comfy-manager.css). */
+  --font-size-version: 92px;
+  --font-size-version-mid: 72px;
+  --font-size-version-small: 54px;
+  --color-updates-core-light: #E6DEFF;
+  --color-updates-soft: #C9C8C1;
+  --color-updates-off: #9F9AC4;
+  --color-updates-loaded: #A8D792;
+  --color-updates-keep: #E8C47A;
+  --color-updates-keep-ink: #F3D79A;
+  --color-updates-kept: #9FE0B0;
+  --color-updates-tail: #FFFFFF;
+  --backdrop-updates: radial-gradient(46% 60% at 21% 66%, #8F7DFF26, transparent 70%), radial-gradient(48% 62% at 88% 16%, #8FB4FF1A, transparent 72%),
+    radial-gradient(40% 50% at 70% 100%, #FFFFFF0A, transparent 70%), linear-gradient(160deg, #0B0C10, #0A0A0C 55%, #0C0C0E);
+  --backdrop-updates-found: radial-gradient(46% 60% at 21% 60%, #FFC76524, transparent 70%);
+  --beam-updates: linear-gradient(#0000, #9FB0FF12 45%, #A790FF22 70%, #0000);
+  --column-updates: linear-gradient(#B9A4FF00, #CBBCFF 18%, #B9A4FF 80%, #B9A4FF00);
+  --column-updates-found: linear-gradient(#FFC76500, #FFD58A 16%, #B9A4FF 46%, #B9A4FF 80%, #B9A4FF00);
+  --shadow-updates-column: 0 0 40px #9A7DFFAA, 0 0 120px #9A7DFF66;
+  --glow-updates-rise: radial-gradient(50% 50% at 50% 50%, #FFF, #FFF8 38%, #FFF0 72%);
+  --glow-updates-tip: radial-gradient(4.5px 16px at 50% 14px, #FFFD, #FFF0 100%);
+  --glow-updates-tip-up: radial-gradient(6px 18px at 50% 14px, #FFF, #FFF0 100%);
+  --shadow-updates-strand: 0 0 8px currentcolor;
+  --shadow-updates-strand-up: 0 0 16px currentcolor;
+  --shadow-updates-pick: 0 0 14px #FFC76580;
+
+  /* ComfyUI › Workspace (moved from src/studio-comfy-workspace.css and src/comfy-execution.css, 2026-12-20). The off scene's
+     picture is kept layer for layer from the old screen: two soft lights behind, faint node outlines, and light running
+     along the wires (violet; lime while starting or when "Switch on" is pointed at). The title grows with the stage. */
+  --backdrop-workspace-off: radial-gradient(900px 700px at 72% 46%, #2A213F38, #0000 70%), radial-gradient(700px 600px at 12% 70%, #1B2A3A40, #0000 70%);
+  --mask-workspace-art: linear-gradient(90deg, #0000 2%, #000 34%);
+  --color-workspace-node-line: rgb(255 255 255 / .18);
+  --color-workspace-node-line-lit: rgb(255 255 255 / .25);
+  --color-workspace-node-line-warm: rgb(255 255 255 / .27);
+  --color-workspace-node-fill: rgb(255 255 255 / .02);
+  --color-workspace-node-head: rgb(255 255 255 / .19);
+  --color-workspace-node-row: rgb(255 255 255 / .08);
+  --color-workspace-wire: rgb(255 255 255 / .19);
+  --color-workspace-pic-line: rgb(255 255 255 / .09);
+  --font-size-scene: clamp(40px, 5cqw, 88px);
+  --font-size-scene-wide: clamp(40px, 5cqw, 120px);
+  /* The bar at the bottom of the canvas: a ring, a dark halo that separates it from ComfyUI's own canvas, a drop shadow
+     and a faint lime glow. */
+  --shadow-dock: 0 0 0 1px rgb(255 255 255 / .22), 0 0 0 7px rgb(11 11 13 / .6), 0 22px 50px -6px #000, 0 0 90px -24px rgb(215 242 92 / .5);
+  --shadow-dock-panel: 0 0 0 1px rgb(255 255 255 / .09), 0 40px 90px -24px #000;
+  /* New workflow: the six step nodes over the bar, each in its own colour (model is the accent), their trays and the dim
+     above the bar (old studio-comfy-workspace.css:239-470). */
+  --color-chain-lora: #F2C14E;
+  --color-chain-size: #63D6A8;
+  --color-chain-prompt: #6AA8FF;
+  --color-chain-sampler: #C08CFF;
+  --color-chain-save: #FF9D8F;
+  /* What the old app really drew for the new-workflow window (measured on the running old app, 2026-12-20): a band
+     across the page with a line round it, buttons with a line, the whole canvas dimmed evenly. */
+  --color-chain-scrim: rgb(0 0 0 / .65);
+  --color-chain-edge: #44444E;
+  --color-chain-button-edge: #2B2B31;
+  --shadow-chain-panel: 0 22px 70px rgb(0 0 0 / .25);
+  --shadow-chain-node: 0 14px 30px -12px #000;
+  --shadow-chain-ring: 0 0 0 1px rgb(255 255 255 / .11);
+  --shadow-chain-tray: 0 -26px 60px -26px #000;
+  --shadow-chain-list: 0 0 0 1px rgb(255 255 255 / .14), 0 20px 50px -14px #000;
+  --shadow-chain-go: 0 14px 30px -12px rgb(215 242 92 / .5);
+  --shadow-chain-dot: 0 0 0 3px #131316;
+  --shadow-chain-needle: 0 0 0 3px #1D1D22, 0 0 14px 2px currentcolor;
+  /* The run report's two hairlines: the workflow (green) and the current node (blue) on a dark track, with a soft sheen. */
+  --color-run: #8BCEB1;
+  --color-run-node: #82BDE4;
+  --color-run-track: #2C373C;
+  --color-run-sheen: rgb(193 242 220 / .2);
+  --color-run-node-sheen: rgb(198 230 255 / .2);
 }

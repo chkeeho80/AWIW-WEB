@@ -11,7 +11,8 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ease = t => t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-import { relatedModelTarget, relatedPreviewUrl } from './related-assets.js';
+import { relatedPreviewUrl } from './related-assets.js';
+import { relatedModelTarget } from '../shared/related-model.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createGalleryFilenameLookup } from './gallery-filename-lookup.js';
@@ -20,7 +21,7 @@ import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { createGalleryComparison } from './gallery-comparison.js';
 import { createFolderPicker } from './folder-picker.js';
 import { sourceProgress } from './asset-progress.js';
-import { createMetadataWorkflowDraft } from './comfy-metadata-workflow.js';
+import { draftFromRecord } from '../shared/comfy-metadata-workflow.js';
 import { imageGenerationSettings } from './image-generation-settings.js';
 import { pageZoom } from './ui-geometry.js';
 import { appRequest, appRequestInit } from '../shared/app-request.js';
@@ -829,7 +830,7 @@ export function createLibraryTable({ escapeHtml, toast, openImage, openVideo, op
       else if (name === 'studio') { resume = true; openStudio?.({ imageIds: [d.id], source: 'gallery', positive: m.positive, negative: m.negative }); }
       else if (name === 'settings') { const settings = imageGenerationSettings(m.workflow?.extra?.awiw_composer); if (settings) await openImageSettings?.({ ...payload, generation: { version: 1, kind: 'image', settings } }); }
       else if (name === 'workflow' || name === 'graph') { resume = true; openWorkflow?.({ name: d.name, workflow: name === 'workflow' ? m.workflow : m.promptGraph, format: name === 'workflow' ? 'comfy-ui' : 'comfy-api', source: { type: 'gallery', id: d.id } }); }
-      else if (name === 'recorded') { resume = true; openMetadataWorkflow?.(createMetadataWorkflowDraft(d, { models: [...new Set((d.relations || []).map(relation => relatedModelTarget(relation).local?.id).filter(Boolean))] })); }
+      else if (name === 'recorded') { resume = true; openMetadataWorkflow?.(draftFromRecord(d)); }
       else if (name === 'download') { const link = document.createElement('a'); link.href = d.previewUrl || url(focus.pic) + '/file'; link.download = d.file; link.click(); }
       else if (name === 'export') save(new Blob([JSON.stringify({ image: { id: d.id, file: d.file }, generation: d.metadata, localEdits: { ...d.annotation, ...(focus.mine ? { tags: focus.mine.tags, notes: focus.mine.notes } : {}) } }, null, 2)], { type: 'application/json' }), d.name + '.metadata.json');
       else if (name === 'clean') {

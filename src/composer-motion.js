@@ -9,7 +9,7 @@ import { mountMotionSettingsDeck } from './composer-motion-settings-deck.js';
 import { createComposerWorkSession } from './composer-work-session.js';
 import { workText } from './composer-workbar.js';
 import { createImageEditSourcePicker } from './image-edit-source-picker.js';
-import { modelHubTarget } from './composer-hints.js';
+import { modelHubTarget } from '../shared/model-hub-address.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine } from './comfy-engine.js';
 import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';

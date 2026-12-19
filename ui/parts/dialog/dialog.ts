@@ -29,8 +29,8 @@ export class Dialog extends LitElement {
   declare open: boolean;
   declare heading: string;
   declare closeLabel: string;
-  /** small 600 px, normal 720 px, large 820 px wide at most. */
-  declare size: 'small' | 'normal' | 'large';
+  /** small 600 px, normal 720 px, large 820 px wide at most; wide 1180 px (a patch beside its file list). */
+  declare size: 'small' | 'normal' | 'large' | 'wide';
   declare busy: boolean;
   /** A word beside the close word (for example "Check connection"); empty for none. */
   declare actionLabel: string;
@@ -49,6 +49,7 @@ export class Dialog extends LitElement {
     }
     :host([size=small]) dialog { width: min(600px, calc(100vw - var(--sidebar-width, 0px) - 72px)); }
     :host([size=large]) dialog { width: min(820px, calc(100vw - var(--sidebar-width, 0px) - 72px)); }
+    :host([size=wide]) dialog { width: min(1180px, calc(100vw - var(--sidebar-width, 0px) - 64px)); }
     dialog[open] { animation: arrive var(--duration-slow) var(--ease-out); }
     /* On a large screen the app's windows are a quarter larger again on top of the page zoom (the old windows' rule);
        zoom also scales the left offset, so it is divided back. */
@@ -81,10 +82,18 @@ export class Dialog extends LitElement {
     emit(this, 'awiw-close', { reason });
   }
 
-  // The inside is drawn with the window, a moment after it opens.
+  // The inside is drawn with the window, a moment after it opens. The close word takes focus without the focus ring,
+  // as the old app's windows showed it (a ring appears once the person moves with the keyboard). showModal() may already
+  // have focused it with the ring when a key was the last input (measured in Edge 159: Esc, then a click on the opener),
+  // and focusing an element that has focus changes nothing, so it lets go first.
   async #focusFirst(dialog: HTMLDialogElement) {
     await Promise.all([...this.children].map(child => (child as Partial<ReactiveElement>).updateComplete));
-    if (dialog.open) (autofocusIn(this) ?? this.renderRoot.querySelector<HTMLElement>('.close'))?.focus();
+    if (!dialog.open) return;
+    const marked = autofocusIn(this);
+    if (marked) { marked.focus(); return; }
+    const close = this.renderRoot.querySelector<HTMLElement>('.close');
+    close?.blur();
+    close?.focus({ focusVisible: false } as FocusOptions);
   }
 
   #cancel(event: Event) { event.preventDefault(); this.close('escape'); }
