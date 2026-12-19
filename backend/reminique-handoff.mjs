@@ -160,8 +160,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     return {roomId,provider,token:input.token,key:link.key,revision:choice.revision};
   }
 
-  async function resolve(link,text,signal){
-    const words=requestWords(text);
+  async function resolve(link,text,words,episode,signal){
     const intent=requestIntent(words);
     const request=instructions(words);
     // An explicit empty result also prevents a fallback to personal topics.
@@ -173,7 +172,6 @@ export function createWorkHandoff({workMemory,store,runs}){
     const explanation=reuseReason(text);
     const pastUse=intent==='experiment'&&explanation==='project';
     if((!pastUse&&!['standard','continue'].includes(intent))||(!reaction&&unrelated.test(words)))return;
-    const episode=episodeQuestion(words);
     const lookup=!episode&&workQuestion(words);
     if(lookup?.action==='clarify')return {state:'empty'};
     const focus=lookup?.focus?lookup:undefined;
@@ -233,7 +231,8 @@ export function createWorkHandoff({workMemory,store,runs}){
     if(episode){
       // Explicit history only. Never fold evidence from a previous stop
       // into the active plan, a new creative request, or a room preview.
-      const {rows,next,until}=continuity.episode(link.key,episode,review,link.earlier,link.token);
+      const {rows,next,until}=await continuity.readEpisode(link.key,episode,review,link.earlier,link.token,signal,live);
+      if(!live())return {state:'paused'};
       if(next&&sequence===link.sequence)
         last={room:link.roomId,token:link.token,revision:link.revision,earlier:next,until};
       const prompt=['<reminique_work>',
@@ -312,14 +311,15 @@ export function createWorkHandoff({workMemory,store,runs}){
     if(!link||!isWorkspaceRequest())return;
     link.offer=undefined;
     link.issueForecast=undefined;
-    const bound=AbortSignal.any([signal,AbortSignal.timeout(3500)]);
+    const words=requestWords(text),episode=episodeQuestion(words);
+    const bound=AbortSignal.any([signal,AbortSignal.timeout(episode?.mode==='meaning'?8500:3500)]);
     let stop;
     try{
       const interrupted=new Promise(resolve=>{
         stop=()=>resolve({state:'unavailable'});
         bound.addEventListener('abort',stop,{once:true});
       });
-      return await Promise.race([resolve(link,text,bound),interrupted]);
+      return await Promise.race([resolve(link,text,words,episode,bound),interrupted]);
     }catch{return {state:'unavailable'};}
     finally{bound.removeEventListener('abort',stop);}
   }

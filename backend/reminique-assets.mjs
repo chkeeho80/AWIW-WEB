@@ -47,6 +47,9 @@ function validate(body) {
 export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()=>false,available,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
   let writer, reader, build, active, closed = false, epoch = 0;
+  // Only fixed app examples have stable identities. Never cache a user's
+  // question or the request fragments used to compare personal choices.
+  const exampleVectors=new WeakMap();
   const allowed = id => validId(id) && !excluded.has(id);
   function open() {
     if (closed) throw fail(503,'Asset search closed.');
@@ -404,18 +407,23 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     }
     // Short local request fragments only. Share the background worker
     // with visual comparisons. A foreground search always has priority.
-    async function compareRequests(phrases,signal){
-      if(!current()||active||!Array.isArray(phrases)||phrases.length<2||phrases.length>6)return;
+    async function compareExamples(text,examples,signal){
+      if(!current()||active||wemmMemoryLow(available)||examples.length<1||examples.length>5)return;
       if(!await encoder.check(signal)||!current()||active)return;
       return withWorker(signal,async job=>{
-        const vectors=await encoder.embed({dataDir,phrases,signal:job});
+        const cached=exampleVectors.get(examples);
+        const input=cached?{text}:{phrases:[text,...examples]};
+        const vectors=await encoder.embed({dataDir,...input,signal:job});
         job.throwIfAborted();
-        if(!current()||vectors.length!==phrases.length)return;
+        if(!current()||vectors.length!==(cached?1:1+examples.length))return;
         const [query,...others]=vectors.map(unit);
-        return others.map(vector=>cosine(query,vector));
+        if(!cached&&Object.isFrozen(examples))exampleVectors.set(examples,others);
+        return (cached??others).map(vector=>cosine(query,vector));
       },true);
     }
-    return {model:encoder.key,current,lookup,analyze,compareRequests};
+    const compareRequests=(phrases,signal)=>Array.isArray(phrases)?
+      compareExamples(phrases[0],phrases.slice(1),signal):undefined;
+    return {model:encoder.key,current,lookup,analyze,compareRequests,compareExamples};
   }
 
   // Never create a search database or load WeMM on a timer for a new user.

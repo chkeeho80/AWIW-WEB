@@ -8,15 +8,15 @@ const project=/(?:다른|별도(?:의)?|새로운|새|옆(?:쪽)?|저쪽|이전|
 const owner=/(?:^|[\s,])(?!(?:내가|제가|우리가|나의|저의|우리의|저희의) )[\p{L}\d]+(?:의 (?:작품|프로젝트)|(?:네|[이가] (?:만든|하던|작업한)) (?:작품|프로젝트|작업 (?:기록|이력|일지|내역)))/u;
 // A title in front of "project" is not proof that it is the room's work.
 // The reader gets a link key, never an inventory of private project titles.
-const named=/(?:^|[\s,])(?!(?:이|이번|같은|지금|현재|우리|내|제|저희|하던|작업하던|어제|오늘|아까|지난번|연결된) )\S+ (?:프로젝트|작품|대화방)(?:의|에서|에선|에는|에 | (?:작업|기록|이력|이어|계속))/;
+const named=/(?:^|[\s,])(?!(?:이|이번|같은|지금|현재|우리|내|제|저희|하던|작업하던|어제|오늘|아까|지난번|연결된)(?: |(?=프로젝트|작품|대화방)))\S+ ?(?:프로젝트|작품|대화방)(?:의|에서|에선|에는|에 | (?:작업|기록|이력|이어|계속))/;
 const alternateMedia=/(?:다른|새로운|새|옆|저쪽)\s*(?:영상|영화|이미지|그림|편집본)/;
 export function outsideLinkedWork(line){
   // Creating a new image inside this project is still an ordinary brief.
   return project.test(line)||owner.test(line)||named.test(line)||alternateMedia.test(line)&&
     /[?？]|기억나|했더라|했었지|였지|(?:기록|이력|과정|내역|결정|진행)\s*(?:을|를|은|는|이|가)?\s*(?:알려|보여|정리)/.test(line);
 }
-const outside=/예시|번역|인용|(?:저장|기억|기록|참고)\s*하지|이번만|잊어|추천|제안|만들어\s*줘|어울릴|하면\s*좋|할까|말고|대신/;
-const questionWord=/뭐|뭘|무엇|어떻|어떡|어떤|어느(?!새)|무슨|누구(?!나)|얼마|몇(?!몇)|왜(?!냐)/;
+const outside=/(?:다른 ?사람|타인|남)의 |예시|번역|인용|(?:저장|기억|기록|참고)\s*하지|이번만|잊어|추천|제안|만들어\s*줘|어울릴|하면\s*좋|할까|말고|대신/;
+export const questionWord=/뭐|뭘|무엇|어떻|어떡|어떤|어느(?!새)|무슨|누구(?!나)|얼마|몇(?!몇)|왜(?!냐)/;
 const past=/했|였|었|았|됐|뤘|뒀|췄|넣은|고른|골랐|정한|쓴|뺀|하기로|하자고/;
 export function workRecallScope(line){
   if(!line||outside.test(line)||outsideLinkedWork(line)||skipsMemory(line)||alternateMedia.test(line)||/[.。?!？"'“”‘’「」<>]/.test(line))return false;

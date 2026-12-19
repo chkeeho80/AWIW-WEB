@@ -1,6 +1,6 @@
 import { asksWorkEdits } from './reminique-work-activity.js';
 import { asksStop, step, workQuestionText, workTarget } from './reminique-work-steps.js';
-import { workQuestion, workRecallScope } from './reminique-work-questions.js';
+import { questionWord, workQuestion, workRecallScope } from './reminique-work-questions.js';
 
 // Strip one local calendar expression wherever it occurs, before asking
 // the same task and subject parsers used for a current-state question.
@@ -14,6 +14,46 @@ export function unresolvedHistory(text){
   if(/(?:기록|이력|내역|일지|과정)(?:을|를|은|는)? (?:참고|참조|활용|반영|바탕|기반|보면서|보고)/.test(line))return false;
   if(/작업 ?(?:기록|이력|일지|내역|과정|히스토리)|언제 .{0,30}했는지|날짜별|(?:시간|날짜) ?순|\bwork history\b/i.test(line))return true;
   return !!line.match(dateWord)&&/왜|어디서|어떻|어떤|뭘|뭐|무슨|이유|원인|까닭|경위|정했|결정|비교|했지|더라|해결했/.test(line);
+}
+
+// This is a read request, not a search across works. Bind the time and
+// task here; a score can never choose a work, relax a date or invent a key.
+function meaningQuestion(text,line,when){
+  if(previousOccasion(when)||!workRecallScope(workQuestionText(text))||
+     !/^[가-힣A-Za-z0-9 ,?.!？~ㅋㅎ-]+$/.test(text)||/예를|가정|상상|추측|대사로|대사를|물어보|내일|비교|정하기|새로|필요 없|하지 마|안 (?:궁금|물어)|(?:^| )이미 |알겠|알고 있|기억하고|했는지는|했는진|짐작|예로|(?:다음|앞으로).{0,8}할 |(?:요청|말)하는|[월화수목금토일]요일|\d+월/.test(line))return;
+  // The comparison resolves one question. Reported speech, combined
+  // questions and requests for a subset cannot authorize a wider read.
+  if(/고 하더라|(?:이유|원인|까닭|방법|해결책)(?:과|와|랑|하고| 및)|(?:빼고|제외|일부|중에서|만(?: |$))/.test(line))return;
+  line=line.replace(/,$/,'');
+  const asking=/(?:알려|보여|정리해|설명해|짚어|훑어) ?(?:줘|주세요|줄래)$|(?:기억나|보고 싶어|궁금해)$/.test(line);
+  const phrase=text.replace(/[^\p{L} ]/gu,' ').replace(/ +/g,' ').trim();
+  if(!phrase||phrase.length>120)return;
+  // Subject particles are valid in a question, although they do not
+  // identify the object of a new instruction in workTarget.
+  const parts=line.replace(/(?:이랑|랑|[이가])(?= )/g,'').split(' ');
+  if(!when){
+    // Only a direct request for the whole sequence can see a timeline.
+    if(parts.some(word=>workTarget(word)))return;
+    if(asking&&/(?:작업|했던 일|한 일|있었던 일|해 ?온 일|시작했)/.test(line)&&
+       /날짜별|(?:날짜|시간) ?순|처음부터|순서대로/.test(line)&&
+       /이력|내역|과정|기록|일지|했|한 작업|해 ?온|있었던|시작했/.test(line)&&
+       !/계획|예정|양식|앞으로|어제|지난|특정|방법|부분|실패|성공|중단|멈춘|해결/.test(line))
+      return {mode:'meaning',phrase};
+    return;
+  }
+  // A past-tense statement by itself must not turn into a question.
+  const asksWhyOrHow=questionWord.test(line)||/어디|(?:까닭|이유|원인)(?:은|는)$/.test(line);
+  if(!asking&&!(asksWhyOrHow&&/(?:더라|던가|나요|[였했썼]어|[였혔갔었했랬았]지|거야|뭐야|까닭은|이유는|원인은)$/.test(line)))return;
+  if(!/막[혀혔힌히]|멈[추췄춘]|그만[두뒀]|중단|문제|해결|까닭|못 |풀었|고쳤|고친|손봤/.test(line))return;
+  const keys=new Set();
+  for(let i=0;i<parts.length;i++){
+    const target=workTarget(parts.slice(i).join(' '));
+    if(!target)continue;
+    const joined=target.rest.replace(/^(?:이?랑|과|와|하고|및) */,'');
+    if(joined!==target.rest&&workTarget(joined))return;
+    keys.add(step('stopped',target.task).key);
+  }
+  if(keys.size===1)return {mode:'meaning',when,key:keys.values().next().value,phrase};
 }
 
 // Only explicit retrospectives use history. Keep ordinary “what's next?”
@@ -51,10 +91,10 @@ export function episodeQuestion(text){
   const how=/(?:^| )(?:(?:어떻게|뭘로|뭘 해서) (?:(?:해결했|고쳤|풀었|손봤|살렸)(?:지|더라|어|었지|었더라|나요)|(?:고친|해결한) 거야)|(?:해결|효과 본) (?:방법|과정)(?:이 뭐였지| 알려 ?줘))$/.exec(rest);
   if(problem||how){
     if(!target&&!when)return;
-    if(how&&(how.index||why||!target&&previousOccasion(when)))return when?unclear:undefined;
+    if(how&&(how.index||why||!target&&previousOccasion(when)))return when?meaningQuestion(text,line,when)??unclear:undefined;
     return {mode:problem?'cause':'solution',when,key:target?step('stopped',target.task).key:undefined};
   }
-  if(!when)return;
+  if(!when)return meaningQuestion(text,line);
   const lookup=workQuestion(line);
   // “지난번” and “저번” name the last matching choice, even if it
   // has faded. “그때” alone gives no date for a decision.
@@ -65,12 +105,15 @@ export function episodeQuestion(text){
   if(lookup?.focus==='order'&&!lookup.after)return {mode:'decision',when,subject:'next'};
   // An unresolved historical lookup must not fall through to the latest snapshot.
   if(previousOccasion(when))return;
+  const candidate=meaningQuestion(text,line,when);
+  if(candidate)return candidate;
   if(lookup||workQuestion(text))return unclear;
 }
 
 const stages={purpose:'작품 목표',next:'당시 계획',completed:'완료',pending:'보류',stopped:'중단',resumed:'재개',solution:'해결 방법',
   edited:'저장 변경',incomplete:'미완료',cancelled:'취소',withdrawn:'철회',decision:'결정'};
 export function episodeText(rows,{mode,from,why}){
+  if(mode==='meaning'&&!rows.length)return '질문에 맞는 기록을 확인하지 못했어. 날짜와 작업을 짚어서 다시 물어봐 줘.';
   if(mode==='unclear')return '어느 시점의 어떤 작업인지 하나씩 짚어 줘.';
   if(mode==='older'&&!rows.length)return '이어 볼 기록이 없어. 작품과 기간을 다시 짚어 줘.';
   if(!rows.length)return mode==='edits'?'해당 기간에 확인되는 편집 기록이 없어.':'해당하는 작업 기록을 찾지 못했어.';
@@ -85,6 +128,7 @@ export function episodeText(rows,{mode,from,why}){
   if(mode==='older')lines.push('여기까지가 이 질문에 해당하는 첫 기록이야.');
   if(why&&!rows.some(r=>r.why))lines.push('이 결정의 이유는 해당 기록에서 확인되지 않아.');
   if(from&&!rows.some(r=>r.stage==='stopped'))lines.push('해당 기간의 중단 기록이나 중단 사유는 확인되지 않아.');
+  if(mode==='meaning'&&rows.every(r=>r.stage==='stopped'))lines.push('여기서는 중단 기록만 확인돼.');
   if((mode==='solution'||from)&&!rows.some(r=>r.stage==='solution'))lines.push('해결 방법은 기록에서 확인되지 않아.');
   return lines.join('\n');
 }

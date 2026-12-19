@@ -47,14 +47,14 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const controls = patternControls(db);
   const reference = referenceControls(db);
   const works=createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
-  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works});
+  const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
+  const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
+    recording:memoryHistory?.recording});
+  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
   const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
   const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
-  const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
-  const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
-    recording:memoryHistory?.recording});
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
   for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource,advisor);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();

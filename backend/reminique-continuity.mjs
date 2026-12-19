@@ -10,7 +10,7 @@ import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
 import { episodeQuestion } from '../shared/reminique-episodes.js';
-import { episodeFacts, solutionParent } from './reminique-episodes.mjs';
+import { episodeFacts, interpretEpisode, solutionParent } from './reminique-episodes.mjs';
 import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
 import { randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
@@ -51,7 +51,7 @@ function journalPage(memories,{index,query,focus}){
   return {rows:results.slice(index*size,(index+1)*size).flat(),info:{index,count,total:memories.length}};
 }
 
-export function createContinuity({db,reference,controls,memoryHistory,conversations,works}) {
+export function createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource}) {
   db.exec('CREATE TABLE IF NOT EXISTS companion_control(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO companion_control VALUES(1,1,0);'+
     'CREATE TABLE IF NOT EXISTS companion_memories(id TEXT PRIMARY KEY, at INTEGER NOT NULL, area TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL)');
@@ -260,17 +260,17 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const {workKey}=JSON.parse(row.content);
     return workKey&&['plan','pending'].includes(row.kind)?items(decisions,workKey):items(one,id);
   }
+  const soundWork=text=>audio.test(text)||/음악|목소리|보컬|발음|반주|녹음/.test(text);
   function allowed(record,state,reasons) {
     if (!state.active) return false;
     if (record.kind==='reason') return record.cause!=='corrected' && reasons.enabled && !state.omitted.has(record.topic);
     if(record.kind==='trial')return permitsSituation(record.topic,state.omitted);
     if(record.kind==='remedy'&&record.topic==='music'&&state.omitted.has('tempo'))return false;
     const line=orderSource(record);
-    if((record.subject==='next'||journalOnly(record))&&state.omitted.has('sound')&&(audio.test(line)||/음악|목소리|보컬|발음|반주|녹음/.test(line)))return false;
+    if((record.subject==='next'||journalOnly(record))&&state.omitted.has('sound')&&soundWork(line))return false;
     const step=progressOf(record);
     const topic=step?.task&&subjectOf(step.task)||record.subject?.split('.')[0];
-    if((step?.type==='purpose'||step?.type==='stopped')&&state.omitted.has('sound')&&
-      (audio.test(record.text)||/음악|목소리|보컬|발음|반주|녹음/.test(record.text)))return false;
+    if((step?.type==='purpose'||step?.type==='stopped')&&state.omitted.has('sound')&&soundWork(record.text))return false;
     if(musicSubject.test(topic)&&
       (state.omitted.has('tempo')||state.omitted.has('sound')))return false;
     if(['voice','leadVoice'].includes(topic)&&state.omitted.has('sound'))return false;
@@ -762,10 +762,36 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   // Keep only a short-lived query and read positions. Never cache answers,
   // raw sentences or asset ids. Pages are bound to the original work and link.
   const pages=new Map();
+  const episodeVersion=state=>JSON.stringify([state.revision,state.auto.revision,memoryHistory.workVersion?.(),[...state.omitted].sort()]);
+  async function readEpisode(key,query,review,before,channel,signal,live){
+    if(query.mode!=='meaning')return episode(key,query,review,before,channel);
+    const empty={rows:[]},state=settings();
+    if(!key||!state.active||!choiceSource||signal?.aborted||
+       query.key&&state.omitted.has('sound')&&soundWork(query.phrase)||
+       [...mentionedTopics(query.phrase)].some(topic=>state.omitted.has(topic)))return empty;
+    const version=episodeVersion(state);
+    const timeout=AbortSignal.timeout(7500);
+    const bound=signal?AbortSignal.any([signal,timeout]):timeout;
+    let source,resolved;
+    try{
+      source=choiceSource();
+      resolved=await interpretEpisode(query,source,bound);
+    }catch{
+      signal?.throwIfAborted();
+      return empty;
+    }
+    if(!resolved||closed||bound.aborted||live&&!live())return empty;
+    // A cold model can take seconds. Revalidate the actual saved work
+    // and its settings after the wait, before touching the journal.
+    const latest=works.review?await works.review(key):review;
+    if(closed||bound.aborted||!source.current()||live&&!live()||
+       works.review&&latest?.work?.key!==key||episodeVersion(settings())!==version)return empty;
+    return episode(key,resolved,latest,before,channel);
+  }
   function episode(key,query,review,before,channel){
     const state=settings(),empty={rows:[]},now=Date.now();
-    if(!key||!query||query.mode==='unclear'||!state.active)return empty;
-    const version=JSON.stringify([state.revision,state.auto.revision,memoryHistory.workVersion?.(),[...state.omitted].sort()]);
+    if(!key||!query||query.mode==='unclear'||query.mode==='meaning'||!state.active)return empty;
+    const version=episodeVersion(state);
     const prior=query.mode==='older'?pages.get(before):undefined;
     if(query.mode==='older'){
       if(!prior||prior.key!==key||prior.channel!==channel||prior.version!==version||prior.until<=now)return empty;
@@ -882,7 +908,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
       if(question){
-        const {rows,next}=episode(selected?.key,question,review,body.before);
+        const {rows,next}=await readEpisode(selected?.key,question,review,body.before,undefined,signal);
+        signal?.throwIfAborted();
         return {data:{enabled:state.enabled,automatic:state.auto.enabled,recording:state.recording,
           episode:rows,...(next?{next}:{})}};
       }
@@ -1031,7 +1058,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,close,explainReuse,snapshot,episode,experience,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,close,explainReuse,snapshot,episode,readEpisode,experience,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

@@ -8,6 +8,28 @@ import { solutionStep } from './reminique-work-context.mjs';
 import { editPageSize } from './reminique-work-activity.mjs';
 import { recallOf } from './reminique-recall.mjs';
 
+// Only the current short question and fixed examples enter the local
+// encoder. The work key, date, candidate records and answer stay outside.
+const causes=['작업하다가 왜 막혔는지 그 이유를 알려 줘','작업 중단의 원인이 뭐였지'];
+const solutions=['그 문제를 어떤 방법으로 해결했었어','잘 통했던 해결책을 다시 알려 줘'];
+const traces=['전체 작업 과정을 처음부터 시간 순서로 알려 줘','지금까지 했던 일들을 날짜별로 보여 줘'];
+const other='새로운 작업을 시작하고 싶어';
+const problemExamples=Object.freeze([...causes,...solutions,other]);
+const timelineExamples=Object.freeze([...traces,causes[0],solutions[0],other]);
+export async function interpretEpisode(query,source,signal){
+  if(!source?.compareExamples||!source.current()||signal.aborted)return;
+  const {key,when,phrase}=query;
+  const scores=await source.compareExamples(phrase,key?problemExamples:timelineExamples,signal);
+  if(!source.current()||signal.aborted||!Array.isArray(scores)||scores.length!==5||
+     !Array.from(scores).every(n=>Number.isFinite(n)&&Math.abs(n)<=1))return;
+  // Compare different meanings, never two paraphrases of the same one.
+  const [a,b,c,d,negative]=scores,first=Math.max(a,b),second=Math.max(c,d);
+  const best=key?Math.max(first,second):first;
+  if(best<0.62||best-Math.max(negative,key?Math.min(first,second):second)<0.04)return;
+  if(!key)return {mode:'trace'};
+  return {mode:first>second?'cause':'solution',key,when};
+}
+
 const weekday=name=>'월화수목금토일'.indexOf(name[0]);
 
 // Calendar days use the same local clock as memory aging, including DST.
