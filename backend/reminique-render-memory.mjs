@@ -1,4 +1,5 @@
 import { receiptKey } from './reminique-keys.mjs';
+import { renderFocus } from './reminique-improvement.mjs';
 import { renderProcesses } from './reminique-render-process.mjs';
 import { historyTransaction } from './reminique-history-recovery.mjs';
 import { completedOutput, currentAsset, matchingJobs, matchesOutputTime, revisionKey, runKey, soleImageOutput, visitImageFiles } from './reminique-evidence.mjs';
@@ -49,6 +50,7 @@ function observation(job,review,home) {
     intent:home?.intent??imageIntent(prompt),edited:home?.edited,cues,values};
   if(!home){
     const {negativePrompt,width,height,includeRefiner,includeUpscale,...pipeline}=other;
+    if(Number.isSafeInteger(seed)&&seed>=0)info.focus=renderFocus(prompt,cues);
     info.promptKey=receiptKey(prompt);
     info.negativeKey=receiptKey(negativePrompt??'');
     info.otherKey=receiptKey([extraGeneration,pipeline]);
@@ -227,7 +229,9 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
     }));
     const visible=page.filter(live);
     const items=visible.map(({asset,info})=>{
-      const {condition,promptKey,negativeKey,otherKey,...item}=info;
+      // Only the process comparison uses these private fingerprints.
+      const {condition,...item}=info;
+      for(const key of ['promptKey','negativeKey','otherKey','focus'])delete item[key];
       item.picked=!!state.picks?.get(asset)?.has(receiptKey(current.get(asset).signature));
       item.referenced=!!state.referenced?.has(asset);
       const work=tree?.works.get(asset);

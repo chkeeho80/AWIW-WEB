@@ -1,3 +1,4 @@
+import { renderImprovement, editImprovement } from './reminique-improvement.mjs';
 import { runKey } from './reminique-evidence.mjs';
 
 // A saved work establishes order, not a constant goal. A difference between
@@ -32,7 +33,10 @@ function attempt({asset},state,memory){
     }
     return version;
   });
-  return {asset,versions,state:work?.state,chosen:work?.chosen};
+  const result={asset,versions,state:work?.state,chosen:work?.chosen};
+  const edit=editImprovement(work,memory?.tree);
+  if(edit)result.editImprovement=edit;
+  return result;
 }
 
 // Join on the existing submission digest and the CURRENT work snapshot. No
@@ -70,20 +74,22 @@ export function renderProcesses(){
     const processes=[];
     for(const work of groups){
       const attempts=[];
-      let previous,partial=false;
+      let previous,last,partial=false;
       for(const run of orders.get(work)){
         const row=available.get(run);
         if(!row){
-          previous=undefined;
+          last=undefined;
           partial=true;
           continue;
         }
         const next=attempt(row,state,memory);
+        previous=last;
+        last=row;
         if(previous)next.comparison=comparison(previous,row);
         attempts.push(next);
-        previous=row;
       }
-      processes.push({work,partial,attempts});
+      const improvement=renderImprovement(previous,last,attempts.at(-1)?.comparison,partial);
+      processes.push({work,partial,attempts,improvement});
     }
     return processes;
   }

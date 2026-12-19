@@ -46,8 +46,7 @@ export function imageAdjustments(info) {
   return changes;
 }
 
-function imageGrade(info) {
-  const changes=imageAdjustments(info);
+export function adjustmentGrade(changes) {
   if (!changes.length) return;
   function direction(key,up,down) {
     const values=changes.filter(c=>c.key===key).map(c=>c.delta);
@@ -62,7 +61,7 @@ function imageGrade(info) {
 }
 
 export function savedGrade(type,info) {
-  if (type==='image') return imageGrade(info);
+  if (type==='image') return adjustmentGrade(imageAdjustments(info));
   if (type==='video' && info.kind==='video-edit') {
     const a=info.settings?.color;
     if (!a) return;
@@ -137,7 +136,7 @@ const fixedGrade=[
   /(?:채도|대비|색온도|명암|밝기|명도|노출|색감)\s*만(?!큼|들|족|화)/,
   /\b(?:only (?:(?:increase|reduce|raise|lower|adjust|change|boost) )?(?:the )?(?:contrast|saturation|colou?r temperature|brightness|exposure)|(?:contrast|saturation|colou?r temperature|brightness|exposure) only)\b/i,
 ];
-const reservesGrade=text=>fixedGrade.some(pattern=>pattern.test(text));
+export const reservesGrade=text=>fixedGrade.some(pattern=>pattern.test(text));
 
 // A positive direction has to name colors or the image. A bright sun
 // (쨍한 햇살) is not an instruction to raise the whole picture's saturation.
