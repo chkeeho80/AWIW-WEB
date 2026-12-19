@@ -14,7 +14,7 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
 export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,onImageWork,libraryOrigin,now=Date.now()}) {
-  const graph=creationGraph({onImageWork,videoInputs:!!libraryOrigin}), picks=new Map(), uses=new Map();
+  const graph=creationGraph({onImageWork,videoInputs:libraryOrigin && 'image'}), picks=new Map(), uses=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=?${independentEvents(db)} ORDER BY seq DESC LIMIT 2001`)
     .all(new Date(now-90*86400000).toISOString(),new Date(now).toISOString());

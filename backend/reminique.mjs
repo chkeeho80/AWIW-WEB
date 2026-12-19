@@ -468,7 +468,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
-      const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback,videoInputs:!!libraryOrigin}) : null;
+      const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback,videoInputs:libraryOrigin && 'all'}) : null;
       const tests=trends||collector ? await verifiedTests(dataDir) : null;
       const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
       const groups=trends ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;

@@ -1,6 +1,7 @@
 // Only explicit Library references belong here. Temporary source IDs, names,
 // prompts and paths are not asset identities. Never merge two drafts by title.
 import { liveWork } from './reminique-references.mjs';
+import { VIDEO_REFERENCE_FIELDS } from './comfy-video-reference-contract.mjs';
 import { canvasPromptIds } from './director-canvas-assets.mjs';
 import { createHash } from 'node:crypto';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
@@ -22,7 +23,7 @@ export function mediaKind(name) {
 // its results. A separate receipt names the inputs recorded at export time.
 export const receiptKey = info => createHash('sha256').update(JSON.stringify(info)).digest('hex');
 
-export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,onImageWork,videoInputs=false}={}) {
+export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,onImageWork,videoInputs}={}) {
   const receiptKeys=new Map(), boards=new Map(), order=new Map();
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();
   const catalog = new Map();
@@ -74,6 +75,20 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
     if (!origins.has(key)) origins.set(key,{ env,id, uses:[] });
     origins.get(key).uses.push({ add,role });
   }
+  // Read submitted settings only. Older motion receipts carry the two source IDs
+  // outside settings. A picture-only lookup must not open video or audio records.
+  function videoOrigins(add, env, settings, receipt) {
+    const imagesOnly = videoInputs === 'image';
+    origin(add, env, receipt?.baseSourceId || settings?.sourceId, 'input');
+    origin(add, env, settings?.lastSourceId, 'end');
+    origin(add, env, receipt?.referenceSourceId || settings?.guideSourceId, 'reference');
+    if (!imagesOnly) origin(add, env, settings?.guideAudioSourceId, 'sound');
+    for (const {field, media} of VIDEO_REFERENCE_FIELDS) {
+      if (imagesOnly && media !== 'image') continue;
+      for (const id of rows(settings?.[field])) origin(add, env, id, media === 'audio' ? 'sound' : 'reference');
+    }
+  }
+
   async function resolveOrigins(lookup,signal) {
     if (!lookup) return;
     const jobs = [...origins.values()];
@@ -213,13 +228,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
         let index;
         try { index = videoFile(candidate).fileIndex; } catch { continue; }
         // Only a finished take's submitted inputs, never today's scene draft.
-        if (videoInputs && valid(candidate.promptId)) {
-          const env=candidate.environmentId, settings=candidate.settings;
-          origin(add,env,settings?.sourceId,'input');
-          origin(add,env,settings?.lastSourceId,'end');
-          origin(add,env,settings?.guideSourceId,'reference');
-          for(const id of rows(settings?.referenceSourceIds))origin(add,env,id,'reference');
-        }
+        if (videoInputs && valid(candidate.promptId)) videoOrigins(add, candidate.environmentId, candidate.settings);
         media(add, { kind:'job', environmentId:candidate.environmentId, promptId:candidate.promptId, fileIndex:index }, 'candidate', p.environmentId);
       }
     }
@@ -270,11 +279,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
         for (const [index,cut] of rows(info.cuts).entries()) add(cut?.take?.assetId,'clip',index);
       } else {
         const add = recorded(info.kind === 'motion' ? 'motionSave' : 'videoSave');
-        const settings = info.settings || {};
-        origin(add, info.environmentId, info.baseSourceId || settings.sourceId, 'input');
-        origin(add, info.environmentId, settings.lastSourceId, 'end');
-        origin(add, info.environmentId, info.referenceSourceId || settings.guideSourceId, 'reference');
-        origin(add, info.environmentId, settings.guideAudioSourceId, 'sound');
+        videoOrigins(add, info.environmentId, info.settings, info);
       }
     } else if (type === 'film' || type === 'musicVideo') {
       const add = recorded(type === 'film' ? 'filmSave' : 'musicVideo');
