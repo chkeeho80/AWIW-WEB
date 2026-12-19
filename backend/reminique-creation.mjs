@@ -1,7 +1,7 @@
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 // Only explicit Library references belong here. Temporary source IDs, names,
 // prompts and paths are not asset identities. Never merge two drafts by title.
-import { liveWork } from './reminique-references.mjs';
+import { linkRoles, liveWork } from './reminique-references.mjs';
 import { VIDEO_REFERENCE_FIELDS } from './comfy-video-reference-contract.mjs';
 import { canvasPromptIds } from './director-canvas-assets.mjs';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
@@ -333,7 +333,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
       const summary = { key, kind, at, cover:assets.get(cover[0]), title: result ? assets.get(result).name : entry.title, total: visible.length, receipt: Boolean(result) };
       summaries.set(key, summary);
       for (const [asset, roles] of visible) {
-        links.push({asset, kind:'work', owner:key, anchor:[...roles].sort().join(','), at});
+        links.push({asset, kind:'work', owner:key, anchor:linkRoles(roles), at});
       }
     }
     return { assets, links, summaries, catalog, receiptKeys, order };

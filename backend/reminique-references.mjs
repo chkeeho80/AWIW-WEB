@@ -1,5 +1,8 @@
 import { receiptKey } from './reminique-keys.mjs';
 
+// History and the live work map compare the same stable set of asset roles.
+export const linkRoles = set => set ? [...set].sort().join(',') : '';
+
 export const liveWork=work=>!!work && !work.deletedAt && !work.purgedAt && !work.trashedAt &&
   !work.deleted && !work.trashed && !work.deleted_at;
 

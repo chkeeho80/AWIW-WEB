@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { creationGraph } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
-import { filmImageReferences, liveWork } from './reminique-references.mjs';
+import { filmImageReferences, linkRoles, liveWork } from './reminique-references.mjs';
 import { independentChoice, independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
@@ -21,7 +21,6 @@ import { createImageChoices } from './reminique-image-choices.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
-const roles = set => set ? [...set].sort().join(',') : '';
 const failure = message => Object.assign(new Error(message),{statusCode:400});
 
 // Project a committed state using the same explicit Library fields as the map.
@@ -94,11 +93,11 @@ function changes(kind, previous, current, started) {
         else if (!isDeepStrictEqual(a.appearance,b.appearance)) add('appearance');
       }
       for (const [id,set] of old.members) {
-        if (!next.members.has(id)) add('removed',id,roles(set));
+        if (!next.members.has(id)) add('removed',id,linkRoles(set));
       }
     }
     for (const [id,set] of next.members) {
-      const before=roles(old?.members?.get(id)), after=roles(set);
+      const before=linkRoles(old?.members?.get(id)), after=linkRoles(set);
       if (before!==after) add(before?'role':'added',id,before,after);
     }
     // A Library ID may only become available after the board is committed.
