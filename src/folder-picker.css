@@ -13,7 +13,8 @@
 .awiw-folder-picker-path > .field { min-width: 0; margin: 0; }
 .awiw-folder-picker-path > .button { min-height: 40px; }
 .awiw-folder-picker-path input { min-height: 40px; box-sizing: border-box; }
-.awiw-folder-picker-navigation { display: flex; gap: 8px; margin: 12px 0; }
+.awiw-folder-picker-navigation { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.awiw-folder-picker-shortcuts { display: contents; }
 .awiw-folder-picker-directories { min-height: 240px; height: min(380px, 42dvh); border: 1px solid var(--line, #dce2dc); border-radius: 9px; overflow: hidden; }
 .awiw-folder-picker-directories.has-locations { display: grid; grid-template-columns: 175px minmax(0, 1fr); }
 .awiw-folder-picker-list, .awiw-folder-picker-locations { min-height: 0; height: 100%; overflow: auto; padding: 7px; }

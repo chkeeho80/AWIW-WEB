@@ -110,7 +110,7 @@ export const launcherStyles = css`
 
   /* the settings as one sentence */
   .say {
-    margin-top: min(5.5vh, 56px); max-width: 520px; min-height: 1px; font-size: var(--font-size-22); line-height: 1.68; color: var(--color-ink-muted);
+    margin-top: min(5.5vh, 56px); max-width: 520px; min-height: 1px; font-size: var(--font-size-20); line-height: 1.85; color: var(--color-ink-muted);
     text-wrap: pretty; transition: opacity .4s;
   }
   :host(:is([power=starting], [power=slow], [power=stopping])) .say { opacity: .45; pointer-events: none; }

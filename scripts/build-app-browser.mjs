@@ -10,7 +10,7 @@ const portable = value => value.replaceAll('\\', '/');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const canonicalText = value => String(value).replace(/\r\n/g, '\n');
 const stylesheet = /^\s*<link rel="stylesheet" href="(\/src\/[A-Za-z0-9_./-]+\.css)"\s*\/>\s*$/;
-const entrySource = /^\/src\/(?:app|route-preload)\.js$/;
+const entrySource = /^\/src\/app\.js$/;
 function inside(root, path) {
   const target = resolve(root, path), local = relative(root, target);
   if (!local || isAbsolute(local) || local === '..' || local.startsWith('..' + sep)) throw new Error('Browser output must stay inside its target root.');
@@ -40,9 +40,9 @@ export function browserSourceIndex(html) {
     const paths = sources.split('|');
     if (!paths.length || paths.some(path => !stylesheet.test(`<link rel="stylesheet" href="${path}" />`))) throw new Error('Invalid browser stylesheet source group.');
     return paths.map(path => `${indent}<link rel="stylesheet" href="${path}" />`).join('\n');
-  }).replace(/^([ \t]*)<script type="module"(?: async)? src="\/public\/app\/(?:app|route-preload)\.js" data-app-source="([^"]+)"><\/script>[ \t]*$/gm, (_, indent, source) => {
+  }).replace(/^([ \t]*)<script type="module" src="\/public\/app\/app\.js" data-app-source="([^"]+)"><\/script>[ \t]*$/gm, (_, indent, source) => {
     if (!entrySource.test(source)) throw new Error('Invalid browser entry source.');
-    return source.endsWith('/route-preload.js') ? `${indent}<script src="${source}" async></script>` : `${indent}<script type="module" src="${source}"></script>`;
+    return `${indent}<script type="module" src="${source}"></script>`;
   });
 }
 
@@ -69,11 +69,11 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   }
   const inputFile = path => /^src[\\/]vendor[\\/]/.test(path) ? join(vendorRoot, path.split(/[\\/]/).at(-1)) : join(root, path);
   const sourceHtml = browserSourceIndex(await readFile(join(root, 'index.html'), 'utf8'));
-  if (!sourceHtml.includes('<script type="module" src="/src/app.js"></script>') || !sourceHtml.includes('<script src="/src/route-preload.js" async></script>')) throw new Error('The native browser entries are missing.');
+  if (!sourceHtml.includes('<script type="module" src="/src/app.js"></script>')) throw new Error('The native browser entries are missing.');
   const { lines, groups } = browserStyleGroups(sourceHtml), destination = inside(output, 'public/app');
   const artifacts = new Map(), inputs = new Set();
   const put = (path, bytes) => { const name = portable(relative(output, path)); if (!name.startsWith('public/app/')) throw new Error('Unexpected browser output.'); artifacts.set(name, Buffer.from(bytes)); };
-  const js = await build({ absWorkingDir: root, entryPoints: { app: 'src/app.js', 'route-preload': 'src/route-preload.js', ui: 'ui/main.ts' },
+  const js = await build({ absWorkingDir: root, entryPoints: { app: 'src/app.js', ui: 'ui/main.ts' },
     outdir: join(root, 'public/app'), entryNames: '[name]', chunkNames: 'chunks/[name]-[hash]',
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true,
     legalComments: 'eof', write: false, metafile: true, charset: 'utf8', plugins: [{ name: 'awiw-staged-vendor', setup(build) {
@@ -83,18 +83,7 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   for (const path of Object.keys(js.metafile.inputs)) inputs.add(path);
   const entryPaths = new Map(Object.entries(js.metafile.outputs).filter(([, record]) => record.entryPoint)
     .map(([path, record]) => ['/' + portable(record.entryPoint), '/' + portable(path)]));
-  for (const file of js.outputFiles) {
-    const local = portable(relative(root, file.path)); let bytes = file.contents;
-    if (local === 'public/app/route-preload.js') {
-      const source = Buffer.from(bytes).toString('utf8');
-      const compiled = source.replace(/(["'])(\/src\/[A-Za-z0-9_/-]+\.js)\1/g, (_, quote, path) => {
-        const target = entryPaths.get(path); if (!target) throw new Error('A speculative module does not belong to the shared browser graph: ' + path);
-        return quote + target + quote;
-      });
-      bytes = Buffer.from(compiled);
-    }
-    put(join(output, local), bytes);
-  }
+  for (const file of js.outputFiles) put(join(output, portable(relative(root, file.path))), file.contents);
   // CSS groups stop at every non-stylesheet line, including every lazy style
   // marker. A later workspace therefore keeps precisely the original cascade.
   const cssUrlPlugin = { name: 'awiw-css-original-resource-urls', setup(build) {
@@ -117,8 +106,7 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   }
   for (const group of [...groups].reverse()) lines.splice(group.start, group.end - group.start + 1,
     `${group.indent}<link rel="stylesheet" href="${group.file}" data-app-styles="${group.sources.join('|')}" />`);
-  const index = lines.join('\n').replace('<script src="/src/route-preload.js" async></script>', '<script type="module" async src="/public/app/route-preload.js" data-app-source="/src/route-preload.js"></script>')
-    .replace('<script type="module" src="/src/app.js"></script>', '<script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>');
+  const index = lines.join('\n').replace('<script type="module" src="/src/app.js"></script>', '<script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>');
   // Existing vendor bundles retain their verbatim notices. Their ./NOTICE
   // pointers remain valid from both entry and shared-chunk directories.
   const notices = await readFile(join(vendorRoot, 'NOTICE'));

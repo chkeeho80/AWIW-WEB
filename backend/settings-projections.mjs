@@ -33,6 +33,8 @@ export function settingsDownloadSummary(value) {
 }
 
 export const settingsAssetNavigationSummary = value => pick(value, ['visibility', 'visible', 'activated']);
+/** null until the language is set once (the screen then hands over its browser's language). */
+export const settingsLanguageSummary = value => ({ locale: ['en', 'ko'].includes(value?.locale) ? value.locale : null });
 export function settingsContentRatingsSummary(value) {
   return { configured: value?.configured === true,
     levels: CONTENT_RATING_LEVELS.filter(level => Array.isArray(value?.levels) && value.levels.includes(level)),
@@ -49,5 +51,6 @@ export function settingsSummary(value) {
         categoryRules: Object.keys(value.downloads?.downloadRouting?.categories ?? {}).length,
         hubRules: Object.keys(value.downloads?.downloadRouting?.hub ?? {}).length } },
     assetNavigation: { scope: 'computer', ...settingsAssetNavigationSummary(value.assetNavigation) },
-    general: { scope: 'browser', serverReadable: false, fields: ['theme', 'locale', 'reducedMotion'] } };
+    language: { scope: 'computer', ...settingsLanguageSummary(value.language) },
+    general: { scope: 'browser', serverReadable: false, fields: ['theme', 'reducedMotion'] } };
 }

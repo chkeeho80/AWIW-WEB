@@ -46,7 +46,7 @@ registerMessages('shell', {
     appearance: 'Display and behavior', language: 'Language',  size: 'Interface size', sizeHelp: 'The workspace adapts to your window size.', motion: 'Reduce motion', 
     connection: 'Civitai connection', connectionHelp: 'Connection settings preview. API keys are not collected or stored yet.',  apiKey: 'Personal API key',  disconnected: 'Not connected', 
     downloadSettings: 'Download settings',  engine: 'Engine', downloadDestination: 'Choose a destination when selecting a file to download in Civitai.', saveSettings: 'Save settings',
-     storageUnavailable: 'Language changed for this session. Browser storage is unavailable.',  active: 'Active', attention: 'Attention'
+     active: 'Active', attention: 'Attention'
   },
   ko: {
     navYouTube:'YouTube',youtubeSettings:'YouTube 계정을 연결하고 내 채널과 업로드한 영상을 조회하세요.',
@@ -94,6 +94,6 @@ registerMessages('shell', {
     appearance: '표시와 동작', language: '언어',  size: '화면 크기', sizeHelp: '작업 공간은 창 크기에 맞춰 배치됩니다.', motion: '움직임 줄이기', 
     connection: 'Civitai 연결', connectionHelp: '연결 설정 미리보기입니다. API 키는 아직 입력하거나 저장하지 않습니다.',  apiKey: '개인 API 키',  disconnected: '미연결', 
     downloadSettings: '다운로드 설정',  engine: '엔진', downloadDestination: 'Civitai에서 다운로드할 파일을 선택할 때 저장 위치를 지정합니다.', saveSettings: '설정 저장',
-     storageUnavailable: '이번 세션의 언어를 변경했습니다. 브라우저 저장소를 사용할 수 없습니다.',  active: '진행 중', attention: '확인 필요'
+     active: '진행 중', attention: '확인 필요'
   }
 });

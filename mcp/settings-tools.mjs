@@ -39,6 +39,7 @@ const ratings = value => ({ ...pick(value, ['configured']),
   ...(Number.isSafeInteger(value?.revision) && value.revision >= 0 ? { revision: value.revision } : {}) });
 const navigation = value => ({ ...( ['auto', 'show', 'hide'].includes(value?.visibility) ? { visibility: value.visibility } : {}),
   ...pick(value, ['visible', 'activated']) });
+const language = value => ({ locale: ['en', 'ko'].includes(value?.locale) ? value.locale : null });
 const saveHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
 export function createSettingsTools(http, { allowSettingsWrite = false } = {}) {
@@ -67,6 +68,9 @@ export function createSettingsTools(http, { allowSettingsWrite = false } = {}) {
     tool('settings_content_ratings_update', 'Update Civitai content ratings',
       'Replace the local Civitai browsing-level selection with explicit PG/PG13/R/X/XXX choices. Reuses the existing policy revision and view refresh. Does not fetch content. Read settings_content_ratings_read after an uncertain response before repeating.',
       z.strictObject({ levels: z.array(z.enum(levels)).min(1).max(5) }), 'content-ratings', ratings, saveHints),
+    tool('settings_language_update', 'Change the screen language',
+      'Set the language AWIW screens are shown in: en (English) or ko (Korean). Open screens follow when the person comes back to the AWIW window. Changes menus and guidance only, never works or prompts. settings_read shows the current language; read it after an uncertain response before repeating.',
+      z.strictObject({ locale: z.enum(['en', 'ko']) }), 'language', language, saveHints),
     tool('settings_asset_navigation_update', 'Update component navigation visibility',
       'Set the computer-wide Components navigation preference to auto, show or hide. Does not alter the owner-controlled activated state, delete assets, register folders, scan or hash files. Read settings_read after an uncertain response before repeating.',
       z.strictObject({ visibility: z.enum(['auto', 'show', 'hide']) }), 'asset-navigation', navigation, saveHints),

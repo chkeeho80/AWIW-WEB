@@ -27,7 +27,7 @@ const GITHUB = 'https://github.com/Comfy-Org/ComfyUI';
 const GUIDES = { review: 'https://docs.comfy.org/installation/system_requirements', dependencies: 'https://docs.comfy.org/installation/manual_install#install-gpu-and-comfyui-dependencies' };
 const out = (url: string, label: string) => html`<a class="out" href=${url} target="_blank" rel="noopener noreferrer">${tr(label)}</a>`;
 /** "Name: value" lines in the fixed-width face; an unknown value reads "not detected". */
-export const factList = (rows: { label: string; value: string }[]) => html`<div class="facts-at">${facts(rows, tr('unknown'), true)}</div>`;
+export const factList = (rows: { label: string; value: string }[]) => html`<div class="facts-at">${facts(rows, tr('unknown'), 'mono')}</div>`;
 const buttonsOf = (buttons: readonly SetupButton[], ...ids: string[]) => buttons.filter(button => ids.includes(button.id));
 
 const scope = () => html`<section aria-label=${tr('managedScopeTitle')}><h3>${tr('managedScopeTitle')}</h3><ul class="dots">

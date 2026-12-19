@@ -15,6 +15,7 @@ import { controls } from '../../parts/controls.ts';
 import type { LogFilter } from '../../parts/log-view/lines.ts';
 import type { LogLabels } from '../../parts/log-view/log-view.ts';
 import type { Question } from '../../parts/question/question.ts';
+import { toClipboard } from '../../parts/clipboard.ts';
 import '../../parts/dialog/dialog.ts';
 import '../../parts/log-view/log-view.ts';
 import '../../parts/question/question.ts';
@@ -303,8 +304,8 @@ export class ComfyLauncher extends LitElement {
   }
 
   async #copy(text: string) {
-    try { await navigator.clipboard.writeText(text); this.context.toast(tr('copied'), { kind: 'success' }); }
-    catch (error) { this.context.toast(failureOf(error).message || tr('error'), { kind: 'error' }); }
+    if (await toClipboard(text)) this.context.toast(tr('copied'), { kind: 'success' });
+    else this.context.toast(tr('copyFailed'), { kind: 'error' });
   }
 
   #runs(view: LocalView) {

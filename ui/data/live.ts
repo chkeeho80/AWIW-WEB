@@ -6,6 +6,7 @@
 // - `set(value)` stores a value the screen already has (an action's answer). A round that started before it is
 //   thrown away and read again, so an older reply never overwrites it.
 // - pauseWhenHidden: while the page is hidden a due round is skipped and tried again after the same delay.
+import { appRequest } from '../../shared/app-request.js';
 
 type Live<T> = {
   get(): T;
@@ -31,6 +32,22 @@ export function failureOf(error: unknown): Failure {
   };
 }
 export const isAbort = (error: unknown) => (error as { name?: unknown } | null)?.name === 'AbortError';
+
+/** A server value as last read: `data` stays from the last good read; `error` says the latest read failed. */
+export type Reading<T> = { data: T | null; error: Failure | null };
+export const unread = <T>(): Reading<T> => ({ data: null, error: null });
+/** The `read` of a value that is one GET of `url`. */
+export function readFrom<T>(url: string, timeoutMs?: number) {
+  return async (current: Reading<T>, signal: AbortSignal): Promise<Reading<T>> => {
+    try {
+      const data: T = await appRequest(url, { signal: timeoutMs ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : signal });
+      return { data, error: null };
+    } catch (error) {
+      if (isAbort(error)) throw error;
+      return { ...current, error: failureOf(error) };
+    }
+  };
+}
 
 export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }: LiveOptions<T>): Live<T> {
   let value = initial, version = 0, running = false, again = false;
@@ -76,6 +93,22 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
       };
     },
     nudge() { if (!watchers.size) return; clearTimeout(timer); timer = undefined; void round(); },
+  };
+}
+
+/**
+ * "Watch closely": a value most parts read now and then (every 15 s) is read faster while a part that shows it in
+ * full holds one of these. `delay` asks `close()`; taking one asks the server at once.
+ */
+export function closeWatchers() {
+  let count = 0;
+  return {
+    close: () => count > 0,
+    take(live: { nudge(): void }) {
+      count++; live.nudge();
+      let held = true;
+      return () => { if (held) { held = false; count--; } };
+    },
   };
 }
 

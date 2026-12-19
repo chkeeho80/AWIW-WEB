@@ -3,8 +3,10 @@
 //   button.primary — the one lime button of a window or row
 //   button.word    — a word that acts: no box, no underline; [aria-pressed=true] marks the chosen word of a group
 //   button.quiet   — a fainter word (cancel, keep); .danger turns a word or primary red (remove, delete)
-//   label.field    — a caption over a filled input or textarea of one height (never an underline)
-//   label.switch   — a checkbox drawn as a switch
+//   label.field    — a caption over a filled input or textarea of one height (never an underline); .plain for proportional type;
+//                    .box for the squarer field of the settings pages (a select may sit in it too), .box.compact smaller type
+//   label.switch   — a checkbox drawn as a switch; .soft for the larger settings switch (a tinted track, the knob alone in
+//                    the colour --switch-on, the accent unless the screen sets another)
 //   details.fold   — a folding section opened by its summary word
 import { css } from 'lit';
 
@@ -38,8 +40,19 @@ export const controls = css`
     transition: background var(--duration-fast), box-shadow var(--duration-fast);
   }
   .field textarea { height: auto; min-height: 104px; padding: var(--spacing-16) var(--spacing-24); border-radius: var(--radius-24); line-height: var(--line-height-body); resize: vertical; }
+  /* .field.plain: words a person reads (a name, a key placeholder) in the screen's own type instead of mono */
+  .field.plain :is(input, textarea) { font: var(--font-size-16) var(--font-family-ui); }
   .field :is(input, textarea):focus { background: var(--color-line-strong); box-shadow: var(--shadow-ring-accent); }
   .field :is(input, textarea)::placeholder { color: var(--color-ink-faint); }
+  .field.box { gap: var(--spacing-12); font-size: var(--font-size-14); letter-spacing: .06em; }
+  .field.box :is(input, select) {
+    width: 100%; height: var(--spacing-48); padding: 0 var(--spacing-16); border: 0; border-radius: var(--radius-12); outline: 0;
+    background: var(--color-line); color: var(--color-ink); font: var(--font-size-16) var(--font-family-ui); color-scheme: dark;
+    transition: background var(--duration-fast), box-shadow var(--duration-fast);
+  }
+  .field.box :is(input, select):focus { background: var(--color-line-strong); box-shadow: var(--shadow-ring-accent); }
+  .field.box :is(input, select):disabled { opacity: .5; }
+  .field.box.compact :is(input, select) { padding: 0 var(--spacing-12); border-radius: var(--radius-8); font-size: var(--font-size-13); }
 
   .switch { display: inline-flex; align-items: center; gap: var(--spacing-12); cursor: pointer; }
   .switch input {
@@ -53,6 +66,10 @@ export const controls = css`
   .switch input:checked { background: var(--color-accent); }
   .switch input:checked::after { transform: translateX(14px); background: var(--color-on-accent); }
   .switch input:disabled { opacity: .45; cursor: default; }
+  .switch.soft input { width: 46px; height: 26px; background: var(--color-line); }
+  .switch.soft input::after { left: 4px; top: 4px; width: 18px; height: 18px; background: var(--color-ink-subtle); }
+  .switch.soft input:checked { background: color-mix(in srgb, var(--switch-on, var(--color-accent)) 22%, transparent); }
+  .switch.soft input:checked::after { transform: translateX(20px); background: var(--switch-on, var(--color-accent)); }
 
   .fold > summary { display: inline-block; list-style: none; cursor: pointer; color: var(--color-ink-muted); border-radius: var(--radius-8); padding: 2px var(--spacing-8); margin-left: calc(-1 * var(--spacing-8)); }
   .fold > summary::-webkit-details-marker { display: none; }

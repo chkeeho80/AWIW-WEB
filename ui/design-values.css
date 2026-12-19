@@ -28,6 +28,12 @@
   --color-info: #78BEFF;
   --color-progress: #F0B35A;
 
+  /* Light drawn on the settings globe (2026-12-19 decision 9): the warm white of every light head, ring and arc
+     (old 255,244,222; the ambered rings and arcs are this mixed towards the land colour), the land points, the sea points. */
+  --color-glow-warm: #FFF4DE;
+  --color-glow-land: #FFD696;
+  --color-glow-sea: #96BEFF;
+
   /* Type. Half sizes of the old screens round down to these. */
   --font-family-ui: 'Pretendard Variable', Inter, 'Segoe UI', sans-serif;
   --font-family-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
@@ -38,6 +44,7 @@
   --font-size-14: 14px;
   --font-size-16: 16px;
   --font-size-18: 18px;
+  --font-size-20: 20px;
   --font-size-22: 22px;
   --font-size-28: 28px;
   --font-size-36: 36px;

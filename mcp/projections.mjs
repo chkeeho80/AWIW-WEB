@@ -72,5 +72,6 @@ export function settingsSummary(value) {
       categoryRules: routing ? Object.keys(routing.categories ?? {}).length : count(summary?.categoryRules),
       hubRules: routing ? Object.keys(routing.hub ?? {}).length : count(summary?.hubRules) } },
   assetNavigation: pick(value.assetNavigation, ['scope', 'visibility', 'visible', 'activated'], 100),
-  general: { scope: 'browser', serverReadable: false, fields: ['theme', 'locale', 'reducedMotion'] } };
+  language: { scope: 'computer', locale: ['en', 'ko'].includes(value.language?.locale) ? value.language.locale : null },
+  general: { scope: 'browser', serverReadable: false, fields: ['theme', 'reducedMotion'] } };
 }

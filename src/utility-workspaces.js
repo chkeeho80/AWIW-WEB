@@ -1,59 +1,33 @@
 import {createLazyWorkspace, loadWorkspaceStyles} from './lazy-workspace.js';
 
-const settingsStyles=['/src/settings-workbench.css','/src/studio-settings.css'];
-const frame=body=>`<div class="live-utilities settings-v2 settings-v3-shell"><div class="settings-v2-panel"><div data-settings-panel>${body}</div></div></div>`;
-
-// Settings leaves share their frame, not their imports, reads, or pollers.
-// Tasks and History deliberately share one native Activity owner so its two
-// view states and existing source/identity navigation remain intact.
-export function createUtilityWorkspaces({escapeHtml,toast,navigate,openModel,openMedia,componentPreferences,appUpdates,
+// Settings is one screen rebuilt in ui/ (ui/screens/settings/index.ts): mounted once when the person comes to
+// #settings/*, told only show(leaf, params) while they move between its leaves and queries, unmounted when they leave.
+// Tasks and History deliberately share one native Activity owner so its two view states and existing source/identity
+// navigation remain intact.
+export function createUtilityWorkspaces({toast,navigate,settingsContext,
   document=globalThis.document,styleLoader=loadWorkspaceStyles,text=key=>key,onError,onReady,onPhase=()=>{}}={}) {
-  let active=null;
+  let active=null,settingsShown=false,screen=null;
   const report=phase=>{try{onPhase(phase);}catch{/* Optional local timing only. */}};
-  const ownerOptions={escapeHtml,toast,navigate,openModel,openMedia,componentPreferences,appUpdates};
   const shared={document,text,onError,onReady,
     styleLoader:async(doc,paths)=>{await styleLoader(doc,paths);report('styles');}};
-  function workspace(load,create,styles,{settings=false}={}) {
-    return createLazyWorkspace({...shared,styles,
-      load:async()=>{const module=await load();report('code');return module;},
-      create:module=>{
-        report('mount');
-        const owner=create(module);
-        let generation=0;
-        return {mount(target,...args){
-          const own=++generation;
-          target.innerHTML=settings?frame(owner.render(...args)):owner.render(...args);
-          const pending=owner.mount(settings?target.querySelector('[data-settings-panel]'):target,...args);
-          // Native Settings mount promises include their initial API reads.
-          // As before, show their disabled/read-only controls immediately;
-          // those owners retain their own errors and request-abort guards.
-          if(settings){
-            void Promise.resolve(pending).catch(()=>{if(own===generation)onError?.(text('workspaceLoadError'));});
-            return;
-          }
-          return pending;
-        },unmount:()=>{generation++;return owner.unmount();}};
-      }});
-  }
-  const updates=workspace(()=>appUpdates,owner=>owner||{render:()=>'',mount:()=>{},unmount:()=>{}},[...settingsStyles],{settings:true});
-  const downloads=workspace(()=>import('./download-settings.js'),module=>module.createDownloadSettings(ownerOptions),[...settingsStyles,'/src/download-settings.css'],{settings:true});
-  const connections=workspace(()=>import('./connection-settings.js'),module=>module.createConnectionSettings(ownerOptions),settingsStyles,{settings:true});
-  const youtube=workspace(()=>import('./youtube-connection-settings.js'),module=>module.createYouTubeConnectionSettings(ownerOptions),[...settingsStyles,'/src/youtube-connection-settings.css'],{settings:true});
-  const ai=workspace(()=>import('./ai-connection-settings.js'),module=>module.createAiConnectionSettings(ownerOptions),[...settingsStyles,'/src/settings-ai-v3.css'],{settings:true});
-  const records=workspace(()=>import('./records-day.js'),module=>module.createRecordsDay(ownerOptions),['/src/records-day.css']);
-  // Settings is the globe; the page a category opens is one of the settings pages above, mounted beside it.
-  const settingPages={updates,downloads,'ai-connections':ai,civitai:connections,youtube};
-  const globe=workspace(()=>import('./settings-globe.js'),module=>module.createSettingsGlobe({...ownerOptions,pages:{open(leaf,host,params){const page=settingPages[leaf];if(!page)return()=>{};void Promise.resolve(page.mount(host,params)).catch(()=>{});return()=>page.unmount();}}}),['/src/settings-globe.css']);
+  const records=createLazyWorkspace({...shared,styles:['/src/records-day.css'],
+    load:async()=>{const module=await import('./records-day.js');report('code');return module;},
+    create:module=>{report('mount');const owner=module.createRecordsDay({toast,navigate});
+      return {mount(target,...args){target.innerHTML=owner.render(...args);return owner.mount(target,...args);},unmount:()=>owner.unmount()};}});
+  const settings=createLazyWorkspace({...shared,
+    load:async()=>{const module=await import('../ui/screens/settings/index.ts');report('code');return module;},
+    create:module=>{report('mount');screen=module;
+      return {mount(target,leaf,params){module.mount(target,settingsContext,leaf,params);settingsShown=true;},unmount(){settingsShown=false;module.unmount();}};}});
   return {
     mount(target,category,leaf,params){
       active?.unmount();
       if(category==='tasks'||category==='activity'){
         active=records;return records.mount(target,category==='tasks'?'tasks':'history',params);
       }
-      active=globe;
-      // General is drawn by the globe itself; every other leaf opens its page beside it.
-      return globe.mount(target,leaf==='general'||settingPages[leaf]?leaf:'civitai',params);
+      active=settings;return settings.mount(target,leaf,params);
     },
+    /** Another settings leaf or query while settings is on screen; false when it is not (the shell mounts it then). */
+    showSettings(leaf,params){return active===settings&&settingsShown&&screen.show(leaf,params);},
     unmount(){active?.unmount();active=null;},
   };
 }

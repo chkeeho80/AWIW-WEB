@@ -91,7 +91,7 @@ export class EnvironmentWindow extends LitElement {
 
   render() {
     const view = this.view, busy = this.busy;
-    return html`<div class="where">${facts(view.facts.map(fact => ({ label: tr(fact.key), value: fact.value })), '', true)}</div>
+    return html`<div class="where">${facts(view.facts.map(fact => ({ label: tr(fact.key), value: fact.value })), '', 'mono')}</div>
       <div class="actions">
         <button type="button" class="word" ?disabled=${busy} @click=${() => this.screen.leave(() => this.screen.context.editRegistration())}>${tr('editRegistration')}</button>
         <button type="button" class="word" @click=${() => this.screen.context.navigate('comfy', 'workspace')}>${tr('workspace')}</button>

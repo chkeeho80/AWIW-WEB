@@ -1,1 +1,0 @@
-function n({checkboxHtml:e,nameHtml:t,browseAttributes:o,disabled:d=!1,icon:r}){return`<div class="folder-directory-entry">${e}<button type="button" class="folder-directory-row" ${o} ${d?"disabled":""}>${r("folder")}<span>${t}</span>${r("chevron-right")}</button></div>`}export{n as a};
