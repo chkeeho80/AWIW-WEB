@@ -1,12 +1,15 @@
 const STORAGE_KEY = 'awiw.language';
 const messages = { en: Object.create(null), ko: Object.create(null) };
 let locale = 'en';
+let chosen = false;
 try {
   const saved = globalThis.localStorage?.getItem(STORAGE_KEY);
-  if (saved === 'en' || saved === 'ko') locale = saved;
+  if (saved === 'en' || saved === 'ko') { locale = saved; chosen = true; }
 } catch { /* Storage may be unavailable; English remains the default. */ }
 
 export const getLocale = () => locale;
+// False while this browser only shows the default: nobody picked a language here, so it must not decide for the app.
+export const hasChosenLocale = () => chosen;
 
 // Pick the line for the current language from two written in place. Two argument orders grew up in the screens, so
 // both are kept here, once each, instead of a copy in every file: koEn(korean, english) and enKo(english, korean).
@@ -30,6 +33,7 @@ export function t(key, values = {}) {
 export function setLocale(next) {
   if (!['en', 'ko'].includes(next)) return false;
   locale = next;
+  chosen = true;
   let saved = true;
   try { globalThis.localStorage?.setItem(STORAGE_KEY, next); } catch { saved = false; }
   if (typeof document !== 'undefined') document.documentElement.lang = locale;
