@@ -36,12 +36,19 @@ export function activityLabel({action,now,was},L){
   }
 }
 
+// Parse the same edit question after removing either a calendar date or
+// a current-work introduction. A request to resume is a separate intent.
+export function asksWorkEdits(line){
+  const query=line.replace(/^(?:(?:우리|내가|나|직접) ){0,3}/,'');
+  return /^(?:마지막으로\s*)?(?:(?:뭐|뭘|무엇을)\s*(?:수정했|변경했|바꿨|편집했|고쳤)|어떤\s*자산으로\s*교체했)(?:지|더라|어|었지|었더라|나요|어요|냐)$/.test(query)||
+    /^(?:(?:최근|마지막으로|마지막)\s*)?(?:(?:수정|편집|변경)한\s*(?:내용|거)|(?:작업|수정|편집|변경)\s*(?:내역|기록|사항))(?:을|를)?\s*(?:보여|알려)\s*줘$/.test(query);
+}
+
 // Only a question about saved progress can be answered entirely on device.
 // A request to actually continue working stays with the selected AI.
 export function asksWorkHistory(line){
   if(line.length>160)return false;
   const query=line.replace(/^(?:레미(?:니크)?(?:야)?|reminique)[, ]+/i,'').replace(/[?？!~.ㅋㅎ ]+$/,'').replace(/^(?:(?:우리|내가|나|이\s*(?:작품|작업|영화)(?:에서)?|어제|아까|방금|지난번에?|저번에?|하던\s*작업|직접)\s*){0,5}/,'');
-  return /^(?:뭐\s*(?:하|만들)다(?:가)?\s*(?:말았|멈췄|했)|어디까지\s*(?:했|만들었|진행했)|(?:마지막으로\s*)?(?:(?:뭐|뭘|무엇을)\s*(?:수정했|바꿨|편집했|고쳤)|어떤\s*자산으로\s*교체했))(?:지|더라|어|었지|었더라|나요|어요|냐)$/.test(query)||
-    /^(?:최근|마지막으로|마지막)\s*(?:(?:수정|편집|변경)한\s*(?:내용|거)|(?:작업|수정|편집|변경)\s*(?:내역|기록|사항))(?:을|를)?\s*(?:보여|알려)\s*줘$/.test(query)||
+  return asksWorkEdits(query)||/^(?:뭐\s*(?:하|만들)다(?:가)?\s*(?:말았|멈췄|했)|어디까지\s*(?:했|만들었|진행했))(?:지|더라|어|었지|었더라|나요|어요|냐)$/.test(query)||
     /^(?:where (?:did (?:we|I) leave off|were we)|what did (?:I|we) (?:change|edit)(?: last)?|show (?:my |our )?recent (?:changes|edits))$/i.test(query);
 }

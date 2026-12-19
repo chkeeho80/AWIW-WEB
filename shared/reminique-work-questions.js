@@ -7,11 +7,15 @@ export const otherWork=/(?:다른|새로운|새)\s*(?:작품|프로젝트|방(?!
 const outside=/예시|번역|인용|(?:저장|기억|기록|참고)\s*하지|이번만|잊어|추천|제안|만들어\s*줘|어울릴|하면\s*좋|할까|말고|대신/;
 const questionWord=/뭐|뭘|무엇|어떻|어떡|어떤|어느(?!새)|무슨|누구(?!나)|얼마|몇(?!몇)|왜(?!냐)/;
 const past=/했|였|었|았|됐|뤘|뒀|췄|넣은|고른|골랐|정한|쓴|뺀|하기로|하자고/;
-function recalling(line){
+export function workRecallScope(line){
   if(!line||outside.test(line)||otherWork.test(line)||/[.。?!？"'“”‘’「」<>]/.test(line))return false;
   if(/\s(?:그리고|그런데|근데) |(?:정했|바꿨|했)고 |(?:하자|가자), /.test(line))return false;
   // A listening or shopping history is not a work decision.
   if(/(?:들은|들었던|듣던|듣고 있는|구매한|구입한|산) (?:노래|곡|음악)/.test(line))return false;
+  return true;
+}
+function recalling(line){
+  if(!workRecallScope(line))return false;
   if(/기억\s*(?:나|나니|나요|나지|하고 있어)$/.test(line))return true;
   if(/(?:알려 ?(?:줘|줄래|주세요)|상기시켜 ?줘)$/.test(line))
     return /정한|정해|정했던|정했|했던|하기로|기로 한|자고|고른|골랐|그때|지난번|저번|전에|원래|남은/.test(line);

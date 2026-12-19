@@ -73,6 +73,10 @@ export function workQuestionText(text){
     .replace(/^(?:레미(?:니크)?(?:야)?|reminique)[, ]+/i,'').replace(/\s+/g,' ');
 }
 
+export function asksStop(rest){
+  return /^(?:(?:왜|어디(?:에서|서)?(?: 왜)?|뭐 때문에) (?:작업을 )?(?:멈췄|멈춰 뒀|중단했|보류했|막혔|문제였|멈춘 거였|중단한 거였)(?:지|더라|어|었지|었더라|나요)|(?:멈춘|막힌|중단한|보류한) 이유(?:가|는)? (?:뭐였지|뭐야|뭐였더라|알려 ?줘)|(?:why|where) did we (?:stop|pause))$/i.test(rest);
+}
+
 // Both the star and a linked room answer these narrow questions from the
 // same current work. A new request or a reference to another work must fall
 // through rather than consulting an unrelated journal.
@@ -85,7 +89,7 @@ export function workContextQuestion(text){
   if(/^(?:(?:남은 |다음 )?(?:작업 |진행 )?순서(?:가|는|를)? (?:뭐였지|뭐야|어떻게 돼|어떻게 되지|알려 ?줘|보여 ?줘)|(?:다음엔|다음에|이제|먼저) (?:뭘|뭐|무엇을|뭐부터|어떤 작업부터) (?:해야 (?:돼|하지|하더라)|하기로 했지|하면 돼|하지)|what(?:'s| is) (?:next|the (?:work )?order))$/i.test(line))return {focus:'order'};
   const target=workTarget(line);
   const rest=target?.rest??line;
-  if(/^(?:(?:왜|어디(?:에서|서)?(?: 왜)?|뭐 때문에) (?:작업을 )?(?:멈췄|멈춰 뒀|중단했|보류했|막혔)(?:지|더라|어|었지|었더라|나요)|(?:멈춘|중단한|보류한) 이유(?:가|는)? (?:뭐였지|뭐야|뭐였더라|알려 ?줘)|(?:why|where) did we (?:stop|pause))$/i.test(rest))
+  if(asksStop(rest))
     return {focus:'stop',reason:/왜|때문|이유|^why/i.test(rest),...(target?{key:step('stopped',target.task).key}:{})};
 }
 export function matchesWorkContext(row,query){

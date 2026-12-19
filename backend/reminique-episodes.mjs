@@ -1,4 +1,6 @@
 import { localDateKey } from '../shared/local-day.js';
+import { sameDecisionTopic } from '../shared/reminique-decisions.js';
+import { previousOccasion } from '../shared/reminique-episodes.js';
 import { isResting } from '../shared/reminique-recall-order.js';
 import { activityLabel } from '../shared/reminique-work-activity.js';
 import { progressOf, workDecisions } from './reminique-work-decisions.mjs';
@@ -11,14 +13,25 @@ const weekday=name=>'월화수목금토일'.indexOf(name[0]);
 function windowFor({when,from},now){
   const today=new Date(now),index=(today.getDay()+6)%7;
   const day=n=>new Date(today.getFullYear(),today.getMonth(),today.getDate()+n).getTime();
-  if(!when||['지난번','저번','그때'].includes(when))return {since:day(-89),until:day(1)};
-  if(when==='지난주'||when==='이번주'){
-    const start=-index-(when==='지난주'?7:0);
+  if(!when||previousOccasion(when))return {since:day(-89),until:day(1)};
+  const date=/^(?:(\d{4})[년-])?(\d{1,2})[월-](\d{1,2})일?$/.exec(when);
+  if(date){
+    const [,year,month,d]=date.map(Number);
+    // Without a year, use the most recent occurrence, including December in January.
+    const future=month>today.getMonth()+1||(month===today.getMonth()+1&&d>today.getDate());
+    const y=date[1]?year:today.getFullYear()-(future?1:0);
+    const start=new Date(y,month-1,d);
+    if(start.getFullYear()!==y||start.getMonth()!==month-1||start.getDate()!==d)return {since:0,until:0};
+    return {since:start.getTime(),until:new Date(y,month-1,d+1).getTime()};
+  }
+  const week=when.startsWith('지지난주')?14:when.startsWith('지난주')?7:when.startsWith('이번주')?0:undefined;
+  if(when.endsWith('주')){
+    const start=-index-week;
     return {since:day(start),until:day(start+7)};
   }
   const offset={오늘:0,어제:-1,그제:-2,그저께:-2};
   const end=weekday(when.slice(-3));
-  const last=offset[when]??(end-index-(when.startsWith('지난주')||(!when.startsWith('이번주')&&end>index)?7:0));
+  const last=offset[when]??(end-index-(week??(end>index?7:0)));
   return {since:day(last-(from?(end-weekday(from)+7)%7:0)),until:day(last+1)};
 }
 
@@ -54,10 +67,12 @@ export function episodeFacts(records,query,visible,activity,now=Date.now()){
     // Rows arrive newest first. Parse even past versions from their original
     // sentence, never from the remaining order or a client-provided field.
     for(const record of records){
+      if(query.mode==='decision'&&!inside(record.at))continue;
       const row=verifiedEpisodeRecord(record,visible,now);
       if(!row)continue;
       const {id,at,decision:verified}=row;
       const {kind}=verified;
+      if(query.mode==='decision'&&!sameDecisionTopic(verified.subject,query.subject))continue;
       if(kind==='solution'){
         const target=solutionStep(verified.text);
         if(target&&!solutions.has(row.solutionFor))solutions.set(row.solutionFor,{at,key:target.key,text:verified.text});
@@ -70,29 +85,36 @@ export function episodeFacts(records,query,visible,activity,now=Date.now()){
         stops.set(id,stop);
         continue;
       }
-      if(query.mode==='trace'&&inside(at)){
-        const stage=progress?.type??(row.subject==='next'?'next':kind==='pending'?'pending':'decision');
-        add(at,stage,verified.text);
+      if((query.mode==='trace'||query.mode==='decision')&&inside(at)){
+        const stage=progress?.type??(kind==='pending'?'pending':'decision');
+        add(at,stage,verified.text,query.why&&verified.why?{why:verified.why}:undefined);
       }
     }
     // “지난번” can refer to a previously resolved occurrence of the same
     // problem. Require an explicit target and never move its fix to this one.
-    const previous=query.key&&['지난번','저번','그때'].includes(query.when);
+    const previous=query.key&&previousOccasion(query.when);
+    let answer;
     for(const [id,stop] of stops){
       if(query.key&&stop.key!==query.key)continue;
       const candidate=solutions.get(id);
       const fix=candidate?.key===stop.key&&candidate.at>stop.at?candidate:null;
       if(query.mode==='solution'){
-        if(previous&&!fix)continue;
-        if(!inside(stop.at)&&!(fix&&inside(fix.at)))continue;
-        add(stop.at,'stopped',stop.text);
-        if(fix)add(fix.at,'solution',fix.text);
-        break;
+        // A dated question selects a remedy by the day it worked. An
+        // unqualified question stays with the latest stop, even if unresolved.
+        if(fix&&inside(fix.at)){answer={stop,fix};break;}
+        if(previous||!inside(stop.at))continue;
+        answer??={stop};
+        if(!query.when)break;
+        continue;
       }
       if(inside(stop.at))add(stop.at,'stopped',stop.text);
       if(query.mode==='trace'&&fix&&inside(fix.at)){
         add(fix.at,'solution',fix.text,inside(stop.at)?{problem:stop.text}:undefined);
       }
+    }
+    if(answer){
+      add(answer.stop.at,'stopped',answer.stop.text);
+      if(answer.fix)add(answer.fix.at,'solution',answer.fix.text);
     }
   }
   if(query.mode==='edits'||query.mode==='trace'){

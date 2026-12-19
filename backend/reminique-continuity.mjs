@@ -756,7 +756,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   }
   function episode(key,query,review){
     const state=settings();
-    if(!key||!query||!state.active)return [];
+    if(!key||!query||query.mode==='unclear'||!state.active)return [];
     const records=query.mode==='edits'?[]:history.all(key,earliestRecall(Date.now()));
     return episodeFacts(records,query,row=>allowed(row,state),range=>review?.activity(state.omitted,range));
   }
