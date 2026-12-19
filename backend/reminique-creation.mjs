@@ -22,7 +22,7 @@ export function mediaKind(name) {
 // its results. A separate receipt names the inputs recorded at export time.
 export const receiptKey = info => createHash('sha256').update(JSON.stringify(info)).digest('hex');
 
-export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}={}) {
+export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,onImageWork,videoInputs=false}={}) {
   const receiptKeys=new Map(), boards=new Map(), order=new Map();
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();
   const catalog = new Map();
@@ -149,6 +149,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
           });
         }
         if (kind === 'image') {
+          if (onImageWork && valid(item.id)) onImageWork(keyOf(kind,item.id),s);
           add(edit?.source?.originalAssetId, 'original');
           add(s.characterEdit?.context?.sourceAssetId, 'reference');
           add(edit?.savedResult?.assetId, 'saved');
@@ -211,6 +212,14 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false}
         if (candidate.status !== 'complete') continue;
         let index;
         try { index = videoFile(candidate).fileIndex; } catch { continue; }
+        // Only a finished take's submitted inputs, never today's scene draft.
+        if (videoInputs && valid(candidate.promptId)) {
+          const env=candidate.environmentId, settings=candidate.settings;
+          origin(add,env,settings?.sourceId,'input');
+          origin(add,env,settings?.lastSourceId,'end');
+          origin(add,env,settings?.guideSourceId,'reference');
+          for(const id of rows(settings?.referenceSourceIds))origin(add,env,id,'reference');
+        }
         media(add, { kind:'job', environmentId:candidate.environmentId, promptId:candidate.promptId, fileIndex:index }, 'candidate', p.environmentId);
       }
     }

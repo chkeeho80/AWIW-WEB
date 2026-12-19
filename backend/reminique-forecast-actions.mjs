@@ -4,7 +4,7 @@ import { keyOf,receiptKey } from './reminique-creation.mjs';
 import { axis } from '../src/reminique-forecast.js';
 import { trialValues } from './reminique-retries.mjs';
 import { observeSituation,permitsSituation } from './reminique-situation.mjs';
-import { inputUse } from './reminique-result-feedback.mjs';
+import { inputUse } from './reminique-references.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { verifiedForecastOutputs } from './reminique-forecast-outputs.mjs';
@@ -126,7 +126,7 @@ export function createForecastActions(db,history,settings,onUse){
   history.onForecastCommit?.(committed);
   let eventTable;
   function uses(output,s,state,catalog,until){
-    eventTable??=db.prepare(`SELECT e.seq,e.owner,e.at,u.stamp FROM memory_events e
+    eventTable??=db.prepare(`SELECT e.seq,e.owner,e.at,e.action,e.was,e.now,u.stamp FROM memory_events e
     JOIN companion_forecast_uses u ON u.seq=e.seq WHERE e.asset=? AND e.at>=?
     AND NOT EXISTS(SELECT 1 FROM memory_events later WHERE later.owner=e.owner AND later.asset=e.asset
       AND later.seq>e.seq AND later.action IN ('removed','role','added'))
@@ -134,7 +134,7 @@ export function createForecastActions(db,history,settings,onUse){
     const {asset,stamp,at}=output;
     return eventTable.all(asset,new Date(at).toISOString()).flatMap(e=>{
       const key=e.owner.slice(2),w=catalog.get(key),time=Date.parse(e.at);
-      if(!w||key===s.owner||!permitsSituation(w.kind,state.omitted)||e.stamp!==stamp||!(time>at&&time<=Date.now()&&time<until))return [];
+      if(!w||key===s.owner||!inputUse(w.kind,e.action,e.was,e.now)||!permitsSituation(w.kind,state.omitted)||e.stamp!==stamp||!(time>at&&time<=Date.now()&&time<until))return [];
       return [{key,day:date(time),at:time,seq:e.seq}];
     });
   }

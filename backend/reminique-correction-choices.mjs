@@ -1,3 +1,4 @@
+import { inputUse } from './reminique-references.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 
 const day = 86400000;
@@ -9,10 +10,6 @@ const directions = {
 const topics = Object.keys(directions);
 const visible = (targets,blocked) => targets.every(target=>topics.some(topic=>
   !blocked.has(topic) && directions[topic].includes(target)));
-const roles = {
-  image:['original','reference'], motion:['input','reference'],
-  character:['canonical','portrait','front','back','fullbody','fullbodyBack','bodyFront','bodyBack','reference'],
-};
 
 // One row per comparison, not per slider. A saved copy and an expressed
 // preference are independent. Neither viewing a version nor leaving writes.
@@ -72,9 +69,7 @@ export function createCorrectionChoices({open,settings,now,painters,allowPicture
   // Only called for newly committed, eligible project links. Never infer
   // intent from a download, a job output, a removal or a file being indexed.
   function reuse(kind,action,asset,was,added) {
-    if (!isWorkspaceRequest() || !Object.hasOwn(roles,kind) || !['added','role'].includes(action)) return;
-    const input = text=>text.split(',').some(role=>roles[kind].includes(role));
-    if (!asset || input(was) || !input(added)) return;
+    if (!asset || !isWorkspaceRequest() || !['image','motion','character'].includes(kind) || !inputUse(kind,action,was,added)) return;
     const db = open();
     const pair = db.prepare(`SELECT * FROM memory_corrections WHERE copy<>''
       AND (asset=? OR copy=?)`).get(asset,asset);

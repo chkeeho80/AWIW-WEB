@@ -16,6 +16,7 @@ import { createConnections } from './reminique-connections.mjs';
 import { createWorkReader } from './reminique-works.mjs';
 import { createContinuity } from './reminique-continuity.mjs';
 import { createEditMemory } from './reminique-edit-memory.mjs';
+import { pictureReferences } from './reminique-references.mjs';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { readVisual } from './reminique-visual.mjs';
 import { createAssetKnowledge } from './reminique-assets.mjs';
@@ -59,7 +60,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
   const editMemory=createEditMemory(db);
-  const signals={db,conversations,creations,dataDir,excluded,editMemory,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
+  const signals={db,conversations,creations,dataDir,excluded,editMemory,libraryOrigin,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
     lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
     outcomes:memoryHistory?.imageChoices?.outcomes};
   dreamHost?.onYield?.(()=>{
@@ -343,7 +344,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             (typeof asset==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(asset)||
              typeof model==='string'&&/^[a-f0-9]{64}$/.test(model)));
           if(query.size||!valid)throw fail(400,'Unexpected render parameters.');
-          return {data:await memoryHistory.modelExperience.renders.read(()=>pictureSignals({...signals,signal}),signal,body)};
+          const version=memoryHistory.workVersion?.();
+          const read=onImageWork=>pictureSignals({...signals,signal,onImageWork});
+          const data=await memoryHistory.modelExperience.renders.read(read,signal,body);
+          return {data:version===memoryHistory.workVersion?.()?data:{items:[],processes:[],partial:true}};
         }
         if(body?.action==='compose'){
           const data=await memoryHistory.modelExperience.recall(body,async()=>{
@@ -464,12 +468,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
-      const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback}) : null;
+      const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback,videoInputs:!!libraryOrigin}) : null;
       const tests=trends||collector ? await verifiedTests(dataDir) : null;
       const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
       const groups=trends ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;
       const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded,
-        groups,picks=>editMemory.resolve(groups,picks,collector?.catalog)) : null;
+        groups,picks=>editMemory.resolve(groups,picks,pictureReferences(collector?.catalog))) : null;
       const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
       signal?.throwIfAborted();
       const picture = id && image(id, imagesOnly);

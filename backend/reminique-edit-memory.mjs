@@ -17,7 +17,7 @@ export function createEditMemory(db) {
   const put=db.prepare('INSERT OR REPLACE INTO memory_image_finals VALUES(?,?,?,?,?,?)');
   const remove=db.prepare('DELETE FROM memory_image_finals WHERE root=?');
 
-  function resolve(snapshot,picks,catalog,partial=false) {
+  function resolve(snapshot,picks,referenced,partial=false) {
     const tree=snapshot?.lineage?.();
     if (!tree) return;
     const {roots,parents,versions,changes}=tree;
@@ -30,13 +30,9 @@ export function createEditMemory(db) {
       const chosen=picks instanceof Set ? picks.has(id) : picks?.get(id)?.has(receiptKey(version.signature));
       if (chosen) work.picked.add(id);
     }
-    for (const {members,kind} of catalog?.values()||[]) {
-      if (kind==='imageEdit') continue;
-      for (const [id,roles] of members) {
-        if (!roles.has('reference') && !roles.has('input')) continue;
-        const work=works.get(roots.get(id)??id);
-        if (work) work.reused.add(id);
-      }
+    for (const id of referenced||[]) {
+      const work=works.get(roots.get(id)??id);
+      if (work) work.reused.add(id);
     }
     function pathTo(id) {
       const path=[id];

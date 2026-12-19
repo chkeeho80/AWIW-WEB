@@ -1,3 +1,4 @@
+import { renderProcesses } from './reminique-render-process.mjs';
 import { historyTransaction } from './reminique-history-recovery.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { completedOutput, matchingJobs, matchesOutputTime, revisionKey, runKey, soleImageOutput, visitImageFiles } from './reminique-evidence.mjs';
@@ -40,12 +41,18 @@ function observation(job,review,home) {
   const {prompt,modelName,recipeId,loras=[],generation={},...other}=job.settings;
   const cues=pictureExpressions(prompt).map(cue=>({...cue,
     state:review.checks.find(c=>c.topic===cue.topic)?.state}));
-  const {seed,steps,cfg,sampler,scheduler}=generation;
+  const {seed,steps,cfg,sampler,scheduler,...extraGeneration}=generation;
   const info={source:home?'home':'composer',recipe:recipeId,model:receiptKey([job.environmentId,recipeId,modelName]),
     loras:loras.map(l=>({key:receiptKey([job.environmentId,l.name]),model:l.strengthModel,clip:l.strengthClip})),
     seed,steps,cfg,sampler,scheduler,width:review.width,height:review.height,
     refined:!!other.includeRefiner,upscaled:!!other.includeUpscale,
     intent:home?.intent??imageIntent(prompt),edited:home?.edited,cues,values};
+  if(!home){
+    const {negativePrompt,width,height,includeRefiner,includeUpscale,...pipeline}=other;
+    info.promptKey=receiptKey(prompt);
+    info.negativeKey=receiptKey(negativePrompt??'');
+    info.otherKey=receiptKey([extraGeneration,pipeline]);
+  }
   // A control is comparable only when the entire remaining prompt, seed,
   // environment and pipeline agree. Do not strip arbitrary matching words.
   if(!Number.isSafeInteger(seed)||seed<0||other.includeRefiner||other.includeUpscale||other.remix||
@@ -181,19 +188,25 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
   // branch must take effect without rewriting any generation observation.
   async function read(experience,signal,{asset,model}={}) {
     const initial=scope();
-    if(!initial||!workMedia||!resultAssets)return {items:[]};
+    if(!initial||!workMedia||!resultAssets)return {items:[],processes:[]};
     const db=open(),start=now()-90*day;
     const filter=asset?' AND asset=?':model?" AND json_extract(data,'$.model')=?":'';
-    const query=db.prepare('SELECT asset,stamp,data FROM memory_render_samples WHERE at>?'+filter+' ORDER BY at DESC,asset LIMIT 257');
+    const query=db.prepare('SELECT asset,stamp,run,data FROM memory_render_samples WHERE at>?'+filter+' ORDER BY at DESC,asset LIMIT 257');
     const args=asset||model?[start,asset||model]:[start];
-    if(!query.get(...args))return {items:[]};
-    const state=await experience();
+    if(!query.get(...args))return {items:[],processes:[]};
+    const process=renderProcesses();
+    const state=await experience(process.collect);
     signal?.throwIfAborted();
-    if(closed||scope()!==initial)return {items:[]};
+    if(closed||scope()!==initial)return {items:[],processes:[]};
     const tree=state.decisions(),roots=state.groups;
-    if(!roots)return {items:[],partial:true};
+    if(!roots)return {items:[],processes:[],partial:true};
     const rows=query.all(...args);
-    const page=rows.slice(0,256).map(row=>({...row,info:JSON.parse(row.data)}));
+    const parse=row=>({...row,info:JSON.parse(row.data)});
+    const page=rows.slice(0,256).map(parse);
+    // A focused lookup can reach older siblings without scanning the catalog.
+    const runs=asset&&page.length&&!state.partial?process.neighbors(page[0].run,256):[];
+    const siblings=runs.length?db.prepare(`SELECT asset,stamp,run,data FROM memory_render_samples
+      WHERE run IN (SELECT value FROM json_each(?)) AND at>?`).all(JSON.stringify(runs),start).map(parse):[];
     // Search the whole retained interval, even when the baseline is outside
     // this page. Two possible controls are ambiguous and never averaged.
     const conditions=page.flatMap(({info})=>info.condition&&info.cues.length?[info.condition]:[]);
@@ -201,7 +214,7 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
       WHERE json_array_length(data,'$.cues')=0 AND at>?
         AND json_extract(data,'$.condition') IN (SELECT value FROM json_each(?))
       GROUP BY json_extract(data,'$.condition') HAVING count(*)=1`).all(start,JSON.stringify(conditions));
-    const ids=[...new Set([...page,...matches].map(r=>r.asset))];
+    const ids=[...new Set([...page,...siblings,...matches].map(r=>r.asset))];
     const allowed=workMedia().imageLibrary(ids,state.tests);
     const current=new Map(resultAssets(ids).map(item=>[item.id,item]));
     const live=({asset,stamp})=>{
@@ -212,8 +225,9 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
       const {condition,values}=JSON.parse(row.data);
       return [condition,values];
     }));
-    const items=page.filter(live).map(({asset,info})=>{
-      const {condition,...item}=info;
+    const visible=page.filter(live);
+    const items=visible.map(({asset,info})=>{
+      const {condition,promptKey,negativeKey,otherKey,...item}=info;
       item.picked=!!state.picks?.get(asset)?.has(receiptKey(current.get(asset).signature));
       item.referenced=!!state.referenced?.has(asset);
       const work=tree?.works.get(asset);
@@ -226,7 +240,8 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
       }
       return {asset,...item};
     });
-    return {items,partial:!!state.partial||rows.length>256};
+    const processes=visible.length?process.connect([...visible,...siblings.filter(live)],state,tree):[];
+    return {items,processes,partial:!!state.partial||rows.length>256};
   }
   return {prepare,wake,home,read,close(){closed=true;clearTimeout(timer);}};
 }
