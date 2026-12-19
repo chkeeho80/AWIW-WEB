@@ -16,7 +16,7 @@ const stamp=value=>Date.parse(value)||0;
 export function createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets}) {
   async function catalog(only,inspect,focus) {
     const found=new Map();
-    // Rebuild just this work's membership from the live saved state. A past
+    // Rebuild only the requested works' membership from the live saved state. A past
     // memory event may still mention a result that the creator has replaced.
     const graph=focus&&creationGraph({resolveTimelineJobs:!focus.direct}),pending=[],links=[];
     function add(kind,work,progress={},state) {
@@ -26,23 +26,24 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
       inspect?.(key,kind,work);
       const title=String(work.name||work.title||'').trim().slice(0,100);
       found.set(key,{key,kind,title,at:stamp(work.updatedAt||work.createdAt),...progress});
-      if(key!==focus?.key)return false;
+      if(key!==focus?.key&&!focus?.keys?.has(key))return false;
       if(focus.capture)focus.capture(kind,work,state);
-      if(focus.direct)focus.id=work.id;
       return true;
     }
     if (!only || only.kind==='canvas') {
       const canvas=await films();
-      const anchors=new Set();
+      const anchors=new Map();
       const references=canvas.reminiqueReferences(pending,board=>{
         const cuts=rows(board.nodes).filter(n=>n.kind==='video' || n.kind==='image');
         const complete=cuts.filter(n=>board.results?.[n.id]?.status==='done' && !board.results[n.id].earlier);
         if(add('canvas',board,{cards:cuts.length,done:complete.length})){
-          for(const node of rows(board.nodes))if(!board.results?.[node.id]?.earlier)anchors.add(node.id);
+          const current=new Set();
+          for(const node of rows(board.nodes))if(!board.results?.[node.id]?.earlier)current.add(node.id);
+          anchors.set(board.id,current);
         }
       });
       if(anchors.size){
-        const current=link=>link.owner===focus.id&&anchors.has(link.anchor)&&link.kind!=='earlier';
+        const current=link=>anchors.get(link.owner)?.has(link.anchor)&&link.kind!=='earlier';
         for(const link of rows(references))if(current(link))links.push(link);
         if(focus.direct)graph.films(links);
         else{
@@ -77,7 +78,7 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
         director() {},
       });
     }
-    if(focus?.direct)focus.members=graph.catalog.get(focus.key)?.members||new Map();
+    if(focus?.direct)focus.members=key=>graph.catalog.get(key)?.members||new Map();
     else if(graph?.catalog.has(focus.key)){
       await graph.resolveJobs(jobAssets,focus.signal);
       for(const [id,roles] of graph.catalog.get(focus.key).members){
@@ -92,18 +93,26 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
   }
   // Capture only direct links, just like the journal at save time. The
   // reader never serializes membership or fetches generated media.
-  async function review(key,only){
+  async function reviews(keys,only){
     const version=memoryHistory?.workVersion?.();
-    const focus={key:key??keyOf(only.kind,only.id),direct:true};
-    const work=(await catalog(only,null,focus)).get(focus.key);
-    return {work,activity(omitted,range){
-      if(!work||version===undefined||version!==memoryHistory.workVersion())return [];
-      try{
-        const {recording,incomplete}=memoryHistory.status();
-        if(!recording||incomplete)return [];
-        return memoryHistory.recentChanges(work,focus.members,resolveAssets,omitted,range);
-      }catch{return [];} // Optional facts must not block decisions or a reply.
-    }};
+    const focus={keys,direct:true};
+    const catalogued=await catalog(only,null,focus),result=new Map();
+    for(const key of keys){
+      const work=catalogued.get(key);
+      result.set(key,{work,activity(omitted,range){
+        if(!work||version===undefined||version!==memoryHistory.workVersion())return [];
+        try{
+          const {recording,incomplete}=memoryHistory.status();
+          if(!recording||incomplete)return [];
+          return memoryHistory.recentChanges(work,focus.members(key),resolveAssets,omitted,range);
+        }catch{return [];} // Optional facts must not block decisions or a reply.
+      }});
+    }
+    return result;
+  }
+  async function review(key,only){
+    key??=keyOf(only.kind,only.id);
+    return (await reviews(new Set([key]),only)).get(key);
   }
   // Reuse the same saved identities and direct asset membership as review().
   // Take the point before an AI reply. Check revocation again at commit.
@@ -118,7 +127,7 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
       }catch{ /* An incomplete observation must not prevent the conversation. */ }
     }};
     const selected=await catalog(only,null,focus);
-    const assets=[...focus.members.keys()];
+    const assets=[...focus.members(key).keys()];
     // A saved change during the answer can invalidate a live comparison.
     // A historical observation still belongs to the time the user spoke.
     const current=()=>workVersion===memoryHistory?.workVersion?.()&&version===memoryHistory?.choiceReferenceVersion?.();
@@ -129,5 +138,5 @@ export function createWorkReader({films,creations,jobAssets,memoryHistory,resolv
       return {...point,...(assets.length?{assets:assets.map(id=>keyOf('situation-asset',id))}:{})};
     }};
   }
-  return {catalog,find,review,capture};
+  return {catalog,find,review,reviews,capture};
 }

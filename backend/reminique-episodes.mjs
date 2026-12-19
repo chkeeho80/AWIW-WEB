@@ -150,6 +150,29 @@ export function appendSelections(rows,choices){
   if(more)rows[0].more=true;
 }
 
+// History and method selection must stop at the same task boundary.
+export function episodeWindow(original,target,read,following,now,add){
+  let until=now+1,closed,cancelled=false,hidden=false;
+  for(const record of following(original)){
+    // A hidden state can stop a search, never provide evidence or allow
+    // the next episode's completion to pass through it.
+    const step=progressOf(JSON.parse(record.content));
+    if(step?.key!==target.key)continue;
+    const row=read(record);
+    if(!row||step.type==='stopped'||step.type==='next'||closed&&step.type!=='incomplete'||
+       target.action&&step.action&&target.action!==step.action){
+      hidden=!row;
+      until=record.at;
+      break;
+    }
+    add?.(record,step.type,row.decision.text);
+    if(step.type==='cancelled'){cancelled=true;closed=record.at;break;}
+    if(step.type==='completed')closed=record.at;
+    else if(step.type==='incomplete')closed=undefined;
+  }
+  return {until,end:closed===undefined?until:Math.min(until,closed+1),closed,cancelled,hidden};
+}
+
 // Resolve a unique dated occurrence, or re-open the exact stop last shown.
 // A second interruption on the same task starts a separate history even
 // when its text, title and method are identical to the first one.
@@ -191,26 +214,10 @@ function outcomeFacts(query,{prior,records,parents,solutionsFor,following,activi
     }
   }
   if(query.byFix&&!query.relative&&!fix)return empty;
-  let until=now+1,closed,cancelled;
-  for(const record of following(original)){
-    // A hidden state can stop a search, never provide evidence or allow
-    // the next episode's completion to pass through it.
-    const step=progressOf(JSON.parse(record.content));
-    if(step?.key!==target.key)continue;
-    const row=read(record);
-    if(!row||step.type==='stopped'||step.type==='next'||closed&&step.type!=='incomplete'||
-       target.action&&step.action&&target.action!==step.action){
-      until=record.at;
-      break;
-    }
-    add(record,step.type,row.decision.text);
-    if(step.type==='cancelled'){cancelled=true;closed=record.at;break;}
-    if(step.type==='completed')closed=record.at;
-    else if(step.type==='incomplete')closed=undefined;
-  }
+  const {until,end,cancelled}=episodeWindow(original,target,read,following,now,add);
   if(fix&&fix.at>=until)return empty;
   const since=query.after&&query.focus==='changes'&&fix?fix.at:stop.at;
-  const range=prior?.range??{since,until:Math.min(until,closed===undefined?until:closed+1)};
+  const range=prior?.range??{since,until:end};
   const focus=query.focus??'changes';
   const links=!prior?.query&&(focus==='final'||focus==='story')?new Map():undefined;
   if(focus!=='status'){

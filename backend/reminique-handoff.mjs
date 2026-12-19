@@ -191,10 +191,12 @@ export function createWorkHandoff({workMemory,store,runs}){
     const purpose=free&&explanation;
     if(pastUse&&!purpose)return;
     const outcome=free&&outcomeRequest(text);
-    const {topic,accepts,pointed}=free&&!outcome&&experienceRequest(text)||{};
-    if(free&&!outcome&&!purpose&&!topic&&!pointed&&unresolvedHistory(request))return {state:'empty'};
+    const methodRequest=free&&!outcome&&experienceRequest(text);
+    const {topic,accepts,pointed,criteria}=methodRequest||{};
+    const specific=pointed||criteria;
+    if(free&&!outcome&&!purpose&&!topic&&!specific&&unresolvedHistory(request))return {state:'empty'};
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
-    if(!ordinary&&!topic&&!pointed&&!reaction&&!retry&&!outcome&&!purpose)return;
+    if(!ordinary&&!topic&&!specific&&!reaction&&!retry&&!outcome&&!purpose)return;
     const {works,continuity,reference}=await workMemory();
     const reportedAt=retry||outcome?.outcome?continuity.reportTime?.():undefined;
     const review=recall||episode?await works.review?.(link.key):null;
@@ -206,8 +208,9 @@ export function createWorkHandoff({workMemory,store,runs}){
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
       continuity.enabled()&&reference.read().revision===link.revision;
     if(!live())return {state:'paused'};
-    if(pointed){
-      const method=continuity.referencedMethod(link.key,catalog,link.revision,link.earlier,link.token,pointed);
+    if(specific){
+      const method=await continuity.requestedMethod(link.key,catalog,link.revision,link.earlier,link.token,methodRequest,signal,point);
+      if(!live())return {state:'paused'};
       if(!method)return {state:'empty'};
       return {state:'included',count:method.label?1:0,prompt:['<reminique_work>',method.prompt,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
     }

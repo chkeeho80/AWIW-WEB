@@ -54,22 +54,33 @@ export function createEditMemory(db) {
   const confirmed=db.prepare(`SELECT asset,root,stamp,at,1 AS active,0 AS seq FROM memory_image_finals
     WHERE asset IN (SELECT value FROM json_each($ids)) AND at<$until
     UNION ALL SELECT asset,root,stamp,at,0 AS active,seq FROM memory_image_past_finals
-    WHERE asset IN (SELECT value FROM json_each($ids)) AND at<$until ORDER BY at DESC,active DESC,seq DESC`);
-  async function selections({links,until},snapshot,allowed){
+    WHERE $history AND asset IN (SELECT value FROM json_each($ids)) AND at<$until ORDER BY at DESC,active DESC,seq DESC`);
+  async function selections({links,until,currentOnly=false},snapshot,allowed){
     const ids=JSON.stringify([...links.keys()]);
-    const candidates=()=>confirmed.iterate({ids,until:new Date(until).toISOString()});
-    const linked=row=>links.get(row.asset).at<=Date.parse(row.at);
+    const candidates=()=>confirmed.iterate({ids,history:Number(!currentOnly),until:new Date(until).toISOString()});
+    // For a recommendation, check all candidate episodes against one
+    // live gallery snapshot. Archived picks remain available to history.
+    const matching=row=>{
+      const link=links.get(row.asset),at=Date.parse(row.at);
+      if(currentOnly)return link.filter(item=>item.at<=at&&at<item.until);
+      return link.at<=at?[link]:[];
+    };
     let found=false;
-    for(const row of candidates())if(linked(row)){found=true;break;}
+    for(const row of candidates())if(matching(row).length){found=true;break;}
     if(!found)return [];
     const tree=(await snapshot())?.lineage?.();
     if(!tree)return [];
     const {valid,pathTo}=versionChecks(tree),result=[];
     for(const row of candidates()){
-      if(!linked(row)||!valid(row))continue;
+      const matches=matching(row);
+      if(!matches.length||!valid(row))continue;
       const path=pathTo(row.asset);
       if(!allowed(path))continue;
-      const link=links.get(row.asset);
+      if(currentOnly){
+        for(const item of matches)result.push(item.solution);
+        continue;
+      }
+      const [link]=matches;
       result.push({at:Date.parse(row.at),linkedAt:link.at,role:link.now,depth:path.length-1});
       if(result.length===2)break;
     }

@@ -40,6 +40,31 @@ function difficulty(text){
   return matches.length===1?matches[0]:undefined;
 }
 
+// Remove only the source of the method. In particular "취소한 작업은
+// 빼고" filters episodes, while "테두리는 빼고" still filters methods.
+const outcome=/((?:완료|완성|마무리|취소|(?:최종(?:본|안)?(?:으로)? ?)?채택|최종(?:본|안)?(?:으로)? ?(?:선택|확정|지정))(?:했(?:었)?던|됐던|한|된|하고|했고|하지 ?않은|되지 ?않은|본)|마친|끝낸|최종본)/;
+const item=/ *(?:작업물?|작품|경험|장면|이미지|결과물?|버전|사례|것|거|컷|건)?(?:들)?(?: ?중)?(?:에서|의|에|은|는|을|를|으로|로|과|와)?(?:만)?/;
+const used=/ *(?:(?:쓴|썼던|쓰던|사용한|적용한) *)?(?:(?:해결 ?)?(?:방법|방식|해결법)(?:만|은|을|으로|도)? *(?:그대로)?)?/;
+const exclusion=/ *(빼(?:고| ?줘| ?주세요)|제외(?:하고|해 ?줘|해 ?주세요)?|말고)?/;
+const source=new RegExp(outcome.source+item.source+used.source+exclusion.source,'g');
+function methodSource(words){
+  if(!/완료|완성|마무리|마친|끝낸|취소|채택|최종/.test(words))return {problem:words};
+  const criteria={local:/이 (?:작품|프로젝트|작업)|여기서/.test(words)};
+  const problem=words.replace(source,(_,verb,exclude)=>{
+    const kind=verb.startsWith('취소')?'cancelled':/최종|채택/.test(verb)?'adopted':'completed';
+    const include=!exclude&&!/지 ?않은/.test(verb);
+    if(exclude&&/지 ?않은/.test(verb)||!include&&kind!=='cancelled'||criteria[kind]===!include)criteria.invalid=true;
+    criteria[kind]=include;
+    return ' ';
+  }).trim();
+  // A current instruction to finish the scene is not past evidence.
+  if(problem===words&&!/취소|채택|미완|최종본|완료된|완성된/.test(words))return {problem:words};
+  if(problem===words||criteria.completed&&criteria.cancelled||
+     /미완|(?:못|안) ?(?:완료|완성|취소|채택)|또는|혹은|거나|아니면/.test(words)||
+     /완료|완성|취소|채택|최종/.test(problem))criteria.invalid=true;
+  return {problem:problem.replace(/참고해 ?(?:줘|주세요|서)/g,' '),criteria};
+}
+
 // Apply scope, opt-outs and indirect-speech checks to the entire message
 // before separating an instruction from the symptom it qualifies.
 function presentProblem(message,reference){
@@ -53,30 +78,40 @@ function presentProblem(message,reference){
   if(!problem||!canRecordWork(problem.replace(/피하고 싶어(?:요)?(?=$|[.,!。])/g,'피해')))return;
   const refusal=/기억|참고|예전|과거|이전|거절|다르게|그만|필요 ?없/;
   const resolved=/아니|아냐|안 ?(?:묻|어색|어두|어둡|어둬|가려|꼬)|좋아|좋네|괜찮|해결(?!해(?: ?(?:줘|주|줄|볼|봐)|$))|고쳤|잘 ?(?:보여|들려)|의도|일부러|좋겠|놔둬|내버려|그게 ?목표/;
-  const narration=/취소|보류|멈췄|중단|했었|했는데|했어|됐네|됐어|았어|었어|였다|예시|설명|비교|인용|문구|계획|코드|디버그|번역|영어로|실험|[<>]/;
+  const narration=/보류|멈췄|중단|했었|했는데|했어|됐네|됐어|았어|었어|였다|예시|설명|비교|인용|문구|계획|코드|디버그|번역|영어로|실험|[<>]/;
   // Remove only the pointer itself, never a condition elsewhere in the brief.
   const rest=reference?problem.replace(reference,'').replace(/^(?:을|를|으로|로)? *그대로 /,' '):problem;
-  if(failedAttempt(rest)||refusal.test(rest)||resolved.test(rest)||narration.test(rest))return;
-  return rest;
+  const parsed=methodSource(rest);
+  if(failedAttempt(rest)||refusal.test(parsed.problem)||resolved.test(parsed.problem)||narration.test(rest))return;
+  return parsed;
 }
 
 export function experienceRequest(message){
   const reference=solutionReference(message);
-  const problem=presentProblem(message,reference);
-  if(!problem)return;
+  const input=presentProblem(message,reference);
+  if(!input)return;
+  const {problem,criteria}=input;
   const request=methodRequest(problem);
-  if(!request||/않|말자|말아|원해|원하/.test(request.problem))return reference?{pointed:()=>false}:undefined;
-  const topic=difficulty(request.problem)?.[0];
-  if(reference)return {pointed:method=>
+  const invalid=!request||/않|말자|말아|원해|원하/.test(request.problem);
+  const topic=invalid?undefined:difficulty(request.problem)?.[0];
+  if(criteria){
+    if(!topic&&!reference){
+      if(!/방법|방식|해결법|추천|제안|고쳐|적용/.test(message))return;
+      criteria.local=true;
+      criteria.subject=problem;
+    }
+    if(invalid||!reference&&/(?:그 ?때|방금|아까|어제|그제|[월화수목금토일]요일|\d+월 ?\d+일)/.test(problem))criteria.invalid=true;
+  }
+  if(reference)return {criteria,pointed:method=>!invalid&&
     (topic?topic===method.topic:!differentSubject(method.topic,request.problem))&&
     (!request.accepts||request.accepts(method.label))};
-  if(topic)return {topic,accepts:request.accepts};
+  if(topic||criteria)return {topic,accepts:request?.accepts,criteria};
 }
 
 // A caller that can only consume a topic must never drop its constraints.
 export function experienceTopic(message){
   const request=experienceRequest(message);
-  if(!request?.accepts)return request?.topic;
+  if(!request?.accepts&&!request?.criteria)return request?.topic;
 }
 
 const add=/^(?:넣|추가)/,alter=/^(?:바|조정|맞)/,lower=/^(?:낮|줄)/;
@@ -137,7 +172,7 @@ export function verifiedRemedy(record,parent,visible,now,catalog){
   const stop=verifiedEpisodeRecord(prior,visible,now);
   if(!stop||stop.workKey!==fix.workKey)return;
   const remedy=remedyFor(stop.decision,fix.decision);
-  if(remedy)return {remedy,prior,key:fix.workKey};
+  if(remedy)return {remedy,prior,key:fix.workKey,stop,record};
 }
 
 export const omittedMethod=(omitted,topic)=>omitted.has('sound')&&['music','effect','speech'].includes(topic)||

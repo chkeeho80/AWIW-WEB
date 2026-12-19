@@ -1,4 +1,4 @@
-import { refersTo } from './reminique-remedy-methods.mjs';
+import { differentSubject, refersTo } from './reminique-remedy-methods.mjs';
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
@@ -12,7 +12,8 @@ import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './rem
 import { experienceRequest, experienceHint, remedyFor, verifiedRemedy, omittedMethod } from './reminique-remedies.mjs';
 import { episodeQuestion } from '../shared/reminique-episodes.js';
 import { allowsWorkSignal } from './reminique-signals.mjs';
-import { episodeFacts, interpretEpisode, solutionParent, appendSelections } from './reminique-episodes.mjs';
+import { createRemedySelection } from './reminique-remedy-selection.mjs';
+import { episodeFacts, episodeWindow, verifiedEpisodeRecord, interpretEpisode, solutionParent, appendSelections } from './reminique-episodes.mjs';
 import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
 import { randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
@@ -112,9 +113,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const byProblem=`WHERE kind='solution' AND ${fixTopic}=? AND ${workField}`;
   const multipleCaptions=db.prepare(`SELECT 1 FROM companion_memories
     WHERE kind='solution' AND ${fixTopic}='caption' LIMIT 1 OFFSET 1`);
+  const localFixes=select("WHERE "+workField+"=? AND kind='solution'");
   const workFixes=db.prepare(`SELECT rowid,* FROM companion_memories ${byProblem}=? ORDER BY at DESC,rowid DESC`);
   const otherOwners=db.prepare(`SELECT DISTINCT ${workField} AS owner FROM companion_memories ${byProblem}<>?`);
-  function* fixesFor(topic,key,catalog,complete){
+  function* fixesFor(topic,key,catalog,complete,local){
     indexEarlierFixes();
     // Seek each work separately. Once it has its strongest match, skip
     // all its older duplicates without reading and parsing their text.
@@ -125,7 +127,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       }
     }
     yield* fromWork(key);
-    if(complete(key))return;
+    if(local||complete(key))return;
     for(const {owner} of otherOwners.iterate(topic,key)){
       if(catalog.has(owner))yield* fromWork(owner);
     }
@@ -137,7 +139,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     "AND json_extract(content,'$.label')=? AND json_extract(content,'$.rejected')=0 AND at<?");
   const byNote=select("WHERE kind='note' AND area=? AND json_extract(content,'$.text')=?");
   const reasonsOnly=select("WHERE kind='reason'");
-  const one=db.prepare('SELECT * FROM companion_memories WHERE id=?');
+  const one=db.prepare('SELECT rowid AS seq,* FROM companion_memories WHERE id=?');
   const expire=db.prepare("DELETE FROM companion_memories WHERE kind='reason' AND at<=?");
   // Old pins and recently reused memories can still qualify. Include their
   // work's decisions so a newer, now faint correction always wins.
@@ -569,21 +571,96 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return result;
     };
   }
-  // A direct reference is a lookup, never a request to rank the latest
-  // candidates. Recheck both identities after work lookup and just before use.
-  function referencedMethod(key,catalog,revision,before,channel,pointed){
-    const state=settings();
+  // Reuse the episode boundary that history displays. A later stop, a
+  // withdrawn entry or a new plan must not lend this fix its completion.
+  function outcomeWindow(pair,criteria,visible,now){
+    const {prior,stop,key,record}=pair;
+    const target=progressOf(stop.decision);
+    if(target?.type!=='stopped')return;
+    const window=episodeWindow(prior,target,r=>verifiedEpisodeRecord(r,visible,now),
+      start=>following.iterate(key,start.at,start.seq),now);
+    if(window.hidden||record.at>=window.end||
+       criteria.completed&&(window.closed===undefined||window.cancelled)||
+       criteria.cancelled!==undefined&&window.cancelled!==criteria.cancelled)return;
+    return window;
+  }
+  async function adoptedMethods(candidates,state,signal){
+    if(!selections||!allowsWorkSignal('image',state.omitted))return new Set();
+    const links=new Map();
+    // Read membership once for all matching works and check the active
+    // gallery once for all linked versions, regardless of episode count.
+    const reviews=await works.reviews(new Set(candidates.map(({pair})=>pair.key)));
+    let until=0;
+    for(const {pair,window} of candidates){
+      signal.throwIfAborted();
+      const {key,record}=pair;
+      const assets=new Map();
+      reviews.get(key).activity(state.omitted,{since:record.at,until:window.end,links:assets});
+      const end=window.cancelled?window.end:window.until;
+      for(const [id,link] of assets){
+        if(!links.has(id))links.set(id,[]);
+        links.get(id).push({at:link.at,until:end,solution:record.id});
+        until=Math.max(until,end);
+      }
+    }
+    return new Set(links.size?await selections({links,until,currentOnly:true},signal):[]);
+  }
+  // Explicit pointers narrow the search to one exact pair, even when a
+  // different episode would qualify. Never pass an unrelated plan as context.
+  async function requestedMethod(key,catalog,revision,before,channel,{pointed,criteria,topic,accepts},signal,point){
+    const state=settings(),now=Date.now();
     if(!state.active||revision!==state.auto.revision||!catalog.has(key))return;
-    const position=positionFor(pages.get(before),key,channel,episodeVersion(state));
-    if(position&&!channel)pages.delete(before);
-    const pair=position?.solutionId&&verifiedRemedy(one.get(position.solutionId),id=>one.get(id),
-      row=>row.workKey===key&&allowed(row,state),Date.now(),catalog);
-    if(!pair||pair.prior.id!==position.stopId||omittedMethod(state.omitted,pair.remedy.topic))
-      return {prompt:'방금 확인한 해결 방법을 특정할 수 없습니다. 최근 방법을 대신 쓰거나 추측하지 말고 어떤 방법인지 짧게 물어보세요.'};
-    const {topic,label}=pair.remedy;
-    if(!pointed(pair.remedy)||feedbackFor(key,topic,state).some(row=>row.label===label))
-      return {prompt:'앞서 확인한 방법을 현재 조건에 그대로 적용할 수 없습니다. 다른 기록으로 대체하지 말고 현재 요청을 먼저 확인하세요.'};
-    return {topic,label,prompt:'방금 확인한 사건에서 도움이 됐던 방법은 “'+label+'”입니다. 사용자가 가리킨 이 방법만 현재 요청 범위에서 참고하세요. 새 조건과 제약이 우선입니다. 이전 작업 상태를 이어받거나 실행 권한을 추측하지 마세요.'};
+    const version=episodeVersion(state);
+    const missing={prompt:'요청한 조건에 맞는 해결 방법을 특정할 수 없습니다. 다른 기록으로 대체하거나 추측하지 말고 어떤 방법인지 짧게 물어보세요.'};
+    if(criteria?.invalid)return missing;
+    const visible=row=>allowed(row,state);
+    const verify=r=>verifiedRemedy(r,id=>one.get(id),visible,now,catalog);
+    let specific;
+    if(pointed){
+      const position=positionFor(pages.get(before),key,channel,version);
+      if(position&&!channel)pages.delete(before);
+      const pair=position?.solutionId&&verify(one.get(position.solutionId));
+      if(!pair||pair.key!==key||pair.prior.id!==position.stopId||!pointed(pair.remedy))return missing;
+      topic=pair.remedy.topic;
+      specific=pair;
+    }else if(!topic){
+      // A source alone cannot choose between unrelated problems.
+      const topics=new Set();
+      for(const record of localFixes.iterate(key)){
+        const pair=verify(record);
+        if(pair&&!omittedMethod(state.omitted,pair.remedy.topic))topics.add(pair.remedy.topic);
+        if(topics.size>1)return missing;
+      }
+      [topic]=topics;
+      if(topic&&differentSubject(topic,criteria.subject))return missing;
+    }
+    if(!topic||omittedMethod(state.omitted,topic))return missing;
+    const blocked=new Set(feedbackFor(key,topic,state).map(row=>row.label));
+    const selection=createRemedySelection({topic,key,now,visible,current:currentSituation(point,key,state),
+      goalAt:(owner,at)=>goalAt.get(owner,at)});
+    const consider=({remedy,key,prior,record})=>selection.consider(remedy.label,key,prior,record);
+    const candidates=[];
+    const records=specific?[specific.record]:fixesFor(topic,key,catalog,selection.complete,criteria.local);
+    for(const record of records){
+      const pair=specific??verify(record);
+      if(!pair||pair.remedy.topic!==topic||blocked.has(pair.remedy.label)||accepts&&!accepts(pair.remedy.label))continue;
+      const window=criteria&&outcomeWindow(pair,criteria,visible,now);
+      if(criteria&&!window)continue;
+      if(criteria?.adopted)candidates.push({pair,window});
+      else consider(pair);
+    }
+    if(candidates.length){
+      let chosen;
+      try{chosen=await adoptedMethods(candidates,state,signal);}
+      catch{signal.throwIfAborted();return missing;}
+      const live=settings();
+      if(closed||signal.aborted||!live.active||episodeVersion(live)!==version)return;
+      for(const {pair} of candidates)if(chosen.has(pair.record.id))consider(pair);
+    }
+    const label=selection.choice();
+    if(!label)return missing;
+    const source=pointed?'방금 확인한 사건에서':'요청한 조건에 맞는 기록에서';
+    return {topic,label,prompt:source+' 도움이 됐던 방법은 “'+label+'”입니다. 이 방법만 현재 요청 범위에서 참고하세요. 새 조건과 제약이 우선입니다. 이전 작업 상태를 이어받거나 실행 권한을 추측하지 마세요.'};
   }
   function experience(topic,key,catalog,revision,capture,point,{confirm,accepts}={}){
     const state=settings();
@@ -650,7 +727,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const reaction=remedyReaction(receipt,message);
     const retry=work&&!reaction&&!reused.length&&(free||(rows.length===1&&rows[0].kind==='solution'))&&retryReport(message,receipt);
     const request=free&&!reaction&&!retry&&outcomeRequest(message);
-    const {topic,accepts,pointed}=free&&!reaction&&!retry&&!request&&experienceRequest(message)||{};
+    const method=free&&!reaction&&!retry&&!request&&experienceRequest(message);
+    const {topic,accepts,pointed,criteria}=method||{};
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'||retry||request?.outcome?reserve(1):undefined;
     const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed,request||(!rows.length&&retry?.topic),at);
@@ -689,19 +767,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       voice:persona?.voice,
       verdict:request?.outcome||retry?()=>reviewForecasts.feedback(settings(),keyOf(work.kind,work.id),at):undefined,
       forecast:request&&!request.outcome?()=>current()&&forecast(request,keyOf(work.kind,work.id),point,autoRevision):undefined,
-      readExperience:(topic||reaction||pointed)?async(revision,bound)=>{
+      readExperience:(topic||reaction||pointed||criteria)?async(revision,bound)=>{
         if(revision!==autoRevision||!current())return;
         if(reaction)return reactionHint;
         const key=keyOf(work.kind,work.id);
-        if(pointed){
-          const catalog=await works.catalog();
-          if(bound.aborted||!current())return;
-          referenced=referencedMethod(key,catalog,revision,before,undefined,pointed);
-          return referenced?.prompt;
-        }
-        comparisonPoint=await capture(key,[],null,undefined,displayed,topic);
+        if(!pointed&&topic)comparisonPoint=await capture(key,[],null,undefined,displayed,topic);
         const catalog=comparisonPoint?.catalog??await works.catalog();
         if(bound.aborted||!current())return;
+        if(pointed||criteria){
+          referenced=await requestedMethod(key,catalog,revision,before,undefined,method,bound,comparisonPoint);
+          if(!bound.aborted&&current())return referenced?.prompt;
+          return;
+        }
         return experience(topic,key,catalog,revision,next=>{offer=next;},comparisonPoint,{accepts});
       }:undefined,
       comparison(){
@@ -1126,7 +1203,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,close,explainReuse,snapshot,episode,readEpisode,decisionCursor,experience,referencedMethod,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,close,explainReuse,snapshot,episode,readEpisode,decisionCursor,experience,requestedMethod,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }
