@@ -1,8 +1,8 @@
 import { enKo } from '../shared/i18n.js';
 import {createModelDownloadFlow,renderModelFileGroups} from './model-download.js';
-import {renderCivitaiCreatorActions,createCreatorFeedPicker} from './civitai-creator-actions.js';
+import { openCreatorFeed, closeCreatorFeed } from '../ui/parts/civitai/creator-feed.ts';
 import {describeCivitaiFile} from './civitai-file-presentation.js';
-import {contentRatingSummary} from './civitai-content-ratings.js';
+import { ratingSummary } from '../ui/parts/civitai/ratings.ts';
 import {pageZoom,logicalRect} from './ui-geometry.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequest } from '../shared/app-request.js';
@@ -12,7 +12,7 @@ export function createCivitai({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>
   const tr=enKo;
   const state={q:'',type:'',creator:'',sort:'',submitted:null,searched:false,detail:false,mediaIndex:0,
     items:[],versions:[],version:null,cursor:null,busy:false,contextLoading:false,contextReady:false,contextError:'',error:'',sources:[],destination:'',downloadFolderPath:'',settings:null,downloadPlan:null,hideDownloadNotice:false,fileId:0,baseModel:'',hideOwned:false,recent:[],started:false,descOpen:false,baseCatalog:[],baseOpen:false};
-  let root=null,generation=0,abort=null,pendingSearch=false,creatorFeedPicker=null,searchQuery=null,queued=false,typeTimer=0,hoverTimer=0,hoverTile=null,bigTimer=0,sizeWatch=null;
+  let root=null,generation=0,abort=null,pendingSearch=false,searchQuery=null,queued=false,typeTimer=0,hoverTimer=0,hoverTile=null,bigTimer=0,sizeWatch=null;
   let contentRatings={configured:false,mask:0,revision:0,levels:[]},ratingsReload=false;
   const scroll={results:0,info:0,files:0,detail:0};
   const tileHtml=new WeakMap();
@@ -123,7 +123,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
 <form id="c-search-form" class="sv-head" autocomplete="off"><small class="sv-eyebrow">${tr('Civitai search','Civitai 검색')}</small><input id="c-query" class="sv-q" aria-label="${tr('Search Civitai','Civitai 검색')}" placeholder="${tr('What are you looking for?','무엇을 찾을까요')}" value="${esc(state.q)}" spellcheck="false" autocomplete="off">
 <div class="sv-words"><span class="sv-group" data-sv="types" role="group" aria-label="${tr('Model type','모델 종류')}">${typesView()}</span><span class="sv-group sv-more"><span class="sv-base"><input id="c-base" class="sv-field" value="${esc(state.baseModel)}" placeholder="${tr('Any base model','기반 모델 아무거나')}" aria-label="${tr('Base model','기반 모델')}" aria-haspopup="listbox"><span class="sv-bases" data-sv="bases" role="listbox" aria-label="${tr('Base models','기반 모델 목록')}" hidden></span></span><input id="c-creator" class="sv-field" value="${esc(state.creator)}" placeholder="${tr('Any creator','만든 사람 아무나')}" aria-label="${tr('Creator','제작자')}"></span><span class="sv-group sv-more" data-sv="sorts">${sortsView()}</span></div>
 <p class="sv-help" data-sv="help">${helpView()}</p></form>
-<button type="button" class="sv-tool sv-ratings" data-c-action="content-ratings" title="${tr('Choose which content ratings to show','표시할 콘텐츠 등급 고르기')}">${tr('Showing','보는 등급')} · ${esc(contentRatingSummary(contentRatings))}</button>
+<button type="button" class="sv-tool sv-ratings" data-c-action="content-ratings" title="${tr('Choose which content ratings to show','표시할 콘텐츠 등급 고르기')}">${tr('Showing','보는 등급')} · ${esc(ratingSummary(contentRatings))}</button>
 <p class="sv-state" data-sv="state" role="status">${stateView()}</p>
 <div class="sv-wall" data-c-scroll="results"><div class="sv-inner" data-sv="wall"></div></div>
 <button type="button" class="sv-veil" data-c-action="back" tabindex="-1" aria-label="${tr('Close','닫기')}"></button><figure class="sv-big" data-sv="big" hidden></figure><aside class="sv-model" data-sv="model" aria-label="${tr('Model details','모델 상세')}"></aside>
@@ -202,7 +202,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
     for(const [id,key] of [['c-base','baseModel'],['c-creator','creator']]){const input=root.querySelector('#'+id);if(input&&input.value!==state[key]&&root.ownerDocument.activeElement!==input)input.value=state[key];}
     paintBases();
     part('types',typesView());part('sorts',sortsView());part('help',helpView());part('state',stateView());
-    const ratings=root.querySelector('.sv-ratings'),summary=`${tr('Showing','보는 등급')} · ${contentRatingSummary(contentRatings)}`;if(ratings&&ratings.textContent!==summary)ratings.textContent=summary;
+    const ratings=root.querySelector('.sv-ratings'),summary=`${tr('Showing','보는 등급')} · ${ratingSummary(contentRatings)}`;if(ratings&&ratings.textContent!==summary)ratings.textContent=summary;
     const walled=patchWall();
     const chosen=open?String(state.version.modelId||state.version.id):'';
     for(const node of root.querySelectorAll('.sv-tile'))node.classList.toggle('is-sel',node.dataset.modelId===chosen);
@@ -317,7 +317,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
       if(state.busy||state.contextLoading||!contentRatings.configured)return;
       if(action==='retry-context'){captureScroll();void hydrateContext();return;}
       if(action==='download'&&!state.contextReady)return;
-      if(action==='creator-feed'){creatorFeedPicker?.open(b.dataset.creatorUsername,b);return;}
+      if(action==='creator-feed'){openCreatorFeed(b.dataset.creatorUsername,{toast});return;}
       if(action==='download-settings'){root.querySelector('#c-download-dialog')?.close();state.downloadPlan=null;state.hideDownloadNotice=false;navigate('settings','downloads');return;}
       if(action==='close-download'){state.downloadPlan=null;state.error='';refresh();return;}
       if(action==='preview'){const dialog=root.querySelector('#c-preview-dialog');dialog.querySelector('#c-preview-body').innerHTML=`<img src="${esc(value)}" alt="">`;dialog.showModal();return;}
@@ -353,7 +353,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
     finally{if(current===generation&&state.contextLoading){state.contextLoading=false;refresh();}}
   }
   function mount(element){
-    creatorFeedPicker?.destroy();creatorFeedPicker=createCreatorFeedPicker({escapeHtml:esc,toast});root=element;abort=new AbortController();globalThis.document?.body?.classList.add('civitai-search-open','civitai-workbench-page');root.innerHTML='';bind();root.ownerDocument?.addEventListener?.('keydown',onKey);generation++;
+    closeCreatorFeed();root=element;abort=new AbortController();globalThis.document?.body?.classList.add('civitai-search-open','civitai-workbench-page');root.innerHTML='';bind();root.ownerDocument?.addEventListener?.('keydown',onKey);generation++;
     try{const recent=JSON.parse(globalThis.localStorage?.getItem('awiw.civitai.search.recent')||'[]');state.recent=Array.isArray(recent)?recent.filter(value=>typeof value==='string'&&value.length>0&&value.length<=240).slice(0,6):[];}catch{state.recent=[];}
     void hydrateContext();
     root.querySelector('#c-query')?.focus({preventScroll:true});
@@ -364,7 +364,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
     const hadResults=state.searched||state.busy||state.detail||Boolean(state.submitted);
     // Ratings clear all results. Resume a pending submitted query, never an unsent draft.
     if(searchQuery)state.submitted={...searchQuery};searchQuery=null;
-    contentRatings=next;generation++;abort?.abort();abort=new AbortController();creatorFeedPicker?.close();
+    contentRatings=next;generation++;abort?.abort();abort=new AbortController();closeCreatorFeed();
     root?.querySelector('#c-preview-dialog')?.close();root?.querySelector('#c-download-dialog')?.close();
     Object.assign(state,{items:[],versions:[],version:null,cursor:null,detail:false,mediaIndex:0,busy:false,error:'',downloadFolderPath:'',downloadPlan:null,hideDownloadNotice:false});
     Object.assign(scroll,{results:0,info:0,files:0,detail:0});ratingsReload=hadResults||Boolean(root);
@@ -375,7 +375,7 @@ ${text?`<h3>${tr('About this version','이 버전 설명')}</h3><p class="sv-abo
     if(root)return hydrateContext();
     return Promise.resolve();
   }
-  function unmount(){creatorFeedPicker?.destroy();creatorFeedPicker=null;captureScroll();stopHover();clearTimeout(typeTimer);clearTimeout(bigTimer);sizeWatch?.disconnect();sizeWatch=null;queued=false;root?.ownerDocument?.removeEventListener?.('keydown',onKey);generation++;abort?.abort();searchQuery=null;root?.querySelector('#c-download-dialog')?.close();root=null;globalThis.document?.body?.classList.remove('civitai-search-open','civitai-workbench-page');state.busy=false;state.contextLoading=false;state.downloadFolderPath='';state.downloadPlan=null;state.hideDownloadNotice=false;}
+  function unmount(){closeCreatorFeed();captureScroll();stopHover();clearTimeout(typeTimer);clearTimeout(bigTimer);sizeWatch?.disconnect();sizeWatch=null;queued=false;root?.ownerDocument?.removeEventListener?.('keydown',onKey);generation++;abort?.abort();searchQuery=null;root?.querySelector('#c-download-dialog')?.close();root=null;globalThis.document?.body?.classList.remove('civitai-search-open','civitai-workbench-page');state.busy=false;state.contextLoading=false;state.downloadFolderPath='';state.downloadPlan=null;state.hideDownloadNotice=false;}
   function openSearch(q){state.q=q;state.type='';state.creator='';state.baseModel='';state.detail=false;state.started=true;pendingSearch=true;navigate('civitai/search');}
   return {render,mount,unmount,openSearch,setContentRatings};
 }

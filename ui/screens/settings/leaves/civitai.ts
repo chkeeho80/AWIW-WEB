@@ -1,12 +1,13 @@
 // ⑨ Civitai: the API key (save, check, remove; never shown again), the ratings Search and Curate show (at least one
 // stays lit), the address links open, whether pictures load while browsing, and the user's Civitai name for Studio.
-// The connection is the live value the globe also reads; ratings and name are read once when the page opens.
-// After a save the old screens that listen are told on document (src/app.js, src/civitai-visit-links.js).
+// The connection is the live value the globe also reads; the ratings are the shared value the Civitai screens and their
+// ratings window watch (read again when the page opens, and a save here reaches them at once); the name is read once
+// when the page opens. After the address is saved the old screens' links are told on document (shared/civitai-visit-links.js).
 import { html } from 'lit';
 import { choices } from '../../../parts/choices.ts';
-import { checkCivitai, civitaiSettings, readProfile, readRatings, saveCivitai, saveProfile, saveRatings } from '../../../data/civitai-settings.ts';
+import { checkCivitai, civitaiSettings, contentRatings, readProfile, saveCivitai, saveProfile, saveRatings } from '../../../data/civitai-settings.ts';
 import { failureOf, isAbort, type Reading } from '../../../data/live.ts';
-import type { CivitaiSettings, ContentRatings, RatingLevel, ResourceProfile } from '../../../data/settings-types.ts';
+import type { CivitaiSettings, RatingLevel, ResourceProfile } from '../../../data/settings-types.ts';
 import { civitaiView } from '../view.ts';
 import { Leaf, head, row } from '../rows.ts';
 import { say, tr, when } from '../text.ts';
@@ -27,29 +28,28 @@ function sentence({ key, values = {} }: Phrase) {
 }
 
 export class CivitaiPage extends Leaf {
-  #ratings: Reading<ContentRatings> = { data: null, error: null };
   #profile: Reading<ResourceProfile> = { data: null, error: null };
   #busy = '';
   #fresh = false;
   #reading: AbortController | null = null;
-  #watching: (() => void) | null = null;
+  #watching: (() => void)[] = [];
 
   connectedCallback() {
     super.connectedCallback();
-    this.#watching = civitaiSettings.subscribe(() => this.requestUpdate());
+    this.#watching = [civitaiSettings.subscribe(() => this.requestUpdate()), contentRatings.subscribe(() => this.requestUpdate())];
     void this.#readExtras();
   }
-  disconnectedCallback() { super.disconnectedCallback(); this.#watching?.(); this.#reading?.abort(); }
+  disconnectedCallback() { super.disconnectedCallback(); for (const stop of this.#watching) stop(); this.#reading?.abort(); }
 
   /** Ratings and name, read together; one "try again" reads both. */
   async #readExtras() {
     this.#reading?.abort();
     const reading = this.#reading = new AbortController();
-    const [ratings, profile] = await Promise.allSettled([readRatings(reading.signal), readProfile(reading.signal)]);
-    if (reading.signal.aborted) return;
-    const of = <T>(result: PromiseSettledResult<T>): Reading<T> => result.status === 'fulfilled' ? { data: result.value, error: null }
-      : isAbort(result.reason) ? { data: null, error: null } : { data: null, error: failureOf(result.reason) };
-    this.#ratings = of(ratings); this.#profile = of(profile);
+    contentRatings.refresh();
+    try { this.#profile = { data: await readProfile(reading.signal), error: null }; } catch (error) {
+      if (reading.signal.aborted) return;
+      this.#profile = { data: null, error: isAbort(error) ? null : failureOf(error) };
+    }
     this.requestUpdate();
   }
 
@@ -61,7 +61,7 @@ export class CivitaiPage extends Leaf {
     } catch (error) {
       if (this.isConnected) this.context.toast(failureOf(error).message, { kind: 'error' });
       // a save the server took only in part: read again so the page shows what is really kept
-      if ((error as { committed?: boolean } | null)?.committed) { civitaiSettings.nudge(); void this.#readExtras(); }
+      if ((error as { committed?: boolean } | null)?.committed) { civitaiSettings.nudge(); contentRatings.nudge(); void this.#readExtras(); }
     }
     this.#busy = ''; this.requestUpdate();
   }
@@ -82,13 +82,12 @@ export class CivitaiPage extends Leaf {
   #setRatings(levels: RatingLevel[]) {
     if (!levels.length) return;
     void this.#run('ratings', async () => {
-      this.#ratings = { data: await saveRatings(levels), error: null };
-      document.dispatchEvent(new CustomEvent('awiw:civitai-ratings-changed'));
+      await saveRatings(levels);
       return tr('civitaiSavedRatings');
     });
   }
   #toggle(level: RatingLevel) {
-    const on = this.#ratings.data?.levels ?? [];
+    const on = contentRatings.get().data?.levels ?? [];
     this.#setRatings(ORDER.filter(item => item === level ? !on.includes(item) : on.includes(item)));
   }
   #domain(preferredDomain: CivitaiSettings['preferredDomain']) {
@@ -105,7 +104,9 @@ export class CivitaiPage extends Leaf {
   }
 
   render() {
-    const view = civitaiView({ settings: civitaiSettings.get(), ratings: this.#ratings, profile: this.#profile, busy: this.#busy });
+    // a failed read shows as failed (with "try again"), not as the levels of an earlier read
+    const reading = contentRatings.get(), ratings = reading.error ? { data: null, error: reading.error } : reading;
+    const view = civitaiView({ settings: civitaiSettings.get(), ratings, profile: this.#profile, busy: this.#busy });
     const busy = Boolean(this.#busy);
     return html`<div class="page">
       ${head(2, tr('item-civitai'))}
@@ -129,7 +130,7 @@ export class CivitaiPage extends Leaf {
         : view.extrasError ? html`<div class="line"><span class="dim">${tr('civitaiExtrasError')}</span>
           <button type="button" class="act" data-action="retry" @click=${() => void this.#readExtras()}>${tr('retry')}</button></div>`
         : html`<span class="dim">${tr('civitaiRatingsReading')}</span>`,
-        html`${this.#ratings.data && !this.#ratings.data.configured ? tr('civitaiRatingsNone') : ''}${tr('civitaiRatingsNote')}`)}
+        html`${ratings.data && !ratings.data.configured ? tr('civitaiRatingsNone') : ''}${tr('civitaiRatingsNote')}`)}
       ${row(tr('civitaiDomain'), view.domain === null ? html`<span class="dim">—</span>` : html`<span class="choices-row">${choices({ label: tr('civitaiDomain'), size: 'large',
         value: view.domain === 'civitai.red' ? 'civitai.red' : 'civitai.com', disabled: busy, onPick: id => this.#domain(id as CivitaiSettings['preferredDomain']),
         options: [{ id: 'civitai.com', label: 'civitai.com' }, { id: 'civitai.red', label: 'civitai.red' }] })}</span>`, tr('civitaiDomainNote'))}

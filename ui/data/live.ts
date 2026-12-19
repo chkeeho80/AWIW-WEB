@@ -5,6 +5,8 @@
 // - `delay(value)` says when the next round starts (ms), or null to wait for a nudge.
 // - `set(value)` stores a value the screen already has (an action's answer). A round that started before it is
 //   thrown away and read again, so an older reply never overwrites it.
+// - refresh() reads again now unless a round is already on its way (a page that opens and wants the latest value,
+//   without asking twice when its own subscribe just started a round).
 // - pauseWhenHidden: while the page is hidden a due round is skipped and tried again after the same delay.
 import { appRequest } from '../../shared/app-request.js';
 
@@ -13,6 +15,7 @@ type Live<T> = {
   set(value: T): void;
   subscribe(watch: (value: T) => void): () => void;
   nudge(): void;
+  refresh(): void;
 };
 type LiveOptions<T> = {
   initial: T;
@@ -93,6 +96,7 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
       };
     },
     nudge() { if (!watchers.size) return; clearTimeout(timer); timer = undefined; void round(); },
+    refresh() { if (watchers.size && !running) { clearTimeout(timer); timer = undefined; void round(); } },
   };
 }
 

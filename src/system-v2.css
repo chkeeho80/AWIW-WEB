@@ -1,15 +1,15 @@
 /* Shared v2 system screens: Records, Settings, environments and Model Hub. */
-body:is(.activity-page,.settings-page,.comfy-category-page) #main .studio-heading { display:none; }
-body:is(.activity-page,.settings-page,.comfy-category-page) .workspace-primary { padding:0; }
-/* Records, Settings and the ComfyUI screens fill the window: the page itself does not scroll, the screen's own regions do. */
-body:is(.activity-page,.settings-page,.comfy-category-page) { overflow:hidden; }
-body:is(.activity-page,.settings-page,.comfy-category-page) :is(.shell-main,#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content) { display:flex; flex-direction:column; min-height:0; min-width:0; }
-body:is(.activity-page,.settings-page,.comfy-category-page) :is(#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content) { flex:1; }
-body:is(.activity-page,.settings-page,.comfy-category-page) :is(.app-header,#section-navigation,#page-heading) { flex-shrink:0; }
-body:is(.activity-page,.settings-page,.comfy-category-page) #main .workspace-primary { max-width:none; }
-body:is(.activity-page,.comfy-category-page) .app-shell { height:100dvh; min-height:0; }
-body.comfy-category-page { height:100dvh; }
-body.comfy-category-page .workspace-primary { gap:0; overflow:hidden; animation:none; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) #main .studio-heading { display:none; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) .workspace-primary { padding:0; }
+/* Records, Settings, the ComfyUI screens and the new Civitai screens fill the window: the page itself does not scroll, the screen's own regions do. */
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) { overflow:hidden; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(.shell-main,#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content,#updates-content) { display:flex; flex-direction:column; min-height:0; min-width:0; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content,#updates-content) { flex:1; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(.app-header,#section-navigation,#page-heading) { flex-shrink:0; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) #main .workspace-primary { max-width:none; }
+body:is(.activity-page,.comfy-category-page,.civitai-category-page) .app-shell { height:100dvh; min-height:0; }
+body:is(.comfy-category-page,.civitai-category-page) { height:100dvh; }
+body:is(.comfy-category-page,.civitai-category-page) .workspace-primary { gap:0; overflow:hidden; animation:none; }
 /* The ComfyUI workspace: the page folds away and the canvas stage (ui/screens/comfy-workspace/stage.ts, placed right after
    #workspace-content) takes the rest of .workspace-primary. */
 body.comfy-native-page #workspace-content { display:none; }

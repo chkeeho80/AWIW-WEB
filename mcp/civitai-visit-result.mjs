@@ -1,4 +1,4 @@
-import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
+import { mapCivitaiVisitLinks } from '../shared/civitai-visit-links.js';
 
 // This is deliberately an MCP presentation boundary. Canonical HTTP payloads,
 // source revisions, native image blocks and authored prose stay untouched.

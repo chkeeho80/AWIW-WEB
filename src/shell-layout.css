@@ -20,7 +20,6 @@
 }
 .app-header .section-navigation a:hover { background:var(--surface-hover); }
 .app-header .section-navigation a:focus-visible { outline-offset:-5px; }
-.app-header .section-navigation .civitai-ratings-button { align-self:center; margin-left:auto; flex:0 0 auto; }
 /* Keep a semantic route heading without repeating the selected navigation tab. */
 #page-heading {
   display:block!important; position:absolute; width:1px; height:1px; padding:0; margin:-1px!important;
@@ -46,7 +45,6 @@ body.studio-page .workspace-primary, body.civitai-curate-page .workspace-primary
   .app-header .mobile-menu { flex:0 0 32px; }
   .app-header .header-trailing { gap:0; }
   .app-header .asset-activity { max-width:90px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .app-header .civitai-ratings-button { font-size:10px; max-width:130px; }
 }
 @media(hover:none), (forced-colors:active) { :where(html,#main,#main *) { scrollbar-color:auto; }:where(html,#main,#main *)::-webkit-scrollbar-thumb { background:var(--muted); } }
 :root[data-motion=reduced] { --shell-motion:0ms; }

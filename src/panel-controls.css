@@ -85,7 +85,6 @@ body #main :is(
   .cm-columns[data-cm-listen-collapsed=true] > .cm-side,
   .cr-columns[data-cr-idea-collapsed=true] .cr-preparation,
   .cr-columns[data-cr-listen-collapsed=true] > .cr-side,
-  .civitai-region-panel[data-civitai-region-collapsed=true],
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true]
 ) {
   border:0!important; background:transparent!important; box-shadow:none!important;
@@ -97,7 +96,6 @@ body #main :is(
   .asset-detail-related:not([open]) > .asset-detail-related-heading,
   .components-inspector[data-collapsed=true] > .components-inspector-rail,
   .composer-region-rail,
-  .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] > .pa-inspector-region-rail
 ) {
   border:0; border-radius:8px; box-shadow:none;
@@ -109,7 +107,6 @@ body #main :is(
   .asset-detail-related:not([open]) > .asset-detail-related-heading,
   .components-inspector[data-collapsed=true] > .components-inspector-rail,
   .composer-region-rail,
-  .civitai-region-panel[data-civitai-region-collapsed=true] > .civitai-region-rail,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] > .pa-inspector-region-rail
 ):hover {
   background:var(--panel-closed-hover-fill)!important; color:var(--ink)!important;
@@ -122,7 +119,6 @@ body #main :is(
   .asset-detail-related:not([open]) .asset-detail-related-closed,
   .asset-detail-related:not([open]) .asset-region-toggle,
   .components-inspector[data-collapsed=true] .asset-region-toggle,
-  .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-toggle,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] .pa-inspector-region-toggle
 ) {
   border:0!important; background:transparent!important; box-shadow:none!important;
@@ -134,7 +130,6 @@ body #main :is(
   .asset-detail-related:not([open]) .asset-region-label,
   .components-inspector[data-collapsed=true] .asset-region-label,
   .composer-region-rail > span,
-  .civitai-region-panel[data-civitai-region-collapsed=true] .civitai-region-label,
   .pa-inspector-region-panel[data-pa-inspector-region-collapsed=true] .pa-inspector-region-label
 ) {
   color:inherit; font-size:11px; font-weight:600;

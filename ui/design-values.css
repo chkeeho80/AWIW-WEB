@@ -243,4 +243,15 @@
   --color-run-track: #2C373C;
   --color-run-sheen: rgb(193 242 220 / .2);
   --color-run-node-sheen: rgb(198 230 255 / .2);
+  /* Civitai › Updates (moved from src/studio-civitai-updates.css, 2026-12-20; "news", apart from ComfyUI's updates values).
+     The page's own near-black, the ring of the topics board, and the sizes of the post titles: the large first post and an
+     open post grow with the page (the old formulas kept; 40 px in a page 1380 px wide or less), the other titles 26 px,
+     the titles seen before 17 px. */
+  --color-news-page: #0B0B0D;
+  --shadow-news-board: 0 0 0 1px color-mix(in srgb, var(--color-ink) 7%, transparent);
+  --font-size-news-lead: clamp(40px, 3.5cqw, 60px);
+  --font-size-news-lead-narrow: 40px;
+  --font-size-news-post: clamp(34px, 3.2cqw, 52px);
+  --font-size-news-title: 26px;
+  --font-size-news-list: 17px;
 }

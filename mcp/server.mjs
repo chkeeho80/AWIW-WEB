@@ -15,7 +15,7 @@ import {imageTransformPreviewResult} from './image-transform-preview-result.mjs'
 import { imageOutputPreviewResult } from './image-output-preview-result.mjs';
 import { mediaResultEnvelope } from './media-results.mjs';
 import { mediaAnalysisPartResult } from './media-analysis-results.mjs';
-import { mapCivitaiVisitLinks } from '../src/civitai-visit-links.js';
+import { mapCivitaiVisitLinks } from '../shared/civitai-visit-links.js';
 import { civitaiVisitResult } from './civitai-visit-result.mjs';
 import { sanitizeMcpActor, mcpActorLabel } from './actor.mjs';
 import { registerYouTubeUploadCardTools, YOUTUBE_UPLOAD_CARD_TOOL_NAMES, youtubePrivateUploadPrepareDefinition } from './youtube-upload-card-tools.mjs';
