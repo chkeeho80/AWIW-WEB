@@ -1,3 +1,4 @@
+import { element as add, button } from '../ui/parts/element.ts';
 export const words={
   spare:['여백이 많은 구도','Open space'],layered:['겹이 많은 구도','Layers'],
   softLight:['부드럽게 번지는 빛','Soft light'],hardLight:['또렷한 명암','Strong contrast'],
@@ -9,7 +10,7 @@ export const words={
 export const subjects={spare:['구도','Composition'],softLight:['빛','Light'],muted:['색','Color'],
   lingering:['호흡','Pacing'],steady:['리듬','Rhythm'],intimate:['울림','Sound']};
 
-function orbit(parent,track,{add,button,label,date,L},select){
+function orbit(parent,track,{label,date,L},select){
   const {points,options}=track;
   const view=add(parent,'div','','rmc-taste-orbit');
   const axes=add(view,'div','','rmc-taste-axes');
@@ -48,7 +49,7 @@ function orbit(parent,track,{add,button,label,date,L},select){
   focus(points.length-1);
 }
 
-export function tastePanel({panel,cache,L,lang,add,button,art,entry,go,choose,run,change,cancel,message}){
+export function tastePanel({panel,cache,L,lang,art,entry,go,choose,run,change,cancel,message}){
   const {taste,items}=cache;
   const {enabled,tracks,judged,revision}=taste;
   const word=k=>L(...words[k]);
@@ -77,7 +78,7 @@ export function tastePanel({panel,cache,L,lang,add,button,art,entry,go,choose,ru
     if(t.previous&&t.current)add(row,'small',L('전에는 ‘'+word(t.previous)+'’ 쪽으로 마음이 기울었어.','Before, I preferred '+word(t.previous).toLowerCase()+'.'));
     const scene=add(row,'div'),evidence=add(row,'div','','rmc-taste-reason');
     evidence.setAttribute('aria-live','polite');
-    orbit(scene,t,{add,button,label:word,date,L},p=>{
+    orbit(scene,t,{label:word,date,L},p=>{
       const source=items.find(it=>it.id===p.id&&it.stamp===p.stamp);
       evidence.replaceChildren();
       entry(evidence,source,()=>see(source),date(p.when)+(p.revisited?L(' · 다시 보니',' · Revisited'):''));

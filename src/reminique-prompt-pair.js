@@ -1,3 +1,4 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
 import { wantsImagePair } from '../shared/reminique-pair-intent.js';
@@ -7,7 +8,7 @@ const preference='awiw.composer.image.reminique.pairs';
 const star='awiw.reminique.star';
 const basename=name=>name.split(/[\\/]/).pop().toLowerCase();
 
-export function mountAssistantPairs({host,field,dock,context,fetcher=(...args)=>fetch(...args),L,esc,toast}) {
+export function mountAssistantPairs({host,field,dock,context,fetcher,L,esc,toast}) {
   const win=host.ownerDocument.defaultView,controller=new win.AbortController();
   let storage;
   try {storage=win.localStorage;} catch { /* Session only. */ }
@@ -107,10 +108,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     catch {notify(L('이 화면에서만 설정을 바꿨어요.','This setting changed for this view only.'));}
   }
   async function request(job,body) {
-    const response=await fetcher('/api/reminique/prompt-pairs',{method:'POST',cache:'no-store',signal:job.controller.signal,
-      headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
-    if (!response.ok) throw new Error('Unavailable');
-    return response.json();
+    return memoryData.promptPairs(body,job.controller.signal,fetcher);
   }
   async function use(job,item) {
     if (!valid(job) || job.checking) return;

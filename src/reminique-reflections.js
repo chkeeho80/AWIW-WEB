@@ -1,11 +1,12 @@
+import { element as add, button } from '../ui/parts/element.ts';
+import { dreams as post, impressions, thumbnail as photo } from '../ui/data/reminique.js';
 // Lives inside the dream journal. Reading an entry never starts an AI job.
-export function mountReflections({panel,L,lang,post,add,button,clearPanel,readDream,openImpressions,wake}){
+export function mountReflections({panel,L,lang,clearPanel,readDream,openImpressions,wake}){
   let request,interrupt;
   function stop(){
     interrupt=null;
     request?.abort();request=null;
   }
-  const photo=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/thumbnail';
   function show(dream,back){
     clearPanel();
     const task=request=new AbortController();
@@ -96,10 +97,7 @@ export function mountReflections({panel,L,lang,post,add,button,clearPanel,readDr
     async function load(){
       const progress=note(L('감상을 찾고 있어…','Finding impressions…'));
       try{
-        const r=await fetch('/api/reminique/impressions',{method:'POST',cache:'no-store',signal:task.signal,
-          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({action:'read'})});
-        if(!r.ok)throw new Error();
-        const {items,enabled}=await r.json();
+        const {items,enabled}=await impressions({action:'read'},task.signal);
         const current=await readDream(dream.id,task.signal);
         if(!here())return;
         if(!current||!enabled)return fail();

@@ -67,7 +67,7 @@ body { font-family:var(--font-ui); }
 .app-header .header-leading { gap:16px; }
 .app-header .section-navigation>a { display:none; }
 .app-header .section-navigation:not(:has(.civitai-ratings-button)) { display:none; }
-body[data-workspace] .workspace-primary { padding:18px 28px; }
+body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,18px 28px); }
 body[data-workspace=home] .workspace-primary { padding:0; }
 body[data-workspace=home] .app-header { display:none; }
 [data-ui-viewport=mobile] body[data-workspace=home] .app-header { display:flex; }
@@ -119,7 +119,7 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
   :root { --sidebar-width:0px; }
   body.composer-page .composer-workbar { left:64px; right:10px; }
   .app-header .breadcrumb { display:none; }
-  body[data-workspace] .workspace-primary { padding:12px; }
+  body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,12px); }
   body.composer-page .workspace-primary { padding:0; }
   .composer-start { padding:24px 16px; }
 }
@@ -146,6 +146,6 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
 [data-ui-viewport=mobile] .app-header .breadcrumb { display:none; }
 [data-ui-viewport=mobile] .mobile-menu { display:inline-flex; flex:0 0 32px; }
 [data-ui-viewport=mobile] body.composer-page .composer-workbar { left:52px; right:10px; }
-[data-ui-viewport=mobile] body[data-workspace] .workspace-primary { padding:12px; }
+[data-ui-viewport=mobile] body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,12px); }
 [data-ui-viewport=mobile] body.composer-page .workspace-primary { padding:0; }
 [data-ui-viewport=mobile] .composer-start { padding:24px 16px; }

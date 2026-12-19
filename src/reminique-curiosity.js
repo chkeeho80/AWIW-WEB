@@ -1,6 +1,7 @@
+import { element as add, button } from '../ui/parts/element.ts';
 import {words,subjects} from './reminique-taste.js';
 
-export function curiosityPanel({panel,cache,L,lang,add,button,art,go,choose,change,run,cancel,message,view,taste}){
+export function curiosityPanel({panel,cache,L,lang,art,go,choose,change,run,cancel,message,view,taste}){
   const {enabled,questions=[]}=cache.taste;
   const page=add(panel,'article','','rmc-wonder');
   const word=p=>L(...words[p.lean]);

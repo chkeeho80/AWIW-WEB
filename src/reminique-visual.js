@@ -1,3 +1,4 @@
+import { memoryData } from '../ui/data/reminique.js';
 const colors={
   warmPalette:['따뜻한 색이 많아요','Mostly warm colors'],coolPalette:['차가운 색이 많아요','Mostly cool colors'],
   mixed:['따뜻한 색과 차가운 색이 섞여 있어요','Warm and cool colors together'],
@@ -103,10 +104,10 @@ export function renderVisual(panel,data,{id,signal,esc,L}) {
     trigger.textContent=L('그림을 읽는 중…','Reading the image…');
     hint.textContent=L('다른 탭으로 이동하면 중단해요.','Switch tabs to cancel.');
     try {
-      const response=await fetch('/api/reminique/picture-visual',{method:'POST',signal,cache:'no-store',
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id,action:'interpret',revision:data.revision})});
-      if (!response.ok && response.status!==409) throw new Error();
-      const result=response.status===409 ? {status:'changed'} : await response.json();
+      const result=await memoryData.visual({asset:id,action:'interpret',revision:data.revision},signal).catch(error=>{
+        if (error.status===409) return {status:'changed'};
+        throw error;
+      });
       if (signal.aborted) return;
       if (result.status==='interpreted') {
         const rows=Object.entries(result.labels).map(([field,value])=>metric(L(...terms[field]),L(...terms[value]))).join('');

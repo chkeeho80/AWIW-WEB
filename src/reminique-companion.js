@@ -1,3 +1,5 @@
+import { koEn as L } from '../shared/i18n.js';
+import { memoryData } from '../ui/data/reminique.js';
 import { createLight } from './reminique-light.js';
 import { verdictLabel } from '../shared/reminique-forecast.js';
 import { currentWork, displayedEditResult, comparisonLabel, localIntent, mountContinuity } from './reminique-continuity.js';
@@ -30,7 +32,6 @@ function locationPreference() {
 }
 
 export function mountCompanion({getLocale,isMotionReduced}) {
-  const L=(ko,en)=>getLocale()==='ko'?ko:en;
   const pref=locationPreference();
   const shell=document.createElement('div');
   shell.className='rmc';
@@ -237,9 +238,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     lookup=new AbortController();
     feedback();state();
     try {
-      const r=await fetch('/api/ai/brain'+(force?'?refresh=1':''),{signal:lookup.signal,cache:'no-store'});
-      if (!r.ok) throw new Error();
-      const result=await r.json();
+      const result=await memoryData.brain(force,lookup.signal);
       provider=result.kind==='paid'?result.provider:result.kind==='local'?'local/'+result.modelId:'';
       providerName=result.kind==='paid'?result.name:provider?L('로컬 AI','Local AI'):'';
       if (!provider) feedback(L('설정에서 AI를 연결해 주세요. 창작 흐름은 지금 볼 수 있어요.','Connect an AI in Settings. You can view patterns here anytime.'),true);
@@ -256,10 +255,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     reading=new AbortController();
     button.disabled=true;state();
     try {
-      const r=await fetch('/api/reminique/brief?'+new URLSearchParams({timeZone:Intl.DateTimeFormat().resolvedOptions().timeZone}),
-        {signal:reading.signal,cache:'no-store'});
-      if(!r.ok) throw new Error();
-      const data=await r.json(),prefs=data.reference;
+      const data=await memoryData.brief(reading.signal),prefs=data.reference;
       if (reading.signal.aborted) return;
       if (data.unavailable) throw new Error();
       if (!data.recording || !prefs.enabled) {
@@ -305,7 +301,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     const scope=currentWork(),scopeId=scope.work?scope.work.kind+'/'+scope.work.id:'';
     for(let i=history.length-1;i>=0 && recent.length<4 && history[i].brain===brain && history[i].scopeId===scopeId;i--)
       recent.unshift({message:history[i].message,reply:history[i].reply});
-    const payload={brain,message,history:recent,language:getLocale()==='ko'?'ko':'en',area:currentArea(),...scope};
+    const payload={brain,message,history:recent,language:getLocale(),area:currentArea(),...scope};
     const displayed=displayedEditResult(scope.work);
     if(displayed)payload.displayed=displayed;
     const lines=new Set(message.split('\n'));
@@ -338,10 +334,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         personality.sync();
         return;
       }
-      const r=await fetch('/api/reminique/companion',{method:'POST',signal:request.signal,
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(payload)});
-      const result=await r.json();
-      if (!r.ok || !result.reply) throw new Error(result.error?.code);
+      const result=await memoryData.companion(payload,request.signal);
+      if (!result.reply) throw new Error(result.error?.code);
       request.signal.throwIfAborted();
       const reply=result.reply;
       draftSources.clear();proposals.clear();
@@ -378,11 +372,11 @@ export function mountCompanion({getLocale,isMotionReduced}) {
       pending.remove();
       draft.value=message;grow();
       if (request.signal.aborted) feedback(L('답변을 중단했어. 쓰던 문장은 남겨 뒀어.','Stopped. Your draft is still here.'));
-      else if(intent) feedback(continuity.failure(error.message));
-      else if (error.message==='brain-changed') {
+      else if(intent) feedback(continuity.failure(error));
+      else if ((error.code??error.message)==='brain-changed') {
         provider=providerName='';
         feedback(L('연결 AI가 바뀌어 보내지 않았어. 다시 확인해 줘.','AI changed. Check again before sending.'),true);
-      } else if (error.message==='companion-busy') feedback(L('다른 창의 답변이 끝나면 다시 보내 줘.','Wait for the reply in the other tab.'));
+      } else if ((error.code??error.message)==='companion-busy') feedback(L('다른 창의 답변이 끝나면 다시 보내 줘.','Wait for the reply in the other tab.'));
       else feedback(L('답변을 받지 못했어. 입력한 문장을 다시 보낼 수 있어.','No reply received. You can send your draft again.'),true);
     } finally {
       request=null;state();

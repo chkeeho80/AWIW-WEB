@@ -1,30 +1,16 @@
+import { dreams as post, thumbnail, mediaFile } from '../ui/data/reminique.js';
+import { element as add, button } from '../ui/parts/element.ts';
 import { localDay } from '../shared/local-day.js';
 import { currentWork } from './reminique-continuity.js';
 import { topicName,valueName } from './reminique-labels.js';
 import { mountReflections } from './reminique-reflections.js';
 
-function add(parent,tag,text='',cls='') {
-  const element=document.createElement(tag);
-  element.className=cls;element.textContent=text;
-  parent.append(element);
-  return element;
-}
-function button(parent,text,onclick,cls='') {
-  const b=add(parent,'button',text,cls);b.type='button';b.onclick=onclick;
-  return b;
-}
-async function post(body,signal) {
-  const r=await fetch('/api/reminique/dreams',{method:'POST',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
-  if (!r.ok) throw new Error('Dream journal unavailable');
-  return r.json();
-}
 const minute=60000;
 export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,openImpressions}) {
   const box=shell.querySelector('#rmc-window'),panel=shell.querySelector('.rmc-dreams'),link=shell.querySelector('[data-dreams]');
   let viewing=false,running=null,isAuto=false,version=0,timer,watch,writing=false,reviewed='';
   const matches=work=>{const now=currentWork().work;return work?.id===now?.id && work?.kind===now?.kind;};
-  const reviews=mountReflections({panel,L,post,button,add,lang:()=>getLocale()==='ko'?'ko':'en',
+  const reviews=mountReflections({panel,L,lang:getLocale,
     clearPanel,openImpressions,wake,readDream:async(id,signal)=>
       (await post({action:'read'},signal)).dreams.find(d=>d.id===id)});
   function clearPanel(){
@@ -223,7 +209,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
               if(item.kind==='image')media.alt=item.label;
               else {media.controls=true;media.preload='metadata';media.playsInline=true;}
               media.onerror=()=>{media.replaceWith(document.createTextNode(L('지금은 원본을 열 수 없어.','Original unavailable.')));};
-              media.src='/api/gallery/images/'+encodeURIComponent(item.assetId)+'/'+(item.kind==='image'?'thumbnail':'file');
+              media.src=item.kind==='image'?thumbnail(item.assetId):mediaFile(item.assetId);
               media.scrollIntoView({block:'nearest'});
               cardButton(row,slot,L('이 자료를 필름에 놓기','Put this on the canvas'));
             }catch{preview.textContent=L('원본을 확인할 수 없어.','Original unavailable.');}
@@ -304,7 +290,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
     if(viewing)waiting();
     let data,notice='';
     try {
-      data=await post({action:'run',language:getLocale()==='ko'?'ko':'en',auto,...scope},task.signal);
+      data=await post({action:'run',language:getLocale(),auto,...scope},task.signal);
       reviewed=data.reviewed||'';
       if(!viewing && ['created','reflected'].includes(data.result)) link.classList.add('rmc-unseen');
     } catch {notice=task.signal.aborted?'stopped':'failed';}

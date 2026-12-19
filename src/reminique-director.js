@@ -1,10 +1,10 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { markControl, controlHeaders } from './reminique-control-delivery.js';
 import { variationPicker } from './reminique-variation.js';
 import { isExpression, expressionLabel, varyExpression, withExpression } from '../shared/reminique-expression-fields.js';
 import { getLocale } from '../shared/i18n.js';
 import { standaloneCard, cardSetting, cardValue } from '../shared/reminique-director-fields.js';
 
-const endpoint='/api/reminique/model-experience';
 const property=field=>field==='shape'?'ratio':'seconds';
 
 // A suggestion belongs to the current draft, never to the board layout.
@@ -89,7 +89,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     const {node,draft,target}=job;
     let data;
     try{
-      data=await request(endpoint,{action:'compose',...owner(node),idea:job.prompt,confirm,variation:confirm?job.variation:undefined,fixed:fixed.get(node)});
+      data=await memoryData.model({action:'compose',...owner(node),idea:job.prompt,confirm,variation:confirm?job.variation:undefined,fixed:fixed.get(node)},{request});
     }catch{if(active===job)cancel();return;}
     if(!current(job))return;
     if(!Array.isArray(data?.choices))return cancel();

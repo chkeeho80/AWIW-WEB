@@ -1,3 +1,4 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
 import { visualRecipe, reuseLabel, incompatible } from './reminique-visual-recipe.js';
 import { exampleNote } from './reminique-examples.js';
@@ -8,10 +9,7 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
   const grid=root.querySelector('.rma-grid');
   const input=root.querySelector('input');
   const request=async(text,token)=>{
-    const response=await fetch('/api/reminique/intent-pairs',{method:'POST',signal,cache:'no-store',
-      headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({text,token})});
-    if (!response.ok) throw Error(String(response.status));
-    return response.json();
+    return memoryData.intentPairs({text,token},signal);
   };
   const paused=L('기억을 참조하지 않는 요청이거나 조합 추천이 꺼져 있어요.','Memory was excluded or pairings are paused.');
   const changed=L('추천 근거나 실행 환경이 바뀌었어요. 다시 추천받아 주세요.','The evidence or environment changed. Ask for pairings again.');

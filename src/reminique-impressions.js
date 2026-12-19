@@ -1,21 +1,9 @@
+import { impressions as post, memoryData, thumbnail, mediaFile } from '../ui/data/reminique.js';
+import { element as add, button } from '../ui/parts/element.ts';
 import { tastePanel } from './reminique-taste.js';
 import { curiosityPanel } from './reminique-curiosity.js';
 import { connectionPanel, previewConnections, discoverMeaning, propose } from './reminique-connections.js';
 
-function add(parent,tag,text='',cls=''){
-  const node=document.createElement(tag);
-  node.textContent=text;node.className=cls;parent.append(node);return node;
-}
-function button(parent,text,onclick,cls=''){
-  const b=add(parent,'button',text,cls);b.type='button';b.onclick=onclick;return b;
-}
-async function post(body,signal){
-  const r=await fetch('/api/reminique/impressions',{method:'POST',cache:'no-store',signal,
-    headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
-  if(!r.ok)throw new Error();
-  return r.json();
-}
-const url=(id,part='thumbnail')=>'/api/gallery/images/'+encodeURIComponent(id)+'/'+part;
 const time=seconds=>Math.floor(seconds/60)+':'+String(Math.floor(seconds%60)).padStart(2,'0');
 const names={contrast:['대비','Contrast'],rhythm:['리듬','Rhythm'],stillness:['고요','Stillness'],space:['여백','Space'],
   color:['색감','Color'],texture:['질감','Texture'],movement:['움직임','Movement'],light:['빛','Light'],
@@ -23,7 +11,6 @@ const names={contrast:['대비','Contrast'],rhythm:['리듬','Rhythm'],stillness
 
 export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,dream,association,insert}){
   const panel=shell.querySelector('.rmc-senses'),box=shell.querySelector('#rmc-window');
-  const lang=()=>getLocale()==='ko'?'ko':'en';
   const label=key=>L(...names[key]);
   const kindName=kind=>kind==='audio'?L('소리','Audio'):kind==='video'?L('영상','Video'):L('그림','Image');
   let active=false,generation=0,job,idleJob,timer,cache,watch;
@@ -72,7 +59,7 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       const wave=item.sample?.wave||[8,44,58,90,40,80,20,66,24,45,8];
       for(let n=0;n<11;n++)add(mark,'i').style.height=Math.max(6,wave[Math.floor(n*wave.length/11)])+'%';
     }else{
-      const img=add(parent,'img');img.src=url(item.id);img.alt='';img.loading='lazy';
+      const img=add(parent,'img');img.src=thumbnail(item.id);img.alt='';img.loading='lazy';
     }
   }
   function entry(parent,item,go,subtitle){
@@ -95,11 +82,11 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     async function run(body){
       if(job||!current(id))return {result:'busy'};
       const task=job=new AbortController();glow();
-      try{return await post({...body,language:lang()},task.signal);}
+      try{return await post({...body,language:getLocale()},task.signal);}
       catch{return {result:task.signal.aborted?'stopped':'failed'};}
       finally{job=null;glow();}
     }
-    const common={panel,cache,L,lang,add,button,art,entry,go:asset=>void load({action:'read'},asset),
+    const common={panel,cache,L,lang:getLocale,art,entry,go:asset=>void load({action:'read'},asset),
       choose:pick,change:refreshTaste,run,cancel:()=>job?.abort(),message};
     if(curious)curiosityPanel({...common,view,taste:()=>{
       showTaste();
@@ -165,9 +152,7 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       for(const child of types.children)child.setAttribute('aria-pressed',String(type===child.dataset.kind));
       rows.textContent=L('작품을 찾고 있어…','Looking for works…');
       try{
-        const r=await fetch('/api/gallery/images?'+new URLSearchParams({mediaType:type,q:query,limit:'18',offset:String(offset),sort:'recent'}),{cache:'no-store'});
-        if(!r.ok)throw new Error();
-        const {items,total}=await r.json();
+        const {items,total}=await memoryData.pictures(type,query,offset);
         if(!current(id)||request!==serial)return;
         rows.replaceChildren();
         for(const row of items){
@@ -195,7 +180,7 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     add(waiting,'p',L('이 컴퓨터의 로컬 AI로 감상하고 있어.','Studying the work on this computer.'));
     button(waiting,L('멈추기','Stop'),()=>task.abort(),'rmc-blue');
     try{
-      const data=await post({action:'study',id:asset,language:lang()},task.signal);
+      const data=await post({action:'study',id:asset,language:getLocale()},task.signal);
       if(current(id))void load({action:'read'},data.id||'',data.id?'':data.result);
     }catch{if(current(id))void load({action:'read'},'',task.signal.aborted?'stopped':'failed');}
     finally{job=null;glow();}
@@ -205,8 +190,8 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     const {content,sample}=item;
     const a=add(panel,'article');
     const media=add(a,item.kind==='image'?'img':item.kind,'','rmc-original');
-    if(item.kind==='image'){media.alt=item.name;media.src=url(item.id);}
-    else {media.controls=true;media.playsInline=true;media.preload='metadata';media.src=url(item.id,'file');}
+    if(item.kind==='image'){media.alt=item.name;media.src=thumbnail(item.id);}
+    else {media.controls=true;media.playsInline=true;media.preload='metadata';media.src=mediaFile(item.id);}
     media.onerror=()=>media.replaceWith(document.createTextNode(message('missing')));
     if(sample.frames.length>1){
       const timeline=add(a,'div','','rmc-exposure');
@@ -255,7 +240,7 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       reply.textContent=L('살펴본 내용을 떠올리는 중이야…','Thinking about these details…');
       try{
         const question=prompt.value.trim()||(peer?prompt.placeholder:L('이 작품에서 어떤 부분을 더 살리면 좋을까?','What would you develop further?'));
-        const data=await post({action:'ask',id:item.id,stamp:item.stamp,language:lang(),question},task.signal);
+        const data=await post({action:'ask',id:item.id,stamp:item.stamp,language:getLocale(),question},task.signal);
         reply.textContent=data.answer||message(data.result);
       }catch{reply.textContent=message(task.signal.aborted?'stopped':'failed');}
       finally{
@@ -279,12 +264,12 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     active=true;panel.hidden=false;box.classList.add('rmc-customizing','rmc-sense-view');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
     const subject=association.subject();
-    connectionPanel({panel,scope,search,resume,returnTo,close,clear,L,button,add,art,time,proposal,insert,
+    connectionPanel({panel,scope,search,resume,returnTo,close,clear,L,art,time,proposal,insert,
       current:()=>current(id)&&(!(scope?.work||proposal)||subject===association.subject()),
       async explore(task,pair){
         if(job)return {result:'busy'};
         job=task;glow();
-        try{return await (pair?propose(scope,lang(),task.signal,pair):discoverMeaning(scope,lang(),false,task.signal));}
+        try{return await (pair?propose(scope,getLocale(),task.signal,pair):discoverMeaning(scope,getLocale(),false,task.signal));}
         finally{if(job===task)job=null;glow();}
       },
       async inspect(source,position){
@@ -310,13 +295,13 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
       const task=idleJob=new AbortController();glow();
       const scope=association.scope();
       try{
-        const seen=await post({action:'idle',language:lang()},task.signal);
+        const seen=await post({action:'idle',language:getLocale()},task.signal);
         if(['empty','created'].includes(seen.result)&&!task.signal.aborted&&canIdle()&&!document.hidden){
-          const wonder=await post({action:'idleWonder',language:lang()},task.signal);
+          const wonder=await post({action:'idleWonder',language:getLocale()},task.signal);
           if(seen.result==='empty'&&['empty','cached','paused'].includes(wonder.result)&&!task.signal.aborted&&canIdle()&&!document.hidden){
-            const result=await discoverMeaning(scope,lang(),true,task.signal);
+            const result=await discoverMeaning(scope,getLocale(),true,task.signal);
             if(scope&&result.result==='empty'&&!task.signal.aborted&&canIdle()&&!document.hidden)
-              await discoverMeaning(null,lang(),true,task.signal);
+              await discoverMeaning(null,getLocale(),true,task.signal);
           }
         }
       }catch{/* Idle observations stay quiet. */}

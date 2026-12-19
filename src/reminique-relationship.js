@@ -1,6 +1,5 @@
-import { getLocale } from '../shared/i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 
-const L=(ko,en)=>getLocale()==='ko'?ko:en;
 function label(kind) {
   return ({
     told:L('먼저 설명','Shared first'),

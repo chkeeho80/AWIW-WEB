@@ -1,3 +1,4 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { imageEditNeedsPreparation } from './image-edit-assistance.js';
 import { pictureTopics } from './reminique-picture-evaluation.js';
 
@@ -35,13 +36,7 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,le
     field.readOnly=true;
     sync();
     try {
-      const url='/api/comfy/environments/'+encodeURIComponent(environment.environmentId)+'/image/edit/prompt-assist/prepare';
-      const response=await fetch(url,{method:'POST',signal,cache:'no-store',
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({mode:'auto',engine:'native-inpaint',generationMode:'guided',
-          operation:'modify',replacementPrompt:prompt,scenePrompt:''})});
-      if (!response.ok) throw new Error();
-      const result=await response.json();
+      const result=await memoryData.translate(environment.environmentId,prompt,signal);
       const english=result.prepared?.replacementPrompt;
       if (result.method!=='local-ai' || result.original?.replacementPrompt!==prompt ||
           typeof english!=='string' || !usable(english) || english.length>field.maxLength) throw new Error();
@@ -49,12 +44,9 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,le
       original=feedback='';
       translated=field.value=english.trim();
       if ((!lesson?.topics?.length&&!intentTopics.length) || translated.length>4000) return;
-      const check=await fetch('/api/reminique/'+(manual?'intent-pairs':'prompt-pairs'),{
-        method:'POST',cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(4000)]),
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({text,translated})});
-      if(!check.ok)return;
-      const fix=await check.json();
+      const check=manual?memoryData.intentPairs:memoryData.promptPairs;
+      const fix=await check({text,translated},AbortSignal.any([signal,AbortSignal.timeout(4000)]));
+      if (!fix) return;
       if(signal.aborted||!valid())return;
       const warning=pictureTopics(fix.review||[],L);
       if(warning)feedback=L(`번역에서 ${warning} 표현이 모호해요. 원하신 뜻인지 확인해 주세요.`,
@@ -258,13 +250,9 @@ export function takeOnePicture({approval,settings,environment}) {
         } catch {return false;}
       };
       if (!allowed()) return false;
-      const endpoint=grant.manual?'intent-pairs':'prompt-pairs';
-      const response=await fetcher('/api/reminique/'+endpoint,{method:'POST',signal,cache:'no-store',
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({text:grant.text,token:grant.token,
-          ...(grant.review?{review:{prompt:grant.prompt,edited:grant.edited,...(grant.original?{original:grant.original}:{})}}:{})})});
-      if (!response.ok) return false;
-      const result=await response.json();
+      const verify=grant.manual?memoryData.intentPairs:memoryData.promptPairs;
+      const result=await verify({text:grant.text,token:grant.token,
+        ...(grant.review?{review:{prompt:grant.prompt,edited:grant.edited,...(grant.original?{original:grant.original}:{})}}:{})},signal,fetcher).catch(()=>null);
       const valid=!signal.aborted && alive(grant) && allowed() && verified(result) &&
         identical(grant.settings,result.settings) && identical(grant.environment,result.environment);
       if(valid&&grant.review)reviewTicket=result.reviewTicket;

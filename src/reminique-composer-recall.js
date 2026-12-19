@@ -1,3 +1,4 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { variationPicker } from './reminique-variation.js';
 import { isExpression, expressionLabel, varyExpression, withExpression } from '../shared/reminique-expression-fields.js';
 import { getLocale } from '../shared/i18n.js';
@@ -199,10 +200,7 @@ export function createComposerRecall(surface,remember=()=>{}){
         return;
       }
       const requested=owner();
-      const response=await fetch('/api/reminique/model-experience',{method:'POST',signal,
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({action:'compose',surface,idea:before.idea,...requested,confirm,variation:confirm?selection?.find(c=>c.varied)?.field:undefined,fixed:Object.keys(work.fixed).length?work.fixed:undefined})});
-      const data=response.ok?await response.json():null;
+      const data=await memoryData.model({action:'compose',surface,idea:before.idea,...requested,confirm,variation:confirm?selection?.find(c=>c.varied)?.field:undefined,fixed:Object.keys(work.fixed).length?work.fixed:undefined},{signal});
       if(serial!==version)return;
       const context=read(work);
       if(!data?.choices?.length||context?.key!==before.key){clear();return;}

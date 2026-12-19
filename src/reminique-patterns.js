@@ -1,9 +1,9 @@
-import { getLocale } from '../shared/i18n.js';
+import { memoryData } from '../ui/data/reminique.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { styleFields } from '../shared/reminique-style-fields.js';
 import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 import { relationshipPanel, relationshipAction } from './reminique-relationship.js';
 
-const L=(ko,en)=>getLocale()==='ko'?ko:en;
 function styleEvidence(topic){
   switch(styleFields[topic]?.source){
     case 'edit':return L('저장한 보정본에서 뚜렷하게 바꾼 값만 세요. 미리보기나 기본값은 제외해요.',
@@ -53,7 +53,6 @@ function evidence({assessment:a,stated,topic}){
 
 export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,title,back,highlight}) {
   const zone=Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const url='/api/reminique/patterns?'+new URLSearchParams({timeZone:zone});
   const $=selector=>panel.querySelector(selector);
   let request,active=false,topic='',date='',data,sharingRequest,sharing;
   const label=L('창작 흐름','Creative patterns');
@@ -76,15 +75,9 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     const restore=change || (box.querySelector('[data-reload-sharing]')?'automatic':'');
     sharing=null;
     for(const button of box.querySelectorAll('button')) button.disabled=true;
-    const request=async (path,body)=>{
-      const response=await fetch('/api/reminique/'+path,{signal:req,cache:'no-store',
-        ...(body?{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)}:{})});
-      if (!response.ok) throw new Error();
-      return response.json();
-    };
     try {
-      const auto=await request('reference',automatic?next:null);
-      const state=await request('sharing',automatic?null:next);
+      const auto=await memoryData.reference(automatic?next:null,req);
+      const state=await memoryData.sharing(automatic?null:next,req);
       if (req.aborted) return;
       if (!Number.isSafeInteger(state.revision) || !Number.isSafeInteger(auto.reference?.revision) ||
           state.automatic!==auto.reference.enabled || ![state.enabled,state.automatic,state.recording].every(v=>typeof v==='boolean')) throw new Error();
@@ -264,15 +257,10 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
     highlight([]);
     try {
       if (update) {
-        const target=relation?'/api/reminique/relationship':reasons?'/api/reminique/reasons':url;
-        const result=await fetch(target,{method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-          body:JSON.stringify(update),signal:req});
-        if (!result.ok) throw new Error();
+        await memoryData.patterns(zone,req,update,relation?'relationship':reasons?'reasons':undefined);
       }
       if (req.aborted) return;
-      const response=await fetch(url,{signal:req,cache:'no-store'});
-      if (!response.ok) throw new Error();
-      const next=await response.json();
+      const next=await memoryData.patterns(zone,req);
       if (req.aborted) return;
       if (next.partial || next.incomplete) throw new Error();
       data=next;

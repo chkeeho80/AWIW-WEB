@@ -1,3 +1,4 @@
+import { memoryData, thumbnail } from '../ui/data/reminique.js';
 import { FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
 import { visualRecipe, reuseLabel, incompatible, recordedStrength } from './reminique-visual-recipe.js';
 import { renderVisual } from './reminique-visual.js';
@@ -52,10 +53,7 @@ function mountEditMemory(box,id,signal,esc,L) {
   if (!box) return;
   const field=key=>L(...(editFields[key]||stages[key]));
   const request=async(action,token)=>{
-    const response=await fetch('/api/reminique/picture-adoption',{method:'POST',signal,cache:'no-store',
-      headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id,action,token})});
-    if (!response.ok) throw new Error();
-    return response.json();
+    return memoryData.adoption({asset:id,action,token},signal);
   };
   const version=(v,current,final=false)=>{
     const labels=[];
@@ -69,7 +67,7 @@ function mountEditMemory(box,id,signal,esc,L) {
     const changes=v.adjustments.map(({key,delta})=>field(key)+(delta>0?' ↑':' ↓'));
     const edits=v.steps.filter(s=>!changes.length||!['photo','adjust','edit'].includes(s)).map(field);
     const caption=[...labels,...edits,...changes].join(' · ')||L('원본','Source');
-    const tile=`<img alt="" loading="lazy" src="/api/gallery/images/${encodeURIComponent(v.id)}/thumbnail"><span>${esc(caption)}</span>`;
+    const tile=`<img alt="" loading="lazy" src="${thumbnail(v.id)}"><span>${esc(caption)}</span>`;
     return current?`<div aria-current="step">${tile}</div>`:`<button type="button" data-pair-example="${esc(v.id)}">${tile}</button>`;
   };
   async function load() {
@@ -123,7 +121,7 @@ function productionPath(link,esc,L) {
       ${point('processed',L('후처리본','Processed'),processed)}
     </div>
     <button type="button" data-pair-example="${esc(peer)}">
-      <img alt="" loading="lazy" src="/api/gallery/images/${encodeURIComponent(peer)}/thumbnail">
+      <img alt="" loading="lazy" src="${thumbnail(peer)}">
       <span>${open} →</span>
     </button>
     ${recorded ? '' : `<p>${L('생성 설정과 처리 순서가 일치하는 그림을 찾았어요.','This picture matches the recorded settings and processing path.')}</p>`}
@@ -202,11 +200,7 @@ function render(panel,data,esc,L,id,signal) {
     }
     show.disabled=true;
     try {
-      const response=await fetch('/api/reminique/picture-knowledge',{method:'POST',signal,cache:'no-store',
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify({asset:id,action:'preview',revision:recovery.revision})});
-      if (!response.ok) throw new Error();
-      const result=await response.json();
+      const result=await memoryData.knowledge({asset:id,action:'preview',revision:recovery.revision},signal);
       if (signal.aborted) return;
       prompt.textContent=result.prompt;
       prompt.hidden=false;
@@ -248,7 +242,7 @@ function renderNearby(panel,match,esc,L,transfer) {
   if (references) reasons.push(L(`저장한 작업에 참조한 작품 ${references}개`,`${references} used as references`));
   block.innerHTML=`<h4>${title}<button type="button" data-copy-pair>${L('파일명 복사','Copy names')}</button></h4>
     <div class="rm-examples">${examples.map((key,i)=>`<button type="button" data-pair-example="${esc(key)}"
-      aria-label="${L('비교 그림 제작 정보 보기','View example details')} ${i+1}"><img alt="" src="/api/gallery/images/${encodeURIComponent(key)}/thumbnail"></button>`).join('')}</div>
+      aria-label="${L('비교 그림 제작 정보 보기','View example details')} ${i+1}"><img alt="" src="${thumbnail(key)}"></button>`).join('')}</div>
     <p>${reasons.join(' · ')}</p>
     <dl><dt>${L('기본 모델','Base model')}</dt><dd>${esc(base)} · ${esc(FAMILY_DESCRIPTIONS[match.family])}</dd><dt>LoRA</dt><dd>${esc(file)}</dd></dl>
     ${visualRecipe(match.example,transfer,esc,L)}
@@ -350,11 +344,9 @@ function mountDraftButtons(panel,data,{id,signal,L}) {
       for (const item of buttons) item.disabled=true;
       status.textContent=L('실행 환경과 파일을 확인하고 있어요…','Checking the environment and files…');
       try {
-        const response=await fetch('/api/reminique/picture-draft',{method:'POST',signal,cache:'no-store',
-          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id,slot,token})});
-        const result=await response.json();
+        const result=await memoryData.draft({asset:id,slot,token},signal);
         if (signal.aborted) return;
-        if (!response.ok || result.status!=='ready') {
+        if (result.status!=='ready') {
           status.textContent=messages[result.status]||changed;
           return;
         }
@@ -362,7 +354,11 @@ function mountDraftButtons(panel,data,{id,signal,L}) {
         const opened=await openRecommendedPair({settings:result.settings,environment:result.environment,title,changedMessage:changed,signal});
         if (opened) panel.closest('dialog')?.close();
         else status.textContent=messages.busy;
-      } catch {
+      } catch (error) {
+        if (!signal.aborted && error.data) {
+          status.textContent=messages[error.data.status]||changed;
+          return;
+        }
         if (!signal.aborted) status.textContent=L('새 작업을 열 수 없어요. 다시 시도해 주세요.','Could not open a new draft. Try again.');
       } finally {
         for (const item of buttons) item.disabled=false;
@@ -400,20 +396,19 @@ export function mountPictureKnowledge({stage,id,signal,esc,L,linked,tab,onTab}) 
     try {
       if (index) {
         panel.textContent=L('이 기기에서 그림을 분석하고 있어요…','Analyzing this picture locally…');
-        const response=await fetch('/api/reminique/asset-knowledge',{method:'POST',signal:active,cache:'no-store',
-          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({action:'index',asset:id})});
-        if (!response.ok || (await response.json()).skipped) {
+        const result=await memoryData.assetKnowledge({action:'index',asset:id},active).catch(error=>{
+          if (error.status>=400) return {skipped:true};
+          throw error;
+        });
+        if (active.aborted) return;
+        if (result.skipped) {
           panel.innerHTML=`<p>${L('그림을 분석하지 못했어요. 자산 지식에서 검색 상태를 확인해 주세요.','Analysis unavailable. Check the local search status.')}</p>
             <button type="button" data-open-assets>${L('자산 지식 열기','Open asset knowledge')}</button>`;
           return;
         }
       }
-      const path=button===visual ? '/api/reminique/picture-visual' :
-        button===pairs ? '/api/reminique/picture-combinations' : '/api/reminique/picture-knowledge';
-      const response=await fetch(path,{method:'POST',signal:active,cache:'no-store',
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({asset:id})});
-      if (!response.ok) throw new Error();
-      const data=await response.json();
+      const readPicture=button===visual ? memoryData.visual : button===pairs ? memoryData.combinations : memoryData.knowledge;
+      const data=await readPicture({asset:id},active);
       if (active.aborted) return;
       if (button===visual) renderVisual(panel,data,{id,signal:active,esc,L});
       else if (button===pairs) {

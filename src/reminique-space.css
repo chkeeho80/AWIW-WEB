@@ -1,5 +1,5 @@
 #reminique-content{position:absolute;inset:0}
-body[data-workspace=reminique] #main .workspace-primary{padding:0}
+body[data-workspace=reminique]{--workspace-content-padding:0}
 .rms{
   --ice:#a7f3e8;--muted:#b2bcd1;--rim:#bccfec30;--glass:rgba(14,20,37,.83);
   --side:clamp(24px,3.1vw,60px);--nav:calc(52px + var(--side));--bottom:clamp(18px,4vh,46px);
@@ -31,7 +31,10 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rms-count{font-size:14px;margin-top:8px;color:var(--muted);white-space:pre-wrap}
 .rms-notice{color:#ffcd9c;margin-top:6px;font-size:13px;max-width:36vw;pointer-events:auto}
 .rms-tools,.rms-controls>div,.rms-motion,.rms aside{
-  border:1px solid var(--rim);background:var(--glass);backdrop-filter:blur(20px);border-radius:15px;
+  border:1px solid var(--rim);backdrop-filter:blur(20px);
+}
+.rms-tools,.rms-controls>div,.rms-motion{
+  background:var(--glass);border-radius:15px;
   box-shadow:0 6px 24px #01030a33,inset 0 1px #ffffff05;
 }
 .rms-tools{display:flex;position:absolute;top:var(--bottom);right:var(--side);align-items:center;padding:4px;color:#dce6fa}
@@ -79,7 +82,6 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 @media(max-width:900px){.rms-types button{font-size:13px;gap:5px;padding:6px}.rms-types small{display:none}}
 @media(max-width:720px){
   .rms{--nav:16px;--side:16px;--bottom:14px}
-  .rms header{left:62px}
   .rms-count{font-size:12px;margin-top:3px}
   .rms-heading{gap:9px}
   .rms-heading span{font-size:13px}
@@ -97,8 +99,9 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
   .rms-rows button{padding-block:6px}
   .rms-notice{max-width:80vw}
 }
+@media(555px < width <= 720px){.rms header{left:62px}}
 @media(max-width:555px){
-  .rms header{top:16px;left:64px}
+  .rms header{top:16px}
   .rms-heading span{display:none}
   .rms-tools{gap:1px}
   .rms-tools label{gap:0;padding:0 7px;margin-right:1px}
@@ -190,7 +193,8 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
 .rms-sample small{color:var(--ice)}
 .rms-sample{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-block:4px;font-size:12px;font-variant-numeric:tabular-nums}
 .rms-sample span:last-child{text-align:right}
-.rms-fixed,.rms-resting{color:var(--ice);font-size:12px;margin-top:8px}
+.rms-fixed,.rms-resting{font-size:12px;margin-top:8px}
+.rms-fixed{color:var(--ice)}
 .rms-resting{color:#ffd8ab}
 .rms-measure{margin-top:10px}
 .rms-measure>div{display:flex;justify-content:space-between;gap:2px}
@@ -220,7 +224,6 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
   .rms .rms-piece [data-do=pointHistory]{display:inline-flex;margin-left:7px}
 }
 @media(max-width:365px){
-  .rms header{left:14px}
   .rms-count{font-size:11px}
 }
 
@@ -303,7 +306,6 @@ body[data-workspace=reminique] #main .workspace-primary{padding:0}
   .rmf-nav [data-do=play]{width:43px;height:43px}
 }
 @media(max-width:555px){
-  .rms header{left:var(--nav)}
   .rms-tools [data-do=flashback]{width:30px}
   .rms-tools:has(input:focus) [data-do=flashback],.rms-tools:has(input:not(:placeholder-shown)) [data-do=flashback]{display:none}
   .rms-tools:has(input:focus) label,.rms-tools:has(input:not(:placeholder-shown)) label{border-left:0}
@@ -397,7 +399,6 @@ body:has(.rms-patterns:not([hidden])) .rmc:not(.rmc-left):not(:has(.rmc-whisper:
 .rmr-key{font-size:12px;text-align:center;color:#d5e3fe;padding-bottom:8px;border-bottom:1px solid var(--rim)}
 .rms .rmr .rmr-reset,.rms .rmr-confirm button{min-height:34px;font-size:12px;color:var(--ice);padding:0 6px}
 .rmr-confirm small{display:block;line-height:1.55}
-.rmr [hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){
   .rmr[open] .rmr-trace path{stroke-dasharray:430;animation:rmr-draw .9s ease-out}
   .rmr-trace button[aria-pressed=true] span::after{animation:rmr-light 2.8s ease-in-out infinite}

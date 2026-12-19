@@ -1,11 +1,10 @@
+import { memoryData, thumbnail, mediaFile as mediaPath } from '../ui/data/reminique.js';
 import { roleTerms } from '../shared/reminique-work-activity.js';
-import { getLocale } from '../shared/i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { mountPictureKnowledge } from './reminique-knowledge.js';
 import { mountAssetKnowledge } from './reminique-assets.js';
 
-const L = (ko, en) => getLocale() === 'ko' ? ko : en;
 const name = () => L('레미니크', 'Reminique');
-const thumbnail = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail';
 const stamp = value => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(getLocale(), { year: 'numeric', month: 'short', day: 'numeric' });
@@ -89,7 +88,6 @@ const words = {
 };
 export const term = key => L(...(words[key] || words.reference));
 const roles = item => item.roles.map(term).join(' · ');
-const mediaPath = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const library = row => '#assets/' + (row.media === 'image' ? 'images' : row.media === 'video' ? 'videos' : 'music') + '?asset=' + encodeURIComponent(row.id);
 const count = n => L('자료 ' + n + '개', n === 1 ? '1 asset' : n + ' assets');
 const workLabel = work => work.kind==='canvasEarlier' ? term(work.kind) : term(work.kind) + ' · ' + (work.receipt ? L('저장 당시', 'At export') : L('현재 작업', 'Current work'));
@@ -217,7 +215,6 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
       return;
     }
     body.innerHTML = `<p class="rm-empty">${L('연결을 찾는 중…', 'Finding links…')}</p>`;
-    const url = '/api/reminique/assets' + (id ? '/' + encodeURIComponent(id) : '');
     const params = new URLSearchParams({offset});
     if (work) params.set('work',work);
     if (media) params.set('media',media);
@@ -225,16 +222,13 @@ export function openReminique({ id = '', work = '', assets = false, esc, signal,
     try {
       if (toggle) {
         onChange?.();
-        const saved = await fetch(url,{ method:'PUT', signal:request, headers:{'Content-Type':'application/json','X-AWIW-Request':'1'}, body:JSON.stringify({excluded:!excluded}) });
-        if (!saved.ok) throw new Error();
+        await memoryData.assets(id,null,{excluded:!excluded},request);
         if (!excluded) for (const item of history) {
           if (item.reference?.id===id) item.reference=null;
           if (item.similar===id) item.similar='';
         }
       }
-      const res = await fetch(url + '?' + params,{signal:request,cache:'no-store'});
-      if (!res.ok) throw new Error();
-      const data = await res.json();
+      const data = await memoryData.assets(id,params,null,request);
       if (!request.aborted) render(data);
     } catch {
       if (!request.aborted) body.innerHTML = `<p class="rm-empty">${L('연결을 불러오지 못했어요.', 'Could not load links.')} <button type="button" data-retry>${L('다시 확인', 'Check again')}</button></p>`;

@@ -11,7 +11,8 @@ dialog.reminique[open]{display:flex;flex-direction:column;animation:rm-rise .38s
 @media(max-width:1390px){.library-table [data-lt-reminique] span{display:none}}
 @media(max-width:1270px){.library-table .lt-lens{gap:4px}.library-table .lt-find input{width:150px}}
 dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
-.reminique button,.reminique a{color:inherit;cursor:pointer;background:none;border:0;text-decoration:none;font:inherit}
+.reminique button,.reminique a{cursor:pointer;background:none;border:0;text-decoration:none;font:inherit}
+.reminique a{color:inherit}
 .reminique button{padding:8px;color:var(--rm-muted);font-size:14px}
 .reminique button:hover,.reminique a:hover strong{color:#fff}
 .reminique :focus-visible{outline:2px solid var(--rm-teal);outline-offset:-2px}
@@ -75,7 +76,6 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
   .rm-links p{margin:auto}
   .rm-pictures{grid-template-columns:repeat(auto-fill,minmax(100px,1fr))}
 }
-.reminique [hidden]{display:none!important}
 .reminique [data-source="work"]{--source:#c6b2ff}
 .reminique header [data-return]{margin-left:auto}
 .reminique header [data-return]:not([hidden])~button{margin-left:0}
@@ -238,7 +238,6 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
   .reminique .rm-member{column-gap:10px}
   .reminique .rm-library{margin-top:5px}
   .rm-link strong{font-size:16px}
-  .reminique header{flex-wrap:wrap}
 }
 @media(max-height:490px){.rm-stage figcaption{margin-top:4px}.rm-stage figure .rm-audio{display:none}.reminique .rm-link{padding-block:6px}.reminique section{margin-top:6px}}
 /* Gallery search shares the memory dialog, but has its own controls. */
@@ -252,7 +251,8 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-assets :is(.rma-title,.rma-tools,form,.rma-index,.rma-message,[data-power],[data-reference]){display:flex;align-items:center;gap:12px}
 .rm-assets .rma-title{justify-content:space-between}
 .rm-assets h3{margin:0;color:var(--rm-ink);font-weight:600;line-height:1.4;letter-spacing:-.035em;font-size:23px}
-.rm-assets p,.rma-foot,.rma-index,.rma-message{margin:4px 0 0;color:var(--rm-muted);font-size:13px;line-height:1.55}
+.rm-assets p,.rma-foot,.rma-index,.rma-message{color:var(--rm-muted);line-height:1.55}
+.rm-assets p,.rma-index,.rma-message{margin:4px 0 0;font-size:13px}
 .rm-assets button{font-size:13px;white-space:nowrap;color:var(--rm-teal)}
 .rm-assets button:disabled,.rm-assets :disabled{opacity:.6;cursor:default}
 .rm-assets [data-power]{gap:9px;color:var(--rm-muted);padding-right:2px}
@@ -316,7 +316,8 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rma-suggestions [data-scene-draft]{grid-row:2;grid-column:2;justify-self:start;padding:10px 13px;border-radius:10px;border:1px solid #78e3d64a;background:#68dfd115;white-space:normal;text-align:left}
 .rma-suggestions [data-scene-draft]:is(:hover,:focus-visible){background:#68dfd127;border-color:var(--rm-teal)}
 .rma-grid:empty{position:relative;align-content:center;justify-items:center;grid-template-columns:1fr;background:radial-gradient(ellipse 42% 70% at center,#23445e50,transparent)}
-.rma-grid:empty:before,.rma-grid:empty:after{content:"";grid-area:1/1;width:min(60%,248px);aspect-ratio:3.4;border:1px solid #88e6dc4a;border-radius:50%;transform:rotate(-18deg);background:radial-gradient(circle at 16% 13%,#affef9 1px,transparent 3px),radial-gradient(circle,#c1fff9 1px,#5af7ed88 3px,transparent 13px)}
+.rma-grid:empty:before,.rma-grid:empty:after{content:"";grid-area:1/1;width:min(60%,248px);aspect-ratio:3.4;border:1px solid;border-radius:50%;}
+.rma-grid:empty:before{border-color:#88e6dc4a;transform:rotate(-18deg);background:radial-gradient(circle at 16% 13%,#affef9 1px,transparent 3px),radial-gradient(circle,#c1fff9 1px,#5af7ed88 3px,transparent 13px)}
 .rma-grid:empty:after{transform:rotate(18deg);border-color:#a7afff52;background:radial-gradient(circle at 95% 28%,#eaf1fe 1px,transparent 3px)}
 @media(prefers-reduced-motion:no-preference){
   .rma-title i:before{transition:margin .2s}

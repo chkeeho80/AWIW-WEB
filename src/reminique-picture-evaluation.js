@@ -1,3 +1,5 @@
+import { memoryData } from '../ui/data/reminique.js';
+import { element as add } from '../ui/parts/element.ts';
 // A review key cannot create another image. Keep only recent output
 // references here, never the description, answer, image or creation grant.
 const storageKey='awiw.reminique.pictureReviews';
@@ -45,13 +47,6 @@ function details(button,report,L,feedback,respond){
   const doc=button.ownerDocument,dialog=doc.createElement('dialog');
   dialog.className='rm-one-picture rm-picture-report';
   dialog.setAttribute('aria-labelledby','rm-report-title');
-  const add=(parent,tag,text,cls)=>{
-    const el=doc.createElement(tag);
-    if(cls)el.className=cls;
-    if(text)el.textContent=text;
-    parent.append(el);
-    return el;
-  };
   const box=add(dialog,'div','','rm-one-body');
   add(box,'div','✦  REMINIQUE','rm-one-brand');
   add(box,'h2',L('요청과 그림 비교','Picture review')).id='rm-report-title';
@@ -144,11 +139,7 @@ export function showPictureReview({slot,job,environmentId,file,storage,fetcher,k
     // A background refresh can replace the launcher while the same review
     // stays open. The ticket and file, not that DOM node, identify the vote.
     if(reaction&&signal.aborted)return;
-    const response=await fetcher('/api/reminique/picture-evaluation',{method:'POST',cache:'no-store',
-      headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-      body:JSON.stringify({ticket:receipt.ticket,environmentId,promptId,index,reaction})});
-    if(!response.ok)throw Error();
-    return response.json();
+    return memoryData.evaluation({ticket:receipt.ticket,environmentId,promptId,index,reaction},undefined,fetcher);
   }
   async function refresh(attempt=0){
     if(!current())return;

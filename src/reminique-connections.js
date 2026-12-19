@@ -1,3 +1,5 @@
+import { element as add, button } from '../ui/parts/element.ts';
+import { connections as request } from '../ui/data/reminique.js';
 // Creative prompts stay separate from the two verbatim pieces of evidence.
 const themes={
   fade:['서서히 사라지는 끝','A slow fade','빛이 꺼지는 순간에 마지막 음도 함께 사라지면 어떨까?','What if the last note faded with the light?'],
@@ -25,12 +27,6 @@ export async function associationPreview(scope,L,signal){
   const data=await request({...scope,action:'association'},signal);
   if(data.count)return {hint:data.mayHint,title:data.title||title(data.theme,L)};
 }
-export async function request(body,signal){
-  const response=await fetch('/api/reminique/connections',{signal,method:'POST',cache:'no-store',
-    headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
-  if(!response.ok)throw new Error(String(response.status));
-  return response.json();
-}
 
 export async function previewConnections(button,L){
   try{
@@ -43,7 +39,7 @@ export async function previewConnections(button,L){
   }catch{/* The full view offers retry. */}
 }
 
-export function connectionPanel({panel,scope,resume,search,explore,returnTo,close,clear,L,button,add,art,time,current,inspect,proposal,insert}){
+export function connectionPanel({panel,scope,resume,search,explore,returnTo,close,clear,L,art,time,current,inspect,proposal,insert}){
   let hidden=!!resume?.hidden,index=0,serial=0,task,notice;
   const scoped=!!(scope?.work||scope?.asset);
   if(proposal?.id)resume={id:proposal.id};

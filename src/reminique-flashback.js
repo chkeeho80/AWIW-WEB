@@ -1,10 +1,10 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { localDateKey } from '../shared/local-day.js';
-import { getLocale } from '../shared/i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { compilePlayback } from './reminique-playback.js';
 import { description } from './reminique-history.js';
 import { tones } from './reminique-layout.js';
 
-const L=(ko,en)=>getLocale()==='ko'?ko:en;
 
 export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,esc,title,reduced,restore}) {
   const host=document.createElement('div');
@@ -161,9 +161,7 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
       <div class="rmf-deck"></div>`;
     $('[data-do="present"]').focus({preventScroll:true});
     try {
-      const response=await fetch('/api/reminique/flashback',{cache:'no-store',signal:req});
-      if (!response.ok) throw new Error();
-      const data=await response.json();
+      const data=await memoryData.flashback(req);
       if (req.aborted) return;
       render(data);
       if (playback) {

@@ -1,12 +1,12 @@
+import { memoryData, thumbnail } from '../ui/data/reminique.js';
 import { editLabel } from '../shared/reminique-work-activity.js';
-import { getLocale } from '../shared/i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';
 import { valueName } from './reminique-labels.js';
 import { showPictureReview } from './reminique-picture-review.js';
 import { renderModelExperience } from './reminique-model-experience.js';
 
-const L=(ko,en)=>getLocale()==='ko'?ko:en;
 const colors={
   black:['검은색','Black'],darkBrown:['짙은 갈색','Dark brown'],brown:['갈색','Brown'],blonde:['금색','Blonde'],
   red:['붉은색','Red'],gray:['회색','Gray'],silver:['은색','Silver'],
@@ -43,7 +43,6 @@ export function description({action,was,now}) {
 }
 
 export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,category,title,follow,back}) {
-  const url='/api/reminique/history';
   let request,subject,active=false,items=[],next,recording=true,choices=false;
   let models=false,experience;
   const label=L('경험 기록','History');
@@ -67,7 +66,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     const count=item.total>1?(item.action==='cast'?L('필름 '+item.total+'개에서 사용',item.total+' films'):
       L('편집본 '+item.total+'개 저장',item.total+' edits saved')):'';
     const preview=['picked','refined','cast'].includes(item.action) && ['image','video'].includes(asset?.kind)
-      ?`<img loading="lazy" alt="" src="/api/gallery/images/${encodeURIComponent(asset.id.slice(2))}/thumbnail">`:'';
+      ?`<img loading="lazy" alt="" src="${thumbnail(asset.id.slice(2))}">`:'';
     return `<${tag} class="rms-event" ${attrs} style="--light:${tones[point.kind]}">
       <i></i><span><small>${time} · ${origin}${badge}</small>
       <strong>${esc(title(point))}</strong>${item.action==='hair'?description(item):esc(description(item))}
@@ -151,10 +150,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
           clear?{action:'clear',revision:experience.revision}:
           toggle?{action:'record',revision:experience.revision,enabled:!experience.enabled}:{action:'read'};
         $('.rms-log').replaceChildren();
-        const res=await fetch('/api/reminique/model-experience',{signal:req,method:'POST',cache:'no-store',
-          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
-        if (!res.ok) throw new Error();
-        const data=await res.json();
+        const data=await memoryData.model(body,{signal:req});
         if (req.aborted) return;
         experience=data;
         $('.rms-log').innerHTML=renderModelExperience(data,L,esc);
@@ -171,12 +167,8 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
           clear?L('AI별 기록을 지웠어요.','AI history cleared.'):'';
         return;
       }
-      const res=await fetch(url+'?'+params,{signal:req,cache:'no-store',...(toggle||acknowledge?{
-        method:'PUT',headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-        body:JSON.stringify(acknowledge||{recording:!recording}),
-      }:{})});
-      if (!res.ok) throw new Error();
-      const data=await res.json();
+      const update=toggle||acknowledge ? acknowledge||{recording:!recording} : null;
+      const data=await memoryData.history(params,update,req);
       if (req.aborted) return;
       if(acknowledge)return load();
       recording=data.recording;
@@ -207,15 +199,11 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
       status.textContent=L('확인 중…','Checking…');
       section.setAttribute('aria-busy','true');
       try{
-        const res=await fetch('/api/reminique/model-experience',{signal:req,method:'POST',cache:'no-store',
-          headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},
-          body:JSON.stringify(ticket?{action:'inspect',ticket}:{action:'works'})});
-        if(!res.ok)throw new Error();
-        const data=await res.json();
+        const data=await memoryData.model(ticket?{action:'inspect',ticket}:{action:'works'},{signal:req});
         if(req.aborted)return;
         status.textContent='';
         if(ticket){
-          showPictureReview(panel,data,fetch,async()=>{
+          showPictureReview(panel,data,undefined,async()=>{
             if(req.aborted||!active||!models)return;
             await load();
             const next=$('.rms-work-results');

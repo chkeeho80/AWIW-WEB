@@ -1,3 +1,5 @@
+import { continuity as api } from '../ui/data/reminique.js';
+import { element, button } from '../ui/parts/element.ts';
 import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
 import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, asksHypothesisReview, hypothesisReviewLabel, reuseReason, reuseReasonLabel } from '../shared/reminique-forecast.js';
 import { episodeQuestion, episodeText } from '../shared/reminique-episodes.js';
@@ -7,7 +9,7 @@ import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activit
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
 import { sameDecisionTopic } from '../shared/reminique-decisions.js';
-import { recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
+import { recallLabel, recallIntent, renderRecall } from '../ui/screens/reminique/recall.js';
 
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
   'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
@@ -100,12 +102,6 @@ export function currentWork() {
     document.querySelector('[data-composer-workbar="'+target+'"] .composer-work-tab.is-active[data-work-tab]')?.dataset.workTab;
   return id && /^[a-zA-Z0-9][\w-]{0,199}$/.test(id)?{work:{kind,id}}:{};
 }
-const api=async(body,signal)=>{
-  const response=await fetch('/api/reminique/continuity',{method:'POST',signal,cache:'no-store',
-    headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body)});
-  if (!response.ok) throw new Error(String(response.status));
-  return response.json();
-};
 export function localIntent(text,offline=false) {
   const message=text.trim();
   if(asksHypothesisReview(message))return {action:'forecastReview',verify:true};
@@ -154,16 +150,6 @@ export function localIntent(text,offline=false) {
   if (/^(?:기억해\s*(?:줘|주세요)|remember this)$/i.test(line)) return {action:'help'};
 }
 
-function element(parent,tag,text='',cls='') {
-  const node=document.createElement(tag);
-  node.textContent=text;
-  if(cls)node.className=cls;
-  parent.append(node);return node;
-}
-function button(parent,text,click,cls) {
-  const node=element(parent,'button',text,cls);
-  node.type='button';node.onclick=click;return node;
-}
 function describe(row) {
   if (row.kind!=='reason') return row.text;
   const {what,why}=reasonLabel(row);
@@ -250,10 +236,13 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     }};
   }
   let serial=0;
-  const failure=code=>code==='409'?L('기억이나 설정이 바뀌었어. 다시 확인해 줘.','Memory changed or is paused. Check the settings.'):
-    code==='unsaved'?L('작품을 먼저 저장한 다음 다시 말해 줘.','Save this work first, then ask me again.'):
-    code==='400'?L('주소나 비밀번호 없이 한 줄로 짧게 적어 줘.','Use one short line without links or passwords.'):
-    L('기억을 확인할 수 없어. 잠시 뒤 다시 시도해 줘.','Could not reach your memories. Try again shortly.');
+  function failure(error){
+    const code=String(error.status??error.message);
+    return code==='409'?L('기억이나 설정이 바뀌었어. 다시 확인해 줘.','Memory changed or is paused. Check the settings.'):
+      code==='unsaved'?L('작품을 먼저 저장한 다음 다시 말해 줘.','Save this work first, then ask me again.'):
+      code==='400'?L('주소나 비밀번호 없이 한 줄로 짧게 적어 줘.','Use one short line without links or passwords.'):
+      L('기억을 확인할 수 없어. 잠시 뒤 다시 시도해 줘.','Could not reach your memories. Try again shortly.');
+  }
   async function local(intent,area,signal) {
     if(intent.action==='clarify'){
       if(intent.topic==='sound')return L('음악, 목소리, 효과음 중 어떤 소리를 말하는 거야?','Do you mean music, voices or sound effects?');
@@ -376,7 +365,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       panel.replaceChildren();
       if(view){
         if(view.chat&&identity(currentWork().work)!==identity(view.scope.work))throw new Error('409');
-        renderRecall({panel,info,view,L,getLocale,element,button,insert,
+        renderRecall({panel,info,view,L,getLocale,insert,
           close:view.chat?back:()=>void show({action:'read'},'',view.id),
           save:patch=>void show(patch,'','',{...view,changed:true,resting:false})});
         return;
@@ -493,7 +482,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       panel.scrollTop=target?previous+target.getBoundingClientRect().top-panel.getBoundingClientRect().top:previous;
     } catch(error) {
       if(id!==serial || panel.hidden)return;
-      panel.textContent=failure(error.message);
+      panel.textContent=failure(error);
       button(panel,L('다시 시도','Retry'),()=>void show());
       button(panel,L('대화로','Back to chat'),back).focus();
     } finally {if(id===serial) panel.removeAttribute('aria-busy');}
@@ -608,7 +597,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       if(!valid())return;
       const task=writing=new AbortController();
       try{
-        const proposal=await propose(association.scope(),getLocale()==='ko'?'ko':'en',task.signal);
+        const proposal=await propose(association.scope(),getLocale(),task.signal);
         if(task.signal.aborted||!valid()||proposal.result!=='ready')return;
         offered={subject,proposal,checkIn:proposal.checkIn};
         whisper.classList.add('rmc-spark');

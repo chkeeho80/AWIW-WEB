@@ -1,3 +1,5 @@
+import { memoryData } from '../ui/data/reminique.js';
+import { element as el, button } from '../ui/parts/element.ts';
 // The same light is used for the launcher, the conversation and the playback.
 // Scrubbing and previews are purely visual and never send a learning event.
 const names={
@@ -35,16 +37,6 @@ const sources={
   clue:['이 감상에서 예전 질문을 다시 꺼냈어.','I revisited a question with this work.'],
   review:['예전 제안과 결과를 돌아봤어.','I reflected on a proposal and its result.'],
 };
-function el(parent,tag,cls,text){
-  const node=document.createElement(tag);node.className=cls;
-  if(text)node.textContent=text;
-  parent.append(node);return node;
-}
-function button(parent,caption,fn,cls=''){
-  const b=el(parent,'button',cls,caption);
-  b.type='button';b.onclick=fn;return b;
-}
-
 export function mountPersonality({shell,light,L,getLocale,back}){
   const box=shell.querySelector('#rmc-window'),panel=shell.querySelector('.rmc-personality');
   let model,active=false,serial=0,selected,preview=false,step,editing=false;
@@ -68,9 +60,9 @@ export function mountPersonality({shell,light,L,getLocale,back}){
   }
   function render(){
     panel.replaceChildren();panel.scrollTop=0;
-    const head=el(panel,'div','rmc-person-head');
+    const head=el(panel,'div','','rmc-person-head');
     const exit=button(head,L('‹ 대화로','‹ Chat'),back);
-    el(head,'h2','',L('성격과 빛','Personality & light'));
+    el(head,'h2',L('성격과 빛','Personality & light'));
     const toggle=button(head,editing?L('돌아가기','Back'):L('설정','Settings'),()=>{
       editing=!editing;preview=false;step=model.timeline.length+1;render();
       panel.querySelector('.rmc-person-head button:last-child').focus();
@@ -80,15 +72,15 @@ export function mountPersonality({shell,light,L,getLocale,back}){
       light.evolve(now());
       const control=button(panel,L('성격과 빛 함께 키우기','Grow my personality and light'),()=>update({action:'toggle',enabled:!model.enabled,revision:model.revision}),'rmc-person-toggle');
       control.setAttribute('role','switch');control.setAttribute('aria-checked',String(model.enabled));
-      el(panel,'p','',L('최근 90일 동안 성향마다 최대 일곱 날을 돌아봐. 적어도 사흘의 선택이 한쪽으로 모여야 평소 말투가 달라져. 오늘만 해 달라는 부탁은 오늘만 반영해.',
+      el(panel,'p',L('최근 90일 동안 성향마다 최대 일곱 날을 돌아봐. 적어도 사흘의 선택이 한쪽으로 모여야 평소 말투가 달라져. 오늘만 해 달라는 부탁은 오늘만 반영해.',
         'I consider up to seven days per trait in a 90-day window. It takes at least three consistent days to change my usual voice. Requests just for today expire at midnight.'));
-      el(panel,'p','',L('내게 부탁한 말투와 함께 웃은 날을 날짜와 방향으로만 남겨. 작품 감상과 호기심, 다시 보니는 이 컴퓨터에서만 빛과 꿈에 참고해. 대화 AI에는 말투 지침만 보태.',
+      el(panel,'p',L('내게 부탁한 말투와 함께 웃은 날을 날짜와 방향으로만 남겨. 작품 감상과 호기심, 다시 보니는 이 컴퓨터에서만 빛과 꿈에 참고해. 대화 AI에는 말투 지침만 보태.',
         'I keep dates and directions for style requests and shared humor. Impressions, curiosity and reflections shape light and dreams locally. Only general voice instructions are added for the chat AI.'));
-      el(panel,'p','',L('먼저 말 거는 설정과 쉬는 시간은 그대로야. 성장을 끄면 기록을 보관하고 처음의 빛으로 쉬어.','Check-in settings and quiet times stay in force. Pausing preserves existing history and restores my original light.'));
+      el(panel,'p',L('먼저 말 거는 설정과 쉬는 시간은 그대로야. 성장을 끄면 기록을 보관하고 처음의 빛으로 쉬어.','Check-in settings and quiet times stay in force. Pausing preserves existing history and restores my original light.'));
       const reset=button(panel,L('처음부터 다시 자라기','Start over'),()=>{
         reset.hidden=true;
-        const ask=el(panel,'div','rmc-person-reset');
-        el(ask,'p','',L('성격 기록을 지우고 지금부터 다시 시작할까? 기존 작품과 감상, 꿈, 취향, 대화 기억은 남아.','Reset this history and grow from today? Works, impressions, dreams, taste and memories stay.'));
+        const ask=el(panel,'div','','rmc-person-reset');
+        el(ask,'p',L('성격 기록을 지우고 지금부터 다시 시작할까? 기존 작품과 감상, 꿈, 취향, 대화 기억은 남아.','Reset this history and grow from today? Works, impressions, dreams, taste and memories stay.'));
         button(ask,L('다시 시작','Reset'),()=>update({action:'reset',revision:model.revision}));
         button(ask,L('취소','Cancel'),()=>{ask.remove();reset.hidden=false;reset.focus();}).focus();
       },'rmc-person-reset');
@@ -97,21 +89,21 @@ export function mountPersonality({shell,light,L,getLocale,back}){
     const {timeline,traits}=model;
     if(!model.active){
       light.evolve({});
-      el(panel,'h3','',L('지금은 처음의 빛으로 쉬고 있어.','I’m resting in my original form.'));
-      el(panel,'p','',!model.enabled?L('설정에서 다시 켜면 이어서 자랄 수 있어.','Turn growth on in settings to resume.'):
+      el(panel,'h3',L('지금은 처음의 빛으로 쉬고 있어.','I’m resting in my original form.'));
+      el(panel,'p',!model.enabled?L('설정에서 다시 켜면 이어서 자랄 수 있어.','Turn growth on in settings to resume.'):
         L('기억 기록과 자동 참고, 대화 기억, 선택 이유 기억과 반응에 맞춰 조절이 켜져 있어야 해.','Enable recording, automatic references, chat memory, reasons and adaptation to resume.'));
       return;
     }
     const last=timeline.length+1;
-    const seek=el(panel,'div','rmc-person-seek');
+    const seek=el(panel,'div','','rmc-person-seek');
     button(seek,L('처음','Start'),()=>jump(0));
-    const slider=el(seek,'input','');
+    const slider=el(seek,'input');
     slider.type='range';slider.min='0';slider.max=String(last);slider.value=String(step);
     slider.setAttribute('aria-label',L('기록에 따른 별빛의 변화','My light over time'));
     slider.oninput=()=>jump(Number(slider.value));
     button(seek,L('지금','Now'),()=>jump(last));
-    const caption=el(panel,'small','rmc-person-date');caption.setAttribute('aria-live','polite');
-    const choice=el(panel,'div','rmc-person-axis');
+    const caption=el(panel,'small','','rmc-person-date');caption.setAttribute('aria-live','polite');
+    const choice=el(panel,'div','','rmc-person-axis');
     const arrow=(dir,label)=>{
       const b=button(choice,dir<0?'‹':'›',()=>{
         const index=traits.findIndex(t=>t.key===selected);
@@ -121,14 +113,14 @@ export function mountPersonality({shell,light,L,getLocale,back}){
       b.setAttribute('aria-label',label);return b;
     };
     arrow(-1,L('이전 성향','Previous trait'));
-    const title=el(choice,'h3','');title.setAttribute('aria-live','polite');
+    const title=el(choice,'h3');title.setAttribute('aria-live','polite');
     arrow(1,L('다음 성향','Next trait'));
-    const description=el(panel,'p','rmc-person-line');description.setAttribute('aria-live','polite');
-    const actions=el(panel,'div','rmc-person-actions');
+    const description=el(panel,'p','','rmc-person-line');description.setAttribute('aria-live','polite');
+    const actions=el(panel,'div','','rmc-person-actions');
     const tryIt=button(actions,'',()=>{step=last;preview=!preview;refresh();});
-    const evidence=el(panel,'details','rmc-person-record');
-    const summary=el(evidence,'summary','');
-    const list=el(evidence,'div','');
+    const evidence=el(panel,'details','','rmc-person-record');
+    const summary=el(evidence,'summary');
+    const list=el(evidence,'div');
     function jump(n){step=n;preview=false;refresh();}
     function refresh(){
       const t=traits.find(v=>v.key===selected)||traits[0],w=names[t.key];
@@ -157,11 +149,11 @@ export function mountPersonality({shell,light,L,getLocale,back}){
       tryIt.setAttribute('aria-pressed',String(preview));
       summary.textContent=L('지금까지의 기록','History')+(t.days.length?' · '+t.days.length+L('일','d'):'');
       list.replaceChildren();
-      if(!t.days.length)el(list,'p','',L('이 성향으로 남긴 날은 아직 없어.','No days recorded for this trait yet.'));
+      if(!t.days.length)el(list,'p',L('이 성향으로 남긴 날은 아직 없어.','No days recorded for this trait yet.'));
       for(const day of [...t.days].reverse()){
-        const row=el(list,'div','');
-        el(row,'time','',date(day.date));
-        el(row,'span','',explain(day));
+        const row=el(list,'div');
+        el(row,'time',date(day.date));
+        el(row,'span',explain(day));
       }
     }
     refresh();exit.focus({preventScroll:true});
@@ -169,10 +161,7 @@ export function mountPersonality({shell,light,L,getLocale,back}){
   async function update(body={action:'read'}){
     const id=++serial;
     try{
-      const res=await fetch('/api/reminique/personality',{method:'POST',cache:'no-store',
-        headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
-      if(!res.ok)throw new Error();
-      const next=await res.json();
+      const next=await memoryData.personality(body,AbortSignal.timeout(12000));
       if(id!==serial)return;
       model=next;greet();
       if(!active){light.evolve(now());return;}
@@ -185,7 +174,7 @@ export function mountPersonality({shell,light,L,getLocale,back}){
       model=null;greet();light.evolve({});
       if(!active)return;
       panel.replaceChildren();
-      el(panel,'p','',L('기록을 다시 확인해 줘.','Please refresh the record.'));
+      el(panel,'p',L('기록을 다시 확인해 줘.','Please refresh the record.'));
       button(panel,L('다시 보기','Retry'),()=>update());button(panel,L('대화로','Chat'),back);
     }
   }

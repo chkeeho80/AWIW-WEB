@@ -1,5 +1,6 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { createFlashbackPlayer } from './reminique-flashback.js';
-import { getLocale } from '../shared/i18n.js';
+import { getLocale, koEn as L } from '../shared/i18n.js';
 import { isMotionReduced } from './motion.js';
 import { openReminique, artwork, term, memoryIcon } from './reminique.js';
 import { arrangeMemories, group, tones } from './reminique-layout.js';
@@ -7,7 +8,6 @@ import { createHistoryPanel } from './reminique-history.js';
 import { createPatternsPanel } from './reminique-patterns.js';
 import { createField } from './reminique-field.js';
 
-const L = (ko,en) => getLocale()==='ko' ? ko : en;
 const label = type => type==='work' ? L('작업','Works') : type==='talk' ? L('대화','Chats') : term(type);
 const category = p => p.hub && p.type ? term(p.type)+' · '+L('작업','Work') : label(p.kind);
 const title = p => p.name || L('제목 없음','Untitled');
@@ -195,9 +195,7 @@ export function createMemorySpace({escapeHtml:esc}) {
       root.setAttribute('aria-busy','true');
       if (!graph) status.textContent=L('기억을 연결하는 중…','Finding connections…');
       try {
-        const res=await fetch('/api/reminique/space',{signal,cache:'no-store'});
-        if (!res.ok) throw new Error();
-        const data=await res.json();
+        const data=await memoryData.space(signal);
         if (signal.aborted) return;
         fetched=Date.now();
         graph=arrangeMemories(data);

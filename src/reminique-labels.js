@@ -1,7 +1,6 @@
-import { getLocale } from '../shared/i18n.js';
+import { koEn as L } from '../shared/i18n.js';
 import { styleFields, styleValues } from '../shared/reminique-style-fields.js';
 
-const L=(ko,en)=>getLocale()==='ko'?ko:en;
 export function reasonLabel({topic,value,action,cause}) {
   const what=topic?topicName(topic)+' · '+valueName(value):action==='delete'?L('삭제','Deletion'):L('다시 만들기','Retry');
   const why=({

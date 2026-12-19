@@ -1,3 +1,4 @@
+import { memoryData } from '../ui/data/reminique.js';
 import { scenePairings } from './reminique-scene-pairs.js';
 
 // Search state lives with this open dialog. Only vectors and the engine's
@@ -63,10 +64,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     'Describe the scene, lighting or style, for example “a watercolor landscape at sunset”.');
   let info, busy=false, task;
   async function request(action,args={},abort=signal) {
-    const response=await fetch('/api/reminique/asset-knowledge',{method:'POST',signal:abort,cache:'no-store',
-      headers:{'Content-Type':'application/json','X-AWIW-Request':'1'},body:JSON.stringify({action,...args})});
-    if (!response.ok) throw Error(String(response.status));
-    return response.json();
+    return memoryData.assetKnowledge({action,...args},abort);
   }
   let poll;
   signal.addEventListener('abort',()=>clearTimeout(poll),{once:true});
@@ -190,7 +188,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     catch (error) {
       if (!signal.aborted) {
         grid.replaceChildren();
-        message(error.message==='409' ? L('진행 중인 분석이 끝나면 다시 확인해 주세요.','Check again when analysis finishes.')
+        message(error.status===409 ? L('진행 중인 분석이 끝나면 다시 확인해 주세요.','Check again when analysis finishes.')
           : L('검색을 완료하지 못했어요. 그림과 실행 환경을 확인해 주세요.','Check the pictures and local search runtime.'));
         $('[data-refresh]').hidden=false;
       }
