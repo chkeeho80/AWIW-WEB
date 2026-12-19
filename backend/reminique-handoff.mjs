@@ -191,21 +191,26 @@ export function createWorkHandoff({workMemory,store,runs}){
     const purpose=free&&explanation;
     if(pastUse&&!purpose)return;
     const outcome=free&&outcomeRequest(text);
-    const {topic,accepts}=free&&!outcome&&experienceRequest(text)||{};
-    if(free&&!outcome&&!purpose&&!topic&&unresolvedHistory(request))return {state:'empty'};
+    const {topic,accepts,pointed}=free&&!outcome&&experienceRequest(text)||{};
+    if(free&&!outcome&&!purpose&&!topic&&!pointed&&unresolvedHistory(request))return {state:'empty'};
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
-    if(!ordinary&&!topic&&!reaction&&!retry&&!outcome&&!purpose)return;
+    if(!ordinary&&!topic&&!pointed&&!reaction&&!retry&&!outcome&&!purpose)return;
     const {works,continuity,reference}=await workMemory();
     const reportedAt=retry||outcome?.outcome?continuity.reportTime?.():undefined;
     const review=recall||episode?await works.review?.(link.key):null;
     // A room link proves the saved work, not what a player is displaying.
-    const point=!review&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,outcome||(!decisions.length&&retry?.topic)||(!reaction&&topic),reportedAt);
+    const point=!review&&!pointed&&!link.saved&&await continuity.capture?.(link.key,decisions,reaction,undefined,undefined,outcome||(!decisions.length&&retry?.topic)||(!reaction&&topic),reportedAt);
     const catalog=review?null:point?.catalog??await works.catalog();
     const work=review?review.work:catalog.get(link.key);
     if(!work)return {state:'missing'};
     const live=()=>!signal.aborted&&roomLink(link.roomId)?.token===link.token&&
       continuity.enabled()&&reference.read().revision===link.revision;
     if(!live())return {state:'paused'};
+    if(pointed){
+      const method=continuity.referencedMethod(link.key,catalog,link.revision,link.earlier,link.token,pointed);
+      if(!method)return {state:'empty'};
+      return {state:'included',count:method.label?1:0,prompt:['<reminique_work>',method.prompt,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};
+    }
     if(purpose){
       if(!link.saved)link.saved=await continuity.explainReuse?.(link.key,text,signal,live)?'saved':'empty';
       return {state:link.saved};

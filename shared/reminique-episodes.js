@@ -1,6 +1,17 @@
+import { skipsMemory } from './reminique-reference.js';
 import { asksWorkEdits } from './reminique-work-activity.js';
 import { asksStop, step, workQuestionText, workTarget } from './reminique-work-steps.js';
-import { questionWord, workQuestion, workRecallScope } from './reminique-work-questions.js';
+import { outsideLinkedWork, questionWord, workQuestion, workRecallScope } from './reminique-work-questions.js';
+
+// A request to use the method just discussed is distinct from a history
+// question. This cue alone grants neither access to a work nor a method.
+const methodCue=/(?<![가-힣])(?:(?:(?:그 ?때|방금|아까|바로 전(?:에)?|앞서) *(?:와 같은 |(?:말해 ?준|말한|알려 ?준|보여 ?준|확인한|봤던|본|쓴|썼던|쓰던|했던|사용한|사용했던|적용한|해결한|제안한) *)?(?:그 *)?|그 *)(?:방법|방식|해결법|해결책)|(?:그 ?때|방금) *(?:(?:말해 ?준|말한|알려 ?준|했던|한) *(?:것|거)? *(?:처럼|대로)|처럼|(?:와|랑) ?똑같이))/;
+export function solutionReference(text){
+  if(typeof text!=='string'||text.length>180||!/(?:고쳐|수정|다듬|만들|적용|써|쓰자|사용|활용|반영|하되|부탁|해결해|해 ?(?:줘|주|줄|볼|보)|바꿔|해도 될|해봐|진행)/.test(text))return;
+  const match=methodCue.exec(text);
+  if(!match||skipsMemory(text)||outsideLinkedWork(text)||/["“”‘’「」『』<>]|예시|인용|번역/.test(text))return;
+  return match[0];
+}
 
 // Strip one local calendar expression wherever it occurs, before asking
 // the same task and subject parsers used for a current-state question.

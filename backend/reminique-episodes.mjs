@@ -222,7 +222,10 @@ function outcomeFacts(query,{prior,records,parents,solutionsFor,following,activi
   }
   const page=episodePage(facts,prior,range,links?.size?limit-2:limit);
   if(page.next)Object.assign(page.next,anchor);
-  else page.anchor=anchor;
+  else {
+    if(fix&&page.rows.some(row=>row.stage==='solution'))anchor.solutionId=fix.id;
+    page.anchor=anchor;
+  }
   if(links?.size)page.selection={links,until:cancelled?range.until:until};
   return page;
 }
@@ -275,7 +278,7 @@ export function episodeFacts(query,source){
     if(!linkedOnly&&decision.kind==='solution'){
       const target=solutionStep(decision.text);
       if(target&&(!query.key||query.key===target.key)&&typeof row.solutionFor==='string'&&!solutions.has(row.solutionFor)){
-        solutions.set(row.solutionFor,{at,seq:record.seq,key:target.key,text:decision.text,workKey:row.workKey});
+        solutions.set(row.solutionFor,{id:record.id,at,seq:record.seq,key:target.key,text:decision.text,workKey:row.workKey});
       }
       return;
     }
@@ -344,7 +347,7 @@ export function episodeFacts(query,source){
   if(query.mode==='decision'&&facts.length===1&&['pending','decision'].includes(facts[0].row.stage)){
     page.anchor={decisionId:facts[0].id};
   }else if(query.mode==='solution'&&answer){
-    page.anchor={stopId:answer.id,task:answer.task};
+    page.anchor={stopId:answer.id,task:answer.task,solutionId:answer.fix?.id};
   }else if(query.mode==='cause'&&facts.length===1){
     page.anchor={stopId:facts[0].id,task:facts[0].task};
   }else if(query.mode==='edits'&&facts.length&&page.rows.every(r=>r.date===page.rows[0].date)){

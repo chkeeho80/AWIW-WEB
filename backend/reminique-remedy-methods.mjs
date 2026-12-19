@@ -9,8 +9,9 @@ const attributes=[
   /음량|볼륨/,/타이밍/,/길이/,
 ];
 const shades=[/검[은정]|까만|검게/,/노란|노랑|노랗/,/흰|하얀|하얗/,/굵은|두꺼운/,/얇은|가는 ?(?:테두리|외곽선)/];
+export const differentSubject=(topic,text)=>subjects.some(([other,pattern])=>topic!==other&&pattern.test(text));
 export function refersTo({topic,label},text){
-  if(subjects.some(([other,pattern])=>topic!==other&&pattern.test(text)))return false;
+  if(differentSubject(topic,text))return false;
   for(const group of topic==='caption'?[attributes,shades]:[attributes]){
     if(group.some(re=>re.test(text)&&!re.test(label)))return false;
   }

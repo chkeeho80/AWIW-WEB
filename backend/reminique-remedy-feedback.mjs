@@ -15,12 +15,16 @@ export function delivered(offer,reply){
 // Check the companion's final suggestion, including a verbatim echo from
 // the short chat history. Do not rewrite a provider's Synavique transcript.
 export function reviewSuggestion(reply,language,offer,reaction,accepts){
-  const blocked=reaction?[reaction.label]:offer?.blocked;
+  const blocked=reaction?[reaction.label]:offer?.blocked??[];
   if(!blocked?.length&&!accepts)return reply;
   const topic=reaction?.topic??offer.topic;
   const repeats=reply.split(/[.!?。？\n]/).some(line=>conflictsWithRequest(line,accepts)||blocked.some(label=>delivered({topic,label},line)));
   if(!repeats)return reply;
   if(reaction)return language==='en'?'Understood. I’ll leave that option out.':'알겠어. 그 방법은 뺄게.';
+  if(offer.prompt&&!offer.label)return language==='en'?'Which method fits the current request?':
+    '지금 조건에 맞춰 어떤 방법을 쓸지 한 번만 짚어 줄래?';
+  if(offer.prompt)return language==='en'?'The method we just reviewed was “'+offer.label+'”.':
+    '방금 확인한 방법은 “'+offer.label+'”이야. 이번 요청에도 이 방법을 쓸까?';
   if(offer.label)return language==='en'?'Another option that helped before is “'+offer.label+'”. Would you like to try it?':
     '전에 효과가 있었던 다른 방법은 “'+offer.label+'”이야. 이번에 시도해 볼까?';
   if(accepts)return language==='en'?'I’ll keep your current constraints. What else can we adjust?':

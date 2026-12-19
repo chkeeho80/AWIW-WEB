@@ -275,7 +275,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message,!provider&&!lookup);
-    if(!intent?.episode)memoryData.endRecall();
+    if(intent&&!intent.episode)memoryData.endRecall();
     if(intent){draftSources.clear();proposals.clear();}
     if(intent?.action==='association'||intent?.action==='propose'||intent?.scoped){
       draft.value='';grow();state();association.open(intent.action==='propose'?{request:true}:undefined);return;

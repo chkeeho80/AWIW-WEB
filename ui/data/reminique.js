@@ -1,5 +1,5 @@
 import { appRequest } from '../../shared/app-request.js';
-import { episodeQuestion } from '../../shared/reminique-episodes.js';
+import { episodeQuestion, solutionReference } from '../../shared/reminique-episodes.js';
 
 // Private answers must always reflect the current exclusions and work revision.
 // Embedded editors can supply their own transport without changing the protocol.
@@ -45,7 +45,11 @@ export const memoryData = {
   flashback: signal => read(root + 'flashback', signal),
   brief: signal => read(root + 'brief?' + new URLSearchParams({timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}), signal),
   brain: (force, signal) => read('/api/ai/brain' + (force ? '?refresh=1' : ''), signal),
-  companion: post('companion'),
+  companion(body, signal, fetcher) {
+    const before = body.work && solutionReference(body.message) && earlier;
+    endRecall();
+    return send(root + 'companion', before ? { ...body, before } : body, signal, fetcher);
+  },
   personality: post('personality'),
   history: (params, body, signal) => setting('history?' + params, body, signal),
   assets(id, params, body, signal) {

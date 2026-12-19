@@ -1,3 +1,4 @@
+import { refersTo } from './reminique-remedy-methods.mjs';
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
@@ -8,7 +9,7 @@ import { outcomeRequest, captionForecast, forecastSetting, settingTrial } from '
 import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-retries.mjs';
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
-import { experienceRequest, experienceHint, remedyFor } from './reminique-remedies.mjs';
+import { experienceRequest, experienceHint, remedyFor, verifiedRemedy, omittedMethod } from './reminique-remedies.mjs';
 import { episodeQuestion } from '../shared/reminique-episodes.js';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 import { episodeFacts, interpretEpisode, solutionParent, appendSelections } from './reminique-episodes.mjs';
@@ -568,6 +569,22 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return result;
     };
   }
+  // A direct reference is a lookup, never a request to rank the latest
+  // candidates. Recheck both identities after work lookup and just before use.
+  function referencedMethod(key,catalog,revision,before,channel,pointed){
+    const state=settings();
+    if(!state.active||revision!==state.auto.revision||!catalog.has(key))return;
+    const position=positionFor(pages.get(before),key,channel,episodeVersion(state));
+    if(position&&!channel)pages.delete(before);
+    const pair=position?.solutionId&&verifiedRemedy(one.get(position.solutionId),id=>one.get(id),
+      row=>row.workKey===key&&allowed(row,state),Date.now(),catalog);
+    if(!pair||pair.prior.id!==position.stopId||omittedMethod(state.omitted,pair.remedy.topic))
+      return {prompt:'방금 확인한 해결 방법을 특정할 수 없습니다. 최근 방법을 대신 쓰거나 추측하지 말고 어떤 방법인지 짧게 물어보세요.'};
+    const {topic,label}=pair.remedy;
+    if(!pointed(pair.remedy)||feedbackFor(key,topic,state).some(row=>row.label===label))
+      return {prompt:'앞서 확인한 방법을 현재 조건에 그대로 적용할 수 없습니다. 다른 기록으로 대체하지 말고 현재 요청을 먼저 확인하세요.'};
+    return {topic,label,prompt:'방금 확인한 사건에서 도움이 됐던 방법은 “'+label+'”입니다. 사용자가 가리킨 이 방법만 현재 요청 범위에서 참고하세요. 새 조건과 제약이 우선입니다. 이전 작업 상태를 이어받거나 실행 권한을 추측하지 마세요.'};
+  }
   function experience(topic,key,catalog,revision,capture,point,{confirm,accepts}={}){
     const state=settings();
     if(!topic||!state.active||state.auto.revision!==revision)return;
@@ -617,7 +634,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   let lastOffer;
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
-  async function prepare({message,area,work,displayed,reused=[],started=false,previous},signal) {
+  async function prepare({message,area,work,before,displayed,reused=[],started=false,previous},signal) {
     const last=lastOffer;
     lastOffer=undefined;
     if (skip(message)) return;
@@ -633,12 +650,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const reaction=remedyReaction(receipt,message);
     const retry=work&&!reaction&&!reused.length&&(free||(rows.length===1&&rows[0].kind==='solution'))&&retryReport(message,receipt);
     const request=free&&!reaction&&!retry&&outcomeRequest(message);
-    const {topic,accepts}=free&&!reaction&&!retry&&!request&&experienceRequest(message)||{};
+    const {topic,accepts,pointed}=free&&!reaction&&!retry&&!request&&experienceRequest(message)||{};
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'||retry||request?.outcome?reserve(1):undefined;
     const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed,request||(!rows.length&&retry?.topic),at);
     const feedbackCatalog=reaction?(point?.catalog??await works.catalog()):undefined;
-    let offer,comparisonPoint;
+    let offer,comparisonPoint,referenced;
     // Exact repetitions count. Inside a longer message, require both the
     // user's explicit insertion and a complete, unchanged line.
     const inserted=new Set(reused),lines=new Set(message.split(/\r?\n/));
@@ -672,10 +689,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       voice:persona?.voice,
       verdict:request?.outcome||retry?()=>reviewForecasts.feedback(settings(),keyOf(work.kind,work.id),at):undefined,
       forecast:request&&!request.outcome?()=>current()&&forecast(request,keyOf(work.kind,work.id),point,autoRevision):undefined,
-      readExperience:(topic||reaction)?async(revision,bound)=>{
+      readExperience:(topic||reaction||pointed)?async(revision,bound)=>{
         if(revision!==autoRevision||!current())return;
         if(reaction)return reactionHint;
         const key=keyOf(work.kind,work.id);
+        if(pointed){
+          const catalog=await works.catalog();
+          if(bound.aborted||!current())return;
+          referenced=referencedMethod(key,catalog,revision,before,undefined,pointed);
+          return referenced?.prompt;
+        }
         comparisonPoint=await capture(key,[],null,undefined,displayed,topic);
         const catalog=comparisonPoint?.catalog??await works.catalog();
         if(bound.aborted||!current())return;
@@ -711,6 +734,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return values.length?'The user has explicitly preferred '+values.join(', ')+'. Use quietly for unspecified choices only. Follow the current request first.':'';
       },
       review(reply,language){
+        if(referenced&&current())return reviewSuggestion(reply,language,referenced,undefined,
+          text=>referenced.label&&refersTo(referenced,text));
         return (reaction||offer)&&current()?reviewSuggestion(reply,language,offer,reaction,accepts):reply;
       },
       finish(reply) {
@@ -776,6 +801,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     pages.set(token,{...position,key,channel,version,until});
     return paged?{next:token,until}:{anchor:token,until};
   }
+  function positionFor(prior,key,channel,version){
+    if(prior&&prior.key===key&&prior.channel===channel&&prior.version===version&&prior.until>Date.now())return prior;
+  }
   function decisionCursor(key,channel,subject,rows){
     const state=settings();
     if(!state.active||!key||!subject)return;
@@ -826,10 +854,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const older=query.mode==='older';
     const position=pages.get(before);
     const repeat=query.repeatTask&&position?.task===query.key&&position.key===key&&position.channel===channel;
-    const prior=older||query.relative||repeat?position:undefined;
+    let prior;
     if(older||query.relative||repeat){
-      if(!prior||prior.key!==key||prior.channel!==channel||prior.version!==version||prior.until<=now||
-         older!==!!prior.query)return empty;
+      prior=positionFor(position,key,channel,version);
+      if(!prior||older!==!!prior.query)return empty;
       // The star consumes a cursor once. Synavique can retry a provider
       // within the same accepted turn and binds the cursor to that turn.
       if(!older&&!channel)pages.delete(before);
@@ -1098,7 +1126,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,close,explainReuse,snapshot,episode,readEpisode,decisionCursor,experience,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,close,explainReuse,snapshot,episode,readEpisode,decisionCursor,experience,referencedMethod,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

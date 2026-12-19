@@ -1,4 +1,5 @@
-import { methodRequest } from './reminique-remedy-methods.mjs';
+import { solutionReference } from '../shared/reminique-episodes.js';
+import { methodRequest, differentSubject } from './reminique-remedy-methods.mjs';
 import { createRemedySelection } from './reminique-remedy-selection.mjs';
 import { forecastHint } from '../shared/reminique-forecast.js';
 import { failedAttempt } from './reminique-remedy-feedback.mjs';
@@ -41,27 +42,34 @@ function difficulty(text){
 
 // Apply scope, opt-outs and indirect-speech checks to the entire message
 // before separating an instruction from the symptom it qualifies.
-function presentProblem(message){
+function presentProblem(message,reference){
   if(typeof message!=='string'||message.length>180||/[\r\n]/.test(message))return;
   const words=requestWords(message);
-  if(requestIntent(words)!=='standard')return;
+  const intent=requestIntent(words);
+  if(intent!=='standard'&&!(reference&&intent==='continue'))return;
   const problem=words.replace(/[.!?。？~ㅋㅎ ]+$/,'')
     .replace(/[. ,]*(?:어떻게 (?:하면 좋을까|고칠까|해결할까|하지|할까)|(?:해결 )?방법을? (?:추천해|알려) ?줘)$/,'').trim();
   // A wish to avoid a method limits this suggestion. It is not a decision to save.
   if(!problem||!canRecordWork(problem.replace(/피하고 싶어(?:요)?(?=$|[.,!。])/g,'피해')))return;
   const refusal=/기억|참고|예전|과거|이전|거절|다르게|그만|필요 ?없/;
-  const resolved=/아니|아냐|안 ?(?:묻|어색|어두|어둡|어둬|가려|꼬)|좋아|좋네|괜찮|해결|고쳤|잘 ?(?:보여|들려)|의도|일부러|좋겠|놔둬|내버려|그게 ?목표/;
+  const resolved=/아니|아냐|안 ?(?:묻|어색|어두|어둡|어둬|가려|꼬)|좋아|좋네|괜찮|해결(?!해(?: ?(?:줘|주|줄|볼|봐)|$))|고쳤|잘 ?(?:보여|들려)|의도|일부러|좋겠|놔둬|내버려|그게 ?목표/;
   const narration=/취소|보류|멈췄|중단|했었|했는데|했어|됐네|됐어|았어|었어|였다|예시|설명|비교|인용|문구|계획|코드|디버그|번역|영어로|실험|[<>]/;
-  if(failedAttempt(problem)||refusal.test(problem)||resolved.test(problem)||narration.test(problem))return;
-  return problem;
+  // Remove only the pointer itself, never a condition elsewhere in the brief.
+  const rest=reference?problem.replace(reference,'').replace(/^(?:을|를|으로|로)? *그대로 /,' '):problem;
+  if(failedAttempt(rest)||refusal.test(rest)||resolved.test(rest)||narration.test(rest))return;
+  return rest;
 }
 
 export function experienceRequest(message){
-  const problem=presentProblem(message);
+  const reference=solutionReference(message);
+  const problem=presentProblem(message,reference);
   if(!problem)return;
   const request=methodRequest(problem);
-  if(!request||/않|말자|말아|원해|원하/.test(request.problem))return;
+  if(!request||/않|말자|말아|원해|원하/.test(request.problem))return reference?{pointed:()=>false}:undefined;
   const topic=difficulty(request.problem)?.[0];
+  if(reference)return {pointed:method=>
+    (topic?topic===method.topic:!differentSubject(method.topic,request.problem))&&
+    (!request.accepts||request.accepts(method.label))};
   if(topic)return {topic,accepts:request.accepts};
 }
 
@@ -118,9 +126,25 @@ export function remedyFor(stop,fix){
   if(label)return {topic,label};
 }
 
+// Automatic suggestions and a named episode both require the original
+// verified pair. A stored label or a provider's reply is never evidence.
+export function verifiedRemedy(record,parent,visible,now,catalog){
+  if(record?.kind!=='solution')return;
+  const fix=verifiedEpisodeRecord(record,visible,now);
+  if(!fix||!catalog.has(fix.workKey)||typeof fix.solutionFor!=='string')return;
+  const prior=parent(fix.solutionFor);
+  if(!prior||prior.kind!=='pending'||prior.at>=fix.at)return;
+  const stop=verifiedEpisodeRecord(prior,visible,now);
+  if(!stop||stop.workKey!==fix.workKey)return;
+  const remedy=remedyFor(stop.decision,fix.decision);
+  if(remedy)return {remedy,prior,key:fix.workKey};
+}
+
+export const omittedMethod=(omitted,topic)=>omitted.has('sound')&&['music','effect','speech'].includes(topic)||
+  topic==='music'&&omitted.has('tempo');
+
 export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now,feedback=[],offer,compare,goalAt,current,confirm,accepts}){
-  if(!catalog.has(key)||(omitted.has('sound')&&['music','effect','speech'].includes(topic))||
-    (topic==='music'&&omitted.has('tempo')))return;
+  if(!catalog.has(key)||omittedMethod(omitted,topic))return;
   // A restriction applies only on this turn, even if the same method
   // also has feedback. Do not repeat its name in the historical guard.
   const excluded=new Set(feedback.map(row=>row.label).filter(label=>!accepts||accepts(label))),blocked=new Set();
@@ -130,19 +154,14 @@ export function experienceHint({topic,key,catalog,solutions,parent,visible,omitt
   // Reject the method across duplicate successes, not just one source row.
   // Re-derive even a blocked label from visible evidence. No stored text is sent.
   for(const record of solutions(complete)){
-    const fix=verifiedEpisodeRecord(record,visible,now);
-    if(!fix||!catalog.has(fix.workKey)||typeof fix.solutionFor!=='string')continue;
-    const prior=parent(fix.solutionFor);
-    if(!prior||prior.kind!=='pending'||prior.at>=fix.at)continue;
-    const stop=verifiedEpisodeRecord(prior,visible,now);
-    if(!stop||stop.workKey!==fix.workKey)continue;
-    const remedy=remedyFor(stop.decision,fix.decision);
-    if(!remedy||remedy.topic!==topic)continue;
+    const pair=verifiedRemedy(record,parent,visible,now,catalog);
+    if(!pair||pair.remedy.topic!==topic)continue;
+    const {remedy,prior}=pair;
     if(accepts&&!accepts(remedy.label))restricted=true;
     else if(excluded.has(remedy.label))blocked.add(remedy.label);
     else if(confirm){
       if(remedy.label===confirm)return true;
-    }else selection.consider(remedy.label,fix.workKey,prior,record);
+    }else selection.consider(remedy.label,pair.key,prior,record);
   }
   if(confirm)return false;
   const label=selection.choice();
