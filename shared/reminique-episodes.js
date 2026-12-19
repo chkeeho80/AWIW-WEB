@@ -7,6 +7,15 @@ import { workQuestion, workRecallScope } from './reminique-work-questions.js';
 const dateWord=/(?:^| )((?:(?:지지난|지난|저번|이번) ?주 ?)?[월화수목금토일]요일|어제|그제|그저께|오늘|(?:지지난|지난|저번|이번) ?주|지난번|저번|그때|(?:\d{4}년 ?)?\d{1,2}월 ?\d{1,2}일|\d{4}-\d{2}-\d{2})(?:에|에는|엔|은|는|과|와|이?랑|하고|부터|까지|날)?,?(?= |$)/g;
 export const previousOccasion=when=>['지난번','저번','그때'].includes(when);
 
+// A failed retrospective lookup must not silently become a request for
+// today's summary. Explicit references in a new brief still allow context.
+export function unresolvedHistory(text){
+  const line=workQuestionText(text);
+  if(/(?:기록|이력|내역|일지|과정)(?:을|를|은|는)? (?:참고|참조|활용|반영|바탕|기반|보면서|보고)/.test(line))return false;
+  if(/작업 ?(?:기록|이력|일지|내역|과정|히스토리)|언제 .{0,30}했는지|날짜별|(?:시간|날짜) ?순|\bwork history\b/i.test(line))return true;
+  return !!line.match(dateWord)&&/왜|어디서|어떻|어떤|뭘|뭐|무슨|이유|원인|까닭|경위|정했|결정|비교|했지|더라|해결했/.test(line);
+}
+
 // Only explicit retrospectives use history. Keep ordinary “what's next?”
 // and “why did we stop?” on the current-state path.
 export function episodeQuestion(text){
@@ -14,7 +23,7 @@ export function episodeQuestion(text){
   let line=workQuestionText(text);
   if(/^(?:이전|앞선|더 오래된) (?:작업 )?(?:기록|이력)(?:을)? (?:더 |이어서 )?(?:보여|알려) ?(?:줘|줄래|주세요)$/.test(line))
     return {mode:'older'};
-  line=line.replace(/^(?:이|이번|우리) (?:작품|프로젝트|작업)(?:에서|의)? /,'');
+  line=line.replace(/^(?:이|이번|우리|같은|내|현재) (?:작품|프로젝트|작업)(?:에서|의)? /,'');
   const span=/^([월화수목금토일]요일)에? (?:세운 |정한 )?(?:작업 )?계획부터 (?:[월화수목금토일]요일에? )?(?:멈춘|중단한) 이유[,와 ]+([월화수목금토일]요일)에? 해결한 방법까지 (?:순서대로 |날짜별로 )?알려 ?줘$/.exec(line);
   if(span)return {mode:'trace',from:span[1],when:span[2]};
   const dates=[];

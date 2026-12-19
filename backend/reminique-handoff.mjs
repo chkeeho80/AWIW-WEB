@@ -3,9 +3,9 @@ import { outcomeRequest } from './reminique-forecast.mjs';
 import { forecastHint, reuseReason } from '../shared/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceTopic } from './reminique-remedies.mjs';
-import { episodeQuestion, episodeText } from '../shared/reminique-episodes.js';
+import { episodeQuestion, episodeText, unresolvedHistory } from '../shared/reminique-episodes.js';
 import { orderForHandoff } from './reminique-work-sequence.mjs';
-import { otherWork, workQuestion } from '../shared/reminique-work-questions.js';
+import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
 import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activity.js';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
@@ -18,7 +18,7 @@ const denied=()=>synaviqueError('작품 연결을 다시 확인해 주세요.',4
 const keyOk=k=>typeof k==='string'&&/^[0-9a-f]{64}$/.test(k);
 const exact=(body,keys)=>body && Object.keys(body).length===keys.length && keys.every(k=>Object.hasOwn(body,k));
 const workRequest=/이어|계속|지난번|하던|어디까지|남은|마저|결정|보류|정했|진행|다음|작품|영화|영상|장면|엔딩|오프닝|편집|이미지|그림|조명|컷|음악|목소리|캐릭터|대사|콘티|스토리|작업|기획|만들|그려|작곡|프롬프트|\b(?:continue|resume|pick up|left off|decide|decisions?|next|plan|scene|film|shot|ending|video|music|image|character|storyboard|project|create|compose|draw)\b/i;
-const unrelated=/디버그|오류|번역|코드|새\s*작품|다른\s*(?:작품|프로젝트)|이번만|일회성|기록하지|저장하지|\b(?:debug|translate|error|code|another project|different work|just this once|do not save|don't save)\b/i;
+const unrelated=/디버그|오류|번역|코드|이번만|일회성|기록하지|저장하지|\b(?:debug|translate|error|code|just this once|do not save|don't save)\b/i;
 // Mentions of an image or a scene alone do not request edit history.
 const resumeWork=/(?:^|\s)(?:(?:이어서|마저|계속)\s*(?:이\s*)?(?:작업|편집|진행)|(?:하던|이|지난|이전)\s*(?:작업|작품|프로젝트).{0,12}(?:이어|계속|마저))|^(?:이어서|마저|계속)\s*(?:해|하자|해줘|해\s*줘)[.!~ㅋㅎ ]*$|\b(?:pick up where|(?:resume|continue) (?:this|the|our|my) (?:last |previous )?(?:work|project|edit))\b|^(?:resume|continue)(?: please)?[.! ]*$/i;
 const nextQuestion=/^(?:(?:우리|이 작품에서) )?다음(?:엔|에는|에)? (?:뭘|뭐|무엇을) (?:하면 좋을까|할까|하기로 했지|하면 돼)[?？.!~ㅋㅎ ]*$/;
@@ -163,13 +163,16 @@ export function createWorkHandoff({workMemory,store,runs}){
   async function resolve(link,text,signal){
     const words=requestWords(text);
     const intent=requestIntent(words);
+    const request=instructions(words);
+    // An explicit empty result also prevents a fallback to personal topics.
+    if(intent==='ignore')return {state:'empty'};
     const reaction=remedyReaction(link.previous,text);
+    if(!reaction&&outsideLinkedWork(request))return {state:'empty'};
     // An explicit past use limited to this work can explain a misreading.
     // Keep one-off instructions and all other experiments out of memory.
     const explanation=reuseReason(text);
     const pastUse=intent==='experiment'&&explanation==='project';
     if((!pastUse&&!['standard','continue'].includes(intent))||(!reaction&&unrelated.test(words)))return;
-    if(otherWork.test(words)&&/[?？]|기억나|했더라|했었지|였지/.test(words))return {state:'empty'};
     const episode=episodeQuestion(words);
     const lookup=!episode&&workQuestion(words);
     if(lookup?.action==='clarify')return {state:'empty'};
@@ -178,7 +181,6 @@ export function createWorkHandoff({workMemory,store,runs}){
     // A recognized lookup is read-only even if it resembles a correction.
     const decisions=lookup?[]:workDecisions(text);
     const follow=!lookup&&link.focus&&isFollowUp(text);
-    const request=instructions(words);
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));
     const retry=!reaction&&!episode&&!focus&&!follow&&!question&&!recall&&
@@ -188,6 +190,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     if(pastUse&&!purpose)return;
     const outcome=free&&outcomeRequest(text);
     const topic=free&&!outcome?experienceTopic(text):undefined;
+    if(free&&!outcome&&!purpose&&!topic&&unresolvedHistory(request))return {state:'empty'};
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
     if(!ordinary&&!topic&&!reaction&&!retry&&!outcome&&!purpose)return;
     const {works,continuity,reference}=await workMemory();

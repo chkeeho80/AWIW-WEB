@@ -1,6 +1,6 @@
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { reportedFailure } from './reminique-remedy-reasons.mjs';
-import { canRecordWork } from './reminique-work-decisions.mjs';
+import { canRecordWork, everywhere, refusal } from './reminique-work-decisions.mjs';
 
 // A delivery receipt lasts one turn. Never infer a negative preference from
 // silence, a model response, or a complaint about a different adjustment.
@@ -50,7 +50,6 @@ export function reviewSuggestion(reply,language,offer,reaction){
     '전에 안 맞았던 방법은 뺐어. 다른 방법을 찾을 때 꼭 유지하고 싶은 부분이 있어?';
 }
 
-const refusal=/(?:추천|권|제안)(?:해 ?주|하)?지 ?(?:마|말자)|그만 ?쓰자|다시 ?쓰지 ?마|이 ?방법[은을]? ?빼 ?줘/;
 const negative=/안 ?(?:맞|어울|통해|됐어|되네)|맞지 ?않|효과가? ?없|소용없|실패했|(?:더|너무|오히려|여전히|계속) ?(?:어색|지저분|부자연|묻|안 ?들|어두|안 ?보|읽기 ?어려)|(?:넣어|해|바꿔) ?(?:봐)?도.{0,22}(?:묻|안 ?보|안 ?읽|안 ?들)|여전히.{0,16}묻/;
 // An intensifier alone ("너무 어두워") still describes a new problem.
 export const failedAttempt=text=>refusal.test(text)||(negative.test(text)&&
@@ -76,7 +75,6 @@ export function remedyReaction(offer,message){
   if(!evidence&&/모르/.test(text))return;
   if(/오류|에러|아직|보류|시험|나중에|못 ?(?:넣|하|해|쓰|써|바|했|적용|시도)|안 ?(?:했|해 ?봤|써 ?봤)|안 ?맞(?:는|았던) ?(?:게|건|것)|아니|않았|좋아|좋네|괜찮|성공|해결됐|잘 ?(?:보여|들려)|기억|저장|기록/.test(text))return;
   const direct=/^(?:(?:이번(?:에[는]?|엔)?|이 ?작품(?:에[는]?|엔)?|여기서는) *)?(?:(?:그|이) ?방법[은이을]? *)?(?:안 ?(?:맞아|어울려|통해|됐어)|효과가? ?없어|실패했어|(?:다시 ?)?(?:추천|권|제안)하지 ?마)$/;
-  const everywhere=/^(?:앞으로 ?)?(?:어느 ?(?:작품|프로젝트)에서도|모든 ?(?:작품|프로젝트)에서|작품에 ?상관없이) /;
   if(!evidence&&!direct.test(text.replace(everywhere,''))&&!refersTo(offer,text))return;
   const global=rejected&&everywhere.test(text)&&
     !/이번|여기|이 ?작품|이 ?프로젝트/.test(text);

@@ -1,14 +1,25 @@
+import { skipsMemory } from './reminique-reference.js';
 import { decisionQuestion } from './reminique-decisions.js';
 import { step, workContextQuestion, workQuestionText, workTarget } from './reminique-work-steps.js';
 
-// Match a request for a past choice, never just a noun in a new brief.
-// The result describes what to look up, not what the user decided.
-export const otherWork=/(?:다른|새로운|새)\s*(?:작품|프로젝트|방(?!법)|대화|영상|영화|이미지|그림|편집본|작업물)/;
+// A room has exactly one linked work. A different owner or project cannot
+// be resolved by consulting that work, even in the absence of a question mark.
+const project=/(?:다른|별도(?:의)?|새로운|새|옆(?:쪽)?|저쪽|이전|예전|지난|(?:전|예전|이전)에 (?:하던|만들던|만든))\s*(?:작품|프로젝트|대화(?:방)?|방(?!법|향|식)|작업물)|\b(?:other|another|different|previous|new)\s+(?:project|work|room|chat)\b/i;
+const owner=/(?:^|[\s,])(?!(?:내가|제가|우리가|나의|저의|우리의|저희의) )[\p{L}\d]+(?:의 (?:작품|프로젝트)|(?:네|[이가] (?:만든|하던|작업한)) (?:작품|프로젝트|작업 (?:기록|이력|일지|내역)))/u;
+// A title in front of "project" is not proof that it is the room's work.
+// The reader gets a link key, never an inventory of private project titles.
+const named=/(?:^|[\s,])(?!(?:이|이번|같은|지금|현재|우리|내|제|저희|하던|작업하던|어제|오늘|아까|지난번|연결된) )\S+ (?:프로젝트|작품|대화방)(?:의|에서|에선|에는|에 | (?:작업|기록|이력|이어|계속))/;
+const alternateMedia=/(?:다른|새로운|새|옆|저쪽)\s*(?:영상|영화|이미지|그림|편집본)/;
+export function outsideLinkedWork(line){
+  // Creating a new image inside this project is still an ordinary brief.
+  return project.test(line)||owner.test(line)||named.test(line)||alternateMedia.test(line)&&
+    /[?？]|기억나|했더라|했었지|였지|(?:기록|이력|과정|내역|결정|진행)\s*(?:을|를|은|는|이|가)?\s*(?:알려|보여|정리)/.test(line);
+}
 const outside=/예시|번역|인용|(?:저장|기억|기록|참고)\s*하지|이번만|잊어|추천|제안|만들어\s*줘|어울릴|하면\s*좋|할까|말고|대신/;
 const questionWord=/뭐|뭘|무엇|어떻|어떡|어떤|어느(?!새)|무슨|누구(?!나)|얼마|몇(?!몇)|왜(?!냐)/;
 const past=/했|였|었|았|됐|뤘|뒀|췄|넣은|고른|골랐|정한|쓴|뺀|하기로|하자고/;
 export function workRecallScope(line){
-  if(!line||outside.test(line)||otherWork.test(line)||/[.。?!？"'“”‘’「」<>]/.test(line))return false;
+  if(!line||outside.test(line)||outsideLinkedWork(line)||skipsMemory(line)||alternateMedia.test(line)||/[.。?!？"'“”‘’「」<>]/.test(line))return false;
   if(/\s(?:그리고|그런데|근데) |(?:정했|바꿨|했)고 |(?:하자|가자), /.test(line))return false;
   // A listening or shopping history is not a work decision.
   if(/(?:들은|들었던|듣던|듣고 있는|구매한|구입한|산) (?:노래|곡|음악)/.test(line))return false;
@@ -16,6 +27,8 @@ export function workRecallScope(line){
 }
 function recalling(line){
   if(!workRecallScope(line))return false;
+  if(/(?:^| )(?:지금|현재)(?:은|는)? /.test(line)&&/(?:결정|정해진|정한|결론)/.test(line)&&
+     questionWord.test(line)&&/(?:야|나요|지|더라|어요)$/.test(line))return true;
   if(/기억\s*(?:나|나니|나요|나지|하고 있어)$/.test(line))return true;
   if(/(?:알려 ?(?:줘|줄래|주세요)|상기시켜 ?줘)$/.test(line))
     return /정한|정해|정했던|정했|했던|하기로|기로 한|자고|고른|골랐|그때|지난번|저번|전에|원래|남은/.test(line);

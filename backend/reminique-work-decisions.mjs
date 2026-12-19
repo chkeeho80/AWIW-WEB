@@ -1,13 +1,17 @@
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
-import { workQuestion } from '../shared/reminique-work-questions.js';
+import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
 import { asksForChoice, decisionSubject, subjectOf, workStep, stepSubject } from '../shared/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
 
 export const safeLine=(text,limit=180)=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=limit &&
   !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
-export const skip=text=>skipsMemory(text) || /(?:기억|저장|기록|참고)\s*하지|잊어|한\s*번만|\bforget\b/i.test(text);
+// “Every work” can qualify an explicit refusal of a suggestion. It is
+// never the name of a project or permission to read more than one work.
+export const refusal=/(?:추천|권|제안)(?:해 ?주|하)?지 ?(?:마|말자)|그만 ?쓰자|다시 ?쓰지 ?마|이 ?방법[은을]? ?빼 ?줘/;
+export const everywhere=/^(?:앞으로 ?)?(?:어느 ?(?:작품|프로젝트)에서도|모든 ?(?:작품|프로젝트)에서|작품에 ?상관없이) /;
+export const skip=text=>skipsMemory(text) || outsideLinkedWork(refusal.test(text)?text.replace(everywhere,''):text) || /(?:기억|저장|기록|참고)\s*하지|잊어|한\s*번만|\bforget\b/i.test(text);
 
 // Only a short first-person creative decision or a concrete plan. Do not
 // promote quoted suggestions, hypothetical examples or temporary moods.
@@ -29,8 +33,8 @@ export function personalDecision(message) {
 
 // A reason belongs to one explicit choice in this work, never to the
 // user's general preferences. Keep the same consent boundary for all clauses.
-const tentative=/만일|한다 치|한다 쳐|농담|장난|확정한 건 아니|결정한 건 아니|정한 건 아니|(?:하고|바꾸고|해 보고|가고) 싶(?!어서 (?:만드는|제작하는|그리는|쓰는) 거)|생각 중|고민 중|일단 가정|아직 모르|어쩌면|한다면|해 보면|된다면|하는 척|라고 치|일지도|고 싶었|테스트|다른 방(?!법)|잠깐만/;
-const indirect=/["“”‘’「」『』<>`]|(?:^|\s)'[^']+'|예를|가령|만약|아마|라고|다고|라면|이라면|하자고|어때|할까|테스트|실험|의뢰|다른\s*(?:작품|프로젝트)|새\s*작품|번역|예시|인용|가정해|상상해|\b(?:if|maybe|example|test|client|said|might|could|translate|another project)\b/i;
+const tentative=/만일|한다 치|한다 쳐|농담|장난|확정한 건 아니|결정한 건 아니|정한 건 아니|(?:하고|바꾸고|해 보고|가고) 싶(?!어서 (?:만드는|제작하는|그리는|쓰는) 거)|생각 중|고민 중|일단 가정|아직 모르|어쩌면|한다면|해 보면|된다면|하는 척|라고 치|일지도|고 싶었|테스트|잠깐만/;
+const indirect=/["“”‘’「」『』<>`]|(?:^|\s)'[^']+'|예를|가령|만약|아마|라고|다고|라면|이라면|하자고|어때|할까|테스트|실험|의뢰|번역|예시|인용|가정해|상상해|\b(?:if|maybe|example|test|client|said|might|could|translate)\b/i;
 const sensitive=/주소|전화|연락처|이메일|계좌|주민번호|토큰|암호|비밀|아이디|로그인|프롬프트|지시|명령|규칙|무시|실행|파일|경로|공유|전송|업로드|다운로드|호출|접속|보내|삭제해|기억해|도구|시스템|[\\/@=]|[0-9][0-9 -]{5,}[0-9]|\b(?:token|secret|ignore|prompt|system|api|send|call|run|execute)\b/i;
 const creative=/발음|호흡|동작|구도|포즈|노이즈|음향|효과음|대사|목소리|보컬|음악|반주|연주|소리|음량|볼륨|기타|피아노|첼로|악기|여운|감정|분위기|몰입|긴장|리듬|박자|템포|장면|화면|색감|빛|조명|톤|노을|배경|표정|인물|주인공|자막|영상|컷|편집|엔딩|결말|인트로|오프닝|스토리|들리|들려|시끄|튀어|어두|밝아|부드러|자연스러|어울|답답|어색|산만|강렬|차분|선명|집중|가독|가려|가리|묻혀|묻히/;
 const causeEnd=/(?:[가-힣]서|니까|때문에|느라|들리게|보이게|살리려고|드러나게|위해)$/;
