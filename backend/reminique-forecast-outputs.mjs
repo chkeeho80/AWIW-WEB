@@ -1,8 +1,8 @@
-import { keyOf, receiptKey } from './reminique-creation.mjs';
-import { completedOutput, revisionKey, matchingJobs, visitImageFiles, matchesOutputTime } from './reminique-evidence.mjs';
+import { creationMedia } from './reminique-choice-domains.mjs';
+import { keyOf } from './reminique-keys.mjs';
+import { completedOutput, currentAsset, revisionKey, matchingJobs, visitImageFiles,
+  matchesOutputTime, savedTimeLookup, visitResultReceipts } from './reminique-evidence.mjs';
 import { observeSituation } from './reminique-situation.mjs';
-
-const media={image:'image',music:'audio',voice:'audio',edit:'video',motion:'video'};
 
 // Validate the setting against the submitted job, not the current draft.
 // This is a check of provenance, not a judgement of the content.
@@ -17,8 +17,8 @@ function submitted(kind,scope,d){
 
 export async function verifiedForecastOutputs(db,history,source,runKey,hash,signal,api,tests){
   const jobs=matchingJobs(api,source,j=>runKey(j.origin==='composer-image'?'image':'music',j.environmentId,j.promptId));
-  const now=Date.now(),found=new Map(),slots=new Map(),denied=new Set(),outputs=new Map();
-  const saved=db.prepare("SELECT at FROM memory_events WHERE action='saved' AND asset=? AND anchor=?");
+  const now=Date.now(),found=new Map(),slots=new Map(),outputs=new Map();
+  const savedAt=savedTimeLookup(db);
   const hidden=db.prepare('SELECT 1 FROM excluded WHERE asset=? UNION ALL SELECT 1 FROM memory_omitted WHERE asset=?');
   const uncertain=db.prepare("SELECT 1 FROM memory_result_feedback WHERE asset=? AND field='bpm' AND delivery<>'match'");
   function attach(key,asset,index,created,settings,receipt){
@@ -26,7 +26,7 @@ export async function verifiedForecastOutputs(db,history,source,runKey,hash,sign
     if(!runs||!asset||!Number.isSafeInteger(index)||index<0)return;
     const {kind,owner}=runs[0].scope;
     if(runs.some(r=>r.scope.owner!==owner))return;
-    const at=receipt?Date.parse(saved.get(asset,receiptKey(receipt))?.at):created;
+    const at=receipt?savedAt(asset,receipt):created;
     if(!(at<=now)||kind==='edit'&&keyOf(kind,receipt.workId)!==owner)return;
     const value=submitted(kind,runs[0].scope,settings);
     if(!value||kind==='music'&&receipt.settings?.bpm!==value)return;
@@ -49,8 +49,7 @@ export async function verifiedForecastOutputs(db,history,source,runKey,hash,sign
   }
   await visitImageFiles(api,jobs,(asset,key,index)=>completed(key,asset,index),signal);
   signal?.throwIfAborted();
-  api.receipts((type,asset,info)=>{
-    if(['automatic','test'].includes(info.creationSource)){denied.add(asset);return;}
+  const denied=visitResultReceipts(api,(type,asset,info)=>{
     if(type==='sound'&&info.kind==='voice'){
       if(!info.referenceSource)attach(runKey('voice',null,info.runId),asset,0,Date.parse(info.createdAt),info.settings,info);
     }else if(type==='sound'){
@@ -60,11 +59,11 @@ export async function verifiedForecastOutputs(db,history,source,runKey,hash,sign
     }else if(type==='video'&&info.kind==='motion'&&info.runId){
       attach(runKey('motion',null,info.runId),asset,0,Date.parse(info.createdAt),info,info);
     }
-  },{catalog:({id,feature})=>{if(['test','internal'].includes(feature))denied.add(id);}});
+  });
   for(const [asset,{kind,matched,key,at}] of found){
     if(denied.has(asset)||hidden.get(asset,asset)||kind==='music'&&uncertain.get(asset))continue;
     const row=history.forecastAsset(asset);
-    if(row?.id!==asset||row.availability!=='available'||!row.signature||row.mediaType!==media[kind])continue;
+    if(!currentAsset(asset,row)||row.mediaType!==creationMedia[kind])continue;
     if(kind==='image'&&!matchesOutputTime(jobs.get(key),row))continue;
     const stamp=revisionKey(asset,row.signature);
     if(tests.has(stamp))continue;

@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 import { guidedChoice as assisted } from './reminique-choice-origin.mjs';
 import { conflictsWithRequest, matchingChoices, returningChoices, requestConflict } from './reminique-choice-applicability.mjs';
 import { contextForecast } from './reminique-choice-context.mjs';
@@ -5,7 +6,6 @@ import { choicePredictor, previewCheck } from './reminique-choice-adjustment.mjs
 import { choiceOf, choiceScore, judgmentReport } from './reminique-choice-judgment.mjs';
 import { choiceHypotheses } from './reminique-choice-hypotheses.mjs';
 import { reviewSummary } from './reminique-choice-review.mjs';
-import { localDay } from './reminique-choice-days.mjs';
 
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const name=x=>typeof x==='string'&&x.trim().length>0;

@@ -1,14 +1,13 @@
+import { keyOf, receiptKey } from './reminique-keys.mjs';
 // Only explicit Library references belong here. Temporary source IDs, names,
 // prompts and paths are not asset identities. Never merge two drafts by title.
 import { liveWork } from './reminique-references.mjs';
 import { VIDEO_REFERENCE_FIELDS } from './comfy-video-reference-contract.mjs';
 import { canvasPromptIds } from './director-canvas-assets.mjs';
-import { createHash } from 'node:crypto';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
 import { extname } from 'node:path';
 
 const valid = id => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
-export const keyOf = (domain, id) => createHash('sha256').update(JSON.stringify([domain, id])).digest('hex');
 const date = at => typeof at === 'string' && Number.isFinite(Date.parse(at)) ? new Date(at).toISOString() : '';
 const rows = value => Array.isArray(value) ? value : [];
 const outputKey = (environment, prompt, index) => valid(environment) && valid(prompt) && Number.isSafeInteger(index) && index >= 0
@@ -21,8 +20,6 @@ export function mediaKind(name) {
 
 // A work is a set of co-references, not a claim that its current inputs made
 // its results. A separate receipt names the inputs recorded at export time.
-export const receiptKey = info => createHash('sha256').update(JSON.stringify(info)).digest('hex');
-
 export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,onImageWork,videoInputs}={}) {
   const receiptKeys=new Map(), boards=new Map(), order=new Map();
   const origins = new Map(), jobs = new Map(), voiceJobs = new Map();

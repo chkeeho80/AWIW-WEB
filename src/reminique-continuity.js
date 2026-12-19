@@ -1,3 +1,4 @@
+import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
 import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, asksHypothesisReview, hypothesisReviewLabel, reuseReason, reuseReasonLabel } from '../shared/reminique-forecast.js';
 import { episodeQuestion, episodeText } from '../shared/reminique-episodes.js';
 import { workQuestion } from '../shared/reminique-work-questions.js';
@@ -6,7 +7,7 @@ import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activit
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
 import { sameDecisionTopic } from '../shared/reminique-decisions.js';
-import { byRecall, resting, recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
+import { recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
 
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
   'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
@@ -303,7 +304,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     }
     if(intent.episode)return episodeText(info.episode,episodeQuestion(intent.episode));
     if(intent.action==='decisions')return decisions(info,intent,scope);
-    const visible=info.memories.filter(m=>!m.paused&&!m.past&&!resting(m)).sort(byRecall);
+    const visible=info.memories.filter(m=>!m.paused&&!m.past&&!isResting(m)).sort(firstRecalled);
     if(intent.focus){
       const rows=visible.filter(row=>matchesWorkContext(row,intent));
       if(!rows.length&&intent.focus==='order')return L('이 작품에서 확인되는 다음 작업이 없어.','No next step is recorded for this work.');

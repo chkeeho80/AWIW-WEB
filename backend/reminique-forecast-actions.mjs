@@ -1,21 +1,20 @@
+import { keyOf, receiptKey } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
 import { forecastValueKey as hash } from './reminique-forecast-causes.mjs';
 import { createForecastLearning } from './reminique-forecast-learning.mjs';
-import { keyOf,receiptKey } from './reminique-creation.mjs';
 import { axis } from '../shared/reminique-forecast.js';
 import { trialValues } from './reminique-retries.mjs';
 import { observeSituation,permitsSituation } from './reminique-situation.mjs';
 import { inputUse } from './reminique-references.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
-import { revisionKey } from './reminique-evidence.mjs';
+import { currentAsset, newWorkRuns, revisionKey } from './reminique-evidence.mjs';
 import { verifiedForecastOutputs } from './reminique-forecast-outputs.mjs';
 
 const day=86400000;
 
 const group=(key,point)=>point.kind==='edit'?keyOf(key,trialValues(point,0)):point.series;
 const size=point=>point.kind==='edit'?point.fontSize:point[axis[point.kind].field];
-const alive=item=>item&&!item.deletedAt&&!item.purgedAt;
 const runKey=(kind,env,id)=>receiptKey([kind,env,id]);
-const date=at=>new Date(at).toDateString();
 
 // Store only equality keys for issued forecasts, newly attached runs and
 // pointers to real input events. No additional copy of a draft or media.
@@ -55,7 +54,7 @@ export function createForecastActions(db,history,settings,onUse){
   const hasRun=db.prepare('SELECT 1 FROM companion_forecast_runs WHERE at>? LIMIT 1');
   const version=asset=>{
     const row=history.forecastAsset?.(asset);
-    if(row?.id===asset&&row.availability==='available'&&row.signature)return revisionKey(asset,row.signature);
+    if(currentAsset(asset,row))return revisionKey(asset,row.signature);
   };
   function issued(target,owner,point,request){
     start.run(target,owner,group(owner,point),hash(owner,request.value??size(point)),point.result??null);
@@ -64,32 +63,21 @@ export function createForecastActions(db,history,settings,onUse){
     if(!point||group(s.owner,point)!==s.series||!size(point))return;
     if(add.run(s.target,run,hash(s.owner,size(point)),at).changes)trim.run(s.target,s.target);
   }
-  function attached(s,previous,next,at){
-    const kind=s.kind;
-    if(kind==='edit'){
-      const work=next.works.find(w=>alive(w)&&keyOf(kind,w.id)===s.owner);
-      if(!work)return;
-      for(const job of next.jobs){
-        if(!job.saved?.assetId||job.workId!==work.id||job.workRevision!==work.revision||
-          previous.jobs.some(j=>j.id===job.id&&j.saved?.assetId))continue;
-        const point=observeSituation(s.owner,kind,work,next,job.id);
-        if(!point||point.mode!=='export'||!(Date.parse(job.createdAt)>s.at||point.result===s.shown))continue;
+  function attached(scopes,kind,before,after,at){
+    const targets=Map.groupBy(scopes,s=>s.owner),edit=kind==='edit';
+    for(const {item,id,environmentId,createdAt} of newWorkRuns(kind,before,after)){
+      const owner=keyOf(kind,item.id),forecasts=targets.get(owner);
+      if(!forecasts)continue;
+      const point=observeSituation(owner,kind,item,edit?after:null,edit?id:null,kind);
+      if(edit?point?.mode!=='export':!point?.series)continue;
+      const run=runKey(kind,environmentId,id);
+      for(const s of forecasts){
+        if(edit&&!(Date.parse(createdAt)>s.at||point.result===s.shown))continue;
         // A saved-draft forecast may be checked against its matching export.
-        if(!s.shown){point.basis='saved';delete point.mode;}
-        remember(s,runKey(kind,null,job.id),{kind,...point},at);
+        const observed={kind,...point};
+        if(edit&&!s.shown){observed.basis='saved';delete observed.mode;}
+        remember(s,run,observed,at);
       }
-      return;
-    }
-    const w=next.items.find(w=>alive(w)&&keyOf(kind,w.id)===s.owner);
-    const old=w&&previous?.items?.find(item=>item.id===w.id);
-    if(!alive(old)||old.restoredAt!==w.restoredAt)return;
-    const p=observeSituation(s.owner,kind,w,null,null,kind);
-    if(!p?.series)return;
-    const prior=new Set(old.snapshot?.jobIds??[]);
-    for(const id of w.snapshot.jobIds??[]){
-      if(!id||prior.has(id))continue;
-      const env=kind==='voice'||kind==='motion'?null:w.snapshot.jobEnvironments?.[id];
-      if(env!==undefined)remember(s,runKey(kind,env,id),{kind,...p},at);
     }
   }
   let initialized=false;
@@ -108,7 +96,8 @@ export function createForecastActions(db,history,settings,onUse){
       initialized=true;
     }
     const owners=new Set(events.map(e=>e.owner));
-    for(const s of available)if(s.kind===kind&&owners.has('w:'+s.owner))attached(s,before,after,at);
+    const related=available.filter(s=>s.kind===kind&&owners.has('w:'+s.owner));
+    if(related.length)attached(related,kind,before,after,at);
     if(!hasRun.get(at-30*day))return;
     const restored=new Set(events.filter(e=>e.action==='restored').map(e=>e.owner));
     let added=false;
@@ -135,7 +124,7 @@ export function createForecastActions(db,history,settings,onUse){
     return eventTable.all(asset,new Date(at).toISOString()).flatMap(e=>{
       const key=e.owner.slice(2),w=catalog.get(key),time=Date.parse(e.at);
       if(!w||key===s.owner||!inputUse(w.kind,e.action,e.was,e.now)||!permitsSituation(w.kind,state.omitted)||e.stamp!==stamp||!(time>at&&time<=Date.now()&&time<until))return [];
-      return [{key,day:date(time),at:time,seq:e.seq}];
+      return [{key,day:localDay(time),at:time,seq:e.seq}];
     });
   }
   async function assess(live,state,catalog,signal,context){

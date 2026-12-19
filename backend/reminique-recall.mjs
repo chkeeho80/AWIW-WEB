@@ -1,3 +1,4 @@
+import { firstRecalled } from '../shared/reminique-recall-order.js';
 // Repetition is observed only on a successful use, never on a read, a
 // suggestion, a model response alone or an assistant-initiated dream.
 const day=86400000;
@@ -31,10 +32,6 @@ export function recallOf(row,uses,mode='auto',now=Date.now()){
   const rank=level==='held'?10000:level==='rest'?-2:level==='faint'?-1:Math.round(strength*1000);
   return {mode,level,days,lastAt,rank};
 }
-
-export const isResting=row=>row.recall?.level==='faint'||row.recall?.level==='rest';
-export const firstRecalled=(a,b)=>(b.recall?.rank??1000)-(a.recall?.rank??1000)||
-  (b.recall?.lastAt??b.at)-(a.recall?.lastAt??a.at);
 
 // A dream picks its work and other media as before. Only change the order
 // between journal entries in the same work. Never pass ranks to the model.

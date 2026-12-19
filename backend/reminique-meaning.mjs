@@ -1,7 +1,6 @@
-import { createHash } from 'node:crypto';
+import { receiptKey as hash } from './reminique-keys.mjs';
 import { permitsMemory } from './reminique-dreams.mjs';
 
-const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const origin=source=>source.info.origin==='impression'?'a:'+source.info.id:source.token;
 const identity=({source,line})=>hash([source.token,line.text,line.time]);
 const interval=6*3600000;

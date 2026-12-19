@@ -1,6 +1,6 @@
+import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { requestedDirection } from './reminique-choice-direction.mjs';
 import { choiceEngines, domainsForMedia } from './reminique-choice-domains.mjs';
-import { keyOf, receiptKey } from './reminique-creation.mjs';
 
 const id=value=>typeof value==='string' && /^[a-zA-Z0-9][\w-]{0,199}$/.test(value);
 const roles=(work,role)=>[...work.members].filter(([,set])=>set.has(role)).map(([asset])=>asset);

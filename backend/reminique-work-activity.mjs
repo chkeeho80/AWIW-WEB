@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 import { roleTerms } from '../shared/reminique-work-activity.js';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 
@@ -61,7 +62,7 @@ export function recentChanges(db,work,members,resolve,omitted,range){
       if(!(at>=range.since&&at<range.until))continue;
       // Preserve separate days in a history request. Do not expose timestamps,
       // asset ids or field values in the ordinary continuation path.
-      const key=new Date(at).toDateString()+JSON.stringify(item);
+      const key=localDay(at)+JSON.stringify(item);
       if(!changes.has(key))changes.set(key,{...item,at});
     }else changes.set(JSON.stringify(item),item);
     if(changes.size===(range?16:4))break;

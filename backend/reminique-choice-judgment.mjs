@@ -1,4 +1,5 @@
-import { changedPreference, choiceWindow, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
+import { localDay } from '../shared/local-day.js';
+import { changedPreference, choiceWindow, dayBatches, quietGap } from './reminique-choice-days.mjs';
 import { choiceConfidence, frozenPick } from './reminique-choice-confidence.mjs';
 import { predictChoice, predictBatches } from './reminique-choice-model.mjs';
 import { imageProfile } from './reminique-choice-profiles.mjs';

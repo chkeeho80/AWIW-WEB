@@ -1,6 +1,7 @@
+import { keyOf } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
 import { isExpression, expressionLabel } from '../shared/reminique-expression-fields.js';
 import { projectOf } from './reminique-preference-scope.mjs';
-import { keyOf } from './reminique-creation.mjs';
 
 const day=86400000;
 const pick='picked';
@@ -136,7 +137,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
         picks:new Set(),sources:new Set(),works:new Set(),dates:new Set(),firstDays:new Set(),assets:new Set()});
       const g=groups.get(key);
       if(r.target===pick){g.picks.add(r.asset);return;}
-      const date=new Date(r.used).toDateString();
+      const date=localDay(r.used);
       if(!g.sources.has(r.origin))g.firstDays.add(date);
       g.sources.add(r.origin);
       g.assets.add(r.asset);

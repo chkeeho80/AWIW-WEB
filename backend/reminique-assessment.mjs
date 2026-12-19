@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 // Additional evidence shares the lifetime and primary key of one measured
 // check. Earlier releases did not record interventions. They cannot supply
 // the comparison group, even when a check happens to have matched.
@@ -24,7 +25,7 @@ function count(sample,outcome,at) {
   else sample.miss++;
   // Incoming checks are newest first. Limit the trend (not the totals)
   // to seven distinct days so a large single batch cannot dominate it.
-  const date = new Date(at).toDateString();
+  const date = localDay(at);
   if (!sample.dates.has(date) && sample.dates.size < 7)
     sample.dates.set(date,{at,hits:0,total:0});
   const entry = sample.dates.get(date);

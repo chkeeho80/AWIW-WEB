@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 import { musicBpmPattern } from './home-media.mjs';
 import { framing } from './reminique-picture.mjs';
 import { exactSeconds, requestedSound } from './reminique-video.mjs';
@@ -60,7 +61,7 @@ export function combinationReader(report,known,record){
   function note({asset,unit,kind,scene,field,value,at,id}){
     if(!['video','music'].includes(kind)||(!report&&!Object.keys(known).length))return;
     if(!unit&&asset.startsWith('work:'))return;
-    const key=JSON.stringify([asset,unit,kind,scene,new Date(at).toDateString()]);
+    const key=JSON.stringify([asset,unit,kind,scene,localDay(at)]);
     const others=siblings.get(key)||[];
     const current={field,value};
     function pair(given,target){

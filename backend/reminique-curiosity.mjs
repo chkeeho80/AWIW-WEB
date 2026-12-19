@@ -1,7 +1,7 @@
-import {createHash} from 'node:crypto';
+import { creationMedia } from './reminique-choice-domains.mjs';
+import { receiptKey as digest } from './reminique-keys.mjs';
 
 const day=86400000;
-const digest=values=>createHash('sha256').update(JSON.stringify(values)).digest('hex');
 const point=({asset,observed,when,lean,reason})=>({id:asset,stamp:observed,when,lean,reason});
 const changed=()=>Object.assign(new Error('The question changed.'),{statusCode:409});
 
@@ -78,7 +78,7 @@ export function createCuriosity(db){
     return list.find(t=>at(t)>now-90*day&&!deferred.has(t.version)&&(!t.question||(t.later&&!t.thought)));
   }
   function invite(list,kind,items,claim){
-    const media={image:'image',character:'image',video:'video',canvas:'video',edit:'video',music:'audio',voice:'audio'}[kind];
+    const media=creationMedia[kind];
     const t=list.find(t=>t.strong&&t.question&&!get.get(t.id)?.offered&&t.exception.when>Date.now()-7*day&&
       items.some(item=>item.id===t.exception.id&&item.kind===media));
     const turn=t&&claim?.();

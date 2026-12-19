@@ -1,4 +1,4 @@
-import { keyOf } from './reminique-creation.mjs';
+import { keyOf } from './reminique-keys.mjs';
 // A brief pause after several *saved* edits. No observation of text, pointer
 // locations, uncommitted drafts or files. A burst of autosaves counts once.
 const changes=new Set(['edited','appearance','hair','revision','rewrite','idea','undoIdea','film','cast','refined']);

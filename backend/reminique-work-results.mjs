@@ -1,8 +1,10 @@
+import { liveWork } from './reminique-references.mjs';
+import { creationMedia } from './reminique-choice-domains.mjs';
 import { expressionAllowed } from './reminique-expression.mjs';
 import { paletteOf } from './reminique-palette.mjs';
 import { randomUUID } from 'node:crypto';
-import { completedOutput, runKey, revisionKey, matchingJobs, visitImageFiles, matchesOutputTime } from './reminique-evidence.mjs';
-import { receiptKey } from './reminique-creation.mjs';
+import { completedOutput, currentAsset, runKey, revisionKey, matchingJobs, visitImageFiles,
+  matchesOutputTime, newWorkRuns, savedTimeLookup, visitResultReceipts } from './reminique-evidence.mjs';
 import { projectKey, cardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { feedbackKey, matches } from './reminique-work-controls.mjs';
@@ -15,13 +17,12 @@ import { reviewReaderPreset } from './reminique-voice.mjs';
 const age=90*86400000;
 const applied=row=>['automatic','selected','kept'].includes(row.outcome);
 const invalid=statusCode=>Object.assign(new Error('Work result unavailable.'),{statusCode});
-const media={image:'image',video:'video',music:'audio',voice:'audio'};
 const orientation=d=>d?.width>0&&d.height>0?(d.width===d.height?'square':d.width>d.height?'landscape':'portrait'):null;
 
 // Only a newly attached run can inherit a proposal. A later autosave, opening
 // an old project or changing the current draft never retags an earlier take.
 function* additions(surface,before,after,resolve){
-  if(!after||after.deletedAt)return;
+  if(!liveWork(after))return;
   if(surface==='canvas'){
     for(const item of after.nodes||[]){
       const r=after.results?.[item.id],old=before?.results?.[item.id];
@@ -35,29 +36,21 @@ function* additions(surface,before,after,resolve){
     for(const scene of after.scenes||[]){
       const old=before?.scenes?.find(s=>s.id===scene.id)?.candidates||[];
       for(const c of scene.candidates||[]){
-        if(c.deletedAt||c.status!=='complete'||old.some(o=>o.promptId===c.promptId&&o.status==='complete'))continue;
+        if(!liveWork(c)||c.status!=='complete'||old.some(o=>o.promptId===c.promptId&&o.status==='complete'))continue;
         let slot;
         try{slot=resolve(c).fileIndex;}catch{continue;}
         yield {work:projectKey(surface,after.id),scene:scene.id,source:'composer',kind:surface,
           item:after,draft:scene.settings,run:runKey(c.environmentId||after.environmentId,c.promptId),slot};
       }
     }
-  }else if(surface==='edit'){
-    for(const job of after.jobs||[]){
-      if(!job.saved?.assetId||before?.jobs?.some(j=>j.id===job.id&&j.saved?.assetId))continue;
-      const item=after.works?.find(w=>w.id===job.workId&&!w.deletedAt&&w.revision===job.workRevision);
-      if(item)yield {work:projectKey(surface,item.id),source:'editor',kind:'video',item,
-        run:runKey('edit',job.id),slot:0,created:Date.parse(job.createdAt)};
-    }
-  }else if(['image','music','voice'].includes(surface)){
-    for(const item of after.items||[]){
-      if(item.deletedAt||item.purgedAt)continue;
-      const s=item.snapshot,old=before?.items?.find(row=>row.id===item.id);
-      if(!old||old.deletedAt||old.restoredAt!==item.restoredAt)continue;
-      for(const id of s?.jobIds||[]){
-        if(old.snapshot?.jobIds?.includes(id))continue;
-        yield {work:projectKey(surface,item.id),source:'composer',kind:surface,item,draft:s.draft,
-          run:runKey(surface==='voice'?'voice':s.jobEnvironments?.[id],id),slot:-1};
+  }else if(['edit','image','music','voice'].includes(surface)){
+    for(const {item,id,environmentId,createdAt} of newWorkRuns(surface,before,after)){
+      const work=projectKey(surface,item.id);
+      if(surface==='edit'){
+        yield {work,source:'editor',kind:'video',item,run:runKey('edit',id),slot:0,created:Date.parse(createdAt)};
+      }else{
+        yield {work,source:'composer',kind:surface,item,draft:item.snapshot.draft,
+          run:runKey(surface==='voice'?'voice':environmentId,id),slot:-1};
       }
     }
   }
@@ -139,7 +132,7 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       WHERE field='shape' AND delivery='match' AND at>? LIMIT 1`).get(time-age))return {items:[]};
     const api=workMedia(),tests=await api.tests();
     const jobs=matchingJobs(api,runs,j=>runKey(j.environmentId,j.promptId));
-    const found=new Map(),outputs=new Map(),derivatives=[],denied=new Set();
+    const found=new Map(),outputs=new Map(),derivatives=[];
     function attach(asset,key,index,created,d,source){
       if(!Number.isSafeInteger(index)||index<0||!runs.has(key))return;
       const fields=runs.get(key).filter(r=>(r.slot===-1||r.slot===index)&&r.at<=created&&
@@ -168,26 +161,25 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     }
     await visitImageFiles(api,jobs,jobOutput);
     if(scope!==settings().scope)throw invalid(409);
-    const saved=db.prepare("SELECT at FROM memory_events WHERE asset=? AND action='saved' AND anchor=?");
-    api.receipts((type,asset,info)=>{
-      if(['automatic','test'].includes(info.creationSource)){denied.add(asset);return;}
+    const savedAt=savedTimeLookup(db);
+    const denied=visitResultReceipts(api,(type,asset,info)=>{
       const voice=type==='sound'&&info.kind==='voice',edit=type==='video'&&info.kind==='video-edit';
       const key=voice?runKey('voice',info.runId):edit?runKey('edit',info.jobId):runKey(info.environmentId,info.promptId);
       const derived=type==='image'||edit||type==='film'||type==='musicVideo';
       if(!derived&&!runs.has(key))return;
-      const at=Date.parse(saved.get(asset,receiptKey(info))?.at);
+      const at=savedAt(asset,info);
       if(!(at>time-age&&at<=time))return;
       if(derived)derivatives.push({type,asset,info,at});
       if(!runs.has(key))return;
       if(voice&&!info.referenceSource)attach(asset,key,0,Date.parse(info.createdAt),info.settings,'composer');
       else if(edit)attach(asset,key,0,runs.get(key)[0].attached,info.settings,'editor');
       else if(!derived)jobOutput(asset,key,info.fileIndex,info);
-    },{catalog:({id,feature})=>{if(['test','internal'].includes(feature))denied.add(id);}});
+    });
 
     function pin(row){
       if(!row||denied.has(row.asset))return false;
       const asset=resultAsset(row.asset);
-      if(asset?.mediaType!==media[row.kind]||tests.has(revisionKey(row.asset,asset.signature)))return false;
+      if(!currentAsset(row.asset,asset)||asset.mediaType!==creationMedia[row.kind]||tests.has(revisionKey(row.asset,asset.signature)))return false;
       if(row.kind==='image'&&!row.parent&&!matchesOutputTime(jobs.get(row.key),asset))return false;
       row.stamp=results.revision(row.asset);
       row.title=String(asset.title||'').slice(0,120);
@@ -209,7 +201,7 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     for(const {type,asset,info,at} of derivatives){
       if(denied.has(asset)||db.prepare('SELECT 1 FROM excluded WHERE asset=?').get(asset))continue;
       const target=resultAsset(asset);
-      if(!target||target.availability!=='available'||tests.has(revisionKey(asset,target.signature)))continue;
+      if(!currentAsset(asset,target)||tests.has(revisionKey(asset,target.signature)))continue;
       const film=type==='film'||type==='musicVideo';
       if(film&&!Array.isArray(info.clips))continue;
       const parents=film?info.clips.map(c=>{

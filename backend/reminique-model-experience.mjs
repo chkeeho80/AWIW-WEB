@@ -1,3 +1,5 @@
+import { receiptKey } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
 import { createRenderMemory, imageIntent, setupRenderMemory } from './reminique-render-memory.mjs';
 import { forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
@@ -7,7 +9,7 @@ import { setupVoiceChoices } from './reminique-voice-choices.mjs';
 import { setupSfxChoices } from './reminique-sfx-choices.mjs';
 import { setupImageChoices } from './reminique-image-choices.mjs';
 import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
 import { BRAIN_ORDER } from './ai-brain.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
@@ -41,11 +43,11 @@ const voiceModels=new Map(HOME_MEDIA_MODELS.voice.map(({id,name})=>[id,name]));
 const sfxModels=new Map(HOME_MEDIA_MODELS.sfx.map(({id,name})=>[id,name]));
 const actors={draft:writers,render:painters,video:videoModels,music:musicModels,voice:voiceModels,sfx:sfxModels};
 const medium=kind=>['music','video','voice','sfx'].includes(kind)?kind:'render';
-const fingerprint = ({kind,prompt,shape,seconds,generateAudio,bpm,lyrics,model,voice,language,instruction}) => createHash('sha256').update(JSON.stringify(
+const fingerprint = ({kind,prompt,shape,seconds,generateAudio,bpm,lyrics,model,voice,language,instruction}) => receiptKey(
   kind==='sfx'?[prompt.trim(),seconds,model]:
   kind==='voice'?[prompt.trim(),voice,language,instruction||'',model]:
   kind==='music'?[prompt.trim(),lyrics||'',seconds,bpm,model]:
-    kind==='video'?[prompt.trim(),shape,seconds,generateAudio]:[prompt.trim(),shape])).digest('hex');
+    kind==='video'?[prompt.trim(),shape,seconds,generateAudio]:[prompt.trim(),shape]);
 const day = 86400000;
 const failure = statusCode => Object.assign(new Error('Invalid model history request.'),{statusCode});
 
@@ -125,7 +127,7 @@ function summarize(rows, blocked, now) {
     const row = groups.get(key);
     row[outcome]++;
     if (outcome === 'uncertain') continue;
-    const date = new Date(at).toDateString();
+    const date = localDay(at);
     row.days.set(date, (row.days.get(date) || 0) + (outcome === 'match' ? 1 : -1));
   }
   const items = [...groups.values()].map(({days,...row}) => {

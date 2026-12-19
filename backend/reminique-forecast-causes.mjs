@@ -1,4 +1,5 @@
-import { keyOf } from './reminique-creation.mjs';
+import { keyOf } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
 
 export const forecastValueKey=(work,value)=>keyOf(work,['setting',value]);
 
@@ -10,7 +11,7 @@ function independent(rows){
   for(const r of rows.sort((a,b)=>b.observed-a.observed)){
     if(works.has(r.owner))continue;
     works.add(r.owner);
-    const day=new Date(r.observed).toDateString(),answer=new Date(r.at).toDateString();
+    const day=localDay(r.observed),answer=localDay(r.at);
     if(days.has(day)||answers.has(answer))return [];
     days.add(day);
     answers.add(answer);

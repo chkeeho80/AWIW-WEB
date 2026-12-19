@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 import { currentWork } from './reminique-continuity.js';
 import { topicName,valueName } from './reminique-labels.js';
 import { mountReflections } from './reminique-reflections.js';
@@ -71,7 +72,8 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
     if (notice==='yesterday' || notice==='today') {
       const day=new Date();
       if(notice==='yesterday')day.setDate(day.getDate()-1);
-      const found=dreams.findIndex(d=>new Date(d.stamp).toDateString()===day.toDateString());
+      const target=localDay(day);
+      const found=dreams.findIndex(d=>localDay(d.stamp)===target);
       if(found>=0){index=found;notice='';}
     }
     const dream=dreams[index];

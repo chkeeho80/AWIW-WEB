@@ -1,9 +1,9 @@
+import { localDay } from '../shared/local-day.js';
 // Only pass eligible comparisons of the same kind, oldest first. Never
 // change the journal: exclusions or another day of evidence can change
 // which observations qualify on the next request.
 const day=86400000;
 export const quietGap=30*day;
-export const localDay=at=>new Date(at).toDateString();
 export const dayBatches=rows=>[...Map.groupBy(rows,r=>localDay(r.at)).values()];
 
 // A change has two sides: a consistent earlier choice and an independent

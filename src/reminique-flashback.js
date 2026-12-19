@@ -1,10 +1,10 @@
+import { localDateKey } from '../shared/local-day.js';
 import { getLocale } from '../shared/i18n.js';
 import { compilePlayback } from './reminique-playback.js';
 import { description } from './reminique-history.js';
 import { tones } from './reminique-layout.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;
-const dayOf=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 
 export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,esc,title,reduced,restore}) {
   const host=document.createElement('div');
@@ -69,7 +69,7 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
     host.style.setProperty('--played',(end?index/end*100:100)+'%');
     host.style.setProperty('--light',tones[p.kind]);
     $('.rmf-date strong').textContent=when;
-    $('.rmf-date input').value=dayOf(date);
+    $('.rmf-date input').value=localDateKey(date);
     $('.rmf-date time').textContent=clock;
     $('.rmf-count').textContent=L('기억 '+number(frame.points.length)+'개 · 연결 '+number(frame.edges.length)+'개',
       number(frame.points.length)+' memories · '+number(frame.edges.length)+' links');
@@ -102,7 +102,7 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
     playback=compilePlayback(data);
     interval=Math.min(1550,Math.max(28000/moments.length,15));
     const end=moments.length-1;
-    const min=dayOf(new Date(moments[0].at)), max=dayOf(new Date(moments[end].at));
+    const min=localDateKey(moments[0].at), max=localDateKey(moments[end].at);
     const calendar=L('날짜로 이동','Jump to date');
     const label=L('기록 순서','Record order');
     const warning=data.partial||data.incomplete?L('일부 기록만 표시 중','Partial history'):
@@ -131,7 +131,7 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
     const ticks=new Set();
     let previous=min;
     for (let i=1;i<end;i++) {
-      const day=dayOf(new Date(moments[i].at));
+      const day=localDateKey(moments[i].at);
       if (day!==previous) ticks.add(Math.round(i/end*300)/3);
       previous=day;
     }
@@ -228,7 +228,7 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
   host.addEventListener('change',event=>{
     if (!event.target.matches('[type=date]') || !event.target.value || !playback) return;
     const day=event.target.value;
-    seek(moments.findLastIndex(e=>dayOf(new Date(e.at))<=day));
+    seek(moments.findLastIndex(e=>localDateKey(e.at)<=day));
   },{signal});
   function keydown(event) {
     if (event.key==='Escape') {event.preventDefault();close();return;}

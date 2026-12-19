@@ -1,6 +1,6 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { independentEvents } from './reminique-choice-origin.mjs';
-import { receiptKey } from './reminique-creation.mjs';
-import { revisionKey } from './reminique-evidence.mjs';
+import { currentAsset, revisionKey } from './reminique-evidence.mjs';
 import { pairKeys, requestKey } from './reminique-picture-lessons.mjs';
 
 const horizon=90*86400000;
@@ -24,7 +24,7 @@ export function observePairUse(db,{asset,key,seq,scope,was,resultAsset}) {
   const current=scope();
   if(!current)return;
   const item=resultAsset?.(asset);
-  if(item?.id!==asset||item.availability!=='available'||!item.signature||
+  if(!currentAsset(asset,item)||
      (key==='picked'&&was!==receiptKey(item.signature)))return;
   return db.prepare(`INSERT OR IGNORE INTO memory_pair_uses(seq,run)
     SELECT ?,o.run FROM memory_pair_outcomes o JOIN memory_picture_reviews r ON r.run=o.run AND o.asset=r.asset

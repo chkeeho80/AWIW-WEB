@@ -1,5 +1,5 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { dayVote, evidenceSources } from './reminique-evidence.mjs';
-import { receiptKey } from './reminique-creation.mjs';
 import { styleFields } from '../shared/reminique-style-fields.js';
 import { isReminiqueCorrection, pickedStyle, savedGrade } from './reminique-style.mjs';
 

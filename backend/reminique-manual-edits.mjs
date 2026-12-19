@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionHints } from './reminique-expression.mjs';
 import { useSuggestions } from './reminique-use-patterns.mjs';
@@ -189,7 +190,7 @@ function summaryContext(row){
 }
 
 function recordVote(dates,id,at,parsed){
-  const date=new Date(at).toDateString();
+  const date=localDay(at);
   if(!dates.has(date))dates.set(date,{counts:new Map(),projects:new Map()});
   const {counts,projects}=dates.get(date);
   if(!counts.has(parsed))counts.set(parsed,{at});
@@ -476,7 +477,7 @@ function outcomeHistory(db,blocked,filter,args,project,now){
     }
     const id=projectOf(asset);
     if(!id||outcome==='automatic'||outcome==='skipped')continue;
-    const date=new Date(at).toDateString();
+    const date=localDay(at);
     if(!row.dates.has(date))row.dates.set(date,{changes:0,selections:0,kept:0,correctedBy:new Set()});
     const day=row.dates.get(date);
     // Rows are newest first. A later preview must not move the time of

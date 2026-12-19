@@ -1,8 +1,9 @@
+import { localDay } from '../shared/local-day.js';
 import { independentChoice } from './reminique-choice-origin.mjs';
 import { sameChoiceContext } from './reminique-choice-context.mjs';
 import { choiceOf, contrastGroup } from './reminique-choice-judgment.mjs';
 import { direction, minAlignment, project } from './reminique-choice-preference.mjs';
-import { localDay, quietGap } from './reminique-choice-days.mjs';
+import { quietGap } from './reminique-choice-days.mjs';
 
 // Compare later choices against the original pick minus the missed forecast.
 // The sign follows the option, never its screen position. A broad preview

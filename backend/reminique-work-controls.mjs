@@ -1,6 +1,9 @@
+import { continuesWork, liveWork } from './reminique-references.mjs';
+import { receiptKey } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
 import { isDeepStrictEqual } from 'node:util';
 import { isExpression, varyExpression } from '../shared/reminique-expression-fields.js';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { cardSetting, cardValue, standaloneCard } from '../shared/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../shared/composer-video-duration.js';
@@ -21,7 +24,7 @@ function shape({width,height}){
 // Read only native saved settings. Never treat a render, source dimensions,
 // trimmed timeline, lyric length estimate or cloned voice as a direct choice.
 function control(surface,field,item,sceneId,requested){
-  if(!item||item.deletedAt||item.purgedAt)return;
+  if(!liveWork(item))return;
   if(surface==='edit')return shape(item.settings?.canvas||{});
   if(surface==='video'){
     if(item.workspace==='ai-influencer')return;
@@ -51,7 +54,7 @@ const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video
 
 // Work identities and scene ids are opaque outside this module. A later
 // correction is linked only in the same recording and reference scope.
-export const feedbackKey=(work,scene,scope)=>work+':'+createHash('sha256').update(JSON.stringify([scene,scope])).digest('hex');
+export const feedbackKey=(work,scene,scope)=>work+':'+receiptKey([scene,scope]);
 const maxAge=90*86400000;
 export const matches=(entry,value,item)=>entry.canvas ? !!item&&cardValue(item,entry.field)===value :
   control(entry.surface,entry.field,item,entry.scene,value)===value;
@@ -130,7 +133,7 @@ export function createWorkControls({open,settings,now}){
     if(canvas)choices=choices.filter(c=>isExpression(c.field)||cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
-    const query=createHash('sha256').update(JSON.stringify([idea,fixed])).digest('hex');
+    const query=receiptKey([idea,fixed]);
     if(confirm){
       const offer=offers.get(confirm);
       offers.delete(confirm);
@@ -196,8 +199,8 @@ export function createWorkControls({open,settings,now}){
       if((p.canvas?'canvas':p.surface)===surface)received.push(p);
     }
     const entries=rows(surface,after),previous=rows(surface,before);
-    const active=new Map(entries.filter(row=>!row.deletedAt).map(row=>[row.id,row]));
-    const removed=previous.filter(row=>!row.deletedAt&&(!active.has(row.id)||canvas&&active.get(row.id).kind!==row.kind));
+    const active=new Map(entries.filter(liveWork).map(row=>[row.id,row]));
+    const removed=previous.filter(row=>liveWork(row)&&(!active.has(row.id)||canvas&&active.get(row.id).kind!==row.kind));
     const snapshot={surface,canvas,before,after,previous,entries,active,time};
     if(waiting.size)supersede(snapshot);
     if(!received.length&&!removed.length&&!missing.size)return;
@@ -246,9 +249,9 @@ export function createWorkControls({open,settings,now}){
       const fresh=p.work==='new'&&(surface==='edit'||surface==='video');
       if(fresh&&(previous.length||entries.length!==1))continue;
       const item=fresh?entries[0]:active.get(p.work);
-      if(!item||!identifier(item.id)||item.deletedAt||item.purgedAt)continue;
+      if(!identifier(item?.id))continue;
       const prior=previous.find(row=>row.id===item.id);
-      if(prior?.deletedAt||item.restoredAt!==prior?.restoredAt)continue;
+      if(!continuesWork(prior,item))continue;
       if(canvas&&(item.kind!==kind||!standaloneCard(after,item)||
           (prior&&(prior.kind!==kind||!standaloneCard(before,prior)))))continue;
       const draft=canvas?item:surface==='video'?item.scenes?.find(row=>row.id===p.scene)?.settings:item.snapshot?.draft;
@@ -279,7 +282,7 @@ export function createWorkControls({open,settings,now}){
         count+=recordFeedback(db,entry,blocked,time);
         if(!edit||matches(entry,edit.value,prior)||edit.value===proposal?.value)continue;
         // One direct preference vote per work, field and local day.
-        const asset=work+':'+new Date(time).toDateString();
+        const asset=work+':'+localDay(time);
         count+=db.prepare('INSERT INTO memory_manual_edits(asset,kind,scene,field,value,at) VALUES(?,?,?,?,?,?) '+
           'ON CONFLICT(asset,field) DO UPDATE SET scene=excluded.scene,value=excluded.value,at=excluded.at')
           .run(asset,kind,context,field,JSON.stringify(edit.value),time).changes;

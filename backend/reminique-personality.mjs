@@ -1,11 +1,8 @@
+import { localDateKey } from '../shared/local-day.js';
 import {isWorkspaceRequest} from './reminique-assist.mjs';
 
 const day=86400000;
 const error=statusCode=>Object.assign(new Error('Invalid or stale personality request.'),{statusCode});
-const date=at=>{
-  const d=new Date(at);
-  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-};
 
 // The only values eligible for a style instruction are these fixed choices.
 // A bad day, silence, deletion, swearing or a single laugh are never a vote.
@@ -57,7 +54,7 @@ function grouped(events,now){
   const groups={};
   for(const e of events){
     if(!Object.hasOwn(directions,e.key)||e.at<=now-90*day||e.at>now)continue;
-    const d=date(e.at),byDate=groups[e.key]??=new Map();
+    const d=localDateKey(e.at),byDate=groups[e.key]??=new Map();
     const prev=byDate.get(d);
     // A direct request on that day has priority over an observation of the work.
     if(prev?.source==='request'&&e.source!=='request')continue;
@@ -126,7 +123,7 @@ export function createPersonality(db,settings){
     const now=Date.now(),{enabled,revision,since}=control.get();
     const available=eligible(journal),active=!!enabled&&available;
     const state={enabled:!!enabled,active,available,revision,quiet:journal?.relationship?.quietUntil>now};
-    remove.run(now-90*day,date(now));
+    remove.run(now-90*day,localDateKey(now));
     if(!active)return {...state,...temperament([],now)};
     const rows=recent.all(now-90*day);
     const today=rows.filter(r=>r.temporary);
@@ -147,7 +144,7 @@ export function createPersonality(db,settings){
       db.exec('BEGIN IMMEDIATE');
       try{
         for(const {key,side,source,temporary} of votes){
-          const d=date(now);
+          const d=localDateKey(now);
           const prev=db.prepare('SELECT side FROM personality_days WHERE date=? AND key=? AND temporary=?').get(d,key,+temporary);
           const sign=!temporary&&prev&&prev.side!==side?0:side;
           put.run(d,key,now,sign,source,+temporary);

@@ -1,7 +1,11 @@
-import { createHash } from 'node:crypto';
+import { receiptKey } from './reminique-keys.mjs';
 
 export const liveWork=work=>!!work && !work.deletedAt && !work.purgedAt && !work.trashedAt &&
   !work.deleted && !work.trashed && !work.deleted_at;
+
+// A first save may have no previous row. A restored work begins a new history.
+export const continuesWork=(old,item)=>liveWork(item)&&(!old||liveWork(old))&&
+  item.restoredAt===old?.restoredAt;
 
 // An image opened for editing is a source, even when its edit is saved.
 const inputs={
@@ -47,7 +51,7 @@ function production(board,node,item) {
       typeof result.at!=='string' || !(Date.parse(result.at)>=Date.parse(board.createdAt))) return;
   const producedAt=new Date(result.at).toISOString();
   const source=[board.id,board.environmentId,item.promptId,item.index,producedAt];
-  return {producedAt,output:createHash('sha256').update(JSON.stringify(source)).digest('hex')};
+  return {producedAt,output:receiptKey(source)};
 }
 
 // A wire is evidence of a reference in the current plan, not proof that the

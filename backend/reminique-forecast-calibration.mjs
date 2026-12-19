@@ -1,21 +1,21 @@
+import { localDay } from '../shared/local-day.js';
 import { forecastValueKey } from './reminique-forecast-causes.mjs';
 
-const day=stamp=>new Date(stamp).toDateString();
 
 // Verification and recovery use the same independence test. Copy the
 // exclusions for each decision so a preview cannot consume another vote.
 export function ratingScope(seed={}){
   const days=new Set(seed.days),works=new Set(seed.works),assets=new Set(seed.assets);
   function remember(r){
-    days.add(day(r.observed));
-    days.add(day(r.firstRated));
+    days.add(localDay(r.observed));
+    days.add(localDay(r.firstRated));
     works.add(r.owner);
     for(const key of r.links)works.add(key);
     for(const asset of r.assets)assets.add(asset);
   }
   function take(r,after){
     if(!(r.started>after&&r.observed>r.started&&r.firstRated>r.observed&&r.at>=r.firstRated)||
-      days.has(day(r.observed))||days.has(day(r.firstRated))||works.has(r.owner)||
+      days.has(localDay(r.observed))||days.has(localDay(r.firstRated))||works.has(r.owner)||
       r.links.some(k=>works.has(k))||r.assets.some(a=>assets.has(a)))return false;
     remember(r);
     return true;

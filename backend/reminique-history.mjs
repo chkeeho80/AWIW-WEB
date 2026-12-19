@@ -1,11 +1,12 @@
+import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { recentChanges, trackedFields } from './reminique-work-activity.mjs';
 import { createHistoryRecovery, historyTransaction } from './reminique-history-recovery.mjs';
 import { DatabaseSync } from 'node:sqlite';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { creationGraph, keyOf, receiptKey } from './reminique-creation.mjs';
+import { creationGraph } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
-import { filmImageReferences } from './reminique-references.mjs';
+import { filmImageReferences, liveWork } from './reminique-references.mjs';
 import { independentChoice, independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
@@ -55,7 +56,7 @@ function project(kind, state, resolve) {
     const key=keyOf(kind,item.id);
     const record=graph.catalog.get(key);
     if (record) result.set(key,{...record,source:item,outputs});
-    else if (item.deletedAt || item.purgedAt) result.set(key,{deleted:true});
+    else if (!liveWork(item)) result.set(key,{deleted:true});
   }
   return result;
 }

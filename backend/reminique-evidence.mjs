@@ -1,5 +1,5 @@
-import { receiptKey } from './reminique-creation.mjs';
-import { createHash } from 'node:crypto';
+import { continuesWork, liveWork } from './reminique-references.mjs';
+import { receiptKey } from './reminique-keys.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -17,8 +17,62 @@ export function creationSource(who) {
 // An optional local list for already verified development outputs that predate
 // source tags. Only the exact Library revision matches, never another file at
 // the same location. No code paths, development logs or user text are read.
-export const revisionKey = (id,signature) =>
-  createHash('sha256').update(JSON.stringify([id,signature])).digest('hex');
+export const revisionKey = (id,signature) => receiptKey([id,signature]);
+
+// Journal signatures and asset-scoped revision keys have different formats.
+// Both require the current, available asset with this exact identity.
+export const currentAsset = (id,row) =>
+  !!row && row.id===id && row.availability==='available' && !!row.signature;
+
+// Facts shared by work reviews and forecasts. Each consumer keeps its own
+// stored run keys and decides whether the submitted settings are relevant.
+export function* newWorkRuns(kind,before,after){
+  if(!liveWork(after))return;
+  if(kind==='edit'){
+    const saved=new Set((before?.jobs||[]).filter(j=>j.saved?.assetId).map(j=>j.id));
+    const works=new Map((after.works||[]).map(w=>[w.id,w]));
+    for(const job of after.jobs||[]){
+      if(!job.id||!job.saved?.assetId||saved.has(job.id))continue;
+      const item=works.get(job.workId);
+      const old=before?.works?.find(w=>w.id===job.workId);
+      if(!continuesWork(old,item)||item.revision!==job.workRevision)continue;
+      saved.add(job.id);
+      yield {item,id:job.id,environmentId:null,createdAt:job.createdAt};
+    }
+    return;
+  }
+  const local=kind==='voice'||kind==='motion';
+  const previous=new Map((before?.items||[]).map(w=>[w.id,w]));
+  for(const item of after.items||[]){
+    const old=previous.get(item.id),snapshot=item.snapshot;
+    if(!old||!continuesWork(old,item)||!Array.isArray(snapshot?.jobIds)||!snapshot.jobIds.length)continue;
+    const seen=new Set(old.snapshot?.jobIds);
+    for(const id of snapshot.jobIds){
+      if(!id||seen.has(id))continue;
+      const environmentId=local?null:snapshot.jobEnvironments?.[id];
+      if(!local&&!environmentId)continue;
+      seen.add(id);
+      yield {item,id,environmentId};
+    }
+  }
+}
+
+// Check the exact saved receipt, not the latest save of the same asset.
+export function savedTimeLookup(db){
+  const saved=db.prepare("SELECT at FROM memory_events WHERE action='saved' AND asset=? AND anchor=?");
+  return (asset,info)=>Date.parse(saved.get(asset,receiptKey(info))?.at);
+}
+
+// Catalog tags can arrive after a receipt or job. Apply the exclusions
+// to the complete result set, including matches found before the scan.
+export function visitResultReceipts(api,accept){
+  const denied=new Set();
+  api.receipts((type,asset,info)=>{
+    if(['automatic','test'].includes(info.creationSource))denied.add(asset);
+    else accept(type,asset,info);
+  },{catalog:({id,feature})=>{if(['test','internal'].includes(feature))denied.add(id);}});
+  return denied;
+}
 
 // Both saved-work feedback and a new picture review must refer to the
 // finished output of this exact job, never a preview or download.

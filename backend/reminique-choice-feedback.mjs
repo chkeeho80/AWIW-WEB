@@ -1,12 +1,12 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { independentChoice } from './reminique-choice-origin.mjs';
-import { createHash } from 'node:crypto';
 import { dayBatches, quietGap } from './reminique-choice-days.mjs';
 
 // This is a counterfactual check against a real independent pick, not a
 // judgment about language. The original and the contrary forecasts must
 // both have existed before the pick. Never reconstruct them afterwards.
 export function adviceKey(kind,model){
-  return createHash('sha256').update(JSON.stringify([kind,model])).digest('hex');
+  return receiptKey([kind,model]);
 }
 
 export function setupAdvice(db,domain){

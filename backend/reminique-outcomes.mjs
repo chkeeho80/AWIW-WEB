@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 // Only compare outcomes for one work, method and fixed context. Domain
 // adapters supply a single positive numeric axis. No absolute units or
 // media-specific cutoffs are built into the decision.
@@ -14,7 +15,7 @@ function bracket(target,known,supporting){
   if(!below.length||!above.length)return {direction:'unsure',reason:'sparse',support};
   if(!near.every(r=>r.outcome===near[0].outcome))return {direction:'unsure',reason:'conflict',support};
   supporting?.(near.map(r=>r.id));
-  const days=new Set(near.map(r=>new Date(r.at).toDateString())).size;
+  const days=new Set(near.map(r=>localDay(r.at))).size;
   return {direction:near[0].outcome==='worked'?'likely':'risk',support,
     strength:support===4&&days>=3?'consistent':'tentative'};
 }

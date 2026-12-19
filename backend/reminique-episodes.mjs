@@ -1,9 +1,10 @@
+import { localDateKey } from '../shared/local-day.js';
+import { isResting } from '../shared/reminique-recall-order.js';
 import { activityLabel } from '../shared/reminique-work-activity.js';
 import { progressOf, workDecisions } from './reminique-work-decisions.mjs';
 import { solutionStep } from './reminique-work-context.mjs';
-import { isResting, recallOf } from './reminique-recall.mjs';
+import { recallOf } from './reminique-recall.mjs';
 
-const dateName=date=>[date.getFullYear(),date.getMonth()+1,date.getDate()].map(n=>String(n).padStart(2,'0')).join('-');
 const weekday=name=>'월화수목금토일'.indexOf(name[0]);
 
 // Calendar days use the same local clock as memory aging, including DST.
@@ -48,7 +49,7 @@ export function episodeFacts(records,query,visible,activity,now=Date.now()){
   const {since,until}=windowFor(query,now);
   const inside=at=>at>=since&&at<until;
   const facts=[],stops=new Map(),solutions=new Map();
-  const add=(at,stage,text,extra)=>facts.push({at,row:{type:'episode',date:dateName(new Date(at)),stage,text,...extra}});
+  const add=(at,stage,text,extra)=>facts.push({at,row:{type:'episode',date:localDateKey(at),stage,text,...extra}});
   if(query.mode!=='edits'){
     // Rows arrive newest first. Parse even past versions from their original
     // sentence, never from the remaining order or a client-provided field.

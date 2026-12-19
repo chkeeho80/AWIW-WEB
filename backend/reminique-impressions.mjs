@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
+import { receiptKey as hash } from './reminique-keys.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { sampleMedia } from './reminique-media.mjs';
 import { interpretSample,discussImpression,compareImpressions,considerExisting,ponder } from './reminique-interpret.mjs';
 import { sampleKey,tasteCue } from './reminique-taste.mjs';
 
-const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const valid=id=>typeof id==='string'&&/^[\w-]{1,160}$/.test(id);
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const topics={image:['imageShape','pickedImage'],video:['direction','sound','duration','pickedVideo','tempo'],audio:['tempo','sound']};

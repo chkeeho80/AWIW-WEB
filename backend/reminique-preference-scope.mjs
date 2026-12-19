@@ -1,13 +1,12 @@
-import { createHash } from 'node:crypto';
+import { keyOf } from './reminique-keys.mjs';
 import { preferenceScene } from './reminique-scene.mjs';
 import { requestWords } from './reminique-intent.mjs';
 
 // A Director board is one project, even with hundreds of shots. Keep the
 // second digest for card-level removal. Ordinary work keys stay compatible.
-const digest=(surface,id)=>createHash('sha256').update(JSON.stringify([surface,id])).digest('hex');
-export const projectKey=(surface,id)=>surface==='canvas'?'work:canvas:'+digest(surface,id):'work:'+digest(surface,id);
-export const legacyCardKey=(board,item)=>'work:canvas:'+digest('canvas',[board.id,item.id]);
-export const cardKey=(board,item)=>projectKey('canvas',board.id)+':'+digest('canvas',[board.id,item.id]);
+export const projectKey=(surface,id)=>surface==='canvas'?'work:canvas:'+keyOf(surface,id):'work:'+keyOf(surface,id);
+export const legacyCardKey=(board,item)=>'work:canvas:'+keyOf('canvas',[board.id,item.id]);
+export const cardKey=(board,item)=>projectKey('canvas',board.id)+':'+keyOf('canvas',[board.id,item.id]);
 export function projectOf(asset){
   if(!asset.startsWith('work:'))return asset; // One Home output.
   if(asset.startsWith('work:canvas:')){

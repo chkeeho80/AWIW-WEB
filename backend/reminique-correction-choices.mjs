@@ -1,3 +1,4 @@
+import { localDay } from '../shared/local-day.js';
 import { inputUse } from './reminique-references.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 
@@ -35,7 +36,7 @@ function recent(rows,now) {
   let pick = '';
   for (const row of rows) {
     if (!row.pick || row.pickedAt<=now-14*day) continue;
-    const date = new Date(row.pickedAt).toDateString();
+    const date = localDay(row.pickedAt);
     if (!days.has(date) && days.size===3) break;
     if (pick && row.pick!==pick) return '';
     pick = row.pick;

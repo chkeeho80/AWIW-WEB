@@ -1,4 +1,4 @@
-import { keyOf } from './reminique-creation.mjs';
+import { keyOf } from './reminique-keys.mjs';
 
 const day=86400000;
 const invalid=()=>Object.assign(new Error('Invalid dream action.'),{statusCode:400});

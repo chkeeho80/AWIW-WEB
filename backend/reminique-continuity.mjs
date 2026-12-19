@@ -1,3 +1,5 @@
+import { keyOf, receiptKey } from './reminique-keys.mjs';
+import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
 import { calibratedForecast } from './reminique-forecast-calibration.mjs';
 import { createForecastReview, temperForecast } from './reminique-forecast-review.mjs';
@@ -7,11 +9,10 @@ import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
-import { keyOf } from './reminique-creation.mjs';
 import { episodeQuestion } from '../shared/reminique-episodes.js';
 import { episodeFacts, solutionParent } from './reminique-episodes.mjs';
 import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
 import { audio, mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
@@ -20,11 +21,11 @@ import { createPersonality } from './reminique-personality.mjs';
 import { canRecordWork, followUp, musicSubject, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
 import { decisionSubject, subjectOf } from '../shared/reminique-decisions.js';
-import { earliestRecall, firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
+import { earliestRecall, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;
 const journalOnly=row=>row.kind==='trial'||row.kind==='solution'||row.kind==='remedy';
-const fingerprint=({message,reply})=>createHash('sha256').update(JSON.stringify([message,reply.trim()])).digest('hex');
+const fingerprint=({message,reply})=>receiptKey([message,reply.trim()]);
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const invalid=()=>fail(400,'Invalid memory request.');
 const stale=()=>fail(409,'Memory settings have changed.');

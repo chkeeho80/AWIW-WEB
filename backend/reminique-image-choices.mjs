@@ -1,3 +1,5 @@
+import { receiptKey } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
 import { independentChoice, readChoice, storedDecision } from './reminique-choice-origin.mjs';
 import { saveAdvice } from './reminique-choice-feedback.mjs';
 import { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';
@@ -8,8 +10,6 @@ import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { imageEngine, setupChoiceFeatures, choiceFeatures, saveChoiceFeatures, choiceEvidence } from './reminique-choice-features.mjs';
 import { choiceOf } from './reminique-choice-judgment.mjs';
 import { setupPairOutcomes, pairOutcomes, outcomeSummary, forgetPairUses } from './reminique-pair-outcomes.mjs';
-import { localDay } from './reminique-choice-days.mjs';
-import { receiptKey } from './reminique-creation.mjs';
 
 const {lifetime,limit}=imageEngine;
 

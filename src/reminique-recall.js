@@ -1,3 +1,4 @@
+import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
 import { stepLabel } from '../shared/reminique-work-steps.js';
 // This panel only uses the companion's local journal. Navigating or reading
 // a memory does not count as another use.
@@ -9,9 +10,6 @@ export function recallIntent(line){
     return {action:'recall',resting:true};
 }
 
-export const byRecall=(a,b)=>(b.recall?.rank??1000)-(a.recall?.rank??1000)||
-  (b.recall?.lastAt??b.at)-(a.recall?.lastAt??a.at);
-export const resting=row=>row.recall?.level==='rest'||row.recall?.level==='faint';
 export function recallLabel(level,L){
   return {
     clear:L('선명한 기억','Vivid'),
@@ -29,7 +27,7 @@ export function renderRecall({panel,info,view,L,getLocale,element,button,close,s
   element(header,'strong',view.resting?L('쉬는 기억','Resting memories'):L('떠오르는 기억','What stands out'));
   const count=element(header,'small');
   const rows=info.memories.filter(row=>row.recall&&!row.paused&&
-    (!view.area||(!row.workKey&&row.area===view.area))&&(!view.resting||resting(row)||row.id===view.id)).sort(byRecall);
+    (!view.area||(!row.workKey&&row.area===view.area))&&(!view.resting||isResting(row)||row.id===view.id)).sort(firstRecalled);
   if(!rows.length){
     const active=info.enabled&&info.automatic&&info.recording;
     element(root,'p',!active?L('지금은 기억이 꺼져 있어.','Memory is off.'):

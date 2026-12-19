@@ -1,4 +1,5 @@
-import { changedPreference, dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
+import { localDay } from '../shared/local-day.js';
+import { changedPreference, dayBatches, quietGap } from './reminique-choice-days.mjs';
 import { predictBatches } from './reminique-choice-model.mjs';
 
 function projection(candidates,profile){

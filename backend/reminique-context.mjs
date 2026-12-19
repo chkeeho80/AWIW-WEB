@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { receiptKey } from './reminique-keys.mjs';
 import { styleFields, styleValues } from '../shared/reminique-style-fields.js';
 import { styleLabels } from './reminique-style.mjs';
 import { automaticTopics, requestWords, skipsMemory, shape, duration, audio } from './reminique-intent.mjs';
@@ -28,7 +28,7 @@ function period(topic,window) {
 export function creativeBrief(data) {
   if (data.partial || data.incomplete) return {items:[],unavailable:true};
   const items=[];
-  const append=item=>items.push({...item,key:createHash('sha256').update(JSON.stringify(item)).digest('hex')});
+  const append=item=>items.push({...item,key:receiptKey(item)});
   for(const [topic,value] of Object.entries(data.preferences||{})){
     if(data.hidden.includes(topic)||!['direction','imageShape','tempo','sound','duration'].includes(topic)||
        typeof value!=='string'||!Object.hasOwn(fields[topic][1],value))continue;

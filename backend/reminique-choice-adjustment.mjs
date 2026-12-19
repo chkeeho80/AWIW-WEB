@@ -1,7 +1,7 @@
+import { localDay } from '../shared/local-day.js';
 import { reviewAdjustment } from './reminique-choice-review.mjs';
 import { choiceFeedback } from './reminique-choice-hypotheses.mjs';
 import { choiceOf, contrastGroup, forecastChoice } from './reminique-choice-judgment.mjs';
-import { localDay } from './reminique-choice-days.mjs';
 import { direction, minAlignment, project, selectPreference } from './reminique-choice-preference.mjs';
 
 // A check frozen before the choice, never the winner selected by the user.

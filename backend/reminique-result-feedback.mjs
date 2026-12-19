@@ -1,4 +1,5 @@
 import { inputUse } from './reminique-references.mjs';
+import { currentAsset } from './reminique-evidence.mjs';
 import { observePairUse } from './reminique-pair-outcomes.mjs';
 import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionAllowed } from './reminique-expression.mjs';
@@ -77,7 +78,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
     return uses.bind(db,row);
   }
   function stamp(asset,current){
-    if(current?.id===asset&&current.availability==='available'&&current.signature)
+    if(currentAsset(asset,current))
       return createHash('sha256').update(current.signature).digest('hex');
   }
   function revision(asset){

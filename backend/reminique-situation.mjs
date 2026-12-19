@@ -1,4 +1,4 @@
-import { keyOf } from './reminique-creation.mjs';
+import { keyOf } from './reminique-keys.mjs';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 
 // Local observations only. A saved draft is never evidence of which result

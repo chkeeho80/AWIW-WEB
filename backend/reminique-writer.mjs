@@ -1,4 +1,6 @@
-import {createHash,randomUUID} from 'node:crypto';
+import { receiptKey } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
+import { randomUUID } from 'node:crypto';
 import {isWorkspaceRequest} from './reminique-assist.mjs';
 
 export const writerModes=['auto','device','ask','app'];
@@ -22,7 +24,7 @@ export function writerEvidence(rows,topics) {
     if(!actors.has(actor))actors.set(actor,new Map());
     const byTopic=actors.get(actor);
     if(!byTopic.has(topic))byTopic.set(topic,new Map());
-    const days=byTopic.get(topic),date=new Date(at).toDateString();
+    const days=byTopic.get(topic),date=localDay(at);
     if(!days.has(date) && days.size>=7)continue;
     days.set(date,(days.get(date)||0)+(result==='match'?1:-1));
   }
@@ -54,7 +56,7 @@ export function createWriterRouting({open,settings,now,allowPictureSuggestion,wr
     if(choice!==undefined && !localRequest)throw fail(403,'workspace-required');
     if(!localRequest && (mode==='ask' || mode==='device'))throw fail(403,'workspace-required');
     if(choice===undefined && !localRequest)return;
-    const key=createHash('sha256').update(JSON.stringify([source,kind,text,language,mode,epoch])).digest('hex');
+    const key=receiptKey([source,kind,text,language,mode,epoch]);
     let ticket;
     if(choice!==undefined){
       if(!choice || typeof choice.token!=='string' || typeof choice.id!=='string' || Object.keys(choice).length!==2)

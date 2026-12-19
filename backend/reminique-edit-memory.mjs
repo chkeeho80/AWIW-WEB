@@ -1,5 +1,5 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { randomUUID } from 'node:crypto';
-import { receiptKey } from './reminique-creation.mjs';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 
@@ -20,7 +20,7 @@ export function createEditMemory(db) {
   function resolve(snapshot,picks,referenced,partial=false) {
     const tree=snapshot?.lineage?.();
     if (!tree) return;
-    const {roots,parents,versions,changes}=tree;
+    const {roots,parents,versions}=tree;
     const works=new Map();
     for (const [id,version] of versions) {
       const root=roots.get(id)??id;

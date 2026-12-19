@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
+import { receiptKey as digest } from './reminique-keys.mjs';
 
-const digest=parts=>createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 const stale=()=>Object.assign(new Error('The comparison changed.'),{statusCode:409});
 const ref=item=>({asset:item.id,stamp:item.stamp,name:item.name,kind:item.kind});
 const seenIn=(dream,id)=>dream.sources.some(s=>s.assetId===id);

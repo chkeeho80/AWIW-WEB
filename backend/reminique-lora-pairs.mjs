@@ -1,8 +1,8 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { sceneImageModels } from './reminique-image-knowledge.mjs';
 import { independentEvents } from './reminique-choice-origin.mjs';
-import { createHash } from 'node:crypto';
 import { pictureReferences } from './reminique-references.mjs';
-import { creationGraph, receiptKey } from './reminique-creation.mjs';
+import { creationGraph } from './reminique-creation.mjs';
 import { revisionKey, verifiedTests } from './reminique-evidence.mjs';
 import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
 import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
@@ -247,7 +247,7 @@ function history({db,asset,base,excluded,experience,candidates,baseIds}) {
 }
 
 const creativeRoles=new Set(['light','scene','detail','style','pose','outfit']);
-const order=(asset,id)=>createHash('sha256').update(JSON.stringify([asset,id])).digest('hex');
+const order=(asset,id)=>receiptKey([asset,id]);
 const info=({file,role,present})=>({file,role,present});
 export function recommendCombinations(input) {
   const {db,asset,base,candidates,experience,limited}=input;

@@ -1,3 +1,4 @@
+import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
 import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
@@ -7,7 +8,7 @@ import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
 import { evidenceSources, verifiedTests } from './reminique-evidence.mjs';
 import { creativeBrief, referenceControls, externalReferences, knownDomain, externalContext } from './reminique-context.mjs';
-import { creationGraph, mediaKind, keyOf, receiptKey } from './reminique-creation.mjs';
+import { creationGraph, mediaKind } from './reminique-creation.mjs';
 import { applyReasons } from './reminique-reasons.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createCompanion } from './reminique-companion.mjs';

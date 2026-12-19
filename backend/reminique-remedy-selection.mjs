@@ -1,6 +1,7 @@
+import { isResting } from '../shared/reminique-recall-order.js';
 import { verifiedEpisodeRecord } from './reminique-episodes.mjs';
 import { purposeKey } from './reminique-work-context.mjs';
-import { recallOf, isResting } from './reminique-recall.mjs';
+import { recallOf } from './reminique-recall.mjs';
 
 // Compare a verified intention as it stood at the time of the episode.
 // Never walk back from a withdrawn, unavailable or newly changed purpose.

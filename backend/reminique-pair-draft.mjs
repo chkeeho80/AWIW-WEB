@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { receiptKey } from './reminique-keys.mjs';
 import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveHubModelPaths } from './comfy-model-hub-paths.mjs';
@@ -24,7 +24,7 @@ export function pairChoice(context,slot,base,lora) {
   if (!usable(base) || !usable(lora) || lora.group!=='loras' || base.family!==lora.family) return;
   const recipeId=recipes.get(base.group)?.[base.family];
   if (typeof recipeId!=='string') return;
-  const token=createHash('sha256').update(JSON.stringify([context,slot,recipeId,base.id,base.fileRevision,lora.id,lora.fileRevision])).digest('hex');
+  const token=receiptKey([context,slot,recipeId,base.id,base.fileRevision,lora.id,lora.fileRevision]);
   return {token,recipeId,base,lora};
 }
 
@@ -35,7 +35,7 @@ export function exampleChoice(pair,recipe) {
       !recipe.models.some(m=>m.id===pair.lora.id && m.fileRevision===pair.lora.fileRevision) ||
       !recipe.models.every(m=>usable(m) && m.group==='loras' && m.family===pair.base.family)) return;
   const proof=[pair.token,recipe.card.id,recipe.revision,recipe.values,recipe.models.map(m=>[m.id,m.fileRevision])];
-  const token=createHash('sha256').update(JSON.stringify(proof)).digest('hex');
+  const token=receiptKey(proof);
   return {...pair,token,example:{models:recipe.models,values:recipe.values}};
 }
 

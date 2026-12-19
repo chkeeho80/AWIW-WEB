@@ -1,8 +1,9 @@
+import { localDay } from '../shared/local-day.js';
 import { independentChoice } from './reminique-choice-origin.mjs';
 import { sameChoiceContext } from './reminique-choice-context.mjs';
 import { choiceOf, contrastGroup } from './reminique-choice-judgment.mjs';
 import { direction, minAlignment, project } from './reminique-choice-preference.mjs';
-import { dayBatches, localDay, quietGap } from './reminique-choice-days.mjs';
+import { dayBatches, quietGap } from './reminique-choice-days.mjs';
 
 // Keep old store imports usable without coupling the evaluator to SQLite.
 export { setupChoiceReview, saveChoiceReview } from './reminique-image-choice-store.mjs';

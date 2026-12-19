@@ -1,4 +1,5 @@
-import { localDay, quietGap } from './reminique-choice-days.mjs';
+import { localDay } from '../shared/local-day.js';
+import { quietGap } from './reminique-choice-days.mjs';
 
 // Resolve the transient anchors back to the same independent measurements
 // used by the lexical check. No new history query or durable text index.

@@ -1,5 +1,6 @@
+import { localDay } from '../shared/local-day.js';
 import { choiceConfidence } from './reminique-choice-confidence.mjs';
-import { changedPreference, choiceWindow, localDay, quietGap } from './reminique-choice-days.mjs';
+import { changedPreference, choiceWindow, quietGap } from './reminique-choice-days.mjs';
 
 // Compare the *difference* between pictures, independent of carousel order.
 // A past choice only contributes to comparisons with a similar contrast.

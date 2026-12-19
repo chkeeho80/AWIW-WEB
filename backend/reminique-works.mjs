@@ -1,6 +1,7 @@
+import { keyOf } from './reminique-keys.mjs';
 import { observeSituation, permitsSituation } from './reminique-situation.mjs';
 import { liveWork } from './reminique-references.mjs';
-import { creationGraph, keyOf } from './reminique-creation.mjs';
+import { creationGraph } from './reminique-creation.mjs';
 
 const areas={image:'composer',music:'composer',motion:'composer',voice:'composer',video:'composer',character:'composer',canvas:'director',edit:'edit'};
 export function validWork(work,area) {

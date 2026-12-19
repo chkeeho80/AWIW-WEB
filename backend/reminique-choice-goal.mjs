@@ -1,4 +1,4 @@
-import { keyOf } from './reminique-creation.mjs';
+import { keyOf } from './reminique-keys.mjs';
 
 // A use and a deliverable must occur together. Do not use the chosen
 // candidate, aesthetic similarity, an AI answer or a gap in time as a cue.

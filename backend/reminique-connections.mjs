@@ -1,6 +1,5 @@
-import { createHash } from 'node:crypto';
+import { keyOf, receiptKey as digest } from './reminique-keys.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
-import { keyOf } from './reminique-creation.mjs';
 import { validWork } from './reminique-works.mjs';
 import { permitsMemory } from './reminique-dreams.mjs';
 import { createMeaning } from './reminique-meaning.mjs';
@@ -32,7 +31,6 @@ const uncertain=/[?？]|(?:빼[고자줘기야]|쓰지|빼는|금하|피하|넣�
 const normalized=text=>text.toLowerCase().replace(/[\s\p{P}]+/gu,'');
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const note=row=>row.workKey&&!row.sequence&&row.subject!=='purpose'&&(row.kind==='note'||row.kind==='plan');
-const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const idOf=(left,right)=>digest([left.token,right.token].sort());
 function canPair(left,right,a,b){
   return left.key!==right.key&&!left.owners?.has(right.key)&&!right.owners?.has(left.key)&&

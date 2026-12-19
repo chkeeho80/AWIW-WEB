@@ -1,8 +1,9 @@
-import { createHash,randomUUID } from 'node:crypto';
+import { keyOf, receiptKey as hash } from './reminique-keys.mjs';
+import { isResting } from '../shared/reminique-recall-order.js';
+import { randomUUID } from 'node:crypto';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
-import { isResting, orderForDream } from './reminique-recall.mjs';
-import { keyOf } from './reminique-creation.mjs';
+import { orderForDream } from './reminique-recall.mjs';
 import { mentionedTopics } from './reminique-context.mjs';
 import { createDreamVisits } from './reminique-visits.mjs';
 import { createImpressions } from './reminique-impressions.mjs';
@@ -10,7 +11,6 @@ import { createReflections } from './reminique-reflections.mjs';
 import { reconsider,tasteInstruction } from './reminique-interpret.mjs';
 import { createTaste,tasteCue } from './reminique-taste.mjs';
 
-const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 const invalid=()=>failure(400,'Invalid dream request.');
 const hour=3600000;

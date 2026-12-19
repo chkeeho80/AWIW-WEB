@@ -1,12 +1,9 @@
+import { localDateKey } from '../shared/local-day.js';
 // This is a local record of explicit interactions, not a profile of the
 // person's mood. Keep the cause, subject, transcript and provider out of it.
 const day=86400000;
 const modes=['told','answered','skipped'];
 const failure=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
-const dateKey=at=>{
-  const d=new Date(at);
-  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
-};
 
 // Use local calendar days so that one long conversation gets one vote.
 // Several kinds of interaction on one day count as mixed, not as a vote
@@ -15,7 +12,7 @@ export function conversationPattern(events,now=Date.now()) {
   const days=new Map();
   for (const {at,kind} of events) {
     if (!Number.isSafeInteger(at) || at<=now-90*day || at>now || !modes.includes(kind)) continue;
-    const date=dateKey(at);
+    const date=localDateKey(at);
     const previous=days.get(date);
     days.set(date,{date,kind:!previous || previous.kind===kind?kind:'mixed',at:Math.max(previous?.at??0,at)});
   }
@@ -65,7 +62,7 @@ export function createRelationship(db) {
     const now=Date.now();
     pruneStar.run(now-90*day);
     const result=db.prepare("INSERT INTO star_reactions VALUES(?,?,?) ON CONFLICT(date) DO UPDATE SET kind='mixed',at=excluded.at "+
-      "WHERE star_reactions.kind<>excluded.kind AND star_reactions.kind<>'mixed'").run(dateKey(now),now,kind);
+      "WHERE star_reactions.kind<>excluded.kind AND star_reactions.kind<>'mixed'").run(localDateKey(now),now,kind);
     if(result.changes)changed.run();
     return true;
   }

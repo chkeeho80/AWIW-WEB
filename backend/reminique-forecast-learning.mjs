@@ -1,8 +1,9 @@
+import { keyOf } from './reminique-keys.mjs';
+import { localDay } from '../shared/local-day.js';
 import { calibratedAction } from './reminique-forecast-calibration.mjs';
 import { createHypothesisReview } from './reminique-forecast-followup.mjs';
 import { diagnoseReactions, forecastValueKey } from './reminique-forecast-causes.mjs';
-import { keyOf } from './reminique-creation.mjs';
-import { revisionKey } from './reminique-evidence.mjs';
+import { currentAsset, revisionKey } from './reminique-evidence.mjs';
 import { permitsSituation } from './reminique-situation.mjs';
 
 // Learn whether a signal is useful, never the opposite preference. A held
@@ -19,7 +20,7 @@ export function checkInterpretation(records,kind,pattern,owner,observed=Infinity
   for(const row of comparable){
     if(row.pattern!==pattern||works.has(row.owner))continue;
     works.add(row.owner);
-    days.add(new Date(row.at).toDateString());
+    days.add(localDay(row.at));
     if(!row.agrees)errors++;
     if(works.size===4)break;
   }
@@ -66,7 +67,7 @@ export function createForecastLearning(db,history){
       links.push(work.key);
       if(explanation&&work.key===explanation.key)explanation.matches.add(row.target);
       const item=history.forecastAsset(ref.asset);
-      return item?.id===ref.asset&&item.availability==='available'&&!!item.signature&&
+      return currentAsset(ref.asset,item)&&
         revisionKey(ref.asset,item.signature)===stamp;
     });
   }

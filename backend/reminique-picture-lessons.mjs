@@ -1,4 +1,4 @@
-import { receiptKey } from './reminique-creation.mjs';
+import { receiptKey } from './reminique-keys.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { readCreativeIntent } from './reminique-creative-intent.mjs';

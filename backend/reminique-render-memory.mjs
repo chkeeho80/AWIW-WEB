@@ -1,7 +1,7 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { renderProcesses } from './reminique-render-process.mjs';
 import { historyTransaction } from './reminique-history-recovery.mjs';
-import { receiptKey } from './reminique-creation.mjs';
-import { completedOutput, matchingJobs, matchesOutputTime, revisionKey, runKey, soleImageOutput, visitImageFiles } from './reminique-evidence.mjs';
+import { completedOutput, currentAsset, matchingJobs, matchesOutputTime, revisionKey, runKey, soleImageOutput, visitImageFiles } from './reminique-evidence.mjs';
 import { skipsMemory } from './reminique-intent.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { preferenceContext } from './reminique-preference-scope.mjs';
@@ -72,7 +72,7 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
   const version=(id,tests,job)=>{
     if(open().prepare('SELECT 1 FROM excluded WHERE asset=? UNION ALL SELECT 1 FROM memory_omitted WHERE asset=?').get(id,id))return null;
     const row=resultAsset(id);
-    if(row?.id!==id||!row.signature||row.availability!=='available')return;
+    if(!currentAsset(id,row))return;
     const stamp=revisionKey(id,row.signature);
     if(row.mediaType!=='image'||!matchesOutputTime(job,row)||tests.has(stamp)||
         job.mcpImageAsset && row.signature!==job.mcpImageAsset.signature)return null;
