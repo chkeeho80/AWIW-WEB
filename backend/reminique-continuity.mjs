@@ -8,7 +8,7 @@ import { outcomeRequest, captionForecast, forecastSetting, settingTrial } from '
 import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-retries.mjs';
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
-import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
+import { experienceRequest, experienceHint, remedyFor } from './reminique-remedies.mjs';
 import { episodeQuestion } from '../shared/reminique-episodes.js';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 import { episodeFacts, interpretEpisode, solutionParent, appendSelections } from './reminique-episodes.mjs';
@@ -568,14 +568,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return result;
     };
   }
-  function experience(topic,key,catalog,revision,capture,point,confirm){
+  function experience(topic,key,catalog,revision,capture,point,{confirm,accepts}={}){
     const state=settings();
     if(!topic||!state.active||state.auto.revision!==revision)return;
     const now=Date.now();
     const feedback=feedbackFor(key,topic,state);
     const current=currentSituation(point,key,state);
     return experienceHint({topic,key,catalog,now,omitted:state.omitted,compare:comparisonAt(point,key,state,current),feedback,
-      current,confirm,goalAt:(owner,at)=>goalAt.get(owner,at),
+      current,confirm,accepts,goalAt:(owner,at)=>goalAt.get(owner,at),
       offer:capture&&(offer=>{
         if(offer.comparison?.state==='review'&&feedback.length===1){
           const current=observed({},key,state,point.observation).situation;
@@ -591,7 +591,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(!record)return;
     // Feedback belongs to the delivered method. Recheck its live evidence
     // without ranking it again against a different (or missing) frame.
-    if(!experience(offer.topic,key,catalog,revision,undefined,undefined,offer.label))return;
+    if(!experience(offer.topic,key,catalog,revision,undefined,undefined,{confirm:offer.label}))return;
     const state=settings();
     if(!allowed(record,state))return;
     const trial=record.workKey===key&&!record.rejected;
@@ -633,7 +633,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const reaction=remedyReaction(receipt,message);
     const retry=work&&!reaction&&!reused.length&&(free||(rows.length===1&&rows[0].kind==='solution'))&&retryReport(message,receipt);
     const request=free&&!reaction&&!retry&&outcomeRequest(message);
-    const topic=free&&!reaction&&!retry&&!request?experienceTopic(message):undefined;
+    const {topic,accepts}=free&&!reaction&&!retry&&!request&&experienceRequest(message)||{};
     // Reserve the order before asynchronous work lookup and provider replies.
     const at=rows.length?reserve(rows.length):candidate?.kind==='reason'||retry||request?.outcome?reserve(1):undefined;
     const point=work&&await capture(keyOf(work.kind,work.id),rows,reaction,reaction?undefined:work,displayed,request||(!rows.length&&retry?.topic),at);
@@ -679,7 +679,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         comparisonPoint=await capture(key,[],null,undefined,displayed,topic);
         const catalog=comparisonPoint?.catalog??await works.catalog();
         if(bound.aborted||!current())return;
-        return experience(topic,key,catalog,revision,next=>{offer=next;},comparisonPoint);
+        return experience(topic,key,catalog,revision,next=>{offer=next;},comparisonPoint,{accepts});
       }:undefined,
       comparison(){
         if(!offer?.comparison||!comparisonPoint?.current())return;
@@ -711,7 +711,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return values.length?'The user has explicitly preferred '+values.join(', ')+'. Use quietly for unspecified choices only. Follow the current request first.':'';
       },
       review(reply,language){
-        return (reaction||offer?.blocked.length)&&current()?reviewSuggestion(reply,language,offer,reaction):reply;
+        return (reaction||offer)&&current()?reviewSuggestion(reply,language,offer,reaction,accepts):reply;
       },
       finish(reply) {
         const live=current();

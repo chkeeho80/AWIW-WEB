@@ -2,7 +2,7 @@ import { delivered, reactionHint, remedyReaction } from './reminique-remedy-feed
 import { outcomeRequest } from './reminique-forecast.mjs';
 import { forecastHint, reuseReason } from '../shared/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
-import { experienceTopic } from './reminique-remedies.mjs';
+import { experienceRequest } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText, unresolvedHistory } from '../shared/reminique-episodes.js';
 import { orderForHandoff } from './reminique-work-sequence.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
@@ -191,7 +191,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     const purpose=free&&explanation;
     if(pastUse&&!purpose)return;
     const outcome=free&&outcomeRequest(text);
-    const topic=free&&!outcome?experienceTopic(text):undefined;
+    const {topic,accepts}=free&&!outcome&&experienceRequest(text)||{};
     if(free&&!outcome&&!purpose&&!topic&&unresolvedHistory(request))return {state:'empty'};
     const ordinary=episode||focus||decisions.length||follow||question||recall||intent==='continue'||workRequest.test(words);
     if(!ordinary&&!topic&&!reaction&&!retry&&!outcome&&!purpose)return;
@@ -265,7 +265,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     }
     const snapshot=await continuity.snapshot(false,false,link.key);
     if(!snapshot.active||!live())return {state:'paused'};
-    const experience=topic&&continuity.experience?.(topic,link.key,catalog,link.revision,next=>{link.offer=next;},point);
+    const experience=topic&&continuity.experience?.(topic,link.key,catalog,link.revision,next=>{link.offer=next;},point,{accepts});
     if(!ordinary){
       if(!experience)return;
       return {state:'included',count:1,prompt:['<reminique_work>',experience,JSON.stringify({rows:[]}),'</reminique_work>'].join('\n')};

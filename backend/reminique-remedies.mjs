@@ -1,3 +1,4 @@
+import { methodRequest } from './reminique-remedy-methods.mjs';
 import { createRemedySelection } from './reminique-remedy-selection.mjs';
 import { forecastHint } from '../shared/reminique-forecast.js';
 import { failedAttempt } from './reminique-remedy-feedback.mjs';
@@ -38,20 +39,36 @@ function difficulty(text){
   return matches.length===1?matches[0]:undefined;
 }
 
-// One present problem, optionally followed by a request for advice. Keep
-// decisions, quotes, refusals, success reports and experiments out of recall.
-export function experienceTopic(message){
-  if(typeof message!=='string'||message.length>180)return;
+// Apply scope, opt-outs and indirect-speech checks to the entire message
+// before separating an instruction from the symptom it qualifies.
+function presentProblem(message){
+  if(typeof message!=='string'||message.length>180||/[\r\n]/.test(message))return;
   const words=requestWords(message);
-  if(requestIntent(words)!=='standard'||/[\r\n]/.test(message))return;
+  if(requestIntent(words)!=='standard')return;
   const problem=words.replace(/[.!?。？~ㅋㅎ ]+$/,'')
     .replace(/[. ,]*(?:어떻게 (?:하면 좋을까|고칠까|해결할까|하지|할까)|(?:해결 )?방법을? (?:추천해|알려) ?줘)$/,'').trim();
-  if(!problem||!canRecordWork(problem))return;
-  const refusal=/기억|참고|예전|과거|이전|말고|말자|않|금물|말아|지 ?마|거절|대신|다르게|싫|금지|없이|빼|제외|그만|유지|못 ?(?:써|쓰|해|하|바꿔)|안 ?(?:쓸|할|써|쓰|하)|그대로|필요 ?없/;
-  const resolved=/아니|아냐|안 ?(?:묻|어색|어두|어둡|어둬|가려|꼬)|좋아|좋네|괜찮|해결|고쳤|잘 ?(?:보여|들려)|의도|원해|원하|일부러/;
+  // A wish to avoid a method limits this suggestion. It is not a decision to save.
+  if(!problem||!canRecordWork(problem.replace(/피하고 싶어(?:요)?(?=$|[.,!。])/g,'피해')))return;
+  const refusal=/기억|참고|예전|과거|이전|거절|다르게|그만|필요 ?없/;
+  const resolved=/아니|아냐|안 ?(?:묻|어색|어두|어둡|어둬|가려|꼬)|좋아|좋네|괜찮|해결|고쳤|잘 ?(?:보여|들려)|의도|일부러|좋겠|놔둬|내버려|그게 ?목표/;
   const narration=/취소|보류|멈췄|중단|했었|했는데|했어|됐네|됐어|았어|었어|였다|예시|설명|비교|인용|문구|계획|코드|디버그|번역|영어로|실험|[<>]/;
   if(failedAttempt(problem)||refusal.test(problem)||resolved.test(problem)||narration.test(problem))return;
-  return difficulty(problem)?.[0];
+  return problem;
+}
+
+export function experienceRequest(message){
+  const problem=presentProblem(message);
+  if(!problem)return;
+  const request=methodRequest(problem);
+  if(!request||/않|말자|말아|원해|원하/.test(request.problem))return;
+  const topic=difficulty(request.problem)?.[0];
+  if(topic)return {topic,accepts:request.accepts};
+}
+
+// A caller that can only consume a topic must never drop its constraints.
+export function experienceTopic(message){
+  const request=experienceRequest(message);
+  if(!request?.accepts)return request?.topic;
 }
 
 const add=/^(?:넣|추가)/,alter=/^(?:바|조정|맞)/,lower=/^(?:낮|줄)/;
@@ -101,10 +118,13 @@ export function remedyFor(stop,fix){
   if(label)return {topic,label};
 }
 
-export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now,feedback=[],offer,compare,goalAt,current,confirm}){
+export function experienceHint({topic,key,catalog,solutions,parent,visible,omitted,now,feedback=[],offer,compare,goalAt,current,confirm,accepts}){
   if(!catalog.has(key)||(omitted.has('sound')&&['music','effect','speech'].includes(topic))||
     (topic==='music'&&omitted.has('tempo')))return;
-  const excluded=new Set(feedback.map(row=>row.label)),blocked=new Set();
+  // A restriction applies only on this turn, even if the same method
+  // also has feedback. Do not repeat its name in the historical guard.
+  const excluded=new Set(feedback.map(row=>row.label).filter(label=>!accepts||accepts(label))),blocked=new Set();
+  let restricted=false;
   const selection=!confirm&&createRemedySelection({topic,key,now,visible,goalAt,current});
   const complete=owner=>!confirm&&blocked.size===excluded.size&&selection.complete(owner);
   // Reject the method across duplicate successes, not just one source row.
@@ -118,29 +138,32 @@ export function experienceHint({topic,key,catalog,solutions,parent,visible,omitt
     if(!stop||stop.workKey!==fix.workKey)continue;
     const remedy=remedyFor(stop.decision,fix.decision);
     if(!remedy||remedy.topic!==topic)continue;
-    if(excluded.has(remedy.label))blocked.add(remedy.label);
+    if(accepts&&!accepts(remedy.label))restricted=true;
+    else if(excluded.has(remedy.label))blocked.add(remedy.label);
     else if(confirm){
       if(remedy.label===confirm)return true;
     }else selection.consider(remedy.label,fix.workKey,prior,record);
   }
   if(confirm)return false;
   const label=selection.choice();
+  const priority=accepts&&(restricted||label||blocked.size)?'이번 요청의 목표와 제약을 지키세요. 이전 대화에 나온 방법도 지금 허용한 범위에서만 검토하세요. ':'';
   const guard=blocked.size?'이 작품에서 보류 중인 방법은 “'+[...blocked].join('”, “')+'”입니다. 이번 제안에서는 해당 방법을 제외하세요. 이전 대화에 나와도 다시 권하거나 변형해서 제안하지 마세요. ':'';
   // Compare only active, verified failures for this work. A second
   // unresolved failure or an explicit refusal prevents reconsideration.
-  const trials=compare&&feedback.filter(row=>blocked.has(row.label));
+  const trials=!accepts&&compare&&feedback.filter(row=>blocked.has(row.label));
   const results=trials?.length&&!trials.some(row=>row.rejected)?trials.map(compare):[];
   const comparison=results.find(Boolean);
   const review=comparison&&results.every(r=>r?.state==='review');
   const localComparison=comparison?.state==='review'&&!review?undefined:comparison;
-  if(label||guard)offer?.({topic,key,label,blocked:[...blocked],...(localComparison?{comparison:localComparison}:{})});
+  if(label||guard||priority)offer?.({topic,key,label,blocked:[...blocked],...(localComparison?{comparison:localComparison}:{})});
   // A fixed instruction only. No measurements, reason, or comparison
   // fields are sent to a provider. The exclusion remains in force.
   const signal=review?comparison.forecast:
     (results.length===1&&['worked','failed'].includes(comparison?.state)?{direction:comparison.state}:undefined);
   const check=review?forecastHint(signal)+'이전 불편이 여전히 남는지 짧게 확인하세요. 문제가 해결됐다고 단정하거나 이전 방법을 다시 권하지 마세요. ':'';
 
+  if(priority&&!label)return priority+guard+'과거 해결법을 제안하지 말고 현재 요청에만 답하세요.';
   if(!label)return guard?guard+(check||forecastHint(signal)+'현재 요청을 우선하고 다른 방법 한 가지만 제안하세요. 화면이나 작업 상태를 추측하지 마세요.'):undefined;
   if(review)return guard+check+'비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 불편이 남아 있을 때만 이 대안을 검토하세요. 한 번에 한 가지 질문만 하세요.';
-  return guard+forecastHint(signal)+'비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 현재 조건에 맞으면 이 방법을 다시 시도해 볼지 짧게 물어보세요. 방법을 바꾸거나 다른 조언을 덧붙이지 마세요. 지금 요청이 우선입니다. 작품이나 취향을 추측하거나 실행하지 마세요.';
+  return priority+guard+forecastHint(signal)+'비슷한 문제를 해결할 때 도움이 됐던 방법은 “'+label+'”입니다. 현재 조건에 맞으면 이 방법을 다시 시도해 볼지 짧게 물어보세요. 방법을 바꾸거나 다른 조언을 덧붙이지 마세요. 지금 요청이 우선입니다. 작품이나 취향을 추측하거나 실행하지 마세요.';
 }

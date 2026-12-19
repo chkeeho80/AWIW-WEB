@@ -1,51 +1,30 @@
+import { refersTo, suggestsMethod, conflictsWithRequest } from './reminique-remedy-methods.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { reportedFailure } from './reminique-remedy-reasons.mjs';
 import { canRecordWork, everywhere, refusal } from './reminique-work-decisions.mjs';
 
 // A delivery receipt lasts one turn. Never infer a negative preference from
 // silence, a model response, or a complaint about a different adjustment.
-const subjects=[
-  ['caption',/자막|글씨|글자|테두리|외곽선/],['light',/조명|역광/],
-  ['speech',/음성|발음|호흡|내레이션/],['face',/표정|구도|미소/],
-  ['music',/음악|반주|브금|배경음|BGM/i],['effect',/효과음|발소리/],
-];
-const attributes=[
-  /테두리|외곽선/,/그림자/,/반투명/,/밝기/,/각도/,/속도/,/호흡/,/표정/,/구도/,
-  /음량|볼륨/,/타이밍/,/길이/,
-];
-const shades=[/검[은정]|까만|검게/,/노란|노랑|노랗/,/흰|하얀|하얗/,/굵은|두꺼운/,/얇은|가는 ?(?:테두리|외곽선)/];
-function refersTo({topic,label},text){
-  if(subjects.some(([other,pattern])=>topic!==other&&pattern.test(text)))return false;
-  for(const group of topic==='caption'?[attributes,shades]:[attributes]){
-    if(group.some(re=>re.test(text)&&!re.test(label)))return false;
-  }
-  if(/낮추기|줄이기/.test(label)&&/높이|높였|올리|올렸|늘리|늘렸/.test(text))return false;
-  if(/높이기/.test(label)&&/낮추|낮췄|줄이|줄였/.test(text))return false;
-  const attribute=attributes.find(re=>re.test(label));
-  const shade=shades.find(re=>re.test(label));
-  return (!attribute||attribute.test(text))&&(!shade||shade.test(text));
-}
-
 export function delivered(offer,reply){
   if(!offer?.label||typeof reply!=='string'||!reply.trim())return;
   const words=requestWords(reply);
-  if(/말고|대신|제외|생략|금지|않|쓰지|추천하지|피하|빼고|실패|안 ?맞|없이|빼자|피해|금물|어땠|했었|적용했|했나요|있나요/.test(words))return;
-  if(!refersTo(offer,words))return;
-  if(!words.includes(offer.label)&&!/추가|넣|바꾸|바꿔|높여|올려|줄여|낮춰|조정|변경|적용|해 ?보|해 ?볼|시도|추천|어때/.test(words))return;
+  if(!suggestsMethod(words)||!refersTo(offer,words))return;
   return {...offer,until:Date.now()+300000};
 }
 
 // Check the companion's final suggestion, including a verbatim echo from
 // the short chat history. Do not rewrite a provider's Synavique transcript.
-export function reviewSuggestion(reply,language,offer,reaction){
+export function reviewSuggestion(reply,language,offer,reaction,accepts){
   const blocked=reaction?[reaction.label]:offer?.blocked;
-  if(!blocked?.length)return reply;
+  if(!blocked?.length&&!accepts)return reply;
   const topic=reaction?.topic??offer.topic;
-  const repeats=reply.split(/[.!?。？\n]/).some(line=>blocked.some(label=>delivered({topic,label},line)));
+  const repeats=reply.split(/[.!?。？\n]/).some(line=>conflictsWithRequest(line,accepts)||blocked.some(label=>delivered({topic,label},line)));
   if(!repeats)return reply;
   if(reaction)return language==='en'?'Understood. I’ll leave that option out.':'알겠어. 그 방법은 뺄게.';
   if(offer.label)return language==='en'?'Another option that helped before is “'+offer.label+'”. Would you like to try it?':
     '전에 효과가 있었던 다른 방법은 “'+offer.label+'”이야. 이번에 시도해 볼까?';
+  if(accepts)return language==='en'?'I’ll keep your current constraints. What else can we adjust?':
+    '이번에 말한 조건은 지킬게. 다른 부분 중에 어디를 조정해도 될까?';
   return language==='en'?'I’ve set that method aside. What should stay the same as we look for another approach?':
     '전에 안 맞았던 방법은 뺐어. 다른 방법을 찾을 때 꼭 유지하고 싶은 부분이 있어?';
 }
