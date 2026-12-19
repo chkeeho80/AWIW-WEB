@@ -374,6 +374,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       replaced=items(remedies,record.workKey,parent.id).find(row=>!row.past);
       if(replaced?.text===record.text||replaced?.at>=at)return 'skipped';
       recovered=remedyFor(parent,record);
+      // A task name alone cannot identify a long-dormant problem. Require
+      // a known problem/method pair and never reopen a dormant solution.
+      if(parent.recall?.level==='faint'&&(!recovered||(replaced&&isResting(replaced))))return;
       record={...record,solutionFor:parent.id,remedyTopic:recovered?.topic??''};
       // One confirmed result can answer both a recorded interruption and
       // an earlier failed attempt. Retain a single, independently forgettable row.
@@ -757,8 +760,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function episode(key,query,review){
     const state=settings();
     if(!key||!query||query.mode==='unclear'||!state.active)return [];
-    const records=query.mode==='edits'?[]:history.all(key,earliestRecall(Date.now()));
-    return episodeFacts(records,query,row=>allowed(row,state),range=>review?.activity(state.omitted,range));
+    const now=Date.now();
+    const records=query.mode==='edits'?[]:history.all(key,earliestRecall(now));
+    return episodeFacts(records,query,row=>allowed(row,state),range=>review?.activity(state.omitted,range),
+      now,ids=>evidence.all(JSON.stringify(ids)));
   }
   async function handle({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
