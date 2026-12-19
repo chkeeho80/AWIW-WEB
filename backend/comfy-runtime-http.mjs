@@ -33,7 +33,7 @@ export function createComfyRuntimeHttpHandler({ operations, assertAvailable, ass
     const view = queryValue(query, 'view');
     if (view !== undefined && view !== null) {
       const allowed = action === 'runtime/logs' ? ['view', 'runId', 'after', 'limit']
-        : action === 'runtime' ? ['view', 'runId'] : ['view'];
+        : action === 'runtime' ? ['view', 'runId', 'detail'] : ['view'];
       const values = summaryQuery(query, allowed);
       if (method === 'GET' && ['runtime', 'runtime/logs', 'launch-options'].includes(action)) {
         if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length)

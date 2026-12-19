@@ -1,7 +1,6 @@
 /* Environment, model download and publishing owners retain their real actions. */
 #main .comfy-live { --border:var(--line); --text:var(--ink); background:var(--background); min-height:0; }
 #main .comfy-live>.studio-heading { display:none; }
-#main .comfy-registration { border-color:var(--line-weak); font-size:13px; }
 /* Civitai Studio keeps its existing rich editor and explicit submission review. */
 /* Studio authoring has one owner in studio-civitai-publishing.css.
  * Preserve the shared legacy region appearance for other Civitai pages only. */

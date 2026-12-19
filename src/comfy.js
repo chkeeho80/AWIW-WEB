@@ -1,7 +1,5 @@
 import { t } from '../shared/i18n.js';
 import './locales/comfy.js';
-import { createComfySetup } from './comfy-setup.js';
-import { createComfyLauncher } from './comfy-launcher.js';
 import { createComfyWorkspace } from './comfy-workspace.js';
 import { createComfyManager } from './comfy-manager.js';
 import { createComfyTerminal } from './comfy-terminal.js';
@@ -11,13 +9,17 @@ import { modelHubTarget, readModelHubTarget } from './composer-hints.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequest } from '../shared/app-request.js';
-import { engineState, engineStateOfRow, reportEngine, watchEngine } from './comfy-engine.js';
+import { engineState, engineStateOfEnvironment, engineStateOfRow, reportEngine, reportRuntime, watchEngine } from './comfy-engine.js';
+import { createFolderPicker } from './folder-picker.js';
+import { managedJobOf } from '../ui/data/comfy-setup.ts';
 
 const tr=(key,values)=>t(`comfy.${key}`,values);
 export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{},components={},onEnvironmentsChanged=()=>{},onEnvironmentSelected=()=>{}}={}) {
   const esc = escapeHtml || defaultEscapeHtml;
-  const state={environments:[],environmentId:'',loaded:false,editing:false,error:'',capabilities:null,capabilitiesOpen:false,capabilitiesBusy:false,migration:null,migrationSource:'',migrationResult:null,migrationSelected:[],migrationBusy:false,builtin:null,removeArmed:''};
-  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,hubTarget={},nodeToolsRequested=false,autoSetupJob='',entryLoading=false,headerPortal=null,headerChoices=null,onComfyClick=null,capabilityDialog=null,remoteDialog=null,environmentDialog=null,stopEngineWatch=null;
+  const choosing=()=>({mode:'choice'});
+  // editing: the setup page was opened over an environment (E3–E6); setupEntry: how the setup page opens (ui/screens/comfy-setup/index.ts).
+  const state={environments:[],environmentId:'',loaded:false,editing:false,error:'',builtin:null,setupEntry:choosing()};
+  let host,leaf='launcher',epoch=0,events,requests,active,choicePickers,builtinTimer,stopBuiltinWatch=null,finishedJobs=new Set(),hubTarget={},nodeToolsRequested=false,autoSetupJob='',entryLoading=false,headerPortal=null,headerChoices=null,onComfyClick=null,stopEngineWatch=null;
   const current=()=>state.environments.find(item=>item.id===state.environmentId);
   // The connection every mark here shows is the app's one engine state (comfy-engine): ready is connected, nothing heard yet is the row's own check.
   const connectionOf=item=>{const heard=engineState(item?.id);return heard==='unknown'?item?.connection||'unchecked':heard==='ready'?'connected':'disconnected';};
@@ -33,44 +35,13 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     if(change.kind!=='runtime'||!['running','stopped','failed'].includes(change.runtime?.state)||!current())return;
     void api(`/environments/${encodeURIComponent(state.environmentId)}/check`,{}).then(common.onConnection).catch(()=>{});
   }};
-  const launcher=components.launcher||createComfyLauncher({...common,getEnvironment:current,renderEnvironment:environmentView});
+  const launcher=components.launcher||launcherScreen();
   const workspace=components.workspace||createComfyWorkspace(common);
   const manager=components.manager||createComfyManager(common);
   const terminal=components.terminal||createComfyTerminal({...common,getEnvironment:current});
   const modelHub=components.modelHub||createComfyModelHub(common);
-  const setup=createComfySetup({...common,onChange:()=>paint(),onRegister:async payload=>{
-    const item=await api('/setup/register',payload);select(item.id);setup.reset();await load();toast(tr('connectionSaved'));return true;
-  },onInstalled:async environmentId=>{
-    select(environmentId);setup.reset();await load();toast(tr('connectionSaved'));return true;
-  }});
-  const button=(label,action,value='',disabled=false)=>`<button type="button" class="button" data-comfy="${action}" data-value="${esc(value)}" ${action==='new-env'?`aria-label="${esc(tr('add'))}" title="${esc(tr('add'))}"`:''} ${disabled?'disabled':''}>${label}</button>`;
-  const executionApi=async(path,body,method=body?'POST':'GET')=>{
-    const own=epoch;
-    return appRequest('/api/execution'+path,{method,body:body||undefined,signal:requests?.signal,isCurrent:()=>own===epoch,fallback:tr('error')});
-  };
-  async function useDefault(id){
-    await executionApi('/environments/default',{adapterId:'comfy',environmentId:id},'PUT');
-    state.environments=(await api('/environments')).items;
-    onEnvironmentsChanged(state.environments);
-    launcher.refreshEnvironment?.();choicePickers?.sync();
-  }
-  function migrationResultView(){
-    const result=state.migrationResult;if(!result)return '';
-    const paths=result.modelPaths;
-    return `<div role="status"><strong>${tr(result.status==='complete'?'importComplete':'importPartial')}</strong>${paths?.status==='complete'?`<p>${tr(paths.restartRequired?'importRestartNeeded':'importModelsConnected')}</p>`:''}${paths?.error?`<p>${esc(paths.error)}</p>`:''}${(paths?.skipped||[]).map(row=>`<p>${esc(row.path)}: ${esc(row.reason)}</p>`).join('')}${result.items.filter(row=>row.error||row.setupNeeded).map(row=>`<p>${esc(row.error||row.setupNeeded)}</p>`).join('')}</div>`;
-  }
-  function updateMigrationControls(){
-    const apply=host?.querySelector('[data-comfy="apply-import"]');if(apply)apply.disabled=state.migrationBusy||!state.migrationSelected.length;
-    const review=host?.querySelector('[data-comfy="review-import"]');if(review)review.disabled=state.migrationBusy;
-    host?.querySelectorAll('[data-migration-source],[data-migration-item],[data-migration-mode]').forEach(control=>{control.disabled=state.migrationBusy;});
-  }
-  function migrationView(){
-    const alternatives=state.environments.filter(row=>row.id!==state.environmentId&&row.root);
-    if(!alternatives.length)return '';
-    const plan=state.migration;
-    return `<details class="comfy-registration" data-comfy-disclosure="migration"><summary>${tr('importMaterials')}</summary><div class="comfy-registration-body"><p class="muted">${tr('importMaterialsHelp')}</p><div class="comfy-migration-source-row"><div class="comfy-migration-sources" role="group" aria-label="${tr('importSource')}"><span>${tr('importSource')}</span>${alternatives.map((row,index)=>`<button type="button" data-comfy="migration-source" data-migration-source data-value="${esc(row.id)}" value="${esc(row.id)}" aria-pressed="${state.migrationSource?row.id===state.migrationSource:index===0}" ${state.migrationBusy?'disabled':''}>${esc(row.name)}</button>`).join('')}</div>${button(tr('reviewImport'),'review-import','',state.migrationBusy)}</div>${plan?`${plan.warnings.length?`<p class="muted">${plan.warnings.map(esc).join('<br>')}</p>`:''}<div class="comfy-migration-items">${plan.items.map(item=>`<label class="comfy-migration-item"><input type="checkbox" data-migration-item="${esc(item.id)}" ${state.migrationSelected.includes(item.id)?'checked':''} ${state.migrationBusy?'disabled':''}><span>${esc(item.name)}<small class="muted">${esc(tr('importKind_'+item.kind))}</small></span>${item.kind==='models'?`<button type="button" class="comfy-migration-mode" data-comfy="migration-mode" data-migration-mode="${esc(item.id)}" value="link" aria-label="${tr('importMode')}" ${state.migrationBusy?'disabled':''}>${tr('linkModels')}</button>`:''}</label>`).join('')}</div><div class="comfy-migration-actions">${button(tr('applyImport'),'apply-import','',state.migrationBusy||!state.migrationSelected.length)}</div>`:''}${migrationResultView()}</div></details>`;
-  }
-  const status=item=>`<span class="status-pill ${connectionOf(item)==='connected'?'success':''}">${esc(tr(connectionOf(item)))}</span>`;
+  const setupPage=setupScreen(); // components.setup: the setup page's mount/unmount (ui/screens/comfy-setup/index.ts); tests pass a stand-in
+  const button=(label,action)=>`<button type="button" class="button" data-comfy="${action}">${label}</button>`;
   function paintGlobalHeader(){
     const navigation=host?.ownerDocument?.getElementById('section-navigation');if(!navigation)return;
     if(!headerPortal){
@@ -95,35 +66,76 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     const slot=host?.querySelector('[data-comfy-metadata-resume]');
     if(slot)slot.innerHTML=metadataResume();
   }
-  function closeEnvironmentDetails(){const dialog=environmentDialog;environmentDialog=null;dialog?.close?.();dialog?.remove();}
-  function openEnvironmentDetails({migration=false}={}){
-    if(!host||!current())return;
-    closeEnvironmentDetails();
-    if(state.removeArmed&&state.removeArmed!==current().id)state.removeArmed='';environmentDialog=host.ownerDocument.createElement('dialog');environmentDialog.className='comfy-capabilities-dialog comfy-environment-dialog';
-    environmentDialog.innerHTML=`<header><h2>${esc(current().name)}</h2><div class="comfy-environment-dialog-actions"><button type="button" class="button" data-comfy="check" title="${esc(tr('connect'))}" aria-label="${esc(tr('connect'))}">${icon('refresh-cw')}</button><button type="button" class="button" data-comfy="close-environment-details" aria-label="${esc(tr('closeWindow'))}">${icon('x')||'×'}</button></div></header><div class="comfy-environment-dialog-body">${registration()}<div class="comfy-environment-default">${current().defaultForNewWork?`<small class="muted">${tr('defaultEnvironmentHelp')}</small>`:button(tr('useDefaultEnvironment'),'default-env',current().id)}</div>${state.builtin?`<div class="comfy-builtin-summary"><small>${tr('builtIn')} · ${esc(tr('builtin_'+state.builtin.status))}</small>${button(tr('viewBuiltIn'),'builtin-setup')}</div>`:''}${migrationView()}</div>`;
-    const page=host.querySelector('.cl-ignite');page?.querySelector('[data-cl-settings] [data-cl-action="close-settings"]')?.click?.();(page||host).append(environmentDialog);environmentDialog.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();closeEnvironmentDetails();}});environmentDialog.addEventListener('close',event=>{const dialog=event.currentTarget;dialog.remove();if(environmentDialog===dialog)environmentDialog=null;},{once:true});environmentDialog.showModal?.();environmentDialog.querySelector('[data-comfy="close-environment-details"]')?.focus?.();
-    if(migration){const disclosure=environmentDialog.querySelector('[data-comfy-disclosure="migration"]');if(disclosure)disclosure.open=true;}
+  // What the launcher (ui/screens/comfy-launcher/index.ts LauncherContext) gets from this shell.
+  function launcherContext(){
+    return {
+      environment:()=>current()||null,environments:()=>state.environments,engine:()=>engineStateOfEnvironment(current()),engineHeard:engineState,builtinStatus:()=>state.builtin?.status||null,
+      select:id=>{select(id);paint();},
+      addEnvironment:()=>openSetup({mode:'choice'}),
+      newInstallation:()=>openSetup({mode:'managed'}),
+      showBuiltin:()=>openSetup({mode:'managed',builtinOf:current()?.id||''}),
+      environmentsChanged:async()=>{state.environments=(await api('/environments')).items;onEnvironmentsChanged(state.environments);launcher.refreshEnvironment?.();choicePickers?.sync();},
+      environmentRemoved:async id=>{workspace.forget?.(id);select('');await load();},
+      runtimeChanged:runtimeState=>{reportRuntime(state.environmentId,runtimeState);common.onChange({kind:'runtime',runtime:{state:runtimeState}});},
+      connectionChecked:checked=>common.onConnection(checked),toast,navigate,
+      editRegistration:()=>openSetup({mode:'existing',environment:current()}),
+      returnTo:hubTarget.returnTo?{href:'#'+hubTarget.returnTo,label:t('comfyModelHub.returnToWork')}:null,
+    };
   }
-  function environmentView() {
-    if(!current())return '';
-    return `<section class="comfy-launcher-environment" aria-label="${tr('environments')}"><nav class="comfy-environment-cards" aria-label="${tr('selectEnvironment')}">${state.environments.map(item=>`<button type="button" class="comfy-environment-card${item.id===state.environmentId?' sel':''}" data-comfy="select-env" data-value="${esc(item.id)}" data-state="${esc(connectionOf(item))}" aria-pressed="${item.id===state.environmentId}"><span><strong>${esc(item.name)}</strong><small title="${esc(item.root||item.url)}">${tr(item.ownership==='internal'?'builtIn':item.root?'localEnvironment':'remoteEnvironment')}${item.defaultForNewWork?' · '+tr('defaultEnvironment'):''} · ${esc(tr(connectionOf(item)))} · ${esc(item.root||item.url)}</small></span></button>`).join('')}</nav><hr><button type="button" class="act" data-comfy="new-installation" title="${esc(tr('newInstallationHelp'))}">${tr('newInstallation')}</button><button type="button" class="act" data-comfy="new-env">${tr('add')}</button><button type="button" class="act" data-comfy="show-migration">${tr('importTitle')}</button><button type="button" class="act" data-comfy="environment-details">${esc(tr('environmentDetails'))}</button><p>${tr('defaultEnvironmentHelp')}</p></section>`;
+  // The launcher is the first screen rebuilt in ui/ (2026-12-19); its code loads when it is first shown.
+  function launcherScreen(){
+    const picker=createFolderPicker({esc,icon});let screen=null,shown=0;
+    return {
+      mount(slot,{context}){
+        const own=++shown;
+        import('../ui/screens/comfy-launcher/index.ts').then(module=>{
+          if(own!==shown||!slot.isConnected)return;
+          screen=module;
+          module.mount(slot,{...context,chooseFolder:request=>picker.choose(request)});
+        }).catch(error=>{if(own===shown)toast(error.message,{kind:'error'});});
+      },
+      unmount(){shown++;picker.cancel();screen?.unmount();screen=null;},
+      refreshEnvironment(){screen?.refreshEnvironment();},
+    };
   }
-  function registration() {
-    const item=current();
-    const facts=[[tr('root'),item.root],[tr('python'),item.python],[tr('address'),item.url]].filter(([,value])=>value);
-    return `<dl class="comfy-registration-facts">${facts.map(([key,value])=>`<div><dt>${esc(key)}</dt><dd>${esc(value)}</dd></div>`).join('')}</dl><div class="comfy-registration-actions">${button(tr('editRegistration'),'edit-env')}${button(tr('workspace'),'workspace')}${state.removeArmed===item.id?`<span class="comfy-ask" role="alert">${tr('removeEnvironmentConfirm')}</span>${button(tr('remove'),'remove-env-yes',item.id)}${button(tr('cancel'),'remove-env-no')}`:button(tr('remove'),'remove-env',item.id)}</div>`;
+  const entryKeys=new WeakMap();let entrySerial=0;
+  const entryKey=()=>{if(!entryKeys.has(state.setupEntry))entryKeys.set(state.setupEntry,String(++entrySerial));return entryKeys.get(state.setupEntry);};
+  function openSetup(entry){state.editing=true;state.setupEntry=entry;paint();}
+  function closeSetup(){state.editing=false;state.setupEntry=choosing();}
+  // What the setup page (ui/screens/comfy-setup/index.ts SetupContext) gets from this shell.
+  function setupContext(){
+    return {
+      entry:state.setupEntry,fromLauncher:state.editing&&Boolean(current()),toast,
+      returnTo:hubTarget.returnTo?{href:'#'+hubTarget.returnTo,label:t('comfyModelHub.returnToWork')}:null,
+      back:()=>{closeSetup();paint();},
+      open:async environmentId=>{select(environmentId);await load();},
+    };
+  }
+  // The setup page is rebuilt in ui/ (2026-12-19); its code loads when it is first shown. The same opening keeps its page
+  // (typed values, the shown installation) while the person moves between ComfyUI leaves.
+  function setupScreen(){
+    const picker=createFolderPicker({esc,icon});let shown=0;
+    const screen=components.setup||{
+      module:null,
+      async mount(parent,context){this.module??=await import('../ui/screens/comfy-setup/index.ts');if(context.isCurrent())this.module.mount(parent,context);},
+      unmount(){this.module?.unmount();},
+    };
+    return {
+      mount(parent){
+        const own=++shown;
+        Promise.resolve(screen.mount(parent,{...setupContext(),chooseFolder:request=>picker.choose(request),isCurrent:()=>own===shown&&parent.isConnected}))
+          .catch(error=>{if(own===shown)toast(error.message,{kind:'error'});});
+      },
+      unmount(){shown++;picker.cancel();screen.unmount();},
+    };
   }
   function render(nextLeaf=leaf) {
     leaf=nextLeaf;
     const setupVisible=!entryLoading&&state.loaded&&(state.editing||!current());
     const titleKey=['launcher','workspace','model-hub','updates','custom-nodes','console'].includes(leaf)?leaf:'launcher';
     const heading=`<header class="studio-heading comfy-studio-heading"><div><span class="studio-kicker">ComfyUI</span><h1>${esc(tr('studioTitle_'+titleKey))}</h1></div><p>${esc(tr('studioHelp_'+titleKey))}</p></header>`;
-    return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}" ${setupVisible?'data-comfy-setup':''}>${heading}${state.error?`<p class="comfy-error panel" role="alert">${esc(state.error)}</p>`:''}${['launcher','model-hub','updates'].includes(leaf)?`<div data-comfy-metadata-resume>${metadataResume()}</div>`:''}${entryLoading||!state.loaded?`<div data-comfy-entry-loading><p class="muted">${tr('loading')}</p></div>`:setupVisible?setupView():'<div data-comfy-component></div>'}</div>`;
-  }
-  function setupView(){
-    const back=state.editing&&current()?button(tr('backToEnvironment'),'cancel-setup'):'';
-    const returnToWork=hubTarget.returnTo?`<a class="button" data-hub-return href="#${esc(hubTarget.returnTo)}">${esc(t('comfyModelHub.returnToWork'))}</a>`:'';
-    return (back||returnToWork?`<div class="comfy-setup-navigation">${back}${returnToWork}</div>`:'')+setup.render();
+    if(setupVisible)return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}" data-comfy-setup></div>`;
+    return `<div class="comfy-live" data-comfy-leaf="${esc(leaf)}">${heading}${state.error?`<p class="comfy-error panel" role="alert">${esc(state.error)}</p>`:''}${['launcher','model-hub','updates'].includes(leaf)?`<div data-comfy-metadata-resume>${metadataResume()}</div>`:''}${entryLoading||!state.loaded?`<div data-comfy-entry-loading><p class="muted">${tr('loading')}</p></div>`:'<div data-comfy-component></div>'}</div>`;
   }
   function paint() {
     if(!host?.isConnected)return;
@@ -137,28 +149,27 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     }
     host.removeAttribute('aria-busy');
     const live=host.querySelector('.comfy-live'),component=live?.querySelector('[data-comfy-component]');
+    // Over an environment the setup page goes beside the hidden leaf, so "back" finds it as it was.
     if(active&&component&&current()){
-      let setupSlot=live.querySelector('[data-comfy-setup-slot]');
-      if(state.editing){
-        live.setAttribute('data-comfy-setup','');component.hidden=true;
-        if(!setupSlot){setupSlot=document.createElement('div');setupSlot.dataset.comfySetupSlot='';live.append(setupSlot);}
-        setupSlot.innerHTML=setupView();choicePickers?.sync();return;
-      }
-      if(setupSlot){setupSlot.remove();component.hidden=false;live.removeAttribute('data-comfy-setup');choicePickers?.sync();return;}
+      const shown=live.hasAttribute('data-comfy-setup');
+      if(state.editing){if(!shown||live.dataset.setupEntry!==entryKey()){live.setAttribute('data-comfy-setup','');live.dataset.setupEntry=entryKey();component.hidden=true;setupPage.mount(live);}return;}
+      if(shown){setupPage.unmount();component.hidden=false;live.removeAttribute('data-comfy-setup');return;}
     }
-    active?.unmount();active=null;host.innerHTML=render();choicePickers?.sync();
+    const setupVisible=state.loaded&&(state.editing||!current());
+    if(setupVisible&&live?.hasAttribute('data-comfy-setup')&&!component&&live.dataset.setupEntry===entryKey())return;
+    active?.unmount();active=null;setupPage.unmount();host.innerHTML=render();choicePickers?.sync();
+    if(setupVisible){const page=host.querySelector('.comfy-live');page.dataset.setupEntry=entryKey();setupPage.mount(page);return;}
     if((leaf==='model-hub'||hubTarget.environmentId)&&state.error&&hubTarget.returnTo&&!host.querySelector('[data-hub-return]'))host.querySelector('.comfy-live')?.insertAdjacentHTML('beforeend',`<a class="button" data-hub-return href="#${esc(hubTarget.returnTo)}">${esc(t('comfyModelHub.returnToWork'))}</a>`);
-    if(!state.loaded||state.editing||!current())return;
+    if(!state.loaded||!current())return;
     const slot=host.querySelector('[data-comfy-component]');if(!slot)return;
     active=leaf==='launcher'?launcher:leaf==='workspace'?workspace:leaf==='console'?terminal:leaf==='model-hub'?modelHub:manager;
-    active.mount(slot,{environmentId:state.environmentId,environment:current(),leaf,...(leaf==='model-hub'?{target:hubTarget,environments:state.environments,onSelectEnvironment:id=>{select(id);paint();}}:{}),...(leaf==='updates'?{environments:state.environments,onSelectEnvironment:id=>{select(id);paint();}}:{}),...(leaf==='launcher'?{renderEnvironment:environmentView}:{})});
+    active.mount(slot,{environmentId:state.environmentId,environment:current(),leaf,...(leaf==='model-hub'?{target:hubTarget,environments:state.environments,onSelectEnvironment:id=>{select(id);paint();}}:{}),...(leaf==='updates'?{environments:state.environments,onSelectEnvironment:id=>{select(id);paint();}}:{}),...(leaf==='launcher'?{context:launcherContext()}:{})});
     if(leaf==='workspace'&&nodeToolsRequested){nodeToolsRequested=false;void Promise.resolve(workspace.openNodePack?.()).catch(error=>toast(error.message));}
   }
   function select(id) {
-    closeEnvironmentDetails();
     const pending=workspace.getMetadataWorkflowResume?.();
     if(pending?.environmentId&&pending.environmentId!==id)workspace.clearMetadataWorkflowResume?.();
-    active?.unmount();active=null;epoch++;requests?.abort();requests=new AbortController();state.environmentId=id;state.editing=false;state.error='';state.capabilities=null;state.capabilitiesOpen=false;state.capabilitiesBusy=false;state.migration=null;state.migrationSource='';state.migrationResult=null;state.migrationSelected=[];state.migrationBusy=false;onEnvironmentSelected(id,current()?.name||'');
+    active?.unmount();active=null;epoch++;requests?.abort();requests=new AbortController();state.environmentId=id;closeSetup();state.error='';onEnvironmentSelected(id,current()?.name||'');
   }
   async function load() {
     const own=epoch;
@@ -179,65 +190,40 @@ export function createComfy({icon=()=>'',escapeHtml,toast=()=>{},navigate=()=>{}
     state.loaded=true;
     const automaticSetupKey=state.builtin?.jobId || (state.builtin?.required===true&&state.builtin.status!=='unsupported'?'awaiting-built-in-job':'');
     if(!current()&&!state.editing&&automaticSetupKey&&autoSetupJob!==automaticSetupKey){
-      autoSetupJob=automaticSetupKey;await setup.showManaged({returnToEnvironment:false});if(own!==epoch)return;
+      autoSetupJob=automaticSetupKey;state.setupEntry={mode:'managed'};
     }
     if(current())autoSetupJob='';
-    paint();pollBuiltin();
+    paint();watchBuiltin();
   }
-  function pollBuiltin(){
-    clearTimeout(builtinTimer);
+  // The built-in installation: with no environment yet the list is read again every 3 s (a new job appears there);
+  // a running job is followed instead through the one shared reader of that job (ui/data/comfy-setup.ts), which the setup page uses too.
+  function watchBuiltin(){
+    clearTimeout(builtinTimer);stopBuiltinWatch?.();stopBuiltinWatch=null;
     if(hubTarget.environmentId&&!current())return;
+    const running=Boolean(state.builtin?.jobId)&&['queued','running'].includes(state.builtin.status);
     const discovering=!current()&&state.builtin?.required===true&&state.builtin.status!=='unsupported';
-    if(!host||!discovering&&(!state.builtin?.jobId||!['queued','running'].includes(state.builtin.status)))return;
-    const own=epoch;builtinTimer=setTimeout(async()=>{
-      if(discovering){try{await load();}catch{if(own===epoch)pollBuiltin();}return;}
-      try{const job=await api('/setup/managed/jobs/'+encodeURIComponent(state.builtin.jobId));if(own!==epoch)return;state.builtin.status=job.status;launcher.refreshEnvironment?.();if(!['queued','running'].includes(job.status)){await load();return;}}
-      catch{if(own!==epoch)return;}
-      pollBuiltin();
-    },3000);
+    const own=epoch;
+    if(host&&discovering&&!running){builtinTimer=setTimeout(()=>load().catch(()=>{if(own===epoch)watchBuiltin();}),3000);return;}
+    if(!host||!running||finishedJobs.has(state.builtin.jobId))return;
+    const builtin=state.builtin;
+    stopBuiltinWatch=managedJobOf(builtin.jobId).subscribe(({job})=>{
+      if(own!==epoch||!job)return;
+      builtin.status=job.status;launcher.refreshEnvironment?.();
+      if(!['queued','running'].includes(job.status)){finishedJobs.add(builtin.jobId);stopBuiltinWatch?.();stopBuiltinWatch=null;load().catch(()=>{});}
+    });
   }
-  function unmount() {closeEnvironmentDetails();clearTimeout(builtinTimer);stopEngineWatch?.();stopEngineWatch=null;epoch++;events?.abort();choicePickers=null;headerChoices=null;requests?.abort();active?.unmount();active=null;headerPortal?.remove();headerPortal=null;capabilityDialog?.remove();capabilityDialog=null;onComfyClick=null;entryLoading=false;host?.removeAttribute('aria-busy');host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
+  function unmount() {clearTimeout(builtinTimer);stopBuiltinWatch?.();stopBuiltinWatch=null;setupPage.unmount();stopEngineWatch?.();stopEngineWatch=null;epoch++;events?.abort();choicePickers=null;headerChoices=null;requests?.abort();active?.unmount();active=null;headerPortal?.remove();headerPortal=null;onComfyClick=null;entryLoading=false;host?.removeAttribute('aria-busy');host=null;if(typeof document!=='undefined')document.body?.classList.remove('comfy-category-page');}
   function mount(element,nextLeaf='launcher') {
-    unmount();host=element;leaf=nextLeaf;const hash=globalThis.location?.hash||globalThis.window?.location?.hash||'';nodeToolsRequested=leaf==='workspace'&&new URLSearchParams(hash.split('?')[1]||'').get('setup')==='nodes';hubTarget=leaf==='model-hub'||nodeToolsRequested?readModelHubTarget(hash):leaf==='launcher'?{returnTo:readModelHubTarget(hash).returnTo}:{};events=new AbortController();requests=new AbortController();setup.bind(host,events.signal);if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
+    unmount();host=element;leaf=nextLeaf;const hash=globalThis.location?.hash||globalThis.window?.location?.hash||'';nodeToolsRequested=leaf==='workspace'&&new URLSearchParams(hash.split('?')[1]||'').get('setup')==='nodes';hubTarget=leaf==='model-hub'||nodeToolsRequested?readModelHubTarget(hash):leaf==='launcher'?{returnTo:readModelHubTarget(hash).returnTo}:{};events=new AbortController();requests=new AbortController();if(typeof document!=='undefined')document.body?.classList.add('comfy-category-page');
     choicePickers=enhanceChoicePickers(host,{selector:'[data-comfy-env]',signal:events.signal});
     stopEngineWatch=watchEngine(id=>{if(id!==state.environmentId)return;launcher.refreshEnvironment?.();paintMetadataResume();paintGlobalHeader();});
     host.addEventListener('change',event=>{
       if(event.target.matches('[data-comfy-env]')){select(event.target.value);paint();}
-      if(event.target.matches('[data-migration-item]')){state.migrationSelected=[...host.querySelectorAll('[data-migration-item]:checked')].map(input=>input.dataset.migrationItem);updateMigrationControls();}
-      if(event.target.matches('[data-migration-source]')){state.migrationSource=event.target.value;state.migration=null;state.migrationResult=null;state.migrationSelected=[];openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();}
     },{signal:events.signal});
-    onComfyClick=async event=>{
-      const target=event.target.closest('[data-comfy]');if(!target)return;const {comfy:action,value}=target.dataset;
-      if(action==='new-env'){state.editing=true;setup.reset();paint();return;}
-      if(action==='new-installation'){state.editing=true;setup.reset();paint();try{await setup.showManaged?.({returnToEnvironment:false});paint();}catch(error){if(error.name!=='AbortError')toast(error.message);}return;}
-      if(action==='environment-details'){openEnvironmentDetails();return;}
-      if(action==='close-environment-details'){closeEnvironmentDetails();return;}
-      if(action==='show-migration'){openEnvironmentDetails({migration:true});return;}
-      if(action==='migration-source'){state.migrationSource=value;state.migration=null;state.migrationResult=null;state.migrationSelected=[];openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();return;}
-      if(action==='migration-mode'){event.preventDefault();const next=target.value==='link'?'copy':'link';target.value=next;target.textContent=tr(next==='link'?'linkModels':'copyModels');return;}
-      if(action==='remove-env'||action==='remove-env-no'){state.removeArmed=action==='remove-env'?value:'';if(environmentDialog)openEnvironmentDetails();else paint();return;}
-      if(action==='builtin-setup'){closeEnvironmentDetails();state.editing=true;setup.showManaged?.({environmentId:current()?.id});paint();return;}
-      if(action==='edit-env'){closeEnvironmentDetails();state.editing=true;setup.setEditing(current());paint();return;}
-      if(action==='cancel-setup'){state.editing=false;setup.reset();paint();return;}
-      if(action==='select-env'){select(value);paint();return;}
-      if(action==='workspace'){navigate('comfy','workspace');return;}
+    onComfyClick=event=>{
+      const target=event.target.closest('[data-comfy]');if(!target)return;const action=target.dataset.comfy;
       if(action==='resume-metadata'){const pending=workspace.getMetadataWorkflowResume?.();if(pending&&(connectionOf(current())==='connected'||['models','updates'].includes(pending.destination)))navigate('comfy','workspace');return;}
-      if(action==='cancel-metadata'){workspace.clearMetadataWorkflowResume?.();paintMetadataResume();return;}
-      if(['review-import','apply-import'].includes(action)&&state.migrationBusy)return;
-      if(action==='apply-import'&&!state.migrationSelected.length)return;
-      const own=epoch;target.disabled=true;
-      if(['review-import','apply-import'].includes(action)){state.migrationBusy=true;updateMigrationControls();}
-      try {
-        if(action==='default-env'){await useDefault(value);openEnvironmentDetails();}
-        else if(action==='review-import'){const source=host.querySelector('[data-migration-source][aria-pressed="true"]')?.value;state.migrationSource=source;state.migration=await api('/migration/review',{sourceEnvironmentId:source,targetEnvironmentId:state.environmentId});state.migrationResult=null;state.migrationSelected=[];openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();host.querySelector('[data-comfy-disclosure="migration"]')?.setAttribute('open','');}
-        else if(action==='apply-import'){const items=[...host.querySelectorAll('[data-migration-item]:checked')].map(input=>({id:input.dataset.migrationItem,mode:host.querySelector(`[data-migration-mode="${input.dataset.migrationItem}"]`)?.value}));state.migrationResult=await api('/migration/apply',{reviewId:state.migration.id,items});openEnvironmentDetails({migration:true});launcher.refreshEnvironment?.();host.querySelector('.comfy-registration:last-child')?.setAttribute('open','');}
-        else if(action==='check'){
-          const checked=await api(`/environments/${encodeURIComponent(state.environmentId)}/check`,{});
-          common.onConnection(checked);
-          if(checked.error)toast(checked.error);
-        } else if(action==='remove-env-yes'){state.removeArmed='';await api('/environments/'+encodeURIComponent(value),{},'DELETE');workspace.forget?.(value);select('');await load();}
-      } catch(error){if(own===epoch&&error.name!=='AbortError')toast(error.message);}
-      finally {if(own===epoch){target.disabled=false;if(['review-import','apply-import'].includes(action)){state.migrationBusy=false;updateMigrationControls();}}}
+      if(action==='cancel-metadata'){workspace.clearMetadataWorkflowResume?.();paintMetadataResume();}
     };host.addEventListener('click',event=>onComfyClick?.(event),{signal:events.signal});
     entryLoading=true;paint();
     const own=epoch;load().catch(error=>{if(own===epoch&&error.name!=='AbortError'){state.loaded=true;state.error=error.message;}}).finally(()=>{if(own===epoch&&host){entryLoading=false;paint();}});

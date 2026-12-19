@@ -30,7 +30,7 @@
 
   /* Type. Half sizes of the old screens round down to these. */
   --font-family-ui: 'Pretendard Variable', Inter, 'Segoe UI', sans-serif;
-  --font-family-mono: ui-monospace, Consolas, monospace;
+  --font-family-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   --font-size-10: 10px;
   --font-size-11: 11px;
   --font-size-12: 12px;
@@ -42,6 +42,8 @@
   --font-size-28: 28px;
   --font-size-36: 36px;
   --font-size-44: 44px;
+  /* The one headline that states a whole page (the launcher's "ComfyUI is on"; old 62 px, kept on 2026-12-19). */
+  --font-size-display: 62px;
 
   /* Corners. */
   --radius-4: 4px;
@@ -50,4 +52,41 @@
   --radius-16: 16px;
   --radius-24: 24px;
   --radius-pill: 999px;
+
+  /* Spacing (gaps and padding). The old windows' 7·9·10·14·18·22·26 px and 46·50·56 px round to these.
+     Not --space-*: src/design-v2.css still defines unused --space-1…8 with other sizes. */
+  --spacing-4: 4px;
+  --spacing-8: 8px;
+  --spacing-12: 12px;
+  --spacing-16: 16px;
+  --spacing-24: 24px;
+  --spacing-48: 48px;
+
+  /* Weight: body; words that act and row titles (old 500·600); window titles and the lime button (old 640–740). */
+  --weight-regular: 400;
+  --weight-medium: 600;
+  --weight-bold: 700;
+
+  /* Line height: big titles (old 1.1·1.15); body and output (old 1.5–1.7). */
+  --line-height-tight: 1.15;
+  --line-height-body: 1.6;
+  /* Letter spacing of window titles (old -.04em). */
+  --tracking-display: -0.04em;
+
+  /* Shadows: a window; a board under a word (old 0 40px 120px and 0 30px 80px, black .8). */
+  --shadow-window: 0 40px 120px rgb(0 0 0 / .8);
+  --shadow-popover: 0 30px 80px rgb(0 0 0 / .8);
+  /* Rings drawn inside an edge: a focused field (old 1.5px lime); an empty dot (old 1.5px grey). */
+  --shadow-ring-accent: inset 0 0 0 1.5px var(--color-accent);
+  --shadow-ring-faint: inset 0 0 0 1.5px var(--color-ink-faint);
+  /* What lies behind a window or a board blurs (old blur 22px, saturate .6). */
+  --backdrop-scrim: blur(22px) saturate(.6);
+
+  /* Motion. fast: colour and hover changes (old .15–.2s); base: a board opening, a bar moving (old .22–.35s);
+     slow: a window arriving (old .45s); breath: a live dot (old 1.8s). One curve: fast out, soft stop. */
+  --duration-fast: 150ms;
+  --duration-base: 300ms;
+  --duration-slow: 450ms;
+  --duration-breath: 1.8s;
+  --ease-out: cubic-bezier(.2, .85, .2, 1);
 }

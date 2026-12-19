@@ -8,7 +8,7 @@ import { createComfyModelPathConfig, inspectComfyModelPaths } from './comfy-mode
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createComfyRuntimeOperations } from './comfy-runtime-operations.mjs';
 import { createComfyRuntimeHttpHandler } from './comfy-runtime-http.mjs';
-import { comfyRuntimeSummary, comfyPresetSummary, comfyRuntimeLogPage } from './comfy-runtime-projections.mjs';
+import { comfyRunDetail, comfyRuntimeSummary, comfyPresetSummary, comfyRuntimeLogPage } from './comfy-runtime-projections.mjs';
 import { createComfyLauncherPresetActions } from './comfy-launcher-preset-operations.mjs';
 import { createComfyLauncherPresetHttpHandler } from './comfy-launcher-preset-mcp-http.mjs';
 import { createMigratedComfyModelPathConfig } from './comfy-migration-model-paths.mjs';
@@ -314,10 +314,10 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
     if (runId && !run) throw fail(404, 'This launch session was not found.');
     return run;
   }
-  function summarySnapshot(id, { runId, history = true } = {}) {
-    selectedRun(id, runId);
-    const active = processes.get(id), runtime = comfyRuntimeSummary(active?.run || latest(id), Boolean(active));
-    return { runtime, hasError: runtime.hasError, ...(history ? {
+  function summarySnapshot(id, { runId, detail, history = true } = {}) {
+    const viewed = selectedRun(id, runId), active = processes.get(id), run = active?.run || latest(id);
+    const runtime = comfyRuntimeSummary(run, Boolean(active));
+    return { runtime, hasError: runtime.hasError, ...(detail === 'run' ? { detail: comfyRunDetail(run, viewed ? logFile(viewed) : '') } : {}), ...(history ? {
       history: runs.filter(item => item.environmentId === id).slice(-50).reverse()
         .map(item => comfyRuntimeSummary(item, active?.run.id === item.id)),
     } : {}) };

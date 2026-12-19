@@ -1,4 +1,4 @@
-import { launchPresetModes } from '../backend/comfy-launcher-preset-projections.mjs';
+import { launchPresetModes } from '../shared/comfy-launch-choices.js';
 import * as z from 'zod/v4';
 import { createHash } from 'node:crypto';
 import { posix, win32 } from 'node:path';

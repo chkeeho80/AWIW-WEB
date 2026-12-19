@@ -9,6 +9,7 @@ import { MANAGED_SAGE_REVISION } from './comfy-managed-sage.mjs';
 import { fail } from './app-error.mjs';
 import { caseKey as key } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { managedVcRuntimeStatuses } from '../shared/comfy-managed-codes.js';
 
 const active = job => ['queued', 'running'].includes(job.status);
 const retryable = job => ['failed', 'canceled', 'interrupted'].includes(job.status);
@@ -18,8 +19,6 @@ const snapshot = value => structuredClone(value);
 const ownershipFile = '.awiw-managed-install.json';
 const progressPhases = new Set(['working', 'checking', 'downloading', 'verifying', 'extracting', 'installing', 'checking-runtime', 'ready']);
 const progressComponents = new Set(['git', 'python', 'visual-cpp', 'torch', 'comfy', 'awiw-nodes', 'accelerators', 'runtime']);
-const vcStatuses = new Set(['checking', 'downloading', 'verifying-installer', 'installing', 'ready', 'installation-running',
-  'installation-state-unknown', 'restart-required', 'canceled', 'failed', 'newer-runtime-unloadable', 'dll-load-failed']);
 const progressBytes = value => Number.isSafeInteger(value) && value >= 0 && value <= 1024 ** 4;
 
 // Display only the current bounded observation. It is not a readiness receipt,
@@ -38,7 +37,7 @@ export function managedPreparationProgress(job) {
 
 function preparationVcRuntime(job) {
   const value = job?.vcRuntime;
-  if (!value || !vcStatuses.has(value.status)) return null;
+  if (!value || !managedVcRuntimeStatuses.includes(value.status)) return null;
   return { status: value.status, ready: value.status === 'ready' && value.after?.ready === true,
     rebootRequired: value.rebootRequired === true, exitCode: Number.isSafeInteger(value.exitCode) ? value.exitCode : null };
 }

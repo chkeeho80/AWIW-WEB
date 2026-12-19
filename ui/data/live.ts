@@ -1,0 +1,86 @@
+// One shared, self-refreshing value per server resource. However many parts of the screen watch it,
+// the server is asked once per round; with no watcher left it stops asking.
+//
+// - A round runs `read` and stores what it returns. Rounds never overlap: a nudge during a round runs one more right after.
+// - `delay(value)` says when the next round starts (ms), or null to wait for a nudge.
+// - `set(value)` stores a value the screen already has (an action's answer). A round that started before it is
+//   thrown away and read again, so an older reply never overwrites it.
+// - pauseWhenHidden: while the page is hidden a due round is skipped and tried again after the same delay.
+
+type Live<T> = {
+  get(): T;
+  set(value: T): void;
+  subscribe(watch: (value: T) => void): () => void;
+  nudge(): void;
+};
+type LiveOptions<T> = {
+  initial: T;
+  read(current: T, signal: AbortSignal): Promise<T>;
+  delay(value: T): number | null;
+  pauseWhenHidden?: boolean;
+};
+
+/** What a failed request leaves for the screen to show. */
+export type Failure = { message: string; status: number | null; code: string | null };
+export function failureOf(error: unknown): Failure {
+  const value = error as { message?: unknown; status?: unknown; code?: unknown } | null;
+  return {
+    message: typeof value?.message === 'string' && value.message ? value.message : String(error),
+    status: typeof value?.status === 'number' ? value.status : null,
+    code: typeof value?.code === 'string' ? value.code : null,
+  };
+}
+export const isAbort = (error: unknown) => (error as { name?: unknown } | null)?.name === 'AbortError';
+
+export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }: LiveOptions<T>): Live<T> {
+  let value = initial, version = 0, running = false, again = false;
+  let timer: ReturnType<typeof setTimeout> | undefined, controller: AbortController | null = null;
+  const watchers = new Set<(value: T) => void>();
+  const publish = () => { for (const watch of [...watchers]) watch(value); };
+  const schedule = (ms: number | null) => {
+    clearTimeout(timer); timer = undefined;
+    if (ms !== null && watchers.size) timer = setTimeout(tick, ms);
+  };
+  function tick() {
+    timer = undefined;
+    if (pauseWhenHidden && globalThis.document?.hidden) { schedule(delay(value)); return; }
+    void round();
+  }
+  async function round() {
+    if (running) { again = true; return; }
+    running = true; again = false;
+    const started = version, signal = (controller = new AbortController()).signal;
+    try {
+      const next = await read(value, signal);
+      if (signal.aborted) return;
+      if (version === started) { value = next; version++; publish(); } else again = true;
+    } catch (error) {
+      if (!isAbort(error)) throw error;
+    } finally {
+      // After the last watcher left, this round was cancelled and may no longer own the state.
+      if (controller?.signal === signal) {
+        running = false; controller = null;
+        if (again) void round(); else schedule(delay(value));
+      }
+    }
+  }
+  return {
+    get: () => value,
+    set(next) { value = next; version++; publish(); if (!running) schedule(delay(value)); },
+    subscribe(watch) {
+      watchers.add(watch);
+      if (watchers.size === 1) { clearTimeout(timer); void round(); }
+      return () => {
+        if (!watchers.delete(watch) || watchers.size) return;
+        clearTimeout(timer); timer = undefined; controller?.abort(); controller = null; running = false; again = false;
+      };
+    },
+    nudge() { if (!watchers.size) return; clearTimeout(timer); timer = undefined; void round(); },
+  };
+}
+
+/** One live value per key (an environment, a job), made on first use. */
+export function keyed<T>(make: (key: string) => Live<T>): (key: string) => Live<T> {
+  const made = new Map<string, Live<T>>();
+  return key => { let live = made.get(key); if (!live) made.set(key, live = make(key)); return live; };
+}
