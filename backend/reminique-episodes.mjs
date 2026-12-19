@@ -101,11 +101,11 @@ function together(newer,older){
 
 // Merge newest first. One extra verified item from each source proves
 // there is another page. Advance each source only over what we displayed.
-function episodePage(facts,prior,range){
+function episodePage(facts,prior,range,size=limit){
   facts.sort((a,b)=>b.at-a.at||Number(!!b.edit)-Number(!!a.edit)||b.seq-a.seq);
   let end=0,edits=0;
   for(const fact of facts){
-    if(end===limit||(fact.edit&&edits===editPageSize))break;
+    if(end===size||(fact.edit&&edits===editPageSize))break;
     if(fact.edit)edits++;
     end++;
   }
@@ -135,9 +135,103 @@ function episodePage(facts,prior,range){
   return {rows,next};
 }
 
+// A selected image is a separate fact about a linked version. The
+// journal does not establish that an edit was made to solve the problem.
+export function appendSelections(rows,choices){
+  const more=rows[0]?.more;
+  if(more)delete rows[0].more;
+  for(const item of choices.reverse()){
+    const version=item.depth?'원본에서 '+item.depth+'단계 편집한 이미지':'원본 이미지';
+    const link=activityLabel({action:'added',now:item.role},ko=>ko);
+    rows.push({type:'episode',stage:'adopted',date:localDateKey(item.at),
+      text:version+' 채택 ('+localDateKey(item.linkedAt)+' '+link+')'});
+  }
+  rows.sort((a,b)=>a.date.localeCompare(b.date));
+  if(more)rows[0].more=true;
+}
+
+// Resolve a unique dated occurrence, or re-open the exact stop last shown.
+// A second interruption on the same task starts a separate history even
+// when its text, title and method are identical to the first one.
+function outcomeFacts(query,{prior,records,parents,solutionsFor,following,activity,visible,now=Date.now()}){
+  const empty={rows:[]},read=r=>r&&verifiedEpisodeRecord(r,visible,now,true);
+  let id=prior?.stopId;
+  if(!id){
+    if(query.relative||!query.key||!query.when)return empty;
+    const kind=query.byFix?'solution':'pending';
+    for(const candidate of records(windowFor(query,now),[kind])){
+      const row=read(candidate);
+      if(!row)continue;
+      const step=query.byFix?solutionStep(row.decision.text):progressOf(row.decision);
+      if(step?.key!==query.key||!query.byFix&&step.type!=='stopped')continue;
+      const source=query.byFix?row.solutionFor:row.id;
+      if(!source||id&&id!==source)return empty;
+      id=source;
+    }
+    if(!id)return empty;
+  }
+  const [original]=parents([id]),stop=read(original);
+  const target=stop&&progressOf(stop.decision);
+  if(target?.type!=='stopped'||query.key&&query.key!==target.key)return empty;
+  const anchor={stopId:id,task:target.key};
+  const facts=[];
+  function add(record,stage,text,extra){
+    const {id,seq,at}=record,cursor=prior?.journal;
+    if(cursor&&(at>cursor.at||at===cursor.at&&seq>=cursor.seq))return;
+    facts.push({id,seq,at,row:{type:'episode',stage,date:localDateKey(at),text},...extra});
+  }
+  add(original,'stopped',stop.decision.text);
+  let fix;
+  for(const record of solutionsFor(id)){
+    const row=read(record);
+    if(row&&row.at>stop.at&&row.workKey===stop.workKey&&solutionStep(row.decision.text)?.key===target.key){
+      fix=record;
+      add(record,'solution',row.decision.text,{parent:id});
+      break;
+    }
+  }
+  if(query.byFix&&!query.relative&&!fix)return empty;
+  let until=now+1,closed,cancelled;
+  for(const record of following(original)){
+    // A hidden state can stop a search, never provide evidence or allow
+    // the next episode's completion to pass through it.
+    const step=progressOf(JSON.parse(record.content));
+    if(step?.key!==target.key)continue;
+    const row=read(record);
+    if(!row||step.type==='stopped'||step.type==='next'||closed&&step.type!=='incomplete'||
+       target.action&&step.action&&target.action!==step.action){
+      until=record.at;
+      break;
+    }
+    add(record,step.type,row.decision.text);
+    if(step.type==='cancelled'){cancelled=true;closed=record.at;break;}
+    if(step.type==='completed')closed=record.at;
+    else if(step.type==='incomplete')closed=undefined;
+  }
+  if(fix&&fix.at>=until)return empty;
+  const since=query.after&&query.focus==='changes'&&fix?fix.at:stop.at;
+  const range=prior?.range??{since,until:Math.min(until,closed===undefined?until:closed+1)};
+  const focus=query.focus??'changes';
+  const links=!prior?.query&&(focus==='final'||focus==='story')?new Map():undefined;
+  if(focus!=='status'){
+    const changes=activity?.({...range,page:prior?.edits??{},links})??[];
+    if(focus!=='final')for(const change of changes){
+      facts.push({at:change.at,seq:change.seq,edit:change,row:{type:'episode',stage:'edited',
+        date:localDateKey(change.at),text:activityLabel(change,ko=>ko)}});
+    }
+  }
+  const page=episodePage(facts,prior,range,links?.size?limit-2:limit);
+  if(page.next)Object.assign(page.next,anchor);
+  else page.anchor=anchor;
+  if(links?.size)page.selection={links,until:cancelled?range.until:until};
+  return page;
+}
+
 // Rebuild on explicit recall. No second transcript, index or stored answer
 // can bypass a forget, a new exclusion or a change in priority.
-export function episodeFacts(query,{records,visible,activity,parents,solutionsFor,prior,now=Date.now()}){
+export function episodeFacts(query,source){
+  const {records,visible,activity,parents,solutionsFor,prior,now=Date.now()}=source;
+  if(query.mode==='outcome'||query.mode==='edits'&&prior?.stopId)return outcomeFacts(query,source);
   if(query.direction){
     // A topic may have changes to its volume or other attributes. Walk
     // only the exact subject, stopping even at a hidden or retired entry.

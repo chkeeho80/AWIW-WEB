@@ -77,19 +77,24 @@ export function recentChanges(db,work,members,resolve,omitted,range){
   if(omitted.has('medium')||!allowsWorkSignal(work.kind,omitted)||
     (omitted.has('sound')&&['voice','music','edit','canvas'].includes(work.kind)))return [];
   const seen=range?null:new Set(),changes=new Map();
+  const limit=range?editPageSize+Number(!!range.page):4;
   for(const row of visibleEvents(db,'w:'+work.key,members,resolve,range)){
     const item=row.asset?linkChange(row,members,seen):edit(row,work.kind);
     if(!item)continue;
     if(range){
       const at=Date.parse(row.at);
       if(!(at>=range.since&&at<range.until))continue;
+      // Keep asset IDs inside the local selection lookup. Even a burst
+      // larger than one page must not hide an earlier direct link.
+      if(range.links&&row.asset&&item.action!=='removed')range.links.set(row.asset,{at,now:item.now});
+      if(changes.size===limit)continue;
       // Collapse repeated field autosaves, not successive link changes. The
       // journal key stays local, including when two events share a timestamp.
       const key=row.asset?row.seq:localDay(at)+JSON.stringify(item);
       if(range.page?.skipped?.has(key))continue;
       if(!changes.has(key))changes.set(key,{...item,at,...(range.page?{seq:row.seq,field:row.asset?undefined:key}:{})});
     }else changes.set(JSON.stringify(item),item);
-    if(changes.size===(range?editPageSize+Number(!!range.page):4))break;
+    if(changes.size===limit&&!range?.links)break;
   }
   return [...changes.values()].reverse();
 }

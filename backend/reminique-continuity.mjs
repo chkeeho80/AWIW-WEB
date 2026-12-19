@@ -10,7 +10,8 @@ import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
 import { episodeQuestion } from '../shared/reminique-episodes.js';
-import { episodeFacts, interpretEpisode, solutionParent } from './reminique-episodes.mjs';
+import { allowsWorkSignal } from './reminique-signals.mjs';
+import { episodeFacts, interpretEpisode, solutionParent, appendSelections } from './reminique-episodes.mjs';
 import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
 import { randomUUID } from 'node:crypto';
 import { isObjection } from './reminique-reasons.mjs';
@@ -51,7 +52,7 @@ function journalPage(memories,{index,query,focus}){
   return {rows:results.slice(index*size,(index+1)*size).flat(),info:{index,count,total:memories.length}};
 }
 
-export function createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource}) {
+export function createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource,selections}) {
   db.exec('CREATE TABLE IF NOT EXISTS companion_control(id INTEGER PRIMARY KEY CHECK(id=1),enabled INTEGER NOT NULL,revision INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO companion_control VALUES(1,1,0);'+
     'CREATE TABLE IF NOT EXISTS companion_memories(id TEXT PRIMARY KEY, at INTEGER NOT NULL, area TEXT NOT NULL, kind TEXT NOT NULL, content TEXT NOT NULL)');
@@ -72,7 +73,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     CREATE INDEX IF NOT EXISTS companion_fix_topic ON companion_memories(${fixTopic},at) WHERE kind='solution';
     CREATE INDEX IF NOT EXISTS companion_extended ON companion_memories(at) WHERE ${extended};
     CREATE INDEX IF NOT EXISTS companion_note ON companion_memories(area,json_extract(content,'$.text')) WHERE kind='note';`);
-  const select=where=>db.prepare('SELECT * FROM companion_memories '+where+' ORDER BY at DESC,rowid DESC');
+  const select=(where,fields='*')=>db.prepare('SELECT '+fields+' FROM companion_memories '+where+' ORDER BY at DESC,rowid DESC');
   const list=select('');
   const byWork=select('WHERE '+workField+' IS ?');
   const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
@@ -81,7 +82,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const history=db.prepare(`SELECT rowid AS seq,* FROM companion_memories
     WHERE ${workField} IS ? AND at>=? AND (at,rowid)<(?,?) AND kind IN (SELECT value FROM json_each(?))
     ORDER BY at DESC,rowid DESC`);
-  const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?");
+  const following=db.prepare(`SELECT rowid AS seq,* FROM companion_memories
+    WHERE ${workField} IS ? AND (at,rowid)>(?,?) AND kind IN ('plan','pending')
+    ORDER BY at,rowid`);
+  const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?", 'rowid AS seq,*');
   // Backfill only the search key of older journals. An empty key marks an
   // unclassified pair. Keep it on the source so forget/clear need no cleanup.
   // Bind NULL so SQLite seeks the topic index instead of scanning all fixes.
@@ -143,7 +147,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   ) SELECT * FROM companion_memories WHERE at>=:since OR id IN (SELECT id FROM retained)
     OR ${workField} IN (SELECT scope FROM retained WHERE scope IS NOT NULL)
     ORDER BY at DESC,rowid DESC`);
-  const evidence=select('WHERE id IN (SELECT value FROM json_each(?))');
+  const evidence=select('WHERE id IN (SELECT value FROM json_each(?))','rowid AS seq,*');
   const reviewForecasts=createForecastReview(db,(ids,state,catalog)=>{
     const live=new Map();
     for(const row of items(evidence,JSON.stringify(ids))){
@@ -234,9 +238,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     // Group before filtering. A paused or forgotten decision must never
     // put a superseded one back in force.
     const seen=new Set(),now=Date.now(),observe=progressHistory();
-    const rows=statement.all(...args).map(({content,...row})=>{
-      const {retired,uses,priority,situation,remedyTopic,...record}=JSON.parse(content);
-      const item={...row,...record};
+    const rows=statement.all(...args).map(row=>{
+      // Database ordering and search keys stay local to the journal.
+      const {id,at,area,kind}=row;
+      const {retired,uses,priority,situation,...record}=JSON.parse(row.content);
+      if(kind==='solution')delete record.remedyTopic;
+      const item={id,at,area,kind,...record};
       if(situation)situations.set(item,situation);
       if(retired&&journalOnly(row))item.past=true;
       const subject=!journalOnly(row)&&item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
@@ -777,7 +784,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(current.length===1)return cursor(key,channel,episodeVersion(state),{decisionId:current[0].id});
   }
   async function readEpisode(key,query,review,before,channel,signal,live){
-    if(query.mode!=='meaning')return episode(key,query,review,before,channel);
+    if(query.mode!=='meaning'){
+      const {selection,...page}=episode(key,query,review,before,channel);
+      if(!selection||!selections)return page;
+      const version=episodeVersion(settings());
+      let chosen;
+      try{chosen=await selections(selection,signal);}
+      catch{signal?.throwIfAborted();} // An unavailable gallery cannot establish an adoption.
+      const state=settings();
+      if(closed||signal?.aborted||live&&!live()||!state.active||episodeVersion(state)!==version)return {rows:[]};
+      if(chosen?.length)appendSelections(page.rows,chosen);
+      return page;
+    }
     const empty={rows:[]},state=settings();
     if(!key||!state.active||!choiceSource||signal?.aborted||
        query.key&&state.omitted.has('sound')&&soundWork(query.phrase)||
@@ -817,16 +835,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(!older&&!channel)pages.delete(before);
       if(older)query=prior.query;
     }
-    const {rows,next,anchor}=episodeFacts(query,{
+    const {rows,next,anchor,selection}=episodeFacts(query,{
       prior,now,
       records:({since,until},kinds,cursor)=>history.iterate(key,since,cursor?.at??until,cursor?.seq??0,JSON.stringify(kinds)),
       visible:row=>row.workKey===key&&allowed(row,state),
       activity:range=>review?.activity(state.omitted,range),
       parents:ids=>evidence.all(JSON.stringify(ids)),
+      following:stop=>following.iterate(key,stop.at,stop.seq),
       solutionsFor:id=>remedies.iterate(key,id)
     });
     if(!next&&!anchor)return {rows};
-    return {rows,...cursor(key,channel,version,next?{...next,query}:anchor,!!next)};
+    const images=selection&&allowsWorkSignal('image',state.omitted)?{selection}:{};
+    return {rows,...images,...cursor(key,channel,version,next?{...next,query}:anchor,!!next)};
   }
   async function handle({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');

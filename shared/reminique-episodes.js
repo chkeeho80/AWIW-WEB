@@ -64,6 +64,37 @@ function relativeText(line){
     .replace(/^그 (?=문제|편집)/,'');
 }
 
+// A stop or its remedy is the reference, never the most recent work state.
+// Limit the question to one recognized target and a retrospective ending.
+const afterEvent=/^(?:그 ?(?:뒤|후|다음|이후)|이후)(?:에|엔|에는|은|는)? /;
+const afterFix=/^(?:문제(?:를|는)? )?(?:해결한|고친|해결하고|고치고) (?:뒤|후|다음|나서)(?:에|엔|에는|은|는)? /;
+const afterStop=/^(?:멈춘|중단한|막힌) (?:뒤|후|다음)(?:에|엔|에는|은|는)? /;
+const statusEnd=/^(?:(?:결국|끝까지|다시|다|최종적으로) )?(?:어떻게 (?:됐|되었|끝났|마무리됐|마무리했|끝냈)|시작했|재개했|마쳤|끝냈|완료했|취소했|보류했)(?:어|지|더라|었지|었더라|나요)$/;
+const statusAsk=/^(?:(?:완료했는지 보류했는지|(?:다시 )?시작했는지|마쳤는지|어떻게 (?:됐|끝났)는지) (?:알려 ?줘|기억나)|(?:진행 )?상태(?:는|가)? (?:어땠지|뭐였지))$/;
+const choiceAsk=/^(?:고친 결과 중에 )?(?:(?:뭘|뭐를|어떤 (?:버전|이미지|결과물)(?:을|를)?) (?:최종본으로 |최종적으로 )?(?:골랐|채택했|선택했)(?:어|지|더라|는지 알려 ?줘)|(?:최종본|최종 결과물)(?:은|이|으로 고른 건)? (?:뭐야|뭐였어|뭐였지|뭐였더라|뭘로 정했지))$/;
+const storyAsk=/^(?:(?:원인|중단 이유)부터 (?:해결,? )?(?:재개,? )?(?:최종 결과까지 )?|최종 결과까지 |왜 (?:멈췄|막혔)고 (?:그 뒤에 )?어떻게 (?:해결하고 )?마무리했는지 )(?:작업 )?(?:과정(?:을)? )?(?:순서대로 |날짜별로 )?(?:알려|보여|정리해) ?(?:줘|줄래|주세요)$/;
+function outcomeQuestion(text,line,when,relative){
+  const later=afterEvent.test(line);
+  if((!relative&&!later&&!when)||previousOccasion(when)||!workRecallScope(workQuestionText(text)))return;
+  const follow=(relative||later)&&(!when||when==='그때');
+  line=line.replace(afterEvent,'').replace(/^(?:멈춘|중단한|막혔던) /,'');
+  const target=workTarget(line.replace(afterFix,'').replace(/[이가] (?=어떻게)/,' '));
+  const key=target&&step('stopped',target.task).key;
+  if(!follow&&!key)return;
+  const rest=target?target.rest.replace(/^의 /,''):line;
+  const byFix=afterFix.test(rest)||afterFix.test(line);
+  const tail=rest.replace(afterFix,'').replace(afterStop,'').replace(/^(?:작업|문제|일|최종 결과|결과)(?:은|는|을|를|이|가)? /,'');
+  // “마쳤어.” and “다시 시작했어.” are reports when not asking.
+  if(!questionWord.test(tail)&&/어$/.test(tail)&&!/[?？]/.test(text))return;
+  let focus;
+  if(statusEnd.test(tail)||statusAsk.test(tail))focus='status';
+  else if(asksWorkEdits(tail)||/^(?:어떻게|뭐가|무엇이) (?:바뀌(?:었)?|달라졌)(?:어|지|더라|는지 알려 ?줘)$/.test(tail))focus='changes';
+  else if(choiceAsk.test(tail))focus='final';
+  else if(storyAsk.test(tail))focus='story';
+  if(!focus)return;
+  return {mode:'outcome',focus,key,byFix,after:later||byFix,...(follow?{relative:true}:{when})};
+}
+
 // Only explicit retrospectives use history. Keep ordinary “what's next?”
 // and “why did we stop?” on the current-state path.
 export function episodeQuestion(text){
@@ -96,6 +127,8 @@ export function episodeQuestion(text){
     if(asksWorkEdits(line.replace(/ 다시 (?=보여|알려)/,' '))||/^바꾼 게 뭐였(?:지|더라)$/.test(line))
       return {mode:'edits',relative:true};
   }
+  const outcome=outcomeQuestion(text,line,when,relative);
+  if(outcome)return outcome;
   if(!relative&&/^(?:(?:작업 )?(?:과정|기록|이력|흐름|히스토리|내역)|(?:이거 )?작업한 거)(?:을|를)? (?:처음부터 )?(?:날짜별로|(?:날짜|시간) ?순으로|순서대로|처음부터) (?:쭉 )?(?:보여|알려|정리해) ?(?:줘|줄래|주세요)$/.test(line))
     return {mode:'trace',when};
   // An undated asset replacement asks for the most recent link on this work.
@@ -138,8 +171,8 @@ export function episodeQuestion(text){
 }
 
 const stages={purpose:'작품 목표',next:'당시 계획',completed:'완료',pending:'보류',stopped:'중단',resumed:'재개',solution:'해결 방법',
-  edited:'저장 변경',incomplete:'미완료',cancelled:'취소',withdrawn:'철회',decision:'결정'};
-export function episodeText(rows,{mode,from,why,relative,direction}){
+  adopted:'이미지 채택',edited:'저장 변경',incomplete:'미완료',cancelled:'취소',withdrawn:'철회',decision:'결정'};
+export function episodeText(rows,{mode,from,why,relative,direction,focus}){
   if(direction&&!rows.length)return '같은 항목에서 확실히 연결되는 결정을 찾지 못했어. 어떤 결정인지 짚어 줘.';
   if(relative&&!rows.length)return '앞에서 말한 기록을 하나로 좁히지 못했어. 어느 시점에 어떤 작업을 했는지 짚어 줘.';
   if(mode==='meaning'&&!rows.length)return '질문에 맞는 기록을 확인하지 못했어. 날짜와 작업을 짚어서 다시 물어봐 줘.';
@@ -150,6 +183,15 @@ export function episodeText(rows,{mode,from,why,relative,direction}){
     const text=r.date+' · '+stages[r.stage]+' · '+r.text;
     return r.problemDate?text+' (관련 중단 · '+r.problemDate+' · '+r.problem+')':text;
   });
+  if(mode==='outcome'||rows.some(r=>r.stage==='edited')&&rows.some(r=>r.stage==='stopped')&&relative){
+    if(!rows[0].more&&!rows.some(r=>r.stage==='solution'))lines.push('해결 방법은 기록에서 확인되지 않아.');
+    if(rows.some(r=>r.stage==='resumed'))lines.push('재개 기록에는 다시 시작하자는 의사 표시도 포함돼.');
+    if(rows.some(r=>r.stage==='edited'))lines.push('저장 변경은 같은 기간의 작품 기록이야. 문제와 직접 관련됐는지는 확인되지 않아.');
+    if(rows.some(r=>r.stage==='adopted'))lines.push('이 작품에 연결했던 이미지의 선택 기록이야. 이 작업 자체의 최종본인지는 별도 확인이 필요해.');
+    else if(focus==='final'||focus==='story')lines.push('이 사건에 연결해 확인할 수 있는 이미지 채택 기록은 없어.');
+    if(!rows[0].more&&!['completed','cancelled','incomplete','pending'].includes(rows.findLast(r=>!['edited','adopted'].includes(r.stage))?.stage))
+      lines.push('이 단계에서 작업이 완료되거나 취소됐는지는 확인되지 않아.');
+  }
   if(direction)lines.unshift(direction==='current'?'현재 확인되는 결정이야.':'그 직전에 확인되는 결정이야.');
   if(rows[0].more){
     lines.push('더 오래된 기록이 있어. “이전 기록 더 보여줘”라고 하면 이어서 볼 수 있어.');

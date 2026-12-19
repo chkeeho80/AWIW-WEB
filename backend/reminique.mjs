@@ -50,7 +50,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
     recording:memoryHistory?.recording});
-  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource});
+  const editMemory=createEditMemory(db);
+  const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource,
+    selections:(scope,signal)=>editMemory.selections(scope,async()=>
+      gallery.reminiqueImageGroups({excluded,tests:await verifiedTests(dataDir),signal}),ids=>memoryHistory.allowSituationAssets(ids))});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
   const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
   const companion=createCompanion(aiBrain,continuity,connections);
@@ -60,7 +63,6 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
-  const editMemory=createEditMemory(db);
   const signals={db,conversations,creations,dataDir,excluded,editMemory,libraryOrigin,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
     lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
     outcomes:memoryHistory?.imageChoices?.outcomes};

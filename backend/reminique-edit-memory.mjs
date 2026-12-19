@@ -34,10 +34,52 @@ export function createEditMemory(db) {
   const past=db.prepare(`SELECT seq,root,asset,stamp,at,replaced FROM memory_image_past_finals
     WHERE root=? AND seq<? ORDER BY seq DESC`);
 
+  function versionChecks({roots,parents,versions}){
+    function pathTo(id) {
+      const path=[id];
+      while (roots.has(id)) {
+        id=parents.get(id);
+        path.push(id);
+      }
+      return path.reverse();
+    }
+    const stamp=path=>receiptKey(path.map(id=>[id,versions.get(id).signature]));
+    const valid=row=>versions.has(row.asset) && (roots.get(row.asset)??row.asset)===row.root &&
+      stamp(pathTo(row.asset))===row.stamp;
+    return {pathTo,stamp,valid};
+  }
+
+  // Limit history to exact versions directly linked in this work. Loading
+  // the gallery graph is only necessary if a matching confirmation exists.
+  const confirmed=db.prepare(`SELECT asset,root,stamp,at,1 AS active,0 AS seq FROM memory_image_finals
+    WHERE asset IN (SELECT value FROM json_each($ids)) AND at<$until
+    UNION ALL SELECT asset,root,stamp,at,0 AS active,seq FROM memory_image_past_finals
+    WHERE asset IN (SELECT value FROM json_each($ids)) AND at<$until ORDER BY at DESC,active DESC,seq DESC`);
+  async function selections({links,until},snapshot,allowed){
+    const ids=JSON.stringify([...links.keys()]);
+    const candidates=()=>confirmed.iterate({ids,until:new Date(until).toISOString()});
+    const linked=row=>links.get(row.asset).at<=Date.parse(row.at);
+    let found=false;
+    for(const row of candidates())if(linked(row)){found=true;break;}
+    if(!found)return [];
+    const tree=(await snapshot())?.lineage?.();
+    if(!tree)return [];
+    const {valid,pathTo}=versionChecks(tree),result=[];
+    for(const row of candidates()){
+      if(!linked(row)||!valid(row))continue;
+      const path=pathTo(row.asset);
+      if(!allowed(path))continue;
+      const link=links.get(row.asset);
+      result.push({at:Date.parse(row.at),linkedAt:link.at,role:link.now,depth:path.length-1});
+      if(result.length===2)break;
+    }
+    return result;
+  }
+
   function resolve(snapshot,picks,referenced,partial=false) {
     const tree=snapshot?.lineage?.();
     if (!tree) return;
-    const {roots,parents,versions}=tree;
+    const {roots,versions}=tree;
     const works=new Map();
     for (const [id,version] of versions) {
       const root=roots.get(id)??id;
@@ -51,17 +93,7 @@ export function createEditMemory(db) {
       const work=works.get(roots.get(id)??id);
       if (work) work.reused.add(id);
     }
-    function pathTo(id) {
-      const path=[id];
-      while (roots.has(id)) {
-        id=parents.get(id);
-        path.push(id);
-      }
-      return path.reverse();
-    }
-    const stamp=path=>receiptKey(path.map(id=>[id,versions.get(id).signature]));
-    const valid=row=>versions.has(row.asset) && (roots.get(row.asset)??row.asset)===row.root &&
-      stamp(pathTo(row.asset))===row.stamp;
+    const {pathTo,stamp,valid}=versionChecks(tree);
     for (const row of all.iterate()) {
       const work=works.get(row.root);
       if (!work) continue;
@@ -144,5 +176,5 @@ export function createEditMemory(db) {
       evidence:work.members.filter(key=>work.picked.has(key)||work.reused.has(key)).slice(0,12).map(versionInfo),
       repeated:[...summary].filter(([,count])=>count>1).map(([field,count])=>({field,count}))};
   }
-  return {resolve,review};
+  return {resolve,review,selections};
 }
