@@ -1,4 +1,4 @@
-import { launchPresetModes } from '../backend/comfy-launcher-preset-projections.mjs';
+import { launchPresetModes } from '../shared/comfy-launch-choices.js';
 import * as z from 'zod/v4';
 import { createHttpTool, environmentRoute, identifier, selectedFields, readonlyHints } from './tool-support.mjs';
 import { launcherPreset, launcherPresetPreview, launcherPresetDeletion } from './launcher-preset-projections.mjs';

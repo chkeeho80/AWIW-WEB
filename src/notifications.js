@@ -22,14 +22,17 @@ export function createNotifications({ host, getBottomOffset, setTimer = setTimeo
   if (typeof host.showPopover === 'function') host.setAttribute('popover', 'manual');
 
   function activeModal() {
+    let dialogs, focused;
     try {
-      const dialogs = [...doc.querySelectorAll('dialog:modal')];
-      const focused = doc.activeElement?.closest('dialog:modal');
-      return focused || dialogs.at(-1);
+      dialogs = [...doc.querySelectorAll('dialog:modal')];
+      focused = doc.activeElement?.closest('dialog:modal');
     } catch { return doc.activeElement?.closest('dialog[open]'); }
+    // A window of the new screens (ui/parts/dialog) keeps its <dialog> in its shadow root: the host goes into its notices slot.
+    return focused || doc.querySelector('awiw-dialog[open]') || dialogs.at(-1);
   }
   function placeHost() {
     const parent = activeModal() || (home?.isConnected ? home : doc.body);
+    if (parent.localName === 'awiw-dialog') host.setAttribute('slot', 'notices'); else host.removeAttribute('slot');
     if (host.parentNode === parent) return;
     const focus = host.contains(doc.activeElement) ? doc.activeElement : null;
     parent.insertBefore(host, anchor.parentNode === parent ? anchor : null);

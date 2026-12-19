@@ -7,21 +7,7 @@ body.comfy-category-page .workspace-primary { padding:0; gap:0; max-width:none; 
 body.comfy-category-page #page-heading { display:none; }
 body.comfy-category-page .comfy-live { gap:0; overflow:hidden; background:var(--surface); }
 body.comfy-category-page [data-comfy-component] { overflow:hidden; }
-body.comfy-category-page .comfy-launcher-environment { margin:0 0 12px; padding:0 0 10px; border-bottom:1px solid var(--line); }
 body.comfy-category-page .status-pill { font-size:10px; }
-body.comfy-category-page .comfy-registration { margin:6px 0 0; padding:0; border:0; }
-body.comfy-category-page .comfy-registration > summary { margin:0; padding:4px 0; font-size:11px; }
-body.comfy-category-page .comfy-registration-body { position:static; width:100%; padding:8px 0 0; }
-body.comfy-category-page .comfy-registration-facts { display:grid; gap:8px; margin:10px 0; padding:10px 0; border-block:1px solid var(--line); font-size:11px; line-height:1.5; }
-body.comfy-category-page .comfy-registration-facts > div { display:grid; grid-template-columns:108px minmax(0,1fr); gap:10px; align-items:start; }
-body.comfy-category-page .comfy-registration-facts dt { color:var(--muted); }
-body.comfy-category-page .comfy-registration-facts dd { min-width:0; margin:0; font:11px/1.5 ui-monospace,Consolas,monospace; overflow-wrap:anywhere; user-select:text; }
-body.comfy-category-page .comfy-registration-actions { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
-body.comfy-category-page .comfy-registration-actions [data-comfy=remove-env] { margin-inline-start:auto; color:var(--muted); }
-body.comfy-category-page .comfy-registration .button { display:inline-flex; align-items:center; gap:5px; min-height:28px; padding:4px 7px; white-space:nowrap; }
-body.comfy-category-page .comfy-registration .button .icon { width:13px; height:13px; }
-body.comfy-category-page .comfy-live[data-comfy-setup] { overflow:auto; padding:12px; }
-body.comfy-category-page .comfy-setup { width:100%; max-width:1100px; }
 body.comfy-category-page [data-comfy-metadata-resume]:not(:empty) { flex:0 0 auto; max-height:22dvh; overflow:auto; }
 body.comfy-category-page .comfy-metadata-resume { border:0; border-radius:0; border-bottom:1px solid var(--line); padding:8px 12px; }
 body.comfy-category-page .comfy-live > .comfy-error { margin:0; padding:8px 12px; border:0; border-radius:0; flex:0 0 auto; }

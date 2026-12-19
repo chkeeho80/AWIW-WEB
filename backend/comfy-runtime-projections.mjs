@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { redactSensitiveEntries } from './sensitive-text.mjs';
+import { redactSensitiveEntries, redactSensitiveText } from './sensitive-text.mjs';
 import { fail } from './app-error.mjs';
 
 const text = (value, limit = 200) => typeof value === 'string' ? value.slice(0, limit) : '';
@@ -15,6 +15,15 @@ export function comfyRuntimeSummary(run, owned = false) {
     logSequence: Number.isSafeInteger(run.logSequence) ? run.logSequence : 0, hasError: Boolean(run.error) };
 }
 
+// The app's own launcher asks for this with detail=run (AI tools do not): the run's settings and error sentences,
+// with tokens and keys masked like the log pages, and where the viewed run's log file is on this computer.
+const CONFIG_FIELDS = ['memory', 'manager', 'attention', 'previewMethod', 'disableSmartMemory', 'outputDirectory', 'modelsDirectory', 'extraModelPathsConfigs', 'advancedArguments'];
+export function comfyRunDetail(run, logPath) {
+  const config = run?.config && typeof run.config === 'object' ? Object.fromEntries(CONFIG_FIELDS.filter(key => key in run.config)
+    .map(key => [key, key === 'advancedArguments' ? redactSensitiveText(run.config[key]) : run.config[key]])) : undefined;
+  return { ...(config ? { config } : {}), error: redactSensitiveText(text(run?.error, 2000)), logError: redactSensitiveText(text(run?.logError, 2000)), logPath };
+}
+
 export function comfyPresetSummary(preferences, presets) {
   return { selectedPresetId: preferences.selectedPresetId, defaultPresetId: preferences.defaultPresetId,
     presets: presets.slice(0, 41).map(item => ({ id: text(item.id), name: text(item.name, 100),
@@ -27,13 +36,14 @@ export function comfyPresetSummary(preferences, presets) {
 export function validateRuntimeSummaryRequest(action, body) {
   if (body.view === undefined) return;
   if (body.view !== 'summary') throw fail(400, 'Use the summary Launcher view.');
-  const allowed = { readRuntime: ['runId'], readRuntimeLogs: ['runId', 'after', 'limit'], readLaunchOptions: [],
+  const allowed = { readRuntime: ['runId', 'detail'], readRuntimeLogs: ['runId', 'after', 'limit'], readLaunchOptions: [],
     startRuntime: ['presetId'], stopRuntime: ['runId'], restartRuntime: ['runId'] }[action];
   if (!allowed || Object.keys(body).some(key => !['environmentId', 'view', ...allowed].includes(key)))
     throw fail(400, 'Use supported summary Launcher request fields.');
   for (const field of ['runId', 'presetId']) if (body[field] !== undefined
     && (typeof body[field] !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body[field])))
     throw fail(400, 'Choose a valid launch ' + (field === 'runId' ? 'session' : 'preset') + '.');
+  if (body.detail !== undefined && body.detail !== 'run') throw fail(400, 'Use detail=run.');
   if (action === 'startRuntime' && !body.presetId) throw fail(400, 'Choose a saved launch preset.');
   if (['stopRuntime', 'restartRuntime'].includes(action) && !body.runId) throw fail(400, 'Choose the active launch session.');
   if (action === 'readRuntimeLogs') {

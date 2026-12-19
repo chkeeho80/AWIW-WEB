@@ -233,8 +233,8 @@
     & :is(.cg-head,.cg-hint,.sd-head,.sd-hint) { left:84px; }
     & .sd-deskin { padding-left:84px; }
     /* ComfyUI */
-    & :is(.cl-top,.nx-top,.upx-top,.upx-figure,.ct-tabs) { left:84px !important; }
-    & :is(.cl-ignite,.mhx-top,.mhx-row,.mh-detail.mhx-stage,.mh-bundles.mhx-rail) { padding-left:84px; }
+    & :is(.nx-top,.upx-top,.upx-figure,.ct-tabs) { left:84px !important; }
+    & :is(.mhx-top,.mhx-row,.mh-detail.mhx-stage,.mh-bundles.mhx-rail) { padding-left:84px; }
     & .cm-node-table-scroll.nx-rows { padding-left:198px; }
     /* Synavique */
     & .syt-hub { padding-left:84px; }

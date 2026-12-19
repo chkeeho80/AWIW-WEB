@@ -1,4 +1,5 @@
-import { launchPresetModes } from '../backend/comfy-launcher-preset-projections.mjs';
+import { launchPresetModes } from '../shared/comfy-launch-choices.js';
+import { managedSageStatuses } from '../shared/comfy-managed-codes.js';
 // Launcher detail is an explicit bounded view. Raw commands, private folders,
 // script contents and future owner fields never pass through this adapter.
 const invalid = () => { throw Object.assign(new Error('The Launcher preset summary is unsupported.'), { statusCode: 502 }); };
@@ -46,8 +47,7 @@ function capabilities(value) {
   }
   if (managedSage) {
     const sage = record(record(source.accelerators).sage);
-    const statuses = ['not-prepared', 'queued', 'running', 'ready', 'unsupported', 'failed', 'interrupted', 'deferred', 'unverified'];
-    if (!statuses.includes(sage.status)) invalid();
+    if (!managedSageStatuses.includes(sage.status)) invalid();
     const optionalString = (value, max) => value == null ? null : exact(value, max, /^[^\r\n]*$/);
     const checkedAt = optionalString(sage.checkedAt, 40);
     if (checkedAt && !Number.isFinite(Date.parse(checkedAt))) invalid();

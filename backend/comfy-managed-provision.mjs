@@ -9,6 +9,7 @@ import { validateManagedSoftware } from './comfy-managed-release.mjs';
 import { createManagedSageProvision } from './comfy-managed-sage.mjs';
 import { createManagedVcRuntime } from './comfy-managed-vc-runtime.mjs';
 import { hashFile } from './file-digest.mjs';
+import { managedFailureNextAction, managedUnknownFailure, managedDefaultNextAction } from '../shared/comfy-managed-codes.js';
 import { installAceEditNodes, ACE_EDIT_PROFILE } from './comfy-ace-edit-install.mjs';
 import { fail } from './app-error.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
@@ -48,46 +49,17 @@ export async function inspectManagedInstallStorage(target, profile, { statfsImpl
   } catch (error) { return { ...result, issue: ['EACCES', 'EPERM'].includes(error.code) ? 'permission-denied' : 'storage-unavailable' }; }
 }
 
-// Fixed categories describe known failure boundaries. In particular, a pip or
-// runtime-check failure does not establish a network, driver, or GPU cause.
+// The code → next-action table is shared with the setup screen (shared/comfy-managed-codes.js).
 export function managedInstallFailure(error, stage) {
-  const known = {
-    'managed-install-disk-space': 'free-disk-space',
-    'managed-install-space-unavailable': 'check-installation-folder',
-    'managed-install-permission': 'check-folder-permission',
-    'managed-install-network': 'check-network-and-resume',
-    'managed-install-download-response': 'check-download-source',
-    'managed-install-integrity': 'resume-verified-download',
-    'managed-install-tool-missing': 'check-windows-tools',
-    'managed-install-port-in-use': 'check-local-port',
-    'managed-install-target-conflict': 'check-installation-folder',
-    'managed-install-ownership': 'check-installation-record',
-    'managed-install-timeout': 'check-log-and-resume',
-    'managed-install-runtime-check': 'check-runtime-log',
-    'managed-install-vc-runtime-check': 'check-vc-runtime-log',
-    'managed-install-vc-runtime-integrity': 'check-vc-runtime-installer',
-    'managed-install-vc-runtime-download': 'check-network-and-resume',
-    'managed-install-vc-runtime-newer': 'repair-newer-vc-runtime',
-    'managed-install-vc-runtime-canceled': 'allow-vc-runtime-installation',
-    'managed-install-vc-runtime-reboot': 'restart-windows-and-resume',
-    'managed-install-vc-runtime-running': 'wait-for-vc-runtime-installer',
-    'managed-install-vc-runtime-unknown': 'check-vc-runtime-installation-state',
-    'managed-install-vc-runtime-install': 'check-vc-runtime-install-log',
-    'managed-install-vc-runtime-unsupported': 'open-vc-runtime-guide',
-    'managed-install-dependencies': 'check-dependency-log',
-    'managed-install-command': 'check-installation-log',
-    'managed-install-canceled': 'resume-installation',
-    'managed-install-interrupted': 'resume-installation',
-  };
   let code = error?.code;
-  if (!Object.hasOwn(known, code) && ['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'].includes(error?.cause?.code)) code = 'managed-install-network';
+  if (!Object.hasOwn(managedFailureNextAction, code) && ['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_HEADERS_TIMEOUT'].includes(error?.cause?.code)) code = 'managed-install-network';
   if (['EACCES', 'EPERM'].includes(code)) code = 'managed-install-permission';
   else if (code === 'ENOSPC') code = 'managed-install-disk-space';
   else if (['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ETIMEDOUT'].includes(code)) code = 'managed-install-network';
   else if (code === 'ENOENT' && error?.spawnargs) code = 'managed-install-tool-missing';
   if (code === 'managed-install-command' && stage === 'dependencies') code = 'managed-install-dependencies';
-  if (!Object.hasOwn(known, code)) code = 'managed-install-unknown';
-  return { code, nextAction: known[code] || 'check-installation-log', retryable: !['managed-install-vc-runtime-running', 'managed-install-vc-runtime-unknown'].includes(code) };
+  if (!Object.hasOwn(managedFailureNextAction, code)) code = managedUnknownFailure;
+  return { code, nextAction: managedFailureNextAction[code] || managedDefaultNextAction, retryable: !['managed-install-vc-runtime-running', 'managed-install-vc-runtime-unknown'].includes(code) };
 }
 
 async function plainTree(path) {

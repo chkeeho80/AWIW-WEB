@@ -1,4 +1,5 @@
-import { launchPresetDetail, launchPresetRevision, launchPresetModes, launchPresetWarnings } from './comfy-launcher-preset-projections.mjs';
+import { launchPresetDetail, launchPresetRevision, launchPresetWarnings } from './comfy-launcher-preset-projections.mjs';
+import { launchPresetModes } from '../shared/comfy-launch-choices.js';
 import { fail } from './app-error.mjs';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);

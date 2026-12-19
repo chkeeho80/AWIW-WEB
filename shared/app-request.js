@@ -39,6 +39,12 @@ export async function readAppReply(response) {
  * isCurrent(reply): checked once the reply arrives; a screen that moved on gets an AbortError instead of stale data.
  * describe(reply): the message, when the screen words errors its own way.
  * extra(reply): more fields a screen reads from a failed reply.
+ * (The JSDoc types are what TypeScript screens in ui/ see; keep them with the parameters.)
+ * @param {string} url
+ * @param {{ body?: unknown, method?: string, signal?: AbortSignal, headers?: Record<string, string>, cache?: RequestCache,
+ *   keepalive?: boolean, fetcher?: (...args: any[]) => Promise<Response>, fallback?: string,
+ *   isCurrent?: (reply: any) => boolean, describe?: (reply: any) => string, extra?: (reply: any) => object }} [options]
+ * @returns {Promise<any>}
  */
 export async function appRequest(url, { body, method, signal, headers, cache, keepalive, fetcher = (...args) => fetch(...args), fallback, isCurrent, describe, extra } = {}) {
   const response = await fetcher(url, appRequestInit(body, { method, signal, headers, cache, keepalive }));

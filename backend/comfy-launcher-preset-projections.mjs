@@ -1,11 +1,6 @@
 import { createHash } from 'node:crypto';
+import { launchPresetModes } from '../shared/comfy-launch-choices.js';
 
-export const launchPresetModes = Object.freeze({
-  memory: Object.freeze(['automatic', 'normal_vram', 'high_vram', 'conserve_vram', 'no_vram', 'cpu', 'gpu_only', 'dynamic_off']),
-  manager: Object.freeze(['disabled', 'enabled', 'background', 'legacy']),
-  attention: Object.freeze(['automatic', 'sage', 'flash', 'pytorch', 'split', 'quad', 'ck']),
-  previewMethod: Object.freeze(['default', 'auto', 'taesd', 'latent2rgb', 'none']),
-});
 export const launchPresetWarnings = Object.freeze([
   'The option catalog is unavailable. Only the default launch configuration can be used.',
   'The installed command-line option is supported; availability of optional Python packages is checked by ComfyUI at startup.',
