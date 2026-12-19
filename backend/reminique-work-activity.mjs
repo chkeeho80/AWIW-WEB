@@ -35,7 +35,7 @@ function* visibleEvents(db,owner,members,resolve,range){
     ORDER BY seq DESC LIMIT ?`);
   const allowed=db.prepare(`SELECT value FROM json_each(?)
     WHERE value NOT IN (SELECT asset FROM excluded) AND value NOT IN (SELECT asset FROM memory_omitted)`);
-  let before;
+  let before=range?.page?.before,first=true;
   const ids=new Set(members.keys());
   do{
     const rows=page.all(owner,before??Number.MAX_SAFE_INTEGER,...dates,batchSize);
@@ -43,7 +43,8 @@ function* visibleEvents(db,owner,members,resolve,range){
     for(const row of rows)if(row.asset)ids.add(row.asset);
     const eligible=allowed.all(JSON.stringify([...ids])).map(row=>row.value);
     const visible=eligible.length?resolve(eligible):new Map();
-    if(before===undefined&&members.size&&!eligible.some(id=>members.has(id)&&visible.has(id)))return;
+    if(first&&members.size&&!eligible.some(id=>members.has(id)&&visible.has(id)))return;
+    first=false;
     for(const row of rows){
       if(row.action==='created'||row.action==='restored')return;
       if(!row.asset||visible.has(row.asset))yield row;
@@ -70,6 +71,8 @@ function linkChange({action,asset,was,now},members,seen){
   if(shareable(was))return {action,was,now};
 }
 
+export const editPageSize=16;
+
 export function recentChanges(db,work,members,resolve,omitted,range){
   if(omitted.has('medium')||!allowsWorkSignal(work.kind,omitted)||
     (omitted.has('sound')&&['voice','music','edit','canvas'].includes(work.kind)))return [];
@@ -83,9 +86,10 @@ export function recentChanges(db,work,members,resolve,omitted,range){
       // Collapse repeated field autosaves, not successive link changes. The
       // journal key stays local, including when two events share a timestamp.
       const key=row.asset?row.seq:localDay(at)+JSON.stringify(item);
-      if(!changes.has(key))changes.set(key,{...item,at});
+      if(range.page?.skipped?.has(key))continue;
+      if(!changes.has(key))changes.set(key,{...item,at,...(range.page?{seq:row.seq,field:row.asset?undefined:key}:{})});
     }else changes.set(JSON.stringify(item),item);
-    if(changes.size===(range?16:4))break;
+    if(changes.size===(range?editPageSize+Number(!!range.page):4))break;
   }
   return [...changes.values()].reverse();
 }

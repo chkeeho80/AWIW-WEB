@@ -5,6 +5,7 @@ import { isResting } from '../shared/reminique-recall-order.js';
 import { activityLabel } from '../shared/reminique-work-activity.js';
 import { progressOf, workDecisions } from './reminique-work-decisions.mjs';
 import { solutionStep } from './reminique-work-context.mjs';
+import { editPageSize } from './reminique-work-activity.mjs';
 import { recallOf } from './reminique-recall.mjs';
 
 const weekday=name=>'월화수목금토일'.indexOf(name[0]);
@@ -67,14 +68,59 @@ const kinds={
   decision:['pending','plan'],trace:['pending','plan','solution']
 };
 
+// A saved replacement writes removals before additions. Walk the run in
+// reverse, stopping between swaps even when their timestamps coincide.
+function together(newer,older){
+  if(newer.parent&&newer.parent===older.id)return true;
+  if(!newer.edit||!older.edit||newer.at!==older.at)return false;
+  const a=newer.edit.action,b=older.edit.action;
+  return (a==='removed'||a==='added')&&(b==='removed'||(a==='added'&&b==='added'));
+}
+
+// Merge newest first. One extra verified item from each source proves
+// there is another page. Advance each source only over what we displayed.
+function episodePage(facts,prior,range){
+  facts.sort((a,b)=>b.at-a.at||Number(!!b.edit)-Number(!!a.edit)||b.seq-a.seq);
+  let end=0,edits=0;
+  for(const fact of facts){
+    if(end===limit||(fact.edit&&edits===editPageSize))break;
+    if(fact.edit)edits++;
+    end++;
+  }
+  let split=end;
+  while(split&&facts[split]&&together(facts[split-1],facts[split]))split--;
+  // A single oversized batch must still make progress.
+  if(split)end=split;
+  const page=facts.slice(0,end);
+  const rows=page.map(f=>{
+    if(f.parent&&f.row.problem&&!page.some(other=>other.id===f.parent))
+      return {...f.row,problemDate:localDateKey(f.problemAt)};
+    return f.row;
+  }).reverse();
+  if(end===facts.length)return {rows};
+  const next={range,journal:prior?.journal,edits:prior?.edits};
+  const skipped=new Set(prior?.edits?.skipped);
+  let day=prior?.edits?.day;
+  for(const {at,seq,edit,row} of page){
+    if(edit){
+      // Only field autosaves on the boundary day can recur on the next page.
+      if(day!==row.date){day=row.date;skipped.clear();}
+      if(edit.field)skipped.add(edit.field);
+      next.edits={before:seq,day,skipped};
+    }else next.journal={at,seq};
+  }
+  rows[0].more=true;
+  return {rows,next};
+}
+
 // Rebuild on explicit recall. No second transcript, index or stored answer
 // can bypass a forget, a new exclusion or a change in priority.
-export function episodeFacts(query,{records,visible,activity,parents,now=Date.now()}){
-  const range=windowFor(query,now);
+export function episodeFacts(query,{records,visible,activity,parents,prior,now=Date.now()}){
+  const range=prior?.range??windowFor(query,now);
   const inside=at=>at>=range.since&&at<range.until;
   const previous=previousOccasion(query.when);
   const facts=[],solutions=new Map();
-  const add=(at,stage,text,extra)=>facts.push({at,row:{type:'episode',date:localDateKey(at),stage,text,...extra}});
+  const add=(source,stage,text,extra,link)=>facts.push({at:source.at,seq:source.seq,id:source.id,...link,row:{type:'episode',date:localDateKey(source.at),stage,text,...extra}});
   let answer;
   // A solution may predate the latest stop on this task. Join only its
   // exact, re-parsed source on the same work, even across a date boundary.
@@ -92,7 +138,7 @@ export function episodeFacts(query,{records,visible,activity,parents,now=Date.no
     if(!linkedOnly&&decision.kind==='solution'){
       const target=solutionStep(decision.text);
       if(target&&(!query.key||query.key===target.key)&&typeof row.solutionFor==='string'&&!solutions.has(row.solutionFor)){
-        solutions.set(row.solutionFor,{at,key:target.key,text:decision.text,workKey:row.workKey});
+        solutions.set(row.solutionFor,{at,seq:record.seq,key:target.key,text:decision.text,workKey:row.workKey});
       }
       return;
     }
@@ -100,7 +146,7 @@ export function episodeFacts(query,{records,visible,activity,parents,now=Date.no
     if(step?.type!=='stopped'){
       if(!linkedOnly&&(query.mode==='trace'||query.mode==='decision')){
         const stage=step?.type??(decision.kind==='pending'?'pending':'decision');
-        add(at,stage,decision.text,query.why&&decision.why?{why:decision.why}:undefined);
+        add(record,stage,decision.text,query.why&&decision.why?{why:decision.why}:undefined);
       }
       return;
     }
@@ -114,14 +160,14 @@ export function episodeFacts(query,{records,visible,activity,parents,now=Date.no
       if(fix||(!previous&&!row.faded&&!answer))answer={at,text:decision.text,fix};
       return !query.when||!!fix;
     }
-    if(inside(at))add(at,'stopped',decision.text);
-    if(fix)add(fix.at,'solution',fix.text,inside(at)?{problem:decision.text}:undefined);
+    if(!linkedOnly)add(record,'stopped',decision.text);
+    if(fix)add(fix,'solution',fix.text,inside(at)?{problem:decision.text}:undefined,{parent:row.id,problemAt:at});
   }
   if(query.mode!=='edits'){
     // Newest first. Stop after enough verified answers, never after a
     // fixed number of candidates from unrelated subjects or hidden rows.
-    const count=previous&&(query.mode==='decision'||query.mode==='cause')?1:limit;
-    for(const record of records(range,kinds[query.mode])){
+    const count=previous&&(query.mode==='decision'||query.mode==='cause')?1:limit+1;
+    for(const record of records(range,kinds[query.mode],prior?.journal)){
       if(collect(record)||facts.length>=count)break;
     }
     // Only fetch missing originals. The date or display limit can have
@@ -132,14 +178,14 @@ export function episodeFacts(query,{records,visible,activity,parents,now=Date.no
       }
     }
     if(answer){
-      add(answer.at,'stopped',answer.text);
-      if(answer.fix)add(answer.fix.at,'solution',answer.fix.text);
+      add(answer,'stopped',answer.text);
+      if(answer.fix)add(answer.fix,'solution',answer.fix.text);
     }
   }
   if(query.mode==='edits'||query.mode==='trace'){
-    for(const change of activity?.(range)??[]){
-      if(inside(change.at))add(change.at,'edited',activityLabel(change,ko=>ko));
+    for(const change of activity?.({...range,page:prior?.edits??{}})??[]){
+      if(inside(change.at))add(change,'edited',activityLabel(change,ko=>ko),undefined,{edit:change});
     }
   }
-  return facts.sort((a,b)=>a.at-b.at).slice(-limit).map(f=>f.row);
+  return episodePage(facts,prior,range);
 }

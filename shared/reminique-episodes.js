@@ -12,6 +12,8 @@ export const previousOccasion=when=>['지난번','저번','그때'].includes(whe
 export function episodeQuestion(text){
   if(typeof text!=='string'||text.length>150)return;
   let line=workQuestionText(text);
+  if(/^(?:이전|앞선|더 오래된) (?:작업 )?(?:기록|이력)(?:을)? (?:더 |이어서 )?(?:보여|알려) ?(?:줘|줄래|주세요)$/.test(line))
+    return {mode:'older'};
   line=line.replace(/^(?:이|이번|우리) (?:작품|프로젝트|작업)(?:에서|의)? /,'');
   const span=/^([월화수목금토일]요일)에? (?:세운 |정한 )?(?:작업 )?계획부터 (?:[월화수목금토일]요일에? )?(?:멈춘|중단한) 이유[,와 ]+([월화수목금토일]요일)에? 해결한 방법까지 (?:순서대로 |날짜별로 )?알려 ?줘$/.exec(line);
   if(span)return {mode:'trace',from:span[1],when:span[2]};
@@ -61,8 +63,17 @@ const stages={purpose:'작품 목표',next:'당시 계획',completed:'완료',pe
   edited:'저장 변경',incomplete:'미완료',cancelled:'취소',withdrawn:'철회',decision:'결정'};
 export function episodeText(rows,{mode,from,why}){
   if(mode==='unclear')return '어느 시점의 어떤 작업인지 하나씩 짚어 줘.';
+  if(mode==='older'&&!rows.length)return '이어 볼 기록이 없어. 작품과 기간을 다시 짚어 줘.';
   if(!rows.length)return mode==='edits'?'해당 기간에 확인되는 편집 기록이 없어.':'해당하는 작업 기록을 찾지 못했어.';
-  const lines=rows.map(r=>r.date+' · '+stages[r.stage]+' · '+r.text);
+  const lines=rows.map(r=>{
+    const text=r.date+' · '+stages[r.stage]+' · '+r.text;
+    return r.problemDate?text+' (관련 중단 · '+r.problemDate+' · '+r.problem+')':text;
+  });
+  if(rows[0].more){
+    lines.push('더 오래된 기록이 있어. “이전 기록 더 보여줘”라고 하면 이어서 볼 수 있어.');
+    return lines.join('\n');
+  }
+  if(mode==='older')lines.push('여기까지가 이 질문에 해당하는 첫 기록이야.');
   if(why&&!rows.some(r=>r.why))lines.push('이 결정의 이유는 해당 기록에서 확인되지 않아.');
   if(from&&!rows.some(r=>r.stage==='stopped'))lines.push('해당 기간의 중단 기록이나 중단 사유는 확인되지 않아.');
   if((mode==='solution'||from)&&!rows.some(r=>r.stage==='solution'))lines.push('해결 방법은 기록에서 확인되지 않아.');

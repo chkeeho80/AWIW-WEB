@@ -78,7 +78,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
   const goalAt=db.prepare("SELECT * FROM companion_memories WHERE "+workField+"=? AND at<=? "+
     "AND json_extract(content,'$.subject')='purpose' ORDER BY at DESC,rowid DESC LIMIT 1");
-  const history=select("WHERE "+workField+" IS ? AND at>=? AND at<? AND kind IN (SELECT value FROM json_each(?))");
+  const history=db.prepare(`SELECT rowid AS seq,* FROM companion_memories
+    WHERE ${workField} IS ? AND at>=? AND (at,rowid)<(?,?) AND kind IN (SELECT value FROM json_each(?))
+    ORDER BY at DESC,rowid DESC`);
   const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?");
   // Backfill only the search key of older journals. An empty key marks an
   // unclassified pair. Keep it on the source so forget/clear need no cleanup.
@@ -757,15 +759,30 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       quietUntil:relationship.quietUntil,nextAt:Math.max(questions.nextAt,checkIns?.until||0),
       pattern:checkIns?.pattern||'usual',adaptive:relationship.enabled};
   }
-  function episode(key,query,review){
-    const state=settings();
-    if(!key||!query||query.mode==='unclear'||!state.active)return [];
-    return episodeFacts(query,{
-      records:({since,until},kinds)=>history.iterate(key,since,until,JSON.stringify(kinds)),
+  // Keep only a short-lived query and read positions. Never cache answers,
+  // raw sentences or asset ids. Pages are bound to the original work and link.
+  const pages=new Map();
+  function episode(key,query,review,before,channel){
+    const state=settings(),empty={rows:[]},now=Date.now();
+    if(!key||!query||query.mode==='unclear'||!state.active)return empty;
+    const version=JSON.stringify([state.revision,state.auto.revision,memoryHistory.workVersion?.(),[...state.omitted].sort()]);
+    const prior=query.mode==='older'?pages.get(before):undefined;
+    if(query.mode==='older'){
+      if(!prior||prior.key!==key||prior.channel!==channel||prior.version!==version||prior.until<=now)return empty;
+      query=prior.query;
+    }
+    const {rows,next}=episodeFacts(query,{
+      prior,now,
+      records:({since,until},kinds,cursor)=>history.iterate(key,since,cursor?.at??until,cursor?.seq??0,JSON.stringify(kinds)),
       visible:row=>allowed(row,state),
       activity:range=>review?.activity(state.omitted,range),
       parents:ids=>evidence.all(JSON.stringify(ids))
     });
+    if(!next)return {rows};
+    const token=randomUUID(),until=now+300000;
+    for(const [id,page] of pages)if(page.until<=now||pages.size>=64)pages.delete(id);
+    pages.set(token,{...next,key,channel,version,query,until});
+    return {rows,next:token,until};
   }
   async function handle({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
@@ -846,7 +863,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{saved:true}};
     }
     if (!['read','recent','toggle','forget','clear','keep','style','pace','pause','priority'].includes(action)) throw invalid();
-    const question=scoped&&action==='read'&&exact('episode')&&episodeQuestion(body.episode);
+    const question=scoped&&action==='read'&&(exact('episode')||exact('episode','before'))&&episodeQuestion(body.episode);
+    if(question&&Object.hasOwn(body,'before')&&(question.mode!=='older'||typeof body.before!=='string'||body.before.length!==36))throw invalid();
     const review=scoped&&action==='read'&&(body.quick===true||question)?await works.review?.(null,body.work):null;
     const target=comparing?body.compare.work:scoped&&action==='read'&&!body.quick&&!question?body.work:null;
     const key=target&&keyOf(target.kind,target.id);
@@ -863,8 +881,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         row.area===body.area && row.workKey===selected?.key && allowed(row,state)).sort(firstRecalled)[0];
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
-      if(question)return {data:{enabled:state.enabled,automatic:state.auto.enabled,recording:state.recording,
-        episode:episode(selected?.key,question,review)}};
+      if(question){
+        const {rows,next}=episode(selected?.key,question,review,body.before);
+        return {data:{enabled:state.enabled,automatic:state.auto.enabled,recording:state.recording,
+          episode:rows,...(next?{next}:{})}};
+      }
       if (!exact() && !(exact('quick') && body.quick===true && !paged)) throw invalid();
     } else if (action==='pace') {
       if(!paged&&exact())return {data:paceInfo(state,reasons.read())};

@@ -1,4 +1,5 @@
 import { appRequest } from '../../shared/app-request.js';
+import { episodeQuestion } from '../../shared/reminique-episodes.js';
 
 // Private answers must always reflect the current exclusions and work revision.
 // Embedded editors can supply their own transport without changing the protocol.
@@ -15,7 +16,16 @@ export const thumbnail = id => picturePath(id) + '/thumbnail';
 export const mediaFile = id => picturePath(id) + '/file';
 
 export const connections = post('connections');
-export const continuity = post('continuity');
+const requestContinuity = post('continuity');
+let earlier;
+export async function continuity(body, signal, fetcher) {
+  if (!body.episode) return requestContinuity(body, signal, fetcher);
+  // Per tab, in memory only. The server checks the current work and consent.
+  const before = episodeQuestion(body.episode)?.mode === 'older' && earlier;
+  const data = await requestContinuity(before ? { ...body, before } : body, signal, fetcher);
+  earlier = data.next;
+  return data;
+}
 export const dreams = post('dreams');
 export const impressions = post('impressions');
 
