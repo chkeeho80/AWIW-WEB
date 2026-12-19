@@ -18,18 +18,29 @@ export const mediaFile = id => picturePath(id) + '/file';
 export const connections = post('connections');
 const requestContinuity = post('continuity');
 let earlier;
+let turn = 0;
+function endRecall() {
+  earlier = undefined;
+  turn++;
+}
 export async function continuity(body, signal, fetcher) {
-  if (!body.episode) return requestContinuity(body, signal, fetcher);
-  // Per tab, in memory only. The server checks the current work and consent.
-  const before = episodeQuestion(body.episode)?.mode === 'older' && earlier;
+  const namedRead = body.action === 'read' && body.work && body.subject;
+  if (!body.episode && !namedRead) return requestContinuity(body, signal, fetcher);
+  // Keep one opaque reference per tab. A later submission or a cleared
+  // conversation invalidates even a response that is still in flight.
+  const question = episodeQuestion(body.episode);
+  const before = (question?.mode === 'older' || question?.relative || question?.repeatTask) && earlier;
+  endRecall();
+  const current = turn;
   const data = await requestContinuity(before ? { ...body, before } : body, signal, fetcher);
-  earlier = data.next;
+  if (current === turn && !signal?.aborted) earlier = data.next || data.anchor;
   return data;
 }
 export const dreams = post('dreams');
 export const impressions = post('impressions');
 
 export const memoryData = {
+  endRecall,
   space: signal => read(root + 'space', signal),
   flashback: signal => read(root + 'flashback', signal),
   brief: signal => read(root + 'brief?' + new URLSearchParams({timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone}), signal),

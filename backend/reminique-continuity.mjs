@@ -759,10 +759,23 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       quietUntil:relationship.quietUntil,nextAt:Math.max(questions.nextAt,checkIns?.until||0),
       pattern:checkIns?.pattern||'usual',adaptive:relationship.enabled};
   }
-  // Keep only a short-lived query and read positions. Never cache answers,
-  // raw sentences or asset ids. Pages are bound to the original work and link.
+  // Pages and follow-ups share one bounded store of positions, never raw
+  // sentences, answers or asset IDs. Binding includes the work and link.
   const pages=new Map();
   const episodeVersion=state=>JSON.stringify([state.revision,state.auto.revision,memoryHistory.workVersion?.(),[...state.omitted].sort()]);
+  function cursor(key,channel,version,position,paged=false){
+    const now=Date.now(),token=randomUUID(),until=now+300000;
+    for(const [id,page] of pages)if(page.until<=now||pages.size>=64)pages.delete(id);
+    pages.set(token,{...position,key,channel,version,until});
+    return paged?{next:token,until}:{anchor:token,until};
+  }
+  function decisionCursor(key,channel,subject,rows){
+    const state=settings();
+    if(!state.active||!key||!subject)return;
+    const current=rows.filter(r=>r.workKey===key&&r.subject===subject&&!r.past&&!r.paused&&
+      (r.kind==='plan'||r.kind==='pending')&&!isResting(r)&&!progressOf(r));
+    if(current.length===1)return cursor(key,channel,episodeVersion(state),{decisionId:current[0].id});
+  }
   async function readEpisode(key,query,review,before,channel,signal,live){
     if(query.mode!=='meaning')return episode(key,query,review,before,channel);
     const empty={rows:[]},state=settings();
@@ -792,23 +805,28 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const state=settings(),empty={rows:[]},now=Date.now();
     if(!key||!query||query.mode==='unclear'||query.mode==='meaning'||!state.active)return empty;
     const version=episodeVersion(state);
-    const prior=query.mode==='older'?pages.get(before):undefined;
-    if(query.mode==='older'){
-      if(!prior||prior.key!==key||prior.channel!==channel||prior.version!==version||prior.until<=now)return empty;
-      query=prior.query;
+    const older=query.mode==='older';
+    const position=pages.get(before);
+    const repeat=query.repeatTask&&position?.task===query.key&&position.key===key&&position.channel===channel;
+    const prior=older||query.relative||repeat?position:undefined;
+    if(older||query.relative||repeat){
+      if(!prior||prior.key!==key||prior.channel!==channel||prior.version!==version||prior.until<=now||
+         older!==!!prior.query)return empty;
+      // The star consumes a cursor once. Synavique can retry a provider
+      // within the same accepted turn and binds the cursor to that turn.
+      if(!older&&!channel)pages.delete(before);
+      if(older)query=prior.query;
     }
-    const {rows,next}=episodeFacts(query,{
+    const {rows,next,anchor}=episodeFacts(query,{
       prior,now,
       records:({since,until},kinds,cursor)=>history.iterate(key,since,cursor?.at??until,cursor?.seq??0,JSON.stringify(kinds)),
-      visible:row=>allowed(row,state),
+      visible:row=>row.workKey===key&&allowed(row,state),
       activity:range=>review?.activity(state.omitted,range),
-      parents:ids=>evidence.all(JSON.stringify(ids))
+      parents:ids=>evidence.all(JSON.stringify(ids)),
+      solutionsFor:id=>remedies.iterate(key,id)
     });
-    if(!next)return {rows};
-    const token=randomUUID(),until=now+300000;
-    for(const [id,page] of pages)if(page.until<=now||pages.size>=64)pages.delete(id);
-    pages.set(token,{...next,key,channel,version,query,until});
-    return {rows,next:token,until};
+    if(!next&&!anchor)return {rows};
+    return {rows,...cursor(key,channel,version,next?{...next,query}:anchor,!!next)};
   }
   async function handle({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
@@ -889,8 +907,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{saved:true}};
     }
     if (!['read','recent','toggle','forget','clear','keep','style','pace','pause','priority'].includes(action)) throw invalid();
+    const namedRead=scoped&&!paged&&action==='read'&&exact('subject')&&typeof body.subject==='string'&&body.subject.length<=80;
     const question=scoped&&action==='read'&&(exact('episode')||exact('episode','before'))&&episodeQuestion(body.episode);
-    if(question&&Object.hasOwn(body,'before')&&(question.mode!=='older'||typeof body.before!=='string'||body.before.length!==36))throw invalid();
+    if(question&&Object.hasOwn(body,'before')&&(!question.relative&&!question.repeatTask&&question.mode!=='older'||typeof body.before!=='string'||body.before.length!==36))throw invalid();
     const review=scoped&&action==='read'&&(body.quick===true||question)?await works.review?.(null,body.work):null;
     const target=comparing?body.compare.work:scoped&&action==='read'&&!body.quick&&!question?body.work:null;
     const key=target&&keyOf(target.kind,target.id);
@@ -908,12 +927,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       return {data:{id:last?.id??null}};
     } else if (action==='read') {
       if(question){
-        const {rows,next}=await readEpisode(selected?.key,question,review,body.before,undefined,signal);
+        const {rows,next,anchor}=await readEpisode(selected?.key,question,review,body.before,undefined,signal);
         signal?.throwIfAborted();
         return {data:{enabled:state.enabled,automatic:state.auto.enabled,recording:state.recording,
-          episode:rows,...(next?{next}:{})}};
+          episode:rows,...(next?{next}:{}),...(anchor?{anchor}:{})}};
       }
-      if (!exact() && !(exact('quick') && body.quick===true && !paged)) throw invalid();
+      if (!namedRead && !exact() && !(exact('quick') && body.quick===true && !paged)) throw invalid();
     } else if (action==='pace') {
       if(!paged&&exact())return {data:paceInfo(state,reasons.read())};
       if(!exact('revision','mode','relationshipRevision')||!['active','occasional','manual','today'].includes(body.mode))throw invalid();
@@ -990,10 +1009,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       const comparison=situation&&canCompare(row)&&compare(row);
       return {...row,paused,...(situation?{situation}:{}),...(comparison?{comparison}:{})};
     });
+    const anchor=namedRead&&decisionCursor(selected?.key,undefined,body.subject,memories)?.anchor;
     const activity=review&&latest.active&&review.activity(latest.omitted);
     return {data:{revision:latest.revision,enabled:latest.enabled,recording:latest.recording,automatic:latest.auto.enabled,
       style:latest.auto.style,questions:journal.enabled && questions.enabled,...paceInfo(latest,journal),memories,
-      ...(page?{journal:page.info}:{}),...(resting?{resting:true}:{}),
+      ...(anchor?{anchor}:{}),...(page?{journal:page.info}:{}),...(resting?{resting:true}:{}),
       ...(activity?.length?{activity}:{}),
       ...(scoped && latest.active?{work:selected||null}:{})}};
   }
@@ -1058,7 +1078,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return topic&&!state.omitted.has(topic)&&cause!=='corrected'?[{topic,value,cause,at}]:[];
       });
   }
-  return {prepare,handle,close,explainReuse,snapshot,episode,readEpisode,experience,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
+  return {prepare,handle,close,explainReuse,snapshot,episode,readEpisode,decisionCursor,experience,capture,forecast,reportTime:()=>reserve(1),recordTrial,rememberReaction,rememberRetry,dreamTurn,rememberDecision,rememberTurn,preferenceSignals,enabled:()=>settings().active,
     character:(request,experiences)=>personality.handle(request,journal,experiences),
     localVoice:async events=>personality.local(await journal(),events)};
 }

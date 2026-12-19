@@ -275,6 +275,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if (request) { request.abort();return; }
     const message=draft.value.trim();
     const intent=localIntent(message,!provider&&!lookup);
+    if(!intent?.episode)memoryData.endRecall();
     if(intent){draftSources.clear();proposals.clear();}
     if(intent?.action==='association'||intent?.action==='propose'||intent?.scoped){
       draft.value='';grow();state();association.open(intent.action==='propose'?{request:true}:undefined);return;
@@ -474,6 +475,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-cancel]').onclick=()=>{confirmClear(false);$('[data-clear]').focus();};
   $('[data-clear]').onclick=()=>{
     if ($('[data-cancel]').hidden) {confirmClear(true);$('[data-cancel]').focus();return;}
+    request?.abort();memoryData.endRecall();
     reading?.abort();history.length=0;draftSources.clear();proposals.clear();invitation='';log.replaceChildren();
     draft.value='';grow();menu(false);state();
     if (provider) feedback();

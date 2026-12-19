@@ -279,7 +279,10 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       return forecastLabel(answer.forecast,L);
     }
     if((intent.focus||intent.episode)&&!scope.work)return L('저장한 작품을 열고 다시 물어봐 줘.','Open a saved work and ask again.');
-    const info=await api({action:'read',...scope,...(intent.episode?{episode:intent.episode}:intent.action==='decisions'||intent.focus?{}:{quick:true})},signal);
+    const lookup=intent.episode?{episode:intent.episode}:
+      intent.action==='decisions'&&intent.subject&&scope.work?{subject:intent.subject}:
+      intent.action==='decisions'||intent.focus?{}:{quick:true};
+    const info=await api({action:'read',...scope,...lookup},signal);
     if(identity(scope.work)!==identity(currentWork().work))throw new Error('409');
     if (intent.action==='pause') {
       await api({...intent,revision:info.relationshipRevision},signal);

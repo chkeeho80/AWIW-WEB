@@ -137,7 +137,28 @@ function episodePage(facts,prior,range){
 
 // Rebuild on explicit recall. No second transcript, index or stored answer
 // can bypass a forget, a new exclusion or a change in priority.
-export function episodeFacts(query,{records,visible,activity,parents,prior,now=Date.now()}){
+export function episodeFacts(query,{records,visible,activity,parents,solutionsFor,prior,now=Date.now()}){
+  if(query.direction){
+    // A topic may have changes to its volume or other attributes. Walk
+    // only the exact subject, stopping even at a hidden or retired entry.
+    if(!prior?.decisionId)return {rows:[]};
+    const [record]=parents([prior.decisionId]);
+    const original=record&&verifiedEpisodeRecord(record,visible,now,true);
+    if(!original)return {rows:[]};
+    let ready=query.direction==='current';
+    for(const item of records(windowFor({},now),kinds.decision)){
+      if(!ready){ready=item.id===original.id;continue;}
+      if(JSON.parse(item.content).subject!==original.decision.subject)continue;
+      const match=verifiedEpisodeRecord(item,visible,now,query.direction==='previous');
+      if(!match||progressOf(match.decision))break;
+      const {kind,text}=match.decision;
+      return {rows:[{type:'episode',date:localDateKey(item.at),stage:kind==='pending'?'pending':'decision',text}],
+        anchor:{decisionId:item.id}};
+    }
+    return {rows:[]};
+  }
+  const stopId=prior?.stopId;
+  if(query.relative&&!(query.mode==='edits'?prior?.editSeq:stopId))return {rows:[]};
   const range=prior?.range??windowFor(query,now);
   const inside=at=>at>=range.since&&at<range.until;
   const previous=previousOccasion(query.when);
@@ -179,18 +200,31 @@ export function episodeFacts(query,{records,visible,activity,parents,prior,now=D
       // Without a date stop at the latest occurrence, even if unresolved.
       // “지난번” asks for the most recent verified pair. A dated question
       // selects by solution date, including when the stop was earlier.
-      if(fix||(!previous&&!row.faded&&!answer))answer={at,text:decision.text,fix};
+      if(fix||(!previous&&(!row.faded||stopId)&&!answer))answer={id:record.id,task:step.key,at,text:decision.text,fix};
       return !query.when||!!fix;
     }
-    if(!linkedOnly)add(record,'stopped',decision.text);
+    if(!linkedOnly)add(record,'stopped',decision.text,undefined,{task:step.key});
     if(fix)add(fix,'solution',fix.text,inside(at)?{problem:decision.text}:undefined,{parent:row.id,problemAt:at});
   }
   if(query.mode!=='edits'){
     // Newest first. Stop after enough verified answers, never after a
     // fixed number of candidates from unrelated subjects or hidden rows.
-    const count=previous&&(query.mode==='decision'||query.mode==='cause')?1:limit+1;
-    for(const record of records(range,kinds[query.mode],prior?.journal)){
-      if(collect(record)||facts.length>=count)break;
+    if(stopId){
+      // Follow the stop's identity even across midnight or another stop on
+      // the same task. Only re-read solutions explicitly linked to this stop.
+      if(query.mode==='solution'){
+        for(const fix of solutionsFor(stopId)){
+          collect(fix);
+          if(solutions.has(stopId))break;
+        }
+      }
+      const [stop]=parents([stopId]);
+      if(stop?.kind==='pending')collect(stop);
+    }else{
+      const count=previous&&(query.mode==='decision'||query.mode==='cause')?1:limit+1;
+      for(const record of records(range,kinds[query.mode],prior?.journal)){
+        if(collect(record)||facts.length>=count)break;
+      }
     }
     // Only fetch missing originals. The date or display limit can have
     // ended the scan before a referenced stop.
@@ -209,5 +243,20 @@ export function episodeFacts(query,{records,visible,activity,parents,prior,now=D
       if(inside(change.at))add(change,'edited',activityLabel(change,ko=>ko),undefined,{edit:change});
     }
   }
-  return episodePage(facts,prior,range);
+  const page=episodePage(facts,prior,range);
+  const editSeq=query.mode==='edits'&&facts.map(f=>f.seq).join(',');
+  if(prior?.editSeq&&(page.next||prior.editSeq!==editSeq))return {rows:[]};
+  if(page.next||prior?.journal||prior?.edits)return page;
+  if(query.mode==='decision'&&facts.length===1&&['pending','decision'].includes(facts[0].row.stage)){
+    page.anchor={decisionId:facts[0].id};
+  }else if(query.mode==='solution'&&answer){
+    page.anchor={stopId:answer.id,task:answer.task};
+  }else if(query.mode==='cause'&&facts.length===1){
+    page.anchor={stopId:facts[0].id,task:facts[0].task};
+  }else if(query.mode==='edits'&&facts.length&&page.rows.every(r=>r.date===page.rows[0].date)){
+    // A day's displayed edits may be replayed as a group, never widened
+    // to a fresh page if one of the assets is no longer available.
+    page.anchor={range,editSeq};
+  }
+  return page;
 }
