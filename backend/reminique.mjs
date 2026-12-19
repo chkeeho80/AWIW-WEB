@@ -248,9 +248,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (path==='/api/reminique/picture-adoption') {
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local memory map.');
-        const {asset,action,token}=body||{};
+        const {asset,action,token,before:cursor}=body||{};
+        const paged=action==='read'&&Number.isSafeInteger(cursor)&&cursor>0;
         if (query.size || typeof asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(asset) ||
-            !['read','confirm','clear'].includes(action) || Object.keys(body).length!==(action==='read'?2:3) ||
+            !['read','confirm','clear'].includes(action) || Object.keys(body).length!==(action==='read'&&!paged?2:3) ||
             (action!=='read' && (typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))))
           throw fail(400,'Choose one edit version.');
         const available=()=>!excluded.has(asset) && memoryHistory?.recording?.();
@@ -259,7 +260,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const experience=await pictureSignals({...signals,signal});
         signal?.throwIfAborted();
         if (!available() || image(asset).revision!==before) throw fail(409,'Picture changed.');
-        return {data:editMemory.review(experience.decisions(),asset,action,token)};
+        return {data:editMemory.review(experience.decisions(),asset,action,token,cursor)};
       }
       const draft=path==='/api/reminique/picture-draft';
       const combinations=draft || path==='/api/reminique/picture-combinations';

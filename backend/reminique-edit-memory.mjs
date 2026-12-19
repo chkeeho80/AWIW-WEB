@@ -1,3 +1,4 @@
+import { inTransaction } from './app-database.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { randomUUID } from 'node:crypto';
 
@@ -10,12 +11,28 @@ export function createEditMemory(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS memory_image_finals(
     root TEXT PRIMARY KEY,asset TEXT NOT NULL,path TEXT NOT NULL,stamp TEXT NOT NULL,
     at TEXT NOT NULL,token TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS memory_image_past_finals(
+      seq INTEGER PRIMARY KEY,root TEXT NOT NULL,asset TEXT NOT NULL,path TEXT NOT NULL,
+      stamp TEXT NOT NULL,at TEXT NOT NULL,replaced TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS memory_final_by_root ON memory_image_past_finals(root,seq);
+    CREATE TRIGGER IF NOT EXISTS memory_forget_past_final AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_image_past_finals WHERE NEW.asset IN (SELECT value FROM json_each(memory_image_past_finals.path));
+    END;
     CREATE TRIGGER IF NOT EXISTS memory_forget_image_final AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_image_finals WHERE NEW.asset IN (SELECT value FROM json_each(memory_image_finals.path));
     END;`);
   const all=db.prepare('SELECT root,asset,stamp,at,token FROM memory_image_finals');
   const put=db.prepare('INSERT OR REPLACE INTO memory_image_finals VALUES(?,?,?,?,?,?)');
   const remove=db.prepare('DELETE FROM memory_image_finals WHERE root=?');
+
+  // Old installations already have the current row. Move it to history only
+  // when the user replaces a still-verifiable choice, never on a gallery scan.
+  const current=db.prepare('SELECT token FROM memory_image_finals WHERE root=?');
+  const archive=db.prepare(`INSERT INTO memory_image_past_finals(root,asset,path,stamp,at,replaced)
+    SELECT root,asset,path,stamp,at,? FROM memory_image_finals WHERE root=?`);
+  const forget=db.prepare('DELETE FROM memory_image_past_finals WHERE root=?');
+  const past=db.prepare(`SELECT seq,root,asset,stamp,at,replaced FROM memory_image_past_finals
+    WHERE root=? AND seq<? ORDER BY seq DESC`);
 
   function resolve(snapshot,picks,referenced,partial=false) {
     const tree=snapshot?.lineage?.();
@@ -43,12 +60,13 @@ export function createEditMemory(db) {
       return path.reverse();
     }
     const stamp=path=>receiptKey(path.map(id=>[id,versions.get(id).signature]));
+    const valid=row=>versions.has(row.asset) && (roots.get(row.asset)??row.asset)===row.root &&
+      stamp(pathTo(row.asset))===row.stamp;
     for (const row of all.iterate()) {
       const work=works.get(row.root);
       if (!work) continue;
       work.token=row.token;
-      if (!versions.has(row.asset) || (roots.get(row.asset)??row.asset)!==row.root ||
-          stamp(pathTo(row.asset))!==row.stamp) continue;
+      if (!valid(row)) continue;
       work.final=row.asset;
       work.at=row.at;
     }
@@ -69,24 +87,41 @@ export function createEditMemory(db) {
       else work.state=picked.size||reused.size ? 'mixed':'open';
       if (work.chosen) work.path=pathTo(work.chosen);
     }
-    return {tree,works,pathTo,stamp};
+    return {tree,works,pathTo,stamp,valid};
   }
 
   // Bind confirmation to the displayed version, its entire path and the
   // previous decision. A different tab cannot replace a newer decision.
-  function review(memory,id,action,token) {
-    const {tree,works,pathTo,stamp}=memory||{};
+  function review(memory,id,action,token,before=Number.MAX_SAFE_INTEGER) {
+    const {tree,works,pathTo,stamp,valid}=memory||{};
     const work=works?.get(tree.roots.get(id)??id);
     if (!work || !tree.versions.has(id)) throw fail(409,'Edit history is unavailable.');
     const path=pathTo(id);
     const version=()=>receiptKey([stamp(path),work.token,work.final]);
     if (action!=='read') {
       if (token!==version()) throw fail(409,'Review the current version again.');
-      if (action==='clear' && work.final===id) remove.run(work.root);
-      else if (action==='confirm' && work.final!==id) {
-        put.run(work.root,id,JSON.stringify(path),stamp(path),new Date().toISOString(),randomUUID());
-      } else throw fail(409,'The final version changed.');
-      return {updated:true};
+      return inTransaction(db,()=>{
+        if (current.get(work.root)?.token!==work.token) throw fail(409,'The final version changed.');
+        if (action==='clear' && work.final===id) {
+          remove.run(work.root);
+          forget.run(work.root);
+        } else if (action==='confirm' && work.final!==id) {
+          const at=new Date().toISOString();
+          if (work.final) archive.run(at,work.root);
+          put.run(work.root,id,JSON.stringify(path),stamp(path),at,randomUUID());
+        } else throw fail(409,'The final version changed.');
+        return {updated:true};
+      });
+    }
+    // Only the local review for this work reads the archive. It never
+    // contributes a second vote or promotes an older selection.
+    const previous=[];
+    let cursor,next;
+    for (const row of past.iterate(work.root,before)) {
+      if (!valid(row)) continue;
+      if (previous.length===12) { next=cursor; break; }
+      previous.push({id:row.asset,confirmedAt:row.at,replacedAt:row.replaced});
+      cursor=row.seq;
     }
     const {changes,versions}=tree;
     const summary=new Map(),steps=[];
@@ -104,7 +139,7 @@ export function createEditMemory(db) {
     }
     const route=work.path??path;
     for (const key of route.slice(-12)) steps.push(versionInfo(key));
-    return {state:work.state,confirmedAt:work.at,chosen:work.chosen,total:work.members.length,
+    return {state:work.state,confirmedAt:work.at,chosen:work.chosen,previous,next,total:work.members.length,
       current:versionInfo(id),token:version(),steps,depth:route.length,
       evidence:work.members.filter(key=>work.picked.has(key)||work.reused.has(key)).slice(0,12).map(versionInfo),
       repeated:[...summary].filter(([,count])=>count>1).map(([field,count])=>({field,count}))};
