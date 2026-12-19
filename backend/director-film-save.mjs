@@ -2,7 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
-import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
+import { OWNED_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
 import { fileSignatureMs as signature, strictlyInsidePath as inside, caseKey as fold } from './file-paths.mjs';
 import { fail } from './app-error.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';

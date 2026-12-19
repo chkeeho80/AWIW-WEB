@@ -1,4 +1,4 @@
-import { classifyModelFamily } from '../src/model-families.js';
+import { classifyModelFamily } from '../shared/model-families.js';
 import { galleryMetadataRevisionSql } from './gallery-metadata.mjs';
 import { GALLERY_RELATIONS_REVISION } from './gallery-relations-index.mjs';
 import { GALLERY_SEARCH_REVISION } from './gallery-search.mjs';

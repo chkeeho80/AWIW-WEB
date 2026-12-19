@@ -1,4 +1,4 @@
-import { expressionFields, expressionLabel } from './reminique-expression-fields.js';
+import { expressionFields, expressionLabel } from '../shared/reminique-expression-fields.js';
 // Only the local history panel reads these summaries. No per-work links,
 // prompts, paths or private experience counts go into provider requests.
 export function renderModelExperience(data,L,esc) {

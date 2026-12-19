@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { SYNAVIQUE_PROVIDERS } from '../src/synavique-provider-ids.js';
+import { SYNAVIQUE_PROVIDERS } from '../shared/synavique-provider-ids.js';
 import { resolveProviderCommand, subscriptionEnvironment, terminateProviderProcess } from './synavique-providers.mjs';
 
 /** Local UI starts only a fixed native account-login command, never caller args. */

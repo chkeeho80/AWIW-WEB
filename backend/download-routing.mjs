@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { FAMILY_ORDER } from '../src/model-families.js';
-import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES, downloadCategory } from '../src/download-categories.js';
+import { FAMILY_ORDER } from '../shared/model-families.js';
+import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES, downloadCategory } from '../shared/download-categories.js';
 import { fail } from './civitai-client.mjs';
 import { containsPath, pathKey } from './file-paths.mjs';
 import { isPlainObject as plainObject } from './plain-values.mjs';

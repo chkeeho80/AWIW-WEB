@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { FAMILY_ORDER, classifyModelFamily } from '../src/model-families.js';
+import { FAMILY_ORDER, classifyModelFamily } from '../shared/model-families.js';
 import { containsPath, pathKey, validateDownloadPath, validateDownloadRouting } from './download-routing.mjs';
 
 // These are catalog identities, not guesses from a downloaded filename. Several

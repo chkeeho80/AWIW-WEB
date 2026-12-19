@@ -10,7 +10,7 @@ import { imageEditGenerationOptions } from './comfy-image-edit-generation-option
 import { needsImageEditTranslation } from './image-edit-prompt-assist.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { verifiedCharacterOutput } from './generation-output-folders.mjs';
-import { GENERATION_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
+import { GENERATION_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { boundedWebpPreview } from './bounded-image-preview.mjs';
 

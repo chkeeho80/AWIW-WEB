@@ -1,5 +1,5 @@
 import { topicName, valueName, reasonLabel } from './reminique-labels.js';
-import { synaviqueProviderName } from './synavique-provider-ids.js';
+import { synaviqueProviderName } from '../shared/synavique-provider-ids.js';
 import { getLocale } from '../shared/i18n.js';
 
 const L=(ko,en)=>getLocale()==='ko'?ko:en;

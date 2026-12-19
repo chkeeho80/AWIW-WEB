@@ -72,7 +72,7 @@ export function correctionFor(review) {
 export async function correctPicture(buffer, job) {
   const adjustments = correctionFor(job.review);
   if (!adjustments) return null;
-  const {applyPhotoAdjustments} = await import('../src/image-postprocessing-photo.js');
+  const {applyPhotoAdjustments} = await import('../shared/image-postprocessing-photo.js');
   const {default:sharp} = await import('sharp');
   const {data,info:{width,height}} = await (await decode(buffer)).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});
   const pixels = new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength);

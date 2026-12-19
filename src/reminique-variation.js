@@ -1,4 +1,4 @@
-import { expressionLabel } from './reminique-expression-fields.js';
+import { expressionLabel } from '../shared/reminique-expression-fields.js';
 
 // Previewing a change is local. The caller still owns the Apply action.
 export function variationPicker(doc,items,english,onChange){

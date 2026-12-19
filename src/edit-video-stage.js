@@ -10,7 +10,7 @@ import { videoEditUpscaleStatus, videoEditUpscaleWithDefaults } from './edit-vid
 import { videoEditResultState } from './edit-video-view.js';
 import { createImagePostprocessingSignature } from './image-postprocessing-signature.js';
 import './locales/edit-video-stage.js';
-import { environmentForNewWork } from './composer-execution-environment.js';
+import { environmentForNewWork } from '../shared/composer-execution-environment.js';
 import { escapeHtml as h } from './html-escape.js';
 
 const tr = (key, values) => t('editVideoStage.' + key, values);

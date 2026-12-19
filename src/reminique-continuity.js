@@ -1,11 +1,11 @@
-import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, asksHypothesisReview, hypothesisReviewLabel, reuseReason, reuseReasonLabel } from './reminique-forecast.js';
-import { episodeQuestion, episodeText } from './reminique-episodes.js';
-import { workQuestion } from './reminique-work-questions.js';
-import { matchesWorkContext, stepLabel } from './reminique-work-steps.js';
-import { activityLabel, asksWorkHistory } from './reminique-work-activity.js';
+import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, asksHypothesisReview, hypothesisReviewLabel, reuseReason, reuseReasonLabel } from '../shared/reminique-forecast.js';
+import { episodeQuestion, episodeText } from '../shared/reminique-episodes.js';
+import { workQuestion } from '../shared/reminique-work-questions.js';
+import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js';
+import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activity.js';
 import { reasonLabel } from './reminique-labels.js';
 import { propose } from './reminique-connections.js';
-import { sameDecisionTopic } from './reminique-decisions.js';
+import { sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { byRecall, resting, recallLabel, recallIntent, renderRecall } from './reminique-recall.js';
 
 const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',

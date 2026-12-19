@@ -1,5 +1,5 @@
 // @ts-check
-import { snapVideoFrameCount, videoFrameLimits } from './composer-video-duration.js';
+import { snapVideoFrameCount, videoFrameLimits } from '../shared/composer-video-duration.js';
 import { samplingLoraMatches, samplingProfileLoras, upgradeVideoSampling } from './composer-video-sampling.js';
 import { restoreVideoReferences } from './composer-video-references.js';
 

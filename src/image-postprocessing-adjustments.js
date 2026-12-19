@@ -1,5 +1,5 @@
 import { getLocale, enKo as text } from '../shared/i18n.js';
-import {normalizePhotoAdjustments,photoAdjustmentsFromState,photoAdjustmentStatePatch,photoAdjustmentAttribute} from './image-postprocessing-photo.js';
+import {normalizePhotoAdjustments,photoAdjustmentsFromState,photoAdjustmentStatePatch,photoAdjustmentAttribute} from '../shared/image-postprocessing-photo.js';
 import { escapeHtml } from './html-escape.js';
 
 const escape = escapeHtml;

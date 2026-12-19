@@ -1,7 +1,7 @@
 import { modelExample } from './reminique-recovery.mjs';
 import { currentVisualModel } from './reminique-image-knowledge.mjs';
 import { judgePairing } from './reminique-pair-outcomes.mjs';
-import { wantsImagePair } from '../src/reminique-pair-intent.js';
+import { wantsImagePair } from '../shared/reminique-pair-intent.js';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { receiptKey } from './reminique-creation.mjs';
 import { specifiesPictureLook } from './reminique-style.mjs';

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { nativeLines, speechRule, videoShotFrames } from './director-canvas-frames.mjs';
 import { runFfmpeg } from './director-canvas-join.mjs';
-import { environmentForNewWork } from '../src/composer-execution-environment.js';
+import { environmentForNewWork } from '../shared/composer-execution-environment.js';
 import { waitForJob, jobOver, jobListingFiles } from './job-wait.mjs';
 
 // A character's own voice, found on the Voice page: the video model (FastH3) makes the character say one line in three different

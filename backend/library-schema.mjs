@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { classifyModelFamily } from '../src/model-families.js';
+import { classifyModelFamily } from '../shared/model-families.js';
 import { classifyComponent } from './component-kinds.mjs';
 import { classifyVoiceModelFile } from './voice-model-catalog.mjs';
 import { containsPath as inside } from './file-paths.mjs';

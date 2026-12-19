@@ -14,7 +14,7 @@ import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine }
 import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
-import { environmentForNewWork } from './composer-execution-environment.js';
+import { environmentForNewWork } from '../shared/composer-execution-environment.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 

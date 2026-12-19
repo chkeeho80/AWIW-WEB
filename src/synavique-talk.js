@@ -19,7 +19,7 @@ const esc = escapeHtml;
 const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbnail', fileOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/file';
 const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > n ? value.slice(0, n) + '…' : value; };
 
-import { newComposerEnvironment } from './composer-execution-environment.js';
+import { newComposerEnvironment } from '../shared/composer-execution-environment.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 

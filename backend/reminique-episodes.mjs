@@ -1,4 +1,4 @@
-import { activityLabel } from '../src/reminique-work-activity.js';
+import { activityLabel } from '../shared/reminique-work-activity.js';
 import { progressOf, workDecisions } from './reminique-work-decisions.mjs';
 import { solutionStep } from './reminique-work-context.mjs';
 import { isResting, recallOf } from './reminique-recall.mjs';

@@ -1,4 +1,4 @@
-import { FAMILY_DESCRIPTIONS } from './model-families.js';
+import { FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
 import { visualRecipe, reuseLabel, incompatible } from './reminique-visual-recipe.js';
 import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';

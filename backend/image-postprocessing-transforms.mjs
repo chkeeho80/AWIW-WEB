@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import {applyPhotoAdjustments,photoAdjustmentKeys} from '../src/image-postprocessing-photo.js';
+import {applyPhotoAdjustments,photoAdjustmentKeys} from '../shared/image-postprocessing-photo.js';
 import { fail as appFail } from './app-error.mjs';
 import { isObject as object } from './plain-values.mjs';
 

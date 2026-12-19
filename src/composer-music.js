@@ -1,6 +1,6 @@
 import { mountMusicSettingsDeck } from './composer-music-settings-deck.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
-import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
+import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from '../shared/composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from '../shared/i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
@@ -32,7 +32,7 @@ import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequest } from '../shared/app-request.js';
-import { datedOutputFolder } from './generation-output-folders.js';
+import { datedOutputFolder } from '../shared/generation-output-folders.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';
 
 const STORAGE = 'awiw.composer.music.v1';

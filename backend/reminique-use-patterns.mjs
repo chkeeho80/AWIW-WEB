@@ -1,4 +1,4 @@
-import { isExpression, expressionLabel } from '../src/reminique-expression-fields.js';
+import { isExpression, expressionLabel } from '../shared/reminique-expression-fields.js';
 import { projectOf } from './reminique-preference-scope.mjs';
 import { keyOf } from './reminique-creation.mjs';
 

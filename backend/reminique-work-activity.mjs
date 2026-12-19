@@ -1,4 +1,4 @@
-import { roleTerms } from '../src/reminique-work-activity.js';
+import { roleTerms } from '../shared/reminique-work-activity.js';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 
 // Only field names from this list can be journaled. Job list maintenance

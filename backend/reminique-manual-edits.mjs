@@ -1,4 +1,4 @@
-import { isExpression } from '../src/reminique-expression-fields.js';
+import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionHints } from './reminique-expression.mjs';
 import { useSuggestions } from './reminique-use-patterns.mjs';
 import { setupResultFeedback } from './reminique-result-feedback.mjs';

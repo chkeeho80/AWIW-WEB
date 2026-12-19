@@ -26,7 +26,7 @@ import { ss, noteStudioFlight, mountStudioStage } from './character-studio-stage
 import { rr, ROOM_ROLES, characterRoomView, mountCharacterRoom, mountCharacterPick } from './character-room.js';
 import { createCharacterRoomVoice } from './character-room-voice.js';
 import { normalizeCharacterGeneration, characterReferencePrompt, characterCandidatePrompt, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterReferenceUsesSourceAppearance, characterCurrentView } from './character-studio-state.js';
-import { environmentForNewWork } from './composer-execution-environment.js';
+import { environmentForNewWork } from '../shared/composer-execution-environment.js';
 import { escapeHtml } from './html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 // Appearance values that are numbers: every one in the range can be chosen from the list or typed.

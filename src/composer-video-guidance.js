@@ -1,4 +1,4 @@
-import { videoDurationOptions, requestedVideoFrameCount } from './composer-video-duration.js';
+import { videoDurationOptions, requestedVideoFrameCount } from '../shared/composer-video-duration.js';
 import { videoRecipeFamily as familyOf } from './composer-video-recipe-family.js';
 
 const GiB = 1024 ** 3;

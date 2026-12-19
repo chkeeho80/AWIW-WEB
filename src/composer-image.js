@@ -5,7 +5,7 @@ import { rememberPictureReview, showPictureReview } from './reminique-picture-ev
 import { imagePostprocessingSummaryRows } from './image-postprocessing-summary.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
-import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
+import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from '../shared/composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale, koEn } from '../shared/i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
@@ -39,7 +39,7 @@ import { libraryHasResult, withoutDeletedOutputs } from './create-library-check.
 import { bindStageTilt } from './stage-motion.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequestInit, appRequestError } from '../shared/app-request.js';
-import { GENERATION_OUTPUT_FOLDERS, localDateFolder } from './generation-output-folders.js';
+import { GENERATION_OUTPUT_FOLDERS, localDateFolder } from '../shared/generation-output-folders.js';
 
 const STORAGE = 'awiw.composer.image.v1';
 const tr = (key, values) => t('composerImage.' + key, values);

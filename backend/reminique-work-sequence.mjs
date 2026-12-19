@@ -1,4 +1,4 @@
-import { step, workTarget } from '../src/reminique-work-steps.js';
+import { step, workTarget } from '../shared/reminique-work-steps.js';
 import { isResting } from './reminique-recall.mjs';
 
 // Keep the compound plan in the existing "next" journal slot. A later

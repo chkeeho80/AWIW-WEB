@@ -7,7 +7,7 @@ import sharp from 'sharp';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { inspectModel, MODEL_EXTENSIONS } from './metadata.mjs';
 import { computeModelHashes, HASH_PROFILE_VERSION, SHA256_PROFILE_VERSION } from './model-hashing.mjs';
-import { classifyModelFamily, effectiveModelFamily } from '../src/model-families.js';
+import { classifyModelFamily, effectiveModelFamily } from '../shared/model-families.js';
 import { classifyComponent, COMPONENT_KINDS } from './component-kinds.mjs';
 import { initializeLibrarySchema } from './library-schema.mjs';
 import { createLibraryQueries } from './library-queries.mjs';

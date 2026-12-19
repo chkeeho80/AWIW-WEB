@@ -1,4 +1,4 @@
-import { step, workTarget } from '../src/reminique-work-steps.js';
+import { step, workTarget } from '../shared/reminique-work-steps.js';
 
 // Parse only a positive statement of intent for the current work. The
 // surrounding message must already have passed the work journal's consent,

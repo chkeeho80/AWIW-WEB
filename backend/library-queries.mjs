@@ -1,6 +1,6 @@
 import { fail as error } from './app-error.mjs';
 import path from 'node:path';
-import { effectiveModelFamily, FAMILY_ORDER } from '../src/model-families.js';
+import { effectiveModelFamily, FAMILY_ORDER } from '../shared/model-families.js';
 import { COMPONENT_KINDS } from './component-kinds.mjs';
 import { modelSummary, modelSummaryColumns } from './model-summary.mjs';
 

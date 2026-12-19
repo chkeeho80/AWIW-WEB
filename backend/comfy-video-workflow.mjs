@@ -726,4 +726,4 @@ export function compileVideoWorkflow({ settings, schemas = {}, sourceImage, last
   const graph = graphFor(prompt, schemas);
   return { prompt, graph, settings: s, recipeId: s.recipeId, name: `AWIW · ${profile.name}`, durationSeconds: s.frames / s.fps };
 }
-import { datedOutputFolder } from '../src/generation-output-folders.js';
+import { datedOutputFolder } from '../shared/generation-output-folders.js';

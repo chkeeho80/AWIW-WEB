@@ -2,7 +2,7 @@ import path from 'node:path';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { parseComfyArguments } from './comfy-runtime.mjs';
 import { validateDownloadPath } from './download-routing.mjs';
-import { HUB_DOWNLOAD_ROLES } from '../src/download-categories.js';
+import { HUB_DOWNLOAD_ROLES } from '../shared/download-categories.js';
 
 // Civitai is not attached to a composition's selected execution environment.
 // Its automatic destination is the managed installation; explicit saved and

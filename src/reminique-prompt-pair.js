@@ -1,6 +1,6 @@
 import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
-import { wantsImagePair } from './reminique-pair-intent.js';
+import { wantsImagePair } from '../shared/reminique-pair-intent.js';
 import { chooseOnePicture, pictureChoiceNote } from './reminique-one-picture.js';
 
 const preference='awiw.composer.image.reminique.pairs';

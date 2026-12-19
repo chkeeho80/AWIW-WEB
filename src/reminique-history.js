@@ -1,4 +1,4 @@
-import { editLabel } from './reminique-work-activity.js';
+import { editLabel } from '../shared/reminique-work-activity.js';
 import { getLocale } from '../shared/i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';

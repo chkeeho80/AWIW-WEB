@@ -1,14 +1,14 @@
 import { situationSummary, editResultId, permitsSituation } from './reminique-situation.mjs';
 import { calibratedForecast } from './reminique-forecast-calibration.mjs';
 import { createForecastReview, temperForecast } from './reminique-forecast-review.mjs';
-import { axis, reuseReason } from '../src/reminique-forecast.js';
+import { axis, reuseReason } from '../shared/reminique-forecast.js';
 import { outcomeRequest, captionForecast, forecastSetting, settingTrial } from './reminique-forecast.mjs';
 import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-retries.mjs';
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceTopic, experienceHint, remedyFor } from './reminique-remedies.mjs';
 import { keyOf } from './reminique-creation.mjs';
-import { episodeQuestion } from '../src/reminique-episodes.js';
+import { episodeQuestion } from '../shared/reminique-episodes.js';
 import { episodeFacts, solutionParent } from './reminique-episodes.mjs';
 import { orderSource, orderUses, projectOrders, repeatsAfterPlan, reviseOrder, sameOrder } from './reminique-work-sequence.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -19,7 +19,7 @@ import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
 import { canRecordWork, followUp, musicSubject, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
-import { decisionSubject, subjectOf } from '../src/reminique-decisions.js';
+import { decisionSubject, subjectOf } from '../shared/reminique-decisions.js';
 import { earliestRecall, firstRecalled, isResting, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;

@@ -7,7 +7,7 @@ import { galleryTagKey, normalizeGalleryTag } from './gallery-tags.mjs';
 import { galleryAssetSummary, galleryRecentAssetSummary } from './gallery-records.mjs';
 import { galleryLibraryScope } from './gallery-library-scope.mjs';
 import { initializeGalleryCharacterScope } from './gallery-character-links.mjs';
-import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../src/model-families.js';
+import { classifyModelFamily, FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../shared/model-families.js';
 import { createGalleryModelFamilyIndex, galleryModelFamily } from './gallery-model-families.mjs';
 import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
 import { WORKFLOW_FLAGS, workflowFlagSql } from './gallery-workflow-flags.mjs';

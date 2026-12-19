@@ -9,7 +9,7 @@
 // Sections other than the canvas are written here once and stay (the job history they come from is cut after about 2000 jobs).
 import { bumpGalleryTableRevision } from './gallery-table-revision.mjs';
 import { canvasFolderExclusion } from './canvas-output-folder.mjs';
-import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
+import { OWNED_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
 import { fail as appFail } from './app-error.mjs';
 const failure = message => appFail(400, message);
 export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test', 'legacy'];

@@ -1,5 +1,5 @@
-import { photoAdjustmentAttribute, photoAdjustmentKeys } from '../src/image-postprocessing-photo.js';
-import { styleFields, styleValues } from '../src/reminique-style-fields.js';
+import { photoAdjustmentAttribute, photoAdjustmentKeys } from '../shared/image-postprocessing-photo.js';
+import { styleFields, styleValues } from '../shared/reminique-style-fields.js';
 
 // Read only the final export receipt. Small nudges and neutral controls
 // should not cause the agent to keep pushing an image in one direction.

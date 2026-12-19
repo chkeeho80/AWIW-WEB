@@ -1,6 +1,6 @@
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { madeByScope } from './made-by-scope.mjs';
-import { OWNED_OUTPUT_FOLDERS } from '../src/generation-output-folders.js';
+import { OWNED_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
 // What a canvas makes is saved under its own folder of the managed output (2026-12-16): Canvas/<the usual place>.
 // A picture then never enters the general Images list in the first place, instead of being taken out of it after a
 // canvas claims it. A character's own pictures keep their Characters folder, tests keep theirs, and hidden working

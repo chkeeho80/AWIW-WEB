@@ -1,6 +1,6 @@
 import { createChoicePurposeReader, createRequestMatcher } from './reminique-choice-purpose.mjs';
 import { choiceFields } from './reminique-choice-domains.mjs';
-import { SYNAVIQUE_PROVIDERS } from '../src/synavique-provider-ids.js';
+import { SYNAVIQUE_PROVIDERS } from '../shared/synavique-provider-ids.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
 import { resolve, isAbsolute } from 'node:path';

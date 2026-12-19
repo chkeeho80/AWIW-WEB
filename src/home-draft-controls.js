@@ -1,5 +1,5 @@
 import { variationPicker } from './reminique-variation.js';
-import { expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
+import { expressionLabel, varyExpression, withExpression } from '../shared/reminique-expression-fields.js';
 import { getLocale, koEn as L } from '../shared/i18n.js';
 
 const titles={

@@ -1,4 +1,4 @@
-import { stepLabel } from './reminique-work-steps.js';
+import { stepLabel } from '../shared/reminique-work-steps.js';
 // This panel only uses the companion's local journal. Navigating or reading
 // a memory does not count as another use.
 export function recallIntent(line){

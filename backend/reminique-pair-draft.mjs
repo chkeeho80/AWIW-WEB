@@ -3,7 +3,7 @@ import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 import { resolveHubModelPaths } from './comfy-model-hub-paths.mjs';
 import { fileSignature as revision } from './file-paths.mjs';
-import { newComposerEnvironment } from '../src/composer-execution-environment.js';
+import { newComposerEnvironment } from '../shared/composer-execution-environment.js';
 
 const recipes = new Map(Object.entries({
   checkpoints: {SD15:'sd15-checkpoint',XL:'sdxl-checkpoint',IL:'sdxl-checkpoint',PONY:'sdxl-checkpoint',NAI:'sdxl-checkpoint'},

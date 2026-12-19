@@ -1,7 +1,7 @@
 import { createForecastActions } from './reminique-forecast-actions.mjs';
 import { keyOf } from './reminique-creation.mjs';
 import { trialValues } from './reminique-retries.mjs';
-import { axis, needsCaution, minimumChecks } from '../src/reminique-forecast.js';
+import { axis, needsCaution, minimumChecks } from '../shared/reminique-forecast.js';
 
 const lifetime=30*86400000;
 // The same identity must be computable from a hypothetical setting and a

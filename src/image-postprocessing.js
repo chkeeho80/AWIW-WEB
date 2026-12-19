@@ -10,7 +10,7 @@ import {imagePostprocessingWorkbench} from './image-postprocessing-workbench.js'
 import {imagePostprocessingSummaryRows,renderImagePostprocessingSummary,imagePostprocessingOutputDimensions} from './image-postprocessing-summary.js';
 import {createImagePostprocessingAdjustments} from './image-postprocessing-adjustments.js';
 import {createImagePostprocessingReview} from './image-postprocessing-review.js';
-import {normalizePhotoAdjustments,photoAdjustmentsFromState,preparePhotoDesignState} from './image-postprocessing-photo.js';
+import {normalizePhotoAdjustments,photoAdjustmentsFromState,preparePhotoDesignState} from '../shared/image-postprocessing-photo.js';
 import {renderImageLutList,paintImageLutRamp,imageLutName} from './image-postprocessing-lut-panel.js';
 import {createImagePostprocessingCrop} from './image-postprocessing-crop.js';
 import {bindEditStageTouch} from './edit-stage-touch.js';

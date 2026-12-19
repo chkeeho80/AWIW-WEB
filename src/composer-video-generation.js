@@ -1,5 +1,5 @@
 import { videoComposerCatalog, videoComposerModelRecipes, videoComposerInputModes } from './composer-video-models.js';
-import { videoDurationOptions, videoFrameLimits, videoFpsLimits } from './composer-video-duration.js';
+import { videoDurationOptions, videoFrameLimits, videoFpsLimits } from '../shared/composer-video-duration.js';
 import { videoDecodingSelection } from './composer-video-decoding.js';
 import { composerOutputText, renderComposerOutputSettings } from './composer-output-settings.js';
 

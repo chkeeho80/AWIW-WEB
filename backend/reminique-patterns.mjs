@@ -1,6 +1,6 @@
 import { dayVote, evidenceSources } from './reminique-evidence.mjs';
 import { receiptKey } from './reminique-creation.mjs';
-import { styleFields } from '../src/reminique-style-fields.js';
+import { styleFields } from '../shared/reminique-style-fields.js';
 import { isReminiqueCorrection, pickedStyle, savedGrade } from './reminique-style.mjs';
 
 // Only these switches persist. All observations are derived afresh from the

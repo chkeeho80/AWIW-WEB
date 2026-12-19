@@ -1,4 +1,4 @@
-import { composerExecutionBinding, composerExecutionRequest } from './composer-execution-environment.js';
+import { composerExecutionBinding, composerExecutionRequest } from '../shared/composer-execution-environment.js';
 import { t } from '../shared/i18n.js';
 import './locales/image-editor.js';
 import './locales/image-editor-guided.js';

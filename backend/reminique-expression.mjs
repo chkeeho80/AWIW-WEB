@@ -1,4 +1,4 @@
-import { expressionFields,isExpression,varyExpression,withExpression } from '../src/reminique-expression-fields.js';
+import { expressionFields,isExpression,varyExpression,withExpression } from '../shared/reminique-expression-fields.js';
 import { requestIntent,requestWords } from './reminique-intent.mjs';
 import { parseLine } from './reminique-voice.mjs';
 import { openStyleTopics,styleCues } from './reminique-style.mjs';

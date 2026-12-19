@@ -1,6 +1,6 @@
 import { enKo } from '../shared/i18n.js';
-import { FAMILY_ORDER, FAMILY_DESCRIPTIONS } from './model-families.js';
-import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from './download-categories.js';
+import { FAMILY_ORDER, FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
+import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from '../shared/download-categories.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import { iconPath } from './icons.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';

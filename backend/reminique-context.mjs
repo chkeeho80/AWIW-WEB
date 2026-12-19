@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { styleFields, styleValues } from '../src/reminique-style-fields.js';
+import { styleFields, styleValues } from '../shared/reminique-style-fields.js';
 import { styleLabels } from './reminique-style.mjs';
 import { automaticTopics, requestWords, skipsMemory, shape, duration, audio } from './reminique-intent.mjs';
 

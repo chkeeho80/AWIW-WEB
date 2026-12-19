@@ -1,7 +1,7 @@
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
-import { workQuestion } from '../src/reminique-work-questions.js';
-import { asksForChoice, decisionSubject, subjectOf, workStep, stepSubject } from '../src/reminique-decisions.js';
+import { workQuestion } from '../shared/reminique-work-questions.js';
+import { asksForChoice, decisionSubject, subjectOf, workStep, stepSubject } from '../shared/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
 

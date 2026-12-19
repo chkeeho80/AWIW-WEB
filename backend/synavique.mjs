@@ -1,4 +1,4 @@
-import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../src/synavique-provider-ids.js';
+import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../shared/synavique-provider-ids.js';
 import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
 import { choiceEngines, singleReviewer } from './reminique-choice-domains.mjs';

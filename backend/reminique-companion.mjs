@@ -1,4 +1,4 @@
-import { forecastLabel, reuseReason, reuseReasonLabel } from '../src/reminique-forecast.js';
+import { forecastLabel, reuseReason, reuseReasonLabel } from '../shared/reminique-forecast.js';
 import { keyOf } from './reminique-creation.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { editResultId } from './reminique-situation.mjs';

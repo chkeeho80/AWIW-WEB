@@ -13,7 +13,7 @@ import { placeVideoPromptDock } from './composer-video-layout.js';
 import { logicalRect } from './ui-geometry.js';
 export { restoreVideoDraft, videoFrameCount } from './composer-video-settings.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
-import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from './composer-execution-environment.js';
+import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from '../shared/composer-execution-environment.js';
 import { t, getLocale } from '../shared/i18n.js';
 import { composerHint, modelHubTarget } from './composer-hints.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
@@ -29,7 +29,7 @@ import { resolveComposerLoraAsset, safeComposerLoraPreviewUrl } from './composer
 import { hasPromptTrigger, insertPromptTriggers, relativeOutputFolder } from './composer-prompt-tools.js';
 import { createFolderPicker } from './folder-picker.js';
 import { composerOutputText, renderComposerOutputFolder } from './composer-output-settings.js';
-import { requestedVideoFrameCount, videoDurationOptions, videoFrameLimits, videoFpsLimits } from './composer-video-duration.js';
+import { requestedVideoFrameCount, videoDurationOptions, videoFrameLimits, videoFpsLimits } from '../shared/composer-video-duration.js';
 import { videoDurationGuidance } from './composer-video-guidance.js';
 import './locales/composer-video-guidance.js';
 import { enhanceChoicePickers } from './choice-picker.js';
@@ -64,7 +64,7 @@ import { openVideoPresetEditor } from './composer-video-preset-editor.js';
 import { fetchVideoPresets, sendVideoPreset, matchingVideoPreset, videoPresetRecipe, videoPresetDraft, videoPresetWays, videoPresetPart, videoSamplerControl } from './composer-video-presets.js';
 import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
 import { appRequest, appRequestInit, appRequestError } from '../shared/app-request.js';
-import { datedOutputFolder } from './generation-output-folders.js';
+import { datedOutputFolder } from '../shared/generation-output-folders.js';
 
 const STORAGE = 'awiw.composer.video.v1';
 const tr = (key, values) => t(`composerVideo.${key}`, values);

@@ -1,4 +1,4 @@
-import { axis, parseOutcome } from '../src/reminique-forecast.js';
+import { axis, parseOutcome } from '../shared/reminique-forecast.js';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { canRecordWork, safeLine, skip } from './reminique-work-decisions.mjs';
 import { compareSituation } from './reminique-comparison.mjs';

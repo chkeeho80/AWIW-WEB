@@ -1,17 +1,17 @@
 import { delivered, reactionHint, remedyReaction } from './reminique-remedy-feedback.mjs';
 import { outcomeRequest } from './reminique-forecast.mjs';
-import { forecastHint, reuseReason } from '../src/reminique-forecast.js';
+import { forecastHint, reuseReason } from '../shared/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceTopic } from './reminique-remedies.mjs';
-import { episodeQuestion, episodeText } from '../src/reminique-episodes.js';
+import { episodeQuestion, episodeText } from '../shared/reminique-episodes.js';
 import { orderForHandoff } from './reminique-work-sequence.mjs';
-import { otherWork, workQuestion } from '../src/reminique-work-questions.js';
-import { matchesWorkContext, stepLabel } from '../src/reminique-work-steps.js';
-import { activityLabel, asksWorkHistory } from '../src/reminique-work-activity.js';
+import { otherWork, workQuestion } from '../shared/reminique-work-questions.js';
+import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js';
+import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activity.js';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { instructions, requestIntent, requestWords, shape, audio, tempo } from './reminique-intent.mjs';
 import { disputedTopics, isFollowUp, musicSubject, progressOf, workDecisions } from './reminique-work-decisions.mjs';
-import { sameDecisionTopic } from '../src/reminique-decisions.js';
+import { sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { synaviqueError } from './synavique-store.mjs';
 
 const denied=()=>synaviqueError('작품 연결을 다시 확인해 주세요.',409,'WORK_LINK_CHANGED');

@@ -1,6 +1,6 @@
 import { promises as fs, constants } from 'node:fs';
 import { join, resolve, relative } from 'node:path';
-import { randomUUID, createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
@@ -8,19 +8,17 @@ import { openAppDatabase } from './app-database.mjs';
 import { crc32 } from 'node:zlib';
 import sharp from 'sharp';
 import { readImageMetadata } from './gallery-metadata.mjs';
-import { parseCubeLut, cubeLutNeutralRamp, LUT_MAX_BYTES } from './image-postprocessing-lut.mjs';
+import { parseCubeLut, cubeLutNeutralRamp } from './image-postprocessing-lut.mjs';
 import { managedOutputDirectory, verifiedCharacterOutput } from './generation-output-folders.mjs';
 import { normalizeImageTransformRequest, renderImageTransforms } from './image-postprocessing-transforms.mjs';
 import { createSignatureStore } from './signature-store.mjs';
 import { fail } from './app-error.mjs';
 import { isObject as object } from './plain-values.mjs';
+import { POSTPROCESS_MAX_BYTES, editorImageOptions as options, normalizedImage, digest } from './image-postprocessing-source.mjs';
 
-export const POSTPROCESS_MAX_BYTES = 64 * 1024 * 1024;
 export const POSTPROCESS_UPLOAD_BYTES = 10 * 1024 * 1024;
 export const POSTPROCESS_JSON_LIMIT = Math.ceil(POSTPROCESS_MAX_BYTES / 3) * 4 + 2 * 1024 * 1024;
-const MAX_STATE_BYTES = 512 * 1024, MAX_PIXELS = 40_000_000;
-const options = { limitInputPixels: MAX_PIXELS, animated: false, failOn: 'error' };
-const digest = value => createHash('sha256').update(value).digest('hex');
+const MAX_STATE_BYTES = 512 * 1024;
 const cleanName = value => String(value || 'Image.png').split(/[\\/]/).at(-1).replace(/[\x00-\x1f]/g, '').slice(0, 200) || 'Image.png';
 const idPattern = /^post_[a-f0-9-]{36}$/, lutPattern = /^lut_[a-f0-9]{64}$/;
 const require = createRequire(import.meta.url);
@@ -32,21 +30,6 @@ export function decodePostprocessingImage(value, maxBytes = POSTPROCESS_MAX_BYTE
   if (buffer.length > maxBytes) throw fail(413, `Use a still image smaller than ${Math.floor(maxBytes / 1024 / 1024)} MiB.`);
   if (!buffer.length || buffer.toString('base64') !== match[2]) throw fail(400, 'The image encoding is invalid.');
   return buffer;
-}
-
-async function normalizedImage(buffer) {
-  if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > POSTPROCESS_MAX_BYTES) throw fail(413, 'Use a still image smaller than 64 MiB.');
-  try {
-    const metadata = await sharp(buffer, options).metadata();
-    if (!(['png', 'jpeg', 'webp', 'avif'].includes(metadata.format) || metadata.format === 'heif' && metadata.compression === 'av1') || (metadata.pages || 1) !== 1) throw Error();
-    const { data, info } = await sharp(buffer, options).rotate().toColourspace('srgb').png().toBuffer({ resolveWithObject: true });
-    if (data.length > POSTPROCESS_MAX_BYTES) throw fail(413, 'The normalized image exceeds 64 MiB.');
-    return { buffer: data, width: info.width, height: info.height };
-  } catch (error) { if (error.statusCode) throw error; throw fail(400, 'Choose a readable still PNG, JPEG, WebP or AVIF image up to 40 megapixels.'); }
-}
-
-export async function editorSourceDigest(buffer) {
-  return digest((await normalizedImage(buffer)).buffer);
 }
 
 function stateValue(value) {

@@ -1,7 +1,7 @@
 import { variationPicker } from './reminique-variation.js';
-import { isExpression, expressionLabel, varyExpression, withExpression } from './reminique-expression-fields.js';
+import { isExpression, expressionLabel, varyExpression, withExpression } from '../shared/reminique-expression-fields.js';
 import { getLocale } from '../shared/i18n.js';
-import { resolveVideoDuration } from './composer-video-duration.js';
+import { resolveVideoDuration } from '../shared/composer-video-duration.js';
 
 const writing={
   image:'[data-ci-field="prompt"]',video:'[data-cv-field="prompt"]',

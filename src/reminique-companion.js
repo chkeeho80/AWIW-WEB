@@ -1,5 +1,5 @@
 import { createLight } from './reminique-light.js';
-import { verdictLabel } from './reminique-forecast.js';
+import { verdictLabel } from '../shared/reminique-forecast.js';
 import { currentWork, displayedEditResult, comparisonLabel, localIntent, mountContinuity } from './reminique-continuity.js';
 import { mountDreams } from './reminique-dreams.js';
 import { mountImpressions } from './reminique-impressions.js';

@@ -1,5 +1,5 @@
 import { getLocale } from '../shared/i18n.js';
-import { styleFields } from './reminique-style-fields.js';
+import { styleFields } from '../shared/reminique-style-fields.js';
 import { topicName, valueName, reasonLabel } from './reminique-labels.js';
 import { relationshipPanel, relationshipAction } from './reminique-relationship.js';
 

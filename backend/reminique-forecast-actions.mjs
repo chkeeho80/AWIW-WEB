@@ -1,7 +1,7 @@
 import { forecastValueKey as hash } from './reminique-forecast-causes.mjs';
 import { createForecastLearning } from './reminique-forecast-learning.mjs';
 import { keyOf,receiptKey } from './reminique-creation.mjs';
-import { axis } from '../src/reminique-forecast.js';
+import { axis } from '../shared/reminique-forecast.js';
 import { trialValues } from './reminique-retries.mjs';
 import { observeSituation,permitsSituation } from './reminique-situation.mjs';
 import { inputUse } from './reminique-references.mjs';

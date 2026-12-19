@@ -1,7 +1,7 @@
 import {sharedLiveFetch} from './shared-live-fetch.js';
 import { registerMessages, t } from '../shared/i18n.js';
 import { iconPath } from './icons.js';
-import { newComposerEnvironment } from './composer-execution-environment.js';
+import { newComposerEnvironment } from '../shared/composer-execution-environment.js';
 import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparation.js';
 import { engineState, engineStateOfRow, publishEnvironments, reportEngine, watchEngine } from './comfy-engine.js';
 

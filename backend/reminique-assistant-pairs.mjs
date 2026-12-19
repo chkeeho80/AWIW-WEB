@@ -1,4 +1,4 @@
-import { wantsImagePair } from '../src/reminique-pair-intent.js';
+import { wantsImagePair } from '../shared/reminique-pair-intent.js';
 import { requestWords, skipsMemory } from './reminique-intent.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 

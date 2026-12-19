@@ -1,5 +1,5 @@
 import { createRemedySelection } from './reminique-remedy-selection.mjs';
-import { forecastHint } from '../src/reminique-forecast.js';
+import { forecastHint } from '../shared/reminique-forecast.js';
 import { failedAttempt } from './reminique-remedy-feedback.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { canRecordWork, progressOf } from './reminique-work-decisions.mjs';

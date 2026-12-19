@@ -1,6 +1,6 @@
 import * as z from 'zod/v4';
-import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from '../src/download-categories.js';
-import { FAMILY_ORDER } from '../src/model-families.js';
+import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from '../shared/download-categories.js';
+import { FAMILY_ORDER } from '../shared/model-families.js';
 import { createHttpTool } from './tool-support.mjs';
 
 const levels = ['PG', 'PG13', 'R', 'X', 'XXX'];

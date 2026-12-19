@@ -1,4 +1,4 @@
-import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../src/model-families.js';
+import { classifyModelFamily, FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
 import { executedManagerStack, samplerManager } from './reminique-execution.mjs';
 import { modelExample, savedGeneration } from './reminique-recovery.mjs';
 import { comfySelection, embeddedCivitaiResources, parseGenerationJson } from './gallery-metadata.mjs';

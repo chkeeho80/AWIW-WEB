@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { basename, join } from 'node:path';
 import { COMPONENT_ROLES } from './component-kinds.mjs';
 import { containsPath, inspectDownloadDirectory, pathKey } from './download-routing.mjs';
-import { DOWNLOAD_GROUPS } from '../src/download-categories.js';
+import { DOWNLOAD_GROUPS } from '../shared/download-categories.js';
 
 // Only established folder roles are reused. A generic Assets source is not a
 // generation-model type, and model files are never inspected by setup.

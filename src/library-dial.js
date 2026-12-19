@@ -1,5 +1,5 @@
 import { koEn as L } from '../shared/i18n.js';
-import { FAMILY_DESCRIPTIONS } from './model-families.js';
+import { FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';

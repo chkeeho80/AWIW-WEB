@@ -1,9 +1,9 @@
 import { isDeepStrictEqual } from 'node:util';
-import { isExpression, varyExpression } from '../src/reminique-expression-fields.js';
+import { isExpression, varyExpression } from '../shared/reminique-expression-fields.js';
 import { createHash, randomUUID } from 'node:crypto';
-import { cardSetting, cardValue, standaloneCard } from '../src/reminique-director-fields.js';
+import { cardSetting, cardValue, standaloneCard } from '../shared/reminique-director-fields.js';
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
-import { requestedVideoFrameCount } from '../src/composer-video-duration.js';
+import { requestedVideoFrameCount } from '../shared/composer-video-duration.js';
 import { bindEdit } from './reminique-combinations.mjs';
 import { workControlTokens, isGesture } from './reminique-assist.mjs';
 import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';

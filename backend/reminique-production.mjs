@@ -183,7 +183,7 @@ export async function recordedEdits({db,id,signature,receipts,readImageForEdit,o
   };
   const current=lookup(id);
   if (current?.signature!==signature) return [];
-  const {editorSourceDigest}=await import('./image-postprocessing.mjs');
+  const {editorSourceDigest}=await import('./image-postprocessing-source.mjs');
   const edits=[];
   for (const receipt of receipts) {
     signal?.throwIfAborted();

@@ -1,7 +1,7 @@
 import * as z from 'zod/v4';
 import { readonlyHints } from './tool-support.mjs';
 import { CANVAS_RECIPES, CANVAS_RECIPE_SETS } from '../src/canvas-recipes.js';
-import { environmentForNewWork } from '../src/composer-execution-environment.js';
+import { environmentForNewWork } from '../shared/composer-execution-environment.js';
 
 // The Director canvas and these tools share one owner (/api/canvas). A tool
 // takes the same steps a person takes on the screen — put a card down, wire

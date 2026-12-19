@@ -8,7 +8,7 @@ import { createDirectorRecall } from './reminique-director.js';
 import './locales/director-canvas.js';
 import { CANVAS_RECIPES, CANVAS_RECIPE_SETS, canvasRecipe, firstBlank } from './canvas-recipes.js';
 import { getLocale } from '../shared/i18n.js';
-import { newComposerEnvironment } from './composer-execution-environment.js';
+import { newComposerEnvironment } from '../shared/composer-execution-environment.js';
 import { readUiScale } from './ui-geometry.js';
 import { createSoundPanel } from './director-canvas-sound.js';
 import { createFilmView } from './director-canvas-film.js';

@@ -1,4 +1,4 @@
-import { roleTerms } from './reminique-work-activity.js';
+import { roleTerms } from '../shared/reminique-work-activity.js';
 import { getLocale } from '../shared/i18n.js';
 import { mountPictureKnowledge } from './reminique-knowledge.js';
 import { mountAssetKnowledge } from './reminique-assets.js';

@@ -1,4 +1,4 @@
-import { captionReport } from '../src/reminique-forecast.js';
+import { captionReport } from '../shared/reminique-forecast.js';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { canRecordWork } from './reminique-work-decisions.mjs';
 import { reportedReasons } from './reminique-remedy-reasons.mjs';

@@ -1,6 +1,6 @@
 import { inputUse } from './reminique-references.mjs';
 import { observePairUse } from './reminique-pair-outcomes.mjs';
-import { isExpression } from '../src/reminique-expression-fields.js';
+import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionAllowed } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { createUsePatterns, setupUsePatterns } from './reminique-use-patterns.mjs';

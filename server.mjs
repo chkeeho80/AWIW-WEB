@@ -71,7 +71,7 @@ import { createMcpAssets } from './backend/mcp-assets.mjs';
 import { createMcpComposers } from './backend/mcp-composers.mjs';
 import { createMcpImageEditSave } from './backend/mcp-image-edit-save.mjs';
 import { createCharacterOutputResolver } from './backend/generation-output-folders.mjs';
-import { GENERATION_OUTPUT_FOLDERS, OWNED_OUTPUT_FOLDERS } from './src/generation-output-folders.js';
+import { GENERATION_OUTPUT_FOLDERS, OWNED_OUTPUT_FOLDERS } from './shared/generation-output-folders.js';
 import { createVoiceTranscriptSaver } from './backend/voice-assets.mjs';
 import { createSongLyrics } from './backend/song-lyrics.mjs';
 import { createMusicLyricTiming } from './backend/music-lyric-timing.mjs';
