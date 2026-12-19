@@ -45,13 +45,15 @@ export function episodeQuestion(text){
   }
   if(!when)return;
   const lookup=workQuestion(line);
-  // “지난번” can ask for the last choice. “그때” alone gives no date for it.
-  if(previousOccasion(when))return when==='그때'&&lookup?.subject?unclear:undefined;
+  // “지난번” and “저번” name the last matching choice, even if it
+  // has faded. “그때” alone gives no date for a decision.
+  if(when==='그때')return lookup?.subject?unclear:undefined;
   if(lookup?.action==='decisions'&&lookup.subject)
     return {mode:'decision',when,subject:lookup.subject,why:lookup.why};
   if(lookup?.focus==='purpose')return {mode:'decision',when,subject:'purpose'};
   if(lookup?.focus==='order'&&!lookup.after)return {mode:'decision',when,subject:'next'};
   // An unresolved historical lookup must not fall through to the latest snapshot.
+  if(previousOccasion(when))return;
   if(lookup||workQuestion(text))return unclear;
 }
 

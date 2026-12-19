@@ -78,7 +78,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
   const goalAt=db.prepare("SELECT * FROM companion_memories WHERE "+workField+"=? AND at<=? "+
     "AND json_extract(content,'$.subject')='purpose' ORDER BY at DESC,rowid DESC LIMIT 1");
-  const history=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending','solution') AND (at>=? OR "+extended+")");
+  const history=select("WHERE "+workField+" IS ? AND at>=? AND at<? AND kind IN (SELECT value FROM json_each(?))");
   const remedies=select("WHERE "+workField+" IS ? AND kind='solution' AND json_extract(content,'$.solutionFor')=?");
   // Backfill only the search key of older journals. An empty key marks an
   // unclassified pair. Keep it on the source so forget/clear need no cleanup.
@@ -760,10 +760,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function episode(key,query,review){
     const state=settings();
     if(!key||!query||query.mode==='unclear'||!state.active)return [];
-    const now=Date.now();
-    const records=query.mode==='edits'?[]:history.all(key,earliestRecall(now));
-    return episodeFacts(records,query,row=>allowed(row,state),range=>review?.activity(state.omitted,range),
-      now,ids=>evidence.all(JSON.stringify(ids)));
+    return episodeFacts(query,{
+      records:({since,until},kinds)=>history.iterate(key,since,until,JSON.stringify(kinds)),
+      visible:row=>allowed(row,state),
+      activity:range=>review?.activity(state.omitted,range),
+      parents:ids=>evidence.all(JSON.stringify(ids))
+    });
   }
   async function handle({method,body,signal}) {
     if (!isWorkspaceRequest()) throw fail(403,'Open Reminique in the app.');
