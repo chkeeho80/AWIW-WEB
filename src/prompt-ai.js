@@ -1,6 +1,6 @@
 import { t } from '../shared/i18n.js';
 import './locales/prompt-ai.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const tr = (key, values) => t(`promptAi.${key}`, values);

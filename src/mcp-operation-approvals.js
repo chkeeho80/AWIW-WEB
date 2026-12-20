@@ -1,5 +1,5 @@
 import { enKo as text } from '../shared/i18n.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const escape = escapeHtml;

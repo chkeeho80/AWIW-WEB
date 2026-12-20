@@ -1,6 +1,6 @@
 import {getLocale} from '../shared/i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 
 // The one delete window for pictures, videos, sounds and models. One step: you see what goes, choose whether its
 // library record goes too, and send it to the Recycle Bin (or, pressed twice, delete it for good). The server's

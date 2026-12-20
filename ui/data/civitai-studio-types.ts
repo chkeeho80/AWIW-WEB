@@ -1,0 +1,37 @@
+// The answers of the Civitai Studio server (backend/civitai-studio-library.mjs and the routes of civitai-studio-http.mjs),
+// as far as the screen reads them. Kept apart from civitai-types.ts because the studio's answers are many.
+
+export type DraftKind = 'images' | 'article';
+export type DraftState = 'local' | 'uploading' | 'creating' | 'partial' | 'uncertain' | 'submitted';
+
+/** What the desk draws for a draft without opening it (library list(), only when no view is asked). */
+type DraftPreview = { images: { galleryId: string }[]; cover: { galleryId: string } | null; excerpt: string; tags: string[] };
+
+/** One row of GET /api/civitai/studio/drafts. */
+export type DraftRow = {
+  id: string; kind: DraftKind; title: string; revision: number; state: DraftState; error: string; updatedAt: string;
+  imageCount: number; remote: unknown; preview?: DraftPreview;
+};
+export type DraftList = { items: DraftRow[] };
+
+export type DraftResource = { versionId: number | null; name?: string; versionName?: string; type?: string; included?: boolean; [key: string]: unknown };
+export type DraftImage = {
+  galleryId: string; name: string; width?: number; height?: number; positive?: string; negative?: string; hideMeta?: boolean;
+  meta?: Record<string, unknown>; resources: DraftResource[]; [key: string]: unknown;
+};
+type DraftAttachment = { id: string; name: string; mime: string; size: number; digest: string };
+
+/** A whole draft (GET drafts/:id and the answer of every change to it). */
+export type Draft = DraftRow & {
+  detail: string; content: string; tags: string[]; rating: string; category: { id: number; name: string } | null; coverId: string;
+  modelVersionId: number | null; images: DraftImage[]; attachments: DraftAttachment[]; previewHtml?: string; createdAt?: string;
+};
+
+/** The changes the screen saves with POST drafts/:id (a part of the draft and the revision it was made on). */
+export type DraftChange = Partial<Pick<Draft, 'title' | 'detail' | 'content' | 'tags' | 'rating' | 'category' | 'coverId' | 'modelVersionId' | 'images'>> & { revision: number; [key: string]: unknown };
+
+export type DraftReview = { nonce: string; revision: number; title: string; publish: boolean; images: DraftImage[]; attachments: DraftAttachment[]; tags: string[]; content?: string; [key: string]: unknown };
+export type StudioTemplate = { id: string; name: string; nameKo?: string; content: string; contentKo?: string };
+export type StudioCategory = { id: number; name: string };
+export type StampResource = { id: number; name: string; modelName?: string; type?: string; baseModel?: string; thumbnailUrl?: string; favorite?: boolean; [key: string]: unknown };
+export type StampPage = { items: StampResource[]; nextCursor?: string | null };

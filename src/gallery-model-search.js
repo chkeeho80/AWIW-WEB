@@ -1,6 +1,6 @@
 import { enKo as text } from '../shared/i18n.js';
 import {relatedPreviewUrl} from './related-assets.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const esc = escapeHtml;
 export const referenceSearchQuery=reference=>String(reference?.name||'').split(/[\\/]/).pop().replace(/\.(?:safetensors|ckpt|pt|pth|bin|gguf)$/i,'').replace(/_+/g,' ').replace(/\s+/g,' ').trim().slice(0,1024);

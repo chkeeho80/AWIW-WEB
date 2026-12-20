@@ -1,4 +1,4 @@
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 // Shared parts for the Create settings deck (create-settings-deck.css).
 // Each page builds its own deck from these: a value you drag sideways (dial), shape tiles, an on/off switch.
 // They never hold settings themselves: every change goes to the page's own form field, which keeps saving,

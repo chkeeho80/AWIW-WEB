@@ -20,7 +20,7 @@ const thumbOf = id => '/api/gallery/images/' + encodeURIComponent(id) + '/thumbn
 const short = (text, n) => { const value = String(text || '').replace(/\s+/g, ' ').trim(); return value.length > n ? value.slice(0, n) + '…' : value; };
 
 import { newComposerEnvironment } from '../shared/composer-execution-environment.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 export function createSynaviqueWorkspace({ toast = () => {}, icon = () => '', escapeHtml = esc } = {}) {

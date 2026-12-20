@@ -1,6 +1,6 @@
 import { t } from '../shared/i18n.js';
 import './locales/composer-video-model-notice.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 
 const tr=key=>t('videoModelNotice.'+key);

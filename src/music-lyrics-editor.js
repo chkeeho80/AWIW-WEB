@@ -1,5 +1,5 @@
 import { isMotionReduced } from './motion.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const sectionLine = /^[ \t]*\[[^\[\]\r\n]+\][ \t]*$/;
 const escape = escapeHtml;

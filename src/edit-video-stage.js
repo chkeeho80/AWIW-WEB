@@ -11,7 +11,7 @@ import { videoEditResultState } from './edit-video-view.js';
 import { createImagePostprocessingSignature } from './image-postprocessing-signature.js';
 import './locales/edit-video-stage.js';
 import { environmentForNewWork } from '../shared/composer-execution-environment.js';
-import { escapeHtml as h } from './html-escape.js';
+import { escapeHtml as h } from '../shared/html-escape.js';
 
 const tr = (key, values) => t('editVideoStage.' + key, values);
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));

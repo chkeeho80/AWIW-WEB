@@ -38,7 +38,7 @@ import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
 import { mountCivitaiVisitLinks } from '../shared/civitai-visit-links.js';
 import { renderIcon as icon, renderNavigationIcon } from './icons.js';
 import { pageZoom } from './ui-geometry.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 initializeMotionPreference();
 bindCreateWashCarry();
@@ -165,11 +165,12 @@ const civitaiSearch=(()=>{let shown=0,screen=null;return {
   mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,navigate,openPrompt:promptToImage,openModel:showModel,chooseFolder:request=>appFolders.choose(request)});}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
   unmount(){shown++;screen?.unmount();}};})();
 const handToSearch=q=>loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{module.openSearch(q);navigate('civitai','search');}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});});
-let studioInstance;
-const lazyStudio=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./civitai-studio.js'),create:module=>{
-  studioInstance=module.createCivitaiStudio({icon,escapeHtml,toast,navigate,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images')});return renderOnMount(studioInstance);
-},styles:['/src/civitai-studio.css','/src/studio-civitai-publishing.css']});
-const studio={...lazyStudio,open:data=>lazyStudio.invoke('open',data),setContentRatings:()=>studioInstance?.setContentRatings()};
+// Civitai › Studio (ui/screens/civitai-studio): loaded on first use; leaving while it loads mounts nothing. It opens a library
+// picture and the app's asset chooser, and takes the pictures the library hands over (open: library-table.js "To Studio").
+const studio=(()=>{let shown=0,screen=null;const load=()=>loadPart(()=>import('../ui/screens/civitai-studio/index.ts')),failed=error=>{if(!error.outdated)toast(error.message,{kind:'error'});};return {
+  mount(target){const own=++shown;load().then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images'),chooseAsset:request=>chooseAsset(request)});}).catch(error=>{if(own===shown)failed(error);});},
+  unmount(){shown++;screen?.unmount();},
+  open(data){load().then(module=>{module.openStudio(data);navigate('civitai','studio');}).catch(failed);}};})();
 // ComfyUI (ui/screens/comfy, all six leaves since 2026-12-20). The workflow, LoRA and picture-record handoffs from the make
 // and asset screens wait in the workspace (ui/screens/comfy-workspace/handoff.ts), which then opens; a refused one says why and stays here.
 const handToComfy=(hand,data)=>loadPart(()=>import('../ui/screens/comfy/index.ts')).then(module=>{const leaf=module[hand](data,toast);if(leaf)navigate('comfy',leaf);}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});});
@@ -235,12 +236,6 @@ const updates=(()=>{let shown=0,screen=null;return {
 const curate=(()=>{let shown=0,screen=null;return {
   mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-curate/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,navigate,openPrompt:promptToImage,openModel:showModel,openSearch:q=>handToSearch(q)});}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
   unmount(){shown++;screen?.unmount();}};})();
-// The old Civitai Studio is told when the shared ratings (ui/data/civitai-settings.ts) change; watched from the first Civitai page on.
-let ratingsWatch=null,ratingsSeen='';
-function watchRatings(){
-  if(!ratingsWatch)ratingsWatch=contentRatings.subscribe(({data})=>{const seen=JSON.stringify(data);if(!data||seen===ratingsSeen)return;ratingsSeen=seen;studio.setContentRatings(data);});
-  contentRatings.refresh();
-}
 const routeTransition=createRouteTransition();
 // A plain move to another page is one continuous change; opening an item or redrawing the same page is immediate.
 function applyAssetRoute(route,options={}){
@@ -377,7 +372,7 @@ function renderRoute({restoreCurrent=false}={}) {
   document.documentElement.style.setProperty('--studio-title-space', Math.min(260, Math.ceil($('#breadcrumb strong').offsetWidth) + 52) + 'px');
   $('#section-navigation').innerHTML = sectionNavigation(category);
   $('#section-navigation').hidden=activityPage;
-  if(category.id==='civitai'){watchRatings();promptRatingsOnce(leaf[0]!=='studio');}else{promptRatingsOnce(false);closeRatings();}
+  if(category.id==='civitai'){contentRatings.refresh();promptRatingsOnce(leaf[0]!=='studio');}else{promptRatingsOnce(false);closeRatings();}
   $('#section-navigation a[aria-current="page"]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   const liveModels=category.id==='assets'&&leaf[0]==='models';
   document.body.classList.toggle('asset-library-page',category.id==='assets');

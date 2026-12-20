@@ -31,7 +31,7 @@ import { libraryHasResult, withoutDeletedOutputs } from './create-library-check.
 import { bindStageTilt } from './stage-motion.js';
 import { musicStyles, musicStyleName } from './music-writing-materials.js';
 import { restoreMusicDraft, musicRecipeCatalogs, musicRecipeName, musicEngineSnapshot, restoreMusicEngineDrafts, changeMusicEngine, musicGenerationSettings } from './music-engine-drafts.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 import { datedOutputFolder } from '../shared/generation-output-folders.js';
 export { restoreMusicDraft } from './music-engine-drafts.js';

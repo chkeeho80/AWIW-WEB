@@ -1,7 +1,7 @@
 // Presentation of the native editor's authored state. The identity adapter can
 // repair missing vendor function metadata; it never runs pixels or edits a draft.
 import {normalizePhotoAdjustments,photoAdjustmentAttribute} from '../shared/image-postprocessing-photo.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const finite = Number.isFinite;
 const positive = value => finite(value) && value > 0;

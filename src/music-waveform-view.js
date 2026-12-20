@@ -1,5 +1,5 @@
 import { createGalleryAudioWaveforms } from './gallery-audio-waveforms.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const identifier = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 const positive = value => Number.isFinite(value) && value > 0;

@@ -1,5 +1,5 @@
 import { getLocale, registerMessages, t } from '../shared/i18n.js';
-import { escapeHtml as escapeText } from './html-escape.js';
+import { escapeHtml as escapeText } from '../shared/html-escape.js';
 
 registerMessages('assetFolderSort', {
   en: { label: 'Sort', accessibleLabel: 'Sort folders', name: 'Name A–Z', 'name-desc': 'Name Z–A', 'count-desc': 'Most items', count: 'Fewest items', recent: 'Recently modified', oldest: 'Oldest modified', recentHelp: 'Most recent file modification in each folder and its subfolders', oldestHelp: 'Oldest file modification in each folder and its subfolders' },

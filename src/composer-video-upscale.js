@@ -3,7 +3,7 @@ import { composerHint } from './composer-hints.js';
 import { modelHubTarget } from '../shared/model-hub-address.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/composer-video-upscale.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 
 const tr = (key, values) => t('videoUpscale.' + key, values);

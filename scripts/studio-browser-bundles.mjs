@@ -15,7 +15,7 @@ function dependencyPath(input) {
   return parts.slice(0, index + 1 + count).join('/');
 }
 
-export async function collectBrowserNotices({ root, inputs }) {
+export async function collectBrowserNotices({ root, inputs, covers = 'markdown-it.js' }) {
   root = resolve(root);
   const lock = JSON.parse(await readFile(join(root, 'package-lock.json'), 'utf8'));
   const paths = [...new Set(inputs.map(dependencyPath).filter(Boolean))].sort();
@@ -44,8 +44,8 @@ export async function collectBrowserNotices({ root, inputs }) {
     ...pkg.notices.map(notice => `\nUpstream file: ${pkg.path}/${notice.name}\nSHA-256: ${notice.sha256}\n\n${notice.text}`),
   ].join('\n'));
   const text = 'AWIW browser bundle third-party notices\n\n'
-    + 'The following upstream notices cover dependencies included in markdown-it.js\n'
-    + 'and studio-rich-editor.js. Package names and versions come from the actual\n'
+    + `The following upstream notices cover dependencies included in ${covers}.\n`
+    + 'Package names and versions come from the actual\n'
     + 'esbuild input graph and are checked against package-lock.json. Upstream\n'
     + 'notice contents below are retained verbatim. AWIW original code is separately\n'
     + 'licensed under GPL-3.0-only; see the project root LICENSE.\n\n'
@@ -59,7 +59,6 @@ export async function buildStudioBrowserBundles({ root, output = root } = {}) {
     legalComments: 'eof', write: false, metafile: true };
   const definitions = [
     { file: 'markdown-it.js', stdin: { contents: "export { default } from 'markdown-it';", resolveDir: root, sourcefile: 'markdown-it-entry.js' } },
-    { file: 'studio-rich-editor.js', entryPoints: [join(root, 'src/studio-rich-editor.js')] },
   ];
   const bundles = [];
   for (const { file, ...entry } of definitions) {

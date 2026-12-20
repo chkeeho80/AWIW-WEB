@@ -1,6 +1,6 @@
 import { enKo } from '../shared/i18n.js';
 import {assetOperationRequest,normalizeOperationItems,assetOperationResults} from './asset-operations.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 
 export function createAssetMove({escapeHtml,toast=()=>{},onApplied=()=>{}}={}){
   const esc = escapeHtml || defaultEscapeHtml;

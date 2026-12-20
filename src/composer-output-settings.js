@@ -1,7 +1,7 @@
 import { registerMessages, t } from '../shared/i18n.js';
 import { renderIcon } from './icons.js';
 import { renderComposerIconButton } from './composer-controls.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 registerMessages('composerOutput', {
   en: {

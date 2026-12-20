@@ -263,17 +263,8 @@ export const searchStyles = css`
   .sv-preview > button { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; padding: 3vh 3vw; border: 0; background: none; cursor: zoom-out; }
   .sv-preview img { max-width: 94vw; max-height: 94dvh; border-radius: var(--radius-search-picture); object-fit: contain; }
 
-  /* The download review on the full-screen sheet the Civitai screens open over the page. */
-  .sv-sheet {
-    position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0 0 56px; border: 0; border-radius: 0;
-    background: var(--color-civitai-sheet); -webkit-backdrop-filter: blur(34px) saturate(1.15); backdrop-filter: blur(34px) saturate(1.15); box-shadow: none;
-    color: var(--color-ink); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent;
-  }
-  .sv-sheet[open] { display: block; animation: sv-sheet-in .32s ease; }
-  .sv-sheet::backdrop { background: transparent; }
-  @keyframes sv-sheet-in { from { opacity: 0; } }
+  /* The download review on the full-screen sheet (civitaiSheet). */
   .sv-sheet > awiw-civitai-download-review { width: min(820px, calc(100% - 64px)); margin: 0 auto; padding: 11vh 0 0; animation: sv-sheet-rise .45s var(--sv-ease); }
-  @keyframes sv-sheet-rise { from { opacity: 0; transform: translateY(18px); } }
 
   @media (max-width: 1100px) { .sv { --sv-pad: 28px; } .sv-model { left: 50%; } .sv-model h2 { font-size: var(--font-size-28); } .sv-state { max-width: 44%; } }
   @media (max-height: 760px) { .sv-head { padding-top: 24px; } .sv-ratings { top: 18px; } .sv-state { top: 54px; } .sv-wall { margin-top: 18px; } }

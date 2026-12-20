@@ -1,5 +1,5 @@
 import MarkdownIt from './vendor/markdown-it.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const MAX_RENDER_CHARACTERS = 1024 * 1024;
 const escape = escapeHtml;

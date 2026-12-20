@@ -15,7 +15,7 @@ import { renderIcon } from './icons.js';
 import { motionStageLayout } from './motion-stage-layout.js';
 import { mountMotionScene } from './motion-empty-scene.js';
 import { environmentForNewWork } from '../shared/composer-execution-environment.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const FPS = 24, CHUNK = 81, STEP = 76;

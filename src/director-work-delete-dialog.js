@@ -1,6 +1,6 @@
 import { t, getLocale } from '../shared/i18n.js';
 import './locales/director-work-delete-dialog.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const escape = escapeHtml;
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;

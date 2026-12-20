@@ -4,7 +4,7 @@
 // Every part is changed by hand in place; every change is kept and can be put back.
 import { t } from '../shared/i18n.js';
 import './locales/director-stories.js';
-import { escapeHtml as fallbackEscape } from './html-escape.js';
+import { escapeHtml as fallbackEscape } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const tr = (key, values) => t('directorStories.' + key, values);

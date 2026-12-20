@@ -7,7 +7,7 @@ import { t } from '../shared/i18n.js';
 import './locales/composer-lora-picker.js';
 import { presentationFromAsset } from './composer-lora-assets.js';
 import { loadWorkspaceStyles } from './lazy-workspace.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 
 const tr = (key, values) => t('composerLoraPicker.' + key, values);

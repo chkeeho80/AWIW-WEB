@@ -1,6 +1,6 @@
 import { enKo as text } from '../shared/i18n.js';
 import {imagePostprocessingOutputDimensions} from './image-postprocessing-summary.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const escape = escapeHtml;
 const wrappers=new WeakMap(),nativeIdentities=new WeakMap();

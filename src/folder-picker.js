@@ -1,7 +1,7 @@
 import { t } from '../shared/i18n.js';
 import { renderFolderBrowserEntry } from './folder-browser.js';
 import './locales/folder-picker.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 
 const tr = key => t(`folderPicker.${key}`);

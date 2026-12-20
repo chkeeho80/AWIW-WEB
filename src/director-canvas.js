@@ -14,7 +14,7 @@ import { createSoundPanel } from './director-canvas-sound.js';
 import { createFilmView } from './director-canvas-film.js';
 import { createTrimPanel } from './director-canvas-trim.js';
 import { createComposerLoraPicker } from './composer-lora-picker.js';
-import { escapeHtml as fallbackEscape } from './html-escape.js';
+import { escapeHtml as fallbackEscape } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const tr = (key, values) => t('directorCanvas.' + key, values);

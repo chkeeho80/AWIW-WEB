@@ -27,8 +27,6 @@
 }
 body .workspace-primary { padding:12px var(--workspace-padding) 16px; }
 body.composer-page .workspace-primary { padding:12px var(--workspace-padding); }
-body .studio-page .workspace-primary,
-body.studio-page .workspace-primary { padding:12px var(--workspace-padding); }
 /* A scrollbar appears when its own surface is in use, without changing its width. */
 :where(html,#main,#main *) { scrollbar-width:thin; scrollbar-color:transparent transparent; }
 :where(html,#main,#main *):is(:hover,:focus-within,.shell-scroll-active) { scrollbar-color:var(--border-strong,var(--muted)) transparent; }
