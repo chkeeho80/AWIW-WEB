@@ -21,7 +21,7 @@ import { audio, mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
-import { canRecordWork, followUp, groupAdjustment, isTaskGroup, musicSubject, narrowedGroup, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
+import { canRecordWork, followUp, groupAdjustment, musicSubject, originalGroup, reviseGroup, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
 import { completionSubject, decisionSubject, stepSubject, subjectOf } from '../shared/reminique-decisions.js';
 import { earliestRecall, recallOf, reinforced } from './reminique-recall.mjs';
@@ -345,51 +345,70 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }catch{ /* Preserve explicit user statements if metadata is unavailable. */ }
     return row;
   }
-  // Only the server holds the member IDs. A ticket lives for one adjacent
-  // turn and cannot be reconstructed from a client transcript.
+  // Keep only a bounded report behind a server-issued reference. Each
+  // accepted revision gets a fresh reference but inherits the first expiry.
   const batches=new WeakMap();
+  function attachGroup(report,context){
+    const batch={},revision=prefs.get().revision;
+    batches.set(batch,{...context,revision});
+    report.group={batch,workKey:context.workKey,revision};
+  }
+  function changeMember(member,include){
+    if(member.reused){
+      // A repeated statement can change the last seven use days, never
+      // retire an independent claim. Restore the exact window either way.
+      if(member.usage)updateRecall(member,data=>{
+        data.uses=include?member.usage.after:member.usage.before;
+        return true;
+      });
+      return;
+    }
+    const change=include?"json_remove(content,'$.retired','$.outsideReport')":
+      "json_set(content,'$.retired',1,'$.outsideReport',1)";
+    db.prepare('UPDATE companion_memories SET content='+change+' WHERE id=?').run(member.id);
+    if(member.levels){
+      const mix=include?"json_set(content,'$.retired',1)":"json_remove(content,'$.retired')";
+      const update=db.prepare('UPDATE companion_memories SET content='+mix+' WHERE id=?');
+      for(const id of member.levels)update.run(id);
+    }
+  }
   function saveWork(report,key,area,at,state,observation){
     const {rows,amend}=report;
-    if(amend){
-      if(amend.revision!==state.revision||key!==amend.workKey||area!==amend.area||
-          !rows.every(row=>allowed(row,state)))return;
-      return transaction(()=>{
-        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1,'$.outsideReport',1) WHERE id=?");
-        const restore=db.prepare("UPDATE companion_memories SET content=json_remove(content,'$.retired') WHERE id=?");
-        for(const member of amend.members){
-          if(member.reused){
-            // Restore the bounded day list, including a day that may have
-            // fallen off the end. The older completion itself still stands.
-            if('uses' in member)updateRecall(member,data=>{data.uses=member.uses;return true;});
-            continue;
-          }
-          retire.run(member.id);
-          for(const id of member.levels??[])restore.run(id);
-        }
-        bump.run();
-        workWrites=undefined;
-        return 'pending';
-      });
+    if(amend&&(amend.revision!==state.revision||key!==amend.workKey||area!==amend.area||
+        amend.autoRevision!==state.auto.revision||amend.until<=Date.now()||
+        !amend.original.every(row=>allowed(row,state))))return;
+    if(report.unchanged){
+      attachGroup(report,amend);
+      return 'pending';
     }
     const accepted=rows.filter(row=>allowed(row,state));
     if(!accepted.length)return;
-    const members=isTaskGroup(rows)&&accepted.length===rows.length?[]:undefined;
+    const original=amend?.original??originalGroup(rows);
+    const members=amend?new Map(amend.members):
+      original&&accepted.length===rows.length&&original.every(row=>allowed(row,state))?new Map():undefined;
     const result=transaction(()=>{
       let saved;
       for(const [i,row] of accepted.entries()){
+        const member=members?.get(row.subject);
+        if(member){
+          changeMember(member,amend.selected.has(row.subject));
+          saved='pending';
+          continue;
+        }
         const item=experiential(row)?observed(row,key,state,observation):row;
         saved=save({...item,workKey:key},area,at+i,state,undefined,members)??saved;
       }
+      if(amend)bump.run();
       return saved;
     });
     if(result){
       const previous=workWrites?.key===key&&workWrites.to===state.revision;
-      const revision=prefs.get().revision;
-      workWrites={key,from:previous?workWrites.from:state.revision,to:revision};
-      if(members?.length===rows.length){
-        const batch={};
-        batches.set(batch,{area,workKey:key,revision,autoRevision:state.auto.revision,members,until:Date.now()+300000});
-        report.group={batch,workKey:key,revision};
+      workWrites=amend?undefined:{key,from:previous?workWrites.from:state.revision,to:prefs.get().revision};
+      if(members){
+        const selected=amend?.selected??new Set(rows.map(row=>row.subject));
+        if([...selected].every(subject=>members.has(subject)))
+          attachGroup(report,{area,workKey:key,autoRevision:state.auto.revision,original,selected,members,
+            until:amend?.until??Date.now()+300000});
       }
     }
     return result;
@@ -409,7 +428,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     updateRecall(row,data=>{
       const days=reinforced(data.uses,row.at,at);
       if(days.at(-1)===row.recall.lastAt)return false;
-      if(member)member.uses=data.uses;
+      if(member)member.usage={before:data.uses,after:days};
       data.uses=days;
       return true;
     });
@@ -441,7 +460,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }
     if(record.edit){
       const current=all.find(row=>row.subject==='next'&&!row.past);
-      if(!current||!allowed(current,state))return;
+      if(current&&!allowed(current,state))return;
       const updated=reviseOrder(current,record.edit,at);
       if(!updated||!allowed(updated,state))return;
       record={...updated,workKey:record.workKey};
@@ -460,13 +479,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const transition=step&&prior&&all.some(row=>!row.past&&row.at>prior.at&&row.at<=at&&(supersedes(step,progressOf(row))||repeatsAfterPlan(row,step)));
     if(prior?.recall&&!transition){
       const member=members&&{id:prior.id,reused:true};
-      if(member)members.push(member);
+      if(member)members.set(record.subject,member);
       reuse(prior,at,member);
       return record.kind;
     }
     const id=transition?randomUUID():prior?.id??randomUUID();
     const member=members&&{id};
-    if(member)members.push(member);
+    if(member)members.set(record.subject,member);
     transaction(()=>{
       // A contextual result only updates that condition. Unscoped,
       // paired fixes keep the previous behavior. Refusals are independent.
@@ -762,14 +781,21 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           batch.workKey!==workKey||batch.until<=Date.now())return {rows};
       const adjustment=groupAdjustment(text);
       if(!adjustment)return {rows};
+      const prior=batch.original.filter(row=>batch.selected.has(row.subject));
+      const scope=reviseGroup(batch.original,prior,adjustment);
+      if(!scope)return {rows};
+      if(!batch.original.every(row=>allowed(row,state)))return {rows:[]};
       const current=new Map(items(decisions,workKey).map(r=>[r.id,r]));
-      const prior=batch.members.map(m=>current.get(m.id));
-      if(prior.some(row=>!row||row.past||isResting(row)||!allowed(row,state)))return {rows};
-      const scope=narrowedGroup(prior,adjustment);
-      if(scope){
-        const members=batch.members.filter((m,i)=>scope.excluded.includes(prior[i]));
-        return {rows:scope.excluded,amend:{...batch,members}};
+      for(const [subject,member] of batch.members){
+        const row=current.get(member.id);
+        if(!row||isResting(row)||!allowed(row,state)||row.past&&(member.reused||batch.selected.has(subject)))
+          return {rows:[]};
       }
+      const selected=new Set(scope.map(row=>row.subject));
+      const changes=batch.original.filter(row=>selected.has(row.subject)!==batch.selected.has(row.subject));
+      // Repeating a correction is a no-op, but still refers to this report.
+      if(!changes.length)return {rows:batch.original,amend:batch,unchanged:true};
+      return {rows:changes,amend:{...batch,selected}};
     }else if(!rows.length){
       const previous=items(decisions,workKey).find(r=>!r.past&&r.subject===focus.subject);
       if(previous&&!isResting(previous)&&allowed(previous,state)){
@@ -921,8 +947,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         if(rows.length){
           if(live){
             const saved=saveWork(report,workKey,area,at,live.state,point?.observation);
-            if(saved&&!report.amend&&sequence===turn&&reply?.trim()&&
-               (report.group||rows.length===1&&completionSubject(rows[0].subject))){
+            if(saved&&sequence===turn&&reply?.trim()&&
+               (report.group||!report.amend&&rows.length===1&&completionSubject(rows[0].subject))){
               lastReport={workKey,subject:rows[0].subject,batch:report.group?.batch,area,key:keyOf(work.kind,work.id),autoRevision,
                 revision:prefs.get().revision,digest:fingerprint({message,reply}),until:Date.now()+300000};
             }
@@ -1271,8 +1297,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(!rows.length)return;
     const kind=saveWork(report,workKey,'synavique',reportedAt??reserve(rows.length),state,observation);
     if(!kind)return;
-    if(report.amend)return {kind};
     if(report.group)return {kind,group:report.group};
+    if(report.amend)return {kind};
     return {kind,focus:rows.length===1&&rows[0].subject?{workKey,revision:prefs.get().revision,subject:rows[0].subject}:undefined};
   }
   function preferenceSignals(){

@@ -260,14 +260,16 @@ export function followUp(row,message){
   if(change&&change.subject===row.subject&&safeLine(change.text))return change;
 }
 
-const clauseText=s=>s.trim().replace(/^(?:그리고|그다음|그런데|근데)\s+/, '');
+const clauseText=s=>s.trim().replace(/^(?:그리고|그다음|그런데|근데|대신)\s+/, '');
 function closeClause(line){
   return line.replace(/로 하고$/,'로 하자').replace(/보류하고$/,'보류하자')
     .replace(/([했됐꿨냈쳤았었났])고$/,'$1어').replace(/중이고$/,'중이야').replace(/했는데$/,'했어');
 }
 
-const groups=new WeakSet();
-export const isTaskGroup=rows=>groups.has(rows);
+// Keep the complete scope off the journal rows. Only a single, bounded
+// report can supply context for the next accepted correction.
+const groups=new WeakMap();
+export const originalGroup=rows=>groups.get(rows);
 const except=/^(?:빼고|빼 ?줘|빼면|제외(?:하고|한|야|해 ?줘|하면)?|말고)(?: 말이야)?(?: (.+))?$/;
 const among=/^(?:중(?:에서)?|가운데) (.+)$/;
 const namedSteps=names=>names.map(name=>step('completed',name));
@@ -291,6 +293,16 @@ function statements(clause){
   return [...new Map(rows.map(row=>[row.subject,row])).values()];
 }
 
+function subsetRows(clause,kept){
+  if(!kept.length||clause.names.length>8)return false;
+  const rows=statements({...clause,names:kept});
+  if(!rows)return false;
+  // A count like "both" describes the selected members only.
+  const original=statements({...clause,verb:clause.verb.replace(/^둘 ?다 /,'')});
+  if(original&&original.length>1)groups.set(rows,original);
+  return rows;
+}
+
 function groupDecisions(line){
   const list=taskClause(line);
   if(!list)return list;
@@ -303,7 +315,7 @@ function groupDecisions(line){
     if(omit ? !omit[1] : part.particle!=='만')return false;
     const kept=selectMembers(namedSteps(list.names),namedSteps(part.names),!omit);
     if(!kept?.length)return false;
-    return statements({...list,names:kept.map(x=>x.task),particle:undefined,verb:omit?.[1]??part.verb});
+    return subsetRows({...list,particle:undefined,verb:omit?.[1]??part.verb},kept.map(x=>x.task));
   }
   const omit=except.exec(list.verb);
   if(omit){
@@ -312,37 +324,67 @@ function groupDecisions(line){
     if(!positive)return false;
     const targets=namedSteps(positive.names);
     if(namedSteps(list.names).some(x=>targets.some(t=>t.key===x.key)))return false;
-    return statements({...positive,prefix:''});
+    return subsetRows({...positive,names:[...list.names,...positive.names],prefix:''},positive.names);
   }
   if(list.names.length>1)return statements(list);
 }
 
-// A correction can narrow the preceding group without claiming that the
-// other tasks are unfinished. This same operation applies across turns.
+// “A도 빼고” adds an exception. “A 말고 B만 빼고” swaps one,
+// and “B만 끝냈어” states the entire selection again.
 export function groupAdjustment(text){
   if(!text||!canRecordWork(text))return;
-  const part=taskClause(joinTaskNames(clauseText(strip(text))));
+  const lines=joinTaskNames(strip(text)).split(/[.!。]+|\r?\n+/).map(clauseText);
+  if(lines.length>8)return;
+  const changes=lines.map(readAdjustment);
+  if(changes.every(Boolean))return changes;
+}
+function readAdjustment(line){
+  const reference=/^(?:아까 |방금 )?(?:다 )?(?:끝냈|완료했)다는 말에서 (?:제외할|뺄) (?:건|것은) /.exec(line);
+  const part=taskClause(line.slice(reference?.[0].length??0));
   if(!part)return;
-  const omit=except.exec(part.verb);
-  if(omit&&!omit[1])return {part,omit:true};
-  if(!omit&&part.particle==='만'){
+  const swap=/^(?:말고|대신|아니라|아니고) (.+)$/.exec(part.verb);
+  if(swap){
+    const next=taskClause(swap[1]);
+    if(!next)return;
+    if(reference ? !/^(?:야|에요|예요|입니다)$/.test(next.verb) : !isExclusion(next))return;
+    return {restore:namedSteps(part.names),targets:namedSteps(next.names),completed:!!reference};
+  }
+  if(reference)return;
+  if(isExclusion(part))return {targets:namedSteps(part.names)};
+  if(part.particle==='만'){
     const only=statements({...part,prefix:''});
-    if(only)return {part,only};
+    if(only)return {only,targets:only.map(progressOf)};
   }
 }
-export function narrowedGroup(rows,adjustment){
-  if(!adjustment)return;
-  const {part,only,omit}=adjustment;
-  const steps=rows.map(progressOf);
+function isExclusion(part){
+  const match=except.exec(part.verb);
+  return match&&!match[1];
+}
+
+export function reviseGroup(original,current,changes){
+  if(!changes)return;
+  const steps=original.map(progressOf);
   if(!steps.every(Boolean))return;
-  if(!omit&&(!only||only.some(row=>progressOf(row).type!==steps[0].type)))return;
-  const targets=omit?namedSteps(part.names):only.map(progressOf);
-  const kept=selectMembers(steps,targets,!omit);
-  if(!kept)return;
-  const included=rows.filter((row,i)=>kept.includes(steps[i]));
-  // Keep a more specific action if “only” omitted the verb.
-  return {included:only&&only.every(r=>included.some(x=>x.subject===r.subject))?only:included,
-    excluded:rows.filter((row,i)=>!kept.includes(steps[i]))};
+  for(const change of changes){
+    current=applyAdjustment(original,steps,current,change);
+    if(!current)return;
+  }
+  return current;
+}
+function applyAdjustment(original,steps,current,{targets,restore,only,completed}){
+  if(completed&&steps[0].type!=='completed')return;
+  if(only&&targets.some(x=>x.type!==steps[0].type))return;
+  const selected=selectMembers(steps,targets,true);
+  if(!selected)return;
+  const active=new Set(current.map(row=>row.subject));
+  if(restore){
+    const prior=selectMembers(steps,restore,true);
+    if(!prior||prior.some(x=>selected.includes(x)||active.has(original[steps.indexOf(x)].subject)))return;
+    for(const item of prior)active.add(original[steps.indexOf(item)].subject);
+  }
+  const kept=original.filter((row,i)=>only?selected.includes(steps[i]):active.has(row.subject)&&!selected.includes(steps[i]));
+  // Preserve specific actions even if a correction used only the scene name.
+  return only&&only.every(r=>kept.some(x=>x.subject===r.subject))?only:kept;
 }
 
 function appendDecision(result,row){
@@ -395,10 +437,15 @@ export function workDecisions(message){
       continue;
     }
     if(Array.isArray(decision)){
-      const scope=narrowedGroup(decision,groupAdjustment(lines[i+1]));
-      const selected=scope?.included??decision;
-      if(scope)i++;
-      if(!result.length&&i===lines.length-1&&selected.length>1)groups.add(result);
+      const original=originalGroup(decision)??decision;
+      let selected=decision;
+      while(i+1<lines.length){
+        const change=reviseGroup(original,selected,groupAdjustment(lines[i+1]));
+        if(!change)break;
+        selected=change;
+        i++;
+      }
+      if(!result.length&&i===lines.length-1&&original.length>1)groups.set(result,original);
       for(const row of selected)appendDecision(result,row);
       previous=undefined;
       continue;

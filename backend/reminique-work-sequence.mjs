@@ -47,6 +47,13 @@ export function sameOrder(a,b){
   return !!left&&left.length===right?.length&&left.every((x,i)=>x.key===right[i].key&&x.verb===right[i].verb);
 }
 function modification(line){
+  // A required revision leaves the earlier delivery intact. It is a new
+  // outstanding task, not a report that work on it has already started.
+  const target=workTarget(line);
+  if(target&&/^(?:다시 )?(?:수정|편집)해야 (?:해|돼)(?:요)?$/.test(target.rest)){
+    const verb=target.rest.includes('편집')?'편집하자':'수정하자';
+    return {op:'append',required:true,item:entry(taskPhrase(target.task,'을')+' '+verb)};
+  }
   if(/^(?:남은 |이 )?(?:작업 순서|작업 계획|남은 계획)(?:은|는|을|를)? (?:전부 |모두 |다 )?취소(?:하자|할게|했어|해 ?줘)$/.test(line))return {op:'clear'};
   const drop=remove.exec(line);
   if(drop)return {op:'remove',a:reference(drop[1])};
@@ -101,6 +108,11 @@ export function projectOrders(rows,progressOf){
     const change=progressOf(event);
     const item=order.entries.find(x=>!x.event&&event.at>x.since&&matches(x,change));
     if(item)item.event=event;
+    // A later edit of an inserted asset is current work in its own right.
+    // Never reopen the insertion or assign the edit a position in that plan.
+    else if(!event.past&&event.phase==='resumed'&&change?.action&&
+        order.entries.some(x=>event.at>x.since&&x.key===change.key&&!matches(x,change)))
+      event.outsideOrder=true;
   }
   for(const {row,entries} of orders.values()){
     const remaining=entries.filter(x=>!closed(x.event?.phase));
@@ -127,8 +139,9 @@ export function orderForHandoff(row){
 }
 
 export function reviseOrder(current,edit,at){
-  if(!current||current.at>=at||isResting(current))return;
-  const list=projections.get(current)?.remaining.slice()??parse(current.text,true)?.map(x=>({...x,since:current.at}));
+  if(!current&&!edit.required)return;
+  if(current&&(current.at>=at||isResting(current)))return;
+  const list=!current?[]:projections.get(current)?.remaining.slice()??parse(current.text,true)?.map(x=>({...x,since:current.at}));
   if(!list)return;
   const {op,a,b,item,before}=edit;
   const i=list.findIndex(x=>x.key===a),j=list.findIndex(x=>x.key===b);

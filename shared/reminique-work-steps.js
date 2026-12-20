@@ -6,7 +6,7 @@ const ordinal='(?:'+Object.keys(order).join('|')+')';
 const number='(?:제? ?[0-9]{1,3}(?: ?번째|번)?|'+ordinal+' ?번째|첫|마지막)';
 const task='(?:'+number+' ?)?(?:장면|컷|오프닝|인트로|엔딩|배경|주인공|인물|표정|캐릭터|영상|음악|대사|자막|보컬|반주|후렴|목소리|나레이션|색감|조명|음성|내레이션|효과음|콘티|스토리보드|편집|이미지|녹음|믹싱|예고편|포스터)(?: ?(?:[0-9]{1,3}|장면|컷|편집|음악|작업|녹음|믹싱|디자인|색보정|조명|촬영|생성|제작|자막|대사|수정)){0,2}';
 const intro='(?:내가 |우리 |이번에 |아까 |아까 정한 |전에 정한 |아까 말한 |보류한 |보류했던 |중단했던 )?';
-const named=new RegExp('^'+intro+'('+task+')(?: ?(계획|일정))?(까지만|까지는|까지|만|은|는|을|를|이|가|부터)? *(.*)$');
+const named=new RegExp('^'+intro+'('+task+')(?: ?(계획|일정))?(까지만|까지는|까지|만|은|는|을|를|이|가|도|부터)? *(.*)$');
 const planned=new RegExp('^다음(?:에는|엔|에|은|으로는|으로) +(?:(?:다시 )?(?:켜면|열면) +)?('+task+')(?:을|를|부터|으로|로)? *(하자|진행하자|만들자|다듬자|손보자|수정하자|작업하자|넣자|추가하자|편집하자|녹음하자|확인하자|넘어가자|해 보자|해보자|하기로 했어)$');
 const english=/^(I finished|we completed|next,? let's (?:edit|make|work on|finish)|(?:I |we )?(?:cancelled|canceled|paused|resumed)|cancel|pause|resume) (?:the )?((?:opening|ending|scene|shot|clip|music|lighting|voiceover|subtitles|storyboard|dialogue|mix|color grade)(?: [0-9]{1,3}| music| edit)?)$/i;
 const koNumber=new RegExp('^('+ordinal+')번째');
@@ -43,11 +43,8 @@ export function taskClause(text){
   }
   const last=named.exec(rest);
   if(!last||!rest.startsWith(last[1])||last[2]||/까지|부터/.test(last[3]))return names.length?false:undefined;
-  let verb=last[4];
-  if(also){
-    if(!verb.startsWith('도 '))return false;
-    verb=verb.slice(2);
-  }
+  const verb=last[4];
+  if(also&&last[3]!=='도')return false;
   // “4번과 5번 장면” shares the final unit. Never infer a missing unit.
   const unit=lastUnit.exec(last[1])?.[1];
   for(const [i,name] of names.entries()){
@@ -109,17 +106,17 @@ export function workStep(text){
       /pause/i.test(verb)?'pending':/resume/i.test(verb)?'resumed':'completed';
     return step(type,en[2],verb);
   }
-  const statement=correctionText(line);
+  const statement=correctionText(line).replace(/^(?:아까|방금) (?:제외한|뺀) /,'');
   const match=named.exec(statement);
   if(!match)return;
-  const [,name,plan,particle,verb]=match;
+  const [,name,plan,particle]=match;
+  const verb=match[4].replace(/^(?:방금|이제) /,'');
   if(!plan){
     const correction=/^(?:(?:의 )?(확인|추가|녹음|편집)(?:을|를|은|는)? )?(.+)$/.exec(verb);
     const change=correction&&(completionChange(correction[2])||
       (correction[1]&&/^(?:아직 )?(?:하지 (?:못했어|않았어)|(?:안|못) 했어)(?:요)?$/.test(correction[2])?'incomplete':undefined));
     if(change)return step(change,name,correction[1]);
   }
-  if(statement!==line)return;
   // “영상이 멈췄어” reports a playback problem, not an editing decision.
   if(/^[이가]$/.test(particle)&&/멈췄|멈춰|중단/.test(verb))return;
   if(/^(?:작업하다가 |작업 중에 )?(?:일단 |잠시 |잠깐 |다시 )?(?:보류(?: ?중(?:이야|이에요|입니다)?)?|(?:보류|중단|일시 ?중지)(?:야|하자|했어|할게|해 ?줘|해)|멈추자|멈췄어)(?:요)?$/.test(verb))
@@ -168,6 +165,7 @@ export function workContextQuestion(text){
 }
 export function matchesWorkContext(row,query){
   if(query.focus==='order'){
+    if(!query.after&&row.phase==='resumed'&&row.outsideOrder)return true;
     if(row.subject!=='next'||!query.after)return row.subject==='next';
     // A named step must still belong to the visible sequence.
     return !!row.sequence?.some(({label})=>{
