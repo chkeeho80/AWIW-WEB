@@ -1,3 +1,4 @@
+import { completionChange, correctionText, correctsCompletion } from '../shared/reminique-work-steps.js';
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
@@ -158,7 +159,7 @@ export function supersedes(step,older){
   if(step.action&&older.action&&step.action!==older.action)return false;
   // A correction can invalidate a milestone without lifting a hold or
   // cancelling a plan. A new plan alone cannot undo a past completion.
-  if(step.type==='incomplete')return older.type==='completed';
+  if(correctsCompletion(step.type))return older.type==='completed';
   if(older.type==='completed')return step.type==='resumed'||step.type==='stopped';
   return true;
 }
@@ -210,12 +211,34 @@ function correction(name,line){
     return choice(name+'은 취소했어');
 }
 
+// Bind only a complete status correction to the just-confirmed milestone.
+// Keep the action distinct from other work on the same scene.
+function correctionBody(line){
+  const body=correctionText(line);
+  if(completionChange(body))return body;
+  if(/^(?:(?:방금|아까|그) (?:한 )?(?:말|얘기|말한 거|건)(?:은|는|을|를)? (?:잘못했어|틀렸어|(?:취소|철회)(?:할게|했어|해))|잘못 말했어)(?:요)?$/.test(body))
+    return '완료 발언을 철회했어';
+}
+function correctMilestone(row,line){
+  const body=correctionBody(line);
+  if(!body)return;
+  const prior=progressOf(row);
+  if(prior?.type!=='completed')return;
+  const action={revise:' 수정',make:' 생성',check:'의 확인은',record:'의 녹음은',edit:'의 편집은',insert:'의 추가는'}[prior.action];
+  const suffix=/(수정|제작|생성)$/.test(prior.task)?'':action??'';
+  const text=prior.task+suffix+' '+body;
+  const next=workStep(text);
+  if(next&&correctsCompletion(next.type)&&next.key===prior.key&&next.action===prior.action)
+    return {kind:'pending',subject:stepSubject(next),text};
+}
+
 // A subjectless follow-up must explicitly correct or explain a single
 // decision. The caller verifies that it is still current and in this room.
-export const isFollowUp=text=>planChange.test(strip(text))||/^(?:아니[, ]|아니다[, ]|(?:그건|방금 건|그 결정은) 취소|왜냐하면 |왜냐면 |이유는 )/.test(text);
+export const isFollowUp=text=>!!correctionBody(strip(text))||planChange.test(strip(text))||/^(?:아니[, ]|아니다[, ]|(?:그건|방금 건|그 결정은) 취소|왜냐하면 |왜냐면 |이유는 )/.test(text);
 export function followUp(row,message){
   if(!canRecordWork(message)||!isFollowUp(message))return;
   const line=strip(message);
+  if(row.subject==='completed')return correctMilestone(row,line);
   if(row.subject==='next')return changePlan(row,line);
   const previous=target(strip(row.text));
   const sameChoice=previous&&previous.subject===row.subject;
@@ -265,9 +288,24 @@ export function workDecisions(message){
       continue;
     }
     let row=orderDecision(line)??withReason(line);
-    if(!row&&previous)row=previous.subject==='next'?changePlan(previous,line):correction(previous.name,line);
+    if(!row&&previous?.subject==='completed'){
+      const body=strip(line);
+      const joined=lines[i+1]&&body+', '+strip(lines[i+1]);
+      if(joined&&correctionBody(joined)){
+        row=correctMilestone(previous,joined);
+        if(row)i++;
+      }
+      row??=correctMilestone(previous,body);
+    }
+    if(!row&&previous?.subject==='next')row=changePlan(previous,line);
+    else if(!row&&previous?.name)row=correction(previous.name,line);
     if(row&&!safeLine(row.text))return [];
-    previous=row?.subject==='next'?row:row&&target(strip(row.text));
+    // A claim corrected before submission must never become a past event.
+    if(previous?.subject==='completed'&&row){
+      const change=progressOf(row);
+      if(correctsCompletion(change?.type)&&supersedes(change,progressOf(previous)))result.pop();
+    }
+    previous=row?.subject==='next'||row?.subject==='completed'?row:row&&target(strip(row.text));
     if(!row)continue;
     if(!row.edit&&!row.why&&lines[i+1]&&reasonText(strip(lines[i+1]),suffixEnd)){
       const pair=line+'. '+lines[i+1]+'.';

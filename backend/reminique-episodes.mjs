@@ -1,3 +1,4 @@
+import { correctsCompletion } from '../shared/reminique-work-steps.js';
 import { localDateKey } from '../shared/local-day.js';
 import { sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { previousOccasion } from '../shared/reminique-episodes.js';
@@ -159,7 +160,7 @@ export function episodeWindow(original,target,read,following,now,add){
     const step=progressOf(JSON.parse(record.content));
     if(step?.key!==target.key)continue;
     const row=read(record);
-    if(!row||step.type==='stopped'||step.type==='next'||closed&&step.type!=='incomplete'||
+    if(!row||step.type==='stopped'||step.type==='next'||closed&&!correctsCompletion(step.type)||
        target.action&&step.action&&target.action!==step.action){
       hidden=!row;
       until=record.at;
@@ -168,7 +169,7 @@ export function episodeWindow(original,target,read,following,now,add){
     add?.(record,step.type,row.decision.text);
     if(step.type==='cancelled'){cancelled=true;closed=record.at;break;}
     if(step.type==='completed')closed=record.at;
-    else if(step.type==='incomplete')closed=undefined;
+    else if(correctsCompletion(step.type))closed=undefined;
   }
   return {until,end:closed===undefined?until:Math.min(until,closed+1),closed,cancelled,hidden};
 }

@@ -32,6 +32,15 @@ export function step(type,task,verb='',plan=false){
   else if(/믹싱/.test(verb))action='mix';
   return {type,task,key,action,plan};
 }
+// A withdrawn completion is not a cancelled task or evidence of unfinished work.
+export const correctsCompletion=type=>type==='incomplete'||type==='unconfirmed';
+export const correctionText=line=>line.replace(/^(?:아니|아니다|아니야|정정할게|방금 말은 잘못했어)[, ]+/,'');
+export function completionChange(verb){
+  if(/^(?:아직 ?)?(?:(?:완료|완성|시작|착수)(?:도)? ?(?:(?:하지|하진) ?(?:못했어|않았어)|(?:안|못) ?했어)|안 끝났어|못 끝냈어|미완성이야|완료한 게 아니야|준비만 (?:했어|마쳤어)|완료(?:를|는)? 취소했어)(?:요)?$/.test(verb))
+    return 'incomplete';
+  if(/^(?:완료(?:했다는 (?:말|거|건)| 보고| 발언)(?:을|를|은|는)? (?:철회|취소)|완료(?:를|는)? 철회)(?:할게|했어|해)(?:요)?$/.test(verb))
+    return 'unconfirmed';
+}
 export function workStep(text){
   if(typeof text!=='string'||text.length>100)return;
   const line=text.trim().replace(/[.!~ㅋㅎ ]+$/,'').replace(/\s+/g,' ');
@@ -44,9 +53,16 @@ export function workStep(text){
       /pause/i.test(verb)?'pending':/resume/i.test(verb)?'resumed':'completed';
     return step(type,en[2],verb);
   }
-  const match=named.exec(line);
+  const statement=correctionText(line);
+  const match=named.exec(statement);
   if(!match)return;
   const [,name,plan,particle,verb]=match;
+  if(!plan){
+    const correction=/^(?:(?:의 )?(확인|추가|녹음|편집)(?:을|를|은|는)? )?(.+)$/.exec(verb);
+    const change=correction&&completionChange(correction[2]);
+    if(change)return step(change,name,correction[1]);
+  }
+  if(statement!==line)return;
   // “영상이 멈췄어” reports a playback problem, not an editing decision.
   if(/^[이가]$/.test(particle)&&/멈췄|멈춰|중단/.test(verb))return;
   if(/^(?:일단 |잠시 |다시 )?(?:(?:보류|중단|일시 ?중지)(?:야|하자|했어|할게|해 ?줘|해)|멈추자|멈췄어)(?:요)?$/.test(verb))
@@ -54,10 +70,8 @@ export function workStep(text){
   if(/^(?:일단 )?(?:취소|철회)(?:야|했어|할게|하자|해|해 줘|해줘)(?:요)?$/.test(verb))
     return step('cancelled',name,verb,!!plan);
   if(plan)return;
-  if(/^(?:다 )?(?:다듬었어|수정했어|손봤어|넣었어|추가했어|만들었어|녹음했어|편집했어|확인했어)(?:요)?$/.test(verb))
+  if(/^(?:다 )?(?:다듬었어|수정했어|손봤어|넣었어|추가했어|만들었어|생성했어|녹음했어|편집했어|확인했어)(?:요)?$/.test(verb))
     return step('completed',name,verb);
-  if(/^(?:아직 (?:안 끝났어|못 끝냈어|미완성이야)|완료(?:를|는)? 취소했어)(?:요)?$/.test(verb))
-    return step('incomplete',name);
   if(/(?:작업|수정)$/.test(name)&&/^중(?:이야|이에요|입니다)?$/.test(verb))return step('resumed',name);
   if(/^(?:완료(?:했어|됐어)?|끝냈어|마쳤어|완성했어|다 됐어|다 했어|마무리했어|마무리해 놨어)(?:요)?$/.test(verb))
     return step('completed',name);
@@ -116,6 +130,7 @@ export function stepLabel(type,L){
     case 'pending':return L('보류','On hold');
     case 'cancelled':return L('취소','Cancelled');
     case 'incomplete':return L('미완료','Unfinished');
+    case 'unconfirmed':return L('완료 철회','Completion withdrawn');
     case 'resumed':return L('재개·진행','Resumed or in progress');
   }
 }

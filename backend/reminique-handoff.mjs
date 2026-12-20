@@ -4,7 +4,7 @@ import { forecastHint, reuseReason } from '../shared/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceRequest } from './reminique-remedies.mjs';
 import { episodeQuestion, episodeText, unresolvedHistory } from '../shared/reminique-episodes.js';
-import { orderForHandoff } from './reminique-work-sequence.mjs';
+import { orderForHandoff, orderState } from './reminique-work-sequence.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
 import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activity.js';
@@ -69,7 +69,7 @@ function orderBrief(order){
   const [first,...later]=order.sequence;
   const rest=later.length?' 남은 순서는 '+order.text+'입니다.':'';
   if(order.type==='waiting'){
-    const status=first.state==='resumed'?'진행 중':stepLabel(first.state,ko=>ko);
+    const status=orderState(first.state);
     return first.label+' 작업은 '+status+' 상태입니다. 지금 새로 시작할 일은 없습니다.'+rest;
   }
   return '다음 계획은 '+first.label+'입니다.'+(rest||' 그 뒤에는 기록된 계획이 없습니다.');
@@ -320,6 +320,7 @@ export function createWorkHandoff({workMemory,store,runs}){
         '순서를 물으면 시작을 권하거나 실행을 약속하지 말고 위 내용만 사용자 언어로 전달하세요.']:[]),
       ...(rows.some(row=>row.subject==='purpose')?['purpose는 이 작품의 현재 목표, audience는 명시한 대상입니다. withdrawn은 목표 철회입니다. 이 작품에만 해당합니다. 최초 동기, 개인 취향이나 실제 작업 여부를 추측하지 마세요.']:[]),
       ...(rows.some(row=>row.type==='stopped')?['stopped는 사용자가 작업을 멈춘 지점입니다. task는 해당 작업, why는 직접 밝힌 중단 이유입니다. 재개나 완료를 가정하거나 제안하지 마세요.']:[]),
+      ...(rows.some(row=>row.type==='unconfirmed')?['unconfirmed는 완료했다는 말의 철회입니다. 완료 여부가 불확실하며 작업 자체의 취소나 재개를 뜻하지 않습니다.']:[]),
       ...(rows.some(row=>row.type==='incomplete')?['incomplete는 미완료입니다. 보류 해제나 재개를 의미하지 않습니다.']:[]),
       ...(rows.some(row=>row.held)?['보류한 일은 사용자가 먼저 재개하기 전까지 그대로 두세요. 다시 권하거나 관련 아이디어를 묻지 마세요.']:[]),
       ...(noNext?['이 자료에 나온 작업 상태는 '+states.join(', ')+'입니다. 여기서 확인되는 다음 계획은 없습니다. 진행 상황을 묻는다면 기록된 상태만 알려 주세요. 다음 할 일을 묻는다면 "기록에서 확인되는 다음 작업은 없어"라는 뜻을 사용자 언어로 답하고 제안이나 질문을 덧붙이지 마세요.']:[]),

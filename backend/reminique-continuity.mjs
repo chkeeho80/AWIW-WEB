@@ -708,16 +708,32 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(save(trial.record,area,at,undefined,point)==='remedy')return 'outcome';
     });
   }
-  let lastOffer;
+  function workRows(workKey,text,state,focus){
+    const rows=workDecisions(text);
+    if(!rows.length&&focus&&focus.workKey===workKey&&focus.revision===state.revision){
+      const previous=items(decisions,workKey).find(r=>!r.past&&r.subject===focus.subject);
+      if(previous&&!isResting(previous)&&allowed(previous,state)){
+        const change=followUp(previous,text);
+        if(change)rows.push(change);
+      }
+    }
+    return rows;
+  }
+  // Like a linked room, only a single, adjacent accepted turn can supply
+  // an omitted subject. Do not trust a client-provided transcript alone.
+  let lastOffer,lastCompletion,turn=0;
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
   async function prepare({message,area,work,before,displayed,reused=[],started=false,previous},signal) {
-    const last=lastOffer;
-    lastOffer=undefined;
+    const last=lastOffer,completion=lastCompletion,sequence=++turn;
+    lastOffer=lastCompletion=undefined;
     if (skip(message)) return;
     const initial=settings(),autoRevision=initial.auto.revision;
     if (!initial.active) return;
-    const rows=work?workDecisions(message):[];
+    const focus=work&&previous&&completion?.until>Date.now()&&completion.area===area&&
+      completion.autoRevision===autoRevision&&completion.key===keyOf(work.kind,work.id)&&
+      completion.digest===fingerprint(previous)?completion:undefined;
+    const rows=work?workRows(focus?.workKey,message,initial,focus):[];
     if(rows.length&&!rows.every(row=>allowed(row,initial)))return;
     const single=rows.length?undefined:personalDecision(message);
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
@@ -749,7 +765,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     let workKey;
     if (work && (matches.length || (candidate && candidate.kind!=='reason'))) {
       const selected=point?point.catalog.get(keyOf(work.kind,work.id)):await works.find(work);
-      if(!selected) return;
+      if(!selected||focus&&selected.key!==focus.workKey)return;
       workKey=selected.key;
       if(candidate&&!rows.length)candidate.workKey=workKey;
     }
@@ -842,7 +858,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         }
         if (!candidate) return;
         if(rows.length){
-          if(live)return saveWork(rows,workKey,area,at,live.state,point?.observation);
+          if(live){
+            const saved=saveWork(rows,workKey,area,at,live.state,point?.observation);
+            if(saved&&sequence===turn&&rows.length===1&&rows[0].subject==='completed'&&reply?.trim()){
+              lastCompletion={workKey,subject:'completed',area,key:keyOf(work.kind,work.id),autoRevision,
+                revision:prefs.get().revision,digest:fingerprint({message,reply}),until:Date.now()+300000};
+            }
+            return saved;
+          }
           const now=settings();
           if(now.active&&workWrites?.key===workKey&&initial.revision>=workWrites.from&&now.revision===workWrites.to&&
               autoRevision===now.auto.revision&&rows.every(row=>!row.edit&&
@@ -1181,14 +1204,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function rememberTurn(workKey,text,revision,focus,observation,reportedAt){
     const state=settings();
     if(!state.active||state.auto.revision!==revision)return;
-    const rows=workDecisions(text);
-    if(!rows.length&&focus?.workKey===workKey&&focus.revision===state.revision){
-      const previous=items(decisions,workKey).find(r=>!r.past&&r.subject===focus.subject);
-      if(previous&&!isResting(previous)&&allowed(previous,state)){
-        const change=followUp(previous,text);
-        if(change)rows.push(change);
-      }
-    }
+    const rows=workRows(workKey,text,state,focus);
     if(!rows.length)return;
     const kind=saveWork(rows,workKey,'synavique',reportedAt??reserve(rows.length),state,observation);
     if(!kind)return;

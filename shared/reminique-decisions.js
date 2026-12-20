@@ -1,4 +1,4 @@
-import { workQuestionText, workStep } from './reminique-work-steps.js';
+import { correctsCompletion, workQuestionText, workStep } from './reminique-work-steps.js';
 export { workStep };
 
 // A subject must name one choice, not just mention a medium. The same
@@ -52,7 +52,7 @@ const actions=[
 export function stepSubject(step){
   if(step.type==='purpose'||step.type==='withdrawn')return 'purpose';
   if(step.type==='next'||step.type==='completed')return step.type;
-  if(step.type==='incomplete')return 'unfinished.'+step.key+(step.action?'.'+step.action:'');
+  if(correctsCompletion(step.type))return 'unfinished.'+step.key+(step.action?'.'+step.action:'');
   const choice=!step.plan&&step.type!=='resumed'&&subjectOf(step.task);
   return choice||'step.'+step.key+(step.action?'.'+step.action:'');
 }
@@ -61,7 +61,7 @@ export function decisionSubject(text,kind){
   if(!['plan','pending'].includes(kind)||!text||text.length>180)return;
   const step=workStep(text);
   if(step){
-    const pending=step.type==='pending'||step.type==='cancelled'||step.type==='incomplete';
+    const pending=step.type==='pending'||step.type==='cancelled'||correctsCompletion(step.type);
     return pending===(kind==='pending')?stepSubject(step):undefined;
   }
   const line=text.trim().replace(/[.!~ㅋㅎ ]+$/,'').replace(/\s+/g,' ')

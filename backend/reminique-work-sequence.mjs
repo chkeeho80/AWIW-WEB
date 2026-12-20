@@ -1,5 +1,5 @@
 import { isResting } from '../shared/reminique-recall-order.js';
-import { step, workTarget } from '../shared/reminique-work-steps.js';
+import { step, stepLabel, workTarget } from '../shared/reminique-work-steps.js';
 
 // Keep the compound plan in the existing "next" journal slot. A later
 // standalone plan still replaces it. Only accept a fully understood chain.
@@ -76,7 +76,7 @@ export function orderDecision(text){
 const projections=new WeakMap();
 const matches=(item,event)=>event&&item.key===event.key&&(!item.action||!event.action||item.action===event.action);
 const closed=type=>type==='completed'||type==='cancelled';
-const labels={pending:'보류',stopped:'중단',resumed:'진행 중',incomplete:'미완료'};
+export const orderState=state=>state==='next'||state==='later'?'':state==='resumed'?'진행 중':stepLabel(state,ko=>ko);
 
 // Only the current plan of each work needs replay. Resolve it before
 // filtering old milestones: finishing B then C must not bring B back.
@@ -110,7 +110,10 @@ export function projectOrders(rows,progressOf){
     }
     row.sequence=remaining.map(({label,event},index)=>({label,state:event?.phase??(index?'later':'next')}));
     row.phase=row.sequence[0].state==='next'?'next':'waiting';
-    row.text=row.sequence.map(({label,state})=>label+(labels[state]?' ('+labels[state]+')':'')).join(' → ');
+    row.text=row.sequence.map(({label,state})=>{
+      const status=orderState(state);
+      return status?label+' ('+status+')':label;
+    }).join(' → ');
   }
   return rows;
 }

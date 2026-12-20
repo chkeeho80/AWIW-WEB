@@ -182,7 +182,7 @@ export function episodeQuestion(text){
 }
 
 const stages={purpose:'작품 목표',next:'당시 계획',completed:'완료',pending:'보류',stopped:'중단',resumed:'재개',solution:'해결 방법',
-  adopted:'이미지 채택',edited:'저장 변경',incomplete:'미완료',cancelled:'취소',withdrawn:'철회',decision:'결정'};
+  adopted:'이미지 채택',edited:'저장 변경',incomplete:'미완료',unconfirmed:'완료 철회',cancelled:'취소',withdrawn:'철회',decision:'결정'};
 export function episodeText(rows,{mode,from,why,relative,direction,focus}){
   if(direction&&!rows.length)return '같은 항목에서 확실히 연결되는 결정을 찾지 못했어. 어떤 결정인지 짚어 줘.';
   if(relative&&!rows.length)return '앞에서 말한 기록을 하나로 좁히지 못했어. 어느 시점에 어떤 작업을 했는지 짚어 줘.';
@@ -200,7 +200,7 @@ export function episodeText(rows,{mode,from,why,relative,direction,focus}){
     if(rows.some(r=>r.stage==='edited'))lines.push('저장 변경은 같은 기간의 작품 기록이야. 문제와 직접 관련됐는지는 확인되지 않아.');
     if(rows.some(r=>r.stage==='adopted'))lines.push('이 작품에 연결했던 이미지의 선택 기록이야. 이 작업 자체의 최종본인지는 별도 확인이 필요해.');
     else if(focus==='final'||focus==='story')lines.push('이 사건에 연결해 확인할 수 있는 이미지 채택 기록은 없어.');
-    if(!rows[0].more&&!['completed','cancelled','incomplete','pending'].includes(rows.findLast(r=>!['edited','adopted'].includes(r.stage))?.stage))
+    if(!rows[0].more&&!['completed','cancelled','incomplete','unconfirmed','pending'].includes(rows.findLast(r=>!['edited','adopted'].includes(r.stage))?.stage))
       lines.push('이 단계에서 작업이 완료되거나 취소됐는지는 확인되지 않아.');
   }
   if(direction)lines.unshift(direction==='current'?'현재 확인되는 결정이야.':'그 직전에 확인되는 결정이야.');
