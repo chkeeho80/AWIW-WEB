@@ -5,7 +5,8 @@ const order={첫:1,한:1,두:2,세:3,네:4,다섯:5,여섯:6,일곱:7,여덟:8,�
 const ordinal='(?:'+Object.keys(order).join('|')+')';
 const number='(?:제? ?[0-9]{1,3}(?: ?번째|번)?|'+ordinal+' ?번째|첫|마지막)';
 const task='(?:'+number+' ?)?(?:장면|컷|오프닝|인트로|엔딩|배경|주인공|인물|표정|캐릭터|영상|음악|대사|자막|보컬|반주|후렴|목소리|나레이션|색감|조명|음성|내레이션|효과음|콘티|스토리보드|편집|이미지|녹음|믹싱|예고편|포스터)(?: ?(?:[0-9]{1,3}|장면|컷|편집|음악|작업|녹음|믹싱|디자인|색보정|조명|촬영|생성|제작|자막|대사|수정)){0,2}';
-const named=new RegExp('^(?:내가 |우리 |이번에 |아까 |아까 정한 |전에 정한 |아까 말한 |보류한 |보류했던 |중단했던 )?('+task+')(?: ?(계획|일정))?(까지만|까지는|까지|만|은|는|을|를|이|가|부터)? *(.*)$');
+const intro='(?:내가 |우리 |이번에 |아까 |아까 정한 |전에 정한 |아까 말한 |보류한 |보류했던 |중단했던 )?';
+const named=new RegExp('^'+intro+'('+task+')(?: ?(계획|일정))?(까지만|까지는|까지|만|은|는|을|를|이|가|부터)? *(.*)$');
 const planned=new RegExp('^다음(?:에는|엔|에|은|으로는|으로) +(?:(?:다시 )?(?:켜면|열면) +)?('+task+')(?:을|를|부터|으로|로)? *(하자|진행하자|만들자|다듬자|손보자|수정하자|작업하자|넣자|추가하자|편집하자|녹음하자|확인하자|넘어가자|해 보자|해보자|하기로 했어)$');
 const english=/^(I finished|we completed|next,? let's (?:edit|make|work on|finish)|(?:I |we )?(?:cancelled|canceled|paused|resumed)|cancel|pause|resume) (?:the )?((?:opening|ending|scene|shot|clip|music|lighting|voiceover|subtitles|storyboard|dialogue|mix|color grade)(?: [0-9]{1,3}| music| edit)?)$/i;
 const koNumber=new RegExp('^('+ordinal+')번째');
@@ -13,6 +14,59 @@ export function workTarget(line){
   const match=named.exec(line);
   if(match&&!match[2]&&!/^[이가]$/.test(match[3]))return {task:match[1],rest:match[4].replace(/^에서 */,'')};
 }
+// Keep the grammatical role when each member gets its own journal entry.
+export function taskPhrase(name,particle){
+  const pair=/[을를]/.test(particle)?'을를':/[은는]/.test(particle)?'은는':/[이가]/.test(particle)?'이가':'';
+  if(!pair||!/[가-힣]$/.test(name))return name;
+  return name+pair[(name.charCodeAt(name.length-1)-0xac00)%28?0:1];
+}
+
+// “자막 그리고 음악” joins names. “자막을 끝냈어 그리고 …” joins statements.
+const andNames=new RegExp('('+task+'),? +그리고 +(?='+task+')','g');
+export const joinTaskNames=text=>text.includes('그리고 ')?text.replace(andNames,'$1, '):text;
+const member=new RegExp('^('+task+'|'+number+') *(과|와|이랑|랑|하고|및|,|·|도(?= +(?:'+task+'|'+number+'))|이나 |나 |또는 |혹은 ) *');
+const numbered=new RegExp('^'+number+'$');
+const lastUnit=new RegExp('^'+number+' *(장면|컷)$');
+const start=new RegExp('^'+intro);
+// No list returns undefined. An ambiguous list returns no claims so the
+// companion cannot save the entire sentence as a single generic hold.
+export function listedTasks(text){
+  const statement=correctionText(text);
+  let rest=statement.replace(start,'');
+  const names=[];
+  let part,also=false;
+  while((part=member.exec(rest))){
+    if(/이나|나 |또는|혹은/.test(part[2]))return [];
+    names.push(part[1]);
+    also||=part[2]==='도';
+    rest=rest.slice(part[0].length);
+  }
+  if(!names.length)return;
+  const last=named.exec(rest);
+  if(!last||!rest.startsWith(last[1])||last[2]||/까지|만|부터/.test(last[3]))return [];
+  let verb=last[4];
+  if(also){
+    if(!verb.startsWith('도 '))return [];
+    verb=verb.slice(2);
+  }
+  // “4번과 5번 장면” shares the final unit. Never infer a missing unit.
+  const unit=lastUnit.exec(last[1])?.[1];
+  for(const [i,name] of names.entries()){
+    if(!numbered.test(name))continue;
+    if(!unit)return [];
+    names[i]=name+' '+unit;
+  }
+  names.push(last[1]);
+  const all=/^(둘 ?다|모두|전부|다) (.+)$/.exec(verb);
+  if(all){
+    // “Not all completed” doesn't identify which ones remain.
+    if((all[1].startsWith('둘')&&names.length!==2)||/아니|하진|하지는|않았/.test(verb))return [];
+    if(!/^다 (?:했어|됐어)/.test(verb))verb=all[2].replace(/^다 (?=완료|끝냈|마쳤)/,'');
+  }
+  const prefix=text.slice(0,text.length-statement.length);
+  return names.map(name=>prefix+taskPhrase(name,last[3])+' '+verb);
+}
+
 export function step(type,task,verb='',plan=false){
   let key=task.toLowerCase().replace(/\s/g,'').replace(koNumber,(_,n)=>order[n])
     .replace(/^첫(?=장면|컷)/,'1').replace(/^제?(\d+)(?:번째|번)?/,(_,n)=>String(Number(n)))
@@ -36,7 +90,7 @@ export function step(type,task,verb='',plan=false){
 export const correctsCompletion=type=>type==='incomplete'||type==='unconfirmed';
 export const correctionText=line=>line.replace(/^(?:아니|아니다|아니야|정정할게|방금 말은 잘못했어)[, ]+/,'');
 export function completionChange(verb){
-  if(/^(?:아직 ?)?(?:(?:완료|완성|시작|착수)(?:도)? ?(?:(?:하지|하진) ?(?:못했어|않았어)|(?:안|못) ?했어)|안 끝났어|못 끝냈어|끝내지 못했어|미완료(?:야|예요)?|미완성이야|시작 전(?:이야|이에요)?|완료한 게 아니야|준비만 (?:했어|마쳤어)|완료(?:를|는)? 취소했어)(?:요)?$/.test(verb))
+  if(/^(?:아직 ?)?(?:(?:완료|완성|시작|착수)(?:도)? ?(?:(?:하지|하진) ?(?:못했어|않았어)|(?:안|못) ?했어)|안 끝났어|못 끝냈어|끝내지 못했어|끝나지 않았어|미완료(?:야|예요)?|미완성이야|시작 전(?:이야|이에요)?|완료한 게 아니야|준비만 (?:했어|마쳤어)|완료(?:를|는)? 취소했어)(?:요)?$/.test(verb))
     return 'incomplete';
   if(/^(?:완료(?:했다는 (?:말|거|건)| 보고| 발언)(?:을|를|은|는)? (?:철회|취소)|완료(?:를|는)? 철회)(?:할게|했어|해)(?:요)?$/.test(verb))
     return 'unconfirmed';
@@ -73,13 +127,13 @@ export function workStep(text){
   if(plan)return;
   // “Through scene 4” reports a moving boundary, unlike “finished scene 4”.
   if(/^(?:다 )?(?:다듬었어|수정했어|손봤어|넣었어|추가했어|만들었어|생성했어|녹음했어|편집했어|확인했어)(?:요)?$/.test(verb)||
-     /^(?:완료(?:했어|됐어)?|끝냈어|끝났어|마쳤어|완성했어|다 됐어|다 했어|마무리했어|마무리해 놨어)(?:요)?$/.test(verb)){
+     /^(?:완료(?:했어|됐어|했습니다|됐습니다)?|끝냈어|끝났어|마쳤어|완성했어|다 됐어|다 했어|마무리했어|마무리해 놨어)(?:요)?$/.test(verb)){
     const result=step('completed',name,verb);
     if(particle?.startsWith('까지')&&/^\d/.test(result.key))result.through=true;
     return result;
   }
   if(/(?:작업|수정)$/.test(name)&&/^중(?:이야|이에요|입니다)?$/.test(verb))return step('resumed',name);
-  if(/^(?:(?:다시 )?재개(?:했어|하자|할게|해 줘)|(?:(?:다시|아직) )?(?:수정|진행|작업|녹음|확인|편집) ?중(?:이야|이에요|입니다)?|다시 (?:(?:시작|진행|작업|수정) ?)?(?:했어|하자|할게|해 ?줘)|다시 만들(?:자|었어))(?:요)?$/.test(verb))
+  if(/^(?:(?:다시 )?재개(?:했어|하자|할게|해 줘)|(?:(?:다시|아직) )?(?:수정|진행|작업|녹음|확인|편집)(?: ?중(?:이야|이에요|입니다)?|하고 있어)|다시 (?:(?:시작|진행|작업|수정) ?)?(?:했어|하자|할게|해 ?줘)|다시 만들(?:자|었어))(?:요)?$/.test(verb))
     return step('resumed',name,verb);
 }
 

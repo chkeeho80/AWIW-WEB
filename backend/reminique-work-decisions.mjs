@@ -1,4 +1,4 @@
-import { completionChange, correctionText, correctsCompletion } from '../shared/reminique-work-steps.js';
+import { completionChange, correctionText, correctsCompletion, joinTaskNames, listedTasks } from '../shared/reminique-work-steps.js';
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
@@ -24,6 +24,7 @@ export function personalDecision(message) {
   const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
   if(decisionSubject(line,'pending'))return {kind:'pending',text:message};
   if(decisionSubject(line,'plan'))return {kind:'plan',text:message};
+  if(listedTasks(joinTaskNames(line)))return;
   if (/^(?:.{1,60}(?:아직 (?:안 정했어|안 골랐어|정하지 않았어|못 정했어)|(?:일단 |아직 )?보류(?:야|하자|했어)|나중에 (?:정하자|결정하자|고르자))|(?:we |i )?(?:haven't decided on|haven't chosen|let's decide later on) .{1,70})$/i.test(line) &&
     /장면|영상|배경|음악|캐릭터|조명|컷|그림|엔딩|대사|목소리|음성|편집|\b(?:scene|video|music|lighting|voice|character|ending)\b/i.test(line))
     return {kind:'pending',text:message};
@@ -258,6 +259,48 @@ export function followUp(row,message){
   if(change&&change.subject===row.subject&&safeLine(change.text))return change;
 }
 
+function closeClause(line){
+  return line.replace(/로 하고$/,'로 하자').replace(/보류하고$/,'보류하자')
+    .replace(/([했됐꿨냈쳤았었났])고$/,'$1어').replace(/중이고$/,'중이야').replace(/했는데$/,'했어');
+}
+
+function groupDecisions(line){
+  const parts=listedTasks(line);
+  if(!parts)return;
+  if(!parts.length)return false;
+  // A group has one predicate and no implicit last subject. Reuse the
+  // normal reader so every entry can be verified independently on recall.
+  const rows=parts.map(choice);
+  const state=rows[0]&&progressOf(rows[0])?.type;
+  if(!state||!rows.every(row=>row&&progressOf(row)?.type===state))return false;
+  // Repeated references to the same task cannot create extra evidence.
+  return [...new Map(rows.map(row=>[row.subject,row])).values()];
+}
+
+// “A와 B 완료. 아니, A만 완료.” narrows this report. It says nothing
+// about B's actual state or a different report from an earlier turn.
+function narrowedCompletion(rows,next){
+  if(!next||!rows.every(row=>completionSubject(row.subject)))return;
+  const body=correctionText(next);
+  if(body===next)return;
+  const only=workStep(body);
+  if(only?.type==='completed'&&body.startsWith(only.task+'만 ')&&rows.some(row=>row.subject===stepSubject(only)))
+    return withReason(body);
+}
+
+function appendDecision(result,row){
+  // A claim corrected before submission must never become a past event.
+  if(row?.kind==='pending'&&result.length){
+    const change=progressOf(row);
+    if(correctsCompletion(change?.type)){
+      for(let j=result.length-1;j>=0;j--){
+        if(supersedes(change,progressOf(result[j])))result.splice(j,1);
+      }
+    }
+  }
+  result.push(row);
+}
+
 // Split only at complete statements or an explicit Korean conjunction.
 // Preserve order, including self-corrections within a single submission.
 export function workDecisions(message){
@@ -265,18 +308,21 @@ export function workDecisions(message){
   const whole=strip(message);
   const ordered=!/[?？]/.test(whole)&&safeLine(whole)&&orderDecision(whole);
   if(ordered)return [ordered];
-  const lines=message.trim().split(/(?:[.!。]+|(?<=[?？])\s+|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고|완료|보류|진행 중|작업 중|시작 전),\s*|(?<=했는데|였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|보류하고|[했됐꿨냈쳤았었났]고|중이고)\s+)/)
+  const lines=joinTaskNames(message.trim()).split(/(?:[.!。]+|(?<=[?？])\s+|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|끝냈어|마쳤어|됐어|했어요|꺼야|거야|고|했는데|완료|보류|진행 중|작업 중|시작 전),\s*|(?<=였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|보류하고|[했됐꿨냈쳤았었났]고|중이고|했는데)\s+)/)
     .map(s=>s.trim().replace(/^(?:그리고|그다음|그런데|근데)\s+/, '')).filter(Boolean);
   if(!lines.length||lines.length>8)return [];
   // Resolve a whole chain from its end. A joining verb is evidence only
   // when the next clause is itself an accepted statement, even in A, B, C.
   const clauses=[];
+  let count=lines.length;
   for(let i=lines.length-1;i>=0;i--){
-    const line=lines[i].replace(/로 하고$/,'로 하자').replace(/보류하고$/,'보류하자')
-      .replace(/([했됐꿨냈쳤았었났])고$/,'$1어').replace(/중이고$/,'중이야');
+    const line=closeClause(lines[i]);
     if(!safeLine(line))return [];
     if(line!==lines[i]&&!clauses[i+1]?.decision)continue;
-    clauses[i]={line,decision:!/[?？]/.test(line)&&withReason(line)};
+    const decision=!/[?？]/.test(line)&&(groupDecisions(line)??withReason(line));
+    if(Array.isArray(decision))count+=decision.length-1;
+    if(count>8)return [];
+    clauses[i]={line,decision};
   }
   const result=[];
   let previous;
@@ -288,6 +334,13 @@ export function workDecisions(message){
     if(/[?？]/.test(line)){
       const lookup=workQuestion(line);
       if(!lookup||lookup.action==='clarify')return [];
+      previous=undefined;
+      continue;
+    }
+    if(Array.isArray(decision)){
+      const only=narrowedCompletion(decision,lines[i+1]);
+      if(only){appendDecision(result,only);i++;}
+      else for(const row of decision)appendDecision(result,row);
       previous=undefined;
       continue;
     }
@@ -310,15 +363,6 @@ export function workDecisions(message){
     if(!row&&previous?.subject==='next')row=changePlan(previous,line);
     else if(!row&&previous?.name)row=correction(previous.name,line);
     if(row&&!safeLine(row.text))return [];
-    // A claim corrected before submission must never become a past event.
-    if(row?.kind==='pending'&&result.length){
-      const change=progressOf(row);
-      if(correctsCompletion(change?.type)){
-        for(let j=result.length-1;j>=0;j--){
-          if(supersedes(change,progressOf(result[j])))result.splice(j,1);
-        }
-      }
-    }
     previous=row?.subject==='next'||completionSubject(row?.subject)?row:row&&target(strip(row.text));
     if(!row)continue;
     if(!row.edit&&!row.why&&lines[i+1]&&reasonText(strip(lines[i+1]),suffixEnd)){
@@ -328,7 +372,7 @@ export function workDecisions(message){
         if(linked?.why){row=linked;i++;}
       }
     }
-    result.push(row);
+    appendDecision(result,row);
   }
   return result;
 }

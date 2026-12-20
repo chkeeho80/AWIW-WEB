@@ -1,5 +1,5 @@
 import { isResting } from '../shared/reminique-recall-order.js';
-import { step, stepLabel, workTarget } from '../shared/reminique-work-steps.js';
+import { step, stepLabel, taskPhrase, workTarget } from '../shared/reminique-work-steps.js';
 
 // Keep the compound plan in the existing "next" journal slot. A later
 // standalone plan still replaces it. Only accept a fully understood chain.
@@ -151,7 +151,7 @@ export function reviseOrder(current,edit,at){
   }
   if(!valid(list))return;
   if(!list.length)return {kind:'plan',subject:'next',text:'남은 작업 계획 취소',retired:true};
-  const phrase=x=>x.task+((x.task.charCodeAt(x.task.length-1)-0xac00)%28?'을 ':'를 ')+x.verb;
+  const phrase=x=>taskPhrase(x.task,'을')+' '+x.verb;
   const text='다음엔 '+list.map(phrase).join('고 나서 ')+'자';
   if(text.length>180||!parse(text,true))return;
   // Existing holds survive an edit. New items have their own start time.
