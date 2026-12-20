@@ -1,6 +1,6 @@
 import { correctsCompletion } from '../shared/reminique-work-steps.js';
 import { localDateKey } from '../shared/local-day.js';
-import { sameDecisionTopic } from '../shared/reminique-decisions.js';
+import { matchesStoredSubject, sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { previousOccasion } from '../shared/reminique-episodes.js';
 import { isResting } from '../shared/reminique-recall-order.js';
 import { activityLabel } from '../shared/reminique-work-activity.js';
@@ -81,7 +81,7 @@ export function verifiedEpisodeRecord({id,at,kind,content},visible,now,allowFade
   const parsed=workDecisions(row.text);
   if(parsed.length!==1)return;
   const [verified]=parsed;
-  if(verified.kind!==kind||verified.subject!==row.subject||verified.edit)return;
+  if(verified.kind!==kind||!matchesStoredSubject(row.subject,verified.subject)||verified.edit)return;
   return {id,at,workKey:row.workKey,solutionFor:row.solutionFor,decision:verified,faded};
 }
 

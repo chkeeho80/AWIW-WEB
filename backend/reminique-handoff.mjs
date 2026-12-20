@@ -11,7 +11,7 @@ import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activit
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { instructions, requestIntent, requestWords, shape, audio, tempo } from './reminique-intent.mjs';
 import { disputedTopics, isFollowUp, musicSubject, progressOf, workDecisions } from './reminique-work-decisions.mjs';
-import { sameDecisionTopic } from '../shared/reminique-decisions.js';
+import { matchesStoredSubject, sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { synaviqueError } from './synavique-store.mjs';
 
 const denied=()=>synaviqueError('작품 연결을 다시 확인해 주세요.',409,'WORK_LINK_CHANGED');
@@ -51,11 +51,11 @@ function selectRows(snapshot,key,focus){
     const parsed=workDecisions(row.text);
     if(parsed.length!==1)continue;
     const {kind,subject,text,why,scope}=parsed[0];
-    if(kind!==row.kind||subject!==row.subject)continue;
+    if(kind!==row.kind||!matchesStoredSubject(row.subject,subject))continue;
     const step=progressOf(parsed[0]),phase=step?.type;
     const type=phase??(kind==='pending'?'pending':'decision');
     // A stopped task has a human label. Keep its journal key local.
-    selected.push({type,text,...(phase==='stopped'?{task:step.task}:{subject}),
+    selected.push({type,text,...(phase==='stopped'?{task:step.task}:{subject:phase==='completed'?'completed':subject}),
       ...(phase==='pending'?{held:true}:{}),
       ...(step?.audience?{audience:step.audience}:{}),
       ...(why?{why}:{}),...(scope?{scope}:{})});

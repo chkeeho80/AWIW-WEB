@@ -51,11 +51,18 @@ const actions=[
 // doing the work are separate from selecting its music, lighting, etc.
 export function stepSubject(step){
   if(step.type==='purpose'||step.type==='withdrawn')return 'purpose';
-  if(step.type==='next'||step.type==='completed')return step.type;
-  if(correctsCompletion(step.type))return 'unfinished.'+step.key+(step.action?'.'+step.action:'');
+  if(step.type==='next')return 'next';
+  const target=step.key+(step.action?'.'+step.action:'');
+  if(step.type==='completed')return 'completed.'+(step.through?'through.'+target.replace(/^\d+/,''):target);
+  if(correctsCompletion(step.type))return 'unfinished.'+target;
   const choice=!step.plan&&step.type!=='resumed'&&subjectOf(step.task);
-  return choice||'step.'+step.key+(step.action?'.'+step.action:'');
+  return choice||'step.'+target;
 }
+
+// Keep the original grouping of old journals. Only a verified completion
+// may match their former, work-wide completion subject.
+export const completionSubject=value=>typeof value==='string'&&(value==='completed'||value.startsWith('completed.'));
+export const matchesStoredSubject=(stored,parsed)=>stored===parsed||(stored==='completed'&&completionSubject(parsed));
 
 export function decisionSubject(text,kind){
   if(!['plan','pending'].includes(kind)||!text||text.length>180)return;

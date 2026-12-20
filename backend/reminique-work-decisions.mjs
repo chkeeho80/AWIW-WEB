@@ -2,7 +2,7 @@ import { completionChange, correctionText, correctsCompletion } from '../shared/
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
-import { asksForChoice, decisionSubject, subjectOf, workStep, stepSubject } from '../shared/reminique-decisions.js';
+import { asksForChoice, completionSubject, matchesStoredSubject, decisionSubject, subjectOf, workStep, stepSubject } from '../shared/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
 
@@ -151,16 +151,18 @@ export function progressOf(row){
     const decision=withReason(row.text,choice=>choice);
     if(decision)step=parse(decision.text);
   }
-  if(!step||stepSubject(step)!==row.subject)return;
+  if(!step||!matchesStoredSubject(row.subject,stepSubject(step)))return;
   return step;
 }
 export function supersedes(step,older){
-  if(!step?.key||!older||step.key!==older.key)return false;
+  if(!step?.key||!older)return false;
+  if(step.through&&older.through&&stepSubject(step)===stepSubject(older))return true;
+  if(step.key!==older.key)return false;
   if(step.action&&older.action&&step.action!==older.action)return false;
   // A correction can invalidate a milestone without lifting a hold or
   // cancelling a plan. A new plan alone cannot undo a past completion.
   if(correctsCompletion(step.type))return older.type==='completed';
-  if(older.type==='completed')return step.type==='resumed'||step.type==='stopped';
+  if(older.type==='completed')return step.type==='stopped'||(!step.plan&&step.type!=='next');
   return true;
 }
 
@@ -182,6 +184,7 @@ export function progressHistory(){
       if(supersedes(newer,step)){row.past=true;break;}
     }
     states.set(step.type+':'+step.action,step);
+    return step;
   };
 }
 
@@ -238,7 +241,7 @@ export const isFollowUp=text=>!!correctionBody(strip(text))||planChange.test(str
 export function followUp(row,message){
   if(!canRecordWork(message)||!isFollowUp(message))return;
   const line=strip(message);
-  if(row.subject==='completed')return correctMilestone(row,line);
+  if(completionSubject(row.subject))return correctMilestone(row,line);
   if(row.subject==='next')return changePlan(row,line);
   const previous=target(strip(row.text));
   const sameChoice=previous&&previous.subject===row.subject;
@@ -262,15 +265,24 @@ export function workDecisions(message){
   const whole=strip(message);
   const ordered=!/[?？]/.test(whole)&&safeLine(whole)&&orderDecision(whole);
   if(ordered)return [ordered];
-  const lines=message.trim().split(/(?:[.!。]+|(?<=[?？])\s+|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고),\s+|(?<=했는데|였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|로 정했고|로 바꿨고|보류하고|완료했고|다 됐고)\s+)/)
+  const lines=message.trim().split(/(?:[.!。]+|(?<=[?？])\s+|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|했어요|꺼야|거야|고|완료|보류|진행 중|작업 중|시작 전),\s*|(?<=했는데|였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|보류하고|[했됐꿨냈쳤았었났]고|중이고)\s+)/)
     .map(s=>s.trim().replace(/^(?:그리고|그다음|그런데|근데)\s+/, '')).filter(Boolean);
   if(!lines.length||lines.length>8)return [];
+  // Resolve a whole chain from its end. A joining verb is evidence only
+  // when the next clause is itself an accepted statement, even in A, B, C.
+  const clauses=[];
+  for(let i=lines.length-1;i>=0;i--){
+    const line=lines[i].replace(/로 하고$/,'로 하자').replace(/보류하고$/,'보류하자')
+      .replace(/([했됐꿨냈쳤았었났])고$/,'$1어').replace(/중이고$/,'중이야');
+    if(!safeLine(line))return [];
+    if(line!==lines[i]&&!clauses[i+1]?.decision)continue;
+    clauses[i]={line,decision:!/[?？]/.test(line)&&withReason(line)};
+  }
   const result=[];
   let previous;
   for(let i=0;i<lines.length;i++){
-    const line=lines[i].replace(/로 하고$/,'로 하자').replace(/로 정했고$/,'로 정했어').replace(/로 바꿨고$/,'로 바꿨어')
-      .replace(/보류하고$/,'보류하자').replace(/완료했고$/,'완료했어').replace(/다 됐고$/,'다 됐어');
-    if(!safeLine(line))return [];
+    if(!clauses[i]){previous=undefined;continue;}
+    const {line,decision}=clauses[i];
     // Only an independently recognized lookup can coexist with a separate
     // assertion. Quotation, privacy and opt-out checks cover the whole turn.
     if(/[?？]/.test(line)){
@@ -279,16 +291,14 @@ export function workDecisions(message){
       previous=undefined;
       continue;
     }
-    // “로 하고 싶어” is a wish. A joining verb needs a second decision.
-    if(line!==lines[i]&&(!lines[i+1]||!withReason(lines[i+1]))){previous=undefined;continue;}
     const solution=solutionStep(strip(line));
     if(solution){
       result.push({kind:'solution',text:strip(line)});
       previous=undefined;
       continue;
     }
-    let row=orderDecision(line)??withReason(line);
-    if(!row&&previous?.subject==='completed'){
+    let row=orderDecision(line)??decision;
+    if(!row&&result.length===1&&completionSubject(previous?.subject)){
       const body=strip(line);
       const joined=lines[i+1]&&body+', '+strip(lines[i+1]);
       if(joined&&correctionBody(joined)){
@@ -301,11 +311,15 @@ export function workDecisions(message){
     else if(!row&&previous?.name)row=correction(previous.name,line);
     if(row&&!safeLine(row.text))return [];
     // A claim corrected before submission must never become a past event.
-    if(previous?.subject==='completed'&&row){
+    if(row?.kind==='pending'&&result.length){
       const change=progressOf(row);
-      if(correctsCompletion(change?.type)&&supersedes(change,progressOf(previous)))result.pop();
+      if(correctsCompletion(change?.type)){
+        for(let j=result.length-1;j>=0;j--){
+          if(supersedes(change,progressOf(result[j])))result.splice(j,1);
+        }
+      }
     }
-    previous=row?.subject==='next'||row?.subject==='completed'?row:row&&target(strip(row.text));
+    previous=row?.subject==='next'||completionSubject(row?.subject)?row:row&&target(strip(row.text));
     if(!row)continue;
     if(!row.edit&&!row.why&&lines[i+1]&&reasonText(strip(lines[i+1]),suffixEnd)){
       const pair=line+'. '+lines[i+1]+'.';

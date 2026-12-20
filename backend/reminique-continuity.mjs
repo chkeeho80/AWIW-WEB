@@ -23,7 +23,7 @@ import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
 import { canRecordWork, followUp, musicSubject, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
-import { decisionSubject, subjectOf } from '../shared/reminique-decisions.js';
+import { completionSubject, decisionSubject, stepSubject, subjectOf } from '../shared/reminique-decisions.js';
 import { earliestRecall, recallOf, reinforced } from './reminique-recall.mjs';
 
 const day=86400000;
@@ -253,9 +253,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(subject){
         const key=JSON.stringify([item.workKey,subject]);
         item.subject=subject;
-        if(retired||seen.has(key))item.past=true;
+        const step=!item.starts&&observe(item);
+        // Also compare a legacy milestone to newer boundaries, e.g. a
+        // correction from “through scene 4” to “through scene 3”.
+        const replaced=subject==='completed'&&step&&seen.has(JSON.stringify([item.workKey,stepSubject(step)]));
+        if(retired||replaced||seen.has(key))item.past=true;
         seen.add(key);
-        if(!item.starts)observe(item);
       }
       const recall=recallOf(item,uses,priority,now);
       if(recall)item.recall=recall;
@@ -860,8 +863,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         if(rows.length){
           if(live){
             const saved=saveWork(rows,workKey,area,at,live.state,point?.observation);
-            if(saved&&sequence===turn&&rows.length===1&&rows[0].subject==='completed'&&reply?.trim()){
-              lastCompletion={workKey,subject:'completed',area,key:keyOf(work.kind,work.id),autoRevision,
+            if(saved&&sequence===turn&&rows.length===1&&completionSubject(rows[0].subject)&&reply?.trim()){
+              lastCompletion={workKey,subject:rows[0].subject,area,key:keyOf(work.kind,work.id),autoRevision,
                 revision:prefs.get().revision,digest:fingerprint({message,reply}),until:Date.now()+300000};
             }
             return saved;
