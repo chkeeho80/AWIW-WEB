@@ -3,7 +3,7 @@ import { outcomeRequest } from './reminique-forecast.mjs';
 import { forecastHint, reuseReason } from '../shared/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceRequest } from './reminique-remedies.mjs';
-import { episodeQuestion, episodeText, unresolvedHistory } from '../shared/reminique-episodes.js';
+import { episodeQuestion, episodeText, historicalCorrection, unresolvedHistory } from '../shared/reminique-episodes.js';
 import { orderForHandoff, orderState } from './reminique-work-sequence.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
 import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js';
@@ -182,6 +182,10 @@ export function createWorkHandoff({workMemory,store,runs}){
     const question=lookup?.action==='decisions'?lookup:undefined;
     // A recognized lookup is read-only even if it resembles a correction.
     const decisions=lookup?[]:workDecisions(text);
+    // An exception without a live batch cannot identify a report. Do not
+    // substitute today's summary just because it mentions a task name.
+    if(!lookup&&!episode&&!decisions.length&&
+        (historicalCorrection(text)||(!link.focus?.batch&&groupAdjustment(text))))return {state:'empty'};
     const follow=!lookup&&link.focus&&(link.focus.batch?!!groupAdjustment(text):isFollowUp(text));
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));

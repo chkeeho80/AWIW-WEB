@@ -10,7 +10,7 @@ import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceRequest, experienceHint, remedyFor, verifiedRemedy, omittedMethod } from './reminique-remedies.mjs';
-import { episodeQuestion } from '../shared/reminique-episodes.js';
+import { episodeQuestion, historicalCorrection } from '../shared/reminique-episodes.js';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 import { createRemedySelection } from './reminique-remedy-selection.mjs';
 import { episodeFacts, episodeWindow, verifiedEpisodeRecord, interpretEpisode, solutionParent, appendSelections } from './reminique-episodes.mjs';
@@ -396,7 +396,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           continue;
         }
         const item=experiential(row)?observed(row,key,state,observation):row;
-        saved=save({...item,workKey:key},area,at+i,state,undefined,members)??saved;
+        // A previously excluded member belongs to the report even if the
+        // short correction window crosses midnight.
+        saved=save({...item,workKey:key},area,amend?.reportedAt??at+i,state,undefined,members)??saved;
       }
       if(amend)bump.run();
       return saved;
@@ -407,7 +409,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(members){
         const selected=amend?.selected??new Set(rows.map(row=>row.subject));
         if([...selected].every(subject=>members.has(subject)))
-          attachGroup(report,{area,workKey:key,autoRevision:state.auto.revision,original,selected,members,
+          attachGroup(report,{area,workKey:key,reportedAt:amend?.reportedAt??at,
+            autoRevision:state.auto.revision,original,selected,members,
             until:amend?.until??Date.now()+300000});
       }
     }
@@ -821,6 +824,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       completion.digest===fingerprint(previous)?completion:undefined;
     const report=work?workReport(focus?.workKey,message,initial,focus,area):{rows:[]};
     const {rows}=report;
+    if(!rows.length&&historicalCorrection(message))return;
     if(rows.length&&!rows.every(row=>allowed(row,initial)))return;
     const single=rows.length?undefined:personalDecision(message);
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));

@@ -1,10 +1,11 @@
-import { completionChange, correctionText, correctsCompletion, joinTaskNames, step, taskClause, taskStatements } from '../shared/reminique-work-steps.js';
+import { completionChange, correctionText, correctsCompletion, joinTaskNames, step, taskClause, taskStatements, workTarget } from '../shared/reminique-work-steps.js';
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
 import { asksForChoice, completionSubject, matchesStoredSubject, decisionSubject, subjectOf, workStep, stepSubject } from '../shared/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
+import { historicalCorrection } from '../shared/reminique-episodes.js';
 
 export const safeLine=(text,limit=180)=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=limit &&
   !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
@@ -17,7 +18,7 @@ export const skip=text=>skipsMemory(text) || outsideLinkedWork(refusal.test(text
 // Only a short first-person creative decision or a concrete plan. Do not
 // promote quoted suggestions, hypothetical examples or temporary moods.
 export function personalDecision(message) {
-  if (!safeLine(message) || skip(message) || asksForChoice(message)) return;
+  if (!safeLine(message) || skip(message) || historicalCorrection(message) || asksForChoice(message)) return;
   const reason=explainedChoice(message);
   if (reason) return {kind:'reason',...reason};
   if (/[?？"“”<>]|예를|가령|만약|라고|이라면|겠지만|하면 |할까|어때|아마|테스트|실험|의뢰|\b(?:if|maybe|example|test|client|said|might|could)\b/i.test(message)) return;
@@ -191,7 +192,7 @@ export function progressHistory(){
 }
 
 export function canRecordWork(message){
-  return safeStatements(message)&&!/[?？]/.test(message);
+  return safeStatements(message)&&!/[?？]/.test(message)&&!historicalCorrection(message);
 }
 function safeStatements(message){
   return typeof message==='string'&&message.length<=540&&safeLine(message.replace(/\r?\n/g,' ').trim(),540)&&
@@ -404,6 +405,18 @@ function appendDecision(result,row){
 // Preserve order, including self-corrections within a single submission.
 export function workDecisions(message){
   if(!safeStatements(message))return [];
+  if(historicalCorrection(message)){
+    // The privacy and quotation checks above cover the entire turn. Only an
+    // independently time-marked current statement can cross the boundary.
+    const current=[];
+    for(const sentence of message.split(/[.!。\r\n]+/)){
+      const line=clauseText(sentence);
+      const present=/^(?:오늘|지금|현재)(?:은|는)? (.+)$/.exec(line);
+      if(present&&workTarget(present[1])&&!historicalCorrection(line))current.push(present[1]);
+    }
+    if(!current.length)return [];
+    message=current.join('. ');
+  }
   const whole=strip(message);
   const ordered=!/[?？]/.test(whole)&&safeLine(whole)&&orderDecision(whole);
   if(ordered)return [ordered];

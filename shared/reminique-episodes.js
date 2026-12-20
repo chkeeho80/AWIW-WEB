@@ -18,6 +18,24 @@ export function solutionReference(text){
 const dateWord=/(?:^| )((?:(?:지지난|지난|저번|이번) ?주 ?)?[월화수목금토일]요일|어제|그제|그저께|오늘|(?:지지난|지난|저번|이번) ?주|지난번|저번|그때|(?:\d{4}년 ?)?\d{1,2}월 ?\d{1,2}일|\d{4}-\d{2}-\d{2})(?:에|에는|엔|은|는|과|와|이?랑|하고|부터|까지|날)?,?(?= |$)/g;
 export const previousOccasion=when=>when==='지난번'||when==='저번';
 
+// A past report is a different write target. Recognize the whole request
+// before splitting off statements without their own date. This grants no
+// access to the referenced work and never guesses a historical record ID.
+const pastReference=/(?:며칠|몇 일|하루|이틀|사흘|나흘|일주일|\d+ ?(?:일|주|개월)) ?전|엊그제|그 ?(?:날|때)|당시|지난 ?(?:달|번)|작년|(?:과거|예전|이전|옛날|지난|저번|전에|(?:방금|아까) (?:본|조회한|확인한|읽은|보여 ?준)) ?(?:의 |작업 )?(?:보고|기록|이력|기억|내역|일지|발언|말)/;
+const shortDate=/(?:^| )(?:\d{1,2}일|(?:\d{4}[./])?\d{1,2}[./]\d{1,2})(?:일|자|에|의)?(?= |$)/;
+const correction=/정정|바로 ?잡|번복|철회|(?:잘못|틀리게) ?(?:말|보고|기록|기억|저장)|틀렸|(?:기록|보고|이력|일지)에[^.!?]{0,32}잘못[됐되]/;
+// Bind edits to a report, not to creative work done using it for reference.
+const recordChange=/(?:보고|기록|이력|기억|내역|일지|발언|(?:했|냈)다는 말|했던 말|(?:말|보고|얘기)(?:한|했던) ?(?:거|걸|것|내용))(?: ?내용)?(?:만|을|를|은|는|에서|가|이)? ?(?:다시 |이렇게 )?(?:고[치칠쳐]|수정|바꿔|바꿀|변경|취소|제외|빼고|아니라|잘못)/;
+export function historicalCorrection(text){
+  if(typeof text!=='string')return false;
+  const line=text.replace(/\s+/g,' ');
+  if(!correction.test(line)&&!recordChange.test(line))return false;
+  if(pastReference.test(line)||shortDate.test(line))return true;
+  const dated=line.replace(/(?<=[일제께주번\d])(?:의|자)(?= |$)/g,'');
+  for(const [,when] of dated.matchAll(dateWord))if(when!=='오늘')return true;
+  return false;
+}
+
 // A failed retrospective lookup must not silently become a request for
 // today's summary. Explicit references in a new brief still allow context.
 export function unresolvedHistory(text){
