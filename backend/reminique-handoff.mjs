@@ -10,7 +10,7 @@ import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js
 import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activity.js';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { instructions, requestIntent, requestWords, shape, audio, tempo } from './reminique-intent.mjs';
-import { disputedTopics, isFollowUp, musicSubject, progressOf, workDecisions } from './reminique-work-decisions.mjs';
+import { disputedTopics, groupAdjustment, isFollowUp, musicSubject, progressOf, workDecisions } from './reminique-work-decisions.mjs';
 import { matchesStoredSubject, sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { synaviqueError } from './synavique-store.mjs';
 
@@ -182,7 +182,7 @@ export function createWorkHandoff({workMemory,store,runs}){
     const question=lookup?.action==='decisions'?lookup:undefined;
     // A recognized lookup is read-only even if it resembles a correction.
     const decisions=lookup?[]:workDecisions(text);
-    const follow=!lookup&&link.focus&&isFollowUp(text);
+    const follow=!lookup&&link.focus&&(link.focus.batch?!!groupAdjustment(text):isFollowUp(text));
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));
     const retry=!reaction&&!episode&&!focus&&!follow&&!question&&!recall&&
@@ -264,8 +264,12 @@ export function createWorkHandoff({workMemory,store,runs}){
       // retry. The statement itself is already part of this turn.
       if(!link.saved){
         const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus,point?.observation,reportedAt);
-        if(saved?.focus&&sequence===link.sequence)
-          last={room:link.roomId,token:link.token,revision:link.revision,focus:saved.focus,until:Date.now()+300000};
+        if((saved?.focus||saved?.group)&&sequence===link.sequence){
+          const position={room:link.roomId,token:link.token,revision:link.revision,
+            focus:saved.group??saved.focus,until:Date.now()+300000};
+          if(saved.group)link.anchor=position;
+          else last=position;
+        }
         const outcome=!saved&&retry&&continuity.rememberRetry?.(retry,link.key,point,link.revision,'synavique',reportedAt);
         link.saved=saved||outcome?'saved':decisions.length?'paused':'empty';
       }

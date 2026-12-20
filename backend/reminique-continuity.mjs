@@ -21,7 +21,7 @@ import { audio, mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
-import { canRecordWork, followUp, musicSubject, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
+import { canRecordWork, followUp, groupAdjustment, isTaskGroup, musicSubject, narrowedGroup, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
 import { completionSubject, decisionSubject, stepSubject, subjectOf } from '../shared/reminique-decisions.js';
 import { earliestRecall, recallOf, reinforced } from './reminique-recall.mjs';
@@ -244,9 +244,12 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const rows=statement.all(...args).map(row=>{
       // Database ordering and search keys stay local to the journal.
       const {id,at,area,kind}=row;
-      const {retired,uses,priority,situation,...record}=JSON.parse(row.content);
+      const {retired,outsideReport,uses,priority,situation,...record}=JSON.parse(row.content);
       if(kind==='solution')delete record.remedyTopic;
       const item={id,at,area,kind,...record};
+      // A corrected group member is history, never evidence of progress
+      // or a reason to mask the state that preceded that report.
+      if(outsideReport)return {...item,past:true};
       if(situation)situations.set(item,situation);
       if(retired&&journalOnly(row))item.past=true;
       const subject=!journalOnly(row)&&item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
@@ -280,10 +283,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     if(record.kind==='trial')return permitsSituation(record.topic,state.omitted);
     if(record.kind==='remedy'&&record.topic==='music'&&state.omitted.has('tempo'))return false;
     const line=orderSource(record);
-    if((record.subject==='next'||journalOnly(record))&&state.omitted.has('sound')&&soundWork(line))return false;
     const step=progressOf(record);
+    if(state.omitted.has('sound')&&(step||record.subject==='next'||journalOnly(record))&&soundWork(line))return false;
     const topic=step?.task&&subjectOf(step.task)||record.subject?.split('.')[0];
-    if((step?.type==='purpose'||step?.type==='stopped')&&state.omitted.has('sound')&&soundWork(record.text))return false;
     if(musicSubject.test(topic)&&
       (state.omitted.has('tempo')||state.omitted.has('sound')))return false;
     if(['voice','leadVoice'].includes(topic)&&state.omitted.has('sound'))return false;
@@ -343,20 +345,52 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     }catch{ /* Preserve explicit user statements if metadata is unavailable. */ }
     return row;
   }
-  function saveWork(rows,key,area,at,state,observation){
+  // Only the server holds the member IDs. A ticket lives for one adjacent
+  // turn and cannot be reconstructed from a client transcript.
+  const batches=new WeakMap();
+  function saveWork(report,key,area,at,state,observation){
+    const {rows,amend}=report;
+    if(amend){
+      if(amend.revision!==state.revision||key!==amend.workKey||area!==amend.area||
+          !rows.every(row=>allowed(row,state)))return;
+      return transaction(()=>{
+        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1,'$.outsideReport',1) WHERE id=?");
+        const restore=db.prepare("UPDATE companion_memories SET content=json_remove(content,'$.retired') WHERE id=?");
+        for(const member of amend.members){
+          if(member.reused){
+            // Restore the bounded day list, including a day that may have
+            // fallen off the end. The older completion itself still stands.
+            if('uses' in member)updateRecall(member,data=>{data.uses=member.uses;return true;});
+            continue;
+          }
+          retire.run(member.id);
+          for(const id of member.levels??[])restore.run(id);
+        }
+        bump.run();
+        workWrites=undefined;
+        return 'pending';
+      });
+    }
     const accepted=rows.filter(row=>allowed(row,state));
     if(!accepted.length)return;
+    const members=isTaskGroup(rows)&&accepted.length===rows.length?[]:undefined;
     const result=transaction(()=>{
       let saved;
       for(const [i,row] of accepted.entries()){
         const item=experiential(row)?observed(row,key,state,observation):row;
-        saved=save({...item,workKey:key},area,at+i,state)??saved;
+        saved=save({...item,workKey:key},area,at+i,state,undefined,members)??saved;
       }
       return saved;
     });
     if(result){
       const previous=workWrites?.key===key&&workWrites.to===state.revision;
-      workWrites={key,from:previous?workWrites.from:state.revision,to:prefs.get().revision};
+      const revision=prefs.get().revision;
+      workWrites={key,from:previous?workWrites.from:state.revision,to:revision};
+      if(members?.length===rows.length){
+        const batch={};
+        batches.set(batch,{area,workKey:key,revision,autoRevision:state.auto.revision,members,until:Date.now()+300000});
+        report.group={batch,workKey:key,revision};
+      }
     }
     return result;
   }
@@ -370,16 +404,17 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       bump.run();
     });
   }
-  function reuse(row,at){
+  function reuse(row,at,member){
     if(row.recall.mode==='rest')return;
     updateRecall(row,data=>{
       const days=reinforced(data.uses,row.at,at);
       if(days.at(-1)===row.recall.lastAt)return false;
+      if(member)member.uses=data.uses;
       data.uses=days;
       return true;
     });
   }
-  function save(record,area,at=Date.now(),state,point) {
+  function save(record,area,at=Date.now(),state,point,members) {
     const all=record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
       items(byNote,area,record.text):items(decisions,record.workKey??null);
     let replaced,recovered,trial;
@@ -424,10 +459,14 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     // Repeating a completion after making a new plan is a new event.
     const transition=step&&prior&&all.some(row=>!row.past&&row.at>prior.at&&row.at<=at&&(supersedes(step,progressOf(row))||repeatsAfterPlan(row,step)));
     if(prior?.recall&&!transition){
-      reuse(prior,at);
+      const member=members&&{id:prior.id,reused:true};
+      if(member)members.push(member);
+      reuse(prior,at,member);
       return record.kind;
     }
     const id=transition?randomUUID():prior?.id??randomUUID();
+    const member=members&&{id};
+    if(member)members.push(member);
     transaction(()=>{
       // A contextual result only updates that condition. Unscoped,
       // paired fixes keep the previous behavior. Refusals are independent.
@@ -439,8 +478,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       // Do not carry it into a different track or a withdrawn decision.
       const obsolete=musicSubject.test(record.subject)&&!record.scope?record.subject+'.volume':null;
       if(obsolete){
-        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?");
-        for(const row of all)if(row.subject===obsolete&&row.at<=at)retire.run(row.id);
+        const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=? AND json_extract(content,'$.retired') IS NULL");
+        for(const row of all)if(row.subject===obsolete&&row.at<=at){
+          const changed=retire.run(row.id).changes;
+          if(member&&changed)(member.levels??=[]).push(row.id);
+        }
       }
       if(record.kind==='reason'&&record.cause==='personal'){
         db.prepare("UPDATE companion_memories SET content=json_set(content,'$.cause','corrected') "+
@@ -711,32 +753,48 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(save(trial.record,area,at,undefined,point)==='remedy')return 'outcome';
     });
   }
-  function workRows(workKey,text,state,focus){
+  function workReport(workKey,text,state,focus,area){
     const rows=workDecisions(text);
-    if(!rows.length&&focus&&focus.workKey===workKey&&focus.revision===state.revision){
+    if(!focus||focus.workKey!==workKey||focus.revision!==state.revision)return {rows};
+    if(focus.batch){
+      const batch=batches.get(focus.batch);
+      if(!batch||batch.area!==area||batch.revision!==state.revision||batch.autoRevision!==state.auto.revision||
+          batch.workKey!==workKey||batch.until<=Date.now())return {rows};
+      const adjustment=groupAdjustment(text);
+      if(!adjustment)return {rows};
+      const current=new Map(items(decisions,workKey).map(r=>[r.id,r]));
+      const prior=batch.members.map(m=>current.get(m.id));
+      if(prior.some(row=>!row||row.past||isResting(row)||!allowed(row,state)))return {rows};
+      const scope=narrowedGroup(prior,adjustment);
+      if(scope){
+        const members=batch.members.filter((m,i)=>scope.excluded.includes(prior[i]));
+        return {rows:scope.excluded,amend:{...batch,members}};
+      }
+    }else if(!rows.length){
       const previous=items(decisions,workKey).find(r=>!r.past&&r.subject===focus.subject);
       if(previous&&!isResting(previous)&&allowed(previous,state)){
         const change=followUp(previous,text);
         if(change)rows.push(change);
       }
     }
-    return rows;
+    return {rows};
   }
-  // Like a linked room, only a single, adjacent accepted turn can supply
-  // an omitted subject. Do not trust a client-provided transcript alone.
-  let lastOffer,lastCompletion,turn=0;
+  // A single decision can supply an omitted subject. A group always
+  // requires explicit names, even in the immediately following turn.
+  let lastOffer,lastReport,turn=0;
   // Only fixed creative labels can cross the provider boundary automatically.
   // Personal notes and plans are available for local recall, never included here.
   async function prepare({message,area,work,before,displayed,reused=[],started=false,previous},signal) {
-    const last=lastOffer,completion=lastCompletion,sequence=++turn;
-    lastOffer=lastCompletion=undefined;
+    const last=lastOffer,completion=lastReport,sequence=++turn;
+    lastOffer=lastReport=undefined;
     if (skip(message)) return;
     const initial=settings(),autoRevision=initial.auto.revision;
     if (!initial.active) return;
     const focus=work&&previous&&completion?.until>Date.now()&&completion.area===area&&
       completion.autoRevision===autoRevision&&completion.key===keyOf(work.kind,work.id)&&
       completion.digest===fingerprint(previous)?completion:undefined;
-    const rows=work?workRows(focus?.workKey,message,initial,focus):[];
+    const report=work?workReport(focus?.workKey,message,initial,focus,area):{rows:[]};
+    const {rows}=report;
     if(rows.length&&!rows.every(row=>allowed(row,initial)))return;
     const single=rows.length?undefined:personalDecision(message);
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
@@ -854,7 +912,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         if(retry&&live){
           // A paired solution already has an episode of its own.
           if(rows.length){
-            const saved=saveWork(rows,workKey,area,at,live.state,point?.observation);
+            const saved=saveWork(report,workKey,area,at,live.state,point?.observation);
             if(saved)return saved;
           }
           return rememberRetry(retry,keyOf(work.kind,work.id),point,autoRevision,area,at);
@@ -862,9 +920,10 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         if (!candidate) return;
         if(rows.length){
           if(live){
-            const saved=saveWork(rows,workKey,area,at,live.state,point?.observation);
-            if(saved&&sequence===turn&&rows.length===1&&completionSubject(rows[0].subject)&&reply?.trim()){
-              lastCompletion={workKey,subject:rows[0].subject,area,key:keyOf(work.kind,work.id),autoRevision,
+            const saved=saveWork(report,workKey,area,at,live.state,point?.observation);
+            if(saved&&!report.amend&&sequence===turn&&reply?.trim()&&
+               (report.group||rows.length===1&&completionSubject(rows[0].subject))){
+              lastReport={workKey,subject:rows[0].subject,batch:report.group?.batch,area,key:keyOf(work.kind,work.id),autoRevision,
                 revision:prefs.get().revision,digest:fingerprint({message,reply}),until:Date.now()+300000};
             }
             return saved;
@@ -873,7 +932,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
           if(now.active&&workWrites?.key===workKey&&initial.revision>=workWrites.from&&now.revision===workWrites.to&&
               autoRevision===now.auto.revision&&rows.every(row=>!row.edit&&
                 (row.subject==='next'||progressOf(row)?.key)))
-            return saveWork(rows,workKey,area,at,now,point?.observation);
+            return saveWork(report,workKey,area,at,now,point?.observation);
           return;
         }
         if (live && allowed(candidate,live.state,live.reasons)) {
@@ -1207,10 +1266,13 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function rememberTurn(workKey,text,revision,focus,observation,reportedAt){
     const state=settings();
     if(!state.active||state.auto.revision!==revision)return;
-    const rows=workRows(workKey,text,state,focus);
+    const report=workReport(workKey,text,state,focus,'synavique');
+    const {rows}=report;
     if(!rows.length)return;
-    const kind=saveWork(rows,workKey,'synavique',reportedAt??reserve(rows.length),state,observation);
+    const kind=saveWork(report,workKey,'synavique',reportedAt??reserve(rows.length),state,observation);
     if(!kind)return;
+    if(report.amend)return {kind};
+    if(report.group)return {kind,group:report.group};
     return {kind,focus:rows.length===1&&rows[0].subject?{workKey,revision:prefs.get().revision,subject:rows[0].subject}:undefined};
   }
   function preferenceSignals(){

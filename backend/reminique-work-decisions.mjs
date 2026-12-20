@@ -1,4 +1,4 @@
-import { completionChange, correctionText, correctsCompletion, joinTaskNames, listedTasks } from '../shared/reminique-work-steps.js';
+import { completionChange, correctionText, correctsCompletion, joinTaskNames, step, taskClause, taskStatements } from '../shared/reminique-work-steps.js';
 import { orderDecision } from './reminique-work-sequence.mjs';
 import { solutionStep, workContext } from './reminique-work-context.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
@@ -24,7 +24,8 @@ export function personalDecision(message) {
   const line=message.replace(/[.!~ㅋㅎ ]+$/,'');
   if(decisionSubject(line,'pending'))return {kind:'pending',text:message};
   if(decisionSubject(line,'plan'))return {kind:'plan',text:message};
-  if(listedTasks(joinTaskNames(line)))return;
+  const list=taskClause(joinTaskNames(line));
+  if(list===false||list&&(list.names.length>1||except.test(list.verb)||among.test(list.verb)))return;
   if (/^(?:.{1,60}(?:아직 (?:안 정했어|안 골랐어|정하지 않았어|못 정했어)|(?:일단 |아직 )?보류(?:야|하자|했어)|나중에 (?:정하자|결정하자|고르자))|(?:we |i )?(?:haven't decided on|haven't chosen|let's decide later on) .{1,70})$/i.test(line) &&
     /장면|영상|배경|음악|캐릭터|조명|컷|그림|엔딩|대사|목소리|음성|편집|\b(?:scene|video|music|lighting|voice|character|ending)\b/i.test(line))
     return {kind:'pending',text:message};
@@ -259,33 +260,89 @@ export function followUp(row,message){
   if(change&&change.subject===row.subject&&safeLine(change.text))return change;
 }
 
+const clauseText=s=>s.trim().replace(/^(?:그리고|그다음|그런데|근데)\s+/, '');
 function closeClause(line){
   return line.replace(/로 하고$/,'로 하자').replace(/보류하고$/,'보류하자')
     .replace(/([했됐꿨냈쳤았었났])고$/,'$1어').replace(/중이고$/,'중이야').replace(/했는데$/,'했어');
 }
 
-function groupDecisions(line){
-  const parts=listedTasks(line);
-  if(!parts)return;
-  if(!parts.length)return false;
-  // A group has one predicate and no implicit last subject. Reuse the
-  // normal reader so every entry can be verified independently on recall.
-  const rows=parts.map(choice);
+const groups=new WeakSet();
+export const isTaskGroup=rows=>groups.has(rows);
+const except=/^(?:빼고|빼 ?줘|빼면|제외(?:하고|한|야|해 ?줘|하면)?|말고)(?: 말이야)?(?: (.+))?$/;
+const among=/^(?:중(?:에서)?|가운데) (.+)$/;
+const namedSteps=names=>names.map(name=>step('completed',name));
+
+// Resolve references within this list only. A bare scene number cannot
+// select one of several distinct actions on the same scene.
+function selectMembers(items,targets,only){
+  const selected=new Set();
+  for(const target of targets){
+    const matches=items.filter(item=>item.key===target.key&&(!target.action||item.action===target.action));
+    if(matches.length!==1)return;
+    selected.add(matches[0]);
+  }
+  return items.filter(item=>selected.has(item)===only);
+}
+
+function statements(clause){
+  const rows=taskStatements(clause).map(choice);
   const state=rows[0]&&progressOf(rows[0])?.type;
   if(!state||!rows.every(row=>row&&progressOf(row)?.type===state))return false;
-  // Repeated references to the same task cannot create extra evidence.
   return [...new Map(rows.map(row=>[row.subject,row])).values()];
 }
 
-// “A와 B 완료. 아니, A만 완료.” narrows this report. It says nothing
-// about B's actual state or a different report from an earlier turn.
-function narrowedCompletion(rows,next){
-  if(!next||!rows.every(row=>completionSubject(row.subject)))return;
-  const body=correctionText(next);
-  if(body===next)return;
-  const only=workStep(body);
-  if(only?.type==='completed'&&body.startsWith(only.task+'만 ')&&rows.some(row=>row.subject===stepSubject(only)))
-    return withReason(body);
+function groupDecisions(line){
+  const list=taskClause(line);
+  if(!list)return list;
+  const subset=among.exec(list.verb);
+  if(subset&&list.names.length>1){
+    // “A, B, C 중 B만 …” or “A, B, C 중 B 빼고 …”.
+    const part=taskClause(subset[1]);
+    if(!part)return false;
+    const omit=except.exec(part.verb);
+    if(omit ? !omit[1] : part.particle!=='만')return false;
+    const kept=selectMembers(namedSteps(list.names),namedSteps(part.names),!omit);
+    if(!kept?.length)return false;
+    return statements({...list,names:kept.map(x=>x.task),particle:undefined,verb:omit?.[1]??part.verb});
+  }
+  const omit=except.exec(list.verb);
+  if(omit){
+    // A leading exclusion needs its own explicit positive list.
+    const positive=omit[1]&&taskClause(omit[1]);
+    if(!positive)return false;
+    const targets=namedSteps(positive.names);
+    if(namedSteps(list.names).some(x=>targets.some(t=>t.key===x.key)))return false;
+    return statements({...positive,prefix:''});
+  }
+  if(list.names.length>1)return statements(list);
+}
+
+// A correction can narrow the preceding group without claiming that the
+// other tasks are unfinished. This same operation applies across turns.
+export function groupAdjustment(text){
+  if(!text||!canRecordWork(text))return;
+  const part=taskClause(joinTaskNames(clauseText(strip(text))));
+  if(!part)return;
+  const omit=except.exec(part.verb);
+  if(omit&&!omit[1])return {part,omit:true};
+  if(!omit&&part.particle==='만'){
+    const only=statements({...part,prefix:''});
+    if(only)return {part,only};
+  }
+}
+export function narrowedGroup(rows,adjustment){
+  if(!adjustment)return;
+  const {part,only,omit}=adjustment;
+  const steps=rows.map(progressOf);
+  if(!steps.every(Boolean))return;
+  if(!omit&&(!only||only.some(row=>progressOf(row).type!==steps[0].type)))return;
+  const targets=omit?namedSteps(part.names):only.map(progressOf);
+  const kept=selectMembers(steps,targets,!omit);
+  if(!kept)return;
+  const included=rows.filter((row,i)=>kept.includes(steps[i]));
+  // Keep a more specific action if “only” omitted the verb.
+  return {included:only&&only.every(r=>included.some(x=>x.subject===r.subject))?only:included,
+    excluded:rows.filter((row,i)=>!kept.includes(steps[i]))};
 }
 
 function appendDecision(result,row){
@@ -309,7 +366,7 @@ export function workDecisions(message){
   const ordered=!/[?？]/.test(whole)&&safeLine(whole)&&orderDecision(whole);
   if(ordered)return [ordered];
   const lines=joinTaskNames(message.trim()).split(/(?:[.!。]+|(?<=[?？])\s+|\r?\n+|(?:,\s*|\s+)(?:그리고|그다음|그런데|근데)\s+|(?<=하자|가자|했어|꿨어|끝냈어|마쳤어|됐어|했어요|꺼야|거야|고|했는데|완료|보류|진행 중|작업 중|시작 전),\s*|(?<=였는데)[, ]+(?=지금은 |이제는 )|(?<=로 하고|보류하고|[했됐꿨냈쳤았었났]고|중이고|했는데)\s+)/)
-    .map(s=>s.trim().replace(/^(?:그리고|그다음|그런데|근데)\s+/, '')).filter(Boolean);
+    .map(clauseText).filter(Boolean);
   if(!lines.length||lines.length>8)return [];
   // Resolve a whole chain from its end. A joining verb is evidence only
   // when the next clause is itself an accepted statement, even in A, B, C.
@@ -338,9 +395,11 @@ export function workDecisions(message){
       continue;
     }
     if(Array.isArray(decision)){
-      const only=narrowedCompletion(decision,lines[i+1]);
-      if(only){appendDecision(result,only);i++;}
-      else for(const row of decision)appendDecision(result,row);
+      const scope=narrowedGroup(decision,groupAdjustment(lines[i+1]));
+      const selected=scope?.included??decision;
+      if(scope)i++;
+      if(!result.length&&i===lines.length-1&&selected.length>1)groups.add(result);
+      for(const row of selected)appendDecision(result,row);
       previous=undefined;
       continue;
     }

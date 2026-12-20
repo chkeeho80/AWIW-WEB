@@ -1,1 +1,0 @@
-import{q as n}from"./chunk-TE63HKX2.js";function m(o,e,{signal:r,request:c}={}){let t=globalThis.crypto?.randomUUID?.();t&&(o.token="~"+t);let l={action:"control",...e,gesture:t};n.model(l,{signal:r,request:c}).then(i=>{o.token=i?.token}).catch(()=>{o.token=void 0})}function s(o){return o.length?{"X-AWIW-Work-Controls":o.slice(-12).join(",")}:{}}export{m as a,s as b};

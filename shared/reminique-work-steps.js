@@ -28,43 +28,45 @@ const member=new RegExp('^('+task+'|'+number+') *(과|와|이랑|랑|하고|및|
 const numbered=new RegExp('^'+number+'$');
 const lastUnit=new RegExp('^'+number+' *(장면|컷)$');
 const start=new RegExp('^'+intro);
-// No list returns undefined. An ambiguous list returns no claims so the
-// companion cannot save the entire sentence as a single generic hold.
-export function listedTasks(text){
+// Parse the names independently of the predicate. A malformed list (false)
+// must not fall through to a single unnamed status.
+export function taskClause(text){
   const statement=correctionText(text);
   let rest=statement.replace(start,'');
   const names=[];
   let part,also=false;
   while((part=member.exec(rest))){
-    if(/이나|나 |또는|혹은/.test(part[2]))return [];
+    if(/이나|나 |또는|혹은/.test(part[2]))return false;
     names.push(part[1]);
     also||=part[2]==='도';
     rest=rest.slice(part[0].length);
   }
-  if(!names.length)return;
   const last=named.exec(rest);
-  if(!last||!rest.startsWith(last[1])||last[2]||/까지|만|부터/.test(last[3]))return [];
+  if(!last||!rest.startsWith(last[1])||last[2]||/까지|부터/.test(last[3]))return names.length?false:undefined;
   let verb=last[4];
   if(also){
-    if(!verb.startsWith('도 '))return [];
+    if(!verb.startsWith('도 '))return false;
     verb=verb.slice(2);
   }
   // “4번과 5번 장면” shares the final unit. Never infer a missing unit.
   const unit=lastUnit.exec(last[1])?.[1];
   for(const [i,name] of names.entries()){
     if(!numbered.test(name))continue;
-    if(!unit)return [];
+    if(!unit)return false;
     names[i]=name+' '+unit;
   }
   names.push(last[1]);
+  return {names,verb,particle:last[3],prefix:text.slice(0,text.length-statement.length)};
+}
+
+export function taskStatements({names,particle,prefix,verb}){
   const all=/^(둘 ?다|모두|전부|다) (.+)$/.exec(verb);
   if(all){
     // “Not all completed” doesn't identify which ones remain.
     if((all[1].startsWith('둘')&&names.length!==2)||/아니|하진|하지는|않았/.test(verb))return [];
     if(!/^다 (?:했어|됐어)/.test(verb))verb=all[2].replace(/^다 (?=완료|끝냈|마쳤)/,'');
   }
-  const prefix=text.slice(0,text.length-statement.length);
-  return names.map(name=>prefix+taskPhrase(name,last[3])+' '+verb);
+  return names.map(name=>prefix+(names.length===1&&particle==='만'?name+'만':taskPhrase(name,particle))+' '+verb);
 }
 
 export function step(type,task,verb='',plan=false){
@@ -88,7 +90,7 @@ export function step(type,task,verb='',plan=false){
 }
 // A withdrawn completion is not a cancelled task or evidence of unfinished work.
 export const correctsCompletion=type=>type==='incomplete'||type==='unconfirmed';
-export const correctionText=line=>line.replace(/^(?:아니|아니다|아니야|정정할게|방금 말은 잘못했어)[, ]+/,'');
+export const correctionText=line=>line.replace(/^(?:아|아니|아니다|아니야|정정할게|방금 말은 잘못했어)[, ]+/,'');
 export function completionChange(verb){
   if(/^(?:아직 ?)?(?:(?:완료|완성|시작|착수)(?:도)? ?(?:(?:하지|하진) ?(?:못했어|않았어)|(?:안|못) ?했어)|안 끝났어|못 끝냈어|끝내지 못했어|끝나지 않았어|미완료(?:야|예요)?|미완성이야|시작 전(?:이야|이에요)?|완료한 게 아니야|준비만 (?:했어|마쳤어)|완료(?:를|는)? 취소했어)(?:요)?$/.test(verb))
     return 'incomplete';
