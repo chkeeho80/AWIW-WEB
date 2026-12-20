@@ -5,7 +5,7 @@ import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questi
 import { asksForChoice, completionSubject, matchesStoredSubject, decisionSubject, subjectOf, workStep, stepSubject } from '../shared/reminique-decisions.js';
 import { explainedChoice } from './reminique-reasons.mjs';
 import { skipsMemory } from './reminique-context.mjs';
-import { historicalCorrection } from '../shared/reminique-episodes.js';
+import { episodeDates, historicalCorrection } from '../shared/reminique-episodes.js';
 
 export const safeLine=(text,limit=180)=>typeof text==='string' && text===text.trim() && text.length>0 && text.length<=limit &&
   !/[\u0000-\u001f\u007f]|https?:\/\/|[A-Za-z]:[\\/]|(?:api[ _-]?key|access[ _-]?token|password|비밀번호|비번|인증번호|연결 키|시크릿 키)|\b(?:sk-|ghp_|github_pat_)\S{6,}/i.test(text);
@@ -267,8 +267,43 @@ function closeClause(line){
     .replace(/([했됐꿨냈쳤았었났])고$/,'$1어').replace(/중이고$/,'중이야').replace(/했는데$/,'했어');
 }
 
-// Keep the complete scope off the journal rows. Only a single, bounded
-// report can supply context for the next accepted correction.
+// Dated edits must account for the whole turn. A partial parse that is
+// useful for a new report is insufficient authority to rewrite a past one.
+export function reportCorrection(message){
+  if(typeof message!=='string'||message.length>540||/[?？]/.test(message)||!historicalCorrection(message))return;
+  // Validate a leading ISO date separately from the long-number filter.
+  if(!safeStatements(message.replace(/^(\d{4}-\d\d-\d\d)(?= |에 )/,'해당일')))return;
+  const line=message.replace(/\s+/g,' ').replace(/^(?:지금 상태는 그대로 두고 |방금 본 )/,'');
+  const {dates,rest,leading}=episodeDates(line.replace(/^지난 (?=[월화수목금토일]요일)/,''));
+  const ago=/^(?:(\d{1,3})일|하루|이틀|사흘|나흘|일주일) 전(?:에)? /.exec(line);
+  if(ago?dates.length:dates.length!==1||!leading)return;
+  const days={하루:1,이틀:2,사흘:3,나흘:4,일주일:7};
+  const when=ago?-(ago[1]??days[ago[0].split(' ')[0]]):dates[0];
+  if(!when||/오늘|그때|번$|주$/.test(when))return;
+  const body=strip(ago?line.slice(ago[0].length):rest);
+  const header=/^(?:내가 한 )?(?:작업 )?(?:보고|기록)(?:만|를|을|에서)? (?:(?:정정|수정)(?:할게|해 ?줘)?|고칠게|고쳐 ?줘)(?:[.!。]+ |,? )(?:그날 )?(.+)$/.exec(body);
+  const inline=/^(?:내가 한 )?(?:보고|기록)에서 (.+?)(?:으)?로 정정(?:할게|해 ?줘)$/.exec(body);
+  const detail=header?.[1]??inline?.[1]??body;
+  const changes=groupAdjustment(detail);
+  if(changes?.length===1&&(header||changes[0].completed))return {when,change:changes[0]};
+  if(!header&&!inline)return;
+  const statements=detail.split(/(?:[.!。]+ |, +|(?<=[했됐냈쳤]고) +)/).map(closeClause);
+  if(statements.length>8)return;
+  const rows=[];
+  for(const text of statements){
+    const parsed=workDecisions(text);
+    if(parsed.length!==1||parsed[0].text!==text||parsed[0].why||!reportStep(parsed[0]))return;
+    rows.push(parsed[0]);
+  }
+  return {when,rows};
+}
+
+export function reportStep(row){
+  const step=progressOf(row);
+  if(step?.key&&!step.through&&['completed','pending','cancelled','resumed'].includes(step.type))return step;
+}
+
+// Carry the complete scope to the journal without treating omissions as facts.
 const groups=new WeakMap();
 export const originalGroup=rows=>groups.get(rows);
 const except=/^(?:빼고|빼 ?줘|빼면|제외(?:하고|한|야|해 ?줘|하면)?|말고)(?: 말이야)?(?: (.+))?$/;

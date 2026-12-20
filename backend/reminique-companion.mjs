@@ -1,4 +1,4 @@
-import { solutionReference } from '../shared/reminique-episodes.js';
+import { reportReference, solutionReference } from '../shared/reminique-episodes.js';
 import { keyOf } from './reminique-keys.mjs';
 import { forecastLabel, reuseReason, reuseReasonLabel } from '../shared/reminique-forecast.js';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
@@ -29,7 +29,7 @@ export function createCompanion(brain,continuity,connections) {
     const extra=invitations.has(body?.invitation)?['invitation']:[];
     if(validWork(body?.work,body?.area)){
       extra.push('work');
-      if(typeof body.before==='string'&&body.before.length===36&&solutionReference(body.message))extra.push('before');
+      if(typeof body.before==='string'&&body.before.length===36&&(solutionReference(body.message)||reportReference(body.message)))extra.push('before');
       if(body.work.kind==='edit'&&editResultId(body.displayed))extra.push('displayed');
     }
     if(connections&&Array.isArray(body?.proposals)&&body.proposals.length>0&&body.proposals.length<=12&&

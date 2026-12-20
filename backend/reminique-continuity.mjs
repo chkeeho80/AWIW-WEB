@@ -10,7 +10,7 @@ import { retryReport, retryRecord, reviewReceipt, sameTrial } from './reminique-
 import { compareSituation } from './reminique-comparison.mjs';
 import { delivered, reactionHint, remedyReaction, reviewSuggestion } from './reminique-remedy-feedback.mjs';
 import { experienceRequest, experienceHint, remedyFor, verifiedRemedy, omittedMethod } from './reminique-remedies.mjs';
-import { episodeQuestion, historicalCorrection } from '../shared/reminique-episodes.js';
+import { episodeQuestion, historicalCorrection, reportReference } from '../shared/reminique-episodes.js';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 import { createRemedySelection } from './reminique-remedy-selection.mjs';
 import { episodeFacts, episodeWindow, verifiedEpisodeRecord, interpretEpisode, solutionParent, appendSelections } from './reminique-episodes.mjs';
@@ -21,7 +21,8 @@ import { audio, mentionedTopics } from './reminique-context.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { validWork } from './reminique-works.mjs';
 import { createPersonality } from './reminique-personality.mjs';
-import { canRecordWork, followUp, groupAdjustment, musicSubject, originalGroup, reviseGroup, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
+import { rememberReport, reviseReport } from './reminique-report-revisions.mjs';
+import { canRecordWork, reportCorrection, followUp, groupAdjustment, musicSubject, originalGroup, reviseGroup, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
 import { completionSubject, decisionSubject, stepSubject, subjectOf } from '../shared/reminique-decisions.js';
 import { earliestRecall, recallOf, reinforced } from './reminique-recall.mjs';
@@ -244,7 +245,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const rows=statement.all(...args).map(row=>{
       // Database ordering and search keys stay local to the journal.
       const {id,at,area,kind}=row;
-      const {retired,outsideReport,uses,priority,situation,...record}=JSON.parse(row.content);
+      const {retired,outsideReport,report,uses,priority,situation,...record}=JSON.parse(row.content);
       if(kind==='solution')delete record.remedyTopic;
       const item={id,at,area,kind,...record};
       // A corrected group member is history, never evidence of progress
@@ -400,6 +401,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         // short correction window crosses midnight.
         saved=save({...item,workKey:key},area,amend?.reportedAt??at+i,state,undefined,members)??saved;
       }
+      if(members&&(!amend||members.size!==amend.members.size))rememberReport(db,original,members);
       if(amend)bump.run();
       return saved;
     });
@@ -775,6 +777,26 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(save(trial.record,area,at,undefined,point)==='remedy')return 'outcome';
     });
   }
+  function correctReport(key,text,state,now,before,channel){
+    if(!key||!state.active||closed)return;
+    const tail=before&&reportReference(text);
+    let request;
+    if(tail){
+      const prior=positionFor(pages.get(before),key,channel,episodeVersion(state));
+      const changes=groupAdjustment(tail);
+      if(!prior?.reportDate||changes?.length!==1||!changes[0].restore)return;
+      pages.delete(before);
+      request={when:prior.reportDate,shown:prior.shown,change:changes[0]};
+    }else request=reportCorrection(text);
+    if(!request)return;
+    return transaction(()=>{
+      const saved=reviseReport(db,history,key,{...request,now},row=>allowed(row,state),changeMember);
+      if(!saved)return;
+      workWrites=undefined;
+      bump.run();
+      return saved;
+    });
+  }
   function workReport(workKey,text,state,focus,area){
     const rows=workDecisions(text);
     if(!focus||focus.workKey!==workKey||focus.revision!==state.revision)return {rows};
@@ -822,9 +844,19 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const focus=work&&previous&&completion?.until>Date.now()&&completion.area===area&&
       completion.autoRevision===autoRevision&&completion.key===keyOf(work.kind,work.id)&&
       completion.digest===fingerprint(previous)?completion:undefined;
-    const report=work?workReport(focus?.workKey,message,initial,focus,area):{rows:[]};
+    const relative=before&&reportReference(message);
+    const report=work&&!relative?workReport(focus?.workKey,message,initial,focus,area):{rows:[]};
     const {rows}=report;
-    if(!rows.length&&historicalCorrection(message))return;
+    if(!rows.length&&(relative||historicalCorrection(message))){
+      if(!work)return;
+      const now=Date.now(),selected=await works.find(work);
+      if(!selected||signal.aborted)return;
+      return {finish(){
+        const state=settings();
+        if(signal.aborted||initial.revision!==state.revision||autoRevision!==state.auto.revision)return;
+        return correctReport(selected.key,message,state,now,before);
+      }};
+    }
     if(rows.length&&!rows.every(row=>allowed(row,initial)))return;
     const single=rows.length?undefined:personalDecision(message);
     const local=single&&(!work||single.kind==='reason'||(canRecordWork(message)&&!/[.!。]\s*\S/.test(message)));
@@ -1293,12 +1325,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
   function rememberDecision(workKey,text,revision){
     return rememberTurn(workKey,text,revision)?.kind;
   }
-  function rememberTurn(workKey,text,revision,focus,observation,reportedAt){
+  function rememberTurn(workKey,text,revision,focus,observation,reportedAt,origin){
     const state=settings();
     if(!state.active||state.auto.revision!==revision)return;
     const report=workReport(workKey,text,state,focus,'synavique');
     const {rows}=report;
-    if(!rows.length)return;
+    if(!rows.length){
+      const kind=correctReport(workKey,text,state,reportedAt??Date.now(),origin?.before,origin?.channel);
+      if(kind)return {kind};
+      return;
+    }
     const kind=saveWork(report,workKey,'synavique',reportedAt??reserve(rows.length),state,observation);
     if(!kind)return;
     if(report.group)return {kind,group:report.group};

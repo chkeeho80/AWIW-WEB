@@ -3,7 +3,7 @@ import { outcomeRequest } from './reminique-forecast.mjs';
 import { forecastHint, reuseReason } from '../shared/reminique-forecast.js';
 import { retryReport, reviewReceipt } from './reminique-retries.mjs';
 import { experienceRequest } from './reminique-remedies.mjs';
-import { episodeQuestion, episodeText, historicalCorrection, unresolvedHistory } from '../shared/reminique-episodes.js';
+import { episodeQuestion, episodeText, historicalCorrection, reportReference, unresolvedHistory } from '../shared/reminique-episodes.js';
 import { orderForHandoff, orderState } from './reminique-work-sequence.mjs';
 import { outsideLinkedWork, workQuestion } from '../shared/reminique-work-questions.js';
 import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js';
@@ -184,9 +184,11 @@ export function createWorkHandoff({workMemory,store,runs}){
     const decisions=lookup?[]:workDecisions(text);
     // An exception without a live batch cannot identify a report. Do not
     // substitute today's summary just because it mentions a task name.
-    if(!lookup&&!episode&&!decisions.length&&
-        (historicalCorrection(text)||(!link.focus?.batch&&groupAdjustment(text))))return {state:'empty'};
-    const follow=!lookup&&link.focus&&(link.focus.batch?!!groupAdjustment(text):isFollowUp(text));
+    const correcting=!lookup&&!episode&&!decisions.length&&
+      (historicalCorrection(text)||link.earlier&&reportReference(text));
+    if(!lookup&&!episode&&!decisions.length&&!correcting&&!link.focus?.batch&&groupAdjustment(text))return {state:'empty'};
+    const correctionTime=correcting?Date.now():undefined;
+    const follow=correcting||!lookup&&link.focus&&(link.focus.batch?!!groupAdjustment(text):isFollowUp(text));
     const recall=!focus&&!decisions.length&&!follow&&!question&&
       (asksWorkHistory(request.split(/[?!.。]/,1)[0])||resumeWork.test(request));
     const retry=!reaction&&!episode&&!focus&&!follow&&!question&&!recall&&
@@ -267,7 +269,8 @@ export function createWorkHandoff({workMemory,store,runs}){
       // Record the accepted user statement exactly once, before a provider
       // retry. The statement itself is already part of this turn.
       if(!link.saved){
-        const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus,point?.observation,reportedAt);
+        const origin=correcting?{before:link.earlier,channel:link.token}:undefined;
+        const saved=continuity.rememberTurn(link.key,text,link.revision,link.focus,point?.observation,correctionTime??reportedAt,origin);
         if((saved?.focus||saved?.group)&&sequence===link.sequence){
           const position={room:link.roomId,token:link.token,revision:link.revision,
             focus:saved.group??saved.focus,until:Date.now()+300000};

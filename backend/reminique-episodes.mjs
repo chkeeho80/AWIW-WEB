@@ -34,9 +34,10 @@ export async function interpretEpisode(query,source,signal){
 const weekday=name=>'월화수목금토일'.indexOf(name[0]);
 
 // Calendar days use the same local clock as memory aging, including DST.
-function windowFor({when,from},now){
+export function windowFor({when,from},now){
   const today=new Date(now),index=(today.getDay()+6)%7;
   const day=n=>new Date(today.getFullYear(),today.getMonth(),today.getDate()+n).getTime();
+  if(typeof when==='number')return {since:day(when),until:day(when+1)};
   if(!when||previousOccasion(when))return {since:0,until:day(1)};
   const date=/^(?:(\d{4})[년-])?(\d{1,2})[월-](\d{1,2})일?$/.exec(when);
   if(date){
@@ -352,7 +353,9 @@ export function episodeFacts(query,source){
   const editSeq=query.mode==='edits'&&facts.map(f=>f.seq).join(',');
   if(prior?.editSeq&&(page.next||prior.editSeq!==editSeq))return {rows:[]};
   if(page.next||prior?.journal||prior?.edits)return page;
-  if(query.mode==='decision'&&facts.length===1&&['pending','decision'].includes(facts[0].row.stage)){
+  if(query.mode==='trace'&&query.when&&!query.from&&facts.length&&page.rows.every(r=>r.date===page.rows[0].date)){
+    page.anchor={reportDate:page.rows[0].date,shown:new Set(facts.map(f=>f.id))};
+  }else if(query.mode==='decision'&&facts.length===1&&['pending','decision'].includes(facts[0].row.stage)){
     page.anchor={decisionId:facts[0].id};
   }else if(query.mode==='solution'&&answer){
     page.anchor={stopId:answer.id,task:answer.task,solutionId:answer.fix?.id};

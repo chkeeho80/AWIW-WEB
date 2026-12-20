@@ -13,6 +13,14 @@ export function solutionReference(text){
   return match[0];
 }
 
+// The last dated history view may supply a day for a named exception swap.
+// The server separately verifies the view, work, visible IDs and exact tasks.
+export function reportReference(text){
+  if(typeof text!=='string'||text.length>180||/[?？]/.test(text))return;
+  const tail=text.replace(/^(?:방금 본 )?그날 (?:보고|기록)(?:를|을)? 정정할게[.!。] +/,'');
+  if(/^아니[, ]+.+ (?:말고|대신) .+만 (?:빼고|제외해 ?줘)[.!。~ㅋㅎ ]*$/.test(tail))return tail;
+}
+
 // Strip one local calendar expression wherever it occurs, before asking
 // the same task and subject parsers used for a current-state question.
 const dateWord=/(?:^| )((?:(?:지지난|지난|저번|이번) ?주 ?)?[월화수목금토일]요일|어제|그제|그저께|오늘|(?:지지난|지난|저번|이번) ?주|지난번|저번|그때|(?:\d{4}년 ?)?\d{1,2}월 ?\d{1,2}일|\d{4}-\d{2}-\d{2})(?:에|에는|엔|은|는|과|와|이?랑|하고|부터|까지|날)?,?(?= |$)/g;
@@ -124,6 +132,17 @@ function outcomeQuestion(text,line,when,relative){
   return {mode:'outcome',focus,key,byFix,after:later||byFix,...(follow?{relative:true}:{when})};
 }
 
+export function episodeDates(line){
+  const dates=[];
+  let leading=false;
+  const rest=line.replace(dateWord,(_,date,index)=>{
+    if(!index)leading=true;
+    dates.push(date.replaceAll(' ','').replace(/^저번주/,'지난주'));
+    return '';
+  }).trim();
+  return {dates,rest,leading};
+}
+
 // Only explicit retrospectives use history. Keep ordinary “what's next?”
 // and “why did we stop?” on the current-state path.
 export function episodeQuestion(text){
@@ -134,11 +153,8 @@ export function episodeQuestion(text){
   line=line.replace(/^(?:이|이번|우리|같은|내|현재) (?:작품|프로젝트|작업)(?:에서|의)? /,'');
   const span=/^([월화수목금토일]요일)에? (?:세운 |정한 )?(?:작업 )?계획부터 (?:[월화수목금토일]요일에? )?(?:멈춘|중단한) 이유[,와 ]+([월화수목금토일]요일)에? 해결한 방법까지 (?:순서대로 |날짜별로 )?알려 ?줘$/.exec(line);
   if(span)return {mode:'trace',from:span[1],when:span[2]};
-  const dates=[];
-  line=line.replace(dateWord,(_,date)=>{
-    dates.push(date.replaceAll(' ','').replace(/^저번주/,'지난주'));
-    return '';
-  }).trim();
+  const {dates,rest:undated}=episodeDates(line);
+  line=undated;
   const [when]=dates;
   const unclear={mode:'unclear'};
   if(!workRecallScope(line))return;
