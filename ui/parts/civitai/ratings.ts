@@ -32,6 +32,8 @@ const theWindow = () => shown ??= document.body.appendChild(document.createEleme
 export function openRatings() { prompted = true; theWindow().show(); }
 /** Closes it unless a save is on its way (the shell leaving the Civitai screens). */
 export function closeRatings() { shown?.hide(); }
+/** The window is open (a screen's keys wait meanwhile). */
+export const ratingsOpen = () => Boolean(shown?.open);
 /** Whether the screen now shown asks for the window while no rating is chosen; it opens by itself only once. */
 export function promptRatingsOnce(ask: boolean) { asking = ask; if (ask) theWindow().prompt(); }
 

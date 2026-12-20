@@ -6,6 +6,26 @@ export type CurateFeed = {
   rules?: { creators?: { username: string }[]; [rule: string]: unknown };
 };
 export type CurateFeedList = { items: CurateFeed[] };
+/** A registered Civitai collection (GET /api/civitai/curate/collections items); only what Curate shows is read. */
+export type CurateCollection = { id: number; name: string; creator?: string; type?: string | null; itemCount?: number | null; previewUrl?: string | null; previewStatus?: string };
+export type CurateCollectionList = { items: CurateCollection[] };
+/** One picture of a Curate page (featured, feed or collection); the rest of its details are read by "About this picture". */
+export type CurateImage = { id: number; previewUrl?: string | null; username?: string; createdAt?: string; width?: number; height?: number; [detail: string]: unknown };
+/** A page of pictures as the queries and the kept pages answer it. */
+export type CuratePage = { items?: CurateImage[]; nextCursor?: string | number | null; partial?: boolean; syncId?: string; collection?: Partial<CurateCollection> & { id: number };
+  enrichment?: { status?: string; pending?: number; completed?: number; failed?: number; total?: number; cacheError?: string | null };
+  stale?: boolean; error?: string; statusCode?: number; errorStatus?: number; streamCount?: number; scannedCount?: number; filteredLocally?: boolean; ordering?: string; [about: string]: unknown };
+/** A feed query as the server answers it: a background job (read again until done) or, from an older server, the page itself. */
+export type CurateQueryJob = Omit<CuratePage, 'error'> & { jobId?: string; status?: string; progress?: { completed?: number; total?: number }; result?: CuratePage; error?: string | { message?: string } };
+/** A picture's used models (POST /api/civitai/curate/resources): the references as recorded and what each matched. */
+export type CurateRelation = {
+  remote?: { modelId?: number; versionId?: number; name?: string; version?: string; type?: string; previewUrl?: string | null; previewStatus?: string; metadataOnly?: boolean } | null;
+  attribution?: { source?: string; name?: string; versionName?: string; modelId?: number; versionId?: number; type?: string } | null;
+  candidates?: { id: string; confidence: string; name?: string; previewSource?: string; previewUrl?: string }[]; error?: unknown;
+};
+export type CurateRelations = { references?: CurateReference[]; items?: CurateRelation[]; warnings?: unknown[] };
+/** A model recorded on a picture (name, hash, model or version number). */
+export type CurateReference = { name?: string; hash?: string; algorithm?: string; modelId?: number; versionId?: number; versionName?: string; type?: string };
 /** The answer of adding a creator: the feed as saved, and whether the creator was new to it. */
 export type FeedCreatorAdded = { feed: CurateFeed; added: boolean };
 

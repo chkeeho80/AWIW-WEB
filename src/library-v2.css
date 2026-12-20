@@ -1,13 +1,9 @@
 /* Approved v2 library/detail family (02–05). Existing controllers retain all
    queries, file actions, collapse preferences and saved panel widths. */
-body[data-workspace=assets] .app-shell,
-body[data-workspace=civitai]:has(.curate-live) .app-shell { height:var(--awiw-viewport-height,100dvh); min-height:0; }
-body[data-workspace=assets] #main,
-body[data-workspace=civitai]:has(.curate-live) #main { min-height:0; overflow:hidden; }
-body[data-workspace=assets] #main .workspace-primary,
-body[data-workspace=civitai]:has(.curate-live) #main .workspace-primary { padding:0; min-height:0; max-width:none; background:var(--background); }
-body[data-workspace=assets] #page-heading,
-body[data-workspace=civitai]:has(.curate-live) #page-heading { display:none; }
+body[data-workspace=assets] .app-shell { height:var(--awiw-viewport-height,100dvh); min-height:0; }
+body[data-workspace=assets] #main { min-height:0; overflow:hidden; }
+body[data-workspace=assets] #main .workspace-primary { padding:0; min-height:0; max-width:none; background:var(--background); }
+body[data-workspace=assets] #page-heading { display:none; }
 body[data-workspace=assets] #workspace-content { display:flex; flex-direction:column; flex:1; min-height:0; }
 
 body[data-workspace=assets] #main .asset-library-scroll { flex:1; min-height:0; padding:8px 10px 20px; }
@@ -29,12 +25,6 @@ body[data-workspace=assets] #main .asset-library-scroll { flex:1; min-height:0; 
 body[data-workspace=assets] #main .asset-related-card { border-radius:10px; background:var(--surface-3); border-color:var(--line); box-shadow:none; }
 body[data-workspace=assets] #main .asset-related-card strong { font-size:13px; }
 
-/* Curate (05): a flat library, a naturally sized masonry feed and an always
-   present quick preview. Native full details remain a separate workbench. */
-body[data-workspace=civitai] #main #curate-content { max-width:none; width:100%; padding:0; margin:0; flex:1 1 0; min-height:0; min-width:0; }
-body[data-workspace=civitai] #main .curate-live { padding:0; max-width:none; background:var(--background); }
-body[data-workspace=civitai] #main .curate-live .button { font-size:13px; border-radius:8px; }
-body[data-workspace=civitai] #main .curate-live>.studio-heading { display:none; }
 
 
 

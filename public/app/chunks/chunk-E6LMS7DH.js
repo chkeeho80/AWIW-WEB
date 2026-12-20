@@ -1,4 +1,4 @@
-import{a as x,b as e}from"./chunk-OT5YYAYP.js";import{a as d}from"./chunk-O7YUVYXT.js";import{g as o,h as v}from"./chunk-QMWMIFDA.js";import{a as h,b as r,h as f,i as u,m,o as b,t as w}from"./chunk-JZ32K6AF.js";var l=[{id:"PG",label:"PG"},{id:"PG13",label:"PG-13"},{id:"R",label:"R"},{id:"X",label:"X"},{id:"XXX",label:"XXX"}];function S(n){return n?.configured?l.filter(t=>n.levels.includes(t.id)).map(t=>t.label).join(" · "):e("chooseRatings")}var $=null,k=!1,y=!1,R=()=>$??=document.body.appendChild(document.createElement("awiw-civitai-ratings"));function z(){k=!0,R().show()}function j(){$?.hide()}function q(n){y=n,n&&R().prompt()}var c=class extends f{static properties={open:{state:!0},draft:{state:!0},saving:{state:!0},failure:{state:!0}};#t=b();#e=!1;#a=()=>{};constructor(){super(),this.open=!1,this.draft=[],this.saving=!1,this.failure=""}static styles=[u,w,x,h`
+import{a as $,b as e}from"./chunk-OT5YYAYP.js";import{a as d}from"./chunk-O7YUVYXT.js";import{g as r,h as w}from"./chunk-QMWMIFDA.js";import{a as f,b as o,h as u,i as m,m as b,o as v,t as x}from"./chunk-JZ32K6AF.js";var l=[{id:"PG",label:"PG"},{id:"PG13",label:"PG-13"},{id:"R",label:"R"},{id:"X",label:"X"},{id:"XXX",label:"XXX"}];function S(n){return n?.configured?l.filter(t=>n.levels.includes(t.id)).map(t=>t.label).join(" · "):e("chooseRatings")}var p=null,k=!1,y=!1,R=()=>p??=document.body.appendChild(document.createElement("awiw-civitai-ratings"));function z(){k=!0,R().show()}function j(){p?.hide()}var q=()=>!!p?.open;function F(n){y=n,n&&R().prompt()}var c=class extends u{static properties={open:{state:!0},draft:{state:!0},saving:{state:!0},failure:{state:!0}};#t=v();#e=!1;#a=()=>{};constructor(){super(),this.open=!1,this.draft=[],this.saving=!1,this.failure=""}static styles=[m,x,$,f`
     :host { display: contents; }
     fieldset { min-width: 0; margin: 26px 0 0; padding: 0; border: 0; }
     legend { padding: 0; margin: 0 0 18px; font-size: var(--font-size-13); color: var(--color-ink-muted); }
@@ -25,21 +25,21 @@ import{a as x,b as e}from"./chunk-OT5YYAYP.js";import{a as d}from"./chunk-O7YUVY
     .error { margin-top: 14px; }
     footer { margin-top: 26px; }
     footer [role=status] { margin-right: auto; font-size: var(--font-size-13); color: var(--color-ink-muted); }
-  `];connectedCallback(){super.connectedCallback(),this.#t=o.get(),this.#a=o.subscribe(t=>{this.#t=t,this.open&&!this.#e&&t.data&&(this.draft=[...t.data.levels]),this.requestUpdate(),this.prompt()})}disconnectedCallback(){super.disconnectedCallback(),this.#a()}prompt(){let t=this.#t.data;y&&!k&&t&&!t.configured&&z()}show(){this.#e=!1,this.failure="",this.draft=[...this.#t.data?.levels??[]],this.open=!0}hide(){this.saving||(this.open=!1)}#i(t){this.#e=!0,this.draft=t}#s(t,a){this.#i(l.filter(s=>s.id===t?a:this.draft.includes(s.id)).map(s=>s.id))}async#n(t){if(t.preventDefault(),!(this.saving||!this.#t.data||!this.draft.length)){this.saving=!0,this.failure="";try{await v([...this.draft]),this.saving=!1,this.hide()}catch(a){this.failure=m(a).message||e("ratingsLoadFailed")}this.saving=!1}}render(){let{data:t,error:a}=this.#t,s=!t&&!a,p=this.saving||s,P=this.saving?e("saving"):s?e("ratingsLoading"):this.draft.length?"":e("ratingsPickOne"),g=this.failure||(a?a.message||e("ratingsLoadFailed"):"");return r`<awiw-dialog .open=${d(this.open)} size="large" heading=${e("ratingsTitle")} close-label=${e("close")} ?busy=${this.saving}
+  `];connectedCallback(){super.connectedCallback(),this.#t=r.get(),this.#a=r.subscribe(t=>{this.#t=t,this.open&&!this.#e&&t.data&&(this.draft=[...t.data.levels]),this.requestUpdate(),this.prompt()})}disconnectedCallback(){super.disconnectedCallback(),this.#a()}prompt(){let t=this.#t.data;y&&!k&&t&&!t.configured&&z()}show(){this.#e=!1,this.failure="",this.draft=[...this.#t.data?.levels??[]],this.open=!0}hide(){this.saving||(this.open=!1)}#i(t){this.#e=!0,this.draft=t}#s(t,a){this.#i(l.filter(s=>s.id===t?a:this.draft.includes(s.id)).map(s=>s.id))}async#n(t){if(t.preventDefault(),!(this.saving||!this.#t.data||!this.draft.length)){this.saving=!0,this.failure="";try{await w([...this.draft]),this.saving=!1,this.hide()}catch(a){this.failure=b(a).message||e("ratingsLoadFailed")}this.saving=!1}}render(){let{data:t,error:a}=this.#t,s=!t&&!a,g=this.saving||s,P=this.saving?e("saving"):s?e("ratingsLoading"):this.draft.length?"":e("ratingsPickOne"),h=this.failure||(a?a.message||e("ratingsLoadFailed"):"");return o`<awiw-dialog .open=${d(this.open)} size="large" heading=${e("ratingsTitle")} close-label=${e("close")} ?busy=${this.saving}
       @awiw-close=${i=>{i.stopPropagation(),this.saving?this.requestUpdate():this.open=!1}}>
       <form @submit=${this.#n}>
         <p>${e("ratingsIntro")}</p>
-        <fieldset ?disabled=${p}><legend>${e("ratingsLegend")}</legend>
-          <div class="options">${l.map(i=>r`<label><input type="checkbox" name="rating" value=${i.id} .checked=${d(this.draft.includes(i.id))}
+        <fieldset ?disabled=${g}><legend>${e("ratingsLegend")}</legend>
+          <div class="options">${l.map(i=>o`<label><input type="checkbox" name="rating" value=${i.id} .checked=${d(this.draft.includes(i.id))}
             @change=${L=>this.#s(i.id,L.target.checked)}><strong>${i.label}</strong><span>${e("rating-"+i.id)}</span></label>`)}</div>
           <div class="presets"><button type="button" class="word go" @click=${()=>this.#i(["PG","PG13"])}>PG + PG-13</button>
             <button type="button" class="word go" @click=${()=>this.#i(l.map(i=>i.id))}>${e("ratingsAll")}</button></div>
         </fieldset>
         <p class="small">${e("ratingsNote")}</p>
-        ${g?r`<p class="warn error" role="alert">${g}</p>`:""}
-        ${a&&!t?r`<button type="button" class="word go" @click=${()=>o.refresh()}>${e("retry")}</button>`:""}
+        ${h?o`<p class="warn error" role="alert">${h}</p>`:""}
+        ${a&&!t?o`<button type="button" class="word go" @click=${()=>r.refresh()}>${e("retry")}</button>`:""}
         <footer><span role="status">${P}</span>
           <button type="button" class="word go" ?disabled=${this.saving} @click=${()=>this.hide()}>${e(t?.configured?"cancel":"later")}</button>
-          <button type="submit" class="primary" ?disabled=${p||!t||!this.draft.length}>${e("ratingsSave")}</button></footer>
+          <button type="submit" class="primary" ?disabled=${g||!t||!this.draft.length}>${e("ratingsSave")}</button></footer>
       </form>
-    </awiw-dialog>`}};customElements.define("awiw-civitai-ratings",c);export{S as a,z as b,j as c,q as d};
+    </awiw-dialog>`}};customElements.define("awiw-civitai-ratings",c);export{S as a,z as b,j as c,q as d,F as e};
