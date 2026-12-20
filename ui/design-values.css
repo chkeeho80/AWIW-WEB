@@ -275,4 +275,20 @@
   --shadow-search-tile-hover: 0 0 0 2px color-mix(in srgb, var(--color-ink) 70%, transparent), 0 16px 34px rgb(0 0 0 / .6);
   --shadow-search-big: 0 40px 90px rgb(0 0 0 / .6);
   --shadow-search-board: 0 30px 70px rgb(0 0 0 / .6), 0 0 0 1px color-mix(in srgb, var(--color-ink) 7%, transparent);
+  /* Civitai › Curate (from the old gallery CSS, src/studio-civitai-curate.css, 2026-12-20). A picture's shade in the walk is
+     the search's big picture's (--shadow-search-big); its frame colour; the floor that darkens towards the bottom; a picture's
+     reflection fading upwards; the shade of a picture on the wall and the ring when pointed at; the ring of a colour dot. */
+  --color-curate-picture: #16161A;
+  --floor-curate: linear-gradient(to bottom, transparent, rgb(0 0 0 / .55));
+  --mask-curate-reflection: linear-gradient(to top, #000, transparent 70%);
+  --shadow-curate-wall: 0 10px 24px rgb(0 0 0 / .5);
+  --shadow-curate-wall-hover: 0 0 0 2px color-mix(in srgb, var(--color-ink) 70%, transparent), 0 14px 30px rgb(0 0 0 / .6);
+  --shadow-curate-dot: 0 0 0 1px rgb(255 255 255 / .16);
+  /* On the wall the pictures stand at 1 (the gallery sets it); the veils that fade them under the words and the picture count
+     stand over them (old z-index 2 and 3, src/studio-civitai-curate.css:229,236). */
+  --layer-curate-veil: 2;
+  --layer-curate-count: 3;
 }
+/* Curate's room light colour, registered so it can change smoothly (1.4 s) — the screen sets it on each light from the
+   picture in front. Registered here because a shadow root's @property is not used (old studio-civitai-curate.css:120). */
+@property --cg-c { syntax: '<color>'; inherits: false; initial-value: transparent; }

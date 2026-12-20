@@ -3,35 +3,29 @@
 // the mouse turning every 1.1 s on two crossing pictures, and the big picture growing out of its tile (FLIP) and going back
 // into it in .46 s. The screen draws the tiles and the big picture's contents; this moves them.
 import type { SearchVersion } from '../../data/civitai-types.ts';
+import { sideMenuEdge, zoomOf } from '../../parts/side-menu.ts';
 import { bigBox, cover, layoutRows, pad, ratioOf, rowHeight, type Place } from './view.ts';
 
 const setBox = (node: HTMLElement, box: Place) => {
   node.style.width = box.w + 'px'; node.style.height = box.h + 'px'; node.style.transform = `translate(${box.x}px,${box.y}px)`;
 };
-/** The page's zoom (the app scales the whole page at 4K): boxes measured on screen are divided by it. */
-const zoomOf = (node: Element) => (node as Element & { currentCSSZoom?: number }).currentCSSZoom || 1;
-
 export class Wall {
   #hoverTimer: ReturnType<typeof setInterval> | undefined;
   #hoverTile: HTMLElement | null = null;
   #bigTimer: ReturnType<typeof setTimeout> | undefined;
   private root: ShadowRoot;
-  private host: HTMLElement;
   private find: (id: string) => SearchVersion | undefined;
   /** Called once the big picture has gone back into its tile (the screen then forgets what it showed). */
   private closed: () => void;
-  constructor(root: ShadowRoot, host: HTMLElement, find: (id: string) => SearchVersion | undefined, closed: () => void) {
-    this.root = root; this.host = host; this.find = find; this.closed = closed;
+  constructor(root: ShadowRoot, find: (id: string) => SearchVersion | undefined, closed: () => void) {
+    this.root = root; this.find = find; this.closed = closed;
   }
 
   #q = <T extends HTMLElement>(selector: string) => this.root.querySelector<T>(selector);
   /** The left edge clears the floating side menu (its right edge + 10 px), as the other screens do. */
   left() {
-    const sv = this.#q('.sv'), dock = this.host.ownerDocument.querySelector('#sidebar .sidebar-dock'), z = sv ? zoomOf(sv) : 1;
-    const p = pad(sv?.clientWidth || 1920);
-    if (!sv || !dock) return p;
-    const a = dock.getBoundingClientRect(), b = sv.getBoundingClientRect();
-    return Math.max(p, a.width ? Math.ceil((a.right - b.left) / z + 10) : 0);
+    const sv = this.#q('.sv'), p = pad(sv?.clientWidth || 1920), edge = sv ? sideMenuEdge(sv) : 0;
+    return Math.max(p, edge ? Math.ceil(edge + 10) : 0);
   }
 
   layout(open: boolean) {

@@ -3,8 +3,8 @@ body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-pag
 body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) .workspace-primary { padding:0; }
 /* Records, Settings, the ComfyUI screens and the new Civitai screens fill the window: the page itself does not scroll, the screen's own regions do. */
 body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) { overflow:hidden; }
-body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(.shell-main,#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content,#updates-content,#civitai-content) { display:flex; flex-direction:column; min-height:0; min-width:0; }
-body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content,#updates-content,#civitai-content) { flex:1; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(.shell-main,#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content,#updates-content,#civitai-content,#curate-content) { display:flex; flex-direction:column; min-height:0; min-width:0; }
+body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(#main,.workspace-primary,#workspace-content,#utilities-content,.live-utilities,#comfy-content,#updates-content,#civitai-content,#curate-content) { flex:1; }
 body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) :is(.app-header,#section-navigation,#page-heading) { flex-shrink:0; }
 body:is(.activity-page,.settings-page,.comfy-category-page,.civitai-category-page) #main .workspace-primary { max-width:none; }
 body:is(.activity-page,.comfy-category-page,.civitai-category-page) .app-shell { height:100dvh; min-height:0; }

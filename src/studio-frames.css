@@ -9,7 +9,7 @@
 [data-studio-page] #main :is(
   .real-models,.components-workspace,.studio-gallery,.p-library-workspace,
   .settings-workspace,
-  #curate-content,#studio-content
+  #studio-content
 ) {
   box-sizing:border-box; width:100%; max-width:var(--studio-frame-max);
   margin-inline:auto; padding-inline:var(--studio-frame-inset);

@@ -4,11 +4,11 @@
   --workspace-progress-motion:220ms;
   --workspace-progress-animation:workspace-progress-scan 1.8s ease-in-out infinite;
 }
-body[data-workspace] :is(.ci-workspace,.cv-workspace,.cm-workspace,.cr-workspace,.curate-live) { gap:10px; }
+body[data-workspace] :is(.ci-workspace,.cv-workspace,.cm-workspace,.cr-workspace) { gap:10px; }
 body[data-workspace] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar) {
   align-items:center; gap:8px 12px; padding-bottom:8px; margin:0; min-width:0;
 }
-body[data-workspace] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar,.cv-project-bar,.ci-mode-bar,.curate-topbar,.studio-topbar,.studio-editor-header,.c-search-query) :is(.button,.choice-picker-trigger,select,input:not([type=checkbox]):not([type=radio])):not(:where(.composer-workbar *)) {
+body[data-workspace] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar,.cv-project-bar,.ci-mode-bar,.studio-topbar,.studio-editor-header,.c-search-query) :is(.button,.choice-picker-trigger,select,input:not([type=checkbox]):not([type=radio])):not(:where(.composer-workbar *)) {
   min-height:var(--workspace-control-height); padding:6px 9px; font-size:12px; line-height:1.4;
 }
 body[data-workspace] :is(.ci-context,.ci-environment,.cv-context,.cv-environment,.cm-context,.cm-environment,.cr-context,.cv-memory-control) { gap:8px 10px; }

@@ -230,7 +230,7 @@
     & .dc-top { padding-left:72px; }
     & :is(.ds-top,.ds-list) { padding-left:84px; }
     /* Civitai */
-    & :is(.cg-head,.cg-hint,.sd-head,.sd-hint) { left:84px; }
+    & :is(.sd-head,.sd-hint) { left:84px; }
     & .sd-deskin { padding-left:84px; }
     /* Synavique */
     & .syt-hub { padding-left:84px; }

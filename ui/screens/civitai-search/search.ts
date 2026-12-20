@@ -91,7 +91,7 @@ export class CivitaiSearch extends LitElement {
     this.stops = [
       contentRatings.subscribe(({ data }) => { if (data) this.ratingsChanged(data); }),
       visitDomain.subscribe(domain => { this.domain = domain; this.requestUpdate(); }),
-      curateCatalog.subscribe(catalog => { this.catalog = catalog; this.requestUpdate(); }),
+      curateCatalog.subscribe(catalog => { this.catalog = catalog.bases; this.requestUpdate(); }),
       memory.download.watch(() => this.requestUpdate()),
     ];
     contentRatings.refresh();
@@ -433,7 +433,7 @@ export class CivitaiSearch extends LitElement {
     if (!wallNode) { this.wall?.stop(); this.wall = null; this.end?.stop(); this.end = null; this.sizeWatch?.disconnect(); this.sizeWatch = null; return; }
     const open = Boolean(memory.detail && memory.version);
     if (!this.wall) {
-      this.wall = new Wall(root, this, id => this.findVersion(id), () => { this.bigShown = null; this.requestUpdate(); });
+      this.wall = new Wall(root, id => this.findVersion(id), () => { this.bigShown = null; this.requestUpdate(); });
       this.end = watchEnd(wallNode, { margin: 700, onEnd: () => this.more() });
       this.sizeWatch = new ResizeObserver(() => this.wall?.layout(Boolean(memory.detail && memory.version)));
       this.sizeWatch.observe(wallNode);

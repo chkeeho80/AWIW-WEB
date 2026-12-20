@@ -5,7 +5,6 @@ import { bindReminiqueComposer } from './reminique-pair-draft.js';
 import { createLazyWorkspace, createWorkspacePreparation, loadPart, loadWorkspaceStyles } from './lazy-workspace.js';
 import { createStartupDiagnostics } from './startup-diagnostics.js';
 import { createUtilityWorkspaces } from './utility-workspaces.js';
-import { createCivitaiCurate } from './civitai-curate.js';
 import { closeRatings, openRatings, promptRatingsOnce } from '../ui/parts/civitai/ratings.ts';
 import { contentRatings } from '../ui/data/civitai-settings.ts';
 import { createAppUpdateIndicator } from './app-updates.js';
@@ -231,13 +230,15 @@ const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,toast,navigat
 const updates=(()=>{let shown=0,screen=null;return {
   mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-updates/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,civitaiContext);}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
   unmount(){shown++;screen?.unmount();}};})();
-const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>openRatings(),openPrompt:promptToImage,openSearch:q=>handToSearch(q),openModel:showModel});
-const curateWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('civitai-curate'),load:()=>curate,
-  create:workspace=>({mount:target=>{target.innerHTML=workspace.render();workspace.mount(target);},unmount:()=>workspace.unmount()})});
-// The old Civitai screens are told when the shared ratings (ui/data/civitai-settings.ts) change; watched from the first Civitai page on.
+// Civitai › Curate (ui/screens/civitai-curate): loaded on first use; leaving while it loads mounts nothing. It hands
+// words to Search, a picture's words to Create and a library model to Assets.
+const curate=(()=>{let shown=0,screen=null;return {
+  mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-curate/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,navigate,openPrompt:promptToImage,openModel:showModel,openSearch:q=>handToSearch(q)});}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
+  unmount(){shown++;screen?.unmount();}};})();
+// The old Civitai Studio is told when the shared ratings (ui/data/civitai-settings.ts) change; watched from the first Civitai page on.
 let ratingsWatch=null,ratingsSeen='';
 function watchRatings(){
-  if(!ratingsWatch)ratingsWatch=contentRatings.subscribe(({data})=>{const seen=JSON.stringify(data);if(!data||seen===ratingsSeen)return;ratingsSeen=seen;curate.setContentRatings(data);studio.setContentRatings(data);});
+  if(!ratingsWatch)ratingsWatch=contentRatings.subscribe(({data})=>{const seen=JSON.stringify(data);if(!data||seen===ratingsSeen)return;ratingsSeen=seen;studio.setContentRatings(data);});
   contentRatings.refresh();
 }
 const routeTransition=createRouteTransition();
@@ -332,7 +333,7 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   homeWorkspace.unmount();
   memorySpace.unmount();synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
-  libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitaiSearch.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();newComfy.unmount();utilities.unmount();
+  libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitaiSearch.unmount();studio.unmount();updates.unmount();curate.unmount();newComfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -407,7 +408,7 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='comfy') {document.body.dataset.barless='true';host.innerHTML='<div id="comfy-content"></div>';newComfy.mount($('#comfy-content'),newComfyLeaves.has(leaf[0])?leaf[0]:'launcher',utilityParams);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {document.body.dataset.barless='true';host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
   else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
-  else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curateWorkspace.mount($('#curate-content'));}
+  else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curate.mount($('#curate-content'));}
   else if(category.id==='civitai') {document.body.dataset.barless='true';host.innerHTML='<div id="civitai-content"></div>';civitaiSearch.mount($('#civitai-content'));}
   else {document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content"'+(activityPage?' class="records-day-host"':'')+'></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
   document.title=documentTitle;

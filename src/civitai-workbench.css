@@ -4,4 +4,4 @@ body.civitai-workbench-page .app-shell { height:100dvh; min-height:0; overflow:h
 body.civitai-workbench-page :is(.shell-main,#main) { display:flex; flex-direction:column; min-height:0; overflow:hidden; }
 body.civitai-workbench-page #main { flex:1 1 0; }
 body.civitai-workbench-page .workspace-primary { display:flex; flex-direction:column; flex:1 1 0; min-width:0; min-height:0; overflow:hidden; padding:0; gap:0; animation:none; background:var(--surface); }
-body.civitai-workbench-page :is(#workspace-content,#curate-content,#studio-content) { display:flex; flex-direction:column; flex:1 1 0; min-width:0; min-height:0; overflow:hidden; }
+body.civitai-workbench-page :is(#workspace-content,#studio-content) { display:flex; flex-direction:column; flex:1 1 0; min-width:0; min-height:0; overflow:hidden; }
