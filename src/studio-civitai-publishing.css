@@ -1,5 +1,15 @@
 /* Civitai > Studio: a desk of envelopes. A post is a bundle of postcards (prompt and stamps on the back), an article is a letter,
    and sending closes the envelope and stamps it. Every window is the shared full-screen sheet. */
+/* The full-size picture and the sheet's top space and heading, Studio's windows (moved from the old search CSS when
+   Search was rebuilt in ui/, 2026-12-20; kept first so they stand where they stood in the cascade). */
+.sv-preview{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border-width: 0; border-style: none;overflow:hidden}
+.sv-preview::backdrop{background:transparent}
+.sv-preview>button{display:flex;align-items:center;justify-content:center;width:100%;height:100%;padding:3vh 3vw;border:0;background:none;cursor:zoom-out}
+.sv-preview img{max-width:94vw;max-height:94dvh;border-radius:6px;object-fit:contain}
+.sv-sheet>.sv-sheet-body{padding-top:11vh!important}
+.sv-sheet h2{margin-bottom:16px!important}
+.sv-sheet .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 28px;margin-top:22px}
+.sv-sheet .toolbar .button:nth-child(2){margin-left:auto}
 [data-studio-page=civitai-studio] #main>.workspace-primary{padding:0;max-width:none;background:#0b0b0d}
 [data-studio-page=civitai-studio] #main #studio-content{max-width:none;padding:0;margin:0}
 [data-studio-page=civitai-studio] #page-heading{display:none}

@@ -8,7 +8,7 @@ export const updatesStyles = css`
   button { margin: 0; font: inherit; }
   .un {
     position: relative; display: flex; flex-direction: column; flex: 1 1 0; min-width: 0; min-height: 0; overflow: hidden;
-    background: var(--color-news-page); color: var(--color-ink); container-type: size; isolation: isolate;
+    background: var(--color-civitai-page); color: var(--color-ink); container-type: size; isolation: isolate;
     --un-pad: 56px; --un-ease: cubic-bezier(.2, .8, .2, 1); font-size: var(--font-size-14); line-height: 1.5; word-break: keep-all;
   }
   kbd {
