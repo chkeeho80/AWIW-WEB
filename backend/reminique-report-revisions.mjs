@@ -14,9 +14,9 @@ function roster(db,id,ids,omitted){
 export function rememberReport(db,original,members){
   const entries=[...members.values()];
   const id=entries[0]?.id;
-  if(!id||entries[0].reused)return;
-  if(entries.some(m=>m.reused||m.levels)||!original.every(r=>reportStep(r)&&!r.why)){
-    // An immediate amendment can introduce a reference to an older claim.
+  if(!id)return;
+  if(entries.some(m=>m.levels)||!original.every(r=>reportStep(r)&&!r.why)){
+    // Only a self-contained group can be amended after the turn expires.
     db.prepare("UPDATE companion_memories SET content=json_remove(content,'$.report') WHERE id=? AND json_type(content,'$.report') IS NOT NULL").run(id);
     return;
   }

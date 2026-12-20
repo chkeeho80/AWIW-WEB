@@ -33,6 +33,37 @@ export function recallOf(row,uses,mode='auto',now=Date.now()){
   return {mode,level,days,lastAt,rank};
 }
 
+// Journal entries are newest first. Count consecutive, identical reports
+// once per local day for recall only. Derive the window from surviving rows
+// so editing or forgetting a report cannot leave an extra day behind.
+export function reportDays(now){
+  const runs=new Map();
+  return (row,step,uses,priority)=>{
+    if(!step?.key)return;
+    const key=JSON.stringify([row.workKey,step.key]);
+    const run=runs.get(key);
+    if(!row.past){
+      runs.set(key,{row,days:uses?.length?[...uses]:[row.at]});
+      return;
+    }
+    if(!run)return;
+    const latest=run.row;
+    if(row.text!==latest.text||row.kind!==latest.kind||row.area!==latest.area||priority==='rest'){
+      runs.delete(key);
+      return;
+    }
+    const days=run.days;
+    if(days.length>=maxUses)return;
+    const before=days.length;
+    // Legacy entries can already contain a bounded list of use days.
+    const stamps=uses?.length?uses:[row.at];
+    for(let i=stamps.length-1;i>=0&&days.length<maxUses;i--){
+      if(dayNumber(stamps[i])<dayNumber(days[0]))days.unshift(stamps[i]);
+    }
+    if(days.length!==before)latest.recall=recallOf(latest,days,latest.recall.mode,now);
+  };
+}
+
 // A dream picks its work and other media as before. Only change the order
 // between journal entries in the same work. Never pass ranks to the model.
 export function orderForDream(rows){

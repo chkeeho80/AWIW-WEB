@@ -424,9 +424,12 @@ function applyAdjustment(original,steps,current,{targets,restore,only,completed}
 }
 
 function appendDecision(result,row){
-  // A claim corrected before submission must never become a past event.
-  if(row?.kind==='pending'&&result.length){
+  if(result.length){
     const change=progressOf(row);
+    // A repeated clause in one message is not a second report, unless
+    // there was an intervening change to this task.
+    if(change?.key&&result.findLast(r=>progressOf(r)?.key===change.key)?.text===row.text)return;
+    // A claim corrected before submission must never become a past event.
     if(correctsCompletion(change?.type)){
       for(let j=result.length-1;j>=0;j--){
         if(supersedes(change,progressOf(result[j])))result.splice(j,1);

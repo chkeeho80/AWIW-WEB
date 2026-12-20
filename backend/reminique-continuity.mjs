@@ -25,7 +25,7 @@ import { rememberReport, reviseReport } from './reminique-report-revisions.mjs';
 import { canRecordWork, reportCorrection, followUp, groupAdjustment, musicSubject, originalGroup, reviseGroup, personalDecision, progressHistory, progressOf, safeLine, skip, supersedes, workDecisions } from './reminique-work-decisions.mjs';
 export { personalDecision } from './reminique-work-decisions.mjs';
 import { completionSubject, decisionSubject, stepSubject, subjectOf } from '../shared/reminique-decisions.js';
-import { earliestRecall, recallOf, reinforced } from './reminique-recall.mjs';
+import { earliestRecall, recallOf, reinforced, reportDays } from './reminique-recall.mjs';
 
 const day=86400000;
 const journalOnly=row=>row.kind==='trial'||row.kind==='solution'||row.kind==='remedy';
@@ -74,12 +74,16 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     CREATE INDEX IF NOT EXISTS companion_reactions ON companion_memories(json_extract(content,'$.topic'),at) WHERE ${reactionScope};
     CREATE INDEX IF NOT EXISTS companion_fix_local ON companion_memories(${fixTopic},${workField},at) WHERE kind='solution';
     CREATE INDEX IF NOT EXISTS companion_fix_topic ON companion_memories(${fixTopic},at) WHERE kind='solution';
+    CREATE INDEX IF NOT EXISTS companion_priority ON companion_memories(${workField},area,json_extract(content,'$.subject'))
+      WHERE json_extract(content,'$.priority') IS NOT NULL;
     CREATE INDEX IF NOT EXISTS companion_extended ON companion_memories(at) WHERE ${extended};
     CREATE INDEX IF NOT EXISTS companion_note ON companion_memories(area,json_extract(content,'$.text')) WHERE kind='note';`);
   const select=(where,fields='*')=>db.prepare('SELECT '+fields+' FROM companion_memories '+where+' ORDER BY at DESC,rowid DESC');
   const list=select('');
   const byWork=select('WHERE '+workField+' IS ?');
   const decisions=select("WHERE "+workField+" IS ? AND kind IN ('plan','pending')");
+  const hasPriority=db.prepare(`SELECT 1 FROM companion_memories WHERE ${workField}=? AND area=?
+    AND json_extract(content,'$.subject')=? AND json_extract(content,'$.priority') IS NOT NULL LIMIT 1`);
   const goalAt=db.prepare("SELECT * FROM companion_memories WHERE "+workField+"=? AND at<=? "+
     "AND json_extract(content,'$.subject')='purpose' ORDER BY at DESC,rowid DESC LIMIT 1");
   const history=db.prepare(`SELECT rowid AS seq,* FROM companion_memories
@@ -241,7 +245,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     expire.run(Date.now()-30*day);
     // Group before filtering. A paused or forgotten decision must never
     // put a superseded one back in force.
-    const seen=new Set(),now=Date.now(),observe=progressHistory();
+    const seen=new Set(),now=Date.now(),observe=progressHistory(),countDays=reportDays(now);
     const rows=statement.all(...args).map(row=>{
       // Database ordering and search keys stay local to the journal.
       const {id,at,area,kind}=row;
@@ -254,10 +258,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(situation)situations.set(item,situation);
       if(retired&&journalOnly(row))item.past=true;
       const subject=!journalOnly(row)&&item.workKey&&(item.subject??decisionSubject(item.text,item.kind));
+      let step;
       if(subject){
         const key=JSON.stringify([item.workKey,subject]);
         item.subject=subject;
-        const step=!item.starts&&observe(item);
+        step=!item.starts&&observe(item);
         // Also compare a legacy milestone to newer boundaries, e.g. a
         // correction from “through scene 4” to “through scene 3”.
         const replaced=subject==='completed'&&step&&seen.has(JSON.stringify([item.workKey,stepSubject(step)]));
@@ -266,6 +271,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       }
       const recall=recallOf(item,uses,priority,now);
       if(recall)item.recall=recall;
+      if(!retired)countDays(item,step,uses,priority);
       return item;
     });
     return projectOrders(rows,progressOf);
@@ -355,15 +361,6 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     report.group={batch,workKey:context.workKey,revision};
   }
   function changeMember(member,include){
-    if(member.reused){
-      // A repeated statement can change the last seven use days, never
-      // retire an independent claim. Restore the exact window either way.
-      if(member.usage)updateRecall(member,data=>{
-        data.uses=include?member.usage.after:member.usage.before;
-        return true;
-      });
-      return;
-    }
     const change=include?"json_remove(content,'$.retired','$.outsideReport')":
       "json_set(content,'$.retired',1,'$.outsideReport',1)";
     db.prepare('UPDATE companion_memories SET content='+change+' WHERE id=?').run(member.id);
@@ -428,18 +425,23 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       bump.run();
     });
   }
-  function reuse(row,at,member){
+  function reuse(row,at){
     if(row.recall.mode==='rest')return;
     updateRecall(row,data=>{
       const days=reinforced(data.uses,row.at,at);
       if(days.at(-1)===row.recall.lastAt)return false;
-      if(member)member.usage={before:data.uses,after:days};
       data.uses=days;
       return true;
     });
   }
   function save(record,area,at=Date.now(),state,point,members) {
-    const all=record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
+    const step=progressOf(record);
+    const occurrence=!!members||!!(record.workKey&&step?.key);
+    const obsolete=musicSubject.test(record.subject)&&!record.scope?record.subject+'.volume':null;
+    // Ordinary reports only append. Replay earlier decisions only when a
+    // user priority or a dependent mix setting might need to carry over.
+    const append=occurrence&&!obsolete&&!hasPriority.get(record.workKey,area,record.subject);
+    const all=append?[]:record.kind==='reason'?items(reasonsOnly):record.kind==='note'?
       items(byNote,area,record.text):items(decisions,record.workKey??null);
     let replaced,recovered,trial;
     if(record.kind==='solution'){
@@ -479,16 +481,18 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         && !isObjection(item)&&!isObjection(record)
       : !item.past && item.kind===record.kind && item.area===area && item.workKey===record.workKey && orderSource(item)===record.text);
     if(prior&&record.kind==='reason'&&prior.at>at)return 'skipped';
-    const step=progressOf(record);
-    // Repeating a completion after making a new plan is a new event.
+    // A new status report owns its timestamp and membership even if the
+    // active wording matches. Notes, preferences and ordered task lists retain
+    // their original identity. An explicit priority survives an exact repeat.
     const transition=step&&prior&&all.some(row=>!row.past&&row.at>prior.at&&row.at<=at&&(supersedes(step,progressOf(row))||repeatsAfterPlan(row,step)));
     if(prior?.recall&&!transition){
-      const member=members&&{id:prior.id,reused:true};
-      if(member)members.set(record.subject,member);
-      reuse(prior,at,member);
-      return record.kind;
+      if(!occurrence){
+        reuse(prior,at);
+        return record.kind;
+      }
+      if(prior.recall.mode!=='auto')record={...record,priority:prior.recall.mode};
     }
-    const id=transition?randomUUID():prior?.id??randomUUID();
+    const id=occurrence||transition?randomUUID():prior?.id??randomUUID();
     const member=members&&{id};
     if(member)members.set(record.subject,member);
     transaction(()=>{
@@ -500,7 +504,6 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(replaced)db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=?").run(replaced.id);
       // A mix adjustment belongs to the selection in force at the time.
       // Do not carry it into a different track or a withdrawn decision.
-      const obsolete=musicSubject.test(record.subject)&&!record.scope?record.subject+'.volume':null;
       if(obsolete){
         const retire=db.prepare("UPDATE companion_memories SET content=json_set(content,'$.retired',1) WHERE id=? AND json_extract(content,'$.retired') IS NULL");
         for(const row of all)if(row.subject===obsolete&&row.at<=at){
@@ -813,7 +816,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       const current=new Map(items(decisions,workKey).map(r=>[r.id,r]));
       for(const [subject,member] of batch.members){
         const row=current.get(member.id);
-        if(!row||isResting(row)||!allowed(row,state)||row.past&&(member.reused||batch.selected.has(subject)))
+        if(!row||isResting(row)||!allowed(row,state)||row.past&&batch.selected.has(subject))
           return {rows:[]};
       }
       const selected=new Set(scope.map(row=>row.subject));
@@ -897,6 +900,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
     const journal=talks.reasons.read();
     const included=![...mentionedTopics(message)].some(topic=>initial.omitted.has(topic));
     const persona=included && personality.prepare(journal,message);
+    let finished=false;
     const current=()=>{
       const state=settings(),reasons=talks.reasons.read([],false);
       if (!state.active || initial.revision!==state.revision || autoRevision!==state.auto.revision) return;
@@ -955,6 +959,8 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
         return (reaction||offer)&&current()?reviewSuggestion(reply,language,offer,reaction,accepts):reply;
       },
       finish(reply) {
+        if(finished)return;
+        finished=true;
         const live=current();
         if(live&&persona)persona.finish(reply,talks.reasons.read());
         if(started&&included&&live?.reasons.enabled&&journal.enabled&&journal.relationship?.enabled&&
