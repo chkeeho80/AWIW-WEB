@@ -1,4 +1,4 @@
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 // The "Library · Name" line at the top left of every Library page: one look (sidebar-island.css, .lib-title) and one
 // markup. Each page keeps its own class for where the line stands and when it hides, and its own hooks for the

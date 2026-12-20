@@ -1,7 +1,7 @@
 import { enKo as text } from '../shared/i18n.js';
 import {renderIcon} from './icons.js';
 import {imagePostprocessingCropSnapshot,rebaseImagePostprocessingCrop} from './image-postprocessing-viewport.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const esc = escapeHtml;
 const positive=value=>Number.isFinite(value)&&value>0;

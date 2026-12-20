@@ -3,7 +3,7 @@ import {renderIcon} from './icons.js';
 import {composerHint} from './composer-hints.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/edit-video.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const tr=(key,values)=>t('editVideo.'+key,values);
 const esc = escapeHtml;

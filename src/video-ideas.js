@@ -1,7 +1,7 @@
 import { t, getLocale } from '../shared/i18n.js';
 import './locales/video-ideas.js';
 import { composerExecutionRequest } from '../shared/composer-execution-environment.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequest, serverMessage } from '../shared/app-request.js';
 
 const STORAGE = 'awiw.composer.video.ideas.v1', LIMIT = 50;

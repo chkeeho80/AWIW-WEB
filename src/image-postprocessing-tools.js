@@ -1,5 +1,5 @@
 import {renderIcon} from './icons.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const escape = escapeHtml;
 export const imagePostprocessingTools=Object.freeze([

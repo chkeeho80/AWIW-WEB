@@ -38,7 +38,7 @@ import './locales/create-stage-frame.js';
 import { mountImageSettingsDeck } from './composer-image-settings-deck.js';
 import { libraryHasResult, withoutDeletedOutputs } from './create-library-check.js';
 import { bindStageTilt } from './stage-motion.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequestInit, appRequestError } from '../shared/app-request.js';
 import { localDateKey } from '../shared/local-day.js';
 import { GENERATION_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';

@@ -3,7 +3,7 @@ import './locales/composer-video-ai.js';
 import { createVideoIdeasAssistant } from './video-ideas.js';
 import { createVideoPromptAssistant, restoreVideoPromptAssistance } from './composer-video-prompt.js';
 import { renderIcon } from './icons.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 
 const tr = (key, values) => t(`composerVideoAI.${key}`, values);
 let nextPanelId = 0;

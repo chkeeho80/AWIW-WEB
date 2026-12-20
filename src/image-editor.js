@@ -14,7 +14,7 @@ import { createImageEditReferencePicker } from './image-edit-reference-picker.js
 import { renderIcon } from './icons.js';
 import { modelHubTarget } from '../shared/model-hub-address.js';
 import { bindEditAiTouch } from './edit-ai-touch.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 import { onEngineReady, reportEngineError, useEngine } from './comfy-engine.js';
 

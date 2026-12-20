@@ -17,7 +17,7 @@ import {bindEditStageTouch} from './edit-stage-touch.js';
 import {createImagePostprocessingResize} from './image-postprocessing-resize.js';
 import {createImagePostprocessingSignature} from './image-postprocessing-signature.js';
 import {createImagePostprocessingFilters,normalizeFilterStrength,filterStrengthFromState,prepareFilterDesignState} from './image-postprocessing-filters.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const API = '/api/image-postprocessing';

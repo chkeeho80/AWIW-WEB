@@ -1,6 +1,6 @@
 import { t } from '../shared/i18n.js';
 import './locales/composer-video-prompt.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const STORAGE = 'awiw.composer.video.prompt-assist.v1';

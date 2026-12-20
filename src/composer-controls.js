@@ -1,6 +1,6 @@
 import { iconPath, renderIcon } from './icons.js';
 import { logicalRect, logicalViewport } from './ui-geometry.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const escape = escapeHtml;
 

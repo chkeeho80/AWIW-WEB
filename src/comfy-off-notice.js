@@ -1,6 +1,6 @@
 import { registerMessages, t } from '../shared/i18n.js';
 import { engineDown, engineOfScreen, engineState, watchEngine } from './comfy-engine.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 registerMessages('comfyOffNotice', {

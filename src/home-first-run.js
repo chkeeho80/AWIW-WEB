@@ -1,7 +1,7 @@
 import { registerMessages, t, getLocale } from '../shared/i18n.js';
 import { isMotionReduced } from './motion.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 // Home's first-run conversation. Each step asks one thing, waits for the

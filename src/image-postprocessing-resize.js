@@ -3,7 +3,7 @@
 import {getLocale} from '../shared/i18n.js';
 import {renderIcon} from './icons.js';
 import {imagePostprocessingOutputDimensions} from './image-postprocessing-summary.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 const finite=Number.isFinite,positive=value=>finite(value)&&value>0;
 const maxPixels=40_000_000;

@@ -25,7 +25,7 @@ import './locales/voice-stage.js';
 import { mountVoiceLightLine } from './voice-light-line.js';
 import { createTranscribeStage, transcribeColor, clock as listenClock } from './voice-transcribe-stage.js';
 import { createVoiceCharacterStage, restoreCharacterDraft, CANDIDATE_COLORS } from './voice-character-stage.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 
 const STORAGE = 'awiw.composer.voice.v1';

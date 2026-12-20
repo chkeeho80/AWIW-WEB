@@ -1,7 +1,7 @@
 import { getLocale, t } from '../shared/i18n.js';
 import './locales/image-edit-guidance.js';
 import { renderComposerIconButton } from './composer-controls.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 
 const tr = (key, values) => t('imageEditGuidance.' + key, values);

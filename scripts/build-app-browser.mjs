@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectBrowserNotices } from './studio-browser-bundles.mjs';
 
 const portable = value => value.replaceAll('\\', '/');
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -109,7 +110,10 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   const index = lines.join('\n').replace('<script type="module" src="/src/app.js"></script>', '<script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>');
   // Existing vendor bundles retain their verbatim notices. Their ./NOTICE
   // pointers remain valid from both entry and shared-chunk directories.
-  const notices = await readFile(join(vendorRoot, 'NOTICE'));
+  // The packages the app bundle takes in itself (ui/: lit, prosemirror, markdown-it) follow with their own verbatim
+  // notices, from the same locked collector (the editor's own vendor bundle went with the old Studio, 2026-12-20).
+  const own = await collectBrowserNotices({ root, inputs: Object.keys(js.metafile.inputs), covers: 'app.js and its chunks' });
+  const notices = Buffer.concat([await readFile(join(vendorRoot, 'NOTICE')), Buffer.from('\n' + '='.repeat(72) + '\n\n' + own.text)]);
   put(join(destination, 'NOTICE'), notices); put(join(destination, 'chunks/NOTICE'), notices);
   inputs.add('src/vendor/NOTICE'); inputs.add('scripts/build-app-browser.mjs'); inputs.add('package-lock.json');
   const outputGraph = js.metafile.outputs, initial = new Set();

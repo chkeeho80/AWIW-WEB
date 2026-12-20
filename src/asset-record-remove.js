@@ -1,5 +1,5 @@
 import { enKo } from '../shared/i18n.js';
-import { escapeHtml as defaultEscapeHtml } from './html-escape.js';
+import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 
 // Record-only cleanup. Physical files always use the separate deletion flow.
 export function createAssetRecordRemoval({request,recordPath=id=>'/api/gallery/images/'+encodeURIComponent(id)+'/record',escapeHtml,onApplied=()=>{},toast=()=>{}}={}){

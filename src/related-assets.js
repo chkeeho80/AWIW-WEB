@@ -1,4 +1,4 @@
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 const escape = escapeHtml;
 
 export function relatedPreviewUrl(value) {

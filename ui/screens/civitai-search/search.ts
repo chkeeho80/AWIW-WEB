@@ -20,6 +20,7 @@ import { toClipboard } from '../../parts/clipboard.ts';
 import { closeCreatorFeed, openCreatorFeed } from '../../parts/civitai/creator-feed.ts';
 import '../../parts/civitai/download-review.ts';
 import { openRatings, ratingSummary } from '../../parts/civitai/ratings.ts';
+import { civitaiSheet } from '../../parts/civitai/styles.ts';
 import { tr as windowWord } from '../../parts/civitai/text.ts';
 import '../../parts/folder-field/folder-field.ts';
 import { watchEnd } from '../../parts/scroll-end.ts';
@@ -44,7 +45,7 @@ export const memory = {
 };
 
 export class CivitaiSearch extends LitElement {
-  static styles = [base, searchStyles];
+  static styles = [base, civitaiSheet, searchStyles];
   declare context: SearchContext;
   private busy = false;
   private contextLoading = false;

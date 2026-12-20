@@ -1,6 +1,6 @@
 import { bindComposerSplitters } from './composer-regions.js';
 import { registerMessages, t } from '../shared/i18n.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 
 registerMessages('workbenchRegions', {
   en: { resize: 'Resize {name}' },

@@ -2,7 +2,7 @@ import { t } from '../shared/i18n.js';
 import './locales/image-edit-source-picker.js';
 import { buildGalleryFolderTree } from './gallery-folder-tree.js';
 import { loadWorkspaceStyles } from './lazy-workspace.js';
-import { escapeHtml } from './html-escape.js';
+import { escapeHtml } from '../shared/html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 
 const defaultText = (key, values) => t('imageEditSource.' + key, values);

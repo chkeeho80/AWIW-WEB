@@ -1,5 +1,5 @@
 import { randomUUID,randomBytes } from 'node:crypto';
-import { renderStudioMarkdown,studioMarkdownImageIds } from '../src/studio-markdown.js';
+import { renderStudioMarkdown,studioMarkdownImageIds } from '../shared/studio-markdown.js';
 import { RATINGS,UUID,fail,hash,id,includedResources,isStudioVideo,metaForImage,parsedTrpc,stamp } from './civitai-studio-validation.mjs';
 
 const assertActive=signal=>{if(signal?.aborted)throw fail(499,'The Studio operation was cancelled.');};
