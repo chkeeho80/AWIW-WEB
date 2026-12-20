@@ -2,7 +2,7 @@
 // change its state. Keep the original wording for recall and normalize only
 // the target used to compare two records.
 const order={첫:1,한:1,두:2,세:3,네:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9,열:10,열한:11,열두:12};
-const ordinal='(?:'+Object.keys(order).join('|')+')';
+export const ordinal='(?:'+Object.keys(order).join('|')+')';
 const number='(?:제? ?[0-9]{1,3}(?: ?번째|번)?|'+ordinal+' ?번째|첫|마지막)';
 const task='(?:'+number+' ?)?(?:장면|컷|오프닝|인트로|엔딩|배경|주인공|인물|표정|캐릭터|영상|음악|대사|자막|보컬|반주|후렴|목소리|나레이션|색감|조명|음성|내레이션|효과음|콘티|스토리보드|편집|이미지|녹음|믹싱|예고편|포스터)(?: ?(?:[0-9]{1,3}|장면|컷|편집|음악|작업|녹음|믹싱|디자인|색보정|조명|촬영|생성|제작|자막|대사|수정)){0,2}';
 const intro='(?:내가 |우리 |이번에 |아까 |아까 정한 |전에 정한 |아까 말한 |보류한 |보류했던 |중단했던 )?';

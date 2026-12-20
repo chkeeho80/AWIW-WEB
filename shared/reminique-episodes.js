@@ -1,6 +1,6 @@
 import { skipsMemory } from './reminique-reference.js';
 import { asksWorkEdits } from './reminique-work-activity.js';
-import { asksStop, step, workQuestionText, workTarget } from './reminique-work-steps.js';
+import { asksStop, ordinal, step, workQuestionText, workTarget } from './reminique-work-steps.js';
 import { outsideLinkedWork, questionWord, workQuestion, workRecallScope } from './reminique-work-questions.js';
 
 // A request to use the method just discussed is distinct from a history
@@ -34,11 +34,22 @@ const shortDate=/(?:^| )(?:\d{1,2}일|(?:\d{4}[./])?\d{1,2}[./]\d{1,2})(?:일|�
 const correction=/정정|바로 ?잡|번복|철회|(?:잘못|틀리게) ?(?:말|보고|기록|기억|저장)|틀렸|(?:기록|보고|이력|일지)에[^.!?]{0,32}잘못[됐되]/;
 // Bind edits to a report, not to creative work done using it for reference.
 const recordChange=/(?:보고|기록|이력|기억|내역|일지|발언|(?:했|냈)다는 말|했던 말|(?:말|보고|얘기)(?:한|했던) ?(?:거|걸|것|내용))(?: ?내용)?(?:만|을|를|은|는|에서|가|이)? ?(?:다시 |이렇게 )?(?:고[치칠쳐]|수정|바꿔|바꿀|변경|취소|제외|빼고|아니라|잘못)/;
+// A time or ordinal must describe a report, not e.g. “첫 번째 장면”.
+// This protects current work without guessing which earlier report to edit.
+const slotNumber=String.raw`(?:\d+|${ordinal})`;
+const clockTime=String.raw`(?:(?:오전|오후) ?)?(?:\d{1,2}:\d\d|${slotNumber} ?시(?: ?\d{1,2}분| ?반)?)`;
+const reportSlot=String.raw`(?:${clockTime}|${slotNumber} ?(?:번째|(?:분|시간) ?전)|오전|오후|아침|점심|저녁|새벽|정오|자정|낮|밤|처음|먼저|나중|마지막|첫|\d+차)`;
+const namedReport=/(?:(?:했던|한|남긴|적은|올린|보낸|쓴) )?(?:작업 )?(?:보고(?!서)|기록|이력|기억|내역|일지|발언|(?:말|얘기|이야기)(?:한|했던)|했던 말)/;
+const earlierReport=new RegExp(
+  /(?:^|[ ,.!。])(?:(?:오늘|금일|당일) ?)?/.source+reportSlot+
+  /(?:쯤|경| ?전| ?후)?(?:에(?:는)?|엔|의)? *(?:내가 )?/.source+
+  '(?:'+namedReport.source+'|(?:잘못|틀리게) ?(?:말|보고|기록))'+
+  '|(?:^| )아까 (?:내가 )?'+namedReport.source);
 export function historicalCorrection(text){
   if(typeof text!=='string')return false;
   const line=text.replace(/\s+/g,' ');
   if(!correction.test(line)&&!recordChange.test(line))return false;
-  if(pastReference.test(line)||shortDate.test(line))return true;
+  if(pastReference.test(line)||shortDate.test(line)||earlierReport.test(line))return true;
   const dated=line.replace(/(?<=[일제께주번\d])(?:의|자)(?= |$)/g,'');
   for(const [,when] of dated.matchAll(dateWord))if(when!=='오늘')return true;
   return false;
