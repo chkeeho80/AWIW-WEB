@@ -4,7 +4,7 @@ import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
 import { createFolderPicker } from './folder-picker.js';
-import { createModelDownloadDialog } from './model-download.js';
+import { openModelDownload, closeModelDownload } from '../ui/parts/civitai/download-window.ts';
 import { pageZoom } from './ui-geometry.js';
 import { appRequest } from '../shared/app-request.js';
 import { renderLibraryTitle } from './library-title.js';
@@ -33,7 +33,7 @@ const wait = ms => new Promise(done => setTimeout(done, ms));
 // What was in the middle and how far the arc was turned is kept while the app is open.
 let remembered = null;
 
-export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, navigate = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {} }) {
+export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}, navigate = () => {}, openImage = () => {}, openPrompt = () => {}, openLora = () => {}, openSearch = () => {}, onDetailChange = () => {}, chooseFolder = null }) {
   let root = null, stage, ringEl, heroEl, heroText, panel, back, strip, find, vacant, tint, off = null, watch = null;
   let scale = 1, width = 1920, running = 0, settle = 0, drag = null, token = 0, sheet, noteTimer = 0, noteFor = null;
   const suggestedStrength = new Map();
@@ -45,7 +45,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
   }
   const fileOps = { escapeHtml: esc, toast, onApplied: () => reload() };
   const assetDelete = createAssetDelete(fileOps), assetMove = createAssetMove(fileOps);
-  const modelDownloads = createModelDownloadDialog({ escapeHtml: esc, toast, navigate, openOwned: id => openById(id) }); let remote = null;
+  let remote = null;
   const recordRemoval = createAssetRecordRemoval({ request: ask, recordPath: id => `/api/models/${encodeURIComponent(id)}/record`, ...fileOps });
   const state = { items: [], byId: new Map(), fams: new Map(), fam: null, base: null, detail: null, hits: [], hit: 0, q: '' };
   const ring = { list: [], kind: 'lora', rot: 0, target: 0, span: 50, born: 0, from: 0, nodes: new Map(), total: 0 };
@@ -552,7 +552,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
       if (m && act === 'hash') return void startHash(m);
       if (m && act === 'sync') return void startSync(m);
       if (m && act === 'strength-civitai') { const strength = $('[data-ld-strength]'); if (!strength || !noteFor) return; strength.value = actEl.dataset.value; noteChanged(); return flushNote(); }
-      if (act === 'remote-get' && remote?.version) return modelDownloads.open(remote.version);
+      if (act === 'remote-get' && remote?.version) return openModelDownload({ version: remote.version, chooseFolder, toast, navigate, openOwned: id => openById(id) });
       if (act === 'remote-close') return void closeRemote();
       if (act === 'civitai') return openSearch(find.value.trim());
       if (act === 'prompt' && m) return openPrompt({ positive: (m.triggerWords || []).filter(w => typeof w === 'string').join(', '), negative: '', source: `${title(m)} · ${L('트리거 단어', 'Trigger words')}`, sourceReference: { type: 'model', id: m.id } });
@@ -635,7 +635,7 @@ export function createLibraryDial({ escapeHtml: esc, toast = () => {}, door = {}
     load(mine).catch(() => { if (mine === token && root) { const p = $('.ld-loading'); if (p) p.textContent = L('모델을 불러오지 못했어요', 'Could not bring your models'); } });
   }
   function unmount() {
-    if (!root) return; flushNote(); assetDelete.close(); assetMove.close(); recordRemoval.close(); modelDownloads.close(); remote = null; busy.clear(); noteFor = null; cls = null; clearTimeout(shedTimer); shed = null; picked.clear(); auxOpen = '';
+    if (!root) return; flushNote(); assetDelete.close(); assetMove.close(); recordRemoval.close(); closeModelDownload(); remote = null; busy.clear(); noteFor = null; cls = null; clearTimeout(shedTimer); shed = null; picked.clear(); auxOpen = '';
     if (state.fam) remembered = { fam: state.fam.key, base: state.base?.id || '', rot: state.detail ? state.detail.at : Math.round(ring.target) };
     ++token; off?.abort(); watch?.disconnect(); cancelAnimationFrame(running); running = 0; clearTimeout(settle); drag = null;
     door.open = null; door.close = null; ring.nodes.clear(); Object.assign(state, { items: [], byId: new Map(), fams: new Map(), fam: null, base: null, detail: null, hits: [], hit: 0, q: '' });

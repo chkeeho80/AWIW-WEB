@@ -27,3 +27,35 @@ export type UpdatesCatalog = {
 };
 /** A post with its saved text; `warning` says Civitai could not be reached and the saved text is shown. */
 export type UpdateDetail = { item: UpdateItem; warning?: string };
+
+/** One file of a Civitai model version (GET /api/civitai/versions/:id); `ownedIds` are the library models with the same SHA256. */
+export type CivitaiFile = {
+  id: number; name?: string; type?: string; sizeKB?: number | string; format?: string; precision?: string;
+  requirement?: 'required' | 'optional'; metadata?: { fp?: string; format?: string; precision?: string };
+  hashes?: { SHA256?: string }; ownedIds?: string[]; ownedCopies?: { id: string; path?: string }[];
+};
+export type CivitaiVersion = { id: number; name: string; modelId?: number; modelName?: string; baseModel?: string; files?: CivitaiFile[] };
+/** Where the server will save one file (POST /api/civitai/download/plan), with what was asked for it. */
+export type DownloadPlan = {
+  versionId: number; fileId: number; path: string; filename?: string; directory?: string;
+  group?: string; family?: string; rule?: string; requestedSourceId: string; requestedDestinationPath: string;
+};
+/** The Civitai download settings the review reads (GET /api/civitai/settings). */
+export type CivitaiDownloadSettings = { downloadDefaultPath?: string; showDownloadLocationNotice?: boolean };
+
+/** A picture or film of a Civitai model as Search shows it (served through the app: /api/civitai/media/…). */
+export type CivitaiMedia = {
+  id?: number | string; type?: string; url?: string; previewUrl?: string; posterUrl?: string; videoUrl?: string;
+  width?: number; height?: number; username?: string;
+};
+/** A version as the search answer and the version answer carry it for the Search screen. */
+export type SearchVersion = CivitaiVersion & {
+  creator?: string; type?: string; images?: CivitaiMedia[]; previewStatus?: string; metadataOnly?: boolean; triggerWords?: string[];
+  description?: string; publishedAt?: string; air?: string; availability?: string;
+};
+/** One model of the search answer: its versions (newest first). */
+export type SearchModel = { id: number | string; versions?: SearchVersion[] } & Partial<Omit<SearchVersion, 'id'>>;
+/** GET /api/civitai/search: models, or (for a pasted address, hash or ID) the versions of the one model it names and the file. */
+export type SearchAnswer = { items?: SearchModel[]; versions?: SearchVersion[]; fileId?: number | string; nextCursor?: string | number | null };
+/** What a search asks for. */
+export type SearchQuery = { q: string; type: string; username: string; sort: string; base?: string };

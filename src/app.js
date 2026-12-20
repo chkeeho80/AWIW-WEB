@@ -5,7 +5,6 @@ import { bindReminiqueComposer } from './reminique-pair-draft.js';
 import { createLazyWorkspace, createWorkspacePreparation, loadPart, loadWorkspaceStyles } from './lazy-workspace.js';
 import { createStartupDiagnostics } from './startup-diagnostics.js';
 import { createUtilityWorkspaces } from './utility-workspaces.js';
-import { createCivitai } from './civitai.js';
 import { createCivitaiCurate } from './civitai-curate.js';
 import { closeRatings, openRatings, promptRatingsOnce } from '../ui/parts/civitai/ratings.ts';
 import { contentRatings } from '../ui/data/civitai-settings.ts';
@@ -127,8 +126,8 @@ const libraryReel = createLazyWorkspace({...lazyWorkspaceOptions,
 // Library › Models as a dial (library-dial.js).
 const dialDoor={want:'',aux:false,open:null,close:null};
 const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-dial.js'),create:module=>module.createLibraryDial({escapeHtml,toast,door:dialDoor,openImage:id=>showImage(id,{fromDetail:true}),openPrompt:promptToImage,openLora:data=>comfy.openLora(data),openSearch:q=>civitai.openSearch(q),onDetailChange:assetNavigation.changed,
-    navigate}),styles:['/src/library-dial.css']});
+  load:()=>import('./library-dial.js'),create:module=>module.createLibraryDial({escapeHtml,toast,door:dialDoor,openImage:id=>showImage(id,{fromDetail:true}),openPrompt:promptToImage,openLora:data=>comfy.openLora(data),openSearch:q=>handToSearch(q),onDetailChange:assetNavigation.changed,
+    navigate,chooseFolder:request=>appFolders.choose(request)}),styles:['/src/library-dial.css']});
 const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
 // Library › Music & voice as one wave (library-disc.js); the three-column screen is no longer used for sounds.
@@ -160,7 +159,13 @@ const voiceComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>p
   load:()=>import('./composer-voice.js'),create:module=>module.createVoiceComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore}),styles:['/src/composer-voice.css','/src/writing-studio-v2.css','/src/music-waveform-view.css','/src/create-stage-frame.css']});
 const motionComposer = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,icon,toast,navigate,workStore:composerWorkStore,sendVideo:data=>videoComposer.receiveVideo(data)}),styles:['/src/image-edit-source-picker.css','/src/composer-motion.css','/src/create-stage-frame.css']});
-const civitai = createCivitai({icon,escapeHtml,toast,navigate,openContentRatings:()=>openRatings(),openPrompt:promptToImage,openModel:showModel,openGallery:()=>navigate('assets/images')});
+// What the shell hands every new Civitai screen: the page mark and the start-up report.
+const civitaiContext={pageClass:(name,on)=>document.body.classList.toggle(name,on),ready:()=>startupDiagnostics.workspaceReady()};
+// Civitai › Search (ui/screens/civitai-search): loaded on first use; leaving while it loads mounts nothing. Other screens hand it words.
+const civitaiSearch=(()=>{let shown=0,screen=null;return {
+  mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,navigate,openPrompt:promptToImage,openModel:showModel,chooseFolder:request=>appFolders.choose(request)});}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
+  unmount(){shown++;screen?.unmount();}};})();
+const handToSearch=q=>loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{module.openSearch(q);navigate('civitai','search');}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});});
 let studioInstance;
 const lazyStudio=createLazyWorkspace({...lazyWorkspaceOptions,load:()=>import('./civitai-studio.js'),create:module=>{
   studioInstance=module.createCivitaiStudio({icon,escapeHtml,toast,navigate,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images')});return renderOnMount(studioInstance);
@@ -223,17 +228,16 @@ const settingsContext={toast,navigate,chooseAsset,origin:()=>location.origin,goT
 const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,toast,navigate,settingsContext,
   onPhase:phase=>startupDiagnostics.workspacePhase(phase)});
 // Civitai › Updates (ui/screens/civitai-updates): loaded on first use; leaving while it loads mounts nothing.
-const civitaiContext={pageClass:(name,on)=>document.body.classList.toggle(name,on),ready:()=>startupDiagnostics.workspaceReady()};
 const updates=(()=>{let shown=0,screen=null;return {
   mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-updates/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,civitaiContext);}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
   unmount(){shown++;screen?.unmount();}};})();
-const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>openRatings(),openPrompt:promptToImage,openSearch:q=>civitai.openSearch(q),openModel:showModel});
+const curate = createCivitaiCurate({icon,escapeHtml,toast,navigate,openContentRatings:()=>openRatings(),openPrompt:promptToImage,openSearch:q=>handToSearch(q),openModel:showModel});
 const curateWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('civitai-curate'),load:()=>curate,
   create:workspace=>({mount:target=>{target.innerHTML=workspace.render();workspace.mount(target);},unmount:()=>workspace.unmount()})});
 // The old Civitai screens are told when the shared ratings (ui/data/civitai-settings.ts) change; watched from the first Civitai page on.
 let ratingsWatch=null,ratingsSeen='';
 function watchRatings(){
-  if(!ratingsWatch)ratingsWatch=contentRatings.subscribe(({data})=>{const seen=JSON.stringify(data);if(!data||seen===ratingsSeen)return;ratingsSeen=seen;civitai.setContentRatings(data);curate.setContentRatings(data);studio.setContentRatings(data);});
+  if(!ratingsWatch)ratingsWatch=contentRatings.subscribe(({data})=>{const seen=JSON.stringify(data);if(!data||seen===ratingsSeen)return;ratingsSeen=seen;curate.setContentRatings(data);studio.setContentRatings(data);});
   contentRatings.refresh();
 }
 const routeTransition=createRouteTransition();
@@ -328,7 +332,7 @@ function renderRoute({restoreCurrent=false}={}) {
   startupDiagnostics.beginRoute(canonicalHash);
   homeWorkspace.unmount();
   memorySpace.unmount();synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
-  libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitai.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();newComfy.unmount();utilities.unmount();
+  libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitaiSearch.unmount();studio.unmount();updates.unmount();curateWorkspace.unmount();newComfy.unmount();utilities.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -343,7 +347,7 @@ function renderRoute({restoreCurrent=false}={}) {
     restoreCurrent=restoreCurrent||visitedWorkRoutes.has(workRoute);
     visitedWorkRoutes.add(workRoute);
   }
-  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/film':'director-canvas','director/canvas':'director-canvas','director/stories':'director-stories','composer/character-studio':'character-studio','composer/music':'music','composer/voice':'voice','composer/motion':'motion','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/characters':'character-references','civitai/curate':'civitai-curate','civitai/search':'civitai-search','civitai/studio':'civitai-studio','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/youtube':'settings-youtube','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
+  document.documentElement.dataset.studioPage = ({'synavique/chat':'synavique-chat','composer/image':'image','edit/image':'image','edit/video':'video-edit','composer/video':'video','director/film':'director-canvas','director/canvas':'director-canvas','director/stories':'director-stories','composer/character-studio':'character-studio','composer/music':'music','composer/voice':'voice','composer/motion':'motion','assets/models':'models','assets/components':'components','assets/images':'gallery','assets/videos':'video-library','assets/music':'music-library','assets/characters':'character-references','civitai/curate':'civitai-curate','civitai/studio':'civitai-studio','tasks/all':'tasks','activity/all':'activity','settings/general':'settings-general','settings/ai-connections':'settings-ai-connections','settings/civitai':'settings-civitai','settings/youtube':'settings-youtube','settings/downloads':'settings-downloads','settings/updates':'settings-updates'})[mountedRoute] || '';
   mountedUtilityQuery=utilityParams.toString();
   syncNav();
   const activityPage=['tasks','activity'].includes(category.id);
@@ -404,11 +408,11 @@ function renderRoute({restoreCurrent=false}={}) {
   else if(category.id==='civitai'&&leaf[0]==='studio') {document.body.dataset.barless='true';host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
   else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
   else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curateWorkspace.mount($('#curate-content'));}
-  else if(category.id==='civitai') {document.body.dataset.barless='true';host.innerHTML='<div id="civitai-content"></div>';civitai.mount($('#civitai-content'),leaf[0]);}
+  else if(category.id==='civitai') {document.body.dataset.barless='true';host.innerHTML='<div id="civitai-content"></div>';civitaiSearch.mount($('#civitai-content'));}
   else {document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content"'+(activityPage?' class="records-day-host"':'')+'></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
   document.title=documentTitle;
   if(changed) window.scrollTo(0,0);
-  if(category.id==='home'||(category.id==='assets'&&['models','components','images','videos','music'].includes(leaf[0]))||(category.id==='civitai'&&leaf[0]==='search'))startupDiagnostics.workspaceReady();
+  if(category.id==='home'||(category.id==='assets'&&['models','components','images','videos','music'].includes(leaf[0])))startupDiagnostics.workspaceReady();
 }
 $('.mobile-menu').innerHTML=icon('menu');
 document.addEventListener('click',e=>{

@@ -1,6 +1,6 @@
-// The words of the Civitai windows (content ratings, add a creator to a feed) in English and Korean, under "civitaiWindows."
-// in the app's one dictionary. Moved from the inline pairs of src/civitai-content-ratings.js and src/civitai-creator-actions.js
-// (2026-12-20); the wording is theirs.
+// The words of the Civitai windows (content ratings, add a creator to a feed, download a model) in English and Korean, under "civitaiWindows."
+// in the app's one dictionary. Moved from the inline pairs of src/civitai-content-ratings.js and src/civitai-creator-actions.js,
+// src/model-download.js and src/civitai-file-presentation.js (2026-12-20); the wording is theirs.
 import { registerMessages, t } from '../../../shared/i18n.js';
 
 registerMessages('civitaiWindows', {
@@ -17,6 +17,23 @@ registerMessages('civitaiWindows', {
     feedAlready: 'Already added', feedCreators: '{count} creators', feedNewName: 'New feed name', feedCreate: 'Create & add',
     feedNewNote: 'Only this creator · newest first · all time. You can adjust filters in Curate.', feedNew: '+ New feed for this creator',
     feedSaved: 'Creator saved to “{name}”.', feedAlreadyIn: 'This creator is already in that feed.', feedSaveFailed: 'Could not save the creator.',
+    versionUnverified: 'The model version could not be verified.', locationUnverified: 'The download location could not be verified.',
+    folderChanged: 'The download folder changed. Refresh the location before downloading.', chooseFolder: 'Choose download folder',
+    started: 'Download started. Track it in Tasks.', reviewTitle: 'Review download',
+    reviewIntro: 'This file will be saved below. Browse to choose another folder for this download, or keep your saved default.',
+    defaultFolder: 'Current default folder', category: 'Category', folderRule: 'Folder rule', saveTo: 'Save to', browse: 'Browse…',
+    useDefault: 'Use default location', hideNotice: "Don't show this notice again", noticeHelp: 'You can turn this notice back on in Settings → Downloads.',
+    folderSettings: 'Folder settings', refreshLocation: 'Refresh location', download: 'Download', starting: 'Starting…',
+    'group-checkpoints': 'Checkpoints', 'group-diffusion': 'Diffusion', 'group-loras': 'LoRAs', 'group-other': 'Other',
+    'rule-category': 'Category folder', 'rule-kind': 'Model type folder', 'rule-default': 'Default folder', 'rule-manual': 'This download only', 'rule-one-time': 'This download only',
+    pickerTitle: 'Download model', pickerIntro: 'Choose the file for this version. Download progress is available in Tasks.',
+    checking: 'Checking download information…', inLibrary: 'In your library', needsHash: 'A verified file hash is required before this file can be downloaded.',
+    openOwned: 'Open owned model', downloadFile: 'Download this file', noFiles: 'No downloadable files are available for this version.',
+    downloadFolder: 'Download folder', automatic: 'Automatic · category folders',
+    destinationHelp: 'Choose another folder for this download only. Your saved download settings stay unchanged.',
+    'files-models': 'Model files', 'files-required-components': 'Required components', 'files-optional-components': 'Optional files',
+    'files-components': 'Component files', 'files-other': 'Other files', componentsNote: 'Check the model instructions for required and optional components.',
+    roleModel: 'Model', roleTextEncoder: 'Text encoder', roleOther: 'Other file', providerType: 'Provider type: ',
   },
   ko: {
     close: '닫기', retry: '다시 시도', saving: '저장 중…', chooseRatings: '등급 선택',
@@ -31,6 +48,23 @@ registerMessages('civitaiWindows', {
     feedAlready: '이미 추가됨', feedCreators: '제작자 {count}명', feedNewName: '새 피드 이름', feedCreate: '만들고 추가',
     feedNewNote: '이 제작자만 · 최신순 · 전체 기간. 필터는 큐레이트에서 변경할 수 있습니다.', feedNew: '+ 이 제작자의 새 피드',
     feedSaved: '“{name}” 피드에 제작자를 저장했습니다.', feedAlreadyIn: '이미 이 피드에 등록된 제작자입니다.', feedSaveFailed: '제작자를 저장하지 못했습니다.',
+    versionUnverified: '모델 버전을 확인하지 못했습니다.', locationUnverified: '다운로드 위치를 확인하지 못했습니다.',
+    folderChanged: '다운로드 폴더가 바뀌었습니다. 저장 위치를 다시 확인하세요.', chooseFolder: '다운로드 폴더 선택',
+    started: '다운로드가 시작됐습니다. Tasks에서 확인하세요.', reviewTitle: '다운로드 확인',
+    reviewIntro: '아래 위치에 저장됩니다. 이번 다운로드에만 사용할 다른 폴더를 선택하거나 저장된 기본 위치를 그대로 사용할 수 있습니다.',
+    defaultFolder: '현재 기본 저장 폴더', category: '카테고리', folderRule: '저장 규칙', saveTo: '저장될 경로', browse: '찾아보기…',
+    useDefault: '기본 위치 사용', hideNotice: '다음부터 이 안내 표시 안 함', noticeHelp: '설정 → 다운로드에서 이 안내를 다시 켤 수 있습니다.',
+    folderSettings: '저장 폴더 설정', refreshLocation: '저장 위치 다시 확인', download: '다운로드', starting: '시작 중…',
+    'group-checkpoints': '체크포인트', 'group-diffusion': '디퓨전', 'group-loras': 'LoRA', 'group-other': '기타',
+    'rule-category': '세부 카테고리 지정', 'rule-kind': '모델 종류 지정', 'rule-default': '기본 저장 위치', 'rule-manual': '이번 다운로드 지정', 'rule-one-time': '이번 다운로드 지정',
+    pickerTitle: '모델 다운로드', pickerIntro: '이 버전에서 받을 파일을 선택하세요. 다운로드 진행 상황은 Tasks에서 확인할 수 있습니다.',
+    checking: '다운로드 정보를 확인하는 중…', inLibrary: '보유 중', needsHash: '확인용 파일 해시가 없어 이 파일을 다운로드할 수 없습니다.',
+    openOwned: '보유 모델 열기', downloadFile: '이 파일 다운로드', noFiles: '이 버전에서 받을 수 있는 파일이 없습니다.',
+    downloadFolder: '다운로드 폴더', automatic: '자동 · 카테고리별 폴더',
+    destinationHelp: '이번 다운로드에만 사용할 다른 폴더를 선택할 수 있습니다. 저장된 다운로드 설정은 바뀌지 않습니다.',
+    'files-models': '모델 파일', 'files-required-components': '필수 구성요소', 'files-optional-components': '선택 파일',
+    'files-components': '구성 파일', 'files-other': '기타 파일', componentsNote: '구성요소의 필수·선택 여부는 모델 안내를 확인하세요.',
+    roleModel: '모델', roleTextEncoder: '텍스트 인코더', roleOther: '기타 파일', providerType: '제공된 파일 유형: ',
   },
 });
 

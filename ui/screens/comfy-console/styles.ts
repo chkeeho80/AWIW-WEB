@@ -38,7 +38,7 @@ export const consoleStyles = css`
   .removed { position: relative; font-size: var(--font-size-13); }
   .removed > summary { color: var(--color-ink-subtle); }
   .removed > summary:hover { color: var(--color-ink); }
-  .removed > div { position: absolute; left: -18px; top: 30px; min-width: 260px; padding: 10px 18px; border-radius: var(--radius-16); background: var(--color-raised-2); box-shadow: var(--shadow-popover); }
+  .removed > div { position: absolute; left: -18px; top: 30px; min-width: 296px; padding: 10px 18px; border-radius: var(--radius-16); background: var(--color-raised-2); box-shadow: var(--shadow-popover); }
   .removed-row { display: flex; justify-content: space-between; gap: 24px; padding: 7px 0; color: var(--color-ink); }
   .removed-row button { color: var(--color-accent); }
   .where { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-family-mono); font-size: var(--font-size-12); color: var(--color-ink-subtle); }
