@@ -1,5 +1,6 @@
 import { t } from '../shared/i18n.js';
-import { composerHint, modelHubTarget } from './composer-hints.js';
+import { composerHint } from './composer-hints.js';
+import { modelHubTarget } from '../shared/model-hub-address.js';
 import {videoUpscaleOutputSize} from './video-upscale-size.js';
 import './locales/composer-video-upscale.js';
 import { escapeHtml } from './html-escape.js';

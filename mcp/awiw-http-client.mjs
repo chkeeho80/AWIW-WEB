@@ -1,4 +1,4 @@
-import { normalizeCivitaiVisitDomain } from '../src/civitai-visit-links.js';
+import { normalizeCivitaiVisitDomain } from '../shared/civitai-visit-links.js';
 import { sanitizeMcpActor } from './actor.mjs';
 import { youtubeMcpPublicError, isYouTubeMcpErrorPath, YOUTUBE_MCP_ERROR_MAX_BYTES } from './youtube-public-errors.mjs';
 const internalErrors = new WeakSet();

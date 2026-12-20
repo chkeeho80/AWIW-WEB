@@ -1,9 +1,0 @@
-import { registerMessages } from '../../shared/i18n.js';
-registerMessages('comfyImport',{
-  en:{noEnvironment:'Register a ComfyUI installation in Launcher to open this workflow.',offline:'Start ComfyUI in Launcher, then check the connection to open this workflow.'},
-  ko:{noEnvironment:'이 워크플로를 열려면 먼저 런처에서 ComfyUI 설치 폴더를 등록하세요.',offline:'런처에서 ComfyUI를 실행한 뒤 연결을 확인하면 이 워크플로가 열립니다.'}
-});
-registerMessages('comfyImport',{
-  en:{waiting:'Connecting to ComfyUI to open “{name}”…',checking:'Preparing a new workflow tab…',opening:'Opening “{name}” in a new tab…',opened:'Opened {name} in a new tab.',untitled:'Image workflow',dismiss:'Dismiss',retry:'Try again',openAgain:'Open another tab',nodes:'AWIW nodes',export:'Download workflow JSON',unavailable:'The workflow connection did not respond. Check that ComfyUI is running and AWIW nodes are up to date, then reload the canvas.',unconfirmed:'Opening could not be confirmed. Check the ComfyUI tabs before opening another copy.',unsupported:'This ComfyUI frontend cannot open this workflow format directly. You can download its JSON instead.',failed:'The workflow could not be opened.',invalid:'This image does not contain a valid workflow of up to 2,000 nodes and 3.5 MB.',busy:'A workflow is already opening. Wait until it finishes.'},
-  ko:{waiting:'“{name}”을 열기 위해 ComfyUI에 연결하는 중…',checking:'새 워크플로 탭을 준비하는 중…',opening:'“{name}”을 새 탭에서 여는 중…',opened:'{name}을 새 탭에서 열었습니다.',untitled:'이미지 워크플로',dismiss:'닫기',retry:'다시 시도',openAgain:'새 탭으로 다시 열기',nodes:'전용 노드',export:'워크플로 JSON 다운로드',unavailable:'워크플로 연결 응답이 없습니다. ComfyUI 실행 상태와 AWIW 전용 노드 업데이트를 확인한 뒤 캔버스를 새로고침하세요.',unconfirmed:'열기 완료를 확인하지 못했습니다. 다른 사본을 열기 전에 ComfyUI 탭을 확인하세요.',unsupported:'이 ComfyUI 화면에서는 해당 워크플로 형식을 바로 열 수 없습니다. 대신 JSON으로 다운로드할 수 있습니다.',failed:'워크플로를 열지 못했습니다.',invalid:'이미지에 유효한 워크플로가 없습니다. 최대 2,000개 노드, 3.5 MB까지 열 수 있습니다.',busy:'워크플로를 여는 중입니다. 완료될 때까지 기다려 주세요.'}
-});

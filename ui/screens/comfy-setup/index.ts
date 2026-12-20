@@ -1,6 +1,6 @@
-// The setup screen's entry: the old ComfyUI shell (src/comfy.js) mounts it whenever it shows setup — no environment
-// on any ComfyUI leaf, "add environment", "install new", "edit registration", "view setup" — and hands over what only
-// the shell knows. When the shell is rebuilt this contract moves into ui/main.ts's screen list.
+// The setup screen's entry: both ComfyUI shells (ui/screens/comfy for the launcher and console, the old src/comfy.js for
+// the other four leaves until their rounds) mount it whenever they show setup — no environment on any ComfyUI leaf, "add
+// environment", "install new", "edit registration", "view setup" — and hand over what only the shell knows.
 import type { EnvironmentRow } from '../../data/comfy-types.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
 import { ComfySetup } from './setup.ts';

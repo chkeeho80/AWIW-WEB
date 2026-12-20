@@ -102,7 +102,7 @@ import { createLocalAiExecutionAdapter } from './backend/local-ai-execution-adap
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { readMcpRequestActor, readMcpOperationLocator } from './backend/mcp-request-actor.mjs';
 import { createAppRuntimeSources } from './backend/app-runtime-sources.mjs';
-import { normalizeCivitaiVisitDomain } from './src/civitai-visit-links.js';
+import { normalizeCivitaiVisitDomain } from './shared/civitai-visit-links.js';
 import { errorLocale, localizedErrorMessage } from './backend/error-language.mjs';
 import { fail as failure } from './backend/app-error.mjs';
 import { caseKey } from './backend/file-paths.mjs';

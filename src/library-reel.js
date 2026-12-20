@@ -7,7 +7,7 @@ import { getLocale, koEn as L } from '../shared/i18n.js';
 import { createAssetDelete } from './asset-delete.js';
 import { createAssetMove } from './asset-move.js';
 import { createAssetRecordRemoval } from './asset-record-remove.js';
-import { relatedModelTarget } from './related-assets.js';
+import { relatedModelTarget } from '../shared/related-model.js';
 import { createReelFolders } from './library-reel-folders.js';
 import { createGalleryModelSearch, hasLookupIdentity } from './gallery-model-search.js';
 import { createReelPick, pickAll, pickQuery, pickLabel, pickNarrow } from './library-reel-pick.js';

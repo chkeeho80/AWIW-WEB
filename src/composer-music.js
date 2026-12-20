@@ -3,7 +3,8 @@ import { builtinPreparationHint, readBuiltinPreparation } from './comfy-preparat
 import { composerExecutionBinding, composerEnvironmentBinding, newComposerEnvironment, retainComposerEnvironment, composerExecutionRequest, environmentFingerprint } from '../shared/composer-execution-environment.js';
 import { restoreComposerJobEnvironments, rememberComposerJobEnvironment, composerJobEnvironment, composerJobEnvironmentGroups } from './composer-job-environments.js';
 import { t, getLocale } from '../shared/i18n.js';
-import { composerHint, modelHubTarget } from './composer-hints.js';
+import { composerHint } from './composer-hints.js';
+import { modelHubTarget } from '../shared/model-hub-address.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine, watchEnvironments } from './comfy-engine.js';
 import './locales/composer-music.js';
 import { enhanceChoicePickers } from './choice-picker.js';

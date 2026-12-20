@@ -6,12 +6,6 @@
   background:var(--studio-mode-well);
   border-radius:6px;
 }
-.cm-manager :is(.cm-header,.cm-source) .segmented,[data-studio-page="comfy-nodes"] .cm-manager .segmented {
-  border:0;
-  box-shadow:none;
-  background:var(--studio-mode-well);
-  border-radius:6px;
-}
 :is(.segmented,.p-compose-tabs)>.button {
   border:0;
   box-shadow:none;

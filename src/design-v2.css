@@ -66,7 +66,7 @@ body { font-family:var(--font-ui); }
 .app-header .breadcrumb strong { font-weight:650; }
 .app-header .header-leading { gap:16px; }
 .app-header .section-navigation>a { display:none; }
-.app-header .section-navigation:not(:has(.civitai-ratings-button)) { display:none; }
+.app-header .section-navigation { display:none; }
 body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,18px 28px); }
 body[data-workspace=home] .workspace-primary { padding:0; }
 body[data-workspace=home] .app-header { display:none; }

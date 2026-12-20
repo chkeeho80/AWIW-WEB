@@ -1,5 +1,5 @@
-// The launcher screen's entry: the old ComfyUI shell (src/comfy.js) mounts it into its page and hands over what
-// only the shell knows. When the shell is rebuilt this contract moves into ui/main.ts's screen list.
+// The launcher screen's entry: the ComfyUI shell (ui/screens/comfy) mounts it for #comfy/launcher and hands over what
+// only the shell knows.
 import type { EngineState, EnvironmentRow } from '../../data/comfy-types.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
 import { ComfyLauncher } from './launcher.ts';
