@@ -179,6 +179,7 @@ export class ImageLibrary extends LitElement {
         this.install(data);
         if(this.folderRefresh===refresh)this.folderRefresh=0;
       }else if(status.tiles)this.desk.tiles.loadSheets(status.tiles.version);
+      if(this.pending)this.asked(this.pending,true);
       const tiles=status.tiles;
       const percent=tiles?Math.floor(100*tiles.ready/Math.max(1,tiles.ready+tiles.waiting)):0;
       const progress=tiles?.waiting?L(' · 멀리서 볼 그림 준비 중 '+percent+'%',' · preparing far pictures '+percent+'%'):'';
@@ -267,12 +268,16 @@ export class ImageLibrary extends LitElement {
 
   private open(p:Picture){
     clearTimeout(this.findTimer);
+    this.pending='';
     this.detail?.open(p);
   }
 
-  private asked(id:string){
+  /** `sure`: the list was just checked. A picture made a moment ago is not in the list yet, so a miss waits for that check once. */
+  private asked(id:string,sure=false){
+    this.pending='';
     if(!this.desk){this.pending=id;return;}
     const c=this.desk.camera,p=c.units[c.data.ids.indexOf(id)];
+    if(!p&&!sure){this.detail?.back(false,false);this.pending=id;this.watch(0);return;}
     if(!p||p.gone){
       this.context.toast?.(L('그 그림은 책상에 없어요 · 파일이 없어졌거나 폴더 등록이 풀렸어요','That picture is not on the table · its file is gone or its folder was unregistered'));
       this.context.door?.closed?.();
