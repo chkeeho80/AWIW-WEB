@@ -117,7 +117,8 @@ export const launcherStyles = css`
   .say .word { color: var(--color-ink); font-weight: var(--weight-medium); }
   .say .word.changed { color: var(--color-accent); }
   .say code { font: var(--weight-medium) var(--font-size-18) var(--font-family-mono); }
-  .nb { white-space: nowrap; }
+  /* a word and its mark never part: a mark alone could still start a line after the word's own box */
+  .nb { display: inline-block; white-space: nowrap; }
   [slot=help] { display: block; }
   .manage { display: block; width: 100%; padding: var(--spacing-8) var(--spacing-12); border-radius: var(--radius-8); text-align: start; color: var(--color-ink-muted); }
   .manage:hover { background: var(--color-line); color: var(--color-ink); }

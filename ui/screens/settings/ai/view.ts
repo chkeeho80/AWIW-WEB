@@ -76,7 +76,7 @@ export function openaiView({ reading, draft, busy }: { reading: Reading<AiConnec
     status: say(relay ? 'openai-ready' : `openai-${runtime.state}`), tone: relay ? 'ok' : runtime.state === 'error' || runtime.controlPlane?.state === 'rejected' ? 'bad' : 'off',
     client: { installed: client.installed, version: client.version ?? null, installing: client.installing, progress: client.progress,
       install: { shown: supported && !client.installed, disabled: working || client.installing } },
-    key: { saved: configuration.credential.configured, storageLocked: !configuration.credential.configured && !draft.key.trim(), expiryInvalid },
+    key: { saved: configuration.credential.configured, locked: working || active, storageLocked: !configuration.credential.configured && !draft.key.trim(), expiryInvalid },
     changed: steps.map(step => step.step),
     save: { disabled: working || !steps.length || expiryInvalid },
     removeKey: { shown: configuration.credential.configured, disabled: working || active },

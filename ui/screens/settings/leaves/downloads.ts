@@ -128,7 +128,7 @@ export class DownloadsPage extends Leaf {
     return html`<div class="path ${set ? 'custom' : 'inherited'} ${base ? 'base' : ''}" data-path=${key}>
       ${base ? '' : html`<span class="name">${label}</span>`}
       <div class="main">
-        <awiw-folder-field box .value=${value} placeholder=${placeholder} pick-title=${tr('dlChooseFolder')} browse-label=${tr('dlChoose')} clear-label=${tr('dlClear')}
+        <awiw-folder-field box .value=${value} .start=${places.effective('default')} placeholder=${placeholder} pick-title=${tr('dlChooseFolder')} browse-label=${tr('dlChoose')} clear-label=${tr('dlClear')}
           title=${tr('dlChooseFor', { name: label })} ?disabled=${disabled} .choose=${this.context.chooseFolder} .shortcuts=${this.#shortcuts}
           @awiw-input=${(event: CustomEvent<{ value: string }>) => this.#edit(withFolder(this.#draft!, key, event.detail.value))}></awiw-folder-field>
         <p class="where"><span class="inheritance">${set ? tr('dlCustom') : key.startsWith('hub:') ? tr('dlComfyDefault') : tr('dlInherited')}</span> · <span data-effective=${key}>${destination}</span></p>
@@ -188,7 +188,7 @@ export class DownloadsPage extends Leaf {
       names: changes.names.slice(0, 3).map(name => this.#labelOf(name)).join(', ') + (changes.count > 3 ? tr('dlMore', { count: changes.count - 3 }) : '') }) : '';
     return html`<div class="page">
       ${head(2, tr('item-downloads'))}
-      <p class="say">${places ? tr('dlSay', { path: '\u0000' }).split('\u0000').map((part, index) => index ? html`<b data-effective="default">${words(places.destination('default'))}</b>${part}` : part) : tr('dlReading')}</p>
+      <p class="say">${places ? tr('dlSay', { path: '\u0000' }).split('\u0000').map((part, index) => index ? html`<b data-effective="default">${words(places.destination('default'))}</b>${part}` : part) : tr(reading.error ? 'dlUnread' : 'dlReading')}</p>
       ${reading.error && !data ? html`<p class="warn" role="alert">${reading.error.message}</p>` : ''}
       ${this.#error ? html`<p class="warn" role="alert">${this.#error}</p>` : ''}
       ${ready ? html`

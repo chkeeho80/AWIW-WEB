@@ -168,7 +168,7 @@ export class RemotePage extends Leaf {
       <p class="line"><span class="headline ${view.tone === 'ok' ? 'ok' : view.tone === 'bad' ? 'bad' : ''}" data-status>${sayAi(view.status)}</span></p>
       ${!view.supported ? html`<p class="warn">${tra('unsupportedRemote', { service: service.name })}</p>` : ''}
       ${this.#feedback ? html`<p class=${this.#feedback.bad ? 'warn' : 'tell'} role="status">${this.#feedback.text}</p>` : ''}
-      ${row(tra('addressMethod'), html`<small class="note lead">${tra(`provider-say-${draft.provider}`)}</small><span class="choices-row">${choices({ label: tra('addressMethod'), size: 'large', value: draft.provider, disabled: working,
+      ${row(tra('addressMethod'), html`<small class="note lead">${tra(`provider-say-${draft.provider}`)}</small><span class="choices-row">${choices({ label: tra('addressMethod'), size: 'large', value: draft.provider, disabled: locked,
           onPick: id => this.#edit({ provider: id as RemoteDraft['provider'] }),
           options: [{ id: 'quick', label: tra('provider-quick') }, { id: 'tailscale', label: tra('provider-tailscale') }] })}</span>
         ${draft.provider === 'quick' ? html`<div class="line" data-runtime>

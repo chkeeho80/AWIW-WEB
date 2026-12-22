@@ -4,12 +4,12 @@
 // made on first use and kept in document.body. The list is read fresh each time it opens (ui/data/civitai-curate.ts).
 // Rebuilt from src/civitai-creator-actions.js createCreatorFeedPicker (2026-12-20); the inside is laid out as the old
 // window was drawn (src/studio-civitai-curate.css:351-362), the frame and close word are the app window's.
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, type PropertyValues } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { addFeedCreator, feedList, saveFeed } from '../../data/civitai-curate.ts';
 import type { CurateFeed } from '../../data/civitai-types.ts';
 import { failureOf, isAbort } from '../../data/live.ts';
-import { base } from '../base.ts';
+import { base, emit } from '../base.ts';
 import { controls } from '../controls.ts';
 import '../dialog/dialog.ts';
 import { windowText } from './styles.ts';
@@ -32,6 +32,7 @@ export function openCreatorFeed(username: unknown, options: Options) {
   (shown ??= document.body.appendChild(document.createElement('awiw-civitai-creator-feed'))).show(name, options);
 }
 export function closeCreatorFeed() { shown?.hide(); }
+/** The window is open; it sends 'awiw-civitai-window' whenever that changes. */
 export const creatorFeedOpen = () => Boolean(shown?.open);
 
 export class CivitaiCreatorFeed extends LitElement {
@@ -96,6 +97,8 @@ export class CivitaiCreatorFeed extends LitElement {
   /** Closing waits while a save is on its way (reading the list does not hold it). */
   hide() { if (!this.busy) this.#close(); }
   #close() { this.#request?.abort(); this.#request = null; this.#stop?.(); this.#stop = null; this.busy = false; this.open = false; }
+
+  protected updated(changed: PropertyValues) { if (changed.has('open')) emit(this, 'awiw-civitai-window', {}); }
 
   #retry() { this.fresh = false; this.failure = null; feedList.refresh(); }
 

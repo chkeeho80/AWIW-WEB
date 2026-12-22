@@ -16,6 +16,11 @@ async function readResponse(response) {
 const requestNative = async ({ initialPath, signal }) => readResponse(await fetch('/api/directories/pick', appRequestInit({ initialPath }, { signal })));
 const requestDirectories = async (path, { signal }) => readResponse(await fetch('/api/directories?path=' + encodeURIComponent(path), { signal }));
 
+// Shortcuts that share a name (two folders called "models") are told apart by the folder they stand in.
+function named(shortcuts) {
+  return shortcuts.map(item => shortcuts.some(other => other !== item && other.name === item.name) ? { ...item, name: item.path.split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') } : item);
+}
+
 // The dialog belongs to document.body, so workspace rerenders do not destroy it.
 // Callers receive a selection only; opening the picker never registers or scans it.
 export function createFolderPicker({ nativePick = requestNative, browseDirectories = requestDirectories, esc = escape, icon = defaultIcon, inApp = false } = {}) {
@@ -78,7 +83,7 @@ export function createFolderPicker({ nativePick = requestNative, browseDirectori
     if (signal?.aborted || !globalThis.document?.body || !globalThis.document?.createElement) return Promise.resolve(null);
     return new Promise(resolveChoice => {
       const dialog = document.createElement('dialog'); dialog.className = 'awiw-folder-picker';
-      const state = { shortcuts: Array.isArray(shortcuts) ? shortcuts.filter(item => item?.path) : [], dialog, titleId: `awiw-folder-picker-title-${++nextDialog}`, title, initialPath: String(initialPath || ''), path: String(initialPath || ''), mode: 'native', directory: null, roots: [], loading: false, error: '', revision: 0, finished: false, nativeController: new AbortController(), events: new AbortController(), resolve: resolveChoice, previousFocus: document.activeElement, externalSignal: signal };
+      const state = { shortcuts: named(Array.isArray(shortcuts) ? shortcuts.filter(item => item?.path) : []), dialog, titleId: `awiw-folder-picker-title-${++nextDialog}`, title, initialPath: String(initialPath || ''), path: String(initialPath || ''), mode: 'native', directory: null, roots: [], loading: false, error: '', revision: 0, finished: false, nativeController: new AbortController(), events: new AbortController(), resolve: resolveChoice, previousFocus: document.activeElement, externalSignal: signal };
       active = state; dialog.setAttribute('aria-labelledby', state.titleId); dialog.setAttribute('aria-modal', 'true');
       dialog.addEventListener('cancel', event => { event.preventDefault(); finish(state, null); }, { signal: state.events.signal });
       dialog.addEventListener('close', () => finish(state, null), { signal: state.events.signal });

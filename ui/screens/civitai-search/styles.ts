@@ -1,8 +1,9 @@
 // Civitai › Search's looks, taken from the old screen as it was drawn (its CSS at main da1ddde5 with the `#main .sv`
 // lines that won over the app's button and field skin, and the full-screen sheet of src/studio-civitai-curate.css:240-246
-// with the search's own top space; measured on the running old app 2026-12-20). Painted in page order, no z-index: the lamp,
-// the wall, the veil, the search line (its base model board over the wall), the state line, the ratings word, the big
-// picture and the model's words. The search line stands first in the column (order: -1) while painted after the wall. Half-pixel sizes round to the app's sizes (12.5→12, 13.5→13, 11.5→11, 30→28); 15 px stays.
+// with the search's own top space; measured on the running old app 2026-12-20). The lamp, the wall and
+// the veil are the ground (--layer-search-ground), painted in that order; the search line with its base model board, the state
+// line, the ratings word, the big picture and the model's words stand over it in page order (old z-index 0-3 and 5-8).
+// The search line stands first in the column with order: -1, which also paints it first: without the ground layer the wall would cover its board. Half-pixel sizes round to the app's sizes (12.5→12, 13.5→13, 11.5→11, 30→28); 15 px stays.
 import { css } from 'lit';
 
 export const searchStyles = css`
@@ -18,7 +19,7 @@ export const searchStyles = css`
   kbd { margin-left: 8px; font: inherit; font-size: var(--font-size-11); opacity: .5; }
 
   /* The lamp: a beam from above and a pool of light on the floor. Gradients only, never a blur filter. */
-  .sv-lamp { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity .6s; }
+  .sv-lamp { position: absolute; z-index: var(--layer-search-ground); inset: 0; opacity: 0; pointer-events: none; transition: opacity .6s; }
   .sv-lamp i { position: absolute; display: block; }
   .sv-beam {
     left: 50%; top: -6cqh; width: min(1700px, 150cqw); height: 62cqh; transform: translateX(-50%); transform-origin: 50% 0;
@@ -112,7 +113,7 @@ export const searchStyles = css`
 
   /* The wall: every result at once, in rows that fill the width. */
   .sv-wall {
-    position: relative; flex: 1 1 0; min-height: 0; margin-top: 26px; overflow: hidden auto; overscroll-behavior: contain;
+    position: relative; z-index: var(--layer-search-ground); flex: 1 1 0; min-height: 0; margin-top: 26px; overflow: hidden auto; overscroll-behavior: contain;
     scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent;
     transition: opacity .5s .1s, transform .75s var(--sv-ease);
   }
@@ -154,7 +155,7 @@ export const searchStyles = css`
   .sv[data-open=true] .sv-wall { overflow: hidden; }
   .sv[data-open=true] .sv-tile { opacity: .06; pointer-events: none; }
   .sv[data-open=true] .sv-tile.is-sel { opacity: 0; }
-  .sv-veil { position: absolute; inset: 0; display: none; cursor: default; }
+  .sv-veil { position: absolute; z-index: var(--layer-search-ground); inset: 0; display: none; cursor: default; }
   .sv[data-open=true] .sv-veil { display: block; }
   .sv-big {
     position: absolute; left: 0; top: 0; margin: 0; overflow: hidden; border-radius: var(--radius-search-picture); background: var(--color-raised-1);

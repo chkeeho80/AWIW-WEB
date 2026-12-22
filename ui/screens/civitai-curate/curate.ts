@@ -58,8 +58,8 @@ export class CivitaiCurate extends LitElement {
   declare results: number;
   /** The id of the picture "About this picture" is open for. */
   declare about: number | null;
-  /** Which window is open: the feed conditions, the collection, or another Civitai window (creator feed, ratings). */
-  declare windowOpen: '' | 'filters' | 'collection' | 'other';
+  /** Which of this screen's own windows is open: the feed conditions or the collection. */
+  declare windowOpen: '' | 'filters' | 'collection';
   /** The collections' order being edited in the street. */
   declare order: number[] | null;
   declare orderError: string;
@@ -121,7 +121,7 @@ export class CivitaiCurate extends LitElement {
     this.ownerDocument.addEventListener('keydown', this.keydown, { signal });
     this.ownerDocument.addEventListener('keyup', this.keyup, { signal });
     // The app's windows outside this screen (creator feed, ratings): the room's light rests and the keys wait while one is open.
-    globalThis.addEventListener('awiw-close', () => queueMicrotask(() => this.otherWindow()), { signal });
+    globalThis.addEventListener('awiw-civitai-window', () => this.requestUpdate(), { signal });
     // The words at the left edge stand where the shell puts a page's left edge beside the floating menu: 84 px from the
     // window's left, its dock's edge (62 px) and 22 (src/sidebar-island.css:16-17).
     this.sizeWatch = new ResizeObserver(() => { const edge = sideMenuEdge(this); this.style.setProperty('--cg-clear', edge ? edge + 22 + 'px' : '0px'); });
@@ -182,7 +182,7 @@ export class CivitaiCurate extends LitElement {
     const image = this.aboutPanel.image, context = this.context;
     if (action === 'close') { this.closeAbout(); return; }
     if (!image) return;
-    if (action === 'creator-feed') { openCreatorFeed(image.username, { toast: text => context.toast(text), onSaved: feed => feeds.creatorSaved(feed) }); this.otherWindow(); return; }
+    if (action === 'creator-feed') { openCreatorFeed(image.username, { toast: text => context.toast(text), onSaved: feed => feeds.creatorSaved(feed) }); return; }
     if (action === 'copy') { void toClipboard(String(image.prompt || '')).then(done => context.toast(done ? tr('copied') : tr('copyFailed'), { kind: done ? 'success' : 'error' })); return; }
     if (action === 'prompt') { context.openPrompt({ positive: String(image.prompt || ''), negative: image.negativePrompt ? String(image.negativePrompt) : undefined, source: `Civitai image ${image.id}` }); return; }
     if (action === 'local-model') { context.openModel(value); return; }
@@ -208,7 +208,7 @@ export class CivitaiCurate extends LitElement {
 
   // The keys (old K:851-868): ←/→ walk, Esc and Enter come closer, Space steps back, I about this picture. Not while a window or a question is open.
   private keydown = (event: KeyboardEvent) => {
-    if (event.defaultPrevented || !this.ratings?.configured || this.windowOpen || this.asking || creatorFeedOpen() || ratingsOpen()) return;
+    if (event.defaultPrevented || !this.ratings?.configured || this.anyWindow || this.asking) return;
     const target = event.composedPath()[0] as HTMLElement | undefined;
     if (target?.matches?.('input,textarea,select,[contenteditable]') || target?.closest?.('dialog')) return;
     if (target !== this.ownerDocument.body && target !== this.ownerDocument.documentElement && !this.contains(target as Node) && !this.renderRoot.contains(target as Node)) return;
@@ -231,7 +231,8 @@ export class CivitaiCurate extends LitElement {
   // The windows.
   private get filtersWindow() { return this.renderRoot?.querySelector<CurateFilters>('awiw-curate-filters') ?? null; }
   private get collectionWindow() { return this.renderRoot?.querySelector<CurateCollectionWindow>('awiw-curate-collection') ?? null; }
-  private otherWindow() { const other = creatorFeedOpen() || ratingsOpen(); if (other && !this.windowOpen) this.windowOpen = 'other'; else if (!other && this.windowOpen === 'other') this.windowOpen = ''; }
+  /** A window is open over the page: this screen's own, or one of the shared Civitai windows. */
+  private get anyWindow() { return Boolean(this.windowOpen) || creatorFeedOpen() || ratingsOpen(); }
   private openFilters() { if (feeds.mode === 'feed') this.windowOpen = 'filters'; }
   private filtersHost = {
     act: (action: 'load' | 'save' | 'restore' | 'delete') => this.act(action),
@@ -353,14 +354,14 @@ export class CivitaiCurate extends LitElement {
 
   render() {
     if (this.ratings && !this.ratings.configured) return html`<div class="cg"><section class="cg-gate"><span class="cg-gate-icon" aria-hidden="true"></span><h2>${tr('gateTitle')}</h2><p>${tr('gateText')}</p>
-      <button type="button" class="cg-gate-button" @click=${() => { openRatings(); this.otherWindow(); }}>${tr('chooseRatings')}</button></section></div>`;
+      <button type="button" class="cg-gate-button" @click=${() => openRatings()}>${tr('chooseRatings')}</button></section></div>`;
     const street = this.level === 'street', about = this.about != null && this.level === 'walk';
     this.aboutHost.domain = this.domain;
-    return html`<div class="cg" data-level=${this.level} data-about=${String(about)} ?data-window=${Boolean(this.windowOpen)}>
+    return html`<div class="cg" data-level=${this.level} data-about=${String(about)} ?data-window=${this.anyWindow}>
       <div class="cg-stage"></div>
       ${this.head(street)}${this.empty()}${about ? this.aboutPanel.render() : nothing}
       ${street ? this.placeActions() : nothing}
-      <button type="button" class="cg-tool cg-ratings" title=${tr('ratingsTitle')} @click=${() => { openRatings(); this.otherWindow(); }}>${tr('showing')} · ${ratingSummary(this.ratings)}</button>
+      <button type="button" class="cg-tool cg-ratings" title=${tr('ratingsTitle')} @click=${() => openRatings()}>${tr('showing')} · ${ratingSummary(this.ratings)}</button>
       <nav class="cg-tools" aria-label=${tr('actions')}>${this.tools()}</nav>
       <p class="cg-hint">${street ? tr('hintStreet') : this.level === 'wall' ? tr('hintWall') : tr('hintWalk')}</p>
       <div class="cg-ask">${this.asking ? html`<awiw-question ?danger=${this.asking.danger} text=${this.asking.text} yes-label=${this.asking.yes} no-label=${tr('cancel')}></awiw-question>` : nothing}</div>

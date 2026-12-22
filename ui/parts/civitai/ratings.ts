@@ -7,12 +7,12 @@
 // on a Civitai screen that asks for it (promptRatingsOnce), as the old control did (src/civitai-content-ratings.js:49).
 // Rebuilt from src/civitai-content-ratings.js (2026-12-20); the inside is laid out as the old window was drawn
 // (src/studio-civitai-curate.css:291-307,374-376), the frame and close word are the app window's.
-import { LitElement, css, html } from 'lit';
+import { LitElement, css, html, type PropertyValues } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { contentRatings, saveRatings } from '../../data/civitai-settings.ts';
 import { failureOf, unread, type Reading } from '../../data/live.ts';
 import type { ContentRatings, RatingLevel } from '../../data/settings-types.ts';
-import { base } from '../base.ts';
+import { base, emit } from '../base.ts';
 import { controls } from '../controls.ts';
 import '../dialog/dialog.ts';
 import { windowText } from './styles.ts';
@@ -32,7 +32,7 @@ const theWindow = () => shown ??= document.body.appendChild(document.createEleme
 export function openRatings() { prompted = true; theWindow().show(); }
 /** Closes it unless a save is on its way (the shell leaving the Civitai screens). */
 export function closeRatings() { shown?.hide(); }
-/** The window is open (a screen's keys wait meanwhile). */
+/** The window is open (a screen's keys wait meanwhile); it sends 'awiw-civitai-window' whenever that changes. */
 export const ratingsOpen = () => Boolean(shown?.open);
 /** Whether the screen now shown asks for the window while no rating is chosen; it opens by itself only once. */
 export function promptRatingsOnce(ask: boolean) { asking = ask; if (ask) theWindow().prompt(); }
@@ -89,6 +89,7 @@ export class CivitaiRatings extends LitElement {
     });
   }
   disconnectedCallback() { super.disconnectedCallback(); this.#stop(); }
+  protected updated(changed: PropertyValues) { if (changed.has('open')) emit(this, 'awiw-civitai-window', {}); }
 
   /** The first time a screen that asks finds no rating chosen, the window opens by itself. */
   prompt() { const data = this.#reading.data; if (asking && !prompted && data && !data.configured) openRatings(); }

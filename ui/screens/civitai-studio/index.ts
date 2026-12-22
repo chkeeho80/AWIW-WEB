@@ -24,19 +24,21 @@ export type StudioContext = {
   chooseAsset(request: StudioAssetRequest): Promise<unknown>;
 };
 
+// Made on the first visit and kept while the page lives: an open letter or bundle is still open after a look at another screen
+// (old src/civitai-studio.js kept its state the same way). Leaving takes it off the page; it stops its watching by itself.
 let screen: CivitaiStudio | null = null, shown: StudioContext | null = null, waiting: StudioPayload | null = null;
 
 /** Pictures handed over from another screen (old studio.open, A:122): the screen takes them now, or when it is next mounted
  *  (src/app.js opens #civitai/studio right after). */
 export function openStudio(payload: StudioPayload) {
-  if (screen) void screen.take(payload); else waiting = payload;
+  if (screen && shown) void screen.take(payload); else waiting = payload;
 }
 
 export function mount(root: HTMLElement, context: StudioContext) {
   unmount();
   shown = context;
   context.pageClass('civitai-category-page', true);
-  screen = new CivitaiStudio();
+  screen ??= new CivitaiStudio();
   screen.context = context;
   root.replaceChildren(screen);
   if (waiting) { void screen.take(waiting); waiting = null; }
@@ -44,7 +46,6 @@ export function mount(root: HTMLElement, context: StudioContext) {
 
 export function unmount() {
   screen?.remove();
-  screen = null;
   shown?.pageClass('civitai-category-page', false);
   shown = null;
 }

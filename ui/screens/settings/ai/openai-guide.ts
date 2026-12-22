@@ -43,7 +43,7 @@ export class OpenAiGuide extends LitElement {
         <li>${link(TUNNELS, tra('guideOpenTunnels'))}${tra('first-1')}</li><li>${link(KEYS, tra('guideOpenKeys'))}${tra('first-2')}</li>
         <li>${tra('first-3')}</li><li>${tra('first-4')}</li>` : html`
         <li>${link(KEYS, tra('guideOpenKeys'))}${tra('replace-1')}</li><li>${tra('replace-2')}</li><li>${tra('replace-3')}</li><li>${tra('replace-4')}</li>`}</ol>
-      <table><tr><th>${tra('keyName')}</th><td>${tra('keyNameValue')}</td></tr><tr><th>Tunnels</th><td>Read · Use</td></tr>
+      <table><tr><th>${tra('keyName')}</th><td>${tra('keyNameValue')}</td></tr><tr><th>Permissions</th><td>Restricted</td></tr><tr><th>Tunnels</th><td>Read · Use</td></tr>
         <tr><th>${tra('keyOther')}</th><td>${tra('keyOtherValue')}</td></tr><tr><th>${tra('keyExpiry')}</th><td>${tra('keyExpiryValue')}</td></tr></table>
       <p>${tra('guideSecret')}</p><p>${tra('guideReady')}</p>
       <footer>${link(OFFICIAL, tra('guideOfficial'))}<span>${tra('guideCodex')}</span></footer>

@@ -149,9 +149,7 @@ export const workspaceStyles = css`
     .dock:not([data-folded=true]) .env span { display: none; }
     .dock:not([data-folded=true]) .env { padding: 9px 6px 9px 12px; }
   }
-  @media (prefers-reduced-motion: reduce) {
-    :host-context(:root:not([data-motion=full])) :is(.rail > span, .rail > span::after) { animation: none; transition: none; }
-  }
+  :host-context([data-motion=reduced]) .rail > span, :host-context([data-motion=reduced]) .rail > span::after { animation: none; transition: none; }
 
   @keyframes rest { 0%, 100% { opacity: .72; } 50% { opacity: 1; } }
   @keyframes run { from { stroke-dashoffset: 100; } to { stroke-dashoffset: -100; } }

@@ -154,7 +154,7 @@ import"./chunk-F3GPG6J2.js";import"./chunk-NXOW3RTY.js";import"./chunk-CCICIBZJ.
   .fold > summary::after { content: " +"; opacity: .7; }
   .fold[open] > summary::after { content: " −"; }
   .fold > summary:hover, .fold[open] > summary { color: var(--color-ink); }
-  .kinds > summary { color: var(--color-ink); }
+  .kinds > summary { color: color-mix(in srgb, var(--color-ink) 80%, transparent); }
   .fold[open] { flex-basis: 100%; }
   .fold[open] > :not(summary) { animation: unfold .45s var(--ease-out) both; }
   @keyframes unfold { from { opacity: 0; transform: translateY(-6px); } }

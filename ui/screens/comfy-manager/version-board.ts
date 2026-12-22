@@ -45,5 +45,5 @@ export const boardStyles = css`
   .tick::after { content: ''; position: absolute; left: calc(100% + 4px); top: 50%; width: 8px; height: 1px; background: var(--color-ink-faint); }
   .tick.now { color: var(--color-updates-core-light); font-size: var(--font-size-14); }
   .tick.next { color: var(--color-attention); }
-  @media (prefers-reduced-motion: reduce) { .col i::before, .col i::after, .str b { animation: none; } }
+  :host-context([data-motion=reduced]) .col i::before, :host-context([data-motion=reduced]) .col i::after, :host-context([data-motion=reduced]) .str b { animation: none; }
 `;

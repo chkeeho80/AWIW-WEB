@@ -18,7 +18,8 @@ export const updatesStyles = css`
   @media (max-width: 1700px) { :host { --px: 230px; --lab: 470px; } }
   @media (max-width: 1400px) { :host { --px: 170px; --lab: 340px; --figure-left: 36px; --edge: 36px; --stack-left: 36px; --top-edge: 36px; --top-left: 36px; } }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .link { color: var(--color-node-git); }
+  .link { color: var(--color-node-git); transition: color .2s; }
+  .link:hover:not(:disabled) { color: var(--color-ink); }
   .pill { font-size: var(--font-size-13); color: var(--color-ink-subtle); white-space: nowrap; }
   .pill:is([data-status=current], [data-status=complete], [data-status=loaded]) { color: var(--color-updates-loaded); }
   .pill:is([data-status=available], [data-status=warning], [data-status=running], [data-status=queued]) { color: var(--color-attention); }
@@ -212,5 +213,6 @@ export const updatesStyles = css`
   @media (max-width: 1400px) { .reading { font-size: var(--font-size-22); } }
   @keyframes reading { 0%, 100% { opacity: .38; } 50% { opacity: .9; } }
   .wait-error { max-width: 460px; margin: 14px 0 16px; font-size: var(--font-size-14); line-height: 1.6; color: var(--color-attention); }
-  @media (prefers-reduced-motion: reduce) { .beam, .reading, .old.bak { animation: none; } * { transition: none; } }
+  :host-context([data-motion=reduced]) :is(.beam, .reading, .old.bak) { animation: none; }
+  :host-context([data-motion=reduced]) * { transition: none; }
 `;

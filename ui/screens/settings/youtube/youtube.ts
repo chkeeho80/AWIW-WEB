@@ -175,8 +175,8 @@ export class YoutubePage extends Leaf {
       ${this.#feedback ? html`<p class="note tell" role="status">${this.#feedback}</p>` : ''}
       ${step(1, tyt('clientFile'), html`<input type="file" accept="application/json,.json" data-client-file hidden aria-label=${tyt('clientJson')}
           @change=${(event: Event) => { const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = ''; this.#import(file); }}>
-        <div class="client"><span class=${view.client.ready ? 'good' : 'bad'}>${tyt(view.client.ready ? 'ready' : 'needed')}</span>
-          <span class="dim">${tyt(`source-${view.client.source}`)} · ${status?.storage ? tyt(`storage-${view.client.storage}`) : '—'}</span>
+        <div class="client">${loaded ? html`<span class=${view.client.ready ? 'good' : 'bad'}>${tyt(view.client.ready ? 'ready' : 'needed')}</span>
+          <span class="dim">${tyt(`source-${view.client.source}`)} · ${status?.storage ? tyt(`storage-${view.client.storage}`) : '—'}</span>` : html`<span class="dim">—</span>`}
           ${this.#act('import', tyt(view.client.ready ? 'replace' : 'register'), () => this.renderRoot.querySelector<HTMLInputElement>('[data-client-file]')!.click(), { disabled: view.client.importDisabled })}</div>`,
         html`${tyt(status?.credentialSource === 'environment' ? 'clientEnv' : 'clientNote')}${connected ? ' ' + tyt('clientReplaceNote') : ''} ${tyt('callback')} <code class="callback">${CALLBACK}</code>`)}
       ${step(2, tyt('mayDo'), html`<div class="ticks"><span class="tick fixed">${tyt('readChannel')}</span>

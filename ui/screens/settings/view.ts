@@ -162,7 +162,7 @@ const ACTIVE = ['preparing', 'ready', 'applying'];
 export function updatesView({ value, checkOnStart }: { value: UpdatesValue; checkOnStart: boolean }) {
   const data = value.data, operation = data?.operation ?? null, status = data?.status ?? 'idle';
   const running = ACTIVE.includes(status) || status === 'checking' || value.checking;
-  const label = value.reconnectUntil && !ACTIVE.includes(status) ? 'reconnecting' : !data ? 'reading' : value.checking ? 'checking' : status;
+  const label = value.reconnectUntil && !ACTIVE.includes(status) ? 'reconnecting' : !data ? value.error ? 'unread' : 'reading' : value.checking ? 'checking' : status;
   const progress = operation?.progress, raw = progress?.percent ?? (progress?.total ? (progress.completed ?? 0) / progress.total * 100 : null);
   const failed = ['failed', 'rolled-back'].includes(operation?.status ?? ''), succeeded = operation?.status === 'succeeded';
   const current = succeeded ? operation?.recovery?.pending ? 5 : 6 : STAGES.findIndex(([, phases]) => phases.includes(operation?.phase ?? ''));

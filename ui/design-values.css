@@ -288,6 +288,8 @@
      stand over them (old z-index 2 and 3, src/studio-civitai-curate.css:229,236). */
   --layer-curate-veil: 2;
   --layer-curate-count: 3;
+  /* Civitai › Search: the lamp, the wall of results and the veil lie under everything else on the page. */
+  --layer-search-ground: -1;
   /* Civitai › Studio letter body (what the old letter really drew, measured in the app 2026-12-20 — winning rules were
      src/studio-civitai-publishing.css:386-400 on the paper colours of :104): ink, quote ink and link on the paper; the
      heading sizes; inline code a little smaller than the text; the code face the old editor named. */

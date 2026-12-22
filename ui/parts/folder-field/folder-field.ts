@@ -15,7 +15,7 @@ export type ChooseFolder = (request: { title: string; initialPath: string; signa
 export class FolderField extends LitElement {
   static properties = {
     value: {}, label: {}, placeholder: {}, browseLabel: { attribute: 'browse-label' }, clearLabel: { attribute: 'clear-label' }, pickTitle: { attribute: 'pick-title' },
-    disabled: { type: Boolean }, box: { type: Boolean, reflect: true }, choose: { attribute: false }, shortcuts: { attribute: false }, picking: { state: true },
+    disabled: { type: Boolean }, box: { type: Boolean, reflect: true }, choose: { attribute: false }, start: { attribute: false }, shortcuts: { attribute: false }, picking: { state: true },
   };
   declare value: string;
   declare label: string;
@@ -27,6 +27,8 @@ export class FolderField extends LitElement {
   declare pickTitle: string;
   declare disabled: boolean;
   declare box: boolean;
+  /** Where the folder window opens while the field is empty. */
+  declare start: string;
   declare shortcuts: readonly FolderShortcut[];
   /** Without a chooser the field has no browse word (a path typed by hand). */
   declare choose: ChooseFolder | null;
@@ -36,7 +38,7 @@ export class FolderField extends LitElement {
   constructor() {
     super();
     this.value = ''; this.label = ''; this.placeholder = ''; this.browseLabel = ''; this.clearLabel = ''; this.pickTitle = '';
-    this.disabled = false; this.box = false; this.shortcuts = []; this.choose = null; this.picking = false;
+    this.disabled = false; this.box = false; this.start = ''; this.shortcuts = []; this.choose = null; this.picking = false;
   }
 
   static styles = [base, controls, css`
@@ -76,7 +78,7 @@ export class FolderField extends LitElement {
     const picking = this.#picking = new AbortController();
     this.picking = true;
     try {
-      const folder = await this.choose({ title: this.pickTitle, initialPath: this.value, signal: picking.signal, shortcuts: this.shortcuts });
+      const folder = await this.choose({ title: this.pickTitle, initialPath: this.value || this.start, signal: picking.signal, shortcuts: this.shortcuts });
       if (folder && !picking.signal.aborted) { this.value = folder; emit(this, 'awiw-input', { value: folder }); }
     } finally {
       if (this.#picking === picking) {

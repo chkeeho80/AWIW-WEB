@@ -115,6 +115,9 @@ export class CivitaiStudio extends LitElement {
     });
     this.sizeWatch.observe(this);
     document.addEventListener('keydown', this.key);
+    // Back on a draft left open: what was being saved lands first, then the server's version is taken (it may have changed meanwhile).
+    const id = this.work.draft?.id;
+    if (id) void this.run(async () => { await this.work.flush(); return readDraft(id); });
     addEventListener('beforeunload', this.unload); addEventListener('pagehide', this.hide); addEventListener('online', this.online);
   }
   /** Closing the window with unsaved edits keeps a recovery copy and tries to save; asks to stay only when no copy could be kept.
@@ -130,7 +133,10 @@ export class CivitaiStudio extends LitElement {
     this.work.flush().catch(() => {});
     for (const stop of this.letterWatch) stop();
     this.letter.drop();
-    this.unwatch = []; this.letterWatch = []; this.sizeWatch?.disconnect(); this.sizeWatch = null; this.generation++; this.sending = false;
+    this.unwatch = []; this.letterWatch = []; this.sizeWatch?.disconnect(); this.sizeWatch = null; this.generation++;
+    // Nothing on its way is waited for after leaving, and a question or a window over the page is not there on the way back.
+    if (this.sending) this.review = null;
+    this.sending = false; this.busy = false; this.told = false; this.stampsOpen = false; this.preview = ''; this.ask?.answer(false);
   }
   protected updated() {
     if (!this.told && (this.list.data || this.list.error)) { this.told = true; this.context?.ready(); }

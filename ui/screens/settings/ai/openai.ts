@@ -170,9 +170,9 @@ export class OpenAiPage extends Leaf {
             : openai.client.downloadBytes ? tra('officialClient', { size: Math.round(openai.client.downloadBytes / 1048576) }) : tra('installClient')}</span>
           <button type="button" class="act" data-action="install" ?disabled=${!install.install.shown || install.install.disabled} @click=${() => this.#act('install')}>${tra('installClient')}</button></div>`)}
       ${row(tra('keyTitle'), html`<div class="fields">
-          <label class="field box">${tra('tunnelId')}<input id="tunnel-id" autocomplete="off" spellcheck="false" placeholder="tunnel_…" .value=${draft.tunnelId} ?disabled=${working}
+          <label class="field box">${tra('tunnelId')}<input id="tunnel-id" autocomplete="off" spellcheck="false" placeholder="tunnel_…" .value=${draft.tunnelId} ?disabled=${view.key.locked}
             @input=${(event: Event) => this.#edit({ tunnelId: (event.target as HTMLInputElement).value })}></label>
-          <label class="field box">${tra('secretKey')}<input id="tunnel-key" type="password" autocomplete="off" spellcheck="false" .value=${draft.key} ?disabled=${working}
+          <label class="field box">${tra('secretKey')}<input id="tunnel-key" type="password" autocomplete="off" spellcheck="false" .value=${draft.key} ?disabled=${view.key.locked}
             placeholder=${tra(view.key.saved ? 'keyReplace' : 'keyPaste')} @input=${(event: Event) => this.#edit({ key: (event.target as HTMLInputElement).value })}>
             <small>${view.key.saved ? tra(draft.remember ? 'keySavedPc' : 'keyUntilExit') : tra('keyNone')}</small></label></div>
         ${can.credentialExpiryUpdate ? html`<div class="fields expiry ${expiry === 'date' ? 'two' : ''}">

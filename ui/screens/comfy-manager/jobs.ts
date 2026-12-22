@@ -143,7 +143,7 @@ export const jobStyles = css`
     background: linear-gradient(90deg, transparent, var(--color-accent), transparent) 0 0 / 40% 100% no-repeat, linear-gradient(var(--color-line), var(--color-line)); animation: run 1.5s linear infinite; }
   progress::-webkit-progress-bar, progress::-webkit-progress-value { background: transparent; }
   @keyframes run { from { background-position: -40% 0, 0 0; } to { background-position: 140% 0, 0 0; } }
-  @media (prefers-reduced-motion: reduce) { progress { animation: none; } }
+  :host-context([data-motion=reduced]) progress { animation: none; }
   .reconnecting { padding-bottom: 10px; font-size: var(--font-size-13); color: var(--color-attention); }
   .previous { margin-top: 12px; }
   .previous button { display: flex; gap: 12px; align-items: baseline; width: 100%; padding: 4px 0; font-size: var(--font-size-14); color: var(--color-ink-muted); }
