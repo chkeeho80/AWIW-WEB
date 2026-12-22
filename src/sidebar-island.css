@@ -217,8 +217,6 @@
         /* Create and Edit */
     & .composer-workbar { left:69px; }
                 /* Director */
-    & :is(.dcf-left,.dcf-under,.dcf-corner) { left:84px; }
-    & .dc-top { padding-left:72px; }
     & :is(.ds-top,.ds-list) { padding-left:84px; }
     /* Civitai */
             /* Synavique */

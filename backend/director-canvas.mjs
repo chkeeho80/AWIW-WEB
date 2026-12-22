@@ -31,7 +31,7 @@ import { flickerOf, FLICKER, videoShotFrames, lastFrame, frameStrip, framesAt, s
 import { isEngineOffline } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { canvasThingKeys, canvasUseIndex, canvasAlsoIn, canvasFileHeld } from './director-canvas-shared.mjs';
-import { joinedFrom } from '../src/director-canvas-joined.js';
+import { joinedFrom } from '../shared/director-joined.js';
 import { mimeTypesFor, extensionForMime } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
@@ -2036,7 +2036,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
     if (Object.keys(board.files).length >= LIMITS.files) throw fail(409, 'This canvas holds too many files.');
     const bytes = item => item.assetId ? (readAsset ? readAsset(item.assetId) : Promise.reject(fail(409, 'A library item wired into this card cannot be read.'))) : bytesOf(board, item);
     const work = join(fileRoot, 'join-' + randomUUID()), folder = join(fileRoot, board.id), fileId = randomUUID(); await mkdir(work, { recursive: true });
-    // (What it is joined from is written down with it: see src/director-canvas-joined.js.)
+    // (What it is joined from is written down with it: see shared/director-joined.js.)
     const joined = joinedFrom((request.clipIds || []).map((key, index) => { const clip = board.nodes.find(row => row.id === key); return { id: key, key: request.videos[index]?.key, skip: clip?.skip, keep: clip?.keep }; }));
     // Videos that were cut to a song are joined on the song's clock: each fills the time until the next one begins, and the song
     // itself — the music card wired into this card — is the soundtrack. (`timed` is told by canvasRequest: where each wired video sits.)

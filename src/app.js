@@ -142,7 +142,9 @@ const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:
 const directorStories=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-stories.js'),create:module=>module.createDirectorStories({escapeHtml,toast,navigate}),styles:['/src/director-stories.css']});
 // Film and Canvas are two views of one workspace (the same canvas, as a film or as its cards): kept here to switch between them in place.
 let directorCanvasViews=null;
-const directorCanvas=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-canvas.js'),create:module=>(directorCanvasViews=module.createDirectorCanvas({icon,escapeHtml,toast,navigate})),styles:['/src/director-canvas.css']});
+const directorCanvas=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),
+  load:()=>Promise.all([import('../ui/screens/director/index.ts'),import('./screen-context.js')]),
+  create:([module,contexts])=>(directorCanvasViews=module.createDirectorCanvas(contexts.directorContext({toast})))});
 // What the shell hands every new Civitai screen: the page mark and the start-up report.
 const civitaiContext={pageClass:(name,on)=>document.body.classList.toggle(name,on),ready:()=>startupDiagnostics.workspaceReady()};
 // Civitai › Search (ui/screens/civitai-search): loaded on first use; leaving while it loads mounts nothing. Other screens hand it words.
@@ -356,7 +358,6 @@ function renderRoute({restoreCurrent=false}={}) {
   document.body.classList.toggle('synavique-page',category.id==='synavique');
   document.body.classList.toggle('settings-page',category.id==='settings');
   document.body.classList.toggle('composer-page',['composer','director','edit'].includes(category.id));
-  document.body.classList.toggle('director-page',category.id==='director');
   document.body.dataset.workspace=category.id;
   // Create and Edit › Image run to the top edge: no shared top bar, the work floats over the page.
   document.body.dataset.barless=String(category.id==='composer'||(category.id==='director'&&leaf[0]==='stories')||(category.id==='edit'&&['image','video'].includes(leaf[0]))||category.id==='synavique'||(category.id==='assets'&&leaf[0]!=='components'));
@@ -383,7 +384,7 @@ function renderRoute({restoreCurrent=false}={}) {
   // The component files screen is folded into the dial's auxiliary list; its old address opens that list.
   else if(category.id==='assets'&&leaf[0]==='components') {modelsDoor.aux=true;location.replace('#assets/models');return;}
   else if(category.id==='director'&&leaf[0]==='stories') {host.innerHTML='<div id="director-stories-content"></div>';directorStories.mount($('#director-stories-content'));}
-  else if(category.id==='director'&&['film','canvas'].includes(leaf[0])) {document.body.dataset.barless='true';host.innerHTML='<div id="director-canvas-content" data-view="'+leaf[0]+'"></div>';directorCanvas.mount($('#director-canvas-content'));}
+  else if(category.id==='director'&&['film','canvas'].includes(leaf[0])) {document.body.dataset.barless='true';host.innerHTML='<div id="screen-content" data-view="'+leaf[0]+'"></div>';directorCanvas.mount($('#screen-content'));}
   else if(category.id==='composer') {host.innerHTML='';location.replace('#composer/image');}
   else if(category.id==='reminique') {document.body.dataset.barless='true';host.innerHTML='<div id="reminique-content"></div>';memorySpace.mount($('#reminique-content'));}
   else if(category.id==='synavique') {host.innerHTML='<div id="screen-content"></div>';synaviqueWorkspace.mount($('#screen-content'));}
