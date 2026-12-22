@@ -35,7 +35,7 @@ export async function creationJobs<T extends Result>(work:Identity,read:(env:str
         if(composerJobEnvironment(work,job.promptId)===env)list.set(job.promptId,job);
       }else if(env===work.environmentId&&job.status==='complete'&&others.length<24&&playable(job))others.push(job);
     }
-    for(const id of removed)if(composerJobEnvironment(work,id)===env)deleted.add(id);
+    for(const id of removed)if(owned.has(id)&&composerJobEnvironment(work,id)===env)deleted.add(id);
   }
   return {list,deleted,others};
 }

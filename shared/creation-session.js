@@ -148,7 +148,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     // readiness. Inputs already belong to this work during that wait, so a
     // reload or navigation must be able to cache them before readiness ends.
     if(!draftActive)controls.fresh();
-    const pending=applySnapshot(copy(work.snapshot));appliedWorkId=work.id;
+    const pending=applySnapshot(copy(work.snapshot));appliedWorkId=work.id;openedAs={id:work.id,key:changeKey(getSnapshot())};
     return pending;
   }
   async function reconcile(remote,{own,adoptRemote=false,protectActive=false,preserveWorkspace=false,baseline=committed?.state}={}){
