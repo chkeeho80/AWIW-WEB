@@ -1,3 +1,4 @@
+import {reportEngineError} from '../../shared/comfy-engine.js';
 import {VideoProjects,blank,videoText as tr,route,type Project,type Clip,type Draft,type Media,type Take} from './video-projects.ts';
 import {videoComposerCatalog,videoModelChoices,selectVideoModelChoice} from '../../shared/composer-video-models.js';
 import {resetVideoSources,restoreVideoDraft,videoRecipeDraft} from '../../shared/composer-video-settings.js';
@@ -91,7 +92,9 @@ export class VideoSession extends VideoProjects {
     if(!this.execution){this.online=false;return}
     if(previous!==this.execution){this.recipes=[];this.loras=[]}
     this.online=false;
-    const data=await this.request(route(this.execution)+'/catalog');
+    let data;
+    try{data=await this.request(route(this.execution)+'/catalog')}
+    catch(error){if(reportEngineError(this.execution,error))return;throw error}
     this.catalog(data);this.online=true;
     if(!this.loading&&this.transient&&!this.draft.recipeId){
       const r=initial(this.recipes);

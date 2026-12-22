@@ -5,6 +5,7 @@ import { appRequest } from '../../shared/app-request.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { selectBoard } from '../../shared/board-selection.js';
 import { isAbort } from './live.ts';
+import { readEnvironments } from './comfy-environments.ts';
 import type { AngleSet, Approval, Ask, Board, BoardFile, BoardRow, Card, Group, Kind, Shown, Song, Step } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1';
@@ -134,10 +135,10 @@ export class DirectorBoards {
   async load(link: { board: string; card: string }, newName: (count: number) => string): Promise<'linked' | 'gone' | 'opened' | 'left'> {
     const own = ++this.#round;
     this.loading = true; this.error = ''; this.#changed('list');
-    const [boards, environments] = await Promise.allSettled([this.request(BOARDS), this.request('/api/comfy/environments')]);
+    const [boards, environments] = await Promise.allSettled([this.request(BOARDS), readEnvironments(this.#controller?.signal)]);
     if (own !== this.#round) return 'left';
     this.loading = false;
-    if (environments.status === 'fulfilled') this.environments = environments.value.items || [];
+    if (environments.status === 'fulfilled') this.environments = environments.value.items;
     void this.#loadVoices();
     if (boards.status === 'rejected') { this.error = (boards.reason as Error)?.message || this.#options.fallback(); this.#changed('list'); return 'left'; }
     this.boards = boards.value.items || [];

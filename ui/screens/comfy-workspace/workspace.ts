@@ -10,8 +10,8 @@ import { modelHubTarget } from '../../../shared/model-hub-address.js';
 import { connectionOf, type ConnectionValue } from '../../data/comfy-environments.ts';
 import { launchOptionsOf } from '../../data/comfy-launch-options.ts';
 import { nodePackOf } from '../../data/comfy-node-pack.ts';
-import { launchComfy, runtimeOf } from '../../data/comfy-runtime.ts';
-import type { EnvironmentRow, LaunchOptions, NodePackState } from '../../data/comfy-types.ts';
+import { launchSaved, runtimeOf, startOutcome } from '../../data/comfy-runtime.ts';
+import type { EnvironmentRow, NodePackState } from '../../data/comfy-types.ts';
 import { readImage, workflowResume } from '../../data/comfy-workflow.ts';
 import { base } from '../../parts/base.ts';
 import '../../parts/question/question.ts';
@@ -27,7 +27,7 @@ import { offlineArt } from './offline-art.ts';
 import { stage } from './stage.ts';
 import { workspaceStyles } from './styles.ts';
 import { ti, tt, tw, tx } from './text.ts';
-import { canvasUrl, lastCheckView, lastWords, nodeButton, offlineView, pictureUse, runTime, shownPercent, startOutcome, startWithKey, statusOf, usualStart, workflowPayload,
+import { canvasUrl, lastCheckView, lastWords, nodeButton, offlineView, pictureUse, runTime, shownPercent, startWithKey, statusOf, usualStart, workflowPayload,
   type CheckReport, type Connection, type Reloading, type Start, type WorkflowPayload } from './view.ts';
 import './windows/check.ts';
 import { nodeGuideWindow } from './windows/node-guide.ts';
@@ -239,17 +239,6 @@ export class ComfyWorkspace extends LitElement {
       if (options) this.presetName = String(options.presets.find(preset => preset.id === options.selectedPresetId)?.name ?? '');
     }));
   }
-  /** The saved Launcher choice to start with: the reading already held, else one fresh read. */
-  private launchOptions() {
-    const live = launchOptionsOf(this.environmentId), held = live.get().options;
-    if (held) return Promise.resolve(held);
-    return new Promise<LaunchOptions>((resolve, reject) => {
-      const stop = live.subscribe(({ options, error }) => {
-        if (options) { stop(); resolve(options); } else if (error) { stop(); reject(new Error(error.message)); }
-      });
-      live.nudge();
-    });
-  }
   /** ComfyUI may already be starting (from Launcher or with the app): the count continues here. */
   private peekStarting() {
     const live = runtimeOf(this.environmentId);
@@ -266,10 +255,8 @@ export class ComfyWorkspace extends LitElement {
     const id = this.environmentId;
     this.start = { ...idle, starting: true };
     try {
-      const options = await this.launchOptions();
-      if (!this.isConnected || id !== this.environmentId) return;
-      await launchComfy(id, { config: options.config, presetId: options.selectedPresetId });
-      if (this.isConnected && this.start.starting) this.watchStart(Date.now());
+      await launchSaved(id);
+      if (this.isConnected && id === this.environmentId && this.start.starting) this.watchStart(Date.now());
     } catch (error) {
       if (this.isConnected) this.start = { ...idle, error: (error as Error).message || tw('offFailed') };
     }

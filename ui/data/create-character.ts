@@ -12,12 +12,14 @@ import '../../shared/locales/character-studio.js';
 import '../../shared/locales/character-evolution.js';
 import '../../shared/locales/character-delete.js';
 import {t} from '../../shared/i18n.js';
+import {readEnvironments} from './comfy-environments.ts';
 
 export type CharacterContext={
   fetcher?:typeof fetch; storage?:Storage;sessionStorage?:Storage;pollMs?:number;
   toast?:(message:string,options?:{kind:string})=>void;
   openImageEdit?:(...args:unknown[])=>unknown;
   chooseAsset?:ChooseAsset;
+  navigate?:(page:string,leaf:string)=>void;
 };
 export type Picture={assetId:string;name?:string;approved?:boolean;recipeName?:string;prompt?:string};
 type Generation={width:number;height:number;loras:{name:string;strengthModel:number;strengthClip:number}[]};
@@ -65,7 +67,7 @@ export class CharacterSession{
     this.fetcher=ctx.fetcher??window.fetch.bind(window);
     this.deletion=characterDeletion(this.fetcher);
     const visible=()=>!signal.aborted;
-    this.p=createCharacterProject({signal,fetcher:this.fetcher,toast:ctx.toast??(()=>{}),storage:ctx.storage,sessionStorage:ctx.sessionStorage,
+    this.p=createCharacterProject({signal,environments:()=>readEnvironments(signal),fetcher:this.fetcher,toast:ctx.toast??(()=>{}),storage:ctx.storage,sessionStorage:ctx.sessionStorage,
       openImageEdit:ctx.openImageEdit,pollMs:ctx.pollMs??2200,visible,paint:redraw,paintResults:redraw,paintLibrary:redraw,
       paintFaceScores:redraw,paintStatus:redraw,paintBatchStatus:redraw,repaintSynced:()=>{
         if(!visible())return;

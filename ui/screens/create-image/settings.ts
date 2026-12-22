@@ -43,7 +43,7 @@ export class ImageSettings {
   chips(s:ImageSession){
     const d=s.draft,g=d.generation;
     return [
-      {section:'model',body:modelChip(this.modelLabel(s),s.ready)},
+      {section:'model',body:modelChip(this.modelLabel(s),s.ready,s.work.environmentId)},
       {section:'size',body:d.width+' × '+d.height},
       {section:'sampling',body:st('sampling',{...g})},
       {section:'lora',body:html`LoRA <strong>${d.loras.length}</strong>`},

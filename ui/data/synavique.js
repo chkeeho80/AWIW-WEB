@@ -1,6 +1,6 @@
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, isAbort } from './live.ts';
-import { environmentList } from './comfy-environments.ts';
+import { readEnvironments } from './comfy-environments.ts';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { attachmentLimits, readAttachmentChunk, attachmentChunkBase64 } from '../../shared/synavique-materials-ui.js';
 import { enKo as tr } from '../../shared/i18n.js';
@@ -36,16 +36,7 @@ export const talks={
   choose:(id,message,preview,body)=>post(room(id)+'/messages/'+key(message)+'/media/'+key(preview)+'/choose',body),
   boardList:signal=>appRequest(boards,{signal}),
   async createBoard(name,signal){
-    const rows=await new Promise((accept,reject)=>{
-      if(signal.aborted)return reject(signal.reason);
-      const cancel=()=>{off();reject(signal.reason)};
-      const off=environmentList.subscribe(value=>{
-        off();signal.removeEventListener('abort',cancel);
-        if(value.error)reject(new Error(value.error.message));else accept(value.items);
-      });
-      signal.addEventListener('abort',cancel,{once:true});environmentList.refresh();
-    });
-    const {environmentId,executionBinding}=newComposerEnvironment(rows);
+    const {environmentId,executionBinding}=newComposerEnvironment((await readEnvironments(signal)).items);
     if(!environmentId)throw new Error(tr('Start ComfyUI first.','먼저 ComfyUI를 켜 주세요.'));
     return appRequest(boards,{body:{name,environmentId,...(executionBinding?{executionBinding}:{})},signal});
   },

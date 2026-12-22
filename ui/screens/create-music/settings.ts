@@ -22,7 +22,7 @@ const tick=(text:string,on:boolean,set:(v:boolean)=>void)=>html`<label class="ti
 export function chips(s:MusicSession){
   const d=s.draft,w=s.work,time=musicClock(d.maxDuration);
   return [
-    {section:'model',body:modelChip(musicRecipeName(d.recipeId),!!s.recipe?.ready)},
+    {section:'model',body:modelChip(musicRecipeName(d.recipeId),!!s.recipe?.ready,w.environmentId)},
     {section:'length',body:(s.ace?time:st('upTo',{time}))+(w.durationAuto?' · '+st('fromLyrics'):'')},
     {section:'language',body:st('lyricsLanguage',{language:tr('language_'+w.materials.language)})},
     {section:'advanced',body:s.ace?d.bpm+' BPM':st('planning',{value:tr('planning_'+d.planning)})},

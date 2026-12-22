@@ -60,13 +60,6 @@ export function usualStart(history: readonly Run[]) {
     .map(run => (Date.parse(run.readyAt!) - Date.parse(run.startedAt!)) / 1000).filter(value => value > 0).sort((a, b) => a - b);
   return times.length ? Math.round(times[Math.floor(times.length / 2)]) : 0;
 }
-/** After starting: keep waiting, open the canvas, or say it failed / is slow (old watchStart). */
-export function startOutcome(state: string, seconds: number) {
-  if (state === 'running') return 'check';
-  if (state === 'failed' || (state === 'stopped' && seconds > 4)) return 'failed';
-  return seconds > 300 ? 'slow' : 'wait';
-}
-
 export type Snapshot = { status: string; promptId: string | null; startedAt: number | null; endedAt: number | null; completed: number; total: number | null;
   percent: number | null; node: { id: string; label: string; value: number | null; max: number | null; percent: number | null } | null; queueRemaining: number | null };
 const numberOrNull = (value: unknown, minimum = 0) => value === null || (typeof value === 'number' && Number.isFinite(value) && value >= minimum);

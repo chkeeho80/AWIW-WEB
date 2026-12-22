@@ -6,6 +6,7 @@ import {restoreVideoDraft} from '../../shared/composer-video-settings.js';
 import {isReadOnlyVideoProject} from '../../shared/video-archive.js';
 import {savedWorkMatches} from '../../shared/composer-work-summary.js';
 import {t} from '../../shared/i18n.js';
+import {readEnvironments} from './comfy-environments.ts';
 import '../../shared/locales/composer-video.js';
 
 export const videoText=(key:string,values?:Record<string,unknown>)=>t('composerVideo.'+key,values);
@@ -86,8 +87,8 @@ export class VideoProjects {
   protected target(suffix='',id=this.project.id,env=this.owner){return route(env)+'/projects/'+encodeURIComponent(id)+suffix}
   protected bound(env:string,body:object){return composerExecutionRequest({executionBinding:composerEnvironmentBinding(this.environments,env)},body)}
   protected async environmentsList(){
-    const data=await this.request('/api/comfy/environments');
-    this.environments=data.items||[];this.builtin=data.builtin;
+    const data=await readEnvironments(this.signal);
+    this.environments=data.items;this.builtin=data.builtin;
     this.execution=this.busy?this.project.run?.executionEnvironmentId||this.execution||this.owner:newComposerEnvironment(this.environments,this.execution).environmentId;
     if(!this.owner)this.project.environmentId=this.execution;
   }

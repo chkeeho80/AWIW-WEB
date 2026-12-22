@@ -15,7 +15,7 @@ import { appRequestInit } from './app-request.js';
 
 // One owner of character collection changes, generation receipts and edit returns.
 export function createCharacterProject({signal,fetcher,toast,openImageEdit,storage,sessionStorage,pollMs,visible,
-  paint,paintStatus,paintResults,paintLibrary,paintBatchStatus,paintFaceScores,repaintSynced}){
+  paint,paintStatus,paintResults,paintLibrary,paintBatchStatus,paintFaceScores,repaintSynced,environments}){
   const tryScores=new Map(),scoresPending=new Set();
   let defaultsTimer=null;
   const cs={referenceDefaults:{},
@@ -338,8 +338,8 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     cs.syncRefreshNeeded=false;restoreQueueView();const epoch=++cs.loadEpoch, draft=cs.home?null:current();cs.catalog=null;cs.editCatalog=null;cs.catalogEnvironmentId='';if(!draft){cs.loading=false;paint();schedule();return;}
     cs.loading=true;cs.connectionError='';paint();
     try {
-      const data=await api.environments();if(epoch!==cs.loadEpoch)return;
-      cs.environments=data.items||[];
+      const data=await environments();if(epoch!==cs.loadEpoch)return;
+      cs.environments=data.items;
       const environmentId=effectiveEnvironment(draft);cs.catalogEnvironmentId=environmentId;
       if(environmentId){const rows=await Promise.allSettled([api.catalog(environmentId),api.editCatalog(environmentId)]);if(epoch!==cs.loadEpoch)return;if(rows[0].status==='fulfilled'){cs.catalog=rows[0].value;reportEngine(environmentId,'ready');}else throw rows[0].reason;cs.editCatalog=rows[1].status==='fulfilled'?rows[1].value:null;}
       else{cs.catalog=null;cs.editCatalog=null;}

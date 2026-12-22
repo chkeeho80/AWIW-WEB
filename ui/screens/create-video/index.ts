@@ -13,6 +13,8 @@ import {createStyles,tiltStage} from '../../parts/create/stage.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck,deckStyles,stageText as st} from '../../parts/create/settings-deck.ts';
 import {pickerStyles} from '../../parts/create/lora-picker.ts';
+import '../../parts/create/comfy-off.ts';
+import {engineDown} from '../../../shared/comfy-engine.js';
 import {VideoIdeas} from '../../data/video-ideas.ts';
 import {VideoSession} from '../../data/create-video.ts';
 import {videoText as tr,type Clip,type Take,type VideoContext} from '../../data/video-projects.ts';
@@ -128,7 +130,7 @@ class CreateVideo extends LitElement {
           <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
           <div class="copy"><h2>${st(progress.active?'filmRolling':'filmTitle')}</h2><span>${st(progress.active?'filmRollingHelp':'filmHelp')}</span>
           </div>
-          <div class="meta"><span>● ${s.recipe?.name||st('filmChecking')}</span><span>${d.width} × ${d.height} · ${(d.frames/d.fps).toFixed(2)} S · ${d.fps} FPS</span></div>
+          <div class="meta"><span>● ${this.settings.modelName(s)}</span><span>${d.width} × ${d.height} · ${(d.frames/d.fps).toFixed(2)} S · ${d.fps} FPS</span></div>
         </div>`}
         ${frame||progress.active||s.readOnly?nothing:html`<div class="ideas">${[1,2,3,4].map(n=>html`<button ?disabled=${!s.canEdit()||!!d.prompt.trim()} @click=${()=>{
           this.openPrompt({text:st('filmIdea'+n+'Text')});this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus();
@@ -239,7 +241,8 @@ class CreateVideo extends LitElement {
     const s=this.session,d=s.draft;
     if(s.readOnly)return html`<footer class="archive">${tr('legacyReadOnlyTitle')} ${s.error}</footer>`;
     const prep=!s.environments.length?s.ctx.preparation?.(s.builtin):null;
-    const why=s.error||[prep?.title,prep?.detail].filter(Boolean).join(' · ')||s.reason;
+    const off=engineDown(s.execution);
+    const why=s.error||[prep?.title,prep?.detail].filter(Boolean).join(' · ')||(off?'':s.reason);
     return html`<section class="dock" ?data-expanded=${this.deck.open}>
       ${this.deck.controls(this.settings.chips(s),keyed(s.project,this.settings.view(s,s.canEdit()?()=>{this.deck.close();this.root.querySelector<HTMLDialogElement>('[data-ideas]')?.showModal();void this.ideas.refresh().catch(s.fail)}:undefined)))}
       ${this.view.references()}${this.motion()}
@@ -258,7 +261,7 @@ class CreateVideo extends LitElement {
         ${s.conflict?html`<button @click=${()=>{if(confirm(tr('saveConflict')))void s.action('reload').catch(s.fail)}}>${k('다시 읽기','Reload')}</button>`:nothing}
         <button class="save" title=${tr('saveProject')} aria-label=${tr('saveProject')} ?disabled=${!s.canEdit()||!s.owner} @click=${()=>void s.flush(true).catch(s.fail)}>
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h11l4 4v12H3zM6 2v6h8V2M6 18v-6h9v6"/></svg></button>
-        ${s.online?nothing:html`<button class="launcher" @click=${s.ctx.launcher}>${k('런처 열기','Open launcher')}</button>`}
+        ${s.online||off?nothing:html`<button class="launcher" @click=${s.ctx.launcher}>${k('런처 열기','Open launcher')}</button>`}
         ${s.progress.active?html`<button class="run" @click=${()=>void s.command('stop').catch(s.fail)}>${tr('cancel')}</button>`:
           html`<button class="run" title=${why} ?disabled=${!!s.reason||s.working||this.ideas.busy} @click=${()=>this.generate()}>${k('영상 생성','Generate video')}</button>`}
       </footer>
@@ -267,6 +270,7 @@ class CreateVideo extends LitElement {
   render(){
     const s=this.session;if(!s)return nothing;
     return html`<main>${this.menu.view(s,!s.readOnly,s.readOnly,'video')}${this.stage()}${this.dock()}
+      <awiw-comfy-off .engine=${s.execution} .launcher=${s.ctx.launcher}></awiw-comfy-off>
       ${this.view.dialogs()}${this.settings.presetDialog(s)}${keyed(s.project,this.assistant())}
       <dialog data-notice @cancel=${()=>s.consent(false)}>
         ${s.notice?html`<h2>${note('title')}</h2>${['tool','responsibility','regions','receipt'].map(key=>html`<p>${note(key)}</p>`)}

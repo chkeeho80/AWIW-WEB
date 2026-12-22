@@ -12,6 +12,8 @@ import {signaturePlacement} from '../../../shared/signature-shape.js';
 import {Surface} from './surface.js';
 import {signatureStyles,signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
 import {type CreationContext} from '../../data/creation-context.ts';
+import '../../parts/create/comfy-off.ts';
+import {engineDown} from '../../../shared/comfy-engine.js';
 import {imageInput} from '../../data/edit-image.js';
 import {describeSavedWork} from '../../../shared/composer-work-summary.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
@@ -144,9 +146,13 @@ class EditImage extends LitElement{
       <div class="pick"><button @click=${()=>this.pick()}>${tr('자산에서 선택','Choose from assets')}</button>
         <button @click=${()=>this.file()}>${tr('파일 불러오기','Open file')}</button></div>
       ${!ai&&w.recent.length?html`<small class="recent-note">${tr('· 흩어진 것은 최근에 만든 그림이에요','· These are your recent pictures.')}</small>`:nothing}
-      ${ai?html`<div class="hint">${tr('AI 편집에 사용할 실행 환경과 모델을 확인하세요.','Check your environment and model.')}
-        <button @click=${()=>w.ctx.hub(w.ai.engine,w.env.environmentId)}>${tr('모델 허브 열기','Model hub')}</button></div>`:nothing}
+      ${ai?html`<div class="hint">${engineDown(w.env.environmentId)?this.power():html`${tr('AI 편집에 사용할 실행 환경과 모델을 확인하세요.','Check your environment and model.')}
+        <button @click=${()=>w.ctx.hub(w.ai.engine,w.env.environmentId)}>${tr('모델 허브 열기','Model hub')}</button>`}</div>`:nothing}
     </section>`;
+  }
+  private power(){
+    const w=this.w;
+    return html`<awiw-comfy-off .engine=${w.env.environmentId} .launcher=${()=>w.ctx.navigate?.('comfy','launcher')}></awiw-comfy-off>`;
   }
   private slide=(e:PointerEvent)=>{
     const el=e.currentTarget as HTMLElement;
@@ -274,7 +280,7 @@ class EditImage extends LitElement{
   }
   private aiFoot(){
     const w=this.w,a=w.ai,guided=a.generationMode==='guided',moss=a.engine==='moss-reference-edit',key=guided?'generationPrompt':'replacementPrompt';
-    const reason=editBlocker(a,w.catalog);
+    const off=engineDown(w.env.environmentId),reason=editBlocker(a,w.catalog);
     return html`<div class="ai-foot">
       <div class="editor-ask">
         <div class="sentence">
@@ -290,7 +296,8 @@ class EditImage extends LitElement{
       <div class="edit-run">
         ${w.running?nothing:a.candidate?this.saveButton():html`
           ${wholeImageConflict(a)&&a.operation!=='remove'?html`<button data-use-reference @click=${()=>w.chooseEngine('reference-edit')}>${t('imageEditor.useReference')}</button>`:nothing}
-          <small aria-live="polite">${reason}</small>
+          ${this.power()}
+          <small aria-live="polite">${off?nothing:reason}</small>
           <button class="primary" ?disabled=${!!reason} @click=${()=>w.run(()=>w.submit('generate'))}>${t('imageEditor.'+(guided?'generateFromGuide':'generate'))}</button>`}
       </div>
     </div>`;

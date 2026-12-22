@@ -126,6 +126,7 @@ footer {position:absolute;inset:auto 30px 24px 90px;display:grid;grid-template-c
 .tools button:hover,.tools [aria-pressed=true],.review [aria-pressed=true],.commands [aria-pressed=true]{color:var(--create-paper);font-weight:var(--weight-bold)}
 .tools [aria-pressed=true]:after {content:'';position:absolute;inset:auto 0 0;height:2px;background:var(--color-accent);box-shadow:var(--shadow-glow-accent)}
 .hint,.message {position:absolute;bottom:88px;left:calc((100% - var(--side) + var(--left)) / 2);transform:translateX(-50%);font-size:var(--font-size-12);color:var(--color-ink-muted);max-width:62%;text-align:center}
+ .landing .hint{left:50%}
 .message {bottom:auto;top:61px;z-index:var(--layer-edit-notice);background:var(--create-panel);border-radius:var(--radius-8);padding:6px 14px;color:var(--create-paper);box-shadow:var(--shadow-create-float)}
 .message button {margin-inline-start:10px;color:var(--color-accent)}
 dialog {background:var(--create-panel);color:var(--create-paper);max-width:min(520px,85vw);max-height:80vh;border:1px solid var(--create-line);border-radius:var(--radius-16);padding:24px}

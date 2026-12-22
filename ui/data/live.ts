@@ -8,6 +8,8 @@
 //   thrown away and read again, so an older reply never overwrites it.
 // - refresh() reads again now unless a round is already on its way (a page that opens and wants the latest value,
 //   without asking twice when its own subscribe just started a round).
+// - `await fresh(signal)` gives the answer of a round that starts now, changed or not: what a screen uses in place of a
+//   request of its own. Everyone who watches hears the same answer.
 // - pauseWhenHidden: while the page is hidden a due round is skipped and tried again after the same delay, or as soon as
 //   the page is shown again.
 import { appRequest } from '../../shared/app-request.js';
@@ -18,6 +20,7 @@ type Live<T> = {
   subscribe(watch: (value: T) => void): () => void;
   nudge(): void;
   refresh(): void;
+  fresh(signal?: AbortSignal): Promise<T>;
 };
 type LiveOptions<T> = {
   initial: T;
@@ -58,6 +61,9 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
   let value = initial, version = 0, running = false, again = false;
   let timer: ReturnType<typeof setTimeout> | undefined, controller: AbortController | null = null;
   const watchers = new Set<(value: T) => void>();
+  /** Rounds begun so far, and who waits for the answer of a round begun later. */
+  let rounds = 0;
+  const waiting = new Set<{ from: number; done(value: T): void }>();
   const publish = () => { for (const watch of [...watchers]) watch(value); };
   const schedule = (ms: number | null) => {
     clearTimeout(timer); timer = undefined;
@@ -72,12 +78,14 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
   async function round() {
     if (running) { again = true; return; }
     running = true; again = false;
+    const mine = ++rounds;
     const started = version, signal = (controller = new AbortController()).signal;
     try {
       const next = await read(value, signal);
       if (signal.aborted) return;
-      if (version !== started) again = true;
-      else if (next !== value) { value = next; version++; publish(); }
+      if (version !== started) { again = true; return; }
+      if (next !== value) { value = next; version++; publish(); }
+      for (const wait of [...waiting]) if (wait.from < mine) wait.done(value);
     } catch (error) {
       if (!isAbort(error)) throw error;
     } finally {
@@ -88,7 +96,7 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
       }
     }
   }
-  return {
+  const live: Live<T> = {
     get: () => value,
     set(next) { value = next; version++; publish(); if (!running) schedule(delay(value)); },
     subscribe(watch) {
@@ -101,7 +109,17 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
     },
     nudge() { if (!watchers.size) return; clearTimeout(timer); timer = undefined; void round(); },
     refresh() { if (watchers.size && !running) { clearTimeout(timer); timer = undefined; void round(); } },
+    fresh: signal => new Promise((resolve, reject) => {
+      if (signal?.aborted) { reject(signal.reason); return; }
+      const wait = { from: rounds, done: (answer: T) => { leave(); resolve(answer); } };
+      const cancel = () => { leave(); reject(signal!.reason); };
+      const leave = () => { waiting.delete(wait); signal?.removeEventListener('abort', cancel); stop(); };
+      waiting.add(wait); signal?.addEventListener('abort', cancel, { once: true });
+      const stop = live.subscribe(() => {});
+      if (rounds === wait.from) live.nudge();
+    }),
   };
+  return live;
 }
 
 /**

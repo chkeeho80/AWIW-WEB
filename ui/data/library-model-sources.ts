@@ -1,5 +1,5 @@
 import {appRequest} from '../../shared/app-request.js';
-import {environmentList} from './comfy-environments.ts';
+import {readEnvironments} from './comfy-environments.ts';
 import type {ModelSource} from './settings-types.ts';
 import {readModelSources} from './download-settings.ts';
 
@@ -27,20 +27,8 @@ export function sourceAction(id:string,act:string){
 }
 export const registerSource=(folder:string)=>write<{items?:{status:string;error?:string|{message:string}}[]}>('/api/model-sources/batch',{paths:[folder],autoSync:true});
 export const registerFound=(f:Found)=>write('/api/components/sources',{folders:[{path:f.path,...(f.kind?{kind:f.kind}:{})}],environmentId:f.environmentId});
-async function connected(signal:AbortSignal){
-  signal.throwIfAborted();
-  return new Promise<string[]>((resolve,reject)=>{
-    const cancel=()=>{off();reject(signal.reason);};
-    const off=environmentList.subscribe(value=>{
-      off();signal.removeEventListener('abort',cancel);
-      if(value.error)reject(new Error(value.error.message));
-      else resolve(value.items.map(e=>e.id));
-    });
-    signal.addEventListener('abort',cancel,{once:true});environmentList.refresh();
-  });
-}
 export async function discover(signal:AbortSignal){
-  const ids=await connected(signal),found=new Map<string,Found>();
+  const ids=(await readEnvironments(signal)).items.map(e=>e.id),found=new Map<string,Found>();
   for(const environmentId of ids){
     signal.throwIfAborted();
     const data=await appRequest('/api/components/discovery?'+new URLSearchParams({environmentId}),{signal}).catch(()=>null);

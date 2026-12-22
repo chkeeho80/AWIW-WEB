@@ -9,6 +9,8 @@ import {mountCharacterPick,mountCharacterRoom} from '../../../shared/character-c
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
+import '../../parts/create/comfy-off.ts';
+import {engineDown} from '../../../shared/comfy-engine.js';
 import {workStyles} from '../../parts/create/work-menu.ts';
 import {LoraPicker,pickerStyles} from '../../parts/create/lora-picker.ts';
 import {CharacterSession,type CharacterContext,type Picture} from '../../data/create-character.ts';
@@ -117,9 +119,10 @@ class CreateCharacter extends LitElement{
           @input=${(e:Event)=>{d.name=(e.target as HTMLInputElement).value;s.save()}}></label>
           ${space?referenceInput(s):nothing}</div>
         <div class="foot">${error?html`<span role="alert" title=${error}>${error}</span>`:nothing}
-          ${!cs.loading&&(!p.effectiveEnvironment(d)||!cs.catalog)?html`<button @click=${()=>s.run(()=>p.refresh())}>${koEn('연결 확인','Reconnect')}</button>`:nothing}
+          ${!cs.loading&&(!p.effectiveEnvironment(d)||!cs.catalog)&&!engineDown(p.effectiveEnvironment(d))?html`<button @click=${()=>s.run(()=>p.refresh())}>${koEn('연결 확인','Reconnect')}</button>`:nothing}
           ${chosen?roomActions(s):this.look.actions(s,faces)}</div>
       </section>
+      <awiw-comfy-off .engine=${p.effectiveEnvironment(d)} .launcher=${()=>s.ctx.navigate?.('comfy','launcher')}></awiw-comfy-off>
       <dialog class="sheet" id="settings" @close=${()=>this.picker.close()}>
         <form method="dialog"><button>${st('close')}</button></form><h2>${st('settingsTitle')}</h2>
         ${space?roomMenu(s,this.show):nothing}

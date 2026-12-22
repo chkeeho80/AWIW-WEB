@@ -26,6 +26,8 @@ import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, materialIllustration } from '../../../shared/prompts-materials.js';
 import { restoreImageMaterials } from '../../../shared/image-materials.js';
 import {outputSubfolder} from '../../data/creation-context.ts';
+import '../../parts/create/comfy-off.ts';
+import {engineDown} from '../../../shared/comfy-engine.js';
 import { koEn, t } from '../../../shared/i18n.js';
 import '../../../shared/locales/composer-image-materials.js';
 
@@ -35,6 +37,7 @@ type Context={
   storage:Storage|null;fetcher:typeof fetch;
   workStore:{load:(kind:string)=>Promise<unknown>;save:(kind:string,body:unknown,headers:unknown)=>Promise<unknown>};
   workControls:{mount:(root:ShadowRoot,signal:AbortSignal,current:()=>unknown,read:()=>Snapshot)=>void;fresh:(key?:string)=>void;take:()=>unknown};
+  watch?:(cb:()=>void,signal:AbortSignal)=>void;
   preparation:(value:unknown)=>{actionLabel:string;detail:string};
   toast:(message:string,details?:{kind:string})=>void;
   launcher:()=>void; openImage:(value:Target)=>void;openVideo:(value:Target)=>void;
@@ -142,6 +145,7 @@ class CreateImage extends LitElement {
       const height=this.clientHeight-this.root.querySelector<HTMLElement>('.dock')!.offsetHeight;
       if(height!==this.stageHeight){this.stageHeight=height;this.requestUpdate()}
     });
+    ctx.watch?.(()=>{if(!s.busy&&!s.loading)void s.refresh()},this.lifetime.signal);
     this.refreshTimer=window.setInterval(()=>{
       if(!document.hidden&&!s.busy&&!s.loading&&!this.automatic&&!this.remix.busy&&!s.catalog&&this.session.hasCurrent())void s.refresh();
     },8000);
@@ -456,7 +460,7 @@ class CreateImage extends LitElement {
   render(){
     if(!this.mounted||this.starting)return nothing;
     const s=this.s,w=s.work;
-    const hint=!s.catalog?this.context.preparation(s.builtin):null;
+    const hint=!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session)}
       <section class="stage" @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>
@@ -489,6 +493,7 @@ class CreateImage extends LitElement {
           s.error?html`<div class="notice" role="alert">${s.error} <button @click=${()=>s.refresh()}>${tr('retry')}</button></div>`:
           hint?html`<div class="notice">${hint.detail}</div>`:nothing}
       </section>
+      <awiw-comfy-off .engine=${w.environmentId} .launcher=${this.context.launcher}></awiw-comfy-off>
     </main>`;
   }
 }

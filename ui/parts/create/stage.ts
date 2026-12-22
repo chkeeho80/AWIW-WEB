@@ -20,6 +20,10 @@ export const createStyles=css`
     :host {--stage-offset:62px}
   }
   main {height:100%;display:grid;grid-template-rows:minmax(0,1fr) auto;position:relative;isolation:isolate;overflow:hidden;background:var(--stage-wash,var(--create-wash)),var(--color-on-accent)}
+  /* ComfyUI off (ui/parts/create/comfy-off.ts): one line under the composer, which steps up to make room. */
+  main>awiw-comfy-off {position:absolute;left:50%;bottom:20px;translate:-50%}
+  main>:is(.dock,.composer,.console) {transition:translate var(--duration-slow) var(--ease-motion)}
+  main:has(>awiw-comfy-off[data-on])>:is(.dock,.composer,.console) {translate:0 -42px}
   .ideas {display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
   .ideas button,.ideas a {border-radius:var(--radius-pill);border:1px solid var(--create-line);height:32px;display:flex;align-items:center;gap:7px;padding:0 14px;font-size:var(--font-size-create-compact);color:var(--create-muted);background:color-mix(in srgb,var(--create-paper) 3%,transparent)}
   .prompt {display:block;width:calc(100% - 32px);margin:6px 16px 0;padding:4px 0;min-height:32px;max-height:18vh;line-height:1.5;field-sizing:content;resize:none;border:none;outline:none;font-size:var(--font-size-create-prompt);background:transparent}
