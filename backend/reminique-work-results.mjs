@@ -5,7 +5,7 @@ import { paletteOf } from './reminique-palette.mjs';
 import { randomUUID } from 'node:crypto';
 import { completedOutput, currentAsset, runKey, revisionKey, matchingJobs, visitImageFiles,
   matchesOutputTime, newWorkRuns, savedTimeLookup, visitResultReceipts } from './reminique-evidence.mjs';
-import { projectKey, cardKey, preferenceContext } from './reminique-preference-scope.mjs';
+import { projectKey, cardKey } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
 import { feedbackKey, matches } from './reminique-work-controls.mjs';
 import { resultTopics } from './reminique-result-feedback.mjs';
@@ -78,18 +78,20 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     const {scope,blocked}=settings();
     if(!scope)return;
     const db=open(),time=now();
-    const outcomes=db.prepare('SELECT * FROM memory_edit_outcomes WHERE asset=? AND kind=? AND scene=? AND at>? AND at<=?');
-    const insert=db.prepare('INSERT OR IGNORE INTO memory_result_runs VALUES(?,?,?,?,?,?,?)');
+    // The owner already pins this work, scene/card and permission epoch.
+    // Genre describes the original suggestion, not the identity of the job.
+    const outcomes=db.prepare('SELECT * FROM memory_edit_outcomes WHERE asset=? AND kind=? AND at>? AND at<=?');
+    const insert=db.prepare(`INSERT OR IGNORE INTO memory_result_runs
+      (run,slot,owner,field,scope,source,at,kind,scene,proposed,outcome,accepted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
     for(const {work,kind,source,scene,item,draft,run,slot,created} of added){
       if(!run||!Number.isSafeInteger(slot)||slot<(source==='composer'&&kind!=='video'?-1:0))continue;
       const text=String(kind==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||requestIntent(requestWords(text))!=='standard')continue;
-      const owner=feedbackKey(work,scene,scope),context=preferenceContext(kind,text);
-      if(!context)continue;
-      for(const r of outcomes.all(owner,kind,context,time-age,time)){
+      const owner=feedbackKey(work,scene,scope);
+      for(const r of outcomes.all(owner,kind,time-age,time)){
         if(!applied(r)||!usable(r,blocked)||source==='editor'&&!(created>=r.at&&created<=time))continue;
         if(matches({surface,canvas:surface==='canvas',scene,field:r.field},JSON.parse(r.proposed),item))
-          insert.run(run,slot,owner,r.field,scope,source,time);
+          insert.run(run,slot,owner,r.field,scope,source,time,r.kind,r.scene,r.proposed,r.outcome,r.at);
       }
     }
   }
@@ -99,19 +101,18 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     if(!row.stamp||results.revision(row.asset)!==row.stamp||
         row.parent&&results.revision(row.parent)!==row.parentStamp)return false;
     if(db.prepare('SELECT 1 FROM excluded WHERE asset IN (?,?)').get(row.asset,row.parent))return false;
-    const link=db.prepare('SELECT owner,run,parent FROM memory_result_links WHERE asset=? AND field=?');
+    const link=db.prepare('SELECT owner,run,parent,slot FROM memory_result_links WHERE asset=? AND field=?');
     const saved=db.prepare('SELECT stamp FROM memory_result_feedback WHERE asset=? AND field=?');
     const home=db.prepare(`SELECT o.proposed,o.outcome,o.at FROM memory_edit_outcomes o
       JOIN memory_result_feedback f USING(asset,field)
       WHERE o.asset=? AND o.field='shape' AND f.stamp=? AND f.delivery='match'`);
-    const valid=db.prepare(`SELECT o.proposed,o.outcome,o.at FROM memory_result_runs r
-      JOIN memory_edit_outcomes o ON o.asset=r.owner AND o.field=r.field
-      WHERE r.run=? AND r.slot=? AND r.owner=? AND r.field=? AND r.scope=?`);
+    const valid=db.prepare(`SELECT proposed,outcome,accepted AS at FROM memory_result_runs
+      WHERE run=? AND slot=? AND owner=? AND field=? AND scope=?`);
     return row.fields.every(r=>{
       const o=r.home?home.get(row.parent,row.parentStamp):valid.get(r.run,r.slot,r.owner,r.field,row.scope);
       if(!o||o.proposed!==r.proposed||!applied(o)||o.at!==r.at||o.at<=now()-age)return false;
       const prior=saved.get(row.asset,r.field),l=link.get(row.asset,r.field);
-      return !prior||prior.stamp===row.stamp&&l?.owner===r.owner&&l.run===r.run&&l.parent===row.parent;
+      return !prior||prior.stamp===row.stamp&&l?.owner===r.owner&&l.run===r.run&&l.slot===(r.slot??null)&&l.parent===row.parent;
     });
   }
 
@@ -121,9 +122,9 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     const {scope,blocked}=settings(),time=now(),db=open();
     if(!scope||!workMedia)return {items:[]};
     const runs=new Map();
-    for(const r of db.prepare(`SELECT r.run,r.slot,r.owner,r.source,r.at AS attached,o.*
-      FROM memory_result_runs r JOIN memory_edit_outcomes o ON r.owner=o.asset AND r.field=o.field
-      WHERE r.scope=? AND o.at>? AND o.at<=r.at AND r.at<=? ORDER BY r.at DESC`).iterate(scope,time-age,time)){
+    for(const r of db.prepare(`SELECT run,slot,owner,source,at AS attached,kind,scene,field,proposed,outcome,accepted AS at
+      FROM memory_result_runs WHERE scope=? AND accepted>? AND accepted<=at AND at<=? ORDER BY at DESC`)
+      .iterate(scope,time-age,time)){
       if(!applied(r)||!usable(r,blocked))continue;
       if(!runs.has(r.run))runs.set(r.run,[]);
       runs.get(r.run).push({...r,value:JSON.parse(r.proposed)});
@@ -278,7 +279,8 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
         if(!previous){
           match=results.store(db,asset,r,review,stamp);
           if(!db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=? AND field=?').get(asset,r.field))continue;
-          db.prepare('INSERT INTO memory_result_links VALUES(?,?,?,?,?)').run(asset,r.field,r.owner,r.run,parent);
+          db.prepare('INSERT INTO memory_result_links(asset,field,owner,run,parent,slot) VALUES(?,?,?,?,?,?)')
+            .run(asset,r.field,r.owner,r.run,parent,r.slot??null);
           changed=true;
         }
         if(!match)continue;

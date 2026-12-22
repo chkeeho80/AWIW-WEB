@@ -174,6 +174,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {
     const cutoff=now()-90*day;
+    // Expire the original comparison even if a newer workspace revision
+    // keeps the editable outcome alive. A per-asset exclusion is narrower.
+    db.prepare(`DELETE FROM memory_result_links WHERE (run,slot,owner,field) IN
+      (SELECT run,slot,owner,field FROM memory_result_runs WHERE accepted<=?)`).run(cutoff);
+    db.prepare('DELETE FROM memory_result_runs WHERE accepted<=?').run(cutoff);
     for(const table of timedTables)db.prepare(`DELETE FROM ${table} WHERE at<=?`).run(cutoff);
   }
   async function recall(body,readStated){

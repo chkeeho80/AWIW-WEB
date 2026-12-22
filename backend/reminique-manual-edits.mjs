@@ -2,7 +2,7 @@ import { localDay } from '../shared/local-day.js';
 import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionHints } from './reminique-expression.mjs';
 import { useSuggestions } from './reminique-use-patterns.mjs';
-import { setupResultFeedback } from './reminique-result-feedback.mjs';
+import { linkedRunSql, setupResultFeedback } from './reminique-result-feedback.mjs';
 import { knownSettings, setupEditUnits, combinationReader, conditionalEdits } from './reminique-combinations.mjs';
 import { automaticTopics, duration } from './reminique-intent.mjs';
 import { alignShot } from './reminique-picture.mjs';
@@ -440,8 +440,10 @@ export function storeEditOutcomes(db,asset,rows,blocked,now,onInsert){
 function outcomeHistory(db,blocked,filter,args,project,now){
   const groups=new Map();
   // Count the proposal once even when it reached several distinct outputs.
-  const linked=db.prepare(`SELECT delivery,reused,picked,choice,responded FROM memory_result_links
-    JOIN memory_result_feedback USING(asset,field) WHERE owner=? AND field=?`);
+  const linked=db.prepare(`SELECT delivery,reused,picked,choice,responded,r.accepted FROM memory_result_links l
+    JOIN memory_result_feedback USING(asset,field)
+    ${linkedRunSql}
+    WHERE l.owner=? AND l.field=?`);
   const query=db.prepare(`SELECT asset,kind,scene,field,proposed,outcome,at,delivery,reused,picked,choice,responded,
     CASE WHEN asset GLOB 'work:canvas:*' THEN 'director' WHEN asset GLOB 'work:*' THEN 'composer' END AS origin
     FROM memory_edit_outcomes LEFT JOIN memory_result_feedback USING(asset,field)
@@ -459,15 +461,17 @@ function outcomeHistory(db,blocked,filter,args,project,now){
     row[outcome]++;
     const outputs=linked.all(asset,field);
     if(!origin)outputs.push(observation);
-    for(const {delivery,reused,picked,choice,responded} of outputs){
+    for(const {delivery,reused,picked,choice,responded,accepted} of outputs){
+      if(accepted!=null&&accepted<=now-days90)continue;
       if(!delivery||kind==='voice'&&blocked.has('voiceRequest'))continue;
       const result=row.results??={match:0,different:0,uncertain:0,reused:0,picked:0,again:0,ask:0};
       result[delivery]++;
       result.reused+=reused;
       result.picked+=picked;
-      if(choice&&responded>=at&&responded<=now){
+      if(choice&&responded>=(accepted??at)&&responded<=now){
         result[choice]++;
-        if(!row.latest||responded>row.latest.at||responded===row.latest.at&&choice==='ask')
+        // Retain the historical answer without overriding a later correction.
+        if(responded>=at&&(!row.latest||responded>row.latest.at||responded===row.latest.at&&choice==='ask'))
           row.latest={at:responded,choice};
       }
     }
