@@ -5,19 +5,14 @@
 // ComfyUI environment uses the exact local file.
 import { t } from '../shared/i18n.js';
 import './locales/composer-lora-picker.js';
-import { presentationFromAsset } from './composer-lora-assets.js';
+import { presentationFromAsset, verifiedLora, validName as validFile, normalizeName as nameKey, modelStem as stem, findModelAsset, loraSearch } from '../shared/composer-lora-assets.js';
 import { loadWorkspaceStyles } from './lazy-workspace.js';
 import { escapeHtml as defaultEscapeHtml } from '../shared/html-escape.js';
 import { appRequestInit } from '../shared/app-request.js';
 
 const tr = (key, values) => t('composerLoraPicker.' + key, values);
-const nameKey = value => String(value || '').replaceAll('\\', '/');
 const baseName = value => nameKey(value).split('/').pop();
-const stem = value => baseName(value).replace(/\.[a-z0-9]+$/i, '');
-const validFile = value => typeof value === 'string' && value.length > 0 && value.length <= 1024
-  && !/[\u0000-\u001f]/.test(value) && !/^(?:[a-z]:|\/)/i.test(nameKey(value))
-  && !nameKey(value).split('/').some(part => !part || part === '.' || part === '..');
-const PAGE = 120, MOST = 1200, SIDE_FILES = new Set(['loras', 'vae', 'text_encoders', 'clip', 'clip_vision', 'embeddings', 'controlnet', 'upscale_models']);
+const PAGE = 120, MOST = 1200;
 const TONES = ['#f0997b', '#afa9ec', '#5dcaa5', '#ed93b1', '#85b7eb', '#fac775', '#97c459', '#d3d1c7'];
 const tone = text => TONES[[...String(text)].reduce((sum, char) => sum + char.charCodeAt(0), 0) % TONES.length];
 let serial = 0;
@@ -54,14 +49,7 @@ export function createComposerLoraPicker({ escapeHtml, fetcher = (...args) => fe
 
   // Which family the model in use belongs to: the app's own record of that model file says it.
   async function findBase(names) {
-    for (const name of names.filter(validFile).slice(0, 4)) {
-      try {
-        const data = await request('/api/models?' + new URLSearchParams({ status: 'available', scope: 'models', q: stem(name), limit: '40' }));
-        const hit = (data.items || []).find(row => !SIDE_FILES.has(row.group) && baseName(row.file).toLowerCase() === baseName(name).toLowerCase() && row.base && row.base !== 'Unknown');
-        if (hit) return hit.base;
-      } catch (failure) { if (failure.name === 'AbortError') throw failure; }
-    }
-    return '';
+    return (await findModelAsset(names, request))?.base || '';
   }
 
   async function load() {
@@ -71,9 +59,7 @@ export function createComposerLoraPicker({ escapeHtml, fetcher = (...args) => fe
     loading = true; error = ''; items = []; total = 0; rot = target = 0; paint();
     try {
       for (let offset = 0; offset < MOST; offset += PAGE) {
-        const parameters = new URLSearchParams({ group: 'loras', status: 'available', scope: 'models', q: word, sort: 'name', limit: String(PAGE), offset: String(offset) });
-        if (fit) parameters.set('base', model.base);
-        const data = await request('/api/models?' + parameters, undefined, listController);
+        const data = await request(loraSearch(word, fit && model.base, offset, PAGE), undefined, listController);
         if (!current(own) || listing !== listSerial) return;
         if (!Array.isArray(data.items)) throw new Error(tr('requestFailed'));
         const rows = data.items.filter(item => item && typeof item.id === 'string').map(fromAsset);
@@ -177,7 +163,7 @@ export function createComposerLoraPicker({ escapeHtml, fetcher = (...args) => fe
         if (typeof asset.fileRevision !== 'string' || !asset.fileRevision) throw new Error(tr('unverified'));
         const mapping = await request(`/api/comfy/environments/${encodeURIComponent(env)}/lora-transfer`, { modelId: asset.id, fileRevision: asset.fileRevision });
         if (!current(own)) return;
-        if (mapping.verified !== true || mapping.environmentId !== env || mapping.modelId !== asset.id || mapping.fileRevision !== asset.fileRevision || !validFile(mapping.lora?.name)) throw new Error(tr('unverified'));
+        if (!verifiedLora(mapping,asset,env)) throw new Error(tr('unverified'));
         name = mapping.lora.name; verified.set(asset.id, name);
         presentation = presentationFromAsset(asset, { trainedWords: mapping.lora.trainedWords });
       } else if (!files.includes(name)) return;

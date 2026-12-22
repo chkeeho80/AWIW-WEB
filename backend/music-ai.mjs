@@ -299,6 +299,7 @@ function summary(run) {
   const brief = run.writingInput || run.input;
   return {
     id: run.id, kind: run.kind, status: run.status, phase: run.phase,
+    ...(run.clientRequestId ? {clientRequestId:run.clientRequestId} : {}),
     createdAt: run.createdAt, updatedAt: run.updatedAt, finishedAt: run.finishedAt,
     title: brief.materials.theme.slice(0, 100) || brief.style.slice(0, 100) || (run.kind === 'refine' ? 'Refine lyrics' : run.kind === 'ideas' ? 'Song ideas' : 'Lyric candidates'),
     ...(run.sourceIdea ? { sourceIdea: clone(run.sourceIdea) } : {}),
@@ -442,6 +443,9 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
   async function startRun(body) {
     assertOpen();
     // Normalize before awaiting so caller edits cannot change the request snapshot.
+    // Echo a caller's receipt in the summary, without copying lyrics into history listings.
+    const clientRequestId=body?.clientRequestId;
+    if (clientRequestId !== undefined && (typeof clientRequestId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(clientRequestId))) throw fail(400, 'Invalid music writing request identifier.');
     const input = normalizeMusicAiInput(body), writingInput = selectedIdeaInput(input), state = await runtime.status();
     assertOpen();
     const modelId = (state.selectedModelIds || state.defaultModelIds || [])[0];
@@ -455,6 +459,7 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
     const run = {
       id: 'music_ai_' + randomUUID(), kind: input.kind, status: 'queued', phase: 'queued',
       createdAt, updatedAt: createdAt, finishedAt: '', input, error: '', cancelRequested: false,
+      ...(clientRequestId ? {clientRequestId} : {}),
       ...(writingInput ? { sourceIdea: clone(input.sourceIdea), writingInput } : {}),
       completedStages: 0, totalStages: count, currentCandidateId: '',
       candidates: Array.from({ length: count }, (_, index) => ({ id: 'music_candidate_' + randomUUID(), title: '', style: '', lyrics: '', summary: '', ...(input.kind === 'ideas' || writingInput ? { materials: {} } : {}), approachId: input.kind === 'refine' ? 'refine' : writingInput?.selectedIdea.approachId || approaches[index % approaches.length].id, status: 'pending', error: '', modelId })),

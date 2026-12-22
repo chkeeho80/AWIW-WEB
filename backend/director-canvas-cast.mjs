@@ -9,7 +9,7 @@ import { randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { waitForJob, jobMoved } from './job-wait.mjs';
-import { APPEARANCE_GROUPS, createCharacterDraft, characterCandidatePrompt } from '../src/character-studio-state.js';
+import { APPEARANCE_GROUPS, createCharacterDraft, characterCandidatePrompt } from '../shared/character-studio-state.js';
 import { fail } from './app-error.mjs';
 
 // What a person looks like, in the Character owner's own choices. Clothes are left at its neutral default: a

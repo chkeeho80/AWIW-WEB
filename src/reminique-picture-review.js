@@ -1,7 +1,7 @@
 import { memoryData, mediaFile as file } from '../ui/data/reminique.js';
 import { element as add, button } from '../ui/parts/element.ts';
 import { koEn as l } from '../shared/i18n.js';
-import { waveformPaths } from './gallery-audio-waveforms.js';
+import { waveformPaths } from '../shared/gallery-audio-waveforms.js';
 
 const labels = {
   imageShape:['화면 방향','Orientation'], photoTemperature:['색감','Color'], photoContrast:['명암 대비','Contrast'], photoSaturation:['채도','Saturation'],

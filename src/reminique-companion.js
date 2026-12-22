@@ -8,7 +8,7 @@ import { mountImpressions } from './reminique-impressions.js';
 import { mountAssociation } from './reminique-association.js';
 import { mountExperience } from './reminique-experience.js';
 import { mountPersonality } from './reminique-personality.js';
-import { topicName, valueName } from './reminique-labels.js';
+import { topicName, valueName } from '../shared/reminique-labels.js';
 
 const storageKey='awiw.reminique.star';
 const areas=['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai'];
@@ -385,7 +385,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
         draft.focus({preventScroll:true});
     }
   }
-  function modal() {return document.fullscreenElement || document.querySelector('dialog:modal');}
+  function modal() {return document.fullscreenElement || document.body.hasAttribute('data-shadow-modal') || document.querySelector('dialog:modal');}
   function open() {
     if (modal()) return;
     if (continuity.hasOffer()) {continuity.take();return;}

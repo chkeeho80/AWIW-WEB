@@ -1,3 +1,4 @@
+import {activeCreationWork,activeCreationRoot} from '../shared/active-creation.js';
 import { continuity as api } from '../ui/data/reminique.js';
 import { element, button } from '../ui/parts/element.ts';
 import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
@@ -6,19 +7,19 @@ import { episodeQuestion, episodeText } from '../shared/reminique-episodes.js';
 import { workQuestion } from '../shared/reminique-work-questions.js';
 import { matchesWorkContext, stepLabel } from '../shared/reminique-work-steps.js';
 import { activityLabel, asksWorkHistory } from '../shared/reminique-work-activity.js';
-import { reasonLabel } from './reminique-labels.js';
+import { reasonLabel } from '../shared/reminique-labels.js';
 import { propose } from './reminique-connections.js';
 import { sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { recallLabel, recallIntent, renderRecall } from '../ui/screens/reminique/recall.js';
 
-const areas={'composer/video':'video','composer/image':'image','composer/music':'music','composer/voice':'voice',
+const areas={'composer/video':'video','composer/image':'image','edit/image':'image','composer/music':'music','composer/voice':'voice',
   'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
 const here=()=>areas[location.hash.slice(1).split('?')[0]];
 // The active tab identifies a work. Only a loaded, single result player
 // identifies an output. The server checks ownership and source revision.
 export function displayedEditResult(work){
   if(work?.kind!=='edit'||document.hidden)return;
-  const videos=document.querySelectorAll('[data-ev-stage] video[data-ev-result]');
+  const videos=activeCreationRoot(document,work.kind).querySelectorAll('[data-ev-stage] video[data-ev-result]');
   const video=videos[0];
   if(videos.length!==1||video.dataset.evWork!==work.id||video.error||video.readyState<2||
       video.closest('[hidden]')||!video.getClientRects().length)return;
@@ -99,7 +100,7 @@ export function currentWork() {
   if(!kind)return {};
   const target=kind==='edit'?'edit-video':kind;
   const id=kind==='canvas'?document.querySelector('[data-reminique-board]')?.dataset.reminiqueBoard:
-    document.querySelector('[data-composer-workbar="'+target+'"] .composer-work-tab.is-active[data-work-tab]')?.dataset.workTab;
+    activeCreationWork(document,kind)??document.querySelector('[data-composer-workbar="'+target+'"] .composer-work-tab.is-active[data-work-tab]')?.dataset.workTab;
   return id && /^[a-zA-Z0-9][\w-]{0,199}$/.test(id)?{work:{kind,id}}:{};
 }
 export function localIntent(text,offline=false) {

@@ -4,22 +4,9 @@
   --workspace-progress-motion:220ms;
   --workspace-progress-animation:workspace-progress-scan 1.8s ease-in-out infinite;
 }
-body[data-workspace] :is(.ci-workspace,.cv-workspace,.cm-workspace,.cr-workspace) { gap:10px; }
-body[data-workspace] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar) {
-  align-items:center; gap:8px 12px; padding-bottom:8px; margin:0; min-width:0;
-}
-body[data-workspace] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar,.cv-project-bar,.ci-mode-bar,.studio-topbar,.studio-editor-header,.c-search-query) :is(.button,.choice-picker-trigger,select,input:not([type=checkbox]):not([type=radio])):not(:where(.composer-workbar *)) {
-  min-height:var(--workspace-control-height); padding:6px 9px; font-size:12px; line-height:1.4;
-}
-body[data-workspace] :is(.ci-context,.ci-environment,.cv-context,.cv-environment,.cm-context,.cm-environment,.cr-context,.cv-memory-control) { gap:8px 10px; }
-body[data-workspace] :is(.ci-context,.cv-project-bar,.cv-memory-control) .field { margin:0; gap:8px; font-size:11px; }
 
 /* The measured height supplied by ResizeObserver remains authoritative. */
 
-body[data-workspace=composer] .cv-project-bar { gap:7px; min-width:0; }
-body[data-workspace=composer] .cv-project-bar > .field > span { white-space:nowrap; }
-body[data-workspace=composer] .cv-project-bar > [data-cv-storage] { max-width:190px; }
-body[data-workspace=composer] .cv-timeline-workspace { max-width:none; }
 
 
 
@@ -42,10 +29,6 @@ body[data-workspace=composer] .cv-timeline-workspace { max-width:none; }
 }
 @keyframes workspace-progress-scan { from { background-position:120% 0; } to { background-position:-120% 0; } }
 
-@media(max-width:720px) {
-  body[data-workspace=composer] :is(.ci-toolbar,.cv-toolbar,.cm-toolbar,.cr-toolbar) { gap:8px; }
-  body[data-workspace=composer] .cv-project-bar > [data-cv-storage] { max-width:none; }
-}
 :root[data-motion=reduced] { --workspace-progress-motion:0ms; --workspace-progress-animation:none; }
 @media(prefers-reduced-motion:reduce) {
   :root:not([data-motion=full]) { --workspace-progress-motion:0ms; --workspace-progress-animation:none; }

@@ -17,31 +17,6 @@ function panelSizeOwner(key) {
   } catch { return null; }
 }
 
-// Migrate only this exact splitter's old value, and only remove it after the new
-// copy is confirmed. A blocked write must not discard a usable saved width.
-export function readPanelSizePreference(storage, owner, variable) {
-  const key = panelSizePreferenceKey(owner, variable); if (!key || !storage) return null;
-  let legacy;
-  try {
-    const saved = storage.getItem(key); if (saved != null) return saved;
-    legacy = storage.getItem(`${owner}.${variable}`);
-  } catch { return null; }
-  if (legacy != null) try {
-    storage.setItem(key, legacy);
-    if (storage.getItem(key) === legacy) storage.removeItem(`${owner}.${variable}`);
-  } catch { /* retain the old value if copying or removal is unavailable */ }
-  return legacy ?? null;
-}
-
-export function clearPanelSizePreference(storage, owner, variable) {
-  const key = panelSizePreferenceKey(owner, variable); if (!key || !storage) return false;
-  let cleared = true;
-  for (const name of [key, `${owner}.${variable}`]) try {
-    storage.removeItem(name); if (storage.getItem(name) !== null) cleared = false;
-  } catch { cleared = false; }
-  return cleared;
-}
-
 // Widths are separate from collapse preferences, drafts and generation dimensions.
 // Compatibility cleanup for widths saved before the shared namespace existed.
 // New panels use panelSizePreferenceKey automatically; do not add them here.
@@ -90,17 +65,3 @@ export function resetPanelSizes({view = globalThis.window, storage} = {}) {
   return {persisted, removed};
 }
 
-export function subscribePanelSizeReset(view, reset) {
-  if (!view?.addEventListener) return () => {};
-  const onStorage = event => {
-    if (event.key !== PANEL_SIZE_RESET_KEY || event.newValue === null || event.newValue === event.oldValue) return;
-    try { if (event.storageArea && event.storageArea !== view.localStorage) return; } catch { return; }
-    reset();
-  };
-  view.addEventListener(PANEL_SIZE_RESET_EVENT, reset);
-  view.addEventListener('storage', onStorage);
-  return () => {
-    view.removeEventListener(PANEL_SIZE_RESET_EVENT, reset);
-    view.removeEventListener('storage', onStorage);
-  };
-}

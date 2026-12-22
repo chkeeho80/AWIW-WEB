@@ -3,7 +3,7 @@ import { editLabel } from '../shared/reminique-work-activity.js';
 import { getLocale, koEn as L } from '../shared/i18n.js';
 import { term } from './reminique.js';
 import { tones } from './reminique-layout.js';
-import { valueName } from './reminique-labels.js';
+import { valueName } from '../shared/reminique-labels.js';
 import { showPictureReview } from './reminique-picture-review.js';
 import { renderModelExperience } from './reminique-model-experience.js';
 

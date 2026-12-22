@@ -1,0 +1,1 @@
+var a=/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]/u,n=/"[^"]{1,8000}"|“[^”]{1,8000}”|‘[^’]{1,8000}’|(?<![\p{L}\p{N}])'[^']{1,8000}'(?![\p{L}\p{N}])/gu;function o({replacementPrompt:u="",scenePrompt:e=""}={}){return[u,e].some(t=>a.test(t.replace(n,"")))}export{o as a};

@@ -7,7 +7,7 @@ import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 import { fail } from './app-error.mjs';
-import { COMPOSER_WORK_LIMIT } from '../src/composer-work-merge.js';
+import { COMPOSER_WORK_LIMIT } from '../shared/composer-work-merge.js';
 import { isObject as object } from './plain-values.mjs';
 
 const kinds=['image','music','voice','motion'];

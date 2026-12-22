@@ -1,7 +1,7 @@
 import { memoryData } from '../ui/data/reminique.js';
 import { getLocale, koEn as L } from '../shared/i18n.js';
 import { styleFields } from '../shared/reminique-style-fields.js';
-import { topicName, valueName, reasonLabel } from './reminique-labels.js';
+import { topicName, valueName, reasonLabel } from '../shared/reminique-labels.js';
 import { relationshipPanel, relationshipAction } from './reminique-relationship.js';
 
 function styleEvidence(topic){

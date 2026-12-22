@@ -1,5 +1,5 @@
-.button.asset-delete-danger,.button[data-asset-delete]{color:#b42332;background:#fff1f1;border-color:#e6a1a7}
-.button.asset-delete-danger:hover,.button[data-asset-delete]:hover{color:#fff;background:#b42332;border-color:#b42332}
+.button.asset-delete-danger{color:#b42332;background:#fff1f1;border-color:#e6a1a7}
+.button.asset-delete-danger:hover{color:#fff;background:#b42332;border-color:#b42332}
 .asset-delete-dialog{box-sizing:border-box;width:min(560px,calc(100vw - 32px));max-height:calc(100dvh - 40px);overflow:auto;padding:24px;border:1px solid var(--line,#d7dfda);border-radius:16px;background:var(--surface,#fff);color:var(--text,#22312d);box-shadow:0 24px 80px #0005}
 .asset-delete-dialog::backdrop{background:#07100e88;backdrop-filter:blur(3px)}
 .asset-delete-dialog header,.asset-delete-dialog footer{display:flex;align-items:center;justify-content:space-between;gap:16px}
@@ -9,19 +9,16 @@
 .asset-delete-dialog dl{display:grid;gap:14px}.asset-delete-dialog dl>div{display:grid;grid-template-columns:88px minmax(0,1fr);gap:12px;font-size:13px}.asset-delete-dialog dt{opacity:.65}.asset-delete-dialog dd{margin:0;overflow-wrap:anywhere;line-height:1.5}
 .asset-delete-note{font-size:12px;opacity:.7}.asset-delete-error{padding:12px;border:1px solid #d95a67;border-radius:8px;color:#b42332;background:#fff1f1}
 .asset-delete-pending{padding:12px 14px;background:var(--surface-2,#f0f4f2);border:1px solid var(--line,#d7dfda);border-radius:8px;font-size:13px}.asset-delete-pending strong{display:block;margin-bottom:4px}
-[data-theme="dark"] .button.asset-delete-danger,[data-theme="dark"] .button[data-asset-delete]{color:#ffabb3;background:#40252a;border-color:#9b4650}
-[data-theme="dark"] .button.asset-delete-danger:hover,[data-theme="dark"] .button[data-asset-delete]:hover{color:#fff;background:#ac3645}
+[data-theme="dark"] .button.asset-delete-danger{color:#ffabb3;background:#40252a;border-color:#9b4650}
+[data-theme="dark"] .button.asset-delete-danger:hover{color:#fff;background:#ac3645}
 [data-theme="dark"] .asset-delete-step{color:#ffabb3}[data-theme="dark"] .asset-delete-error{color:#ffabb3;background:#40252a}
 .asset-delete-dialog[open]{display:flex;flex-direction:column;overflow:hidden;width:min(640px,calc(100vw - 32px));padding:20px;gap:16px}
 .asset-delete-dialog header,.asset-delete-dialog footer{flex:none}.asset-delete-dialog h2{margin:5px 0 0}.asset-delete-dialog footer{margin-top:0;padding-top:14px;border-top:1px solid var(--line)}
 .asset-operation-body{min-height:0;overflow:auto;padding-right:4px}.asset-operation-count{font-size:12px;font-weight:650;margin:0 0 8px}
 .asset-operation-targets,.asset-operation-results{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;max-height:230px;overflow:auto}.asset-operation-targets li,.asset-operation-results li{padding:10px 12px;overflow-wrap:anywhere}.asset-operation-targets li+li,.asset-operation-results li+li{border-top:1px solid var(--line)}.asset-operation-targets strong,.asset-operation-results strong{font-size:13px}.asset-operation-targets small,.asset-operation-results span{display:block;font-size:11px;margin-top:3px;color:var(--muted);overflow-wrap:anywhere}
 .button.asset-delete-permanent{background:#b42332;color:#fff}.button.asset-delete-permanent:hover{background:#8f1723}
-.asset-move-source{display:grid;gap:7px;font-size:12px}.asset-move-source select{width:100%;min-height:38px}.asset-move-location{display:flex;align-items:center;gap:10px;margin:12px 0}.asset-move-location code{font-size:12px;overflow-wrap:anywhere}.asset-move-folders{display:grid;gap:3px;max-height:min(260px,30dvh);overflow:auto;padding:4px;border:1px solid var(--line);border-radius:8px}.asset-move-folders .button{justify-content:flex-start;text-align:left;background:transparent;border-color:transparent}.asset-move-folders .button:hover{background:var(--surface-2,#f1f4ef)}.asset-move-folders p{padding:0 10px;font-size:12px}.asset-move-destination{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface-2,#f1f4ef);margin-bottom:12px;overflow-wrap:anywhere}.asset-move-destination small{color:var(--muted)}
-[data-asset-move-source].asset-drop-target{outline:2px solid var(--accent,#3c856c);outline-offset:-2px;background:var(--accent-soft,#e0eee7)}
 @media(max-width:600px){.asset-delete-dialog footer{gap:8px}.asset-delete-dialog footer>.button{flex:1 1 auto}.asset-delete-dialog[open]{padding:16px}.asset-delete-dialog h2{font-size:18px}}
 
-.asset-move-source select{box-sizing:border-box;color:var(--ink);background:var(--surface-2,#f1f4ef);border:1px solid var(--line);border-radius:7px;padding:9px 11px;font:inherit}
 
 /* ---- one look for move, delete and record removal: a quiet glass sheet, pill buttons, no boxes inside boxes ---- */
 dialog.asset-delete-dialog,dialog.asset-delete-dialog[open]{width:min(560px,calc(100vw - 32px));padding:26px 26px 20px;gap:18px;border:0;border-radius:24px;background:rgba(24,23,21,.94);backdrop-filter:blur(30px) saturate(1.3);color:#ecebe7;box-shadow:0 40px 120px rgba(0,0,0,.7),inset 0 0 0 1px rgba(255,255,255,.08)}
@@ -56,70 +53,11 @@ dialog.asset-delete-dialog .asset-delete-check input{accent-color:#d8f36a}
 dialog.asset-delete-dialog .asset-delete-check small{margin-top:4px;font-size:12px;color:#8c8a82;opacity:1}
 dialog.asset-delete-dialog .asset-delete-note{margin:0;font-size:12px;color:#6f6d66;opacity:1}
 dialog.asset-delete-dialog .asset-delete-error{padding:0 0 0 12px;border:0;border-left:2px solid #f0785f;border-radius:0;background:none;color:#ffb5a3}
-dialog.asset-delete-dialog .asset-move-destination{padding:0 0 0 12px;border:0;border-left:2px solid rgba(255,255,255,.14);border-radius:0;background:none}
 dialog.asset-delete-dialog dl>div{font-size:13px}
 dialog.asset-delete-dialog dt{color:#8c8a82;opacity:1}
-dialog.asset-delete-dialog .asset-move-source{gap:8px;font-size:12.5px;color:#8c8a82}
-dialog.asset-delete-dialog .asset-move-source select{min-height:42px;padding:0 14px;border:0;border-radius:14px;background:rgba(255,255,255,.07);color:#ecebe7;font-size:13.5px}
-dialog.asset-delete-dialog .asset-move-location code{font-size:12px;color:#b9b7af;background:none}
-dialog.asset-delete-dialog .asset-move-folders{padding:0;border:0;border-radius:0;gap:2px;margin-bottom:12px;scrollbar-width:thin}
-dialog.asset-delete-dialog .asset-move-folders .button{height:36px;padding:0 12px;border-radius:12px;background:none;font-weight:400}
-dialog.asset-delete-dialog .asset-move-folders .button:hover:not(:disabled){background:rgba(255,255,255,.08)}
-dialog.asset-delete-dialog .asset-move-location .button{height:32px;padding:0 13px}
 dialog.asset-delete-dialog .muted{color:#8c8a82}
 /* choosing which missing-file records go: rows grouped under their folder, all chosen at first */
-.rr-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 8px}.rr-head .asset-operation-count{margin:0}
-.rr-all{padding:5px 12px;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--ink,#ecebe4);font:inherit;font-size:12px;cursor:pointer;transition:background .16s}.rr-all:hover{background:rgba(255,255,255,.13)}
-.rr-list{box-sizing:border-box;grid-template-columns:minmax(0,1fr);max-height:min(380px,calc(100dvh - 340px));overflow:auto;padding:2px 4px 2px 0;display:grid;gap:10px}
-.rr-group{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
-.rr-row,.rr-folder{box-sizing:border-box;min-width:0;display:flex;align-items:center;gap:10px;width:100%;min-height:32px;padding:5px 10px;border:0;border-radius:9px;background:none;color:var(--ink,#ecebe4);font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:background .16s,opacity .2s}
-.rr-row span,.rr-folder span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rr-row{padding-left:34px;opacity:.42}.rr-row.is-on{opacity:1}
-.rr-row:hover,.rr-folder:hover{background:rgba(255,255,255,.06)}
-.rr-folder{font-size:12px;color:var(--muted,#a8a69e);background:rgba(255,255,255,.035)}.rr-folder em{margin-left:auto;flex:none;font-style:normal;font-variant-numeric:tabular-nums;color:var(--subtle,#7b7c83)}
-.rr-tick{flex:none;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28);transition:background .16s,box-shadow .16s}
-.rr-tick svg{width:12px;height:12px;fill:none;stroke:#141412;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .16s}
-:is(.rr-row,.rr-folder).is-on .rr-tick{background:#e9e7df;box-shadow:none}:is(.rr-row,.rr-folder).is-on .rr-tick svg{opacity:1}
-.rr-folder.is-some .rr-tick{box-shadow:inset 0 0 0 1.5px #e9e7df;background:radial-gradient(circle,#e9e7df 0 3px,transparent 3.5px)}
-:is(.rr-row,.rr-folder,.rr-all):focus-visible{outline:2px solid var(--accent,#d8f36a);outline-offset:-2px}
 .asset-delete-danger:disabled{opacity:.4;cursor:default}
-:root[data-motion="reduced"] :is(.rr-row,.rr-folder,.rr-tick,.rr-tick svg,.rr-all){transition:none}
 
 /* ---- the one-step delete sheet: what goes (its pictures), whether its record goes too, and where it goes ---- */
-dialog.ad-sheet,dialog.ad-sheet[open]{width:min(480px,calc(100vw - var(--sidebar-width,0px) - 48px));padding:24px 24px 20px;gap:16px}
-dialog.ad-sheet h2{font-size:19px;overflow-wrap:anywhere}
-dialog.ad-sheet .asset-delete-step{color:#ff9f8a}
-.ad-sheet .asset-operation-body{display:grid;gap:14px;padding:0;overflow:visible}
-.ad-stack{position:relative;height:200px;display:grid;place-items:center;margin:2px 0 0}
-.ad-stack figure{--r:calc((var(--i) - (var(--n,1) - 1) / 2) * 7deg);grid-area:1/1;position:relative;margin:0;width:200px;height:200px;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.05);box-shadow:0 18px 40px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.06);display:grid;place-items:center;transform:translateX(calc((var(--i) - (var(--n,1) - 1) / 2) * 34px)) rotate(var(--r));animation:ad-deal .42s cubic-bezier(.2,.9,.2,1) both;animation-delay:calc(var(--i) * 45ms);transition:transform .26s cubic-bezier(.4,0,.6,1),opacity .26s,filter .26s}
-.ad-stack[data-n="1"] figure{--n:1}.ad-stack[data-n="2"] figure{--n:2}.ad-stack[data-n="3"] figure{--n:3}.ad-stack[data-n="4"] figure{--n:4}
-.ad-stack[data-n="1"] figure:has(img){width:auto;max-width:100%;background:none}
-.ad-stack figure:not(:has(img)){width:150px;height:150px}
-.ad-stack img{position:relative;z-index:1;display:block;width:100%;height:100%;object-fit:cover}
-.ad-stack[data-n="1"] img{width:auto;max-width:100%;height:200px;object-fit:contain}
-.ad-stack span{position:absolute;font-size:12px;font-weight:600;letter-spacing:.08em;color:#8c8a82}
 @keyframes ad-deal{from{opacity:0;transform:translateY(10px) scale(.94) rotate(0deg)}}
-.ad-sheet.is-leaving .ad-stack figure{transform:translateY(26px) scale(.82) rotate(var(--r));opacity:0;filter:blur(2px)}
-.ad-sheet.is-leaving{transition:opacity .26s;opacity:.0}
-.ad-sheet .ad-path{margin:-6px 0 0!important;text-align:center;font-size:12px!important;color:#6f6d66!important;overflow-wrap:anywhere}
-dialog.ad-sheet .asset-operation-targets{max-height:132px;margin:0}
-.ad-switch{all:unset;box-sizing:border-box;display:flex;align-items:flex-start;gap:14px;width:100%;padding:14px 16px;border-radius:16px;background:rgba(255,255,255,.05);cursor:pointer;transition:background .18s}
-.ad-switch:hover:not(:disabled){background:rgba(255,255,255,.08)}
-.ad-switch:focus-visible{outline:2px solid #d8f36a;outline-offset:2px}
-.ad-switch:disabled{opacity:.5;cursor:default}
-.ad-switch i{flex:none;position:relative;width:38px;height:22px;margin-top:1px;border-radius:999px;background:rgba(255,255,255,.16);transition:background .2s}
-.ad-switch i::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#ecebe7;transition:transform .24s cubic-bezier(.3,1.4,.5,1)}
-.ad-switch.is-on i{background:#e2573f}.ad-switch.is-on i::after{transform:translateX(16px);background:#fff}
-.ad-switch span{display:grid;gap:3px;min-width:0}
-.ad-switch b{font-size:14px;font-weight:600;color:#ecebe7}
-.ad-switch small{font-size:12px;line-height:1.5;color:#8c8a82}
-.ad-warn{padding:0 0 0 12px;border-left:2px solid #e6c27a}
-dialog.ad-sheet .ad-warn p{margin:0 0 4px;font-size:12.5px;color:#e6c27a}
-dialog.ad-sheet footer{display:flex;align-items:center;flex-wrap:nowrap}
-.ad-sheet .ad-gap{flex:1}
-dialog.ad-sheet footer .button.ad-recycle{background:#e2573f;color:#fff;font-weight:600}
-dialog.ad-sheet footer .button.ad-recycle:hover:not(:disabled){background:#f0694f;color:#fff}
-dialog.ad-sheet footer .button.ad-permanent{padding:0 12px;background:none;color:#a8706a;font-weight:500}
-dialog.ad-sheet footer .button.ad-permanent:hover:not(:disabled){background:rgba(240,120,95,.12);color:#ffb5a3}
-dialog.ad-sheet footer .button.ad-permanent.is-sure{background:rgba(240,120,95,.2);color:#ffd2c7;font-weight:600}
-@media (prefers-reduced-motion:reduce){.ad-stack figure{animation:none}.ad-sheet.is-leaving .ad-stack figure{transition:none}}

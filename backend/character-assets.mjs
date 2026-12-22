@@ -2,7 +2,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../src/character-studio-state.js';
+import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../shared/character-studio-state.js';
 import { redactSensitiveText } from './sensitive-text.mjs';
 import { fail } from './app-error.mjs';
 

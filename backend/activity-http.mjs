@@ -1,4 +1,5 @@
 import { fail } from './app-error.mjs';
+import { activityControlRevision } from './activity-operations.mjs';
 const queryData = query => query instanceof URLSearchParams ? Object.fromEntries(query) : query || {};
 
 function mutationSummary(query) {
@@ -28,7 +29,17 @@ export function createActivityHttpHandler({ operations }) {
     const match = /^\/api\/activity\/([a-f0-9]{32})(?:\/(dismiss|log|control))?$/.exec(path);
     if (match) {
       const activityId = match[1];
-      if (read && !match[2]) return { data: await operations.getActivity({ activityId }, options) };
+      if (read && !match[2]) {
+        const item = await operations.getActivity({ activityId }, options);
+        if (queryData(query).view !== 'records') return { data: item };
+        // Records displays choices, never executes stored URLs or needs the raw log.
+        const { facts, message, messageEn, messageKo, errors } = item.detail || {};
+        return { data: { ...item, detail: { facts, message, messageEn, messageKo, errors },
+          controls: item.controls.map(control => ({
+            action: control.action, labelKo: control.labelKo, labelEn: control.labelEn,
+            revision: activityControlRevision(item, control),
+          })) } };
+      }
       if (read && match[2] === 'log') return { data: await operations.readActivityLog({ ...queryData(query), activityId }, options) };
       if (method === 'POST' && match[2] === 'dismiss') {
         if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length) throw fail(400, 'Task dismissal does not accept a request body.');
@@ -36,8 +47,8 @@ export function createActivityHttpHandler({ operations }) {
         return { data: summary ? { activityId, status: result.status, dismissedAt: result.dismissedAt, historyRetained: true } : result };
       }
       if (method === 'POST' && match[2] === 'control') {
-        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'action')) throw fail(400, 'Choose a task action without a URL or request body.');
-        const summary = mutationSummary(query), result = await operations.controlTask({ activityId, action: body.action }, options);
+        if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(key => key !== 'action' && key !== 'expectedControl')) throw fail(400, 'Choose a task action without a URL or request body.');
+        const summary = mutationSummary(query), result = await operations.controlTask({ activityId, ...body }, options);
         // The owner may return a large job or source DTO. A summary acknowledges
         // dispatch without exposing its workflow, paths, configuration or logs.
         return { data: summary ? { activityId, action: body.action, dispatched: true,

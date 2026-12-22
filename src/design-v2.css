@@ -85,18 +85,9 @@ body.composer-page #main .composer-workbar {
   box-sizing:border-box; height:60px; min-height:60px; padding:0;
   border:0; border-bottom:1px solid var(--line-weak);
 }
-.composer-work-tabs { height:38px; gap:5px; }
 .composer-work-tab { min-width:80px; max-width:240px; height:32px; background:transparent; border-radius:8px; }
 .composer-work-tab.is-active { background:var(--surface-3); color:var(--ink); }
-.composer-work-tab-button { font-family:var(--font-ui); font-size:13px; font-weight:500; }
-body.composer-page .composer-workbar-tools .composer-icon-button, body.composer-page .cv-workspace .composer-workbar-tools .composer-icon-button, body.composer-page .composer-workbar-tools .composer-work-more-menu .composer-icon-button { width:auto; flex-basis:auto; gap:6px; padding-inline:9px; }
-body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-button { display:inline-flex; align-items:center; justify-content:center; }
-body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-button::before { position:static; inset:auto; transform:none; flex:0 0 16px; width:16px; height:16px; }
-body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-button img { display:none; }
-.composer-workbar-tools .composer-icon-button[aria-label]::after { content:attr(aria-label); font-size:13px; font-weight:400; white-space:nowrap; }
-[data-studio-page] body.composer-page #main :is(.studio-heading,.studio-kicker) { display:none; }
-[data-studio-page] body.asset-library-page #main :is(.studio-heading,.studio-assets-heading) { display:none; }
-:is(.button,.choice-picker-trigger) { font-family:var(--font-ui); font-size:13px; border-radius:8px; min-height:34px; }
+.button { font-family:var(--font-ui); font-size:13px; border-radius:8px; min-height:34px; }
 .button:not(.primary):not(.composer-icon-button) { box-shadow:none; }
 :is(.button.primary,.composer-execution .button.primary) {
   background:var(--action-fill); color:var(--on-accent); border-color:transparent;
@@ -104,12 +95,6 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
 }
 .button.primary:hover:not(:disabled) { background:var(--action-hover); color:var(--on-accent); }
 :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select) { font-family:var(--font-ui); font-size:var(--field-size, 13px); border-radius:8px; }
-.composer-start { background:var(--background); padding:36px; }
-.composer-start h2 { font-size:28px; font-weight:600; letter-spacing:-.03em; }
-.composer-start-description { font-size:14px; }
-.composer-start-choice { background:var(--surface-2); border-radius:12px; padding:20px; }
-.composer-recent h3 { font-size:16px; color:var(--ink); }
-.composer-recent-card { border-radius:12px; }
 
 @media(max-width:1100px) {
   body.composer-page .composer-workbar { left:calc(var(--sidebar-width) + 106px); right:12px; }
@@ -121,8 +106,7 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
   .app-header .breadcrumb { display:none; }
   body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,12px); }
   body.composer-page .workspace-primary { padding:0; }
-  .composer-start { padding:24px 16px; }
-}
+  }
 
 /* The UI-size preference changes logical workspace space, not media-query
    widths. These shared frame states follow the same logical width as nav. */
@@ -133,9 +117,6 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
 [data-ui-viewport=compact] .app-header .breadcrumb { max-width:96px; }
 [data-ui-viewport=compact] body.composer-page .composer-workbar {
   left:calc(var(--sidebar-width) + 106px); right:12px;
-}
-:root[data-ui-viewport]:not([data-ui-viewport=wide]) .composer-workbar-tools {
-  min-width:0; max-width:55%; overflow-x:auto; overflow-y:hidden;
 }
 :root[data-ui-viewport=mobile] { --sidebar-width:0px; }
 [data-ui-viewport=mobile] .app-shell {
@@ -148,4 +129,3 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
 [data-ui-viewport=mobile] body.composer-page .composer-workbar { left:52px; right:10px; }
 [data-ui-viewport=mobile] body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,12px); }
 [data-ui-viewport=mobile] body.composer-page .workspace-primary { padding:0; }
-[data-ui-viewport=mobile] .composer-start { padding:24px 16px; }

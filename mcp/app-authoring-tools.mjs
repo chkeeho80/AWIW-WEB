@@ -2,7 +2,7 @@ import * as z from 'zod/v4';
 import { createHash } from 'node:crypto';
 import { createHttpTool, identifier, readonlyHints, selectedFields } from './tool-support.mjs';
 import { redactSensitiveText } from '../backend/sensitive-text.mjs';
-import { mergeMusicSoundStyle } from '../src/music-sound-core.js';
+import { mergeMusicSoundStyle } from '../shared/music-sound-core.js';
 import { createAuthoringStatePatches } from '../backend/authoring-state-patch.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 import sharp from 'sharp';
-import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance, characterCurrentView } from '../src/character-studio-state.js';
-import { createCharacterStudioApi } from '../src/character-studio-api.js';
-import { characterCandidateSettings,characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../src/character-generation-requests.js';
+import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES, CHARACTER_BASE_REFERENCE_ROLES, createCharacterDraft, characterIsDeleted, characterIsPurged, characterReferencePrompt, characterReferenceUsesSourceAppearance, characterCurrentView } from '../shared/character-studio-state.js';
+import { createCharacterStudioApi } from '../shared/character-studio-api.js';
+import { characterCandidateSettings,characterGenerationOutputContext, characterReferencePlan, characterReferenceSettings, assertCharacterReferenceRoom, replaceCharacterReference, applyCharacterEditedReceipt } from '../shared/character-generation-requests.js';
 import { parseCharacterMcp } from './character-mcp-contracts.mjs';
 import { redactSensitiveText } from './sensitive-text.mjs';
 import { fail as appFail } from './app-error.mjs';

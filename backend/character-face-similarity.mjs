@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import sharp from 'sharp';
 import path from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../src/character-studio-state.js';
+import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES } from '../shared/character-studio-state.js';
 import { fail } from './app-error.mjs';
 import { isPlainObject as plain } from './plain-values.mjs';
 

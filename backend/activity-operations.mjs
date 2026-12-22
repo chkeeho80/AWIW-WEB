@@ -42,6 +42,12 @@ function requestSignal(options) {
   return options.signal;
 }
 
+// Bind the displayed choice to its meaning, without expiring on each progress tick.
+export function activityControlRevision(row, control) {
+  return digest(JSON.stringify([row.id, row.status, control.action, control.method, control.url,
+    control.body, control.labelEn, control.labelKo]));
+}
+
 function activityId(input) {
   if (typeof input.activityId !== 'string' || !ID.test(input.activityId)) throw fail(400, 'Choose a valid Activity record.');
   return input.activityId;
@@ -129,16 +135,23 @@ export function createActivityOperations({ store, getTaskController = () => null
     dismissCompletedTasks(input = {}, options = {}) { return invoke(input, options, value => inputData(value, []), () => store.dismissCompleted()); },
     readActivityLog(input = {}, options = {}) { return invoke(input, options, value => inputData(value, ['activityId', 'after', 'limit']), value => readLog(store, value)); },
     controlTask(input = {}, options = {}) {
-      return invoke(input, options, value => inputData(value, ['activityId', 'action']), async (value, signal) => {
+      return invoke(input, options, value => inputData(value, ['activityId', 'action', 'expectedControl']), async (value, signal) => {
         const id = activityId(value);
         if (typeof value.action !== 'string' || !ACTIONS.has(value.action)) throw fail(400, 'Choose a supported task action.');
+        if (Object.hasOwn(value, 'expectedControl') &&
+            (typeof value.expectedControl !== 'string' || !/^[a-f0-9]{24}$/.test(value.expectedControl))) {
+          throw fail(400, 'Invalid task control revision.');
+        }
         const controller = getTaskController();
         if (!controller) throw fail(501, 'Task control is unavailable.');
         // Read after the call is admitted and immediately before the dispatcher
         // runs, so a queued caller cannot reuse an obsolete control snapshot.
         const activity = store.read(id);
         const currentControl = activity.controls.find(control => control.action === value.action && control.method === 'POST' && /^\/api\/[a-zA-Z0-9_/?=&.%-]+$/.test(control.url || ''));
-        if (!currentControl) throw fail(409, 'This task action is no longer available.');
+        if (!currentControl || (value.expectedControl !== undefined &&
+            activityControlRevision(activity, currentControl) !== value.expectedControl)) {
+          throw fail(409, 'This task action is no longer available.');
+        }
         return controller({ activityId: id, action: value.action, activity: freezeData(copyData(activity)), currentControl: freezeData(copyData(currentControl)), signal });
       });
     },

@@ -3,7 +3,7 @@ import { adjustDraft } from './home-draft-controls.js';
 import { mountAssistantPairs } from './reminique-prompt-pair.js';
 import { createSkyEvents } from './home-cosmos-events.js';
 import { pictureChoice, pictureWriter, writerLabel, reviewLabel, reviewCues, showPictureReview } from './reminique-picture-review.js';
-import { waveformLines, waveformPaths } from './gallery-audio-waveforms.js';
+import { waveformLines, waveformPaths } from '../shared/gallery-audio-waveforms.js';
 import { escapeHtml } from '../shared/html-escape.js';
 import { appRequest } from '../shared/app-request.js';
 

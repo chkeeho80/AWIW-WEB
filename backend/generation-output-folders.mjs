@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import * as z from 'zod/v4';
-import { CHARACTER_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
+import { CHARACTER_REFERENCE_ROLES, CHARACTER_STORED_REFERENCE_ROLES, characterIsDeleted, characterIsPurged } from '../shared/character-studio-state.js';
 
 import { OWNED_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
 import { fail as appFail } from './app-error.mjs';

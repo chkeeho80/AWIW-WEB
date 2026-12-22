@@ -3,7 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import path from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import sharp from 'sharp';
-import { CHARACTER_STORED_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, normalizeCharacterCollection, characterIsDeleted } from '../src/character-studio-state.js';
+import { CHARACTER_STORED_REFERENCE_ROLES, CHARACTER_REFERENCE_HISTORY_LIMIT, createCharacterDraft, normalizeCharacterCollection, characterIsDeleted } from '../shared/character-studio-state.js';
 import { fileSignature as signature, pathKey as fileKey } from './file-paths.mjs';
 import { mimeTypesFor, extensionForMime } from './media-types.mjs';
 import { isPlainObject as plain } from './plain-values.mjs';

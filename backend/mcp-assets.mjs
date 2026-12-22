@@ -1,5 +1,5 @@
 import { assetSummary, assetSearch, assetDetail, assetReuse, assetSettings, recordedImageEditSettings, voiceReferenceInput, voiceReferenceRequired } from '../mcp/asset-projections.mjs';
-import { imageGenerationSettings } from '../src/image-generation-settings.js';
+import { imageGenerationSettings } from '../shared/image-generation-settings.js';
 import { imagePreviewGeneration } from '../mcp/media-projections.mjs';
 import { createHash } from 'node:crypto';
 import { fail } from './app-error.mjs';

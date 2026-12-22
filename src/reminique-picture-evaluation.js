@@ -116,8 +116,7 @@ function details(button,report,L,feedback,respond){
   dialog.showModal();
 }
 
-export function showPictureReview({slot,job,environmentId,file,storage,fetcher,ko,signal}){
-  const header=slot.querySelector('.ci-result-header');
+export function showPictureReview({slot,header=slot?.querySelector('.ci-result-header'),job,environmentId,file,storage,fetcher,ko,signal}){
   if(!header)return;
   const old=header.querySelector('[data-rm-report]');
   const promptId=job?.promptId,index=file&&job.files.indexOf(file);

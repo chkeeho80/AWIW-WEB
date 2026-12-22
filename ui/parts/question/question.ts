@@ -1,5 +1,5 @@
 // A yes/no question asked in place (inside a window or a screen), instead of the browser's confirm().
-// ask() shows it, puts focus on "yes" and resolves with the answer. Asking again answers the earlier question "no";
+// ask() shows it, puts focus on "yes" by default and resolves with the answer. Asking again answers the earlier question "no";
 // so does the question leaving the page (its window closed, the screen left), and Escape while it asks.
 import { LitElement, css, html } from 'lit';
 import { base, emit } from '../base.ts';
@@ -32,16 +32,16 @@ export class Question extends LitElement {
   `];
 
   render() {
-    return html`<div role="group" aria-live="polite" @keydown=${(event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); this.#answer(false); } }}><p>${this.text}</p><span>
+    return html`<div role="group" aria-live="polite" @keydown=${(event: KeyboardEvent) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); this.#answer(false); } }}><p>${this.text}</p><span>
       <button type="button" class=${this.danger ? 'primary danger' : 'primary'} @click=${() => this.#answer(true)}>${this.yesLabel}</button>
       <button type="button" class="quiet" @click=${() => this.#answer(false)}>${this.noLabel}</button></span></div>`;
   }
 
-  ask(): Promise<boolean> {
+  ask(focus: 'yes' | 'no' = 'yes'): Promise<boolean> {
     this.#resolve?.(false);
     this.asking = true;
     const answer = new Promise<boolean>(resolve => { this.#resolve = resolve; });
-    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.primary')?.focus());
+    void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>(focus === 'no' ? '.quiet' : '.primary')?.focus());
     return answer;
   }
 

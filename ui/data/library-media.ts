@@ -1,0 +1,131 @@
+import {koEn as L} from '../../shared/i18n.js';
+import {readImage} from './comfy-workflow.ts';
+import { appRequest } from '../../shared/app-request.js';
+
+export const imagePath = (id: string) => '/api/gallery/images/' + encodeURIComponent(id);
+export const thumbnail = (id: string) => imagePath(id) + '/thumbnail';
+export const original = (id: string) => imagePath(id) + '/file';
+
+export type Collection = { id: string; name: string };
+export async function collections(media: 'image' | 'video' | 'audio', signal: AbortSignal): Promise<Collection[]> {
+  return (await appRequest('/api/gallery/collections?mediaType=' + media, { signal })).items ?? [];
+}
+
+export async function findImages(q: string, signal: AbortSignal): Promise<Set<string>> {
+  const params = new URLSearchParams();
+  if (q.startsWith('@')) {
+    const list = await collections('image', signal);
+    const name = q.slice(1).trim().toLocaleLowerCase();
+    const found = list.find(c => c.name.toLocaleLowerCase() === name)
+      ?? list.find(c => c.name.toLocaleLowerCase().includes(name));
+    if (!found) return new Set();
+    params.set('collectionId', found.id);
+  } else if (q.startsWith('#')) params.set('tag', q.slice(1).trim());
+  else params.set('q', q);
+  const { ids } = await appRequest('/api/gallery/images?mediaType=image&only=ids&' + params, { signal });
+  return new Set(ids);
+}
+export async function readBitmap(id:string, full:boolean, signal:AbortSignal) {
+  const response = await fetch(thumbnail(id), { signal });
+  if (!response.ok) throw new Error(String(response.status));
+  const blob = await response.blob();
+  return createImageBitmap(blob,full?undefined:{resizeHeight:168,resizeQuality:'medium'});
+}
+
+interface Metadata {
+  workflow?:{extra?:{awiw_composer?:unknown}}; promptGraph?:unknown;
+  references?:Reference[];
+  positive?:string; negative?:string; tags?:string[];
+  parameters?:Array<{label:string;value:string|number}>;
+}
+export interface ImageDetail {
+  id:string; file:string; name:string; path?:string; size?:number; format?:string;
+  favorite?:boolean; availability?:string; previewUrl?:string; hasWorkflow?:boolean;
+  generationReferences?:Reference[]; relations?:Relation[]; modelLinksRevision?:string|number;
+  summary?:{hasWorkflow?:boolean};
+  metadata?:Metadata; originalMetadata?:Metadata;
+  annotation?:Metadata & {notes?:string};
+  collections?:Array<string|Collection>;
+}
+
+export async function pictureRecord(id:string):Promise<ImageDetail> {
+  const result=await readImage(id);
+  if(result.id!==id)throw new Error('Invalid image record');
+  return result as unknown as ImageDetail;
+}
+
+export const changePicture=(id:string,action:'favorite'|'annotation'|'collections',body:object)=>
+  appRequest(imagePath(id)+'/'+action,{body});
+
+export async function createShelf(name:string) {
+  const made=await appRequest('/api/gallery/collections',{body:{name}});
+  return made.id || made.collection?.id;
+}
+
+type Reference = {name:string;kind?:string;air?:string;url?:string;versionId?:number;modelId?:number;hash?:string;hashes?:unknown[]};
+type Remote={modelId:number;versionId:number;name:string;version?:string;baseModel?:string;creator?:string|{username?:string};previewUrl?:string;basis?:string};
+export type Relation={
+  reference:Reference; referenceKey?:string;canLink?:boolean;userLink?:unknown;
+  candidates?:Array<{id:string;name:string;confidence?:string;basis?:string;offer?:boolean}>;
+  localAnswers?:Array<{choice:string;modelId:string}>;
+  remote?:Remote;
+  filenameLookup?:{status:string;proposal?:Remote;confirmed?:boolean};
+};
+export type ModelSummary={
+  metadataSummary?:{title?:string;baseModel?:string;creator?:string};
+  displayName?:string; base?:string; hasPreview?:boolean; previewRevision?:string; remotePreview?:string;
+  civitai?:{version?:{name?:string;modelId?:number;id?:number}};
+};
+export const modelRecord=(id:string,signal:AbortSignal):Promise<ModelSummary> =>
+  appRequest('/api/models/'+encodeURIComponent(id),{signal});
+export const modelPreview=(id:string,revision:string|null='')=>'/api/models/'+encodeURIComponent(id)+'/preview'+(revision===null?'':'?v='+encodeURIComponent(revision));
+
+export type LinkEdit = {action:'resolve'}|{action:'lookup'}|
+  {action:'unlink';referenceKey:string}|{action:'link';referenceKey:string;versionId:number;fileId?:number}|
+  {action:'answer';referenceKey:string;choice:'clear'|'refused'|'confirmed';modelId?:string};
+
+export async function editModelLink(d:ImageDetail,edit:LinkEdit):Promise<ImageDetail>{
+  const {action,...values}=edit;
+  const suffix=action==='resolve'?'resolve':action==='link'||action==='unlink'?'model-links':'model-lookup';
+  const body=action==='resolve'?{}:action==='lookup'?{force:false}:action==='answer'?values:
+    {referenceKey:edit.referenceKey,modelLinksRevision:d.modelLinksRevision,
+      ...action==='link'?{versionId:edit.versionId,fileId:edit.fileId}:{}};
+  const result=await appRequest(imagePath(d.id)+'/'+suffix,{method:action==='unlink'?'DELETE':'POST',body,cache:'no-store'});
+  if(result.id!==d.id)throw new Error('Invalid image record');
+  return result;
+}
+
+export const batch=(body:{ids:string[]}&({action:'favorite';favorite:boolean}|{action:'collection';collectionId:string;mode:'add'|'remove'}),fetcher?:typeof fetch)=>
+  appRequest('/api/gallery/batch',{body,fetcher,cache:'no-store'});
+
+export class Shelves {
+  private reading?:Promise<Collection[]>;
+  private version=0;
+  private signal:AbortSignal;
+  private update:()=>void;
+  items?:Collection[];
+  constructor(signal:AbortSignal,update:()=>void){this.signal=signal;this.update=update;}
+  read=async(refresh=false)=>{
+    if(!refresh&&this.items)return this.items;
+    if(!this.reading||refresh){
+      const version=++this.version;
+      this.reading=collections('image',this.signal).then(list=>{
+        if(version===this.version&&!this.signal.aborted){this.items=list;this.update();}
+        return list;
+      }).finally(()=>{if(version===this.version)this.reading=undefined;});
+    }
+    return this.reading;
+  };
+  add=async(name:string):Promise<string>=>{
+    const created=await createShelf(name),list=await this.read(true);
+    const id=created||list.find(s=>s.name===name)?.id;
+    if(!id)throw new Error(L('컬렉션을 찾지 못했어요','Collection not found'));
+    return id;
+  };
+}
+
+export async function removeMissing(id:string,kind:'model'|'image'='image'){
+  const path=kind==='model'?'/api/models/'+encodeURIComponent(id):imagePath(id);
+  const result=await appRequest(path+'/record',{method:'DELETE',body:{},cache:'no-store'});
+  if(result?.removed!==true||result.id!==id)throw new Error(L('서버가 기록 삭제를 확인하지 못했습니다.','The server did not confirm record removal.'));
+}

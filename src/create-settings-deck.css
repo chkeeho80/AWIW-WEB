@@ -4,134 +4,24 @@
    deck reads as the composer opening up. Each page keeps its own forms; the deck only lays them out as cards
    in columns. Narrow layouts keep the settings in the page as before. */
 
-[data-ui-viewport=wide] body[data-workspace=composer] #main :is(
-  .ci-workspace[data-image-layout=v2][data-image-workspace=create],
-  .cm-workspace[data-writing-layout=v2],
-  .cmo,
-  .video-studio[data-video-layout=v2]:not([data-video-readonly=true]),
-  .cvoice-workspace[data-writing-layout=v2]) {
-  --sf-drawer-space:0px;
-  --deck-ease:cubic-bezier(.22,1,.36,1);
-  --deck-width:min(920px,calc(100% - 120px));
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main :is(
-  .ci-workspace[data-image-layout=v2][data-image-workspace=create],
-  .cm-workspace[data-writing-layout=v2],
-  .cmo,
-  .video-studio[data-video-layout=v2]:not([data-video-readonly=true]),
-  .cvoice-workspace[data-writing-layout=v2])[data-sf-drawer=open] { --sf-drawer-space:0px; }
 
 /* The page dims behind the deck; a click there closes it (create-stage-frame.js). */
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer]::after {
-  content:''; position:absolute; inset:0; z-index:4; pointer-events:none;
-  background:radial-gradient(120% 90% at 50% 100%,rgba(6,6,9,.35),rgba(6,6,9,.62));
-  opacity:0; visibility:hidden;
-  transition:opacity .35s ease,visibility 0s .35s;
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer=open]::after {
-  opacity:1; visibility:visible; pointer-events:auto; backdrop-filter:blur(6px);
-  transition:opacity .45s ease,visibility 0s;
-}
 /* The composer stays lit above the dimmed page. */
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] [data-sf-composer] {
-  transition:box-shadow .5s var(--deck-ease,ease);
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer=open] [data-sf-composer] {
-  box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 55%,transparent),0 24px 70px rgba(0,0,0,.5);
-}
 /* The deck has one way in: "All settings" in the composer (and each recipe chip). */
-[data-ui-viewport=wide] body[data-workspace=composer] #main .composer-workbar-tools [data-sf-toggle] { display:none; }
 
 /* ── The deck ─────────────────────────────────────────────────────────────── */
-[data-ui-viewport=wide] body[data-workspace=composer] #main :is(
-  .ci-workspace[data-image-layout=v2][data-image-workspace=create] [data-ci-column=settings],
-  .cm-workspace[data-writing-layout=v2] .cm-side,
-  .cmo .cmo-side,
-  .video-studio[data-video-layout=v2]:not([data-video-readonly=true]) .cv-inspector,
-  .cvoice-workspace[data-writing-layout=v2] .cvoice-setup) {
-  position:absolute; top:auto; right:auto; left:50%; bottom:calc(var(--sf-composer,170px) + 34px); z-index:6;
-  width:var(--deck-width); max-width:none; max-height:calc(100% - var(--sf-composer,170px) - 110px);
-  padding:0 16px 16px; overflow:auto; overscroll-behavior:contain;
-  border:1px solid color-mix(in srgb,var(--ink) 10%,transparent); border-radius:22px;
-  background:color-mix(in srgb,#16161b 84%,transparent); backdrop-filter:blur(24px) saturate(1.2);
-  box-shadow:0 30px 80px rgba(0,0,0,.5);
-  transform-origin:50% 100%;
-  transform:translateX(-50%) translateY(26px) scale(.965);
-  /* The reveal clip stays outside the box: Chrome does not smooth clip-path curves, so it must never cut the rounded corners. */
-  clip-path:inset(100% -60px -60px -60px round 82px);
-  opacity:0; visibility:hidden;
-  transition:transform .3s cubic-bezier(.4,0,1,1),clip-path .3s cubic-bezier(.4,0,1,1),opacity .22s ease .06s,visibility 0s .32s;
-  scrollbar-width:thin;
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main :is(
-  .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-sf-drawer=open] [data-ci-column=settings],
-  .cm-workspace[data-writing-layout=v2][data-sf-drawer=open] .cm-side,
-  .cmo[data-sf-drawer=open] .cmo-side,
-  .video-studio[data-video-layout=v2]:not([data-video-readonly=true])[data-sf-drawer=open] .cv-inspector,
-  .cvoice-workspace[data-writing-layout=v2][data-sf-drawer=open] .cvoice-setup) {
-  transform:translateX(-50%) translateY(0) scale(1);
-  clip-path:inset(-60px -60px -60px -60px round 82px);
-  opacity:1; visibility:visible;
-  transition:transform .62s var(--deck-ease),clip-path .62s var(--deck-ease),opacity .2s ease,visibility 0s;
-}
 
 /* Head: a quiet title line instead of a column header. */
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] .sf-drawer-head {
-  position:sticky; top:0; z-index:3; height:52px; margin:0 -16px 4px; padding:0 12px 0 22px;
-  border:0; background:linear-gradient(color-mix(in srgb,#16161b 96%,transparent) 70%,transparent);
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] .sf-drawer-head h2 { font-size:14px; }
 
 /* Inner scrollers give way: the deck itself scrolls. */
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is(
-  [data-ci-column=settings] .ci-column-body, .cvoice-setup-scroll, .cmo-sidein, .cv-form) {
-  overflow:visible; max-height:none; padding:0;
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is(
-  .cm-side .cm-author, .cm-side .cm-side-scroll) { display:contents; }
 
 /* Cards in columns: whatever each page has, laid out side by side. */
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is(
-  [data-ci-column=settings] .ci-column-body > [data-ci-form], .cv-inspector-fields, .cmo-sidein, .cvoice-setup-card > .cvoice-panel-body) {
-  display:block; columns:3 260px; column-gap:12px;
-}
 /* Music's deck is its own scroller, where columns would also have to hold the sticky head: a grid instead. */
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] .cm-side {
-  display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); align-items:start; column-gap:12px;
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] .cm-side > .sf-drawer-head { grid-column:1 / -1; }
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is(
-  [data-ci-column=settings] .studio-ingredients, [data-ci-column=settings] .studio-settings-grid > *,
-  .cv-inspector-fields > *, .cmo-sidein > .cmo-sec, .cm-side .cm-card, .cvoice-setup-card > .cvoice-panel-body > *) {
-  break-inside:avoid; display:block; width:auto; margin:0 0 12px; padding:14px;
-  border:0; border-radius:14px; background:color-mix(in srgb,var(--ink) 4.5%,transparent); box-shadow:none;
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is(.cvoice-setup-card) {
-  border:0; background:none; padding:0; box-shadow:none;
-}
 
 /* Cards arrive just after the deck, one after another. */
 @keyframes deck-card-in { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:none; } }
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer=open] :is(
-  [data-ci-column=settings] .studio-ingredients, [data-ci-column=settings] .studio-settings-grid > *,
-  .cv-inspector-fields > *, .cmo-sidein > .cmo-sec, .cm-side .cm-card, .cvoice-setup-card > .cvoice-panel-body > *) {
-  animation:deck-card-in .55s var(--deck-ease) both; animation-delay:.12s;
-}
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer=open] :is(
-  [data-ci-column=settings] .studio-settings-grid > *, .cv-inspector-fields > *, .cmo-sidein > .cmo-sec, .cm-side .cm-card, .cvoice-setup-card > .cvoice-panel-body > *):nth-child(2) { animation-delay:.16s; }
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer=open] :is(
-  [data-ci-column=settings] .studio-settings-grid > *, .cv-inspector-fields > *, .cmo-sidein > .cmo-sec, .cm-side .cm-card, .cvoice-setup-card > .cvoice-panel-body > *):nth-child(3) { animation-delay:.2s; }
-[data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer=open] :is(
-  [data-ci-column=settings] .studio-settings-grid > *, .cv-inspector-fields > *, .cmo-sidein > .cmo-sec, .cm-side .cm-card, .cvoice-setup-card > .cvoice-panel-body > *):nth-child(n+4) { animation-delay:.24s; }
 
 /* Motion keeps its result and steps in place behind the deck. */
 
-@media (prefers-reduced-motion:reduce) {
-  [data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer] :is([data-ci-column=settings],.cm-side,.cmo-side,.cv-inspector,.cvoice-setup) { transition:opacity .15s ease,visibility 0s .15s; clip-path:none; }
-  [data-ui-viewport=wide] body[data-workspace=composer] #main [data-sf-drawer=open] * { animation:none !important; }
-}
 
 /* Image's dock rule carries more classes than the shared one above. */
-[data-ui-viewport=wide] body[data-workspace=composer] #main .ci-workspace[data-image-layout=v2][data-image-workspace=create][data-sf-drawer=open] .ci-v2-dock[data-sf-composer] {
-  box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 55%,transparent),0 24px 70px rgba(0,0,0,.5);
-}

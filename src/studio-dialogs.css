@@ -37,7 +37,7 @@ dialog :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):
   font-family:inherit;
 }
 dialog :is(input,textarea)::placeholder { color:var(--subtle); }
-dialog .button, .composer-page dialog .button.composer-control-bare {
+dialog .button {
   border-color:var(--line);
   border-radius:6px;
   background:var(--studio-button);

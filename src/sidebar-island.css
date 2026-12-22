@@ -212,43 +212,19 @@
      selectors, hence !important. */
   :root:not([data-ui-viewport=mobile]) #main {
     /* Library */
-    & .lt-word { padding-left:79px; padding-top:39px; }
-    & .lr-top { padding-left:84px; }
-    & :is(.lr-hint,.ld-foot,.lu-top,.lc-top,.lc-roll,.lc-line,.lc-cut,.lc-foot,.lt-id,.lt-hint) { left:84px; }
-    & .lc-layer { padding-left:84px; }
-    & .library-disc .ld-top { left:84px !important; }
-    & .library-dial .ld-crumb { left:84px !important; }
-    /* the sheets these pages open (what to show, folders, far view, selection) */
-    & :is(.lr-pick,.lr-folders,.lr-far-in,.lr-sel,.ld-show) { padding-left:84px; }
-    /* Create and Edit */
+                            /* the sheets these pages open (what to show, folders, far view, selection) */
+        /* Create and Edit */
     & .composer-workbar { left:69px; }
-    & :is(.ci-run-list,.cvoice-history-card) { left:62px !important; }
-    & :is(.cm-stage,.cv-main-stage) { padding-left:84px !important; }
-    & :is(.cmw-takes,.ipp-canvas-toolbar,.evs-quiet) { left:84px !important; }
-    /* Director */
+                /* Director */
     & :is(.dcf-left,.dcf-under,.dcf-corner) { left:84px; }
     & .dc-top { padding-left:72px; }
     & :is(.ds-top,.ds-list) { padding-left:84px; }
     /* Civitai */
-    & :is(.sd-head,.sd-hint) { left:84px; }
-    & .sd-deskin { padding-left:84px; }
-    /* Synavique */
-    & .syt-hub { padding-left:84px; }
-  }
+            /* Synavique */
+      }
 }
 
 /* ---------- Library title line ----------
    Every Library page names itself the same way, in the same place: "Library · Name" as one small lime line,
    the count beside it in grey. One part draws it (src/library-title.js); each page only places it. */
-#main .lib-title { display:block; margin:0; padding:0; border:0; background:none; min-height:0; white-space:nowrap; text-align:left; cursor:pointer;
-  font-family:inherit; font-size:12px; font-weight:600; line-height:18px; letter-spacing:.04em; color:#d8f36a; text-transform:none; }
-#main .lib-title-picked { color:#f3f2ee; }
-#main .lib-title-n { margin-left:10px; font-weight:400; letter-spacing:.02em; color:rgba(236,231,220,.5); font-variant-numeric:tabular-nums; }
-#main .lib-title:hover .lib-title-n { color:#f3f2ee; }
 /* Where each page puts it. The pages size themselves by --k; the title line keeps one height at every window size. */
-#main .lr-where { position:relative; top:11px; }
-#main .library-disc .ld-where { position:absolute; left:0; top:calc(44px - 40px * var(--k)); }
-#main .lu-title { position:absolute; left:0; top:calc(44px - 34px * var(--k)); }
-#main .lu-tools { margin-left:auto; }
-#main .lc-crumb { position:absolute; left:0; top:calc(44px - 30px * var(--k)); }
-#main .lt-word small { font-size:12px; line-height:18px; }

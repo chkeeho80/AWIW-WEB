@@ -1,0 +1,1 @@
+function u(e){let t=Number(e?.awiwUiScale?.snapshot?.().scale);return Number.isFinite(t)&&t>0?t:1}function h(e,t=e?.ownerDocument?.defaultView){let i=e?.getBoundingClientRect?.()||{},n=u(t),o=l=>Number.isFinite(l)?l:0,c=o(i.left)/n,r=o(i.top)/n,s=o(i.width)/n,a=o(i.height)/n;return{left:c,top:r,width:s,height:a,right:c+s,bottom:r+a,x:c,y:r}}export{u as a,h as b};

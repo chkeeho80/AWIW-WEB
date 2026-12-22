@@ -4,29 +4,13 @@
 :root { --panel-layout-gap:12px; }
 
 /* Libraries with an external separator keep a full gap in either state. */
-[data-studio-page] #main [data-asset-navigation-layout][data-asset-navigation-external-resize] {
-  --asset-navigation-gap:var(--panel-layout-gap);
-  column-gap:0; row-gap:var(--panel-layout-gap);
-}
 
 /* These layouts carry their separator inside the outer panel track. Adding a
    grid gap as well would double the space and move the grip off its midpoint. */
-[data-studio-page] #main :is(
-  [data-asset-navigation-layout]:not([data-asset-navigation-external-resize])
-) {
-  column-gap:0; row-gap:var(--panel-layout-gap);
-}
-[data-studio-page] #main :is(
-  [data-asset-navigation-layout][data-asset-navigation-collapsed="true"]:not([data-asset-navigation-external-resize])
-) { column-gap:var(--panel-layout-gap); }
 
 /* Detail boundaries are independent grid tracks, including beside closed panes. */
 
 /* Image and Video studio use ordinary gaps rather than internal resize rails. */
-[data-studio-page] #main .ci-workspace .ci-columns.studio-layout,
-[data-studio-page] #main .video-studio .cv-editing-grid {
-  gap:var(--panel-layout-gap);
-}
 [data-studio-page] #main .settings-regions { gap:var(--panel-layout-gap); }
 
 /* Composer authoring grids have explicit divider tracks. Surface padding must
@@ -44,14 +28,7 @@
     .cr-columns > .cr-author > .cr-preparation,.cr-columns > .cr-side,
     .cmv-columns > .cmv-column,.cvoice-body > .cvoice-region
   ) { --shell-scroll-outset-budget:var(--panel-layout-gap); }
-  [data-studio-page] #main .video-studio[data-view="generate"] .cv-inspector {
-    padding-inline:0;
-  }
-  [data-studio-page] #main .video-studio[data-view="generate"] .cv-input-divider {
-    left:var(--cv-input-width,var(--video-input-default));
-    width:var(--panel-layout-gap); min-width:var(--panel-layout-gap);
-  }
-}
+    }
 
 /* Stacked cards and closed horizontal rails retain the same breathing space.
    Their existing 32/40px rail heights and hidden resize handles remain intact. */
@@ -59,10 +36,4 @@
   [data-studio-page] #main :is(.p-compose-grid,.cm-columns,.cr-columns,.ie-layout,.cvoice-body) {
     gap:var(--panel-layout-gap);
   }
-}
-@media(max-width:760px) {
-  [data-studio-page] #main :is(
-    [data-asset-navigation-layout]:not([data-asset-navigation-external-resize]),
-    [data-asset-navigation-layout][data-asset-navigation-collapsed]:not([data-asset-navigation-external-resize])
-  ) { column-gap:0; row-gap:var(--panel-layout-gap); }
 }

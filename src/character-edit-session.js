@@ -1,4 +1,4 @@
-import { CHARACTER_REFERENCE_ROLES } from './character-studio-state.js';
+import { CHARACTER_REFERENCE_ROLES } from '../shared/character-studio-state.js';
 
 const identifier=value=>typeof value==='string'&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value);
 const clone=value=>structuredClone(value);

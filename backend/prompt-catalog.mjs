@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { MATERIAL_CATALOG } from '../src/prompts-materials.js';
+import { MATERIAL_CATALOG } from '../shared/prompts-materials.js';
 
 // The style, colour and material lists the image composer and the AI read.
 // Styles and colours are shipped files; the other materials live in code.

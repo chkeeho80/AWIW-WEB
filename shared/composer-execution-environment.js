@@ -28,8 +28,6 @@ export function newComposerEnvironment(environments, fallbackId = '') {
   if (!row && environments.length) throw failure('execution_default_unavailable', 'Choose a registered execution environment before generating.');
   return { environmentId: row?.id || fallbackId, executionBinding: composerExecutionBinding(row?.executionBinding) };
 }
-// What about the list decides a screen's ComfyUI and how it runs; a screen reads again when this changes.
-export const environmentFingerprint = rows => JSON.stringify(rows.map(row => [row.id, row.defaultForNewWork, row.currentForNewWork, row.runtimeState, row.executionBinding?.identity, row.executionBinding?.registryId, row.executionBinding?.profileRevision, row.connection]));
 export function retainComposerEnvironment(state, { busy = false } = {}) {
   // Keep in-flight/recovery requests with their admitted owner. Changing the
   // default never redirects a submitted job or a cancellation to another engine.

@@ -1,11 +1,13 @@
+import { bindLocalAiSetup, openLocalAi } from '../ui/data/local-ai-setup.ts';
 import { recordTabs } from './records-presentation.js';
 import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
 import { createComposerWorkStore } from './composer-work-store.js';
 import { bindReminiqueComposer } from './reminique-pair-draft.js';
+import { createLibraryScreen, createWorkScreen } from './screen-workspace.js';
 import { createLazyWorkspace, createWorkspacePreparation, loadPart, loadWorkspaceStyles } from './lazy-workspace.js';
 import { createStartupDiagnostics } from './startup-diagnostics.js';
 import { createUtilityWorkspaces } from './utility-workspaces.js';
-import { closeRatings, openRatings, promptRatingsOnce } from '../ui/parts/civitai/ratings.ts';
+import { closeRatings, promptRatingsOnce } from '../ui/parts/civitai/ratings.ts';
 import { contentRatings } from '../ui/data/civitai-settings.ts';
 import { createAppUpdateIndicator } from './app-updates.js';
 import { appUpdates } from '../ui/data/app-updates.ts';
@@ -29,11 +31,9 @@ import { createWorkspaceLoading } from './workspace-loading.js';
 import { LEAVES as comfyLeaves } from '../ui/screens/comfy/view.ts';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
 import { mountCompanion } from './reminique-companion.js';
-import { bindCreateWashCarry } from './stage-motion.js';
 import { createRouteTransition, routeMotionKind } from './route-transition.js';
 import { createNotifications } from './notifications.js';
 import { mountShellPresentation } from './shell-presentation.js';
-import { mountComposerTooltips } from './composer-controls.js';
 import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
 import { mountCivitaiVisitLinks } from '../shared/civitai-visit-links.js';
 import { renderIcon as icon, renderNavigationIcon } from './icons.js';
@@ -41,18 +41,17 @@ import { pageZoom } from './ui-geometry.js';
 import { escapeHtml } from '../shared/html-escape.js';
 
 initializeMotionPreference();
-bindCreateWashCarry();
 const startupDiagnostics=createStartupDiagnostics({readRoute:()=> '#'+canonicalWorkspaceRoute(location.hash)});
 const shellPresentation = new AbortController();
 mountShellPresentation(document, shellPresentation.signal);
-mountComposerTooltips(document, shellPresentation.signal);
+
 mountCivitaiVisitLinks({ signal: shellPresentation.signal });
 const mcpOperationApprovals = mountMcpOperationApprovals();
 
 const $ = (selector) => document.querySelector(selector);
 const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>{
   // A Create page's composer floats above the window's bottom edge: stand clear of the whole composer.
-  const dock = document.querySelector('[data-sf-composer]');
+  const dock = $('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock');
   // Boxes and the window height are in screen pixels; the offset is a page length, so both are divided by the page zoom.
   const zoom = pageZoom(), high = window.innerHeight / zoom;
   if (dock?.offsetHeight) return Math.max(16, high - dock.getBoundingClientRect().top / zoom + 12);
@@ -99,65 +98,55 @@ const homeWorkspace=createHomeWorkspace({navigate,openMedia:showImage,start:(kin
 const shellSearch=createShellSearch({navigate,openMedia:showImage});
 document.addEventListener('awiw:outdated-build',()=>toast(t('shell.workspaceUpdated'),{kind:'error'}));
 const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(message,{kind:'error'}),onReady:()=>startupDiagnostics.workspaceReady()};
-// Render-only workspaces use the same first-paint/retry owner as composers.
-// Their module graph and stylesheet group must not block the initial shell.
-const renderOnMount = workspace => ({...workspace,mount:(target,...args)=>{
-  target.innerHTML=workspace.render(...args);return workspace.mount(target,...args);
-}});
-const imageWorkspaceStyles=['/src/composer-image.css','/src/image-editor.css','/src/image-postprocessing.css','/src/image-edit-source-picker.css','/src/composer-lora-picker.css','/src/studio-image.css','/src/create-studio-v2.css','/src/create-stage-frame.css','/src/edit-workbench.css','/src/edit-studio-v2.css','/src/edit-stage-frame.css','/src/edit-ai-stage.css','/src/composer-loras.css','/src/image-signature.css'];
-const videoWorkspaceStyles=['/src/composer-video.css','/src/composer-video-moves.css','/src/video-ideas.css','/src/composer-video-upscale.css','/src/composer-video-assets.css','/src/composer-video-audio.css','/src/composer-video-workbench.css','/src/image-edit-source-picker.css','/src/composer-lora-picker.css','/src/studio-video.css','/src/video-studio-v2.css','/src/composer-loras.css','/src/create-stage-frame.css'];
 const prepareWorkspace = createWorkspacePreparation();
-const videoComposer = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./composer-video.js'),create:module=>module.createVideoComposer({icon,escapeHtml,toast,navigate,openWorkflow:data=>comfy.openWorkflow(data)}),styles:videoWorkspaceStyles});
-const videoEditor = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./edit-video.js'),create:module=>module.createVideoEditor({icon,escapeHtml,toast,navigate}),styles:['/src/edit-video-stage.css','/src/image-edit-source-picker.css','/src/image-signature.css']});
-// (What the canvases made, as a space of the library of its own. It took the place of the production flow screen, which is gone.)
-// Library › Images as one table (library-table.js). The three-column screen stays as the tidy screen; which of the two opens is remembered.
-let imagesSurface='';
-// A picture asked for from another screen: the table opens it once it is there, and says when it was put away.
-const tableDoor={want:'',open:null,close:null,closed:()=>{if(readAssetRoute(location.hash).target)assetNavigation.changed(null,{replace:true});}};
-const libraryTable = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-table.js'),create:module=>module.createLibraryTable({escapeHtml,toast,openImage:data=>imageComposer.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),door:tableDoor,openCreate:()=>navigate('composer','image'),openModel:id=>showModel(id,{fromDetail:true}),openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openImageSettings:data=>imageComposer.openSettings(data)}),styles:['/src/library-table.css','/src/reminique.css']});
-// Library › Videos is one film (library-reel.js); the three-column screen is no longer used for videos.
-const reelDoor={want:'',open:null,close:null};
-const libraryReel = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-reel.js'),create:module=>module.createLibraryReel({escapeHtml,toast,door:reelDoor,openEdit:data=>videoEditor.openAsset(data),openMotion:data=>motionComposer.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data),openWorkflow:data=>comfy.openWorkflow(data),openModel:id=>showModel(id,{fromDetail:true}),openPrompt:promptToImage,onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/reminique.css']});
-// Library › Models as a dial (library-dial.js).
-const dialDoor={want:'',aux:false,open:null,close:null};
-const libraryDial = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-dial.js'),create:module=>module.createLibraryDial({escapeHtml,toast,door:dialDoor,openImage:id=>showImage(id,{fromDetail:true}),openPrompt:promptToImage,openLora:data=>comfy.openLora(data),openSearch:q=>handToSearch(q),onDetailChange:assetNavigation.changed,
-    navigate,chooseFolder:request=>appFolders.choose(request)}),styles:['/src/library-dial.css']});
-const libraryCanvas = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-canvas.js'),create:module=>module.createLibraryCanvas({icon,escapeHtml}),styles:['/src/library-canvas.css']});
-// Library › Music & voice as one wave (library-disc.js); the three-column screen is no longer used for sounds.
-const discDoor={want:'',open:null,close:null};
-const libraryDisc = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-disc.js'),create:module=>module.createLibraryDisc({escapeHtml,toast,door:discDoor,openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data),openWorkflow:data=>comfy.openWorkflow(data),onDetailChange:assetNavigation.changed}),styles:['/src/library-reel.css','/src/library-disc.css','/src/reminique.css']});
-const characterAssets = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./library-lineup.js'),create:module=>module.createLibraryLineup({escapeHtml,toast}),styles:['/src/library-lineup.css']});
-const imageComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
-  load:()=>import('./composer-image.js'),create:module=>module.createImageComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,receiveCharacterEdit:data=>characterStudio.receiveEditedAsset(data),openWorkflow:data=>comfy.openWorkflow(data),openVideo:data=>videoComposer.openImage(data)}),styles:imageWorkspaceStyles});
+// Create and Edit (ui/screens/create-*, edit-*). What each gets from src/ is in screen-context.js; the shell adds where things go.
+const workShell={toast,navigate,workStore:composerWorkStore,showImage,
+  chooseAsset:request=>chooseAsset(request),chooseFolder:request=>appFolders.choose(request),openWorkflow:data=>comfy.openWorkflow(data),
+  openImage:data=>imageEditor.openImage(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),
+  receiveEditedAsset:data=>characterStudio.receiveEditedAsset(data)};
+const workScreen=(route,load,contextFor,service)=>createWorkScreen({...lazyWorkspaceOptions,route,load,contextFor,navigate,...(service?{prepare:()=>prepareWorkspace(service)}:{})});
+const imageComposer=workScreen('composer/image',()=>import('../ui/screens/create-image/index.ts'),contexts=>contexts.pictureContext(workShell),'composer-works');
+const imageEditor=workScreen('edit/image',()=>import('../ui/screens/edit-image/index.ts'),contexts=>contexts.pictureEditContext(workShell),'composer-works');
+const videoComposer=workScreen('composer/video',()=>import('../ui/screens/create-video/index.ts'),contexts=>contexts.workContext(workShell,'video'));
+const videoEditor=workScreen('edit/video',()=>import('../ui/screens/edit-video/index.ts'),contexts=>contexts.workContext(workShell,'edit'));
+const musicComposer=workScreen('composer/music',()=>import('../ui/screens/create-music/index.ts'),contexts=>contexts.workContext(workShell,'music'),'composer-works');
+const voiceComposer=workScreen('composer/voice',()=>import('../ui/screens/create-voice/index.ts'),contexts=>contexts.workContext(workShell,'voice'),'voice');
+const motionComposer=workScreen('composer/motion',()=>import('../ui/screens/create-motion/index.ts'),contexts=>contexts.workContext(workShell,'motion'));
+const characterStudio=workScreen('composer/character-studio',()=>import('../ui/screens/create-character/index.ts'),contexts=>contexts.characterContext(workShell));
 bindReminiqueComposer(value=>imageComposer.invoke('openRecommendedPair',value));
+const workScreens={'composer/image':imageComposer,'edit/image':imageEditor,'composer/video':videoComposer,'edit/video':videoEditor,
+  'composer/music':musicComposer,'composer/voice':voiceComposer,'composer/motion':motionComposer,'composer/character-studio':characterStudio};
+// Library (ui/screens/library-*). A door holds the item asked for from another screen until its screen is there.
+const door=()=>({want:'',open:null,close:null});
+const imagesDoor={...door(),closed:()=>{if(readAssetRoute(location.hash).target)assetNavigation.changed(null,{replace:true});}};
+const modelsDoor={...door(),aux:false};
+const doors={'assets/images':imagesDoor,'assets/models':modelsDoor,'assets/videos':door(),'assets/music':door()};
+const libraryShell={toast,navigate,chooseFolder:request=>appFolders.choose(request),onDetailChange:assetNavigation.changed,
+  openCreate:()=>navigate('composer','image'),openSearch:q=>handToSearch(q),openPrompt:promptToImage,openModel:id=>showModel(id,{fromDetail:true}),
+  openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),
+  openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openLora:data=>comfy.openLora(data)};
+const libraryScreen=(load,handoffs={})=>createLibraryScreen({...lazyWorkspaceOptions,styles:['/src/reminique.css'],load,contextFor:contexts=>contexts.libraryContext({...libraryShell,...handoffs})});
+const libraryScreens={
+  'assets/images':libraryScreen(()=>import('../ui/screens/library-images/index.ts'),{door:imagesDoor,openImage:data=>imageEditor.openImage(data),openVideo:data=>videoComposer.openImage(data),openPromptReference:data=>imageComposer.openPhoto(data),openImageSettings:data=>imageComposer.openSettings(data)}),
+  'assets/models':libraryScreen(()=>import('../ui/screens/library-models/index.ts'),{door:modelsDoor,openImage:id=>showImage(id,{fromDetail:true})}),
+  'assets/videos':libraryScreen(()=>import('../ui/screens/library-videos/index.ts'),{door:doors['assets/videos'],openEdit:data=>videoEditor.openAsset(data),sendVideo:data=>videoComposer.receiveVideo(data),openSettings:data=>videoComposer.openSettings(data)}),
+  'assets/music':libraryScreen(()=>import('../ui/screens/library-music/index.ts'),{door:doors['assets/music'],openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data)}),
+  'assets/characters':libraryScreen(()=>import('../ui/screens/library-characters/index.ts')),
+  'assets/film':libraryScreen(()=>import('../ui/screens/library-film/index.ts'))};
 const memorySpace = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./reminique-space.js'),create:module=>module.createMemorySpace({escapeHtml}),
   styles:['/src/reminique.css','/src/reminique-space.css']});
-const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,
-  prepare:()=>prepareWorkspace('synavique'),
-  load:()=>import('./synavique-talk.js'),create:module=>module.createSynaviqueWorkspace({icon,escapeHtml,toast,navigate}),styles:['/src/synavique-talk.css']});
-const characterStudio = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./character-studio.js'),create:module=>module.createCharacterStudio({icon,escapeHtml,toast,navigate,openMedia:showImage,openImageEdit:async data=>{const {createCharacterEditSession}=await import('./character-edit-session.js'),characterEdit=createCharacterEditSession(data);return imageComposer.openImage({assetId:characterEdit.context.sourceAssetId,environmentId:characterEdit.context.environmentId,name:characterEdit.context.characterName,characterEdit});}}),
-  styles:['/src/character-studio.css','/src/character-studio-v2.css','/src/character-stage.css','/src/character-room.css','/src/create-stage-frame.css','/src/composer-lora-picker.css','/src/composer-loras.css']});
+// Synavique (ui/screens/synavique) keeps its page while the person moves between its talks: it reads the address itself.
+let synaviqueView=null;
+const synaviqueRoute=()=>{if(readAssetRoute(location.hash).base==='synavique/chat')synaviqueView?.route();};
+const synaviqueWorkspace = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('synavique'),
+  load:()=>Promise.all([import('../ui/screens/synavique/index.ts'),import('./screen-context.js')]),
+  create:([module,contexts])=>(synaviqueView=module.createSynaviqueWorkspace(contexts.talkContext({toast})))});
 // Director is its canvas; Stories sits beside it until it moves inside.
 const directorStories=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-stories.js'),create:module=>module.createDirectorStories({escapeHtml,toast,navigate}),styles:['/src/director-stories.css']});
 // Film and Canvas are two views of one workspace (the same canvas, as a film or as its cards): kept here to switch between them in place.
 let directorCanvasViews=null;
 const directorCanvas=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('canvas'),load:()=>import('./director-canvas.js'),create:module=>(directorCanvasViews=module.createDirectorCanvas({icon,escapeHtml,toast,navigate})),styles:['/src/director-canvas.css']});
-const musicComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('composer-works'),
-  load:()=>import('./composer-music.js'),create:module=>module.createMusicComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore,openWorkflow:data=>comfy.openWorkflow(data)}),styles:['/src/composer-music.css','/src/studio-music.css','/src/writing-studio-v2.css','/src/music-waveform-view.css','/src/create-stage-frame.css']});
-const voiceComposer = createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>prepareWorkspace('voice'),
-  load:()=>import('./composer-voice.js'),create:module=>module.createVoiceComposer({icon,escapeHtml,toast,navigate,workStore:composerWorkStore}),styles:['/src/composer-voice.css','/src/writing-studio-v2.css','/src/music-waveform-view.css','/src/create-stage-frame.css']});
-const motionComposer = createLazyWorkspace({...lazyWorkspaceOptions,
-  load:()=>import('./composer-motion.js'),create:module=>module.createMotionComposer({escapeHtml,icon,toast,navigate,workStore:composerWorkStore,sendVideo:data=>videoComposer.receiveVideo(data)}),styles:['/src/image-edit-source-picker.css','/src/composer-motion.css','/src/create-stage-frame.css']});
 // What the shell hands every new Civitai screen: the page mark and the start-up report.
 const civitaiContext={pageClass:(name,on)=>document.body.classList.toggle(name,on),ready:()=>startupDiagnostics.workspaceReady()};
 // Civitai › Search (ui/screens/civitai-search): loaded on first use; leaving while it loads mounts nothing. Other screens hand it words.
@@ -166,7 +155,7 @@ const civitaiSearch=(()=>{let shown=0,screen=null;return {
   unmount(){shown++;screen?.unmount();}};})();
 const handToSearch=q=>loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{module.openSearch(q);navigate('civitai','search');}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});});
 // Civitai › Studio (ui/screens/civitai-studio): loaded on first use; leaving while it loads mounts nothing. It opens a library
-// picture and the app's asset chooser, and takes the pictures the library hands over (open: library-table.js "To Studio").
+// picture and the app's asset chooser, and takes the pictures the library hands over (open: Library › Images "To Studio").
 const studio=(()=>{let shown=0,screen=null;const load=()=>loadPart(()=>import('../ui/screens/civitai-studio/index.ts')),failed=error=>{if(!error.outdated)toast(error.message,{kind:'error'});};return {
   mount(target){const own=++shown;load().then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,openGallery:id=>id?showImage(id,{mediaType:'image'}):navigate('assets/images'),chooseAsset:request=>chooseAsset(request)});}).catch(error=>{if(own===shown)failed(error);});},
   unmount(){shown++;screen?.unmount();},
@@ -202,20 +191,34 @@ const appFolders=createFolderPicker({esc:escapeHtml,icon,inApp:true});
 // workflow). One window per kind, since its kind is fixed when it is made; the newest request wins and the one before gets null.
 // With `use`, the window stays open while the screen works with the chosen asset: true closes it, false keeps it open with
 // "could not open", null keeps it open quietly (the window's own onChoose rule); the promise then answers null on close.
-let localAi=null,assetChosen=null,assetWords=null,assetUse=null;
+let assetChosen=null,assetWords=null,assetUse=null;
+bindLocalAiSetup(async signal=>{
+  const [module]=await Promise.all([loadPart(()=>import('./composer-ai-setup.js')),loadWorkspaceStyles(document,['/src/prompt-ai.css'])]);
+  if(signal?.aborted)return;
+  await new Promise(resolve=>{
+    const done=()=>{signal?.removeEventListener('abort',leave);resolve();};
+    const setup=module.createComposerAiSetup({toast,onClose:done});
+    const leave=()=>setup.close({restoreFocus:false});
+    if(!setup.open()){done();return;}
+    signal?.addEventListener('abort',leave,{once:true});
+  });
+});
 const assetPickers=new Map();
+// The window belongs to the screen that asked: it goes when the page does.
+const closeAssetPickers=()=>{for(const picker of assetPickers.values())picker.closeAssets({restoreFocus:false});};
 async function chooseAsset({mediaType='video',workflowFilter='',words,use=null}){
-  const kind=`${mediaType}:${workflowFilter}`;
+  const kind=`${mediaType}:${workflowFilter}`,page=mountedRoute;
   if(!assetPickers.has(kind)){
-    const [module]=await Promise.all([loadPart(()=>import('./image-edit-source-picker.js')),loadWorkspaceStyles(document,['/src/image-edit-source-picker.css'])]);
+    const {talkContext}=await loadPart(()=>import('./screen-context.js')),{createPicker,iconPath}=talkContext({});
     if(!assetPickers.has(kind)){
       const host=document.createElement('div');host.hidden=true;document.body.append(host);
       const settle=value=>{const resolve=assetChosen;assetChosen=null;resolve?.(value);return Boolean(resolve);};
-      const picker=module.createImageEditSourcePicker({escapeHtml,icon,assetsOnly:true,...(mediaType==='video'?{assetMediaType:'video'}:{}),...(workflowFilter?{workflowFilter}:{}),dialogContainer:()=>document.body,
-        getMessage:(key,values)=>assetWords?.(key,values),onChoose:value=>assetUse?assetUse(value):settle(value),onAssetsClose:()=>settle(null),onError:message=>{if(message)toast(message,{kind:'error'});}});
+      const picker=createPicker({iconPath,assetsOnly:true,assetMediaType:mediaType,...(workflowFilter?{workflowFilter}:{}),dialogContainer:()=>document.body,
+        getMessage:(key,values)=>assetWords?.(key,values),onChoose:(value,current)=>assetUse?assetUse(value,current):settle(value),onAssetsClose:()=>settle(null),onError:message=>{if(message)toast(message,{kind:'error'});}});
       picker.mount(host);assetPickers.set(kind,picker);
     }
   }
+  if(mountedRoute!==page)return null;
   assetWords=words;assetUse=use;assetChosen?.(null);
   return new Promise(resolve=>{assetChosen=resolve;assetPickers.get(kind).openAssets();});
 }
@@ -223,9 +226,10 @@ async function chooseAsset({mediaType='video',workflowFilter='',words,use=null})
 // panel widths stay in this browser (their old owners here).
 const settingsContext={toast,navigate,chooseAsset,origin:()=>location.origin,goTo:address=>location.assign(address),
   chooseFolder:request=>appFolders.choose(request),
-  openLocalAi:()=>void loadPart(()=>import('./composer-ai-setup.js')).then(module=>{localAi?.close({notify:false,restoreFocus:false});localAi=module.createComposerAiSetup({toast});localAi.open();}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});}),
+  openLocalAi:()=>void openLocalAi().catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});}),
   screen:{scale:()=>window.awiwUiScale.snapshot(),setScale:value=>window.awiwUiScale.set(value),reducedMotion:()=>isMotionReduced(),setReducedMotion:reduced=>setMotionReduced(reduced),resetPanels:()=>resetPanelSizes()}};
-const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,toast,navigate,settingsContext,
+const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,settingsContext,
+  workSource:{subscribe:listener=>globalTaskStatus.subscribe(listener),reload:()=>globalTaskStatus.reload()},
   onPhase:phase=>startupDiagnostics.workspacePhase(phase)});
 // Civitai › Updates (ui/screens/civitai-updates): loaded on first use; leaving while it loads mounts nothing.
 const updates=(()=>{let shown=0,screen=null;return {
@@ -247,18 +251,18 @@ function applyAssetRouteNow(route,options={}){
   const same=mountedRoute===route.base;
   const utilityQueryChanged=(route.base.startsWith('composer/')||route.base.startsWith('director/')||['activity/all','tasks/all','edit/video','edit/image'].includes(route.base))&&mountedUtilityQuery!==new URLSearchParams(location.hash.split('?')[1]||'').toString();
   const homeEntry=homeNavigationHash===location.hash;if(homeEntry)homeNavigationHash='';
-  const imagesWant=route.base==='assets/images'?'table':'';
   // Between Director › Film and › Canvas the page stays: the same canvas turns to its other view, and the menu follows.
   const views=/^director\/(?:film|canvas)$/;
   if(!same&&!options.force&&!utilityQueryChanged&&!homeEntry&&views.test(mountedRoute||'')&&views.test(route.base)&&directorCanvasViews?.view?.(route.base.split('/')[1])){switchLeafInPlace(route.base);return;}
   // Between settings leaves and queries the settings screen stays: it only shows another leaf (ui/screens/settings).
   const settingsParams=new URLSearchParams(location.hash.split('?')[1]||'');
   if(!options.force&&!homeEntry&&/^settings\//.test(mountedRoute||'')&&route.base.startsWith('settings/')&&(!same||mountedUtilityQuery!==settingsParams.toString())&&utilities.showSettings(route.base.split('/')[1],settingsParams)){mountedUtilityQuery=settingsParams.toString();switchLeafInPlace(route.base);return;}
-  if(!same||options.force||utilityQueryChanged||homeEntry||(imagesWant&&imagesSurface!==imagesWant))renderRoute({restoreCurrent:options.restoreCurrent===true&&!homeEntry});
-  if(route.base==='assets/images'){if(route.target){if(tableDoor.open)tableDoor.open(route.target.id);else tableDoor.want=route.target.id;}else{tableDoor.want='';tableDoor.close?.();}}
-  if(route.base==='assets/models'){if(route.target){if(dialDoor.open)dialDoor.open(route.target.id);else dialDoor.want=route.target.id;}else{dialDoor.want='';dialDoor.close?.();}return;}
-  if(route.base==='assets/videos'){if(route.target){if(reelDoor.open)reelDoor.open(route.target.id);else reelDoor.want=route.target.id;}else{reelDoor.want='';reelDoor.close?.();}return;}
-  if(route.base==='assets/music'){if(route.target){if(discDoor.open)discDoor.open(route.target.id);else discDoor.want=route.target.id;}else{discDoor.want='';discDoor.close?.();}}
+  if(!same||options.force||utilityQueryChanged||homeEntry)renderRoute({restoreCurrent:options.restoreCurrent===true&&!homeEntry});
+  const asked=doors[route.base];
+  if(!asked)return;
+  if(!route.target){asked.want='';asked.close?.();}
+  else if(asked.open)asked.open(route.target.id);
+  else asked.want=route.target.id;
 }
 function navLink(c) {
   const name=escapeHtml(categoryName(c));
@@ -327,8 +331,8 @@ function renderRoute({restoreCurrent=false}={}) {
   if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   startupDiagnostics.beginRoute(canonicalHash);
   homeWorkspace.unmount();
-  memorySpace.unmount();synaviqueWorkspace.unmount();characterStudio.unmount();directorCanvas.unmount();directorStories.unmount();libraryCanvas.unmount();libraryTable.unmount();libraryDial.unmount();characterAssets.unmount();
-  libraryReel.unmount();libraryDisc.unmount();imageComposer.unmount();videoComposer.unmount();videoEditor.unmount();musicComposer.unmount();voiceComposer.unmount();motionComposer.unmount();civitaiSearch.unmount();studio.unmount();updates.unmount();curate.unmount();newComfy.unmount();utilities.unmount();
+  closeAssetPickers();
+  for(const screen of [...Object.values(workScreens),...Object.values(libraryScreens),memorySpace,synaviqueWorkspace,directorCanvas,directorStories,civitaiSearch,studio,updates,curate,newComfy,utilities])screen.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -354,12 +358,13 @@ function renderRoute({restoreCurrent=false}={}) {
   }
   if(category.id==='settings')headerTitle=leafName(leaf);
   document.body.classList.toggle('activity-page',activityPage);
+  document.body.classList.toggle('synavique-page',category.id==='synavique');
   document.body.classList.toggle('settings-page',category.id==='settings');
   document.body.classList.toggle('composer-page',['composer','director','edit'].includes(category.id));
   document.body.classList.toggle('director-page',category.id==='director');
   document.body.dataset.workspace=category.id;
   // Create and Edit › Image run to the top edge: no shared top bar, the work floats over the page.
-  document.body.dataset.barless=String(category.id==='composer'||(category.id==='director'&&leaf[0]==='stories')||(category.id==='edit'&&['image','video'].includes(leaf[0])));
+  document.body.dataset.barless=String(category.id==='composer'||(category.id==='director'&&leaf[0]==='stories')||(category.id==='edit'&&['image','video'].includes(leaf[0]))||category.id==='synavique'||(category.id==='assets'&&leaf[0]!=='components'));
   document.body.dataset.workspaceLeaf=leaf[0];
   const modelLibraryRoute=category.id==='assets'&&['models','components'].includes(leaf[0]);
   // The collapsed rail hides page names; Create's work pill names the page.
@@ -374,41 +379,28 @@ function renderRoute({restoreCurrent=false}={}) {
   $('#section-navigation').hidden=activityPage;
   if(category.id==='civitai'){contentRatings.refresh();promptRatingsOnce(leaf[0]!=='studio');}else{promptRatingsOnce(false);closeRatings();}
   $('#section-navigation a[aria-current="page"]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
-  const liveModels=category.id==='assets'&&leaf[0]==='models';
   document.body.classList.toggle('asset-library-page',category.id==='assets');
   $('#page-heading').innerHTML = '<h1>'+escapeHtml(pageTitle)+'</h1>';
   const host=$('#workspace-content');
   if(category.id==='home'){host.innerHTML='<div id="home-content"></div>';homeWorkspace.mount($('#home-content'));}
-  else if(liveModels) {document.body.dataset.barless='true';host.innerHTML='<div id="library-dial-content"></div>';libraryDial.mount($('#library-dial-content'));}
+  else if(libraryScreens[mountedRoute]) {host.innerHTML='<div id="screen-content"></div>';libraryScreens[mountedRoute].mount($('#screen-content'));}
+  else if(workScreens[mountedRoute]) {host.innerHTML='<div id="screen-content"></div>';workScreens[mountedRoute].mount($('#screen-content'),{restoreCurrent});}
   // The component files screen is folded into the dial's auxiliary list; its old address opens that list.
-  else if(category.id==='assets'&&leaf[0]==='components') {dialDoor.aux=true;location.replace('#assets/models');return;}
-  else if(category.id==='assets'&&leaf[0]==='film') {document.body.dataset.barless='true';host.innerHTML='<div id="library-canvas-content"></div>';libraryCanvas.mount($('#library-canvas-content'));}
-  else if(category.id==='assets'&&leaf[0]==='characters') {document.body.dataset.barless='true';host.innerHTML='<div id="library-lineup-content"></div>';characterAssets.mount($('#library-lineup-content'));}
-  else if(category.id==='assets'&&leaf[0]==='images') {imagesSurface='table';document.body.dataset.barless='true';host.innerHTML='<div id="library-table-content"></div>';libraryTable.mount($('#library-table-content'));}
-  else if(category.id==='assets'&&leaf[0]==='videos') {document.body.dataset.barless='true';host.innerHTML='<div id="library-reel-content"></div>';libraryReel.mount($('#library-reel-content'));}
-  else if(category.id==='assets'&&leaf[0]==='music') {document.body.dataset.barless='true';host.innerHTML='<div id="library-disc-content"></div>';libraryDisc.mount($('#library-disc-content'));}
-  else if(category.id==='composer'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'create'});}
-  else if(category.id==='edit'&&leaf[0]==='image') {host.innerHTML='<div id="image-composer-content"></div>';imageComposer.mount($('#image-composer-content'),{restoreCurrent,workspace:'edit'});}
-  else if(category.id==='edit'&&leaf[0]==='video') {host.innerHTML='<div id="video-editor-content"></div>';videoEditor.mount($('#video-editor-content'),{restoreCurrent});}
-  else if(category.id==='composer'&&leaf[0]==='video') {host.innerHTML='<div id="video-composer-content"></div>';videoComposer.mount($('#video-composer-content'),{restoreCurrent});}
+  else if(category.id==='assets'&&leaf[0]==='components') {modelsDoor.aux=true;location.replace('#assets/models');return;}
   else if(category.id==='director'&&leaf[0]==='stories') {host.innerHTML='<div id="director-stories-content"></div>';directorStories.mount($('#director-stories-content'));}
   else if(category.id==='director'&&['film','canvas'].includes(leaf[0])) {document.body.dataset.barless='true';host.innerHTML='<div id="director-canvas-content" data-view="'+leaf[0]+'"></div>';directorCanvas.mount($('#director-canvas-content'));}
-  else if(category.id==='composer'&&leaf[0]==='music') {host.innerHTML='<div id="music-composer-content"></div>';musicComposer.mount($('#music-composer-content'),{restoreCurrent});}
-  else if(category.id==='composer'&&leaf[0]==='motion') {host.innerHTML='<div id="motion-composer-content" class="motion-composer-host"></div>';motionComposer.mount($('#motion-composer-content'),{restoreCurrent});}
-  else if(category.id==='composer'&&leaf[0]==='voice') {host.innerHTML='<div id="voice-composer-content"></div>';voiceComposer.mount($('#voice-composer-content'),{restoreCurrent});}
-  else if(category.id==='composer'&&leaf[0]==='character-studio') {host.innerHTML='<div id="character-studio-content"></div>';characterStudio.mount($('#character-studio-content'),{restoreCurrent});}
   else if(category.id==='composer') {host.innerHTML='';location.replace('#composer/image');}
   else if(category.id==='reminique') {document.body.dataset.barless='true';host.innerHTML='<div id="reminique-content"></div>';memorySpace.mount($('#reminique-content'));}
-  else if(category.id==='synavique') {host.innerHTML='<div id="synavique-content"></div>';synaviqueWorkspace.mount($('#synavique-content'));}
+  else if(category.id==='synavique') {host.innerHTML='<div id="screen-content"></div>';synaviqueWorkspace.mount($('#screen-content'));}
   else if(category.id==='comfy') {document.body.dataset.barless='true';host.innerHTML='<div id="comfy-content"></div>';newComfy.mount($('#comfy-content'),newComfyLeaves.has(leaf[0])?leaf[0]:'launcher',utilityParams);}
   else if(category.id==='civitai'&&leaf[0]==='studio') {document.body.dataset.barless='true';host.innerHTML='<div id="studio-content"></div>';studio.mount($('#studio-content'));}
   else if(category.id==='civitai'&&leaf[0]==='updates') {document.body.dataset.barless='true';host.innerHTML='<div id="updates-content"></div>';updates.mount($('#updates-content'));}
   else if(category.id==='civitai'&&leaf[0]==='curate') {document.body.dataset.barless='true';host.innerHTML='<div id="curate-content"></div>';curate.mount($('#curate-content'));}
   else if(category.id==='civitai') {document.body.dataset.barless='true';host.innerHTML='<div id="civitai-content"></div>';civitaiSearch.mount($('#civitai-content'));}
-  else {document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content"'+(activityPage?' class="records-day-host"':'')+'></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
+  else {document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content"></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
   document.title=documentTitle;
   if(changed) window.scrollTo(0,0);
-  if(category.id==='home'||(category.id==='assets'&&['models','components','images','videos','music'].includes(leaf[0])))startupDiagnostics.workspaceReady();
+  if(category.id==='home')startupDiagnostics.workspaceReady();
 }
 $('.mobile-menu').innerHTML=icon('menu');
 document.addEventListener('click',e=>{
@@ -444,8 +436,13 @@ document.querySelectorAll('body > dialog').forEach(dialog=>dialog.addEventListen
 function syncViewportNavigation(){if(!sidebarMobileViewport())state.navOpen=false;syncNav();}
 window.addEventListener('resize',syncViewportNavigation);
 window.addEventListener('awiw:uiscalechange',syncViewportNavigation);
-window.addEventListener('hashchange',()=>assetNavigation.sync());
-window.addEventListener('popstate',()=>assetNavigation.sync());
+window.addEventListener('hashchange',()=>{assetNavigation.sync();synaviqueRoute();});
+window.addEventListener('popstate',()=>{
+  // Consumed work links may have identical hashes but different history entries.
+  const sameWorkPage=mountedRoute===readAssetRoute(location.hash).base&&
+    ['edit/image','composer/image','edit/video'].includes(mountedRoute);
+  assetNavigation.sync({force:sameWorkPage});synaviqueRoute();
+});
 const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
 window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();memorySpace.unmount();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();stopUpdateWatch();stopLanguageWatch();appUpdateIndicator.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());

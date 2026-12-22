@@ -4,9 +4,7 @@ import { openRecommendedPair } from './reminique-pair-draft.js';
 import { wantsImagePair } from '../shared/reminique-pair-intent.js';
 import { chooseOnePicture, pictureChoiceNote } from './reminique-one-picture.js';
 
-const preference='awiw.composer.image.reminique.pairs';
-const star='awiw.reminique.star';
-const basename=name=>name.split(/[\\/]/).pop().toLowerCase();
+import {preference,pairEnabled,pairVisible,setPairEnabled,pairText,otherPairs} from '../shared/image-pair.js';
 
 export function mountAssistantPairs({host,field,dock,context,fetcher,L,esc,toast}) {
   const win=host.ownerDocument.defaultView,controller=new win.AbortController();
@@ -27,11 +25,11 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   const doc=host.ownerDocument,win=doc.defaultView;
   if (!dock) return;
   function enabled() {
-    try {return storage?.getItem(preference)!=='off';} catch {return true;}
+    return pairEnabled(storage);
   }
   function available() {
     if (signal.aborted || doc.hidden || !toggle.checked) return false;
-    try {return !JSON.parse(storage?.getItem(star)||'{}')?.hidden;} catch {return false;}
+    return pairVisible(storage);
   }
   const label=doc.createElement('label');
   label.className='ci-rm-option';
@@ -104,7 +102,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     toggle.checked=value;
     clear();
     dismissed=null;
-    try {storage?.setItem(preference,value?'on':'off');}
+    try {setPairEnabled(storage,value);}
     catch {notify(L('이 화면에서만 설정을 바꿨어요.','This setting changed for this view only.'));}
   }
   async function request(job,body) {
@@ -148,8 +146,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
       nextAt=Date.now()+(permission.pace==='active'?3500:8000);
       const result=await request(job,{text:job.text});
       if (!valid(job) || result.status!=='ready') return;
-      const items=result.items.filter(row=>basename(job.work.modelName||'')!==basename(row.base) ||
-        !job.work.loras.some(name=>basename(name)===basename(row.file)));
+      const items=otherPairs(result.items,job.work);
       if (!items.length) return;
       job.items=items;
       details.querySelector('[data-rm-choose]').disabled=false;
@@ -179,8 +176,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
     const origin=read();
     if (!origin || sameWork(origin,dismissed)) return;
     const prompt=event.target.value;
-    const text=prompt.trim().replace(/\s+/g,' ');
-    if (text.length<2 || text.length>2000 || !/[\p{L}\p{N}]/u.test(text) || /<[|_]|<embedding>|[\p{Cc}\p{Cf}]/u.test(text)) return;
+    const text=pairText(prompt);if(!text)return;
     // Let the composer's delegated input handler finish saving the new value.
     timer=win.setTimeout(()=>{
       const work=read();

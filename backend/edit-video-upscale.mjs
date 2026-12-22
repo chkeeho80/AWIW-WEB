@@ -1,8 +1,9 @@
+import {videoEditUpscaleDefaults as VIDEO_EDIT_UPSCALE_DEFAULTS} from '../shared/edit-video-defaults.js';
 import {videoUpscaleGeometry} from './comfy-video-upscale-workflow.mjs';
 import { fail as appFail } from './app-error.mjs';
 
 const fail = message => appFail(400, message, 'video_edit_upscale_invalid');
-export const VIDEO_EDIT_UPSCALE_DEFAULTS=Object.freeze({enabled:false,environmentId:'',engine:'seedvr2',scale:2,target:'2x',model:'',vae:'',quality:'ULTRA',strength:1});
+export {VIDEO_EDIT_UPSCALE_DEFAULTS};
 export function normalizeVideoEditUpscale(value){
   if(value===undefined)return {...VIDEO_EDIT_UPSCALE_DEFAULTS};
   if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(key=>!Object.hasOwn(VIDEO_EDIT_UPSCALE_DEFAULTS,key)))throw fail('Choose supported video upscale settings.');

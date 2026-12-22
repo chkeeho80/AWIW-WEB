@@ -16,9 +16,6 @@
 
 .model-provenance { color: var(--muted); font-size: 10px; line-height: 1.7; overflow-wrap: anywhere; }
 
-.asset-video{position:relative;display:block;width:100%;height:100%;overflow:hidden;background:var(--surface-3, #e9ede7)}
-.asset-video>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none}
-.asset-video[data-video-state="playing"]>video,.asset-video[data-video-state="paused"]>video{opacity:1}
 
 
 

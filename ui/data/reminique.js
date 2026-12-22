@@ -56,6 +56,7 @@ export const memoryData = {
     const path = 'assets' + (id ? '/' + encodeURIComponent(id) : '');
     return setting(params ? path + '?' + params : path, body, signal);
   },
+  forgetReason: (body, signal) => setting('reasons', body, signal),
   reference: (body, signal) => setting('reference', body, signal),
   sharing: (body, signal) => setting('sharing', body, signal),
   patterns(zone, signal, body, section) {

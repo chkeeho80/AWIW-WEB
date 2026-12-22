@@ -5,7 +5,7 @@ import { appRequest } from '../../shared/app-request.js';
 import type { CivitaiDownloadSettings, SearchAnswer, SearchQuery } from './civitai-types.ts';
 import { readModelSources } from './download-settings.ts';
 
-export async function searchModels(query: SearchQuery, cursor: string | number | null, signal: AbortSignal, fallback: string): Promise<SearchAnswer> {
+export async function searchModels(query: SearchQuery | Pick<SearchQuery, 'q'>, cursor: string | number | null, signal: AbortSignal, fallback: string): Promise<SearchAnswer> {
   const params = new URLSearchParams({ ...query, ...(cursor ? { cursor: String(cursor) } : {}) });
   return appRequest('/api/civitai/search?' + params, { signal, fallback });
 }

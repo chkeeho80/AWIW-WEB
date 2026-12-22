@@ -1,3 +1,4 @@
+import {readVideoCaptions, VIDEO_EDIT_LIMITS} from '../shared/edit-video-captions.js';
 import { isObject as object } from './plain-values.mjs';
 import { normalizeVideoColorTransform } from './comfy-video-color-transform.mjs';
 import {VIDEO_EDIT_UPSCALE_DEFAULTS,normalizeVideoEditUpscale} from './edit-video-upscale.mjs';
@@ -26,7 +27,7 @@ const watermarkSignature = mark => {
 };
 const section = (value, keys, name) => value === undefined ? {} : exact(value, keys, name);
 
-export const VIDEO_EDIT_LIMITS = Object.freeze({ uploadBytes: 2 * 1024 ** 3, chunkBytes: 1024 ** 2, imageBytes: 10 * 1024 ** 2, duration: 3600, maxSide: 4096, maxPixels: 4096 * 4096, srtCharacters: 64000, subtitleCues: 800, pendingJobs: 8 });
+export {VIDEO_EDIT_LIMITS};
 export const VIDEO_EDIT_DEFAULTS = Object.freeze({
   trim: { start: 0, end: null }, canvas: { width: null, height: null, fit: 'contain', background: '#000000' },
   crop: { x: 0, y: 0, width: 1, height: 1 }, letterbox: { enabled: false, size: 0.08, color: '#000000' },
@@ -39,20 +40,7 @@ export const VIDEO_EDIT_DEFAULTS = Object.freeze({
 });
 
 export function parseVideoEditSrt(value) {
-  const source = text(value, '', VIDEO_EDIT_LIMITS.srtCharacters, 'SRT subtitles').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
-  if (!source) return [];
-  const time = part => { const match = /^(\d{1,3}):(\d{2}):(\d{2})[,.](\d{3})$/.exec(part); if (!match || Number(match[2]) > 59 || Number(match[3]) > 59) throw fail('Use SRT timestamps HH:MM:SS,mmm.'); return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]) + Number(match[4]) / 1000; };
-  const cues = source.split(/\n[\t ]*\n/).map(block => {
-    const lines = block.split('\n'); if (/^\d+$/.test(lines[0].trim())) lines.shift();
-    const timing = /^\s*(\d{1,3}:\d{2}:\d{2}[,.]\d{3})\s*-->\s*(\d{1,3}:\d{2}:\d{2}[,.]\d{3})\s*$/.exec(lines.shift() || '');
-    if (!timing || !lines.length) throw fail('Each SRT cue needs a time range and subtitle text.');
-    const start = time(timing[1]), end = time(timing[2]), content = lines.join('\n').trim();
-    if (end <= start || end > VIDEO_EDIT_LIMITS.duration || !content || content.length > 1000 || lines.length > 8) throw fail('Use non-empty subtitle cues within one hour, with at most eight lines each.');
-    return { start, end, text: content };
-  });
-  if (cues.length > VIDEO_EDIT_LIMITS.subtitleCues) throw fail(`Use up to ${VIDEO_EDIT_LIMITS.subtitleCues} subtitle cues.`);
-  for (let index = 1; index < cues.length; index++) if (cues[index].start < cues[index - 1].start) throw fail('Put SRT cues in chronological order.');
-  return cues;
+  return readVideoCaptions(text(value, '', VIDEO_EDIT_LIMITS.srtCharacters, 'SRT subtitles'), fail);
 }
 
 export function normalizeVideoEditSettings(value = {}) {

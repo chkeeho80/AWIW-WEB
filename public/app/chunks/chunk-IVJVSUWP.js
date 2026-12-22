@@ -1,0 +1,1 @@
+function d(n,e){return e?.throwIfAborted(),new Promise((a,o)=>{let r=new FileReader,t=()=>r.abort();r.onloadend=()=>e?.removeEventListener("abort",t),r.onabort=()=>o(new DOMException("Canceled","AbortError")),r.onerror=()=>o(r.error),r.onload=()=>a(String(r.result)),e?.addEventListener("abort",t,{once:!0}),r.readAsDataURL(n)})}export{d as a};

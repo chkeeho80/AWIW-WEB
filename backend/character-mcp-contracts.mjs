@@ -1,5 +1,5 @@
 import * as z from 'zod/v4';
-import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES } from '../src/character-studio-state.js';
+import { APPEARANCE_GROUPS, CHARACTER_RECIPE_IDS, CHARACTER_REFERENCE_ROLES } from '../shared/character-studio-state.js';
 import { nativeId as id, nativeRequestId as requestId, nativeImageLorasSchema } from './native-composer-contracts.mjs';
 
 const text=max=>z.string().max(max).refine(value=>value.isWellFormed()&&!value.includes('\0'));

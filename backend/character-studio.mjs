@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
-import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterCurrentView, normalizeCharacterReferenceDefaults } from '../src/character-studio-state.js';
+import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterCurrentView, normalizeCharacterReferenceDefaults } from '../shared/character-studio-state.js';
 import { fail as appFail } from './app-error.mjs';
 import { isPlainObject as plain } from './plain-values.mjs';
 

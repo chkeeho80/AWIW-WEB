@@ -30,7 +30,9 @@ export function canonicalWorkspaceRoute(value = '') {
     // The Prompt composer and the Library's Prompts screen are gone: prompts are written where pictures are made,
     // and a picture or video keeps its own prompt.
     .replace(/^composer\/prompt(?=\?|$)/, 'composer/image')
-    .replace(/^assets\/prompts(?=\?|$)/, 'assets/images');
+    .replace(/^assets\/prompts(?=\?|$)/, 'assets/images')
+    // Synavique reads its own address: the bare name opens its first page.
+    .replace(/^synavique(?=\?|$)/, 'synavique/chat');
 }
 
 export function navigationGroups(items = categories) {

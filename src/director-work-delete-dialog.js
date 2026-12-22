@@ -1,3 +1,4 @@
+import { kept, deletionRole, deletionReason } from '../shared/director-work-trash.js';
 import { t, getLocale } from '../shared/i18n.js';
 import './locales/director-work-delete-dialog.js';
 import { escapeHtml } from '../shared/html-escape.js';
@@ -5,16 +6,13 @@ import { escapeHtml } from '../shared/html-escape.js';
 const escape = escapeHtml;
 const idPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/;
 const finalEntry = item => item.role === 'final-result' || item.reason === 'final-result' || item.reason === 'final-result-preserved';
-const roleKeys = { 'scene-take': 'roleScene', 'generated-native-clip': 'roleScene', 'generated-reference': 'roleReference', reference: 'roleReference', 'final-result': 'roleFinal', 'film-assembly': 'roleAssembly', 'assembly-preview': 'roleAssembly', 'linked-existing-asset': 'roleExisting' };
-const reasonKeys = { 'final-result': 'keepFinal', 'final-result-preserved': 'keepFinal', 'materials-kept-by-choice': 'keepChoice', 'asset-unavailable': 'keepUnavailable', 'generation-ownership-unconfirmed': 'keepOwnership', 'ownership-not-established': 'keepOwnership', 'existing-or-borrowed-asset': 'keepExisting', 'generated-or-owned-by-another-work': 'keepOtherWork', 'used-by-another-work': 'keepOtherWork', 'used-by-another-saved-work': 'keepOtherWork', 'source-used-by-another-work': 'keepOtherWork', 'other-saved-work-usage-unconfirmed': 'keepUsageUnconfirmed', 'gallery-file-alias': 'keepSharedFile', 'file-alias-check-unavailable': 'keepFileUnconfirmed', 'other-reference-origin-unconfirmed': 'keepReferenceUnconfirmed' };
+
 
 // A local UI for a reviewed permanent deletion. The caller supplies its owner's
 // review, read and confirm steps; this never classifies or deletes files itself.
 export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent = () => true, escapeHtml = escape,
   namespace = 'directorWorkDelete', reviewDeletion, readDeletion,
   confirmDeletion, deletedField = 'workDeleted', className = 'director-work-delete-dialog', extraReasons = {}, leftNote = '' } = {}) {
-  // A file whose record is already gone is not 'kept': it is not listed or counted as kept.
-  const kept = items => items.filter(item => item.reason !== 'asset-record-absent');
   const text = (key, values) => t(`${namespace}.${key}`, values), h = escapeHtml;
   let current = null;
   function finish(run, result) {
@@ -27,7 +25,7 @@ export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent =
   }
   function files(items, emptyText) {
     if (!items.length) return `<p class="asset-delete-note">${h(emptyText)}</p>`;
-    return `<ul class="asset-operation-targets">${items.map(item => `<li><strong>${h(item.name)}</strong><small>${h(text(roleKeys[item.role] || 'roleMaterial'))}${item.reason ? ` · ${h(text(extraReasons[item.reason] || reasonKeys[item.reason] || 'keepUnknown'))}` : ''}</small>${item.path ? `<small class="asset-operation-path">${h(item.path)}</small>` : ''}${finalEntry(item) && idPattern.test(item.assetId || '') ? `<a class="button" href="#assets/videos?asset=${encodeURIComponent(item.assetId)}" data-work-delete-final>${h(text('openFinal'))}</a>` : ''}</li>`).join('')}</ul>`;
+    return `<ul class="asset-operation-targets">${items.map(item => `<li><strong>${h(item.name)}</strong><small>${h(text(deletionRole(item.role)))}${item.reason ? ` · ${h(text(deletionReason(item.reason,extraReasons)))}` : ''}</small>${item.path ? `<small class="asset-operation-path">${h(item.path)}</small>` : ''}${finalEntry(item) && idPattern.test(item.assetId || '') ? `<a class="button" href="#assets/videos?asset=${encodeURIComponent(item.assetId)}" data-work-delete-final>${h(text('openFinal'))}</a>` : ''}</li>`).join('')}</ul>`;
   }
   function fileResults(run) {
     const rows = run.operation?.assetResults;
@@ -125,4 +123,3 @@ export function createReviewedWorkDeletionDialog({ getRoot, request, isCurrent =
   }
   return { open, unmount, isOpen: () => Boolean(current) };
 }
-

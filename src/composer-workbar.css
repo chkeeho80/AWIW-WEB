@@ -1,159 +1,17 @@
 /* Work documents and authoring modes have distinct roles on one shared row. */
 body.composer-page .composer-workbar { display:flex; align-items:center; gap:8px; padding:6px 12px; overflow:hidden; }
-.composer-workbar-actions { display:flex; align-items:center; gap:2px; flex:none; }
-.composer-work-tabs { display:flex; align-items:center; flex:1; gap:5px; min-width:80px; height:36px; overflow-x:auto; overflow-y:hidden; scrollbar-width:thin; scrollbar-color:transparent transparent; }
-.composer-work-tabs:is(:hover,:focus-within) { scrollbar-color:var(--border-strong) transparent; }
 .composer-work-tab { display:flex; align-items:center; flex:none; min-width:100px; max-width:250px; height:32px; border:0; border-radius:6px; background:var(--background); color:var(--muted); }
 .composer-work-tab.is-active { background:var(--accent-soft); color:var(--accent); }
-.composer-work-tab-button { flex:1; min-width:0; height:32px; padding:0 10px; border:0; border-radius:6px; background:transparent; color:inherit; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:11px; font-weight:600; text-align:left; }
-body.composer-page .composer-work-tab .composer-icon-button { flex:0 0 24px; width:24px; min-width:24px; height:24px; min-height:24px; padding:0; margin-right:3px; color:inherit; }
-.composer-work-tab-placeholder { width:27px; flex:none; }
-.composer-workbar-tools { display:flex; align-items:center; gap:2px; flex:none; }
-.composer-workbar-tools:empty { display:none; }
-body.composer-page .composer-workbar :is(.composer-workbar-actions,.composer-workbar-tools) .composer-icon-button { flex-grow: 0; flex-shrink: 0; min-width:32px; height:32px; min-height:32px; padding:0; }
-body.composer-page .composer-workbar .composer-icon-button { border-color:transparent; background:transparent; box-shadow:none; }
-body.composer-page .composer-workbar .composer-icon-button:is(:hover,:focus-visible,[aria-expanded=true]):not(:disabled) { background:var(--surface-hover); color:var(--accent); }
-.composer-work-modes { display:flex; align-items:center; flex:none; height:32px; gap:4px; margin:0; }
-body.composer-page :is(.composer-work-mode,.composer-mode-control) { display:inline-flex; align-items:center; justify-content:center; gap:6px; height:32px; min-height:32px; padding:0 9px; border:0; border-radius:4px; background:transparent; box-shadow:none; color:var(--muted); font-size:12px; font-weight:500; white-space:nowrap; }
-body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-selected=true],[aria-pressed=true]) { color:var(--accent); font-weight:700; background:transparent; }
-body.composer-page :is(.composer-work-mode,.composer-mode-control):hover { color:var(--ink); background:var(--surface-hover); }
-body.composer-page :is(.composer-work-mode,.composer-mode-control):is([aria-selected=true],[aria-pressed=true]):hover { color:var(--accent); }
-.composer-work-mode-icon { display:block; width:16px; height:16px; background:currentColor; mask:var(--composer-control-icon) center / contain no-repeat; }
-.composer-work-mode-icon .icon { display:none; }
-.composer-work-tab-button:focus-visible,.composer-work-mode:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-.composer-work-save-status[data-phase=error] { color:var(--warning,var(--danger)); }
-.composer-work-save-status[data-phase=recovered] { color:var(--accent); }
-.composer-work-save-status[hidden] { display:none; }
-.composer-work-save[data-phase=pending] { color:var(--ink); }
-.composer-work-save[data-phase=saving] { color:var(--accent); }
-.composer-work-save[data-phase=error] { color:var(--warning,var(--danger)); }
-.composer-work-dialog { width:min(480px,calc(100vw - 40px)); max-height:min(640px,80dvh); padding:16px; border:1px solid var(--line); background:var(--surface); color:var(--ink); }
-.composer-work-dialog::backdrop { background:rgba(0,0,0,.55); }
-.composer-work-dialog header,.composer-work-dialog footer { display:flex; align-items:center; justify-content:space-between; gap:10px; }
-.composer-work-dialog header { margin-bottom:14px; }
-.composer-work-dialog footer { margin-top:16px; justify-content:flex-end; }
-.composer-work-dialog h2 { font-size:14px; margin:0; }
-.composer-work-recovery-dialog [data-work-save-message] { margin:0; font-size:12px; overflow-wrap:anywhere; white-space:pre-line; }
-.composer-work-recovery-dialog[data-phase=error] [data-work-save-message] { color:var(--warning,var(--danger)); }
-.composer-work-dialog input { width:100%; box-sizing:border-box; }
-.composer-work-dialog-list { display:grid; gap:4px; max-height:480px; overflow:auto; }
-.composer-work-dialog-row { display:flex; align-items:flex-start; flex-direction:column; gap:5px; padding:10px; border:0; border-radius:4px; background:transparent; text-align:left; color:var(--ink); width:100%; min-width:0; }
-.composer-work-dialog-row:hover { background:var(--accent-soft); }
-.composer-work-dialog-row strong { display:block; max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; }
-.composer-work-dialog-row small { color:var(--muted); font-size:10px; }
-.composer-work-dialog.composer-saved-work-dialog { box-sizing:border-box; width:min(560px,calc(100vw - 32px)); height:min(620px,calc(100dvh - 48px)); max-width:none; max-height:none; padding:16px; font:inherit; font-size:12px; line-height:1.5; }
-.composer-work-dialog.composer-saved-work-dialog::backdrop { background:rgba(0,0,0,.55); }
-.composer-saved-work-dialog > form,.composer-saved-work-dialog > .composer-saved-work-body { display:flex; flex-direction:column; height:100%; min-height:0; gap:12px; }
-.composer-work-dialog.composer-saved-work-dialog header { flex:none; display:flex; align-items:center; justify-content:space-between; margin:0; gap:12px; }
-.composer-work-dialog.composer-saved-work-dialog h2 { margin:0; }
-.composer-work-dialog.composer-saved-work-dialog header .composer-icon-button { width:32px; min-width:32px; height:32px; min-height:32px; padding:0; border-width: 0; border-style: none; box-shadow:none; }
-.composer-saved-work-dialog .composer-saved-work-search { display:flex; flex:none; align-items:center; gap:8px; margin:0; padding:0 10px; height:36px; box-sizing:border-box; border:1px solid var(--line); border-radius:8px; background:var(--background); color:var(--muted); }
-.composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search>input[type=search],
-body #main .composer-work-dialog.composer-saved-work-dialog .composer-saved-work-search>input[type=search] { flex:1 1 0; width:100%; min-width:0; max-width:none; height:100%; min-height:0; margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--ink); font:inherit; font-size:13px; outline:0; box-shadow:none; }
-#main .composer-saved-work-dialog .composer-saved-work-search { background:var(--surface-2); }
-.composer-saved-work-search>.icon { width:16px; height:16px; flex:none; }
-.composer-saved-work-search:focus-within { border-color:var(--accent); outline:0; box-shadow:none; }
-.composer-saved-work-controls { display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; justify-content:space-between; flex:none; min-height:28px; }
-.composer-saved-work-controls>label { display:inline-flex; align-items:center; flex:none; gap:7px; }
-.composer-saved-work-controls input[type=checkbox] { flex:none; width:14px; height:14px; margin:0; }
-.composer-saved-work-controls p { margin:0; color:var(--muted); font-size:11px; line-height:1.6; }
-.composer-saved-work-dialog .composer-work-dialog-list { display:flex; flex-direction:column; flex:1; min-height:0; max-height:none; overflow:auto; gap:4px; margin:0; padding:0; }
-.composer-saved-work-row { display:flex; flex:none; align-items:center; min-width:0; min-height:62px; border:0; border-radius:5px; background:transparent; }
-.composer-saved-work-row:has(.composer-saved-work-open:hover),.composer-saved-work-row:focus-within { background:var(--surface-hover); }
-.composer-saved-work-row .composer-work-dialog-row { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:6px; width:auto; margin:0; padding:10px; border:0; border-radius:0; background:transparent; text-align:left; font:inherit; }
-.composer-saved-work-row .composer-work-dialog-row strong { width:100%; max-width:100%; font-size:12px; font-weight:600; line-height:1.5; }
-.composer-saved-work-meta { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; color:var(--muted); font-size:10px; line-height:1.5; }
-.composer-saved-work-description { display:flex; align-items:center; gap:6px; min-width:0; max-width:100%; color:var(--accent); font-size:10px; }
-.composer-saved-work-description > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.composer-saved-work-description > .icon { flex:none; }
-.composer-saved-work-excerpt { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; width:100%; color:var(--muted); font-size:11px; line-height:1.5; overflow-wrap:anywhere; }
-.composer-saved-work-badge { display:inline-flex; align-items:center; padding:2px 6px; border-radius:3px; background:var(--surface-2); color:var(--muted); font-size:10px; font-weight:500; }
-.composer-saved-work-badge[data-save-kind=manual] { background:var(--accent-soft); color:var(--accent); }
-.composer-saved-work-actions { display:flex; align-items:center; flex:none; padding:0 4px; }
-body.composer-page .composer-saved-work-actions .composer-icon-button { flex:0 0 32px; width:32px; min-width:32px; height:32px; min-height:32px; padding:0; border:0; background:transparent; box-shadow:none; color:var(--muted); }
-.composer-saved-work-actions .composer-saved-work-delete:is(:hover,:focus-visible) { color:var(--danger); background:var(--danger-bg); }
-.composer-saved-work-dialog .composer-saved-work-empty { padding:28px 12px; margin:0; font-size:12px; color:var(--muted); text-align:center; }
-@media(max-width:580px) { .composer-work-dialog.composer-saved-work-dialog { padding:14px; }.composer-saved-work-controls { align-items:flex-start; }.composer-saved-work-controls p { max-width:65%; } }
 /* Landing hosts fill the same workspace frame even when a route has no editor.
    Authoring padding and gaps belong to the open work, not the home screen. */
-body.composer-page .composer-start-host { display:flex; flex-direction:column; flex:1 1 0; width:100%; min-width:0; min-height:0; overflow:hidden; gap:0; padding:0; box-sizing:border-box; background:var(--background); }
-.composer-start-host[hidden] { display:none; }
-.composer-start { flex:1 1 auto; display:grid; place-items:center; min-width:0; min-height:0; overflow:auto; padding:28px; box-sizing:border-box; background:var(--background); }
-.composer-start[hidden] { display:none!important; }
-.composer-start-copy { width:min(100%,680px); padding-block:12px; }
-.composer-start h2 { margin:0; color:var(--ink); font-size:18px; line-height:1.4; font-weight:600; }
-.composer-start-description { margin:10px 0 22px; color:var(--muted); font-size:12px; line-height:1.6; }
-.composer-start-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; }
-.composer-start-copy:has(.composer-start-choices > :only-child):not(:has(.composer-recent)) { width:min(100%,330px); }
-.composer-start-copy:has(.composer-recent) { width:min(100%,1120px); }
-.composer-start-copy:has(.composer-recent) .composer-start-choices { max-width:680px; }
-.composer-start-copy:has(.composer-recent) .composer-start-choices:has(> :only-child) { max-width:330px; }
-.composer-recent { margin-top:28px; min-width:0; }
-.composer-recent h3 { margin:0 0 12px; color:var(--muted); font-size:12px; font-weight:600; }
-.composer-recent-grid { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px; }
-.composer-recent-item { display:flex;flex-direction:column;min-width:0; }
-.composer-recent-card { display:flex; flex-direction:column; min-width:0; padding:0; overflow:hidden; border:1px solid var(--line); border-radius:6px; background:var(--surface); color:var(--ink); text-align:left; cursor:pointer; }
-.composer-recent-item > .composer-recent-card { width:100%;flex:none; }
-.composer-recent-card:hover:not(:disabled) { border-color:var(--accent); background:var(--accent-soft); }
-.composer-recent-card:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.composer-recent-card:disabled { opacity:.55; cursor:wait; }
-.composer-recent-thumbnail { position:relative; display:grid; place-items:center; width:100%; aspect-ratio:16/10; overflow:hidden; background:var(--surface-2,var(--background)); }
-.composer-recent-placeholder { display:flex;flex-direction:column;align-items:center;gap:10px;max-width:100%;padding:14px;color:var(--muted); }
-.composer-recent-placeholder small {font-size:10px;line-height:1.5;text-align:center;}
-.composer-recent-thumbnail.is-ready .composer-recent-placeholder {visibility:hidden;}
-.composer-recent-text {display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden;width:100%;padding:14px;box-sizing:border-box;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.6;}
-.composer-recent-source {position:absolute;bottom:7px;left:7px;max-width:calc(100% - 14px);padding:3px 6px;border-radius:3px;background:var(--surface);color:var(--ink);font-size:9px;}
-.composer-recent-thumbnail [data-composer-recent-image] { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
-.composer-recent-thumbnail [data-composer-recent-video] {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
-.composer-recent-thumbnail :is([data-composer-recent-image],[data-composer-recent-video])[hidden] { display:none; }
-.composer-recent-player {display:block;width:100%;min-width:0;height:36px;margin-top:7px;}
-.composer-recent-player[hidden] {display:none;}
-.composer-recent-copy { display:flex; flex-direction:column; gap:5px; min-width:0; padding:10px 11px; }
-.composer-recent-copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:600; line-height:1.5; }
-.composer-recent-copy time { color:var(--muted); font-size:10px; }
-@media(max-width:900px) { .composer-recent-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-@media(max-width:580px) { .composer-recent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } }
-.composer-start-choice { display:grid; align-content:start; justify-items:start; gap:8px; min-width:0; padding:17px 16px; border:1px solid var(--line); border-radius:6px; background:transparent; color:var(--ink); text-align:left; cursor:pointer; }
-.composer-start-choice:hover:not(:disabled) { background:var(--accent-soft); border-color:var(--accent); }
-.composer-start-choice:focus-visible,.composer-start-open:focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
-.composer-start-choice:disabled { opacity:.55; cursor:wait; }
-.composer-start-choice strong { font-size:13px; font-weight:600; line-height:1.5; }
-.composer-start-choice small,.composer-start-choice-status { color:var(--muted); font-size:11px; line-height:1.6; }
-.composer-start-choice-icon { display:flex; color:var(--muted); }
-.composer-start-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin-top:18px; }
-.composer-start-open { display:inline-flex; align-items:center; gap:7px; }
-.composer-start-status { color:var(--muted); font-size:12px; line-height:1.6; margin-top:12px; }
-@media(max-width:580px) { .composer-start { padding:20px; }.composer-start-choices { grid-template-columns:1fr; } }
-body.composer-page .creation-workbench .cv-project-bar { padding:0; gap:0; overflow:hidden; }
-body.composer-page .cv-project-bar > .composer-workbar { flex:1 1 auto; }
-@media(min-width:1000px) {
-  .creation-workbench[data-projects=tabs][data-view=generate] .cv-editing-grid { grid-template-columns:var(--cv-input-track) var(--composer-divider-width,12px) minmax(280px,1fr); grid-template-rows:minmax(0,1fr); }
-  .creation-workbench[data-projects=tabs][data-view=assemble] .cv-editing-grid { grid-template-columns:clamp(160px,12vw,210px) minmax(260px,380px) minmax(280px,1fr); grid-template-rows:minmax(0,1fr); }
-}
 @media(max-width:760px) {
   body.composer-page .composer-workbar { padding-inline:6px; gap:4px; }
   .composer-work-tab { min-width:80px; max-width:160px; }
-  .composer-workbar-tools { gap:0; }
-  body.composer-page .composer-work-mode { padding-inline:5px; gap:4px; font-size:11px; }
-}
+    }
 
 /* Work options menu and the saved status at the right end of the bar */
-.composer-work-saved { padding:0 8px; color:var(--muted); font-size:12px; white-space:nowrap; }
-.composer-work-saved::before { content:''; display:inline-block; width:6px; height:6px; margin-right:6px; border-radius:50%; background:#5fd18a; vertical-align:1px; }
-.composer-work-saved[data-phase=pending]::before, .composer-work-saved[data-phase=saving]::before { background:#f4c15d; }
-.composer-work-more { position:relative; flex:none; }
-.composer-work-more > summary { display:grid; place-items:center; width:32px; height:32px; border-radius:9px; color:var(--muted); list-style:none; cursor:pointer; transition:color .2s,background .2s; }
-.composer-work-more > summary::-webkit-details-marker { display:none; }
-.composer-work-more > summary::marker { content:''; }
-.composer-work-more > summary:hover, .composer-work-more[open] > summary { color:var(--ink); background:var(--surface-2); }
-.composer-work-more > summary svg { width:18px; height:18px; fill:currentColor; }
-.composer-work-more-menu { position:fixed; z-index:40; display:grid; min-width:190px; padding:6px; border:1px solid var(--line); border-radius:12px; background:var(--surface-3,#232328); box-shadow:0 18px 50px rgba(0,0,0,.45); transform-origin:top right; animation:composer-work-menu-in .18s cubic-bezier(.2,.8,.2,1); }
 @keyframes composer-work-menu-in { from { opacity:0; transform:translateY(-4px) scale(.97); } }
-body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button { justify-content:flex-start; width:100%; min-width:0; height:34px; padding:0 10px; border-radius:8px; }
 /* the work's menu says what each line does */
-body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button::after { content:attr(aria-label); font-size:13px; color:var(--ink); white-space:nowrap; }
-body.composer-page .composer-workbar .composer-work-more-menu .composer-icon-button[hidden] { display:none; }
-body.composer-page .composer-workbar .ci-change-in-menu { display:none !important; }
 /* One low-profile choice next to the open work tabs. */
 .composer-workbar .rwc-offer {
   display:flex; align-items:center; min-width:0; flex:0 1 auto; max-width:min(36vw,340px);
@@ -183,10 +41,7 @@ body.composer-page .composer-workbar .ci-change-in-menu { display:none !importan
 .composer-workbar .rwc-offer button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 /* Leave room for the floating voice/transcription switch. */
 @media(min-width:721px) and (max-width:1560px){
-  body[data-barless=true] #main .composer-workbar[data-composer-workbar="voice"]:has(.rwc-offer) > .composer-work-modes {
-    position:static; transform:none; order:1; margin-left:auto;
-  }
-  .composer-workbar[data-composer-workbar="voice"] .rwc-offer { flex-shrink:0; }
+    .composer-workbar[data-composer-workbar="voice"] .rwc-offer { flex-shrink:0; }
 }
 @media(max-width:720px){
   body[data-barless=true] #main .composer-workbar .rwc-offer { position:absolute; top:46px; left:0; max-width:100%; }

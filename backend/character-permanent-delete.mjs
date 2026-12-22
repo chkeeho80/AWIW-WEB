@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { characterIsDeleted, characterIsPurged } from '../src/character-studio-state.js';
+import { characterIsDeleted, characterIsPurged } from '../shared/character-studio-state.js';
 import { fail as appFail } from './app-error.mjs';
 import { isObject as plain } from './plain-values.mjs';
 

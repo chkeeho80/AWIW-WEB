@@ -2,7 +2,7 @@ import { dreams as post, thumbnail, mediaFile } from '../ui/data/reminique.js';
 import { element as add, button } from '../ui/parts/element.ts';
 import { localDay } from '../shared/local-day.js';
 import { currentWork } from './reminique-continuity.js';
-import { topicName,valueName } from './reminique-labels.js';
+import { topicName,valueName } from '../shared/reminique-labels.js';
 import { mountReflections } from './reminique-reflections.js';
 
 const minute=60000;

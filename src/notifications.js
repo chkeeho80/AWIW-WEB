@@ -21,19 +21,65 @@ export function createNotifications({ host, getBottomOffset, setTimer = setTimeo
   // to avoid inert controls. Keep the same host when dialogs close or rerender.
   if (typeof host.showPopover === 'function') host.setAttribute('popover', 'manual');
 
+  // Focus crosses a shadow boundary only when entering it. Listen inside each
+  // visited root too, so opening a second dialog in the same component works.
+  const scope = new doc.defaultView.AbortController();
+  const windows = new Set();
+  const changes = new doc.defaultView.MutationObserver(trackWindows);
+  function watch(root) {
+    root.addEventListener('focusin', entered, { capture: true, signal: scope.signal });
+  }
+  function entered(event) {
+    const path = event.composedPath();
+    for (const node of path) if (node.host && node.nodeType === 11) watch(node);
+    const dialog = path.find(node => node.localName === 'dialog' && node.open);
+    if (!dialog || !dialog.getRootNode().host || windows.has(dialog) || !dialog.closest('dialog:modal')) return;
+    windows.add(dialog);
+    trackWindows();
+  }
+  function trackWindows() {
+    changes.disconnect();
+    for (const dialog of windows) {
+      if (!dialog.open || !dialog.isConnected) { windows.delete(dialog); continue; }
+      changes.observe(dialog, { attributes: true, attributeFilter: ['open'] });
+      // A screen can disappear without calling close(). Watch only its parent chain.
+      for (let p = dialog.parentNode; p; p = p.parentNode || p.host) changes.observe(p, { childList: true });
+    }
+    doc.body.toggleAttribute('data-shadow-modal', windows.size > 0);
+    if (entries.size) { placeHost(); syncPopover(); }
+  }
+  watch(doc);
   function activeModal() {
     let dialogs, focused;
     try {
       dialogs = [...doc.querySelectorAll('dialog:modal')];
       focused = doc.activeElement?.closest('dialog:modal');
     } catch { return doc.activeElement?.closest('dialog[open]'); }
-    // A window of the new screens (ui/parts/dialog) keeps its <dialog> in its shadow root: the host goes into its notices slot.
-    return focused || doc.querySelector('awiw-dialog[open]') || dialogs.at(-1);
+    return focused || [...windows].at(-1) || dialogs.at(-1);
   }
+  let placed;
+  const slots = [];
   function placeHost() {
-    const parent = activeModal() || (home?.isConnected ? home : doc.body);
-    if (parent.localName === 'awiw-dialog') host.setAttribute('slot', 'notices'); else host.removeAttribute('slot');
-    if (host.parentNode === parent) return;
+    const modal = entries.size ? activeModal() : null;
+    if (placed === modal && host.isConnected) return;
+    placed = modal;
+    for (const slot of slots.splice(0)) slot.remove();
+    // Project the original, document-styled stack through each boundary into
+    // the modal's active subtree. Reuse awiw-dialog's existing notices slot.
+    let parent = modal || (home?.isConnected ? home : doc.body);
+    host.removeAttribute('slot');
+    while (parent.getRootNode().host) {
+      const outer = parent.getRootNode().host;
+      if (!parent.querySelector(':scope > slot[name="notices"]')) {
+        const slot = doc.createElement('slot');
+        slot.name = 'notices';
+        if (parent !== modal) slot.slot = 'notices';
+        parent.append(slot);
+        slots.push(slot);
+      }
+      host.slot = 'notices';
+      parent = outer;
+    }
     const focus = host.contains(doc.activeElement) ? doc.activeElement : null;
     parent.insertBefore(host, anchor.parentNode === parent ? anchor : null);
     focus?.focus({ preventScroll: true });
@@ -146,6 +192,9 @@ export function createNotifications({ host, getBottomOffset, setTimer = setTimeo
     observer.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'hidden'] });
   }
   function clear() { for (const entry of [...entries]) remove(entry, true); }
-  function dispose() { clear(); observer.disconnect(); anchor.remove(); disposed = true; }
+  function dispose() {
+    clear(); observer.disconnect(); changes.disconnect(); scope.abort(); windows.clear();
+    doc.body.removeAttribute('data-shadow-modal'); anchor.remove(); disposed = true;
+  }
   return { show, clear, dispose };
 }

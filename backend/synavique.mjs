@@ -16,15 +16,16 @@ import { inspectProvider, runProvider, onLoginRefused, forgetRefusedLogin, creat
 import { inspectModelCatalog } from './synavique-models.mjs';
 import { inspectProviderUsage } from './synavique-usage.mjs';
 import { normalizeActivity, sanitizeActivityText } from './synavique-activity.mjs';
-import { createSynaviqueMaterials, validateSynaviqueAttachmentBatch } from './synavique-materials.mjs';
+import { SYNAVIQUE_ATTACHMENT_LIMITS, createSynaviqueMaterials, validateSynaviqueAttachmentBatch } from './synavique-materials.mjs';
 import { createSynaviqueInteractions } from './synavique-interactions.mjs';
 import { createSynaviqueAssetMaterials } from './synavique-asset-materials.mjs';
 import { createSynaviqueMaterialReferences } from './synavique-material-references.mjs';
 import { createCliUpdates } from './synavique-cli-updates.mjs';
 import { normalizeSynaviqueMediaPreview, synaviqueMediaPreviewId, synaviqueMediaPreviewView } from './synavique-media-previews.mjs';
 
+import { messageLengthLimit as textLimit } from '../shared/synavique-limits.js';
+
 const PROVIDERS = SYNAVIQUE_PROVIDERS;
-const textLimit = 24000;
 const historyLimit = 60000;
 
 export function selectSynaviquePromptContext({ messages, provider, session }) {
@@ -484,7 +485,7 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
     if (runs.size >= 3) throw synaviqueError('다른 대화방의 응답이 완료된 뒤 다시 보내 주세요.', 429, 'TOO_MANY_RUNS');
     const room = store.getRoom(roomId);
     const attachmentIds = body.attachmentIds ?? [];
-    if (!Array.isArray(attachmentIds) || attachmentIds.length > 6 || new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some(id => typeof id !== 'string')) throw synaviqueError('첨부 목록을 확인해 주세요.');
+    if (!Array.isArray(attachmentIds) || attachmentIds.length > SYNAVIQUE_ATTACHMENT_LIMITS.maxCount || new Set(attachmentIds).size !== attachmentIds.length || attachmentIds.some(id => typeof id !== 'string')) throw synaviqueError('첨부 목록을 확인해 주세요.');
     if (typeof body.content !== 'string' || !body.content.trim() && !attachmentIds.length || body.content.length > textLimit) throw synaviqueError(`메시지는 ${textLimit.toLocaleString()}자까지 보낼 수 있으며 본문이나 첨부가 필요합니다.`);
     const target = body.target, content = body.content.trim();
     if (!PROVIDERS.includes(target) || !content && !attachmentIds.length) throw synaviqueError('응답할 AI와 메시지를 확인해 주세요.');
