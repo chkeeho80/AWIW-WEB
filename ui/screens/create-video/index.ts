@@ -62,7 +62,8 @@ class CreateVideo extends LitElement {
       }
     },{signal:s.signal});
     ctx.workControls?.mount(this.root,s.signal,()=>s.canEdit()?{work:s.transient?'new':s.project.id,scene:s.scene.id}:null,
-      ()=>s.canEdit()&&!s.scene.candidates?.length?{draft:s.draft,recipe:s.recipe,initialSave:s.initialSave}:undefined);
+      ()=>s.canEdit()&&!s.scene.candidates?.length?{draft:s.draft,recipe:s.recipe,initialSave:s.initialSave}:undefined,
+      {show:this.menu.showOffer,prepare:(field,value)=>this.settings.prepareSetting(s,field,value)});
     if(globalThis.ResizeObserver){
       this.observer=new ResizeObserver(()=>{this.style.setProperty('--stage-height',this.clientHeight-(this.root.querySelector<HTMLElement>('.dock')?.offsetHeight||0)+'px')});
       this.observer.observe(this);
@@ -243,7 +244,7 @@ class CreateVideo extends LitElement {
     return html`<section class="dock" ?data-expanded=${this.deck.open}>
       ${this.deck.controls(this.settings.chips(s),keyed(s.project,this.settings.view(s,s.canEdit()?()=>{this.deck.close();this.root.querySelector<HTMLDialogElement>('[data-ideas]')?.showModal();void this.ideas.refresh().catch(s.fail)}:undefined)))}
       ${this.view.references()}${this.motion()}
-      <textarea rows="1" class="prompt" data-cv-field="prompt" aria-label=${k('장면과 움직임','Scene and motion')} maxlength="16000" ?readonly=${!s.canEdit()}
+      <textarea rows="1" class="prompt" data-work-writing data-cv-field="prompt" aria-label=${k('장면과 움직임','Scene and motion')} maxlength="16000" ?readonly=${!s.canEdit()}
         placeholder=${k('무슨 일이 일어나나요? 한 줄이면 돼요','What happens? One line is enough')}
         .value=${live(d.prompt)} @input=${(e:Event)=>{d.prompt=(e.target as HTMLTextAreaElement).value;s.changed()}}></textarea>
       <footer class="actions">

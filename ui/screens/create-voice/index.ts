@@ -43,7 +43,8 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
     const paint=()=>this.requestUpdate(),signal=this.lifetime.signal;
     this.s=new VoiceSession(ctx,initial,paint,this.save);
     const opts={kind:'voice',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,paint,
-      ...workGestures(ctx,()=>this.s.work),hasLegacyWork:!!initial.draft,
+      ...workGestures(ctx,()=>this.s.work,{show:this.menu.showOffer,prepare:(field,value)=>this.s.prepareSetting(field,value)}),
+      hasLegacyWork:!!initial.draft,
       deferEmptyWork:true,saveSettingsOnlyDraft:false,
       hasAuthoredContent:(v:VoiceWork)=>!!(v.draft?.text?.trim()||v.source||v.reference&&!v.reference.presetId||
         v.transcript?.trim()||v.jobIds?.length||v.draft?.character?.auditionId),
@@ -207,7 +208,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
     const status=error||(s.installing&&s.setupState?.message)||s.reason||(source&&s.tts?tr(source.type==='prompt'?'fromPrompt':'fromTranscript',{name:source.title}):'');
     return html`<div class="dock" ?data-expanded=${this.deck.open}>
       ${this.settings.view(s,this.deck,this.pick)}
-      ${s.tts?html`<textarea data-voice-field="text" class="prompt" rows="1" aria-label=${tr('writing')}
+      ${s.tts?html`<textarea data-work-writing data-voice-field="text" class="prompt" rows="1" aria-label=${tr('writing')}
         .value=${live(d.text)} maxlength=${WRITING_LIMIT} placeholder=${hint} ?disabled=${s.casting}
         @input=${(e:Event)=>{d.text=(e.currentTarget as HTMLTextAreaElement).value;s.change();this.line?.pulse(.13)}}></textarea>`:
         html`<div class="hint"><span>${vs(s.work.source?'listenReadyHint':'listenLineHint')}</span>

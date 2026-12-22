@@ -157,6 +157,7 @@ export class VideoSession extends VideoProjects {
   async changeModel(id:string,preset?:Preset,mode?:string){
     const r=this.recipes.find(r=>r.id===(preset?videoPresetRecipe(preset,id):id));
     if(!r||this.readOnly||this.locked||this.conflict)return false;
+    this.ctx.workControls?.invalidate();
     if(preset&&!r.models?.primary?.includes(preset.primary))throw Error(tr('presetFileMissing',{file:preset.primary}));
     return this.exclusive(async()=>{
       const d=this.draft;

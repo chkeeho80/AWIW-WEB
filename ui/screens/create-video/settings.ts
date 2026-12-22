@@ -3,12 +3,12 @@ import {live} from 'lit/directives/live.js';
 import {koEn as k,t} from '../../../shared/i18n.js';
 import {videoModelFields,videoModelChoices,selectVideoModelChoice} from '../../../shared/composer-video-models.js';
 import {VIDEO_MODEL_FIELDS,videoFrameConstraints} from '../../../shared/composer-video-settings.js';
-import {videoFrameLimits,videoFpsLimits,requestedVideoFrameCount,videoDurationOptions} from '../../../shared/composer-video-duration.js';
+import {videoFrameLimits,videoFpsLimits,requestedVideoFrameCount,resolveVideoDuration,videoDurationOptions} from '../../../shared/composer-video-duration.js';
 import {selectVideoDecodingProfile} from '../../../shared/composer-video-decoding.js';
 import {samplingProfileLoras} from '../../../shared/composer-video-sampling.js';
 import {matchingVideoPreset,videoPresetFiles,H3_WAYS} from '../../../shared/video-presets.js';
 import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
-import {outputSubfolder} from '../../data/creation-context.ts';
+import {direction,outputSubfolder} from '../../data/creation-context.ts';
 import {LoraPicker} from '../../parts/create/lora-picker.ts';
 import '../../../shared/locales/settings-deck.js';
 import {modelChip,stageText as st} from '../../parts/create/settings-deck.ts';
@@ -55,9 +55,9 @@ export class VideoSettings {
     const field=(key:string,label:string,values:string[],value:string,set:(v:string)=>void)=>html`<label>${label}
       <select data-field=${key} @change=${(e:Event)=>{set(input(e).value);s.changed()}}>${options(values,value)}</select></label>`;
     return html`<details data-files><summary>${k('모델 파일 · 고급','Model files · Advanced')}</summary>
-      <button ?disabled=${!choices.choices[0].ready} @click=${()=>{const models=selectVideoModelChoice(r,d,'catalog-default');if(models){d.models=models;s.changed()}}}>${k('기본 파일 적용','Default files')}</button>
+      <button ?disabled=${!choices.choices[0].ready} @click=${()=>{const models=selectVideoModelChoice(r,d,'catalog-default');if(models){s.ctx.workControls?.invalidate();d.models=models;s.changed()}}}>${k('기본 파일 적용','Default files')}</button>
       ${[...VIDEO_MODEL_FIELDS,['audioVae','audioVaes','audioVaeName']].filter(([key])=>need.includes(key)).map(([key,list,label])=>
-        field(key,tr(label),r?.models?.[list]||[],d.models[key]||'',v=>d.models[key]=v))}
+        field(key,tr(label),r?.models?.[list]||[],d.models[key]||'',v=>{s.ctx.workControls?.invalidate();d.models[key]=v}))}
       ${r?.decodingProfiles?field('decoder',k('디코더','Decoder'),r.decodingProfiles.map(p=>p.id),d.decodingProfileId,id=>Object.assign(d,selectVideoDecodingProfile(r,d,id))):nothing}
       ${r?.samplingProfiles?field('sampling',k('샘플링 방식','Sampling'),r.samplingProfiles.map(p=>p.id),d.samplingProfileId||'base',id=>{
         const profile=r.samplingProfiles?.find(p=>p.id===id);
@@ -135,17 +135,59 @@ export class VideoSettings {
         ${this.picker.details(s.execution,l.name)?.triggerWords.map(word=>html`<button @click=${()=>{const prompt=insertPromptTriggers(d.prompt,[word]);if(prompt.length<=16000){d.prompt=prompt;s.changed()}}}>${word}</button>`)}
       </div>`)}`;
   }
+  private rotate(s:VideoSession,value:string,event?:Event){
+    const d=s.draft;
+    if(d.width===d.height||direction(d)===value)return false;
+    [d.width,d.height]=[d.height,d.width];
+    if(event)s.ctx.workControls?.select(event,'shape',direction(d));
+    s.changed();return true;
+  }
+  private sound(s:VideoSession,value:boolean,event?:Event){
+    const d=s.draft;
+    d.generateAudio=value;
+    if(value&&!d.models.audioVae)d.models.audioVae=s.recipe?.defaults?.models?.audioVae||'';
+    if(event)s.ctx.workControls?.select(event,'generateAudio',value);
+    s.changed();return true;
+  }
+  private setTime(s:VideoSession,seconds:number,rate=s.draft.fps){
+    const d=s.draft;
+    d.frames=requestedVideoFrameCount(seconds,rate,videoFrameConstraints(s.recipe,d))??d.frames;
+    d.fps=rate;
+  }
+  prepareSetting(s:VideoSession,field:string,value:unknown){
+    const d=s.draft,r=s.recipe;
+    if(!s.canEdit()||!r)return;
+    if(field==='shape'&&(value==='portrait'||value==='landscape')&&d.width!==d.height&&direction(d)!==value){
+      const fits=(n:number,b?:{min?:number;max?:number;step?:number})=>n>=(b?.min??1)&&n<=(b?.max??Infinity)&&(n-(b?.min??0))%(b?.step||1)===0;
+      if(fits(d.height,r.limits?.width)&&fits(d.width,r.limits?.height))return ()=>this.rotate(s,value);
+    }
+    if(field==='seconds'&&typeof value==='number'){
+      const next=resolveVideoDuration(r,value,d.fps,{generateAudio:d.generateAudio});
+      if(next.valid&&next.frames!==d.frames)return ()=>{this.setTime(s,value);s.changed();return d.frames===next.frames};
+    }
+    if(field==='generateAudio'&&typeof value==='boolean'&&value!==d.generateAudio){
+      if(value&&(!r.audioSupport?.available||!(r.models?.audioVaes||[]).includes(d.models?.audioVae||r.defaults?.models?.audioVae||'')))return;
+      return ()=>this.sound(s,value);
+    }
+    if(field==='prompt'&&typeof value==='string'&&value.length<=16000)return ()=>{d.prompt=value;s.changed();return true};
+  }
   view(s:VideoSession,ideas? :()=>void){
     this.inspect(s);
     const d=s.draft,r=s.recipe,fps=videoFpsLimits(r,d),frames=videoFrameLimits(r,d),duration=videoDurationOptions(r,d);
     const sd=(key:string)=>t('settingsDeck.'+key);
     const fixedRate=fps?.min!==undefined&&fps.min===fps.max;
     const number=(key:string,n:number,save:(n:number)=>void,bounds?:{min?:number;max?:number;step?:number}|null)=>html`<input aria-label=${key} data-cv-field=${key} data-field=${key}
+      data-work-editing=${key==='duration'||key==='frames'||key==='fps'?'seconds':key==='width'||key==='height'?'shape':nothing}
       type="number" required ?readonly=${key==='fps'&&fixedRate} min=${bounds?.min??0} max=${bounds?.max??Number.MAX_SAFE_INTEGER} step=${bounds?.step||1} .value=${live(String(n))}
-      @input=${(e:Event)=>{if(!e.isTrusted&&input(e).checkValidity()){save(input(e).valueAsNumber);s.changed()}}} @change=${(e:Event)=>{const el=input(e);if(!el.checkValidity()){el.reportValidity();return}save(el.valueAsNumber);s.changed()}} >`;
-    const setTime=(seconds:number,rate=d.fps)=>{
-      d.frames=requestedVideoFrameCount(seconds,rate,videoFrameConstraints(r,d))??d.frames;d.fps=rate;
-    };
+      @change=${(e:Event)=>{
+        const el=input(e);
+        if(!el.checkValidity()){el.reportValidity();return}
+        save(el.valueAsNumber);
+        if(key==='width'||key==='height')s.ctx.workControls?.select(e,'shape',direction(d));
+        if(key==='duration')s.ctx.workControls?.select(e,'seconds',el.valueAsNumber);
+        if(key==='frames'||key==='fps')s.ctx.workControls?.invalidate();
+        s.changed();
+      }}>`;
     const preset=matchingVideoPreset(s.presets,d);
     const modelChoice=html`<div class="model-file">
         <div>${k('영상 모델','Video model')} ${!r||!videoModelChoices(r,d).current.ready?html`<span>${tr('chooseModelFiles')}</span>`:nothing}
@@ -168,19 +210,14 @@ export class VideoSettings {
     if(s.approvalNeeded())return html`<fieldset ?disabled=${s.locked}>${modelChoice}</fieldset>`;
     return html`<fieldset ?disabled=${s.locked||s.readOnly}>
       <div class="parameters" data-section="size">
-        <div>${k('모양','Shape')}<section>${[true,false].map(wide=>html`<button data-cv-action="shape" data-value=${wide?'landscape':'portrait'} aria-pressed=${(d.width>=d.height)===wide} @click=${()=>{
-          if((d.width>=d.height)!==wide){[d.width,d.height]=[d.height,d.width];s.changed()}}}><i class=${wide?'wide':'tall'}></i>${wide?k('가로','Wide'):k('세로','Tall')}</button>`)}</section></div>
+        <div>${k('모양','Shape')}<section>${[true,false].map(wide=>html`<button data-cv-action="shape" data-value=${wide?'landscape':'portrait'} aria-pressed=${(d.width>=d.height)===wide} @click=${(e:Event)=>this.rotate(s,wide?'landscape':'portrait',e)}><i class=${wide?'wide':'tall'}></i>${wide?k('가로','Wide'):k('세로','Tall')}</button>`)}</section></div>
         <div>${k('크기','Size')}${this.manual?html`<span>${number('width',d.width,n=>d.width=n,r?.limits?.width)} × ${number('height',d.height,n=>d.height=n,r?.limits?.height)}</span>`:html`<strong>${size(d)}</strong>`}
           <button @click=${()=>{this.manual=!this.manual;this.update()}}>${k('크기 직접','Custom size')}</button></div>
-        <div>${k('길이','Length')}<b>${number('duration',+(d.frames/d.fps).toFixed(2),n=>setTime(n),{min:.01,step:.01})} ${k('초','s')}</b></div>
-        <div>${k('초당 프레임','FPS')}<b>${number('fps',d.fps,n=>setTime(d.frames/d.fps,n),fps)}</b>${fixedRate?html`<small>${sd('fixedFpsShort')}</small>`:nothing}</div>
+        <div>${k('길이','Length')}<b>${number('duration',+(d.frames/d.fps).toFixed(2),n=>this.setTime(s,n),{min:.01,step:.01})} ${k('초','s')}</b></div>
+        <div>${k('초당 프레임','FPS')}<b>${number('fps',d.fps,n=>this.setTime(s,d.frames/d.fps,n),fps)}</b>${fixedRate?html`<small>${sd('fixedFpsShort')}</small>`:nothing}</div>
         ${r?.audioSupport?.available||d.generateAudio?html`<div>
           <label class="sound-mode">${sd('audio')}
-            <input type="checkbox" role="switch" data-cv-field="generateAudio" .checked=${d.generateAudio} @input=${(e:Event)=>{
-              d.generateAudio=input(e).checked;
-              if(d.generateAudio&&!d.models.audioVae)d.models.audioVae=r?.defaults?.models?.audioVae||'';
-              s.changed();
-            }}>
+            <input type="checkbox" role="switch" data-cv-field="generateAudio" .checked=${d.generateAudio} @input=${(e:Event)=>this.sound(s,input(e).checked,e)}>
             ${sd(d.generateAudio?'on':'off')}
           </label></div>`:nothing}
       </div>

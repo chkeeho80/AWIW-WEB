@@ -6,6 +6,7 @@ import {koEn} from '../../../shared/i18n.js';
 import {chooseImageShape, imageModelFields,manualTileSize,imageOutputDestination} from '../../../shared/image-draft.js';
 import {cleanupPrompt} from '../../../shared/prompt-cleanup.js';
 import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
+import {direction,type WorkControls} from '../../data/creation-context.ts';
 import type {ImageSuggestions} from '../../data/image-assistance.ts';
 import {imageText as tr, type ImageSession, type Draft} from '../../data/create-image.ts';
 import {modelChip,stageText as st} from '../../parts/create/settings-deck.ts';
@@ -20,7 +21,15 @@ export class ImageSettings {
   }
   private manual=false;
   private refresh:()=>void;
-  constructor(refresh:()=>void){this.refresh=refresh}
+  private controls:()=>WorkControls<ImageSession["work"]>;
+  constructor(refresh:()=>void,controls:()=>WorkControls<ImageSession["work"]>){this.refresh=refresh;this.controls=controls}
+  shape(s:ImageSession,value:string,save:()=>void,event?:Event){
+    const d=s.draft,previous=direction(d);
+    chooseImageShape(d,s.recipe,value);
+    const actual=direction(d);
+    if(event&&actual!==previous)this.controls().select(event,'shape',actual);
+    save();return actual===value;
+  }
   private drag(event:PointerEvent){
     const input=event.target;
     if(!(input instanceof HTMLInputElement)||input.disabled||!event.isPrimary||event.button!==0||!input.validity.valid)return;
@@ -57,10 +66,14 @@ export class ImageSettings {
     const w=s.work,d=s.draft,g=d.generation,o=d.output,c=s.catalog,options=c?.options,recipe=s.recipe;
     const numeric=<T extends object>(owner:T,key:NumberKey<T>,min:number,max:number,step=1,prefix='')=>{
       const field=String(key);
-      return html`<label>${tr(({pngCompression:'compression',tileSize:'upscaleTileSize',tileOverlap:'upscaleTileOverlap'} as Record<string,string>)[field]||field)}<input type="number" data-ci-field=${prefix+field} required min=${min} max=${max} step=${step}
+      return html`<label>${tr(({pngCompression:'compression',tileSize:'upscaleTileSize',tileOverlap:'upscaleTileOverlap'} as Record<string,string>)[field]||field)}<input type="number" data-ci-field=${prefix+field} data-work-editing=${field==='width'||field==='height'?'shape':nothing} required min=${min} max=${max} step=${step}
         .value=${String(owner[key])} @input=${(event:Event)=>{
           const el=event.target as HTMLInputElement;
-          if(el.validity.valid){Object.assign(owner,{[key]:el.valueAsNumber});save()}
+          if(el.validity.valid){
+            Object.assign(owner,{[key]:el.valueAsNumber});
+            if(field==='width'||field==='height')this.controls().select(event,'shape',direction(d));
+            save();
+          }
         }}></label>`;
     };
     const select=(key:string,label:string,choices:string[],value:string,update:(val:string)=>void)=>html`<label>${label}
@@ -70,7 +83,7 @@ export class ImageSettings {
       </select></label>`;
     const toggle=(label:string,value:boolean,set:(v:boolean)=>void)=>html`<label class="switch soft">
       <input type="checkbox" role="switch" .checked=${live(value)} @change=${(e:Event)=>{set((e.target as HTMLInputElement).checked);save()}}>${label}</label>`;
-    const shape=d.width===d.height?'square':d.width<d.height?'portrait':'landscape';
+    const shape=direction(d);
     const available=options?.loras||[];
     const choices=available.filter(name=>validName(name)&&!d.loras.some(l=>normalized(l.name)===normalized(name)));
     const env=w.environmentId;
@@ -85,7 +98,7 @@ export class ImageSettings {
       <section class="parameters" data-section="size">
         <div><small>${koEn('모양','Shape')}</small><div class="shapes">
           ${['square','portrait','landscape'].map(key=>html`<button data-ci-action="size" data-value=${key} aria-pressed=${key===shape}
-            @click=${()=>{chooseImageShape(d,recipe,key);save()}}><i></i>${key==='square'?koEn('정사각','Square'):tr(key)}</button>`)}
+            @click=${(e:Event)=>this.shape(s,key,save,e)}><i></i>${key==='square'?koEn('정사각','Square'):tr(key)}</button>`)}
         </div></div>
         <div><small>${koEn('크기','Size')}</small>
           ${this.manual?html`<div class="pair">${numeric(d,'width',512,2048,64)}${numeric(d,'height',512,2048,64)}</div>`:html`<strong>${d.width} × ${d.height}</strong>`}
@@ -102,7 +115,7 @@ export class ImageSettings {
       <div class="hint">${koEn('숫자를 좌우로 끌어 바꿔요 · 눌러서 직접 입력','Drag a number sideways or click to type')}</div>
       <section class="models" data-section="model">
         <div class="line"><small>${koEn('이미지 모델','Image model')}</small>
-          ${c?.recipes.length?html`<select aria-label=${tr('preset')} data-ci-field="recipeId" @change=${(event:Event)=>s.choose((event.target as HTMLSelectElement).value)}>
+          ${c?.recipes.length?html`<select aria-label=${tr('preset')} data-ci-field="recipeId" @change=${(event:Event)=>{this.controls().invalidate();s.choose((event.target as HTMLSelectElement).value)}}>
             ${!recipe?html`<option selected disabled>${d.recipeId||st('noModel')}</option>`:nothing}
             ${c.recipes.map(item=>html`<option .value=${item.id} .selected=${d.recipeId===item.id}>${item.label||item.name||item.title||item.id}${item.available?'':' · '+tr('missing')}</option>`)}
           </select>`:nothing}
@@ -116,7 +129,7 @@ export class ImageSettings {
         ${recipe&&imageModelFields(recipe,tr).length?html`<small>${tr('modelCompatibility')}</small>`:nothing}
         ${recipe?.setupRequired?html`<p>${tr('manualModelSetup')}</p>`:nothing}
         ${imageModelFields(recipe,tr).map((field:{type?:string;key:ModelKey;label?:string;choices?:string[];optional?:boolean})=>
-          field.type==='embedded'?html`<small>${field.label||field.key} · ${tr('embedded')}</small>`:select(field.key,field.label||tr(field.key==='modelName'?'model':field.key==='clipName1'?'textEncoder1':field.key==='clipName2'?'textEncoder2':'vae'),[...(field.optional?['']:[]),...field.choices||[]],d[field.key],v=>d[field.key]=v))}
+          field.type==='embedded'?html`<small>${field.label||field.key} · ${tr('embedded')}</small>`:select(field.key,field.label||tr(field.key==='modelName'?'model':field.key==='clipName1'?'textEncoder1':field.key==='clipName2'?'textEncoder2':'vae'),[...(field.optional?['']:[]),...field.choices||[]],d[field.key],v=>{this.controls().invalidate();d[field.key]=v}))}
         <div data-section="lora" class="line loras"><small>LoRA</small> ${d.loras.length}
           ${this.picker.view(s.loraSource,choices,add)}
         </div>

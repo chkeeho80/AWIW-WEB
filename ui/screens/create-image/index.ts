@@ -25,18 +25,14 @@ import { composerJobEnvironment } from '../../../shared/composer-job-environment
 import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, materialIllustration } from '../../../shared/prompts-materials.js';
 import { restoreImageMaterials } from '../../../shared/image-materials.js';
-import {outputSubfolder} from '../../data/creation-context.ts';
+import {direction,outputSubfolder,workGestures,type CreationContext} from '../../data/creation-context.ts';
 import { koEn, t } from '../../../shared/i18n.js';
 import '../../../shared/locales/composer-image-materials.js';
 
 type Snapshot=ImageSession['work'];
 type Target={environmentId:string;promptId:string;fileIndex:number};
-type Context={
-  storage:Storage|null;fetcher:typeof fetch;
-  workStore:{load:(kind:string)=>Promise<unknown>;save:(kind:string,body:unknown,headers:unknown)=>Promise<unknown>};
-  workControls:{mount:(root:ShadowRoot,signal:AbortSignal,current:()=>unknown,read:()=>Snapshot)=>void;fresh:(key?:string)=>void;take:()=>unknown};
+type Context=CreationContext<Snapshot>&{
   preparation:(value:unknown)=>{actionLabel:string;detail:string};
-  toast:(message:string,details?:{kind:string})=>void;
   launcher:()=>void; openImage:(value:Target)=>void;openVideo:(value:Target)=>void;
   workflow?:(value:{name:string;environmentId:string;workflow:object;format:string})=>void;
   gallery?:()=>void;
@@ -47,7 +43,6 @@ type Context={
     current:()=>boolean;recheck:(fetcher:typeof fetch,signal:AbortSignal,storage:Storage|null)=>Promise<boolean>;reviewTicket?:unknown;
   };
   recordReview?:(storage:Storage|null,environment:string,job:string,review:unknown)=>void;
-  chooseFolder?:(root:string)=>Promise<string|null>;
 };
 
 const materialLabel=(key:string)=>t('imageMaterials.'+key);
@@ -65,7 +60,7 @@ class CreateImage extends LitElement {
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
   private suggestions!:ImageSuggestions;
   private remix!:PhotoRemix;
-  private settings=new ImageSettings(()=>this.requestUpdate());
+  private settings=new ImageSettings(()=>this.requestUpdate(),()=>this.context.workControls);
   private deck!:SettingsDeck;
   private observer?:ResizeObserver;
   private mounted=false;
@@ -74,7 +69,6 @@ class CreateImage extends LitElement {
   private installing?:Promise<boolean>;
   private automatic=false;
   private lifetime=new AbortController();
-  private gestures?:AbortController;
   private category='';
   private query='';
   private group='';
@@ -103,10 +97,14 @@ class CreateImage extends LitElement {
     const s=this.s;
     const options={
       kind:'image',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,
-      connect:(root:ShadowRoot,_alive:()=>boolean,active:()=>unknown)=>{
-        this.gestures=new AbortController();ctx.workControls.mount(root,this.gestures.signal,active,()=>s.work);
-      },
-      disconnect:()=>this.gestures?.abort(),
+      ...workGestures(ctx,()=>s.work,{
+        show:this.menu.showOffer,
+        prepare:(field,value)=>{
+          if(s.busy||this.automatic||this.session.waiting||typeof value!=='string')return;
+          if(field==='shape'&&direction(s.draft)!==value&&['portrait','landscape','square'].includes(value))return ()=>this.settings.shape(s,value,this.save);
+          if(field==='prompt'&&value.length<=262144)return ()=>{s.draft.prompt=value;this.save();return true};
+        }
+      }),
       deferEmptyWork:true,saveSettingsOnlyDraft:false,hasLegacyWork:hasLegacyImage(initial),
       acceptsWork:(work:unknown)=>imageWorkSupportsWorkspace(work,'create'),hasAuthoredContent:authoredCreation,
       createSnapshot:()=>s.fresh(),getSnapshot:()=>s.work,duplicateSnapshot:(value:Snapshot)=>s.duplicate(value),
@@ -282,6 +280,7 @@ class CreateImage extends LitElement {
   private reuse(settings:Draft,id:string){
     if(!this.usable())return;
     const work=this.s.work,run=work.materialRuns[id];
+    this.context.workControls.fresh();
     work.draft=restoreImageDraft(settings);
     work.materials=run?.materials||[];
     if(run)work.draft.prompt=run.prompt;
@@ -473,7 +472,7 @@ class CreateImage extends LitElement {
       <section class="dock" data-sf-composer ?data-expanded=${this.deck.open}>
         ${this.deck.controls(this.settings.chips(s),keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
         ${this.category?this.materialPane():this.proposals()}
-        <textarea class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" placeholder=${tr('positivePlaceholder')}
+        <textarea class="prompt" required aria-label=${tr('positive')} data-work-writing data-ci-field="prompt" maxlength="262144" rows="1" placeholder=${tr('positivePlaceholder')}
           .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;this.suggestions.schedule(s,e as InputEvent);this.save()}}></textarea>
         <footer class="actions">
           <div class="materials-line">${MATERIAL_CATEGORIES.map(key=>{

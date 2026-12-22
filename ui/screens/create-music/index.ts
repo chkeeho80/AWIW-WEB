@@ -72,7 +72,8 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     const initial:Partial<MusicWork>=this.startAudio(ctx.storage);
     const paint=()=>this.requestUpdate(),s=this.s=new MusicSession(ctx,initial,paint,this.save);
     const opts={kind:'music',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,paint,
-      ...workGestures(ctx,()=>s.work),hasLegacyWork:!!initial.draft,
+      ...workGestures(ctx,()=>s.work,{show:this.menu.showOffer,prepare:(field,value)=>s.prepareSetting(field,value)}),
+      hasLegacyWork:!!initial.draft,
       deferEmptyWork:true,saveSettingsOnlyDraft:false,
       hasAuthoredContent:(v:MusicWork)=>!!(v.draft?.lyrics?.trim()||v.materials?.theme?.trim()||v.materials?.keyphrase?.trim()||v.generationUncertain||v.writingAi?.uncertain||v.jobIds?.length||v.draft?.sourceAssetId||v.writingAi?.runIds?.length),
       getSnapshot:()=>s.work,createSnapshot:()=>s.fresh(),duplicateSnapshot:(v:MusicWork)=>s.duplicate(v),
@@ -110,7 +111,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   async openAsset(value:Incoming){
     const s=this.s;
     if(!this.started||!this.isConnected||!value?.settings||this.session.blocked()||!s.reuse(value))return false;
-    this.pause();this.face=undefined;await s.refresh();return true;
+    s.ctx.workControls.fresh();this.pause();this.face=undefined;await s.refresh();return true;
   }
   private tab(face:'listen'|'lyrics'){
     this.pause();this.face=face;this.deck.open=false;this.requestUpdate();

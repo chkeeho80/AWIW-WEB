@@ -1,4 +1,4 @@
-import type {ChooseAsset} from './creation-context.ts';
+import type {ChooseAsset,WorkControls} from './creation-context.ts';
 import {appRequest} from '../../shared/app-request.js';
 import {composerEnvironmentBinding, composerExecutionRequest, newComposerEnvironment} from '../../shared/composer-execution-environment.js';
 import {videoProjectPayload,videoProjectFingerprint,mergeVideoProjectRefresh,recoverVideoProject,recoverVideoAudioTrack} from '../../shared/composer-video-project-state.js';
@@ -22,7 +22,7 @@ export type Project=Summary&{scenes:Scene[];timeline:Clip[];clips:Clip[];clipNam
 type Env={id:string;name:string;runtimeState?:string;connection?:string};
 export type VideoContext={
   storage?:Storage;fetcher?:typeof fetch;pollMs?:number;restoreCurrent?:boolean;
-  workControls?:{mount:(root:ShadowRoot,signal:AbortSignal,target:()=>unknown,initial:()=>unknown)=>void;fresh:(id?:string)=>void;take:(id:string)=>Record<string,string>|undefined;settleInitial:()=>Promise<void>};
+  workControls?:WorkControls;
   toast?:(value:string)=>void;launcher?:()=>void;openWorkflow?:(value:object)=>void;navigate?:(page:string,leaf:string)=>void;
   preparation?:(info:unknown)=>{title:string;detail:string}|null;
   watch?:(notify:()=>void,signal:AbortSignal)=>void;
