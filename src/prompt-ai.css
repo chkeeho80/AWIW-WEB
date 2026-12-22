@@ -4,7 +4,7 @@
 .p-ai-dialog {
   --ai-glow:240 179 90; --ai-ink:241 238 232;
   /* What the app's window and button rules (src/studio-dialogs.css, src/design-v2.css) read. */
-  --ink:rgb(var(--ai-ink)); --dialog-title-size:38px; --dialog-field-radius:14px; --studio-input:rgb(var(--ai-ink) / .06);
+  --ink:rgb(var(--ai-ink)); --dialog-title-size:38px; --dialog-veil:rgb(8 8 10 / .6); --dialog-field-radius:14px; --field-size:16px; --studio-input:rgb(var(--ai-ink) / .06);
   --studio-button:rgb(var(--ai-ink) / .08); --studio-hover:rgb(var(--ai-ink) / .16);
   --action-fill:#F0B35A; --on-accent:#08080A; --studio-primary-hover:#F6C57C; --button-radius:999px;
   position:fixed; inset:0 0 0 var(--sidebar-width, 0px); box-sizing:border-box; width:min(780px,calc(100vw - var(--sidebar-width, 0px) - 72px)); max-width:none; height:fit-content; max-height:min(86dvh,900px);
@@ -13,7 +13,7 @@
 }
 .p-ai-dialog[open] { animation:p-ai-in .45s cubic-bezier(.2,.7,.2,1) both; }
 @keyframes p-ai-in { from { opacity:0; transform:translateY(26px) scale(.965); } }
-.p-ai-dialog::backdrop { left:var(--sidebar-width, 0px); background:rgb(8 8 10 / .6); backdrop-filter:blur(8px); }
+.p-ai-dialog::backdrop { left:var(--sidebar-width, 0px); backdrop-filter:blur(8px); }
 .p-ai-dialog::before { content:""; position:absolute; left:46px; top:66px; bottom:42px; width:1px; background:linear-gradient(rgb(var(--ai-glow) / .95),rgb(var(--ai-glow) / .3) 26%,rgb(var(--ai-glow) / .12) 84%,rgb(var(--ai-glow) / 0)); pointer-events:none; }
 .p-ai-dialog::after { content:""; position:absolute; left:40px; top:58px; width:13px; height:13px; border-radius:50%; background:#FFF4DE; box-shadow:0 0 0 4px rgb(var(--ai-glow) / .22),0 0 22px 4px rgb(var(--ai-glow) / .8); pointer-events:none; }
 .p-ai-dialog > header { display:flex; align-items:flex-start; justify-content:space-between; gap:20px; margin:0 0 14px; padding:0; }
@@ -22,7 +22,7 @@
 .p-ai-dialog :is(p,li) { font-size:15.5px; line-height:1.65; color:rgb(var(--ai-ink) / .62); }
 .p-ai-dialog p { margin:10px 0; }
 .p-ai-dialog label { display:block; min-width:0; font-size:14px; line-height:1.65; letter-spacing:.06em; color:rgb(var(--ai-ink) / .5); }
-.p-ai-dialog select { display:block; box-sizing:border-box; width:100%; height:46px; margin:8px 0 0; padding:0 16px; border:0; outline:0; font:inherit; font-size:16px; color-scheme:dark; transition:background-color .2s,box-shadow .2s; }
+.p-ai-dialog select { display:block; box-sizing:border-box; width:100%; height:46px; margin:8px 0 0; padding:0 16px; border:0; outline:0; color-scheme:dark; transition:background-color .2s,box-shadow .2s; }
 .p-ai-dialog select:focus { background-color:rgb(var(--ai-ink) / .1); box-shadow:0 0 0 1px rgb(var(--ai-glow) / .55); }
 .p-ai-dialog .button { height:42px; min-height:0; padding:0 20px; border:0; border-radius:var(--button-radius); font-size:15.5px; white-space:nowrap; transition:background .2s,transform .2s; }
 .p-ai-dialog .button:active:not(:disabled) { transform:scale(.97); }

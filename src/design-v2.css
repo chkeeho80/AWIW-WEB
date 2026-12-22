@@ -103,7 +103,7 @@ body.composer-page .composer-workbar-tools .composer-control-bare.composer-icon-
   border-radius:var(--button-radius, 8px); box-shadow:none; font-weight:600;
 }
 .button.primary:hover:not(:disabled) { background:var(--action-hover); color:var(--on-accent); }
-:is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select) { font-family:var(--font-ui); font-size:13px; border-radius:8px; }
+:is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select) { font-family:var(--font-ui); font-size:var(--field-size, 13px); border-radius:8px; }
 .composer-start { background:var(--background); padding:36px; }
 .composer-start h2 { font-size:28px; font-weight:600; letter-spacing:-.03em; }
 .composer-start-description { font-size:14px; }

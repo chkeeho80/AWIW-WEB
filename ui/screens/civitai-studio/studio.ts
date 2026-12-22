@@ -95,6 +95,8 @@ export class CivitaiStudio extends LitElement {
   private incoming: StudioPayload | null = null;
   /** Counts the opens; an answer for an older one is dropped (the screen moved on). */
   private generation = 0;
+  /** A change was on its way when the screen was left. */
+  private leftBusy = false;
 
   connectedCallback() {
     super.connectedCallback();
@@ -115,10 +117,30 @@ export class CivitaiStudio extends LitElement {
     });
     this.sizeWatch.observe(this);
     document.addEventListener('keydown', this.key);
-    // Back on a draft left open: what was being saved lands first, then the server's version is taken (it may have changed meanwhile).
-    const id = this.work.draft?.id;
-    if (id) void this.run(async () => { await this.work.flush(); return readDraft(id); });
+    if (this.work.draft) void this.comeBack(this.work.draft);
     addEventListener('beforeunload', this.unload); addEventListener('pagehide', this.hide); addEventListener('online', this.online);
+  }
+  /**
+   * Back on a draft left open: what was being saved lands first, then the server's version is read. It can be written on
+   * meanwhile, and the read is taken only when nothing was; but when a change was on its way at leaving (a send, a cover),
+   * the draft waits for the read, for what is written on the older revision could not be saved.
+   */
+  private async comeBack(left: Draft) {
+    this.follow(left);
+    const read = async () => {
+      try { await this.work.flush(); return await readDraft(left.id); } catch (error) {
+        if (failureOf(error).status !== 404) throw error;
+        // Removed meanwhile: there is nothing to open, so the desk shows.
+        if (this.work.draft?.id === left.id) { this.work.forget(left.id); this.work.close(); this.imageOpen = false; this.selected = ''; this.tick++; draftList.nudge(); }
+        return null;
+      }
+    };
+    if (this.leftBusy) { this.leftBusy = false; await this.run(read); return; }
+    const mine = this.generation, current = () => mine === this.generation && !this.busy && this.work.draft?.id === left.id;
+    try {
+      const next = await read();
+      if (next && current() && !this.work.dirty && !this.work.saving && next.updatedAt !== this.work.draft!.updatedAt) this.adopt(next);
+    } catch (error) { if (current()) this.failed(error); }
   }
   /** Closing the window with unsaved edits keeps a recovery copy and tries to save; asks to stay only when no copy could be kept.
    *  Hiding the page does the same; a connection that comes back saves what waits (old T:309). */
@@ -136,6 +158,7 @@ export class CivitaiStudio extends LitElement {
     this.unwatch = []; this.letterWatch = []; this.sizeWatch?.disconnect(); this.sizeWatch = null; this.generation++;
     // Nothing on its way is waited for after leaving, and a question or a window over the page is not there on the way back.
     if (this.sending) this.review = null;
+    this.leftBusy = this.busy;
     this.sending = false; this.busy = false; this.told = false; this.stampsOpen = false; this.preview = ''; this.ask?.answer(false);
   }
   protected updated() {
@@ -228,6 +251,10 @@ export class CivitaiStudio extends LitElement {
   private adopt(next: Draft) {
     if (this.work.draft?.id !== next.id) { this.imageOpen = false; this.selected = ''; this.preview = ''; }
     this.work.adopt(next); this.kind = next.kind; this.tick++;
+    this.follow(next);
+  }
+  /** What an open draft shows beside itself is read for as long as it is open. */
+  private follow(next: Draft) {
     // A letter reads the templates and the kept categories when the first letter opens; Civitai is asked only when none are kept (old loadCategories).
     if (next.kind === 'article' && !this.letterWatch.length) this.letterWatch = [templateList.subscribe(() => { this.tick++; }), categoryList.subscribe(() => { this.tick++; this.letter.categories(); })];
     if (next.kind === 'article') this.letter.categories();

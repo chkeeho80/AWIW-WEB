@@ -1057,7 +1057,7 @@
     },
     {
       "path": "src/design-v2.css",
-      "sha256": "a2fb397204546f2d29ebcd612ab43d79a4716df96e099a18894b61854cbda3ed"
+      "sha256": "a6498059da13fd535c4a69cac871b609a58ea4b976b22ab0cc31a9eab69a5c0c"
     },
     {
       "path": "src/director-canvas-film.js",
@@ -1861,7 +1861,7 @@
     },
     {
       "path": "src/studio-dialogs.css",
-      "sha256": "584bc8cf6b4715837ea59aab5704b35ce43aa21b844214a87e8bc4409d938559"
+      "sha256": "f2948bbb9699299d6329c6fdc1e6035fd79d3c87ff90fe720b94b4e5931132bc"
     },
     {
       "path": "src/studio-frames.css",
@@ -2317,7 +2317,7 @@
     },
     {
       "path": "ui/screens/civitai-studio/studio.ts",
-      "sha256": "c6142fcee0b353d228cd5e046d7c517a9a880ff764e3aaf55a956e7a7fc89cd2"
+      "sha256": "1bc3c49edb7e73a8a19bfaea8e2980a74a478bee77994fbe633b513dc799c092"
     },
     {
       "path": "ui/screens/civitai-studio/styles.ts",
@@ -2752,7 +2752,7 @@
     {
       "path": "public/app/app.js",
       "size": 373392,
-      "sha256": "c4772368b1eb2a7ae4092fd7e89f9af841ccf4b2d3eef1734874fed67d2d505e"
+      "sha256": "ea9a53e7ea6a3b2b374110421bfafc81ea41722bd60fc6167231d0ed3d4a51c8"
     },
     {
       "path": "public/app/chunks/character-edit-session-Z7I36PBG.js",
@@ -3205,9 +3205,9 @@
       "sha256": "7953b43734060046a1459ad21a037860eb268dcddf2682ee4c6729963b4462fb"
     },
     {
-      "path": "public/app/chunks/civitai-studio-2VQS3SWP.js",
-      "size": 637108,
-      "sha256": "b9391997746efa31ad4aa411cafd57773519c1ba80a492adbfadf9cf5d8ea4fc"
+      "path": "public/app/chunks/civitai-studio-FSTBFPRH.js",
+      "size": 637716,
+      "sha256": "cc9524d70c69f99c121555410867303462925ee7290f78aa1b38d9efecc60c7a"
     },
     {
       "path": "public/app/chunks/civitai-updates-7VWY7V6O.js",
@@ -3381,8 +3381,8 @@
     },
     {
       "path": "public/app/styles-04.css",
-      "size": 8968,
-      "sha256": "0b69d3e951bef33589c1663b476bd6ea590ffa6a5861190e9a52c4c7cea6468b"
+      "size": 8988,
+      "sha256": "0140c6c5b97377387ba7337883270c5893616527802067450ae19954c5c5e295"
     },
     {
       "path": "public/app/styles-05.css",
@@ -3391,8 +3391,8 @@
     },
     {
       "path": "public/app/styles-06.css",
-      "size": 155807,
-      "sha256": "35f5f247b253917ad8dee0604003fbc58ddcb9aee8405849021676f7fa208d8d"
+      "size": 155826,
+      "sha256": "98c7ebf0aaa4d1f2753b358ac1d08cde57d923e3a82aaa04fd44eae30f00974f"
     },
     {
       "path": "public/app/styles-07.css",
@@ -3560,7 +3560,7 @@
     "/ui/main.ts": "/public/app/ui.js",
     "/ui/screens/civitai-curate/index.ts": "/public/app/chunks/civitai-curate-NZWUFIZC.js",
     "/ui/screens/civitai-search/index.ts": "/public/app/chunks/civitai-search-6PIER7KR.js",
-    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-2VQS3SWP.js",
+    "/ui/screens/civitai-studio/index.ts": "/public/app/chunks/civitai-studio-FSTBFPRH.js",
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-7VWY7V6O.js",
     "/ui/screens/comfy-console/index.ts": "/public/app/chunks/comfy-console-ZCEH4Z57.js",
     "/ui/screens/comfy-launcher/index.ts": "/public/app/chunks/comfy-launcher-E6X7P5SP.js",

@@ -12,7 +12,7 @@ dialog::backdrop {
   background:var(--overlay-scrim, #0007);
   backdrop-filter:blur(4px);
 }
-[data-theme="dark"] dialog::backdrop { background:#000a; }
+[data-theme="dark"] dialog::backdrop { background:var(--dialog-veil, #000a); }
 dialog :is(h2,.ci-dialog-header>strong) {
   color:var(--ink);
   font-size:var(--dialog-title-size, 20px);
