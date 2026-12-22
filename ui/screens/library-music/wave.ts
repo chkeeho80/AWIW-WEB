@@ -38,7 +38,11 @@ export function wave(hooks:Hooks){
   }
   function sound(s:Bar,from?:number|null,loudly=false) {
     if (!s || !audio) return; if (s.v.availability === 'missing') { if (loudly) toast(L('이 소리의 파일을 찾을 수 없어요.', 'The file of this sound cannot be found.')); return; }
-    const failed = (error:Error) => { if (error?.name === 'AbortError') return; /* another sound took its place before it began */ if (loudly) toast(L('이 소리를 재생하지 못했어요.', 'This sound could not be played.')); };
+    const failed = (error:Error) => {
+      if (error?.name === 'AbortError') return; // another sound took its place before it began
+      if (sounding === s) fadeTo = 0; // it is not playing, so the next press starts it
+      if (loudly && error?.name !== 'NotAllowedError') toast(L('이 소리를 재생하지 못했어요.', 'This sound could not be played.')); // after a reload the browser waits for a first click
+    };
     if (sounding !== s) { sounding = s; audio.src = s.v.audioUrl || original(s.id); audio.volume = 0; fade = 0; const at = from ?? s.loud * s.duration; audio.addEventListener('loadedmetadata', () => { try { if (s===sounding&&at > 0) audio.currentTime = at; } catch { /* starts at the beginning */ } }, { once: true }); audio.play().catch(failed); }
     else { if (from != null) audio.currentTime = from; audio.play().catch(failed); }
     fadeTo = 1;
