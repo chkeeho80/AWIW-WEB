@@ -61,7 +61,7 @@ export type EnvironmentRow = {
     devices?: { name?: string; vram_total?: number; vram_free?: number }[];
   };
 };
-/** The app-wide engine state of one environment (src/comfy-engine.js engineStateOfEnvironment). */
+/** The app-wide engine state of one environment (shared/comfy-engine.js engineStateOfEnvironment). */
 export type EngineState = 'ready' | 'starting' | 'offline' | 'failed' | 'unknown';
 
 export type MigrationReview = { id: string; items: { id: string; name: string; kind: string }[]; warnings: string[] };

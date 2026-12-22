@@ -9,17 +9,6 @@
 .app-header .header-trailing:not(:has(> :not([hidden]))) { display:none; }
 .app-header .breadcrumb { flex:0 0 auto; font-size:12px; gap:0; }
 .app-header .breadcrumb strong { font-weight:650; }
-.app-header .section-navigation {
-  flex:1; min-width:0; height:100%; padding-block:0; align-items:stretch;
-  flex-wrap:nowrap; border:0; background:transparent; scrollbar-width:none;
-}
-.app-header .section-navigation::-webkit-scrollbar { display:none; }
-.app-header .section-navigation a {
-  display:flex; align-items:center; justify-content:center; padding-block:0;
-  min-height:40px; transition:color var(--shell-motion),background var(--shell-motion);
-}
-.app-header .section-navigation a:hover { background:var(--surface-hover); }
-.app-header .section-navigation a:focus-visible { outline-offset:-5px; }
 /* Keep a semantic route heading without repeating the selected navigation tab. */
 #page-heading {
   display:block!important; position:absolute; width:1px; height:1px; padding:0; margin:-1px!important;

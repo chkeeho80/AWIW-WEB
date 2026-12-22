@@ -56,7 +56,3 @@ export function renderIcon(name, {size = 20} = {}) {
   const dimension = Number.isFinite(size) && size > 0 ? size : 20;
   return `<img class="icon" src="${iconPath(name)}" alt="" width="${dimension}" height="${dimension}">`;
 }
-
-export function renderNavigationIcon(category) {
-  return renderIcon(navigationIcons[category]);
-}

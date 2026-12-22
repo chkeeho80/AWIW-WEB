@@ -1,6 +1,6 @@
 // The one place on the screen that knows whether each ComfyUI can take work.
-// The shell status poller and every screen's server answers report here; screens,
-// the sidebar dot and the off line only read and watch it. States follow the server:
+// The environment list (ui/data/comfy-environments.ts) and every screen's server answers report here; screens
+// and the side menu only read and watch it. States follow the server:
 // ready · starting · offline · failed, plus 'unknown' before anything was heard.
 export const ENGINE_OFFLINE = 'environmentOffline';
 const STATES = new Set(['ready', 'starting', 'offline', 'failed']);
@@ -45,13 +45,3 @@ export function watchEngine(watch) { watchers.add(watch); return () => watchers.
 
 // Runs once each time an environment becomes ready again.
 export const onEngineReady = handler => watchEngine((id, state, previous) => { if (state === 'ready' && previous !== 'ready' && previous !== 'unknown') handler(id); });
-
-// Which ComfyUI each make screen works with, so the off line follows the screen, not the shell's default.
-const screens = new Map();
-export function useEngine(screen, id) {
-  const key = String(screen || ''), next = String(id || '');
-  if (!key || screens.get(key) === next) return;
-  screens.set(key, next);
-  for (const watch of [...watchers]) { try { watch(next, engineState(next), engineState(next)); } catch { /* as above */ } }
-}
-export const engineOfScreen = screen => screens.has(screen) ? screens.get(screen) : null;

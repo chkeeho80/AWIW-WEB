@@ -1,4 +1,4 @@
-import { reportEngine, reportEngineError, useEngine } from './comfy-engine.js';
+import { reportEngine, reportEngineError } from './comfy-engine.js';
 import { t } from './i18n.js';
 import { readCharacterPack, importCharacterPack } from './character-pack.js';
 import { workText } from './creation-text.js';
@@ -340,7 +340,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     try {
       const data=await api.environments();if(epoch!==cs.loadEpoch)return;
       cs.environments=data.items||[];
-      const environmentId=effectiveEnvironment(draft);useEngine('character',environmentId);cs.catalogEnvironmentId=environmentId;
+      const environmentId=effectiveEnvironment(draft);cs.catalogEnvironmentId=environmentId;
       if(environmentId){const rows=await Promise.allSettled([api.catalog(environmentId),api.editCatalog(environmentId)]);if(epoch!==cs.loadEpoch)return;if(rows[0].status==='fulfilled'){cs.catalog=rows[0].value;reportEngine(environmentId,'ready');}else throw rows[0].reason;cs.editCatalog=rows[1].status==='fulfilled'?rows[1].value:null;}
       else{cs.catalog=null;cs.editCatalog=null;}
     }catch(error){if(epoch===cs.loadEpoch){cs.connectionError=reportEngineError(cs.catalogEnvironmentId,error)?'':error.message;cs.catalog=null;cs.editCatalog=null;}}

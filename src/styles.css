@@ -47,7 +47,7 @@ body.composer-page :is(.shell-main,#main,.workspace-primary,#workspace-content,#
 body.composer-page :is(#main,.workspace-primary,#workspace-content,#director-stories-content) { flex: 1; }
 /* Where a screen of ui/ stands in the page (src/app.js): it fills the page and scrolls inside itself. */
 #screen-content { position: relative; display: flex; flex-direction: column; flex: 1; height: 100%; min-width: 0; min-height: 0; }
-body.composer-page :is(.app-header,.section-navigation,#page-heading,.p-topbar,.p-compose-toolbar) { flex-shrink: 0; }
+body.composer-page :is(.app-header,#page-heading,.p-topbar,.p-compose-toolbar) { flex-shrink: 0; }
 
 body.composer-page .workspace-primary { padding-block: 16px 12px; }
 @media (max-width: 720px) {
@@ -112,7 +112,6 @@ dd { margin: 0; color: var(--muted, #65725c); }
 .button.primary:hover { background: #285a49; }
 .button.primary .icon { filter: invert(1); opacity: 1; }
 .button.subtle { background: transparent; }
-.overlay-backdrop { position: fixed; inset: 0; background: var(--overlay-scrim, #182b225c); backdrop-filter: blur(2px); z-index: 40; cursor: default; }
 
 .small { font-size: 12px; line-height: 1.8; }
 .muted { color: var(--muted, #697563); }
@@ -181,9 +180,6 @@ dialog::backdrop { background: var(--overlay-scrim, #172118ba); backdrop-filter:
 /* Prototype 02: function-oriented workspaces on the original small shell. */
 body { line-height: 1.5; }
 :root { --sidebar-width: 214px; }
-.section-navigation { display: flex; gap: 25px; overflow-x: auto; border-bottom: 1px solid var(--line); padding: 0 36px; background: var(--surface, #fcfdfb); }
-.section-navigation a { position: relative; white-space: nowrap; font-size: 13px; color: var(--muted); padding: 16px 2px 14px; }
-.section-navigation a[aria-current="page"] { color: var(--accent); font-weight: 650; box-shadow: inset 0 -2px var(--accent); }
 .workspace-primary { padding-top: 28px; }
 h1 { font-size: 32px; margin-bottom: 9px; }
 h2 { font-size: 17px; font-weight: 600; margin: 0 0 16px; }
@@ -234,7 +230,6 @@ p { overflow-wrap: anywhere; }
 }
 @media (max-width:720px) {
   :root { --sidebar-width: 0px; }
-  .section-navigation { gap: 22px; padding: 0 20px; }
     
       
 

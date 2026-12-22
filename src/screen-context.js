@@ -12,8 +12,8 @@ import '../shared/locales/image-edit-source-picker.js';
 import '../shared/locales/library-canvas.js';
 import {createImageEditSourcePicker} from '../ui/parts/asset-picker/index.ts';
 import * as character from './character-edit-session.js';
-import {watchEnvironments} from './comfy-engine.js';
-import {builtinPreparationHint, readBuiltinPreparation} from './comfy-preparation.js';
+import {environmentList} from '../ui/data/comfy-environments.ts';
+import {builtinPreparationHint, readBuiltinPreparation} from '../shared/comfy-preparation.js';
 import {createCharacterDeletionDialog} from './character-delete-dialog.js';
 import {sourceProgress} from './asset-progress.js';
 import {relatedPreviewUrl} from './related-assets.js';
@@ -31,8 +31,8 @@ const fetcher=(...args)=>fetch(...args);
 // The shell reads the environment list again and again: a screen hears of it only when an engine came, went or changed.
 function watch(notify,signal){
   const stamp=data=>JSON.stringify(data.items.map(row=>[row.id,row.runtimeState,row.connection]));
-  let known;
-  const stop=watchEnvironments(data=>{const next=stamp(data),changed=known!==undefined&&next!==known;known=next;if(changed)notify();});
+  let known=environmentList.get().loaded?stamp(environmentList.get()):undefined;
+  const stop=environmentList.subscribe(data=>{if(data.error)return;const next=stamp(data),changed=known!==undefined&&next!==known;known=next;if(changed)notify();});
   signal.addEventListener('abort',stop,{once:true});
 }
 const hubBundle={'moss-reference-edit':'moss-image-edit','flux3-reference-edit':'flux3-image-klein','native-inpaint':'qwen-image-2.1-fun-union'};

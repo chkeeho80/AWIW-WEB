@@ -6,7 +6,7 @@ export function mountShellPresentation(doc, signal) {
   const timers = new Map();
   doc.addEventListener('scroll', event => {
     const area = event.target === doc ? doc.documentElement : event.target;
-    if (!area?.classList || (area !== doc.documentElement && !area.closest('#main, #section-navigation'))) return;
+    if (!area?.classList || (area !== doc.documentElement && !area.closest('#main'))) return;
     area.classList.add('shell-scroll-active');
     clearTimeout(timers.get(area));
     timers.set(area, setTimeout(() => {

@@ -1,5 +1,5 @@
 // Civitai › Studio's look, from the old rules as they were drawn (src/studio-civitai-publishing.css:45-80,103-180,404,
-// 457-460 with the winning #main overrides of :463-470, src/settings-controls.css:9 for the hint and src/sidebar-island.css:233-234
+// 457-460 with the winning #main overrides of :463-470, src/settings-controls.css:9 for the hint and ui/screens/side-menu
 // for the floating menu; measured on the running old app 2026-12-20). A dark desk; envelopes of kraft paper with the
 // postcards or the folded letter peeking out; a sent one turned over with the address and a red DRAFT stamp.
 import { css } from 'lit';

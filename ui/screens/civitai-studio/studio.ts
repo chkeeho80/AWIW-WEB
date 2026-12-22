@@ -110,7 +110,7 @@ export class CivitaiStudio extends LitElement {
         this.previewGeneration++; this.previews.clear(); this.previewPending.clear(); this.tick++;
         this.renderRoot.querySelector<StudioStampsWindow>('awiw-studio-stamps')?.ratingsChanged();
       })];
-    // The words at the left edge stand clear of the floating side menu: its dock's right edge and 22 (src/sidebar-island.css:233-234).
+    // The words at the left edge stand clear of the floating side menu: its dock's right edge and 22 (ui/screens/side-menu).
     this.sizeWatch = new ResizeObserver(() => {
       const edge = sideMenuEdge(this); this.style.setProperty('--sd-clear', edge ? edge + 22 + 'px' : '');
       fitTable(this.renderRoot.querySelector('.sd-table'));

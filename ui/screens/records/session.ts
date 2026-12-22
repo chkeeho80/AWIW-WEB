@@ -2,8 +2,9 @@ import { enKo as tr } from '../../../shared/i18n.js';
 import { failureOf, unread } from '../../data/live.ts';
 import {
   boards, dispatch, historyOf, issues, locate, paused, readEntry, recordQuery,
-  type Choice, type Detail, type Entry, type Film, type Page, type Work, type WorkSource
+  type Choice, type Detail, type Entry, type Film, type Page
 } from '../../data/records.ts';
+import { activeWork, type Work } from '../../data/active-work.ts';
 import { blockSize, refreshPage, timeline, type Group, type View } from './timeline.ts';
 
 type Slot = { controller: AbortController; version: string; updatedAt: string; item?: Detail; failed?: string };
@@ -39,7 +40,6 @@ export class Session {
   rise = true;
   lastFilms = 0;
   lastNeeds = 0;
-  private source: WorkSource;
   private paint: () => void;
   private subscriptions: (()=>void)[] = [];
   private reader?: ReturnType<typeof historyOf>;
@@ -54,7 +54,7 @@ export class Session {
   private holds = paused();
   private movies = boards();
 
-  constructor(params: URLSearchParams, tasks: boolean, source: WorkSource, paint: () => void) {
+  constructor(params: URLSearchParams, tasks: boolean, paint: () => void) {
     this.params=params;
     this.tasks=tasks;
     const scope=params.get('scope');
@@ -62,7 +62,6 @@ export class Session {
     if(scope==='folder-sync-failures')this.view='bad';
     this.initialView=this.view;
     this.text=params.get('q') || '';
-    this.source=source;
     this.paint=paint;
   }
 
@@ -71,20 +70,23 @@ export class Session {
   }
   private watchOverview() {
     if (this.scoped || this.subscriptions.length) return;
+    const working=(value: Work | null)=>{
+      if (!value) return;
+      const before=this.current;
+      this.work=value;
+      if (!value.primary && !value.stale && !this.stopPaused) {
+        this.stopPaused=this.holds.subscribe(data=>{this.waiting=data;this.sync();});
+      } else if (value.primary && this.stopPaused) {
+        this.stopPaused();this.stopPaused=undefined;this.waiting=unread();
+      }
+      const row=this.current;
+      if (row && (before?.id!==row.id || before.status!==row.status)) this.drop(row.id);
+      this.sync();
+    };
     this.subscriptions.push(this.movies.subscribe(value=>{if(!value.error)this.lastFilms=Date.now();this.films=value;this.regroup();}),
       this.attention.subscribe(value=>{if(!value.error)this.lastNeeds=Date.now();this.needs=value;this.paint();}),
-      this.source.subscribe(value=>{
-        const before=this.current;
-        this.work=value;
-        if (!value.primary && !value.stale && !this.stopPaused) {
-          this.stopPaused=this.holds.subscribe(data=>{this.waiting=data;this.sync();});
-        } else if (value.primary && this.stopPaused) {
-          this.stopPaused();this.stopPaused=undefined;this.waiting=unread();
-        }
-        const row=this.current;
-        if (row && (before?.id!==row.id || before.status!==row.status)) this.drop(row.id);
-        this.sync();
-      }));
+      activeWork.subscribe(working));
+    working(activeWork.get());
   }
 
   get current() { return this.work?.primary || this.waiting.data?.items[0]; }
@@ -283,7 +285,7 @@ export class Session {
   retry() {
     if(this.gap || !this.query)this.search(this.text);
     else this.reader?.nudge();
-    this.attention.nudge();this.holds.nudge();this.source.reload();
+    this.attention.nudge();this.holds.nudge();activeWork.nudge();
     if(this.films.error)this.movies.nudge();
   }
   dispose() {

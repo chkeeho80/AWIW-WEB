@@ -3,7 +3,7 @@
 // The leaves load when first shown. The environment on show and the built-in installation's first opening of setup are
 // kept while the page lives, like the setup page opened over the launcher (the old shell kept them in its one instance).
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
-import { acceptEnvironmentRow, checkEnvironment, environmentList, type EnvironmentListValue } from '../../data/comfy-environments.ts';
+import { acceptEnvironmentRow, checkEnvironment, environmentList, showEnvironment, type EnvironmentListValue } from '../../data/comfy-environments.ts';
 import { managedJobOf } from '../../data/comfy-setup.ts';
 import { workflowResume, type WorkflowResume } from '../../data/comfy-workflow.ts';
 import type { EnvironmentRow } from '../../data/comfy-types.ts';
@@ -56,7 +56,6 @@ export class ComfyShell extends LitElement {
   private setupShown = false;
   private shown = 0;
   private listSignature: string | null = null;
-  private announced = false;
   private setupMounted: SetupContext['entry'] | null = null;
   private watchedJob = '';
   private jobStatus = '';
@@ -97,10 +96,9 @@ export class ComfyShell extends LitElement {
     const id = this.missing ? chosen : pickEnvironment(this.list.items, chosen), items = this.list.items;
     const listed = signature(items);
     if (listed !== this.listSignature) { this.listSignature = listed; this.context.environmentsChanged(items); }
-    // The side menu hears the environment on show when the list is first read here and whenever it changes.
+    // The side menu speaks of the environment on show here.
     if (id !== chosen) this.select(id, false);
-    else if (!this.announced) this.context.environmentSelected(id, this.current?.name ?? '');
-    this.announced = true;
+    else showEnvironment(id);
     const key = automaticSetupKey(this.list);
     if (!chosen && !editing && key && autoSetupJob !== key) { autoSetupJob = key; setupEntry = { mode: 'managed' }; }
     if (chosen) autoSetupJob = '';
@@ -111,7 +109,7 @@ export class ComfyShell extends LitElement {
   /** Another environment on show: the setup page closes and the leaf is mounted again for it. */
   private select(id: string, place = true) {
     chosen = id; editing = false; setupEntry = choosing(); if (id) this.missing = false;
-    this.context.environmentSelected(id, this.current?.name ?? '');
+    showEnvironment(id);
     if (place) this.place();
   }
   /** A running built-in installation is followed through its one shared reader; when it ends the list is read again. */

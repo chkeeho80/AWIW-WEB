@@ -1,1 +1,0 @@
-function l({status:u,progress:t}){if(u==="queued"||t?.completed==null||t.total==null)return null;let n=Number(t.completed),e=Number(t.total);return!Number.isFinite(n)||!Number.isFinite(e)||e<=0?null:Math.max(0,Math.min(100,n/e*100))}export{l as a};

@@ -30,7 +30,7 @@
 /* Moving between pages (route-transition.js). The names exist only while a move is running. */
 :root[data-route-motion] #sidebar { view-transition-name:awiw-sidebar; }
 :root[data-route-motion] #shell-main { view-transition-name:awiw-main; }
-:root[data-route-motion] #sidebar :is(#navigation,#utility-navigation) .nav-item[aria-current=page] { view-transition-name:awiw-nav-mark; }
+:root[data-route-motion] #sidebar::part(current) { view-transition-name:awiw-nav-mark; }
 :root[data-route-motion]::view-transition-old(root), :root[data-route-motion]::view-transition-new(root) { animation:none; }
 :root[data-route-motion]::view-transition-group(awiw-nav-mark) { animation-duration:.32s; animation-timing-function:cubic-bezier(.3,.9,.3,1); }
 :root[data-route-motion]::view-transition-old(awiw-nav-mark), :root[data-route-motion]::view-transition-new(awiw-nav-mark) { height:100%; object-fit:none; object-position:left center; animation-duration:.2s; }

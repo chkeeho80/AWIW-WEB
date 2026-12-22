@@ -9,22 +9,16 @@ import { createStartupDiagnostics } from './startup-diagnostics.js';
 import { createUtilityWorkspaces } from './utility-workspaces.js';
 import { closeRatings, promptRatingsOnce } from '../ui/parts/civitai/ratings.ts';
 import { contentRatings } from '../ui/data/civitai-settings.ts';
-import { createAppUpdateIndicator } from './app-updates.js';
-import { appUpdates } from '../ui/data/app-updates.ts';
 import { followServerLanguage } from '../ui/data/app-language.ts';
 import { createFolderPicker } from './folder-picker.js';
 import { t, getLocale, translateDocument } from '../shared/i18n.js';
 import './locales/shell.js';
 import { categories, categoryName, leafName, navigationTitles, navigationGroups, canonicalWorkspaceRoute } from './shell-navigation.js';
 import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
-import { createGlobalTaskStatus } from './global-task-status.js';
-import { createSidebar, sidebarMobileViewport } from './sidebar.js';
+import '../ui/screens/side-menu/index.ts';
 import { createShellSearch } from './shell-search.js';
 import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navigation.js';
-import { createResourceMonitor } from './resource-monitor.js';
-import { createComfyStatus } from './comfy-status.js';
-import { createComfyOffNotice } from './comfy-off-notice.js';
-import { engineState, engineStateOfEnvironment, engineStateOfRow, reportEngine, reportRuntime, watchEngine } from './comfy-engine.js';
+import { engineState, engineStateOfEnvironment, engineStateOfRow, reportEngine, reportRuntime, watchEngine } from '../shared/comfy-engine.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
 import { LEAVES as comfyLeaves } from '../ui/screens/comfy/view.ts';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
@@ -34,7 +28,7 @@ import { createNotifications } from './notifications.js';
 import { mountShellPresentation } from './shell-presentation.js';
 import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
 import { mountCivitaiVisitLinks } from '../shared/civitai-visit-links.js';
-import { renderIcon as icon, renderNavigationIcon } from './icons.js';
+import { renderIcon as icon, navigationIcons } from './icons.js';
 import { pageZoom } from './ui-geometry.js';
 import { escapeHtml } from '../shared/html-escape.js';
 
@@ -58,7 +52,7 @@ const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>
   return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? high - bounds.top / zoom + 12 : 16;
 }});
 const toast = notifications.show;
-const state = {category:'assets',leaf:'models',navOpen:false,lastLeaves:{}};
+const state = {category:'assets',leaf:'models',lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
 // Hidden leaves keep their routes for saved links but leave the sidebar.
 const visibleLeaves = category => category.id === 'assets' ? libraryNavigationLeaves(assetLeavesWithComponents(category.leaves, componentPreferences.get().visible)) : category.leaves.filter(leaf => !leaf[3]?.hidden);
@@ -174,7 +168,7 @@ async function chooseComfyLora(request){
 // What the shell (ui/screens/comfy/index.ts ComfyContext) gets from this shell:
 const comfyContext={toast,navigate,chooseFolder:request=>appFolders.choose(request),
   engine:{state:engineState,ofEnvironment:engineStateOfEnvironment,ofRow:engineStateOfRow,report:reportEngine,reportRuntime,watch:watchEngine},
-  environmentsChanged:()=>void componentPreferences.refresh({force:true}),environmentSelected:(id,name)=>comfyStatus.setEnvironment(id,name,{followDefault:!id}),
+  environmentsChanged:()=>void componentPreferences.refresh({force:true}),
   loading:label=>createWorkspaceLoading({document,label}),pageClass:(name,on)=>document.body.classList.toggle(name,on),
   placeCanvas:element=>$('#workspace-content').after(element),
   chooseAsset:request=>chooseAsset(request),chooseLora:request=>void chooseComfyLora(request).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});})};
@@ -182,7 +176,6 @@ const newComfyLeaves=new Set(comfyLeaves);
 const newComfy=(()=>{let shown=0,screen=null;return {
   mount(target,leaf,params){const own=++shown;loadPart(()=>import('../ui/screens/comfy/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,comfyContext,leaf,params);}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
   unmount(){shown++;screen?.unmount();}};})();
-const appUpdateIndicator = createAppUpdateIndicator();
 // The app's one folder window, inside the page: settings and the ComfyUI screens choose folders in it.
 const appFolders=createFolderPicker({esc:escapeHtml,icon,inApp:true});
 // The app's asset window, for Settings (YouTube upload: videos) and the ComfyUI workspace (From a picture: pictures with a
@@ -227,7 +220,6 @@ const settingsContext={toast,navigate,chooseAsset,origin:()=>location.origin,goT
   openLocalAi:()=>void openLocalAi().catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});}),
   screen:{scale:()=>window.awiwUiScale.snapshot(),setScale:value=>window.awiwUiScale.set(value),reducedMotion:()=>isMotionReduced(),setReducedMotion:reduced=>setMotionReduced(reduced)}};
 const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,settingsContext,
-  workSource:{subscribe:listener=>globalTaskStatus.subscribe(listener),reload:()=>globalTaskStatus.reload()},
   onPhase:phase=>startupDiagnostics.workspacePhase(phase)});
 // Civitai › Updates (ui/screens/civitai-updates): loaded on first use; leaving while it loads mounts nothing.
 const updates=(()=>{let shown=0,screen=null;return {
@@ -262,22 +254,9 @@ function applyAssetRouteNow(route,options={}){
   else if(asked.open)asked.open(route.target.id);
   else asked.want=route.target.id;
 }
-function navLink(c) {
-  const name=escapeHtml(categoryName(c));
-  const leaves=visibleLeaves(c),last=(c.id==='settings'&&appUpdates.get().data?.available?leaves.find(leaf=>leaf[0]==='updates'):null)||(c.id==='director'||c.id==='settings'?null:leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id]))||leaves[0];
-  const active=c.id===state.category,children=active&&c.id!=='settings'&&c.leaves.length>1?'<div class="nav-subnavigation"'+(c.id==='settings'?' data-settings-navigation':'')+'>'+sectionNavigation(c)+'</div>':'';
-  // The collapsed rail shows only icons; its flyout lists a section's pages.
-  const flyout=c.id!=='settings'&&leaves.length>1?'<template class="nav-flyout-source">'+visibleLeaves(c).filter(leaf=>c.id!=='assets'||leaf[0]!=='components').map(leaf=>'<a href="#'+c.id+'/'+leaf[0]+'"'+(active&&leaf[0]===(c.id==='assets'&&state.leaf==='components'?'models':state.leaf)?' aria-current="page"':'')+'>'+escapeHtml(leafName(leaf))+'</a>').join('')+'</template>':'';
-  return '<div class="nav-group" data-nav-group="'+c.id+'"><a class="nav-item" href="#'+c.id+'/'+last[0]+'" data-category="'+c.id+'" aria-label="'+name+'">'+(c.id==='home'?icon('grid-2x2'):renderNavigationIcon(c.id))+'<span class="nav-name">'+name+'</span></a>'+children+flyout+'</div>';
-}
-function sectionNavigation(category) {
-  const activeLeaf=category.id==='assets'&&state.leaf==='components'?'models':state.leaf;
-  return visibleLeaves(category).filter(leaf=>category.id!=='assets'||leaf[0]!=='components').map(leaf=>'<a href="#'+category.id+'/'+leaf[0]+'" '+(leaf[0]===activeLeaf?'aria-current="page"':'')+'>'+escapeHtml(leafName(leaf))+'</a>').join('');
-}
 function componentsPreferenceChanged(next,previous) {
   if(!next.loaded||next.visible===previous.visible)return;
   syncNav();
-  if(state.category==='assets')$('#section-navigation').innerHTML=sectionNavigation(categories[0]);
   const tabs=$('[data-model-library-tabs]');if(tabs)tabs.outerHTML=renderModelLibraryTabs({active:state.leaf,componentsVisible:false});
 
 }
@@ -292,26 +271,34 @@ if(typeof ResizeObserver==='function'){
   modelLibraryHeaderObserver.observe($('#breadcrumb'));
   modelLibraryHeaderObserver.observe($('#model-library-header-tabs'));
 }
-const sidebar = createSidebar();
-const resourceMonitor = createResourceMonitor({element:$('#resource-monitor')});
-const comfyOffNotice = createComfyOffNotice({navigate,refreshStatus:()=>comfyStatus.refresh()});
-const comfyStatus = createComfyStatus({element:$('#comfy-status'),fast:()=>document.documentElement.dataset.comfyOffNotice==='true',onChange:value=>comfyOffNotice.update(value)});
-// Workspaces read as three small groups: what is kept, what is made, and
-// what the app connects to.
-const navGroupStarts={assets:'navGroupKeep',composer:'navGroupMake',civitai:'navGroupConnect'};
-const navGroupCaption=c=>navGroupStarts[c.id]?'<div class="nav-group-caption" role="presentation"><span>'+escapeHtml(t('shell.'+navGroupStarts[c.id]))+'</span></div>':'';
+// The side menu (ui/screens/side-menu) shows these sections and keeps everything else about itself.
+const menu=$('#sidebar'),menuButton=$('.mobile-menu');
+menu.shell={
+  search:()=>shellSearch.open(),
+  // Director and Edit open afresh from the menu, also when their page is the one on show.
+  go(event,hash){
+    if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!/^#(?:director|edit)\//.test(hash))return;
+    homeNavigationHash=hash;
+    if(location.hash===hash){event.preventDefault();assetNavigation.sync({force:true});}
+  },
+  drawer(open){$('#shell-main').inert=open;document.body.classList.toggle('has-modal',open);menuButton.setAttribute('aria-expanded',String(open));},
+  toPage:()=>$('#main').focus(),toButton:()=>menuButton.focus(),
+};
+// Workspaces read as three small groups: what is kept, what is made, and what the app connects to.
+const menuGroups={assets:'navGroupKeep',composer:'navGroupMake',civitai:'navGroupConnect'};
+function menuItem(c) {
+  const leaves=visibleLeaves(c).filter(leaf=>c.id!=='assets'||leaf[0]!=='components'),current=c.id===state.category;
+  const open=c.id==='assets'&&state.leaf==='components'?'models':state.leaf,opensFirst=['director','settings'].includes(c.id);
+  const last=!opensFirst&&leaves.find(leaf=>leaf[0]===state.lastLeaves[c.id])||leaves[0];
+  return {id:c.id,name:categoryName(c),icon:c.id==='home'?'grid-2x2':navigationIcons[c.id],href:'#'+c.id+'/'+last[0],current,
+    caption:menuGroups[c.id]&&t('shell.'+menuGroups[c.id]),
+    pages:c.id==='settings'||leaves.length<2?[]:leaves.map(leaf=>({name:leafName(leaf),href:'#'+c.id+'/'+leaf[0],current:current&&leaf[0]===open}))};
+}
 function syncNav() {
-  const { workspaces, utilities: utilityCategories } = navigationGroups();
-  $('#navigation').innerHTML = workspaces.map(c=>navGroupCaption(c)+navLink(c)).join('');
-  const recordsActive=['tasks','activity'].includes(state.category);
-  $('#utility-navigation').innerHTML='<div class="nav-group"><a class="nav-item" href="#activity/all" data-category="records" aria-label="'+escapeHtml(t('shell.navRecords'))+'"'+(recordsActive?' aria-current="page"':'')+'>'+icon('history')+'<span class="nav-name">'+escapeHtml(t('shell.navRecords'))+'</span></a>'+'</div>'+utilityCategories.filter(c=>c.id==='settings').map(navLink).join('');
-  document.querySelectorAll('[data-category]').forEach(a => {if(a.dataset.category === state.category)a.setAttribute('aria-current','page');});
-  const modal = state.navOpen && sidebarMobileViewport();
-  $('#sidebar').classList.toggle('is-open',modal); $('#shell-main').inert = modal;
-  $('#overlay-backdrop').hidden = !modal; document.body.classList.toggle('has-modal',modal);
-  $('.mobile-menu').setAttribute('aria-expanded',String(modal));
-  sidebar.refresh();
-  appUpdateIndicator.refresh();
+  const {workspaces,utilities:tools}=navigationGroups();
+  menu.sections=workspaces.map(menuItem);
+  menu.tools=[{id:'records',name:t('shell.navRecords'),icon:'history',href:'#activity/all',current:['tasks','activity'].includes(state.category),pages:[]},
+    ...tools.filter(c=>c.id==='settings').map(menuItem)];
 }
 // Director › Film ↔ Canvas and the settings leaves keep their screen: only the menu, the titles and the page name follow.
 function switchLeafInPlace(base){
@@ -322,7 +309,7 @@ function switchLeafInPlace(base){
   document.documentElement.style.setProperty('--awiw-page-name',JSON.stringify(String(headerTitle||'')));
   $('#breadcrumb').innerHTML='<strong>'+escapeHtml(headerTitle)+'</strong>';$('#page-heading').innerHTML='<h1>'+escapeHtml(pageTitle)+'</h1>';
   document.documentElement.style.setProperty('--studio-title-space', Math.min(260, Math.ceil($('#breadcrumb strong').offsetWidth) + 52) + 'px');
-  $('#section-navigation').innerHTML=sectionNavigation(category);if(documentTitle)document.title=documentTitle;
+  if(documentTitle)document.title=documentTitle;
 }
 function renderRoute({restoreCurrent=false}={}) {
   const canonicalHash = '#' + canonicalWorkspaceRoute(location.hash);
@@ -336,7 +323,7 @@ function renderRoute({restoreCurrent=false}={}) {
   // An unknown settings leaf opens the whole globe (the first leaf); elsewhere the last leaf of the category.
   const leaf = category.leaves.find(l=>l[0]===leafId) || (['director','settings'].includes(category.id)?null:category.leaves.find(l=>l[0]===state.lastLeaves[category.id])) || category.leaves[0];
   const changed = state.category !== category.id || state.leaf !== leaf[0];
-  state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; state.navOpen=false;
+  state.category=category.id; state.leaf=leaf[0]; state.lastLeaves[category.id]=leaf[0]; menu.open=false;
   mountedRoute=category.id+'/'+leaf[0];
   const utilityParams=new URLSearchParams(location.hash.split('?')[1]||'');
   if(['composer','edit','director'].includes(category.id)){
@@ -371,10 +358,7 @@ function renderRoute({restoreCurrent=false}={}) {
   modelLibraryHeader.innerHTML=modelLibraryRoute?renderModelLibraryTabs({active:leaf[0],componentsVisible:false}):'';
   measureModelLibraryHeader();
   document.documentElement.style.setProperty('--studio-title-space', Math.min(260, Math.ceil($('#breadcrumb strong').offsetWidth) + 52) + 'px');
-  $('#section-navigation').innerHTML = sectionNavigation(category);
-  $('#section-navigation').hidden=activityPage;
   if(category.id==='civitai'){contentRatings.refresh();promptRatingsOnce(leaf[0]!=='studio');}else{promptRatingsOnce(false);closeRatings();}
-  $('#section-navigation a[aria-current="page"]')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
   document.body.classList.toggle('asset-library-page',category.id==='assets');
   $('#page-heading').innerHTML = '<h1>'+escapeHtml(pageTitle)+'</h1>';
   const host=$('#workspace-content');
@@ -397,40 +381,20 @@ function renderRoute({restoreCurrent=false}={}) {
   document.title=documentTitle;
   if(changed) window.scrollTo(0,0);
 }
-$('.mobile-menu').innerHTML=icon('menu');
+menuButton.innerHTML=icon('menu');
 document.addEventListener('click',e=>{
   if(e.target.closest('[data-asset-back]')){e.preventDefault();assetNavigation.back();return;}
   const skip=e.target.closest('.skip-link'); if(skip){e.preventDefault();$('#main').focus();return;}
-  const nav=e.target.closest('.nav-item,.brand');
-  const creationLink=e.target.closest('.nav-item[data-category],.nav-subnavigation a,#section-navigation a');
-  if(creationLink&&e.button===0&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!e.altKey){
-    const hash=creationLink.getAttribute('href')||'';
-    if(/^#(?:director|edit)\//.test(hash)){homeNavigationHash=hash;if(location.hash===hash){e.preventDefault();assetNavigation.sync({force:true});}}
-  }
-  if(nav&&state.navOpen){state.navOpen=false;syncNav();$('#main').focus();}
   const action=e.target.closest('[data-action]')?.dataset.action;
-  if(action==='toggle-nav'){state.navOpen=!state.navOpen;syncNav();if(state.navOpen)$('#navigation .nav-item').focus();}
+  if(action==='toggle-nav')menu.open=!menu.open;
   if(action==='close-preview')$('#preview-dialog').close();
 });
-window.addEventListener('awiw:languagechange',()=>{ notifications.clear();shellSearch.refresh();globalTaskStatus.refresh();assetNavigation.sync({force:true,restoreCurrent:true}); });
+window.addEventListener('awiw:languagechange',()=>{ notifications.clear();shellSearch.refresh();assetNavigation.sync({force:true,restoreCurrent:true}); });
 window.addEventListener('pagehide',()=>{notifications.clear();startupDiagnostics.dispose();});
-$('#overlay-backdrop').onclick=()=>{state.navOpen=false;syncNav();$('.mobile-menu').focus();};
-document.addEventListener('keydown',e=>{
-  if($('dialog[open]'))return;
-  if(e.key==='Escape'&&state.navOpen){state.navOpen=false;syncNav();$('.mobile-menu').focus();}
-  if(e.key==='Tab'&&state.navOpen){
-    const nodes=[...$('#sidebar').querySelectorAll('a,button,select')].filter(n=>n.getClientRects().length);
-    if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus();}
-    else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus();}
-  }
-});
 document.querySelectorAll('body > dialog').forEach(dialog=>dialog.addEventListener('click',e=>{
   if(e.target!==dialog)return;
   const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
 }));
-function syncViewportNavigation(){if(!sidebarMobileViewport())state.navOpen=false;syncNav();}
-window.addEventListener('resize',syncViewportNavigation);
-window.addEventListener('awiw:uiscalechange',syncViewportNavigation);
 window.addEventListener('hashchange',()=>{assetNavigation.sync();synaviqueRoute();});
 window.addEventListener('popstate',()=>{
   // Consumed work links may have identical hashes but different history entries.
@@ -438,18 +402,12 @@ window.addEventListener('popstate',()=>{
     ['edit/image','composer/image','edit/video'].includes(mountedRoute);
   assetNavigation.sync({force:sameWorkPage});synaviqueRoute();
 });
-const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeScreen.unmount();memorySpace.unmount();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();stopUpdateWatch();stopLanguageWatch();appUpdateIndicator.dispose();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeScreen.unmount();memorySpace.unmount();componentPreferences.dispose();mcpOperationApprovals.dispose();stopLanguageWatch();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 if(!location.hash)history.replaceState(history.state,'','#home/overview');
 assetNavigation.sync({force:true});
 startupDiagnostics.shellReady();
 void componentPreferences.refresh();
-// One update value for the side menu mark and the settings page (ui/data/app-updates.ts, every 6 hours here).
-const stopUpdateWatch=appUpdates.subscribe(({data})=>{
-  appUpdateIndicator.refresh(data);
-  if(data?.available)$('#utility-navigation [data-category="settings"]')?.setAttribute('href','#settings/updates');
-});
 // The screen language is kept by this AWIW (an AI can change it): followed here whenever it is read again.
 const stopLanguageWatch=followServerLanguage();
 mountCompanion({getLocale,isMotionReduced});

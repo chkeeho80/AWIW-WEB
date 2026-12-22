@@ -2,12 +2,14 @@
 // the server is asked once per round; with no watcher left it stops asking.
 //
 // - A round runs `read` and stores what it returns. Rounds never overlap: a nudge during a round runs one more right after.
+// - A read that hands back the value it was given changed nothing: the watchers are not told.
 // - `delay(value)` says when the next round starts (ms), or null to wait for a nudge.
 // - `set(value)` stores a value the screen already has (an action's answer). A round that started before it is
 //   thrown away and read again, so an older reply never overwrites it.
 // - refresh() reads again now unless a round is already on its way (a page that opens and wants the latest value,
 //   without asking twice when its own subscribe just started a round).
-// - pauseWhenHidden: while the page is hidden a due round is skipped and tried again after the same delay.
+// - pauseWhenHidden: while the page is hidden a due round is skipped and tried again after the same delay, or as soon as
+//   the page is shown again.
 import { appRequest } from '../../shared/app-request.js';
 
 type Live<T> = {
@@ -63,9 +65,10 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
   };
   function tick() {
     timer = undefined;
-    if (pauseWhenHidden && globalThis.document?.hidden) { schedule(delay(value)); return; }
+    if (pauseWhenHidden && globalThis.document?.hidden) { document.addEventListener?.('visibilitychange', shown, { once: true }); schedule(delay(value)); return; }
     void round();
   }
+  const shown = () => { if (timer !== undefined) schedule(0); };
   async function round() {
     if (running) { again = true; return; }
     running = true; again = false;
@@ -73,7 +76,8 @@ export function createLive<T>({ initial, read, delay, pauseWhenHidden = false }:
     try {
       const next = await read(value, signal);
       if (signal.aborted) return;
-      if (version === started) { value = next; version++; publish(); } else again = true;
+      if (version !== started) again = true;
+      else if (next !== value) { value = next; version++; publish(); }
     } catch (error) {
       if (!isAbort(error)) throw error;
     } finally {

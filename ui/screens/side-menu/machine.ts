@@ -1,0 +1,135 @@
+// The island below the menu: this PC (memory in use as a ring), ComfyUI on or off, and the work going on when there is some.
+// Pointing at it opens the rest. While work runs the island opens by itself as far as the work line; from there only the
+// icon column opens it further, and the arrow folds the line away until the work is done.
+import { LitElement, html, nothing } from 'lit';
+import { styleMap } from 'lit/directives/style-map.js';
+import { enKo as tr, getLocale } from '../../../shared/i18n.js';
+import { builtinPreparationHint, readBuiltinPreparation } from '../../../shared/comfy-preparation.js';
+import { engineReady, watchEngine } from '../../../shared/comfy-engine.js';
+import { activeWork, type Work } from '../../data/active-work.ts';
+import { environmentList, environmentOnShow } from '../../data/comfy-environments.ts';
+import type { Reading } from '../../data/live.ts';
+import { pcResources, type PcResources } from '../../data/pc-resources.ts';
+import { base } from '../../parts/base.ts';
+import { zoomOf } from '../../parts/side-menu.ts';
+import { machineStyles } from './machine-style.ts';
+import { number, workWords } from './words.ts';
+
+const GPU_KEY = 'awiw.resources-gpu', FOLD_KEY = 'awiw.taskIslandFolded', ICON_COLUMN = 56, RING = 2 * Math.PI * 15;
+const saved = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
+const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* kept for this visit only */ } };
+
+type Amount = number | null | undefined;
+const known = (value: Amount): value is number => Number.isFinite(value) && (value as number) >= 0;
+const share = (used: Amount, total: Amount) => known(used) && known(total) && total > 0 && used <= total ? used / total * 100 : null;
+const percent = (value: Amount) => known(value) && value <= 100 ? `${number(value)}%` : '—';
+const gib = (value: Amount) => known(value) ? number(value / 1024 ** 3, 1) : '—';
+const level = (value: Amount) => !known(value) || value < 85 ? '' : value < 95 ? 'is-high' : 'is-full';
+
+export class Machine extends LitElement {
+  static styles = [base, machineStyles];
+  static properties = { narrow: { type: Boolean, reflect: true }, home: { attribute: false }, pc: { state: true }, work: { state: true },
+    open: { state: true }, folded: { state: true }, gpu: { state: true } };
+  declare narrow: boolean;
+  /** On Home the island never opens by itself. */
+  declare home: boolean;
+  declare private pc: Reading<PcResources>;
+  declare private work: Work | null;
+  declare private open: boolean;
+  /** Kept, also across a reload, until every task is done. */
+  declare private folded: boolean;
+  declare private gpu: string;
+  private stops: (() => void)[] = [];
+  private said = '';
+
+  constructor() {
+    super();
+    this.narrow = false; this.home = false; this.pc = pcResources.get(); this.work = activeWork.get();
+    this.open = false; this.folded = saved(FOLD_KEY) === '1'; this.gpu = saved(GPU_KEY);
+  }
+  connectedCallback() {
+    super.connectedCallback();
+    const again = () => this.requestUpdate();
+    this.stops = [pcResources.subscribe(pc => { this.pc = pc; }), environmentList.subscribe(again), watchEngine(again), activeWork.subscribe(work => {
+      this.work = work;
+      if (this.folded && work && !work.primary && !work.stale) this.fold(false);
+    })];
+    window.addEventListener('awiw:languagechange', again);
+    this.stops.push(() => window.removeEventListener('awiw:languagechange', again));
+  }
+  disconnectedCallback() { super.disconnectedCallback(); for (const stop of this.stops) stop(); }
+
+  private fold(folded: boolean) { this.folded = folded; save(FOLD_KEY, folded ? '1' : '0'); }
+  /** The work line stands open by itself, or its small light beats when folded. */
+  private get lined() { return !this.narrow && !this.home && !!this.work?.primary; }
+
+  private point = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    const island = event.currentTarget as HTMLElement;
+    if (!this.lined || event.clientX - island.getBoundingClientRect().left < ICON_COLUMN * zoomOf(island)) this.open = true;
+  };
+  private leave = () => { this.open = !this.lined && !!this.renderRoot.querySelector(':focus-visible, select:focus'); };
+  private focusIn = (event: FocusEvent) => {
+    const to = event.target as HTMLElement;
+    if (to.matches(':focus-visible') && !(this.lined && to.matches('.fold, awiw-work-line'))) this.open = true;
+  };
+  private focusOut = (event: FocusEvent) => {
+    if (!(event.currentTarget as Element).contains(event.relatedTarget as Node | null)) this.open = false;
+  };
+
+  private comfy() {
+    const list = environmentList.get(), row = environmentOnShow(), setup = !row && list.builtin ? readBuiltinPreparation(list.builtin) : null;
+    const hint = setup && builtinPreparationHint(setup), on = !!row && !list.error && engineReady(row.id);
+    const state = list.error ? tr('Status unavailable', '상태 확인 불가') : !list.loaded ? tr('Checking connection', '연결 확인 중')
+      : !row ? hint?.title ?? tr('No registered environment', '등록된 환경 없음') : on ? tr('Online', '연결됨') : tr('Offline', '연결 끊김');
+    const words = tr('Open ComfyUI Launcher', 'ComfyUI 런처 열기') + ' · ' + [row?.name, state, hint?.stage].filter(Boolean).join(' · ');
+    return html`<a class="comfy ${on ? 'is-on' : ''}" href="#comfy/launcher" aria-label=${words} title=${words}>
+      <i class="plug"></i><span class="copy"><b>ComfyUI</b><small role="status">${state}</small></span></a>`;
+  }
+  private computer() {
+    const { data, error } = this.pc, gpus = data?.gpus ?? [];
+    // A chosen GPU missing from one reading comes back with the next; meanwhile the first one is shown.
+    const gpu = gpus.find(item => String(item.id) === this.gpu) ?? gpus[0];
+    const live = !!data && !error, ram = share(data?.memory.usedBytes, data?.memory.totalBytes), vram = share(gpu?.memoryUsedBytes, gpu?.memoryTotalBytes);
+    const lit = (value: Amount) => live ? level(value) : '', tight = [lit(ram), lit(vram)];
+    const warning = tight.includes('is-full') ? tr('Memory nearly full', '메모리가 거의 가득 참') : tight.includes('is-high') ? tr('Memory usage is elevated', '메모리 사용량 높음') : '';
+    const note = warning || (error ? data ? tr('Last reading', '마지막 측정값') : tr('Resources unavailable', '리소스 확인 불가') : '');
+    const name = gpu?.name || tr('GPU readings unavailable', 'GPU 정보 확인 불가');
+    const rows: [string, string, string][] = [
+      ['VRAM', gpu ? `${gib(gpu.memoryUsedBytes)} / ${gib(gpu.memoryTotalBytes)} GiB` : '—', lit(vram)],
+      ['RAM', data ? `${gib(data.memory.usedBytes)} / ${gib(data.memory.totalBytes)} GiB` : '—', lit(ram)],
+      ['CPU', percent(data?.cpu.usagePercent), lit(data?.cpu.usagePercent)],
+      ['GPU', percent(gpu?.usagePercent), lit(gpu?.usagePercent)],
+      // The maker's name does not fit beside the temperature; the whole name shows on pointing.
+      [name.replace(/^NVIDIA /, ''), `${known(gpu?.temperatureC) ? number(gpu.temperatureC) : '—'} °C`, ''],
+    ];
+    const measured = new Date(data?.sampledAt ?? ''), at = Number.isFinite(measured.getTime()) ? measured.toLocaleTimeString(getLocale() === 'ko' ? 'ko-KR' : 'en-US') : '';
+    return { extra: (gpus.length > 1 ? 32 : 0) + (note ? 22 : 0), part: html`
+      <section class="pc" tabindex="0" role="group" aria-label=${[tr('This PC', '내 PC'), ...rows.map(([word, value]) => `${word} ${value}`), note].filter(Boolean).join(' · ')}>
+        <span class="ring ${lit(vram)}" aria-hidden="true"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15"/>
+          <circle class="used" cx="18" cy="18" r="15" stroke-dasharray=${RING} stroke-dashoffset=${RING * (1 - (vram ?? 0) / 100)}/></svg><b>${vram === null ? '—' : number(vram)}</b></span>
+        ${this.work?.primary && !this.narrow ? nothing : html`<span class="summary" aria-hidden="true"><b>${tr('This PC', '내 PC')}</b><small>VRAM ${percent(vram)}</small></span>`}
+        <div class="details">
+          <dl>${rows.map(([word, value, state]) => html`<div class=${state}><dt title=${word === rows[4][0] ? name : word}>${word}</dt><dd>${value}</dd></div>`)}</dl>
+          ${gpus.length > 1 ? html`<select aria-label=${tr('Select GPU', 'GPU 선택')} @change=${(event: Event) => { this.gpu = (event.target as HTMLSelectElement).value; save(GPU_KEY, this.gpu); }}>
+            ${gpus.map((item, index) => html`<option value=${item.id} ?selected=${item === gpu}>${item.name || `GPU ${index + 1}`}</option>`)}</select>` : nothing}
+          ${note ? html`<small class="note ${warning ? 'is-tight' : ''}" role="status" title=${at && tr(`Measured at ${at}`, `${at} 측정`)}>${note}</small>` : nothing}
+        </div>
+      </section>` };
+  }
+  protected render() {
+    const { extra, part } = this.computer(), working = !!this.work?.primary, { lined, open, folded } = this;
+    // The stage is said, not each step or byte.
+    if (this.work) this.said = working ? workWords(this.work).said : this.said && tr('All tasks finished', '진행 중인 작업이 끝났어요');
+    const word = folded ? tr('Keep the task bar open', '작업 바 펴 두기') : tr('Fold the task bar', '작업 바 접기');
+    return html`<div class="island glass ${open ? 'is-open' : ''} ${lined && !folded ? 'is-lined' : ''}" style=${styleMap({ '--opened': `${202 + extra}px` })}
+      @pointermove=${this.point} @pointerleave=${this.leave} @focusin=${this.focusIn} @focusout=${this.focusOut}>
+      <slot name="work"></slot>
+      ${this.comfy()}${part}
+      ${lined ? html`<button class="fold ${folded ? 'is-folded' : ''}" title=${word} aria-label=${word} aria-pressed=${folded}
+        @click=${() => this.fold(!folded)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>` : nothing}
+      ${lined && folded && !open ? html`<i class="beat"></i>` : nothing}
+      <span class="said" role="status">${this.said}</span>
+    </div>`;
+  }
+}
