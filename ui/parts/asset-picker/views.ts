@@ -5,7 +5,7 @@ import {safeThumb,type Asset,type Rail,type Scope,type Branch} from '../../data/
 export type Text=(key:string,values?:Record<string,unknown>)=>string;
 export type SymbolImage=(key:string)=>TemplateResult;
 /** A sound goes by its song title, the same name the Library shows. Pictures and videos go by their file. */
-export const nameOf=(item:Asset)=>item.mediaType==='audio'&&soundLabel(item)||item.file||item.name||item.id;
+export const nameOf=(item:Asset)=>item.film?.title||item.mediaType==='audio'&&soundLabel(item)||item.file||item.name||item.id;
   const localDay = (date:Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
   const dayOf = (value?:string) => { const date = new Date(value || 0); return value && Number.isFinite(date.getTime()) ? localDay(date) : ''; };
 function dayLabel(day:string,tr:Text){
@@ -13,9 +13,14 @@ function dayLabel(day:string,tr:Text){
     const shown = at.toLocaleDateString(document.documentElement.lang || undefined, { month: 'long', day: 'numeric', ...(at.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
     return diff === 0 ? tr('today') + ' · ' + shown : diff === 1 ? tr('yesterday') + ' · ' + shown : shown;
 }
-  const sameScope = (a:Scope, b:Scope) => a.kind === b.kind && (a.sourceId || '') === (b.sourceId || '') && (a.folder || '') === (b.folder || '') && (a.family || '') === (b.family || '') && (a.characterId || '') === (b.characterId || '');
+  const sameScope = (a:Scope, b:Scope) => a.kind === b.kind && (a.sourceId || '') === (b.sourceId || '') && (a.folder || '') === (b.folder || '') && (a.family || '') === (b.family || '') && (a.characterId || '') === (b.characterId || '') && (a.value || '') === (b.value || '');
+/** What kind of thing it is in its film, which film, and the others that use it too. */
+export function filmLines({film}:Asset,tr:Text,films:Rail['films'],here:string){
+  if(!film)return [];
+  return [[tr('filmKind_'+film.kind),film.id===here?tr('filmHere'):films?.find(row=>row.id===film.id)?.name].filter(Boolean).join(' · '),...(film.also.length?[tr('filmAlso',{names:film.also.join(', ')})]:[])];
+}
 
-export function navigation(tr:Text,scope:Scope,rail:Rail,tree:Branch[],expanded:Set<string>,recent:number){
+export function navigation(tr:Text,scope:Scope,rail:Rail,tree:Branch[],expanded:Set<string>,recent:number,here:string){
   function row(target:Scope,label:string,amount:number|undefined,mark:string,depth=0,toggle:unknown=nothing){
     return html`<div class="ies-row-wrap" style="--ies-depth:${depth}">${toggle}<button type="button"
       class="ies-row${sameScope(scope,target)?' is-on':''}" data-ies-scope=${JSON.stringify(target)}>
@@ -29,11 +34,18 @@ export function navigation(tr:Text,scope:Scope,rail:Rail,tree:Branch[],expanded:
     return html`${row({kind:'folder',sourceId:node.sourceId,folder:node.path,label:node.name},node.name,node.count,'folder',depth,caret)}
       ${open?node.children.map(c=>branch(c,depth+1)):nothing}`;
   }
+  const films=[...rail.films||[]].sort((a,b)=>Number(b.id===here)-Number(a.id===here));
   const models=rail.families?.filter(r=>r.count>0&&r.value!=='OTHER');
   return html`<section><h4>${tr('quick')}</h4>
       ${row({kind:'all'},tr('all'),rail.total,'all')}
       ${row({kind:'favorite'},tr('favorites'),rail.favorites,'star')}
       ${row({kind:'recent'},tr('recent'),recent,'recent')}</section>
+    ${rail.sounds?.some(s=>s.count)?html`<section><h4>${tr('sounds')}</h4>${rail.sounds.filter(s=>s.count).map(s=>
+      row({kind:'sound',value:s.value,label:tr('sound_'+s.value)},tr('sound_'+s.value),s.count,'all'))}</section>`:nothing}
+    ${films.length?html`<section><h4>${tr('films')}</h4>${row({kind:'film',label:tr('filmsAll')},tr('filmsAll'),undefined,'all')}${films.map(f=>{
+      const label=f.id===here?tr('filmHere'):f.name||f.id;return row({kind:'film',value:f.id,label},label,f.used,'folder');})}</section>`:nothing}
+    ${rail.origins?.length?html`<section><h4>${tr('origins')}</h4>${rail.origins.map(o=>
+      row({kind:'origin',value:o.value,label:tr('origin_'+o.value)},tr('origin_'+o.value),o.count,'folder'))}</section>`:nothing}
     ${rail.characters?.length?html`<section><h4>${tr('characters')}</h4>${rail.characters.map(p=>
       row({kind:'character',characterId:p.id,label:p.name},p.name,p.ids.length,'person'))}</section>`:nothing}
     ${tree.length?html`<section><h4>${tr('folders')}</h4>${tree.map(n=>branch(n,0))}</section>`:nothing}
@@ -57,12 +69,12 @@ export function timeline(tr:Text,items:Asset[],mode:string,tile:(item:Asset)=>Te
   }
   return groups.map(g=>html`${mode?nothing:html`<p class="ies-day">${dayLabel(g.day,tr)}</p>`}<div class="ies-tiles">${g.rows.map(tile)}</div>`);
 }
-export function detail(tr:Text,item:Asset|undefined,icon:SymbolImage,mark:string){
+export function detail(tr:Text,item:Asset|undefined,icon:SymbolImage,mark:string,lines:string[]){
   if(!item)return html`<div class="ies-detail-empty">${icon(mark)}<p>${tr('pickHint')}</p></div>`;
     const name = nameOf(item), large = item.mediaType === 'image' && typeof item.previewUrl === 'string' && /^\/api\/gallery\/images\/[\w-]+\/file$/.test(item.previewUrl) ? item.previewUrl : safeThumb(item.thumbnailUrl);
     const when = item.modified ? new Date(item.modified).toLocaleString(document.documentElement.lang || undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '';
     const facts = [[tr('detailFolder'), [item.sourceName, item.folder].filter(Boolean).join(' › ')], [tr('detailDate'), when], [tr('detailSize'), [item.width && item.height ? `${item.width} × ${item.height}` : '', String(item.format || '').toUpperCase()].filter(Boolean).join(' · ')], [tr('detailModel'), item.summary?.baseModel || item.summary?.modelName || '']].filter(([, value]) => value);
   return html`<div class="ies-detail-image">${large?html`<img src=${large} alt="">`:icon('image')}</div>
-    <h3 title=${name}>${name}</h3><dl>${facts.map(([key,value])=>html`<dt>${key}</dt><dd>${value}</dd>`)}</dl>
-    <div class="ies-detail-tools"><button type="button" class="button" data-ies-action="favorite">${tr(item.favorite?'favoriteRemove':'favoriteAdd')}</button></div>`;
+    <h3 title=${name}>${name}</h3>${lines.map(line=>html`<p class="ies-line">${line}</p>`)}<dl>${facts.map(([key,value])=>html`<dt>${key}</dt><dd>${value}</dd>`)}</dl>
+    ${item.film&&!item.film.assetId?nothing:html`<div class="ies-detail-tools"><button type="button" class="button" data-ies-action="favorite">${tr(item.favorite?'favoriteRemove':'favoriteAdd')}</button></div>`}`;
 }

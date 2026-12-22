@@ -1,7 +1,7 @@
 import {LitElement,html,nothing} from 'lit';
 import {base} from '../base.ts';
 import {catalogue,folderTree,recent,safeThumb,supportedAsset,type Branch,type Media,type Rail,type Asset,type Scope} from '../../data/asset-picker.ts';
-import {crumbs,detail,nameOf,navigation,timeline,type Text,type SymbolImage} from './views.ts';
+import {crumbs,detail,filmLines,nameOf,navigation,timeline,type Text,type SymbolImage} from './views.ts';
 import {styles} from './styles.ts';
 
 const sizes={s:8,m:6,l:4};
@@ -9,8 +9,9 @@ const flows=['all','present','absent'];
 const sizeKey='awiw.assetPicker.size';
 type Size=keyof typeof sizes;
 type Setup={
-  media:Media;multiple:boolean;flow?:string;tr:Text;icon:SymbolImage;
-  data:ReturnType<typeof catalogue>;
+  /** With several kinds, the window switches between them; `here` is the open film when films are offered. */
+  media:Media;medias?:Media[];here:string;multiple:boolean;flow?:string;tr:Text;icon:SymbolImage;
+  catalogue:(media:Media)=>ReturnType<typeof catalogue>;
   use:(items:Asset[])=>Promise<string>;close:()=>void;
 };
 export class AssetBrowser extends LitElement{
@@ -18,8 +19,9 @@ export class AssetBrowser extends LitElement{
   setup!:Setup;
   busy=false;
   choosing=false;
-  private life=new AbortController();
   private query?:AbortController;
+  private data!:ReturnType<typeof catalogue>;
+  private shelf?:AbortController;
   private timer=0;
   private frame=0;
   private q='';
@@ -45,24 +47,33 @@ export class AssetBrowser extends LitElement{
   private get mark(){return this.setup.media==='audio'?'music':this.setup.media;}
 
   protected firstUpdated(){
-    const {data,media,tr,flow}=this.setup;
+    const {media,flow}=this.setup;
     if(media==='image'&&flow&&flows.includes(flow))this.flow=flow;
     try{
       const size=localStorage.getItem(sizeKey);
       if(size&&Object.hasOwn(sizes,size))this.size=size as Size;
     }catch{/* Storage is optional. */}
-    this.recents=recent(media).length;
     this.dialog.showModal();
     this.dialog.querySelector('input')?.focus();
+    this.open(media);
+  }
+  /** Shows one kind of thing from the start. */
+  private open(media:Media){
+    this.shelf?.abort();
+    const {signal}=this.shelf=new AbortController();
+    this.setup.media=media;
+    this.data=this.setup.catalogue(media);
+    this.nav={};this.tree=[];this.scope={kind:'all'};this.flow=media==='image'?this.flow:'all';
+    this.recents=recent(media).length;
     void this.load();
-    void data.rail(this.life.signal,tr('unnamed')).then(nav=>{
-      if(this.life.signal.aborted)return;
+    void this.data.rail(signal,this.setup.tr('unnamed')).then(nav=>{
+      if(signal.aborted)return;
       this.navigation(nav);
       this.requestUpdate();
     });
   }
   disconnectedCallback(){
-    this.life.abort();
+    this.shelf?.abort();
     this.query?.abort();
     clearTimeout(this.timer);
     cancelAnimationFrame(this.frame);
@@ -88,7 +99,7 @@ export class AssetBrowser extends LitElement{
     this.error='';
     this.requestUpdate();
     try{
-      const page=await this.setup.data.page(this.scope,this.q,this.flow,this.sort,this.next,this.nav,signal,this.setup.tr('loadFailed'));
+      const page=await this.data.page(this.scope,this.q,this.flow,this.sort,this.next,this.nav,signal,this.setup.tr('loadFailed'));
       if(signal.aborted)return;
       this.navigation(page.counts);
       this.next=page.next;
@@ -143,7 +154,7 @@ export class AssetBrowser extends LitElement{
     this.changing.add(item.id);
     const next=!item.favorite;
     try{
-      await this.setup.data.favorite(item.id,next);
+      await this.data.favorite(item.film?.assetId||item.id,next);
       if(!this.isConnected)return;
       item.favorite=next;
       this.nav.favorites=Math.max(0,(this.nav.favorites||0)+(next?1:-1));
@@ -167,6 +178,8 @@ export class AssetBrowser extends LitElement{
     }else if(d.iesFlow&&this.flow!==d.iesFlow){
       this.flow=d.iesFlow;
       return void this.load();
+    }else if(d.iesMedia){
+      if(d.iesMedia!==this.setup.media)this.open(d.iesMedia as Media);
     }else if(d.iesSize){
       this.size=d.iesSize as Size;
       try{localStorage.setItem(sizeKey,this.size);}catch{/* Storage is optional. */}
@@ -195,35 +208,36 @@ export class AssetBrowser extends LitElement{
     }
   }
   private tile(item:Asset,index?:number){
-    const {multiple,icon,tr}=this.setup,pic=safeThumb(item.thumbnailUrl),name=nameOf(item);
+    const {multiple,icon,tr}=this.setup,pic=safeThumb(item.thumbnailUrl),name=nameOf(item),lines=filmLines(item,tr,this.nav.films,this.setup.here);
     return html`<div class="ies-tile${this.selected===item.id?' is-selected':''}${index?' is-picked':''}"
-      data-ies-pick=${item.id} title=${name} aria-pressed=${multiple?!!index:nothing}
+      data-ies-pick=${item.id} title=${[name,...lines].join('\n')} aria-pressed=${multiple?!!index:nothing}
       @dblclick=${()=>{if(!multiple&&!this.loading)this.pick(item);}}>
       ${multiple?html`<span class="ies-check" aria-hidden="true">${index||''}</span>`:nothing}
       <div class="ies-thumb" aria-hidden="true">${pic?html`<img src=${pic} alt="" loading="lazy" @error=${(e:Event)=>{(e.target as HTMLElement).hidden=true;}} @load=${(e:Event)=>{(e.target as HTMLElement).hidden=false;}}>`:icon(this.mark)}</div>
       ${item.favorite?html`<span class="ies-mark is-star ies-tile-star"></span>`:nothing}
-      <span class="ies-tile-name">${name}</span>
+      <span class="ies-tile-name">${name}</span>${lines.length?html`<span class="ies-tile-name ies-line">${lines[0]}</span>`:nothing}
       ${multiple?nothing:html`<button type="button" class="ies-quick" data-ies-choose=${item.id} ?disabled=${this.busy}>${tr(this.choosing?'choosing':'choose')}</button>`}
     </div>`;
   }
   protected render(){
-    const {tr,media,multiple,close,icon}=this.setup;
+    const {tr,media,medias,here,multiple,close,icon}=this.setup,film=this.scope.kind==='film';
     const use=multiple?this.picks.size?tr('useMany',{count:this.picks.size}):tr('pickMany'):tr(media==='image'?'useThis':'choose');
     const button=(action:string,label:string,off=false)=>html`<button type="button" class="button" data-ies-action=${action} ?disabled=${off}>${tr(label)}</button>`;
     const order=new Map([...this.picks.keys()].map((id,i)=>[id,i+1]));
-    const mode=this.scope.kind==='recent'?'recent':this.sort==='name'?'all':'';
+    const mode=this.scope.kind==='recent'?'recent':film||this.sort==='name'?'all':'';
     return html`<dialog class="ies-dialog ies-browser" aria-labelledby="picker-title" @click=${this.hit} @keydown=${this.keys}
       @cancel=${(e:Event)=>{e.preventDefault();close();}} @close=${()=>{if(this.isConnected)close();}}>
       <header><div><h2 id="picker-title">${tr('assetsTitle')}</h2><p>${tr('assetsDescription')}</p></div>${button('close','close')}</header>
       <div class="ies-body">
-        <aside class="ies-rail" data-ies-rail>${navigation(tr,this.scope,this.nav,this.tree,this.expanded,this.recents)}</aside>
+        <aside class="ies-rail" data-ies-rail>${navigation(tr,this.scope,this.nav,this.tree,this.expanded,this.recents,here)}</aside>
         <main class="ies-center">
           <div class="ies-tools">
+            ${medias?html`<div class="ies-sizes" role="group" aria-label=${tr('media')}>${medias.map(k=>html`<button type="button" data-ies-media=${k} aria-pressed=${k===media}>${tr('media_'+k)}</button>`)}</div>`:nothing}
             <input type="search" data-ies-search placeholder=${tr(media==='image'?'searchWide':'search')} aria-label=${tr('search')} ?disabled=${this.busy} @input=${this.search}>
-            <select data-ies-sort aria-label=${tr('sort')} @change=${(e:Event)=>{if(!this.busy){this.sort=(e.target as HTMLSelectElement).value;void this.load();}}}>
+            ${film?nothing:html`<select data-ies-sort aria-label=${tr('sort')} @change=${(e:Event)=>{if(!this.busy){this.sort=(e.target as HTMLSelectElement).value;void this.load();}}}>
               ${['recent','oldest','name'].map(k=>html`<option value=${k}>${tr('sort_'+k)}</option>`)}
-            </select>
-            ${media==='image'?html`<div class="ies-sizes" role="group" aria-label=${tr('flowFilter')}>${flows.map(k=>html`<button type="button" data-ies-flow=${k} aria-pressed=${k===this.flow}>${tr('flow_'+k)}</button>`)}</div>`:nothing}
+            </select>`}
+            ${media==='image'&&!film?html`<div class="ies-sizes" role="group" aria-label=${tr('flowFilter')}>${flows.map(k=>html`<button type="button" data-ies-flow=${k} aria-pressed=${k===this.flow}>${tr('flow_'+k)}</button>`)}</div>`:nothing}
             <div class="ies-sizes" role="group" aria-label=${tr('tileSize')}>${Object.keys(sizes).map(k=>html`<button type="button" data-ies-size=${k} aria-pressed=${k===this.size}>${tr('size_'+k)}</button>`)}</div>
           </div>
           <nav class="ies-crumb" data-ies-crumb aria-label=${tr('where')}>${crumbs(tr,this.scope,this.tree)}</nav>
@@ -235,7 +249,7 @@ export class AssetBrowser extends LitElement{
               this.next?html`<div class="ies-more" data-ies-more>${button('next','loadMore',this.busy)}</div>`:nothing}
           </div>
         </main>
-        <aside class="ies-detail" data-ies-detail>${detail(tr,this.current,icon,this.mark)}</aside>
+        <aside class="ies-detail" data-ies-detail>${detail(tr,this.current,icon,this.mark,this.current?filmLines(this.current,tr,this.nav.films,here):[])}</aside>
       </div>
       <footer><span data-ies-pages><span>${tr('range',{first:this.items.length?1:0,last:this.items.length,total:this.total})}</span></span>
         <p class="ies-keys">${tr('keysHelp')}</p>${button('close','close')}

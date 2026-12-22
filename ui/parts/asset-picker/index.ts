@@ -11,7 +11,9 @@ type Identity={assetId:string;name:string};
 type Choice=(Identity&{asset?:Asset})|{assets:Identity[]}|{imageDataUrl:string;name:string};
 type Options={
   iconPath?:(name:string)=>string;fetcher?:Fetcher;assetsOnly?:boolean;multiple?:boolean;
-  assetMediaType?:Media;workflowFilter?:string;getMessage?:(key:string,values?:Record<string,unknown>)=>string|undefined;
+  assetMediaType?:Media;
+  /** Several kinds to switch between, with Director's films beside the library; `film` is the one now open. */
+  assetMediaTypes?:Media[];film?:()=>string;workflowFilter?:string;getMessage?:(key:string,values?:Record<string,unknown>,media?:Media)=>string|undefined;
   dialogContainer?:HTMLElement|((element:HTMLElement)=>HTMLElement|null|undefined);
   onChoose?:(value:Choice,isCurrent:()=>boolean)=>unknown;
   onError?:(message:string)=>void;onAssetsClose?:()=>void;
@@ -55,10 +57,9 @@ class SourceLanding extends LitElement{
 customElements.define('awiw-source-landing',SourceLanding);
 
 export function createImageEditSourcePicker(options:Options={}){
-  const {assetsOnly,multiple,dialogContainer,assetMediaType:media='image',workflowFilter:flow}=options;
+  const {assetsOnly,multiple,dialogContainer,assetMediaTypes:medias,film,assetMediaType:media=medias?.[0]||'image',workflowFilter:flow}=options;
   if(!['image','video','audio'].includes(media)||media!=='image'&&!assetsOnly)throw new Error('Choose a supported asset media type.');
-  const data=catalogue(media,options.fetcher);
-  const tr:Text=(key,values)=>options.getMessage?.(key,values)??t('imageEditSource.'+key,values);
+  const tr:Text=(key,values)=>options.getMessage?.(key,values,dialog?.setup?.media)??t('imageEditSource.'+key,values);
   const icon:SymbolImage=name=>options.iconPath?symbol(options.iconPath(name)):html``;
   let host:HTMLElement|undefined,landing:SourceLanding|undefined,events:AbortController|undefined;
   let dialog:AssetBrowser|undefined,opener:HTMLElement|null=null,reader:FileReader|undefined;
@@ -91,7 +92,7 @@ export function createImageEditSourcePicker(options:Options={}){
       if(!current()||ok===null)return '';
       if(ok===false)return tr('openFailed');
       if(from){
-        if(rows)remember(media,rows);
+        if(rows)remember(from.setup.media,rows);
         closeAssets({restoreFocus:false});
       }
       return '';
@@ -105,9 +106,9 @@ export function createImageEditSourcePicker(options:Options={}){
     opener=deepFocus();
     const el=new AssetBrowser();
     dialog=el;
-    el.setup={media,flow,data,tr,icon,multiple:!!multiple,close:closeAssets,use:items=>{
+    el.setup={media,medias,here:film?.()||'',flow,catalogue:kind=>catalogue(kind,options.fetcher,!!film),tr,icon,multiple:!!multiple,close:closeAssets,use:items=>{
       const id=(item:Asset)=>({assetId:item.id,name:nameOf(item)});
-      return choose(multiple?{assets:items.map(id)}:{...id(items[0]),...(media==='image'?{}:{asset:items[0]})},el,items);
+      return choose(multiple?{assets:items.map(id)}:{...id(items[0]),...(media==='image'&&!medias?{}:{asset:items[0]})},el,items);
     }};
     const place=typeof dialogContainer==='function'?dialogContainer(host):dialogContainer;
     (place?.ownerDocument===host.ownerDocument&&place.isConnected?place:host).append(el);

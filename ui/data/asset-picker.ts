@@ -9,25 +9,30 @@ export type Asset={
   sourceName?:string; folder?:string; modified?:string; hasWorkflow?:boolean; hasPromptGraph?:boolean;
   summary?:{baseModel?:string;modelName?:string;hasWorkflow?:boolean;hasPromptGraph?:boolean};
   metadata?:{workflow?:unknown;promptGraph?:unknown};
+  duration?:number; audioKind?:string;
+  /** A thing of a Director film: the library's own when it has an asset, else a file only that film keeps. */
+  film?:{id:string;fileId?:string;assetId?:string;title:string;mode?:string;kind:string;also:string[]};
 };
-export type Scope={kind:'all'|'favorite'|'recent'|'character'|'model'|'folder';label?:string;sourceId?:string;folder?:string;family?:string;characterId?:string};
+export type Scope={kind:'all'|'favorite'|'recent'|'character'|'model'|'folder'|'sound'|'origin'|'film';label?:string;sourceId?:string;folder?:string;family?:string;characterId?:string;value?:string};
 type Source={id:string;name?:string;path:string;count:number};
 type Folder={sourceId:string;folder:string;count:number};
 export type Branch={sourceId:string;name:string;path:string;count:number;children:Branch[]};
 type Family={label:string;value:string;count:number};
 type Photo={assetId?:string}|null;
 type Person={id:string;name?:string;canonicalId?:string;deletedAt?:string;covers?:Photo[];references?:Record<string,Photo>;referenceHistory?:Record<string,Photo[]>;candidates?:Photo[]};
-export type Rail={sources?:Source[];folders?:Folder[];characters?:{id:string;name:string;ids:string[]}[];families?:Family[];total?:number;favorites?:number};
+export type Rail={sources?:Source[];folders?:Folder[];characters?:{id:string;name:string;ids:string[]}[];families?:Family[];total?:number;favorites?:number;
+  sounds?:{value:string;count:number}[];origins?:{value:string;count:number}[];films?:{id:string;name:string;used:number}[]};
 export type Fetcher=typeof fetch;
+type FilmPage={total:number;canvases?:Rail['films'];items?:{canvasId:string;title?:string;kind:string;fileId?:string;assetId?:string;size?:[number,number];seconds?:number;mode?:string;alsoIn?:{id:string;name:string}[]}[]};
 type Page={items:Asset[];total:number;favorites?:number;folders?:Folder[]};
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const formats = new Set(['png', 'jpg', 'jpeg', 'webp', 'avif']);
 const mediaTypes = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/avif']);
-export const safeThumb = (value?:string) => typeof value === 'string' && /^\/api\/gallery\/images\/[\w-]+\/thumbnail(?:\?v=[\w-]+)?$/.test(value) ? value : '';
+export const safeThumb = (value?:string) => typeof value === 'string' && /^\/api\/(?:gallery\/images\/[\w-]+|canvas\/boards\/[\w-]+\/files\/[\w-]+)\/thumbnail(?:\?v=[\w-]+)?$/.test(value) ? value : '';
 const assetFormats = { image:formats, video:new Set(['mp4','webm','mov','m4v','mkv','avi']), audio:new Set(['wav','mp3','flac','ogg','oga','opus','m4a','aac']) };
-export const supportedAsset = (item:Asset|undefined, kind:Media):item is Asset => !!item && typeof item.id === 'string' && /^[\w-]+$/.test(item.id) && item.mediaType === kind && item.availability === 'available'
-  && assetFormats[kind]?.has(String(item.format || item.file?.split('.').at(-1) || '').toLowerCase().replace(/^\./, ''));
+export const supportedAsset = (item:Asset|undefined, kind:Media):item is Asset => !!item && (!!item.film || typeof item.id === 'string' && /^[\w-]+$/.test(item.id) && item.mediaType === kind && item.availability === 'available'
+  && assetFormats[kind]?.has(String(item.format || item.file?.split('.').at(-1) || '').toLowerCase().replace(/^\./, '')));
 function checkFile(file:File,tr:(key:string)=>string){
   const type=file.type.toLowerCase(),ext=file.name.split('.').at(-1)?.toLowerCase()||'';
   if(type?!mediaTypes.has(type):!formats.has(ext))throw new Error(tr('fileType'));
@@ -93,26 +98,40 @@ export function recent(media:Media):Asset[]{
   }catch{return [];}
 }
 export function remember(media:Media,chosen:Asset[]){
-  const ids=new Set(chosen.map(r=>r.id));
-  const list=[...chosen.slice().reverse(),...recent(media).filter(r=>!ids.has(r.id))];
+  const own=chosen.filter(r=>!r.film),ids=new Set(own.map(r=>r.id));
+  const list=[...own.reverse(),...recent(media).filter(r=>!ids.has(r.id))];
   try{localStorage.setItem(recentKey(media),JSON.stringify(list.slice(0,40)));}catch{/* Storage is optional. */}
 }
-export function catalogue(media:Media,fetcher?:Fetcher){
+/** `films`: Director's films are offered too, and work kept in sections of its own. */
+export function catalogue(media:Media,fetcher?:Fetcher,films=false){
   const get=<T>(url:string,signal:AbortSignal,fallback?:string):Promise<T>=>appRequest(url,{fetcher,signal,fallback});
   const optional=<T>(url:string,signal:AbortSignal)=>get<T>(url,signal).catch(()=>null);
+  const filmUrl=(query:Record<string,string>)=>'/api/canvas/library/find?'+new URLSearchParams({media,...query});
+  /** What the films use now, not their earlier takes: each with its card's name, its kind and the other films that use it too. */
+  async function filmPage(id:string,q:string,offset:number,signal:AbortSignal,failure:string){
+    const data=await get<FilmPage>(filmUrl({q,offset:String(offset),limit:'24',...(id?{canvas:id}:{})}),signal,failure),rows=data.items||[],next=offset+rows.length;
+    const items=rows.map(({canvasId,title='',kind,fileId,assetId,size,seconds,mode,alsoIn=[]}):Asset=>({
+      id:assetId||canvasId+'/'+fileId,mediaType:media,availability:'available',duration:seconds,width:size?.[0],height:size?.[1],
+      thumbnailUrl:media==='audio'?'':fileId?`/api/canvas/boards/${canvasId}/files/${fileId}/thumbnail`:`/api/gallery/images/${assetId}/thumbnail`,
+      film:{id:canvasId,fileId,assetId,title,mode,kind,also:alsoIn.map(row=>row.name)}}));
+    return {items,total:data.total||0,next:rows.length&&next<data.total?next:0,counts:data.canvases?{films:data.canvases}:{} as Rail};
+  }
   async function rail(signal:AbortSignal,unnamed:string):Promise<Rail>{
-    const [sources,facets,people,counts]=await Promise.all([
+    const [sources,facets,people,counts,made,sections]=await Promise.all([
       optional<{items:Source[]}>('/api/gallery/sources',signal),
-      optional<{families:Family[]}>('/api/gallery/facets?mediaType='+media,signal),
+      optional<{families:Family[];audioKinds?:Rail['sounds']}>('/api/gallery/facets?mediaType='+media,signal),
       media==='image'?optional<{state:{items:Person[]}}>('/api/character-studio/collection',signal):null,
-      optional<Page>('/api/gallery/images?mediaType='+media+'&limit=1&offset=0&characterScope=all',signal)
+      optional<Page>('/api/gallery/images?mediaType='+media+'&limit=1&offset=0&characterScope=all',signal),
+      films?optional<FilmPage>(filmUrl({limit:'0'}),signal):null,
+      films&&media!=='audio'?optional<{sections?:Record<string,number>}>('/api/gallery/origins?mediaType='+media,signal):null
     ]);
     const characters=(people?.state?.items||[]).filter(p=>p&&!p.deletedAt&&p.canonicalId).map(p=>{
       const photos=[...p.covers||[],...Object.values(p.references||{}),...Object.values(p.referenceHistory||{}).flat(),...p.candidates||[]];
       const ids=photos.map(i=>i?.assetId).filter((id):id is string=>typeof id==='string'&&/^[\w-]+$/.test(id));
       return {id:p.id,name:p.name||unnamed,ids:[...new Set(ids)]};
     }).filter(p=>p.ids.length);
-    return {characters,sources:sources?.items?.filter(s=>s.count>0)||[],families:facets?.families||[],
+    return {characters,sources:sources?.items?.filter(s=>s.count>0)||[],families:facets?.families||[],sounds:media==='audio'?facets?.audioKinds:undefined,films:made?.canvases,
+      origins:['set-studio','legacy'].map(value=>({value,count:Number(sections?.sections?.[value])||0})).filter(row=>row.count),
       ...(counts&&Number.isSafeInteger(counts.total)?{total:counts.total,favorites:counts.favorites}:{}),
       ...(Array.isArray(counts?.folders)?{folders:counts.folders}:{})};
   }
@@ -129,6 +148,7 @@ export function catalogue(media:Media,fetcher?:Fetcher){
       });
       return {items,total:items.length,next:0,counts:{} as Rail};
     }
+    if(scope.kind==='film')return filmPage(scope.value||'',q,offset,signal,failure);
     const params=new URLSearchParams({mediaType:media,limit:'24',offset:String(offset),sort,q,characterScope:'all'});
     if(scope.kind==='favorite')params.set('favorite','true');
     if(scope.kind==='folder'){
@@ -136,6 +156,8 @@ export function catalogue(media:Media,fetcher?:Fetcher){
       if(scope.folder)params.set('folder',scope.folder);
     }
     if(scope.kind==='model')params.set('modelFamily',scope.family||'');
+    if(scope.kind==='sound')params.set('audioKind',scope.value||'');
+    if(scope.kind==='origin')params.set('origin',scope.value||'');
     if(flow!=='all')params.set('workflow',flow==='present'?'any':flow);
     const data=await get<Page>('/api/gallery/images?'+params,signal,failure);
     if(!Array.isArray(data?.items)||!Number.isSafeInteger(data.total)||data.total<0)throw new Error(failure);

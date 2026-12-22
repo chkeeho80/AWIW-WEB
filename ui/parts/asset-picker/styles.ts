@@ -89,7 +89,9 @@ export const styles = css`
   .ies-tile.is-picked .ies-check{ background:var(--color-accent); border-color:var(--color-accent); transform:scale(1.06); }
   .ies-tile-name{ font-size:var(--font-size-10-5); color:var(--color-library-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .ies-tile-star{ position:absolute; top:10px; left:10px; width:10px; height:10px; box-shadow:var(--shadow-picker-21); }
-  .ies-quick{ position:absolute; right:10px; bottom:28px; padding:5px 9px; border:0; border-radius:var(--radius-search-picture); background:var(--color-accent); color:var(--color-table-white); font:inherit; font-size:var(--font-size-11); font-weight:600; cursor:pointer; opacity:0; transition:opacity .12s; }
+  .ies-quick{ position:absolute; right:10px; bottom:28px; padding:5px 9px; border:0; border-radius:var(--radius-search-picture); background:var(--color-accent); color:var(--color-on-accent); font:inherit; font-size:var(--font-size-11); font-weight:600; cursor:pointer; opacity:0; transition:opacity .12s; }
+  /* Over the picture, not over what is written under it (a film's things have a second line). */
+  .ies-tile:has(.ies-line) .ies-quick{ bottom:46px; }
   .ies-tile:hover .ies-quick,.ies-tile.is-selected .ies-quick,.ies-quick:focus-visible{ opacity:1; }
   .ies-more{ display:flex; justify-content:center; padding:10px 0 4px; }
 

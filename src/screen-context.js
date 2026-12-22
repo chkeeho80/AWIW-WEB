@@ -25,6 +25,7 @@ import {rememberPictureReview, showPictureReview} from './reminique-picture-eval
 import {mountAssistantPairs} from './reminique-prompt-pair.js';
 import {pictureChoice,pictureWriter,reviewCues,reviewLabel,showPictureReview as reviewJob,writerLabel} from './reminique-picture-review.js';
 import {variationPicker} from './reminique-variation.js';
+import {createDirectorRecall} from './reminique-director.js';
 
 const fetcher=(...args)=>fetch(...args);
 // The shell reads the environment list again and again: a screen hears of it only when an engine came, went or changed.
@@ -60,6 +61,7 @@ export const libraryContext=shell=>({...shell,iconPath,sourceProgress,previewUrl
   lifecycle:value=>createCharacterStudioApi({fetcher}).lifecycle(value),
   deletion:isCurrent=>createCharacterDeletionDialog({getRoot:()=>document.body,isCurrent,escapeHtml,fetcher})});
 export const talkContext=shell=>({...shell,iconPath,createPicker:createImageEditSourcePicker,mountAssistantPairs});
+export const directorContext=shell=>({...shell,iconPath,recallFor:createDirectorRecall});
 export const homeContext=shell=>({...shell,pictureChoice,pictureWriter,writerLabel,reviewLabel,reviewCues,variationPicker,
   mountAssistantPairs:options=>mountAssistantPairs({fetcher,esc:escapeHtml,L:koEn,...options}),
   review:(job,closed)=>reviewJob(document.body,job,fetcher,closed)});
