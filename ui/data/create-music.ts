@@ -68,6 +68,8 @@ export class MusicSession{
   jobs:Job[]=[];others:Job[]=[];peek?:Job;
   environments:Env[]=[];builtin?:unknown;
   recipes:Recipe[]=[];output?:{root?:string;browseable?:boolean;maxSubfolderLength?:number};
+  /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
+  asked=false;
   loading=false;sending=false;canceling=false;releasing=false;sourceLoading=false;
   error='';historyError='';sourceError='';storageError=false;
   source?:Audio;
@@ -134,7 +136,7 @@ export class MusicSession{
     this.dispose();this.lifetime=new AbortController();
     this.work=restoreSong(value);this.writing=new MusicWriting(this);
     this.jobs=[];this.others=[];this.peek=undefined;this.recipes=[];this.source=undefined;
-    this.sourceLoading=this.sending=this.loading=this.canceling=this.releasing=false;
+    this.asked=this.sourceLoading=this.sending=this.loading=this.canceling=this.releasing=false;
     this.error=this.historyError=this.sourceError='';this.output=undefined;
     this.repaint();
   }
@@ -245,7 +247,7 @@ export class MusicSession{
       this.change(false);
       return await this.poll();
     }catch(e){if(seq===this.query){this.recipes=[];if(!reportEngineError(w.environmentId,e))this.fail(e)}return false}
-    finally{if(seq===this.query){this.loading=false;this.repaint();this.schedule()}}
+    finally{if(seq===this.query){this.loading=false;this.asked=true;this.repaint();this.schedule()}}
   }
   owner(id:string){return composerJobEnvironment(this.work,id)}
   private async detail(id:string,env:string){

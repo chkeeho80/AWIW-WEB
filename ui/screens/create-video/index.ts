@@ -240,9 +240,8 @@ class CreateVideo extends LitElement {
   private dock(){
     const s=this.session,d=s.draft;
     if(s.readOnly)return html`<footer class="archive">${tr('legacyReadOnlyTitle')} ${s.error}</footer>`;
-    const prep=!s.environments.length?s.ctx.preparation?.(s.builtin):null;
-    const off=engineDown(s.execution);
-    const why=s.error||[prep?.title,prep?.detail].filter(Boolean).join(' · ')||(off?'':s.reason);
+    const quiet=!s.asked||engineDown(s.execution),prep=!quiet&&!s.environments.length?s.ctx.preparation?.(s.builtin):null;
+    const why=s.error||[prep?.title,prep?.detail].filter(Boolean).join(' · ')||(quiet?'':s.reason);
     return html`<section class="dock" ?data-expanded=${this.deck.open}>
       ${this.deck.controls(this.settings.chips(s),keyed(s.project,this.settings.view(s,s.canEdit()?()=>{this.deck.close();this.root.querySelector<HTMLDialogElement>('[data-ideas]')?.showModal();void this.ideas.refresh().catch(s.fail)}:undefined)))}
       ${this.view.references()}${this.motion()}
@@ -261,7 +260,7 @@ class CreateVideo extends LitElement {
         ${s.conflict?html`<button @click=${()=>{if(confirm(tr('saveConflict')))void s.action('reload').catch(s.fail)}}>${k('다시 읽기','Reload')}</button>`:nothing}
         <button class="save" title=${tr('saveProject')} aria-label=${tr('saveProject')} ?disabled=${!s.canEdit()||!s.owner} @click=${()=>void s.flush(true).catch(s.fail)}>
           <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2h11l4 4v12H3zM6 2v6h8V2M6 18v-6h9v6"/></svg></button>
-        ${s.online||off?nothing:html`<button class="launcher" @click=${s.ctx.launcher}>${k('런처 열기','Open launcher')}</button>`}
+        ${s.online||quiet?nothing:html`<button class="launcher" @click=${s.ctx.launcher}>${k('런처 열기','Open launcher')}</button>`}
         ${s.progress.active?html`<button class="run" @click=${()=>void s.command('stop').catch(s.fail)}>${tr('cancel')}</button>`:
           html`<button class="run" title=${why} ?disabled=${!!s.reason||s.working||this.ideas.busy} @click=${()=>this.generate()}>${k('영상 생성','Generate video')}</button>`}
       </footer>

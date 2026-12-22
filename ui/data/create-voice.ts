@@ -60,6 +60,8 @@ export class VoiceSession {
   private previewCache=new Map<string,string>();
   previewBusy='';previewUrl='';previewId='';previewMessage='';
   catalog?:Catalog;
+  /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
+  asked=false;
   loading=false;uploading=false;settingUp=false;submitting=false;saving=false;cancelling=false;importing=false;
   jobs:VoiceRun[]=[];others:VoiceRun[]=[];peek?:VoiceRun;
   error='';historyError='';storageError=false;
@@ -170,7 +172,7 @@ export class VoiceSession {
     this.loading=true;this.paint();
     try{this.catalog=await this.request('/api/voice/catalog');this.error=''}
     catch(e){this.fail(e)}
-    finally{this.loading=false;this.paint();if(!this.signal.aborted)this.refs.resume()}
+    finally{this.loading=false;this.asked=true;this.paint();if(!this.signal.aborted)this.refs.resume()}
   }
   async setup(reference=false){
     const id=reference?this.work.referenceAsr?.modelId||this.draft.sttModel:this.modelId;

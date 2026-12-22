@@ -460,7 +460,7 @@ class CreateImage extends LitElement {
   render(){
     if(!this.mounted||this.starting)return nothing;
     const s=this.s,w=s.work;
-    const hint=!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
+    const hint=s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session)}
       <section class="stage" @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>

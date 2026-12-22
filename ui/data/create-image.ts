@@ -71,6 +71,8 @@ export class ImageSession {
   private inspection=0;
   error='';
   loading=false;
+  /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
+  asked=false;
   dispatching=false;
   canceling=false;
   private timer?:number;
@@ -118,7 +120,7 @@ export class ImageSession {
     this.dispose();
     this.controller=new AbortController();
     this.work=restore(value);
-    this.jobs=[];this.others=[];this.peek=undefined;this.historyReady=false;this.catalog=undefined; this.error=''; this.loading=false;
+    this.jobs=[];this.others=[];this.peek=undefined;this.historyReady=false;this.catalog=undefined; this.error=''; this.loading=this.asked=false;
   }
   dispose(){clearTimeout(this.timer);this.controller.abort();this.query++;this.history++}
   private request(url:string,body?:unknown){
@@ -191,7 +193,7 @@ export class ImageSession {
       this.notify(true);
       return this.ready;
     }catch(e){if(seq===this.query){this.catalog=undefined;this.error=reportEngineError(work.environmentId,e)?'':message(e)}return false}
-    finally{if(seq===this.query){this.loading=false;this.notify(false)}}
+    finally{if(seq===this.query){this.loading=false;this.asked=true;this.notify(false)}}
   }
   async poll(background=false){
     clearTimeout(this.timer);

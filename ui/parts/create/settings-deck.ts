@@ -5,11 +5,14 @@ import {engineDown} from '../../../shared/comfy-engine.js';
 
 export const stageText=(key:string,values?:Record<string,unknown>)=>t('createStage.'+key,values);
 
-// While ComfyUI is off nobody knows whether the model is ready, so the chip only names it (comfy-off.ts says why).
-export function modelChip(name:string,ready:boolean,engine=''){
-  const off=engineDown(engine);
-  return html`<i class="model-ready" data-ready=${off?'unknown':ready}></i><strong title=${name}>${name}</strong>
-    ${off?nothing:html`<span>${stageText(ready?'filmReady':'filmNotReady')}</span>`}`;
+// Whether a model is ready, in words. Nothing while it is not known: the list is still on its way (undefined), or
+// ComfyUI is off (comfy-off.ts says so).
+export const readiness=(ready:boolean|undefined,engine='')=>
+  ready===undefined||engineDown(engine)?'':stageText(ready?'filmReady':'filmNotReady');
+export function modelChip(name:string,ready:boolean|undefined,engine=''){
+  const word=readiness(ready,engine);
+  return html`<i class="model-ready" data-ready=${word?ready!:'unknown'}></i><strong title=${name}>${name}</strong>
+    ${word?html`<span>${word}</span>`:nothing}`;
 }
 
 // The active work owns the fields. Keep the form mounted even when the drawer is closed

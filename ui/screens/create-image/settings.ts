@@ -38,12 +38,12 @@ export class ImageSettings {
   clear(){this.picker.reset();this.undo=undefined;this.manual=false}
   modelLabel(s:ImageSession){
     const r=s.recipe;
-    return (r?.modelSelection&&s.draft.modelName&&modelStem(s.draft.modelName))||r?.name||r?.label||st('noModel');
+    return (r?.modelSelection&&s.draft.modelName&&modelStem(s.draft.modelName))||r?.name||r?.label||st(s.asked?'noModel':'filmChecking');
   }
   chips(s:ImageSession){
     const d=s.draft,g=d.generation;
     return [
-      {section:'model',body:modelChip(this.modelLabel(s),s.ready,s.work.environmentId)},
+      {section:'model',body:modelChip(this.modelLabel(s),s.asked?s.ready:undefined,s.work.environmentId)},
       {section:'size',body:d.width+' × '+d.height},
       {section:'sampling',body:st('sampling',{...g})},
       {section:'lora',body:html`LoRA <strong>${d.loras.length}</strong>`},
