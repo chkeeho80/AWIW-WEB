@@ -1,0 +1,299 @@
+import {LitElement,html,nothing} from 'lit';
+import {keyed} from 'lit/directives/keyed.js';
+import {live} from 'lit/directives/live.js';
+import {repeat} from 'lit/directives/repeat.js';
+import {forgottenPicture,skyPages,type HomeJob,type HomeKind,type SkyEntry} from '../../data/home.ts';
+import {original,thumbnail} from '../../data/library-media.ts';
+import {base} from '../../parts/base.ts';
+import {pairStyle} from '../../parts/reminique/pair-style.ts';
+import './adjust.ts';
+import type {Adjusted} from './adjust.ts';
+import type {HomeContext} from './context.ts';
+import {Galaxy} from './galaxy.ts';
+import {landingOf,type Landing} from './landing.ts';
+import {KINDS,isSound,readLights,type Kind,type Lights} from './light.ts';
+import {Making,type Status} from './making.ts';
+import {Memory} from './memory.ts';
+import {calmPeaks,soundPeaks} from './player.ts';
+import {textPoints} from './points.ts';
+import {Sky} from './sky.ts';
+import {skyStyle} from './sky-style.ts';
+import {dayLabel,fullDate,modelName,tr} from './text.ts';
+
+type Entry=SkyEntry&{day:string};
+const dated=(entry:SkyEntry):Entry=>({...entry,day:dayLabel(entry.at)});
+
+/**
+ * Home: one question in the middle of a quiet sky. A sentence becomes a small spiral galaxy while the result is made,
+ * the galaxy falls into the result, and the result then joins the sky as its nearest star.
+ */
+export class HomeSky extends LitElement {
+  static override properties={kind:{state:true},idea:{state:true},view:{state:true},viewing:{state:true},peaks:{state:true},result:{state:true},leaving:{state:true}};
+  context!:HomeContext;
+  declare private kind:HomeKind|'auto';
+  declare private idea:string;
+  /** The result opened from the sky. It stays while its window fades out. */
+  declare private view:Entry|undefined;
+  declare private viewing:boolean;
+  declare private peaks:number[];
+  /** The finished result, until it joins the sky. */
+  declare private result:Landing|undefined;
+  declare private leaving:boolean;
+  private life=new AbortController();
+  private lights!:Lights;
+  private sky?:Sky;
+  private making!:Making;
+  private galaxy?:Galaxy;
+  private pages=skyPages(this.life.signal);
+  private pairs?:ReturnType<HomeContext['mountAssistantPairs']>;
+  private review?:HTMLDialogElement;
+  private lastJob:HomeJob|null|undefined;
+  private timers:number[]=[];
+  private turn=0;
+  private opened=0;
+  private asked:Status|null=null;
+
+  constructor(){super();this.kind='auto';this.idea='';this.viewing=false;this.peaks=[];this.leaving=false}
+  /** Rare things in the sky; `events.show('comet')` starts one now while working on them. */
+  get events(){return this.sky?.events}
+  private find<T extends HTMLElement>(selector:string){return this.renderRoot.querySelector<T>(selector)!}
+
+  protected override willUpdate(){
+    this.making??=new Making({
+      changed:()=>this.requestUpdate(),
+      gather:(idea,kind)=>this.gather(idea,kind),
+      recolour:kind=>this.galaxy?.recolour(kind),
+      dissolve:()=>this.galaxy?.dissolve(),
+      land:job=>void this.land(job),
+      returned:idea=>{this.idea=idea;if(idea)this.focusField();},
+    },this.context,this.life.signal);
+  }
+  protected override firstUpdated(){
+    const {signal}=this.life;
+    this.lights=readLights(this);
+    this.sky=new Sky({canvas:this.find('.stars'),stage:this.find('.sky'),front:this.find('.front'),items:this.find('.items'),marks:this.find('.marks')},{
+      lights:this.lights,
+      resized:unit=>{this.style.setProperty('--unit',unit.toFixed(4));if(this.galaxy)this.sky!.layer(this.find('.galaxy'));},
+      nearEnd:()=>void this.pages.older().then(entries=>this.place(entries)),
+      remember:()=>{if(this.sky!.memory)return false;void this.remember();return true;},
+      forgotten:()=>this.requestUpdate(),
+    });
+    this.pairs=this.context.mountAssistantPairs({host:this.renderRoot,field:'.sentence',dock:this.find('.front'),
+      context:()=>!this.making.busy&&!this.viewing&&(this.kind==='image'||this.kind==='auto')
+        ?{surface:this.kind==='image'?'home-image':'home',id:this.kind,revision:this.turn}:null});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!this.review?.open)this.closeView();},{signal});
+    void this.pages.first().then(entries=>this.place(entries)).catch(()=>{});
+    void this.making.resume().then(job=>{this.lastJob??=job?.review?job:null;});
+  }
+  override disconnectedCallback(){
+    super.disconnectedCallback();
+    this.life.abort();
+    this.hold();
+    this.pairs?.dispose();this.review?.close();this.galaxy?.stop();this.sky?.stop();
+  }
+  protected override updated(){
+    const {sky,making}=this;
+    if(!sky)return;
+    const items=this.find('.items').children;
+    sky.items.forEach((item,i)=>{item.element=items[i] as HTMLElement});
+    if(sky.memory)sky.memory.element=items[sky.items.length] as HTMLElement;
+    sky.busy=making.busy;sky.up=!!making.said;sky.covered=this.viewing;
+    if(this.asked!==making.status){
+      this.asked=making.status;
+      this.renderRoot.querySelector<HTMLElement>('.status [data-focus]')?.focus({preventScroll:true});
+    }
+  }
+  private place(entries:SkyEntry[]){
+    if(this.life.signal.aborted||!entries.length)return;
+    this.sky!.add(entries.map(dated));
+    this.requestUpdate();
+  }
+  private focusField(){void this.updateComplete.then(()=>this.find('.sentence').focus())}
+
+  // ---- a forgotten result drifting by ----
+  private async remember(){
+    const {signal}=this.life,entry=await forgottenPicture(signal).catch(()=>undefined),sky=this.sky!;
+    if(!entry||sky.items.some(item=>item.assetId===entry.assetId))return;
+    await Object.assign(new Image(),{src:thumbnail(entry.assetId)}).decode().catch(()=>{});
+    if(signal.aborted||sky.memory)return;
+    sky.memory=new Memory(entry,sky.width,sky.height);
+    this.requestUpdate();
+  }
+  private touchMemory(memory:Memory){
+    if(memory.near){this.open({...memory.entry,day:fullDate(memory.entry.at)});return;}
+    memory.come();
+    this.requestUpdate();
+  }
+
+  // ---- making ----
+  private submit(event:Event,adjust=false){
+    event.preventDefault();
+    const idea=this.idea.trim();
+    if(this.making.busy)return;
+    if(!idea){this.focusField();return;}
+    const suggestPair=!!this.pairs?.canAdvise();
+    this.turn++;
+    this.pairs?.clear();
+    this.sky!.home();
+    void this.making.submit(idea,this.kind,{adjust,suggestPair});
+  }
+  private gather(idea:string,kind:HomeKind|'auto'){
+    const sky=this.sky!,{width,height}=sky;
+    let from=[[width/2,height*.13]];
+    if(idea){
+      const field=this.find('.sentence'),at=field.getBoundingClientRect(),stage=this.find('.sky').getBoundingClientRect(),zoom=stage.width/width,{fontSize,fontFamily}=getComputedStyle(field);
+      from=textPoints(idea,(at.left-stage.left+at.width/2)/zoom,(at.top-stage.top+at.height/2)/zoom,`${fontSize} ${fontFamily}`,width,height);
+    }
+    this.galaxy?.stop();
+    const galaxy=new Galaxy(sky.layer(this.find('.galaxy')),width,height,from,kind,this.lights,()=>{if(this.galaxy===galaxy)this.galaxy=undefined;});
+    this.galaxy=galaxy;
+  }
+  private async land(job:HomeJob){
+    this.lastJob=job;
+    try{
+      const landing=await landingOf(job,this.sky!,this.lights,this.life.signal);
+      if(this.life.signal.aborted)return;
+      const show=async()=>{
+        this.leaving=false;this.result=landing;
+        await this.updateComplete;
+        const video=this.renderRoot.querySelector<HTMLVideoElement>('.result video');
+        // The browser may refuse sound before the first touch.
+        void video?.play().catch(()=>{video.muted=true;return video.play()}).catch(()=>{});
+        this.joinLater(video??this.renderRoot.querySelector('awiw-home-player')?.media);
+      };
+      if(this.galaxy)this.galaxy.condense(landing.points,()=>void show());
+      else void show();
+    }catch{
+      if(this.life.signal.aborted)return;
+      this.galaxy?.dissolve();
+      this.join(job);
+    }
+  }
+  private later(ms:number,act:()=>void){this.timers.push(window.setTimeout(act,ms))}
+  private hold(){this.timers.forEach(clearTimeout);this.timers=[]}
+  /** A result that plays stays until it has played; then it joins the sky. A still one is looked at for a while. */
+  private joinLater(media?:HTMLMediaElement){
+    const join=()=>this.join(this.result!.job);
+    if(!media){this.later(9000,join);return;}
+    media.addEventListener('ended',()=>this.later(4000,join),{once:true});
+    const check=()=>{
+      if(media.ended)return;
+      if(media.paused)join();
+      else this.later(4000,check);
+    };
+    this.later(12000,check);
+  }
+  /** The finished result shrinks into the sky and becomes its nearest star. */
+  private join(job:HomeJob){
+    this.hold();
+    this.quiet('.result');
+    const {assetId,lyrics}=job.result!,sky=this.sky!;
+    this.leaving=true;
+    this.pages.joined(assetId);
+    if(!sky.items.some(item=>item.assetId===assetId))
+      sky.join(dated({assetId,kind:job.kind,idea:job.idea||'',model:job.model||'',at:new Date().toISOString(),fromHome:true,name:'',lyrics}));
+    this.later(1300,()=>{this.result=undefined;this.leaving=false;this.making.settle();});
+  }
+  private quiet(within:string){
+    for(const media of this.renderRoot.querySelectorAll<HTMLMediaElement>(`${within} :is(video,awiw-home-player)`))media.pause();
+  }
+
+  // ---- looking at a result ----
+  private open(entry:Entry){
+    this.view=entry;this.viewing=true;this.opened++;
+    if(!isSound(entry.kind))return;
+    this.peaks=calmPeaks(entry.assetId);
+    void soundPeaks(entry.assetId,this.life.signal).then(peaks=>{if(this.view===entry)this.peaks=peaks;});
+  }
+  private closeView(){this.viewing=false;this.quiet('.view')}
+  private showReview(landed:boolean){
+    const job=this.lastJob!;
+    const dialog=this.context.review(job,()=>{if(landed&&this.result?.job===job&&!this.leaving)this.joinLater();});
+    if(!dialog)return;
+    this.review=dialog;
+    this.quiet('.sky');
+    if(landed)this.hold();
+  }
+  private again(idea:string){
+    this.closeView();
+    this.sky!.home();
+    if(this.result&&!this.leaving)this.join(this.result.job);
+    this.later(1400,()=>{this.idea=idea;this.focusField();});
+  }
+
+  private media(assetId:string,kind:Kind,shown:{src:string;height?:number;peaks:number[];lyrics?:SkyEntry['lyrics'];poster?:string}){
+    const height=shown.height?`height:${shown.height}px`:'';
+    if(isSound(kind))return html`<awiw-home-player .asset=${assetId} .peaks=${shown.peaks} .lyrics=${shown.lyrics}></awiw-home-player>`;
+    return kind==='video'?html`<video src=${shown.src} poster=${shown.poster??nothing} style=${height} controls autoplay playsinline></video>`
+      :html`<img src=${shown.src} alt="" style=${height}>`;
+  }
+  private links(idea:string,assetId:string,kind:Kind){
+    return html`<div class="links">${idea?html`<button type="button" class="main" @click=${()=>this.again(idea)}>${tr('again')}</button>`:nothing}
+      <button type="button" @click=${()=>{this.closeView();this.context.openMedia(assetId,{mediaType:isSound(kind)?'audio':kind});}}>${tr('openAsset')}</button></div>`;
+  }
+  private reviewButton(job:HomeJob|null|undefined,landed:boolean){
+    return job?.review?html`<button type="button" class="review" @click=${()=>this.showReview(landed)}>✧ ${this.context.reviewLabel(job.review)}</button>`:nothing;
+  }
+  private renderResult(landing:Landing){
+    const {job}=landing,{assetId,lyrics}=job.result!;
+    const measured=job.review?.checks?.find(({topic})=>['musicLength','musicLimit','duration','sfxLength'].includes(topic))?.actual;
+    const length=job.kind==='sfx'?Number((measured??job.seconds??0).toFixed(3)):measured?Number(measured.toFixed(2)):Math.round(job.seconds||0);
+    const facts=[job.model&&modelName(job.model),job.kind==='image'?tr('shape_'+(job.shape||'square')):length&&job.kind!=='voice'?tr('seconds',{n:length}):''].filter(Boolean);
+    return html`${this.media(assetId,job.kind,{...landing,lyrics})}
+      ${job.kind==='voice'&&job.prompt?html`<p class="spoken">“${job.prompt}”</p>`:nothing}
+      <div class="meta"><b>${tr(job.kind)}</b>${facts.map(fact=>html` · ${fact}`)}${this.reviewButton(job,true)}</div>
+      ${this.links(job.idea||'',assetId,job.kind)}`;
+  }
+  private renderView({assetId,kind,day,model,idea,lyrics}:Entry){
+    const shown=kind==='video'?{src:original(assetId),poster:thumbnail(assetId)}:{src:thumbnail(assetId)};
+    return html`${this.media(assetId,kind,{...shown,lyrics,peaks:this.peaks})}
+      <div class="meta"><b>${tr(kind)}</b> · ${day}${model?` · ${modelName(model)}`:nothing}${idea?html`<p>${idea}</p>`:nothing}${
+        this.lastJob?.result?.assetId===assetId?this.reviewButton(this.lastJob,false):nothing}</div>
+      ${this.links(idea,assetId,kind)}`;
+  }
+  private renderStatus(){
+    const {status,draft}=this.making;
+    if(draft)return html`<awiw-home-adjust .plan=${draft} .picker=${this.context.variationPicker}
+      @adjusted=${({detail}:CustomEvent<Adjusted|null>)=>this.making.finishAdjusting(detail)}></awiw-home-adjust>`;
+    if(!status)return nothing;
+    return html`<div class="status ${status.wide??''}">${status.text?html`<span>${status.text}</span>`:nothing}${status.options?.map(({id,label,main,focus})=>
+      html`<button type="button" class=${main?'main':''} ?data-focus=${focus} @click=${()=>this.making.press(id)}>${label}</button>`)}</div>`;
+  }
+  protected override render(){
+    const {sky,making,result,view}=this,memory=sky?.memory;
+    const light=(kind?:Kind)=>`--light:var(--home-light-${kind??'image'})`;
+    return html`<div class="sky ${making.draft?'adjusting':''}" @wheel=${this.wheel}>
+      <canvas class="stars"></canvas>
+      <div class="items">${repeat(sky?.items??[],item=>item.assetId,item=>html`<button type="button" class="item ${item.kind} ${item.joined?'joined':''}"
+          aria-label=${item.idea||item.name||item.day} @click=${()=>this.open(item)}>
+          ${isSound(item.kind)?html`<span class="ribbon"></span>`:html`<img src=${thumbnail(item.assetId)} alt="" loading="lazy" decoding="async">`}
+          <span class="caption"><b>${tr(item.kind)}</b> · ${item.day}${item.fromHome?nothing:` · ${tr('fromAssets')}`}</span></button>`)}${
+        memory?html`<button type="button" class="item memory ${memory.near?'':'star'}" aria-label=${tr('memory')} @click=${()=>this.touchMemory(memory)}>
+          <img src=${thumbnail(memory.entry.assetId)} alt=""><span class="caption"><b>${tr('memory')}</b> · ${fullDate(memory.entry.at)}</span></button>`:nothing}</div>
+      <div class="marks">${sky?.days.map(({day})=>html`<div>${day}</div>`)}</div>
+      <canvas class="galaxy"></canvas>
+      <form class="front ${making.said?'up':''}" autocomplete="off" @submit=${this.submit}>
+        <h1>${tr('ask')}</h1>
+        <input class="sentence" maxlength="600" placeholder=${tr('field')} aria-label=${tr('ask')} ?hidden=${!!making.said}
+          .value=${live(this.idea)} @input=${({target}:{target:HTMLInputElement})=>{this.idea=target.value}}>
+        <div class="said" ?hidden=${!making.said}>${making.said}</div>
+        <div class="kinds">${(['auto',...KINDS] as const).map((kind,i)=>html`${i?html`<i>·</i>`:nothing}<button type="button" class=${kind===this.kind?'on':''}
+          @click=${()=>{this.kind=kind;this.focusField();void this.updateComplete.then(()=>this.pairs?.sync());}}>${tr(kind)}</button>`)}</div>
+        <button type="button" class="adjust" @click=${(event:Event)=>this.submit(event,true)}><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor"
+          stroke-width="1.5" aria-hidden="true"><path d="M2 6h4m4 0h8M2 14h8m4 0h4"/><circle cx="8" cy="6" r="2"/><circle cx="12" cy="14" r="2"/></svg>${tr('adjust')}</button>
+      </form>
+      ${this.renderStatus()}
+      <div class="result ${result?this.leaving?'away':'in':''}" style="${light(result?.job.kind)};top:${result?.top??0}px">${result?this.renderResult(result):nothing}</div>
+      <div class="view ${this.viewing?'in':''}" @click=${(event:Event)=>{if(event.target===event.currentTarget)this.closeView();}}>
+        <div class="card" style=${light(view?.kind)}>${view?keyed(this.opened,this.renderView(view)):nothing}</div></div>
+    </div>`;
+  }
+  private wheel(event:WheelEvent){
+    if(this.making.busy||this.viewing)return;
+    event.preventDefault();
+    this.sky!.travel(event.deltaY);
+  }
+  static override styles=[base,pairStyle,skyStyle];
+}
+customElements.define('awiw-home-sky',HomeSky);
+declare global{interface HTMLElementTagNameMap{'awiw-home-sky':HomeSky}}

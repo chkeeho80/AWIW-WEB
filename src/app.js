@@ -19,7 +19,6 @@ import { categories, categoryName, leafName, navigationTitles, navigationGroups,
 import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
 import { createGlobalTaskStatus } from './global-task-status.js';
 import { createSidebar, sidebarMobileViewport } from './sidebar.js';
-import { createHomeWorkspace } from './home-workspace.js';
 import { createShellSearch } from './shell-search.js';
 import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navigation.js';
 import { createResourceMonitor } from './resource-monitor.js';
@@ -90,10 +89,6 @@ function navigate(category, leaf) {
 const composerWorkStore = createComposerWorkStore();
 // A prompt found elsewhere (a model's trigger words, a Civitai picture) goes straight to where pictures are made.
 const promptToImage=draft=>{const text=String(draft?.positive||'').trim();if(text)imageComposer.openPrompt({text,negativePrompt:String(draft?.negative||'')});};
-const homeWorkspace=createHomeWorkspace({navigate,openMedia:showImage,start:(kind,text)=>{
-  if(!text){navigate('composer',kind);return;}
-  navigate('composer',kind+'?'+new URLSearchParams({newWork:'1',idea:text}));
-}});
 const shellSearch=createShellSearch({navigate,openMedia:showImage});
 document.addEventListener('awiw:outdated-build',()=>toast(t('shell.workspaceUpdated'),{kind:'error'}));
 const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(message,{kind:'error'}),onReady:()=>startupDiagnostics.workspaceReady()};
@@ -132,6 +127,8 @@ const libraryScreens={
   'assets/music':libraryScreen(()=>import('../ui/screens/library-music/index.ts'),{door:doors['assets/music'],openMusic:data=>musicComposer.openAsset(data),openVoice:data=>voiceComposer.openAsset(data)}),
   'assets/characters':libraryScreen(()=>import('../ui/screens/library-characters/index.ts')),
   'assets/film':libraryScreen(()=>import('../ui/screens/library-film/index.ts'))};
+// Home (ui/screens/home): the welcome on a first visit, afterwards the sky.
+const homeScreen=createLibraryScreen({...lazyWorkspaceOptions,load:()=>import('../ui/screens/home/index.ts'),contextFor:contexts=>contexts.homeContext({openMedia:showImage})});
 const memorySpace = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./reminique-space.js'),create:module=>module.createMemorySpace({escapeHtml}),
   styles:['/src/reminique.css','/src/reminique-space.css']});
@@ -329,9 +326,8 @@ function renderRoute({restoreCurrent=false}={}) {
   const canonicalHash = '#' + canonicalWorkspaceRoute(location.hash);
   if (location.hash && location.hash !== canonicalHash) history.replaceState(history.state, '', canonicalHash);
   startupDiagnostics.beginRoute(canonicalHash);
-  homeWorkspace.unmount();
   closeAssetPickers();
-  for(const screen of [...Object.values(workScreens),...Object.values(libraryScreens),memorySpace,synaviqueWorkspace,directorCanvas,directorStories,civitaiSearch,studio,updates,curate,newComfy,utilities])screen.unmount();
+  for(const screen of [...Object.values(workScreens),homeScreen,...Object.values(libraryScreens),memorySpace,synaviqueWorkspace,directorCanvas,directorStories,civitaiSearch,studio,updates,curate,newComfy,utilities])screen.unmount();
   translateDocument();
   let [categoryId,leafId] = readAssetRoute(location.hash).base.split('/');
   const category = categories.find(c=>c.id === categoryId) || categories[0];
@@ -381,7 +377,7 @@ function renderRoute({restoreCurrent=false}={}) {
   document.body.classList.toggle('asset-library-page',category.id==='assets');
   $('#page-heading').innerHTML = '<h1>'+escapeHtml(pageTitle)+'</h1>';
   const host=$('#workspace-content');
-  if(category.id==='home'){host.innerHTML='<div id="home-content"></div>';homeWorkspace.mount($('#home-content'));}
+  if(category.id==='home'){host.innerHTML='<div id="screen-content"></div>';homeScreen.mount($('#screen-content'));}
   else if(libraryScreens[mountedRoute]) {host.innerHTML='<div id="screen-content"></div>';libraryScreens[mountedRoute].mount($('#screen-content'));}
   else if(workScreens[mountedRoute]) {host.innerHTML='<div id="screen-content"></div>';workScreens[mountedRoute].mount($('#screen-content'),{restoreCurrent});}
   // The component files screen is folded into the dial's auxiliary list; its old address opens that list.
@@ -399,7 +395,6 @@ function renderRoute({restoreCurrent=false}={}) {
   else {document.body.dataset.barless='true';host.innerHTML='<div id="utilities-content"></div>';utilities.mount($('#utilities-content'),category.id,leaf[0],utilityParams);}
   document.title=documentTitle;
   if(changed) window.scrollTo(0,0);
-  if(category.id==='home')startupDiagnostics.workspaceReady();
 }
 $('.mobile-menu').innerHTML=icon('menu');
 document.addEventListener('click',e=>{
@@ -443,7 +438,7 @@ window.addEventListener('popstate',()=>{
   assetNavigation.sync({force:sameWorkPage});synaviqueRoute();
 });
 const globalTaskStatus=createGlobalTaskStatus({element:$('#global-task-status'),navigate});
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeWorkspace.unmount();memorySpace.unmount();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();stopUpdateWatch();stopLanguageWatch();appUpdateIndicator.dispose();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeScreen.unmount();memorySpace.unmount();globalTaskStatus.dispose();componentPreferences.dispose();resourceMonitor.dispose();comfyStatus.dispose();comfyOffNotice.dispose();mcpOperationApprovals.dispose();stopUpdateWatch();stopLanguageWatch();appUpdateIndicator.dispose();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 if(!location.hash)history.replaceState(history.state,'','#home/overview');
 assetNavigation.sync({force:true});

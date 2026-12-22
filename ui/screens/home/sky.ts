@@ -1,0 +1,252 @@
+import type {SkyEntry} from '../../data/home.ts';
+import {SkyEvents} from './events.ts';
+import {clamp,glow,hash,isSound,seeded,type Lights,type Sprite,type Starlight} from './light.ts';
+import type {Memory} from './memory.ts';
+
+/** A result and its place in the sky. x and y are around the middle of the screen, z is how far away it is. */
+type Item=SkyEntry&{day:string;x:number;y:number;z:number;twinkle:number;sprite:Sprite;joined?:boolean;
+  element?:HTMLElement;seen:{x:number;y:number;radius:number;opacity:number};lit:number};
+type Star={x:number;y:number;z:number;size:number;colour:string;glow:Starlight;phase:number;speed:number};
+type Glint={star:Star;from:number;life:number;size:number};
+type Parts={canvas:HTMLCanvasElement;stage:HTMLElement;front:HTMLElement;items:HTMLElement;marks:HTMLElement};
+type Hooks={lights:Lights;resized:(unit:number)=>void;nearEnd:()=>void;remember:()=>boolean;forgotten:()=>void};
+type Spot={x:number;y:number;z:number;k:number;turnedX:number;turnedY:number};
+
+const DEPTH=9000;
+// Star colours by temperature, like a real night sky: mostly white, some blue, a fair share of yellow and orange, and
+// a few red ones. Kept soft so none of it reads as a warning colour.
+const TEMPERATURES:[number,string,Starlight][]=[[.12,'rgb(205,216,255)','blue'],[.62,'rgb(238,241,255)','white'],
+  [.78,'rgb(255,240,212)','core'],[.93,'rgb(255,208,160)','orange'],[1,'rgb(255,171,150)','red']];
+// They fill a disc so the slowly turning sky never shows an empty corner.
+function makeStars():Star[]{
+  const random=seeded(7);
+  return Array.from({length:4400},()=>{
+    const angle=random()*Math.PI*2,away=3200*Math.sqrt(random()),x=Math.cos(angle)*away,y=Math.sin(angle)*away*.9,z=random()*DEPTH,size=random()*1.3+.3;
+    const roll=random(),[,colour,light]=TEMPERATURES.find(([to])=>roll<to)!;
+    return {x,y,z,size,colour,glow:light,phase:random()*6.3,speed:.6+random()*2};
+  });
+}
+
+/**
+ * The sky behind Home: stars, the results waiting among them, and the travel through both. Scrolling moves the eye
+ * forward; newer results are near, older ones wait far away as stars. Nothing on screen says so; it is found by
+ * scrolling. The results are ordinary elements the screen renders; every frame the sky puts them in their place.
+ */
+export class Sky {
+  items:Item[]=[];
+  memory?:Memory;
+  /** A result is being made: the question stays up, travel waits and the results step back. */
+  busy=false;
+  /** Something lies over the sky. */
+  covered=false;
+  /** The question has moved up out of the middle. */
+  up=false;
+  width=1;
+  height=1;
+  readonly events:SkyEvents;
+  private g:CanvasRenderingContext2D;
+  private stars=makeStars();
+  private glints:Glint[]=[];
+  private frame=0;
+  private last=0;
+  private eye=0;
+  private eyeTo=0;
+  private shift=0;
+  private still=0;
+  private moving=0;
+  private dim=1;
+  private question=1;
+  private readonly observer=new ResizeObserver(()=>this.resize());
+
+  private readonly parts:Parts;
+  private readonly hooks:Hooks;
+  constructor(parts:Parts,hooks:Hooks){
+    this.parts=parts;this.hooks=hooks;
+    this.g=parts.canvas.getContext('2d')!;
+    this.events=new SkyEvents(hooks.remember);
+    this.resize();
+    this.observer.observe(parts.stage);
+    this.frame=requestAnimationFrame(this.draw);
+  }
+  stop(){cancelAnimationFrame(this.frame);this.observer.disconnect()}
+
+  private get unit(){return this.height/1080}
+  private get gap(){return this.height*.28}
+  private get start(){return this.height*.56}
+
+  // The app zooms the page on large screens (html zoom 1.5 at 4K): a bounding box comes back multiplied by that zoom
+  // while drawing and CSS positions use the page's own pixels, so the sky is sized from clientWidth.
+  private resize(){
+    const {stage}=this.parts,zoom=stage.getBoundingClientRect().width/stage.clientWidth||1;
+    this.width=Math.max(1,stage.clientWidth);this.height=Math.max(1,stage.clientHeight);
+    this.sizeCanvas(this.g,Math.min(2,devicePixelRatio*zoom));
+    this.hooks.resized(this.unit);
+    this.items.forEach((item,i)=>{item.z=this.start+i*this.gap});
+    this.keepInside();
+  }
+  private sizeCanvas(g:CanvasRenderingContext2D,density:number){
+    g.canvas.width=this.width*density;g.canvas.height=this.height*density;
+    g.setTransform(density,0,0,density,0,0);
+  }
+  /** A second canvas over the same stage. */
+  layer(canvas:HTMLCanvasElement){
+    const g=canvas.getContext('2d')!;
+    this.sizeCanvas(g,this.g.getTransform().a);
+    return g;
+  }
+
+  add(entries:(SkyEntry&{day:string})[]){
+    const {star,kind}=this.hooks.lights;
+    for(const entry of entries){
+      const i=this.items.length,random=seeded(hash(entry.assetId)),angle=.6+i*2.39996+(random()-.5)*.5,away=this.height*(.28+random()*.34);
+      this.items.push({...entry,x:Math.cos(angle)*away*1.25,y:Math.sin(angle)*away*.8,z:this.start+i*this.gap,twinkle:random()*6,
+        sprite:isSound(entry.kind)?kind[entry.kind].sprite:entry.fromHome?star.lime:random()<.5?star.blue:star.white,
+        seen:{x:0,y:0,radius:0,opacity:0},lit:1});
+    }
+    this.keepInside();
+  }
+  /** A finished result becomes the nearest star; the others make room behind it. */
+  join(entry:SkyEntry&{day:string}){
+    this.add([entry]);
+    const item=this.items.pop()!;
+    for(const other of this.items)other.z+=this.gap;
+    this.shift=-this.gap;
+    this.items.unshift({...item,x:-this.height*.48,y:-this.height*.16,z:this.start,twinkle:1,joined:true});
+  }
+  /** Every result stays inside the screen when it comes nearest. */
+  private keepInside(){
+    const near=this.start/(this.height*.667),x=this.width*.36*near,y=this.height*.34*near;
+    for(const item of this.items){item.x=clamp(item.x,-x,x);item.y=clamp(item.y,-y,y);}
+  }
+  travel(delta:number){
+    const end=Math.max(0,this.start+(this.items.length-1)*this.gap-this.height*.18);
+    this.eyeTo=clamp(this.eyeTo+delta*1.5*this.unit,0,end);
+    if(this.eyeTo>end-this.gap*8)this.hooks.nearEnd();
+  }
+  home(){this.eyeTo=0}
+
+  private project(x:number,y:number,z:number){
+    const far=z-this.eye,k=this.height*.667/far;
+    return far<=1?null:{x:this.width/2+x*k,y:this.height/2+y*k,k,far};
+  }
+  /** Where a star is now. The whole sky turns very slowly around the middle, one turn in about nine minutes. */
+  private spot(star:Star,turn:number):Spot{
+    const cos=Math.cos(turn),sin=Math.sin(turn),{unit}=this;
+    let z=star.z-this.eye/unit%DEPTH;
+    if(z<=1)z+=DEPTH;
+    const k=this.height*.667/unit/z,turnedX=(star.x*cos-star.y*sin)*unit,turnedY=(star.x*sin+star.y*cos)*unit;
+    return {z,k,turnedX,turnedY,x:this.width/2+turnedX*k,y:this.height/2+turnedY*k};
+  }
+
+  private draw=(now:number)=>{
+    this.frame=requestAnimationFrame(this.draw);
+    const step=Math.min(50,now-(this.last||now))/16.7,{g,width,height,unit}=this,time=now/1000,turn=time*.012;
+    this.last=now;
+    if(document.hidden)return;
+    const before=this.eye;
+    this.eye+=(this.eyeTo-this.eye)*.075*step;
+    const speed=this.eye-before,travelling=Math.abs(speed)>.25||Math.abs(this.eyeTo-this.eye)>6;
+    this.still=travelling?0:this.still+step;
+    this.moving+=((travelling?1:0)-this.moving)*(travelling?.12:.035)*step;
+    this.shift-=this.shift*.06*step;
+    this.dim+=((this.busy?.3:1)-this.dim)*.04*step;
+    const streak=Math.min(40,Math.abs(speed)/unit*1.2),calm=streak<=1.5;
+    g.clearRect(0,0,width,height);
+    g.globalCompositeOperation='lighter';
+    this.drawStars(time,turn,streak,speed/unit);
+    if(calm)this.drawGlints(time,turn,step);
+    else this.glints=[];
+    for(const item of this.items)this.drawItem(item,time);
+    this.events.draw(g,{time,width,height,unit,turn,lights:this.hooks.lights,calm:!this.busy&&!this.covered&&calm&&this.still>20,
+      taken:(x,y)=>this.items.some(({seen})=>seen.opacity>.15&&Math.hypot(x-seen.x,y-seen.y)<seen.radius+height*.04)});
+    if(this.memory&&!this.memory.draw(g,time,unit,this.dim,this.hooks.lights)){this.memory=undefined;this.hooks.forgotten();}
+    g.globalAlpha=1;g.globalCompositeOperation='source-over';
+    this.placeMarks();
+    this.placeQuestion(step);
+  };
+  private drawStars(time:number,turn:number,streak:number,speed:number){
+    const {g,width,height,unit}=this;
+    for(const star of this.stars){
+      const {x,y,z,k,turnedX,turnedY}=this.spot(star,turn);
+      if(x<-20||x>width+20||y<-20||y>height+20)continue;
+      const size=star.size*Math.min(3,k*2.2);
+      g.globalAlpha=Math.min(1,(1-z/DEPTH)*1.6)*(.55+.45*Math.sin(time*star.speed+star.phase));
+      if(streak>1.5){
+        const back=height*.667/unit/Math.max(1,z+speed*streak*.6);
+        g.strokeStyle=star.colour;g.lineWidth=Math.max(.5,size*.7);
+        g.beginPath();g.moveTo(x,y);g.lineTo(width/2+turnedX*back,height/2+turnedY*back);g.stroke();
+      }else{g.fillStyle=star.colour;g.fillRect(x-size/2,y-size/2,size,size);}
+    }
+  }
+  /** Now and then a random far star swells into a faint halo and settles back. */
+  private drawGlints(time:number,turn:number,step:number){
+    const {g,width,height}=this,u=Math.max(.8,this.unit),{star:lights}=this.hooks.lights;
+    if(this.glints.length<6&&Math.random()<.035*step)
+      this.glints.push({star:this.stars[Math.floor(Math.random()*this.stars.length)]!,from:time,life:1.2+Math.random()*1.3,size:.7+Math.random()*.8});
+    this.glints=this.glints.filter(glint=>time-glint.from<glint.life);
+    for(const {star,from,life,size} of this.glints){
+      const {x,y}=this.spot(star,turn),swell=Math.sin(Math.PI*(time-from)/life)**2;
+      if(this.question>.3&&Math.abs(x-width/2)<width*.22&&Math.abs(y-height/2)<height*.14)continue;
+      g.globalAlpha=.35*swell;glow(g,lights[star.glow],x,y,(10+22*swell)*size*u);
+      g.globalAlpha=.9*swell;glow(g,lights.white,x,y,(3+6*swell)*size*u);
+    }
+  }
+  private drawItem(item:Item,time:number){
+    const {g,width,height,unit}=this,{element,seen}=item,at=this.project(item.x,item.y,item.z+this.shift),passed=height*.11;
+    if(!element)return;
+    if(!at||at.far<passed){seen.opacity=0;element.style.opacity='0';element.style.pointerEvents='none';return;}
+    const {x,y,k,far}=at,near=clamp((height*1.75-far)/(height*.55)),leaving=clamp((far-passed)/(height*.62-passed));
+    const light=(1-near*.85)*Math.min(1,(DEPTH*unit*1.6-far)/(4000*unit))*(1-this.question*.6);
+    if(light>.02){
+      const radius=Math.max(6,67.2*k)*(.75+.25*Math.sin(time*1.7+item.twinkle));
+      g.globalAlpha=light;glow(g,item.sprite,x,y,radius);
+      g.globalAlpha=light*.9;glow(g,this.hooks.lights.star.core,x,y,radius*.35);
+    }
+    // Results step aside for the question in the middle.
+    const aside=clamp((Math.hypot((x-width/2)/(width*.25),(y-height/2)/(height*.36))-.8)/.3);
+    const opacity=near*leaving*(1-this.question*(1-aside))*this.dim;
+    Object.assign(seen,{x,y,radius:height*.168*k,opacity});
+    Object.assign(element.style,{opacity:opacity.toFixed(3),pointerEvents:opacity>.4?'auto':'none',zIndex:String(Math.round(10000-far)),
+      transform:`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${(k*1.05).toFixed(4)})`});
+    element.style.setProperty('--caption',clamp((height*1.2-far)/(height*.37)).toFixed(3));
+    if(opacity>.01&&isSound(item.kind))this.drawRibbon(item,k*1.05,time);
+  }
+  /** A sound has no picture: an aurora ribbon of its colour, brighter while the pointer rests on it. */
+  private drawRibbon(item:Item,scale:number,time:number){
+    const {g}=this,{x,y,opacity}=item.seen,size=this.unit*scale,length=200*size,seed=hash(item.assetId)%997,waves=4.5+seed%3;
+    item.lit+=((item.element!.matches(':hover')?1.7:1)-item.lit)*.15;
+    const light=opacity*item.lit;
+    g.globalAlpha=Math.min(1,light*.2);glow(g,item.sprite,x,y,length*.55,length*.3025);
+    g.strokeStyle=`rgb(${this.hooks.lights.kind[item.kind].rgb})`;
+    for(let strand=0;strand<5;strand++){
+      g.globalAlpha=Math.min(1,light*(.46-strand*.075));g.lineWidth=Math.max(.6,(2.8-strand*.45)*size*1.6);
+      g.beginPath();
+      for(let i=0;i<=48;i++){
+        const u=i/48,swell=Math.pow(Math.sin(Math.PI*u),1.3)*(.55+.45*Math.sin(time*.7+u*3+seed));
+        g.lineTo(x-length/2+u*length,y+Math.sin(u*waves+time*(1.1+strand*.17)+strand*.8+seed)*28*size*swell+(strand-2)*1.6*size);
+      }
+      g.stroke();
+    }
+  }
+  /** The days between the results, seen only while travelling. */
+  get days(){return this.items.filter((item,i)=>i&&this.items[i-1]!.day!==item.day)}
+  private placeMarks(){
+    const {height}=this;
+    this.days.forEach((item,i)=>{
+      const mark=this.parts.marks.children[i] as HTMLElement|undefined,at=this.project(0,-height*.055,item.z+this.shift-this.gap*.5);
+      if(!mark)return;
+      const opacity=at?clamp((height*2.4-at.far)/(height*.83))*clamp((at.far-height*.13)/(height*.33))*this.moving:0;
+      mark.style.opacity=opacity.toFixed(3);
+      if(at)mark.style.transform=`translate(${at.x.toFixed(1)}px,${at.y.toFixed(1)}px) translate(-50%,-50%) scale(${(at.k*1.1).toFixed(4)})`;
+    });
+  }
+  /** The question flies past when leaving now, and rises again once travel stops. */
+  private placeQuestion(step:number){
+    const {front}=this.parts,{eye,height}=this,to=this.busy||this.still>40?1:clamp(1-eye/(height*.3));
+    this.question+=(to-this.question)*(to>this.question?.045:.12)*step;
+    const passing=eye<height*.3&&this.still<=40;
+    front.style.setProperty('--touch',this.question>.6?'auto':'none');
+    Object.assign(front.style,{opacity:this.question.toFixed(3),
+      transform:this.up?'':`translate(-50%,-50%) scale(${(passing?1+eye/(height*.46):1+(1-this.question)*.35).toFixed(4)})`});
+  }
+}

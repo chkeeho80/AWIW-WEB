@@ -68,7 +68,10 @@ body { font-family:var(--font-ui); }
 .app-header .section-navigation>a { display:none; }
 .app-header .section-navigation { display:none; }
 body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,18px 28px); }
-body[data-workspace=home] .workspace-primary { padding:0; }
+/* Home fills the page to its edges: the sky takes all the height the shell has. */
+body[data-workspace=home] .app-shell { height:var(--awiw-viewport-height,100dvh); }
+body[data-workspace=home] :is(.shell-main,main,.workspace-primary,#workspace-content) { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; }
+body[data-workspace=home] .workspace-primary { padding:0; max-width:none; animation:none; }
 body[data-workspace=home] .app-header { display:none; }
 [data-ui-viewport=mobile] body[data-workspace=home] .app-header { display:flex; }
 body.composer-page .workspace-primary { padding:0; }
@@ -105,7 +108,7 @@ body.composer-page #main .composer-workbar {
   body.composer-page .composer-workbar { left:64px; right:10px; }
   .app-header .breadcrumb { display:none; }
   body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,12px); }
-  body.composer-page .workspace-primary { padding:0; }
+  body:is(.composer-page,[data-workspace=home]) .workspace-primary { padding:0; }
   }
 
 /* The UI-size preference changes logical workspace space, not media-query
@@ -128,4 +131,4 @@ body.composer-page #main .composer-workbar {
 [data-ui-viewport=mobile] .mobile-menu { display:inline-flex; flex:0 0 32px; }
 [data-ui-viewport=mobile] body.composer-page .composer-workbar { left:52px; right:10px; }
 [data-ui-viewport=mobile] body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,12px); }
-[data-ui-viewport=mobile] body.composer-page .workspace-primary { padding:0; }
+[data-ui-viewport=mobile] body:is(.composer-page,[data-workspace=home]) .workspace-primary { padding:0; }

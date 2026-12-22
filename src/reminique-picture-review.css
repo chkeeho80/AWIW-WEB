@@ -1,0 +1,72 @@
+/* The review window Home opens for a finished result (src/reminique-picture-review.js); moved out of the retired
+   home-workspace.css on 2026-12-22. */
+.rp-review{width:min(980px,94vw);max-width:94vw;max-height:92dvh;margin:auto;padding:0;overflow:auto;overscroll-behavior:contain;border:1px solid #b9dcff30;border-radius:24px;background:#101520;color:#eef2fb;font:15px/1.55 system-ui,sans-serif;word-break:keep-all;box-shadow:0 30px 100px #0009;color-scheme:dark}
+.rp-review::backdrop{background:rgb(3 5 12 / .82);backdrop-filter:blur(10px)}
+.rp-content{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr)}
+.rp-photo{display:grid;place-items:center;background:#060910;min-width:0}
+.rp-photo img,.rp-photo video{width:100%;height:100%;max-height:80dvh;object-fit:contain}
+.rp-song{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:clamp(12px,4vh,32px);padding:clamp(18px,3vw,34px);min-width:0;background:radial-gradient(ellipse at 45% 45%,#47275380,transparent 70%),#0c0a17}
+.rp-song audio{width:100%;max-width:400px;order:1}
+.rp-song-wave{position:relative;width:100%;color:#d2a3ff}
+.rp-song-wave:empty{display:none}
+.rp-song-wave svg{display:block;width:100%;fill:none;stroke:currentColor;stroke-width:3;filter:drop-shadow(0 0 9px #d189ffab)}
+.rp-song-wave:after{content:"";position:absolute;inset:10% auto 10% var(--played,0%);width:1px;background:linear-gradient(transparent,#fff,transparent)}
+.rp-voice{background:radial-gradient(ellipse at 44% 40%,#582d3d80,transparent 72%),#100b16}
+.rp-voice .rp-song-wave{color:#ffc4b0}
+.rp-voice .rp-song-wave svg{filter:drop-shadow(0 0 9px #ff8774a3)}
+.rp-voice .rp-script{max-height:16dvh;overflow:auto;margin:0;max-width:100%;font:500 clamp(16px,2vw,22px)/1.6 system-ui,sans-serif;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;color:#ffe5dc}
+.rp-direction{overflow-wrap:anywhere}
+.rp-intent{margin:16px 0;color:#c7f2ed;font-size:14px}
+.rp-intent summary{width:fit-content;cursor:pointer;padding:5px 0;font-weight:550}
+.rp-intent summary::marker{color:#81d5ce;font-size:11px}
+.rp-intent summary span{margin-left:9px;color:#91c6d1;font:12px ui-monospace,monospace}
+.rp-intent dl{margin:8px 0 6px 4px;border-left:1px solid #85e8da40}
+.rp-intent dl div{display:grid;grid-template-columns:5.7em minmax(0,1fr) auto;align-items:baseline;position:relative;padding:4px 0 4px 16px}
+.rp-intent dl div:before{content:"";position:absolute;top:13px;left:-3px;width:5px;height:5px;border-radius:50%;background:#94dfd9;box-shadow:0 0 8px #5be4d480}
+.rp-intent dt{color:#98c5ce;font-size:13px}
+.rp-intent .is-excluded:before{background:#f7c699;box-shadow:0 0 8px #eda86f80}
+.rp-intent .is-excluded dt{color:#f7c699}
+.rp-intent dl span{margin-left:10px;white-space:nowrap;font-size:12px;letter-spacing:.01em}
+.rp-intent .rp-cue-match{color:#a8c5e0}
+.rp-intent .rp-cue-restored{color:#85f4d1;font-weight:600}
+.rp-intent .rp-cue-uncertain{color:#ebc595}
+.rp-intent dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#edf4ff}
+.rp-intent small{display:block;font-size:12px;line-height:1.6;color:#adbcd3}
+@media(prefers-reduced-motion:no-preference){.rp-intent[open] dl{animation:rp-intent-reveal .28s ease-out}}
+@keyframes rp-intent-reveal{from{opacity:0;transform:translateY(-4px)}}
+.rp-sfx{background:radial-gradient(ellipse at 48% 44%,#12494d9e,transparent 72%),#06121a}
+.rp-sfx .rp-song-wave{color:#74f4da}
+.rp-sfx .rp-song-wave svg{filter:drop-shadow(0 0 9px #48dbd67d)}
+.rp-sfx .rp-script{max-height:16dvh;overflow:auto;margin:0;max-width:100%;font:500 clamp(16px,1.6vw,21px)/1.6 system-ui,sans-serif;text-align:center;white-space:pre-wrap;overflow-wrap:anywhere;color:#dbfff8}
+.rp-sfx+.rp-panel summary{color:#97eddb;cursor:pointer}
+.rp-sfx+.rp-panel details p{max-height:14dvh;overflow:auto;white-space:pre-wrap}
+.rp-panel{padding:clamp(20px,3vw,36px);background:radial-gradient(ellipse at 100% 0,#23324a,transparent 70%)}
+.rp-head,.rp-actions,.rp-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.rp-name{color:#a2e5ee;font-weight:600}
+.rp-panel h2{margin:16px 0 8px;font:600 clamp(19px,2vw,25px)/1.35 system-ui,sans-serif;color:#f2f6fc}
+.rp-note{margin:8px 0 12px;color:#b2bdcd;font-size:13px;line-height:1.65}
+.rp-panel h2+.rp-note{font-size:15px;color:#d6e5ff}
+.rp-line{padding:11px 0;border-bottom:1px solid #b9dcff1c;font-size:14px}
+.rp-target{flex:1;font-size:13px;text-align:end;color:#bec9dc;font-variant-numeric:tabular-nums}
+.rp-match{color:#a0e8da}.rp-uncertain{color:#bac8e6}.rp-different{color:#ffca90}
+.rp-actions{flex-wrap:wrap;justify-content:start}
+.rp-review .rp-action,.rp-review .rp-close{font:inherit;font-size:14px;line-height:1.35;background:#afd9ff12;color:#e7f3ff;border:1px solid #b4d3ff33;border-radius:20px;cursor:pointer;padding:9px 16px;text-decoration:none}
+.rp-review .rp-close{font-size:24px;padding:0;width:36px;height:36px;border:0}
+.rp-review .rp-action.is-main{background:#aceaed;color:#122232}
+.rp-review .rp-action:hover,.rp-review .rp-close:hover{border-color:#a0e8da;filter:brightness(1.18)}
+.rp-review .rp-action:disabled{opacity:.5;cursor:wait}
+.rp-review :focus-visible{outline:2px solid #a0e8da;outline-offset:3px}
+.rp-scene{margin-top:20px}.rp-message:not(:empty){color:#faddb6;font-size:14px;margin-top:10px}
+@media(max-width:720px){
+ .rp-content{grid-template-columns:minmax(0,1fr)}.rp-photo img,.rp-photo video{height:32dvh}.rp-panel{padding:16px 20px}
+ .rp-panel h2{margin:8px 0}.rp-line{padding:8px 0;font-size:13px;gap:6px}.rp-target{font-size:12px}
+ .rp-scene{margin-top:12px}.rp-note{font-size:12px}.rp-review .rp-action{padding:9px 12px;font-size:13px}
+}
+.rp-pick:not(:empty){margin-top:15px;padding-top:12px;border-top:1px solid #b9dcff1c}
+.rp-pick .rp-note{margin:5px 0 0;font-size:12px}
+.rp-pick-title{font-size:13px;color:#d6e5ff;margin-bottom:7px}
+.rp-pick-options{display:flex;gap:6px}
+.rp-pick-options .rp-action{flex:1;padding:9px 8px;border-radius:12px;font-size:13px}
+.rp-pick-options [aria-pressed=true]{border-color:#a0e8da;background:#a0e8da1f;color:#a0e8da}
+.rp-pick-options [aria-pressed=true]::before{content:'✦';margin-right:6px}
+@media(prefers-reduced-motion:no-preference){.rp-pick-options .rp-action{transition:background-color .2s,color .2s,border-color .2s}}

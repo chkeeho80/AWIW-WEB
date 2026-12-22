@@ -1,0 +1,41 @@
+import {getLocale,koEn,registerMessages,t} from '../../../shared/i18n.js';
+import type {HomeModel} from '../../data/home.ts';
+
+registerMessages('homeCosmos',{
+  en:{
+    adjust:'Adjust draft',ask:'What shall we make?',field:'One sentence of what comes to mind',auto:'AI decides',image:'Picture',video:'Video',music:'Music',sfx:'Sound effect',voice:'Voice',
+    thinking:'Thinking it through',thinkingWith:'{name} is thinking it through',shape_square:'square',shape_portrait:'portrait',shape_landscape:'landscape',
+    needs:'{model} is not on this PC yet. It needs about {gb} GB first.',needsNoSize:'{model} is not on this PC yet. Its files need to be downloaded first.',
+    downloadMake:'Download and make',useOwned:'Make with {model} instead',cancel:'Cancel',
+    downloading:'Downloading the model',preparing:'Preparing the voice engine',loading:'Loading the model. The first time takes a minute or two.',generating:'Making it',saving:'Saving',aligning:'Placing the lyrics on the song',
+    failed:'It could not be made: {message}',noEngine:'The drawing engine is not ready yet.',stop:'Stop',again:'Make another like it',openAsset:'Open in assets',close:'Close',
+    today:'Today',yesterday:'Yesterday',fromAssets:'from assets',memory:'A forgotten memory',seconds:'{n} s',play:'Play',pause:'Pause',audio:'Sound',
+  },
+  ko:{
+    adjust:'초안 조정',ask:'무엇을 만들어 볼까요?',field:'떠오르는 걸 한 문장으로',auto:'AI가 정하기',image:'그림',video:'영상',music:'음악',sfx:'효과음',voice:'목소리',
+    thinking:'생각하는 중',thinkingWith:'{name}가 생각하는 중',shape_square:'정사각',shape_portrait:'세로',shape_landscape:'가로',
+    needs:'{model}은 아직 이 PC에 없어요. 먼저 약 {gb} GB를 내려받아야 해요.',needsNoSize:'{model}은 아직 이 PC에 없어요. 먼저 파일을 내려받아야 해요.',
+    downloadMake:'내려받고 만들기',useOwned:'{model}로 만들기',cancel:'그만두기',
+    downloading:'모델 내려받는 중',preparing:'목소리 엔진 준비 중',loading:'모델을 불러오는 중이에요. 처음에는 1~2분쯤 걸려요.',generating:'만드는 중',saving:'저장하는 중',aligning:'가사를 노래에 맞추는 중',
+    failed:'만들지 못했어요: {message}',noEngine:'그림 엔진이 아직 준비되지 않았어요.',stop:'멈추기',again:'비슷하게 하나 더',openAsset:'자산에서 보기',close:'닫기',
+    today:'오늘',yesterday:'어제',fromAssets:'자산에서',memory:'잊고 있던 기억',seconds:'{n}초',play:'재생',pause:'멈춤',audio:'소리',
+  },
+});
+export const tr=(key:string,values?:Record<string,string|number>):string=>t('homeCosmos.'+key,values);
+export const L=koEn as (ko:string,en:string)=>string;
+
+const MODEL_NAMES:Record<string,string>={'z-image-turbo':'Z-Image Turbo',krea2:'Krea 2','moss-image':'MOSS-Image','minimax-h3':'MiniMax H3',ltx23:'LTX 2.3',yue2:'YuE2',
+  'ace-step-1.5':'ACE-Step 1.5','stable-audio-3-sfx':'Stable Audio 3','qwen3-tts-custom-voice':'Qwen3-TTS'};
+export const modelName=(id:HomeModel['id'])=>MODEL_NAMES[id]||id;
+
+const midnight=(date:Date)=>new Date(date).setHours(0,0,0,0);
+/** Today, yesterday, or the date. */
+export function dayLabel(at:string){
+  const date=new Date(at),days=Math.round((midnight(new Date())-midnight(date))/864e5);
+  if(Number.isNaN(days))return '';
+  return days<=0?tr('today'):days===1?tr('yesterday'):date.toLocaleDateString(getLocale(),{month:'long',day:'numeric'});
+}
+export function fullDate(at:string){
+  const date=new Date(at);
+  return Number.isNaN(date.getTime())?'':date.toLocaleDateString(getLocale(),{year:'numeric',month:'long',day:'numeric'});
+}

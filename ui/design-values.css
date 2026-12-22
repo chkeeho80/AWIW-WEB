@@ -1014,6 +1014,77 @@
   --syn-color-7ce0d442: #7ce0d442;
   --syn-color-93eedea6: #93eedea6;
   --syn-time-7000: 7000ms;
+
+  /* Home (ui/screens/home; moved from src/home-workspace.css, 2026-12-22). Each kind of result has its own light: its
+     galaxy, ribbon, player and links wear it. The canvases read the same values. */
+  --home-light-image: rgb(212 242 90);
+  --home-light-video: rgb(255 170 90);
+  --home-light-music: rgb(200 140 255);
+  --home-light-sfx: rgb(100 230 210);
+  --home-light-voice: rgb(255 180 170);
+  --home-light-audio: rgb(200 140 255);
+  --ease-home: cubic-bezier(.2, .8, .2, 1);
+  --backdrop-home: radial-gradient(ellipse at 50% 55%, #0d0f18 0, #05060a 70%);
+  --color-home-ink: #f2f2f0;
+  --color-home-muted: #a6a6ad;
+  --color-home-hint: #7c7c85;
+  --color-home-word: #9a9aa2;
+  --color-home-word-hover: #c9c9cf;
+  --color-home-dot: #45454d;
+  --color-home-rule: #44444b;
+  --color-home-asking: #dddde2;
+  --color-home-day: #e9ecf6;
+  --color-home-gold: #f6e7c4;
+  --color-home-picture: #101219;
+  --color-home-video: #000;
+  --color-home-lyric: #ecebe8;
+  --color-home-veil: rgb(3 4 8 / .78);
+  --color-home-review: #a6e6e5;
+  --color-home-review-hover: #e2ffff;
+  --shadow-home-item: 0 0 0 1px rgb(255 255 255 / .06), 0 0 40px rgb(170 190 255 / .18), 0 0 90px rgb(212 242 90 / .06);
+  --shadow-home-video: 0 0 0 1px rgb(255 255 255 / .06), 0 0 40px rgb(255 170 90 / .18), 0 0 90px rgb(255 170 90 / .06);
+  --shadow-home-joined: 0 0 0 1px rgb(212 242 90 / .5), 0 0 60px rgb(212 242 90 / .35);
+  --shadow-home-memory: 0 0 0 1px rgb(246 231 196 / .45), 0 0 50px rgb(246 231 196 / .3), 0 0 110px rgb(212 242 90 / .12);
+  --shadow-home-video-mark: 0 0 0 1px rgb(255 170 90 / .45);
+  --mark-home-video: rgb(8 9 14 / .6) no-repeat center/42% url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Cpath d='M2 1l7 4-7 4z' fill='%23ffd2a0'/%3E%3C/svg%3E");
+  --shadow-home-result: 0 30px 60px rgb(0 0 0 / .6);
+  --shadow-home-card: 0 30px 80px #000;
+  --layer-home-stars: 1;
+  --layer-home-items: 3;
+  --layer-home-marks: 4;
+  --layer-home-galaxy: 5;
+  --layer-home-front: 6;
+  --layer-home-status: 7;
+  --layer-home-view: 10;
+  --layer-home-memory: 9000;
+  /* Home › Adjust draft. */
+  --color-home-adjust-start: #c0c5d0;
+  --color-home-adjust-ink: #f6f8ff;
+  --color-home-adjust-quiet: #9aa5bd;
+  --color-home-adjust-soft: #c3cbdd;
+  --color-home-adjust-note: #92deca;
+  --color-home-adjust-line: #e1ecff18;
+  --color-home-adjust-edge: #e1ecff26;
+  --color-home-adjust-field: #111420;
+  --color-home-adjust-field-edge: #ffffff2a;
+  --color-home-adjust-focus: #97d8ff;
+  --backdrop-home-adjust: linear-gradient(145deg, #151723ed, #090b14f0);
+  --shadow-home-adjust: 0 15px 60px #0008;
+  /* Home › the first run (the shell's old dark greys, kept). */
+  --color-welcome-ground: #0e0e10;
+  --color-welcome-card: #121215;
+  --color-welcome-soft: #16161a;
+  --color-welcome-ink: #f2f2f0;
+  --color-welcome-muted: #a6a6ad;
+  --color-welcome-subtle: #8a8a93;
+  --color-welcome-line: #2b2b31;
+  --color-welcome-track: #222227;
+  --color-welcome-edge: #44444e;
+  --color-welcome-chip: #2a3312;
+  --light-welcome-blue: radial-gradient(circle, rgb(120 150 255 / .10), transparent 65%);
+  --font-size-welcome-count: 32px;
+  --font-size-welcome-big-wide: 54px;
+  --shadow-welcome-picture: 0 18px 50px rgb(0 0 0 / .35);
 }
 /* Curate's room light colour, registered so it can change smoothly (1.4 s) — the screen sets it on each light from the
    picture in front. Registered here because a shadow root's @property is not used (old studio-civitai-curate.css:120). */
@@ -1077,4 +1148,20 @@ awiw-library-film {
   --font-size-cinema-scaled-21: calc(60px*var(--k,1));
   --font-size-cinema-scaled-22: calc(27px*var(--k,1));
   --font-size-cinema-scaled-23: calc(80px*var(--k,1));
+}
+
+awiw-home-sky {
+  --unit: 1;
+  /* Large words shrink a little on a low window; small ones never do. */
+  --large: max(.8, var(--unit));
+  --small: max(1, var(--unit));
+  --font-size-home-ask: calc(52px * var(--large));
+  --font-size-home-day: calc(40px * var(--large));
+  --font-size-home-field: calc(24px * var(--large));
+  --font-size-home-spoken: calc(20px * var(--large));
+  --font-size-home-said: calc(17px * var(--small));
+  --font-size-home-lyric: calc(15px * var(--small));
+  --font-size-home-word: calc(14px * var(--small));
+  --font-size-home-caption: calc(13px * var(--small));
+  --font-size-home-section: calc(11px * var(--small));
 }

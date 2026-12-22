@@ -3,6 +3,7 @@
 import {svg} from 'lit';
 import {unsafeSVG} from 'lit/directives/unsafe-svg.js';
 import {escapeHtml} from '../shared/html-escape.js';
+import {koEn} from '../shared/i18n.js';
 import {modelHubTarget} from '../shared/model-hub-address.js';
 import {imageGenerationSettings} from '../shared/image-generation-settings.js';
 import {createCharacterStudioApi} from '../shared/character-studio-api.js';
@@ -22,6 +23,8 @@ import {createWorkControls} from './reminique-work-controls.js';
 import {chooseOnePicture, takeOnePicture} from './reminique-one-picture.js';
 import {rememberPictureReview, showPictureReview} from './reminique-picture-evaluation.js';
 import {mountAssistantPairs} from './reminique-prompt-pair.js';
+import {pictureChoice,pictureWriter,reviewCues,reviewLabel,showPictureReview as reviewJob,writerLabel} from './reminique-picture-review.js';
+import {variationPicker} from './reminique-variation.js';
 
 const fetcher=(...args)=>fetch(...args);
 // The shell reads the environment list again and again: a screen hears of it only when an engine came, went or changed.
@@ -57,3 +60,6 @@ export const libraryContext=shell=>({...shell,iconPath,sourceProgress,previewUrl
   lifecycle:value=>createCharacterStudioApi({fetcher}).lifecycle(value),
   deletion:isCurrent=>createCharacterDeletionDialog({getRoot:()=>document.body,isCurrent,escapeHtml,fetcher})});
 export const talkContext=shell=>({...shell,iconPath,createPicker:createImageEditSourcePicker,mountAssistantPairs});
+export const homeContext=shell=>({...shell,pictureChoice,pictureWriter,writerLabel,reviewLabel,reviewCues,variationPicker,
+  mountAssistantPairs:options=>mountAssistantPairs({fetcher,esc:escapeHtml,L:koEn,...options}),
+  review:(job,closed)=>reviewJob(document.body,job,fetcher,closed)});
