@@ -4,8 +4,7 @@ import {identity,kind,opaque,active,terminal} from '../../shared/video-idea-cont
 import {STORAGE,availableModels,modelIssue,modelCredit,snapshot,restoreVideoIdeas,storeVideoIdea,trimVideoHistory} from '../../shared/video-idea-records.js';
 import {STORAGE as legacyKey,contextKey,restoreVideoPromptAssistance,active as pending} from '../../shared/video-prompt-records.js';
 import {composerExecutionRequest,composerEnvironmentBinding} from '../../shared/composer-execution-environment.js';
-import {route} from './video-projects.ts';
-import type {VideoSession} from './create-video.ts';
+import {route,type VideoSession} from './create-video.ts';
 
 type Model={id:string;name:string;provider:string;available?:boolean;environmentId?:string};
 type Idea={id:string;prompt:string;approachId?:string;title?:string;summary?:string;beats?:{description:string}[]};
@@ -47,7 +46,7 @@ export class VideoIdeas {
   get busy(){return !!this.task||this.legacyBusy||this.foreign}
   private context(){
     const s=this.s,d=s.draft;
-    return {environmentId:s.owner,executionEnvironmentId:s.execution,projectId:s.project.id,sceneId:s.scene.id,recipeId:d.recipeId,mode:d.mode,
+    return {environmentId:s.owner,executionEnvironmentId:s.execution,projectId:s.id,sceneId:s.id,recipeId:d.recipeId,mode:d.mode,
       sourceId:d.sourceId||'',...(d.lastSourceId?{lastSourceId:d.lastSourceId}:{}),...(d.mode==='reference'?{referenceSourceIds:d.referenceSourceIds||[]}:{}),
       includeAudio:d.generateAudio,duration:d.frames/d.fps,language:getLocale()==='ko'?'Korean':'English'};
   }
@@ -202,18 +201,15 @@ export class VideoIdeas {
     const s=this.s,model=this.options.find(m=>m.id===this.selected);
     if(!s.canEdit()||s.working||this.busy||!model||!this.ready)return;
     const d=s.draft,before=d.prompt,task=this.task=new AbortController(),signal=task.signal;
-    const prior=candidate&&this.results.get(candidate),entry=this.entry(),prev=this.key();
+    const prior=candidate&&this.results.get(candidate),entry=this.entry();
     this.error='';this.update();
     try{
       if(mode==='revision'&&(!candidate||!prior||!this.revisable(candidate)||this.changed(candidate)||!instruction.trim()))throw invalid();
       if(d.mode==='text'&&!before.trim()&&!instruction.trim())throw invalid();
       if(d.mode==='image'&&!s.sources.has(d.sourceId)||d.lastSourceId&&!s.sources.has(d.lastSourceId)||
         d.mode==='reference'&&(!d.referenceSourceIds?.length||d.referenceSourceIds.some((id:string)=>!s.sources.has(id))))throw invalid();
-      await s.flush(s.transient&&!s.dirty);
-      if(s.draft!==d||before!==d.prompt||!s.canEdit()||signal.aborted)return;
       const key=this.key(),ctx=this.context();
       if(!key||d.referenceAudioSourceIds?.length||d.referenceVideoSourceIds?.length)throw invalid();
-      if(prev!==key){this.records[key]=entry;delete this.records[prev];this.checked=this.catalogKey()}
       if(mode!=='revision')entry.idea=instruction;
       const snap=snapshot({...ctx,prompt:before,idea:entry.idea,usePrompt:entry.usePrompt});
       const body={modelId:model.id,...ctx,...(mode==='revision'?{baseRunId:prior!.runId,candidateId:candidate!.id,instruction}:
@@ -236,7 +232,7 @@ export class VideoIdeas {
     }else{this.error=invalidMessage();this.update();return}
     this.save();s.changed();
     const action=!idea?'undoIdea':result?.mode==='prompt'?'rewrite':result?.mode==='revision'?'revision':'idea';
-    void this.request('/api/reminique/video-choice',{projectId:s.project.id,action,approach:idea?.approachId||''}).catch(s.fail);
+    void this.request('/api/reminique/video-choice',{projectId:s.id,action,approach:idea?.approachId||''}).catch(s.fail);
   }
 }
 function invalidMessage(){return invalid().message}

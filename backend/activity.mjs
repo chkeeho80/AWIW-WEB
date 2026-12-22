@@ -139,10 +139,8 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const names={rename:['Model renamed','모델 이름 변경'],move:['Model moved','모델 이동'],quarantine:['Model moved to recovery','모델 복구함 이동'],restore:['Model restored','모델 복구']};
       const titles=names[j.action]||['Model file operation','모델 파일 작업'];
       item={id:activityId('model-operation:'+j.id),domain:'assets',action:j.action,titleEn:titles[0],titleKo:titles[1],target:j.files?.[0]?.from||j.modelId,status:status(j.status),createdAt:j.createdAt,updatedAt:j.updatedAt,route:route('assets','models'),detail:{facts:(j.files||[]).slice(0,20).flatMap(f=>[fact('From','이전 위치',f.from),fact('To','변경 위치',f.to)]),errors:errors(j.error),message:text((j.warnings||[]).join('\n')),operationId:j.id}};
-    } else if(event.kind==='video-project-run'||event.kind==='video-project-export'){
-      const exporting=event.kind==='video-project-export',state=j.status==='exporting'?'running':status(j.status),controls=[];
-      if(!exporting&&['running','queued'].includes(state))controls.push(control('cancel','Stop sequence','장면 생성 중단','/api/comfy/environments/'+encodeURIComponent(j.environmentId)+'/video/projects/'+encodeURIComponent(j.projectId)+'/stop'));
-      item={id:activityId(event.kind+':'+j.id),domain:'comfy',action:exporting?'video-export':'video-sequence',titleEn:exporting?'Video project export':'Video scene generation',titleKo:exporting?'영상 프로젝트 내보내기':'영상 장면 생성',target:j.name,status:state,createdAt:j.createdAt||j.startedAt,startedAt:j.startedAt,updatedAt:j.finishedAt||j.updatedAt||j.startedAt||j.createdAt,finishedAt:j.finishedAt,progress:progress(j.completed,j.total,'scenes'),route:route('composer','video'),controls,detail:{facts:[fact('Project','프로젝트',j.name),fact('Environment','환경',j.environmentName||j.environmentId),...(j.output?.filename?[fact('Output','출력',j.output.filename)]:[])],errors:errors(j.error),projectId:j.projectId,environmentId:j.environmentId}};
+    } else if(event.kind==='video-export'){
+      item={id:activityId('video-export:'+j.id),domain:'comfy',action:'video-export',titleEn:'Video export',titleKo:'영상 내보내기',target:j.name,status:j.status==='exporting'?'running':status(j.status),createdAt:j.createdAt,updatedAt:j.finishedAt||j.createdAt,finishedAt:j.finishedAt,route:route('composer','video'),controls:[],detail:{facts:[fact('Work','작업',j.name),fact('Environment','환경',j.environmentName||j.environmentId)],errors:errors(j.error),environmentId:j.environmentId}};
     } else if(event.kind==='comfy-job'||event.kind==='comfy-runtime'){
       const runtime=event.kind==='comfy-runtime',execution=j.kind==='execution'||j.mcpImageRequest===true||j.mcpComposerRequest===true,state=j.activityUnverified&&ACTIVE.has(status(j.status))?'interrupted':!runtime&&execution&&['submitting','unknown'].includes(j.status)?j.status==='submitting'?'queued':'running':status(j.status||j.state),controls=[];
       const operation=runtime?{facts:[],errors:errors(j.error)}:comfyOperationDetail(j,state);
@@ -185,9 +183,8 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
         item.progress=executionProgress(j);
         if(j.progress?.status==='disconnected')item.observationStatus='disconnected';
       }
-      if(event.kind==='video-project-export'){
-        // Project scene counts do not measure encoding or muxing. Only an
-        // export owner's actual frame counter can give this stage a gauge.
+      if(event.kind==='video-export'){
+        // Only the export's actual frame counter can give this stage a gauge.
         item.progress=progress(j.progress?.completedFrames,j.progress?.frameCount,'frames');
         const phase=j.progress?.stage||j.progress?.phase;
         if(typeof phase==='string'&&phase)item.phase=phase;

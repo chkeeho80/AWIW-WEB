@@ -13,7 +13,7 @@ import {LoraPicker} from '../../parts/create/lora-picker.ts';
 import '../../../shared/locales/settings-deck.js';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import {modelChip,stageText as st} from '../../parts/create/settings-deck.ts';
-import {videoText as tr,type Draft} from '../../data/video-projects.ts';
+import {videoText as tr,type Draft} from '../../data/create-video.ts';
 import type {Preset,VideoSession} from '../../data/create-video.ts';
 
 const input=(e:Event)=>e.target as HTMLInputElement;
@@ -171,7 +171,7 @@ export class VideoSettings {
           ${s.presets.map(v=>html`<option value=${'preset-'+v.id} ?selected=${v.id===preset?.id}>${v.name}</option>`)}
         </select></div>`;
     if(s.approvalNeeded())return html`<fieldset ?disabled=${s.locked}>${modelChoice}</fieldset>`;
-    return html`<fieldset ?disabled=${s.locked||s.readOnly}>
+    return html`<fieldset ?disabled=${s.locked}>
       <div class="parameters" data-section="size">
         <div>${k('모양','Shape')}<section>${[true,false].map(wide=>html`<button data-cv-action="shape" data-value=${wide?'landscape':'portrait'} aria-pressed=${(d.width>=d.height)===wide} @click=${()=>{
           if((d.width>=d.height)!==wide){[d.width,d.height]=[d.height,d.width];s.changed()}}}><i class=${wide?'wide':'tall'}></i>${wide?k('가로','Wide'):k('세로','Tall')}</button>`)}</section></div>
@@ -204,10 +204,10 @@ export class VideoSettings {
           ${duration.valid?html`<small>${duration.minFrames} – ${duration.maxFrames}</small>`:nothing}
           <label>Steps ${number('steps',d.steps,n=>d.steps=n,r.limits?.steps)}</label>
           <label>CFG ${number('cfg',d.cfg,n=>d.cfg=n,{step:.01})}</label>
-          <label>Seed ${number('seed',d.seed,n=>{d.seed=n;s.scene.random=false})}</label>
-          <label><input type="checkbox" .checked=${s.scene.random!==false} @change=${(e:Event)=>{s.scene.random=input(e).checked;s.changed()}}>${st('randomSeed')}</label>
+          <label>Seed ${number('seed',d.seed,n=>{d.seed=n;s.work.random=false})}</label>
+          <label><input type="checkbox" .checked=${s.work.random} @change=${(e:Event)=>{s.work.random=input(e).checked;s.changed()}}>${st('randomSeed')}</label>
           <label>${k('메모리','Memory')}<select @change=${(e:Event)=>{d.memoryMode=input(e).value;s.changed()}}>${options(['balanced','conservative'],d.memoryMode)}</select></label>
-          <button @click=${()=>void s.command('release').catch(s.fail)}>${k('메모리 반환','Release memory')}</button>
+          <button @click=${()=>void s.release().catch(s.fail)}>${k('메모리 반환','Release memory')}</button>
           ${r.supportsNegativePrompt===false?nothing:html`<textarea aria-label="Negative" placeholder="Negative" maxlength="16000" .value=${live(d.negativePrompt)} @input=${(e:Event)=>{d.negativePrompt=input(e).value;s.changed()}}></textarea>`}
         </details>`:nothing}
       <details data-section="output"><summary class="output-label">${k('저장','Save')} <b>${d.output.format.toUpperCase()} · ${d.output.folder||k('자동 폴더','Automatic folder')}</b></summary>

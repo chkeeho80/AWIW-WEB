@@ -85,7 +85,7 @@ export function createComfyMusicService({ getEnvironment, request, check, submit
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph, recipeId: prepared.recipeId };
   }
-  async function handle({ method, path, body = {} }) {
+  async function handle({ method, path, query, body = {} }) {
     const sourceRoute = path.match(/^\/api\/comfy\/environments\/([^/]+)\/music\/sources(?:\/([^/]+)(?:\/(file))?)?$/);
     if (sourceRoute) {
       const [, environmentId, sourceId, action] = sourceRoute; getEnvironment(environmentId);
@@ -102,7 +102,7 @@ export function createComfyMusicService({ getEnvironment, request, check, submit
     if (action === 'catalog' && method === 'GET' && !promptId) return { data: await run(() => catalog(environmentId)) };
     if (action === 'prepare' && method === 'POST' && !promptId) return { data: await run(() => prepare(environmentId, body), environmentId) };
     if (action === 'generate' && method === 'POST' && !promptId) return { status: 202, data: await run(() => generate(environmentId, body), environmentId) };
-    if (action === 'jobs' && method === 'GET') return { data: await run(() => promptId ? getJob(environmentId, decodeURIComponent(promptId)) : listJobs(environmentId)) };
+    if (action === 'jobs' && method === 'GET') return { data: await run(() => promptId ? getJob(environmentId, decodeURIComponent(promptId)) : listJobs(environmentId, query)) };
     throw fail(405, 'This Music action does not support that method.');
   }
   return { catalog: id => run(() => catalog(id)), prepare: (id, body) => run(() => prepare(id, body), id),

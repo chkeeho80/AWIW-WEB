@@ -15,13 +15,15 @@ export function workForResult(items:{id:string;snapshot?:Identity}[],id:string,e
 type Result={promptId:string;status:string};
 type Page<T>={items?:T[];jobs?:T[];connectionError?:string;error?:string|{message?:string}};
 
-// A prompt ID is only meaningful in the environment that accepted it.
-export async function creationJobs<T extends Result>(work:Identity,read:(env:string)=>Promise<Page<T>>,
+// A prompt ID is only meaningful in the environment that accepted it. The server lists its newest results; `own` asks for
+// the ones of this work as well, however old they are.
+export async function creationJobs<T extends Result>(work:Identity,read:(env:string,own:string)=>Promise<Page<T>>,
   playable:(job:T)=>boolean,message:string,current:()=>boolean){
   const list=new Map<string,T>(),deleted=new Set<string>(),others:T[]=[];
   const owned=new Set(work.jobIds);
   for(const env of composerJobEnvironmentGroups(work)){
-    const value=await read(env);
+    const ids=work.jobIds.filter(id=>composerJobEnvironment(work,id)===env).slice(-200);
+    const value=await read(env,ids.length?'?own='+ids.map(encodeURIComponent).join(','):'');
     if(!current())return;
     const items=value?.items??value?.jobs;
     if(value?.error||value?.connectionError||!Array.isArray(items)){

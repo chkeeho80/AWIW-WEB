@@ -7,10 +7,12 @@ import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { applyAuthoringStatePatches } from './authoring-state-patch.mjs';
 import { fail } from './app-error.mjs';
+import { readVideoProjects, setVideoProjectsAside } from './video-works.mjs';
+import { savedVideoFile } from './comfy-video-project-records.mjs';
 import { COMPOSER_WORK_LIMIT } from '../shared/composer-work-merge.js';
 import { isObject as object } from './plain-values.mjs';
 
-const kinds=['image','music','voice','motion'];
+const kinds=['image','music','voice','motion','video'];
 const MAX_BYTES=32*1024*1024;
 const timestamp=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(value)&&Number.isFinite(Date.parse(value));
 const identifier=value=>typeof value==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(value);
@@ -89,7 +91,8 @@ function preserveWorkLifecycle(incoming,previous){
   return compactWorks(normalizeComposerWorks({items,openIds,activeId,...(markers.size?{tombstones:[...markers.values()]}:{})}));
 }
 
-export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task(),onCopiesReleased=()=>{}}) {
+// videoProject: a saved video work as Reminique reads it, with its takes looked up in the ComfyUI jobs.
+export async function createComposerWorksService({dataDir,memoryHistory,referenceMutation=task=>task(),onCopiesReleased=()=>{},onWorkDeleted=()=>{},videoProject=()=>null}) {
   if(typeof referenceMutation!=='function')throw new TypeError('Use the shared reference mutation guard.');
   await mkdir(dataDir,{recursive:true});
   const file=path.join(dataDir,'composer-works.json');
@@ -127,6 +130,21 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
     for(const kind of kinds)works.forget(kind);
     console.error('AWIW saved works stay in composer-works.json:',error.message);useDatabase=false;
   }
+  // Create > Video kept one project file per work until 2026-12-23. They are brought in once, read back and compared; then the
+  // folder is set aside, not deleted. If that fails the other kinds work as usual and Video says why it cannot be opened.
+  const videoProjects=path.join(dataDir,'comfy','video-projects');let videoProblem='';
+  try{
+    const old=await readVideoProjects(videoProjects);
+    if(old&&!useDatabase)throw new Error('works.sqlite3 is not in use yet.');
+    if(old){
+      const kept=collections.video,known=new Set([...(kept?.state.items||[]),...(kept?.state.tombstones||[])].map(item=>item.id));
+      const next={revision:(kept?.revision||0)+1,state:compactWorks(normalizeComposerWorks({openIds:[],activeId:'',...kept?.state,items:[...old.items.filter(item=>!known.has(item.id)),...(kept?.state.items||[])]}))};
+      works.bringIn('video',next,'comfy/video-projects');
+      if(!isDeepStrictEqual(works.read('video'),next))throw new Error('The saved video works did not read back the same from the database.');
+      await setVideoProjectsAside(videoProjects);collections.video=next;
+      if(old.left.length)console.log('AWIW kept these old video works only in the folder set aside, as they join several clips or cannot be read: '+old.left.join(', '));
+    }
+  }catch(error){videoProblem=error.message;if(collections.video)works.bringIn('video',collections.video,'');else works.forget('video');console.error('AWIW could not bring in the saved video works. Their files were kept:',error.message);}
   const store=useDatabase?null:createAtomicStateStore({path:file,initialState:{schemaVersion:2,collections}});
   let mutations=Promise.resolve();
   const get=kind=>structuredClone(collections[kind]||{revision:0,state:{items:[],openIds:[],activeId:''}});
@@ -148,13 +166,34 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
       const next={...collections,[kind]:{revision:revision+1,state:safeState}};
       const deletedNow=[...pendingArchives.values()];
       if(useDatabase)works.save(kind,next[kind]);else await store.save({schemaVersion:2,collections:next});pendingArchives.clear();
-      memoryHistory?.commit(kind,collections[kind]?.state,safeState);
+      if(kind==='video')rememberVideos(collections[kind]?.state,safeState);else memoryHistory?.commit(kind,collections[kind]?.state,safeState);
       collections=next;
-      for(const {kind:deletedKind,item} of deletedNow)announceDeleted(deletedKind,[item]);
+      for(const {kind:deletedKind,item} of deletedNow){
+        announceDeleted(deletedKind,[item]);
+        void Promise.resolve().then(()=>onWorkDeleted(deletedKind,item.id)).catch(error=>console.error('AWIW could not remove what belonged to a deleted '+deletedKind+' work:',error.message));
+      }
       // The working copies (edit pictures, start pictures, clips) only a deleted work named are deleted with it.
       for(const {kind:deletedKind,item} of deletedNow)try{void Promise.resolve(onCopiesReleased({reason:'deleted-'+deletedKind+'-work',label:item.title||item.name||item.id,text:JSON.stringify(item)})).catch(()=>{});}catch{/* never blocks the deletion */}
       return get(kind);
     });
+  }
+  // Reminique follows a video one work at a time, as a project with its takes.
+  function rememberVideos(before,after){
+    const old=new Map((before?.items||[]).map(item=>[item.id,item])),now=new Map(after.items.map(item=>[item.id,item]));
+    for(const id of new Set([...old.keys(),...now.keys()])){
+      const a=old.get(id),b=now.get(id);if(isDeepStrictEqual(a,b))continue;
+      memoryHistory?.commit('video',a&&videoProject(a),b&&videoProject(b),savedVideoFile);
+    }
+  }
+  // A take finishes after its work was saved. Its result is remembered once, when its file is known.
+  const finished=new Set();
+  function videoRunFinished(promptId){
+    const item=collections.video?.state.items.find(row=>row.snapshot.jobIds?.includes(promptId));
+    if(!memoryHistory||!item||finished.has(promptId))return;
+    const after=videoProject(item),take=after?.scenes[0].candidates.find(row=>row.promptId===promptId);
+    try{if(take?.status!=='complete')return;savedVideoFile(take);}catch{return;}
+    finished.add(promptId);
+    memoryHistory.commit('video',{...after,scenes:after.scenes.map(scene=>({...scene,candidates:scene.candidates.filter(row=>row!==take)}))},after,savedVideoFile);
   }
   // A deleted work takes the runs it alone owned along (its snapshot's jobIds). The owner of those runs follows the
   // deletions of its kind: it hears the run IDs no live work still lists, once when it starts following (works deleted
@@ -252,6 +291,8 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
   }
   return {
     reminiqueWorks: async collect => { await mutations; collect(collections); },
+    reminiqueVideos: async collect => { await mutations; return collect((collections.video?.state.items||[]).map(videoProject).filter(Boolean),savedVideoFile); },
+    videoRunFinished,
     referenceUsage,
     referencingWorks,
     referencedAssetIds:async()=>(await referenceUsage()).assetIds,
@@ -296,8 +337,9 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
         }
         throw fail(405, 'Use the exact Music writing context read or patch method.');
       }
-      const match=route.match(/^\/api\/composer\/works\/(image|music|voice|motion)$/);
+      const match=route.match(/^\/api\/composer\/works\/(image|music|voice|motion|video)$/);
       if(!match)return null;
+      if(match[1]==='video'&&videoProblem)throw fail(503,'The saved video works could not be brought in. Their files were kept unchanged; restart AWIW to try again. ('+videoProblem+')');
       if(method==='GET')return {status:200,data:get(match[1])};
       if(method==='PUT')return {status:200,data:await save(match[1],body)};
       throw fail(405,'Method not allowed.');

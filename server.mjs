@@ -317,10 +317,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const audioAssets=createRegisteredGalleryMediaResolver({gallery,mediaTypes:AUDIO_MIME,mediaLabel:'audio',maxBytes:128*1024*1024});
   const directorFilmSave=await createDirectorFilmSave({directory:resolve(dataDir,'director-film-save'),appRoot:resolve(appRoot),gallery});
   const filmSave=directorFilmSave;
-  comfy=await start('comfy',createComfyService,{memoryHistory,onCopiesReleased:releaseCopies,dataDir:resolve(dataDir),videoModelName:async settings=>{const base=value=>String(value||'').replaceAll('\\','/').split('/').at(-1).toLowerCase(),file=base(settings?.models?.primary);if(!file)return '';const row=(await videoModelPresets.list()).items.find(item=>item.recipes.includes(settings.recipeId)&&base(item.primary)===file);return row?.name||'';},appRoot:resolve(appRoot),library,referenceMutation:assetReferenceGuard.write,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),filmSave,onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
+  comfy=await start('comfy',createComfyService,{memoryHistory,onVideoRunFinished:promptId=>void Promise.resolve().then(()=>composerWorks.ready()).then(service=>service.videoRunFinished(promptId)).catch(()=>{}),onCopiesReleased:releaseCopies,dataDir:resolve(dataDir),videoModelName:async settings=>{const base=value=>String(value||'').replaceAll('\\','/').split('/').at(-1).toLowerCase(),file=base(settings?.models?.primary);if(!file)return '';const row=(await videoModelPresets.list()).items.find(item=>item.recipes.includes(settings.recipeId)&&base(item.primary)===file);return row?.name||'';},appRoot:resolve(appRoot),library,referenceMutation:assetReferenceGuard.write,readGalleryImage:id=>gallery.readImageForEdit(id),resolveGalleryVideo:videoAssets.resolve,resolveGalleryAudio:audioAssets.resolve,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options),indexVideoAsset:(filename,options)=>gallery.indexSavedFilm(filename,options),indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),filmSave,onActivity,onEnvironmentRegistered:async item=>{components?.activate();if(item.setup?.managed&&item.setup.origin==='awiw')await gallery.addManagedOutputSource?.(item);await executionEnvironments?.refresh();},externalEnvironmentBusy:id=>Boolean(modelHub?.busy(id)),promptAssist:()=>imageEditPromptAssist,imageEditGuidance:()=>imageEditGuidance,imageRemix:()=>imageRemix});
   const outsideAssetUsage=async()=>{const composer=await composerWorks.referenceUsage(),characters=await characterStudio.referenceUsage(),edits=await editVideo.referenceUsage();return{
-      assetIds:new Set([...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
-      promptIds:new Set([...(comfy.videos.projects?.referencedPromptIds?.()||[]),...composer.promptIds]),complete:characters.complete!==false};};
+      assetIds:new Set([...(studio.referencedAssetIds?.()||[]),...composer.assetIds,...characters.assetIds,...edits.assetIds,...(gallery.collectedAssetIds?.()||[])]),
+      promptIds:new Set(composer.promptIds),complete:characters.complete!==false};};
   const assetMentions=createAssetMentions({dataDir:resolve(dataDir)});
   // What the canvases use: the open canvases (cards, kept items, made cards; and which canvases hold a Character or one of
   // assetIds) and what the other stores mention (canvases in the trash, stories, voice). The one check of a Character's pictures.
@@ -431,7 +431,8 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   resolveCharacterOutput=createCharacterOutputResolver({characterStudio});
   comfy.setCharacterOutputContextValidator?.(validateCharacterOutput);
   const characterPacks=defer('characterPacks','character-packs','/api/character-studio/pack',featureFactory('characterPacks','./backend/character-pack.mjs','createCharacterPackService',()=>({dataDir:resolve(dataDir),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,'Character packs'),characterStudio,readImage:(id,options)=>gallery.readImageForEdit(id,options),indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)})),{workspace:false});
-  const composerWorks=defer('composerWorks','composer-works','/api/composer/works',featureFactory('composerWorks','./backend/composer-works.mjs','createComposerWorksService',()=>({memoryHistory,dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write,onCopiesReleased:releaseCopies})));
+  const composerWorks=defer('composerWorks','composer-works','/api/composer/works',featureFactory('composerWorks','./backend/composer-works.mjs','createComposerWorksService',()=>({memoryHistory,dataDir:resolve(dataDir),referenceMutation:assetReferenceGuard.write,onCopiesReleased:releaseCopies,
+    videoProject:item=>comfy.videos.workProject(item),onWorkDeleted:(kind,id)=>kind==='video'?comfy.videos.exports.forget(id):undefined})));
   const voiceModelContexts=async()=>{
     const environments=comfy.listEnvironments().filter(item=>item.root);
     const results=await Promise.allSettled(environments.map(async item=>resolveHubModelPaths(await comfy.getModelHubEnvironment(item.id))));
@@ -591,9 +592,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const assetDeletions=await start('assetDeletions',createAssetDeletionsService,{dataDir:resolve(dataDir),library,gallery,assertModelRemovable:modelActions.assertModelRecordRemovable,onActivity});
   const characterPermanentDelete=defer('characterPermanentDelete','character-deletion','/api/character-studio/characters',featureFactory('characterPermanentDelete','./backend/character-permanent-delete.mjs','createCharacterPermanentDelete',()=>({
     dataDir:resolve(dataDir),characterStudio,characterAssets,gallery,assetDeletions,purgeToken:characterPurgeToken,beginReferenceDeletion:assetReferenceGuard.beginDeletion,
-    assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.projects?.busy?.())throw Object.assign(failure(409,'Wait for active generation or saved-media work to finish before permanently deleting Character files.'),{code:'CHARACTER_DELETE_REFERENCE_BUSY'});},
+    assertExternalIdle:()=>{if((comfy.activityJobs?.({activeOnly:true})||[]).length||comfy.videos.exports?.busy())throw Object.assign(failure(409,'Wait for active generation or saved-media work to finish before permanently deleting Character files.'),{code:'CHARACTER_DELETE_REFERENCE_BUSY'});},
     getAssetUsage:async characterId=>{const [composer,characters,canvases]=await Promise.all([composerWorks.referenceUsage(),characterStudio.referenceUsage({excludeCharacterId:characterId}),canvasUsage()]);
-      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...canvases.assetIds,...(comfy.videos.projects?.referencedAssetIds?.()||[]),...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false&&canvases.complete!==false};},
+      return {assetIds:new Set([...composer.assetIds,...characters.assetIds,...canvases.assetIds,...(studio.referencedAssetIds?.()||[]),...(await editVideo.referenceUsage()).assetIds]),complete:characters.complete!==false&&canvases.complete!==false};},
     // A Character on an open canvas (a card of it, or one of its pictures on a card) is not deleted for good: the canvas would lose it.
     usedOnCanvases:async(characterId,assetIds)=>(await canvasUsage({characterId,assetIds})).canvases,
     // Names for the trash: the saved Create works and other Characters that still use a kept picture.
@@ -688,7 +689,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});
   importingActivity=false;
-  for(const event of comfy.videos.projects.activityEvents())activity.capture({...event,imported:true});
   activity.connect({scan:activitySources,'source-sync':()=>civitai.sourceSync.list(),'comfy-job':()=>comfy.activityJobs({activeOnly:true})});
   for(const data of assetDeletions.activityOperations())activity.capture({kind:'asset-deletion',data,imported:true});
   for(const data of assetMoves.activityOperations())activity.capture({kind:'asset-move',data,imported:true});
@@ -731,7 +731,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
         return lifecycle.closing || data.state!=='running' || activeMutations>1 || data.activeTasks.some(task=>task.id!=='http-mutations');
       } },
     memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
-    videoWorks:(id,collect)=>comfy.videos.projects.reminiqueWorks((projects,videoFile)=>{
+    videoWorks:async(id,collect)=>(await composerWorks.ready()).reminiqueVideos((projects,videoFile)=>{
       for (const project of projects) if (project.id===id) return collect([project],videoFile);
     }),
     libraryOrigin:(env,id)=>comfy.videoSources.libraryOrigin(env,id),
@@ -741,7 +741,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       composerWorks.ready().then(service=>service.reminiqueWorks(graph.composers)),
       characterStudio.ready().then(service=>service.reminiqueWorks(graph.characters)),
       editVideo.ready().then(service=>service.reminiqueWorks(graph.edits)),
-      comfy.videos.projects.reminiqueWorks(graph.videos),
+      composerWorks.ready().then(service=>service.reminiqueVideos(graph.videos)),
     ]),
   })),{workspace:false});
   // Previews trimmed to their cap and old logs dropped by themselves; ownerless copies only when asked (Settings › Storage).

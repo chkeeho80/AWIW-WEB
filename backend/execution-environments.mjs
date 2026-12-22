@@ -16,7 +16,7 @@ const ownerMatches = (operation, observed) => operation.owner?.id === observed.o
   && operation.owner?.kind === observed.owner?.kind
   && operation.adapterId === observed.adapterId && operation.environmentId === observed.environmentId;
 const kindOf = kind => EXECUTION_OPERATION_KINDS.includes(kind) ? kind
-  : ['execution', 'video-sequence'].includes(kind) ? 'generation' : 'environment-mutation';
+  : kind === 'execution' ? 'generation' : 'environment-mutation';
 
 // Registration, native jobs and native process state remain in their existing
 // owners. This service owns default selection, provenance and admission receipts;

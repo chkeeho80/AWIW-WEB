@@ -1,72 +1,154 @@
+import type {ChooseAsset,CreationContext} from './creation-context.ts';
+import {recentPictures} from './creation-context.ts';
+import {appRequest} from '../../shared/app-request.js';
+import {composerExecutionRequest,newComposerEnvironment,retainComposerEnvironment} from '../../shared/composer-execution-environment.js';
+import {composerJobEnvironment,rememberComposerJobEnvironment,restoreComposerJobEnvironments} from '../../shared/composer-job-environments.js';
+import {creationJobs,requestRefused} from './creation-jobs.ts';
+import {readEnvironments} from './comfy-environments.ts';
 import {reportEngineError} from '../../shared/comfy-engine.js';
-import {VideoProjects,blank,videoText as tr,route,type Project,type Clip,type Draft,type Media,type Take} from './video-projects.ts';
 import {videoComposerCatalog,videoModelChoices,selectVideoModelChoice} from '../../shared/composer-video-models.js';
 import {resetVideoSources,restoreVideoDraft,videoRecipeDraft} from '../../shared/composer-video-settings.js';
-import {videoAuthoringFingerprint} from '../../shared/composer-video-project-state.js';
 import {videoSetupReason} from '../../shared/video-setup.js';
-import {isReadOnlyVideoProject,videoArchiveItems} from '../../shared/video-archive.js';
 import {isH3VideoRecipe} from '../../shared/composer-video-recipe-family.js';
 import {matchingVideoPreset,videoPresetDraft,videoPresetRecipe,fetchVideoPresets,sendVideoPreset} from '../../shared/video-presets.js';
 import {valid,path} from '../../shared/video-notice.js';
 import {VIDEO_REFERENCE_FIELDS,canAddVideoReference} from '../../shared/video-references.js';
 import {videoFile,videoFileIndex,safeVideoAudioUrl} from '../../shared/video-media.js';
-import {recentPictures} from './creation-context.ts';
-import {libraryHasResult,withoutDeletedOutputs} from '../../shared/create-library-check.js';
-import {resolveVideoExecution} from '../../shared/composer-video-execution.js';
+import {libraryHasResult} from '../../shared/create-library-check.js';
+import {videoProgress} from '../../shared/composer-video-execution.js';
 import {imageReader,stopReading} from './image-reader.ts';
 import {createLoraSource} from './create-loras.ts';
+import {t} from '../../shared/i18n.js';
+import '../../shared/locales/composer-video.js';
+
+export const videoText=(key:string,values?:Record<string,unknown>)=>t('composerVideo.'+key,values);
+const tr=videoText;
+export const route=(id:string)=>'/api/comfy/environments/'+encodeURIComponent(id)+'/video';
+export type Draft=ReturnType<typeof restoreVideoDraft>;
+type Media={filename?:string;url?:string;revision?:string;duration?:number;width?:number;height?:number;fps?:number;index?:number;assetId?:string;role?:string};
+export type Take={promptId:string;status:string;finishedAt?:string;createdAt?:string;submittedAt?:string;connectionError?:unknown;environmentId?:string;name?:string;files?:Media[];
+  assetRegistrations?:Record<number,{status:string;assetId?:string}>;settings?:Draft;graph?:object;prompt?:object;error?:string};
+type Source={kind:string;assetId?:string;promptId?:string;fileIndex?:number;environmentId?:string};
+/** One video as the screen shows it: a take, a clip that was brought in, or a result of another work being looked at. */
+export type Clip={id:string;name:string;source:Source;sourceInfo?:Media;trimStart:number;trimEnd:number|null};
+type Track={source:{kind:string;assetId?:string;uploadId?:string};sourceInfo?:Media;[key:string]:unknown};
+type Export={id:string;environmentId:string;status:string;format:string;url?:string;assetId?:string;saveStatus?:string;outputAvailable?:boolean};
+type Env={id:string;name:string;executionBinding?:object};
+/** One saved work is one video: how it is made, the runs made for it (by number only) and how the chosen one is finished.
+    environmentId is the ComfyUI the next run uses; sourceEnvironmentId keeps the pictures, clips and sounds put into it. */
+export type VideoWork={environmentId:string;executionBinding:object|null;sourceEnvironmentId:string;draft:Draft;random:boolean;moves:object|null;
+  jobIds:string[];jobEnvironments:Record<string,string>;selectedJobId:string;generationUncertain:boolean;submittedAt:string;
+  takeNames:Record<string,string>;hiddenJobIds:string[];clip:{source:Source;name:string}|null;trim:{start:number;end:number|null}|null;audioTrack:Track|null};
+export type VideoContext=CreationContext<VideoWork>&{
+  chooseAsset?:ChooseAsset;launcher?:()=>void;openWorkflow?:(value:object)=>void;
+  preparation?:(info:unknown)=>{title:string;detail:string}|null;
+};
+/** What the screen does with the saved work around this session. */
+type Host={id:()=>string;title:()=>string;repaint:()=>void;save:(edit?:boolean)=>void;fill:(apply:()=>void)=>void;
+  open:(work:VideoWork,title?:string)=>Promise<unknown>};
 
 type Recipe=NonNullable<Parameters<typeof restoreVideoDraft>[1]>&{
   name:string;models?:Record<string,string[]>;supportsLastFrame?:boolean;limits?:Record<string,{min:number;max:number;step:number}>;
   decodingProfiles?:{id:string;name:string}[];audioSupport?:{available:boolean};samplers?:string[]
 };
-type Source=Media&{id:string;name?:string};
+type Material=Media&{id:string;name?:string};
 export type Preset={id:string;name:string;primary:string;recipes:string[];steps:number|null;sampler:string;loras:{name:string;strengthModel:number;strengthClip?:number;phase?:string}[]};
 type MovePlan={prompt:string;camera:string;scene:unknown;first:unknown;sounds:unknown;after:unknown;has:unknown;times?:unknown;moves:{en:string;ko:string;extra?:unknown}[]};
 type Receipt={version:string;acknowledged:boolean;licenseUrl:string;requestUrl:string};
 type Kind=keyof typeof VIDEO_REFERENCE_FIELDS;
 const refKeys=Object.entries(VIDEO_REFERENCE_FIELDS) as [Kind,string][];
-type Incoming={assetId?:string;sourceId?:string;promptId?:string;fileIndex?:number;environmentId?:string;name?:string;settings?:Draft};
-const catalogKey='awiw.composer.video.catalog.v1';
+export type Incoming={assetId?:string;sourceId?:string;promptId?:string;fileIndex?:number;environmentId?:string;name?:string;settings?:Draft};
+const catalogKey='awiw.composer.video.catalog.v1',settingsKey='awiw.composer.video.settings.v1';
 const fresh=(r:Recipe)=>restoreVideoDraft({...r.defaults,recipeId:r.id,mode:r.modes?.includes('text')?'text':r.modes?.[0]||'text'},r);
 const ready=(r:Recipe)=>videoModelChoices(r,fresh(r)).current.ready;
-const initial=(rows:Recipe[])=>{
-  return rows.find(r=>r.id==='fasth3-omni'&&ready(r))||rows.find(ready)||rows.find(r=>r.available)||rows[0];
-};
-const item=(value:{project?:Project}|Project):Project=>('project' in value?value.project:value) as Project;
+const initial=(rows:Recipe[])=>rows.find(r=>r.id==='fasth3-omni'&&ready(r))||rows.find(ready)||rows.find(r=>r.available)||rows[0];
+const validId=(id:unknown)=>typeof id==='string'&&/^[\w-]{1,200}$/.test(id);
+const active=(j:Take)=>['queued','running','canceling','preparing'].includes(j.status);
+const materials=(d:Draft)=>[d.sourceId,d.lastSourceId,d.guideSourceId,...refKeys.flatMap(([,key])=>(d[key]||[]) as string[])].filter(Boolean);
+function restoreVideoWork(v:Partial<VideoWork>={}):VideoWork{
+  const environmentId=v.environmentId||'',jobIds=[...new Set((v.jobIds||[]).filter(validId))];
+  return {environmentId,executionBinding:v.executionBinding??null,sourceEnvironmentId:v.sourceEnvironmentId||environmentId,
+    draft:restoreVideoDraft(v.draft),random:v.random!==false,moves:v.moves||null,jobIds,
+    jobEnvironments:restoreComposerJobEnvironments(v.jobEnvironments,jobIds,environmentId),selectedJobId:jobIds.includes(v.selectedJobId||'')?v.selectedJobId!:'',
+    generationUncertain:v.generationUncertain===true,submittedAt:v.submittedAt||'',takeNames:{...v.takeNames},hiddenJobIds:[...v.hiddenJobIds||[]],
+    clip:v.clip?.source?v.clip:null,trim:v.trim||null,audioTrack:v.audioTrack||null};
+}
+/** Something of the person's own is in it. Settings alone do not make a work; they are only remembered for the next one. */
+export const authoredVideo=(v:VideoWork)=>!!(v.draft?.prompt?.trim()||v.draft?.negativePrompt?.trim()||materials(v.draft).length||v.moves||v.jobIds?.length||v.clip||v.audioTrack||v.generationUncertain);
 
-export class VideoSession extends VideoProjects {
+export class VideoSession {
+  work:VideoWork;
+  ctx:VideoContext;
+  private host:Host;
+  private lifetime=new AbortController();
   /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
-  asked=false;
-  recipes:Recipe[]=[];presets:Preset[]=[];samplers:string[]=[];loras:string[]=[];online=false;outputRoot='';
+  asked=false;loading=true;transition=false;online=false;storageError=false;error='';
+  environments:Env[]=[];builtin?:unknown;
+  recipes:Recipe[]=[];presets:Preset[]=[];samplers:string[]=[];loras:string[]=[];outputRoot='';
+  sources=new Map<string,Material>();
+  jobs:Take[]=[];others:Clip[]=[];exports:Export[]=[];
+  private recent:Take[]=[];
+  private peek?:Clip;
+  private clipInfo?:Media;private clipJob?:Take;
+  private submitting=false;private canceling=false;
+  private query=0;private history=0;private timer?:number;
+  private railKey='';private railChecked=0;
+  private catalogOf='';private restored?:VideoWork;private settled?:VideoWork;private consulted?:VideoWork;
+  private choices=new Map<string,Pick<Parameters<typeof videoRecipeDraft>[1],'models'|'input'|'decodingProfileId'>>();
+  constructor(ctx:VideoContext,host:Host){
+    this.ctx=ctx;this.host=host;
+    let last;try{last=JSON.parse(ctx.storage?.getItem(settingsKey)||'null')}catch{this.storageError=true}
+    this.work=restoreVideoWork({draft:last?.draft,random:last?.random});
+    try{const known=JSON.parse(ctx.storage?.getItem(catalogKey)||'null');if(known?.environmentId){this.catalog(known.catalog);this.catalogOf=known.environmentId}}catch{this.storageError=true}
+    void this.readPresets().catch(this.fail);
+  }
+  get id(){return this.host.id()}
+  get signal(){return this.lifetime.signal}
+  get draft(){return this.work.draft}
+  get execution(){return this.work.environmentId}
+  get owner(){return this.work.sourceEnvironmentId||this.work.environmentId}
+  get uncertain(){return this.work.generationUncertain}
   get recipe(){return this.recipes.find(r=>r.id===this.draft.recipeId)}
   get loraSource(){return createLoraSource(()=>this.draft,()=>this.execution,()=>[this.draft.models.primary,this.draft.models.secondary].filter(Boolean),this.ctx.fetcher||fetch,this.signal,tr('unavailable'))}
-  sources=new Map<string,Source>();
-  jobs:Take[]=[];
-  selected?:Clip;
-  private hidden=new Set<string>();
-  others:Clip[]=[];
-  private railKey='';
-  private railChecked=0;
-  private pollTimer?:number;
-  private polling=false;
-  private choices=new Map<string,Pick<Parameters<typeof videoRecipeDraft>[1],'models'|'input'|'decodingProfileId'>>();
-  uncertain=false;
-  override get locked(){return this.uncertain||super.locked}
-  async reconnect(){
-    if(!this.uncertain||super.locked||this.polling)return;
-    await this.exclusive(()=>this.refresh());
-    if(this.online&&await this.poll()){
-      this.uncertain=false;this.error='';this.repaint();
-    }
+  get running(){return this.jobs.find(active)}
+  get exporting(){return this.exports.some(x=>['queued','running','exporting'].includes(x.status))}
+  get busy(){return this.submitting||this.canceling||this.transition||!!this.running||this.exporting}
+  get locked(){return this.loading||this.busy||this.uncertain||this.signal.aborted}
+  canEdit(){return !this.locked&&!this.approvalNeeded()}
+  private repaint=()=>this.host.repaint();
+  fail=(e:unknown)=>{if(!this.signal.aborted&&(e as Error)?.name!=='AbortError'){this.error=(e as Error)?.message||String(e);this.repaint()}};
+  changed(){this.host.save(true)}
+  private async request(url:string,body?:unknown,signal=this.signal){
+    const data=await appRequest(url,{body,signal,fetcher:this.ctx.fetcher,isCurrent:()=>!signal.aborted});
+    signal.throwIfAborted();return data;
   }
-  private stamp=0;
-  private approved?:Project;
+  async exclusive<T>(task:()=>Promise<T>){
+    if(this.transition||this.signal.aborted)throw Error(tr('projectBusy'));
+    this.transition=true;this.error='';this.repaint();
+    const {signal}=this;
+    try{return await task()}finally{if(!signal.aborted){this.transition=false;this.repaint()}}
+  }
+  // A new work starts from the settings used last, also on the next visit. Settings alone are not kept as a work.
+  private get settings(){return {draft:{...resetVideoSources(this.draft),prompt:'',negativePrompt:''},random:this.work.random}}
+  remember(){
+    if(this.draft.recipeId)try{this.ctx.storage?.setItem(settingsKey,JSON.stringify(this.settings))}catch{this.storageError=true}
+  }
+  fresh(){return restoreVideoWork({...newComposerEnvironment(this.environments,this.execution),...this.settings})}
+  duplicate(value:VideoWork){
+    return restoreVideoWork({...value,jobIds:[],jobEnvironments:{},selectedJobId:'',generationUncertain:false,submittedAt:'',takeNames:{},hiddenJobIds:[],trim:value.clip?value.trim:null});
+  }
+  install(value:VideoWork){
+    this.dispose();this.lifetime=new AbortController();this.work=restoreVideoWork(value);
+    this.sources.clear();this.choices.clear();
+    this.jobs=[];this.others=[];this.exports=[];this.recent=[];this.railKey='';
+    this.peek=this.clipInfo=this.clipJob=undefined;this.approved=this.restored=this.settled=this.consulted=undefined;
+    this.asked=this.transition=this.submitting=this.canceling=false;this.loading=true;this.error='';
+  }
+  dispose(){this.consent(false);this.cancel();clearTimeout(this.timer);this.query++;this.history++;this.lifetime.abort()}
+  private approved?:VideoWork;
   notice?:Receipt;
   private decide?:(consent:boolean)=>void;
-  approvalNeeded(){return !this.readOnly&&isH3VideoRecipe({id:this.draft.recipeId})&&this.approved!==this.project}
-  protected writable(){return super.writable()&&!this.approvalNeeded()}
-  canEdit(){return super.canEdit()&&!this.approvalNeeded()}
+  approvalNeeded(){return isH3VideoRecipe({id:this.draft.recipeId})&&this.approved!==this.work}
   consent(answer:boolean){this.decide?.(answer)}
   private async authorize(draft:Draft){
     if(!isH3VideoRecipe({id:draft.recipeId}))return true;
@@ -81,7 +163,7 @@ export class VideoSession extends VideoProjects {
     return !!valid(result)&&result.acknowledged&&result.version===license.version;
   }
   async review(){
-    if(await this.authorize(this.draft)){this.approved=this.project;this.changed()}
+    if(await this.authorize(this.draft)){this.approved=this.work;this.changed()}
   }
   private catalog(data:Record<string,unknown>){
     const catalog=videoComposerCatalog(data);
@@ -89,79 +171,74 @@ export class VideoSession extends VideoProjects {
     this.outputRoot=catalog.options?.output?.root||'';this.recipes=catalog.recipes;this.loras=catalog.options?.loras||catalog.loras||[];
   }
   async refresh(){
-    const previous=this.execution;
-    await this.environmentsList();
-    if(!this.execution){this.online=false;this.asked=!this.loading;return}
-    if(previous!==this.execution){this.recipes=[];this.loras=[];this.online=this.asked=false}
-    let data;
-    try{data=await this.request(route(this.execution)+'/catalog')}
-    catch(error){this.online=false;if(reportEngineError(this.execution,error))return;throw error}
-    finally{this.asked=!this.loading} // the first opening is answered once its work is on show (start)
-    this.catalog(data);this.online=true;
-    if(!this.loading&&this.transient&&!this.draft.recipeId){
-      const r=initial(this.recipes);
-      if(r){
-        const clean=!this.dirty;
-        this.initializeRecipe(r);
-        if(clean)this.resetBase();
-        if(this.approvalNeeded()&&await this.authorize(this.draft))this.approved=this.project;
-        this.changed();
-      }
-    }
-    try{this.ctx.storage?.setItem(catalogKey,JSON.stringify({environmentId:this.execution,catalog:data}))}catch{this.storageError=true}
-  }
-  async start(params:URLSearchParams){
+    const seq=++this.query,w=this.work,now=()=>seq===this.query;
+    this.loading=true;this.error='';this.repaint();
     try{
-      try{const known=JSON.parse(this.ctx.storage?.getItem(catalogKey)||'null');if(known?.environmentId&&known.environmentId===this.saved.generationEnvironmentId){this.execution=known.environmentId;this.catalog(known.catalog)}}catch{this.storageError=true}
-      const query=params.get('project');
-      const resume=this.ctx.restoreCurrent&&!query&&params.get('newWork')!=='1';
-      const env=this.saved.environmentId||'';
-      const id=query||resume&&this.saved.projectRefs[env]?.id;
-      const presets=this.readPresets().catch(this.fail);
-      const list=id?this.listAll().catch(this.fail):Promise.resolve();
-      await Promise.all([this.refresh().catch(this.fail),list,presets]);
-      this.signal.throwIfAborted();
-      const error=this.error;
-      if(id&&this.summaries.some(p=>p.id===id))await this.load(id);
-      else {
-        const d=restoreVideoDraft(resume?this.saved.draft:undefined);
-        if(params.get('newWork')==='1')d.prompt=(params.get('idea')||'').trim().slice(0,2000);
-        await this.activate(blank(d,undefined,resume?this.saved.random:true),this.execution);
-        if(resume)this.edited=!!this.saved.edited;
-        if(id)this.error=tr('savedWorkEnvironmentUnavailable');
-        if(d.prompt)this.changed();
-      }
-      this.error||=error;
-    }catch(e){this.fail(e)}
-    finally{this.loading=false;this.asked=true;this.repaint()}
-    if(this.signal.aborted)return;
-    await this.poll();
-    this.pollTimer=window.setInterval(()=>{if(!document.hidden)void this.poll()},this.ctx.pollMs||2000);
-    this.ctx.watch?.(()=>{if(!this.locked)void this.exclusive(()=>this.refresh()).catch(this.fail)},this.signal);
+      const list=await readEnvironments(this.signal);
+      if(!now())return false;
+      this.environments=list.items;this.builtin=list.builtin;
+      const target={environmentId:w.environmentId,executionBinding:w.executionBinding,environments:this.environments};
+      retainComposerEnvironment(target,{busy:!!this.running||this.submitting||this.exporting||this.uncertain});
+      this.host.fill(()=>{
+        w.environmentId=target.environmentId;w.executionBinding=target.executionBinding;
+        // An empty work has nothing kept anywhere yet, so what is put into it goes where it will be made.
+        if(!authoredVideo(w)||!w.sourceEnvironmentId)w.sourceEnvironmentId=w.environmentId;
+      });
+      const env=w.environmentId;
+      if(this.catalogOf!==env){this.recipes=[];this.loras=[];this.online=this.asked=false}
+      await Promise.all([env?this.readCatalog(env,now):this.online=false,this.restore(w).catch(this.fail),this.poll()]);
+      if(!now())return false;
+      await this.settle(w);
+      return now();
+    }catch(e){if(now())this.fail(e);return false}
+    finally{if(now()){this.loading=false;this.asked=true;this.repaint();this.schedule()}}
   }
-  private initializeRecipe(r:Recipe){
-    this.scene.settings={...fresh(r),prompt:this.draft.prompt,negativePrompt:this.draft.negativePrompt};
+  private async readCatalog(env:string,now:()=>boolean){
+    try{
+      const data=await this.request(route(env)+'/catalog');
+      if(!now())return;
+      this.catalog(data);this.catalogOf=env;this.online=true;
+      try{this.ctx.storage?.setItem(catalogKey,JSON.stringify({environmentId:env,catalog:data}))}catch{this.storageError=true}
+    }catch(e){if(!now())return;this.online=false;if(!reportEngineError(env,e))this.fail(e)}
   }
-  protected async activate(p:Project,env:string,restore=false){
-    this.followRun=undefined;this.cancel();this.stamp++;this.selected=undefined;this.jobs=[];this.others=[];this.railKey='';this.hidden.clear();this.sources.clear();this.approved=undefined;
-    this.choices.clear();this.select(p,env,restore);
-    if(!this.readOnly){
-      const r=initial(this.recipes);
-      if(this.transient&&!this.draft.recipeId&&r)this.initializeRecipe(r);
-      else this.scene.settings=restoreVideoDraft(this.draft,this.recipe);
-      if(!restore||!this.dirty||!this.saved.recovery[env+':'+p.id])this.resetBase();
-      if(this.approvalNeeded()&&await this.authorize(this.draft))this.approved=this.project;
-      await this.restoreSources(this.draft,env,this.sources);
-      const track=p.audioTrack;
-      if(track&&!track.sourceInfo?.duration)await this.audio(track.source,track.sourceInfo?.revision);
+  // What the work names by number is read once each time it is opened.
+  private async restore(w:VideoWork){
+    if(this.restored===w)return;
+    this.restored=w;
+    const track=w.audioTrack,clip=w.clip;
+    if(!this.environments.some(e=>e.id===this.owner)&&(materials(w.draft).length||clip))throw Error(tr('savedWorkEnvironmentUnavailable'));
+    await Promise.all([this.restoreSources(w.draft,this.owner,this.sources),
+      track&&!track.sourceInfo?.duration?this.audio(track.source,track.sourceInfo?.revision):null,clip?this.readClip(clip.source):null]);
+  }
+  private async readClip(source:Source){
+    const info:Media=await this.request(route(this.owner)+'/probe',{source});
+    const job=source.promptId?await this.request(route(source.environmentId||this.owner)+'/jobs/'+encodeURIComponent(source.promptId)).catch(()=>null):null;
+    if(this.work.clip?.source!==source)return;
+    this.clipInfo=info;this.clipJob=job?.job||job||undefined;this.repaint();
+  }
+  private async settle(w:VideoWork){
+    if(this.recipes.length&&this.settled!==w){
+      this.settled=w;
+      const first=w.draft.recipeId?null:initial(this.recipes);
+      this.host.fill(()=>{w.draft=first?{...fresh(first),prompt:w.draft.prompt,negativePrompt:w.draft.negativePrompt}:restoreVideoDraft(w.draft,this.recipe)});
     }
-    this.selected=this.items.find(c=>c.id===this.clipId)||this.items[0]||this.candidates.find(c=>c.source.promptId===this.scene.selectedCandidateId);
-    if(!this.selected&&this.project.run?.status==='running')this.followRun=this.project.run.id;
-    this.repaint();
+    if(w.draft.recipeId&&this.consulted!==w){
+      this.consulted=w;
+      if(this.approvalNeeded()&&await this.authorize(w.draft))this.approved=w;
+    }
+  }
+  private schedule(){
+    clearTimeout(this.timer);
+    if(this.signal.aborted)return;
+    this.timer=window.setTimeout(()=>{
+      if(this.signal.aborted)return;
+      if(document.hidden||this.loading)return this.schedule();
+      void this.poll();
+    },this.ctx.pollMs??2000);
   }
   async changeModel(id:string,preset?:Preset,mode?:string){
     const r=this.recipes.find(r=>r.id===(preset?videoPresetRecipe(preset,id):id));
-    if(!r||this.readOnly||this.locked||this.conflict)return false;
+    if(!r||this.locked)return false;
     if(preset&&!r.models?.primary?.includes(preset.primary))throw Error(tr('presetFileMissing',{file:preset.primary}));
     return this.exclusive(async()=>{
       const d=this.draft;
@@ -196,9 +273,9 @@ export class VideoSession extends VideoProjects {
       const picture=next.mode==='reference'?next.referenceSourceIds?.[0]:next.sourceId;
       if(d.mode!==next.mode||this.pictureId!==(picture||'')){
         if(this.plan&&this.moves?.line)next.prompt=this.moves.line;
-        this.scene.moves=null;
+        this.work.moves=null;
       }
-      this.approved=this.project;this.scene.settings=next;this.changed();return true;
+      this.approved=this.work;this.work.draft=next;this.changed();return true;
     });
   }
   async readPresets(){
@@ -209,11 +286,11 @@ export class VideoSession extends VideoProjects {
     await sendVideoPreset(this.ctx.fetcher||fetch,!body?'DELETE':id?'PUT':'POST',id?'/'+encodeURIComponent(id):'',body);
     await this.readPresets();
   }
-  private async source(env:string,body:object):Promise<Source>{
+  private async source(env:string,body:object):Promise<Material>{
     const data=await this.request(route(env)+'/sources',body);const value=data.source||data;
     if(!value.id)throw Error(tr('referenceMissing'));return value;
   }
-  private async restoreSources(d:Draft,env:string,store:Map<string,Source>){
+  private async restoreSources(d:Draft,env:string,store:Map<string,Material>){
     const ids:[string,Kind][]=[...[d.sourceId,d.lastSourceId,d.guideSourceId].filter(Boolean).map(id=>[id!,'image'] as [string,Kind]),
       ...refKeys.flatMap(([kind,key])=>((d[key]||[]) as string[]).map(id=>[id,kind] as [string,Kind]))];
     await Promise.all(ids.map(async([sourceId,mediaType])=>{
@@ -223,12 +300,12 @@ export class VideoSession extends VideoProjects {
   remaining(kind:Kind){return 15-((this.draft[VIDEO_REFERENCE_FIELDS[kind]]||[]) as string[]).reduce((n,id)=>n+(this.sources.get(id)?.duration||0),0)}
   pictures(favorite:boolean){return recentPictures(url=>this.request(url),favorite)}
   private async describePicture(assetId:string){
-    const id=this.pictureId,scene=this.scene;
+    const id=this.pictureId,work=this.work;
     if(!id||!assetId||this.moves?.pictureText)return;
     const data=await this.request('/api/gallery/images/'+encodeURIComponent(assetId)).catch(()=>null);
     const prompt=String(data?.metadata?.positive||'').trim().slice(0,4000);
-    if(prompt&&scene===this.scene&&id===this.pictureId&&!this.moves?.pictureText&&!this.signal.aborted){
-      scene.moves={...this.moves,pictureText:prompt};this.changed();
+    if(prompt&&work===this.work&&id===this.pictureId&&!this.moves?.pictureText&&!this.signal.aborted){
+      work.moves={...this.moves,pictureText:prompt};this.changed();
     }
   }
   async attach(role:Kind|'sourceId'|'lastSourceId'|'guideSourceId',body:{assetId?:string;dataUrl?:string;name?:string;trimStart?:number;trimEnd?:number}){
@@ -248,248 +325,245 @@ export class VideoSession extends VideoProjects {
       this.changed();
     });
   }
+  /** Something sent here from another screen, or the settings of a take used again, begins a new work. */
   async handoff(kind:'image'|'settings'|'video',value:Incoming){
     if(this.locked)return false;
-    return this.exclusive(async()=>{
-      await this.flush();
+    const next=await this.exclusive(async()=>{
       const env=value.environmentId||this.owner||this.execution;
       if(!env||!this.environments.some(e=>e.id===env))throw Error(tr('savedWorkEnvironmentUnavailable'));
-      let draft=resetVideoSources(this.draft),name=value.name||tr('untitledVideo');
-      const extra:{timeline?:Clip[]}={};
+      const work=this.fresh();
+      work.sourceEnvironmentId=env;
+      let title:string|undefined,picture='';
       if(kind==='video'){
-        if(!value.assetId)return false;
+        if(!value.assetId)return;
         // An imported clip has no starting picture. Prefer a runnable text recipe
-        // for an untouched draft, without changing a user's choice or a saved project.
-        if(this.transient&&!this.dirty&&!this.edited&&this.recipe===initial(this.recipes)){
-          const text=this.recipes.filter(r=>r.modes?.includes('text'));
-          const model=text.find(ready)||text.find(r=>r.available);
-          if(model)draft=fresh(model);
+        // for an untouched work, without changing a model the person chose.
+        if(!authoredVideo(this.work)&&this.recipe===initial(this.recipes)){
+          const text=this.recipes.filter(r=>r.modes?.includes('text')),model=text.find(ready)||text.find(r=>r.available);
+          if(model)work.draft=fresh(model);
         }
-        extra.timeline=[{id:'clip-'+crypto.randomUUID(),name,source:{kind:'asset',assetId:value.assetId},trimStart:0,trimEnd:null}];
+        const name=title=String(value.name||tr('untitledVideo'));
+        work.clip={source:{kind:'asset',assetId:value.assetId},name};
       }else if(kind==='image'){
         const {assetId,sourceId,promptId,fileIndex}=value;
-        if(!assetId&&!sourceId&&!(promptId&&Number.isInteger(fileIndex)))return false;
-        const x=await this.source(env,assetId?{assetId}:sourceId?{sourceId}:{promptId,fileIndex});
-        const rows:Recipe[]=env===this.execution?this.recipes:videoComposerCatalog(await this.request(route(env)+'/catalog')).recipes;
-        const r=rows.find(r=>r.id===draft.recipeId&&r.modes?.includes('image'))||rows.find(r=>r.available&&r.modes?.includes('image'))||rows.find(r=>r.modes?.includes('image'));
+        if(!assetId&&!sourceId&&!(promptId&&Number.isInteger(fileIndex)))return;
+        const x=await this.source(env,assetId?{assetId}:sourceId?{sourceId}:{promptId,fileIndex}),rows=this.recipes.filter(r=>r.modes?.includes('image'));
+        const r=rows.find(r=>r.id===work.draft.recipeId)||rows.find(ready)||rows.find(r=>r.available)||rows[0];
         if(!r)throw Error(tr('unavailable'));
-        name=(x.name||name).replace(/\.[^./\\]+$/,'');
-        draft={...(env===this.owner&&r.id===draft.recipeId?draft:fresh(r)),mode:'image',sourceId:x.id,prompt:'',negativePrompt:''};
+        title=(x.name||value.name||tr('untitledVideo')).replace(/\.[^./\\]+$/,'');picture=assetId||'';
+        work.draft={...(r.id===work.draft.recipeId?work.draft:fresh(r)),mode:'image',sourceId:x.id};
       }else{
-        if(!value.settings||typeof value.settings.recipeId!=='string')return false;
-        draft=restoreVideoDraft(value.settings,this.recipes.find(r=>r.id===value.settings?.recipeId));
-        await this.restoreSources(draft,env,new Map());
+        if(!value.settings||typeof value.settings.recipeId!=='string')return;
+        work.draft=restoreVideoDraft(value.settings,this.recipes.find(r=>r.id===value.settings?.recipeId));work.random=false;
+        await this.restoreSources(work.draft,env,new Map());
       }
-      if(!await this.authorize(draft))return false;
-      const data=await this.request(route(env)+'/projects',this.bound(env,{draft,name:name.slice(0,160),random:kind!=='settings',...extra}));
-      await this.activate(item(data),env);
-      if(kind==='image'&&value.assetId)await this.describePicture(value.assetId);
-      return true;
+      if(await this.authorize(work.draft))return {work,title:title?.slice(0,160),picture};
     });
+    if(!next||!await this.host.open(next.work,next.title))return false;
+    if(next.picture)await this.describePicture(next.picture);
+    return true;
   }
   async audio(source:{kind:string;assetId?:string;uploadId?:string},revision?:string){
-    const data=await this.request(route(this.owner)+'/audio/probe',{source,...(revision?{sourceRevision:revision}:{})});
-    const info=data.sourceInfo||data;
-    if(!safeVideoAudioUrl(info.url)||revision&&info.revision!==revision)throw Error(tr('unavailable'));
-    this.project.audioTrack={...(revision?this.project.audioTrack:{}),source,sourceInfo:info};
+    this.useAudio(source,await this.request(route(this.owner)+'/audio/probe',{source,...(revision?{sourceRevision:revision}:{})}),revision);
   }
   async uploadAudio(body:object){
-    const data=await this.request(route(this.owner)+'/audio/sources',body);
-    if(!safeVideoAudioUrl(data.sourceInfo?.url))throw Error(tr('unavailable'));
-    this.project.audioTrack={source:data.source,sourceInfo:data.sourceInfo};
+    const info=await this.request(route(this.owner)+'/audio/sources',body);
+    this.useAudio(info.source,info);
+  }
+  private useAudio(source:Track['source'],info:Track['sourceInfo'],revision?:string){
+    if(!safeVideoAudioUrl(info?.url)||revision&&info?.revision!==revision)throw Error(tr('unavailable'));
+    this.work.audioTrack={...(revision?this.work.audioTrack:{}),source,sourceInfo:info};
   }
   get reason(){
-    const d=this.draft;
     if(this.uncertain)return tr('networkHelp');
-    if(!this.online||this.locked||this.readOnly||this.approvalNeeded())return tr(this.busy?'projectBusy':this.loading?'checking':'unavailable');
-    if(this.conflict)return tr('saveConflict');
-    return this.setup()||(!d.prompt.trim()?tr('promptRequired'):'');
+    if(!this.online||this.locked||this.approvalNeeded())return tr(this.busy?'projectBusy':this.loading?'checking':'unavailable');
+    return this.setup()||(!this.draft.prompt.trim()?tr('promptRequired'):'');
   }
-  private setup(){const d=this.draft;return videoSetupReason({catalog:{recipes:this.recipes},sceneId:this.scene.id,source:this.sources.get(d.sourceId),
-      lastSource:this.sources.get(d.lastSourceId),guideSource:this.sources.get(d.guideSourceId||'')},this.scene,(id:string)=>this.sources.get(id),tr)}
-  get progress(){return resolveVideoExecution({project:this.project,jobs:this.jobs,selected:this.job,loading:this.loading,ready:this.online,reason:this.reason})}
-  private fromJob=(job:Take)=>{
-    const file=videoFile(job);
-    return {kind:'job',promptId:job.promptId,fileIndex:Math.max(0,videoFileIndex(job,file)),...(job.environmentId&&job.environmentId!==this.owner?{environmentId:job.environmentId}:{})};
-  };
-  get items():Clip[]{
-    if(!this.readOnly)return this.project.timeline;
-    return videoArchiveItems(this.project,{sourceForCandidate:this.fromJob}) as Clip[];
+  private setup(){
+    const d=this.draft,id=this.id;
+    return videoSetupReason({catalog:{recipes:this.recipes},sceneId:id,source:this.sources.get(d.sourceId),lastSource:this.sources.get(d.lastSourceId),
+      guideSource:this.sources.get(d.guideSourceId||'')},{id,settings:d},(key:string)=>this.sources.get(key),tr);
   }
-  private clips(jobs:Take[]){
-    const results=new Map<string,Clip>();
-    for(const job of jobs){
-      const source=this.fromJob(job),id=this.sourceKey(source);
-      if(results.has(id)||this.hidden.has(job.promptId)||this.project.hiddenJobIds.includes(job.promptId))continue;
-      const name=this.project.clipNames.find(n=>this.sourceKey(n.source)===id)?.name||job.name||videoFile(job)?.filename||job.promptId;
-      results.set(id,{id,name,source,sourceInfo:videoFile(job)});
-    }
-    return Array.from(results.values());
+  get progress(){
+    return videoProgress({job:this.running||(this.peek?undefined:this.job),submitting:this.submitting,canceling:this.canceling,uncertain:this.uncertain,
+      loading:this.loading,ready:this.online,reason:this.reason});
   }
-  get candidates(){return this.clips(this.project.scenes.flatMap(s=>s.candidates||[]))}
+  jobEnvironment(id:string){return composerJobEnvironment(this.work,id)}
+  private take(job:Take):Clip{
+    const file=videoFile(job),env=job.environmentId||this.owner;
+    const source={kind:'job',promptId:job.promptId,fileIndex:Math.max(0,videoFileIndex(job,file)),...(env===this.owner?{}:{environmentId:env})};
+    return {id:env+':'+job.promptId,name:this.work.takeNames[job.promptId]||job.name||file?.filename||job.promptId,source,sourceInfo:file,trimStart:0,trimEnd:null};
+  }
+  /** The clip brought in from the Library or from another work. */
+  private get brought():Clip|undefined{
+    const clip=this.work.clip;
+    return clip?{id:'clip:'+(clip.source.assetId||clip.source.promptId),name:clip.name,source:clip.source,sourceInfo:this.clipInfo,trimStart:0,trimEnd:null}:undefined;
+  }
+  get candidates(){return [...this.jobs.map(j=>this.take(j)),...(this.brought?[this.brought]:[])]}
+  get selected():Clip|undefined{
+    if(this.peek)return this.peek;
+    const job=this.jobs.find(j=>j.promptId===this.work.selectedJobId),clip=job?this.take(job):this.brought,trim=this.work.trim;
+    return clip&&trim?{...clip,trimStart:trim.start,trimEnd:trim.end}:clip;
+  }
+  jobFor(clip?:Clip){
+    const id=clip?.source.promptId;
+    return id?[...this.jobs,...this.recent,...(this.clipJob?[this.clipJob]:[])].find(j=>j.promptId===id):undefined;
+  }
+  get job(){return this.jobFor(this.selected)}
+  get file(){return this.selected?.sourceInfo}
+  choose(c:Clip){
+    const w=this.work,id=c.source.promptId||'';
+    if(this.others.some(row=>row.id===c.id)){this.peek=c;this.repaint();return}
+    this.peek=undefined;
+    const next=c.id===this.brought?.id?'':id;
+    if(next!==w.selectedJobId&&this.canEdit()){w.selectedJobId=next;w.trim=null;this.changed()}
+    this.repaint();
+  }
+  // Finishing a result of another work here brings it into this one. The other work keeps it too.
+  private bring(){
+    const c=this.peek;if(!c)return;
+    this.clipInfo=c.sourceInfo;this.clipJob=this.jobFor(c);
+    Object.assign(this.work,{clip:{source:c.source,name:c.name},selectedJobId:'',trim:null});this.peek=undefined;
+  }
+  trim(start:number,end:number|null){
+    if(!this.canEdit()||!this.selected)return;
+    this.bring();this.work.trim=start||end!==null?{start,end}:null;this.changed();
+  }
+  rename(c:Clip,name:string){
+    if(!this.canEdit())return;
+    if(c.id===this.brought?.id)this.work.clip={...this.work.clip!,name};else this.work.takeNames={...this.work.takeNames,[c.source.promptId!]:name};
+    this.changed();
+  }
+  remove(c:Clip){
+    if(!this.canEdit())return;
+    const w=this.work,id=c.source.promptId||'';
+    if(c.id===this.brought?.id){w.clip=null;this.clipInfo=this.clipJob=undefined}
+    else{w.hiddenJobIds=[...w.hiddenJobIds,id];this.jobs=this.jobs.filter(j=>j.promptId!==id)}
+    if(w.selectedJobId===id||!w.selectedJobId){w.trim=null;w.selectedJobId=w.clip?'':this.jobs[0]?.promptId||''}
+    this.changed();
+  }
+  // What the last read of the results failed with. It goes away by itself once they can be read again.
+  private historyError='';
+  async poll(){
+    const w=this.work,token=++this.history,current=()=>token===this.history;
+    if(!w.environmentId&&!w.jobIds.length)return false;
+    try{
+      const seen:Take[]=[];
+      const page=await creationJobs<Take>(w,async(env,own)=>{
+        const data=await this.request(route(env)+'/jobs'+own);
+        for(const job of data.items||[])job.environmentId=env;
+        if(env===w.environmentId)seen.push(...data.items||[]);
+        return data;
+      },j=>!!videoFile(j),tr('networkHelp'),current);
+      if(!page||!current())return false;
+      // The page may close before the answer to a request arrives. The run it started is still this work's.
+      if(w.generationUncertain&&!this.submitting&&w.submittedAt){
+        const lost=seen.find(j=>!w.jobIds.includes(j.promptId)&&(j.submittedAt||'')>=w.submittedAt&&j.settings?.prompt===w.draft.prompt.trim());
+        if(lost){this.accept(w,lost,w.environmentId);page.list.set(lost.promptId,lost)}
+      }
+      const {list,deleted,others}=page,hidden=new Set(w.hiddenJobIds);
+      this.jobs=w.jobIds.slice().reverse().flatMap(id=>hidden.has(id)?[]:list.get(id)??[]);
+      this.recent=others.filter(j=>!hidden.has(j.promptId));
+      this.host.fill(()=>{
+        if(deleted.size)w.jobIds=w.jobIds.filter(id=>!deleted.has(id));
+        if(!w.clip&&!this.jobs.some(j=>j.promptId===w.selectedJobId))w.selectedJobId=this.jobs[0]?.promptId||'';
+      });
+      if(w.jobIds.length||w.clip)await this.readExports();
+      if(!current())return false;
+      if(deleted.size)this.host.save();
+      this.refreshOthers();
+      if(this.error===this.historyError)this.error='';
+      this.historyError='';
+      return !this.jobs.some(j=>j.connectionError);
+    }catch(e){if(current()){this.fail(e);this.historyError=this.error}return false}
+    finally{if(current()){this.repaint();this.schedule()}}
+  }
+  private exportsRead?:VideoWork;
+  private async readExports(again=false){
+    if(this.exportsRead===this.work&&!this.exporting&&!again)return;
+    const w=this.work,data=await this.request('/api/comfy/video/exports?work='+encodeURIComponent(this.id));
+    if(w===this.work){this.exports=data.items||[];this.exportsRead=w}
+  }
   private refreshOthers(){
-    if(this.readOnly)return;
-    const own=new Set(this.candidates.map(c=>c.id));
-    const recent=this.jobs.filter(j=>j.status==='complete'&&videoFile(j)&&!own.has(this.sourceKey(this.fromJob(j))))
-      .sort((a,b)=>(b.finishedAt||b.createdAt||'').localeCompare(a.finishedAt||a.createdAt||''));
-    const clips=this.clips(recent).slice(0,24);
-    const key=JSON.stringify(clips.map(c=>[c.id,c.sourceInfo?.url,this.jobFor(c)?.finishedAt]));
+    const clips=this.recent.map(j=>this.take(j)),key=JSON.stringify(clips.map(c=>[c.id,c.sourceInfo?.url]));
     if(key===this.railKey&&Date.now()-this.railChecked<30000)return;
     if(key!==this.railKey)this.others=[];
-    this.railKey=key;
-    this.railChecked=Date.now();
-    const stamp=this.stamp;
+    this.railKey=key;this.railChecked=Date.now();
+    const w=this.work;
     // Check the indexed Library as one batch. Never show the Comfy download cache as proof of ownership.
     void Promise.all(clips.map(c=>libraryHasResult(this.ctx.fetcher||fetch,c.sourceInfo,this.jobFor(c)?.finishedAt))).then(alive=>{
-      if(stamp!==this.stamp||this.signal.aborted||this.railKey!==key)return;
+      if(w!==this.work||this.signal.aborted||this.railKey!==key)return;
       this.others=clips.filter((_,i)=>alive[i]);this.repaint();
     });
   }
-  jobFor(clip?:Clip){
-    const src=clip?.source;
-    return src?.kind==='job'?[...this.jobs,...this.project.scenes.flatMap(s=>s.candidates||[])].find(j=>j.promptId===src.promptId&&(j.environmentId||this.owner)===(src.environmentId||this.owner)):undefined;
-  }
-  get job(){return this.jobFor(this.selected)}
-  get file():Media|undefined{return this.selected?.sourceInfo?.url?this.selected.sourceInfo:videoFile(this.job)}
-  choose(c:Clip){
-    this.followRun=undefined;this.selected=c;this.clipId=c.id;
-    if(this.canEdit()&&this.scene.candidates?.some(j=>this.sourceKey(this.fromJob(j))===this.sourceKey(c.source))){
-      this.scene.selectedCandidateId=c.source.promptId;this.changed();
-    }
-    this.repaint();
-  }
-  place(){
-    const c=this.selected;if(!c||this.readOnly||!this.file)return;
-    const old=this.project.timeline[0];
-    if(old&&this.sourceKey(old.source)===this.sourceKey(c.source))return old;
-    const clip={...c,id:'clip-'+crypto.randomUUID(),sourceInfo:this.file,trimStart:0,trimEnd:null};
-    this.project.timeline=[clip];this.clipId=clip.id;this.selected=clip;this.changed();return clip;
-  }
-  async poll(){
-    if(this.transition||this.polling||!this.owner||this.signal.aborted)return;
-    this.polling=true;
-    const p=this.project,token=this.stamp,epoch=p.revision;
-    try{
-      const envs=new Set([this.owner,this.execution,...p.scenes.flatMap(x=>(x.candidates||[]).map(j=>j.environmentId||this.owner))].filter(Boolean));
-      const removed=new Set<string>();let healthy=true;
-      const tasks=[...envs].map(async env=>{
-        try{
-          const data=await this.request(route(env)+'/jobs');
-          if(!Array.isArray(data?.items))throw Error(tr('networkHelp'));
-          return withoutDeletedOutputs(data.items,removed).map((j:Take)=>({...j,environmentId:j.environmentId||env}));
-        }catch(e){healthy=false;this.fail(e);return this.jobs.filter(j=>j.environmentId===env)}
-      });
-      const [lists,reply]=await Promise.all([Promise.all(tasks),this.transient?null:this.request(this.target())]);
-      if(token!==this.stamp||this.transition||this.signal.aborted||epoch!==p.revision)return;
-      this.jobs=lists.flat();this.hidden=removed;
-      if(reply){
-        const updated=item(reply);
-        if(updated.id===p.id&&updated.revision>=epoch){
-          if(updated.revision!==epoch&&!this.dirty&&!this.busy&&!this.followRun){
-            if(isReadOnlyVideoProject(updated)||videoAuthoringFingerprint(p)!==videoAuthoringFingerprint(updated)){
-              this.conflict=true;this.error=tr('saveConflict');this.repaint();return;
-            }
-          }
-          this.receiveRun(updated,this.dirty);
-        }else healthy=false;
-      }
-      this.refreshOthers();
-      this.repaint();
-      return healthy&&!!reply&&!this.jobs.some(j=>j.connectionError);
-    }catch(e){this.fail(e)}finally{this.polling=false}
-  }
-  // Follow only this submission. Choosing any take, even during a poll, ends the follow.
-  private followRun?:string;
-  private receiveRun(remote:Project,preserveRevision=false){
-    const run=this.followRun,clean=run&&!this.dirty;
-    this.merge(remote,preserveRevision);
-    if(!run||this.readOnly)return;
-    if(remote.run?.id!==run){this.followRun=undefined;return}
-    if(!this.busy)this.followRun=undefined;
-    const scene=remote.scenes.find(row=>row.id===this.scene.id);
-    const take=scene?.candidates.find(job=>job.runId===run&&job.promptId===scene.selectedCandidateId);
-    if(!take||['failed','canceled','interrupted'].includes(take.status))return;
-    const id=this.sourceKey(this.fromJob(take)),clip=this.candidates.find(c=>c.id===id);
-    // A queued take has no files yet. The playable file can have a different index on completion.
-    if(!clip||this.selected?.id===clip.id&&this.selected.sourceInfo?.url===clip.sourceInfo?.url)return;
-    this.scene.selectedCandidateId=take.promptId;
-    this.selected=clip;this.clipId=clip.id;
-    if(clean)this.resetBase();
+  private accept(w:VideoWork,job:Take,env:string){
+    rememberComposerJobEnvironment(w,job.promptId,env);
+    if(!w.jobIds.includes(job.promptId))w.jobIds=[...w.jobIds,job.promptId];
+    Object.assign(w,{generationUncertain:false,selectedJobId:job.promptId,trim:null});
+    this.peek=undefined;this.changed();
   }
   async run(){
     if(this.reason)return;
     await this.exclusive(async()=>{
-      const env=this.execution;await this.refresh();
-      if(env!==this.execution||!this.recipe||!await this.authorize(this.draft))return;
-      this.approved=this.project;
+      const w=this.work,env=w.environmentId;
+      if(!await this.refresh()||w!==this.work||env!==w.environmentId||this.running||!await this.authorize(w.draft))return;
+      this.approved=w;
       const issue=this.setup();
-      if(issue)throw Error(issue);
-      await this.flush(this.transient&&!this.dirty);this.signal.throwIfAborted();
+      if(issue||!this.online)throw Error(issue||tr('unavailable'));
+      const body=composerExecutionRequest(w,{settings:w.draft,random:w.random,sourceEnvironmentId:this.owner});
+      this.submitting=true;w.generationUncertain=true;w.submittedAt=new Date().toISOString();this.host.save(true);
       try{
-        const response=item(await this.request(this.target('/generate'),this.bound(env,{revision:this.project.revision,sceneIds:[this.scene.id],executionEnvironmentId:env})));
-        if(response?.id!==this.project.id||!Number.isInteger(response.revision)||response.revision<this.project.revision)throw Error(tr('networkHelp'));
-        this.followRun=response.run?.id;this.receiveRun(response);
+        const reply=await this.request(route(env)+'/generate',body),job:Take=reply.job||reply,id=job.promptId||reply.prompt_id;
+        if(!validId(id))throw Error(tr('networkHelp'));
+        const take={...job,promptId:id,environmentId:env,status:job.status||'queued'};
+        this.jobs=[take,...this.jobs];this.accept(w,take,env);
       }catch(e){
-        const status=(e as {statusCode?:number}).statusCode;
-        if(!status||status<400||status>=500){this.uncertain=true;throw Error(tr('networkHelp'))}
-        throw e;
-      }
+        if(this.signal.aborted)return;
+        if(requestRefused(e))w.generationUncertain=false;
+        this.host.save();
+        throw w.generationUncertain?Error(tr('networkHelp')):e;
+      }finally{if(w===this.work)this.submitting=false}
     });
     await this.poll();
   }
-  async command(action:'stop'|'cancel'|'release'|'resave',id=''){
-    await this.exclusive(async()=>{
-      if(action==='release'){await this.request(route(this.execution)+'/memory/release',{});return}
-      if(action==='resave'){
-        await this.flush();
-        this.merge(item(await this.request(this.target('/exports/'+encodeURIComponent(id)+'/save'),{revision:this.project.revision})));return;
-      }
-      if(action==='cancel'){this.merge(item(await this.request(this.target('/exports/'+encodeURIComponent(id)+'/cancel'),{})));return}
-      if(['running','stopping'].includes(this.project.run?.status||''))this.merge(item(await this.request(this.target('/stop'),{})));
-      else if(this.job)await this.request(route(this.job.environmentId||this.owner).replace(/\/video$/,'')+'/cancel',{promptId:this.job.promptId});
-    });
+  async reconnect(){
+    if(!this.uncertain||this.loading||this.submitting)return;
+    if(await this.refresh()&&this.online&&await this.poll()&&this.uncertain){this.work.generationUncertain=false;this.changed()}
   }
-  async remove(c:Clip){
-    if(!this.canEdit())return;
-    const promptId=c.source.promptId!,k=this.sourceKey(c.source);
-    const scene=this.project.scenes.find(row=>row.candidates?.some(j=>this.sourceKey(this.fromJob(j))===k));
-    if(!scene)return;
-    if(this.items.some(v=>this.sourceKey(v.source)===k))throw Error(tr('takeLinked'));
-    await this.exclusive(async()=>{
-      await this.flush();
-      const reply=await this.request(this.target('/takes/remove'),{revision:this.project.revision,sceneId:scene.id,promptId});
-      const p=item(reply);
-      if(!p.hiddenJobIds?.includes(promptId))throw Error(tr('removeNeedsUpdate'));
-      const approved=this.approved===this.project;
-      this.select(p,this.owner);if(approved)this.approved=p;
-      if(this.selected&&this.sourceKey(this.selected.source)===k)this.selected=undefined;
-    });
+  async stop(){
+    const id=this.running?.promptId;if(!id||this.canceling)return;
+    this.canceling=true;this.repaint();
+    try{await this.request(route(this.jobEnvironment(id)).replace(/\/video$/,'')+'/cancel',{promptId:id});await this.poll()}
+    finally{this.canceling=false;this.repaint()}
+  }
+  async release(){await this.exclusive(()=>this.request(route(this.execution)+'/memory/release',{}))}
+  async exportCommand(x:Export,action:'cancel'|'save'){
+    await this.request(route(x.environmentId)+'/exports/'+encodeURIComponent(x.id)+'/'+action,{});
+    await this.readExports(true);this.repaint();
   }
   get selectedAssetId(){
-    const source=this.selected?.source;
+    const source=this.selected?.source,job=this.job;
     if(source?.kind==='asset')return source.assetId;
-    const job=this.job;
-    if(source?.kind!=='job'||job?.status!=='complete'||source.fileIndex==null)return;
+    if(!source||job?.status!=='complete'||source.fileIndex==null)return;
     const registration=job.assetRegistrations?.[source.fileIndex];
     if(registration?.status==='complete')return registration.assetId;
   }
   async asset(){
-    const src=this.selected?.source;if(!src)return;
+    const c=this.selected,src=c?.source;if(!c||!src)return;
     const data=src.assetId?src:await this.request(route(src.environmentId||this.owner)+'/jobs/'+encodeURIComponent(src.promptId!)+'/asset',{fileIndex:src.fileIndex});
-    if(data.assetId&&this.selected?.source===src)this.ctx.navigate?.('assets','videos?asset='+encodeURIComponent(data.assetId));
+    if(data.assetId&&this.selected?.id===c.id)this.ctx.navigate?.('assets','videos?asset='+encodeURIComponent(data.assetId));
   }
   async exportVideo(c:Clip,settings:object,upscale?:object){
-    if(!c||this.locked||this.selected!==c)throw Error(tr('upscaleSourceChanged'));
+    if(this.locked||this.selected?.id!==c.id)throw Error(tr('upscaleSourceChanged'));
     await this.exclusive(async()=>{
-      const useClip=!!upscale||this.readOnly&&!this.project.timeline.length;
-      if(!useClip&&!this.readOnly&&!this.place())throw Error(tr('upscaleSourceChanged'));
-      const clip=this.selected,env=this.execution,revision=clip?.sourceInfo?.revision;
-      await this.flush();
-      if(clip!==this.selected||env!==this.execution||revision!==clip?.sourceInfo?.revision)throw Error(tr('upscaleSourceChanged'));
-      const payload={revision:this.project.revision,target:useClip?'clip':'sequence',...(upscale?{}:settings),...(useClip?{source:c.source,sourceRevision:c.sourceInfo?.revision,trimStart:c.trimStart||0,trimEnd:c.trimEnd??null}:{})};
-      const reply=await this.request(this.target('/export'),upscale?this.bound(this.execution,{...payload,format:'mp4',upscale,executionEnvironmentId:this.execution}):payload);
-      this.merge(item(reply));
+      const w=this.work;
+      if(this.peek){this.bring();this.changed()}
+      const body={workId:this.id,name:this.host.title(),source:c.source,...(c.sourceInfo?.revision?{sourceRevision:c.sourceInfo.revision}:{}),trimStart:c.trimStart,trimEnd:c.trimEnd,
+        ...(w.audioTrack?{audioTrack:w.audioTrack}:{}),...(upscale?{format:'mp4',upscale,executionEnvironmentId:this.execution}:settings)};
+      const made:Export=await this.request(route(this.owner)+'/exports',upscale?composerExecutionRequest(w,body):body);
+      if(w===this.work)this.exports=[...this.exports,made];
     });
+    this.schedule();
   }
   async upscale(prepare?:boolean){
     return this.request(route(this.execution)+'/upscale/'+(prepare===undefined?'catalog':'rtx-setup'+(prepare?'/prepare':'')),prepare?{}:undefined);
@@ -514,26 +588,26 @@ export class VideoSession extends VideoProjects {
     const status=await this.request('/api/video/moves/status');
     this.cameras=status.cameras||[];return status;
   }
-  get moves(){return this.scene.moves as {line?:string;pictureText?:string;given?:string;plan?:MovePlan|null}|undefined}
+  get moves(){return this.work.moves as {line?:string;pictureText?:string;given?:string;plan?:MovePlan|null}|undefined}
   get plan(){const p=this.moves?.plan;return p?.prompt===this.draft.prompt?p:undefined}
   get pictureId(){return this.draft.mode==='reference'?this.draft.referenceSourceIds?.[0]:this.draft.mode==='image'?this.draft.sourceId:''}
   resetMoves(){
     const original=this.moves?.line;
     if(this.plan&&original)this.draft.prompt=original;
-    this.scene.moves=null;
+    this.work.moves=null;
   }
   setDescription(text:string){
     if(!this.canEdit()||this.working)return;
-    this.scene.moves={...this.moves,[this.pictureId?'pictureText':'given']:text.slice(0,4000)};
+    this.work.moves={...this.moves,[this.pictureId?'pictureText':'given']:text.slice(0,4000)};
     this.changed();
   }
   async motion(line:string,brain:string,index?:number,camera?:string){
     if(!this.canEdit()||this.working)return;
     if(!line.trim()||line.length>600)throw Error(tr(line.trim()?'promptTooLong':'promptRequired'));
-    const own=this.thinking=new AbortController(),scene=this.scene,d=this.draft,before=d.prompt;
+    const own=this.thinking=new AbortController(),work=this.work,d=this.draft,before=d.prompt;
     const api=(suffix:string,body:object)=>this.request('/api/video/moves'+suffix,body,own.signal);
     const old=this.moves,way=d.mode==='text'?'text':'picture',seconds=d.frames/d.fps,id=this.pictureId;
-    const current=()=>!own.signal.aborted&&this.scene===scene&&this.draft===d&&d.prompt===before&&this.pictureId===id&&seconds===d.frames/d.fps&&this.canEdit();
+    const current=()=>!own.signal.aborted&&this.work===work&&this.draft===d&&d.prompt===before&&this.pictureId===id&&seconds===d.frames/d.fps&&this.canEdit();
     this.repaint();
     try{
       let plan=this.plan,picture=old?.pictureText||'';
@@ -561,16 +635,15 @@ export class VideoSession extends VideoProjects {
             if(!current())return;
             picture=(result.analysis?.prompt||'').trim().slice(0,4000);
             if(!picture)throw Error(tr('referenceMissing'));
-            scene.moves={...old,pictureText:picture};this.changed();
+            work.moves={...old,pictureText:picture};this.changed();
           }
         }
         plan=await api('',{way,line:line.trim(),brain,seconds,camera:plan?.camera||'fixed',...(way==='picture'?{picture}:{given:old?.given||''})});
       }
       if(!current())return;
       if(!plan?.prompt?.trim()||plan.prompt.length>16000||!Array.isArray(plan.moves))throw Error(tr('unavailable'));
-      scene.moves={...old,...(picture?{pictureText:picture}:{}),plan,way,line:index===undefined&&!camera?line:old?.line||''};
+      work.moves={...old,...(picture?{pictureText:picture}:{}),plan,way,line:index===undefined&&!camera?line:old?.line||''};
       d.prompt=plan.prompt;this.changed();
     }finally{if(this.thinking===own)this.cancel()}
   }
-  override stop(){this.consent(false);this.cancel();clearInterval(this.pollTimer);super.stop()}
 }

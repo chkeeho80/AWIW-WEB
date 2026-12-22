@@ -115,7 +115,6 @@ export const videoStyles=css`
   summary{cursor:pointer;color:var(--create-paper);padding:4px 0}
   details label,dialog label{display:inline-flex;align-items:center;gap:7px;max-width:100%;margin:6px}
   details textarea{width:100%}
-  .archive{text-align:center;margin-bottom:20px}
   dialog[data-media],dialog[data-notice]{max-width:min(92vw,620px);max-height:80vh;overflow:auto;border:1px solid var(--create-line);padding:24px;background:var(--create-panel);color:var(--create-paper);border-radius:var(--radius-16);box-shadow:var(--shadow-create-dock)}
   dialog[data-media]::backdrop,dialog[data-notice]::backdrop{background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}
   dialog[data-media] select{max-width:min(360px,62vw)}

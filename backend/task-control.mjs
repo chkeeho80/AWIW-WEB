@@ -56,9 +56,6 @@ export function createTaskController({ library, gallery, civitai, components, mo
     if ((match = /^\/api\/comfy\/model-hub\/jobs\/([^/]+)\/(cancel|retry)$/.exec(path)) && action === match[2]) {
       return modelHub.operations[action === 'cancel' ? 'cancelDownload' : 'retryDownload'](identifier(match[1]), { signal });
     }
-    if ((match = /^\/api\/comfy\/environments\/([^/]+)\/video\/projects\/([^/]+)\/stop$/.exec(path)) && action === 'cancel') {
-      return legacy(comfy, `/api/comfy/environments/${identifier(match[1])}/video/projects/${identifier(match[2])}/stop`, {}, signal);
-    }
     if ((match = /^\/api\/comfy\/environments\/([^/]+)\/cancel$/.exec(path)) && action === 'cancel') {
       return comfy.execution.cancel(identifier(match[1]), { promptId: identifier(body.promptId) });
     }

@@ -303,21 +303,6 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
   const ownedRecord = (environmentId, id) => { const record = UUID.test(id) && records.get(id); if (!record || record.environmentId !== environmentId) throw fail(404, 'Video export not found.'); return record; };
-  const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-  async function assemblyKey(environmentId, body) {
-    const clips = body.clips || body.scenes;
-    if (!Array.isArray(clips) || !clips.length || clips.length > 96) throw fail(400, 'Choose recorded clips to assemble.');
-    const pinned = [];
-    for (const clip of clips) { const file = await sourceFile(environmentId, clip), colorTransform = normalizeVideoColorTransform(clip.colorTransform); pinned.push({ source: sourceReference(reference(clip)), revision: file.revision, trimStart: clip.trimStart ?? 0, trimEnd: clip.trimEnd ?? null, ...(colorTransform ? { colorTransform } : {}) }); }
-    const options = Object.fromEntries(['format', 'width', 'height', 'fps', 'upscale'].map(key => [key, body[key] ?? (key === 'format' ? 'mp4' : null)]));
-    if (body.upscale?.engine === VIDEO_UPSCALE_RTX_ENGINE) options.upscaleProcessing = videoUpscaleProcessing(VIDEO_UPSCALE_RTX_ENGINE);
-    let audioTrack = null;
-    // Identity needs the pinned file revision, just like video sources. Audio
-    // metadata is inspected by the queued probe/export operations with their
-    // AbortSignal; hashing must not launch an unqueued FFprobe process.
-    if (body.audioTrack) { const track = normalizeAudioTrack(body.audioTrack), file = await audioFile(environmentId, { source: track.source, sourceRevision: body.audioTrack.sourceInfo?.revision }); audioTrack = { ...track, sourceRevision: file.revision }; }
-    return createHash('sha256').update(JSON.stringify(canonical({ environmentId, clips: pinned, options, audioTrack }))).digest('hex');
-  }
   async function saveFilm(environmentId, id, { folder } = {}) {
     return enqueue(async () => {
       await prepareRecord(id);
@@ -328,44 +313,20 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       await persistRecord(record); return dto(record);
     });
   }
-  async function trashExport(environmentId, id) {
-    return enqueue(async () => {
-      await prepareRecord(id);
-      const record = structuredClone(ownedRecord(environmentId, id)); if (record.deletedAt) return dto(record);
-      const saver=saverFor(record);
-      await checkRoot(); const files = [`${id}.${record.format || 'mp4'}`, ...(record.hasPreview ? [`${id}.preview.mp4`] : [])], moved = [];
-      for (const filename of files) { const info = await fs.lstat(owned(filename)); if (!info.isFile() || info.isSymbolicLink()) throw fail(409, 'The assembled film changed. Its files were kept.'); }
-      try {
-        if (saver) await saver.trash(record);
-        for (const filename of files) { const source = owned(filename), target = owned(`trash-${filename}`), before = await fs.lstat(source); await fs.copyFile(source, target, constants.COPYFILE_EXCL); if (fingerprint(await fs.lstat(source)) !== fingerprint(before)) { await fs.unlink(target); throw fail(409, 'The assembled film changed during deletion.'); } await fs.unlink(source); moved.push({ filename, trash: path.basename(target), signature: fingerprint(await fs.lstat(target)) }); }
-        record.deletedAt = new Date().toISOString(); record.trashFiles = moved; if (saver) Object.assign(record, await saver.view(record)); await persistRecord(record); return dto(record);
-      } catch (error) { for (const item of moved.reverse()) { await fs.copyFile(owned(item.trash), owned(item.filename), constants.COPYFILE_EXCL); await fs.unlink(owned(item.trash)); } if (saver) await saver.restore(record).catch(() => {}); throw error; }
-    });
+  const receipts = async () => (await fs.readdir(root)).filter(name => name.endsWith('.json') && UUID.test(name.slice(0, -5))).map(name => name.slice(0, -5));
+  // The finished exports of one work, oldest first. Receipts are read once and then kept in memory.
+  async function listExports(projectId) {
+    check(); await checkRoot(); await Promise.all((await receipts()).map(prepareRecord));
+    return Promise.all([...records.values()].filter(record => record.projectId === projectId && !record.deletedAt)
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(dto));
   }
-  async function restoreExport(environmentId, id) {
-    return enqueue(async () => {
-      await prepareRecord(id);
-      const record = structuredClone(ownedRecord(environmentId, id)); if (!record.deletedAt) return dto(record);
-      const saver=saverFor(record);
-      await checkRoot(); const files = record.trashFiles || [], restored = [];
-      if (!files.length || files.some(item => ![`${id}.${record.format || 'mp4'}`, `${id}.preview.mp4`].includes(item.filename) || item.trash !== `trash-${item.filename}`)) throw fail(403, 'The film recovery manifest is invalid.');
-      for (const item of files) { const info = await fs.lstat(owned(item.trash)); if (!info.isFile() || info.isSymbolicLink() || item.signature && fingerprint(info) !== item.signature) throw fail(409, 'The recoverable film changed.'); try { await fs.lstat(owned(item.filename)); throw fail(409, 'A file occupies the assembled film location. It was kept.'); } catch (error) { if (error.code !== 'ENOENT') throw error; } }
-      try {
-        for (const item of files) { await fs.copyFile(owned(item.trash), owned(item.filename), constants.COPYFILE_EXCL); restored.push(item); }
-        if (saver) Object.assign(record, await saver.restore(record)); record.deletedAt = null; delete record.trashFiles; await persistRecord(record);
-      } catch (error) { for (const item of restored) await fs.unlink(owned(item.filename)); if (saver) await saver.trash(record).catch(() => {}); throw error; }
-      for (const item of files) await fs.unlink(owned(item.trash)); return dto(record);
-    });
-  }
-  // A deleted video work takes the films assembled for it along: each film's file, preview, recovery copy and
+  // A deleted video work takes the films made for it along: each film's file, preview, recovery copy and
   // receipt. Copies saved to a folder (the library) are separate files and stay.
-  async function purgeExports(environmentId, projectId, ids) {
+  async function purgeExports(projectId) {
     return enqueue(async () => {
-      await checkRoot(); const names = await fs.readdir(root);
-      for (const id of ids) {
-        if (!UUID.test(id)) continue;
-        await prepareRecord(id); const record = records.get(id);
-        if (record && (record.environmentId !== environmentId || record.projectId !== projectId)) continue;
+      await checkRoot(); await Promise.all((await receipts()).map(prepareRecord));
+      const names = await fs.readdir(root);
+      for (const { id } of [...records.values()].filter(record => record.projectId === projectId)) {
         for (const name of names) if (name.startsWith(id + '.') || name.startsWith('trash-' + id + '.'))
           await fs.unlink(owned(name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
         records.delete(id);
@@ -401,18 +362,6 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
   function probeAudio(environmentId, value) {
     return enqueue(async signal => { const item = await audioSource(environmentId, value, signal); await item.assertCurrent(); return audioInfo(item); }, value?.signal);
   }
-  function measureAudio(environmentId, value) {
-    if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'range', 'signal'].includes(key)) || !isAudioSourceRevision(value.sourceRevision))
-      return Promise.reject(fail(400, 'Pin an exact registered audio source revision and optional measured range.'));
-    return enqueue(async signal => {
-      const item = await audioSource(environmentId, { source: value.source, sourceRevision: value.sourceRevision }, signal);
-      await item.assertCurrent();
-      const { measureAudioFile } = await import('./director-audio-measurement.mjs');
-      const result = await measureAudioFile({ path: item.path, ffmpegPath, sourceRevision: item.revision, range: value.range,
-        duration: item.duration, sampleRate: item.sampleRate, channels: item.channels, signal });
-      await item.assertCurrent(); return { ...result, source: audioReference({ source: value.source }), sourceRevision: item.revision };
-    }, value?.signal);
-  }
   function frame(environmentId, value) {
     return enqueue(async signal => {
       const item = await source(environmentId, value, signal), requested = value.time ?? value.at ?? item.duration;
@@ -427,8 +376,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       return { dataUrl: `data:image/png;base64,${buffer.toString('base64')}`, name: 'Previous scene frame.png', width, height, time };
     }, value?.signal);
   }
-  // Private Director evidence ports. Only exact owned source identities cross
-  // this boundary; none of these methods is exposed by the public Video API.
+  // One exact owned video at its current revision. The analysis of Library videos hears its sound through audioSegment.
   function evidenceInput(value, extras = []) {
     if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'signal', ...extras].includes(key))
       || !/^[a-f0-9]{64}$/i.test(value.sourceRevision || '') || value.source === undefined
@@ -467,34 +415,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       duration: item.duration, hasAudio: item.hasAudio }, frames, timeBase, firstPts,
       timestampOrigin: 'first-decoded-presentation-timestamp', methodVersion: EVIDENCE_METHOD, fullFrameCoverage: true };
   }
-  function temporalIndex(environmentId, value) {
-    let selected; try { selected = evidenceInput(value); } catch (error) { return Promise.reject(error); }
-    return enqueue(async signal => decodeIndex(await source(environmentId, selected, signal), signal), value.signal);
-  }
-  function frameSheet(environmentId, value) {
-    let selected, indices, cellWidth, columns;
-    try {
-      selected = evidenceInput(value, ['frameIndices', 'cellWidth', 'columns']);
-      indices = structuredClone(value.frameIndices); cellWidth = value.cellWidth ?? 320;
-      columns = value.columns ?? Math.min(4, indices?.length || 1);
-      const maxCellWidth = indices?.length === 1 && columns === 1 ? 2048 : 1024;
-      if (!Array.isArray(indices) || !indices.length || indices.length > 16
-        || indices.some((index, at) => !Number.isSafeInteger(index) || index < 0 || index >= EVIDENCE_MAX_FRAMES || at && index !== indices[at - 1] + 1)
-        || !Number.isSafeInteger(cellWidth) || cellWidth < 64 || cellWidth > maxCellWidth
-        || !Number.isSafeInteger(columns) || columns < 1 || columns > 4)
-        throw fail(400, 'Choose 1–16 contiguous chronological frame indices and a bounded image grid.');
-    } catch (error) { return Promise.reject(error); }
-    return enqueue(async signal => {
-      const item = await source(environmentId, selected, signal), index = await decodeIndex(item, signal);
-      if (indices.at(-1) >= index.frames.length) throw fail(400, 'The selected frame index is outside the actual decoded video.');
-      const sheet = await tileFrames(item, indices, cellWidth, columns, `between(n\\,${indices[0]}\\,${indices.at(-1)})`, signal);
-      return { mimeType: 'image/png', data: sheet.buffer.toString('base64'), ...sheet.grid,
-        frameIndices: indices, frames: indices.map(position => index.frames[position]), sourceRevision: item.revision,
-        blankTileIndices: Array.from({ length: sheet.grid.columns * sheet.grid.rows - indices.length }, (_, offset) => indices.length + offset),
-        methodVersion: EVIDENCE_METHOD };
-    }, value.signal);
-  }
-  // Decoded frames laid in one exact PNG grid; the evidence sheet and the output preview both use it.
+  // Decoded frames laid in one exact PNG grid; the output preview uses it.
   async function tileFrames(item, indices, cellWidth, columns, select, signal) {
     const cellHeight = Math.max(1, Math.round(cellWidth * item.height / item.width)), rows = Math.ceil(indices.length / columns);
     const width = cellWidth * columns, height = cellHeight * rows;
@@ -858,7 +779,6 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
     running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, measureAudio, frame, temporalIndex, frameSheet, outputPreview, audioSegment, export: exportVideo, assemblyKey, saveFilm, trashExport, restoreExport, purgeExports,
-    validateFilmFolder: (folder, context) => { if (!filmSave) throw fail(503, 'Director film saving is unavailable.'); return filmSave.validateFolder(folder, context); },
+  return { probe, probeAudio, frame, audioSegment, outputPreview, export: exportVideo, listExports, saveFilm, purgeExports,
     get, open, openSource, openAudioSource, handle, close };
 }

@@ -150,14 +150,6 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
   }
   const indexSavedFilm=(filename,options)=>indexSavedOutput(filename,options,'video');
   const indexGeneratedMusic=(filename,options)=>indexSavedOutput(filename,options,'audio');
-  // A picture the app saved into its output folder itself (a frame picked from a Set studio spin video).
-  async function refreshSavedFilm(filename){
-    if(live.closed)throw failure(503,'Gallery is closed.');
-    const registered=listSources().find(s=>inside(s.path,filename));if(!registered)return;
-    const relative=path.relative(registered.path,filename),relativeKey=relativeKeyOf(relative);
-    const record=db.prepare('SELECT id FROM images WHERE source_id=? AND relative_key=?').get(registered.id,relativeKey);if(!record)return;
-    try{await fs.lstat(filename);}catch(error){if(error.code!=='ENOENT')throw error;if(live.closed)throw failure(503,'Gallery is closed.');db.prepare("UPDATE images SET availability='missing' WHERE id=?").run(record.id);db.prepare('DELETE FROM preparation WHERE image_id=?').run(record.id);queries.invalidateFolders();scheduleSearch();}
-  }
   async function scanSource(id,{watchEntry=null,paths=null,trigger=watchEntry?'watch':'manual'}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');if(removingSources.has(id))throw failure(409,'This Gallery folder is being removed.');
     if(deletionSources.has(id))throw failure(409,'This Gallery folder has an active file operation.');
@@ -273,5 +265,5 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
     searchIndex.retry(id);relationIndex.retry(id);scheduleSearch();
     return scanSource(id);
   }
-  return{get waitForScans(){return waitForScans;},get addSource(){return addSource;},get addManagedOutputSource(){return addManagedOutputSource;},get indexImageAsset(){return indexImageAsset;},get indexSavedFilm(){return indexSavedFilm;},get indexGeneratedMusic(){return indexGeneratedMusic;},get refreshSavedFilm(){return refreshSavedFilm;},get scanSource(){return scanSource;},get pauseSource(){return pauseSource;},get resumeSource(){return resumeSource;},get startWatch(){return startWatch;},get stopWatch(){return stopWatch;}};
+  return{get waitForScans(){return waitForScans;},get addSource(){return addSource;},get addManagedOutputSource(){return addManagedOutputSource;},get indexImageAsset(){return indexImageAsset;},get indexSavedFilm(){return indexSavedFilm;},get indexGeneratedMusic(){return indexGeneratedMusic;},get scanSource(){return scanSource;},get pauseSource(){return pauseSource;},get resumeSource(){return resumeSource;},get startWatch(){return startWatch;},get stopWatch(){return stopWatch;}};
 }

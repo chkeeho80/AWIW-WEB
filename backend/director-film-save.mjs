@@ -13,7 +13,7 @@ const exists = async file => { try { return await fs.lstat(file); } catch (error
 const name = (value,fallback='Director film') => String(value || fallback).replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').replace(/[. ]+$/g, '').trim().slice(0, 100) || fallback;
 
 // Visible films are distinct from the private assembly cache. The journal makes
-// save retries idempotent and keeps exact copies recoverable after deletion.
+// save retries idempotent.
 export async function createDirectorFilmSave({ directory, appRoot, gallery, privateDirectory, clock = () => Date.now() } = {}) {
   if (!directory || !path.isAbsolute(directory) || !appRoot || !path.isAbsolute(appRoot)) throw fail(500, 'Director film saving requires absolute application storage.');
   await fs.mkdir(directory, { recursive: true });
@@ -34,7 +34,7 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
     finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
   }
   // These are completed-copy journals, not active jobs. Open only the exact
-  // journal used by an existing asynchronous save/view/recovery operation.
+  // journal used by an existing asynchronous save or view.
   async function prepareRecord(record) {
     if (!record || !UUID.test(record.id)) throw fail(400, 'Choose a saved Director film.');
     if (records.has(record.id)) return;
@@ -104,10 +104,6 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
       await output.sync();
     } finally { await output.close(); }
   }
-  async function exclusiveCopy(source, target) {
-    const handle = await fs.open(source, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)); let created = false;
-    try { await copyHandle(handle, target, () => { created = true; }); } catch (error) { if (created) await fs.unlink(target).catch(() => {}); throw error; } finally { await handle.close(); }
-  }
   async function index(copy, record) {
     if (typeof gallery?.indexSavedFilm !== 'function') throw fail(503, 'Assets Videos indexing is unavailable. The film file was saved.');
     const provenance = { projectId: record.projectId, exportId: record.id, environmentId: record.environmentId, clips: record.clips || [],
@@ -159,45 +155,5 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
       } finally { await opened.handle.close(); if (madeTemporary) { await parents(dest.folder, dest.folderIdentity); await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); } }
     });
   }
-  async function trash(record) {
-    return lock(record.id, async () => {
-      await prepareRecord(record);
-      const saved = structuredClone(checkRecord(record)); if (!saved || saved.deletedAt) return view(record);
-      await guard(); for (const copy of saved.copies) await verify(copy, { missing: true });
-      const moved = [];
-      try {
-        for (const [index, copy] of saved.copies.entries()) {
-          if (!await verify(copy, { missing: true })) continue;
-          const target = owned(`${record.id}.trash-${index}.${path.extname(copy.path).slice(1)}`);
-          await exclusiveCopy(copy.path, target);
-          try { await verify(copy); await fs.unlink(copy.path); }
-          catch (error) { await fs.unlink(target); throw error; }
-          copy.trashFile = path.basename(target); copy.trashSignature = signature(await fs.lstat(target)); moved.push(copy);
-        }
-        saved.deletedAt = stamp(); await persist(saved);
-      } catch (error) {
-        for (const copy of moved.reverse()) { await parents(copy.folder, copy.folderIdentity); await exclusiveCopy(owned(copy.trashFile), copy.path); copy.signature = signature(await fs.lstat(copy.path)); await fs.unlink(owned(copy.trashFile)); delete copy.trashFile; delete copy.trashSignature; }
-        await persist(saved);
-        throw error;
-      }
-      for (const copy of saved.copies) await gallery?.refreshSavedFilm?.(copy.path).catch(() => {});
-      return view(record);
-    });
-  }
-  async function restore(record) {
-    return lock(record.id, async () => {
-      await prepareRecord(record);
-      const saved = structuredClone(checkRecord(record)); if (!saved?.deletedAt) return view(record);
-      await guard();
-      for (const copy of saved.copies) if (copy.trashFile) { await parents(copy.folder, copy.folderIdentity); if (await exists(copy.path)) throw fail(409, 'A file occupies the original film location. It was kept.'); if (!UUID.test(copy.trashFile.split('.trash-')[0]) || !copy.trashFile.startsWith(record.id + '.trash-')) throw fail(403, 'Invalid film recovery path.'); const info = await fs.lstat(owned(copy.trashFile)); if (!info.isFile() || info.isSymbolicLink() || copy.trashSignature && signature(info) !== copy.trashSignature) throw fail(409, 'The recoverable film changed. Its files were kept.'); }
-      const restored = [];
-      try {
-        for (const copy of saved.copies) if (copy.trashFile) { await exclusiveCopy(owned(copy.trashFile), copy.path); copy.signature = signature(await fs.lstat(copy.path)); restored.push(copy); await index(copy, record); }
-        saved.deletedAt = null; delete saved.saveError; await persist(saved);
-      } catch (error) { for (const copy of restored) { await verify(copy); await fs.unlink(copy.path); await gallery?.refreshSavedFilm?.(copy.path).catch(() => {}); } throw error; }
-      for (const copy of restored) { await fs.unlink(owned(copy.trashFile)); delete copy.trashFile; delete copy.trashSignature; }
-      await persist(saved); return view(record);
-    });
-  }
-  return { defaultFolder, validateFolder: destination, save, view, trash, restore };
+  return { defaultFolder, save, view };
 }

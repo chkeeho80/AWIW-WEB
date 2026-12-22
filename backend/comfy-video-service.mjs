@@ -1,3 +1,4 @@
+import { randomInt } from 'node:crypto';
 import { isObject as plain } from './plain-values.mjs';
 import { normalizeVideoReferenceIds } from './comfy-video-reference-contract.mjs';
 import { inspectVideoCatalog, compileVideoWorkflow, videoOutputPrefix } from './comfy-video-workflow.mjs';
@@ -6,7 +7,7 @@ import { preflightVideoOutput } from './comfy-video-output.mjs';
 import { outputPrefixForThisWork } from './canvas-output-folder.mjs';
 import { inspectLtxAudioModels } from './comfy-video-audio-models.mjs';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
-import { assertCurrentVideoSettings, assertCurrentVideoRenderer } from './comfy-video-retired.mjs';
+import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
 import { videoDurationGuidance, videoResourceSnapshot } from './comfy-video-duration-guidance.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
@@ -14,17 +15,13 @@ import { fail } from './app-error.mjs';
 const modelRoles = { primary: 'diffusion_models', secondary: 'diffusion_models', textEncoder: 'text_encoders', projection: 'text_encoders', vae: 'vae', audioVae: 'vae', videoDecoder: 'vae' };
 const selectedModels = settings => Object.entries(modelRoles).flatMap(([key, role]) => settings?.models?.[key] && (key !== 'audioVae' || settings.generateAudio || settings.referenceVideoSourceIds?.length || settings.referenceAudioSourceIds?.length || settings.guideAudioSourceId)
   && (key !== 'videoDecoder' || settings.decodingProfileId === 'lightvae-lite-int8') ? [{ role, name: settings.models[key] }] : []);
-// The renderer is an internal Director admission, separate from user settings.
-// HTTP callers cannot supply checkpoint names or select an executable graph.
-function trustedRenderer(options) {
-  if (options === undefined) return undefined;
-  if (!plain(options) || Object.keys(options).some(key => !['renderer', 'signal', 'jobReservation', 'assertExecutionAdmission'].includes(key))
+// Internal execution options, separate from user settings: HTTP callers cannot supply them.
+function checkOptions(options) {
+  if (options === undefined) return;
+  if (!plain(options) || Object.keys(options).some(key => !['signal', 'jobReservation', 'assertExecutionAdmission'].includes(key))
     || options.signal !== undefined && !(options.signal instanceof AbortSignal)
     || options.jobReservation !== undefined && !plain(options.jobReservation)
     || options.assertExecutionAdmission !== undefined && typeof options.assertExecutionAdmission !== 'function') throw fail(400, 'Provide trusted video execution options.');
-  const renderer = options.renderer;
-  assertCurrentVideoRenderer(renderer);
-  return undefined;
 }
 function assertActive(options) {
   if (options?.signal?.aborted) throw options.signal.reason ?? Object.assign(Error('Video preparation canceled.'), { name: 'AbortError' });
@@ -121,7 +118,7 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
   // Internal admission check for automatic film materials. Placeholder inputs
   // validate the real native graph, never read/upload sources or create output.
   async function preflight(environmentId, body = {}, options) {
-    trustedRenderer(options); assertActive(options);
+    checkOptions(options); assertActive(options);
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Video generation settings.');
     if (body.requireGuideImage !== undefined && typeof body.requireGuideImage !== 'boolean') throw fail(400, 'Choose whether this video pipeline needs a guide image.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
@@ -158,7 +155,7 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
       ...(audioValidation ? { audioValidation } : {}) }, binding);
   }
   async function prepare(environmentId, body = {}, options) {
-    trustedRenderer(options); assertActive(options);
+    checkOptions(options); assertActive(options);
     const started = performance.now();
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Video generation settings.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
@@ -244,7 +241,21 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
     return withComfyExecutionBinding({ ...prepared, preparationTimings, resourceSnapshot, ...(audioValidation ? { audioValidation } : {}),
       ...(guideImage ? { guideSource: { sourceId: settings.guideSourceId, fileName: input.guideImage, frameIndex: 0 } } : {}) }, binding);
   }
+  // Create > Video sends its draft as it stands: pictures, clips and sounds kept with another ComfyUI are copied here first,
+  // and a random seed is drawn at the moment of making.
+  async function ownInputs(environmentId, { sourceEnvironmentId, random, ...body }) {
+    if (!plain(body.settings) || !random && (!sourceEnvironmentId || sourceEnvironmentId === environmentId)) return body;
+    const settings = structuredClone(body.settings), copies = new Map();
+    const copy = id => { if (!copies.has(id)) copies.set(id, sources.clone(sourceEnvironmentId, id, environmentId).then(value => value.id)); return copies.get(id); };
+    if (sourceEnvironmentId && sourceEnvironmentId !== environmentId) {
+      for (const field of ['sourceId', 'lastSourceId', 'guideSourceId', 'guideAudioSourceId']) if (settings[field]) settings[field] = await copy(settings[field]);
+      for (const field of ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds']) if (settings[field]) settings[field] = await Promise.all(settings[field].map(copy));
+    }
+    if (random) settings.seed = randomInt(0, 2 ** 32);
+    return { ...body, settings };
+  }
   async function generate(environmentId, body = {}, options) {
+    body = await ownInputs(environmentId, body);
     const prepared = await prepare(environmentId, body, options); assertActive(options);
     // One of the person's own video models (Create → Video → My models) names the job by its own name, not the way it runs in
     // ("AWIW · H3 Eros Max · Reference to video", not "AWIW · FastH3 Omni · …"): the activity bar then says the model really used.
@@ -265,7 +276,7 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph, ...(prepared.guideSource ? { guideSource: prepared.guideSource } : {}) };
   }
-  async function handle({ method, path, body = {} }) {
+  async function handle({ method, path, query, body = {} }) {
     if (!/^\/api\/comfy\/environments\/[^/]+\/video\//.test(path)) return null;
     const sourceResult = await sources.handle({ method, path, body });
     if (sourceResult) return sourceResult;
@@ -278,7 +289,7 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
     if (action === 'storage' && method === 'POST' && !promptId) return { data: await run(() => storage(environmentId, body)) };
     if (action === 'prepare' && method === 'POST' && !promptId) return { data: await run(() => prepare(environmentId, body), environmentId) };
     if (action === 'generate' && method === 'POST' && !promptId) return { status: 202, data: await run(() => generate(environmentId, body), environmentId) };
-    if (action === 'jobs' && method === 'GET') return { data: await run(() => promptId ? getJob(environmentId, decodeURIComponent(promptId)) : listJobs(environmentId)) };
+    if (action === 'jobs' && method === 'GET') return { data: await run(() => promptId ? getJob(environmentId, decodeURIComponent(promptId)) : listJobs(environmentId, query)) };
     throw fail(405, 'This Video action does not support that method.');
   }
   return {

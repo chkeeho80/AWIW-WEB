@@ -1,5 +1,3 @@
-import { isObject as plain } from './plain-values.mjs';
-import { createHash } from 'node:crypto';
 import { fail } from './app-error.mjs';
 
 /**
@@ -9,26 +7,6 @@ import { fail } from './app-error.mjs';
  */
 /** @typedef {{trimStart: number, trimEnd: number | null}} VideoTrimRange */
 /**
- * @typedef {object} VideoContinuationProjection
- * @property {string} [sceneId]
- * @property {string} [timelineId]
- * @property {string} [target]
- */
-/**
- * @typedef {VideoTrimInput & {
- *   id: string, settings?: unknown, random?: boolean,
- *   continuation?: VideoContinuationProjection | null, renderer?: unknown
- * }} VideoSceneProjection
- */
-/** @typedef {VideoTrimInput & {id: string, source: unknown}} VideoSourceProjection */
-/**
- * @typedef {object} VideoAuthoringProjection
- * @property {VideoSceneProjection[]} scenes
- * @property {VideoSourceProjection[]} clips
- * @property {VideoSourceProjection[]} timeline
- * @property {Record<string, unknown> | null} [audioTrack]
- */
-/**
  * @typedef {object} RecordedVideoFile
  * @property {string | null} [filename]
  * @property {string | null} [mimeType]
@@ -36,26 +14,6 @@ import { fail } from './app-error.mjs';
  * @property {string | null} [role]
  */
 /** @typedef {{files?: (RecordedVideoFile | null | undefined)[] | null}} VideoFileCandidate */
-
-/** @param {number} statusCode @param {string} message */
-/** @param {unknown} value @returns {unknown} */
-const canonical = value => Array.isArray(value) ? value.map(canonical) : plain(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])])) : value;
-/** @param {unknown} value @returns {string} */
-export const videoRecordDigest = value => createHash('sha256').update(JSON.stringify(canonical(value))).digest('hex');
-
-// Pure saved-video projections. Keep legacy field selection and serialized hash
-// inputs exact; these records are also used by ordinary video Relay history.
-// Selection and display metadata do not turn a deliberately saved work into
-// an autosave. Changes to scene inputs or the assembled sequence do.
-/** @param {VideoAuthoringProjection} project @returns {string} */
-export function videoProjectAuthoringFingerprint(project) {
-  return JSON.stringify({
-    scenes: project.scenes.map(scene => ({ id: scene.id, settings: scene.settings, random: scene.random, continuation: scene.continuation, ...(scene.renderer ? { renderer: scene.renderer } : {}) })),
-    clips: project.clips.map(clip => ({ id: clip.id, source: clip.source })),
-    timeline: project.timeline.map(clip => ({ id: clip.id, source: clip.source, trimStart: clip.trimStart, trimEnd: clip.trimEnd })),
-    audioTrack: project.audioTrack && Object.fromEntries(Object.entries(project.audioTrack).filter(([key]) => key !== 'sourceInfo')),
-  });
-}
 
 /**
  * Native LoadVideo can publish its input preview in history beside SaveVideo.
