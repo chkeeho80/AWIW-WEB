@@ -7,7 +7,7 @@ type Row = {id:string; title:string; savedAt?:string; updatedAt:string;saveKind?
 type Command = 'new'|'open'|'choose'|'activate'|'delete'|'duplicate'|'save'|'close'|'retry'|'dismiss';
 type Works = {
   tabs():Row[]; list(query:string):Row[]; current():Row|undefined; getActiveId():string; blocked():boolean; titleBlocked?():boolean;
-  getSaveStatus():{phase:string;message:string;canRetry:boolean};
+  getSaveStatus():{phase:string;message:string;canRetry:boolean;recoveredCount?:number};
   readonly listing:boolean;
   browser?:{title:string;switchLabel:string;trash:boolean;toggle:()=>unknown;close:()=>void;actions:(id:string)=>ReturnType<typeof html>[];error:string};
   savedLabel?:string;
@@ -37,6 +37,8 @@ export class WorkMenu {
   constructor(repaint:()=>void,describe:WorkMenu['describe']){this.repaint=repaint;this.describe=describe}
   view(works:Works, allowDelete=true,readOnly=false,surface='image'){
     const current=works.current(), id=works.getActiveId(), locked=works.blocked(), status=works.getSaveStatus();
+    // Recovered copies are a note to read when wanted, behind a small mark; only trouble speaks up by itself.
+    const note=status.phase!=='error'&&!!status.recoveredCount;
     const browser=works.browser;
     const titleLocked=works.titleBlocked?.()??locked;
     const saved=works.savedLabel||(id&&(status.phase==='pending'?koEn('저장 대기','Pending'):
@@ -67,7 +69,11 @@ export class WorkMenu {
       <div class="work-title"><button data-cwb-pill popovertarget="open-works" ?disabled=${titleLocked}>
         <strong>${tabTitle(current?.title)}</strong><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
       </button>
-      ${saved?html`<small role="status" class="work-state" ?data-pending=${status.phase!=='saved'}>${saved}</small>`:nothing}</div>
+      ${saved?html`<small role="status" class="work-state" ?data-pending=${status.phase!=='saved'}>${saved}</small>`:nothing}
+        ${note?html`<button class="work-note" aria-label=${label('recoveryDetails')} title=${label('recoveryDetails')} popovertarget="work-note">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 9.2v4.3M10 6.4v.1"/></svg></button>`:nothing}</div>
+      ${note?html`<aside class="work-menu work-list" id="work-note" popover="auto"><p role="status">${status.message}</p>
+        <button @click=${(e:Event)=>{dismiss(e.currentTarget as HTMLElement);void act('dismiss')}}>${koEn('확인했어요','Got it')}</button></aside>`:nothing}
       <aside class="work-menu work-list" id="open-works" popover="auto" @keydown=${this.focus}>
         <h4>${label('works')}</h4>
         ${works.tabs().map(row=>html`<div class="work-row">
@@ -76,9 +82,8 @@ export class WorkMenu {
         <hr>${item('new',label('new'),'＋')}
         <button @click=${(e:Event)=>open(e,'find-work')}><svg viewBox="0 0 20 20" width="16" height="16"><path d="M2 15V4h6l2 2h6v3H6l-2 7h12l2-7h-2" stroke="currentColor" fill="none" stroke-linejoin="round" stroke-width="1.5"/></svg>${label('open')}</button>
       </aside>
-      ${status.message?html`<span class="work-alert" role="status">${status.message}
-        ${status.canRetry?html`<button @click=${()=>act('retry')}>${koEn('다시 시도','Retry')}</button>`:
-        status.phase==='recovered'?html`<button @click=${()=>act('dismiss')}>×</button>`:nothing}</span>`:nothing}
+      ${status.message&&!note?html`<span class="work-alert" role="status">${status.message}
+        ${status.canRetry?html`<button @click=${()=>act('retry')}>${koEn('다시 시도','Retry')}</button>`:nothing}</span>`:nothing}
       ${works.hideTools?nothing:html`<div class="work-tools">
         ${works.shortcuts?.()}
         <button aria-label=${koEn('작업 메뉴','Work menu')} popovertarget="work-actions">···</button>
@@ -146,6 +151,8 @@ export const workStyles=css`
   .work-title {display:flex;align-items:center}
   .work-alert {position:absolute;top:calc(100% + 8px);left:0;max-width:min(480px,72%);padding:7px 12px;border-radius:var(--radius-8);background:var(--create-panel);font-size:var(--font-size-create-compact);overflow-wrap:anywhere}
   .work-alert button {margin-left:10px;color:var(--color-accent)}
+  .work-title .work-note {padding-inline:9px;color:var(--create-muted)}
+  .work-menu p {margin:6px 10px 10px;line-height:1.5;word-break:keep-all;font-size:var(--font-size-create-compact)}
   .work-state {padding-inline:14px;border-left:1px solid var(--create-line);display:flex;align-items:center;gap:7px;color:var(--create-muted);font-size:var(--font-size-create-compact)}
   .work-state::before {content:"";width:6px;height:6px;border-radius:var(--radius-pill);background:var(--color-success)}
   .work-state[data-pending]::before {background:var(--color-accent)}
