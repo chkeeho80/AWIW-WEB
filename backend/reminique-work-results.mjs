@@ -2,6 +2,7 @@ import { liveWork } from './reminique-references.mjs';
 import { creationMedia } from './reminique-choice-domains.mjs';
 import { expressionAllowed } from './reminique-expression.mjs';
 import { paletteOf } from './reminique-palette.mjs';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { completedOutput, currentAsset, runKey, revisionKey, matchingJobs, visitImageFiles,
   matchesOutputTime, newWorkRuns, savedTimeLookup, visitResultReceipts } from './reminique-evidence.mjs';
@@ -68,9 +69,46 @@ function submitted(row,d){
   return matches({surface:'video',field},value,{scenes:[{settings:d}]});
 }
 
-export function createWorkResults({open,settings,now,allowed,results,resultAsset,workMedia}){
+// Run snapshots are the durable queue. A save, a completed job and Library
+// indexing may arrive in any order, including while a pass is running.
+function automaticReviews(scan){
+  let busy,timer,active,controller,again=false,failures=0;
+  const delays=[3000,15000,60000];
+  // Schedule in the service context, never with a save request's grants.
+  const run=AsyncLocalStorage.bind(()=>{
+    timer=null;
+    controller=new AbortController();
+    const {signal}=controller;
+    active=scan(signal,busy).catch(()=>'retry').then(state=>{
+      active=controller=null;
+      if(again)wake();
+      else if(!signal.aborted&&state==='busy')schedule(10000);
+      else if(!signal.aborted&&state==='retry'&&failures<delays.length)schedule(delays[failures++]);
+    });
+  });
+  function schedule(delay){
+    clearTimeout(timer);
+    timer=setTimeout(run,delay);
+    timer.unref?.();
+  }
+  function wake(){
+    if(!busy)return;
+    failures=0;
+    again=!!active;
+    if(!active)schedule(1200);
+  }
+  function cancel(){
+    clearTimeout(timer);
+    again=false;
+    controller?.abort();
+  }
+  return {start(check){busy=check;wake();},wake,cancel,async stop(){busy=null;cancel();await active;}};
+}
+
+export function createWorkResults({open,settings,now,results,resultAsset,workMedia}){
   const offers=new Map();
-  const usable=(r,blocked)=>allowed(r.kind,r.field,blocked)&&!blocked.has(resultTopics[r.kind]?.[r.field]);
+  const automatic=automaticReviews(scan);
+  const usable=(r,blocked)=>resultTopics[r.kind]?.[r.field]&&results.permitted(r.kind,r.field,blocked);
   function capture(surface,before,after,resolve){
     if(!workMedia)return;
     const added=[...additions(surface,before,after,resolve)];
@@ -83,6 +121,7 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     const outcomes=db.prepare('SELECT * FROM memory_edit_outcomes WHERE asset=? AND kind=? AND at>? AND at<=?');
     const insert=db.prepare(`INSERT OR IGNORE INTO memory_result_runs
       (run,slot,owner,field,scope,source,at,kind,scene,proposed,outcome,accepted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+    let changes=0;
     for(const {work,kind,source,scene,item,draft,run,slot,created} of added){
       if(!run||!Number.isSafeInteger(slot)||slot<(source==='composer'&&kind!=='video'?-1:0))continue;
       const text=String(kind==='music'?draft?.style||'':draft?.prompt||'');
@@ -91,9 +130,10 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       for(const r of outcomes.all(owner,kind,time-age,time)){
         if(!applied(r)||!usable(r,blocked)||source==='editor'&&!(created>=r.at&&created<=time))continue;
         if(matches({surface,canvas:surface==='canvas',scene,field:r.field},JSON.parse(r.proposed),item))
-          insert.run(run,slot,owner,r.field,scope,source,time,r.kind,r.scene,r.proposed,r.outcome,r.at);
+          changes+=insert.run(run,slot,owner,r.field,scope,source,time,r.kind,r.scene,r.proposed,r.outcome,r.at).changes;
       }
     }
+    if(changes)automatic.wake();
   }
 
   function available(row){
@@ -116,11 +156,12 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     });
   }
 
-  // Resolve against Library receipts only on demand. No file probing on
-  // autosave or while refreshing the general history or an MCP response.
-  async function list(){
-    const {scope,blocked}=settings(),time=now(),db=open();
-    if(!scope||!workMedia)return {items:[]};
+  // Both paths require the same job, submitted settings and Library version.
+  // Only a person reviewing a work asks for derivatives or receives tickets.
+  async function discover({busy,signal}={}){
+    const direct=!!busy;
+    const {scope,blocked}=settings(direct),time=now(),db=open();
+    if(!scope||!workMedia)return {rows:[]};
     const runs=new Map();
     for(const r of db.prepare(`SELECT run,slot,owner,source,at AS attached,kind,scene,field,proposed,outcome,accepted AS at
       FROM memory_result_runs WHERE scope=? AND accepted>? AND accepted<=at AND at<=? ORDER BY at DESC`)
@@ -129,9 +170,12 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       if(!runs.has(r.run))runs.set(r.run,[]);
       runs.get(r.run).push({...r,value:JSON.parse(r.proposed)});
     }
-    if(!runs.size&&!db.prepare(`SELECT 1 FROM memory_edit_outcomes JOIN memory_result_feedback USING(asset,field)
-      WHERE field='shape' AND delivery='match' AND at>? LIMIT 1`).get(time-age))return {items:[]};
+    if(!runs.size&&(direct||!db.prepare(`SELECT 1 FROM memory_edit_outcomes JOIN memory_result_feedback USING(asset,field)
+      WHERE field='shape' AND delivery='match' AND at>? LIMIT 1`).get(time-age)))return {rows:[]};
+    if(direct&&await busy())return {deferred:true};
+    signal?.throwIfAborted();
     const api=workMedia(),tests=await api.tests();
+    signal?.throwIfAborted();
     const jobs=matchingJobs(api,runs,j=>runKey(j.environmentId,j.promptId));
     const found=new Map(),outputs=new Map(),derivatives=[];
     function attach(asset,key,index,created,d,source){
@@ -160,17 +204,18 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       if(receipt&&runs.get(key).some(r=>submitted(r,sent)!==submitted(r,receipt.settings)))return;
       attach(asset,key,index,created,sent,j.madeBy.feature);
     }
-    await visitImageFiles(api,jobs,jobOutput);
-    if(scope!==settings().scope)throw invalid(409);
+    await visitImageFiles(api,jobs,jobOutput,signal);
+    signal?.throwIfAborted();
+    if(scope!==settings(direct).scope)throw invalid(409);
     const savedAt=savedTimeLookup(db);
     const denied=visitResultReceipts(api,(type,asset,info)=>{
       const voice=type==='sound'&&info.kind==='voice',edit=type==='video'&&info.kind==='video-edit';
       const key=voice?runKey('voice',info.runId):edit?runKey('edit',info.jobId):runKey(info.environmentId,info.promptId);
       const derived=type==='image'||edit||type==='film'||type==='musicVideo';
-      if(!derived&&!runs.has(key))return;
+      if((direct||!derived)&&!runs.has(key))return;
       const at=savedAt(asset,info);
       if(!(at>time-age&&at<=time))return;
-      if(derived)derivatives.push({type,asset,info,at});
+      if(!direct&&derived)derivatives.push({type,asset,info,at});
       if(!runs.has(key))return;
       if(voice&&!info.referenceSource)attach(asset,key,0,Date.parse(info.createdAt),info.settings,'composer');
       else if(edit)attach(asset,key,0,runs.get(key)[0].attached,info.settings,'editor');
@@ -186,7 +231,12 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       row.title=String(asset.title||'').slice(0,120);
       return available(row);
     }
-    for(const [id,row] of found)if(!pin(row))found.delete(id);
+    const checked=db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=? AND field=?');
+    for(const [id,row] of found){
+      if(direct&&row)row.fields=row.fields.filter(r=>!checked.get(id,r.field));
+      if(!row?.fields.length||!pin(row))found.delete(id);
+    }
+    if(direct)return {rows:found.values()};
 
     // A cut in a mix is evidence of use, never evidence of its duration,
     // soundtrack or popularity. Transfer only a single source's framing.
@@ -223,9 +273,14 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
         if(pin(row))found.set(asset,row);
       }
     }
+    return {rows:[...found.values()],time,scope};
+  }
+
+  async function list(){
+    const {rows,scope,time}=await discover();
     const items=[];
     for(const [key,row] of offers)if(row.until<=time||row.scope!==scope)offers.delete(key);
-    for(const row of [...found.values()].sort((a,b)=>b.at-a.at).slice(0,32)){
+    for(const row of rows.sort((a,b)=>b.at-a.at).slice(0,32)){
       const ticket=randomUUID();
       while(offers.size>=96)offers.delete(offers.keys().next().value);
       offers.set(ticket,{...row,until:time+15*60000});
@@ -235,20 +290,39 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
     return {items};
   }
 
-  async function inspect(ticket,signal=new AbortController().signal){
-    const row=offers.get(ticket);
-    const current=()=>row&&row.until>now()&&settings().scope===row.scope&&
-      row.fields.every(r=>usable(r,settings().blocked))&&available(row);
-    if(!current())throw invalid(409);
+  async function scan(signal,busy){
+    if(!workMedia||!open().prepare('SELECT 1 FROM memory_result_runs WHERE accepted>? LIMIT 1').get(now()-age))return;
+    const {rows,deferred}=await discover({busy,signal});
+    if(deferred)return 'busy';
+    let failed=false;
+    for(const row of rows){
+      signal.throwIfAborted();
+      if(await busy())return 'busy';
+      try{await inspect(row,signal);}
+      catch{failed=true;} // A locked file must not strand its siblings.
+    }
+    if(failed)return 'retry';
+  }
+
+  async function inspect(row,signal=new AbortController().signal){
+    if(!row)throw invalid(409);
+    function verify(){
+      signal.throwIfAborted();
+      const {scope,blocked}=settings(!row.until);
+      if(row.until&&row.until<=now()||scope!==row.scope||!row.fields.every(r=>usable(r,blocked))||!available(row))throw invalid(409);
+      return blocked;
+    }
+    const initial=verify();
     const {asset,kind,fields,plan,stamp,scope,parent}=row,api=workMedia();
     const request=Object.fromEntries(fields.map(r=>[r.field,r.value]));
-    const colors=()=>!parent&&!row.promptedPalette&&row.source!=='editor'&&expressionAllowed(kind,'palette',settings().blocked);
+    const colors=blocked=>!parent&&!row.promptedPalette&&row.source!=='editor'&&expressionAllowed(kind,'palette',blocked);
     let review;
     if(kind==='image'){
       const {buffer}=await api.image(asset);
+      signal.throwIfAborted();
       review=await measurePicture(buffer,{shape:request.shape,prompt:''});
     }else if(kind==='video'){
-      review=await reviewVideo(api.video,asset,request,plan,signal,colors());
+      review=await reviewVideo(api.video,asset,request,plan,signal,colors(initial));
       if(parent||row.source==='editor'){
         // A derivative has no generation frame grid. Compare the original
         // proposal directly with the measured, rotation-aware orientation.
@@ -264,8 +338,8 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
       // No transcript is retained. Only the preset and signal can be checked.
       review=await reviewReaderPreset(api.audio,asset,request.voice,plan.voice);
     }
-    signal?.throwIfAborted();
-    if(review.unavailable||!current())throw invalid(409);
+    if(review.unavailable)throw invalid(409);
+    const blocked=verify();
     const topics=new Set(fields.map(r=>resultTopics[kind][r.field]));
     if(kind==='voice')topics.add('voiceSignal');
     review.checks=review.checks.filter(c=>topics.has(c.topic));
@@ -284,26 +358,26 @@ export function createWorkResults({open,settings,now,allowed,results,resultAsset
           changed=true;
         }
         if(!match)continue;
-        results.bind(db,{...r,asset,stamp,scope,at:row.at,parent,parentStamp:row.parentStamp},review,settings().blocked);
+        results.bind(db,{...r,asset,stamp,scope,at:row.at,parent,parentStamp:row.parentStamp},review,blocked);
         if(row.film&&db.prepare("UPDATE memory_result_feedback SET reused=1 WHERE asset=? AND field=? AND delivery='match' AND reused=0")
           .run(asset,r.field).changes)changed=true;
         matched=true;
       }
       const value=paletteOf(review);
-      if(matched&&value&&colors()){
+      if(matched&&value&&colors(initial)&&colors(blocked)){
         const {scene,owner}=fields[0];
         changed=!!results.uses.bind(db,{asset,field:'palette',kind,scene,value,at:row.at,scope,stamp,owner})||changed;
       }
       if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
       db.exec('COMMIT');
-      if(matched)review.resultTicket=results.issue(asset,scope,parent,row.parentStamp);
+      if(row.until&&matched)review.resultTicket=results.issue(asset,scope,parent,row.parentStamp);
     }catch(error){db.exec('ROLLBACK');throw error;}
     return {workResult:true,result:{assetId:asset},review,model:plan.model,voice:plan.voice};
   }
   function request(body,signal){
     if(body.action==='works'&&Object.keys(body).length===1)return list();
-    if(body.action==='inspect'&&typeof body.ticket==='string'&&Object.keys(body).length===2)return inspect(body.ticket,signal);
+    if(body.action==='inspect'&&typeof body.ticket==='string'&&Object.keys(body).length===2)return inspect(offers.get(body.ticket),signal);
     throw invalid(400);
   }
-  return {capture,request,clear:()=>offers.clear()};
+  return {capture,request,automatic,clear(){offers.clear();automatic.cancel();}};
 }

@@ -150,18 +150,18 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const pending = new Map();
   const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope});
   const readUses=results.uses.read;
-  const works=createWorkResults({open,settings,now,allowed,results,resultAsset,workMedia});
+  const works=createWorkResults({open,settings,now,results,resultAsset,workMedia});
   const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,resultAssets,now});
   const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
   let reference, patterns, limits;
-  function settings() {
+  function settings(passive=false) {
     const db = open();
     reference ??= referenceControls(db);
     patterns ??= patternControls(db);
     const prefs = reference.read();
-    const {recording,incomplete} = status();
+    const {recording,incomplete} = status(false,passive);
     const {enabled,epoch,revision} = db.prepare('SELECT * FROM memory_model_control').get();
     const blocked = new Set([...patterns.hidden(), ...prefs.excluded]);
     limits ??= db.prepare('SELECT topic FROM memory_edit_limits WHERE hidden OR excluded');
@@ -509,5 +509,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {renders,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  return {renders,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
 }

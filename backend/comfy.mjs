@@ -149,6 +149,8 @@ export async function createComfyService({ dataDir, memoryHistory, videoModelNam
   const committedJob = job => { if (job.status !== 'submitting') { memory?.used(job.environmentId); onActivity({ kind: 'comfy-job', data: job }); }
     if (job.origin==='composer-image' && job.madeBy?.feature==='composer' && !['queued','running'].includes(job.status))
       memoryHistory?.modelExperience?.renders?.wake();
+    if(job.status==='complete'&&['composer','canvas'].includes(job.madeBy?.feature))
+      memoryHistory?.modelExperience?.resultReviews?.wake();
     if (job.promptId && ['complete','completed','failed','canceled','cancelled','interrupted'].includes(job.status))
       void executionManager?.observeOwner({adapterId:'comfy',environmentId:job.environmentId,owner:{kind:'prompt',id:job.promptId},status:job.status==='completed'?'complete':job.status==='cancelled'?'canceled':job.status}).catch(()=>{});
   };

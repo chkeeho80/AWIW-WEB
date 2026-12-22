@@ -225,5 +225,5 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
     changed+=observePairUse(db,{asset,key,seq,scope:imageChoiceScope,was,resultAsset})||0;
     if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
-  return {revision,store,issue,respond,observe,bind,uses,clear(){tickets.clear();uses.clear();}};
+  return {revision,permitted,store,issue,respond,observe,bind,uses,clear(){tickets.clear();uses.clear();}};
 }
