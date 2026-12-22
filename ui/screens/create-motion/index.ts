@@ -5,6 +5,7 @@ import {motionText as tr} from '../../../shared/locales/composer-motion.js';
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
+import '../../parts/create/comfy-off.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck,deckStyles} from '../../parts/create/settings-deck.ts';
 import {MotionSession,type MotionContext,type InputMethod,type Role} from '../../data/create-motion.ts';
@@ -101,6 +102,7 @@ class CreateMotion extends LitElement{
         </div>
       </div>
       <div class="dock" ?data-expanded=${this.deck.open}>${this.settings.view(s,this.deck)}${bottom(s,this.pick)}</div>
+      <awiw-comfy-off .engine=${v.env} .launcher=${()=>s.ctx.navigate?.('comfy','launcher')}></awiw-comfy-off>
       ${this.input('ref')}${this.input('base')}
       ${v.picker?this.stock.view(s,v.picker,method=>this.pick('ref',method),this.refresh):nothing}
     </main>`;

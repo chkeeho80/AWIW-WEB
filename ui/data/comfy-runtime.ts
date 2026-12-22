@@ -94,6 +94,20 @@ export async function launchComfy(environmentId: string, launch: { config: Launc
   accept(environmentId, await appRequest(launcherRoute(environmentId, `runtime/${how}`), { body: { config: plan.config, presetId: launch.presetId } }));
 }
 
+/** Starts with the preset and settings saved in Launcher: the switch-on of the workspace and of the make and edit screens. */
+export async function launchSaved(environmentId: string) {
+  const { options, error } = await launchOptionsOf(environmentId).fresh();
+  if (error || !options) throw new Error(error?.message);
+  await launchComfy(environmentId, { config: options.config, presetId: options.selectedPresetId });
+}
+
+/** After starting: keep waiting, check whether it answers, or say it failed / is slow. */
+export function startOutcome(state: string, seconds: number) {
+  if (state === 'running') return 'check';
+  if (state === 'failed' || (state === 'stopped' && seconds > 4)) return 'failed';
+  return seconds > 300 ? 'slow' : 'wait';
+}
+
 /** Stops the ComfyUI AWIW started. No question is asked (the old screen did not ask either). */
 export async function stopComfy(environmentId: string) {
   accept(environmentId, await appRequest(launcherRoute(environmentId, 'runtime/stop'), { body: {} }));

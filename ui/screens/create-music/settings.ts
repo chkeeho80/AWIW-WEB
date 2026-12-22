@@ -22,7 +22,7 @@ const tick=(text:string,on:boolean,set:(v:boolean)=>void)=>html`<label class="ti
 export function chips(s:MusicSession){
   const d=s.draft,w=s.work,time=musicClock(d.maxDuration);
   return [
-    {section:'model',body:modelChip(musicRecipeName(d.recipeId),!!s.recipe?.ready)},
+    {section:'model',body:modelChip(musicRecipeName(d.recipeId),s.asked?!!s.recipe?.ready:undefined,w.environmentId)},
     {section:'length',body:(s.ace?time:st('upTo',{time}))+(w.durationAuto?' · '+st('fromLyrics'):'')},
     {section:'language',body:st('lyricsLanguage',{language:tr('language_'+w.materials.language)})},
     {section:'advanced',body:s.ace?d.bpm+' BPM':st('planning',{value:tr('planning_'+d.planning)})},
@@ -92,7 +92,7 @@ export function musicSettings(s:MusicSession,pick:()=>void){
     <div class="primary-choices">
       <div data-section="model"><small>${tr('musicEngine')}</small>
         ${select('recipeId',s.recipes.length?s.recipes.map(x=>x.id):[d.recipeId],d.recipeId,id=>s.switchEngine(id),musicRecipeName)}
-        ${!r?.ready?html`<button class="missing" @click=${()=>s.ctx.navigate?.('comfy',modelHubTarget({environmentId:w.environmentId,bundleId:d.recipeId,returnTo:'composer/music'}))}>${tr('engineUnavailable')}</button>`:nothing}
+        ${s.asked&&!r?.ready?html`<button class="missing" @click=${()=>s.ctx.navigate?.('comfy',modelHubTarget({environmentId:w.environmentId,bundleId:d.recipeId,returnTo:'composer/music'}))}>${tr('engineUnavailable')}</button>`:nothing}
       </div>
       <div data-section="length"><small>${s.ace?tr('durationAce'):k('최대 길이','Maximum length')}</small>
         <button @click=${(e:Event)=>{const el=(e.currentTarget as HTMLElement).closest('fieldset')!.querySelector<HTMLDetailsElement>('[data-timing]')!;el.open=true;el.querySelector('input')?.focus()}}>${musicClock(d.maxDuration)}</button></div>

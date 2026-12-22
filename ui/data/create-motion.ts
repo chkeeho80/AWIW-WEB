@@ -2,6 +2,7 @@ import {appRequest} from '../../shared/app-request.js';
 import {createMotionProject,authoredMotion,blankMotion,validMotionId} from '../../shared/motion-project.js';
 import {createCreationSession,mountCreationScreen} from '../../shared/creation-session.js';
 import {motionText as tr} from '../../shared/locales/composer-motion.js';
+import {readEnvironments} from './comfy-environments.ts';
 import {workGestures,selectedAsset,type CreationAsset as Asset,type ChooseAsset,type CreationContext} from './creation-context.ts';
 
 export type Role='base'|'ref';
@@ -42,7 +43,7 @@ export class MotionSession{
     const alive=()=>!this.signal.aborted;
     this.update=()=>{if(alive())update()};
     const api=(url:string,options:{method?:string;body?:object}={})=>appRequest(url,{...options,signal:this.signal,fetcher:ctx.fetcher});
-    const p=this.project=createMotionProject({api,alive,paint:this.update,edited:this.changed,pollMs:ctx.pollMs,
+    const p=this.project=createMotionProject({api,environments:()=>readEnvironments(this.signal),alive,paint:this.update,edited:this.changed,pollMs:ctx.pollMs,
       title:()=>this.works.current()?.title||tr('untitled'),navigate:ctx.navigate,toast:ctx.toast});
     this.state=p.state as unknown as State;
     const opts={kind:'motion',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,

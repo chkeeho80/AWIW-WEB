@@ -8,6 +8,8 @@ import { composeImagePrompt, itemText, loadMaterialCatalog, restoreImageMaterial
 import {createLoraSource} from './create-loras.ts';
 import { restoreProof, rememberRemix, restoreImageRemixStage, wholeFrameMask } from '../../shared/image-remix.js';
 import { t } from '../../shared/i18n.js';
+import {reportEngineError} from '../../shared/comfy-engine.js';
+import {readEnvironments} from './comfy-environments.ts';
 import '../../shared/locales/composer-image.js';
 
 export const imageText = (key:string, values?:Record<string,unknown>) => t('composerImage.'+key, values);
@@ -69,6 +71,8 @@ export class ImageSession {
   private inspection=0;
   error='';
   loading=false;
+  /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
+  asked=false;
   dispatching=false;
   canceling=false;
   private timer?:number;
@@ -116,7 +120,7 @@ export class ImageSession {
     this.dispose();
     this.controller=new AbortController();
     this.work=restore(value);
-    this.jobs=[];this.others=[];this.peek=undefined;this.historyReady=false;this.catalog=undefined; this.error=''; this.loading=false;
+    this.jobs=[];this.others=[];this.peek=undefined;this.historyReady=false;this.catalog=undefined; this.error=''; this.loading=this.asked=false;
   }
   dispose(){clearTimeout(this.timer);this.controller.abort();this.query++;this.history++}
   private request(url:string,body?:unknown){
@@ -159,9 +163,9 @@ export class ImageSession {
     const before=JSON.stringify(work.draft);
     this.loading=true;this.error='';this.notify(false);
     try{
-      const data=await this.request('/api/comfy/environments');
+      const data=await readEnvironments(this.signal);
       if(seq!==this.query)return false;
-      this.environments=data.items||[];this.builtin=data.builtin;
+      this.environments=data.items;this.builtin=data.builtin;
       const previous=work.environmentId;
       if(previous && work.jobIds.length)this.historyReady=await this.poll();
       if(seq!==this.query)return false;
@@ -188,8 +192,8 @@ export class ImageSession {
       });
       this.notify(true);
       return this.ready;
-    }catch(e){if(seq===this.query){this.catalog=undefined;this.error=message(e)}return false}
-    finally{if(seq===this.query){this.loading=false;this.notify(false)}}
+    }catch(e){if(seq===this.query){this.catalog=undefined;this.error=reportEngineError(work.environmentId,e)?'':message(e)}return false}
+    finally{if(seq===this.query){this.loading=false;this.asked=true;this.notify(false)}}
   }
   async poll(background=false){
     clearTimeout(this.timer);

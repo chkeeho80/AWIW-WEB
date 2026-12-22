@@ -9,6 +9,7 @@ import {filterIdFromState,imageLutName} from '../../../shared/image-filter.js';
 import {editEngines,guideModes,defaultSteps} from '../../../shared/image-edit-draft.js';
 import {guidancePanel} from './guidance.js';
 import {engineInfo,guideCapability} from '../../data/edit-ai.js';
+import {engineDown} from '../../../shared/comfy-engine.js';
 import {signaturePanel} from '../../parts/edit/signature.js';
 
 const range=(label,key,value,min,max,step,set)=>html`<label>${label}<output>${value}</output>
@@ -141,7 +142,7 @@ export function aiControls(v){
       @change=${e=>{if(e.target.reportValidity())set('seed',e.target.value===''?null:e.target.valueAsNumber)}}></label>
     ${native?number(tr('강도','Strength'),'controlStrength',a.controlStrength,n=>set('controlStrength',n),0,1,.01):nothing}
   </div>
-  ${!cap?.available?html`<button @click=${()=>w.ctx.hub?.(a.engine,w.env.environmentId)}>${tr('모델 허브 열기','Model hub')}</button>`:nothing}
+  ${!cap?.available&&!engineDown(w.env.environmentId)?html`<button @click=${()=>w.ctx.hub?.(a.engine,w.env.environmentId)}>${tr('모델 허브 열기','Model hub')}</button>`:nothing}
   <dialog id="ideas" class="panel"><form method="dialog"><button>${tr('닫기','Close')}</button></form>${guidancePanel(w)}</dialog>
   <dialog id="advanced" class="panel"><form method="dialog"><button>${tr('닫기','Close')}</button></form>
     ${!isMoss&&!guided?html`${field('scenePrompt',tr('장면 설명','Scene'))}

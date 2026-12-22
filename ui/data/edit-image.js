@@ -6,6 +6,7 @@ import {restoreImageEditorDraft as aiDraft} from '../../shared/image-edit-draft.
 import {restoredSignature} from '../../shared/signature-shape.js';
 import {koEn,t} from '../../shared/i18n.js';
 import {readFile} from './asset-picker.ts';
+import {readEnvironments} from './comfy-environments.ts';
 import {recentPictures,selectedAsset} from './creation-context.ts';
 
 export const emptyEdit=()=>({workspace:'edit-image',editorVisible:true,editor:{workspaceVersion:1,mode:'basic',basic:basicDraft(),ai:aiDraft()}});
@@ -53,7 +54,7 @@ export class EditImages{
   request(path,body,method){
     return appRequest(path,{fetcher:this.fetcher,signal:this.signal,isCurrent:()=>!this.signal.aborted,body,method,fallback:koEn('그림을 처리하지 못했어요.','Image processing failed.')});
   }
-  async environments(){return (await this.request('/api/comfy/environments')).items||[]}
+  async environments(){return (await readEnvironments(this.signal)).items}
   environment(work,items,id){
     const saved=work.editor.environment||{},env=id||saved.environmentId||work.editor.ai.environmentId||work.environmentId||environmentForNewWork(items)?.id||'';
     return {environmentId:env,executionBinding:composerEnvironmentBinding(items,env)??(saved.environmentId===env?saved.executionBinding:null)};

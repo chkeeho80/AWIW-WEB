@@ -1,4 +1,5 @@
 import {appRequest} from '../../shared/app-request.js';
+import {readEnvironments} from './comfy-environments.ts';
 import type {HomeModel,Plan} from './home.ts';
 
 type Folder={path:string;count:number;loras?:number;partial?:boolean;registered?:boolean};
@@ -39,7 +40,7 @@ export const welcomeData=(signal:AbortSignal)=>{
       return replies.flatMap(reply=>reply?reply.items||[]:[]).flatMap((row:{source?:{id?:string}})=>row.source?.id||[]);
     },
     bringing:async():Promise<BringProgress[]>=>(await read('/api/assets/progress')).items||[],
-    engine:async():Promise<Engine|null>=>(await read('/api/comfy/environments')).builtin||null,
+    engine:async():Promise<Engine|null>=>(await readEnvironments(signal)).builtin as Engine|null,
     engineSpace:async():Promise<number>=>(await read('/api/comfy/setup/managed')).requirements?.minimumFreeBytes||0,
     civitaiKey:():Promise<{configured?:boolean;source?:string}>=>read('/api/civitai/settings'),
     saveKey:(apiKey:string)=>post('/api/civitai/settings',{apiKey}),

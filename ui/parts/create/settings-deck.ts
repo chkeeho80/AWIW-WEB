@@ -1,12 +1,18 @@
-import {html, css, type TemplateResult} from 'lit';
+import {html, css, nothing, type TemplateResult} from 'lit';
 import {t} from '../../../shared/i18n.js';
 import '../../../shared/locales/create-stage-frame.js';
+import {engineDown} from '../../../shared/comfy-engine.js';
 
 export const stageText=(key:string,values?:Record<string,unknown>)=>t('createStage.'+key,values);
 
-export function modelChip(name:string,ready:boolean){
-  return html`<i class="model-ready" data-ready=${ready}></i><strong title=${name}>${name}</strong>
-    <span>${stageText(ready?'filmReady':'filmNotReady')}</span>`;
+// Whether a model is ready, in words. Nothing while it is not known: the list is still on its way (undefined), or
+// ComfyUI is off (comfy-off.ts says so).
+export const readiness=(ready:boolean|undefined,engine='')=>
+  ready===undefined||engineDown(engine)?'':stageText(ready?'filmReady':'filmNotReady');
+export function modelChip(name:string,ready:boolean|undefined,engine=''){
+  const word=readiness(ready,engine);
+  return html`<i class="model-ready" data-ready=${word?ready!:'unknown'}></i><strong title=${name}>${name}</strong>
+    ${word?html`<span>${word}</span>`:nothing}`;
 }
 
 // The active work owns the fields. Keep the form mounted even when the drawer is closed
@@ -53,6 +59,7 @@ export const deckStyles=css`
   .chips button {display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:var(--font-size-create-compact);height:30px;border-radius:var(--radius-pill);padding:0 11px;color:var(--create-muted);background:color-mix(in srgb,var(--create-paper) 4%,transparent);border:1px solid color-mix(in srgb,var(--create-paper) 8%,transparent)}
   .model-ready {width:8px;height:8px;flex:none;border-radius:var(--radius-pill);color:var(--create-warning);background:currentColor;box-shadow:var(--shadow-create-dot)}
   .model-ready[data-ready=true] {color:var(--create-mint)}
+  .model-ready[data-ready=unknown] {color:var(--create-muted);box-shadow:none}
   .chips button:not([aria-expanded=true]):hover {background:var(--create-line)}
   .chips strong,.chips [aria-expanded=false] {color:var(--create-paper)}
   .chips strong,.chips button:last-child {font-weight:600;max-width:190px;overflow:hidden;text-overflow:ellipsis}

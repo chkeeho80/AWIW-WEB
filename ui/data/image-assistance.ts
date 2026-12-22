@@ -6,6 +6,7 @@ import { newComposerEnvironment } from '../../shared/composer-execution-environm
 import { pairText, pairEnabled, setPairEnabled, pairVisible, otherPairs } from '../../shared/image-pair.js';
 import { CATEGORIES, DEFAULTS, remixModel, ENGINES, imageRemixInstruction, remixDirections, useReference } from '../../shared/image-remix.js';
 import type { Draft, ImageSession } from './create-image.ts';
+import {readEnvironments} from './comfy-environments.ts';
 
 export type Recommendation = {
   settings:Draft;environment:{environmentId:string;executionBinding?:object};title?:string;
@@ -75,8 +76,8 @@ export class ImageSuggestions {
     return {settings:{...result.settings,prompt},environment:result.environment,title:result.title,promptAtClick:prompt,signal};
   }
   async matches(pair:Recommendation,signal:AbortSignal){
-    const {items}=await appRequest('/api/comfy/environments',{fetcher:this.fetcher,signal});
-    return items.some((env:{id:string;runtimeState:string})=>env.id===pair.environment.environmentId&&env.runtimeState==='ready') &&
+    const {items}=await readEnvironments(signal);
+    return items.some((env)=>env.id===pair.environment.environmentId&&env.runtimeState==='ready') &&
       JSON.stringify(newComposerEnvironment(items))===JSON.stringify(pair.environment);
   }
 }

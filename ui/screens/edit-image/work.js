@@ -1,6 +1,7 @@
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
 import {imageWorkSupportsWorkspace} from '../../../shared/image-workspace-kind.js';
 import {workGestures} from '../../data/creation-context.ts';
+import {reportEngineError} from '../../../shared/comfy-engine.js';
 import {EditImages,emptyEdit,restoreEdit,editSnapshot,duplicateEdit,authoredEdit,pictureChoice} from '../../data/edit-image.js';
 import {AiEdit,engineInfo,analysis} from '../../data/edit-ai.js';
 import {Photo} from './photo.js';
@@ -60,9 +61,10 @@ export class ImageWork{
       if(this.e.mode==='basic'){
         if(this.basic.outputFormat==='hdr-avif')await this.checkHdr(true);
       }else if(this.env.environmentId){
-        const catalog=await this.client.request('/catalog');
+        const catalog=await this.editing(this.client);
         if(api.signal.aborted||ai!==this.ai||this.e.mode!=='ai')return;
         this.catalog=catalog;
+        if(catalog&&this.unchosen===ai){this.settle(ai,catalog);this.change()}
         if(this.running)this.poll();
         else if(ai.source)await this.inspectAssist();
       }
@@ -77,6 +79,7 @@ export class ImageWork{
   }
   close(){this.life.abort();this.dispose();this.session.unmount()}
   report(e){
+    if(reportEngineError(this.env.environmentId,e))return;
     if(!this.life.signal.aborted&&e?.name!=='AbortError'){this.error=e?.message||String(e);this.view.requestUpdate()}
   }
   async install(raw){
@@ -97,7 +100,7 @@ export class ImageWork{
       if(this.basic.signature?.id)await this.signatures();
       if(this.e.mode==='ai'){
         await this.initial;
-        try{if(this.env.environmentId)this.catalog=await this.client.request('/catalog')}
+        try{if(this.env.environmentId)this.catalog=await this.editing(this.client)}
         finally{if(!signal.aborted)await this.restoreAi()}
       }
     }catch(e){if(!signal.aborted)this.report(e)}
@@ -234,12 +237,22 @@ export class ImageWork{
     await this.view.restoreMask();
   }
   async recommend(a,client){
-    const catalog=await client.request('/catalog');
+    const catalog=await this.editing(client);
+    if(catalog)this.settle(a,catalog);else this.unchosen=a;
+    return catalog;
+  }
+  /** What this ComfyUI can edit with; null while it is off (comfy-off.ts says so and switches it on). */
+  async editing(client,id=this.env.environmentId){
+    try{return await client.request('/catalog')}
+    catch(e){if(reportEngineError(id,e))return null;throw e}
+  }
+  // A picture brought in while ComfyUI was off gets its engine from the first catalogue that comes.
+  settle(a,catalog){
+    if(this.unchosen===a)this.unchosen=null;
     const preferred=catalog.editing?.preferredEngine;
     a.engine=[preferred,'reference-edit','native-inpaint','flux3-reference-edit','moss-reference-edit'].find(engine=>engine&&engineInfo(catalog,{engine})?.available)||a.engine;
     a.generationMode=a.engine==='moss-reference-edit'?'whole-image':'masked';
     a.steps=null;
-    return catalog;
   }
   async admitAi(a){
     const catalog=await this.recommend(a,this.client);
@@ -258,7 +271,7 @@ export class ImageWork{
         const a=await this.client.open({imageDataUrl:result.dataUrl,name:b.source.name});
         await this.admitAi(a);e.aiBasicKey=JSON.stringify(b);e.basicAiSource=a.source.id;
       }else{
-        if(this.env.environmentId)this.catalog=await this.client.request('/catalog');
+        if(this.env.environmentId)this.catalog=await this.editing(this.client);
         e.mode=mode;await this.restoreAi();
       }
       this.photo?.stop();this.photo=null;
@@ -308,7 +321,7 @@ export class ImageWork{
     if(!this.environments.some(x=>x.id===id)||id===this.env.environmentId)return;
     if(this.ai.candidate)throw Error(koEn('먼저 후보를 적용하거나 거절해 주세요.','Accept or reject the candidate first.'));
     const client=new AiEdit(this.api,next);
-    const catalog=await client.request('/catalog'),ai=await client.transfer(this.ai);
+    const catalog=await this.editing(client,id),ai=await client.transfer(this.ai);
     this.e.ai=ai;this.e.environment=next;this.catalog=catalog;
     await this.restoreAi();this.change();
   }

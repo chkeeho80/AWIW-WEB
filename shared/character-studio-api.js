@@ -33,7 +33,6 @@ export function createCharacterStudioApi({ fetcher = (...args) => fetch(...args)
   const edit = value => environment(value) + '/image/edit';
   const native = '/api/mcp-composers/image-edit-native';
   return {
-    environments: () => request('/api/comfy/environments'),
     catalog,
     legacyCatalog: environmentId => request(image(environmentId) + '/catalog'),
     loraChoices: async (environmentId, options = {}) => (await catalog(environmentId,{...options,choiceField:'loras',choiceOffset:options.choiceOffset??options.offset??0,choiceLimit:options.choiceLimit??options.limit??100})).options?.loras || [],

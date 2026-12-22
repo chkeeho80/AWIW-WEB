@@ -1,5 +1,5 @@
-// The registered ComfyUI environments: the one list every ComfyUI screen reads (the shell subscribes, the leaves get
-// rows from it), the connection check, and changes to registrations. Which ComfyUI can take work is kept in
+// The registered ComfyUI environments: the one list the whole app reads (the side menu and the ComfyUI shell subscribe,
+// the make and edit screens take it with readEnvironments(); nothing else asks the server for it), the connection check, and changes to registrations. Which ComfyUI can take work is kept in
 // shared/comfy-engine.js; the list says it there each time it is read.
 import { appRequest } from '../../shared/app-request.js';
 import { environmentForNewWork } from '../../shared/composer-execution-environment.js';
@@ -53,6 +53,12 @@ export const environmentList = createLive<EnvironmentListValue>({
   },
   pauseWhenHidden: true,
 });
+/** The list as the server has it now, for a screen that is about to choose or use a ComfyUI. */
+export async function readEnvironments(signal?: AbortSignal): Promise<EnvironmentListValue> {
+  const list = await environmentList.fresh(signal);
+  if (list.error) throw Object.assign(new Error(list.error.message), { status: list.error.status, code: list.error.code });
+  return list;
+}
 // A screen heard otherwise from the server: the list is read again now instead of at its next turn.
 watchEngine((id: string, state: string) => {
   const row = environmentList.get().items.find(item => item.id === id);

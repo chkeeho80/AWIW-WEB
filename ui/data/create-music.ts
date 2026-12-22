@@ -10,6 +10,8 @@ import {musicText as tr,restoreMaterials,musicFile,musicRepaintIssue,followMusic
 import {musicThemeIdeas,musicThemeIdeaValues,musicSoundChoices,restoreMusicSound,buildMusicStyle,mergeMusicSoundStyle,MUSIC_SOUND_VERSION} from '../../shared/music-writing-materials.js';
 import {estimateMusicDuration} from '../../shared/music-duration.js';
 import {MusicWriting,writingRecord} from './music-writing.ts';
+import {reportEngineError} from '../../shared/comfy-engine.js';
+import {readEnvironments} from './comfy-environments.ts';
 
 type Draft=ReturnType<typeof restoreMusicDraft>;
 type Env={id:string;name?:string;executionBinding?:object};
@@ -66,6 +68,8 @@ export class MusicSession{
   jobs:Job[]=[];others:Job[]=[];peek?:Job;
   environments:Env[]=[];builtin?:unknown;
   recipes:Recipe[]=[];output?:{root?:string;browseable?:boolean;maxSubfolderLength?:number};
+  /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
+  asked=false;
   loading=false;sending=false;canceling=false;releasing=false;sourceLoading=false;
   error='';historyError='';sourceError='';storageError=false;
   source?:Audio;
@@ -132,7 +136,7 @@ export class MusicSession{
     this.dispose();this.lifetime=new AbortController();
     this.work=restoreSong(value);this.writing=new MusicWriting(this);
     this.jobs=[];this.others=[];this.peek=undefined;this.recipes=[];this.source=undefined;
-    this.sourceLoading=this.sending=this.loading=this.canceling=this.releasing=false;
+    this.asked=this.sourceLoading=this.sending=this.loading=this.canceling=this.releasing=false;
     this.error=this.historyError=this.sourceError='';this.output=undefined;
     this.repaint();
   }
@@ -252,9 +256,9 @@ export class MusicSession{
     const seq=++this.query,w=this.work;
     this.loading=true;this.error='';this.repaint();
     try{
-      const data=await this.request('/api/comfy/environments');
+      const data=await readEnvironments(this.signal);
       if(seq!==this.query)return false;
-      this.environments=data.items||[];this.builtin=data.builtin;
+      this.environments=data.items;this.builtin=data.builtin;
       const target={environmentId:w.environmentId,executionBinding:w.executionBinding,environments:this.environments};
       retainComposerEnvironment(target,{busy:!!this.running||w.generationUncertain||this.canceling});
       w.environmentId=target.environmentId;w.executionBinding=target.executionBinding;
@@ -268,8 +272,8 @@ export class MusicSession{
       if(seq!==this.query)return false;
       this.change(false);
       return await this.poll();
-    }catch(e){if(seq===this.query){this.recipes=[];this.fail(e)}return false}
-    finally{if(seq===this.query){this.loading=false;this.repaint();this.schedule()}}
+    }catch(e){if(seq===this.query){this.recipes=[];if(!reportEngineError(w.environmentId,e))this.fail(e)}return false}
+    finally{if(seq===this.query){this.loading=false;this.asked=true;this.repaint();this.schedule()}}
   }
   owner(id:string){return composerJobEnvironment(this.work,id)}
   private async detail(id:string,env:string){

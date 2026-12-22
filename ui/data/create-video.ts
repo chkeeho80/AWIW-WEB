@@ -1,3 +1,4 @@
+import {reportEngineError} from '../../shared/comfy-engine.js';
 import {VideoProjects,blank,videoText as tr,route,type Project,type Clip,type Draft,type Media,type Take} from './video-projects.ts';
 import {videoComposerCatalog,videoModelChoices,selectVideoModelChoice} from '../../shared/composer-video-models.js';
 import {resetVideoSources,restoreVideoDraft,videoRecipeDraft} from '../../shared/composer-video-settings.js';
@@ -35,6 +36,8 @@ const initial=(rows:Recipe[])=>{
 const item=(value:{project?:Project}|Project):Project=>('project' in value?value.project:value) as Project;
 
 export class VideoSession extends VideoProjects {
+  /** The model list has been answered for this work, with models or without. Until then a screen does not say that something is missing. */
+  asked=false;
   recipes:Recipe[]=[];presets:Preset[]=[];samplers:string[]=[];loras:string[]=[];online=false;outputRoot='';
   get recipe(){return this.recipes.find(r=>r.id===this.draft.recipeId)}
   get loraSource(){return createLoraSource(()=>this.draft,()=>this.execution,()=>[this.draft.models.primary,this.draft.models.secondary].filter(Boolean),this.ctx.fetcher||fetch,this.signal,tr('unavailable'))}
@@ -88,10 +91,12 @@ export class VideoSession extends VideoProjects {
   async refresh(){
     const previous=this.execution;
     await this.environmentsList();
-    if(!this.execution){this.online=false;return}
-    if(previous!==this.execution){this.recipes=[];this.loras=[]}
-    this.online=false;
-    const data=await this.request(route(this.execution)+'/catalog');
+    if(!this.execution){this.online=false;this.asked=!this.loading;return}
+    if(previous!==this.execution){this.recipes=[];this.loras=[];this.online=this.asked=false}
+    let data;
+    try{data=await this.request(route(this.execution)+'/catalog')}
+    catch(error){this.online=false;if(reportEngineError(this.execution,error))return;throw error}
+    finally{this.asked=!this.loading} // the first opening is answered once its work is on show (start)
     this.catalog(data);this.online=true;
     if(!this.loading&&this.transient&&!this.draft.recipeId){
       const r=initial(this.recipes);
@@ -128,7 +133,7 @@ export class VideoSession extends VideoProjects {
       }
       this.error||=error;
     }catch(e){this.fail(e)}
-    finally{this.loading=false;this.repaint()}
+    finally{this.loading=false;this.asked=true;this.repaint()}
     if(this.signal.aborted)return;
     await this.poll();
     this.pollTimer=window.setInterval(()=>{if(!document.hidden)void this.poll()},this.ctx.pollMs||2000);

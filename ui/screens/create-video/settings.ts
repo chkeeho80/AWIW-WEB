@@ -11,6 +11,7 @@ import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
 import {direction,outputSubfolder} from '../../data/creation-context.ts';
 import {LoraPicker} from '../../parts/create/lora-picker.ts';
 import '../../../shared/locales/settings-deck.js';
+import {engineDown} from '../../../shared/comfy-engine.js';
 import {modelChip,stageText as st} from '../../parts/create/settings-deck.ts';
 import {videoText as tr,type Draft} from '../../data/video-projects.ts';
 import type {Preset,VideoSession} from '../../data/create-video.ts';
@@ -45,9 +46,13 @@ export class VideoSettings {
     this.diskKey=key;clearTimeout(this.timer);
     this.timer=window.setTimeout(()=>void s.disks().then(rows=>{if(key===this.diskKey){this.hdd=rows||[];this.update()}}).catch(s.fail),350);
   }
+  /** The model by name; nothing is being checked while ComfyUI is off. */
+  modelName(s:VideoSession){
+    return s.recipe?.name||(engineDown(s.execution)?s.draft.recipeId||st('noModel'):st('filmChecking'));
+  }
   chips(s:VideoSession){
     const d=s.draft;
-    return [{section:'models',body:modelChip(s.recipe?.name||st('filmChecking'),!!s.recipe&&videoModelChoices(s.recipe,d).current.ready)},{section:'models',body:modeName(d.mode)},
+    return [{section:'models',body:modelChip(this.modelName(s),s.asked?!!s.recipe&&videoModelChoices(s.recipe,d).current.ready:undefined,s.execution)},{section:'models',body:modeName(d.mode)},
       {section:'size',body:size(d)},{section:'size',body:(d.frames/d.fps).toFixed(2)+' s · '+d.fps+' fps'},{section:'output',body:d.output.format.toUpperCase()}];
   }
   private modelFiles(s:VideoSession){
@@ -190,7 +195,7 @@ export class VideoSettings {
       }}>`;
     const preset=matchingVideoPreset(s.presets,d);
     const modelChoice=html`<div class="model-file">
-        <div>${k('영상 모델','Video model')} ${!r||!videoModelChoices(r,d).current.ready?html`<span>${tr('chooseModelFiles')}</span>`:nothing}
+        <div>${k('영상 모델','Video model')} ${s.asked&&(!r||!videoModelChoices(r,d).current.ready)?html`<span>${tr('chooseModelFiles')}</span>`:nothing}
           ${s.approvalNeeded()?nothing:html`<button title=${k('모델 파일 · 고급','Model files · Advanced')} ?disabled=${!r} @click=${(e:Event)=>{
             const files=input(e).closest('fieldset')?.querySelector<HTMLDetailsElement>('[data-files]');
             if(files){files.open=!files.open;if(files.open)files.querySelector('summary')?.focus()}

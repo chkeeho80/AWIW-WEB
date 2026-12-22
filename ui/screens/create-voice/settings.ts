@@ -38,7 +38,7 @@ function modelFields(s:VoiceSession){
         @change=${(e:Event)=>{s.ctx.workControls.invalidate();s.clearPreview();d[s.tts?'model':'sttModel']=input(e).value;s.change();void s.refs.ensureDefaultReference()}}>
         ${models.map(id=>opt(id,engine(id),s.modelId))}
       </select></label>
-    ${!model?.ready?html`<span class="warn">${tr(s.installing?'installing':'setup')}</span>`:nothing}
+    ${s.asked&&!model?.ready?html`<span class="warn">${tr(s.installing?'installing':'setup')}</span>`:nothing}
     <label>${tr('language')}
       <select data-voice-field=${key} ?disabled=${s.busy}
         @change=${(e:Event)=>{d[key]=input(e).value;s.change();void s.refs.ensureDefaultReference()}}>
@@ -154,7 +154,7 @@ export class VoiceSettings {
         <span>${vs(d.character?.directionsBy==='default'?'chipDirectionsDefault':'chipDirectionsAi')}</span>
         <span>${vs('chipCandidates')}</span></nav>`;
     }
-    const chips=[{section:'model',body:modelChip(engine(s.modelId),!!s.model?.ready)},
+    const chips=[{section:'model',body:modelChip(engine(s.modelId),s.asked?!!s.model?.ready:undefined)},
       {section:'model',body:label(s.tts?d.language:d.sttLanguage)}];
     if(s.tts){
       chips.push({section:'speaker',body:s.cosy?s.work.reference?.name||tr('referenceAudio'):label('speaker_'+d.speaker)});

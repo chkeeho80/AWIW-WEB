@@ -11,7 +11,7 @@ export const activeMotion = job => ['queued','running'].includes(job?.status);
 export const authoredMotion = value => Boolean(value.base || value.ref || value.jobId || value.jobIds?.length || value.draft?.prompt);
 export const blankMotion = () => ({draft:freshDraft()});
 export const validMotionId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
-export function createMotionProject({api,alive,paint,edited,title,navigate,toast,pollMs=2500}) {
+export function createMotionProject({api,environments,alive,paint,edited,title,navigate,toast,pollMs=2500}) {
   let timer, catalogTimer, unsubscribe, wayMemory={}, epoch=0, catalogRead=0;
   const state = { env: '', catalog: null, draft: freshDraft(), base: null, ref: null, look: null, refLook: null, job: null, takes: [], view: 'pair', picker: null, busy: false, uploading:'', stopping:false, error: '', loop: true, playing: true, bench: false, showSteps: false, measured: {} };
   // The ordered IDs survive partial reads. Selection is independent of take numbering.
@@ -47,10 +47,10 @@ export function createMotionProject({api,alive,paint,edited,title,navigate,toast
   async function start(){
     const seq=++catalogRead;
     clearTimeout(catalogTimer);unsubscribe?.();
-    const data=await api('/api/comfy/environments');
+    const data=await environments();
     if(!alive()||seq!==catalogRead)return;
     state.catalog=null;
-    state.env=environmentForNewWork(Array.isArray(data.items)?data.items:[])?.id||'';
+    state.env=environmentForNewWork(data.items)?.id||'';
     if(!state.env){state.error=tr('noEnvironment');return}
     state.error='';
     unsubscribe=onEngineReady(id=>{if(alive()&&id===state.env)void recheck()});

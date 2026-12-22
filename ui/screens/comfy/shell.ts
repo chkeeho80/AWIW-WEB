@@ -29,10 +29,7 @@ const choosing = (): SetupContext['entry'] => ({ mode: 'choice' });
 /** The setup page opened from the launcher, and how it was entered: kept between leaves like the environment. */
 let editing = false, setupEntry = choosing();
 /** The next answer of the list (an action changed it on the server). */
-const reread = () => new Promise<void>(resolve => {
-  const stop = environmentList.subscribe(() => { stop(); resolve(); });
-  environmentList.nudge();
-});
+const reread = async () => { await environmentList.fresh(); };
 const signature = (items: readonly EnvironmentRow[]) => items.map(row => `${row.id}:${row.defaultForNewWork ? 1 : 0}`).join(',');
 
 export class ComfyShell extends LitElement {

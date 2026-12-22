@@ -1,4 +1,6 @@
 import {chooseAudio} from '../../data/audio-assets.ts';
+import '../../parts/create/comfy-off.ts';
+import {engineDown} from '../../../shared/comfy-engine.js';
 import {workGestures} from '../../data/creation-context.ts';
 import {html,nothing} from 'lit';
 import {AudioCreationScreen} from '../../parts/create/audio-screen.ts';
@@ -6,7 +8,7 @@ import {keyed} from 'lit/directives/keyed.js';
 import {base,motionReduced} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles,stageIcon} from '../../parts/create/stage.ts';
-import {deckStyles,stageText as st} from '../../parts/create/settings-deck.ts';
+import {deckStyles,readiness,stageText as st} from '../../parts/create/settings-deck.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
@@ -184,7 +186,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       <div class="ideas">${colors.map(id=>html`<button data-tint=${id} ?disabled=${s.work.styleLocked}
         aria-pressed=${s.work.sound.preset===id} @click=${()=>s.preset(id)}>
         <i></i>${musicStyleName(musicStyles.find(item=>item.id===id))}</button>`)}</div>
-      <footer>${musicRecipeName(d.recipeId)} · ${st(s.recipe?.ready?'filmReady':'filmNotReady')}　 ${st('upTo',{time:musicClock(d.maxDuration)})}</footer>
+      <footer>${[musicRecipeName(d.recipeId),readiness(s.asked?!!s.recipe?.ready:undefined,s.work.environmentId)].filter(Boolean).join(' · ')}　 ${st('upTo',{time:musicClock(d.maxDuration)})}</footer>
     </div>`;
   }
   private player(job:Rail){
@@ -297,8 +299,9 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   }
   private dock(){
     const s=this.s,w=s.work,p=!s.environments.length?s.ctx.preparation?.(s.builtin):null;
-    const operation=s.running?jobStatus(s.running):s.sending?tr('submitting'):s.loading?tr('checking'):'';
-    const status=s.error||s.historyError||s.sourceError||operation||(s.storageError?tr('storageError'):(p?[p.title,p.detail].filter(Boolean).join(' '):'')||s.reason||tr('ready'));
+    const quiet=!s.asked||engineDown(w.environmentId);
+    const operation=s.running?jobStatus(s.running):s.sending?tr('submitting'):'';
+    const status=s.error||s.historyError||s.sourceError||operation||(s.storageError?tr('storageError'):quiet?'':(p?[p.title,p.detail].filter(Boolean).join(' '):'')||s.reason||tr('ready'));
     const field=s.error||s.historyError||s.storageError?'':s.requirement?.field||'';
     const unavailable=!this.started||!this.session.hasCurrent();
     return html`<div class="dock" ?data-expanded=${this.deck.open}>
@@ -307,7 +310,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       <footer class="buttons">
         <button class="status" title=${field?status:status+' · '+tr('refresh')} ?disabled=${s.loading||s.busy} @click=${()=>this.locate(field)}>${status}</button>
         <button class="save" title=${k('저장','Save')} aria-label=${k('저장','Save')} ?disabled=${unavailable||this.session.blocked()} @click=${()=>this.session.save().catch(s.fail)}>${icon('save')}</button>
-        ${!s.recipe?.ready?html`<button class="launcher" @click=${()=>s.ctx.navigate?.('comfy','launcher?returnTo=composer%2Fmusic')}>${tr('launcher')}</button>`:nothing}
+        ${!s.recipe?.ready&&!quiet?html`<button class="launcher" @click=${()=>s.ctx.navigate?.('comfy','launcher?returnTo=composer%2Fmusic')}>${tr('launcher')}</button>`:nothing}
         ${s.running?html`<button class="run" ?disabled=${s.canceling} @click=${()=>s.stop().catch(s.fail)}>${tr('stop')}</button>`:
           w.generationUncertain&&!s.sending?html`<button class="run" ?disabled=${s.loading} @click=${()=>s.reconnect()}>${tr('reconnect')}</button>`:
           html`<button class="run" data-cm-action="generate" title=${s.reason||tr('generate')}
@@ -334,6 +337,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
         <section class="lyrics" ?hidden=${this.listening}>${this.book.render(s,name=>this.section(name))}</section>
       </section>
       ${this.dock()}
+      <awiw-comfy-off .engine=${s.work.environmentId} .launcher=${()=>s.ctx.navigate?.('comfy','launcher?returnTo=composer%2Fmusic')}></awiw-comfy-off>
 
     </main>`;
   }
