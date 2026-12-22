@@ -155,20 +155,24 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
     tickets.set(ticket,{asset,scope,parent,parentStamp,until:time+86400000});
     return ticket;
   }
-  function visible(db,asset,blocked,time){
+  function observations(db,asset,blocked,time){
     const stamp=revision(asset);
     if(!stamp)return [];
-    return db.prepare(`SELECT f.field,choice,version,stamp,l.owner,l.parent,
+    return db.prepare(`SELECT f.field,choice,version,stamp,l.owner,l.parent,f.actual,f.delivery,f.checked,r.scope,r.source,
       coalesce(r.kind,o.kind) AS kind,coalesce(r.scene,o.scene) AS scene,coalesce(r.proposed,o.proposed) AS proposed,
       coalesce(r.outcome,o.outcome) AS outcome,coalesce(r.accepted,o.at) AS at
       FROM memory_result_feedback f LEFT JOIN memory_result_links l USING(asset,field)
       JOIN memory_edit_outcomes o ON o.asset=coalesce(l.owner,f.asset) AND o.field=f.field
       ${linkedRunSql}
-      WHERE f.asset=? AND stamp=? AND delivery='match'
+      WHERE f.asset=? AND stamp=?
       AND coalesce(r.accepted,o.at)>? AND coalesce(r.accepted,o.at)<=?
       AND NOT EXISTS(SELECT 1 FROM excluded WHERE asset=?) ORDER BY f.field`)
       .all(asset,stamp,time-lifetime,time,asset).filter(row=>allowed(row.kind,row.field,blocked)&&
         !blocked.has(resultTopics[row.kind]?.[row.field]));
+  }
+
+  function visible(db,asset,blocked,time){
+    return observations(db,asset,blocked,time).filter(row=>row.delivery==='match');
   }
 
   function respond(body){
@@ -225,5 +229,5 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
     changed+=observePairUse(db,{asset,key,seq,scope:imageChoiceScope,was,resultAsset})||0;
     if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
-  return {revision,permitted,store,issue,respond,observe,bind,uses,clear(){tickets.clear();}};
+  return {revision,permitted,observations,store,issue,respond,observe,bind,uses,clear(){tickets.clear();}};
 }

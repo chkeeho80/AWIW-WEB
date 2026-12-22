@@ -262,7 +262,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         const experience=await pictureSignals({...signals,signal});
         signal?.throwIfAborted();
         if (!available() || image(asset).revision!==before) throw fail(409,'Picture changed.');
-        return {data:editMemory.review(experience.decisions(),asset,action,token,cursor)};
+        const memory=experience.decisions();
+        const data=editMemory.review(memory,asset,action,token,cursor);
+        if(action==='read')data.experience=memoryHistory.modelExperience?.imageExperience?.(memory,asset);
+        return {data};
       }
       const draft=path==='/api/reminique/picture-draft';
       const combinations=draft || path==='/api/reminique/picture-combinations';
@@ -364,7 +367,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           });
           return {data};
         }
-        const data=await memoryHistory.modelExperience.report(body,signal);
+        const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));
+        const data=await memoryHistory.modelExperience.report(body,signal,readEdits);
         for(const field of choiceFields){
           const choices=memoryHistory[field];
           if(!data.writerMode||!choices)continue;

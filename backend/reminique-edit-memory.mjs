@@ -4,6 +4,21 @@ import { randomUUID } from 'node:crypto';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
 
+// A recommendation follows only editor receipts verified by the gallery.
+// An inferred peer may group pictures, but cannot transfer a measurement.
+// Only a confirmed final can extend the path beyond the requested version.
+export function imageEditPath(memory,id){
+  const {tree,works,pathTo,stamp}=memory||{};
+  if(!tree?.versions.has(id))return;
+  const root=tree.roots.get(id)??id,work=works.get(root);
+  const path=pathTo(id);
+  const recorded=key=>key===root||tree.changes.has(key);
+  if(!path.every(recorded))return;
+  const selected=work.final&&work.path.includes(id)&&work.path.every(recorded);
+  const route=selected?work.path:path;
+  return {root,path,stamp:stamp(path),route,final:selected?work.final:undefined,confirmedAt:selected?work.at:undefined};
+}
+
 // The gallery owns ancestry. Only a confirmed local decision is stored here.
 // Rebuild picks and references from their current owners so withdrawn evidence
 // cannot silently become a permanent choice.

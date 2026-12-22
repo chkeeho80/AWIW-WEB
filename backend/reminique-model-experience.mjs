@@ -205,9 +205,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work);
     return controls.propose(body,eligible,current.scope);
   }
-  function report(body,signal) {
+  function report(body,signal,readEdits) {
     if (!isWorkspaceRequest()) throw failure(403);
-    if(body?.action==='works'||body?.action==='inspect')return works.request(body,signal);
+    if(body?.action==='works'||body?.action==='inspect')return works.request(body,signal,readEdits);
     if(body?.action==='result')return results.respond(body);
     if(body?.action==='control')return controls.issue(body);
     const db = open();
@@ -514,5 +514,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {renders,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
+  return {renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
 }

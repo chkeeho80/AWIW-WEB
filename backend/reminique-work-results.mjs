@@ -1,3 +1,5 @@
+import { creationRoots } from './reminique-creation-groups.mjs';
+import { imageEditPath } from './reminique-edit-memory.mjs';
 import { liveWork } from './reminique-references.mjs';
 import { creationMedia } from './reminique-choice-domains.mjs';
 import { expressionAllowed } from './reminique-expression.mjs';
@@ -136,6 +138,23 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     if(changes)automatic.wake();
   }
 
+  // Join durable facts at read time. No copied verdict to go stale after
+  // a replacement, exclusion, correction to the draft or change of final.
+  function imageExperience(memory,id,trail=imageEditPath(memory,id)){
+    if(!trail)return;
+    const {scope,blocked}=settings();
+    if(!scope)return;
+    const {root,route,final,confirmedAt}=trail;
+    const result=results.observations(open(),root,blocked,now()).find(r=>r.kind==='image'&&r.field==='shape'&&
+      !r.parent&&(!r.owner||r.scope===scope)&&applied(r)&&usable(r,blocked));
+    if(!result)return;
+    const {source,proposed,at,actual,delivery,checked}=result;
+    const original={id:root,source:source??'home',proposed:JSON.parse(proposed),accepted:at,
+      actual:JSON.parse(actual),delivery,checked};
+    const edits=route.slice(1).map(key=>({id:key,...memory.tree.changes.get(key)}));
+    return {original,edits,final,confirmedAt};
+  }
+
   function available(row){
     const db=open();
     if(!row.stamp||results.revision(row.asset)!==row.stamp||
@@ -158,7 +177,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
 
   // Both paths require the same job, submitted settings and Library version.
   // Only a person reviewing a work asks for derivatives or receives tickets.
-  async function discover({busy,signal}={}){
+  async function discover({busy,signal,readEdits}={}){
     const direct=!!busy;
     const {scope,blocked}=settings(direct),time=now(),db=open();
     if(!scope||!workMedia)return {rows:[]};
@@ -249,7 +268,33 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       const field={...r,run:runKey('home',id),owner:id,home:true,value:JSON.parse(r.proposed)};
       return {asset:id,scope,kind:r.kind,at:r.at,fields:[field],plan:{},stamp:r.stamp};
     }
+    // Use the anchored saves only to narrow the gallery's verification.
+    // A date, an apparent parent or a filename alone proves no relation.
+    const images=new Map(derivatives.filter(d=>d.type==='image').map(d=>[d.asset,d]));
+    const editLinks=new Map();
+    for(const [id,{info,at}] of images){
+      const source=info.sourceAssetId;
+      if(source&&!denied.has(id)&&!(images.get(source)?.at>at))editLinks.set(id,source);
+    }
+    const candidates=creationRoots(editLinks),families=new Map();
+    for(const [id,source] of editLinks){
+      const root=candidates.get(id);
+      const parent=found.get(root)||homeParent(root);
+      if(parent?.kind!=='image'||parent.at>images.get(id).at){editLinks.delete(id);continue;}
+      if(!families.has(root))families.set(root,new Map());
+      families.get(root).set(id,source);
+    }
+    const memory=editLinks.size?await readEdits?.(tests,editLinks):undefined;
+    signal?.throwIfAborted();
+    if(editLinks.size){
+      const current=settings();
+      if(scope!==current.scope)throw invalid(409);
+      for(const [id,row] of found){
+        if(!row.fields.every(r=>usable(r,current.blocked))||!available(row))found.delete(id);
+      }
+    }
     for(const {type,asset,info,at} of derivatives){
+      if(type==='image'&&!memory?.tree.roots.has(asset))continue;
       if(denied.has(asset)||db.prepare('SELECT 1 FROM excluded WHERE asset=?').get(asset))continue;
       const target=resultAsset(asset);
       if(!currentAsset(asset,target)||tests.has(revisionKey(asset,target.signature)))continue;
@@ -259,7 +304,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
         const s=c?.source;
         return s?.kind==='job'?outputs.get(runKey(s.environmentId||info.environmentId,s.promptId)+':'+s.fileIndex):
           s?.kind==='asset'?s.assetId:null;
-      }):[type==='image'?info.sourceAssetId:info.source?.assetId];
+      }):[type==='image'?memory?.tree.roots.get(asset):info.source?.assetId];
       for(const id of parents){
         const parent=found.get(id)||homeParent(id);
         if(!parent||parent.parent||parent.at>at||id===asset)continue;
@@ -273,19 +318,22 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
         if(pin(row))found.set(asset,row);
       }
     }
-    return {rows:[...found.values()],time,scope};
+    return {rows:[...found.values()],time,scope,memory,families};
   }
 
-  async function list(){
-    const {rows,scope,time}=await discover();
+  async function list(signal,readEdits){
+    const {rows,scope,time,memory,families}=await discover({signal,readEdits});
     const items=[];
     for(const [key,row] of offers)if(row.until<=time||row.scope!==scope)offers.delete(key);
     for(const row of rows.sort((a,b)=>b.at-a.at).slice(0,32)){
       const ticket=randomUUID();
       while(offers.size>=96)offers.delete(offers.keys().next().value);
-      offers.set(ticket,{...row,until:time+15*60000});
-      const {kind,source,title,at,film}=row;
-      items.push({ticket,kind,source,title,at,film:!!film});
+      const {kind,source,title,at,film,asset}=row;
+      const trail=kind==='image'?imageEditPath(memory,asset):undefined;
+      offers.set(ticket,{...row,editLinks:trail&&families.get(trail.root),pathStamp:trail?.stamp,until:time+15*60000});
+      const item={ticket,kind,source,title,at,film:!!film};
+      if(trail)item.edit={depth:trail.path.length-1,onFinalPath:!!trail.final,final:trail.final===asset};
+      items.push(item);
     }
     return {items};
   }
@@ -307,7 +355,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     if(failed)return 'retry';
   }
 
-  async function inspect(row,signal=new AbortController().signal){
+  async function inspect(row,signal=new AbortController().signal,readEdits){
     if(!row)throw invalid(409);
     function verify(){
       signal.throwIfAborted();
@@ -342,10 +390,18 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       review=await reviewReaderPreset(api.audio,asset,request.voice,plan.voice);
     }
     if(review.unavailable)throw invalid(409);
+    const memory=row.pathStamp?await readEdits(await api.tests(),row.editLinks):undefined;
+    const trail=imageEditPath(memory,asset);
+    if(row.parent&&kind==='image'&&(!trail||trail.root!==parent||trail.stamp!==row.pathStamp))throw invalid(409);
     const blocked=verify();
     const topics=new Set(fields.map(r=>resultTopics[kind][r.field]));
     if(kind==='voice')topics.add('voiceSignal');
     review.checks=review.checks.filter(c=>topics.has(c.topic));
+    const response={workResult:true,result:{assetId:asset},review,model:plan.model,voice:plan.voice};
+    if(trail&&parent)response.experience=imageExperience(memory,asset,trail);
+    // A multi-step edit is part of the original experience. Its orientation
+    // can be inspected, but it cannot earn another generation vote or rating.
+    if(trail?.path.length>2)return response;
     const db=open();
     db.exec('BEGIN IMMEDIATE');
     try{
@@ -378,12 +434,13 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       db.exec('COMMIT');
       if(row.until&&matched)review.resultTicket=results.issue(asset,scope,parent,row.parentStamp);
     }catch(error){db.exec('ROLLBACK');throw error;}
-    return {workResult:true,result:{assetId:asset},review,model:plan.model,voice:plan.voice};
+    if(trail&&!parent)response.experience=imageExperience(memory,asset,trail);
+    return response;
   }
-  function request(body,signal){
-    if(body.action==='works'&&Object.keys(body).length===1)return list();
-    if(body.action==='inspect'&&typeof body.ticket==='string'&&Object.keys(body).length===2)return inspect(offers.get(body.ticket),signal);
+  function request(body,signal,readEdits){
+    if(body.action==='works'&&Object.keys(body).length===1)return list(signal,readEdits);
+    if(body.action==='inspect'&&typeof body.ticket==='string'&&Object.keys(body).length===2)return inspect(offers.get(body.ticket),signal,readEdits);
     throw invalid(400);
   }
-  return {capture,request,automatic,clear(){offers.clear();automatic.cancel();}};
+  return {capture,request,imageExperience,automatic,clear(){offers.clear();automatic.cancel();}};
 }
