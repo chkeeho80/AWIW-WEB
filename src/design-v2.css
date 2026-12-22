@@ -65,8 +65,6 @@ body { font-family:var(--font-ui); }
 .app-header .breadcrumb { font-size:18px; max-width:170px; overflow:hidden; text-overflow:ellipsis; }
 .app-header .breadcrumb strong { font-weight:650; }
 .app-header .header-leading { gap:16px; }
-.app-header .section-navigation>a { display:none; }
-.app-header .section-navigation { display:none; }
 body[data-workspace] .workspace-primary { padding:var(--workspace-content-padding,18px 28px); }
 /* Home fills the page to its edges: the sky takes all the height the shell has. */
 body[data-workspace=home] .app-shell { height:var(--awiw-viewport-height,100dvh); }
@@ -120,6 +118,13 @@ body.composer-page #main .composer-workbar {
 [data-ui-viewport=compact] .app-header .breadcrumb { max-width:96px; }
 [data-ui-viewport=compact] body.composer-page .composer-workbar {
   left:calc(var(--sidebar-width) + 106px); right:12px;
+}
+/* Every page runs under the floating side menu (ui/screens/side-menu) to the left edge of the window. A low window keeps
+   a column for it: there the menu reaches up to where pages put their titles. So does the ComfyUI workspace, which has
+   a tool column of its own at its left edge. */
+@media(min-width:721px) and (min-height:860px) {
+  :root { --sidebar-width:0px; }
+  :root:has(.comfy-native-page) { --sidebar-width:72px; }
 }
 :root[data-ui-viewport=mobile] { --sidebar-width:0px; }
 [data-ui-viewport=mobile] .app-shell {

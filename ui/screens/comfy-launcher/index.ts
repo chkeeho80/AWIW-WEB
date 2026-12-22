@@ -9,7 +9,7 @@ export type LauncherContext = {
   environment(): EnvironmentRow | null;
   /** Every registered environment (the board lists them). */
   environments(): readonly EnvironmentRow[];
-  /** The app's one engine state for the environment on show (src/comfy-engine.js). */
+  /** The app's one engine state for the environment on show (shared/comfy-engine.js). */
   engine(): EngineState;
   /** What the app has heard of an environment's engine so far ('unknown' before anything). */
   engineHeard(id: string): EngineState;

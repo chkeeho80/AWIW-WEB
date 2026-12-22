@@ -15,14 +15,12 @@ export function shellSearchDestinations(query='') {
 // The command palette is a bounded reader of existing owners, not another
 // asset index. Navigation never changes the selected work or starts a task.
 export function createShellSearch({doc=document,navigate,openMedia,fetcher=(...args)=>fetch(...args)}={}) {
-  const win=doc.defaultView,sidebar=doc.querySelector('#sidebar'),nav=doc.querySelector('#navigation');
-  const trigger=doc.createElement('button');trigger.type='button';trigger.className='sidebar-search';trigger.dataset.shellSearchOpen='';
-  nav.before(trigger);
+  const win=doc.defaultView;
   const dialog=doc.createElement('dialog');dialog.className='shell-command-dialog';dialog.setAttribute('aria-labelledby','shell-search-title');
   dialog.innerHTML=`<form method="dialog"><h2 id="shell-search-title" class="sr-only"></h2><div class="shell-command-query"><label>${renderIcon('search')}<input type="search" autocomplete="off" data-shell-search-query></label><button class="shell-command-close" value="close" aria-label="${esc(t('shell.closePanel'))}">Esc</button></div><div class="shell-command-results" data-shell-search-results aria-live="polite"></div></form>`;
   doc.body.append(dialog);const input=dialog.querySelector('input'),results=dialog.querySelector('[data-shell-search-results]');
   let timer,request,serial=0,assets=[],disposed=false;
-  function refresh(){trigger.innerHTML=renderIcon('search',{size:17})+`<span>${esc(t('shell.searchShort'))}</span><kbd>Ctrl K</kbd>`;trigger.setAttribute('aria-label',t('shell.searchNavigate'));dialog.querySelector('h2').textContent=t('shell.searchNavigate');input.placeholder=t('shell.searchHint');input.setAttribute('aria-label',t('shell.searchHint'));}
+  function refresh(){dialog.querySelector('h2').textContent=t('shell.searchNavigate');input.placeholder=t('shell.searchHint');input.setAttribute('aria-label',t('shell.searchHint'));}
   function paint(){
     const rows=shellSearchDestinations(input.value);
     const destinations=rows.length?`<h3>${esc(t('shell.searchWorkspaces'))}</h3>${rows.map(row=>`<a class="shell-command-result" href="#${esc(row.route)}" data-shell-search-route="${esc(row.route)}"><span>${esc(row.title)}</span><small>${esc(row.category)}</small></a>`).join('')}`:'';
@@ -36,16 +34,16 @@ export function createShellSearch({doc=document,navigate,openMedia,fetcher=(...a
   }
   function open(){if(disposed||dialog.open)return;refresh();input.value='';assets=[];paint();dialog.showModal();input.focus();}
   const keydown=event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='k'){event.preventDefault();open();}};
-  trigger.addEventListener('click',open);doc.addEventListener('keydown',keydown);
+  doc.addEventListener('keydown',keydown);
   input.addEventListener('input',()=>{win.clearTimeout(timer);request?.abort();serial++;assets=[];paint();timer=win.setTimeout(search,240);});
   dialog.querySelector('form').addEventListener('submit',event=>{if(doc.activeElement!==input)return;event.preventDefault();results.querySelector('a,button')?.click();});
   input.addEventListener('keydown',event=>{if(event.key==='ArrowDown'){event.preventDefault();results.querySelector('a,button')?.focus();}});
-  dialog.addEventListener('close',()=>{win.clearTimeout(timer);request?.abort();serial++;trigger.focus({preventScroll:true});});
+  dialog.addEventListener('close',()=>{win.clearTimeout(timer);request?.abort();serial++;});
   dialog.addEventListener('click',event=>{
     const route=event.target.closest('[data-shell-search-route]'),asset=event.target.closest('[data-shell-search-asset]');
     if(route){event.preventDefault();dialog.close();navigate(route.dataset.shellSearchRoute);}
     if(asset){dialog.close();openMedia?.(asset.dataset.shellSearchAsset,{mediaType:asset.dataset.mediaType});}
     if(event.target===dialog){const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();}
   });
-  refresh();return{refresh,open,dispose(){disposed=true;win.clearTimeout(timer);request?.abort();doc.removeEventListener('keydown',keydown);trigger.remove();dialog.remove();}};
+  refresh();return{refresh,open,dispose(){disposed=true;win.clearTimeout(timer);request?.abort();doc.removeEventListener('keydown',keydown);dialog.remove();}};
 }

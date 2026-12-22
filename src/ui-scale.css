@@ -4,7 +4,6 @@
 html[data-ui-scale] { zoom:var(--awiw-ui-scale); }
 html[data-ui-scale] body { min-height:var(--awiw-viewport-height); }
 html[data-ui-scale] .app-shell { min-height:var(--awiw-viewport-height); }
-html[data-ui-scale] .sidebar { height:var(--awiw-viewport-height); }
 html[data-ui-scale] body:is(.composer-page,.settings-page,.asset-library-page,.comfy-category-page,.civitai-category-page,.synavique-page),
 html[data-ui-scale] body:is(.composer-page,.settings-page,.asset-library-page,.comfy-category-page,.civitai-category-page,.synavique-page,.activity-page) .app-shell { height:var(--awiw-viewport-height); min-height:0; }
 html[data-ui-scale] body dialog[open] { max-height:calc(var(--awiw-viewport-height) - 32px); max-width:calc(var(--awiw-viewport-width) - 32px); }

@@ -1,7 +1,9 @@
 // The registered ComfyUI environments: the one list every ComfyUI screen reads (the shell subscribes, the leaves get
-// rows from it), the connection check, and changes to registrations. The side menu (src/comfy-status.js) still reads
-// its own engine state; it moves when that part is rebuilt.
+// rows from it), the connection check, and changes to registrations. Which ComfyUI can take work is kept in
+// shared/comfy-engine.js; the list says it there each time it is read.
 import { appRequest } from '../../shared/app-request.js';
+import { environmentForNewWork } from '../../shared/composer-execution-environment.js';
+import { engineReady, engineState, engineStateOfRow, reportEngine, watchEngine } from '../../shared/comfy-engine.js';
 import { createLive, failureOf, isAbort, keyed, type Failure } from './live.ts';
 import type { EnvironmentList, EnvironmentRow, MigrationResult, MigrationReview } from './comfy-types.ts';
 
@@ -12,20 +14,49 @@ export type EnvironmentListValue = EnvironmentList & { loaded: boolean; error: F
 const builtinDiscovering = ({ items, builtin }: EnvironmentList) =>
   !items.length && builtin?.required === true && builtin.status !== 'unsupported' && !builtin.jobId;
 
-/** GET /api/comfy/environments: read on first watch, then only when nudged — every 3 s while the built-in installation
- *  is being looked for (the old shell's watch, src/comfy.js 200-214). */
+let shownId = '', reading = false;
+/** The environment the person chose on a ComfyUI screen; '' follows the one new work uses. */
+export function showEnvironment(id: string) {
+  if (id === shownId) return;
+  shownId = id; environmentList.set({ ...environmentList.get() });
+}
+/** The ComfyUI the side menu speaks of. */
+export const environmentOnShow = (): EnvironmentRow | null => {
+  const { items } = environmentList.get();
+  return items.find(row => row.id === shownId) ?? environmentForNewWork(items);
+};
+
+/** Two answers that differ only in when they were measured are the same answer: screens are not drawn again for it. */
+const facts = (list: EnvironmentList) => JSON.stringify([list.items, list.builtin], (key, value) => key === 'runtimeCheckedAt' ? undefined : value);
+
+/** GET /api/comfy/environments. The side menu always watches it: every 5 s while ComfyUI answers,
+ *  2 s while it starts, 3 s while the built-in installation is being looked for, 15 s while it is off. */
 export const environmentList = createLive<EnvironmentListValue>({
   initial: { items: [], builtin: null, loaded: false, error: null },
   async read(current, signal) {
     try {
       const reply: EnvironmentList = await appRequest('/api/comfy/environments', { signal });
-      return { items: reply.items, builtin: reply.builtin ?? null, loaded: true, error: null };
+      reading = true;
+      for (const row of reply.items) if (row.runtimeState) reportEngine(row.id, engineStateOfRow(row));
+      reading = false;
+      const next = { items: reply.items, builtin: reply.builtin ?? null, loaded: true, error: null };
+      return current.loaded && !current.error && facts(current) === facts(next) ? current : next;
     } catch (error) {
       if (isAbort(error)) throw error;
       return { ...current, loaded: true, error: failureOf(error) };
     }
   },
-  delay: value => builtinDiscovering(value) ? 3000 : null,
+  delay: value => {
+    if (builtinDiscovering(value)) return 3000;
+    const id = environmentOnShow()?.id;
+    return id && engineState(id) === 'starting' ? 2000 : id && engineReady(id) ? 5000 : 15000;
+  },
+  pauseWhenHidden: true,
+});
+// A screen heard otherwise from the server: the list is read again now instead of at its next turn.
+watchEngine((id: string, state: string) => {
+  const row = environmentList.get().items.find(item => item.id === id);
+  if (!reading && row?.runtimeState && engineStateOfRow(row) !== state) environmentList.nudge();
 });
 
 /** A check's answer replaces that row, so every screen that shows the list sees it at once. */

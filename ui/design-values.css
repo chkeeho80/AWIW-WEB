@@ -1179,6 +1179,32 @@ awiw-library-film {
   --font-size-cinema-scaled-23: calc(80px*var(--k,1));
 }
 
+:root {
+  /* The side menu (ui/screens/side-menu) */
+  --color-menu-glass: rgb(22 22 26 / .76);
+  --backdrop-menu: blur(18px) saturate(1.2);
+  --shadow-menu: 0 0 0 1px rgb(255 255 255 / .06), 0 18px 50px rgb(0 0 0 / .5);
+  --shadow-menu-light: 0 0 14px 1px rgb(212 242 90 / .6);
+  --shadow-menu-dot: 0 0 8px var(--color-accent);
+  --shadow-menu-plug: 0 0 6px rgb(212 242 90 / .55);
+  --radius-menu: 26px;
+  --color-menu-icon: #fff;
+  --color-menu-word: #a6a6ad;
+  --color-menu-quiet: #8a8a93;
+  --color-menu-page: #7b7c83;
+  --color-menu-fold: #8c8a82;
+  --color-menu-value: #cfd0d4;
+  --color-menu-off: #4a4b51;
+  --color-menu-full: #ff6b5e;
+  --color-menu-line: rgb(255 255 255 / .07);
+  --color-menu-track: rgb(255 255 255 / .1);
+  --color-menu-drawer: #121215;
+  --color-menu-scrim: rgb(0 0 0 / .72);
+  --layer-menu: 60;
+  --layer-menu-column: 30;
+  --layer-menu-drawer: 50;
+}
+
 awiw-home-sky {
   --unit: 1;
   /* Large words shrink a little on a low window; small ones never do. */

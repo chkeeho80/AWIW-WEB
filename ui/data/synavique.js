@@ -43,7 +43,7 @@ export const talks={
         off();signal.removeEventListener('abort',cancel);
         if(value.error)reject(new Error(value.error.message));else accept(value.items);
       });
-      signal.addEventListener('abort',cancel,{once:true});
+      signal.addEventListener('abort',cancel,{once:true});environmentList.refresh();
     });
     const {environmentId,executionBinding}=newComposerEnvironment(rows);
     if(!environmentId)throw new Error(tr('Start ComfyUI first.','먼저 ComfyUI를 켜 주세요.'));

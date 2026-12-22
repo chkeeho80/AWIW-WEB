@@ -18,7 +18,7 @@
     <meta data-workspace-style="/src/reminique-space.css" />
     <link rel="stylesheet" href="/public/app/styles-03.css" data-app-styles="/src/panel-layout.css|/src/panel-controls.css|/src/shell-scroll-insets.css" />
     <link rel="preload" href="/public/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/public/app/styles-04.css" data-app-styles="/src/design-v2.css|/src/ui-scale.css|/src/reminique-picture-review.css|/src/shell-navigation-v2.css|/src/sidebar-island.css|/src/create-topbar.css|/src/create-settings-deck.css|/src/library-v2.css|/src/system-v2.css|/src/reminique-companion.css" />
+    <link rel="stylesheet" href="/public/app/styles-04.css" data-app-styles="/src/design-v2.css|/src/ui-scale.css|/src/reminique-picture-review.css|/src/shell-navigation-v2.css|/src/create-topbar.css|/src/create-settings-deck.css|/src/library-v2.css|/src/system-v2.css|/src/reminique-companion.css" />
     <link rel="stylesheet" href="/public/app/ui.css" />
     <script type="module" src="/public/app/ui.js"></script>
     <script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>
@@ -26,25 +26,10 @@
   <body>
     <a class="skip-link" href="#main" data-i18n="shell.skip">Skip to workspace</a>
     <div class="app-shell">
-      <aside class="sidebar" id="sidebar" aria-label="Main navigation" data-i18n-aria-label="shell.navigation">
-        <i class="sidebar-glow" aria-hidden="true" hidden></i>
-        <div class="sidebar-dock">
-          <a class="brand" href="#home/overview" aria-label="AWIW home" data-i18n-aria-label="shell.home">
-            <img class="brand-wordmark brand-dark" src="/public/brand/awiw-wordmark-light.png" width="909" height="244" alt="" draggable="false" fetchpriority="high" />
-            <img class="brand-compact brand-dark" src="/public/brand/awiw-compact-light.png" width="131" height="107" alt="" draggable="false" />
-          </a>
-          <nav id="navigation" aria-label="Workspaces" data-i18n-aria-label="shell.workspaces"></nav>
-          <nav id="utility-navigation" aria-label="Utilities" data-i18n-aria-label="shell.utilities"></nav>
-        </div>
-        <div class="sidebar-bottom">
-          <button class="global-task-status" id="global-task-status" hidden type="button"></button>
-          <div id="comfy-status"></div>
-          <section id="resource-monitor"></section>
-        </div>
-      </aside>
+      <awiw-side-menu id="sidebar"><awiw-work-line id="global-task-status" slot="work" hidden></awiw-work-line></awiw-side-menu>
       <div class="shell-main" id="shell-main">
         <header class="app-header" id="app-header">
-          <div class="header-leading"><button class="icon-button mobile-menu" data-action="toggle-nav" aria-label="Open navigation" data-i18n-aria-label="shell.openNavigation" aria-expanded="false"></button><span class="breadcrumb" id="breadcrumb"></span><div id="model-library-header-tabs" hidden></div><nav id="section-navigation" class="section-navigation" aria-label="Workspace navigation" data-i18n-aria-label="shell.subnavigation"></nav></div>
+          <div class="header-leading"><button class="icon-button mobile-menu" data-action="toggle-nav" aria-label="Open navigation" data-i18n-aria-label="shell.openNavigation" aria-expanded="false"></button><span class="breadcrumb" id="breadcrumb"></span><div id="model-library-header-tabs" hidden></div></div>
           <div class="header-trailing"></div>
         </header>
         <main id="main" tabindex="-1">
@@ -52,7 +37,6 @@
         </main>
       </div>
     </div>
-    <button id="overlay-backdrop" class="overlay-backdrop" aria-label="Close panel" data-i18n-aria-label="shell.closePanel" hidden></button>
     <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title"></dialog>
     <div id="toast" class="toast-stack"></div>
   </body>

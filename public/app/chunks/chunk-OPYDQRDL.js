@@ -1,1 +1,0 @@
-var r=e=>e.currentCSSZoom||1;function c(e){let t=e.ownerDocument.querySelector("#sidebar .sidebar-dock");if(!t)return 0;let n=t.getBoundingClientRect(),o=e.getBoundingClientRect();return n.width?Math.max(0,(n.right-o.left)/r(e)):0}export{r as a,c as b};

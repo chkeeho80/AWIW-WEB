@@ -156,7 +156,7 @@ export const curateStyles = css`
   .cg-gate-button:hover { background: var(--color-line); }
   /* While a window is open the room's light and the places rest (old :root:has(dialog[open]), which cannot see into shadow roots). */
   .cg[data-window] :is(.cg-glow, .cg-hall-grid img) { animation-play-state: paused; }
-  /* Clear of the floating side menu where it floats: the shell's line 84 px from the window's left (src/sidebar-island.css:16-17,
+  /* Clear of the floating side menu where it floats: the shell's line 84 px from the window's left (ui/screens/side-menu,
      which cannot reach in here), measured from the menu's dock by the screen (ui/parts/side-menu.ts) into --cg-clear. */
   .cg-head, .cg-hint { left: max(56px, var(--cg-clear, 0px)); }
   @media (max-width: 1100px) {

@@ -1,5 +1,5 @@
 // The ComfyUI shell's entry. src/app.js mounts it for every ComfyUI leaf (view.ts LEAVES) and hands over, once, what only
-// the app shell owns: the engine states (src/comfy-engine.js), the side menu, the folder window, the asset window, the LoRA
+// the app shell owns: the engine states (shared/comfy-engine.js), the folder window, the asset window, the LoRA
 // dial, the loading picture, the canvas place and the page marks.
 import type { EngineState, EnvironmentRow } from '../../data/comfy-types.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
@@ -13,7 +13,7 @@ export { handDraft, handLora, handWorkflow } from '../comfy-workspace/handoff.ts
 export type ComfyContext = {
   toast(text: string, options?: { kind?: 'success' | 'error' | 'info' }): void;
   navigate(category: string, leaf: string): void;
-  /** The app's one engine state per environment (src/comfy-engine.js), which the side menu and the make screens read too. */
+  /** The app's one engine state per environment (shared/comfy-engine.js), which the side menu and the make screens read too. */
   engine: {
     state(id: string): EngineState;
     ofEnvironment(row: EnvironmentRow | null): EngineState;
@@ -23,10 +23,8 @@ export type ComfyContext = {
     /** Calls back with the environment id whose state changed; returns the way to stop. */
     watch(watch: (id: string) => void): () => void;
   };
-  /** The list was read: the side menu's environment dots and the component settings follow. */
+  /** The registrations changed: the component settings follow. */
   environmentsChanged(rows: readonly EnvironmentRow[]): void;
-  /** The environment on show changed (the side menu's status follows it). */
-  environmentSelected(id: string, name: string): void;
   /** The app's one folder window, inside the page. */
   chooseFolder: ChooseFolder;
   /** The app's loading picture (src/workspace-loading.js). */

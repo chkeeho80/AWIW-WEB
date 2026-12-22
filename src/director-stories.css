@@ -396,3 +396,5 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-sprops .ds-pv { max-height:420px; }
 .ds-new textarea { box-sizing:border-box; width:100%; padding:8px 11px; border:0; border-radius:10px; outline:none; resize:vertical; background:var(--ds-ground); box-shadow:inset 0 0 0 1px var(--ds-line); color:var(--ds-ink); font:inherit; font-size:13px; }
 .ds-new textarea:focus { box-shadow:inset 0 0 0 1.5px var(--ds-accent); }
+/* Clear of the floating side menu where pages run under it (src/design-v2.css). */
+@media(min-width:721px) and (min-height:860px) { .ds-top, .ds-list { padding-left:84px; } }

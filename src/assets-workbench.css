@@ -5,6 +5,6 @@ body.asset-library-page :is(.shell-main,#main,.workspace-primary,#workspace-cont
 body.asset-library-page :is(#main,.workspace-primary,#workspace-content) { flex:1; }
 body.asset-library-page .workspace-primary { padding:0; max-width:none; }
 body.asset-library-page:not(:has([data-asset-detail])) .workspace-primary { padding:0; }
-body.asset-library-page :is(.app-header,.section-navigation,#page-heading) { flex:0 0 auto; }
+body.asset-library-page :is(.app-header,#page-heading) { flex:0 0 auto; }
 body.asset-library-page #page-heading { display:none; }
 

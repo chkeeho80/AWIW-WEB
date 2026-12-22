@@ -5,7 +5,7 @@ export type Entry = {
   id: string; domain: string; action: string; titleKo?: string; titleEn?: string; target?: string;
   createdAt: string; startedAt?: string; updatedAt: string; finishedAt?: string;
   status: string; phase?: string; route?: string; observationStatus?: string;
-  progress?: { completed: number; total: number };
+  progress?: { completed: number; total: number; unit?: string; scope?: string; label?: string };
 };
 export type Choice = { action: string; labelKo?: string; labelEn?: string; revision: string };
 type Fact = { labelKo?: string; labelEn?: string; value: unknown };
@@ -15,8 +15,6 @@ export type Detail = Entry & {
 };
 export type Film = { id: string; name: string; updatedAt: string; film?: { fileId: string } };
 export type Page = { items: Entry[]; total: number; nextCursor: string | null };
-export type Work = { primary: Entry | null; total: number; percent: number | null; stale: boolean; observedAt: number };
-export type WorkSource = { subscribe(listener: (current: Work) => void): () => void; reload(): void };
 
 const url = (params: URLSearchParams) => '/api/activity?' + params;
 const path = (id: string) => '/api/activity/' + encodeURIComponent(id);

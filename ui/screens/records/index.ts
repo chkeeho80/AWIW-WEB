@@ -1,6 +1,5 @@
 import { LitElement, html, nothing } from 'lit';
 import { enKo as tr } from '../../../shared/i18n.js';
-import type { WorkSource } from '../../data/records.ts';
 import { base } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import { days, located, now, reading, warning } from './entries.ts';
@@ -73,8 +72,8 @@ class Records extends LitElement {
   private debounce?: number;
   private risen?: number;
 
-  open(params: URLSearchParams, tasks: boolean, source: WorkSource) {
-    this.state=new Session(params,tasks,source,()=>this.requestUpdate());
+  open(params: URLSearchParams, tasks: boolean) {
+    this.state=new Session(params,tasks,()=>this.requestUpdate());
     this.state.start();
   }
   disconnectedCallback() {
@@ -118,12 +117,12 @@ class Records extends LitElement {
 }
 customElements.define('awiw-records',Records);
 
-export function createRecordsWorkspace(source: WorkSource) {
+export function createRecordsWorkspace() {
   let screen: Records | undefined;
   return {
     mount(target: HTMLElement, mode: 'history'|'tasks', params: URLSearchParams) {
       screen=new Records();
-      screen.open(params,mode==='tasks',source);
+      screen.open(params,mode==='tasks');
       target.replaceChildren(screen);
     },
     unmount(){screen?.remove();screen=undefined;}

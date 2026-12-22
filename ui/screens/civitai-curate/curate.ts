@@ -123,7 +123,7 @@ export class CivitaiCurate extends LitElement {
     // The app's windows outside this screen (creator feed, ratings): the room's light rests and the keys wait while one is open.
     globalThis.addEventListener('awiw-civitai-window', () => this.requestUpdate(), { signal });
     // The words at the left edge stand where the shell puts a page's left edge beside the floating menu: 84 px from the
-    // window's left, its dock's edge (62 px) and 22 (src/sidebar-island.css:16-17).
+    // window's left, its dock's edge (62 px) and 22 (ui/screens/side-menu).
     this.sizeWatch = new ResizeObserver(() => { const edge = sideMenuEdge(this); this.style.setProperty('--cg-clear', edge ? edge + 22 + 'px' : '0px'); });
     this.sizeWatch.observe(this);
   }

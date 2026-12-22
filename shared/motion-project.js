@@ -1,7 +1,7 @@
 import { motionText as tr } from './locales/composer-motion.js';
 import { freshDraft, settledMotionLook, motionFrames, SIZES, LENGTHS, SWAP_LENGTHS, FPS } from './motion-authoring.js';
 import { motionStock } from './motion-stock.js';
-import { engineDown, onEngineReady, reportEngine, reportEngineError, useEngine } from './comfy-engine.js';
+import { engineDown, onEngineReady, reportEngine, reportEngineError } from './comfy-engine.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
 import { modelHubTarget } from './model-hub-address.js';
 import { readMedia } from './read-media.js';
@@ -67,7 +67,6 @@ export function createMotionProject({api,alive,paint,edited,title,navigate,toast
   async function refreshCatalog(){
     const seq=++catalogRead;
     clearTimeout(catalogTimer);
-    useEngine('motion',state.env);
     try{
       const catalog=await api(route('catalog'));
       if(seq!==catalogRead||!alive())return;
