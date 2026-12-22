@@ -64,15 +64,11 @@ export const videoStyles=css`
   .transport [data-seek] {flex:1}
   .ref-menu summary {cursor:pointer;padding:6px 10px}
   .ref-menu>div {display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap}
-  .results video {display:block;width:100%;max-height:96px;object-fit:contain;border-radius:var(--radius-8);margin-bottom:6px}
-  .results [aria-pressed=true] video {box-shadow:var(--shadow-ring-accent)}
-  .results .other {display:flex;gap:8px;align-items:center;margin:12px 0;width:100%}
-  .other span {min-width:0;overflow:hidden;text-overflow:ellipsis}
-  .other small {display:block;color:var(--create-muted)}
-  .other video {flex:none;width:40px;height:40px;object-fit:cover}
-  .results{position:absolute;left:18px;top:68px;max-width:14%;max-height:calc(100% - 82px);overflow:auto;font-size:var(--font-size-12);scrollbar-width:thin}
+  .results div video {display:block;width:100%;max-height:96px;object-fit:contain;border-radius:var(--radius-8);margin-bottom:6px}
+  .results div [aria-pressed=true] video {box-shadow:var(--shadow-ring-accent)}
+  .results{position:absolute;left:calc(var(--work-inset) - var(--stage-offset,0px));top:70px;max-width:14%;max-height:calc(100% - 84px);overflow:auto;font-size:var(--font-size-12);scrollbar-width:thin}
   .results div{display:grid;gap:6px;margin-bottom:10px;padding:9px;background:var(--create-surface);border-radius:var(--radius-12);overflow-wrap:anywhere}
-  .results button{max-width:100%;min-width:0;text-align:left}
+  .results div button{max-width:100%;min-width:0;text-align:left}
   .results a,dialog a{color:var(--create-mint)}
   .film-tools,.refs,.motion,.source,.lora-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:var(--font-size-12)}
   .motion-source{display:flex;gap:8px;align-items:center;padding:6px 16px;font-size:var(--font-size-12)}

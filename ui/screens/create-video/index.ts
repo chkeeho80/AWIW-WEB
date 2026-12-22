@@ -10,6 +10,7 @@ import {safeVideoMediaUrl} from '../../../shared/video-media.js';
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles,tiltStage} from '../../parts/create/stage.ts';
+import {Recent,railStyles} from '../../parts/create/recent.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck,deckStyles,stageText as st} from '../../parts/create/settings-deck.ts';
 import {pickerStyles} from '../../parts/create/lora-picker.ts';
@@ -39,7 +40,8 @@ function made(job?:Take){
 }
 const writerKey='awiw.composer.video.moves.writer.v1';
 class CreateVideo extends LitElement {
-  static styles=[base,controls,createStyles,workStyles,deckStyles,pickerStyles,videoStyles];
+  static styles=[base,controls,createStyles,workStyles,deckStyles,pickerStyles,railStyles,videoStyles];
+  private recentRail=new Recent(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('video',row));
   private settings=new VideoSettings(()=>this.requestUpdate());
   private deck!:SettingsDeck;
@@ -83,7 +85,7 @@ class CreateVideo extends LitElement {
   }
   protected willUpdate(){
     if(this.seen!==this.session.project){
-      this.seen=this.session.project;this.expanded=false;
+      this.seen=this.session.project;this.recentRail.fold();
       this.ideas.clear();this.view.stop();this.settings.clear();this.deck.open=false;
     }
   }
@@ -103,7 +105,6 @@ class CreateVideo extends LitElement {
     if(typeof value.negativePrompt==='string')s.draft.negativePrompt=value.negativePrompt.slice(0,16000);
     s.changed();return true;
   }
-  private expanded=false;
   private startMode(picture:boolean){
     const s=this.session,keys=picture?['reference','image']:['text'];
     for(const mode of keys){
@@ -167,10 +168,8 @@ class CreateVideo extends LitElement {
             <button @click=${()=>{if(confirm(tr('removeTakeHelp')))void s.remove(c).catch(s.fail)}}>${tr('removeTake')}</button>`:nothing}`}
         </div>`;
       })}
-      ${others.length?html`<p>${st('otherWorks')}</p>
-        ${(this.expanded?others:others.slice(0,4)).map(c=>{const job=s.jobFor(c),name=said(c,job);return html`<button class="other" aria-pressed=${s.selected?.id===c.id}
-          title=${name} @click=${()=>this.view.select(c)}><video src=${safeVideoMediaUrl(c.sourceInfo?.url)+'#t=0.01'} muted playsinline preload="metadata" aria-hidden="true"></video><span>${name}<small>${made(job)}</small></span></button>`})}
-        ${others.length>4?html`<button aria-expanded=${this.expanded} @click=${()=>{this.expanded=!this.expanded;this.requestUpdate()}}>${st(this.expanded?'railLess':'railMore',{count:others.length})}</button>`:nothing}`:nothing}
+      ${this.recentRail.view(others.map(c=>{const job=s.jobFor(c),name=said(c,job);return {id:c.id,title:name,name,detail:made(job),pressed:s.selected?.id===c.id,
+        open:()=>this.view.select(c),art:html`<video src=${safeVideoMediaUrl(c.sourceInfo?.url)+'#t=0.01'} muted playsinline preload="metadata" aria-hidden="true"></video>`}}))}
       ${s.project.exports.map(x=>html`<div>${jobLabel(x.status,tr)} · ${x.format}
         ${safeVideoMediaUrl(x.url)?html`<a href=${x.url} download>${tr('downloadSequence')}</a>`:nothing}
         ${x.status==='complete'&&x.saveStatus==='failed'&&x.outputAvailable!==false?html`<button @click=${()=>void s.command('resave',x.id).catch(s.fail)}>${tr('retrySave')}</button>`:nothing}

@@ -8,6 +8,7 @@ import {base,motionReduced} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
 import {deckStyles} from '../../parts/create/settings-deck.ts';
+import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
@@ -27,7 +28,7 @@ let left:VoiceWork['mode']|undefined;
 
 class CreateVoice extends AudioCreationScreen<VoiceSession> {
   protected readonly storageKey=STORAGE;
-  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,voiceStyles];
+  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,voiceStyles];
   private settings=new VoiceSettings();
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('voice',row));
   private opening=false;
@@ -50,7 +51,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       getSnapshot:()=>this.s.work,createSnapshot:()=>freshVoice(this.s.work,this.s.work.mode),
       duplicateSnapshot:(v:VoiceWork)=>({...v,referenceAsr:null,jobIds:[],selectedJobId:'',transcripts:{},transcriptEdited:!!v.transcript}),
       applySnapshot:(v:VoiceWork)=>{
-        this.clear();this.s.dispose();this.expanded=false;this.deck.open=false;this.settings=new VoiceSettings();
+        this.clear();this.s.dispose();this.recentRail.fold();this.deck.open=false;this.settings=new VoiceSettings();
         this.s=new VoiceSession(ctx,v,paint,this.save);this.s.importing=this.opening;
         if(this.started)return this.s.start();
       },
@@ -183,18 +184,15 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
   private history(){
     const s=this.s,own=s.tts?s.takes:s.jobs,others=s.tts?s.others:[];
     if(s.character||!own.length&&!others.length)return nothing;
-    const group=(rows:VoiceRun[],other=false)=>html`${rows.length?html`<small>${other?vs('otherWorks'):tr(s.tts?'takes':'history')}</small>`:nothing}
-      ${rows.map((row,i)=>{
+    const list=(rows:VoiceRun[],other=false)=>rows.map((row,i)=>{
         const voice=takeIdentity(row),take=tr('takeTitle',{number:rows.length-i});
         const text=row.kind==='stt'?row.source?.name||tr('stt'):other?row.settings?.text?.trim()||voice.name:take+' · '+voice.name;
         const sub=row.status==='complete'?[other?voice.name:'',row.result?.duration?clock(row.result.duration):'',whenLabel(Date.parse(row.createdAt||''))].filter(Boolean).join(' · '):phase(row);
-        return html`<button data-history=${row.id} aria-pressed=${s.playingJob?.id===row.id}
-          ?disabled=${s.busy} title=${row.settings?.text||row.source?.name||row.createdAt||''}
-          @click=${()=>{this.pause();if(other){s.peek=row;s.paint()}else s.select(row)}}>
-          <b>${text}</b><span>${sub}</span></button>`;
-      })}`;
-    return html`<aside class="history">${group(own)}${group(this.expanded?others:others.slice(0,4),true)}
-      ${others.length>4?html`<button aria-expanded=${this.expanded} @click=${()=>{this.expanded=!this.expanded;s.paint()}}>${vs(this.expanded?'railLess':'railMore',{count:others.length})}</button>`:nothing}</aside>`;
+        return {id:row.id,title:row.settings?.text||row.source?.name||row.createdAt||'',name:text,detail:sub,pressed:s.playingJob?.id===row.id,disabled:s.busy,
+          open:()=>{this.pause();if(other){s.peek=row;s.paint()}else s.select(row)}};
+      });
+    return html`<aside class="history">${own.length?html`<p class="rail-title">${tr(s.tts?'takes':'history')}</p>${list(own).map(railResult)}`:nothing}
+      ${this.recentRail.view(list(others,true))}</aside>`;
   }
   private submit=()=>{
     if(this.session.transitioning()||this.opening||this.s.busy||this.s.reason)return;

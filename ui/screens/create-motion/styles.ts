@@ -79,19 +79,18 @@ export const motionStyles=css`
   [role=alert],[data-error],[data-tone=bad],[data-status=failed] {color:var(--color-danger)}
   [data-tone=ok],[data-status=done] {color:var(--create-mint)}
   .space {flex:1}
-  .rail {position:absolute;left:calc(22px + var(--stage-offset,0px));top:70px;bottom:8px;width:60px;overflow:auto;scrollbar-width:thin}
+  .rail {position:absolute;left:var(--work-inset);top:70px;bottom:8px;width:60px;overflow:auto;scrollbar-width:thin}
   .rail[data-full] {width:232px}
-  .other-title {text-align:center;margin-bottom:6px;font-size:var(--font-size-11)}
   .take-title {display:flex;align-items:baseline;gap:8px;margin:0 0 8px 6px}
   .take-title b {flex:none}
   .take-title span {font-size:var(--font-size-11)}
   .rail:not([data-full]) .take-title {visibility:hidden;overflow:hidden;white-space:nowrap}
   @media(hover:hover){.rail article:not(:hover,:focus-within) [data-remove-take] {opacity:0}}
   .rail article {position:relative}
-  .rail [aria-pressed=true] {background:color-mix(in srgb,var(--color-accent) 10%,transparent);outline:1px solid var(--color-accent);outline-offset:-1px}
-  [data-take],.rail [data-work-id] {display:flex;width:100%;align-items:center;gap:10px;text-align:start;margin-block:2px;overflow:hidden;padding:7px;border-radius:var(--radius-12)}
-  .rail img,.rail em {display:grid;place-items:center;flex:none;width:40px;height:40px;object-fit:cover;border-radius:var(--radius-8);overflow:hidden;font-size:var(--font-size-11)}
-  .rail button:hover,.transport [aria-pressed=true],.actions button:hover {background:var(--create-line)}
+  .rail article [aria-pressed=true] {background:color-mix(in srgb,var(--color-accent) 10%,transparent);outline:1px solid var(--color-accent);outline-offset:-1px}
+  [data-take] {display:flex;width:100%;align-items:center;gap:10px;text-align:start;margin-block:2px;overflow:hidden;padding:7px;border-radius:var(--radius-12)}
+  .rail article :is(img,em) {display:grid;place-items:center;flex:none;width:40px;height:40px;object-fit:cover;border-radius:var(--radius-8);overflow:hidden;font-size:var(--font-size-11)}
+  .rail article button:hover,.transport [aria-pressed=true],.actions button:hover {background:var(--create-line)}
   [data-remove-take] {position:absolute;right:1px;top:2px;width:21px;height:21px;border-radius:var(--radius-pill);background:var(--create-panel)}
   .rail:not([data-full]) [data-take] span {display:none}
   .actions {bottom:8px;overflow:auto;scrollbar-width:thin}

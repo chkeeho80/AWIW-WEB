@@ -13,6 +13,7 @@ import { SettingsDeck, deckStyles, stageText as st } from '../../parts/create/se
 import { ImageSession, imageText as tr, type Draft, type MaterialChoice } from '../../data/create-image.ts';
 import { ImageSettings, settingsStyles } from './settings.ts';
 import {ImageSuggestions, PhotoRemix, type Recommendation} from '../../data/image-assistance.ts';
+import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import { stageStyles } from './stage.ts';
 import { createCreationSession, mountCreationScreen } from '../../../shared/creation-session.js';
@@ -61,10 +62,11 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,deckStyles,settingsStyles,stageStyles];
+  static styles=[base,controls,workStyles,deckStyles,settingsStyles,railStyles,stageStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
+  private recentRail=new Recent(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
   private suggestions!:ImageSuggestions;
   private remix!:PhotoRemix;
@@ -90,7 +92,7 @@ class CreateImage extends LitElement {
     if(this.mounted && (reason as Error)?.name!=='AbortError'){this.s.error=errorText(reason);this.requestUpdate()}
   };
   private resetView(){
-    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.category='';this.query='';
+    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.recentRail.fold();this.category='';this.query='';
     this.deck.open=false;
     for(const details of this.root.querySelectorAll('details'))details.open=false;
   }
@@ -464,13 +466,12 @@ class CreateImage extends LitElement {
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session)}
       <section class="stage" @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>
-        <aside class="history">${s.jobs.map(job=>html`<button aria-pressed=${!s.peek&&job===s.selected} @click=${()=>{
+        <aside class="history">${s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:!s.peek&&job===s.selected,open:()=>{
           if(s.dispatching||this.remix.busy)return;
           s.peek=undefined;this.releasePhoto();w.selectedId=job.promptId;w.file=0;this.save();void s.poll();
-        }}>${imageOutputFiles(job)[0]?html`<img src=${imageOutputFiles(job)[0].url} loading="lazy" alt=${tr('result')}>`:jobLabel(job.status,tr)}</button>`)}
-          ${s.others.length?html`<small>${st('otherRecent')}</small>`:nothing}
-          ${s.others.map(job=>html`<button aria-pressed=${s.peek?.promptId===job.promptId} ?disabled=${!this.usable()} @click=${()=>this.recent(job.promptId).catch(this.report)}>
-            <img src=${imageOutputFiles(job)[0].url} loading="lazy" alt=${st('otherRecent')}></button>`)}
+        },...file?{art:html`<img src=${file.url} loading="lazy" alt="">`}:{name:jobLabel(job.status,tr)}})})}
+          ${this.recentRail.view(s.others.map(job=>({id:job.promptId,title:job.settings?.prompt||st('otherRecent'),pressed:s.peek?.promptId===job.promptId,
+            disabled:!this.usable(),open:()=>this.recent(job.promptId).catch(this.report),art:html`<img src=${imageOutputFiles(job)[0].url} loading="lazy" alt="">`})))}
         </aside>
         ${this.result()}
       </section>

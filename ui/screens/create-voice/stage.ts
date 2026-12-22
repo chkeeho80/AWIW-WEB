@@ -3,6 +3,7 @@ import {live} from 'lit/directives/live.js';
 import {tr,vs,clock,takeIdentity,voiceBars,whenLabel,voiceSentences,WAYS,STARTERS,phase,active,hasSavedResult,resultModel} from '../../../shared/voice-authoring.js';
 import {base} from '../../../shared/voice-audition.js';
 import {runAudio,type VoiceSession,type VoiceRun} from '../../data/create-voice.ts';
+import {stageText} from '../../parts/create/settings-deck.ts';
 import {chooseAudio} from './settings.ts';
 
 export function welcome(s:VoiceSession,focus:()=>void){
@@ -122,7 +123,7 @@ export function playback(s:VoiceSession,job:VoiceRun,caption:number,audio?:HTMLA
   const take=tr('takeTitle',{number}),file=(s.work.resultName.trim()||take).replace(/[\\/:*?"<>|]+/g,' ')+'.wav';
   const traits=[voice.meta[0]&&tr(voice.meta[0]),voice.meta[1]&&vs('nativeVoice',{language:tr(voice.meta[1])}),
     job.settings?.language&&vs('readsIn',{language:tr(job.settings.language)}),job.settings?.instruct].filter(Boolean);
-  const meta=[s.peek?vs('otherWorks'):take,resultModel(job),job.result?.duration&&clock(job.result.duration),
+  const meta=[s.peek?stageText('otherRecent'):take,resultModel(job),job.result?.duration&&clock(job.result.duration),
     whenLabel(Date.parse(job.completedAt||job.updatedAt||job.createdAt||'')),hasSavedResult(job)&&tr('saved')].filter(Boolean);
   const playing=audio&&!audio.paused;
   return html`<div class="takes playback">

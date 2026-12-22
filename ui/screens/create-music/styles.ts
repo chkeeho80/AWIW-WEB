@@ -35,21 +35,14 @@ export const musicStylesheet=css`
   .start+.start {margin-top:10px}
   .start svg {grid-row:span 2;width:22px;height:22px}
   .start b {font-size:var(--font-size-create-prompt)}
-  .start small,.rail small {display:block;font-size:var(--font-size-12);color:var(--create-dim)}
-  .rail small {margin-top:2px;font-size:var(--font-size-11)}
+  .start small {display:block;font-size:var(--font-size-12);color:var(--create-dim)}
   .welcome .ideas {margin:18px 0;justify-content:flex-start}
   .ideas i,.welcome footer::before {display:inline-block;width:8px;height:8px;background:var(--tint);border-radius:var(--radius-pill);color:var(--tint);box-shadow:var(--shadow-create-dot)}
   .ideas [aria-pressed=true] {color:var(--tint);border-color:currentColor}
   .welcome footer {font-size:var(--font-size-11);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--create-dim)}
   .welcome footer::before {content:'';background:currentColor;margin-right:7px;box-shadow:none}
-  .rail {position:absolute;left:var(--work-inset);top:0;max-height:100%;width:236px;display:grid;gap:2px;overflow:auto;scrollbar-width:none;padding-bottom:24px;color:var(--create-muted);font-size:var(--font-size-11)}
-  .rail p {padding:14px 10px 4px;font-weight:600}
-  .rail button {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;padding:8px 10px;border-radius:var(--radius-12);text-align:start;transition:background var(--duration-fast)}
-  .rail [aria-pressed=true] {background:color-mix(in srgb,var(--music-light) 11%,transparent)}
-  .rail b {display:block;font-size:var(--font-size-13);font-weight:500;color:var(--create-paper)}
-  .rail :is(b,small) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .rail .more {display:block}
-  .mark {display:flex;align-items:center;justify-content:center;gap:2.5px;width:34px;height:34px;border-radius:var(--radius-10);background:linear-gradient(160deg,color-mix(in srgb,var(--music-light) 20%,var(--create-surface)),var(--create-surface) 70%);border:1px solid color-mix(in srgb,var(--music-light) 24%,transparent)}
+  .rail {position:absolute;left:var(--work-inset);top:-6px;max-height:100%;width:236px;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;overflow:auto;scrollbar-width:none;padding-bottom:24px}
+  .mark {flex:none;display:flex;align-items:center;justify-content:center;gap:2.5px;width:34px;height:34px;border-radius:var(--radius-10);background:linear-gradient(160deg,color-mix(in srgb,var(--music-light) 20%,var(--create-surface)),var(--create-surface) 70%);border:1px solid color-mix(in srgb,var(--music-light) 24%,transparent)}
   .mark i {width:3px;border-radius:var(--radius-pill);background:linear-gradient(var(--music-light),var(--music-dream))}
   @keyframes level {to {transform:scaleY(.4)}}
   @media (prefers-reduced-motion:no-preference){.mark[data-busy] i {animation:level .6s ease-in-out infinite alternate}.mark i:nth-child(2n) {animation-delay:-.4s}}
@@ -74,7 +67,7 @@ export const musicStylesheet=css`
   audio[data-source] {width:100%;height:42px;color-scheme:dark}
   .actions {display:flex;gap:8px;flex-wrap:wrap}
   .actions button,.actions a,details button,.writer article button,dialog button {font-size:var(--font-size-create-compact);color:var(--create-paper);padding:7px 10px;border-radius:var(--radius-8);background:var(--create-surface);text-decoration:none}
-  .start:hover,.story:hover,.actions button:hover,.rail button:hover,dialog button:hover {background:var(--create-line)}
+  .start:hover,.story:hover,.actions button:hover,dialog button:hover {background:var(--create-line)}
 
   .dock {--stage-height:calc(100cqh - 126px)}
   .idea-field {display:flex;align-items:center;gap:7px}
@@ -181,7 +174,6 @@ export const musicStylesheet=css`
     .album {width:calc(100% - 340px);grid-template-columns:1fr 1.5fr;transform:translateX(-35px)}
     .rail {width:138px}
     .rail .mark {display:none}
-    .rail button {display:block}
     .tools {right:12px}
     .writing {gap:22px;grid-template-columns:minmax(0,1fr) 260px}
   }

@@ -10,6 +10,7 @@ import {controls} from '../../parts/controls.ts';
 import {createStyles,stageIcon} from '../../parts/create/stage.ts';
 import {deckStyles,readiness,stageText as st} from '../../parts/create/settings-deck.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
+import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
 import {describeSavedWork} from '../../../shared/composer-work-summary.js';
@@ -58,7 +59,7 @@ const colors=['synth','ballad','rock','dream'];
 
 class CreateMusic extends AudioCreationScreen<MusicSession> {
   protected readonly storageKey=storageKey;
-  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,musicStylesheet];
+  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,musicStylesheet];
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('music',row));
   private editor?:ReturnType<typeof mountMusicLyricsEditor>;
   private book=new Notebook();
@@ -79,7 +80,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       hasAuthoredContent:(v:MusicWork)=>!!(v.draft?.lyrics?.trim()||v.materials?.theme?.trim()||v.materials?.keyphrase?.trim()||v.generationUncertain||v.writingAi?.uncertain||v.jobIds?.length||v.draft?.sourceAssetId||v.writingAi?.runIds?.length),
       getSnapshot:()=>s.work,createSnapshot:()=>s.fresh(),duplicateSnapshot:(v:MusicWork)=>s.duplicate(v),
       applySnapshot:(v:MusicWork)=>{
-        this.clear();this.face=undefined;this.expanded=false;this.deck.open=false;
+        this.clear();this.face=undefined;this.recentRail.fold();this.deck.open=false;
         s.install(v);if(this.started)return this.refresh();
       },
       isBusy:()=>this.started&&this.session.hasCurrent()&&(s.busy||s.writing.busy||s.loading&&s.work.jobIds.length>0),
@@ -270,16 +271,15 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   }
   private history(){
     const s=this.s;
-    const row=(item:Rail,other=false)=>html`<button aria-pressed=${this.job?.promptId===item.promptId}
-      ?disabled=${other&&s.busy} @click=${()=>{this.pause();void (other?this.recent(item.promptId):s.choose(item.promptId)).catch(s.fail)}}>
-      <span class="mark" ?data-busy=${['queued','pending','running'].includes(item.status)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</span>
-      <span><b>${other?musicSongTitle(item.settings)||item.name||tr('record'):st('take',{number:s.work.jobIds.indexOf(item.promptId)+1})+' · '+musicRecipeName(item.settings?.recipeId)}</b>
-      <small>${musicFile(item)?recorded(item,other):tr(item.status)}</small></span></button>`;
+    const row=(item:Rail,other=false)=>{
+      const name=other?musicSongTitle(item.settings)||item.name||tr('record'):st('take',{number:s.work.jobIds.indexOf(item.promptId)+1})+' · '+musicRecipeName(item.settings?.recipeId);
+      return {id:item.promptId,title:name,name,detail:musicFile(item)?recorded(item,other):tr(item.status),pressed:this.job?.promptId===item.promptId,disabled:other&&s.busy,
+        open:()=>{this.pause();void (other?this.recent(item.promptId):s.choose(item.promptId)).catch(s.fail)},
+        art:html`<i class="mark" ?data-busy=${['queued','pending','running'].includes(item.status)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</i>`};
+    };
     return html`<aside class="rail" aria-label=${tr('history')}>
-      ${s.jobs.map(item=>row(item))}
-      ${s.others.length?html`<p>${st('otherWorks')}</p>${(this.expanded?s.others:s.others.slice(0,4)).map(item=>row(item,true))}
-        ${s.others.length>4?html`<button class="more" aria-expanded=${this.expanded} @click=${()=>{this.expanded=!this.expanded;this.requestUpdate()}}>
-        ${st(this.expanded?'railLess':'railMore',{count:s.others.length})}</button>`:nothing}`:nothing}
+      ${s.jobs.map(item=>railResult(row(item)))}
+      ${this.recentRail.view(s.others.map(item=>row(item,true)))}
     </aside>`;
   }
   private async pick(){

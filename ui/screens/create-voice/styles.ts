@@ -27,7 +27,7 @@ export const voiceStyles=css`
   .studio:has(.listen) .scene {padding-bottom:72px}
   .intro {display:flex;flex-direction:column;align-items:center}
   h2,p {margin:0}
-  .studio small {color:var(--color-accent);font-size:var(--font-size-12);font-weight:650;letter-spacing:.15em;line-height:14px}
+  :is(.intro,.dock) small {color:var(--color-accent);font-size:var(--font-size-12);font-weight:650;letter-spacing:.15em;line-height:14px}
   .intro small {margin-top:18px}
   h2 {font-size:var(--font-size-voice-title);line-height:1.15;font-weight:600;letter-spacing:-.015em;margin:15px 0 14px}
   p {font-size:var(--font-size-voice-help);line-height:1.6;color:var(--create-muted);max-width:580px;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty}
@@ -45,7 +45,7 @@ export const voiceStyles=css`
   .starters,.row,.people,.filters,.voices,.center,.notice,.dock footer,.hint {display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
   .starters {margin-top:34px;gap:8px 22px;font-size:var(--font-size-13);color:var(--create-muted)}
   .starters button {padding-bottom:4px;border-bottom:1px solid var(--create-line)}
-  .starters button:hover,.row button:hover,.history button:hover,a {color:var(--voice-tint)}
+  .starters button:hover,.row button:hover,a {color:var(--voice-tint)}
   .people {margin-top:34px;color:var(--create-muted);gap:20px}
   .people button {display:grid;gap:6px}
   img {width:64px;height:64px;border-radius:var(--radius-pill);object-fit:cover}
@@ -71,20 +71,15 @@ export const voiceStyles=css`
   .takes p {margin-inline:auto}
   .subtitles p {min-height:1.6em;line-height:1.6;max-height:3.2em;overflow:auto}
   .caption {font-size:var(--font-size-18);color:var(--create-paper);font-weight:600}
-  .history b {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
   .dock progress {width:90px;accent-color:var(--color-accent)}
   .cast {width:min(850px,100%);gap:6px}
   .candidate {display:flex;gap:12px;align-items:center;padding:5px;border-block-end:1px solid var(--create-line);text-align:start}
   .candidate video {max-width:42%;height:clamp(56px,10cqh,100px)}
   .candidate>div {flex:1}
-  .row,.choices,.hint,.history {font-size:var(--font-size-create-compact);color:var(--create-muted)}
+  .row,.choices,.hint {font-size:var(--font-size-create-compact);color:var(--create-muted)}
   .scene>.row {margin-top:18px}
   .row button,.candidate button,.hint button,.notice button,.filters button,.takes>button {padding:6px 10px;border:1px solid var(--create-line);border-radius:var(--radius-pill)}
-  .history {position:absolute;left:var(--work-inset);top:72px;bottom:0;display:flex;flex-direction:column;width:130px;overflow:auto;gap:7px;scrollbar-width:thin;text-align:left}
-  .history button {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;text-align:left;padding:8px;overflow-wrap:anywhere}
-  .history [aria-pressed=true] {background:var(--create-line);border-radius:var(--radius-8);color:var(--create-paper)}
-  .history span {opacity:.76}
-  .history small {margin-top:8px}
+  .history {position:absolute;left:var(--work-inset);top:70px;bottom:0;display:flex;flex-direction:column;width:130px;overflow:auto;gap:2px;scrollbar-width:thin}
   .dock {--stage-height:calc(100cqh - 126px);padding-bottom:6px}
   .prompt {font-size:var(--font-size-studio-text);line-height:24px}
   .run:disabled {background:var(--create-line);color:var(--create-muted)}
@@ -136,7 +131,7 @@ export const voiceStyles=css`
     .scroll {top:104px}
     .scroll:has(+.history) {bottom:66px;left:0}
     .history {top:auto;inset-inline:10px;height:60px;width:auto;flex-direction:row}
-    .history button {min-width:90px}
+    .history button {width:auto;min-width:90px;max-width:200px}
     .ways {margin-top:18px;flex-wrap:wrap}
     .ways button {width:auto;flex:1;min-width:132px}
     .ways b {font-size:var(--font-size-16)}
