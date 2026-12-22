@@ -1,5 +1,5 @@
 // The language AWIW's screens are shown in. The server keeps it so an AI can read and change it as a person can
-// (MCP settings_language_read / settings_language_update). Screen size, reduced motion and panel widths differ from
+// (MCP settings_language_read / settings_language_update). Screen size and reduced motion differ from
 // device to device and stay in each browser (ui/screens/settings/SCREEN.md).
 import { readFileSync } from 'node:fs';
 import { fail } from './app-error.mjs';

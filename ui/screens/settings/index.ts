@@ -4,8 +4,8 @@
 import { Settings } from './settings.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
 
-/** The size of text and buttons, the motion and the panel widths stay in each browser (devices differ — decision 4'):
- *  the shell owns them (src/ui-scale.js, src/motion.js, src/panel-size-preferences.js) and hands over these. */
+/** The size of text and buttons and the motion stay in each browser (devices differ — decision 4'):
+ *  the shell owns them (src/ui-scale.js, src/motion.js) and hands over these. */
 type ScreenPreferences = {
   /** The size now; a change is announced on window as `awiw:uiscalechange`. */
   scale(): { preference: string; scale: number; width: number; height: number; persisted?: boolean };
@@ -13,7 +13,6 @@ type ScreenPreferences = {
   reducedMotion(): boolean;
   /** false: this browser could not keep it (it still applies now). */
   setReducedMotion(reduced: boolean): boolean;
-  resetPanels(): { persisted: boolean };
 };
 
 export type SettingsContext = {

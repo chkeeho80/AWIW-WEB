@@ -1,5 +1,5 @@
-// ③ Screen: the size of text and buttons, the language, motion and panel widths. A choice applies at once.
-// Size, motion and panel widths stay in this browser through what the shell hands over (context.screen); the language is
+// ③ Screen: the size of text and buttons, the language and motion. A choice applies at once.
+// Size and motion stay in this browser through what the shell hands over (context.screen); the language is
 // kept by this AWIW (ui/data/app-language) so an AI can change it too, and is shown at once even if saving fails.
 import { html } from 'lit';
 import { choices } from '../../../parts/choices.ts';
@@ -13,7 +13,6 @@ import { say, tr } from '../text.ts';
 
 export class ScreenPage extends Leaf {
   #languageFailure: Failure | null = null;
-  #panels: '' | 'reset' | 'reset-now-only' = '';
   #motionNotSaved = false;
   #scaled = () => this.requestUpdate();
 
@@ -26,12 +25,11 @@ export class ScreenPage extends Leaf {
     this.requestUpdate();
   }
   #motion(reduced: boolean) { this.#motionNotSaved = !this.context.screen.setReducedMotion(reduced); this.requestUpdate(); }
-  #resetPanels() { this.#panels = this.context.screen.resetPanels().persisted ? 'reset' : 'reset-now-only'; this.requestUpdate(); }
 
   render() {
     const prefs = this.context.screen;
     const view = screenView({ scale: prefs.scale(), locale: getLocale() === 'ko' ? 'ko' : 'en', reducedMotion: prefs.reducedMotion(),
-      languageFailure: this.#languageFailure, panels: this.#panels });
+      languageFailure: this.#languageFailure });
     return html`<div class="page">
       ${head(0, tr('item-screen'))}
       <p class="say">${tr('screenSay')}</p>
@@ -44,8 +42,6 @@ export class ScreenPage extends Leaf {
       ${row(tr('motion'), html`<span class="choices-row">${choices({ label: tr('motion'), value: view.motion.value, size: 'large', onPick: id => this.#motion(id === 'less'),
         options: [{ id: 'full', label: tr('motionFull') }, { id: 'less', label: tr('motionLess') }] })}</span>`,
         this.#motionNotSaved ? tr('motionNotSaved') : null)}
-      ${row(tr('panels'), html`<button type="button" class="act" data-action="panels" @click=${() => this.#resetPanels()}>${tr('panelsBack')}</button>`,
-        view.panels ? html`<span role="status">${say(view.panels)}</span>` : null)}
     </div>`;
   }
 }

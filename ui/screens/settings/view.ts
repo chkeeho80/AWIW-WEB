@@ -105,21 +105,19 @@ export function homeView({ updates, downloads, runtime, phase, asking, host }: H
 
 /* ---------- ③ Screen ---------- */
 
-/** Size, motion and panel widths stay in each browser (devices differ); only the language is the server's (decision 4'). */
+/** Size and motion stay in each browser (devices differ); only the language is the server's (decision 4'). */
 type ScreenInput = {
   scale: { preference: string; scale: number; width: number; height: number; persisted?: boolean };
   locale: Locale; reducedMotion: boolean;
   /** The language could not be saved on the server; it changed on this screen only. */
   languageFailure: Failure | null;
-  panels: '' | 'reset' | 'reset-now-only';
 };
-export function screenView({ scale, locale, reducedMotion, languageFailure, panels }: ScreenInput) {
+export function screenView({ scale, locale, reducedMotion, languageFailure }: ScreenInput) {
   return {
     scale: { value: ['auto', '100', '125', '150'].includes(scale.preference) ? scale.preference : 'auto',
       now: say('scaleNow', { percent: Math.round(scale.scale * 100), width: scale.width, height: scale.height }), notSaved: scale.persisted === false },
     language: { value: locale, failure: languageFailure ? say('languageNotSaved') : null },
     motion: { value: reducedMotion ? 'less' : 'full' },
-    panels: panels ? say(panels === 'reset' ? 'panelsReset' : 'panelsResetNowOnly') : null,
   };
 }
 

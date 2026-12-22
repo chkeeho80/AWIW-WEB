@@ -1,5 +1,5 @@
-// Rectangles and pointer events use visual CSS pixels; portal positions and
-// saved panel widths use the pre-zoom layout coordinate space.
+// Rectangles and pointer events use visual CSS pixels; portal positions use
+// the pre-zoom layout coordinate space.
 export function readUiScale(view) {
   const scale=Number(view?.awiwUiScale?.snapshot?.().scale);
   return Number.isFinite(scale)&&scale>0?scale:1;

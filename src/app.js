@@ -12,7 +12,6 @@ import { contentRatings } from '../ui/data/civitai-settings.ts';
 import { createAppUpdateIndicator } from './app-updates.js';
 import { appUpdates } from '../ui/data/app-updates.ts';
 import { followServerLanguage } from '../ui/data/app-language.ts';
-import { resetPanelSizes } from './panel-size-preferences.js';
 import { createFolderPicker } from './folder-picker.js';
 import { t, getLocale, translateDocument } from '../shared/i18n.js';
 import './locales/shell.js';
@@ -222,12 +221,12 @@ async function chooseAsset({mediaType='video',workflowFilter='',words,use=null})
   assetWords=words;assetUse=use;assetChosen?.(null);
   return new Promise(resolve=>{assetChosen=resolve;assetPickers.get(kind).openAssets();});
 }
-// What the settings screen (ui/screens/settings/index.ts SettingsContext) gets from this shell. The size, motion and
-// panel widths stay in this browser (their old owners here).
+// What the settings screen (ui/screens/settings/index.ts SettingsContext) gets from this shell. The size and motion
+// stay in this browser (their old owners here).
 const settingsContext={toast,navigate,chooseAsset,origin:()=>location.origin,goTo:address=>location.assign(address),
   chooseFolder:request=>appFolders.choose(request),
   openLocalAi:()=>void openLocalAi().catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});}),
-  screen:{scale:()=>window.awiwUiScale.snapshot(),setScale:value=>window.awiwUiScale.set(value),reducedMotion:()=>isMotionReduced(),setReducedMotion:reduced=>setMotionReduced(reduced),resetPanels:()=>resetPanelSizes()}};
+  screen:{scale:()=>window.awiwUiScale.snapshot(),setScale:value=>window.awiwUiScale.set(value),reducedMotion:()=>isMotionReduced(),setReducedMotion:reduced=>setMotionReduced(reduced)}};
 const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,settingsContext,
   workSource:{subscribe:listener=>globalTaskStatus.subscribe(listener),reload:()=>globalTaskStatus.reload()},
   onPhase:phase=>startupDiagnostics.workspacePhase(phase)});

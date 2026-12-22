@@ -1,5 +1,5 @@
 /* Approved v2 library/detail family (02–05). Existing controllers retain all
-   queries, file actions, collapse preferences and saved panel widths. */
+   queries, file actions and collapse preferences. */
 body[data-workspace=assets] .app-shell { height:var(--awiw-viewport-height,100dvh); min-height:0; }
 body[data-workspace=assets] #main { min-height:0; overflow:hidden; }
 body[data-workspace=assets] #main .workspace-primary { padding:0; min-height:0; max-width:none; background:var(--background); }

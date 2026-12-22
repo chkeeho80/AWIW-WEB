@@ -46,11 +46,10 @@ registerMessages('settings', {
     runtime_action_pending: 'A server action is already in progress. Refresh the status to check its progress.',
     localAi: 'AI on this PC', localAiOpen: 'Choose and prepare', localAiNote: 'The models that read pictures for a remix and write for video and music.',
 
-    screenSay: 'A choice applies at once. Size, motion and panel widths are remembered in this browser; the language by this AWIW.',
+    screenSay: 'A choice applies at once. Size and motion are remembered in this browser; the language by this AWIW.',
     scale: 'Size of text and buttons', scaleAuto: 'Auto', scaleNow: 'Now {percent}% · {width} × {height}', scaleNotSaved: 'This browser could not save the size.',
     language: 'Language', languageNote: 'Menus and guidance; your works stay as they are.', languageNotSaved: 'Changed on this screen only; AWIW could not save it.',
     motion: 'Motion', motionFull: 'As designed', motionLess: 'Less', motionNotSaved: 'Changed for now; this browser could not save it.',
-    panels: 'Panel widths', panelsBack: 'Back to the first widths', panelsReset: 'Back to the first widths.', panelsResetNowOnly: 'Reset for now; this browser could not save it.',
 
     storageSay: 'AWIW keeps working copies, previews and logs in its data folder. {auto}, at start and once a day, never while something is being made. {asked}, into a cleanup trash kept 30 days.',
     storageAuto: 'Previews over their cap and logs older than 90 days go by themselves', storageAsked: 'Working copies no record names move only when you ask',
@@ -173,11 +172,10 @@ registerMessages('settings', {
     runtime_action_pending: '서버 작업이 이미 진행 중입니다. 상태를 새로고침해 진행 상황을 확인하세요.',
     localAi: '이 PC의 AI', localAiOpen: '고르고 준비하기', localAiNote: '리믹스에서 그림을 읽고 영상·음악 글을 쓰는 모델',
 
-    screenSay: '고르는 즉시 앱 전체에 적용됩니다. 크기·움직임·패널 너비는 이 브라우저에, 언어는 이 AWIW에 기억됩니다.',
+    screenSay: '고르는 즉시 앱 전체에 적용됩니다. 크기·움직임은 이 브라우저에, 언어는 이 AWIW에 기억됩니다.',
     scale: '글자와 버튼 크기', scaleAuto: '자동', scaleNow: '지금 {percent}% · {width} × {height}', scaleNotSaved: '이 브라우저에 크기를 저장하지 못했습니다.',
     language: '언어', languageNote: '메뉴와 안내 문구만 바뀌고 작품은 그대로입니다.', languageNotSaved: '이 화면에서만 바뀌었습니다. AWIW에 저장하지 못했습니다.',
     motion: '움직임', motionFull: '그대로', motionLess: '줄이기', motionNotSaved: '지금만 바뀌었습니다. 브라우저에 저장하지 못했습니다.',
-    panels: '패널 너비', panelsBack: '처음 너비로 되돌리기', panelsReset: '처음 너비로 되돌렸습니다.', panelsResetNowOnly: '지금만 되돌렸습니다. 브라우저에 저장하지 못했습니다.',
 
     storageSay: 'AWIW는 작업 사본·미리보기·기록을 앱 데이터 폴더에 둡니다. {auto}(켤 때와 하루 한 번, 무언가를 만드는 중에는 미룸). {asked} 정리 휴지통으로 옮기고 30일 동안 둡니다.',
     storageAuto: '상한을 넘은 미리보기와 90일 지난 기록은 저절로 정리됩니다', storageAsked: '어디에서도 쓰지 않는 작업 사본은 요청할 때만',
