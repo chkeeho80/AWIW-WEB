@@ -217,7 +217,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
       if(r.parent||!['automatic','selected','kept'].includes(r.outcome)||!permitted(r.kind,r.field,current.blocked))continue;
       uses.bind(db,{...r,asset,owner:r.owner||asset,scope:current.scope,value:JSON.parse(r.proposed)});
     }
-    let changed=uses.observe(db,asset,picked,owner,current);
+    let changed=uses.observe(db,asset,picked,owner,current,checked);
     for(const {field} of matches){
       changed+=db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=? AND '+key+'=0')
         .run(asset,field).changes;
@@ -225,5 +225,5 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
     changed+=observePairUse(db,{asset,key,seq,scope:imageChoiceScope,was,resultAsset})||0;
     if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
-  return {revision,permitted,store,issue,respond,observe,bind,uses,clear(){tickets.clear();uses.clear();}};
+  return {revision,permitted,store,issue,respond,observe,bind,uses,clear(){tickets.clear();}};
 }

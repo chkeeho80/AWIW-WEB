@@ -291,7 +291,10 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
   }
 
   async function scan(signal,busy){
-    if(!workMedia||!open().prepare('SELECT 1 FROM memory_result_runs WHERE accepted>? LIMIT 1').get(now()-age))return;
+    if(!workMedia)return;
+    const db=open(),time=now();
+    results.uses.prunePending(db,time);
+    if(!db.prepare('SELECT 1 FROM memory_result_runs WHERE accepted>? LIMIT 1').get(time-age))return;
     const {rows,deferred}=await discover({busy,signal});
     if(deferred)return 'busy';
     let failed=false;
@@ -368,6 +371,9 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
         const {scene,owner}=fields[0];
         changed=!!results.uses.bind(db,{asset,field:'palette',kind,scene,value,at:row.at,scope,stamp,owner})||changed;
       }
+      // Consume only after every field and palette had a chance to match.
+      // A failed transaction leaves the early actions for the next attempt.
+      db.prepare('DELETE FROM memory_use_pending WHERE asset=?').run(asset);
       if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
       db.exec('COMMIT');
       if(row.until&&matched)review.resultTicket=results.issue(asset,scope,parent,row.parentStamp);

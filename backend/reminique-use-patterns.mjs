@@ -15,6 +15,14 @@ export function setupUsePatterns(db){
     origin TEXT NOT NULL,parent TEXT NOT NULL,parentStamp TEXT NOT NULL,
     PRIMARY KEY(asset,field)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_use_age ON memory_use_settings(at);
+    CREATE TABLE IF NOT EXISTS memory_use_pending(
+      asset TEXT NOT NULL, stamp TEXT NOT NULL, scope TEXT NOT NULL,
+      target TEXT NOT NULL, room TEXT NOT NULL, at INTEGER NOT NULL,
+      blocked TEXT NOT NULL CHECK(json_valid(blocked) AND json_type(blocked)='array'),
+      UNIQUE(asset,stamp,scope,target,room));
+    CREATE TRIGGER IF NOT EXISTS memory_exclude_pending_use AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_use_pending WHERE asset=NEW.asset;
+    END;
     CREATE TABLE IF NOT EXISTS memory_use_actions(
       asset TEXT NOT NULL,field TEXT NOT NULL,target TEXT NOT NULL,at INTEGER NOT NULL,
       PRIMARY KEY(asset,field,target)) WITHOUT ROWID;
@@ -52,9 +60,10 @@ export function setupUsePatterns(db){
 // Only the first use of one output in one destination counts. A pick can
 // reinforce that output, but it is never a second output or a second work.
 export function createUsePatterns({now,settings,revision,revisions,permitted}){
-  const pending=new Map();
-  function prunePending(time){
-    for(const [key,event] of pending)if(event.time<=time-day)pending.delete(key);
+  // Only the journal's live, authorized path can add an early use. Never
+  // reconstruct it from history: the permissions at that time would be lost.
+  function prunePending(db,time){
+    db.prepare('DELETE FROM memory_use_pending WHERE at<=? OR at>?').run(time-day,time);
   }
   function insert(db,row,event){
     const {asset,field,stamp,kind,at,origin,scope,parent,parentStamp}=row;
@@ -77,9 +86,11 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM excluded WHERE asset IN (?,?))`)
       .run(asset,field,stamp,kind,scene,JSON.stringify(value),at,scope,origin,parent,parentStamp,asset,parent).changes;
     if(!added)return 0;
-    prunePending(now());
-    for(const event of pending.values()){
-      if(event.asset!==asset)continue;
+    const time=now();
+    const early=db.prepare(`SELECT target,room,at AS time,blocked FROM memory_use_pending
+      WHERE asset=? AND stamp=? AND scope=? AND at>? AND at<=? ORDER BY at,rowid`);
+    for(const use of early.iterate(asset,stamp,scope,time-day,time)){
+      const event={...use,stamp,scope,blocked:new Set(JSON.parse(use.blocked))};
       if(insert(db,{asset,field,stamp,kind,at,scope,origin,parent,parentStamp},event)){
         const key=event.target===pick?'picked':'reused';
         db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=?').run(asset,field);
@@ -87,35 +98,37 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     }
     return added;
   }
-  function observe(db,asset,picked,owner,{scope,blocked}){
+  function observe(db,asset,picked,owner,{scope,blocked},checked){
     if(!scope||!picked&&!/^w:[a-f0-9]{64}$/.test(owner))return 0;
     const target=picked?pick:owner,time=now();
     const rows=db.prepare('SELECT * FROM memory_use_settings WHERE asset=? AND scope=? AND at>?')
       .all(asset,scope,time-90*day);
-    // A work can be used before the person opens its result check. Hold only
-    // bounded, anonymous actions in this session until the file is verified.
-    if(!rows.length&&!db.prepare('SELECT 1 FROM memory_result_runs WHERE scope=? AND at>? LIMIT 1').get(scope,time-90*day))return 0;
+    // A confirmed mismatch or unknown outcome is not a pending delivery.
+    if(!rows.length&&(checked||!db.prepare('SELECT 1 FROM memory_result_runs WHERE scope=? AND at>? LIMIT 1').get(scope,time-90*day)))return 0;
     const stamp=revision(asset);
     if(!stamp)return 0;
     const room=picked?pickRoom(owner):undefined;
-    const event={asset,target,stamp,time,scope,blocked,room};
     if(!rows.length){
-      prunePending(time);
-      const key=JSON.stringify([asset,target,stamp,scope,room]);
-      if(pending.has(key))return 0;
-      if(pending.size>=128)pending.delete(pending.keys().next().value);
-      pending.set(key,event);
+      prunePending(db,time);
+      // Keep the first timestamp and vetoes. A repeat cannot refresh either.
+      const added=db.prepare(`INSERT INTO memory_use_pending(asset,stamp,scope,target,room,at,blocked)
+        VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING`)
+        .run(asset,stamp,scope,target,room||'',time,JSON.stringify([...blocked])).changes;
+      if(added)db.exec(`DELETE FROM memory_use_pending WHERE rowid IN
+        (SELECT rowid FROM memory_use_pending ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET 128)`);
+      return 0;
     }
+    const event={target,stamp,time,scope,blocked,room};
     return rows.reduce((n,r)=>n+insert(db,r,event),0);
   }
   function forgetTarget(db,target){
     const room=pickRoom(target);
-    for(const [key,event] of pending)if(room?event.room===room:event.target===target)pending.delete(key);
-    if(room)return db.prepare('DELETE FROM memory_use_pick_rooms WHERE room=?').run(room).changes;
+    if(room){
+      db.prepare('DELETE FROM memory_use_pending WHERE room=?').run(room);
+      return db.prepare('DELETE FROM memory_use_pick_rooms WHERE room=?').run(room).changes;
+    }
+    db.prepare('DELETE FROM memory_use_pending WHERE target=?').run(target);
     return db.prepare('DELETE FROM memory_use_actions WHERE target=?').run(target).changes;
-  }
-  function exclude(asset){
-    for(const [key,event] of pending)if(event.asset===asset)pending.delete(key);
   }
   function read(db,blocked,time,kind,scene){
     const {scope}=settings();
@@ -175,7 +188,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     for(const row of result)if(isExpression(row.field))row.state=useState(result,row);
     return result;
   }
-  return {bind,observe,read,forgetTarget,exclude,clear:()=>pending.clear()};
+  return {bind,observe,read,forgetTarget,prunePending};
 }
 
 function useState(rows,{kind,scene,field,value,firstDays,works,picked}){

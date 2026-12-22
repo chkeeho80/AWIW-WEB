@@ -101,7 +101,11 @@ export function setupModelExperience(db) {
   setupMusicChoices(db);
   setupVoiceChoices(db);
   setupSfxChoices(db);
-  db.exec(`CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
+  db.exec(`CREATE TRIGGER IF NOT EXISTS memory_use_epoch AFTER UPDATE OF epoch ON memory_model_control
+      WHEN NEW.epoch<>OLD.epoch BEGIN DELETE FROM memory_use_pending; END;
+    CREATE TRIGGER IF NOT EXISTS memory_use_permission AFTER UPDATE OF revision ON synavique_reference
+      WHEN NEW.revision<>OLD.revision BEGIN DELETE FROM memory_use_pending; END;
+    CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
       UPDATE memory_model_control SET revision=revision+1;
     END;
     CREATE TRIGGER IF NOT EXISTS memory_pair_reacted AFTER UPDATE OF vote ON memory_pair_outcomes BEGIN
@@ -173,6 +177,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {
+    results.uses.prunePending(db,now());
     const cutoff=now()-90*day;
     // Expire the original comparison even if a newer workspace revision
     // keeps the editable outcome alive. A per-asset exclusion is narrower.
@@ -509,5 +514,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {renders,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  return {renders,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
 }

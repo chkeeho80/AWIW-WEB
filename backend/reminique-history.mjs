@@ -312,7 +312,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
-    modelExperience.exclude(asset);
     // A library exclusion also removes snapshots tied to that asset, even
     // after its work changes. Keep the user's own decision or veto intact.
     if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_memories'").get()){
