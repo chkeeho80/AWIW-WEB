@@ -9,11 +9,12 @@ import { DatabaseSync } from 'node:sqlite';
 import { fail } from './app-error.mjs';
 import { containsPath } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { ownBytes } from './shared-files.mjs';
 
 export const DAY_MS = 864e5;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 // What a copy is called in records: an AWIW id (edit_…, video_ref_…, post_… or a bare UUID) or a content-named ComfyUI input.
-const TOKEN = new RegExp(`(?:[a-z][a-z_]*_)?${UUID}|awiw-(?:video|reference)-[0-9a-f]{64}`, 'g');
+const TOKEN = new RegExp(`(?:[a-z][a-z_]*_)?${UUID}|awiw-(?:edit|video|reference)-[0-9a-f]{64}`, 'g');
 const BARE = new RegExp(UUID);
 
 /** Every copy name a text mentions, with the bare UUID of a prefixed id as well. */
@@ -25,7 +26,7 @@ export function copyTokens(text, into = new Set()) {
 const missing = error => error?.code === 'ENOENT';
 async function entries(directory) { try { return await fs.readdir(directory, { withFileTypes: true }); } catch (error) { if (missing(error)) return []; throw error; } }
 async function treeSize(target) {
-  const info = await fs.lstat(target); if (!info.isDirectory()) return { files: 1, bytes: info.size, newest: info.mtimeMs };
+  const info = await fs.lstat(target); if (!info.isDirectory()) return { files: 1, bytes: ownBytes(info), newest: info.mtimeMs };
   let files = 0, bytes = 0, newest = info.mtimeMs;
   for (const entry of await entries(target)) { if (entry.isSymbolicLink()) continue; const part = await treeSize(path.join(target, entry.name)); files += part.files; bytes += part.bytes; newest = Math.max(newest, part.newest); }
   return { files, bytes, newest };
@@ -189,7 +190,7 @@ export async function deleteCopies({ items, stores }) {
     try {
       if (!store) throw fail(409, 'Unknown store.');
       const files = [];
-      for (const file of item.files) { const info = await fs.lstat(file); if (!info.isFile()) throw fail(409, 'Not a plain file: ' + file); if (!store.roots.some(folderRoot => containsPath(folderRoot, file))) throw fail(403, 'Outside its store: ' + file); files.push({ file, size: info.size }); }
+      for (const file of item.files) { const info = await fs.lstat(file); if (!info.isFile()) throw fail(409, 'Not a plain file: ' + file); if (!store.roots.some(folderRoot => containsPath(folderRoot, file))) throw fail(403, 'Outside its store: ' + file); files.push({ file, size: ownBytes(info) }); }
       if (store.records?.read(item.id)) store.records.remove(item.id);
       for (const { file, size } of files) { try { await fs.rm(file); report.deletedBytes += size; } catch (error) { if (!missing(error)) throw error; } }
       report.deleted++;
@@ -241,11 +242,11 @@ export function createCleanupTrash({ directory, keepDays = 30, clock = Date.now,
       const store = stores.get(item.store), moved = [];
       try {
         if (!store) throw fail(409, 'Unknown store.');
-        const files = [];
+        const files = []; let bytes = 0;
         for (const file of item.files) { const info = await fs.lstat(file); if (!info.isFile()) throw fail(409, 'Not a plain file: ' + file); const base = store.roots.find(folderRoot => containsPath(folderRoot, file)); if (!base) throw fail(403, 'Outside its store: ' + file);
-          files.push({ from: file, to: path.join('files', item.store, path.relative(base, file)), size: info.size, modifiedAt: info.mtime.toISOString() }); }
+          files.push({ from: file, to: path.join('files', item.store, path.relative(base, file)), size: info.size, modifiedAt: info.mtime.toISOString() }); bytes += ownBytes(info); }
         const row = store.records ? store.records.read(item.id) : null;
-        const entry = { store: item.store, id: item.id, bytes: files.reduce((total, file) => total + file.size, 0), why: item.why || reason, files, ...(row ? { record: row } : {}) };
+        const entry = { store: item.store, id: item.id, bytes, why: item.why || reason, files, ...(row ? { record: row } : {}) };
         await fs.appendFile(journal, JSON.stringify(entry) + '\n');
         for (const file of files) { await moveFile(file.from, path.join(folder, file.to), { rename }); moved.push(file); }
         if (row) store.records.remove(item.id);

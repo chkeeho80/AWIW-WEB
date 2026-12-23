@@ -11,6 +11,7 @@ import { isObject } from './plain-values.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { DAY_MS, copyTokens, createCleanupTrash, deleteCopies, findOwnerless, folderUsage, pruneOldEntries, trimCache } from './storage-cleanup.mjs';
 import { storageCleanupLayout } from './storage-cleanup-stores.mjs';
+import { pruneSharedFiles } from './shared-files.mjs';
 
 export const LOG_KEEP_DAYS = 90, TRASH_KEEP_DAYS = 30, COPY_MIN_AGE_DAYS = 7;
 const ROUTE = '#settings/general?open=storage';
@@ -34,7 +35,7 @@ export async function createStorageCleanupService({ dataDir, appRoot, isBusy = (
   // One cleanup step at a time; a long one (finding, moving) shows as the running task.
   function serial(kind, work) {
     if (closed) return Promise.reject(fail(503, 'Storage cleanup is stopping.'));
-    const run = chain.catch(() => {}).then(async () => { task = { kind, startedAt: new Date(clock()).toISOString(), progress: null }; try { return await work(); } finally { task = null; usage = null; } });
+    const run = chain.catch(() => {}).then(async () => { task = { kind, startedAt: new Date(clock()).toISOString(), progress: null }; try { return await work(); } finally { await pruneSharedFiles(layout.sharedDirectory).catch(error => log.error('AWIW could not drop unused shared files:', error.message)); task = null; usage = null; } });
     chain = run; return run;
   }
 

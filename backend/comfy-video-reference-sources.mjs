@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
 import { fail } from './app-error.mjs';
+import { writeSharedFile } from './shared-files.mjs';
 export const VIDEO_REFERENCE_MAX_BYTES = 64 * 1024 ** 2;
 // Motion follows a stretch of a longer dance, so its own videos may be kept whole up to five minutes.
 export const MOTION_REFERENCE_MAX_SECONDS = 300;
@@ -28,7 +29,7 @@ export const isVideoMediaReference = id => typeof id === 'string' && ID.test(id)
 
 // Only copied, verified bytes enter this private store. Original Gallery files
 // are never edited. Caller filenames and source IDs cannot become file paths.
-export async function createVideoReferenceSources({ directory, resolveGalleryVideo, resolveGalleryAudio, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe') }) {
+export async function createVideoReferenceSources({ directory, sharedDirectory, resolveGalleryVideo, resolveGalleryAudio, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe') }) {
   await fs.mkdir(directory, { recursive: true });
   if ((await fs.lstat(directory)).isSymbolicLink()) throw fail(403, 'Reference storage must be a private directory.');
   const root = await fs.realpath(directory), pending = new Set(); let closed = false;
@@ -83,7 +84,7 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
     const id = 'video_ref_' + randomUUID(), original = owned(id, '.original'), extension = mediaType === 'video' ? '.mp4' : '.wav', output = owned(id, extension);
     let committed = false;
     try {
-      await fs.writeFile(original, buffer, { flag: 'wx', mode: 0o600 });
+      await writeSharedFile(sharedDirectory, original, buffer, digest(buffer));
       const metadata = await probe(original), video = metadata.streams?.find(item => item.codec_type === 'video'), audio = metadata.streams?.find(item => item.codec_type === 'audio');
       const stream = mediaType === 'video' ? video : audio, originalDuration = Number(stream?.duration || metadata.format?.duration);
       if (!stream || !Number.isFinite(originalDuration) || originalDuration <= 0 || originalDuration > 14400
@@ -110,6 +111,7 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
       const bytes = await fs.readFile(output); if (!bytes.length || bytes.length > VIDEO_REFERENCE_MAX_BYTES) throw fail(413, 'The normalized reference is too large.');
       const value = { version: 1, id, environmentId, mediaType, name: name || `Reference${extension}`, size: bytes.length, revision: digest(bytes), originalRevision: digest(buffer), originalDuration, duration: normalizedDuration, trimStart, trimEnd,
         ...(mediaType === 'video' ? { width: normalizedVideo.width, height: normalizedVideo.height, fps: 24, hasAudio: Boolean(normalizedAudio) } : { hasAudio: true }), ...(sourceInfo ? { sourceInfo } : {}), ...(body.purpose === 'motion' ? { purpose: 'motion' } : {}) };
+      await fs.unlink(output); await writeSharedFile(sharedDirectory, output, bytes, value.revision);
       await checkRoot(); await fs.writeFile(owned(id, '.json'), JSON.stringify(value), { flag: 'wx', mode: 0o600 }); committed = true; return dto(value);
     } finally {
       // Only uncommitted files of this newly allocated ID are removed.
@@ -125,7 +127,7 @@ export async function createVideoReferenceSources({ directory, resolveGalleryVid
       const clonedId = 'video_ref_' + randomUUID(), cloned = { ...value, id: clonedId, environmentId: target };
       delete cloned.buffer; delete cloned.path; delete cloned.mimeType;
       const file = owned(clonedId, value.mediaType === 'video' ? '.mp4' : '.wav');
-      await fs.writeFile(file, value.buffer, { flag: 'wx', mode: 0o600 });
+      await writeSharedFile(sharedDirectory, file, value.buffer, value.revision);
       try { await fs.writeFile(owned(clonedId, '.json'), JSON.stringify(cloned), { flag: 'wx', mode: 0o600 }); } catch (error) { await fs.unlink(file); throw error; }
       return dto(cloned);
     }),
