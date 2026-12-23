@@ -1,13 +1,11 @@
-import { openAppDatabase } from './app-database.mjs';
-import { queuedReferences, referenceFor } from './reminique-assist.mjs';
-import { mkdir } from 'node:fs/promises';
+import { createAiRuns } from './ai-runs.mjs';
+import { referenceFor } from './reminique-assist.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail } from './app-error.mjs';
 import { isObject as object } from './plain-values.mjs';
 
 const PREFIX = '/api/music/ai';
-const ACTIVE = new Set(['queued', 'running']);
 const clone = value => structuredClone(value);
 const errorText = error => String(error?.message || 'The local AI request failed.').slice(0, 1200);
 const comparable = value => value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
@@ -312,19 +310,13 @@ function summary(run) {
 export async function createMusicAiService({ dataDir, runtime, onActivity = () => {} } = {}) {
   if (!path.isAbsolute(dataDir || '')) throw fail(400, 'The music AI data directory must be absolute.');
   if (typeof runtime?.generate !== 'function' || typeof runtime?.status !== 'function') throw fail(500, 'Music writing requires the shared local AI runtime.');
-  await mkdir(dataDir, { recursive: true });
-  const db = openAppDatabase(path.join(dataDir, 'music-ai.sqlite3'));
-  db.exec('CREATE TABLE IF NOT EXISTS music_ai_runs (id TEXT PRIMARY KEY,status TEXT NOT NULL,created_at TEXT NOT NULL,updated_at TEXT NOT NULL,payload TEXT NOT NULL); CREATE INDEX IF NOT EXISTS music_ai_runs_created ON music_ai_runs(created_at DESC); CREATE INDEX IF NOT EXISTS music_ai_runs_status ON music_ai_runs(status);');
-  let closed = false, closing = null, draining = null, active = null;
-  const now = () => new Date().toISOString();
-  const assertOpen = () => { if (closed) throw fail(503, 'Music AI is stopping.'); };
-  const checkedId = id => { if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{1,120}$/.test(id)) throw fail(404, 'This music AI request could not be found.'); return id; };
-  const list = () => db.prepare('SELECT payload FROM music_ai_runs ORDER BY created_at DESC,rowid DESC LIMIT 44').all().map(row => JSON.parse(row.payload));
-  function read(id) {
-    const row = db.prepare('SELECT payload FROM music_ai_runs WHERE id=?').get(checkedId(id));
-    if (!row) throw fail(404, 'This music AI request could not be found.');
-    return JSON.parse(row.payload);
-  }
+  const runs = await createAiRuns({ dataDir, file: 'music-ai.sqlite3', table: 'music_ai_runs', updatedColumn: true, shown: 44, keep: 40, limit: 4, idPrefix: 'music_ai_', kind: 'music-ai', summary, onActivity,
+    maxBytes: 1024 * 1024, // room for the lyrics given and the lyrics written back, 50000 characters each, in any script
+    errors: { stopping: () => fail(503, 'Music AI is stopping.'), missing: () => fail(404, 'This music AI request could not be found.'), tooLarge: () => fail(413, 'This music AI request is too large to keep.'),
+      busy: () => fail(409, 'Four music writing requests are already active or queued. Wait for one to finish.'), endpoint: () => fail(404, 'Music AI endpoint not found.') },
+    interrupted: ['AWIW stopped before this request finished. Completed lyric candidates were kept.'], failure: (run, error) => [errorText(error)],
+    tidy(run) { run.currentCandidateId = ''; for (const candidate of run.candidates) if (candidate.status === 'generating') candidate.status = run.status === 'canceled' ? 'canceled' : 'interrupted'; } });
+  const { assertOpen, check, save, finish, read } = runs;
   function selectedIdeaInput(input) {
     if (!input.sourceIdea) return null;
     const source = read(input.sourceIdea.runId);
@@ -348,28 +340,10 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
     writingInput.selectedIdea = { title: idea.title, summary: idea.summary, approachId };
     return writingInput;
   }
-  function save(run) {
-    run.updatedAt = now();
-    const payload = JSON.stringify(run);
-    // (Room for the lyrics given and the lyrics written back, 50000 characters each, in any script; one row of a small table.)
-    if (Buffer.byteLength(payload) > 1024 * 1024) throw fail(413, 'This music AI request is too large to keep.');
-    db.prepare('INSERT INTO music_ai_runs(id,status,created_at,updated_at,payload) VALUES(?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,updated_at=excluded.updated_at,payload=excluded.payload').run(run.id, run.status, run.createdAt, run.updatedAt, payload);
-    try { onActivity({ kind: 'music-ai', data: summary(run) }); } catch { /* Activity logging cannot block authoring. */ }
-    db.prepare("DELETE FROM music_ai_runs WHERE id IN (SELECT id FROM music_ai_runs WHERE status NOT IN ('queued','running') ORDER BY created_at DESC,rowid DESC LIMIT -1 OFFSET 40)").run();
-  }
-  function finish(run, state, error = '') {
-    run.status = state; run.phase = state; run.error = error; run.finishedAt = now(); run.currentCandidateId = '';
-    for (const candidate of run.candidates) if (candidate.status === 'generating') candidate.status = state === 'canceled' ? 'canceled' : 'interrupted';
-    save(run);
-  }
-  for (const row of db.prepare("SELECT payload FROM music_ai_runs WHERE status IN ('queued','running')").all()) finish(JSON.parse(row.payload), 'interrupted', 'AWIW stopped before this request finished. Completed lyric candidates were kept.');
-  function assertRunning(signal) {
-    if (closed || signal.aborted) throw Object.assign(new Error('Music writing canceled.'), { name: 'AbortError' });
-  }
   async function execute(run, signal) {
     run.status = 'running'; run.phase = run.kind === 'refine' ? 'refining' : run.kind === 'ideas' ? 'ideating' : 'drafting'; save(run);
     for (let index = 0; index < run.candidates.length; index++) {
-      assertRunning(signal);
+      check(signal);
       const candidate = run.candidates[index];
       candidate.status = 'generating'; run.currentCandidateId = candidate.id; save(run);
       const started = Date.now();
@@ -393,26 +367,26 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
           return value;
         };
         const output = await runtime.generate({ modelId: run.input.modelId, messages, schema, maxTokens, signal });
-        assertRunning(signal);
+        check(signal);
         let normalized = normalize(output);
         if (unchangedMusicRefinement(run.input, normalized)) {
           // An unchanged answer is not a completed refinement. A single
           // corrective call is enough; never turn this into an unbounded loop.
           candidate.correctionAttempted = true; save(run);
           normalized = normalizeMusicCandidate(await runtime.generate({ modelId: run.input.modelId, messages: refinementCorrectionMessages(run.input), schema: musicCandidateSchema, maxTokens, signal }));
-          assertRunning(signal);
+          check(signal);
           if (unchangedMusicRefinement(run.input, normalized)) throw fail(422, 'The local AI returned the original lyrics and musical style unchanged twice. No refinement was produced; your draft is unchanged.');
         }
         const overlap = run.kind === 'refine' ? null : musicCandidateOverlap(writingInput, normalized, earlier);
         if (overlap) {
           candidate.correctionAttempted = true; candidate.diversityCorrectionReason = overlap.reason; save(run);
           normalized = normalize(await runtime.generate({ modelId: run.input.modelId, messages: diversityCorrectionMessages(writingInput, approachIndex, earlier, overlap), schema, maxTokens, signal }));
-          assertRunning(signal);
+          check(signal);
           if (musicCandidateOverlap(writingInput, normalized, earlier)) throw fail(422, 'The local AI repeated an earlier candidate after one corrective attempt. The completed distinct options are still available.');
         }
         Object.assign(candidate, normalized, { status: 'ready' });
       } catch (error) {
-        assertRunning(signal);
+        check(signal);
         candidate.status = 'failed'; candidate.error = errorText(error);
       } finally { candidate.elapsedMs = Date.now() - started; save(run); }
       run.completedStages++; save(run);
@@ -421,93 +395,41 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
     const label = run.kind === 'ideas' ? 'song ideas' : 'lyric candidates';
     finish(run, ready === run.candidates.length ? 'complete' : ready ? 'partial' : 'failed', ready === run.candidates.length ? '' : ready ? `Some ${label} could not be created. Completed candidates are still available.` : `No ${label} could be created. See the candidate errors.`);
   }
-  const references=queuedReferences();
-  async function drain() {
-    while (!closed) {
-      const row = db.prepare("SELECT payload FROM music_ai_runs WHERE status='queued' ORDER BY created_at,rowid LIMIT 1").get();
-      if (!row) return;
-      const run = JSON.parse(row.payload), controller = new AbortController();
-      active = { run, controller };
-      try { await references.run(run.id,()=>execute(run, controller.signal)); }
-      catch (error) { finish(run, closed ? 'interrupted' : controller.signal.aborted ? 'canceled' : 'failed', closed ? 'AWIW stopped before this request finished. Completed lyric candidates were kept.' : controller.signal.aborted ? '' : errorText(error)); }
-      finally { active = null; }
-    }
-  }
-  function kick() {
-    if (closed || draining) return;
-    draining = drain().finally(() => {
-      draining = null;
-      if (!closed && db.prepare("SELECT 1 FROM music_ai_runs WHERE status='queued' LIMIT 1").get()) kick();
-    });
-  }
   async function startRun(body) {
     assertOpen();
     // Normalize before awaiting so caller edits cannot change the request snapshot.
     // Echo a caller's receipt in the summary, without copying lyrics into history listings.
     const clientRequestId=body?.clientRequestId;
     if (clientRequestId !== undefined && (typeof clientRequestId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(clientRequestId))) throw fail(400, 'Invalid music writing request identifier.');
-    const input = normalizeMusicAiInput(body), writingInput = selectedIdeaInput(input), state = await runtime.status();
-    assertOpen();
-    const modelId = (state.selectedModelIds || state.defaultModelIds || [])[0];
-    const model = (state.models || []).find(item => item.id === modelId);
-    if (!modelId || !model) throw fail(409, 'Choose a local AI writer in Prompt AI settings before creating lyrics.');
-    if (state.ready !== true || model.installed !== true) throw fail(409, 'Prepare local AI in Prompt AI settings before creating lyrics.');
-    if (db.prepare("SELECT count(*) AS count FROM music_ai_runs WHERE status IN ('queued','running')").get().count >= 4) throw fail(409, 'Four music writing requests are already active or queued. Wait for one to finish.');
-    input.modelId = modelId;
-    if (writingInput) writingInput.modelId = modelId;
-    const createdAt = now(), count = input.kind === 'refine' || input.sourceIdea ? 1 : 3;
-    const run = {
-      id: 'music_ai_' + randomUUID(), kind: input.kind, status: 'queued', phase: 'queued',
-      createdAt, updatedAt: createdAt, finishedAt: '', input, error: '', cancelRequested: false,
-      ...(clientRequestId ? {clientRequestId} : {}),
-      ...(writingInput ? { sourceIdea: clone(input.sourceIdea), writingInput } : {}),
-      completedStages: 0, totalStages: count, currentCandidateId: '',
-      candidates: Array.from({ length: count }, (_, index) => ({ id: 'music_candidate_' + randomUUID(), title: '', style: '', lyrics: '', summary: '', ...(input.kind === 'ideas' || writingInput ? { materials: {} } : {}), approachId: input.kind === 'refine' ? 'refine' : writingInput?.selectedIdea.approachId || approaches[index % approaches.length].id, status: 'pending', error: '', modelId })),
-    };
-    save(run); references.capture(run.id); kick(); return clone(run);
-  }
-  function cancelRun(id) {
-    assertOpen(); const run = read(id);
-    if (!ACTIVE.has(run.status)) return run;
-    if (active?.run.id === id) {
-      active.run.cancelRequested = true; save(active.run); active.controller.abort();
-      return { ...read(id), cancelRequested: true };
-    }
-    references.forget(id);
-    run.cancelRequested = true; finish(run, 'canceled'); return clone(run);
+    const input = normalizeMusicAiInput(body), writingInput = selectedIdeaInput(input);
+    return runs.submit(async () => {
+      const state = await runtime.status(), modelId = (state.selectedModelIds || state.defaultModelIds || [])[0];
+      const model = (state.models || []).find(item => item.id === modelId);
+      if (!modelId || !model) throw fail(409, 'Choose a local AI writer in Prompt AI settings before creating lyrics.');
+      if (state.ready !== true || model.installed !== true) throw fail(409, 'Prepare local AI in Prompt AI settings before creating lyrics.');
+      input.modelId = modelId;
+      if (writingInput) writingInput.modelId = modelId;
+      const count = input.kind === 'refine' || input.sourceIdea ? 1 : 3;
+      return { work: execute, run: {
+        kind: input.kind, input, ...(clientRequestId ? {clientRequestId} : {}),
+        ...(writingInput ? { sourceIdea: clone(input.sourceIdea), writingInput } : {}),
+        totalStages: count, currentCandidateId: '',
+        candidates: Array.from({ length: count }, (_, index) => ({ id: 'music_candidate_' + randomUUID(), title: '', style: '', lyrics: '', summary: '', ...(input.kind === 'ideas' || writingInput ? { materials: {} } : {}), approachId: input.kind === 'refine' ? 'refine' : writingInput?.selectedIdea.approachId || approaches[index % approaches.length].id, status: 'pending', error: '', modelId })),
+      } };
+    });
   }
   async function status() {
     assertOpen(); const state = await runtime.status(); assertOpen();
-    const runs = list();
-    return clone({ runtime: state, activeRun: runs.find(run => run.status === 'running') || runs.find(run => run.status === 'queued') || null, runs: runs.map(summary) });
+    return clone({ runtime: state, ...runs.overview() });
   }
-  const readRun = id => { assertOpen(); return read(id); };
-  const listRuns = () => { assertOpen(); return list().map(summary); };
+  const routes = {
+    'GET /status': async () => ({ data: await status() }),
+    'GET /runs': () => ({ data: { items: runs.summaries() } }),
+    'POST /runs': async ({ body }) => ({ status: 202, data: await startRun(body) }),
+  };
   return {
-    startRun, readRun, listRuns, cancelRun, status,
-    jobs() { return listRuns().map(run => ({ ...run, name: run.title, kind: 'music-ai', total: run.totalStages, completed: run.completedStages, canCancel: ACTIVE.has(run.status) })); },
-    activityJobs: listRuns,
-    async handle({ method, path: route, body = {} }) {
-      if (route !== PREFIX && !route.startsWith(PREFIX + '/')) return null;
-      assertOpen();
-      if (route === PREFIX + '/status' && method === 'GET') return { data: await status() };
-      if (route === PREFIX + '/runs' && method === 'GET') return { data: { items: listRuns() } };
-      if (route === PREFIX + '/runs' && method === 'POST') return { status: 202, data: await startRun(body) };
-      const match = route.match(/^\/api\/music\/ai\/runs\/([a-zA-Z0-9_-]{1,120})(\/cancel)?$/);
-      if (match && !match[2] && method === 'GET') return { data: readRun(match[1]) };
-      if (match?.[2] && method === 'POST') return { data: cancelRun(match[1]) };
-      throw fail(404, 'Music AI endpoint not found.');
-    },
-    close() {
-      if (closing) return closing;
-      closed = true; active?.controller.abort();
-      closing = (async () => {
-        await draining;
-        for (const run of list()) if (ACTIVE.has(run.status)) finish(run, 'interrupted', 'AWIW stopped before this request finished. Completed lyric candidates were kept.');
-        db.close();
-      })();
-      // The shared runtime is owned and closed by the Prompt AI service.
-      return closing;
-    },
+    startRun, readRun: read, listRuns: runs.summaries, cancelRun: runs.cancel, status, activityJobs: runs.summaries,
+    handle: request => runs.handle(PREFIX, routes, request, run => run),
+    close: runs.close, // The shared runtime is owned and closed by the Prompt AI service.
   };
 }

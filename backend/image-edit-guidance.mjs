@@ -1,6 +1,6 @@
 import os from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import sharp from 'sharp';
+import { readAiPicture } from './ai-picture.mjs';
 import { imageEditGuidanceError as fail, normalizeImageEditGuidanceInput, normalizeImageEditGuidance, imageEditGuidanceMessages, imageEditGuidanceSchema } from './image-edit-guidance-workflow.mjs';
 
 const GIB = 1024 ** 3, ACTIVE = new Set(['queued', 'running']);
@@ -62,15 +62,9 @@ export function createImageEditGuidanceService({ runtime, textEncoderRuntime, re
       activeRun: active?.run.input.environmentId === environmentId ? clone(active.run) : null };
   }
   async function image(environmentId, sourceId) {
-    const original = await readSourceImage(environmentId, sourceId);
-    if (!Buffer.isBuffer(original?.buffer) || !original.buffer.length || original.buffer.length > 64 * 1024 * 1024) throw fail(400, 'edit_guidance_invalid_source', 'Choose a readable still editing image below 64 MiB.');
-    const metadata = await sharp(original.buffer, { limitInputPixels: 40_000_000, animated: false, failOn: 'error' }).metadata().catch(() => null);
-    if (!metadata?.width || !metadata.height || (metadata.pages || 1) !== 1
-      || !(['png', 'jpeg', 'webp', 'avif'].includes(metadata.format) || metadata.format === 'heif' && metadata.compression === 'av1')) throw fail(400, 'edit_guidance_invalid_source', 'Choose a readable still editing image.');
-    const source = { id: sourceId, environmentId, name: String(original.name || 'Image.png').split(/[\\/]/).at(-1).replace(/[\x00-\x1f]/g, '').slice(0, 200),
-      sha256: createHash('sha256').update(original.buffer).digest('hex'), width: metadata.width, height: metadata.height };
-    const buffer = await sharp(original.buffer, { limitInputPixels: 40_000_000, animated: false, failOn: 'error' }).rotate().resize({ width: 1024, height: 1024, fit: 'inside', withoutEnlargement: true }).flatten({ background: '#ffffff' }).jpeg({ quality: 85 }).toBuffer();
-    return { source, dataUrl: 'data:image/jpeg;base64,' + buffer.toString('base64') };
+    const { picture, dataUrl } = await readAiPicture(await readSourceImage(environmentId, sourceId), { name: 'Image.png' })
+      .catch(error => { throw fail(400, 'edit_guidance_invalid_source', error.size ? 'Choose a readable still editing image below 64 MiB.' : 'Choose a readable still editing image.'); });
+    return { source: { id: sourceId, environmentId, ...picture }, dataUrl };
   }
   async function assertSource(run, signal) {
     check(signal); const original = await readSourceImage(run.input.environmentId, run.input.sourceId); check(signal);
