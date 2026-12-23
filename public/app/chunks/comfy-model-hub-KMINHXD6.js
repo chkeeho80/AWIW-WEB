@@ -27,7 +27,7 @@ import"./chunk-STJWWRMR.js";import"./chunk-YZQNVIQ7.js";import"./chunk-7X4YVSCT.
   @keyframes a2 { to { transform: translate(-11%, -6%) scale(.9); } }
   @keyframes a3 { to { transform: translate(6%, -9%) scale(1.2); } }
   /* The app's "reduce motion" setting (Settings › Screen) holds the lights still and changes the family colour at once
-     (the old screen followed the system's prefers-reduced-motion instead). */
+     (never the system's). */
   :host-context([data-motion=reduced]) .aura i { animation: none; }
   :host-context([data-motion=reduced]) :is(.tint, .aura i, .discovery .text) { transition: none; }
   /* under the lights (old: the page's ::before, painted before the lights) */

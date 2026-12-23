@@ -49,4 +49,3 @@ dialog.composer-lora-picker .clp-top input[type=search]:focus { outline:none; bo
 .clp-tray span { height:30px; display:inline-flex; align-items:center; padding:0 14px; border-radius:999px; background:color-mix(in srgb,var(--accent,#d4f25a) 16%,transparent); color:var(--ink,#f2f2f0); font-size:12.5px; animation:clp-pop .35s cubic-bezier(.34,1.56,.64,1); }
 @keyframes clp-pop { from { transform:scale(.6); opacity:0; } }
 @media (max-height:760px) { dialog.composer-lora-picker { height:calc(100dvh - 56px) !important; } .clp-top { padding-top:22px; } .clp-words { min-height:98px; } .clp-words strong { font-size:18px; } .clp-pivot b { font-size:22px; } .clp-tray { min-height:50px; padding-bottom:14px; } }
-@media (prefers-reduced-motion:reduce) { dialog.composer-lora-picker[open], .clp-tray span { animation:none; } }

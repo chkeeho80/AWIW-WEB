@@ -7,7 +7,7 @@ import {AudioCreationScreen} from '../../parts/create/audio-screen.ts';
 import {keyed} from 'lit/directives/keyed.js';
 import {base,motionReduced} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
-import {createStyles,stageIcon} from '../../parts/create/stage.ts';
+import {createStyles,stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import {deckStyles,readiness,stageText as st} from '../../parts/create/settings-deck.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
@@ -162,16 +162,17 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     section.textContent=point.line?point.label:point.label?'— '+point.label+' —':'';
     if(line.textContent!==point.line){
       line.textContent=point.line;
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)line.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
+      if(!motionReduced())line.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
     }
     const at=a.currentTime/a.duration;
     for(const mark of this.root.querySelectorAll<HTMLElement>('[data-start]')){
       mark.toggleAttribute('data-current',at>=Number(mark.dataset.start)&&at<Number(mark.dataset.end));
     }
   }
+  private sound='';
   private record(){
-    return html`<div class="turntable" data-playing=${this.playing} aria-hidden="true">
-      <div class="vinyl"><div class="label">${musicRecipeName(this.job?.settings?.recipeId||this.s.draft.recipeId)}</div></div>
+    return html`<div class="turntable" data-lean data-tint=${this.sound||nothing} ?data-spinning=${!!this.s.running||this.s.sending} aria-hidden="true">
+      <div class="vinyl"><i class="gleam"></i><i class="sheen"></i><div class="label">${musicRecipeName(this.job?.settings?.recipeId||this.s.draft.recipeId)}</div></div>
       <svg class="arm" viewBox="0 0 60 200"><circle cx="30" cy="13" r="12"/><circle cx="30" cy="13" r="5"/>
         <path d="M30 14L48 122Q50 136 39 162" fill="none" stroke="currentColor" stroke-width="3"/><rect x="29" y="160" width="17" height="27" rx="3" transform="rotate(20 37 164)"/></svg>
     </div>`;
@@ -184,7 +185,8 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
         ${icon(key)}<b>${st(key==='lyrics'?'songHelloLyrics':'songHelloIdea')}</b>
         <small>${st(key==='lyrics'?'songHelloLyricsHelp':'songHelloIdeaHelp')}</small></button>`)}
       <div class="ideas">${colors.map(id=>html`<button data-tint=${id} ?disabled=${s.work.styleLocked}
-        aria-pressed=${s.work.sound.preset===id} @click=${()=>s.preset(id)}>
+        aria-pressed=${s.work.sound.preset===id}
+        @pointerenter=${()=>{this.sound=id;this.requestUpdate()}} @pointerleave=${()=>{this.sound='';this.requestUpdate()}} @click=${()=>s.preset(id)}>
         <i></i>${musicStyleName(musicStyles.find(item=>item.id===id))}</button>`)}</div>
       <footer>${[musicRecipeName(d.recipeId),readiness(s.asked?!!s.recipe?.ready:undefined,s.work.environmentId)].filter(Boolean).join(' · ')}　 ${st('upTo',{time:musicClock(d.maxDuration)})}</footer>
     </div>`;
@@ -329,7 +331,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
           ${(['listen','lyrics'] as const).map(face=>html`<button data-cm-face-tab=${face} aria-pressed=${this.listening===(face==='listen')}
              @click=${()=>this.tab(face)}>${icon(face)}${st(face==='listen'?'listen':'lyricsFace')}</button>`)}
         </nav>
-        <section class="listening" ?hidden=${!this.listening}>
+        <section class="listening" @pointermove=${tiltStage} @pointerleave=${tiltStage} ?hidden=${!this.listening}>
           <div class="album" ?data-finished=${!!(job&&musicFile(job))}>${job&&musicFile(job)?nothing:this.record()}${job?keyed(job.promptId,this.player(job)):this.welcome()}</div>
           ${this.history()}${this.tools(job)}
         </section>

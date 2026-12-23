@@ -3,6 +3,7 @@ import {koEn as L} from '../../../shared/i18n.js';
 import {destinations,distinct,reviewFiles,applyFiles,deleteRecords,type Item,type Review,type Outcome,type Destination,type Action} from '../../data/library-files.ts';
 import {thumbnail} from '../../data/library-media.ts';
 import {createRef,ref} from 'lit/directives/ref.js';
+import {motionReduced} from '../base.ts';
 import {show} from './modal.ts';
 
 type Location=Awaited<ReturnType<typeof destinations>>;
@@ -74,7 +75,7 @@ export class FileActions {
       if(this.state!==s)return;
       this.applied(ids,!s.move);
       if(outcome.status==='completed'){
-        if(!s.move&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+        if(!s.move&&!motionReduced()){
           s.leaving=true;this.update();
           await new Promise(resolve=>window.setTimeout(resolve,260));
           if(this.state!==s)return;

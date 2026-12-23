@@ -125,7 +125,7 @@ export const styles = css`
   .ld-close:hover{ background:var(--color-reel-25); color:var(--color-table-white); }
 
   @media (max-width:1100px){.ld-more-cols{ grid-template-columns:1fr; }}
-  @media (prefers-reduced-motion:no-preference){
+  @container style(--motion:full){
     .ld-top { transition:opacity .3s; }
     .ld-words button { transition:color .2s; }
     .ld-find { transition:background .2s; }

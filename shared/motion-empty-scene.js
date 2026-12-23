@@ -35,7 +35,7 @@ export function mountMotionScene(root) {
   const floorEl = layer.querySelector('.cmw-floor'), beams = { ref: layer.querySelector('[data-beam=ref]'), base: layer.querySelector('[data-beam=base]') };
   const particles = Array.from({ length: 70 }, (_, i) => ({ u: i / 70, s: .5 + Math.random() * .6, o: Math.random() * 6.28 }));
   let frame = 0, stillTimer, on = false, W = 0, H = 0;
-  const reduced = () => html.dataset.motion === 'reduced' || (html.dataset.motion !== 'full' && matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const reduced = () => html.dataset.motion === 'reduced';
 
   // Each place: the centre line, where its floor is, how tall the figure stands, and whether it is still open (no input).
   function spot(kind) {

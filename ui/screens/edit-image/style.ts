@@ -124,7 +124,6 @@ footer {position:absolute;inset:auto 30px 24px 90px;display:grid;grid-template-c
 .tools {justify-content:center;gap:clamp(15px,1.55cqw,32px);font-size:var(--font-size-16)}
 .tools button {position:relative;white-space:nowrap;padding-block:10px;transition:color var(--duration-fast)}
 .tools button:hover,.tools [aria-pressed=true],.review [aria-pressed=true],.commands [aria-pressed=true]{color:var(--create-paper);font-weight:var(--weight-bold)}
-.tools [aria-pressed=true]:after {content:'';position:absolute;inset:auto 0 0;height:2px;background:var(--color-accent);box-shadow:var(--shadow-glow-accent)}
 .hint,.message {position:absolute;bottom:88px;left:calc((100% - var(--side) + var(--left)) / 2);transform:translateX(-50%);font-size:var(--font-size-12);color:var(--color-ink-muted);max-width:62%;text-align:center}
  .landing .hint{left:50%}
 .message {bottom:auto;top:61px;z-index:var(--layer-edit-notice);background:var(--create-panel);border-radius:var(--radius-8);padding:6px 14px;color:var(--create-paper);box-shadow:var(--shadow-create-float)}
@@ -183,5 +182,24 @@ fieldset {margin:0;padding:0;border:0;min-width:0}
  .modes{top:58px}
  .landing,.studio{top:110px}
 }
-@media (prefers-reduced-motion:reduce){.recent button,.plate:before{animation:none}}
+@container style(--motion:reduced){.recent button,.plate:before{animation:none}}
+/* The picture develops like a print, its words come in beside it, and what is made lands on the pile. */
+@keyframes develop {0%{opacity:0;transform:translateY(14px) scale(.96);filter:blur(12px) brightness(1.7) saturate(0)}60%{filter:blur(0) brightness(1.1) saturate(.6)}}
+@keyframes breathe {50%{opacity:.35}}
+@keyframes beside {from{opacity:0;translate:24px 0}}
+@keyframes land {from{opacity:0;scale:1.7;rotate:-8deg}}
+@keyframes rise {from{opacity:0;translate:0 12px}}
+@container style(--motion:full){
+ .native,.ai-board>img {animation:develop 1.2s .25s var(--ease-motion) backwards}
+ .ai-board:has([data-working])>img {animation:breathe 1.1s ease-in-out infinite}
+ .panel {animation:beside .5s var(--ease-motion)}
+ .versions button {animation:land .6s var(--ease-motion)}
+ .versions button {transition:transform var(--duration-base) var(--ease-motion)}
+ .versions button:hover {transform:rotate(0) translateY(-4px)}
+ .saved,.message,.pick {animation:rise .45s var(--ease-motion)}
+ .plate {animation:develop .9s var(--ease-motion)}
+ .ambient {animation:light 1s ease}
+ dialog[open] {animation:beside .45s var(--ease-motion)}
+}
+@keyframes light {from{opacity:0}}
 `;

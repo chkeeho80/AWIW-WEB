@@ -85,7 +85,7 @@ export const styles = css`
   .lu-shot.is-whole { border-radius:var(--radius-lineup-scaled-14); -webkit-mask-image:radial-gradient(ellipse 66% 64% at 50% 48%, var(--color-search-video) 50%, transparent 100%); mask-image:radial-gradient(ellipse 66% 64% at 50% 48%, var(--color-search-video) 50%, transparent 100%); }
   .lu-shot.is-on { opacity:1; transform:translate(-50%,-50%); }
 
-  @media (prefers-reduced-motion:reduce) { :host { --lineup-duration:.01s; } }
+  @container style(--motion:reduced) { :host { --lineup-duration:.01s; } }
 
   .lu-fig .lu-ghost { display:none; position:absolute; left:-150px; top:-1000px; width:300px; height:1000px; border-radius:var(--radius-lineup-9); background:radial-gradient(ellipse 50% 46% at 50% 44%, var(--color-lineup-10), var(--color-lineup-11) 62%, transparent 100%); }
   .lu-fig.is-ghost .lu-ghost { display:block; } .lu-fig.is-ghost img { display:none; }

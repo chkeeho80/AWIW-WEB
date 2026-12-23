@@ -147,7 +147,8 @@ class CreateVideo extends LitElement {
     const progress=s.progress,frame=picture&&safeVideoMediaUrl(picture.url);
     const title=!progress.active?'':progress.state==='disconnected'||progress.state==='canceling'?tr('execution_'+progress.state):
       progress.stage==='submitting'?tr('submitting'):tr('stage_'+progress.stage);
-    return html`<section class="studio" ?inert=${this.deck.open} @click=${(e:Event)=>{
+    const focus=Math.min(1,d.prompt.trim().length/90);
+    return html`<section class="studio" ?inert=${this.deck.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{
       if((e.target as Element).closest('button,a,input,dialog'))return;
       this.view.closeReferences();this.rest.settle(this.root)}}>
       <div class="modes">
@@ -156,12 +157,13 @@ class CreateVideo extends LitElement {
       </div>
       ${url?html`${keyed(s.selected?.id+url,this.view.preview(url,this.actions()))}${this.view.tools()}${this.exports()}`:waiting?nothing:html`
         ${frame?html`<img class="start-image" src=${frame} alt=${picture?.name||''}>`:html`
-        <div class="film" ?data-rolling=${progress.active} @pointermove=${tiltStage} @pointerleave=${tiltStage} style=${styleMap({'--ratio':String(d.width/d.height)})}>
-          <i class="glow"></i>
-          <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
+        <div class="film" data-lean ?data-rolling=${progress.active} ?data-focused=${focus===1&&!progress.active}
+          style=${styleMap({'--ratio':String(d.width/d.height),'--focus':String(progress.active?1:focus)})}>
+          <div class="lights"><i></i><i></i><i></i></div>
+          <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="sheen"></i>
           <div class="copy"><h2>${st(progress.active?'filmRolling':'filmTitle')}</h2><span>${st(progress.active?'filmRollingHelp':'filmHelp')}</span>
           </div>
-          <div class="meta"><span>● ${this.settings.modelName(s)}</span><span>${d.width} × ${d.height} · ${(d.frames/d.fps).toFixed(2)} S · ${d.fps} FPS</span></div>
+          <div class="meta"><span class="rec" ?data-ready=${this.settings.ready(s)}>${this.settings.modelName(s)}</span><span>${d.width} × ${d.height} · ${(d.frames/d.fps).toFixed(2)} S · ${d.fps} FPS</span></div>
         </div>`}
         ${frame||progress.active?nothing:html`<div class="ideas">${[1,2,3,4].map(n=>html`<button ?disabled=${!s.canEdit()||!!d.prompt.trim()} @click=${()=>{
           this.openPrompt({text:st('filmIdea'+n+'Text')});this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus();

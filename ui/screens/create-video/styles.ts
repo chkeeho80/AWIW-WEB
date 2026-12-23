@@ -9,25 +9,49 @@ export const videoStyles=css`
   .modes button[aria-pressed=true]{color:var(--create-paper);border-bottom:1px solid}
   .modes small,.unfold{color:var(--color-accent);font-weight:700}
   .modes small{font-size:var(--font-size-create-small)}
-  .film{position:relative;isolation:isolate;flex:none;overflow:hidden;aspect-ratio:var(--ratio);--rail:min(258px,23cqw);--most:min(44vh,520px);--fill:.7;height:max(80px,min(var(--most),calc(var(--stage-height) - 210px),calc((100cqw - 2 * var(--rail)) * var(--fill) / var(--ratio))));border-radius:var(--radius-film);background:var(--video-film);box-shadow:var(--shadow-video);transition:height var(--duration-slow),transform var(--duration-slow)}
+  .film{position:relative;isolation:isolate;flex:none;overflow:hidden;aspect-ratio:var(--ratio);--rail:min(258px,23cqw);--most:min(44vh,520px);--fill:.7;height:max(80px,min(var(--most),calc(var(--stage-height) - 210px),calc((100cqw - 2 * var(--rail)) * var(--fill) / var(--ratio))));border-radius:var(--radius-film);background:var(--video-film);box-shadow:var(--shadow-video);--light-1:var(--music-dream);--light-2:var(--video-blue);--light-3:var(--video-rose)}
   .film[data-rolling]{--most:100vh;--fill:1}
-  @media(prefers-reduced-motion:no-preference){.film{transform:perspective(1200px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg))}}
-  .copy,.glow{position:absolute;inset:0;width:100%;height:100%}
+  /* A viewfinder. Out of focus while empty: the light sharpens and the corners close in as the scene is written (--focus),
+     lock in lime once there is enough, and turn red while a take is made. The red dot blinks while the camera is ready. */
+  .film .lights{filter:blur(calc(36px + (1 - var(--focus,0))*24px));opacity:calc(.38 + var(--focus,0)*.16)}
+  .film:before,.film[data-rolling]:after{content:'';position:absolute;inset:0;z-index:var(--layer-film-shine);pointer-events:none}
+  .film:before{translate:-100%;background:linear-gradient(100deg,transparent 35%,color-mix(in srgb,var(--create-paper) 6%,transparent) 50%,transparent 65%)}
+  .film[data-rolling]:after{bottom:auto;height:24%;translate:0 -100%;background:var(--video-scan)}
+  .film[data-rolling] .lights{filter:blur(96px)}
+  .rec{display:flex;align-items:center;gap:7px}
+  .rec:before{content:'';flex:none;width:7px;height:7px;border-radius:var(--radius-pill);background:currentColor}
+  .rec[data-ready]:before{background:var(--video-record)}
+  .film[data-rolling] .rec:before{background:var(--video-record);box-shadow:var(--shadow-record)}
+  @keyframes shine{to{translate:100%}}
+  @keyframes scan{to{translate:0 340%}}
+  @keyframes blink{50%{opacity:.2}}
+  @keyframes lock{40%{scale:.82}}
+  @container style(--motion:full){
+    .pile,.motion,.motion-source{animation:rise .6s var(--ease-motion)}
+    .picture-strip,.picture-strip div button{animation:rise .55s var(--ease-motion) backwards}
+    .start-image{animation:settle 1.1s var(--ease-motion)}
+    .film{transform:perspective(1200px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));transition:height .8s var(--ease-motion),aspect-ratio .8s var(--ease-motion),transform .6s var(--ease-motion)}
+    .film:before{animation:shine 5s var(--ease-motion) infinite}
+    .film[data-rolling]:after{animation:scan 2.6s linear infinite}
+    .film[data-focused] .corner{animation:lock .5s var(--ease-motion)}
+    .rec[data-ready]:before{animation:blink 1.6s steps(2) infinite}
+    .film[data-rolling] .rec:before{animation:glowing 1.2s ease-in-out infinite}
+    .corner{transition:inset .7s var(--ease-motion),border-color .5s,opacity .5s}
+  }
+  .copy{z-index:var(--layer-film-words);position:absolute;inset:0;width:100%;height:100%}
   .start-image {object-fit:contain;min-height:0;width:68%;height:calc(100% - 84px);margin-top:62px;border-radius:var(--radius-film)}
-  .glow{background:var(--create-sheen),var(--video-light);animation:drift 12s ease-in-out alternate infinite}
-  @keyframes drift{from{transform:scale(1.12) translate(-3%,3%)}to{transform:scale(1.17) translate(4%,-5%)}}
-  :host-context([data-motion=reduced]) .glow{animation:none}
-  @media(prefers-reduced-motion:reduce){.glow{animation:none}}
-  .copy{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;text-align:center;font-size:var(--font-size-create-body);padding:12px}
+  .copy{background:radial-gradient(closest-side,color-mix(in srgb,var(--color-on-accent) 30%,transparent),transparent) center/min(150%,560px) 200px no-repeat;word-break:keep-all;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px;text-align:center;font-size:var(--font-size-create-body);padding:12px}
   .copy h2{margin:0;letter-spacing:-.02em;font-size:var(--font-size-film);font-weight:700}
   .copy span{opacity:.72}
-  .meta{position:absolute;bottom:22px;left:52px;right:52px;display:flex;justify-content:space-between;gap:6px;opacity:.46;font-weight:630;font-size:var(--font-size-12);white-space:nowrap}
+  .meta{z-index:var(--layer-film-words);position:absolute;bottom:22px;left:52px;right:52px;display:flex;justify-content:space-between;gap:6px;opacity:.46;font-weight:630;font-size:var(--font-size-12);white-space:nowrap}
   .meta span,.hint{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .corner{position:absolute;width:22px;height:22px;border-top:2px solid;border-left:2px solid;border-start-start-radius:var(--radius-8);opacity:.28}
-  .corner:nth-child(2){left:28px;top:28px}
-  .corner:nth-child(3){right:28px;top:28px;transform:rotate(90deg)}
-  .corner:nth-child(4){right:28px;bottom:28px;transform:rotate(180deg)}
-  .corner:nth-child(5){left:28px;bottom:28px;transform:rotate(270deg)}
+  .corner{position:absolute;width:22px;height:22px;border-top:2px solid;border-left:2px solid;border-start-start-radius:var(--radius-8);z-index:var(--layer-film-words);--in:calc(28px - var(--focus,0)*12px);opacity:calc(.28 + var(--focus,0)*.3)}
+  .corner:nth-child(2){left:var(--in);top:var(--in)}
+  .corner:nth-child(3){right:var(--in);top:var(--in);transform:rotate(90deg)}
+  .corner:nth-child(4){right:var(--in);bottom:var(--in);transform:rotate(180deg)}
+  .corner:nth-child(5){left:var(--in);bottom:var(--in);transform:rotate(270deg)}
+  .film[data-focused] .corner{border-color:var(--color-accent);opacity:1}
+  .film[data-rolling] .corner{border-color:var(--video-record);opacity:1}
   .ideas button:hover,.source:hover,.exports button:hover,summary:hover,.film-tools button:hover{color:var(--color-accent)}
   .pile{position:absolute;bottom:14px;display:flex;align-items:center;gap:18px;white-space:nowrap}
   .pile>button:first-child{display:flex;align-items:center;gap:16px;color:var(--create-paper)}

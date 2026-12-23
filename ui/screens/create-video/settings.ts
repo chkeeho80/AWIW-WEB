@@ -50,9 +50,11 @@ export class VideoSettings {
   modelName(s:VideoSession){
     return s.recipe?.name||(engineDown(s.execution)?s.draft.recipeId||st('noModel'):st('filmChecking'));
   }
+  // Not known until the model list has been read.
+  ready(s:VideoSession){return s.asked?!!s.recipe&&videoModelChoices(s.recipe,s.draft).current.ready:undefined}
   chips(s:VideoSession){
     const d=s.draft;
-    return [{section:'models',body:modelChip(this.modelName(s),s.asked?!!s.recipe&&videoModelChoices(s.recipe,d).current.ready:undefined,s.execution)},{section:'models',body:modeName(d.mode)},
+    return [{section:'models',body:modelChip(this.modelName(s),this.ready(s),s.execution)},{section:'models',body:modeName(d.mode)},
       {section:'size',body:size(d)},{section:'size',body:(d.frames/d.fps).toFixed(2)+' s · '+d.fps+' fps'},{section:'output',body:d.output.format.toUpperCase()}];
   }
   private modelFiles(s:VideoSession){

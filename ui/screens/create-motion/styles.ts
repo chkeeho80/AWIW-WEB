@@ -228,5 +228,4 @@ export const motionStyles=css`
     .transport {padding-bottom:25px}
   }
   :host-context([data-motion=reduced]) .bench {--motion-shift:0ms;--motion-title:0ms;--motion-scene:0ms}
-  @media(prefers-reduced-motion:reduce){.bench {--motion-shift:0ms;--motion-title:0ms;--motion-scene:0ms}}
 `;

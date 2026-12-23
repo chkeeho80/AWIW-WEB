@@ -5,15 +5,19 @@ export const stageStyles=css`
   .stage {position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:0;gap:24px;margin:0 min(172px,10vw) 18px;container-type:inline-size}
   .paper-wrap {position:relative;perspective:1400px}
   .paper {--height:min(50vh,540px,calc(56cqw / var(--aspect)));width:calc(var(--height) * var(--aspect));height:var(--height);position:relative;overflow:hidden;border-radius:var(--radius-8);background:var(--create-sheet);box-shadow:var(--shadow-create-sheet);
-    transform:rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) rotate(-.6deg);transition:width var(--duration-slow),height var(--duration-slow),transform var(--duration-slow);animation:reveal var(--duration-slow) backwards}
-  .lights {position:absolute;inset:-20%;filter:blur(54px);opacity:.5;pointer-events:none}
-  .lights i {position:absolute;width:55%;height:55%;border-radius:var(--radius-pill);animation:drift 17s ease-in-out infinite alternate}
-  .lights i:first-child {background:var(--create-rose);left:8%;top:6%}
-  .lights i:nth-child(2) {background:var(--create-mint);right:4%;top:30%;animation-duration:19s;animation-delay:-6s}
-  .lights i:last-child {background:var(--create-iris);left:30%;bottom:0;opacity:.6;animation-duration:23s;animation-delay:-11s}
-  @keyframes drift {to {transform:translate(8%,-6%) scale(1.1)}}
-  :host-context([data-motion=reduced]) .lights i {animation:none}
-  .copy {background:var(--create-sheen);position:absolute;inset:0;display:grid;place-content:center;gap:8px;text-align:center;padding:0 28px}
+    --light-1:var(--create-rose);--light-2:var(--create-mint);--light-3:var(--create-iris)}
+  /* The light an idea would have, while the pointer is on it. */
+  .paper[data-mood="0"] {--light-1:var(--mood-portrait-1);--light-2:var(--mood-portrait-2);--light-3:var(--mood-portrait-3)}
+  .paper[data-mood="1"] {--light-1:var(--mood-place-1);--light-2:var(--mood-place-2);--light-3:var(--mood-place-3)}
+  .paper[data-mood="2"] {--light-1:var(--mood-still-1);--light-2:var(--mood-still-2);--light-3:var(--mood-still-3)}
+  .paper[data-mood="3"] {--light-1:var(--mood-sheet-1);--light-2:var(--mood-sheet-2);--light-3:var(--mood-sheet-3)}
+  .paper[data-mood] .lights {opacity:.9}
+  .flash {position:absolute;inset:0;background:var(--create-paper);opacity:0;pointer-events:none}
+  @keyframes laid {from {opacity:0;transform:translateY(26px) rotate(-3deg) scale(.96)}}
+  @container style(--motion:full) {
+    .paper {transform:rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) rotate(-.6deg);transition:width .8s var(--ease-motion),height .8s var(--ease-motion),transform .6s var(--ease-motion);animation:laid .9s var(--ease-motion) backwards}
+  }
+  .copy {position:absolute;inset:0;display:grid;place-content:center;gap:8px;text-align:center;padding:0 28px}
   h3,p {margin:0;line-height:1.5}
   h3 {font-size:var(--font-size-create-sheet);font-weight:700;letter-spacing:-.02em}
   p {color:var(--create-muted);font-size:var(--font-size-create-body)}

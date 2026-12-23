@@ -55,7 +55,7 @@ button:focus-visible{text-decoration:underline;text-underline-offset:4px}
 .syt-bad{font-size:var(--syn-size-13-5);color:var(--bad);margin-top:6px}
 .syt-why{position:relative;margin:4px 0 12px 5px;padding:0 0 0 17px;border-left:1px solid var(--syn-color-a7f3e844);overflow-wrap:anywhere}
 .syt-why::before{content:"";position:absolute;left:-4px;top:7px;width:7px;height:7px;border-radius:50%;background:var(--syn-color-a7f3e8);box-shadow:var(--syn-shadow-depth-2)}
-@media(prefers-reduced-motion:no-preference){.syt-why{animation:syt-rise var(--syn-time-420) var(--ease) both}}
+@container style(--motion:full){.syt-why{animation:syt-rise var(--syn-time-420) var(--ease) both}}
 .syt-why small{display:block;color:var(--syn-color-b3b3bf);font-size:var(--font-size-12);line-height:1.5}
 .syt-why small:first-child{color:var(--syn-color-a7f3e8)}
 .syt-why p{margin:7px 0;white-space:pre-line;line-height:1.6;font-size:var(--font-size-search-text);color:var(--syn-color-f3f3f5)}
@@ -437,7 +437,7 @@ button.syt-title[data-plain]{cursor:default}
 .syt-review button:hover:not(:disabled){background:var(--syn-color-334054)}
 .syt-review button:focus-visible,.syt-review-trigger:focus-visible{outline:2px solid var(--syn-color-9deaff);outline-offset:2px}
 .syt-review button:disabled{opacity:.58;cursor:wait}
-@media(prefers-reduced-motion:no-preference){
+@container style(--motion:full){
  .syt-review dl:not(:empty)::before{transform-origin:top;animation:syt-review-link var(--syn-time-320) ease-out}
  @keyframes syt-review-link{from{transform:scaleY(0)}}
 }
@@ -452,5 +452,4 @@ button.syt-title[data-plain]{cursor:default}
  .syt-review button small{font-size:var(--font-size-10)}
 }
 :host-context([data-motion=reduced]){--syn-time-100:0s;--syn-time-150:0s;--syn-time-180:0s;--syn-time-200:0s;--syn-time-250:0s;--syn-time-300:0s;--syn-time-320:0s;--syn-time-350:0s;--syn-time-400:0s;--syn-time-420:0s;--syn-time-450:0s;--syn-time-500:0s;--syn-time-550:0s;--syn-time-600:0s;--syn-time-700:0s;--syn-time-800:0s;--syn-time-900:0s;--syn-time-1000:0s;--syn-time-1100:0s;--syn-time-1200:0s;--syn-time-1600:0s;--syn-time-2400:0s;}
-@media(prefers-reduced-motion:reduce){:host{--syn-time-100:0s;--syn-time-150:0s;--syn-time-180:0s;--syn-time-200:0s;--syn-time-250:0s;--syn-time-300:0s;--syn-time-320:0s;--syn-time-350:0s;--syn-time-400:0s;--syn-time-420:0s;--syn-time-450:0s;--syn-time-500:0s;--syn-time-550:0s;--syn-time-600:0s;--syn-time-700:0s;--syn-time-800:0s;--syn-time-900:0s;--syn-time-1000:0s;--syn-time-1100:0s;--syn-time-1200:0s;--syn-time-1600:0s;--syn-time-2400:0s;}}
 `;

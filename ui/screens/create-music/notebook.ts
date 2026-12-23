@@ -8,7 +8,6 @@ import {getLocale,koEn as k} from '../../../shared/i18n.js';
 import {stageText as st} from '../../parts/create/settings-deck.ts';
 import type {MusicSession} from '../../data/create-music.ts';
 import {tiltStage} from '../../parts/create/stage.ts';
-import {motionReduced} from '../../parts/base.ts';
 import {hasLyrics} from '../../../shared/music-writing-rules.js';
 
 export class Notebook {
@@ -68,13 +67,12 @@ export class Notebook {
     </aside>`;
   }
   render(s:MusicSession,section:(v:string)=>void){
-    const tilt=motionReduced()?undefined:tiltStage;
     return html`<div class="writing">
       <div class="page"><header>
         ${['Verse','Chorus','Bridge','Outro'].map(id=>html`<button data-section-insert=${id} @click=${()=>section(id)}>＋ ${tr(id.toLowerCase())}</button>`)}
         <span>${tr('lyricsCount',{count:s.draft.lyrics.length})}</span>
       </header>
-      <div class="paper" @pointermove=${tilt} @pointerleave=${tilt}><div class="pens">
+      <div class="paper" data-lean @pointermove=${tiltStage} @pointerleave=${tiltStage}><div class="pens">
         <button data-cm-notebook-font="pen">${st('nbPen')}</button><button data-cm-notebook-font="plain">${st('nbPlain')}</button>
         <button data-cm-notebook-sound title=${st('nbSound')}>♫</button>
       </div>

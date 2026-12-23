@@ -36,9 +36,11 @@ export const voiceStyles=css`
   .ways button+button::before {content:"";position:absolute;left:-6px;top:0;bottom:0;width:1px;background:linear-gradient(transparent,var(--create-line),transparent)}
   .ways span {font-size:var(--font-size-studio-hint);color:var(--create-muted);letter-spacing:.05em}
   .ways b {font-size:var(--font-size-studio-kind);font-weight:600;line-height:1.3}
-  .ways em {height:2px;width:22px}
+  .ways button {border-radius:var(--radius-24)}
+  .ways em {height:2px;width:22px;transform:scaleX(.2)}
   .ways [aria-pressed=true],.ways button:hover,.people button:hover {color:var(--voice-tint)}
-  .ways [aria-pressed=true] em {background:currentColor;box-shadow:var(--shadow-glow-mark)}
+  .ways button:hover:enabled {background:color-mix(in srgb,var(--voice-tint) 6%,transparent);transform:translateY(-3px)}
+  .ways [aria-pressed=true] em {transform:none;background:currentColor;box-shadow:var(--shadow-glow-mark)}
   .ways p,.people {font-size:var(--font-size-13)}
   .ways i {height:46px;width:46px;display:grid;place-items:center;border-radius:var(--radius-pill);color:var(--voice-tint);background:color-mix(in srgb,var(--voice-tint) 9%,transparent)}
   .listen button {width:250px}
@@ -112,6 +114,24 @@ export const voiceStyles=css`
   .voices small {font-size:var(--font-size-10);letter-spacing:0;color:var(--create-muted)}
   summary {cursor:pointer}
   pre,details {overflow-wrap:anywhere;white-space:pre-wrap;max-width:100%}
+  .signature rect {transform-box:fill-box;transform-origin:center}
+  .sample[data-waiting]::after {content:'';width:14px;height:14px;border:1.5px solid var(--create-line);border-top-color:var(--color-accent);border-radius:var(--radius-pill)}
+  @container style(--motion:full){
+    main {transition:--voice-tint .9s ease,--voice-glow .9s ease}
+    .ways button,.ways em {transition:background-color .35s,color .35s,transform .45s var(--ease-motion)}
+    .intro,.takes {animation:rise .6s var(--ease-motion)}
+    .candidate {animation:rise .5s var(--ease-motion) backwards}
+    .candidate:nth-of-type(2) {animation-delay:.06s}
+    .candidate:nth-of-type(3) {animation-delay:.12s}
+    .candidate[data-status=running]>div,.intro[data-live] h2 {animation:wait 1.8s ease-in-out infinite}
+    .subtitles p {animation:rise .45s var(--ease-motion)}
+    /* a voice's own bars move while it speaks or is being made */
+    [data-speaking] .signature rect {animation:speak 1.1s ease-in-out calc(var(--i)*-.37s) infinite alternate}
+    .sample[data-waiting]::after {animation:turn .8s linear infinite}
+  }
+  @keyframes speak {from {transform:scaleY(.35)}}
+  @keyframes wait {50% {opacity:.5}}
+  @keyframes turn {to {rotate:1turn}}
   @container (height < 840px){
     .scene {--line-height:64px}
     .cast img {width:44px;height:44px}

@@ -130,9 +130,9 @@ export class VoiceSettings {
         const selected=s.draft.speaker===x.id,previewing=s.previewId===x.id;
         const resume=active(x.preview)&&validId(x.preview.id),cached=x.preview.status==='complete'&&!!x.preview.url;
         return html`<article data-selected=${selected}>
-          <button class="sample" data-preview=${x.id} title=${tr(previewing?'speakerPreviewPause':'speakerPreview',{name:x.label})}
+          <button class="sample" ?data-waiting=${s.previewBusy===x.id} data-preview=${x.id} title=${tr(previewing?'speakerPreviewPause':'speakerPreview',{name:x.label})}
             ?disabled=${x.unavailable||!previewing&&s.busy||!previewing&&!cached&&!resume&&(!s.model?.ready||x.preview.canGenerate===false)}
-            @click=${()=>previewing?s.clearPreview():s.preview(x.id)}>${previewing?'Ⅱ':'▷'}</button>
+            @click=${()=>previewing?s.clearPreview():s.preview(x.id)}>${s.previewBusy===x.id?nothing:previewing?'Ⅱ':'▷'}</button>
           <button data-speaker=${x.id} ?disabled=${s.busy||x.unavailable} aria-pressed=${selected}
             @click=${()=>{s.draft.speaker=x.id;s.clearPreview();s.change()}}>
             <b>${x.label}</b><small>${label(x.nativeLanguage||'speakerUnknown')}</small></button>

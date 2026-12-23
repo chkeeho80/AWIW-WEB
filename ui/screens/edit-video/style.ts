@@ -84,7 +84,6 @@ footer {position:absolute;inset:auto 1.9cqw 0;height:var(--foot);display:grid;gr
 nav,.history,.output {display:flex;align-items:center}
 nav {position:relative;gap:calc(34 * var(--unit));align-self:end;bottom:calc(46 * var(--unit));font-size:var(--font-size-edit-field)}
 nav button {position:relative;padding-block:14px;letter-spacing:-.04em}
-nav:has([aria-pressed=true])::after {position:absolute;content:'';left:var(--at);width:var(--width);bottom:0;height:2px;background:var(--color-accent);transition:left var(--duration-slow),width var(--duration-slow);box-shadow:var(--shadow-edit-beam)}
 nav [data-changed=true]::before {content:'·';position:absolute;top:0;left:50%;color:var(--color-accent)}
 .history {align-self:end;margin-bottom:calc(25 * var(--unit));gap:12px;flex-wrap:wrap;padding-left:48px;color:var(--color-ink-muted);font-size:var(--font-size-create-compact)}
 .output {justify-self:end;align-self:end;margin-bottom:calc(26 * var(--unit));text-align:right;gap:18px;font-size:var(--font-size-create-compact);line-height:1.55}
@@ -103,4 +102,6 @@ nav [data-changed=true]::before {content:'·';position:absolute;top:0;left:50%;c
   .history {gap:6px;padding-left:38px}
   .output {gap:8px}
 }
+:host-context([data-motion=full]) :is(.amount,.lens:not([hidden])) {animation:near var(--duration-base) var(--ease-motion)}
+@keyframes near {from{opacity:0;scale:.6}}
 `;

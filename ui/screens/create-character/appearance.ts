@@ -51,7 +51,7 @@ export class Appearance{
         return html`<button class="cr-cand" tabindex="-1" data-p=${pos} data-id=${row.assetId} aria-pressed=${pos===0}
           aria-label=${s.p.tr('candidateNumber',{number:i+1})} @click=${()=>{if(!pos)preview(row);else{s.cs.candidateLook=row.assetId;s.redraw()}}}>
           <img src=${s.p.cutUrl(row)} data-raw=${raw(row)} alt=""></button>`
-      })}</div><div class="pick-note"><small>${rr('pickKicker')}</small><h2>${rr('pickTitle')}</h2><p>${rows.length?rr('pickHelp'):rr('pickWaiting')}</p>
+      })}</div>${s.cs.candidateRun?html`<i class="scan"></i>`:nothing}<div class="pick-note"><small>${rr('pickKicker')}</small><h2>${rr('pickTitle')}</h2><p>${rows.length?rr('pickHelp'):rr('pickWaiting')}</p>
         <div class="candidate-list">${rows.map((r,i)=>html`<button aria-pressed=${r===front} @click=${()=>{s.cs.candidateLook=r.assetId;s.redraw()}}>${s.p.tr('candidateNumber',{number:i+1})}${r.recipeName?html`<small>${r.recipeName}</small>`:nothing}</button>`)}</div>
         <div class="notes">
           ${s.cs.candidateRun?nothing:this.make(s,true)}

@@ -79,5 +79,5 @@ export const mediaStyle = css`
   .lr-pk-words button.is-now{ color:var(--media-accent, var(--color-library-accent)); }
   @media (max-height:760px){.lr-pick{ padding:56px 40px 36px; }.lr-pk-in h2{ margin-bottom:20px; }.lr-pk-cols{ gap:24px 36px; }.lr-pk-cols section{ min-width:150px; max-width:236px; }.lr-pk-scroll{ max-height:46vh; }.lr-pk{ padding:5px 0; font-size:var(--font-size-search-text); }}
   @media (max-height:760px){.lr-folders{ padding:56px 40px 36px; }.lr-fo-in header p{ margin-bottom:18px; }}
-  @media (prefers-reduced-motion:reduce){.lr-cap,.lr-far{ transition:none; }}
+  @container style(--motion:reduced){.lr-cap,.lr-far{ transition:none; }}
 `;

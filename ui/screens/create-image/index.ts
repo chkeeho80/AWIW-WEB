@@ -5,7 +5,7 @@ import { live } from 'lit/directives/live.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import {openLocalAi,localAiLabel} from '../../data/local-ai-setup.ts';
 import {imageProgress,jobLabel} from '../../parts/create/generation-progress.ts';
-import { base } from '../../parts/base.ts';
+import { base,motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import {workForResult} from '../../data/creation-jobs.ts';
 import { WorkMenu, workStyles } from '../../parts/create/work-menu.ts';
@@ -267,18 +267,20 @@ class CreateImage extends LitElement {
       })}</div>
     </section>`;
   }
+  private mood?:number;
   private sheet(){
     const {draft:d,catalog}=this.s;
     const w=Math.max(1,d.width),h=Math.max(1,d.height);
     return html`<div class="paper-wrap">
-      <div class="paper" style=${styleMap({'--aspect':String(w/h)})}
-        @pointermove=${tiltStage} @pointerleave=${tiltStage}>
-        <div class="lights"><i></i><i></i><i></i></div>
+      <div class="paper" data-lean data-mood=${this.mood??nothing} style=${styleMap({'--aspect':String(w/h)})}>
+        <div class="lights"><i></i><i></i><i></i></div><i class="sheen"></i>
         <div class="copy"><h3>${st('startTitle')}</h3><p>${st('sheetHelp')}</p></div>
         <footer><button @click=${()=>this.deck.show('model')}>${catalog?this.settings.modelLabel(this.s):nothing}</button>
-          <span>${w} × ${h} · ${st('sheetSteps',{steps:d.generation.steps})}</span></footer>
+          <span>${w} × ${h} · ${st('sheetSteps',{steps:d.generation.steps})}</span></footer><i class="flash"></i>
       </div><small>${ratio(w,h)}</small></div>
-      <div class="ideas">${starterIdeas.map(([key,value])=>html`<button ?disabled=${!!d.prompt.trim()} @click=${()=>{
+      <div class="ideas">${starterIdeas.map(([key,value],n)=>html`<button ?disabled=${!!d.prompt.trim()}
+        @pointerenter=${()=>{this.mood=n;this.requestUpdate()}} @pointerleave=${()=>{this.mood=undefined;this.requestUpdate()}} @click=${()=>{
+        if(!motionReduced())this.root.querySelector('.flash')?.animate({opacity:[0,.32,0],offset:[0,.18,1]},900);
         d.prompt=value;this.save();this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus();
       }}>${st(key)}</button>`)}
         <button @click=${()=>this.root.querySelector<HTMLInputElement>('[type=file]')?.click()}>
@@ -425,7 +427,7 @@ class CreateImage extends LitElement {
     const workflow=job.graph||job.prompt;
     return html`${file||preview?html`<img class="wash" src=${file?.url||preview.url} alt="">`:nothing}
       <div class="result-frame">
-      ${file||preview?html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`:nothing}
+      ${file||preview?keyed(file?.url,html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`):nothing}
       ${ahead?.status==='running'?imageProgress(ahead,tr):nothing}
       ${job.error||imageProgress(job,tr)}
       ${file?html`<span class="review"></span>`:nothing}
@@ -468,7 +470,7 @@ class CreateImage extends LitElement {
     const hint=s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session)}
-      <section class="stage" @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>
+      <section class="stage" @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>
         <aside class="history">${s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:!s.peek&&job===s.selected,open:()=>{
           if(s.dispatching||this.remix.busy)return;
           s.peek=undefined;this.releasePhoto();w.selectedId=job.promptId;w.file=0;this.save();void s.poll();

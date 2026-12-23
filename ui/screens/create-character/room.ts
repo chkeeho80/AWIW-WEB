@@ -70,6 +70,7 @@ export function room(s:Session,preview:(row:Picture)=>void,settings:()=>void){
       <div class="cs-stage-spot"></div>
       ${layers.map(({at,side,row})=>row?html`<img class="cr-layer" data-at=${at} data-side=${side} data-raw=${raw(row)}
         src=${p.cutUrl(row)} alt="" draggable="false">`:nothing)}
+      ${making.has(role)?html`<i class="scan"></i>`:nothing}
     </div>
     <span hidden>${ROOM_ROLES.map(name=>html`<button data-cr-go=${name} @click=${()=>s.setRole(name)}></button>`)}</span>
     ${s.voice.isOpen(d.id)?voice(s):html`<aside class="finder heard">
