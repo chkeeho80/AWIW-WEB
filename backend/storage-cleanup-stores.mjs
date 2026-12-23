@@ -15,8 +15,8 @@ const missing = error => error?.code === 'ENOENT';
 async function names(directory) { try { return await fs.readdir(directory, { withFileTypes: true }); } catch (error) { if (missing(error)) return []; throw error; } }
 async function fileFacts(file) { try { const info = await fs.lstat(file); return info.isFile() ? info : null; } catch (error) { if (missing(error)) return null; throw error; } }
 
-// Copies named <id>.<ext>, several files per id allowed (a reference keeps .json, .mp4/.wav and .original). A copy's
-// age is that of its newest file (or record), so anything touched within the last days counts as young.
+// Copies named <id>.<ext>, several files per id allowed (a reference keeps .json and .mp4/.wav; before 2026-12-23 also
+// .original). A copy's age is that of its newest file (or record), so anything touched within the last days counts as young.
 function fileStore({ key, label, root, pattern, tokens = id => [id, bare(id)].filter(Boolean), why }) {
   return { key, label, roots: [root], why,
     async list() {

@@ -37,8 +37,6 @@ const ratings = value => ({ ...pick(value, ['configured']),
   levels: Array.isArray(value?.levels) ? levels.filter(level => value.levels.includes(level)) : [],
   ...(Number.isInteger(value?.mask) && value.mask >= 0 && value.mask <= 31 ? { mask: value.mask } : {}),
   ...(Number.isSafeInteger(value?.revision) && value.revision >= 0 ? { revision: value.revision } : {}) });
-const navigation = value => ({ ...( ['auto', 'show', 'hide'].includes(value?.visibility) ? { visibility: value.visibility } : {}),
-  ...pick(value, ['visible', 'activated']) });
 const language = value => ({ locale: ['en', 'ko'].includes(value?.locale) ? value.locale : null });
 const saveHints = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
@@ -71,9 +69,6 @@ export function createSettingsTools(http, { allowSettingsWrite = false } = {}) {
     tool('settings_language_update', 'Change the screen language',
       'Set the language AWIW screens are shown in: en (English) or ko (Korean). Open screens follow when the person comes back to the AWIW window. Changes menus and guidance only, never works or prompts. settings_read shows the current language; read it after an uncertain response before repeating.',
       z.strictObject({ locale: z.enum(['en', 'ko']) }), 'language', language, saveHints),
-    tool('settings_asset_navigation_update', 'Update component navigation visibility',
-      'Set the computer-wide Components navigation preference to auto, show or hide. Does not alter the owner-controlled activated state, delete assets, register folders, scan or hash files. Read settings_read after an uncertain response before repeating.',
-      z.strictObject({ visibility: z.enum(['auto', 'show', 'hide']) }), 'asset-navigation', navigation, saveHints),
     tool('settings_civitai_check', 'Check Civitai catalog connectivity',
       'Explicitly contact the configured Civitai public catalog and record the latest connection check. Uses the existing key without returning it. With a saved key it also asks Civitai whose key it is: verified (with username) means Civitai accepted the key; invalid-key means Civitai refused it. Without a key, reachable means only that the catalog responded. A stale credential/check or cancellation must not overwrite newer state. After an uncertain reply read settings_read to inspect lastCheck before deciding to check again.',
       z.strictObject({}), 'civitai/check', value => pick(value, ['at', 'status', 'keyPresent', 'username']),

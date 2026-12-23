@@ -1,9 +1,13 @@
+import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib';
 import { isObject as object } from './plain-values.mjs';
 import { parseGenerationJson } from './gallery-metadata.mjs';
 
 const MARKER = '__awiwGalleryMetadata';
 // This storage version is independent of gallery metadata reader revisions.
 const GRAPH_RAW_KEYS = { workflow: 'workflow', promptGraph: 'prompt' };
+// The raw text (ComfyUI graphs, mostly) is nearly all of a record and SQLite never looks into it, so it is stored packed.
+const RAW_MIN_LENGTH = 1024;
+const PACKING = { params: { [constants.ZSTD_c_compressionLevel]: 9, [constants.ZSTD_c_checksumFlag]: 1 } };
 const validGraph = (key, value) => object(value) && (key !== 'workflow' || Array.isArray(value.nodes));
 
 function rawGraphKeys(raw) {
@@ -39,13 +43,21 @@ export function encodeGalleryMetadata(metadata) {
     const parsed = parseGenerationJson(metadata.raw[rawKey]);
     if (validGraph(key, parsed) && JSON.stringify(parsed) === JSON.stringify(metadata[key])) graphs[key] = rawKey;
   }
-  if (!Object.keys(graphs).length) return plain;
-
   const compact = { ...metadata };
   for (const key of Object.keys(graphs)) compact[key] = null;
-  compact[MARKER] = { version: 1, graphs };
+  const rawText = object(metadata.raw) ? JSON.stringify(metadata.raw) : '';
+  if (rawText.length > RAW_MIN_LENGTH) {
+    compact.raw = null;
+    compact[MARKER] = { version: 2, graphs, raw: zstdCompressSync(rawText, PACKING).toString('base64') };
+  } else if (Object.keys(graphs).length) compact[MARKER] = { version: 1, graphs };
+  else return plain;
   const encoded = JSON.stringify(compact);
   return Buffer.byteLength(encoded, 'utf8') < Buffer.byteLength(plain, 'utf8') ? encoded : plain;
+}
+
+function unpackRaw(metadata, { graphs, raw, ...rest }) {
+  if (Object.keys(rest).length !== 1 || !object(graphs) || typeof raw !== 'string' || metadata.raw !== null) return null;
+  try { return JSON.parse(zstdDecompressSync(Buffer.from(raw, 'base64')).toString('utf8')); } catch { return null; }
 }
 
 export function decodeGalleryMetadata(text, fallback = null) {
@@ -53,7 +65,14 @@ export function decodeGalleryMetadata(text, fallback = null) {
   try { metadata = JSON.parse(text); } catch { return fallback; }
   if (!object(metadata) || !Object.hasOwn(metadata, MARKER)) return metadata;
 
-  const marker = metadata[MARKER];
+  let marker = metadata[MARKER];
+  if (object(marker) && marker.version === 2) {
+    const raw = unpackRaw(metadata, marker);
+    if (!object(raw)) return fallback;
+    metadata.raw = raw;
+    if (!Object.keys(marker.graphs).length) { delete metadata[MARKER]; return metadata; }
+    marker = { version: 1, graphs: marker.graphs };
+  }
   if (!object(marker) || marker.version !== 1 || !object(marker.graphs)) return fallback;
   const references = Object.entries(marker.graphs);
   const escaped = Object.hasOwn(marker, 'escaped');

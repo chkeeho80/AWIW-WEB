@@ -1,11 +1,12 @@
-// Library rows stored before the compact form (gallery-metadata-codec) keep each ComfyUI graph twice:
-// once parsed and once as the raw text it was parsed from. The preparation step already writes new rows
-// compactly; this rewrites the old ones the same way, a few at a time in the background, and asks the
-// next start to give the freed space back to the disk (VACUUM before anything else opens the file).
+// Library rows stored before the packed form (gallery-metadata-codec) keep the raw text of their ComfyUI graphs
+// as it is, the oldest ones twice. The preparation step already writes new rows packed; this rewrites the old
+// ones the same way, a few at a time in the background, and asks the next start to give the freed space back to
+// the disk (VACUUM before anything else opens the file).
 import { decodeGalleryMetadata, encodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { workflowPresence } from './gallery-workflow-flags.mjs';
 
-const DONE = 'metadata-compacted', SHRINK = 'shrink-wanted';
+const DONE = 'metadata-compacted', CURSOR = 'metadata-packing-cursor', SHRINK = 'shrink-wanted';
+const PACKED = '2'; // the codec's newest storage version; '1' kept each graph once, unpacked
 const SHRINK_MIN_BYTES = 256 * 1024 * 1024;
 
 export function initializeGalleryMaintenance(db) {
@@ -38,7 +39,7 @@ export function shrinkGalleryFileIfWanted(db, log = () => {}) {
  */
 export function compactStoredMetadataBatch(db, { afterRowid = 0, limit = 4 } = {}) {
   const rows = db.prepare(`SELECT rowid AS r,id,metadata,summary FROM images WHERE rowid>? AND metadata IS NOT NULL
-    AND length(metadata)>4096 AND instr(metadata,'"__awiwGalleryMetadata"')=0 ORDER BY rowid LIMIT ?`).all(afterRowid, limit);
+    AND length(metadata)>4096 AND instr(metadata,'"__awiwGalleryMetadata":{"version":${PACKED}')=0 ORDER BY rowid LIMIT ?`).all(afterRowid, limit);
   let rewritten = 0, saved = 0;
   const queued = (table, id) => !!db.prepare(`SELECT 1 FROM ${table} WHERE image_id=?`).get(id);
   const update = db.prepare('UPDATE images SET metadata=?,summary=? WHERE id=? AND metadata=?');
@@ -68,9 +69,9 @@ export function compactStoredMetadataBatch(db, { afterRowid = 0, limit = 4 } = {
 }
 
 /** Background loop: one small batch per tick so the server stays responsive. Returns a stop function. */
-export function startMetadataCompaction(db, { log = () => {}, delayMs = 40, isBusy = () => false } = {}) {
-  if (getFlag(db, DONE) === '1') return () => {};
-  let afterRowid = Number(getFlag(db, 'metadata-compaction-cursor') || 0), timer = null, stopped = false, total = 0;
+export function startMetadataCompaction(db, { log = () => {}, startMs = 5000, delayMs = 40, isBusy = () => false } = {}) {
+  if (getFlag(db, DONE) === PACKED) return () => {};
+  let afterRowid = Number(getFlag(db, CURSOR) || 0), timer = null, stopped = false, total = 0;
   const tick = () => {
     timer = null;
     if (stopped) return;
@@ -78,9 +79,10 @@ export function startMetadataCompaction(db, { log = () => {}, delayMs = 40, isBu
     try {
       const step = compactStoredMetadataBatch(db, { afterRowid });
       afterRowid = step.lastRowid; total += step.saved;
-      setFlag(db, 'metadata-compaction-cursor', String(afterRowid));
+      setFlag(db, CURSOR, String(afterRowid));
       if (step.done) {
-        setFlag(db, DONE, '1'); setFlag(db, SHRINK, '1');
+        setFlag(db, DONE, PACKED); setFlag(db, SHRINK, '1');
+        db.prepare("DELETE FROM gallery_maintenance WHERE name IN (?,'metadata-compaction-cursor')").run(CURSOR);
         log(`Gallery: stored generation data compacted (${Math.round(total / 1048576)} MB this run); the next start gives the space back.`);
         return;
       }
@@ -89,6 +91,6 @@ export function startMetadataCompaction(db, { log = () => {}, delayMs = 40, isBu
     }
     timer = setTimeout(tick, delayMs); timer.unref?.();
   };
-  timer = setTimeout(tick, 5000); timer.unref?.();
+  timer = setTimeout(tick, startMs); timer.unref?.();
   return () => { stopped = true; if (timer) clearTimeout(timer); };
 }
