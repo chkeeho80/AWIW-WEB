@@ -80,6 +80,17 @@ export function setupManualEdits(db){
     db.exec(`CREATE TRIGGER IF NOT EXISTS forget_canvas_${table} AFTER DELETE ON ${table}
       BEGIN DELETE FROM memory_canvas_evidence WHERE asset=OLD.asset AND field=OLD.field; END;`);
   }
+  // One summary per card, control and local day. A return remains an
+  // observation even when there is no preference left to count.
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_canvas_trials(
+    asset TEXT NOT NULL,field TEXT NOT NULL,unit TEXT NOT NULL,scene TEXT NOT NULL,
+    origin TEXT NOT NULL,dayOrigin TEXT NOT NULL,latest TEXT NOT NULL,steps INTEGER NOT NULL,
+    firstRevision INTEGER NOT NULL,revision INTEGER NOT NULL,at INTEGER NOT NULL,
+    PRIMARY KEY(asset,field)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_canvas_trial_age ON memory_canvas_trials(at);
+    CREATE TRIGGER IF NOT EXISTS memory_forget_trial AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_canvas_trials WHERE asset=NEW.asset;
+    END;`);
   setupEditUnits(db);
   setupResultFeedback(db);
 }
