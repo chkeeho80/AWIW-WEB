@@ -1,5 +1,6 @@
 import {t,getLocale} from './i18n.js';
 import './locales/composer-music.js';
+import {statedTempo,tempoPattern} from './music-duration.js';
 import {musicMaterialChoices as materialChoices,musicThemeIdeas} from './music-writing-materials.js';
 export const musicText = (key,values) => t('composerMusic.'+key,values);
 const tr=musicText;
@@ -77,13 +78,11 @@ export function musicRepaintIssue(state,capability) {
     if (!capability.extend && Math.abs(total-duration) > .01) return tr('repaintNoExtend');
     return '';
   }
-const tempoPattern = /\b(\d{1,3}(?:\.\d+)?)\s*BPM\b|\bBPM\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)/gi;
 export const generationStyleFor = draft => draft.recipeId==='ace-step-1.5' ? draft.style.replace(tempoPattern,`${draft.bpm} BPM`) : draft.style;
 export function followMusicHints(state,engine){
     if (state.aceTempoAuto) {
-      const tempos = [...state.draft.style.matchAll(tempoPattern)].map(match=>Number(match[1] || match[2]));
-      const limits = engine?.limits?.bpm || {min:10,max:300};
-      if (tempos.length === 1 && Number.isInteger(tempos[0]) && tempos[0] >= limits.min && tempos[0] <= limits.max) state.draft.bpm = tempos[0];
+      const tempo = statedTempo(state.draft.style, engine?.limits?.bpm);
+      if (tempo) state.draft.bpm = tempo;
     }
     if (state.aceLanguageAuto) {
       const language = state.materials.language === 'mixed' ? 'unknown' : state.materials.language;

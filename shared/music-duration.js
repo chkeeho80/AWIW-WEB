@@ -63,3 +63,10 @@ export function estimateMusicDuration({lyrics = '', style = '', limits, bpm:requ
   const recommendedSeconds = Math.max(Math.min(limitMin, limitMax), Math.min(limitMax, requested));
   return {minSeconds, maxSeconds, recommendedSeconds, requestedSeconds:requested, capped:recommendedSeconds < requested, bpm, explicitTempo, lineCount};
 }
+
+export const tempoPattern = /\b(\d{1,3}(?:\.\d+)?)\s*BPM\b|\bBPM\s*[:=]?\s*(\d{1,3}(?:\.\d+)?)/gi;
+/** The one tempo a description states ("72 BPM"); undefined when it states none, or several. */
+export function statedTempo(style, limits = {min:10,max:300}) {
+  const tempos = [...style.matchAll(tempoPattern)].map(match=>Number(match[1] || match[2]));
+  return tempos.length === 1 && Number.isInteger(tempos[0]) && tempos[0] >= limits.min && tempos[0] <= limits.max ? tempos[0] : undefined;
+}

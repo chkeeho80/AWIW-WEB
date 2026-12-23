@@ -33,6 +33,7 @@ import { isEngineOffline } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { canvasThingKeys, canvasUseIndex, canvasAlsoIn, canvasFileHeld } from './director-canvas-shared.mjs';
 import { joinedFrom } from '../shared/director-joined.js';
+import { statedTempo } from '../shared/music-duration.js';
 import { mimeTypesFor, extensionForMime } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
@@ -2591,7 +2592,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
       // (Only the song model that ends a song itself: any other makes it exactly as long as asked, and is asked once.)
       const engine = node.recipeId || SONG_RECIPE, exact = engine !== SONG_RECIPE, asked = node.seconds || CANVAS_SONG_SECONDS; let own = seed(), room = asked, made = null, cut = false, abrupt = false, best = null;
       for (let round = 0; round < CANVAS_SONG_ROUNDS; round++) {
-        const started = await musicGenerate(env, { settings: { ...(exact ? { recipeId: engine, language: /[가-힣]/.test(node.lyrics || '') ? 'ko' : 'en' } : {}), ...(node.steps ? { steps: node.steps } : {}), style: prompt, lyrics: node.lyrics || '', maxDuration: room, seed: own }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
+        const started = await musicGenerate(env, { settings: { ...(exact ? { recipeId: engine, language: /[가-힣]/.test(node.lyrics || '') ? 'ko' : 'en', ...(statedTempo(prompt) ? { bpm: statedTempo(prompt) } : {}) } : {}), ...(node.steps ? { steps: node.steps } : {}), style: prompt, lyrics: node.lyrics || '', maxDuration: room, seed: own }, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId;
         if (!ID.test(promptId || '')) throw fail(502, 'The music could not be started.');
         mark(job, promptId);
         const done = await wait(() => musicJob(env, promptId), null, job.controller.signal, 45 * 60000, () => stopPrompt(env, promptId)), index = fileIndex(done, /\.(flac|mp3|wav|ogg)$/i);
