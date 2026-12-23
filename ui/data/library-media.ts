@@ -25,6 +25,11 @@ export async function findImages(q: string, signal: AbortSignal): Promise<Set<st
   const { ids } = await appRequest('/api/gallery/images?mediaType=image&only=ids&' + params, { signal });
   return new Set(ids);
 }
+export type FoundMedia = { id: string; mediaType: 'image' | 'video' | 'audio'; file: string; name?: string; format?: string; width?: number; height?: number };
+/** The first few pictures, videos and sounds that fit the words. */
+export async function findAnyMedia(q: string, signal: AbortSignal): Promise<FoundMedia[]> {
+  return (await appRequest('/api/gallery/images?' + new URLSearchParams({ mediaType: 'all', limit: '8', q }), { signal })).items;
+}
 export async function readBitmap(id:string, full:boolean, signal:AbortSignal) {
   const response = await fetch(thumbnail(id), { signal });
   if (!response.ok) throw new Error(String(response.status));

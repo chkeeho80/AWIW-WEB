@@ -40,7 +40,7 @@ export function mountMotionScene(root) {
   // Each place: the centre line, where its floor is, how tall the figure stands, and whether it is still open (no input).
   function spot(kind) {
     const el = root.querySelector(kind === 'ref' ? '.cmw-ref' : '.cmw-person'); if (!el) return null;
-    // In the page's own pixels, the canvas's units: large screens zoom the whole page (ui-geometry.js).
+    // In the page's own pixels, the canvas's units: large screens zoom the whole page.
     const box = logicalRect(root), r = logicalRect(el), label = el.querySelector('.cmw-spotlabel');
     const open = Boolean(label), x = r.left - box.left + r.width / 2, top = r.top - box.top;
     const floor = open ? logicalRect(label).top - box.top - 16 : r.bottom - box.top;

@@ -3,7 +3,7 @@ import { registerMessages } from '../../shared/i18n.js';
 registerMessages('shell', {
   en: {
     navYouTube:'YouTube',youtubeSettings:'Connect your YouTube account and read your channel and uploaded videos.',
-    navGroupKeep:'Keep',navGroupMake:'Make',navGroupConnect:'Connect',navHome:'Home',homeWorkspace:'Resume a saved work, explore your library, or start something new.',navRecords:'Records',searchNavigate:'Search and navigate',searchHint:'Find assets, workspaces and settings',searchNoResults:'No matching workspaces or assets.',searchAssets:'Assets',searchWorkspaces:'Workspaces',
+    navGroupKeep:'Keep',navGroupMake:'Make',navGroupConnect:'Connect',navHome:'Home',homeWorkspace:'Resume a saved work, explore your library, or start something new.',navRecords:'Records',
     navEdit:'Edit', editLabel:'Image and video editing', imageEditorTitle:'Image editor', videoEditorTitle:'Video editor', imageEditor:'Edit an existing image and save a new result.', videoEditor:'Finish your video with framing, titles, captions, watermarks and color.',
     navAudioAssets:'Music & voice',modelLibraryTabs:'Model library sections',navCharacterAssets:'Characters', characterAssets:'Browse each character’s approved references and previous generated images.',
     navCanvasAssets: 'Film', canvasAssets: 'What the films made, film by film.',
@@ -26,7 +26,6 @@ registerMessages('shell', {
     directorLabel: 'Director',
     skip: 'Skip to workspace', 
     openNavigation: 'Open navigation', about: 'About AWIW',
-    closePanel: 'Close panel', 
     assetsLabel: 'Models · Images · Videos · Music · Prompts', promptsLabel: 'Prompts · Images · Videos · Music', comfyLabel: 'Environments · Workflows', civitaiLabel: 'Explore · Prepare posts',
     musicAssets: 'Listen to your music and radio dramas, and reopen supported settings in the matching composer.',
     models: 'Browse registered model folders and inspect file information and metadata.', components: 'Manage encoders, VAEs and other supporting model files in your library.', imageAssets: 'Browse your images, generation details and related models.', videoAssets: 'Browse your videos and bring them into Video Composer.',
@@ -42,7 +41,7 @@ registerMessages('shell', {
   },
   ko: {
     navYouTube:'YouTube',youtubeSettings:'YouTube 계정을 연결하고 내 채널과 업로드한 영상을 조회하세요.',
-    navGroupKeep:'보관',navGroupMake:'제작',navGroupConnect:'연결',navHome:'홈',homeWorkspace:'저장한 작업을 이어가거나 라이브러리를 둘러보고 새 작업을 시작하세요.',navRecords:'기록',searchNavigate:'검색 · 이동',searchHint:'자산·작업 공간·설정 찾기',searchNoResults:'일치하는 작업 공간이나 자산이 없어요.',searchAssets:'자산',searchWorkspaces:'작업 공간',
+    navGroupKeep:'보관',navGroupMake:'제작',navGroupConnect:'연결',navHome:'홈',homeWorkspace:'저장한 작업을 이어가거나 라이브러리를 둘러보고 새 작업을 시작하세요.',navRecords:'기록',
     navEdit:'편집', editLabel:'이미지와 영상 편집', imageEditorTitle:'이미지 편집', videoEditorTitle:'영상 편집', imageEditor:'기존 이미지를 편집하고 새 결과로 저장하세요.', videoEditor:'화면 구성·제목·자막·워터마크·색감으로 영상을 마무리하세요.',
     navAudioAssets:'음악·음성',modelLibraryTabs:'모델 라이브러리 분류',navCharacterAssets:'캐릭터', characterAssets:'캐릭터별로 승인된 참조와 이전 생성 이미지를 살펴보세요.',
     navCanvasAssets: '필름', canvasAssets: '영화에서 만든 것을 영화별로 봅니다.',
@@ -65,7 +64,6 @@ registerMessages('shell', {
     directorLabel: '디렉터',
     skip: '작업 영역으로 건너뛰기', 
     openNavigation: '내비게이션 열기', about: 'AWIW 안내',
-    closePanel: '패널 닫기', 
     assetsLabel: '모델 · 이미지 · 영상 · 음악 · 프롬프트', promptsLabel: '프롬프트 · 이미지 · 영상 · 음악', comfyLabel: '환경 · 워크플로', civitaiLabel: '탐색 · 게시 준비',
     musicAssets: '음악과 라디오 드라마를 듣고 지원되는 생성 설정을 해당 컴포저에서 다시 사용합니다.',
     models: '등록한 모델 폴더를 탐색하고 파일 정보와 메타데이터를 확인합니다.', components: '인코더, VAE 등 생성에 필요한 보조 모델 파일을 관리합니다.', imageAssets: '이미지와 생성 정보, 관련 모델을 살펴봅니다.', videoAssets: '보관한 영상을 살펴보고 영상 컴포저에서 다시 사용합니다.',

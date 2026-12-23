@@ -2,7 +2,6 @@
 // so the browser keeps focus inside, makes the page behind inert and answers Esc. One window at a time: opening one
 // closes the one before with reason 'replaced'. Opening focuses what the inside marks autofocus (looking into the
 // inside's own parts), else the close word. Closing gives focus back to what had it before opening.
-// The app's notices (src/notifications.js) move into the open window's "notices" slot so they show above it and stay clickable.
 // A screen may put one more word beside the close word (action-label); pressing it sends 'awiw-action'.
 import { LitElement, css, html, type ReactiveElement } from 'lit';
 import { base, deepFocus, emit } from '../base.ts';
@@ -71,7 +70,6 @@ export class Dialog extends LitElement {
         ${this.actionLabel ? html`<button type="button" class="quiet" @click=${() => emit(this, 'awiw-action', {})}>${this.actionLabel}</button>` : ''}
         <button type="button" class="quiet close" @click=${() => this.close('button')}>${this.closeLabel}</button></header>
       <slot></slot>
-      <slot name="notices"></slot>
     </dialog>`;
   }
 

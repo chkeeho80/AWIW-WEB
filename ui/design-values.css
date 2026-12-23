@@ -1201,6 +1201,16 @@ awiw-library-film {
 }
 
 :root {
+  /* Search from anywhere (ui/screens/app-search) and the notices (ui/screens/notices) */
+  --font-size-11-5: 11.5px;
+  --color-app-search-veil: rgb(6 6 8 / .5);
+  --beam-app-search: linear-gradient(transparent, var(--color-accent) 30% 70%, transparent);
+  --shadow-app-search: 0 24px 80px rgb(0 0 0 / .4);
+  --color-notice-line: #44444e;
+  --shadow-notice: 0 6px 24px rgb(0 0 0 / .4);
+}
+
+:root {
   /* The side menu (ui/screens/side-menu) */
   --color-menu-glass: rgb(22 22 26 / .76);
   --backdrop-menu: blur(18px) saturate(1.2);

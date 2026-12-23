@@ -2,8 +2,7 @@
 // the unsaved settings (draft), a running action, the output filters, which stretches are open, the open window.
 // Data comes from ui/data (one shared poll per environment); the old ComfyUI shell hands over the environments,
 // the engine states, notices, the folder window, navigation and the ways to its setup page (see index.ts).
-// The windows are drawn into this element's own children (not its shadow root), so the app's notices
-// can move into them (src/notifications.js).
+// The windows are drawn into this element's own children (not its shadow root).
 import { LitElement, html, render, type PropertyValues } from 'lit';
 import { launchOptionsOf, presetAction, type LaunchOptionsValue } from '../../data/comfy-launch-options.ts';
 import { checkEnvironment } from '../../data/comfy-environments.ts';
@@ -345,7 +344,7 @@ export class ComfyLauncher extends LitElement {
       : panel ? html`<awiw-launcher-window .panel=${panel} .screen=${this} .tick=${this.now + this.shellTick}
           .draft=${this.draft} .options=${this.launch.options} .busy=${this.busy} .notice=${this.notice} .error=${this.error}></awiw-launcher-window>` : '';
     return html`<awiw-dialog ?open=${Boolean(panel)} heading=${heading} close-label=${tr('close')} size=${panel === 'paths' ? 'large' : panel === 'presets' ? 'small' : 'normal'} ?busy=${this.busy}
-        action-label=${panel === 'environment' ? tr('checkConnection') : ''} @awiw-action=${this.#checkConnection} @awiw-close=${() => this.closeWindow()}>${inside}<!-- the app's notices (src/notifications.js) are placed after this, so closing a window keeps them --></awiw-dialog>`;
+        action-label=${panel === 'environment' ? tr('checkConnection') : ''} @awiw-action=${this.#checkConnection} @awiw-close=${() => this.closeWindow()}>${inside}</awiw-dialog>`;
   }
 
   /* ---------- what the person does ---------- */

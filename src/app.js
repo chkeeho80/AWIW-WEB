@@ -16,7 +16,7 @@ import './locales/shell.js';
 import { categories, categoryName, leafName, navigationTitles, navigationGroups, canonicalWorkspaceRoute } from './shell-navigation.js';
 import { createAssetNavigation, readAssetRoute } from './asset-navigation.js';
 import '../ui/screens/side-menu/index.ts';
-import { createShellSearch } from './shell-search.js';
+import '../ui/screens/app-search/index.ts';
 import { renderModelLibraryTabs, libraryNavigationLeaves } from './library-navigation.js';
 import { engineState, engineStateOfEnvironment, engineStateOfRow, reportEngine, reportRuntime, watchEngine } from '../shared/comfy-engine.js';
 import { createWorkspaceLoading } from './workspace-loading.js';
@@ -24,12 +24,11 @@ import { LEAVES as comfyLeaves } from '../ui/screens/comfy/view.ts';
 import { initializeMotionPreference, setMotionReduced, isMotionReduced } from './motion.js';
 import { mountCompanion } from './reminique-companion.js';
 import { createRouteTransition, routeMotionKind } from './route-transition.js';
-import { createNotifications } from './notifications.js';
+import '../ui/screens/notices/index.ts';
 import { mountShellPresentation } from './shell-presentation.js';
 import { mountMcpOperationApprovals } from './mcp-operation-approvals.js';
 import { mountCivitaiVisitLinks } from '../shared/civitai-visit-links.js';
 import { renderIcon as icon, navigationIcons } from './icons.js';
-import { pageZoom } from './ui-geometry.js';
 import { escapeHtml } from '../shared/html-escape.js';
 
 initializeMotionPreference();
@@ -41,17 +40,10 @@ mountCivitaiVisitLinks({ signal: shellPresentation.signal });
 const mcpOperationApprovals = mountMcpOperationApprovals();
 
 const $ = (selector) => document.querySelector(selector);
-const notifications = createNotifications({host:$('#toast'),getBottomOffset:()=>{
-  // A Create page's composer floats above the window's bottom edge: stand clear of the whole composer.
-  const dock = $('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock');
-  // Boxes and the window height are in screen pixels; the offset is a page length, so both are divided by the page zoom.
-  const zoom = pageZoom(), high = window.innerHeight / zoom;
-  if (dock?.offsetHeight) return Math.max(16, high - dock.getBoundingClientRect().top / zoom + 12);
-  const footer = document.querySelector('.composer-execution, .settings-form-actions');
-  const bounds = footer?.getBoundingClientRect();
-  return bounds?.height && bounds.bottom >= window.innerHeight - 1 ? high - bounds.top / zoom + 12 : 16;
-}});
-const toast = notifications.show;
+const notices = $('#notices');
+// A Create page's composer floats above the window's bottom edge.
+notices.floor = () => $('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock');
+const toast = notices.show;
 const state = {category:'assets',leaf:'models',lastLeaves:{}};
 const componentPreferences = createComponentPreferences({onChange:componentsPreferenceChanged});
 // Hidden leaves keep their routes for saved links but leave the sidebar.
@@ -83,7 +75,9 @@ function navigate(category, leaf) {
 const composerWorkStore = createComposerWorkStore();
 // A prompt found elsewhere (a model's trigger words, a Civitai picture) goes straight to where pictures are made.
 const promptToImage=draft=>{const text=String(draft?.positive||'').trim();if(text)imageComposer.openPrompt({text,negativePrompt:String(draft?.negative||'')});};
-const shellSearch=createShellSearch({navigate,openMedia:showImage});
+const search=$('#app-search');
+search.shell={go:navigate,openMedia:showImage,
+  places:()=>categories.flatMap(c=>c.leaves.filter(leaf=>!leaf[3]?.hidden).map(leaf=>({route:c.id+'/'+leaf[0],title:leafName(leaf),section:categoryName(c)})))};
 document.addEventListener('awiw:outdated-build',()=>toast(t('shell.workspaceUpdated'),{kind:'error'}));
 const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(message,{kind:'error'}),onReady:()=>startupDiagnostics.workspaceReady()};
 const prepareWorkspace = createWorkspacePreparation();
@@ -274,7 +268,7 @@ if(typeof ResizeObserver==='function'){
 // The side menu (ui/screens/side-menu) shows these sections and keeps everything else about itself.
 const menu=$('#sidebar'),menuButton=$('.mobile-menu');
 menu.shell={
-  search:()=>shellSearch.open(),
+  search:()=>search.show(),
   // Director and Edit open afresh from the menu, also when their page is the one on show.
   go(event,hash){
     if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!/^#(?:director|edit)\//.test(hash))return;
@@ -389,8 +383,8 @@ document.addEventListener('click',e=>{
   if(action==='toggle-nav')menu.open=!menu.open;
   if(action==='close-preview')$('#preview-dialog').close();
 });
-window.addEventListener('awiw:languagechange',()=>{ notifications.clear();shellSearch.refresh();assetNavigation.sync({force:true,restoreCurrent:true}); });
-window.addEventListener('pagehide',()=>{notifications.clear();startupDiagnostics.dispose();});
+window.addEventListener('awiw:languagechange',()=>{ notices.clear();assetNavigation.sync({force:true,restoreCurrent:true}); });
+window.addEventListener('pagehide',()=>{notices.clear();startupDiagnostics.dispose();});
 document.querySelectorAll('body > dialog').forEach(dialog=>dialog.addEventListener('click',e=>{
   if(e.target!==dialog)return;
   const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
@@ -402,7 +396,7 @@ window.addEventListener('popstate',()=>{
     ['edit/image','composer/image','edit/video'].includes(mountedRoute);
   assetNavigation.sync({force:sameWorkPage});synaviqueRoute();
 });
-window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();shellSearch.dispose();homeScreen.unmount();memorySpace.unmount();componentPreferences.dispose();mcpOperationApprovals.dispose();stopLanguageWatch();}});
+window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();homeScreen.unmount();memorySpace.unmount();componentPreferences.dispose();mcpOperationApprovals.dispose();stopLanguageWatch();}});
 window.addEventListener('focus',()=>void componentPreferences.refresh());
 if(!location.hash)history.replaceState(history.state,'','#home/overview');
 assetNavigation.sync({force:true});
