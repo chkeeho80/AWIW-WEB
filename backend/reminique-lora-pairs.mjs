@@ -13,7 +13,7 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
-export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,onImageWork,libraryOrigin,now=Date.now()}) {
+export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,onImageWork,selectEdits,libraryOrigin,now=Date.now()}) {
   const graph=creationGraph({onImageWork,videoInputs:libraryOrigin && 'image'}), picks=new Map(), uses=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=?${independentEvents(db)} ORDER BY seq DESC LIMIT 2001`)
@@ -45,7 +45,8 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
     for(const id of uses.keys())if(!allowed.has(id))uses.delete(id);
     for(const id of picks.keys())if(!allowed.has(id))picks.delete(id);
   }
-  const snapshot=await imageGroups?.({excluded,tests,signal});
+  const snapshot=await imageGroups?.({excluded,tests,signal,
+    ...(selectEdits&&{selectEdits:read=>selectEdits(referenced,read)})});
   const memory=editMemory?.resolve(snapshot,picks,referenced,partial);
   const decisions=()=>snapshot?.() ? memory : undefined;
   return {referenced,picks,uses,partial:!!partial,tests,decisions,get groups(){return snapshot?.();}};

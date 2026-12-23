@@ -8,7 +8,7 @@ import { setupMusicChoices } from './reminique-music-choices.mjs';
 import { setupVoiceChoices } from './reminique-voice-choices.mjs';
 import { setupSfxChoices } from './reminique-sfx-choices.mjs';
 import { setupImageChoices } from './reminique-image-choices.mjs';
-import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
+import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent, openPhotoEdits } from './reminique-expression.mjs';
 import { randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
 import { BRAIN_ORDER } from './ai-brain.mjs';
@@ -17,6 +17,7 @@ import { HOME_MEDIA_MODELS } from './home-media.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createWorkResults } from './reminique-work-results.mjs';
 import { createWorkControls } from './reminique-work-controls.mjs';
+import { preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
 import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
@@ -186,7 +187,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     db.prepare('DELETE FROM memory_result_runs WHERE accepted<=?').run(cutoff);
     for(const table of timedTables)db.prepare(`DELETE FROM ${table} WHERE at<=?`).run(cutoff);
   }
-  async function recall(body,readStated){
+  async function recall(body,readStated,readGrades){
     if(!isWorkspaceRequest())throw failure(403);
     const {surface,idea}=body;
     if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
@@ -197,12 +198,22 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if(!initial.active)return empty;
     const project=controls.project(body);
     const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses,!!body.work);
-    if(!choices.length)return empty;
+    const scene=readGrades&&surface==='image'&&body.work&&!body.canvas&&
+      openPhotoEdits(idea,initial.blocked)&&preferenceContext(surface,idea);
+    let edits=[];
+    if(scene&&scene!=='general'){
+      try{edits=await readGrades(scene,now());}
+      catch(error){
+        if(error.name==='AbortError')throw error;
+        // Optional media may be offline. Keep independently recorded controls available.
+      }
+    }
+    if(!choices.length&&!edits.length)return empty;
     const stated=await readStated();
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work,edits);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal,readEdits) {

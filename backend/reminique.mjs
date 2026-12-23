@@ -357,6 +357,18 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           return {data:version===memoryHistory.workVersion?.()?data:{items:[],processes:[],partial:true}};
         }
         if(body?.action==='compose'){
+          const readGrades=async(scene,now)=>{
+            // A new draft can autosave while its references are being read.
+            // Rebuild once from current owners, never combine two snapshots.
+            const read=selectEdits=>pictureSignals({...signals,signal,selectEdits,now});
+            for(let attempt=0;attempt<2;attempt++){
+              const version=memoryHistory.workVersion();
+              const edits=await editMemory.directions(scene,now,read);
+              signal?.throwIfAborted();
+              if(edits&&version===memoryHistory.workVersion())return edits;
+            }
+            return [];
+          };
           const data=await memoryHistory.modelExperience.recall(body,async()=>{
             const talks=await conversations();
             signal?.throwIfAborted();
@@ -364,7 +376,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             const reasons=talks.reasons?.read(info.hidden,false);
             applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
             return info.preferences||{};
-          });
+          },readGrades);
           return {data};
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));

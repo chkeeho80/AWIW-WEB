@@ -1,3 +1,4 @@
+import { localDateKey } from '../shared/local-day.js';
 import { receiptKey } from './reminique-keys.mjs';
 import { dayVote, evidenceSources } from './reminique-evidence.mjs';
 import { styleFields } from '../shared/reminique-style-fields.js';
@@ -92,6 +93,25 @@ function assess(dates,bucket,today,topic,cautious){
   const assessment={...result(state),top,count};
   if(state==='changed')assessment.previous={top:previous.top,count:previous.count,days:previous.days.length};
   return assessment;
+}
+
+// A verified edit may contribute once per original and field. The dates
+// describe the edits, not later uses of the same file.
+export function editDirections(observations,now){
+  const days=new Map(),today=dayNumber(localDateKey(now));
+  for(const {topic,value,at} of observations){
+    const date=localDateKey(at);
+    if(!days.has(topic))days.set(topic,new Map());
+    const bucket=days.get(topic);
+    if(!bucket.has(date))bucket.set(date,[]);
+    bucket.get(date).push({value,basis:'direct'});
+  }
+  const directions=[];
+  for(const [field,bucket] of days){
+    const {top}=assess([...bucket.keys()].sort(),bucket,today,field,false);
+    if(top)directions.push({field,value:top,state:'suggest'});
+  }
+  return directions;
 }
 
 // Descriptive only. Never feed these summaries back into the writer or

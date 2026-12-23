@@ -1,5 +1,9 @@
 import { inTransaction } from './app-database.mjs';
 import { receiptKey } from './reminique-keys.mjs';
+import { revisionKey, savedTimeLookup } from './reminique-evidence.mjs';
+import { localDay } from '../shared/local-day.js';
+import { adjustmentGrade } from './reminique-style.mjs';
+import { editDirections } from './reminique-patterns.mjs';
 import { randomUUID } from 'node:crypto';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -202,5 +206,69 @@ export function createEditMemory(db) {
       evidence:work.members.filter(key=>work.picked.has(key)||work.reused.has(key)).slice(0,12).map(versionInfo),
       repeated:[...summary].filter(([,count])=>count>1).map(([field,count])=>({field,count}))};
   }
-  return {resolve,review,selections};
+  // Only inspect the ancestry of a live reference or a confirmed final.
+  // Narrow by recorded saves first. The gallery still verifies the files.
+  async function directions(scene,now,readPictures){
+    const roots=new Map(db.prepare(`SELECT asset,stamp FROM memory_render_samples
+      WHERE at>? AND at<=? AND json_extract(data,'$.source')='composer'
+        AND json_extract(data,'$.intent.scene')=?
+        AND asset NOT IN (SELECT asset FROM memory_omitted)`)
+      .all(now-90*86400000,now,scene).map(r=>[r.asset,r.stamp]));
+    if(roots.size<3)return [];
+    const savedAt=savedTimeLookup(db),dates=new Map();
+    const finals=new Map(all.all().filter(r=>roots.has(r.root)).map(r=>[r.root,r.asset]));
+    function selectEdits(referenced,read){
+      const links=new Map(),originals=new Set(),days=new Set();
+      for(const asset of new Set([...referenced,...finals.values()])){
+        if(roots.has(asset))continue;
+        const path=new Map();
+        let id=asset,until=now;
+        while(!roots.has(id)&&!path.has(id)){
+          const info=read(id);
+          if(typeof info?.sourceAssetId!=='string'||['automatic','test'].includes(info.creationSource))break;
+          const at=savedAt(id,info);
+          if(!(at>now-90*86400000&&at<=until))break;
+          dates.set(id,at);
+          path.set(id,info.sourceAssetId);
+          id=info.sourceAssetId;
+          until=at;
+        }
+        if(!path.size||!roots.has(id))continue;
+        originals.add(id);
+        for(const [child,parent] of path){
+          links.set(child,parent);
+          days.add(localDay(dates.get(child)));
+        }
+      }
+      // No pixel reads if even the unverified receipts cannot qualify.
+      if(originals.size<3||days.size<3)links.clear();
+      return links;
+    }
+    const state=await readPictures(selectEdits);
+    if(state.partial)return [];
+    const memory=state.decisions();
+    if(!memory)return state.groups?[]:undefined;
+    const observations=[];
+    for(const [root,work] of memory.works){
+      if(roots.get(root)!==revisionKey(root,memory.tree.versions.get(root).signature))continue;
+      // Never replace a missing final with an earlier reference. Merely
+      // opening the editor or reusing the original proves no adjustment.
+      if(finals.get(root)!==work.final)continue;
+      const id=work.state==='reused'?[...work.reused][0]:work.chosen;
+      if(!id||id===root||(!work.final&&!work.reused.has(id)))continue;
+      const path=imageEditPath(memory,id)?.path.slice(1);
+      if(!path?.length)continue;
+      const steps=path.map(key=>memory.tree.changes.get(key));
+      if(steps.some(step=>step.correction))continue;
+      const grade=adjustmentGrade(steps.flatMap(step=>step.adjustments));
+      for(const [topic,value] of Object.entries(grade||{})){
+        if(!value)continue;
+        const last=steps.findLastIndex(step=>adjustmentGrade(step.adjustments)?.[topic]===value);
+        observations.push({topic,value,at:dates.get(path[last])});
+      }
+    }
+    return editDirections(observations,now);
+  }
+
+  return {resolve,review,selections,directions};
 }

@@ -304,7 +304,7 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
 
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
-export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false){
+export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false,edits=[]){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const scene=preferenceContext(kind,idea);
@@ -317,7 +317,10 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
     if(!compatible(topic,stated[topic],value))continue;
     choices.push({field,value,automatic:style==='quiet'&&!state});
   }
-  if(includeExpressions)choices.push(...expressionHints(expressionPatterns,kind,idea,{kind},blocked,stated));
+  if(includeExpressions){
+    const draft=kind==='image'?{kind,prompt:idea}:{kind};
+    choices.push(...expressionHints([...expressionPatterns,...edits],kind,idea,draft,blocked,stated));
+  }
   return choices;
 }
 
