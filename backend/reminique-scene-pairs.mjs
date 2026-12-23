@@ -7,7 +7,7 @@ import { wantsImagePair } from '../shared/reminique-pair-intent.js';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { specifiesPictureLook } from './reminique-style.mjs';
 import { automaticTopics, skipsSuggestions, skipsMemory } from './reminique-intent.mjs';
-import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
+import { exampleChoice, pairRecipeId, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { guidePictureChoices, pictureIntentTopics, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';
 
@@ -94,7 +94,7 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
   }
   // A favorite is a preference signal, never sufficient evidence for a scene.
   // Only a close text-to-image match can supply a pair without a matching tag.
-  const strongest=matches[0]?.score;
+  const eligible=new Map();
   for (const row of rows) {
     const members=row.models.map(id=>pool.get(id));
     if (members.some(item=>!item)) continue;
@@ -120,10 +120,21 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
         if(h.samples.length<2)h.samples.push({id:row.id,revision:row.revision});
       }
       const m=row.match;
-      if (m && m.index<5 && m.score>=0.22 && m.score>=strongest-sceneSimilarityGap) {
-        h.visual=Math.max(h.visual,m.score);
-        h.examples.push({id:row.id,revision:row.revision,index:m.index});
-      }
+      if (!m || m.score<0.22 || matches[m.index]?.id!==row.id || !pairRecipeId(base)) continue;
+      if (!eligible.has(row.id)) eligible.set(row.id,{row,m,histories:[]});
+      eligible.get(row.id).histories.push(h);
+    }
+  }
+  // Count works, not LoRAs. Only a verified, runnable stack can consume a
+  // recommendation slot or set the similarity floor for another stack.
+  const candidates=[...eligible.values()];
+  const best=Math.max(...candidates.map(c=>c.m.score));
+  const close=candidates.filter(c=>c.m.score>=best-sceneSimilarityGap)
+    .sort((a,b)=>a.m.index-b.m.index).slice(0,5);
+  for (const {row,m,histories} of close) {
+    for (const h of histories) {
+      h.visual=Math.max(h.visual,m.score);
+      h.examples.push({id:row.id,revision:row.revision,index:m.index});
     }
   }
   // For a new pairing choose one compatible base using its own evidence.

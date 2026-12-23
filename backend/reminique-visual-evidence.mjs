@@ -52,6 +52,6 @@ export function visualEvidence(text) {
     const present=words(prompt.split(/[,.;\n]/).filter(part=>!negative.test(part)).join(' '));
     const supported=required.every(word=>present.has(word));
     const coverage=cues.filter(word=>present.has(word)).length/cues.length;
-    return {supported,bonus:supported?0.08*coverage:0};
+    return {supported,bonus:supported?0.08*coverage:0,corroborated:cues.length>=2 && coverage===1};
   };
 }

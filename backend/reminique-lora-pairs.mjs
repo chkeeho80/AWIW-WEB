@@ -1,3 +1,4 @@
+import { pairRecipeId } from './reminique-pair-draft.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { sceneImageModels } from './reminique-image-knowledge.mjs';
 import { independentEvents } from './reminique-choice-origin.mjs';
@@ -176,17 +177,20 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
   // These are conservative cosine cutoffs for the current WeMM index, not
   // confidence percentages. Small indexes can have no useful neighbor at all.
   const ranked=[...sources.values()].sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
-  const closest=distinctWorks(ranked,groups).slice(0,5).filter(row=>row.score>=0.55 && row.score>=ranked[0].score-0.08);
-  for (const source of closest) {
-    if (verify && !verify(source)) continue;
+  let bestScore,accepted=0;
+  for (const source of distinctWorks(ranked,groups)) {
+    if (accepted===5 || source.score<0.55 || (bestScore!==undefined && source.score<bestScore-0.08)) break;
     const models=source.models.map(lookup);
     if (models.some(m=>!m)) continue;
     const bases=models.filter(m=>m.group==='checkpoints'||m.group==='diffusion');
     if (bases.length!==1) continue;
     const [base]=bases;
     if (!base.family || (baseId && base.id!==baseId) || (family && base.family!==family)) continue;
-    for (const lora of models) {
-      if (lora.group!=='loras' || lora.family!==base.family) continue;
+    const loras=models.filter(m=>m.group==='loras' && m.family===base.family);
+    if (!pairRecipeId(base) || !loras.length || (verify && !verify(source))) continue;
+    bestScore??=source.score;
+    accepted++;
+    for (const lora of loras) {
       const key=JSON.stringify([base.id,lora.id]);
       if (!pairs.has(key)) pairs.set(key,{base:base.file,file:lora.file,family:base.family,loraId:lora.id,baseId:base.id,
         examples:[],selected:0,references:0,score:source.score,key});

@@ -394,12 +394,12 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       ${eligible} AND i.id=? AND i.signature=?`);
     const ranked=[];
     for (const row of rows) {
-      // Demoting the strongest visual neighbor must not lower the existing
-      // scene cutoff and turn an unrelated match into a recommendation.
-      if (mode!=='search' && row.score<rows[0].score-sceneSimilarityGap) break;
       const picture=prompt.get(row.id,row.revision);
       if (!picture) continue;
-      const {supported,bonus}=evidence(picture.positive??'');
+      const {supported,bonus,corroborated}=evidence(picture.positive??'');
+      // Beyond the ordinary visual neighborhood, only allow a second
+      // chance when multiple distinct cues all agree. Keep raw scores.
+      if (mode!=='search' && row.score+(corroborated?bonus:0)<rows[0].score-sceneSimilarityGap) continue;
       // An unsolicited suggestion needs both visual and written evidence.
       if (mode==='prompt' && !bonus) continue;
       if (mode==='search' || supported) ranked.push({row,rank:row.score+bonus});
