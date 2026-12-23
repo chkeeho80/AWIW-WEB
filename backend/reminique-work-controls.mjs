@@ -1,4 +1,4 @@
-import { continuesWork, liveWork } from './reminique-references.mjs';
+import { continuesWork, liveWork, videoProjects } from './reminique-references.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -50,7 +50,7 @@ function control(surface,field,item,sceneId,requested){
   if(s.durationAuto===false&&!String(d.lyrics||'').trim())return d.maxDuration;
 }
 
-const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video'?(state?[state]:[]):surface==='edit'?state?.works||[]:state?.items||[];
+const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video'?videoProjects(state):surface==='edit'?state?.works||[]:state?.items||[];
 
 // Work identities and scene ids are opaque outside this module. A later
 // correction is linked only in the same recording and reference scope.
@@ -209,13 +209,16 @@ export function createWorkControls({open,settings,now}){
     if(!missing.size||!state.scope)return;
     defer(snapshot,received.filter(p=>p.mode),missing,state.scope);
   }
-  // A board or a video saves one project. Image, voice and music save the
-  // entire collection, including unrelated works that have not changed.
+  // Video only supplies changed projects. Absence from a later batch does not mean deletion.
   function supersede({surface,canvas,before,after,previous,entries,active}){
     for(const save of waiting){
       const prior=save.snapshot;
       if(prior.surface!==surface)continue;
-      if(canvas||surface==='video'){
+      if(surface==='video'){
+        for(const item of previous)prior.active.delete(item.id);
+        for(const id of active.keys())prior.active.delete(id);
+        if(!prior.active.size)cancel(save);
+      }else if(canvas){
         if(prior.after?.id===(after||before)?.id)cancel(save);
       }else if(surface==='edit'){
         if(prior.entries[0]?.id===(entries[0]||previous[0])?.id)cancel(save);

@@ -6,6 +6,9 @@ export const linkRoles = set => set ? [...set].sort().join(',') : '';
 export const liveWork=work=>!!work && !work.deletedAt && !work.purgedAt && !work.trashedAt &&
   !work.deleted && !work.trashed && !work.deleted_at;
 
+// Video saves provide the changed projects together. A finished take names one project.
+export const videoProjects=state=>Array.isArray(state)?state:state?[state]:[];
+
 // A first save may have no previous row. A restored work begins a new history.
 export const continuesWork=(old,item)=>liveWork(item)&&(!old||liveWork(old))&&
   item.restoredAt===old?.restoredAt;

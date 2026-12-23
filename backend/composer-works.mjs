@@ -177,13 +177,18 @@ export async function createComposerWorksService({dataDir,memoryHistory,referenc
       return get(kind);
     });
   }
-  // Reminique follows a video one work at a time, as a project with its takes.
+  // One save carries a single set of one-use control receipts for all changed works.
   function rememberVideos(before,after){
+    if(!memoryHistory)return;
     const old=new Map((before?.items||[]).map(item=>[item.id,item])),now=new Map(after.items.map(item=>[item.id,item]));
+    const previous=[],current=[];
     for(const id of new Set([...old.keys(),...now.keys()])){
       const a=old.get(id),b=now.get(id);if(isDeepStrictEqual(a,b))continue;
-      memoryHistory?.commit('video',a&&videoProject(a),b&&videoProject(b),savedVideoFile);
+      const prior=a&&videoProject(a),next=b&&videoProject(b);
+      if(prior)previous.push(prior);
+      if(next)current.push(next);
     }
+    if(previous.length||current.length)memoryHistory.commit('video',previous,current,savedVideoFile);
   }
   // A take finishes after its work was saved. Its result is remembered once, when its file is known.
   const finished=new Set();

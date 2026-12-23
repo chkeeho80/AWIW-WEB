@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { creationGraph } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
-import { filmImageReferences, linkRoles, liveWork } from './reminique-references.mjs';
+import { filmImageReferences, linkRoles, liveWork, videoProjects } from './reminique-references.mjs';
 import { independentChoice, independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
@@ -36,7 +36,7 @@ function project(kind, state, resolve) {
     items=state.works;
     graph.edits(state);
   } else if (kind==='video') {
-    items=state?[state]:[];
+    items=videoProjects(state);
     graph.videos(items,resolve);
   } else if (kind==='canvas') {
     items=state?[state]:[];
