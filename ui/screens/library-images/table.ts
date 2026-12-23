@@ -1,7 +1,7 @@
 import {reportDetail} from '../../parts/library/subject.ts';
 import { LitElement, html, nothing } from 'lit';
 import { koEn as L } from '../../../shared/i18n.js';
-import { base } from '../../parts/base.ts';
+import { base,motionReduced } from '../../parts/base.ts';
 import { titleStyle,libraryTitle,countText } from '../../parts/library/title.ts';
 import {Folders} from '../../parts/library/folders.ts';
 import {folderStyle} from '../../parts/library/folder-style.ts';
@@ -251,7 +251,7 @@ export class ImageLibrary extends LitElement {
       this.arrived=true;
       this.requestUpdate();
       // Restore keyboard search without stealing focus from the application shell.
-      const atEntry=document.activeElement===document.body&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const atEntry=document.activeElement===document.body&&!motionReduced();
       if(atEntry||this.matches(':focus-within')){
         this.renderRoot.querySelector<HTMLInputElement>('.lt-word input')?.focus({preventScroll:true});
       }

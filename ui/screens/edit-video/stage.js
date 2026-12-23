@@ -1,3 +1,4 @@
+import {placeLight} from '../../parts/edit/tool-light.js';
 import {html,nothing} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import {keyed} from 'lit/directives/keyed.js';
@@ -102,10 +103,7 @@ export class Stage {
     this.tick();
   }
   align(){
-    const nav=this.v.shadowRoot.querySelector('nav'),tool=nav?.querySelector('[aria-pressed=true]');
-    if(!tool)return;
-    nav.style.setProperty('--at',px(tool.offsetLeft));
-    nav.style.setProperty('--width',px(tool.offsetWidth));
+    placeLight(this.v.shadowRoot);
   }
   tick(){
     const m=this.media,w=this.w;

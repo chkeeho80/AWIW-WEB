@@ -11,13 +11,14 @@ import {koEn as tr,t} from '../../../shared/i18n.js';
 import {TOOLS,previousVideoOptions,retireHiddenVideoEditSettings,running,videoEditCaptionCues,videoEditIdentifier,videoEditSeconds} from '../../../shared/edit-video-state.js';
 import {videoEditUpscaleStatus} from '../../../shared/edit-video-upscale.js';
 import {panel,say,summary,outputSize,setSrt,changedTool} from './panels.js';
+import {toolLight} from '../../parts/edit/tool-light.js';
 import {Stage} from './stage.js';
 import {VideoWork} from './work.js';
 import {style} from './style.ts';
 
 type Context=Pick<CreationContext<unknown>,'fetcher'|'storage'|'toast'|'workControls'|'pollMs'|'navigate'|'chooseFolder'>&{iconPath?:(name:string)=>string};
 class EditVideo extends LitElement {
-  static styles=[base,controls,workStyles,signatureStyles,style];
+  static styles=[base,controls,workStyles,signatureStyles,toolLight,style];
   w!:VideoWork;
   private stage=new Stage(this);
   private menu=new WorkMenu(()=>this.requestUpdate(),r=>({metadata:'',summary:'summary' in r?String(r.summary):''}));
@@ -158,7 +159,7 @@ class EditVideo extends LitElement {
       ${asset&&videoEditIdentifier(asset)?html`<button @click=${()=>w.ctx.navigate?.('assets','videos?asset='+encodeURIComponent(asset))}>${say('inLibrary')}</button>`:
         result&&w.job?.mode==='export'?html`<button ?disabled=${out.registering} @click=${()=>out.register()}>${tr('자산에 저장','Save to library')}</button>`:nothing}
       </div>
-      <nav>${TOOLS.map(key=>html`<button data-tool=${key} data-changed=${!!changedTool(w,key)}
+      <nav data-light>${TOOLS.map(key=>html`<button data-tool=${key} data-changed=${!!changedTool(w,key)}
         aria-pressed=${!after&&w.panel===key} @click=${()=>this.choose(key)}>${say('tool_'+key)}</button>`)}</nav>
       <div class="output">
         <div><small>${busy?say('working',{n:progress}):w.job?.status==='canceled'?say('stopped'):say(w.pending?'saving':w.dirty||w.work.transient?'unsaved':'saved')}</small>

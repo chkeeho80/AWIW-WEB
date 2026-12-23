@@ -3,23 +3,21 @@ import {motionText as tr,lang} from '../../../shared/locales/composer-motion.js'
 import {activeMotion} from '../../../shared/motion-project.js';
 import {clock,timeText,motionSteps,motionFrames,FPS,estimateSeconds,estimateSwapSeconds} from '../../../shared/motion-authoring.js';
 import {stageText} from '../../parts/create/settings-deck.ts';
+import type {Recent} from '../../parts/create/recent.ts';
 import type {MotionSession,Take} from '../../data/create-motion.ts';
 
 const stamp=(value:string,detail=false)=>new Date(value).toLocaleString(lang()==='ko'?'ko-KR':'en-US',
   {month:'numeric',day:'numeric',...detail?{hour:'2-digit',minute:'2-digit',hourCycle:'h23'}:{}});
 export const elapsed=(job:Take)=>job.startedAt&&job.finishedAt?clock((Date.parse(job.finishedAt)-Date.parse(job.startedAt))/1000):'';
 type Earlier={id:string;title:string;updatedAt:string;createdAt:string;snapshot?:{jobId:string}};
-export function takes(s:MotionSession){
+export function takes(s:MotionSession,recent:Recent){
   const {state,project:p,works}=s;
   if(!state.takes.length){
-    const others:Earlier[]=state.env?works.getRecentItems().filter((item:Earlier)=>item.id!==works.getActiveId()&&item.snapshot?.jobId).slice(0,8):[];
+    const others:Earlier[]=state.env?works.getRecentItems().filter((item:Earlier)=>item.id!==works.getActiveId()&&item.snapshot?.jobId):[];
     if(!others.length)return nothing;
     return html`<aside class="rail">
-      <small class="other-title">${tr('others')}</small>
-      ${others.map(item=>html`<button data-work-id=${item.id}
-        title=${tr('othersOpen',{title:item.title,date:stamp(item.updatedAt||item.createdAt)})}
-        @click=${()=>works.action('choose',item.id)}><img loading="lazy" alt=${item.title}
-          src=${p.route('jobs/'+encodeURIComponent(item.snapshot!.jobId!)+'/thumb')}></button>`)}
+      ${recent.view(others.map(item=>({id:item.id,title:tr('othersOpen',{title:item.title,date:stamp(item.updatedAt||item.createdAt)}),open:()=>works.action('choose',item.id),
+        art:html`<img loading="lazy" alt="" src=${p.route('jobs/'+encodeURIComponent(item.snapshot!.jobId!)+'/thumb')}>`})))}
     </aside>`;
   }
   return html`<aside class="rail" ?data-full=${p.stepNow()==='result'}>

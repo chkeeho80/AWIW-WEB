@@ -113,7 +113,7 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph };
   }
-  async function handle({ method, path, body = {} }) {
+  async function handle({ method, path, query, body = {} }) {
     const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/image\/(catalog|prepare|generate|jobs)(?:\/([^/]+))?$/);
     if (!route) return null;
     const [, environmentId, action, promptId] = route;
@@ -121,7 +121,7 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     if (action === 'catalog' && method === 'GET' && !promptId) return { data: await catalog(environmentId) };
     if (action === 'prepare' && method === 'POST' && !promptId) return { data: await prepare(environmentId, body) };
     if (action === 'generate' && method === 'POST' && !promptId) return { status: 202, data: await generate(environmentId, body) };
-    if (action === 'jobs' && method === 'GET') return { data: promptId ? await getJob(environmentId, decodeURIComponent(promptId)) : await listJobs(environmentId) };
+    if (action === 'jobs' && method === 'GET') return { data: promptId ? await getJob(environmentId, decodeURIComponent(promptId)) : await listJobs(environmentId, query) };
     throw fail(405, 'This Image action does not support that method.');
   }
   return { catalog, prepare, generate, listJobs, getJob, handle };

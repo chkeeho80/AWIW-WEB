@@ -5,7 +5,7 @@ import { live } from 'lit/directives/live.js';
 import { styleMap } from 'lit/directives/style-map.js';
 import {openLocalAi,localAiLabel} from '../../data/local-ai-setup.ts';
 import {imageProgress,jobLabel} from '../../parts/create/generation-progress.ts';
-import { base } from '../../parts/base.ts';
+import { base,motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import {workForResult} from '../../data/creation-jobs.ts';
 import { WorkMenu, workStyles } from '../../parts/create/work-menu.ts';
@@ -13,6 +13,9 @@ import { SettingsDeck, deckStyles, stageText as st } from '../../parts/create/se
 import { ImageSession, imageText as tr, type Draft, type MaterialChoice } from '../../data/create-image.ts';
 import { ImageSettings, settingsStyles } from './settings.ts';
 import {ImageSuggestions, PhotoRemix, type Recommendation} from '../../data/image-assistance.ts';
+import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
+import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
+import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import { stageStyles } from './stage.ts';
 import { createCreationSession, mountCreationScreen } from '../../../shared/creation-session.js';
@@ -55,10 +58,12 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,deckStyles,settingsStyles,stageStyles];
+  static styles=[base,controls,workStyles,deckStyles,settingsStyles,railStyles,resultActionStyles,stageStyles,restStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
+  private recentRail=new Recent(()=>this.requestUpdate());
+  private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
   private suggestions!:ImageSuggestions;
   private remix!:PhotoRemix;
@@ -83,7 +88,7 @@ class CreateImage extends LitElement {
     if(this.mounted && (reason as Error)?.name!=='AbortError'){this.s.error=errorText(reason);this.requestUpdate()}
   };
   private resetView(){
-    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.category='';this.query='';
+    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.recentRail.fold();this.category='';this.query='';this.rest.settle(this.root);
     this.deck.open=false;
     for(const details of this.root.querySelectorAll('details'))details.open=false;
   }
@@ -161,7 +166,7 @@ class CreateImage extends LitElement {
     this.s.peek=undefined;work.draft.prompt=value.text.slice(0,262144);
     if(typeof value.negativePrompt==='string')work.draft.negativePrompt=value.negativePrompt.slice(0,262144);
     work.remix={appliedProof:null};
-    this.save();return true;
+    this.rest.wake();this.save();return true;
   }
   async openSettings(value:{generation:unknown;name?:string}){
     const settings=imageGenerationSettings(value?.generation);
@@ -259,18 +264,20 @@ class CreateImage extends LitElement {
       })}</div>
     </section>`;
   }
+  private mood?:number;
   private sheet(){
     const {draft:d,catalog}=this.s;
     const w=Math.max(1,d.width),h=Math.max(1,d.height);
     return html`<div class="paper-wrap">
-      <div class="paper" style=${styleMap({'--aspect':String(w/h)})}
-        @pointermove=${tiltStage} @pointerleave=${tiltStage}>
-        <div class="lights"><i></i><i></i><i></i></div>
+      <div class="paper" data-lean data-mood=${this.mood??nothing} style=${styleMap({'--aspect':String(w/h)})}>
+        <div class="lights"><i></i><i></i><i></i></div><i class="sheen"></i>
         <div class="copy"><h3>${st('startTitle')}</h3><p>${st('sheetHelp')}</p></div>
         <footer><button @click=${()=>this.deck.show('model')}>${catalog?this.settings.modelLabel(this.s):nothing}</button>
-          <span>${w} × ${h} · ${st('sheetSteps',{steps:d.generation.steps})}</span></footer>
+          <span>${w} × ${h} · ${st('sheetSteps',{steps:d.generation.steps})}</span></footer><i class="flash"></i>
       </div><small>${ratio(w,h)}</small></div>
-      <div class="ideas">${starterIdeas.map(([key,value])=>html`<button ?disabled=${!!d.prompt.trim()} @click=${()=>{
+      <div class="ideas">${starterIdeas.map(([key,value],n)=>html`<button ?disabled=${!!d.prompt.trim()}
+        @pointerenter=${()=>{this.mood=n;this.requestUpdate()}} @pointerleave=${()=>{this.mood=undefined;this.requestUpdate()}} @click=${()=>{
+        if(!motionReduced())this.root.querySelector('.flash')?.animate({opacity:[0,.32,0],offset:[0,.18,1]},900);
         d.prompt=value;this.save();this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus();
       }}>${st(key)}</button>`)}
         <button @click=${()=>this.root.querySelector<HTMLInputElement>('[type=file]')?.click()}>
@@ -418,7 +425,7 @@ class CreateImage extends LitElement {
     const workflow=job.graph||job.prompt;
     return html`${file||preview?html`<img class="wash" src=${file?.url||preview.url} alt="">`:nothing}
       <div class="result-frame">
-      ${file||preview?html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`:nothing}
+      ${file||preview?keyed(file?.url,html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`):nothing}
       ${ahead?.status==='running'?imageProgress(ahead,tr):nothing}
       ${job.error||imageProgress(job,tr)}
       ${file?html`<span class="review"></span>`:nothing}
@@ -452,7 +459,7 @@ class CreateImage extends LitElement {
       <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3Q2 2 3 2H12L16 6V15Q16 16 15 16H3Q2 16 2 15Z M5 2V7H12V2M5 16V10H13V16"/></svg>
     </button>
     ${s.stoppable?html`<button ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
-    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()} @click=${()=>s.generate(()=>this.validate()).then(id=>{if(id){this.releasePhoto();this.requestUpdate()}})}>
+    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()} @click=${()=>s.generate(()=>{const ok=this.validate();if(ok)this.rest.settle(this.root);return ok}).then(id=>{if(id){this.releasePhoto();this.requestUpdate()}})}>
         <svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M4 2 14 8 4 14Z"/></svg>${tr(s.dispatching?'submitting':'generate')}</button>`;
   }
   render(){
@@ -461,21 +468,20 @@ class CreateImage extends LitElement {
     const hint=s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session)}
-      <section class="stage" @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>
-        <aside class="history">${s.jobs.map(job=>html`<button aria-pressed=${!s.peek&&job===s.selected} @click=${()=>{
+      <section class="stage" @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>
+        <aside class="history">${s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:!s.peek&&job===s.selected,open:()=>{
           if(s.dispatching||this.remix.busy)return;
           s.peek=undefined;this.releasePhoto();w.selectedId=job.promptId;w.file=0;this.save();void s.poll();
-        }}>${imageOutputFiles(job)[0]?html`<img src=${imageOutputFiles(job)[0].url} loading="lazy" alt=${tr('result')}>`:jobLabel(job.status,tr)}</button>`)}
-          ${s.others.length?html`<small>${st('otherRecent')}</small>`:nothing}
-          ${s.others.map(job=>html`<button aria-pressed=${s.peek?.promptId===job.promptId} ?disabled=${!this.usable()} @click=${()=>this.recent(job.promptId).catch(this.report)}>
-            <img src=${imageOutputFiles(job)[0].url} loading="lazy" alt=${st('otherRecent')}></button>`)}
+        },...file?{art:html`<img src=${file.url} loading="lazy" alt="">`}:{name:jobLabel(job.status,tr)}})})}
+          ${this.recentRail.view(s.others.map(job=>({id:job.promptId,title:job.settings?.prompt||st('otherRecent'),pressed:s.peek?.promptId===job.promptId,
+            disabled:!this.usable(),open:()=>this.recent(job.promptId).catch(this.report),art:html`<img src=${imageOutputFiles(job)[0].url} loading="lazy" alt="">`})))}
         </aside>
         ${this.result()}
       </section>
-      <section class="dock" data-sf-composer ?data-expanded=${this.deck.open}>
+      <section class="dock" data-sf-composer ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(!!(w.selectedId||s.peek||s.busy))}>
         ${this.deck.controls(this.settings.chips(s),keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
         ${this.category?this.materialPane():this.proposals()}
-        <textarea class="prompt" required aria-label=${tr('positive')} data-work-writing data-ci-field="prompt" maxlength="262144" rows="1" placeholder=${tr('positivePlaceholder')}
+        <textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
           .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;this.suggestions.schedule(s,e as InputEvent);this.save()}}></textarea>
         <footer class="actions">
           <div class="materials-line">${MATERIAL_CATEGORIES.map(key=>{

@@ -71,7 +71,7 @@ export const fileStyle=css`
   .delete-preview figure { grid-area:1/1; position:relative; margin:0; width:200px; height:200px; overflow:hidden; border-radius:var(--radius-16);
     display:grid; place-items:center; background:var(--color-file-stack); box-shadow:var(--shadow-file-stack);
     transform:translateX(calc(var(--offset)*34px)) rotate(calc(var(--offset)*7deg)); }
-  @media (prefers-reduced-motion:no-preference) {
+  @container style(--motion:full) {
     /* Stagger the entrance only. The resting card must paint its image without a retained animation. */
     .delete-preview figure { animation:file-deal .42s cubic-bezier(.2,.9,.2,1) backwards;
       transition:transform .26s cubic-bezier(.4,0,.6,1),opacity .26s,filter .26s; }

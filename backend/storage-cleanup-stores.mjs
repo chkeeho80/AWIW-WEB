@@ -115,6 +115,7 @@ export async function ownerSources(dataDir) {
     if (db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='comfy_state'").get()) for (const row of db.prepare('SELECT body FROM comfy_state').iterate()) yield { label: 'comfy/state.sqlite3:comfy_state', group: 'history', text: row.body };
   } });
   for (const [file, group] of [[at('comfy', 'motion', 'jobs.json'), 'live'], [at('voice', 'state.json'), 'live'], [at('edit-video', 'state.json'), 'live'], [at('mcp-composers', 'state.json'), 'history']]) sources.push({ label: rel(file), group, file });
+  // comfy/video-projects is there only while those old works have not been brought into works.sqlite3.
   for (const [folder, group] of [[at('comfy', 'video-projects'), 'live'], [at('comfy', 'video-deliveries'), 'live'], [at('comfy', 'video-upscale-results'), 'live'], [at('comfy', 'voice-video'), 'live'],
     [at('director-canvas'), 'live'], [at('synavique'), 'live'], [at('voice-character'), 'live'], [at('voice-video-save'), 'live'], [at('music-lyric-timing'), 'live'], [at('home'), 'live'], [at('youtube'), 'live'],
     [at('character-studio'), 'live'], [at('director-film-save'), 'live'], [at('mcp-operations'), 'history'], [at('composer-work-archive'), 'archive']]) sources.push({ label: rel(folder), group, directory: folder, accept: textFile });
@@ -123,7 +124,7 @@ export async function ownerSources(dataDir) {
 
 /**
  * Which of these job numbers (promptIds) a live or binned record still names: works and their bin, canvas boards,
- * video projects, motion, voice, characters, picture edits and every other owner record above. The job history
+ * motion, voice, characters, picture edits and every other owner record above. The job history
  * itself, deleted-work archives and the gallery do not hold a job, so a work deleted for good lets its jobs go.
  * Throws when a record cannot be read: the caller then keeps every job.
  */

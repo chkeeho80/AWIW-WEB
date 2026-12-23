@@ -29,7 +29,7 @@ export function mountCharacterScene(root) {
   let rows = null, maskW = 0, curvyMask = false, parts = null, motes = null;
   let state = { mode: 'who', build: 'athletic' }, width = CHARACTER_STAGE_BUILDS.athletic, alpha = 1, alphaTarget = 1, spin = 0;
   let frame = 0, on = false, last = 0, W = 0, H = 0, flying = null;
-  const reduced = () => html.dataset.motion === 'reduced' || (html.dataset.motion !== 'full' && matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const reduced = () => html.dataset.motion === 'reduced';
   const palette = () => PALETTE.dark;
 
   // Rows of the figure's silhouette at a small fixed size: every particle keeps its place across a row, so a new build flows.

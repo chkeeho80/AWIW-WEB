@@ -199,7 +199,7 @@ export const styles = css`
   .ld-vacant p{ margin:0 0 18px; color:var(--color-table-loading); font-size:var(--font-size-14); line-height:1.6; }
   .ld-vacant button{ height:40px; padding:0 20px; border-radius:var(--radius-pill); background:var(--color-library-accent); color:var(--color-table-dark); font-weight:600; }
   .ld-stage.is-vacant :is(.ld-ring,.ld-hero,.ld-hero-text,.ld-scrub){ opacity:.12; transition:opacity .5s; }
-  @media (prefers-reduced-motion:reduce){.ld-hero-text>*,.ld-vacant-slot{ animation:none; }}
+  @container style(--motion:reduced){.ld-hero-text>*,.ld-vacant-slot{ animation:none; }}
 
   .ld-side button.is-on{ color:var(--color-table-dark); background:var(--color-library-accent); }
   .library-dial.is-picking .ld-stage.is-detail .ld-tray{ display:none; }

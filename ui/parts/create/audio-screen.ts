@@ -1,4 +1,5 @@
 import {LitElement} from 'lit';
+import {Recent} from './recent.ts';
 import {SettingsDeck} from './settings-deck.ts';
 import type {createCreationSession} from '../../../shared/creation-session.js';
 
@@ -13,7 +14,7 @@ export abstract class AudioCreationScreen<T extends AudioSession> extends LitEle
   protected deck!:SettingsDeck;
   protected lifetime=new AbortController();
   protected started=false;
-  protected expanded=false;
+  protected recentRail=new Recent(()=>this.requestUpdate());
   protected get root(){return this.shadowRoot!}
   protected startAudio(storage:Storage|null){
     this.deck=new SettingsDeck(this.root,()=>{this.requestUpdate();return this.updateComplete});

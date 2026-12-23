@@ -7,14 +7,3 @@ export function assertCurrentVideoSettings(settings) {
     });
   }
 }
-
-export function assertCurrentVideoRenderer(renderer) {
-  if (renderer !== undefined && renderer !== null) {
-    throw Object.assign(new Error(renderer?.engine === 'h3-relay'
-      ? 'The H3 Relay renderer has been retired. Existing results are preserved. Prepare this work with an available model before generating again.'
-      : 'Choose the supported native video renderer.'), {
-      statusCode: renderer?.engine === 'h3-relay' ? 410 : 400,
-      code: renderer?.engine === 'h3-relay' ? 'retired_video_renderer' : 'unsupported_video_renderer',
-    });
-  }
-}

@@ -27,7 +27,7 @@ export function composerWorkEntry(hash='',kind='') {
   if(!expected.includes(route))return null;
   const work=params.get('work');
   if(work&&/^[A-Za-z0-9_-]{1,100}$/.test(work))return {work};
-  if(['image','music','voice'].includes(kind)&&params.get('newWork')==='1')return {idea:(params.get('idea')||'').slice(0,2000)};
+  if(['image','music','voice','video'].includes(kind)&&params.get('newWork')==='1')return {idea:(params.get('idea')||'').slice(0,2000)};
   return null;
 }
 
@@ -148,7 +148,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     // readiness. Inputs already belong to this work during that wait, so a
     // reload or navigation must be able to cache them before readiness ends.
     if(!draftActive)controls.fresh();
-    const pending=applySnapshot(copy(work.snapshot));appliedWorkId=work.id;
+    const pending=applySnapshot(copy(work.snapshot));appliedWorkId=work.id;openedAs={id:work.id,key:changeKey(getSnapshot())};
     return pending;
   }
   async function reconcile(remote,{own,adoptRemote=false,protectActive=false,preserveWorkspace=false,baseline=committed?.state}={}){
@@ -261,7 +261,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     }
     else{
       const snapshot=await createSnapshot();if(own!==lifecycle||!snapshot||typeof snapshot!=='object')return;
-      const field=kind==='image'?'prompt':kind==='voice'?'text':'style';
+      const field=['image','video'].includes(kind)?'prompt':kind==='voice'?'text':'style';
       snapshot.draft={...snapshot.draft,[field]:entry.idea};
       applied=await createWork({snapshot});
     }

@@ -124,7 +124,7 @@ export const styles = css`
   @media(max-width:1630px) { .lt-lens-label {display:none;} }
   @media(max-width:1390px) { [data-lt-reminique] span {display:none;} }
   @media(max-width:1270px) { .lt-lens {gap:4px;} .lt-find input {width:150px;} }
-  @media(prefers-reduced-motion: reduce) {
+  @container style(--motion:reduced) {
     .lt-cell, .lt-cell img, .lt-word, .lt-landing, .lt-descend,
     .lt-canvas, .lt-top, .lt-id, .lt-lens, .lt-hint { transition-duration:.01s; }
   }

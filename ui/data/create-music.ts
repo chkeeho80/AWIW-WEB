@@ -297,7 +297,7 @@ export class MusicSession{
     const w=this.work,token=++this.history,current=()=>token===this.history;
     if(!w.environmentId)return false;
     try{
-      const page=await creationJobs<Job>(w,env=>this.request(base(env)+'/music/jobs'),j=>!!musicFile(j),tr('historyError'),current);
+      const page=await creationJobs<Job>(w,(env,own)=>this.request(base(env)+'/music/jobs'+own),j=>!!musicFile(j),tr('historyError'),current);
       if(!page||!current())return false;
       const {list,deleted,others}=page;
       const ids=new Set([w.selectedJobId,...this.jobs.filter(active).map(x=>x.promptId)]);

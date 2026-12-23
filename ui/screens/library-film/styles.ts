@@ -167,8 +167,8 @@ export const styles = css`
   .library-canvas.is-narrow .lc-ing-pic{ width:calc(80px*var(--k)); height:calc(60px*var(--k)); }
   .library-canvas.is-narrow .lc-ing.is-person .lc-ing-pic{ width:calc(60px*var(--k)); margin:0 calc(10px*var(--k)); }
   .library-canvas.is-narrow .lc-foot span:not(.lc-grow){ display:none; }
-  @media (prefers-reduced-motion:reduce){.lc-wires path{ stroke-dashoffset:0; }.lc-wires circle{ opacity:.95; }.lc-poster{ opacity:1; transform:none; }}
-  @media (prefers-reduced-motion:no-preference){
+  @container style(--motion:reduced){.lc-wires path{ stroke-dashoffset:0; }.lc-wires circle{ opacity:.95; }.lc-poster{ opacity:1; transform:none; }}
+  @container style(--motion:full){
     .lc-glow { transition:background-image 1.2s ease; }
     .lc-word { transition:color .15s; }
     .lc-go { transition:filter .15s; }

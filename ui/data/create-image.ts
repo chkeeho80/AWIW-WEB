@@ -195,13 +195,15 @@ export class ImageSession {
     }catch(e){if(seq===this.query){this.catalog=undefined;this.error=reportEngineError(work.environmentId,e)?'':message(e)}return false}
     finally{if(seq===this.query){this.loading=false;this.asked=true;this.notify(false)}}
   }
+  // What the last read of the results failed with. It goes away by itself once they can be read again.
+  private historyError='';
   async poll(background=false){
     clearTimeout(this.timer);
     const work=this.work,seq=++this.history;
 
     const current=()=>seq===this.history;
     try{
-      const page=await creationJobs<Job>(work,env=>this.request(path(env)+'/image/jobs'),
+      const page=await creationJobs<Job>(work,(env,own)=>this.request(path(env)+'/image/jobs'+own),
         job=>imageOutputFiles(job).length>0,imageText('historyError'),current);
       if(!page||!current())return false;
       const {list,deleted,others}=page;
@@ -239,8 +241,10 @@ export class ImageSession {
         this.others=others.filter((_,i)=>alive[i]);
         if(this.peek&&!this.others.some(job=>job.promptId===this.peek?.promptId))this.peek=undefined;
       }
+      if(this.error===this.historyError)this.error='';
+      this.historyError='';
       return true;
-    }catch(e){if(current())this.error=message(e);return false}
+    }catch(e){if(current())this.error=this.historyError=message(e);return false}
     finally{
       if(current()){
         this.schedulePoll();

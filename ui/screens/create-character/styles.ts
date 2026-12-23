@@ -52,8 +52,10 @@ export const styles=css`
   .heard strong {font-size:var(--font-size-character)}
   .heard h3 {color:var(--character-warm)}
   .heard p {font-size:var(--font-size-18)}
-  .stage:not(.who) {background:var(--character-light)}
-  .behind {position:absolute;left:4.5%;bottom:5%;font-size:var(--font-size-character-wall);font-weight:800;line-height:.84;letter-spacing:-.06em;opacity:.32;white-space:nowrap;max-width:60%;overflow:hidden;pointer-events:none}
+  .stage:not(.who)::before {content:'';position:absolute;inset:0;background:var(--character-light)}
+  .behind {position:absolute;left:4.5%;bottom:5%;font-size:var(--font-size-character-wall);font-weight:800;line-height:.84;letter-spacing:-.06em;padding-right:.08em;opacity:.32;white-space:nowrap;max-width:60%;overflow:hidden;pointer-events:none;transform-origin:0 100%}
+  .room[data-at="1"] .behind {transform:scale(1.2) translate(-5%,3%);opacity:.2}
+  .room[data-at="2"] .behind {transform:scale(1.5) translate(-11%,8%);opacity:.1}
   .person,.portrait,.cr-cand {position:absolute;top:22px;bottom:18px;left:44%;width:min(48%,60vh);transform:translateX(-50%);touch-action:pan-y}
   .portrait {left:30%;width:36%}
   .person {cursor:grab}
@@ -72,13 +74,25 @@ export const styles=css`
   .room[data-at="3"][data-side="back"] [data-at="3"][data-side="back"].is-in,.room[data-at="3"][data-side="front"] [data-at="3"][data-side="front"].is-in {opacity:1}
   .room[data-at="1"] .cs-stage-spot {transform:translateX(-50%) scale(1.9)}
   .room[data-at="2"] .cs-stage-spot {transform:translateX(-50%) scale(3.4)}
-  @media (prefers-reduced-motion:no-preference){
+  @container style(--motion:full){
     .person .cs-stage-spot {transition:transform 1.05s var(--ease-motion);transform-origin:50% 9%}
     .room:not([data-move=turn]) .cr-layer {transition:transform 1.05s var(--ease-motion),opacity .7s,filter .5s}
     .room[data-move=turn] .cr-layer:not(.is-in) {transition:filter .26s ease-in,opacity 0s .26s,transform 0s .26s}
     .room[data-move=turn] .cr-layer.is-in {transition:filter .5s ease-out .3s,opacity 0s .26s,transform 0s .26s}
     .cr-cand {transition:transform 1s var(--ease-motion),filter .8s,opacity .8s}
+    .behind {transition:transform 1.1s var(--ease-motion),opacity .9s}
+    .room[data-move=turn]::before {animation:dip .8s ease}
+    .words,.pick-note {animation:rise .7s var(--ease-motion)}
+    .tray,.sentence>span,.notes,.archive button {animation:rise .4s var(--ease-motion)}
+    .finder {animation:hear .7s var(--ease-motion)}
+    .scan {animation:scan 2.6s cubic-bezier(.45,0,.55,1) infinite}
   }
+  /* While the view in front is made, a line of light passes down the figure again and again. */
+  .scan {position:absolute;inset:4% 14% auto;height:2px;border-radius:var(--radius-pill);pointer-events:none;background:var(--character-scan);box-shadow:var(--shadow-character-scan)}
+  .pick>.scan {inset-inline:36% 48%}
+  @keyframes scan {0% {top:4%;opacity:0}12%,88% {opacity:1}100% {top:97%;opacity:0}}
+  @keyframes dip {35% {opacity:.25}}
+  @keyframes hear {from {opacity:0;translate:-24px 0}}
 
   .pick-note,.cr-walk {position:absolute;top:50%;transform:translateY(-50%);right:4.5%;width:min(380px,25%);max-height:calc(100% - 120px);overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere}
   .pick-note {width:min(420px,27%)}
@@ -97,7 +111,7 @@ export const styles=css`
   .wave i {width:2px;background:currentColor;border-radius:var(--radius-pill)}
   .audition {width:100%}
   .audition span:first-child {display:block;max-height:3em;overflow:auto}
-  @media (prefers-reduced-motion:no-preference){
+  @container style(--motion:full){
     .audition[data-playing=true] i,[data-say=on] .heard i {animation:pulse .52s ease-in-out infinite alternate}
   }
   @keyframes pulse {to {transform:scaleY(.22)}}
@@ -160,5 +174,5 @@ export const styles=css`
     .cr-walk>button {flex-wrap:wrap}
     .cr-cand.is-in[data-p="2"] {pointer-events:none}
   }
-  @media (prefers-reduced-motion:reduce){.cr-walk>button,.pick-note button,.turn i::after,.cr-walk>button::before,.candidate-list button::before {transition:none}}
+  @container style(--motion:reduced){.cr-walk>button,.pick-note button,.turn i::after,.cr-walk>button::before,.candidate-list button::before {transition:none}}
 `;

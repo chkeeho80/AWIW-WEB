@@ -167,5 +167,5 @@ export const pickerStyles=css`
   .picker-list img {width:100%;min-height:0;object-fit:cover;flex:1;border-radius:var(--radius-8)}
   .picker-actions {display:flex;justify-content:center;align-items:center;gap:14px}
   .picker-actions button {min-width:32px;min-height:32px;border:1px solid var(--create-line);border-radius:var(--radius-pill)}
-  @media(prefers-reduced-motion:no-preference){.picker-list button {transition:transform .22s,scale .22s}}
+  @container style(--motion:full){.picker-list button {transition:transform .22s,scale .22s}}
 `;

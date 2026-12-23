@@ -1,8 +1,10 @@
 import {html,nothing,svg} from 'lit';
+import {keyed} from 'lit/directives/keyed.js';
 import {live} from 'lit/directives/live.js';
 import {tr,vs,clock,takeIdentity,voiceBars,whenLabel,voiceSentences,WAYS,STARTERS,phase,active,hasSavedResult,resultModel} from '../../../shared/voice-authoring.js';
 import {base} from '../../../shared/voice-audition.js';
 import {runAudio,type VoiceSession,type VoiceRun} from '../../data/create-voice.ts';
+import {stageText} from '../../parts/create/settings-deck.ts';
 import {chooseAudio} from './settings.ts';
 
 export function welcome(s:VoiceSession,focus:()=>void){
@@ -46,7 +48,7 @@ export function casting(s:VoiceSession){
       ${button('cast-pick',vs('castOther'))}
     </div>
     ${run?html`<p>${run.line}</p>
-      ${run.candidates.map((row,i)=>html`<article class="candidate">
+      ${run.candidates.map((row,i)=>html`<article class="candidate" data-status=${row.status}>
         <div><b>${i+1} · ${row.label}</b><p>${row.note||row.how}</p></div>
         ${row.status==='complete'?html`<video controls playsinline preload="metadata" aria-label=${vs('castListen',{label:row.label})}
           src=${base+'/auditions/'+encodeURIComponent(run.id)+'/candidates/'+i+'/video'}></video>
@@ -79,7 +81,7 @@ export function listen(s:VoiceSession,choose:()=>void,pick:()=>void,read:()=>voi
   </button>`;
   const recording=m.status==='recording';
   return html`<input type="file" accept="audio/*" hidden data-voice-file @change=${(e:Event)=>chooseAudio(s,e,'source')}>
-    ${s.recording||s.uploading?html`<div class="intro"><small>${vs('listenKicker')}</small>
+    ${s.recording||s.uploading?html`<div class="intro" data-live><small>${vs('listenKicker')}</small>
       <h2>${vs(s.uploading?'listenUploading':recording?'listenRecording':m.status==='requesting'?'listenOpening':'listenPreparing')}</h2>
       <p>${clock(m.elapsedSeconds)} / 2:00</p><div class="row">
         ${recording?html`<button class="run" data-stop @click=${()=>s.finishRecording()}>${vs('listenStop')}</button>`:nothing}
@@ -122,12 +124,12 @@ export function playback(s:VoiceSession,job:VoiceRun,caption:number,audio?:HTMLA
   const take=tr('takeTitle',{number}),file=(s.work.resultName.trim()||take).replace(/[\\/:*?"<>|]+/g,' ')+'.wav';
   const traits=[voice.meta[0]&&tr(voice.meta[0]),voice.meta[1]&&vs('nativeVoice',{language:tr(voice.meta[1])}),
     job.settings?.language&&vs('readsIn',{language:tr(job.settings.language)}),job.settings?.instruct].filter(Boolean);
-  const meta=[s.peek?vs('otherWorks'):take,resultModel(job),job.result?.duration&&clock(job.result.duration),
+  const meta=[s.peek?stageText('otherRecent'):take,resultModel(job),job.result?.duration&&clock(job.result.duration),
     whenLabel(Date.parse(job.completedAt||job.updatedAt||job.createdAt||'')),hasSavedResult(job)&&tr('saved')].filter(Boolean);
   const playing=audio&&!audio.paused;
-  return html`<div class="takes playback">
+  return html`<div class="takes playback" ?data-speaking=${playing||active(job)}>
     <header><svg class="signature" viewBox="0 0 70 60" aria-hidden="true">
-      ${voiceBars(voice.id||voice.name,7).map((level:number,i:number)=>svg`<rect x=${i*10} y=${(1-level)*26} width="7" height=${level*52+6} rx="3" fill="currentColor"></rect>`)}
+      ${voiceBars(voice.id||voice.name,7).map((level:number,i:number)=>svg`<rect style=${"--i:"+i} x=${i*10} y=${(1-level)*26} width="7" height=${level*52+6} rx="3" fill="currentColor"></rect>`)}
     </svg><div><h2>${voice.name||resultModel(job)}</h2><p>${traits.join(' · ')}</p></div>
       <span>${meta.join(' · ')}</span></header>
     ${url?html`<div class="transport">
@@ -141,9 +143,9 @@ export function playback(s:VoiceSession,job:VoiceRun,caption:number,audio?:HTMLA
         </svg>
       </button></div>
       <audio data-take preload="metadata" src=${url} @error=${()=>s.fail(Error(tr('playbackError')))}></audio>
-      <div class="subtitles" title=${vs('subsEstimate')}>
+      ${keyed(caption,html`<div class="subtitles" title=${vs('subsEstimate')}>
         <p>${lines[caption-1]}</p><p class="caption">${lines[caption]||lines[0]}</p><p>${lines[caption+1]}</p>
-      </div>
+      </div>`)}
       <div class="row">${volume}<a href=${url} download=${file}>${vs('downloadWav')}</a>
         ${!s.peek?html`<button data-library @click=${()=>s.ctx.navigate?.('assets','music')}>${tr('library')}</button>`:nothing}
       </div>`:job.status==='complete'?tr('playbackError'):progress(job)}

@@ -6,6 +6,7 @@ import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
 import '../../parts/create/comfy-off.ts';
+import {Recent,railStyles} from '../../parts/create/recent.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck,deckStyles} from '../../parts/create/settings-deck.ts';
 import {MotionSession,type MotionContext,type InputMethod,type Role} from '../../data/create-motion.ts';
@@ -18,7 +19,8 @@ import {bottom,frame,notice,trim} from './stage.ts';
 import {MotionStage} from './player.ts';
 
 class CreateMotion extends LitElement{
-  static styles=[base,controls,createStyles,workStyles,deckStyles,dialStyles,motionStyles];
+  static styles=[base,controls,createStyles,workStyles,deckStyles,dialStyles,railStyles,motionStyles];
+  private recentRail=new Recent(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('motion',row));
   private deck!:SettingsDeck;
   private stage!:MotionStage;
@@ -88,7 +90,7 @@ class CreateMotion extends LitElement{
       <div class="viewport" ?inert=${this.deck.open}>
         <div class="bench" data-cmw data-step=${step} data-view=${v.view}>
           <div class="scene" data-cmw-scene aria-hidden="true"><i data-beam="ref"></i><i data-beam="base"></i><i class="cmw-floor"></i><canvas></canvas></div>
-          ${notice(s)}${takes(s)}
+          ${notice(s)}${takes(s,this.recentRail)}
           <header class="hello" data-cmw-box="hello" ?inert=${step!=='empty'}>
             <em>${tr('helloKicker')}</em><h2>${tr(swap?'helloTitleSwap':'helloTitle')}</h2><p>${tr(swap?'helloHelpSwap':'helloHelp')}</p>
           </header>

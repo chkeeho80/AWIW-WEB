@@ -17,15 +17,23 @@ export const musicStylesheet=css`
   .turntable {width:min(100%,442px);position:relative;aspect-ratio:1;justify-self:end;filter:drop-shadow(0 32px 28px var(--music-label-core))}
   .vinyl {position:absolute;inset:0;display:grid;place-items:center;border-radius:var(--radius-pill);background:var(--music-vinyl);box-shadow:var(--shadow-music-disc)}
   .label {width:34%;aspect-ratio:1;border-radius:var(--radius-pill);display:grid;place-items:center;position:relative;font-size:var(--font-size-10);font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding-top:12%;color:color-mix(in srgb,var(--music-label-core) 66%,transparent);background:radial-gradient(circle at 35% 28%,color-mix(in srgb,var(--tint) 60%,var(--create-paper)),var(--tint) 62%,color-mix(in srgb,var(--tint) 65%,var(--music-label-core)))}
-  .label::before {content:'';position:absolute;inset:46%;background:var(--music-label-core);border-radius:var(--radius-pill)}
-  .arm {position:absolute;top:-5%;left:94%;width:22%;color:var(--music-arm);fill:currentColor;transform-origin:50% 6%;transition:transform var(--duration-slow)}
+  .label::after {content:'';position:absolute;inset:46%;background:var(--music-label-core);border-radius:var(--radius-pill)}
+  .arm {position:absolute;top:-5%;left:94%;width:22%;color:var(--music-arm);fill:currentColor;transform-origin:50% 6%;transition:transform 1.1s cubic-bezier(.3,.7,.2,1)}
   .arm circle:first-child {fill:var(--create-surface)}
-  [data-playing=true] .arm {transform:rotate(29deg)}
-  @media (prefers-reduced-motion:no-preference){
-    .vinyl {animation:spin 3.8s linear infinite paused}
-    [data-playing=true] .vinyl {animation-play-state:running}
+  /* While a song is made the needle comes down on the record, and the record turns fast under a glowing label. */
+  [data-spinning] .arm {transform:rotate(29deg)}
+  .gleam,.label::before {position:absolute;inset:0;border-radius:var(--radius-pill)}
+  .gleam {background:conic-gradient(transparent 0 8%,color-mix(in srgb,var(--tint) 24%,transparent) 12%,transparent 18% 50%,color-mix(in srgb,var(--create-iris) 15%,transparent) 62%,transparent 68%)}
+  .label::before {content:'';background:conic-gradient(transparent 0 30%,color-mix(in srgb,var(--create-paper) 24%,transparent) 38%,transparent 46%)}
+  .turntable .sheen {border-radius:var(--radius-pill)}
+  @container style(--motion:full){
+    .turntable {transform:perspective(1300px) rotateX(calc(8deg + var(--tilt-x,0deg))) rotateY(calc(-10deg + var(--tilt-y,0deg)));transition:transform .7s var(--ease-motion),--tint .6s}
+    .turntable[data-lit] {transition:transform .18s linear,--tint .6s}
+    .gleam,.label::before {animation:spin 9s linear infinite}
+    [data-spinning] :is(.gleam,.label::before),[data-spinning] .label::before {animation-duration:1.8s}
+    [data-spinning] .label {animation:warm 1.8s ease-in-out infinite}
   }
-  :host-context([data-motion=reduced]) .vinyl {animation:none}
+  @keyframes warm {50% {box-shadow:var(--shadow-music-label)}}
   @keyframes spin {to {transform:rotate(1turn)}}
   .welcome,.player {width:min(470px,100%);min-width:0}
   .welcome h1,.player h2 {font-size:var(--font-size-music-title);font-weight:700;letter-spacing:-.04em;margin:0;line-height:1.22}
@@ -35,24 +43,17 @@ export const musicStylesheet=css`
   .start+.start {margin-top:10px}
   .start svg {grid-row:span 2;width:22px;height:22px}
   .start b {font-size:var(--font-size-create-prompt)}
-  .start small,.rail small {display:block;font-size:var(--font-size-12);color:var(--create-dim)}
-  .rail small {margin-top:2px;font-size:var(--font-size-11)}
+  .start small {display:block;font-size:var(--font-size-12);color:var(--create-dim)}
   .welcome .ideas {margin:18px 0;justify-content:flex-start}
   .ideas i,.welcome footer::before {display:inline-block;width:8px;height:8px;background:var(--tint);border-radius:var(--radius-pill);color:var(--tint);box-shadow:var(--shadow-create-dot)}
   .ideas [aria-pressed=true] {color:var(--tint);border-color:currentColor}
   .welcome footer {font-size:var(--font-size-11);font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--create-dim)}
   .welcome footer::before {content:'';background:currentColor;margin-right:7px;box-shadow:none}
-  .rail {position:absolute;left:var(--work-inset);top:0;max-height:100%;width:236px;display:grid;gap:2px;overflow:auto;scrollbar-width:none;padding-bottom:24px;color:var(--create-muted);font-size:var(--font-size-11)}
-  .rail p {padding:14px 10px 4px;font-weight:600}
-  .rail button {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px;padding:8px 10px;border-radius:var(--radius-12);text-align:start;transition:background var(--duration-fast)}
-  .rail [aria-pressed=true] {background:color-mix(in srgb,var(--music-light) 11%,transparent)}
-  .rail b {display:block;font-size:var(--font-size-13);font-weight:500;color:var(--create-paper)}
-  .rail :is(b,small) {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .rail .more {display:block}
-  .mark {display:flex;align-items:center;justify-content:center;gap:2.5px;width:34px;height:34px;border-radius:var(--radius-10);background:linear-gradient(160deg,color-mix(in srgb,var(--music-light) 20%,var(--create-surface)),var(--create-surface) 70%);border:1px solid color-mix(in srgb,var(--music-light) 24%,transparent)}
+  .rail {position:absolute;left:var(--work-inset);top:-6px;max-height:100%;width:236px;display:grid;grid-template-columns:minmax(0,1fr);gap:2px;overflow:auto;scrollbar-width:none;padding-bottom:24px}
+  .mark {flex:none;display:flex;align-items:center;justify-content:center;gap:2.5px;width:34px;height:34px;border-radius:var(--radius-10);background:linear-gradient(160deg,color-mix(in srgb,var(--music-light) 20%,var(--create-surface)),var(--create-surface) 70%);border:1px solid color-mix(in srgb,var(--music-light) 24%,transparent)}
   .mark i {width:3px;border-radius:var(--radius-pill);background:linear-gradient(var(--music-light),var(--music-dream))}
   @keyframes level {to {transform:scaleY(.4)}}
-  @media (prefers-reduced-motion:no-preference){.mark[data-busy] i {animation:level .6s ease-in-out infinite alternate}.mark i:nth-child(2n) {animation-delay:-.4s}}
+  @container style(--motion:full){.mark[data-busy] i {animation:level .6s ease-in-out infinite alternate}.mark i:nth-child(2n) {animation-delay:-.4s}}
   .tools {position:absolute;right:22px;top:50%;translate:0 -50%;display:grid;gap:8px}
   .tools hr {width:100%;margin:0;border:0;border-top:1px solid var(--create-line)}
   .tools :is(button,a) {display:grid;place-items:center;width:34px;height:34px;border-radius:var(--radius-8);border:1px solid var(--create-line);background:var(--create-surface);color:var(--create-paper);transition:background var(--duration-fast)}
@@ -74,7 +75,7 @@ export const musicStylesheet=css`
   audio[data-source] {width:100%;height:42px;color-scheme:dark}
   .actions {display:flex;gap:8px;flex-wrap:wrap}
   .actions button,.actions a,details button,.writer article button,dialog button {font-size:var(--font-size-create-compact);color:var(--create-paper);padding:7px 10px;border-radius:var(--radius-8);background:var(--create-surface);text-decoration:none}
-  .start:hover,.story:hover,.actions button:hover,.rail button:hover,dialog button:hover {background:var(--create-line)}
+  .start:hover,.story:hover,.actions button:hover,dialog button:hover {background:var(--create-line)}
 
   .dock {--stage-height:calc(100cqh - 126px)}
   .idea-field {display:flex;align-items:center;gap:7px}
@@ -126,7 +127,7 @@ export const musicStylesheet=css`
   .page header span {margin-left:auto}
   .paper {position:relative;background:var(--music-note-page);box-shadow:var(--shadow-create-sheet);border-radius:var(--radius-12);padding:56px 30px 20px 85px;min-height:0;overflow:hidden;--ink-font:var(--font-family-notebook);--ink-size:var(--font-size-music-pen)}
   .paper[data-font=plain] {--ink-font:var(--font-family-ui);--ink-size:var(--font-size-18);--music-rule:var(--music-rule-plain)}
-  .paper:not(:focus-within) {transform:perspective(1300px) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));transition:transform var(--duration-base)}
+  .paper:not(:focus-within) {transform:perspective(1300px) rotateX(calc(var(--tilt-x,0deg)*.57)) rotateY(calc(var(--tilt-y,0deg)*.55));transition:transform var(--duration-base)}
   .intro {display:none}
   .story {transition:transform var(--duration-base)}
   .story small {display:block;overflow:hidden;max-height:0;color:var(--create-muted);transition:max-height var(--duration-base)}
@@ -150,7 +151,7 @@ export const musicStylesheet=css`
   .cm-lyric-caret {display:inline-block;width:0;height:1.35em;margin-right:-1.5px;border-left:1.5px solid currentColor;vertical-align:-.3em}
   @keyframes ink {from {color:var(--tint);text-shadow:0 0 9px currentColor}}
   @keyframes caret {50% {border-color:transparent}}
-  @media (prefers-reduced-motion:no-preference){
+  @container style(--motion:full){
     .ink i {animation:ink .8s ease-out var(--cm-ink,0s) both}
     .cm-lyric-caret {animation:caret 1.06s steps(1) infinite}
   }
@@ -181,7 +182,6 @@ export const musicStylesheet=css`
     .album {width:calc(100% - 340px);grid-template-columns:1fr 1.5fr;transform:translateX(-35px)}
     .rail {width:138px}
     .rail .mark {display:none}
-    .rail button {display:block}
     .tools {right:12px}
     .writing {gap:22px;grid-template-columns:minmax(0,1fr) 260px}
   }

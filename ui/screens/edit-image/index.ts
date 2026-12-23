@@ -1,5 +1,6 @@
 import {LitElement,html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
+import {keyed} from 'lit/directives/keyed.js';
 import {styleMap} from 'lit/directives/style-map.js';
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
@@ -10,6 +11,7 @@ import {createImageEditSourcePicker} from '../../parts/asset-picker/index.ts';
 import '../../parts/question/question.ts';
 import {signaturePlacement} from '../../../shared/signature-shape.js';
 import {Surface} from './surface.js';
+import {toolLight,placeLight} from '../../parts/edit/tool-light.js';
 import {signatureStyles,signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
 import {type CreationContext} from '../../data/creation-context.ts';
 import '../../parts/create/comfy-off.ts';
@@ -35,7 +37,7 @@ const placements=[[-330,-150,-9],[300,-140,7],[-390,90,6],[370,80,-6],[-250,10,-
 const tools=[['crop','크롭','Crop'],['tune','색보정','Adjust'],['filter','필터','Filter'],['lut','LUT','LUT'],['resize','크기 조절','Resize'],['signature','서명','Signature']];
 
 class EditImage extends LitElement{
-  static styles=[base,controls,workStyles,signatureStyles,style];
+  static styles=[base,controls,workStyles,signatureStyles,toolLight,style];
   w!:ImageWork;
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
   private picker?:ReturnType<typeof createImageEditSourcePicker>;
@@ -139,7 +141,7 @@ class EditImage extends LitElement{
         return html`<button title=${row.name} style=${styleMap({'--x':x+'px','--y':y+'px','--r':r+'deg','--delay':(.1+i*.07)+'s','--ratio':String(Math.min(1.6,Math.max(.66,row.width/row.height)))})}
           @click=${()=>w.incoming({assetId:row.id,name:row.name})}><img alt=${row.name} src=${'/api/gallery/images/'+encodeURIComponent(row.id)+'/thumbnail'}></button>`;
       })}</div>`}
-      <div class="plate" @pointermove=${tiltStage} @pointerleave=${tiltStage}>
+      <div class="plate" data-lean @pointermove=${tiltStage} @pointerleave=${tiltStage}>
         <strong>${ai?tr('이미지 추가','Add a picture'):tr('어떤 그림을 손볼까요?','Which picture would you like to edit?')}</strong>
         <small>${ai?tr('이미지를 추가하면 영역을 선택하고 편집할 수 있어요.','Add a picture to select an area and edit.'):tr('주변의 그림을 고르거나 아래에서 가져오세요','Choose a picture or import one below.')}</small>
       </div>
@@ -183,7 +185,7 @@ class EditImage extends LitElement{
     const w=this.w,a=w.ai;
     const {width,height}=a.source,at=(x:number,y:number)=>({left:100*x/width+'%',top:100*y/height+'%'});
     const crop=this.region?.crop;
-    return html`<div class="ai-board"><img src=${a.candidate&&!a.compare?a.candidate.url:a.source.url} alt=${a.source.name}>
+    return html`<div class="ai-board">${keyed(a.candidate?.id||a.source.url,html`<img src=${a.candidate&&!a.compare?a.candidate.url:a.source.url} alt=${a.source.name}>`)}
       <canvas ?hidden=${!!a.candidate||a.generationMode!=='masked'} @pointerdown=${this.stroke} @pointermove=${this.stroke}
        @pointerup=${this.stroke} @pointercancel=${this.stroke} @lostpointercapture=${this.stroke}
        @pointerleave=${()=>{this.root.querySelector<HTMLElement>('.brush')!.hidden=true}}></canvas>
@@ -209,7 +211,7 @@ class EditImage extends LitElement{
       <button aria-pressed=${this.surface.pan} @click=${()=>{this.surface.pan=!this.surface.pan;this.requestUpdate()}}>${tr('이동','Pan')}</button>
       <button aria-pressed=${this.histogram} @click=${()=>{this.histogram=!this.histogram;this.requestUpdate()}}>${tr('히스토그램','Histogram')}</button>
       <button aria-label=${tr('되돌리기','Undo')} @click=${()=>p?.history('undo')}>↶</button><button aria-label=${tr('다시 실행','Redo')} @click=${()=>p?.history('redo')}>↷</button></div>
-      <div class="tools">${tools.map(([key,ko,en])=>html`<button data-tool=${key} aria-pressed=${this.tool===key} @click=${()=>this.showTool(key)}>${tr(ko,en)}</button>`)}</div>
+      <div class="tools" data-light>${tools.map(([key,ko,en])=>html`<button data-tool=${key} aria-pressed=${this.tool===key} @click=${()=>this.showTool(key)}>${tr(ko,en)}</button>`)}</div>
       <div class="commands">${b.savedResult?html`<div class="saved">
         <img src=${'/api/gallery/images/'+encodeURIComponent(b.savedResult.assetId)+'/thumbnail'} alt="">${b.savedResult.width} × ${b.savedResult.height}
         ${w.ctx.gallery?html`<button @click=${()=>w.ctx.gallery(b.savedResult.assetId)}>${tr('자산','Assets')}</button>`:nothing}
@@ -305,6 +307,7 @@ class EditImage extends LitElement{
   protected updated(){
     const w=this.w;
     if(!w?.api||w.life.signal.aborted)return;
+    placeLight(this.root);
     if(w.e.mode==='ai'){
       w.guidance.update({...w.ai,environmentId:w.env.environmentId,catalog:w.catalog,blocked:!w.enabled});
     }else this.surface.refresh();

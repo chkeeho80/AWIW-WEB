@@ -7,9 +7,10 @@ import {AudioCreationScreen} from '../../parts/create/audio-screen.ts';
 import {keyed} from 'lit/directives/keyed.js';
 import {base,motionReduced} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
-import {createStyles,stageIcon} from '../../parts/create/stage.ts';
+import {createStyles,stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import {deckStyles,readiness,stageText as st} from '../../parts/create/settings-deck.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
+import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
 import {describeSavedWork} from '../../../shared/composer-work-summary.js';
@@ -58,7 +59,7 @@ const colors=['synth','ballad','rock','dream'];
 
 class CreateMusic extends AudioCreationScreen<MusicSession> {
   protected readonly storageKey=storageKey;
-  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,musicStylesheet];
+  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,musicStylesheet];
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('music',row));
   private editor?:ReturnType<typeof mountMusicLyricsEditor>;
   private book=new Notebook();
@@ -80,7 +81,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       hasAuthoredContent:(v:MusicWork)=>!!(v.draft?.lyrics?.trim()||v.materials?.theme?.trim()||v.materials?.keyphrase?.trim()||v.generationUncertain||v.writingAi?.uncertain||v.jobIds?.length||v.draft?.sourceAssetId||v.writingAi?.runIds?.length),
       getSnapshot:()=>s.work,createSnapshot:()=>s.fresh(),duplicateSnapshot:(v:MusicWork)=>s.duplicate(v),
       applySnapshot:(v:MusicWork)=>{
-        this.clear();this.face=undefined;this.expanded=false;this.deck.open=false;
+        this.clear();this.face=undefined;this.recentRail.fold();this.deck.open=false;
         s.install(v);if(this.started)return this.refresh();
       },
       isBusy:()=>this.started&&this.session.hasCurrent()&&(s.busy||s.writing.busy||s.loading&&s.work.jobIds.length>0),
@@ -162,16 +163,17 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     section.textContent=point.line?point.label:point.label?'— '+point.label+' —':'';
     if(line.textContent!==point.line){
       line.textContent=point.line;
-      if(!matchMedia('(prefers-reduced-motion: reduce)').matches)line.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
+      if(!motionReduced())line.animate([{opacity:0,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:240});
     }
     const at=a.currentTime/a.duration;
     for(const mark of this.root.querySelectorAll<HTMLElement>('[data-start]')){
       mark.toggleAttribute('data-current',at>=Number(mark.dataset.start)&&at<Number(mark.dataset.end));
     }
   }
+  private sound='';
   private record(){
-    return html`<div class="turntable" data-playing=${this.playing} aria-hidden="true">
-      <div class="vinyl"><div class="label">${musicRecipeName(this.job?.settings?.recipeId||this.s.draft.recipeId)}</div></div>
+    return html`<div class="turntable" data-lean data-tint=${this.sound||nothing} ?data-spinning=${!!this.s.running||this.s.sending} aria-hidden="true">
+      <div class="vinyl"><i class="gleam"></i><i class="sheen"></i><div class="label">${musicRecipeName(this.job?.settings?.recipeId||this.s.draft.recipeId)}</div></div>
       <svg class="arm" viewBox="0 0 60 200"><circle cx="30" cy="13" r="12"/><circle cx="30" cy="13" r="5"/>
         <path d="M30 14L48 122Q50 136 39 162" fill="none" stroke="currentColor" stroke-width="3"/><rect x="29" y="160" width="17" height="27" rx="3" transform="rotate(20 37 164)"/></svg>
     </div>`;
@@ -184,7 +186,8 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
         ${icon(key)}<b>${st(key==='lyrics'?'songHelloLyrics':'songHelloIdea')}</b>
         <small>${st(key==='lyrics'?'songHelloLyricsHelp':'songHelloIdeaHelp')}</small></button>`)}
       <div class="ideas">${colors.map(id=>html`<button data-tint=${id} ?disabled=${s.work.styleLocked}
-        aria-pressed=${s.work.sound.preset===id} @click=${()=>s.preset(id)}>
+        aria-pressed=${s.work.sound.preset===id}
+        @pointerenter=${()=>{this.sound=id;this.requestUpdate()}} @pointerleave=${()=>{this.sound='';this.requestUpdate()}} @click=${()=>s.preset(id)}>
         <i></i>${musicStyleName(musicStyles.find(item=>item.id===id))}</button>`)}</div>
       <footer>${[musicRecipeName(d.recipeId),readiness(s.asked?!!s.recipe?.ready:undefined,s.work.environmentId)].filter(Boolean).join(' · ')}　 ${st('upTo',{time:musicClock(d.maxDuration)})}</footer>
     </div>`;
@@ -271,16 +274,15 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   }
   private history(){
     const s=this.s;
-    const row=(item:Rail,other=false)=>html`<button aria-pressed=${this.job?.promptId===item.promptId}
-      ?disabled=${other&&s.busy} @click=${()=>{this.pause();void (other?this.recent(item.promptId):s.choose(item.promptId)).catch(s.fail)}}>
-      <span class="mark" ?data-busy=${['queued','pending','running'].includes(item.status)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</span>
-      <span><b>${other?musicSongTitle(item.settings)||item.name||tr('record'):st('take',{number:s.work.jobIds.indexOf(item.promptId)+1})+' · '+musicRecipeName(item.settings?.recipeId)}</b>
-      <small>${musicFile(item)?recorded(item,other):tr(item.status)}</small></span></button>`;
+    const row=(item:Rail,other=false)=>{
+      const name=other?musicSongTitle(item.settings)||item.name||tr('record'):st('take',{number:s.work.jobIds.indexOf(item.promptId)+1})+' · '+musicRecipeName(item.settings?.recipeId);
+      return {id:item.promptId,title:name,name,detail:musicFile(item)?recorded(item,other):tr(item.status),pressed:this.job?.promptId===item.promptId,disabled:other&&s.busy,
+        open:()=>{this.pause();void (other?this.recent(item.promptId):s.choose(item.promptId)).catch(s.fail)},
+        art:html`<i class="mark" ?data-busy=${['queued','pending','running'].includes(item.status)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</i>`};
+    };
     return html`<aside class="rail" aria-label=${tr('history')}>
-      ${s.jobs.map(item=>row(item))}
-      ${s.others.length?html`<p>${st('otherWorks')}</p>${(this.expanded?s.others:s.others.slice(0,4)).map(item=>row(item,true))}
-        ${s.others.length>4?html`<button class="more" aria-expanded=${this.expanded} @click=${()=>{this.expanded=!this.expanded;this.requestUpdate()}}>
-        ${st(this.expanded?'railLess':'railMore',{count:s.others.length})}</button>`:nothing}`:nothing}
+      ${s.jobs.map(item=>railResult(row(item)))}
+      ${this.recentRail.view(s.others.map(item=>row(item,true)))}
     </aside>`;
   }
   private async pick(){
@@ -330,7 +332,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
           ${(['listen','lyrics'] as const).map(face=>html`<button data-cm-face-tab=${face} aria-pressed=${this.listening===(face==='listen')}
              @click=${()=>this.tab(face)}>${icon(face)}${st(face==='listen'?'listen':'lyricsFace')}</button>`)}
         </nav>
-        <section class="listening" ?hidden=${!this.listening}>
+        <section class="listening" @pointermove=${tiltStage} @pointerleave=${tiltStage} ?hidden=${!this.listening}>
           <div class="album" ?data-finished=${!!(job&&musicFile(job))}>${job&&musicFile(job)?nothing:this.record()}${job?keyed(job.promptId,this.player(job)):this.welcome()}</div>
           ${this.history()}${this.tools(job)}
         </section>
