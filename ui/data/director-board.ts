@@ -92,6 +92,7 @@ export class DirectorBoards {
   readonly #options: Options;
   #controller: AbortController | null = null;
   #dirty = false;
+  #modelsAt = 0;
   #saveTimer: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<void> | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -365,6 +366,8 @@ export class DirectorBoards {
     const asks = JSON.stringify(data.asks || null);
     if (asks !== this.#asksSeen || this.asks.running.length && ++this.#beat % 4 === 0) { this.#asksSeen = asks; void this.readAsks().catch(() => {}); }
     if (stands() !== before) this.#changed('results');
+    // Opened while ComfyUI was off or starting: what it can make with is asked again until it answers.
+    if (!this.models.image && Date.now() - this.#modelsAt > 15000) void this.readModels();
     // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
     if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== this.board!.layoutRevision && !this.unsettled && !this.#options.handsOn()) await this.reread();
   }
@@ -400,6 +403,7 @@ export class DirectorBoards {
   get signal() { return this.#controller!.signal; }
   get modelChoices() { return new ModelChoices(this.#options.fetcher); }
   async readModels(board = this.board!) {
+    this.#modelsAt = Date.now();
     await Promise.all((['image', 'edit', 'video', 'music'] as const).map(async kind => {
       const list = await this.modelChoices.list(board.environmentId, kind).catch(() => null);
       if (list && this.#is(board.id)) { this.models = { ...this.models, [kind]: list }; this.#changed('setup'); }

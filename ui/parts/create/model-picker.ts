@@ -22,18 +22,20 @@ export type Making={
 export class ModelPicker{
   private list:ModelList|null=null;
   private key='';
+  private again=0;
   private refresh:()=>void;
   constructor(refresh:()=>void){this.refresh=refresh}
   private read(making:Making){
     const {kind,environmentId,fetcher,signal}=making,key=environmentId;
     this.key=key;
-    new ModelChoices(fetcher).list(environmentId,kind,true).then(list=>{if(!signal.aborted&&key===this.key){this.list=list;this.refresh()}},()=>{});
+    new ModelChoices(fetcher).list(environmentId,kind,true).then(list=>{if(!signal.aborted&&key===this.key){this.list=list;this.refresh()}},()=>{this.again=Date.now()+10000});
   }
   /** The name of the model in use, the same wherever the screen says it. */
   title(making:Making){const now=this.list&&making.now(this.list);return now?modelTitle(now):making.name}
   view(making:Making,off=false){
     const {environmentId,fetcher,loras}=making;
-    if(environmentId&&environmentId!==this.key){this.list=null;this.read(making)}
+    // While ComfyUI is off or starting there is no list; the screen draws anew when that changes.
+    if(environmentId&&(environmentId!==this.key||!this.list&&this.again&&Date.now()>this.again)){this.list=null;this.again=0;this.read(making)}
     const now=this.list&&making.now(this.list),name=this.title(making);
     const open=(event:Event)=>void openModelChooser({
       choices:new ModelChoices(fetcher),list:this.list,environmentId,kind:making.kind,signal:making.signal,create:true,now:making.now,values:making.values,use:making.use,

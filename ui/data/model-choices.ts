@@ -1,5 +1,6 @@
 // The models a thing can be made with (backend/model-choices.mjs), and those the person keeps with their values.
 import { appRequest } from '../../shared/app-request.js';
+import { composerHint } from '../../shared/composer-hints.js';
 
 export type ChoiceKind = 'image' | 'edit' | 'video' | 'music';
 export type ModelChoice = {
@@ -18,7 +19,7 @@ export type ModelValues = { steps?: number; cfg?: number };
 export class ModelChoices {
   readonly #fetcher?: typeof fetch;
   constructor(fetcher?: typeof fetch) { this.#fetcher = fetcher; }
-  #ask(url: string, method?: string, body?: unknown) { return appRequest(url, { fetcher: this.#fetcher, method, body }); }
+  #ask(url: string, method?: string, body?: unknown) { return appRequest(url, { fetcher: this.#fetcher, method, body, describe: reply => composerHint(reply?.error, 'message') }); }
   list(environmentId: string, kind: ChoiceKind, create = false): Promise<ModelList> { return this.#ask(`/api/model-choices/${encodeURIComponent(environmentId)}/${kind}${create ? '?create=1' : ''}`); }
   /** Keeps a model with these values under a name; gives its id. */
   async keep(kind: ChoiceKind, choice: ModelChoice, values: ModelValues, loras: string[], name: string): Promise<string> {
