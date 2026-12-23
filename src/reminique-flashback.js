@@ -18,7 +18,7 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
   const name=L('플래시백','Flashback');
   const speeds=[.5,1,2,4];
   let request, playback, moments=[], current=-1, speed=1, running=false, raf=0;
-  let last=0, progress=0, interval=0, pausedMotion=false;
+  let last=0, progress=0, interval=0;
   const number=n=>n.toLocaleString(locale);
 
   function setRunning(play) {
@@ -31,7 +31,7 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
     playButton.title=text;
     playButton.setAttribute('aria-label',text);
     playButton.innerHTML=symbol(running?'pause':again?'refresh':'resume');
-    field.pause(!running||pausedMotion);
+    field.pause(!running||reduced());
     if (running) {
       last=performance.now();
       progress=current;
@@ -142,13 +142,12 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
       $('[data-do="speed"]').disabled=true;
     }
     display(0);
-    setRunning(!pausedMotion && !!end && !document.hidden);
+    setRunning(!reduced() && !!end && !document.hidden);
   }
   async function open() {
     request?.abort();
     request=new AbortController();
     const req=request.signal;
-    pausedMotion=reduced();
     host.hidden=false;
     root.classList.add('is-replaying');
     field.suspend(true);
@@ -242,5 +241,9 @@ export function createFlashbackPlayer({root,field,trigger,signal,button,symbol,e
     if (document.hidden && running) setRunning(false);
   },{signal});
   signal.addEventListener('abort',()=>{request?.abort();cancelAnimationFrame(raf);},{once:true});
-  return {open,choose,keydown,get active(){return !host.hidden;}};
+  function syncMotion() {
+    if (running && reduced()) setRunning(false);
+    else field.pause(!running || reduced());
+  }
+  return {open,choose,keydown,syncMotion,get active(){return !host.hidden;}};
 }

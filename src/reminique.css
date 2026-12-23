@@ -5,11 +5,7 @@ dialog.reminique{
   color:var(--rm-ink);background:radial-gradient(ellipse at 25% 50%,#222837 0%,#151824 30%,#101016 70%,#0c0c0d);
   box-shadow:0 32px 100px #0009;font:inherit;box-sizing:border-box;overflow:hidden;
 }
-dialog.reminique[open]{display:flex;flex-direction:column;animation:rm-rise .38s ease-out}
-.library-table [data-lt-reminique] svg{color:#88e6dc}
-@media(max-width:1630px){.library-table .lt-lens-label{display:none}}
-@media(max-width:1390px){.library-table [data-lt-reminique] span{display:none}}
-@media(max-width:1270px){.library-table .lt-lens{gap:4px}.library-table .lt-find input{width:150px}}
+dialog.reminique[open]{display:flex;flex-direction:column}
 dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .reminique button,.reminique a{cursor:pointer;background:none;border:0;text-decoration:none;font:inherit}
 .reminique a{color:inherit}
@@ -30,9 +26,8 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .reminique footer button{font-size:13px}
 .reminique h3{font-size:15px;font-weight:500;color:var(--rm-muted);margin:6px 0 18px}
 .rm-pictures{display:grid;grid-template-columns:repeat(auto-fill,minmax(146px,1fr));gap:15px;overflow:auto;align-content:start}
-.rm-pictures button{min-width:0}
-.rm-pictures img{display:block;width:100%;aspect-ratio:1;object-fit:contain;margin-bottom:9px;transition:transform .25s}
-.rm-pictures button:hover img{transform:scale(1.045)}
+.rm-pictures button{min-width:0;text-align:left;color:var(--rm-ink)}
+.rm-pictures img{display:block;width:100%;aspect-ratio:1;object-fit:contain;margin-bottom:9px;border-radius:4px}
 .rm-pictures span,.rm-stage figcaption{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 .rm-empty{margin:auto;max-width:36ch;text-align:center;color:var(--rm-muted);line-height:1.8}
 .rm-stage{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:34% 48%;justify-content:space-between;align-items:center}
@@ -45,7 +40,7 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-stage path{stroke:var(--source);stroke-width:1.2;opacity:.68;filter:drop-shadow(0 0 5px var(--source))}
 .rm-links{max-height:100%;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:6px 6px 6px 0;box-sizing:border-box}
 .rm-links p{font-size:16px;color:var(--rm-muted);line-height:1.8;max-width:31ch;word-break:keep-all}
-.reminique .rm-link{display:grid;gap:5px;padding:11px 12px 14px 25px;position:relative;line-height:1.5;overflow-wrap:anywhere}
+.reminique .rm-link{display:grid;gap:5px;padding:11px 12px 14px 25px;position:relative;line-height:1.5;overflow-wrap:anywhere;color:var(--rm-ink);font-size:16px;text-align:left;width:100%;box-sizing:border-box}
 .rm-link::before{content:"";width:7px;height:7px;position:absolute;left:0;top:18.5px;background:var(--source);border-radius:50%;box-shadow:0 0 12px var(--source)}
 .rm-link:is(:hover,:focus-visible)::before{box-shadow:0 0 7px 2px var(--source),0 0 26px 4px var(--source)}
 .rm-source+.rm-source{margin-top:14px}
@@ -60,10 +55,13 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-link .rm-text{font-size:14px;color:#cdccd4;line-height:1.6;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
 @keyframes rm-rise{from{opacity:0;transform:translateY(8px) scale(.98)}}
 @keyframes rm-grow{from{stroke-dashoffset:900}to{stroke-dashoffset:0}}
-@media(prefers-reduced-motion:no-preference){
+@container style(--motion:full){
+  dialog.reminique[open]{animation:rm-rise .38s ease-out}
+  .rm-pictures img{transition:transform .25s}
+  .rm-pictures button:hover img{transform:scale(1.045)}
+  .rm-swatches [data-swatch]{transition:flex-grow .25s ease}
   .rm-stage:not(.rm-drawn) path{stroke-dasharray:900;animation:rm-grow 1.4s cubic-bezier(.3,.6,.4,1) both}
 }
-@media(prefers-reduced-motion:reduce){dialog.reminique[open]{animation:none}.rm-pictures img{transition:none}}
 @media(max-width:690px){
   .reminique header,.reminique h2{gap:6px}
   .reminique h2{font-size:18px}
@@ -79,12 +77,11 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .reminique [data-source="work"]{--source:#c6b2ff}
 .reminique header [data-return]{margin-left:auto}
 .reminique header [data-return]:not([hidden])~button{margin-left:0}
-.reminique .rm-link{color:var(--rm-ink);font-size:16px;text-align:left;width:100%;box-sizing:border-box}
 .reminique .rm-library{color:var(--rm-teal);margin-top:12px;font-size:13px}
 .reminique .rm-library:hover{text-decoration:underline}
 .rm-picture-info{height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;position:relative}
 .rm-picture-info>.rm-links{margin-block:auto}
-.rm-picture-info>nav{display:flex;gap:18px;border-bottom:1px solid #ffffff1a;margin-bottom:10px}
+.rm-picture-info>nav{display:flex;flex-wrap:wrap;gap:0 18px;border-bottom:1px solid #ffffff1a;margin-bottom:10px}
 .rm-picture-info>nav button{padding:10px 3px;border-bottom:2px solid transparent}
 .rm-picture-info>nav [aria-pressed=true]{color:var(--rm-teal);border-color:currentColor}
 .rm-reading>svg,.rm-picture-info [hidden]{display:none}
@@ -154,10 +151,9 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-pair-draft span{font-size:12px;line-height:1.55;color:#bac6df;overflow-wrap:anywhere}
 .rm-knowledge .rm-nearby dl{grid-template-columns:auto 1fr;gap:3px 14px;margin:10px 0;align-items:baseline}
 .rm-pairs .rm-pair-note{border-top:1px solid #ffffff1f;margin-top:19px;padding-top:10px}
-.rm-picture-info>nav{flex-wrap:wrap;row-gap:0}
 .rm-visual h3{margin-bottom:12px}
 .rm-swatches{display:flex;overflow:hidden;border-radius:6px;gap:2px;min-height:54px}
-.rm-swatches [data-swatch]{min-width:26px;flex-basis:0;padding:0;box-shadow:inset 0 0 0 1px #ffffff13;transition:flex-grow .25s ease}
+.rm-swatches [data-swatch]{min-width:26px;flex-basis:0;padding:0;box-shadow:inset 0 0 0 1px #ffffff13}
 .rm-swatches [data-swatch]:is(:hover,:focus-visible){box-shadow:inset 0 0 0 2px #fff9}
 .rm-visual .rm-color-note{font-size:12px;margin-top:6px}
 .rm-visual>dl{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0 0}
@@ -186,9 +182,9 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
   .rm-region>div:first-child{width:45px;flex-basis:45px}
   .rm-visual>dl div{flex-direction:column}
 }
-@media(prefers-reduced-motion:no-preference){
+@keyframes rm-luminance{from{transform:scaleY(.03)}to{transform:scaleY(1)}}
+@container style(--motion:full){
   .rm-visual .rm-tones i{transform-origin:bottom;animation:rm-luminance .43s ease-out}
-  @keyframes rm-luminance{from{transform:scaleY(.03)}to{transform:scaleY(1)}}
 }
 @media(max-width:440px){.rm-picture-info>nav{gap:10px}.rm-picture-info>nav button{font-size:13px;padding-inline:1px}}
 @media(min-width:741px){
@@ -219,8 +215,6 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-works .rm-member .rm-art{grid-row:1/4}
 .rm-works .rm-member strong{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .reminique .rm-record:hover strong::after{content:none}
-.rm-pictures button{text-align:left;color:var(--rm-ink)}
-.rm-pictures img{border-radius:4px}
 .rm-audio{display:grid;place-items:center;position:relative;border-radius:50%;color:var(--rm-teal);background:radial-gradient(circle,#142325 20%,transparent 22%),repeating-radial-gradient(circle,#212d31 0 1px,#10151d 2px 4px);box-shadow:inset 0 0 0 1px #ffffff26,0 8px 22px #0006}
 .rm-audio[data-tone="voice"]{color:#c6b2ff;background:radial-gradient(circle,#242031 20%,transparent 22%),repeating-radial-gradient(circle,#2c283b 0 1px,#14121a 2px 4px)}
 .rm-audio svg{width:41%;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -301,6 +295,13 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rm-assets .rma-mode button:hover{color:var(--rm-teal)}
 .rm-assets .rma-message:has(+ .rma-grid .rma-suggestions) span{white-space:normal}
 .rma-suggestions{grid-column:1/-1;min-width:0;align-self:start;display:grid;gap:12px}
+.rma-suggestions .rm-one-choose{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;font:inherit;font-weight:650;
+  margin:0;width:100%;padding:12px 16px;border-radius:var(--syn-radius-11);
+  color:var(--syn-color-c0fff0);background:var(--rm-choose-background);border:1px solid var(--syn-color-7ce0d442);
+}
+.rma-suggestions .rm-one-choose:hover{border-color:var(--syn-color-93eedea6)}
+.rm-one-choose span{line-height:.9;font-size:var(--font-size-18)}
 .rma-suggestions article{min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 22px;align-items:center;background:linear-gradient(110deg,#68edce0b,transparent 70%);border:1px solid #82a2d22b;border-radius:14px;padding:17px 20px}
 .rma-suggestions .rma-reason{display:flex;flex-wrap:wrap;align-items:baseline;gap:5px 15px;grid-column:1/-1}
 .rma-reason b{font-size:13px;color:var(--rm-teal);font-weight:580}
@@ -319,14 +320,14 @@ dialog.reminique::backdrop{background:#05060bc9;backdrop-filter:blur(14px)}
 .rma-grid:empty:before,.rma-grid:empty:after{content:"";grid-area:1/1;width:min(60%,248px);aspect-ratio:3.4;border:1px solid;border-radius:50%;}
 .rma-grid:empty:before{border-color:#88e6dc4a;transform:rotate(-18deg);background:radial-gradient(circle at 16% 13%,#affef9 1px,transparent 3px),radial-gradient(circle,#c1fff9 1px,#5af7ed88 3px,transparent 13px)}
 .rma-grid:empty:after{transform:rotate(18deg);border-color:#a7afff52;background:radial-gradient(circle at 95% 28%,#eaf1fe 1px,transparent 3px)}
-@media(prefers-reduced-motion:no-preference){
+@keyframes rma-orbit{to{rotate:1turn}}
+@keyframes rma-pulse{to{color:#88e6dc}}
+@container style(--motion:full){
   .rma-title i:before{transition:margin .2s}
   .rma-grid [data-like]{transition:opacity .18s}
   .rma-grid:empty:before{animation:rma-orbit 20s linear infinite}
   .rma-grid:empty:after{animation:rma-orbit 30s linear infinite reverse}
-  @keyframes rma-orbit{to{rotate:1turn}}
   .rma-busy .rma-message span{animation:rma-pulse 1.3s ease-in-out alternate infinite}
-  @keyframes rma-pulse{to{color:#88e6dc}}
 }
 @media(max-width:740px){
   .rma-suggestions article{grid-template-columns:minmax(0,1fr);padding:14px;gap:10px}

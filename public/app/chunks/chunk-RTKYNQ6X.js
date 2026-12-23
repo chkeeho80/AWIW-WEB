@@ -1,4 +1,11 @@
-import{a as r}from"./chunk-WCJ3225F.js";var a=r`
+import{a as r}from"./chunk-WCJ3225F.js";var o=r`
+.rm-pair-star { flex:none; width:18px; height:18px; position:relative; border:1px solid var(--syn-color-91d9ff91); border-radius:50%; box-shadow:var(--syn-shadow-depth-12); }
+.rm-pair-star::before { content:""; position:absolute; inset:1px; background:linear-gradient(135deg,var(--syn-color-98fff0),var(--syn-color-fcfcff),var(--syn-color-b3a0ff)); clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%); }
+.rm-pair-star::after { content:""; position:absolute; inset:-1px; border-radius:50%; background:radial-gradient(circle at 50% 8%,var(--syn-color-d9feff) 1px,transparent 2px); }
+@keyframes ci-rm-orbit { to { transform:rotate(360deg); } }
+@container style(--motion:full) { .rm-pair-star::after { animation:ci-rm-orbit var(--syn-time-7000) linear infinite; } }
+`,i=r`
+  ${o}
 .ci-rm-pair {
   position:absolute; z-index:var(--syn-layer-10); bottom:calc(100% + 10px); left:4px; width:max-content; max-width:calc(100% - 8px);
   color:var(--syn-color-e8f3ff); background:radial-gradient(ellipse at top left,var(--syn-color-183b46),transparent 64%),var(--syn-color-131828f7);
@@ -15,11 +22,6 @@ import{a as r}from"./chunk-WCJ3225F.js";var a=r`
 .ci-rm-head [data-rm-show]:hover span { color:var(--color-updates-tail); }
 .ci-rm-head [data-rm-show] b { margin-left:auto; transform:translateY(3px); }
 .ci-rm-head [aria-expanded=true] b { transform:translateY(-2px) rotate(180deg); }
-.ci-rm-head i { width:18px; height:18px; position:relative; border:1px solid var(--syn-color-91d9ff91); border-radius:50%; box-shadow:var(--syn-shadow-depth-12); }
-.ci-rm-head i::before { content:""; position:absolute; inset:1px; background:linear-gradient(135deg,var(--syn-color-98fff0),var(--syn-color-fcfcff),var(--syn-color-b3a0ff)); clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%); }
-.ci-rm-head i::after { content:""; position:absolute; inset:-1px; border-radius:50%; background:radial-gradient(circle at 50% 8%,var(--syn-color-d9feff) 1px,transparent 2px); animation:ci-rm-orbit var(--syn-time-7000) linear infinite; }
-@keyframes ci-rm-orbit { to { transform:rotate(360deg); } }
-@media (prefers-reduced-motion:reduce) { .ci-rm-head i::after { animation:none; } }
 .ci-rm-head [data-rm-dismiss] { font-size:var(--font-size-18); color:var(--syn-color-9cacc2); width:27px; height:27px; border-radius:50%; }
 .ci-rm-head [data-rm-dismiss]:hover { color:var(--color-updates-tail); background:var(--syn-color-ffffff15); }
 .ci-rm-list { max-height:min(36vh,320px); overflow:auto; padding:0 9px; overscroll-behavior:contain; }
@@ -44,12 +46,10 @@ import{a as r}from"./chunk-WCJ3225F.js";var a=r`
 .ci-rm-pair .rm-one-choose {
   display:flex;align-items:center;justify-content:space-between;gap:14px;font:inherit;font-weight:650;
   cursor:pointer;border-radius:var(--syn-radius-11);
-  color:var(--syn-color-c0fff0);background:linear-gradient(112deg,var(--syn-color-41cbb927),var(--syn-color-9585fb23));border:1px solid var(--syn-color-7ce0d442);
+  color:var(--syn-color-c0fff0);background:var(--rm-choose-background);border:1px solid var(--syn-color-7ce0d442);
+  padding:8px 12px;margin:1px 10px 8px;width:calc(100% - 20px);
 }
-.ci-rm-pair .rm-one-choose { padding:8px 12px;margin:1px 10px 8px;width:calc(100% - 20px); }
 .ci-rm-pair .rm-one-choose:disabled { opacity:.55;cursor:wait; }
 .ci-rm-pair .rm-one-choose:hover { border-color:var(--syn-color-93eedea6); }
 .rm-one-choose span { line-height:.9;font-size:var(--font-size-18); }
-:host-context([data-motion=reduced]){--syn-time-7000:0s;}
-@media(prefers-reduced-motion:reduce){:host{--syn-time-7000:0s;}}
-`;export{a};
+`;export{o as a,i as b};

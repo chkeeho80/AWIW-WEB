@@ -17,6 +17,7 @@ import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
+import {suggestionView,suggestionStyles} from './suggestions.ts';
 import { stageStyles } from './stage.ts';
 import { createCreationSession, mountCreationScreen } from '../../../shared/creation-session.js';
 import { workText } from '../../../shared/creation-text.js';
@@ -28,7 +29,7 @@ import { composerJobEnvironment } from '../../../shared/composer-job-environment
 import {unsafeHTML} from 'lit/directives/unsafe-html.js';
 import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, materialIllustration } from '../../../shared/prompts-materials.js';
 import { restoreImageMaterials } from '../../../shared/image-materials.js';
-import {outputSubfolder} from '../../data/creation-context.ts';
+import {direction,outputSubfolder,workGestures,type CreationContext} from '../../data/creation-context.ts';
 import '../../parts/create/comfy-off.ts';
 import { wheelSideways } from '../../parts/wheel-sideways.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
@@ -37,13 +38,8 @@ import '../../../shared/locales/composer-image-materials.js';
 
 type Snapshot=ImageSession['work'];
 type Target={environmentId:string;promptId:string;fileIndex:number};
-type Context={
-  storage:Storage|null;fetcher:typeof fetch;
-  workStore:{load:(kind:string)=>Promise<unknown>;save:(kind:string,body:unknown,headers:unknown)=>Promise<unknown>};
-  workControls:{mount:(root:ShadowRoot,signal:AbortSignal,current:()=>unknown,read:()=>Snapshot)=>void;fresh:(key?:string)=>void;take:()=>unknown};
-  watch?:(cb:()=>void,signal:AbortSignal)=>void;
+type Context=CreationContext<Snapshot>&{
   preparation:(value:unknown)=>{actionLabel:string;detail:string};
-  toast:(message:string,details?:{kind:string})=>void;
   launcher:()=>void; openImage:(value:Target)=>void;openVideo:(value:Target)=>void;
   workflow?:(value:{name:string;environmentId:string;workflow:object;format:string})=>void;
   gallery?:()=>void;
@@ -54,7 +50,6 @@ type Context={
     current:()=>boolean;recheck:(fetcher:typeof fetch,signal:AbortSignal,storage:Storage|null)=>Promise<boolean>;reviewTicket?:unknown;
   };
   recordReview?:(storage:Storage|null,environment:string,job:string,review:unknown)=>void;
-  chooseFolder?:(root:string)=>Promise<string|null>;
 };
 
 const materialLabel=(key:string)=>t('imageMaterials.'+key);
@@ -65,16 +60,17 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,deckStyles,settingsStyles,railStyles,resultActionStyles,stageStyles,restStyles];
+  static styles=[base,controls,workStyles,deckStyles,settingsStyles,suggestionStyles,railStyles,resultActionStyles,stageStyles,restStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
   private recentRail=new Recent(()=>this.requestUpdate());
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
+  private checkingPair=false;
   private suggestions!:ImageSuggestions;
   private remix!:PhotoRemix;
-  private settings=new ImageSettings(()=>this.requestUpdate());
+  private settings=new ImageSettings(()=>this.requestUpdate(),()=>this.context.workControls);
   private deck!:SettingsDeck;
   private observer?:ResizeObserver;
   private mounted=false;
@@ -83,7 +79,6 @@ class CreateImage extends LitElement {
   private installing?:Promise<boolean>;
   private automatic=false;
   private lifetime=new AbortController();
-  private gestures?:AbortController;
   private category='';
   private query='';
   private group='';
@@ -112,10 +107,14 @@ class CreateImage extends LitElement {
     const s=this.s;
     const options={
       kind:'image',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,
-      connect:(root:ShadowRoot,_alive:()=>boolean,active:()=>unknown)=>{
-        this.gestures=new AbortController();ctx.workControls.mount(root,this.gestures.signal,active,()=>s.work);
-      },
-      disconnect:()=>this.gestures?.abort(),
+      ...workGestures(ctx,()=>s.work,{
+        show:this.menu.showOffer,
+        prepare:(field,value)=>{
+          if(s.busy||this.automatic||this.session.waiting||typeof value!=='string')return;
+          if(field==='shape'&&direction(s.draft)!==value&&['portrait','landscape','square'].includes(value))return ()=>this.settings.shape(s,value,this.save);
+          if(field==='prompt'&&value.length<=262144)return ()=>{s.draft.prompt=value;this.save();return true};
+        }
+      }),
       deferEmptyWork:true,saveSettingsOnlyDraft:false,hasLegacyWork:hasLegacyImage(initial),
       acceptsWork:(work:unknown)=>imageWorkSupportsWorkspace(work,'create'),hasAuthoredContent:authoredCreation,
       createSnapshot:()=>s.fresh(),getSnapshot:()=>s.work,duplicateSnapshot:(value:Snapshot)=>s.duplicate(value),
@@ -294,6 +293,7 @@ class CreateImage extends LitElement {
   private reuse(settings:Draft,id:string){
     if(!this.usable())return;
     const work=this.s.work,run=work.materialRuns[id];
+    this.context.workControls.fresh();
     work.draft=restoreImageDraft(settings);
     work.materials=run?.materials||[];
     if(run)work.draft.prompt=run.prompt;
@@ -368,23 +368,23 @@ class CreateImage extends LitElement {
     return true;
   }
   private proposals(){
-    const pairs=this.suggestions;
-    if(!pairs.items.length||this.deck.open||this.category)return nothing;
-    const confirm=this.context.chooseOnePicture;
-    return html`<div class="proposals">
-      ${confirm&&this.context.takeOnePicture?html`<button class="one-picture" @click=${async()=>{
-        try{
-          const offer=await pairs.approve(this.s,confirm);
-          if(offer&&!await this.openRecommendedPair(offer))this.context.toast(tr('reuseBusy'));
-        }catch(error){this.report(error)}
-      }}>${koEn('레미에게 한 장 맡기기','Let Reminique create one')}</button>`:nothing}${pairs.items.map(item=>html`<button @click=${async()=>{
+    const pairs=this.suggestions,{items}=pairs,confirm=this.context.chooseOnePicture;
+    if(!items.length||this.deck.open||this.category||this.s.busy||this.photo)return nothing;
+    const open=async(item?:typeof items[number])=>{
+      if(this.checkingPair)return;
+      this.checkingPair=true;this.requestUpdate();
       try{
-        const value=await pairs.choose(this.s,item);
-        if(!value||!await this.openRecommendedPair(value))this.context.toast(tr('reuseBusy'));
-      }catch(e){this.report(e)}
-    }}>${item.base} + ${item.file}</button>`)}
-      <button aria-label=${tr('close')} @click=${()=>{pairs.clear();this.requestUpdate()}}>×</button>
-    </div>`;
+        const value=item?await pairs.choose(this.s,item):confirm&&await pairs.approve(this.s,confirm);
+        if(items!==pairs.items)return;
+        if(!value){
+          if(item)this.context.toast(koEn('추천 조합을 다시 확인해 주세요.','Check the suggested pair again.'));
+        }else if(!await this.openRecommendedPair(value))this.context.toast(tr('reuseBusy'));
+      }catch(error){this.report(error)}
+      finally{this.checkingPair=false;this.requestUpdate()}
+    };
+    return keyed(items,suggestionView(items,this.s.draft.modelName,this.settings.modelLabel(this.s),this.checkingPair,
+      open,confirm&&this.context.takeOnePicture?()=>open():undefined,
+      ()=>{pairs.clear();this.requestUpdate();this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus()}));
   }
   private async recent(id:string){
     if(!this.usable())return;
@@ -484,7 +484,7 @@ class CreateImage extends LitElement {
       <section class="dock" data-sf-composer ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(!!(w.selectedId||s.peek||s.busy))}>
         ${this.deck.controls(this.settings.chips(s),keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
         ${this.category?this.materialPane():this.proposals()}
-        <textarea class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
+        <textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
           .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;this.suggestions.schedule(s,e as InputEvent);this.save()}}></textarea>
         <footer class="actions">
           <div class="materials-line">${MATERIAL_CATEGORIES.map(key=>{

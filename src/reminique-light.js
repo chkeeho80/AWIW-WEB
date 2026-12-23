@@ -268,8 +268,7 @@ export function createLight(shell,reduced) {
   }
   // The same canvas can disappear behind a modal or move to a hidden launcher.
   new IntersectionObserver(syncMotion).observe(canvas);
-  new MutationObserver(syncMotion).observe(document.documentElement,{attributes:true,attributeFilter:['data-motion']});
   document.addEventListener('visibilitychange',syncMotion);
   document.addEventListener('fullscreenchange',syncMotion);
-  return {move,wake,evolve,sparkle,origin:()=>canvas.getBoundingClientRect()};
+  return {move,wake,evolve,sparkle,syncMotion,origin:()=>canvas.getBoundingClientRect()};
 }

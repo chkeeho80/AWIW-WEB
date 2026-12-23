@@ -229,6 +229,8 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
           }db.exec('COMMIT');}catch(error){db.exec('ROLLBACK');throw error;}await yieldTurn();
         }
         assertActive();progress.phase='preparing';db.prepare("UPDATE sources SET status='ready',error='',scan=?,last_scan_at=? WHERE id=?").run(JSON.stringify({count:progress.indexed,skipped}),now(),id);writeProgress(id,progress);
+        // Receipts are visible now, even while thumbnails and search catch up.
+        memoryHistory?.modelExperience?.resultReviews?.wake();
       }catch(error){
         if(!live.closed&&!removingSources.has(id)){const paused=control.cancel||source(id).paused;progress.status=paused?'paused':'error';progress.error=paused?'':error.message;db.prepare("UPDATE sources SET status=?,error=?,scan=? WHERE id=?").run(paused?'paused':'error',paused?'':error.message,JSON.stringify({count:progress.indexed,skipped}),id);writeProgress(id,progress);}
       }finally{

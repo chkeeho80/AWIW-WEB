@@ -70,7 +70,8 @@ class CreateVideo extends LitElement {
       connect:(root:ShadowRoot,_alive:()=>boolean,current:()=>{work:string}|null)=>{
         gestures?.abort();gestures=new AbortController();
         const place=()=>{const on=s.canEdit()&&current();return on?{...on,scene:on.work}:null};
-        ctx.workControls.mount(root,gestures.signal,place,()=>(s.canEdit()&&!s.jobs.length?{draft:s.draft,recipe:s.recipe}:undefined) as never);
+        ctx.workControls.mount(root,gestures.signal,place,()=>s.canEdit()&&!s.jobs.length?{draft:s.draft,recipe:s.recipe}:undefined,
+          {show:this.menu.showOffer,prepare:(field,value)=>this.settings.prepareSetting(s,field,value)});
       },
       disconnect:()=>gestures?.abort(),
       hasLegacyWork:false,deferEmptyWork:true,saveSettingsOnlyDraft:false,hasAuthoredContent:authoredVideo,
@@ -283,7 +284,7 @@ class CreateVideo extends LitElement {
       ${this.deck.controls(this.settings.chips(s),keyed(s.work,this.settings.view(s,s.canEdit()?()=>{this.deck.close();this.root.querySelector<HTMLDialogElement>('[data-ideas]')?.showModal();void this.ideas.refresh().catch(s.fail)}:undefined)))}
       ${this.view.references()}${resting?nothing:this.motion()}
       <div class="line">${this.view.materials(()=>{this.deck.open=false})}
-      <textarea rows="1" class="prompt" @focus=${this.rest.wake} data-cv-field="prompt" aria-label=${k('장면과 움직임','Scene and motion')} maxlength="16000" ?readonly=${!s.canEdit()}
+      <textarea data-work-writing rows="1" class="prompt" @focus=${this.rest.wake} data-cv-field="prompt" aria-label=${k('장면과 움직임','Scene and motion')} maxlength="16000" ?readonly=${!s.canEdit()}
         placeholder=${k('무슨 일이 일어나나요? 한 줄이면 돼요','What happens? One line is enough')}
         .value=${live(d.prompt)} @input=${(e:Event)=>{d.prompt=(e.target as HTMLTextAreaElement).value;s.changed()}}></textarea></div>
       <footer class="actions">

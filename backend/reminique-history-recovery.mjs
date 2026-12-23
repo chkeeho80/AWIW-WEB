@@ -137,5 +137,5 @@ export function createHistoryRecovery(dataDir){
     if(db.isTransaction)remove();
     else withPending(db,remove);
   }
-  return {retain,recover,withPending,purge,acknowledge,status,close(){queue?.close();}};
+  return {retain,check,recover,withPending,purge,acknowledge,status,close(){queue?.close();}};
 }

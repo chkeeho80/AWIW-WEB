@@ -77,7 +77,7 @@ export class Notebook {
         <button data-cm-notebook-sound title=${st('nbSound')}>♫</button>
       </div>
       <div class="sheet"><div class="ink" aria-hidden="true"></div>
-        <textarea data-cm-field="lyrics" spellcheck="false" aria-label=${tr('lyrics')} maxlength=${s.recipe?.limits?.lyricsMaxLength||50000}
+        <textarea data-work-writing data-cm-field="lyrics" spellcheck="false" aria-label=${tr('lyrics')} maxlength=${s.recipe?.limits?.lyricsMaxLength||50000}
           ?readonly=${s.sending} placeholder=${st('nbPlaceholder')} .value=${live(s.draft.lyrics)}
           @input=${(e:Event)=>{s.draft.lyrics=(e.target as HTMLTextAreaElement).value;s.change()}}></textarea>
       </div></div>

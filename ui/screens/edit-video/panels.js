@@ -131,7 +131,10 @@ export function panel(v){
     case 'frame':return html`${note('frameHelp')}
       ${RATIOS.map(([key,width,height])=>html`<button data-ev-action="canvas-preset" data-ev-value=${key}
         aria-pressed=${ratioOf(d.canvas)===key} ?disabled=${!!w.locked}
-        @click=${()=>w.set('canvas',{...d.canvas,width,height})}>${RATIO_NAMES[key]||say('ratio_original')}</button>`)}
+        @click=${e=>{
+          if(ratioOf(d.canvas)!==key)w.ctx.workControls.select(e,'shape',key);
+          w.set('canvas',{...d.canvas,width,height});
+        }}>${RATIO_NAMES[key]||say('ratio_original')}</button>`)}
       ${ratioOf(d.canvas)==='custom'?html`<strong>${say('ratio_custom')} · ${d.canvas.width} × ${d.canvas.height}</strong>`:nothing}
       ${d.canvas.width?html`<div class="line">${['contain','cover'].map(fit=>word(say(fit==='cover'?'fitFill':'fitPad'),()=>w.patch('canvas','fit',fit),d.canvas.fit===fit))}</div>
         ${d.canvas.fit==='contain'?colour('padColor',d.canvas.background,c=>w.patch('canvas','background',c)):nothing}`:nothing}

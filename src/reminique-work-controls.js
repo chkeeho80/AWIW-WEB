@@ -1,6 +1,5 @@
 import { markControl, controlHeaders } from './reminique-control-delivery.js';
 import { createComposerRecall } from './reminique-composer-recall.js';
-import { takeSettingGesture } from './settings-controls.js';
 
 // Selection evidence lives only in this editor instance. Never put it in
 // a project, recovery cache, undo snapshot or an AI request.
@@ -11,46 +10,19 @@ export function createWorkControls(surface){
     const key=JSON.stringify([owner.work,owner.scene,item.field,'proposal']);
     pending.set(key,{work:owner.work,token:item.receipt});
   });
-  function mount(root,signal,current,inspect){
+  let select;
+  function mount(root,signal,current,inspect,editor){
     pending.clear();
     duringSave.clear();
     if(!['image','video','edit','music','voice'].includes(surface))return;
-    if(inspect)recall.mount(root,signal,current,inspect);
-    function capture(event){
-      const target=event.target;
-      const direct=event.isTrusted||takeSettingGesture(event);
-      if(!target?.dataset||(!direct&&!inspect))return;
-      if(target.disabled||target.readOnly)return;
-      let field,value;
-      if(event.type==='click'){
-        const button=target.closest('button');
-        if(!button||button.disabled||button.getAttribute('aria-pressed')==='true')return;
-        const data=button.dataset;
-        if(surface==='voice'&&data.vspSelect){field='voice';value=data.vspSelect;}
-        if(surface==='image'&&data.ciAction==='size'||surface==='video'&&data.cvAction==='shape'){
-          field='shape';value=data.value;
-        }
-        if(surface==='edit'&&data.evAction==='canvas-preset'){field='shape';value=data.evValue;}
-      }else{
-        const {ciField,cmField,cvField,voiceField}=target.dataset;
-        if(surface==='music'&&['bpm','maxDuration'].includes(cmField)){
-          field=cmField==='bpm'?'bpm':'seconds';value=target.valueAsNumber;
-        }
-        if(surface==='voice'&&voiceField==='speaker'){field='voice';value=target.value;}
-        if(surface==='video'&&cvField==='generateAudio'){field='generateAudio';value=target.checked;}
-        if(surface==='video'&&cvField==='duration'){field='seconds';value=target.valueAsNumber;}
-        const attr=surface==='image'?'data-ci-field':surface==='video'?'data-cv-field':'';
-        if(attr&&['width','height'].includes(surface==='image'?ciField:cvField)){
-          const size=key=>root.querySelector('['+attr+'="'+key+'"]')?.valueAsNumber;
-          const w=size('width'),h=size('height');
-          field='shape';
-          if(w>0&&h>0)value=w===h?'square':w>h?'landscape':'portrait';
-        }
-      }
-      if(!field)return;
-      // Preview writes also protect this field. Only a confirmed gesture
-      // can start the existing per-work, save-verified recording path.
-      recall.touch(field,direct&&target.validity?.valid!==false?value:undefined);
+    if(editor)recall.mount(root,signal,current,inspect,editor);
+    // Only the screen can commit a gesture. Loading a work or applying a
+    // suggestion never generates a user vote.
+    select=(event,field,value)=>{
+      if(signal.aborted)return;
+      const direct=event instanceof root.ownerDocument.defaultView.Event&&event.isTrusted&&
+        event.currentTarget?.getRootNode()===root&&['input','change','click'].includes(event.type);
+      recall.touch(field,direct?value:undefined);
       if(!direct)return;
       const owner=current();
       if(!owner?.work)return;
@@ -58,17 +30,18 @@ export function createWorkControls(surface){
       if(saving){
         const ready=saving.then(()=>{
           const saved=current();
-          if(!signal.aborted&&saved?.scene===owner.scene&&saved.work!=='new')return record(saved,field,value,target);
+          if(!signal.aborted&&saved?.scene===owner.scene&&saved.work!=='new')return record(saved,field,value);
         }).catch(()=>{});
         duringSave.add(ready);
         void ready.finally(()=>duringSave.delete(ready));
         return;
       }
-      record(owner,field,value,target);
-    }
-    function record(owner,field,value,target){
+      record(owner,field,value);
+    };
+    signal.addEventListener('abort',()=>{select=undefined;pending.clear();},{once:true});
+    function record(owner,field,value){
       const key=JSON.stringify([owner.work,owner.scene,field]);
-      if(value==null||typeof value==='number'&&!Number.isFinite(value)||target.validity?.valid===false||
+      if(value==null||typeof value==='number'&&!Number.isFinite(value)||
           field==='shape'&&!['portrait','landscape','square'].includes(value)){
         pending.delete(key);return;
       }
@@ -78,7 +51,6 @@ export function createWorkControls(surface){
       pending.set(key,entry);
       markControl(entry,{surface,...owner,field,value},{signal});
     }
-    for(const name of ['input','change','click'])root.addEventListener(name,capture,{capture:true,signal});
   }
   function take(work){
     const tokens=[];
@@ -94,5 +66,5 @@ export function createWorkControls(surface){
     if(!duringSave.size)return;
     await Promise.race([Promise.all(duringSave),new Promise(resolve=>setTimeout(resolve,100))]);
   }
-  return {mount,take,fresh:recall.fresh,settleInitial};
+  return {mount,take,fresh:recall.fresh,settleInitial,select:(event,field,value)=>select?.(event,field,value),invalidate:recall.invalidate};
 }

@@ -47,7 +47,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   panel.className='ci-rm-pair';
   panel.innerHTML=`<div class="ci-rm-head">
     <button type="button" data-rm-show aria-expanded="false" aria-controls="ci-rm-options">
-      <i aria-hidden="true"></i>${L('레미니크','Reminique')}<span aria-live="polite"></span><b aria-hidden="true">⌃</b>
+      <i class="rm-pair-star" aria-hidden="true"></i>${L('레미니크','Reminique')}<span aria-live="polite"></span><b aria-hidden="true">⌃</b>
     </button>
     <button type="button" data-rm-dismiss aria-label="${L('이번 작업에서 제안 숨기기','Hide suggestions for this work')}">×</button>
   </div>

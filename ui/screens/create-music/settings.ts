@@ -2,7 +2,7 @@ import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {getLocale,koEn as k} from '../../../shared/i18n.js';
 import {musicText as tr,musicClock,musicWritingBrief,generationStyleFor} from '../../../shared/music-authoring.js';
-import {musicThemeIdeas,musicSoundChoices,musicMaterialChoices,musicStyles,musicStyleName,buildMusicStyle,mergeMusicSoundStyle,randomMusicMaterials,randomMusicSound} from '../../../shared/music-writing-materials.js';
+import {musicThemeIdeas,musicSoundChoices,musicMaterialChoices,musicStyles,musicStyleName,buildMusicStyle,randomMusicMaterials,randomMusicSound} from '../../../shared/music-writing-materials.js';
 import {musicRecipeName} from '../../../shared/music-engine-drafts.js';
 import {datedOutputFolder} from '../../../shared/generation-output-folders.js';
 import {outputSubfolder} from '../../data/creation-context.ts';
@@ -38,7 +38,7 @@ function lock(s:MusicSession,key:string,kind:'materials'|'sound'|'style'='materi
 }
 export function note(s:MusicSession,key:'theme'|'keyphrase'){
   const m=s.work.materials;
-  return html`<div class="idea-field"><input data-cm-material=${key} maxlength="2000" aria-label=${tr(key)} placeholder=${tr(key+'Placeholder')}
+  return html`<div class="idea-field"><input data-work-writing data-cm-material=${key} maxlength="2000" aria-label=${tr(key)} placeholder=${tr(key+'Placeholder')}
     .value=${live(m[key])} @input=${(e:Event)=>{m[key]=input(e).value;m.themeIdea='';m.locks[key]=!!m[key].trim();s.change()}}>
     ${lock(s,key)}</div>`;
 }
@@ -78,14 +78,13 @@ export function musicSettings(s:MusicSession,pick:()=>void){
   const raw=w.sound.preset==='custom'?w.sound.customStyle:d.style,generated=generationStyleFor(d);
   const number=(key:'seed'|'steps'|'maxDuration'|'bpm'|'repaintingStart'|'repaintingEnd',min=0,max=Number.MAX_SAFE_INTEGER)=>{
     const limits=key==='repaintingStart'||key==='repaintingEnd'?undefined:r?.limits?.[key];
-    return html`<input aria-label=${tr(key)} data-cm-field=${key} type="number" required min=${limits?.min??min} max=${limits?.max??max}
+    return html`<input aria-label=${tr(key)} data-cm-field=${key} data-work-editing=${key==='bpm'?'bpm':key==='maxDuration'?'seconds':nothing} type="number" required min=${limits?.min??min} max=${limits?.max??max}
       ?disabled=${key==='seed'&&w.random||key==='maxDuration'&&s.editing&&!r?.repaint?.extend}
       step=${key==='maxDuration'||key.startsWith('repainting')?'any':'1'} .value=${Number.isFinite(d[key])?String(d[key]):''}
       @change=${(e:Event)=>{
-        d[key]=input(e).valueAsNumber;
-        if(key==='bpm')w.aceTempoAuto=false;
-        if(key==='maxDuration')w.durationAuto=false;
-        s.change();
+        const n=input(e).valueAsNumber;
+        if(key==='bpm'||key==='maxDuration')s.setTiming(key,n,e);
+        else{d[key]=n;s.change()}
       }}>`;
   };
   const reset=()=>{d.folder='';s.change()};
@@ -97,7 +96,7 @@ export function musicSettings(s:MusicSession,pick:()=>void){
       </div>
       <div data-section="length"><small>${s.ace?tr('durationAce'):k('최대 길이','Maximum length')}</small>
         <button @click=${(e:Event)=>{const el=(e.currentTarget as HTMLElement).closest('fieldset')!.querySelector<HTMLDetailsElement>('[data-timing]')!;el.open=true;el.querySelector('input')?.focus()}}>${musicClock(d.maxDuration)}</button></div>
-      <div><small>${k('길이','Length')}</small>${s.editing?tr('taskRepaint'):tick(k('가사에 맞춰','Fit lyrics'),w.durationAuto,v=>{w.durationAuto=v;s.change()})}</div>
+      <div><small>${k('길이','Length')}</small>${s.editing?tr('taskRepaint'):tick(k('가사에 맞춰','Fit lyrics'),w.durationAuto,v=>{s.ctx.workControls.invalidate();w.durationAuto=v;s.change()})}</div>
       <div><small>${k('스텝','Steps')}</small>${number('steps',1,10000)}</div>
       <div><small>${tr('seed')}</small>${tick(k('매번 새로','Random'),w.random,v=>{w.random=v;s.change()})}${!w.random?number('seed'):nothing}</div>
     </div>
@@ -131,24 +130,23 @@ export function musicSettings(s:MusicSession,pick:()=>void){
         <header>${tr('style')}<button title=${tr('randomStyle')} ?disabled=${w.styleLocked} @click=${()=>shuffle(s,'sound')}>⤨</button></header>
         ${select('preset',['custom',...musicStyles.map(x=>x.id)],w.sound.preset,id=>s.preset(id),
           id=>id==='custom'?tr('customStyle'):musicStyleName(musicStyles.find(x=>x.id===id)))}${lock(s,'preset','style')}
-        <textarea data-cm-field="style" rows="3" maxlength=${r?.limits?.styleMaxLength||10000} aria-label=${tr('style')}
-          placeholder=${tr('stylePlaceholder')} .value=${live(raw)} @input=${(e:Event)=>{
-            const next=mergeMusicSoundStyle(w.sound,input(e).value);d.style=next.style;w.sound=next.sound;s.change()}}></textarea>
+        <textarea data-work-writing data-cm-field="style" rows="3" maxlength=${r?.limits?.styleMaxLength||10000} aria-label=${tr('style')}
+          placeholder=${tr('stylePlaceholder')} .value=${live(raw)} @input=${(e:Event)=>s.setStyle(input(e).value)}></textarea>
         ${generated!==raw?html`<p data-cm-style-preview>${k('생성 스타일','Generation style')} · ${generated}</p>`:nothing}
         ${w.sound.preset==='custom'?html`<p>${tr('customSoundHelp')}</p>`:html`<details><summary>${k('악기·템포','Instruments & tempo')}</summary>${sound(s,'instruments')}${sound(s,'tempo')}</details>`}
       </div>
     </div>
     <details data-section="advanced" ?open=${s.editing}><summary>${tr('advanced')}</summary>
-      <label>${tr('engineCheckpoint',{engine:musicRecipeName(d.recipeId)})}${select('checkpoint',r?.models||[],d.checkpoint,id=>{d.checkpoint=id;s.change()})}</label>
+      <label>${tr('engineCheckpoint',{engine:musicRecipeName(d.recipeId)})}${select('checkpoint',r?.models||[],d.checkpoint,id=>{s.ctx.workControls.invalidate();d.checkpoint=id;s.change()})}</label>
       ${s.ace?html`
         <label>${tr('musicTask')}${select('taskType',['text2music','repaint'],d.taskType,v=>{
-          d.taskType=v;if(s.editing)w.durationAuto=false;s.change();
+          s.ctx.workControls.invalidate();d.taskType=v;if(s.editing)w.durationAuto=false;s.change();
           if(s.editing&&d.sourceAssetId)void s.resolve(d.sourceAssetId);
         },v=>tr(v==='repaint'?'taskRepaint':'taskNew'))}</label>
         <label>BPM ${number('bpm',10,300)}</label>
         ${(['keyscale','timesignature','language'] as const).map(key=>html`<label>${tr('ace_'+key)}
           ${select(key,r?.choices?.[key]||[],d[key],v=>{d[key]=v;if(key==='language')w.aceLanguageAuto=false;s.change()})}</label>`)}
-        ${tick(tr('aceTempoAuto'),w.aceTempoAuto,v=>{w.aceTempoAuto=v;s.change()})}
+        ${tick(tr('aceTempoAuto'),w.aceTempoAuto,v=>{s.ctx.workControls.invalidate();w.aceTempoAuto=v;s.change()})}
         ${tick(tr('aceLanguageAuto'),w.aceLanguageAuto,v=>{w.aceLanguageAuto=v;s.change()})}
         ${s.editing?html`<section class="repaint">
           <button data-cm-action="pick-source" @click=${pick}>${tr('chooseSource')}</button>

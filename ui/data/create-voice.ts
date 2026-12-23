@@ -158,8 +158,23 @@ export class VoiceSession {
     if(!this.signal.aborted)await this.cast.poll();
   }
   change(){this.error='';this.save(true)}
+  private canPickSpeaker(id:string){
+    return !this.busy&&this.draft.speaker!==id&&this.speakers.some(x=>x.id===id&&!x.unavailable);
+  }
+  pickSpeaker(id:string,event?:Event){
+    if(!this.canPickSpeaker(id))return false;
+    this.draft.speaker=id;this.clearPreview();
+    if(event)this.ctx.workControls.select(event,'voice',id);
+    this.change();return true;
+  }
+  prepareSetting(field:string,value:unknown){
+    if(this.busy||typeof value!=='string')return;
+    if(field==='voice'&&this.canPickSpeaker(value))return ()=>this.pickSpeaker(value);
+    if(field==='instruct'&&value.length<=500)return ()=>{this.draft.instruct=value;this.change();return true};
+  }
   mode(value:Mode){
     if(this.busy)return;
+    this.ctx.workControls.invalidate();
     this.work.mode=value;this.peek=undefined;this.clearPreview();this.change();
     if(this.character)void this.characters();else{void this.refs.ensureDefaultReference();void this.otherTakes()}
   }
@@ -313,6 +328,7 @@ export class VoiceSession {
   }
   reuse(job:VoiceRun){
     if(this.busy||!job.settings)return;
+    this.ctx.workControls.fresh();
     const w=this.work,d=this.draft,v=job.settings;
     if(job.kind==='tts'){
       this.refs.stopReferenceAsr({forget:true});

@@ -1,4 +1,5 @@
 import { css, html, nothing } from 'lit';
+import { pairStar } from '../reminique/pair-style.ts';
 import { renameInPlace } from '../../../shared/rename-in-place.js';
 import { getLocale, koEn } from '../../../shared/i18n.js';
 import { tabTitle, workText as label } from '../../../shared/creation-text.js';
@@ -24,6 +25,11 @@ type Works = {
 export class WorkMenu {
   private query='';
   private finding=false;
+  private offer?:HTMLElement;
+  showOffer=(offer?:HTMLElement)=>{
+    if(this.offer===offer)return;
+    this.offer=offer;this.repaint();
+  };
   private repaint:()=>void;
   private describe:(row:Row)=>{metadata:string;summary:string};
   private focus(event:KeyboardEvent){
@@ -88,6 +94,7 @@ export class WorkMenu {
         ${works.shortcuts?.()}
         <button aria-label=${koEn('작업 메뉴','Work menu')} popovertarget="work-actions">···</button>
       </div>`}
+      ${status.message?nothing:this.offer??nothing}
       <aside id="work-actions" class="work-menu more-actions" popover="auto" @keydown=${this.focus}>
         <button ?disabled=${titleLocked||!id||readOnly} @click=${(e:Event)=>open(e,'rename-work')}>${label('rename')}</button>
         ${works.tools?works.tools():html`${item('duplicate',label('duplicate'),'⎘')}${item('save',label('save'),'↓')}`}
@@ -138,17 +145,29 @@ export class WorkMenu {
 }
 
 export const workStyles=css`
+  ${pairStar}
   :host {--work-inset:20px}
   @media (min-width:721px) and (min-height:860px){
     :host {--work-inset:69px}
   }
   .work-bar { position:absolute; top:16px; left:var(--work-inset); right:20px; display:flex; align-items:center; justify-content:space-between; gap:12px; z-index:var(--layer-create-toolbar); pointer-events:none; }
   .work-bar>* { pointer-events:auto }
-  .work-title,.work-tools,.work-menu { background:color-mix(in srgb,var(--create-surface) 74%,transparent); color:var(--create-paper); border:1px solid var(--create-line); border-radius:var(--radius-12); box-shadow:var(--shadow-create-float); padding:2px; backdrop-filter:blur(24px) }
-  .work-title button,.work-tools button,.work-menu button {display:flex; align-items:center; gap:8px; padding-inline:11px; height:32px; font-size:var(--font-size-create-body);border-radius:var(--radius-8)}
+  .work-title,.work-tools,.work-menu,.rwc-offer { background:color-mix(in srgb,var(--create-surface) 74%,transparent); color:var(--create-paper); border:1px solid var(--create-line); border-radius:var(--radius-12); box-shadow:var(--shadow-create-float); padding:2px; backdrop-filter:blur(24px) }
+  .work-title button,.work-tools button,.work-menu button,.rwc-offer button {display:flex; align-items:center; gap:8px; padding-inline:11px; height:32px; font-size:var(--font-size-create-body);border-radius:var(--radius-8)}
   [data-cwb-pill] {anchor-name:--work-pill}
   .work-title strong {max-width:30vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:var(--weight-medium)}
   .work-title {display:flex;align-items:center}
+  .rwc-offer {position:absolute;right:0;top:calc(100% + 8px);display:flex;align-items:center;gap:4px;max-width:min(100%,460px)}
+  .rwc-apply,.rwc-variation {min-width:0}
+  @keyframes composer-work-menu-in {from {opacity:0;translate:0 -4px;scale:.97}}
+  @container style(--motion:full) {
+    .work-menu:popover-open,.rwc-offer {animation:composer-work-menu-in var(--duration-fast) var(--ease-motion)}
+  }
+  .rwc-apply span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rwc-apply strong {white-space:nowrap;color:var(--color-accent)}
+  .rwc-variation {max-width:35%;color:var(--create-paper);background:var(--create-panel);font-size:var(--font-size-create-compact);border-radius:var(--radius-8)}
+  .rwc-dismiss {flex:none}
+
   .work-alert {position:absolute;top:calc(100% + 8px);left:0;max-width:min(480px,72%);padding:7px 12px;border-radius:var(--radius-8);background:var(--create-panel);font-size:var(--font-size-create-compact);overflow-wrap:anywhere}
   .work-alert button {margin-left:10px;color:var(--color-accent)}
   .work-title .work-note {padding-inline:9px;color:var(--create-muted)}

@@ -4,12 +4,7 @@ import { isExpression, expressionLabel, varyExpression, withExpression } from '.
 import { getLocale } from '../shared/i18n.js';
 import { resolveVideoDuration } from '../shared/composer-video-duration.js';
 
-const writing={
-  image:'[data-ci-field="prompt"]',video:'[data-cv-field="prompt"]',
-  music:'[data-cm-field="style"],[data-cm-field="lyrics"],[data-cm-material]',
-  voice:'[data-voice-field="text"]',
-};
-const shapeOf=(w,h)=>w===h?'square':w>h?'landscape':'portrait';
+const writing=['image','video','music','voice'];
 const korean=()=>getLocale()==='ko';
 function label({field,value}){
   if(isExpression(field))return expressionLabel({field,value},!korean());
@@ -26,7 +21,7 @@ export function createComposerRecall(surface,remember=()=>{}){
   let active,clear=()=>{},revisit=()=>{};
   function fresh(id){
     clear();
-    active=id&&writing[surface]?{id,touched:new Set(),fixed:{}}:null;
+    active=id&&writing.includes(surface)?{id,touched:new Set(),fixed:{}}:null;
   }
   function touch(field,value){
     if(!active)return;
@@ -42,10 +37,9 @@ export function createComposerRecall(surface,remember=()=>{}){
     else delete active.fixed[field];
     revisit(active);
   }
-  function mount(root,signal,owner,inspect){
-    if(!writing[surface])return;
+  function mount(root,signal,owner,inspect,editor){
     const doc=root.ownerDocument;
-    let timer,version=0,strip,observer;
+    let timer,version=0;
     const matches=work=>{
       if(!work||active!==work||signal.aborted)return false;
       const current=owner();
@@ -54,9 +48,11 @@ export function createComposerRecall(surface,remember=()=>{}){
     clear=()=>{
       clearTimeout(timer);version++;
       if(active)delete active.updateOffer;
-      observer?.disconnect();strip?.remove();strip=null;
+      editor.show();
     };
-    signal.addEventListener('abort',()=>fresh(),{once:true});
+    signal.addEventListener('abort',()=>{
+      fresh();clear=revisit=()=>{};
+    },{once:true});
 
     function read(work){
       if(!matches(work))return;
@@ -71,83 +67,36 @@ export function createComposerRecall(surface,remember=()=>{}){
       return {snap,d,idea,key:JSON.stringify([idea,d.recipeId,d.model,d.mode,d.fps,d.taskType])};
     }
 
-    // Run the same handlers as the editor, including frame alignment and
-    // manual tempo/length switches. Synthetic events never count as votes.
     function changes(context,choices,work){
       const {snap,d}=context;
-      const query=key=>root.querySelector('[data-'+({music:'cm',video:'cv',image:'ci',voice:'voice'})[surface]+'-field="'+key+'"]');
-      const editable=el=>el&&!el.disabled&&!el.readOnly;
-      function canSet(key,value){
-        if((key==='duration'||key==='maxDuration')&&root.querySelector('[data-sd-duration].is-dragging,[data-sd-duration] .sd-dial-input'))return false;
-        const input=query(key);
-        if(!editable(input))return false;
-        if(input.type==='number'){
-          const check=input.cloneNode();check.value=String(value);
-          return Number.isFinite(value)&&check.validity.valid;
-        }
-        if(input.tagName==='SELECT')return [...input.options].some(o=>o.value===value&&!o.disabled);
-        return input.type==='checkbox'&&typeof value==='boolean';
-      }
-      function set(key,value){
-        const input=query(key);
-        if(!editable(input))return;
-        if(input.type==='checkbox')input.checked=value;
-        else input.value=String(value);
-        input.dispatchEvent(new doc.defaultView.Event(input.tagName==='SELECT'?'change':'input',{bubbles:true}));
-      }
       const result=[];
       // Validate the sound switch against the chosen length, even if sound
       // was edited more recently and comes first in the history.
       for(const choice of [...choices].sort((a,b)=>Number(a.field==='generateAudio')-Number(b.field==='generateAudio'))){
         const {field,value}=choice;
         if(work.touched.has(field))continue;
-        const add=apply=>result.push({...choice,apply});
-        if(field==='shape'){
-          if(!d.width||!d.height||shapeOf(d.width,d.height)===value)continue;
-          if(surface==='image'){
-            const button=root.querySelector('[data-ci-action="size"][data-value="'+value+'"]');
-            if(editable(button))add(()=>button.click());
-          }else{
-            const short=Math.min(d.width,d.height),long=Math.max(d.width,d.height);
-            // Do not invent a different resolution to rotate a square.
-            if(short===long)continue;
-            const w=value==='landscape'?long:short,h=value==='portrait'?long:short;
-            if(canSet('width',w)&&canSet('height',h))add(()=>{set('width',w);set('height',h);});
-          }
-        }else if(field==='seconds'&&surface==='video'){
-          const duration=resolveVideoDuration(snap.recipe,value,d.fps,{generateAudio:d.generateAudio});
-          if(duration.valid&&duration.frames!==d.frames&&canSet('duration',value))add(()=>set('duration',value));
-        }else if(field==='generateAudio'){
-          if(d.generateAudio===value||!canSet('generateAudio',value))continue;
-          if(value&&(!snap.recipe.audioSupport?.available||!(snap.recipe.models?.audioVaes||[]).includes(d.models?.audioVae||snap.recipe.defaults?.models?.audioVae)))continue;
+        if(isExpression(field))continue;
+        if(field==='seconds'&&surface==='music'&&(d.lyrics?.trim()||!snap.durationAuto||d.maxDuration===value))continue;
+        if(field==='bpm'&&(!snap.aceTempoAuto||d.bpm===value))continue;
+        if(field==='generateAudio'){
           const seconds=result.find(r=>r.field==='seconds'&&(!choice.automatic||r.automatic))?.value??d.frames/d.fps;
-          if(resolveVideoDuration(snap.recipe,seconds,d.fps,{generateAudio:value}).valid)add(()=>set('generateAudio',value));
-        }else if(field==='seconds'&&surface==='music'){
-          if(!d.lyrics?.trim()&&snap.durationAuto&&d.maxDuration!==value&&canSet('maxDuration',value))add(()=>set('maxDuration',value));
-        }else if(field==='bpm'){
-          if(d.recipeId==='ace-step-1.5'&&snap.aceTempoAuto&&d.bpm!==value&&canSet('bpm',value))add(()=>set('bpm',value));
-        }else if(field==='voice'&&d.speaker!==value&&canSet('speaker',value)){
-          add(()=>set('speaker',value));
+          if(!resolveVideoDuration(snap.recipe,seconds,d.fps,{generateAudio:value}).valid)continue;
         }
+        const apply=editor.prepare(field,value);
+        if(apply)result.push({...choice,apply});
       }
       const key=surface==='music'?'style':surface==='voice'?'instruct':'prompt';
-      const original=d[key]||'',input=query(key);
+      const original=d[key]||'';
       const cues=choices.filter(c=>isExpression(c.field)&&!c.automatic&&!work.touched.has(c.field));
-      if(cues.length&&editable(input)&&input.value===original&&(surface!=='voice'||!original.trim())){
+      if(cues.length&&(surface!=='voice'||!original.trim())){
         const next=withExpression(surface,original,cues);
-        if(next!==original&&(!(input.maxLength>0)||next.length<=input.maxLength)){
-          // All listed cues share one apply button. Write once to avoid
-          // losing the next cue during an editor rerender.
-          cues.forEach((cue,i)=>result.push({...cue,apply:()=>{
-            if(!i&&query(key)?.value===original)set(key,next);
-          }}));
-        }
+        const apply=next!==original&&editor.prepare(key,next);
+        if(apply)cues.forEach((cue,i)=>result.push({...cue,apply:()=>i===0&&(d[key]||'')===original&&apply()}));
       }
       return result;
     }
     function offer(work,items,confirmation){
-      const box=strip=doc.createElement('div');
-      box.setAttribute('data-work-accessory','');
+      const box=doc.createElement('div');
       box.className='rwc-offer';box.setAttribute('role','group');
       box.setAttribute('aria-label',korean()?'레미니크 제안':'Reminique suggestion');
       const apply=doc.createElement('button'),dismiss=doc.createElement('button');
@@ -155,7 +104,9 @@ export function createComposerRecall(surface,remember=()=>{}){
       apply.className='rwc-apply';dismiss.className='rwc-dismiss';
       const summary=doc.createElement('span');
       const verb=doc.createElement('strong');verb.textContent=korean()?'적용':'Apply';
-      apply.append(summary,verb);
+      const star=doc.createElement('i');
+      star.className='rm-pair-star';star.setAttribute('aria-hidden','true');
+      apply.append(star,summary,verb);
       const variation=variationPicker(doc,items,!korean(),()=>work.updateOffer());
       work.updateOffer=()=>{
         items=items.filter(item=>!work.touched.has(item.field));
@@ -181,13 +132,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       box.append(apply);
       if(variation)box.append(variation);
       box.append(dismiss);
-      const attach=()=>{
-        if(!matches(work)){clear();return;}
-        const bar=root.querySelector('[data-composer-workbar="'+surface+'"]');
-        if(bar&&box.parentNode!==bar)bar.append(box);
-      };
-      observer=new doc.defaultView.MutationObserver(attach);
-      observer.observe(root,{childList:true,subtree:true});attach();
+      editor.show(box);
     }
     async function refresh(work,serial,selection,confirm){
       const before=read(work);
@@ -211,8 +156,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       }
       if(selection&&!confirm&&data.offer)return refresh(work,serial,selection,data.offer);
       const apply=item=>{
-        if(!isExpression(item.field))remember(target,item);
-        item.apply();
+        if(item.apply()&&!isExpression(item.field))remember(target,item);
       };
       if(selection){
         const approved=data.choices.filter(row=>(!isExpression(row.field)||row.confirmed)&&selection.some(prev=>prev.field===row.field&&prev.value===row.value));
@@ -242,10 +186,11 @@ export function createComposerRecall(surface,remember=()=>{}){
     function input(event){
       if(!matches(active))return;
       const target=event.target;
-      if(target.matches('[data-cm-duration-auto],[data-cv-field="frames"],[data-cv-field="fps"]'))touch('seconds');
-      if(target.matches('[data-cm-tempo-auto]'))touch('bpm');
-      if(target.matches('[data-cv-field="recipeId"],[data-ci-field="recipeId"],[data-cm-recipe],[data-voice-field="model"]')){fresh();return;}
-      if(!event.isTrusted||!target.matches(writing[surface]))return;
+      if(!event.isTrusted)return;
+      // Protect an unfinished number before blur commits it. This is not a vote.
+      const field=target.dataset?.workEditing;
+      if(field){touch(field);return;}
+      if(!target.hasAttribute('data-work-writing'))return;
       clear();
       if(event.isComposing)return;
       const work=active,serial=version;
@@ -253,9 +198,6 @@ export function createComposerRecall(surface,remember=()=>{}){
     }
     root.addEventListener('input',input,{signal,capture:true});
     root.addEventListener('compositionend',input,{signal,capture:true});
-    root.addEventListener('click',event=>{
-      if(event.isTrusted&&event.target.closest('[data-ci-action="reuse"],[data-cv-action="reuse"],[data-cm-action="reuse"],[data-voice-action="reuse"]'))fresh();
-    },{signal,capture:true});
   }
-  return {mount,fresh,touch};
+  return {mount,fresh,touch,invalidate:()=>clear()};
 }

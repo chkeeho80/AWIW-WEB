@@ -160,9 +160,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   // Background eligibility checks must not initiate recovery of activity logs.
   const control=()=>open().prepare('SELECT * FROM memory_control WHERE id=1').get();
-  function status(force=false) {
+  function status(force=false,passive=false) {
     const row=control();
-    recovery.recover(db,row,entries=>append(entries).length,force);
+    if(passive)recovery.check();
+    else recovery.recover(db,row,entries=>append(entries).length,force);
     return {recording:!!row.recording,started:row.started,...recovery.status()};
   }
   // A zero-row insert is safe only for a deliberate exclusion or the
@@ -263,8 +264,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       .map(p=>({owner:'t:'+item.roomId,asset:p.assetId,action:user?'attached':'preview',anchor:item.id})));
   }
   function saved(asset,output=true,receipt) {
-    if (valid(asset)) record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
+    if(!valid(asset))return;
+    record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
       anchor:receipt ? receiptKey(receipt) : ''}]);
+    modelExperience.resultReviews.wake();
   }
   // Only complete sets already recorded for this exact user turn are
   // eligible. Never infer a new set from a missing or excluded member.
@@ -294,6 +297,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
+    if(value)modelExperience.resultReviews.wake();
+    else modelExperience.resultReviews.cancel();
     return status(true);
   }
   function allowSituationAssets(ids){
@@ -307,7 +312,6 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
-    modelExperience.exclude(asset);
     // A library exclusion also removes snapshots tied to that asset, even
     // after its work changes. Keep the user's own decision or veto intact.
     if(connection.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='companion_memories'").get()){
@@ -482,5 +486,5 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
-    close(){ closed=true; modelExperience.renders.close(); modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
+    close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
 }

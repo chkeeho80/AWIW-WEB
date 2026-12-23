@@ -79,16 +79,42 @@ export function createImageGroups(context) {
   const post=db.prepare('SELECT image_id,signature FROM gallery_image_postprocessing');
   let generation=0,cached,pending;
   function stamp(excluded,tests) {
-    return JSON.stringify([generation,revision(),characters.get().ids,post.all(),[...excluded],[...tests]]);
+    return JSON.stringify([revision(),characters.get().ids,post.all(),[...excluded],[...tests]]);
   }
-  async function read({excluded,tests,signal}) {
+  async function read({excluded,tests,signal,editLinks}) {
     signal?.throwIfAborted();
     if (live.closed) return;
     const key=stamp(excluded,tests);
-    const current=()=>!live.closed && key===stamp(excluded,tests);
+    // Read incoming edges, including earlier edits beyond the four previews
+    // shown by the detail panel. Verify normalized source bytes per request.
+    const edits=db.prepare(`SELECT p.image_id,p.signature FROM gallery_image_postprocessing p
+      JOIN images i ON i.id=p.image_id AND i.signature=p.signature WHERE p.provenance<>''`).all();
+    const links=new Map(),digests=new Map(),changes=new Map();
+    const receipt=db.prepare('SELECT image_id,signature,provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?');
+    for (const {image_id:id,signature} of edits) {
+      signal?.throwIfAborted();
+      if (live.closed) return;
+      if (editLinks&&!editLinks.has(id) || excluded.has(id) || tests.has(revisionKey(id,signature))) continue;
+      const item=receipt.get(id,signature);
+      if (!item) continue;
+      const [link]=await recordedEdits({...context,id,signature,receipts:[item],digests,verifyOutput:true,excluded,tests,signal});
+      if (link?.role==='processed' && (!editLinks||editLinks.get(id)===link.peer)) {
+        links.set(id,link.peer);
+        const info=JSON.parse(item.provenance),adjustments=imageAdjustments(info);
+        changes.set(id,{steps:link.steps,adjustments,correction:adjustments.length>0 && isReminiqueCorrection(info)});
+      }
+    }
+    // Editor proofs read gallery bytes, not the model catalog. Pin the catalog
+    // only when model lookup begins, while checking visibility from the start.
+    signal?.throwIfAborted();
+    const catalog=generation;
+    const current=()=>!live.closed && catalog===generation && key===stamp(excluded,tests);
+    if (edits.length && !current()) return;
     // A brief and a recommendation often open together. Join the same scan.
     // If its owner cancels, another reader can still start its own scan.
-    let parents=cached?.key===key ? cached.parents : null;
+    // Work reviews already supply a bounded set of saved editor receipts.
+    // Do not scan prompt graphs or open unrelated originals for those reads.
+    let parents=editLinks?new Map():cached?.key===key ? cached.parents : null;
     while (!parents) {
       if (pending?.key!==key) {
         pending={key,signal,task:inferredParents(context,excluded,tests,signal)};
@@ -101,37 +127,26 @@ export function createImageGroups(context) {
       if (!current()) return;
       if (parents) cached={key,parents};
     }
-    // Read incoming edges, including earlier edits beyond the four previews
-    // shown by the detail panel. Verify normalized source bytes per request.
-    const edits=db.prepare(`SELECT p.image_id,p.signature FROM gallery_image_postprocessing p
-      JOIN images i ON i.id=p.image_id AND i.signature=p.signature WHERE p.provenance<>''`).all();
-    const links=new Map(parents),digests=new Map(),changes=new Map();
-    const receipt=db.prepare('SELECT image_id,signature,provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?');
-    for (const {image_id:id,signature} of edits) {
-      signal?.throwIfAborted();
-      if (live.closed) return;
-      if (excluded.has(id) || tests.has(revisionKey(id,signature))) continue;
-      const item=receipt.get(id,signature);
-      if (!item) continue;
-      const [link]=await recordedEdits({...context,id,signature,receipts:[item],digests,verifyOutput:true,excluded,tests,signal});
-      if (link?.role==='processed') {
-        links.set(id,link.peer);
-        const info=JSON.parse(item.provenance),adjustments=imageAdjustments(info);
-        changes.set(id,{steps:link.steps,adjustments,correction:adjustments.length>0 && isReminiqueCorrection(info)});
-      }
-    }
+    // Verified edit receipts take precedence over inferred parents.
+    for (const [child,parent] of parents) if (!links.has(child)) links.set(child,parent);
     const roots=creationRoots(links);
     const snapshot=()=>current()?roots:undefined;
     // Only the local decision reader needs the individual verified edges.
     // Do not copy filenames, design states, prompts or pixels into memory.
     snapshot.lineage=()=>{
       if (!current() || !roots.size) return;
-      const ids=new Set([...roots.keys(),...roots.values()]);
+      // A root with an incoming receipt is an intermediate whose source
+      // could not be verified. Keep its local group, never confirm a
+      // truncated path while the original is still being indexed.
+      const processed=new Set(edits.map(row=>row.image_id));
+      const complete=new Map([...roots].filter(([,root])=>!processed.has(root)));
+      if(!complete.size)return;
+      const ids=new Set([...complete.keys(),...complete.values()]);
       const versions=new Map(db.prepare('SELECT id,signature,favorite FROM images WHERE id IN (SELECT value FROM json_each(?))')
         .all(JSON.stringify([...ids])).map(row=>[row.id,row]));
-      if (versions.size===ids.size && current()) return {roots,parents:links,changes,versions};
+      if (versions.size===ids.size && current()) return {roots:complete,parents:links,changes,versions};
     };
     return snapshot;
   }
-  return {read,invalidate(){generation++;cached=undefined;}};
+  return {read,invalidate(){generation++;cached=pending=undefined;}};
 }

@@ -1,7 +1,7 @@
 import { memoryData } from '../ui/data/reminique.js';
 import { createFlashbackPlayer } from './reminique-flashback.js';
 import { getLocale, koEn as L } from '../shared/i18n.js';
-import { isMotionReduced } from './motion.js';
+import { isMotionReduced, observeMotion } from './motion.js';
 import { openReminique, artwork, term, memoryIcon } from './reminique.js';
 import { arrangeMemories, group, tones } from './reminique-layout.js';
 import { createHistoryPanel } from './reminique-history.js';
@@ -76,12 +76,13 @@ export function createMemorySpace({escapeHtml:esc}) {
     const status=$('.rms-status'), notice=$('.rms-notice'), refresh=$('[data-do="refresh"]');
     const args=new URLSearchParams(location.hash.split('?')[1]||'');
     let target=args.has('work')?'w:'+args.get('work'):args.has('asset')?'a:'+args.get('asset'):'';
-    let paused=isMotionReduced(), graph, selected, listing=false, type='', results=[], limit=40, modal;
+    let stopped=false, graph, selected, listing=false, type='', results=[], limit=40, modal;
     let trail=[], fetched=0;
+    const paused=()=>stopped || isMotionReduced();
     const field=createField({canvas, light:$('.rms-light'), hint:$('.rms-hint'),
-      choose:p=>player.active?player.choose(p):choose(p),signal,paused});
+      choose:p=>player.active?player.choose(p):choose(p),signal,paused:paused()});
     const flashback=$('[data-do="flashback"]');
-    const player=createFlashbackPlayer({root,field,trigger:flashback,signal,button,symbol,esc,title,reduced:()=>paused,
+    const player=createFlashbackPlayer({root,field,trigger:flashback,signal,button,symbol,esc,title,reduced:paused,
       restore(){
         if (graph) {field.update(graph,selected);filter();show();}
         void load();
@@ -106,9 +107,18 @@ export function createMemorySpace({escapeHtml:esc}) {
         else if (point.id.startsWith('a:')) openDetails(point);
       }});
     function motion() {
-      $('.rms-motion').innerHTML=button('motion',paused?L('빛의 흐름 재생','Play motion'):L('빛의 흐름 정지','Pause motion'),paused?'resume':'pause');
+      const reduced=isMotionReduced();
+      const label=reduced ? L('설정에서 움직임 줄이기가 켜져 있어요','Reduce motion is on in Settings')
+        : stopped ? L('빛의 흐름 재생','Play motion') : L('빛의 흐름 정지','Pause motion');
+      $('.rms-motion').innerHTML=button('motion',label,paused()?'resume':'pause');
+      $('[data-do="motion"]').disabled=reduced;
     }
     motion();
+    observeMotion(()=>{
+      if (player.active) player.syncMotion();
+      else field.pause(paused());
+      motion();
+    },signal);
     function filter() {
       const q=search.value.trim().normalize().toLowerCase();
       results=graph.ordered.filter(p=>(!type || group(p)===type) && title(p).normalize().toLowerCase().includes(q));
@@ -287,9 +297,9 @@ export function createMemorySpace({escapeHtml:esc}) {
       else if (action==='reset' || action==='close') choose(null);
       else if (action==='refresh' || action==='retry') void load();
       else if (action==='plus' || action==='minus') field.zoom(action==='plus'?1.25:.8);
-      else if (action==='motion') {
-        paused=!paused;
-        field.pause(paused);
+      else if (action==='motion' && !isMotionReduced()) {
+        stopped=!stopped;
+        field.pause(paused());
         motion(); $('[data-do="motion"]').focus({preventScroll:true});
       }
     },{signal});

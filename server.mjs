@@ -297,6 +297,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true;
+  const reviews=memoryHistory.modelExperience.resultReviews;
   const onActivity=event=>activity.capture({...event,imported:importingActivity});
   const folderPicker=nativeFolderPicker||createNativeFolderPicker();
   lifecycle.register('folderPicker',()=>folderPicker.close());
@@ -722,14 +723,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   };
   const mcpOperations=await start('mcpOperations',createMcpOperations,{directory:resolve(dataDir,'mcp-operations'),getTools:getOperationTools});
   mcpAudit=await start('mcpAudit',createMcpAuditService,{getTools:getOperationTools,recordEvent:event=>activity.capture(event)});
+  async function creationBusy(ownRequests){
+    const {data}=await runtimeControl.handle({method:'GET',path:'/api/app/runtime'});
+    return lifecycle.closing || data.state!=='running' || activeMutations>ownRequests || data.activeTasks.some(task=>task.id!=='http-mutations');
+  }
   let yieldDream;
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
     pairHost:{library,comfy,cachedExamples:civitai.cachedExamples},
     dreamHost:{ runtime:promptAi.runtime,onYield:fn=>{yieldDream=fn;},
-      busy:async()=>{
-        const {data}=await runtimeControl.handle({method:'GET',path:'/api/app/runtime'});
-        return lifecycle.closing || data.state!=='running' || activeMutations>1 || data.activeTasks.some(task=>task.id!=='http-mutations');
-      } },
+      busy:()=>creationBusy(1) },
     memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
     videoWorks:async(id,collect)=>(await composerWorks.ready()).reminiqueVideos((projects,videoFile)=>{
       for (const project of projects) if (project.id===id) return collect([project],videoFile);
@@ -1107,7 +1109,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Signal request-producing workers without disposing their stores. An
     // accepted mutation still retains all dependencies until httpDrain settles.
     activity.stopObserving();
-    const results=await Promise.allSettled([synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
+    const results=await Promise.allSettled([reviews,synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
     const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
     if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
   });
@@ -1127,6 +1129,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     } catch { /* Optional index. A direct request can retry initialization. */ }
   },10000);
   resumeAssets.unref?.();
+  reviews.start(()=>creationBusy(0));
   if(process.env.AWIW_WARM_LIBRARY!=='0'){const warm=setTimeout(()=>{gallery?.warmTable?.('image').catch(()=>{});},1500);warm.unref?.();}
   return {server,synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }

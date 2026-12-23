@@ -35,7 +35,7 @@ function modelFields(s:VoiceSession){
   return html`<div data-section="model" class="center">
     <label>${tr(s.tts?'model':'transcriptionModel')}
       <select data-voice-field=${s.tts?'model':'sttModel'} ?disabled=${s.busy}
-        @change=${(e:Event)=>{s.clearPreview();d[s.tts?'model':'sttModel']=input(e).value;s.change();void s.refs.ensureDefaultReference()}}>
+        @change=${(e:Event)=>{s.ctx.workControls.invalidate();s.clearPreview();d[s.tts?'model':'sttModel']=input(e).value;s.change();void s.refs.ensureDefaultReference()}}>
         ${models.map(id=>opt(id,engine(id),s.modelId))}
       </select></label>
     ${s.asked&&!model?.ready?html`<span class="warn">${tr(s.installing?'installing':'setup')}</span>`:nothing}
@@ -134,7 +134,7 @@ export class VoiceSettings {
             ?disabled=${x.unavailable||!previewing&&s.busy||!previewing&&!cached&&!resume&&(!s.model?.ready||x.preview.canGenerate===false)}
             @click=${()=>previewing?s.clearPreview():s.preview(x.id)}>${s.previewBusy===x.id?nothing:previewing?'Ⅱ':'▷'}</button>
           <button data-speaker=${x.id} ?disabled=${s.busy||x.unavailable} aria-pressed=${selected}
-            @click=${()=>{s.draft.speaker=x.id;s.clearPreview();s.change()}}>
+            @click=${(e:Event)=>s.pickSpeaker(x.id,e)}>
             <b>${x.label}</b><small>${label(x.nativeLanguage||'speakerUnknown')}</small></button>
         </article>`;
       })}</div>

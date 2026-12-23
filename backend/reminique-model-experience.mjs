@@ -101,7 +101,11 @@ export function setupModelExperience(db) {
   setupMusicChoices(db);
   setupVoiceChoices(db);
   setupSfxChoices(db);
-  db.exec(`CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
+  db.exec(`CREATE TRIGGER IF NOT EXISTS memory_use_epoch AFTER UPDATE OF epoch ON memory_model_control
+      WHEN NEW.epoch<>OLD.epoch BEGIN DELETE FROM memory_use_pending; END;
+    CREATE TRIGGER IF NOT EXISTS memory_use_permission AFTER UPDATE OF revision ON synavique_reference
+      WHEN NEW.revision<>OLD.revision BEGIN DELETE FROM memory_use_pending; END;
+    CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
       UPDATE memory_model_control SET revision=revision+1;
     END;
     CREATE TRIGGER IF NOT EXISTS memory_pair_reacted AFTER UPDATE OF vote ON memory_pair_outcomes BEGIN
@@ -150,18 +154,18 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const pending = new Map();
   const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope});
   const readUses=results.uses.read;
-  const works=createWorkResults({open,settings,now,allowed,results,resultAsset,workMedia});
+  const works=createWorkResults({open,settings,now,results,resultAsset,workMedia});
   const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,resultAssets,now});
   const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
   let reference, patterns, limits;
-  function settings() {
+  function settings(passive=false) {
     const db = open();
     reference ??= referenceControls(db);
     patterns ??= patternControls(db);
     const prefs = reference.read();
-    const {recording,incomplete} = status();
+    const {recording,incomplete} = status(false,passive);
     const {enabled,epoch,revision} = db.prepare('SELECT * FROM memory_model_control').get();
     const blocked = new Set([...patterns.hidden(), ...prefs.excluded]);
     limits ??= db.prepare('SELECT topic FROM memory_edit_limits WHERE hidden OR excluded');
@@ -173,7 +177,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {
+    results.uses.prunePending(db,now());
     const cutoff=now()-90*day;
+    // Expire the original comparison even if a newer workspace revision
+    // keeps the editable outcome alive. A per-asset exclusion is narrower.
+    db.prepare(`DELETE FROM memory_result_links WHERE (run,slot,owner,field) IN
+      (SELECT run,slot,owner,field FROM memory_result_runs WHERE accepted<=?)`).run(cutoff);
+    db.prepare('DELETE FROM memory_result_runs WHERE accepted<=?').run(cutoff);
     for(const table of timedTables)db.prepare(`DELETE FROM ${table} WHERE at<=?`).run(cutoff);
   }
   async function recall(body,readStated){
@@ -195,9 +205,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work);
     return controls.propose(body,eligible,current.scope);
   }
-  function report(body,signal) {
+  function report(body,signal,readEdits) {
     if (!isWorkspaceRequest()) throw failure(403);
-    if(body?.action==='works'||body?.action==='inspect')return works.request(body,signal);
+    if(body?.action==='works'||body?.action==='inspect')return works.request(body,signal,readEdits);
     if(body?.action==='result')return results.respond(body);
     if(body?.action==='control')return controls.issue(body);
     const db = open();
@@ -504,5 +514,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {renders,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,exclude:results.uses.exclude,writer:routing.prepare};
+  return {renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
 }
