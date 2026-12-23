@@ -2713,7 +2713,7 @@
     },
     {
       "path": "ui/screens/edit-image/index.ts",
-      "sha256": "d739da5a50308970f15875cf94ce9003d2617e4821f55abcd2adfee81bddb832"
+      "sha256": "255b712489f9445239e6c08690284ea2a6fc1d1f49931687d58a6119d2197406"
     },
     {
       "path": "ui/screens/edit-image/inspector.js",
@@ -2725,7 +2725,7 @@
     },
     {
       "path": "ui/screens/edit-image/photo.js",
-      "sha256": "5b1e65c662884175da24bd7264817b7df5f8a8be18afc48c9f6564d127b86d52"
+      "sha256": "d5438fa14eb02cbc798aae86f7138c8e8abcd08ecc2484355ae18f6572cb221e"
     },
     {
       "path": "ui/screens/edit-image/style.ts",
@@ -3304,7 +3304,7 @@
     {
       "path": "public/app/app.js",
       "size": 252741,
-      "sha256": "493362672519c03b55951a9d133d7d32026d0f7fb95de06e7f17acd9fe704575"
+      "sha256": "0de41364dc6866d42fe531ff0658b7e64d261198996868b008fa46fc94cfc652"
     },
     {
       "path": "public/app/chunks/asset-picker-DLYDRLW4.js",
@@ -3912,9 +3912,9 @@
       "sha256": "999316c866ac0666accd99f79baf355bb1b74d48b122d576bfb0b5381dcd407a"
     },
     {
-      "path": "public/app/chunks/edit-image-MO5UWGTM.js",
-      "size": 148166,
-      "sha256": "daf7d4a10404b4547a0d2dc5c0bd4c68dee55b5055256a2ba4e83505b3d144e8"
+      "path": "public/app/chunks/edit-image-63Q6KVJS.js",
+      "size": 148319,
+      "sha256": "afb7b7414837dc1372e50577d278b4d827924b4fd9a849d3a8d29e2918b62c06"
     },
     {
       "path": "public/app/chunks/edit-video-O7BC2UE5.js",
@@ -4104,7 +4104,7 @@
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-5VH5VMXE.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-RILD5XCU.js",
     "/ui/screens/director/index.ts": "/public/app/chunks/director-VLNUYP2M.js",
-    "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-MO5UWGTM.js",
+    "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-63Q6KVJS.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-O7BC2UE5.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-Q7HW42TF.js",
     "/ui/screens/library-characters/index.ts": "/public/app/chunks/library-characters-KVSZJJNL.js",

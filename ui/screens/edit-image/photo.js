@@ -92,6 +92,11 @@ export class Photo{
   }
   get crop(){return imagePostprocessingCropValues(this.state,this.basic.source)}
   get size(){return imagePostprocessingOutputDimensions(this.basic)}
+  // How wide the stage is. Straightening leaves it alone, or the slider would run away from under the pointer.
+  get shape(){
+    const crop=this.crop,{width,height}=crop?.straighten?crop.rect:this.size||{};
+    return crop?.straighten&&crop.quarter%180?height/width:width/height;
+  }
   adjustment(key){
     return photoAdjustmentsFromState(this.state)?.[key]||0;
   }
@@ -125,6 +130,8 @@ export class Photo{
       }
       return {adjustments:ad,isDesignState:true};
     });
+    // While the area is being set the vendor draws the photo unturned, so a turn is shown in the result.
+    if(options.turn||options.angle!==undefined)this.cropMode(false);
   }
   get dimensions(){return imagePostprocessingResizeView(this.state,this.basic.source)}
   resize(key,n){
