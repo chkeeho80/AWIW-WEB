@@ -37,6 +37,12 @@ function metrics({match,miss,uncertain,dates}) {
   return {match,miss,uncertain,days,rate};
 }
 
+export function dailyAssessment(checks){
+  const result=sample();
+  for(const {outcome,at} of checks)count(result,outcome,at);
+  return metrics(result);
+}
+
 // Never withdraw the user's actual constraints or post-checks. Only give a
 // repeated extra reminder or a particular alternative a temporary rest.
 function resting(sample, now) {

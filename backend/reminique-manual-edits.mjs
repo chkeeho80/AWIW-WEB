@@ -221,6 +221,13 @@ function recordVote(dates,id,at,parsed){
   day.total++;
 }
 
+export function canvasVote(rows){
+  if(rows.length<3)return;
+  const dates=new Map();
+  for(const row of rows)recordVote(dates,row.project,row.at,row.value);
+  return choose(dates).setting.value;
+}
+
 export function editHistory(db,blocked,now,filterKind,filterScene,project,known={},readUses){
   // A direct setting is independent of the output-type preference.
   // Keep inferred combinations and reuse patterns off when it is excluded.

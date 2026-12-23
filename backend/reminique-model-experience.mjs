@@ -1,3 +1,4 @@
+import { setupCanvasForecasts, canvasScores } from './reminique-canvas-forecast.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { createRenderMemory, imageIntent, setupRenderMemory } from './reminique-render-memory.mjs';
@@ -93,6 +94,7 @@ export function setupModelExperience(db) {
   setupAssessment(db);
   setupDraftPairs(db);
   setupManualEdits(db);
+  setupCanvasForecasts(db);
   setupEditLimits(db);
   setupCorrectionChoices(db);
   setupWriter(db);
@@ -174,7 +176,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
-  const timedTables=['memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials',
+  const timedTables=['memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts',
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {
@@ -243,14 +245,15 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
     prune(db);
-    const {active,enabled,recording,revision,blocked} = settings();
+    const {active,enabled,recording,revision,blocked,scope} = settings();
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
     const hasRecords = !!summary.items.length || !!db.prepare(allTables.map(table=>'SELECT 1 FROM '+table)
       .join(' UNION ALL ')+' LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
-    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
+    const forecasts=canvasScores(db,{scope,blocked},now());
+    return {active,enabled,recording,revision,hasRecords,writerMode,...(forecasts.length?{canvasForecasts:forecasts}:{}),...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 

@@ -6,7 +6,8 @@ import { requestWords } from './reminique-intent.mjs';
 // second digest for card-level removal. Ordinary work keys stay compatible.
 export const projectKey=(surface,id)=>surface==='canvas'?'work:canvas:'+keyOf(surface,id):'work:'+keyOf(surface,id);
 export const legacyCardKey=(board,item)=>'work:canvas:'+cardAnchor(board,item);
-export const cardKey=(board,item)=>projectKey('canvas',board.id)+':'+cardAnchor(board,item);
+export const canvasWorkKey=(boardKey,anchor)=>'work:canvas:'+boardKey+':'+anchor;
+export const cardKey=(board,item)=>canvasWorkKey(keyOf('canvas',board.id),cardAnchor(board,item));
 export function projectOf(asset){
   if(!asset.startsWith('work:'))return asset; // One Home output.
   if(asset.startsWith('work:canvas:')){

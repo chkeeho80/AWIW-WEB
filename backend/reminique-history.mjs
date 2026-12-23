@@ -148,6 +148,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
           anchor TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS memory_by_owner ON memory_events(owner,seq);
         CREATE INDEX IF NOT EXISTS memory_by_card ON memory_events(owner,anchor,seq) WHERE action='edited' AND anchor<>'';
+        CREATE INDEX IF NOT EXISTS memory_canvas_results ON memory_events(seq) WHERE action='canvasResult';
         CREATE INDEX IF NOT EXISTS memory_by_asset ON memory_events(asset,seq);
         CREATE UNIQUE INDEX IF NOT EXISTS memory_film_source ON memory_events(anchor) WHERE action='film';
         CREATE UNIQUE INDEX IF NOT EXISTS memory_picks ON memory_events(owner,anchor) WHERE action='picked';
