@@ -1,4 +1,4 @@
-import { mkdir, realpath, lstat, open, unlink } from 'node:fs/promises';
+import { copyFile, mkdir, realpath, lstat, open, unlink } from 'node:fs/promises';
 import { resolve, join, extname } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
@@ -11,7 +11,7 @@ const MAX_BYTES = 4 * 1024 ** 3;
 
 // Timeline preparation consumes a file, not a video-sized JS buffer. Its inputs
 // are restricted to recorded outputs belonging to the selected environment.
-export async function createComfyVideoOutputCache({ directory, getJob, getEnvironment, validateUrl, fetcher = fetch, maxBytes = MAX_BYTES, timeoutMs = 600000, ephemeral = false }) {
+export async function createComfyVideoOutputCache({ directory, getJob, getEnvironment, validateUrl, findOutput = async () => ({ state: 'unknown' }), fetcher = fetch, maxBytes = MAX_BYTES, timeoutMs = 600000, ephemeral = false }) {
   const root = resolve(directory);
   await mkdir(root, { recursive: true });
   const rootReal = await realpath(root), pending = new Map(), controllers = new Set();
@@ -32,6 +32,9 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
   async function download(environment, file, destination) {
     await guard();
     if (await existing(destination)) return;
+    // A result moved out of ComfyUI's output folder can only be read where it lies.
+    const moved = file.movedTo && await findOutput(environment, file);
+    if (moved && moved.state !== 'present') throw fail(404, 'The moved video is not in its folder. Reconnect its drive or restore the file.');
     const base = await validateUrl(environment.url), params = new URLSearchParams({ filename: file.filename, subfolder: file.subfolder || '', type: file.type || 'output' });
     await guard();
     const controller = new AbortController(); controllers.add(controller);
@@ -42,6 +45,12 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
     let handle;
     try {
       if (closed) throw fail(503, 'Video output preparation is shutting down.');
+      if (moved) {
+        if ((await lstat(moved.path)).size > maxBytes) throw fail(413, 'This recorded video exceeds the preparation limit.');
+        await copyFile(moved.path, temporary); await guard();
+        if (!await existing(destination)) await replaceAtomicFile(temporary, destination);
+        return;
+      }
       const response = await fetcher(new URL('view?' + params, base), { signal: controller.signal, redirect: 'manual', headers: { ...(environment.token ? { Authorization: 'Bearer ' + environment.token } : {}), 'Comfy-Usage-Source': 'AWIW-WEB' } });
       if (!response.ok) throw fail(502, 'ComfyUI could not provide the recorded video.');
       if (Number(response.headers.get('content-length')) > maxBytes) throw fail(413, 'This recorded video exceeds the preparation limit.');

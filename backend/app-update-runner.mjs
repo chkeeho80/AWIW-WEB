@@ -1,12 +1,14 @@
 // Frozen into the private operation folder before shutdown. Imports only Node
-// built-ins and the frozen admission helper; it never loads changing app code.
+// built-ins and the helpers frozen beside it; it never loads changing app code.
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { constants } from 'node:fs';
 import { copyFile, lstat, mkdir, open, readFile, readdir, realpath, rename, statfs, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { inspectInstall, revalidateInstall } from './app-update-files.mjs';
+import { hashFile } from './file-digest.mjs';
 
 const fail = (code, message) => Object.assign(new Error(message), { code });
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[1-5][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i;
@@ -42,8 +44,8 @@ export async function checkedUpdatePath(root, local, { missing = false } = {}) {
 }
 
 async function fileRecord(root, entry) {
-  const path = await checkedUpdatePath(root, entry.path), bytes = await readFile(path);
-  if (digest(bytes) !== entry.sha256 || bytes.length !== entry.size) throw fail('update_source_changed', 'An application file changed after update preparation.');
+  const path = await checkedUpdatePath(root, entry.path);
+  if ((await lstat(path)).size !== entry.size || await hashFile(path) !== entry.sha256) throw fail('update_source_changed', 'An application file changed after update preparation.');
   return path;
 }
 
@@ -71,22 +73,35 @@ export async function probeUpdateSource({ stageRoot, operationDir, nodeExecutabl
   });
 }
 
+async function* metadataFiles(directory, prefix = '') {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const local = prefix ? prefix + '/' + entry.name : entry.name;
+    if (!prefix && ignoredData.has(entry.name)) continue;
+    if (entry.isSymbolicLink()) throw fail('update_data_linked', 'Linked application metadata needs manual backup before an automatic update.');
+    if (entry.isDirectory()) yield* metadataFiles(join(directory, entry.name), local);
+    else if (entry.isFile() && metadata(entry.name)) yield local;
+  }
+}
+
+// Asked before the running application is closed, and again by the runner.
+export async function assertUpdateSpace({ projectRoot, dataDir, oldFiles }) {
+  let needed = oldFiles.reduce((sum, item) => sum + item.size * 2, 256 * 1024 * 1024);
+  for await (const local of metadataFiles(dataDir)) needed += (await lstat(join(dataDir, local))).size;
+  const disk = await statfs(projectRoot);
+  if (Number(disk.bavail) * Number(disk.bsize) < needed) throw fail('update_disk_space', 'More free disk space is needed to keep the previous application version.');
+}
+
+// Databases can be larger than one buffer may hold, so files are copied and hashed without loading them whole.
 async function captureMetadata(dataRoot, backupRoot) {
   const records = [];
-  async function walk(directory, prefix = '') {
-    for (const entry of await readdir(directory, { withFileTypes: true })) {
-      const local = prefix ? prefix + '/' + entry.name : entry.name;
-      if (!prefix && ignoredData.has(entry.name)) continue;
-      if (entry.isSymbolicLink()) throw fail('update_data_linked', 'Linked application metadata needs manual backup before an automatic update.');
-      if (entry.isDirectory()) { await walk(join(directory, entry.name), local); continue; }
-      if (!entry.isFile() || !metadata(entry.name)) continue;
-      const target = await checkedUpdatePath(backupRoot, local, { missing: true });
-      await mkdir(dirname(target), { recursive: true });
-      const buffer = await readFile(join(directory, entry.name)); await writeFile(target, buffer, { flag: 'wx' });
-      records.push({ path: local, sha256: digest(buffer), size: buffer.length });
-    }
+  await mkdir(backupRoot, { recursive: true });
+  for await (const local of metadataFiles(dataRoot)) {
+    const target = await checkedUpdatePath(backupRoot, local, { missing: true });
+    await mkdir(dirname(target), { recursive: true });
+    await copyFile(join(dataRoot, local), target, constants.COPYFILE_EXCL);
+    records.push({ path: local, sha256: await hashFile(target), size: (await lstat(target)).size });
   }
-  await mkdir(backupRoot, { recursive: true }); await walk(dataRoot); return records;
+  return records;
 }
 
 async function restoreMetadata(dataRoot, backupRoot, records) {
@@ -195,9 +210,7 @@ async function executeTransaction(transaction, { run = command, revalidate = rev
   const phase = async value => { result = { ...result, phase: value }; await persist(); await onPhase(value); };
   await revalidate({ appRoot: projectRoot, plan });
   await mkdir(sourceBackup, { recursive: true });
-  const disk = await statfs(projectRoot);
-  const sourceBytes = plan.oldFiles.reduce((sum, item) => sum + item.size, 0);
-  if (Number(disk.bavail) * Number(disk.bsize) < sourceBytes * 2 + 256 * 1024 * 1024) throw fail('update_disk_space', 'More free disk space is needed to keep the previous application version.');
+  await assertUpdateSpace({ projectRoot, dataDir, oldFiles: plan.oldFiles });
   for (const record of plan.oldFiles) {
     const source = await fileRecord(projectRoot, record), target = await checkedUpdatePath(sourceBackup, record.path, { missing: true });
     await mkdir(dirname(target), { recursive: true }); await copyFile(source, target);
