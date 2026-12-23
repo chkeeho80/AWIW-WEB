@@ -40,7 +40,7 @@ export type WorkspaceContext = {
   environment: EnvironmentRow;
   toast(text: string, options?: { kind?: 'success' | 'error' | 'info' }): void;
   navigate(category: string, leaf: string): void;
-  /** The app's asset window (src/image-edit-source-picker.js): From a picture chooses a picture with a workflow there. */
+  /** The app's asset window (ui/parts/asset-picker/index.ts): From a picture chooses a picture with a workflow there. */
   /** The app's asset window. `use` works with the chosen picture while the window stays open: true closes it, false
    *  keeps it open saying it could not open, null keeps it open quietly (old picturePicker onChoose). */
   chooseAsset(request: { mediaType: 'image'; workflowFilter: 'present'; words(key: string): string | undefined; use(chosen: { assetId?: string }): Promise<boolean | null> }): Promise<unknown>;

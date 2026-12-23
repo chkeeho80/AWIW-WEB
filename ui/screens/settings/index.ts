@@ -1,11 +1,11 @@
-// The settings screen's entry. The old shell (src/utility-workspaces.js) will mount it for #settings/* and, while it
-// stays on settings, call show() for another leaf or query instead of mounting again: the globe is made once.
+// The settings screen's entry. The app shell mounts it for #settings/* and, while it
+// stays on settings, calls show() for another leaf or query instead of mounting again: the globe is made once.
 // What only the shell knows comes in the context.
 import { Settings } from './settings.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
 
 /** The size of text and buttons and the motion stay in each browser (devices differ — decision 4'):
- *  the shell owns them (src/ui-scale.js, src/motion.js) and hands over these. */
+ *  the shell owns them (src/ui-scale.js, ui/screens/app-shell/preferences.ts) and hands over these. */
 type ScreenPreferences = {
   /** The size now; a change is announced on window as `awiw:uiscalechange`. */
   scale(): { preference: string; scale: number; width: number; height: number; persisted?: boolean };

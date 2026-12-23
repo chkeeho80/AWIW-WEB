@@ -1,5 +1,5 @@
 import { composerHint } from './composer-hints.js';
-import { t } from './i18n.js';
+import { koEn } from './i18n.js';
 import { videoDecodingSelection } from './composer-video-decoding.js';
 import { videoReferenceIds } from './video-references.js';
 import { videoDurationOptions } from './composer-video-duration.js';
@@ -17,7 +17,7 @@ export function videoSetupReason(state,item,referenceSource,tr){
     if(videoModelChoices(selected,settings).current.conflictingFields.length)return tr('wanModelPair');
     const sampling=videoSamplingInfo(settings,selected,tr,composerHint);if(sampling?.reason)return sampling.reason;
     if(settings.generateAudio&&(!selected.audioSupport?.available||!selected.models?.audioVaes?.includes(settings.models?.audioVae)))return composerHint(selected.audioSupport)||tr('audioUnavailable');
-    if(!videoDurationOptions(selected,settings).current.valid)return t('composerVideoGuidance.status_outside-preset');
+    if(!videoDurationOptions(selected,settings).current.valid)return koEn('현재 입력 범위 밖','Outside current input limits');
     if(settings.mode==='image'&&!item?.continuation&&(!settings.sourceId||item?.id===state.sceneId&&!state.source))return tr('imageRequired');
     if(settings.lastSourceId&&(settings.mode!=='image'||selected.supportsLastFrame!==true||item?.id===state.sceneId&&state.lastSource?.id!==settings.lastSourceId))return tr('endingImageUnavailable');
     if(settings.mode==='reference'){

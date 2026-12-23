@@ -14,7 +14,13 @@ import { menuStyles } from './menu-style.ts';
 
 type Page = { name: string; href: string; current: boolean };
 /** One section. `caption` starts a group of sections; `pages` are named beside the icon, or under it in the drawer. */
-type MenuItem = { id: string; name: string; icon: string; href: string; current: boolean; caption?: string; pages: Page[] };
+export type MenuItem = {
+  id: string; name: string; icon: string; href?: string; current: boolean; caption?: string; pages: Page[];
+  /** Opens a window instead of a page. */
+  press?(): void;
+  /** Something waits there. */
+  waiting?: boolean;
+};
 type MenuShell = {
   search(): void;
   /** A section or one of its pages was pressed (the page decides whether it opens afresh). */
@@ -159,9 +165,14 @@ export class SideMenu extends LitElement {
 
   private icon(name: string) { return html`<i class="icon" style=${styleMap({ '--icon': `url("/public/icons/${name}.svg")` })}></i>`; }
   private item(item: MenuItem) {
+    const { press } = item;
+    if (press) return html`<button class="item" data-id=${item.id} aria-label=${item.name} @click=${() => { this.hide(); this.close('toPage'); press(); }}
+        @focus=${(event: Event) => this.show(event, item.name)} @blur=${this.hideSoon}
+        @pointerenter=${(event: Event) => this.show(event, item.name)} @pointerleave=${this.hideSoon}>
+        ${this.icon(item.icon)}${this.narrow ? item.name : nothing}${item.waiting ? html`<span class="new" aria-hidden="true"></span>` : nothing}</button>`;
     const waiting = item.id === 'settings' && this.newer;
     const name = waiting ? `${item.name} · ${koEn('AWIW 새 버전이 있습니다', 'AWIW update available')}` : item.name;
-    const href = waiting ? '#settings/updates' : item.href, turn = (pointed: boolean) => { if (item.id === 'settings') this.turnGear(pointed); };
+    const href = waiting ? '#settings/updates' : item.href!, turn = (pointed: boolean) => { if (item.id === 'settings') this.turnGear(pointed); };
     return html`${item.caption ? html`<p class="caption" role="presentation">${this.narrow ? item.caption : nothing}</p>` : nothing}
       <a class="item" data-id=${item.id} href=${href} part=${item.current ? 'current' : nothing} aria-label=${name} aria-current=${item.current ? 'page' : nothing}
         @click=${(event: MouseEvent) => this.go(event, href)} @focus=${(event: Event) => this.show(event, name, item.pages)} @blur=${this.hideSoon}

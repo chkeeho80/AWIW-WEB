@@ -1,1 +1,0 @@
-var m;function u(e){m=e}function c(e){return m?.(e)??!1}function i(e,r,t="",o=""){let n=e.ownerDocument.createElement(r);return o&&(n.className=o),(t||t===0)&&(n.textContent=String(t)),e.append(n),n}function l(e,r,t,o=""){let n=i(e,"button",r,o);return n.type="button",n.onclick=t,n}export{u as a,c as b,i as c,l as d};

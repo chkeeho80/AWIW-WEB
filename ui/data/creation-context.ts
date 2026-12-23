@@ -68,3 +68,5 @@ export function workGestures<T>(ctx:CreationContext<T>,snapshot:()=>T,editor?:Wo
     disconnect(){gestures?.abort()}
   };
 }
+/** The browser's own way to ask the server; a test hands its own. */
+export const fetcher:typeof fetch=(...request)=>fetch(...request);

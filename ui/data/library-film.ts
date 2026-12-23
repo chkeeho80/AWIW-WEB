@@ -1,4 +1,5 @@
 import {t} from '../../shared/i18n.js';
+import '../../shared/locales/library-canvas.js';
 import {appRequest} from '../../shared/app-request.js';
 import {thumbnail,original} from './library-media.ts';
 

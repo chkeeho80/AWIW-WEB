@@ -4,7 +4,7 @@
 // the song; it is what an AI or a person goes by when cutting pictures to it.
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { analyzeSong, songWaveform } from '../src/song-analysis.js';
+import { analyzeSong, songWaveform } from './song-analysis.mjs';
 import { probeClip, runFfmpeg } from './director-canvas-join.mjs';
 import { fail } from './app-error.mjs';
 

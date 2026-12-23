@@ -1,6 +1,7 @@
 import {symbol} from '../../parts/library/icon.ts';
 import {html,nothing,svg,type TemplateResult} from 'lit';
 import {getLocale,t} from '../../../shared/i18n.js';
+import '../../../shared/locales/director-canvas.js';
 import {tr,source,type FilmItem,type Board,type Take} from '../../data/library-film.ts';
 import {groups,keyOf,SECTIONS,ORDERS,type Order} from './works.ts';
 

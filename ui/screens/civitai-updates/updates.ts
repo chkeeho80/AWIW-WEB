@@ -12,7 +12,6 @@ import { failureOf, isAbort } from '../../data/live.ts';
 import { queryKey, readUpdate, refetchUpdate, refreshUpdates, rereadUpdates, updatesOf, type UpdatesValue } from '../../data/civitai-updates.ts';
 import { base } from '../../parts/base.ts';
 import { openRatings, ratingSummary } from '../../parts/civitai/ratings.ts';
-import type { UpdatesContext } from './index.ts';
 import { readerView, type Heading } from './reader.ts';
 import { updatesStyles } from './styles.ts';
 import { dateTime, monthLabel, shortDate, sourceLabel, tr } from './text.ts';
@@ -31,7 +30,6 @@ const memory = {
 
 export class CivitaiUpdates extends LitElement {
   static styles = [base, updatesStyles];
-  declare context: UpdatesContext;
   private error = '';
   private detailError = '';
   private refreshing = false;
@@ -53,7 +51,6 @@ export class CivitaiUpdates extends LitElement {
   private resetList = false;
   private resetReader = false;
   private rereadAfterList = '';
-  private readied = false;
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || !this.isConnected) return;
     if (event.composedPath().some(node => node instanceof HTMLDialogElement) || document.querySelector('dialog[open]')) return;
@@ -203,7 +200,6 @@ export class CivitaiUpdates extends LitElement {
     this.requestUpdate();
   }
 
-  protected firstUpdated() { if (!this.readied) { this.readied = true; this.context?.ready(); } }
 
   protected updated(changed: PropertyValues) {
     super.updated(changed);

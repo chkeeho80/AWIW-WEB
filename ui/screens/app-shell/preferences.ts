@@ -1,0 +1,27 @@
+// The size of the app's text and buttons, and whether it moves: kept in each browser, because screens differ.
+// The size is measured before the page draws (src/ui-scale.js, a script of its own in index.html).
+import type { SettingsContext } from '../settings/index.ts';
+
+type Size = ReturnType<SettingsContext['screen']['scale']>;
+declare global { interface Window { awiwUiScale: { snapshot(): Size; set(preference: string): boolean } } }
+
+const MOTION = 'awiw.reduce-motion';
+const reduced = () => document.documentElement.dataset.motion === 'reduced';
+const apply = (value: boolean) => { document.documentElement.dataset.motion = value ? 'reduced' : 'full'; };
+
+/** AWIW's own setting decides; Windows' animation setting is never asked. */
+export function startMotion() {
+  let saved = false;
+  try { saved = localStorage.getItem(MOTION) === 'true'; } catch { /* This browser keeps nothing: AWIW moves. */ }
+  apply(saved);
+}
+
+export const screenPreferences: SettingsContext['screen'] = {
+  scale: () => window.awiwUiScale.snapshot(),
+  setScale: preference => { window.awiwUiScale.set(preference); },
+  reducedMotion: reduced,
+  setReducedMotion(value) {
+    apply(value);
+    try { localStorage.setItem(MOTION, String(value)); return true; } catch { return false; }
+  },
+};

@@ -157,11 +157,16 @@ export const workStyles=css`
   [data-cwb-pill] {anchor-name:--work-pill}
   .work-title strong {max-width:30vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:var(--weight-medium)}
   .work-title {display:flex;align-items:center}
+  /* Renaming in place (shared/rename-in-place.js): the name becomes a soft filled field of the same height. */
+  .cwb-rename {all:unset;box-sizing:border-box;height:32px;min-width:220px;max-width:min(520px,40vw);padding:0 14px;border-radius:var(--radius-8);background:color-mix(in srgb,var(--create-paper) 10%,transparent);color:var(--create-paper);font-size:var(--font-size-create-body);font-weight:var(--weight-medium)}
+  .cwb-rename:focus {outline:1px solid color-mix(in srgb,var(--color-accent) 55%,transparent);outline-offset:-1px}
   .rwc-offer {position:absolute;right:0;top:calc(100% + 8px);display:flex;align-items:center;gap:4px;max-width:min(100%,460px)}
   .rwc-apply,.rwc-variation {min-width:0}
+  @keyframes cwb-rename-in {from {opacity:0;scale:.97}}
   @keyframes composer-work-menu-in {from {opacity:0;translate:0 -4px;scale:.97}}
   @container style(--motion:full) {
     .work-menu:popover-open,.rwc-offer {animation:composer-work-menu-in var(--duration-fast) var(--ease-motion)}
+    .cwb-rename {animation:cwb-rename-in .25s var(--ease-motion)}
   }
   .rwc-apply span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rwc-apply strong {white-space:nowrap;color:var(--color-accent)}

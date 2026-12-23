@@ -9,7 +9,7 @@ export const base = css`
     line-height: var(--line-height-body); letter-spacing: normal; word-spacing: normal; color: var(--color-ink);
     text-transform: none; text-align: start; text-indent: 0; text-shadow: none; white-space: normal; cursor: auto;
   }
-  /* The app's own "reduce motion" setting (src/motion.js marks the page), not the system's. */
+  /* The app's own "reduce motion" setting (ui/screens/app-shell/preferences.ts marks the page), not the system's. */
   :host-context([data-motion=reduced]) { --duration-fast: 0ms; --duration-base: 0ms; --duration-slow: 0ms; --duration-breath: 0ms; }
   /* Not "inherit": an explicit inherit makes every animation frame of a parent restyle its children too (Civitai search, 2026-12-20). */
   *, *::before, *::after { box-sizing: border-box; }

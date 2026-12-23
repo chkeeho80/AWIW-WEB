@@ -1,5 +1,5 @@
 // The canvas stage (awiw-comfy-canvas): placed once, the first time the workspace opens, beside the shell's page
-// (src/app.js placeCanvas: right after #workspace-content) and never taken off while the page lives. Each environment's
+// (the app shell's placeCanvas: right after #workspace-content) and never taken off while the page lives. Each environment's
 // ComfyUI iframe is a light-DOM child of it and is only hidden or shown, never moved: a moved iframe loads again, and the
 // person's graph and runs would be lost. The workspace element (the off scene and the bar) is put in when the leaf opens
 // and taken out when it closes; that changes only the iframe's sibling. Decision 1 of the design (2026-12-19).

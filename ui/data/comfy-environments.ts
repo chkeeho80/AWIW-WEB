@@ -105,3 +105,16 @@ export const reviewMigration = (sourceEnvironmentId: string, targetEnvironmentId
 
 export const applyMigration = (reviewId: string, items: { id: string; mode?: 'link' | 'copy' }[]): Promise<MigrationResult> =>
   appRequest('/api/comfy/migration/apply', { body: { reviewId, items } });
+
+/** Tells a screen when an environment came, went, started or stopped. The list itself is read again and again. */
+export function watchEnvironments(changed: () => void, signal: AbortSignal) {
+  const facts = ({ items }: EnvironmentListValue) => JSON.stringify(items.map(row => [row.id, row.runtimeState, row.connection]));
+  let known = environmentList.get().loaded ? facts(environmentList.get()) : undefined;
+  const stop = environmentList.subscribe(list => {
+    if (list.error) return;
+    const next = facts(list), news = known !== undefined && next !== known;
+    known = next;
+    if (news) changed();
+  });
+  signal.addEventListener('abort', stop, { once: true });
+}

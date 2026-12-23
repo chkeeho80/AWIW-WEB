@@ -1,4 +1,0 @@
-/* Browsing starts beside its controls, without separate title-sized rows. */
-
-body.asset-library-page .asset-library-scroll { padding-top: 2px; }
-
