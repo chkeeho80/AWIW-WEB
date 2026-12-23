@@ -1,3 +1,4 @@
+import { visualEvidence, sceneSimilarityGap } from './reminique-visual-evidence.mjs';
 import { validBuildRequest, visualBuild } from './reminique-visual-build.mjs';
 import { wemmMemoryLow } from './reminique-wemm-session.mjs';
 import { analysisPacing, analysisBatchSize, eligibleImage, maintenancePage, refreshCounts } from './reminique-asset-maintenance.mjs';
@@ -318,7 +319,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       signal.throwIfAborted();
       query = unit((await encoder.embed({dataDir,pictures,text:text?.trim(),signal}))[0]);
     }
-    const top = await nearest(query,asset,signal);
+    const top = asset ? await nearest(query,asset,signal) : await textMatches(query,text,signal);
     if (asset && current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
     const items = [];
     for (const {id,revision} of top) {
@@ -331,7 +332,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
   // Scan vectors sequentially. Only a candidate that can displace a verified
   // match needs the more expensive Gallery joins. A rejection never sets the
   // threshold, so even a whole page of hidden results cannot hide a valid one.
-  async function nearest(query,asset,signal,groups) {
+  async function nearest(query,asset,signal,groups,capacity=limit) {
     const target=groups?.get(asset)??asset, top=[];
     const model=encoder.key, visible=visibility(signal);
     const scan=reader.prepare(`SELECT rowid,asset AS id,revision,vector FROM embedding
@@ -348,19 +349,19 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
         if (!allowed(row.id) || (groups?.get(row.id)??row.id)===target) continue;
         const vector=new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
         const score=cosine(query,vector);
-        if (top.length===limit && score<top.at(-1).score) continue;
+        if (top.length===capacity && score<top.at(-1).score) continue;
         if (Number.isFinite(score)) candidates.push({rowid:row.rowid,id:row.id,revision:row.revision,score});
       }
       candidates.sort(compare);
       for (let i=0;i<candidates.length;i+=32) {
-        if (top.length===limit && compare(candidates[i],top.at(-1))>=0) break;
+        if (top.length===capacity && compare(candidates[i],top.at(-1))>=0) break;
         const batch=candidates.slice(i,i+32);
         const live=await visible(verify.all(model,JSON.stringify(batch.map(x=>x.rowid))));
         const versions=new Map(live.map(x=>[x.id,x.revision]));
         for (const {id,revision,score} of batch) {
           if (versions.get(id)!==revision) continue;
           const item={id,revision,score};
-          if (top.length===limit && compare(item,top.at(-1))>=0) break;
+          if (top.length===capacity && compare(item,top.at(-1))>=0) break;
           if (groups?.size) {
             const root=groups.get(id)??id;
             const prior=top.findIndex(x=>(groups.get(x.id)??x.id)===root);
@@ -371,13 +372,38 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
           }
           top.push(item);
           top.sort(compare);
-          if (top.length>limit) top.pop();
+          if (top.length>capacity) top.pop();
         }
       }
       if (page.length<1024) return top;
       cursor=page.at(-1).rowid;
       await yieldTurn();
     }
+  }
+
+  // Inspect only the visible shortlist. Never load prompt blobs for a full
+  // vector scan or expose them to callers. Keep the original cosine for the
+  // recommendation confidence checks, including the minimum similarity.
+  async function textMatches(query,text,signal,groups,forScene=false) {
+    const evidence=visualEvidence(text);
+    if (!evidence || !reader.prepare("SELECT 1 FROM pragma_table_info('images','catalog') WHERE name='metadata'").get())
+      return nearest(query,null,signal,groups);
+    const rows=await nearest(query,null,signal,groups,limit*4);
+    signal.throwIfAborted();
+    const prompt=reader.prepare(`SELECT CASE WHEN json_valid(i.metadata)
+      THEN substr(json_extract(i.metadata,'$.positive'),1,4096) END AS positive
+      ${eligible} AND i.id=? AND i.signature=?`);
+    const ranked=[];
+    for (const row of rows) {
+      // Demoting the strongest visual neighbor must not lower the existing
+      // scene cutoff and turn an unrelated match into a recommendation.
+      if (forScene && row.score<rows[0].score-sceneSimilarityGap) break;
+      const picture=prompt.get(row.id,row.revision);
+      if (!picture) continue;
+      const {supported,bonus}=evidence(picture.positive??'');
+      if (!forScene || supported) ranked.push({row,rank:row.score+bonus});
+    }
+    return ranked.sort((a,b)=>b.rank-a.rank).slice(0,limit).map(item=>item.row);
   }
 
   // Internal to the pairing reader. Never launch the encoder or start indexing
@@ -421,7 +447,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     if (reader.prepare('SELECT 1'+linked+' LIMIT 1').get(encoder.key)) {
       try {
         const query=unit((await encoder.embed({dataDir,text,signal}))[0]);
-        matches=await nearest(query,null,signal,groups);
+        matches=await textMatches(query,text,signal,groups,true);
         vision='searched';
       } catch {
         signal.throwIfAborted();

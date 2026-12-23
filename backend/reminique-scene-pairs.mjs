@@ -1,3 +1,4 @@
+import { sceneSimilarityGap } from './reminique-visual-evidence.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { modelExample } from './reminique-recovery.mjs';
 import { currentVisualModel } from './reminique-image-knowledge.mjs';
@@ -119,7 +120,7 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
         if(h.samples.length<2)h.samples.push({id:row.id,revision:row.revision});
       }
       const m=row.match;
-      if (m && m.index<5 && m.score>=0.22 && m.score>=strongest-0.04) {
+      if (m && m.index<5 && m.score>=0.22 && m.score>=strongest-sceneSimilarityGap) {
         h.visual=Math.max(h.visual,m.score);
         h.examples.push({id:row.id,revision:row.revision,index:m.index});
       }
