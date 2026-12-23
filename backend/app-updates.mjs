@@ -3,7 +3,7 @@ import { copyFile, lstat, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { createReleaseCatalog } from './app-update-releases.mjs';
 import { prepareRelease } from './app-update-files.mjs';
-import { probeUpdateSource } from './app-update-runner.mjs';
+import { assertUpdateSpace, probeUpdateSource } from './app-update-runner.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { fail as appFail } from './app-error.mjs';
 
@@ -13,7 +13,7 @@ const safeCode = value => typeof value === 'string' && /^(update|runtime)_[a-z_]
 const failure = (code, message, statusCode = 409) => appFail(statusCode, message, code);
 // The helper the replacement runs from (copied as runner.mjs) and every file it imports, so the frozen copy loads without
 // the application sources it replaces. A test keeps this list equal to the runner's relative imports.
-export const FROZEN_UPDATE_HELPERS = [['app-update-runner.mjs', 'runner.mjs'], ['app-update-files.mjs'], ['app-update-releases.mjs'], ['app-error.mjs']];
+export const FROZEN_UPDATE_HELPERS = [['app-update-runner.mjs', 'runner.mjs'], ['app-update-files.mjs'], ['app-update-releases.mjs'], ['app-error.mjs'], ['file-digest.mjs']];
 const publicError = error => ({ code: safeCode(error?.code), message: error?.code?.startsWith('update_') || error?.code?.startsWith('runtime_') ? String(error.message).slice(0, 500) : 'The update could not be completed. Existing files have been preserved.' });
 
 export async function writeUpdateJson(path, value) {
@@ -182,6 +182,7 @@ export async function createAppUpdates({ appRoot, dataDir, runtime, catalog, pre
         try {
           const plan = await prepare({ appRoot: projectRoot, operationDir, release: confirmed.release, nodeExecutable,
             onPhase: async ({ phase, progress = null }) => { state.operation = { ...operation, phase, progress }; await save(); } });
+          await assertUpdateSpace({ projectRoot, dataDir: resolve(dataDir), oldFiles: plan.oldFiles });
           state.operation.phase = 'checking-startup'; await save();
           await probe({ stageRoot: plan.stageRoot, operationDir, nodeExecutable });
           if (closed) throw failure('update_preparation_interrupted', 'Update preparation was interrupted before replacement.');
