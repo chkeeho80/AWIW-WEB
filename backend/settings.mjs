@@ -1,7 +1,7 @@
 import { fail as appFail } from './app-error.mjs';
 import { types } from 'node:util';
 import { settingsSummary, settingsCivitaiSummary, settingsDownloadSummary, settingsContentRatingsSummary,
-  settingsAssetNavigationSummary, settingsConnectionCheckSummary, settingsLanguageSummary } from './settings-projections.mjs';
+  settingsConnectionCheckSummary, settingsLanguageSummary } from './settings-projections.mjs';
 
 const fail = (code, message) => appFail(code, message);
 const CONNECTION_FIELDS = ['apiKey', 'mediaEnabled', 'preferredDomain'];
@@ -62,7 +62,7 @@ function summaryQuery(query) {
 
 // Settings is a projection of existing owners, never a second preference store.
 // The screen language has its owner in app-language.mjs; the other appearance settings stay in each browser.
-export function createSettingsService({ civitai, components, language }) {
+export function createSettingsService({ civitai, language }) {
   let stopped = false, closing;
   const pending = new Set();
   function operation(fields, work, project, summaryFields = fields, requireSummaryChange = false) {
@@ -85,9 +85,8 @@ export function createSettingsService({ civitai, components, language }) {
   }
   const operations = Object.freeze({
     readSettings: operation([], async (_, options) => {
-      const [value, assetNavigation] = await Promise.all([civitai.operations.readSettings({}, options), components.operations.readSettings({}, options)]);
+      const value = await civitai.operations.readSettings({}, options);
       return { scope: 'computer', civitai: connection(value), downloads: downloads(value),
-        assetNavigation: { scope: 'computer', ...assetNavigation },
         language: { scope: 'computer', ...language.read() },
         general: { scope: 'browser', serverReadable: false, fields: ['theme', 'reducedMotion'] } };
     }, settingsSummary),
@@ -98,8 +97,6 @@ export function createSettingsService({ civitai, components, language }) {
     checkCivitaiConnection: operation([], (_, options) => civitai.operations.checkConnection({}, options), settingsConnectionCheckSummary),
     readContentRatings: operation([], (_, options) => civitai.operations.readContentRatings({}, options), settingsContentRatingsSummary),
     saveContentRatings: operation(['levels'], (value, options) => civitai.operations.saveContentRatings(value, options), settingsContentRatingsSummary),
-    readAssetNavigationSettings: operation([], (_, options) => components.operations.readSettings({}, options), settingsAssetNavigationSummary),
-    saveAssetNavigationSettings: operation(['visibility'], (value, options) => components.operations.saveSettings(value, options), settingsAssetNavigationSummary),
     readLanguage: operation([], () => language.read(), settingsLanguageSummary),
     saveLanguage: operation(['locale'], value => language.save(value), settingsLanguageSummary, ['locale'], true),
   });
@@ -109,7 +106,6 @@ export function createSettingsService({ civitai, components, language }) {
     '/api/settings/downloads': ['readDownloadSettings', 'saveDownloadSettings'],
     '/api/settings/content-ratings': ['readContentRatings', 'saveContentRatings'],
     '/api/settings/civitai/check': [null, 'checkCivitaiConnection'],
-    '/api/settings/asset-navigation': ['readAssetNavigationSettings', 'saveAssetNavigationSettings'],
     '/api/settings/language': ['readLanguage', 'saveLanguage'],
   };
   async function handle({ method, path, body = {}, query, signal }) {
@@ -131,7 +127,7 @@ export function createSettingsService({ civitai, components, language }) {
       stop();
       // Direct owner calls can still have committed refresh effects in flight.
       // Drain those before the application closes Curate, keeping its DB alive.
-      closing = Promise.allSettled([...pending]).then(() => Promise.all([civitai.closeSettings(), components.closeSettings(), language.close()]));
+      closing = Promise.allSettled([...pending]).then(() => Promise.all([civitai.closeSettings(), language.close()]));
     }
     return closing;
   }

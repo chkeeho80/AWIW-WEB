@@ -7,53 +7,24 @@ import {containsPath,inspectDownloadDirectory,pathKey} from './download-routing.
 import {COMPONENT_KINDS,COMPONENT_ROLES,pairedModelFamilies} from './component-kinds.mjs';
 import {createComponentFolderSync} from './component-folder-sync.mjs';
 import { fail as appFail } from './app-error.mjs';
-import { isPlainObject as plainObject } from './plain-values.mjs';
 
 const fail = (code,message) => appFail(code, message);
 const stamp=()=>new Date().toISOString();
 const validKind=kind=>COMPONENT_KINDS.some(([id])=>id===kind);
 const qget=(query,key)=>query?.get?query.get(key):query?.[key];
 const verified=model=>model?.hashStatus==='ready'&&/^[a-f0-9]{64}$/i.test(model.hash||'');
-const signalAborted=Object.getOwnPropertyDescriptor(AbortSignal.prototype,'aborted').get;
 
-// Only preferences and resumable operation state live here. Every model, source,
+// Only resumable operation state lives here. Every model, source,
 // classification and content hash remains in the shared Assets library.
 export async function createComponentsService({dataDir,library,getEnvironment,listEnvironments=()=>[],getVerifiedHash=async()=>null,onActivity=()=>{},resolvePaths=resolveHubModelPaths,pollMs=300,discoveryPollMs=15000}={}){
   await fs.mkdir(dataDir,{recursive:true});const db=openAppDatabase(path.join(dataDir,'components.sqlite3'));
   db.exec("CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY,data TEXT NOT NULL);");
   const read=(key,fallback)=>{const row=db.prepare('SELECT data FROM state WHERE key=?').get(key);return row?JSON.parse(row.data):fallback;};
   const write=(key,value)=>db.prepare('INSERT INTO state VALUES(?,?) ON CONFLICT(key) DO UPDATE SET data=excluded.data').run(key,JSON.stringify(value));
-  let preference=read('settings',{visibility:'auto',activated:false}),job=read('job',null),timer=null,running=null,controller=null,activeScan=null,closed=false,registering=false,dirtyAll=true;
-  let settingsStopped=false,settingsClosing,closePromise,folderSync;const settingsCalls=new Set();
+  let job=read('job',null),timer=null,running=null,controller=null,activeScan=null,closed=false,registering=false,dirtyAll=true;
+  let closePromise,folderSync;
   const dirtySources=new Set();
   if(job?.status==='running'){job.status='paused';job.error='The previous operation was interrupted. Resume when ready.';job.updatedAt=stamp();write('job',job);}
-  function activate(){if(closed)throw fail(503,'Component settings are stopping.');if(!preference.activated){const next={...preference,activated:true};write('settings',next);preference=next;}folderSync?.request();return settings();}
-  function settings(){return{...preference,visible:preference.visibility==='show'||preference.visibility==='auto'&&preference.activated};}
-  function settingsOperation(work,{mutation=false}={}){
-    return(value={},options={})=>{
-      if(closed||settingsStopped)return Promise.reject(fail(503,'Component settings are stopping.'));
-      let input,signal;
-      try{
-        if(!plainObject(value)||Object.keys(value).some(key=>!mutation||key!=='visibility')||!plainObject(options)||Object.keys(options).some(key=>key!=='signal'))throw new Error();
-        input=structuredClone(value);signal=options.signal;
-        if(signal!==undefined){if(!(signal instanceof AbortSignal))throw new Error();signalAborted.call(signal);}
-      }catch{return Promise.reject(fail(400,'Provide supported component settings and valid cancellation options.'));}
-      if(signal&&signalAborted.call(signal))return Promise.reject(fail(499,'The component settings operation was cancelled.'));
-      const call=Promise.resolve().then(()=>{
-        // A local save admitted before a disconnect still commits. Reading a
-        // cancelled request has no persistence to finish.
-        if(!mutation&&signal&&signalAborted.call(signal))throw fail(499,'The component settings operation was cancelled.');
-        return structuredClone(work(input));
-      });
-      settingsCalls.add(call);void call.finally(()=>settingsCalls.delete(call)).catch(()=>{});return call;
-    };
-  }
-  const operations=Object.freeze({readSettings:settingsOperation(settings),saveSettings:settingsOperation(({visibility})=>{
-    if(!['auto','show','hide'].includes(visibility))throw fail(400,'Choose automatic, shown or hidden component visibility.');
-    const next={...preference,visibility};write('settings',next);preference=next;return settings();
-  },{mutation:true})});
-  function closeSettings(){if(settingsClosing)return settingsClosing;settingsStopped=true;settingsClosing=Promise.allSettled([...settingsCalls]).then(()=>{});return settingsClosing;}
-  if(listEnvironments().length)activate();
   const publicJob=()=>job?Object.fromEntries(Object.entries(job).filter(([key])=>!['scans','scanIndex','queue','cursor','scanFailed'].includes(key))):null;
   const save=()=>{if(!job)return;job.updatedAt=stamp();write('job',job);try{onActivity({kind:'component-hash',data:publicJob()});}catch{}};
   function sources(){const roots=library.listComponentRoots(),items=library.listSources();return items.filter(source=>roots.some(root=>root.sourceId===source.id)||source.componentCount>0).map(source=>({...source,modelCount:source.componentCount}));}
@@ -229,16 +200,16 @@ export async function createComponentsService({dataDir,library,getEnvironment,li
     return{id:item.id,kind:item.componentKind,base:item.base&&item.base!=='Unknown'?item.base:'',baseSource:item.baseSource||'unknown',families,models:models.slice(0,60),modelTotal:models.length,loraCount:Object.values(loras).reduce((sum,count)=>sum+count,0),lorasByFamily:loras};
   }
   schedule();
-  return{activate,settings,operations,closeSettings,refreshFolders:()=>folderSync.refresh(),getJob:publicJob,activityJobs:()=>job?[publicJob()]:[],async handle({method,path:route,body={},query,signal}){
+  return{requestFolders:()=>folderSync.request(),refreshFolders:()=>folderSync.refresh(),getJob:publicJob,activityJobs:()=>job?[publicJob()]:[],async handle({method,path:route,body={},query,signal}){
     if(!route.startsWith('/api/components'))return null;
     if(route==='/api/components'&&method==='GET'){
       const filters=Object.fromEntries(['q','sourceId','status','sort','offset','limit'].map(key=>[key,qget(query,key)]).filter(([,value])=>value!=null&&value!==''));
-      return{data:{...library.listModels({...filters,scope:'components',componentKind:qget(query,'kind')||'all',view:'summary'}),sources:sources(),job:publicJob(),settings:settings(),folderSync:folderSync.status()}};
+      return{data:{...library.listModels({...filters,scope:'components',componentKind:qget(query,'kind')||'all',view:'summary'}),sources:sources(),job:publicJob(),folderSync:folderSync.status()}};
     }
     if(route==='/api/components/works-with'&&method==='GET')return{data:worksWith(qget(query,'id'))};
     if(route==='/api/components/discovery'&&method==='GET')return{data:await discovery(qget(query,'environmentId'))};
     if(route==='/api/components/sources'&&method==='POST')return{status:202,data:await register(body)};
     if(route==='/api/components/hashes'&&method==='POST')return{data:await action(body)};
     throw fail(405,'Unsupported component request.');
-  },close(){if(closePromise)return closePromise;closed=true;const settlingSettings=closeSettings(),settlingFolders=folderSync.close();unsubscribe?.();clearTimeout(timer);closePromise=(async()=>{if(job?.status==='running'){job.status='paused';controller?.abort();if(activeScan)await library.pauseScan(activeScan).catch(()=>{});}await settlingSettings;await settlingFolders;await running;if(job?.status==='paused')save();db.close();})();return closePromise;}};
+  },close(){if(closePromise)return closePromise;closed=true;const settlingFolders=folderSync.close();unsubscribe?.();clearTimeout(timer);closePromise=(async()=>{if(job?.status==='running'){job.status='paused';controller?.abort();if(activeScan)await library.pauseScan(activeScan).catch(()=>{});}await settlingFolders;await running;if(job?.status==='paused')save();db.close();})();return closePromise;}};
 }
