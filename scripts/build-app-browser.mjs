@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, readdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { collectBrowserNotices } from './studio-browser-bundles.mjs';
+import { collectBrowserNotices } from './browser-notices.mjs';
 
 const portable = value => value.replaceAll('\\', '/');
 const digest = value => createHash('sha256').update(value).digest('hex');
@@ -63,12 +63,6 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   root = resolve(root); output = resolve(output);
   const sourceInfo = await lstat(join(root, 'index.html'));
   if (!sourceInfo.isFile() || sourceInfo.isSymbolicLink()) throw new Error('The browser index must be an ordinary source file.');
-  let vendorRoot = join(root, 'src/vendor');
-  if (output !== root) {
-    try { const info = await lstat(join(output, 'src/vendor/NOTICE')); if (!info.isFile() || info.isSymbolicLink()) throw new Error('The staged vendor notices must be ordinary files.'); vendorRoot = join(output, 'src/vendor'); }
-    catch (error) { if (error.code !== 'ENOENT') throw error; }
-  }
-  const inputFile = path => /^src[\\/]vendor[\\/]/.test(path) ? join(vendorRoot, path.split(/[\\/]/).at(-1)) : join(root, path);
   const sourceHtml = browserSourceIndex(await readFile(join(root, 'index.html'), 'utf8'));
   if (!sourceHtml.includes('<script type="module" src="/src/app.js"></script>')) throw new Error('The native browser entries are missing.');
   const { lines, groups } = browserStyleGroups(sourceHtml), destination = inside(output, 'public/app');
@@ -77,10 +71,7 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   const js = await build({ absWorkingDir: root, entryPoints: { app: 'src/app.js', ui: 'ui/main.ts' },
     outdir: join(root, 'public/app'), entryNames: '[name]', chunkNames: 'chunks/[name]-[hash]',
     bundle: true, splitting: true, format: 'esm', platform: 'browser', target: 'es2022', minify: true,
-    legalComments: 'eof', write: false, metafile: true, charset: 'utf8', plugins: [{ name: 'awiw-staged-vendor', setup(build) {
-      if (vendorRoot === join(root, 'src/vendor')) return;
-      build.onLoad({ filter: /[\\/]src[\\/]vendor[\\/][A-Za-z0-9_-]+\.js$/ }, async args => ({ contents: await readFile(inputFile(portable(relative(root, args.path))), 'utf8'), resolveDir: dirname(args.path), loader: 'js' }));
-    } }] });
+    legalComments: 'eof', write: false, metafile: true, charset: 'utf8' });
   for (const path of Object.keys(js.metafile.inputs)) inputs.add(path);
   const entryPaths = new Map(Object.entries(js.metafile.outputs).filter(([, record]) => record.entryPoint)
     .map(([path, record]) => ['/' + portable(record.entryPoint), '/' + portable(path)]));
@@ -108,18 +99,14 @@ export async function buildAppBrowser({ root = fileURLToPath(new URL('..', impor
   for (const group of [...groups].reverse()) lines.splice(group.start, group.end - group.start + 1,
     `${group.indent}<link rel="stylesheet" href="${group.file}" data-app-styles="${group.sources.join('|')}" />`);
   const index = lines.join('\n').replace('<script type="module" src="/src/app.js"></script>', '<script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>');
-  // Existing vendor bundles retain their verbatim notices. Their ./NOTICE
-  // pointers remain valid from both entry and shared-chunk directories.
-  // The packages the app bundle takes in itself (ui/: lit, prosemirror, markdown-it) follow with their own verbatim
-  // notices, from the same locked collector (the editor's own vendor bundle went with the old Studio, 2026-12-20).
-  const own = await collectBrowserNotices({ root, inputs: Object.keys(js.metafile.inputs), covers: 'app.js and its chunks' });
-  const notices = Buffer.concat([await readFile(join(vendorRoot, 'NOTICE')), Buffer.from('\n' + '='.repeat(72) + '\n\n' + own.text)]);
+  // The packages the app bundle takes in (ui/: lit, prosemirror, markdown-it) keep their own verbatim notices.
+  const notices = Buffer.from((await collectBrowserNotices({ root, inputs: Object.keys(js.metafile.inputs) })).text);
   put(join(destination, 'NOTICE'), notices); put(join(destination, 'chunks/NOTICE'), notices);
-  inputs.add('src/vendor/NOTICE'); inputs.add('scripts/build-app-browser.mjs'); inputs.add('package-lock.json');
+  inputs.add('scripts/build-app-browser.mjs'); inputs.add('package-lock.json');
   const outputGraph = js.metafile.outputs, initial = new Set();
   function visit(path) { if (initial.has(path)) return; initial.add(path); for (const item of outputGraph[path]?.imports || []) if (item.kind !== 'dynamic-import' && outputGraph[item.path]) visit(item.path); }
   visit('public/app/app.js');
-  const sourceRecords = await Promise.all([...inputs].sort().map(async path => ({ path: portable(path), sha256: digest(canonicalText(await readFile(inputFile(path), 'utf8'))) })));
+  const sourceRecords = await Promise.all([...inputs].sort().map(async path => ({ path: portable(path), sha256: digest(canonicalText(await readFile(join(root, path), 'utf8'))) })));
   const manifest = { version: 1, esbuildVersion, sourceIndexSha256: digest(sourceHtml), sources: sourceRecords,
     outputs: [...artifacts].map(([path, bytes]) => ({ path, size: bytes.length, sha256: digest(bytes) })).sort((a, b) => a.path.localeCompare(b.path)),
     styles: groups.map(({ file, sources }) => ({ file, sources })), initialJs: [...initial].sort().map(path => '/' + path),

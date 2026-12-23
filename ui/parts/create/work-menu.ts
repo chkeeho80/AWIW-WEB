@@ -111,8 +111,8 @@ export class WorkMenu {
         </form>
       </dialog>
       <dialog class="work-dialog" id="find-work" aria-label=${browser?.title||label('open')} @close=${()=>{
-        this.finding=false;
-        if(browser){this.query='';browser.close()}
+        this.finding=false;this.query='';
+        browser?.close();
         this.repaint();
       }}>
         <form method="dialog" class="work-row"><strong>${browser?.title||label('open')}</strong>
@@ -140,7 +140,7 @@ export class WorkMenu {
       ${browser?.trash?browser.actions(row.id):allowDelete?html`<button ?disabled=${works.blocked()} @click=${()=>{
         if(confirm(koEn('휴지통으로 옮길까요? ','Move to trash? ')+row.title))void act('delete',row.id);
       }}>${koEn('휴지통','Trash')}</button>`:nothing}
-    </div>`}):label('empty');
+    </div>`}):this.query.trim()?koEn('찾는 작업이 없어요.','No work matches this.'):label('empty');
   }
 }
 
