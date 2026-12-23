@@ -3,6 +3,8 @@ import { allowed, canvasVote, valid } from './reminique-manual-edits.mjs';
 import { dailyAssessment } from './reminique-assessment.mjs';
 import { automaticTopics } from './reminique-intent.mjs';
 import { standaloneCard, cardSetting } from '../shared/reminique-director-fields.js';
+import { linkedRunSql } from './reminique-result-feedback.mjs';
+import { localDay } from '../shared/local-day.js';
 import { canvasOrderVotes } from './reminique-canvas-order.mjs';
 
 const age=90*86400000;
@@ -52,14 +54,17 @@ export function canvasInfluence(db,work,field,kind,scene,scope,time,value){
 function outcomes(db,time){
   const states=new Map(),cards=new Map();
   if(!db.prepare("SELECT 1 FROM sqlite_master WHERE name='memory_events'").get())return cards;
-  const rows=db.prepare(`SELECT owner,anchor,at,was,now FROM memory_events
+  const rows=db.prepare(`SELECT owner,anchor,at,was,now,asset FROM memory_events
     WHERE action='canvasResult' AND at>=? AND at<=? AND asset NOT IN (SELECT asset FROM excluded)
     AND asset NOT IN (SELECT asset FROM memory_omitted) ORDER BY seq DESC LIMIT 4096`);
   for(const row of rows.iterate(new Date(time-age).toISOString(),new Date(time).toISOString())){
     const [code,seconds,shape]=row.now.split('~'),[,kind,step]=code.split(':');
     const state=states.get(row.was)||{steps:[],last:Date.parse(row.at)};
     states.set(row.was,state);
-    if(step==='keep'||step==='unkeep')state.kept??=step==='keep';
+    if((step==='keep'||step==='unkeep')&&state.kept===undefined){
+      state.kept=step==='keep';
+      state.saved=state.kept?row.asset:'';
+    }
     if(step==='approve'||step==='endApproval')state.approved??=step==='approve';
     if(step!=='made'){
       // Bound long toggle histories and never match a truncated sequence.
@@ -67,9 +72,48 @@ function outcomes(db,time){
       continue;
     }
     const work=canvasWorkKey(row.owner.slice(2),row.anchor);
-    if(!cards.has(work))cards.set(work,{...state,kind,seconds:Number(seconds),shape,at:Date.parse(row.at)});
+    if(!cards.has(work))cards.set(work,{...state,kind,seconds:Number(seconds),shape,at:Date.parse(row.at),owner:row.owner,anchor:row.anchor});
   }
   return cards;
+}
+
+// The applied receipt, generation and two live decisions must refer to
+// one card and one output. These are suggestion signals, never direct votes.
+export function canvasAdoptions(db,blocked,time,kind,scene,project,unit,permitted){
+  const selected=db.prepare(`SELECT asset,field,proposed,at FROM memory_edit_outcomes
+    WHERE asset GLOB 'work:canvas:*' AND outcome='selected' AND kind=? AND scene=?
+      AND at>? AND at<=? ORDER BY at DESC LIMIT 2049`).all(kind,scene,time-age,time);
+  if(selected.length<2||selected.length>2048)return [];
+  const cards=outcomes(db,time),groups=new Map();
+  if(!cards.size)return [];
+  const edits=db.prepare(`SELECT now FROM memory_events WHERE owner=? AND anchor=? AND action='edited'
+    AND at>? AND at<=?`);
+  // Delivery already compares video duration to the planned frame grid.
+  const feedback=db.prepare(`SELECT f.delivery,f.choice,l.owner,r.proposed FROM memory_result_feedback f
+    LEFT JOIN memory_result_links l ON l.asset=f.asset AND l.field=f.field
+    ${linkedRunSql} WHERE f.asset=? AND f.field=?`);
+  for(const {asset,field,proposed,at} of selected){
+    const work=asset.slice(0,asset.lastIndexOf(':')),board=projectOf(asset),take=cards.get(work);
+    if(!take?.saved||!take.approved||take.kind!==kind||take.at<=at||!board||board===project||
+       !permitted(kind,field,blocked)||asset!==unit(work))continue;
+    const value=take[field];
+    if(cardSetting(kind,field,value)===undefined||JSON.stringify(value)!==proposed)continue;
+    const observed=feedback.get(take.saved,field);
+    if(observed&&(observed.delivery!=='match'||observed.choice==='ask'||
+      observed.owner&&(observed.owner!==asset||observed.proposed!==proposed)))continue;
+    const changed=edits.all(take.owner,take.anchor,new Date(at).toISOString(),new Date(take.at).toISOString());
+    if(changed.some(r=>r.now.split(':').at(-1).split(',').some(k=>['add','remove','prompt','intent',field==='shape'?'ratio':'duration'].includes(k))))continue;
+    const key=field+'/'+value;
+    if(!groups.has(key))groups.set(key,{field,value,boards:new Set(),days:new Set(),outputs:new Set()});
+    const g=groups.get(key);
+    if(g.outputs.has(take.saved))continue;
+    g.outputs.add(take.saved);
+    g.boards.add(board);
+    g.days.add(localDay(take.at));
+  }
+  return [...groups.values()].map(({field,value,boards,days})=>({
+    kind,scene,field,value,picked:true,works:boards.size,firstDays:days.size
+  }));
 }
 
 function sources(db,time,scope){

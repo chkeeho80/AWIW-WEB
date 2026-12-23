@@ -214,7 +214,7 @@ export function useSuggestions(rows,direct,groups,outcomes,topics){
       continue;
     }
     row.state=useState(rows,row);
-    if(row.state!=='suggest')continue;
+    if(row.state!=='suggest'||suggestions.some(same))continue;
     suggestions.push({kind,scene,field,value,topic:row.topic,state:'observed'});
   }
   return suggestions;

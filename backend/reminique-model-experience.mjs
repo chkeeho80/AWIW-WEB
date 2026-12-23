@@ -1,4 +1,4 @@
-import { setupCanvasForecasts, canvasScores } from './reminique-canvas-forecast.mjs';
+import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { createRenderMemory, imageIntent, setupRenderMemory } from './reminique-render-memory.mjs';
@@ -17,7 +17,7 @@ import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { HOME_MEDIA_MODELS } from './home-media.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createWorkResults } from './reminique-work-results.mjs';
-import { createWorkControls } from './reminique-work-controls.mjs';
+import { createWorkControls, feedbackKey } from './reminique-work-controls.mjs';
 import { preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
 import { pictureTargets } from './reminique-picture.mjs';
@@ -199,7 +199,13 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const initial=settings();
     if(!initial.active)return empty;
     const project=controls.project(body);
-    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses,!!body.work);
+    // Re-read at confirmation: withdrawal, changed settings and expired
+    // evidence must invalidate an outstanding offer before a receipt is issued.
+    const uses=body.canvas?(db,blocked,time,kind,scene)=>[
+      ...readUses(db,blocked,time,kind,scene),
+      ...canvasAdoptions(db,blocked,time,kind,scene,project,work=>feedbackKey(work,undefined,initial.scope),results.permitted)
+    ]:readUses;
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,uses,!!body.work);
     const scene=readGrades&&surface==='image'&&body.work&&!body.canvas&&
       openPhotoEdits(idea,initial.blocked)&&preferenceContext(surface,idea);
     let edits=[];
@@ -215,7 +221,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work,edits);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,uses,!!body.work,edits);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal,readEdits) {
