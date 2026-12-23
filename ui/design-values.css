@@ -1124,7 +1124,7 @@
 
   /* Director › Canvas and Film (ui/screens/director): a cool dark board; the picked thing is blue, the stage waiting for the person amber. */
   --canvas-accent: #7FB2FF; --canvas-accent-soft: rgb(127 178 255 / .28); --canvas-on-accent: #0B1220;
-  --canvas-ground: #0C0D0F; --canvas-dot: rgb(255 255 255 / .07); --canvas-card: #17191D; --canvas-panel: #1F2126;
+  --canvas-thread: #8FB0DC; --canvas-ground: #0C0D0F; --canvas-dot: rgb(255 255 255 / .07); --canvas-card: #17191D; --canvas-panel: #1F2126;
   --canvas-line: rgb(255 255 255 / .12); --canvas-ink: #F2F3F5; --canvas-soft: #9AA0AA; --canvas-hover: rgb(127 127 127 / .16);
   --canvas-bad: #FF8A80; --canvas-stage: #F5A524; --canvas-on-stage: #1D1400; --canvas-stage-ink: #FFD27A;
   --canvas-done: #2F8F5B; --canvas-ok: #4ADE80; --canvas-ok-ink: #5FD38C; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
@@ -1145,6 +1145,7 @@
   --shadow-canvas-focus: inset 0 0 0 1px var(--canvas-accent); --shadow-canvas-warm: inset 0 0 0 1px var(--canvas-warm);
   --shadow-canvas-card: 0 0 0 1px var(--canvas-line); --shadow-canvas-card-lit: 0 0 0 1px var(--canvas-soft);
   --shadow-canvas-picked: 0 0 0 2px var(--canvas-accent), 0 8px 28px rgb(0 0 0 / .35); --shadow-canvas-busy: 0 0 0 2px var(--canvas-accent-soft);
+  --shadow-canvas-near: 0 0 0 2px currentColor, 0 0 46px -4px currentColor;
   --shadow-canvas-target: 0 0 0 2px var(--canvas-done); --shadow-canvas-panel: 0 14px 40px rgb(0 0 0 / .5); --shadow-canvas-float: 0 8px 24px rgb(0 0 0 / .4);
   --shadow-canvas-inset: 0 0 0 1.5px rgb(255 255 255 / .55), 0 4px 12px rgb(0 0 0 / .5); --shadow-canvas-thumb: 0 0 0 4px var(--canvas-accent-soft);
   --shadow-canvas-halo: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); --shadow-canvas-glow: 0 0 22px var(--canvas-accent);

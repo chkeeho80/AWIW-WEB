@@ -4,7 +4,7 @@ import { css, html, nothing } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { angleUrl, assetUrl, voiceUrl } from '../../data/director-board.ts';
 import type { Card, Result, Shown } from '../../data/director-types.ts';
-import { base, emit } from '../../parts/base.ts';
+import { base, emit, motionReduced } from '../../parts/base.ts';
 import { againLine, findingsOf, sentLine } from './findings.ts';
 import { ICON } from './icons.ts';
 import { deskStyles, DeskPart } from './part.ts';
@@ -13,19 +13,30 @@ import { tr } from './words.ts';
 import './player.ts';
 import './since.ts';
 import './song.ts';
+import './weave.ts';
+import type { CanvasWeave } from './weave.ts';
 
 const EMPTY = { text: '', image: 'emptyImage', video: 'emptyVideo', audio: 'emptyVoice', character: 'emptyCast' };
 
 export class CanvasCard extends DeskPart {
-  static properties = { card: { attribute: false }, picked: { type: Boolean, reflect: true }, naming: { state: true }, heard: { state: true } };
+  static properties = { card: { attribute: false }, picked: { type: Boolean, reflect: true }, naming: { state: true }, heard: { state: true }, unfolding: { state: true } };
   declare card: Card;
   declare picked: boolean;
   /** Its name is being typed. */
   declare naming: boolean;
   /** Its video plays with its own bar and sound. */
   declare heard: boolean;
+  /** It has just been made: its picture is coming out of the strands it was woven from. */
+  declare unfolding: boolean;
+  #making = false; #since = '';
   static styles = [base, deskStyles, css`
-    :host { position: absolute; cursor: grab; }
+    :host { position: absolute; cursor: grab; transition: translate var(--duration-fast), opacity var(--duration-base); }
+    /* A line in the hand: what it cannot go into steps back, what it can comes a little nearer. */
+    :host([away]) { opacity: .28; }
+    :host([near])::after, :host([took])::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-16); color: var(--lit); box-shadow: var(--shadow-canvas-near); pointer-events: none; }
+    :host([took])::after { animation: took 1.1s ease-out both; }
+    @keyframes took { to { opacity: 0; } }
+    :host-context([data-motion=reduced])::after { animation: none; }
     .body { position: relative; overflow: hidden; border-radius: var(--radius-16); background: var(--canvas-card); box-shadow: var(--shadow-canvas-card); }
     :host(:hover) .body { box-shadow: var(--shadow-canvas-card-lit); }
     :host([picked]) .body { box-shadow: var(--shadow-canvas-picked); }
@@ -58,19 +69,19 @@ export class CanvasCard extends DeskPart {
     textarea.long:not(:focus) { mask-image: linear-gradient(to bottom, var(--canvas-black) calc(100% - 28px), transparent); }
 
     .frame { position: relative; width: 100%; overflow: hidden; border-radius: var(--radius-12); background: var(--canvas-black); }
-    .frame.failed { background: var(--canvas-card); }
+    .frame.bare { background: var(--canvas-card); }
     .shaded::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--canvas-black) 34%, transparent) 0, transparent 24%, transparent 68%, color-mix(in srgb, var(--canvas-black) 42%, transparent) 100%); pointer-events: none; }
     .media { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
     .media[controls] { position: relative; z-index: var(--layer-canvas-1); pointer-events: auto; cursor: auto; }
-    .ghost { position: absolute; inset: 0; filter: blur(2px) brightness(.55) saturate(.7); transform: scale(1.04); }
-    .empty, .wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px; background: var(--canvas-card); color: var(--canvas-soft); font-size: var(--font-size-13); line-height: 1.5; text-align: center; }
+    .empty, .wait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 18px; color: var(--canvas-soft); font-size: var(--font-size-13); line-height: 1.5; text-align: center; }
     .empty svg { width: 26px; height: 26px; opacity: .7; }
     .failed .empty { color: var(--canvas-bad); background: linear-gradient(135deg, color-mix(in srgb, var(--canvas-bad) 10%, transparent), transparent 70%); }
-    .frame .wait { z-index: var(--layer-canvas-1); gap: 8px; background: color-mix(in srgb, var(--canvas-ground) 55%, transparent); backdrop-filter: blur(3px); color: var(--canvas-white); font-weight: var(--weight-medium); }
-    .frame .wait .spin { width: 26px; height: 26px; border-width: 3px; }
-    .plain .empty, .plain .wait { position: static; padding: 14px 8px; background: transparent; }
+    .making { position: absolute; z-index: var(--layer-canvas-1); inset: auto 0 0; padding: 34px 14px 11px; background: linear-gradient(180deg, transparent, var(--canvas-shade)); color: var(--canvas-white); font-size: var(--font-size-13); font-weight: var(--weight-medium); line-height: 1.3; }
+    .making awiw-canvas-since { display: block; font-size: var(--font-size-28); font-weight: var(--weight-bold); line-height: 1.15; }
+    .plain .empty, .plain .wait { position: static; padding: 14px 8px; }
 
-    .badge { position: absolute; z-index: var(--layer-canvas-2); display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 16px); height: 22px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: var(--canvas-glass); backdrop-filter: blur(10px); box-shadow: var(--shadow-canvas-glass); color: var(--canvas-white); font-size: var(--font-size-11); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    /* (No blur behind them: with lines moving under the cards it cost three quarters of every picture drawn.) */
+    .badge { position: absolute; z-index: var(--layer-canvas-2); display: inline-flex; align-items: center; gap: 5px; max-width: calc(100% - 16px); height: 22px; padding: 0 8px; border: 0; border-radius: var(--radius-pill); background: var(--canvas-glass-lit); box-shadow: var(--shadow-canvas-glass); color: var(--canvas-white); font-size: var(--font-size-11); font-weight: var(--weight-medium); line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .badge svg { width: 12px; height: 12px; }
     .badge .dot { color: var(--canvas-soft); box-shadow: var(--shadow-canvas-halo); }
     .kind { top: 7px; left: 7px; } .standing { top: 7px; right: 7px; }
@@ -80,7 +91,7 @@ export class CanvasCard extends DeskPart {
     .inset img, .inset .film { display: grid; place-items: center; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
     .inset em { position: absolute; inset: auto 0 0; overflow: hidden; background: var(--canvas-shade); font-size: var(--font-size-10); font-style: normal; font-weight: var(--weight-bold); line-height: 14px; text-align: center; white-space: nowrap; text-overflow: ellipsis; }
     .play, .large { position: absolute; z-index: var(--layer-canvas-3); display: grid; place-items: center; padding: 0; border: 0; background: var(--canvas-glass); box-shadow: var(--shadow-canvas-glass); color: var(--canvas-white); cursor: pointer; opacity: 0; transition: opacity var(--duration-fast), transform var(--duration-fast); }
-    .play { left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: var(--radius-50pct); backdrop-filter: blur(8px); }
+    .play { left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: var(--radius-50pct); }
     .play svg { width: 17px; height: 17px; }
     .play:hover { transform: scale(1.06); }
     .large { right: 8px; bottom: 8px; width: 30px; height: 30px; border-radius: var(--radius-9); }
@@ -137,6 +148,12 @@ export class CanvasCard extends DeskPart {
   get #own(): Result | undefined { return this.#view.result(this.card); }
 
   willUpdate() {
+    // Made while it stood here (not when the board is opened): the picture is drawn out of the strands once it can be seen.
+    const making = this.#view.working(this.card);
+    if (this.#making && !making && ['image', 'video'].includes(this.card.kind) && this.#own?.status === 'done' && !motionReduced()) { this.unfolding = true; setTimeout(() => { this.unfolding = false; }, 8000); }
+    this.#making = making;
+    const active = this.desk.board!.state?.active;
+    if (making) this.#since = active?.nodeId === this.card.id ? active.startedAt : '';
     if (!this.picked && this.heard) { this.heard = false; this.renderRoot.querySelector('video')?.pause(); }
   }
   updated() { const words = this.renderRoot.querySelector('textarea'); words?.classList.toggle('long', words.scrollHeight > words.clientHeight + 1); }
@@ -150,6 +167,12 @@ export class CanvasCard extends DeskPart {
     const media = event.target as HTMLImageElement & HTMLVideoElement;
     this.desk.sized(this.card, [media.naturalWidth || media.videoWidth, media.naturalHeight || media.videoHeight]);
     if (event.type === 'loadedmetadata') emit(this, 'canvas-video-ready', this.card.id);
+  };
+  /** Its picture (or the first of its video) can be seen: its colours are read, and if it was just made it unfolds. */
+  #seen = (event: Event) => {
+    const media = event.target as HTMLImageElement | HTMLVideoElement, key = this.desk.media(this.card)?.key;
+    if (key) void this.desk.strands.learn(key, media);
+    if (this.unfolding) void this.renderRoot.querySelector<CanvasWeave>('awiw-canvas-weave')?.unfold(media).then(() => { this.unfolding = false; });
   };
   #listen() {
     if (!this.picked || this.desk.picked.size > 1) this.desk.pick([this.card.id]);
@@ -181,11 +204,16 @@ export class CanvasCard extends DeskPart {
     const own = this.#own, active = this.desk.board!.state?.active;
     return html`<div class="wait"><span class="spin"></span><span>${active?.nodeId === this.card.id ? html`${tr('running')} · <awiw-canvas-since .from=${active.startedAt}></awiw-canvas-since>` : tr(own?.status || 'queued')}</span></div>`;
   }
+  /** On a picture's frame: how long it has been at it, at the foot of the weave. */
+  #pace() {
+    const own = this.#own, active = this.desk.board!.state?.active;
+    return html`<div class="making">${active?.nodeId === this.card.id ? html`<awiw-canvas-since .from=${active.startedAt}></awiw-canvas-since>${tr('running')}` : tr(own?.status || 'queued')}</div>`;
+  }
   #empty(hint: string) { const own = this.#own; return html`<div class="empty">${ICON[this.card.kind]}<span>${own?.status === 'failed' ? own.error || tr('failed') : tr(hint)}</span></div>`; }
   #media(shown: Shown) {
     return shown.kind === 'video'
-      ? html`<video class="media" src="${shown.url}#t=0.1" preload="metadata" playsinline ?loop=${!this.heard} .muted=${!this.heard} ?controls=${this.heard} @loadedmetadata=${this.#sized}></video>`
-      : html`<img class="media" src=${shown.url} alt="" draggable="false" @load=${this.#sized}>`;
+      ? html`<video class="media" src="${shown.url}#t=0.1" preload="metadata" playsinline ?loop=${!this.heard} .muted=${!this.heard} ?controls=${this.heard} @loadedmetadata=${this.#sized} @loadeddata=${this.#seen}></video>`
+      : html`<img class="media" src=${shown.url} alt="" draggable="false" @load=${(event: Event) => { this.#sized(event); this.#seen(event); }}>`;
   }
   #peek(shown: Shown | null, label: string, ratio: number) {
     return (event: Event) => { if (shown && shown.kind !== 'audio') this.desk.hover({ shown, label, ratio, near: (event.currentTarget as HTMLElement).getBoundingClientRect() }); };
@@ -208,10 +236,10 @@ export class CanvasCard extends DeskPart {
     const seconds = card.kind === 'video' ? Number(own?.seconds || card.seconds) || 0 : 0, takes = view.takesOf(card), open = desk.takesOpen.has(card.id), quiet = !busy && !this.heard;
     const cuts = view.cutsStarted(card), again = againLine(own), sent = sentLine(own), off = checks.filter(row => row.tone === 'off');
     const line = (text: string, title = text, put = '') => text ? html`<div class="why ${put}" title=${title}>${text}</div>` : '';
-    return html`<div class="frame ${failed ? 'failed' : busy || this.heard ? '' : 'shaded'}" style="aspect-ratio:${(1 / desk.shape(card)).toFixed(4)}">
-        ${busy && !shown && still ? html`<img class="media ghost" src=${still.url} alt="" draggable="false">` : ''}
+    return html`<div class="frame ${failed ? 'failed' : busy || this.heard ? '' : 'shaded'} ${shown ? '' : 'bare'}" style="aspect-ratio:${(1 / desk.shape(card)).toFixed(4)}">
         ${shown ? this.#media(shown) : busy ? '' : this.#empty(card.mode === 'join' ? 'emptyJoin' : card.mode === 'motion' ? 'emptyMotion' : EMPTY[card.kind])}
-        ${busy ? this.#waiting() : ''}
+        ${busy || this.unfolding || !shown && !failed ? html`<awiw-canvas-weave .desk=${desk} .card=${card} .since=${busy || this.unfolding ? this.#since : ''} .usual=${view.usualSeconds(card)}></awiw-canvas-weave>` : ''}
+        ${busy ? this.#pace() : ''}
         <span class="badge kind">${ICON[card.kind]}${seconds ? tr('secShort', { n: Math.round(seconds * 10) / 10 }) : tr(card.kind)}</span>
         ${standing ? html`<span class="badge standing ${standing.tone}" title=${standing.text}><i class="dot"></i>${standing.text}</span>` : ''}
         ${quiet && !failed && start ? html`<span class="inset" title=${start.label}>${still ? html`<img src=${still.url} alt="" loading="lazy" draggable="false">` : html`<span class="film">${ICON.video}</span>`}<em>${start.word}</em></span>` : ''}

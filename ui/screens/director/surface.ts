@@ -13,9 +13,11 @@ export const around = (boxes: Box[]) => ({
   left: Math.min(...boxes.map(box => box.x)), top: Math.min(...boxes.map(box => box.y)),
   right: Math.max(...boxes.map(box => box.x + box.w)), bottom: Math.max(...boxes.map(box => box.y + box.h)),
 });
-export const curve = (a: Point, b: Point) => {
-  const bend = b[0] < a[0] + 40 ? Math.max(90, Math.abs(b[0] - a[0]) / 2) : Math.max(40, (b[0] - a[0]) / 2);
-  return `M${a[0]} ${a[1]}C${a[0] + bend} ${a[1]},${b[0] - bend} ${b[1]},${b[0]} ${b[1]}`;
+/** A curve from one point to another: where it begins, the two points it leans to, where it ends. */
+export type Bend = [Point, Point, Point, Point];
+export const bend = (a: Point, b: Point): Bend => {
+  const out = b[0] < a[0] + 40 ? Math.max(90, Math.abs(b[0] - a[0]) / 2) : Math.max(40, (b[0] - a[0]) / 2);
+  return [a, [a[0] + out, a[1]], [b[0] - out, b[1]], b];
 };
 export const outOf = (box: Box): Point => [box.x + box.w, box.y + HEAD + (box.h - HEAD) / 2];
 export const into = (box: Box): Point => [box.x, box.y + HEAD + (box.h - HEAD) / 2];
