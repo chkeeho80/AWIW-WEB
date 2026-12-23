@@ -5,7 +5,6 @@ import { promises as fs, watch as watchDirectory } from 'node:fs';
 import { fileIdentity as identity, containsPath as inside, caseKey as relativeKeyOf, fileSignature as signature, pathKey as key } from './file-paths.mjs';
 import { isAudio, isVideo } from './gallery-media-types.mjs';
 import { managedComfyOutputDirectory, managedComfyPaths } from './comfy-managed-paths.mjs';
-import { measureRuntimeSync } from './runtime-latency-probe.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
@@ -203,7 +202,7 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
             let info;try{info=await fs.lstat(file.full,{bigint:true});}catch(error){if(error.code==='ENOENT'){skipped++;continue;}throw error;}
             if(info.isSymbolicLink()||!info.isFile()){skipped++;continue;}batch.push({...file,info});
           }
-          measureRuntimeSync('gallery.scanBatch',()=>{db.exec('BEGIN');try{
+          db.exec('BEGIN');try{
             for(const file of batch){
               const rel=file.relative,relkey=relativeKeyOf(rel),sig=signature(file.info);
               let old=db.prepare('SELECT id,source_id,format,signature,availability,metadata_signature,metadata_revision,thumbnail_signature FROM images WHERE source_id=? AND relative_key=?').get(id,relkey);
@@ -215,7 +214,7 @@ export function createGalleryIndexing({appRoot,cacheDir,checked,dataDir,db,delet
               enqueuePreparation(old,{cachedNames});progress.indexed++;progress.current=rel;
             }
             db.exec('COMMIT');
-          }catch(error){db.exec('ROLLBACK');throw error;}});
+          }catch(error){db.exec('ROLLBACK');throw error;}
           queries.invalidateFolders();db.prepare('UPDATE sources SET scan=? WHERE id=?').run(JSON.stringify({count:progress.indexed,skipped}),id);writeProgress(id,progress);scheduleSearch();await yieldTurn();
         }
         await validateRoot(s);assertActive();

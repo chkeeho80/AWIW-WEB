@@ -166,9 +166,6 @@ export function createComfyHttpHandler({ environments, workflows, execution, job
       }
       throw fail(405, 'Use a supported owned-job method.');
     }
-    if (path === '/api/comfy/events' && method === 'GET') return { data: await execution.events({ environmentId: queryValue(query, 'environmentId') }) };
-    const handoff = /^\/api\/comfy\/environments\/([^/]+)\/workspace-workflow$/.exec(path);
-    if (handoff && method === 'POST') return { status: 201, data: await workflows.sendToWorkspace(handoff[1], body) };
     const transfer = /^\/api\/comfy\/environments\/([^/]+)\/lora-transfer$/.exec(path);
     if (transfer && method === 'POST') return { data: await execution.prepareLoraTransfer(transfer[1], body) };
     const match = /^\/api\/comfy\/environments\/([^/]+)(?:\/(check|schema|queue|history|submit|cancel|output|inventory))?$/.exec(path);

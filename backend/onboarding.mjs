@@ -34,13 +34,11 @@ export function createOnboarding({ dataDir, appRoot, listModelSources, listImage
     await write({ completedAt: new Date().toISOString(), outcome });
     return state();
   }
-  async function reset() { await write({}); return state(); }
   async function handle(method, pathname, body) {
     if (pathname === '/api/onboarding' && method === 'GET') return state();
     if (pathname === '/api/onboarding/complete' && method === 'POST') return complete(body?.outcome ?? 'finished');
     if (pathname === '/api/onboarding/progress' && method === 'POST') return progress(body?.step);
-    if (pathname === '/api/onboarding/reset' && method === 'POST') return reset();
     return undefined;
   }
-  return { state, progress, complete, reset, handle };
+  return { state, progress, complete, handle };
 }

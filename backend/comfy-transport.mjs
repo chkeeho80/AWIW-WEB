@@ -99,7 +99,7 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
           && promptRejectionTypes.has(payload?.error?.type)
           && payload?.node_errors && typeof payload.node_errors === 'object' && !Array.isArray(payload.node_errors)
           && !Object.hasOwn(payload, 'prompt_id')) promptRejections.add(error);
-        if (reportErrors) log(item.id, 'error', error.message, payload?.node_errors);
+        if (reportErrors) log(item.id, 'error', error.message);
         throw error;
       }
       return binary ? { buffer, type: response.headers.get('content-type') } : payload;

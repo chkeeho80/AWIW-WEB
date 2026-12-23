@@ -341,10 +341,10 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // when the pictures in the library or the jobs that say where they came from change, or after a minute. A canvas's own
   // list is cheap and read every time.
   let originsMemo=null;
-  gallery.setProductionLinksProvider?.(async options=>{const stage=typeof options?.onStage==='function'?options.onStage:null,timed=async(name,work)=>{const started=performance.now();try{return await work();}finally{stage?.(name,performance.now()-started);}};
+  gallery.setProductionLinksProvider?.(async options=>{
     const fingerprint=JSON.stringify([gallery.catalogRevision?.()??randomUUID(),(comfy.jobOrigins?.()||[]).length]);
-    if(options?.force||originsMemo?.fingerprint!==fingerprint||Date.now()-originsMemo.at>=60000){await timed('jobOrigins',recordJobOrigins);originsMemo={fingerprint,at:Date.now()};}
-    return timed('canvasLinks',()=>canvasAssets.links());});
+    if(options?.force||originsMemo?.fingerprint!==fingerprint||Date.now()-originsMemo.at>=60000){await recordJobOrigins();originsMemo={fingerprint,at:Date.now()};}
+    return canvasAssets.links();});
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
@@ -606,7 +606,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const assetProvenance=await start('assetProvenance',createAssetProvenanceService,{...provenanceOptions,dataDir:resolve(dataDir),library,civitai,onActivity});
   library.attachProvenanceMetadata();
   const updates=await start('updates',createCivitaiUpdatesService,{dataDir:resolve(dataDir),getContentRatings:()=>civitai.contentRatings()});
-  const curate=defer('curate','civitai-curate','/api/civitai/curate',featureFactory('curate','./backend/civitai-curate.mjs','createCivitaiCurate',()=>({dataDir:resolve(dataDir),client:civitai.client,tokenProvider:civitai.tokenProvider,mediaURL:civitai.mediaURL,resolveResources:civitai.resolveResources,getContentRatings:()=>civitai.contentRatings(),legacyFeeds:async()=>(await civitai.handle({method:'GET',path:'/api/civitai/curates'})).data.items})),{objects:['operations','queryOperations','resourceOperations']});
+  const curate=defer('curate','civitai-curate','/api/civitai/curate',featureFactory('curate','./backend/civitai-curate.mjs','createCivitaiCurate',()=>({dataDir:resolve(dataDir),client:civitai.client,tokenProvider:civitai.tokenProvider,mediaURL:civitai.mediaURL,resolveResources:civitai.resolveResources,getContentRatings:()=>civitai.contentRatings(),legacyFeeds:civitai.legacyFeeds})),{objects:['operations','queryOperations','resourceOperations']});
   const curateImagePreview=await start('curateImagePreview',createCurateImagePreview,{client:civitai.client,mediaURL:civitai.mediaURL,
     readMedia:async(path,{signal})=>(await civitai.handle({method:'GET',path,signal})).file,
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
@@ -682,7 +682,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     if(!address||typeof address!=='object')throw failure(503,'Start the AWIW local server before connecting.');
     return 'http://127.0.0.1:'+address.port;
   }});
-  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,musicAi,voice,promptAi,videoIdeas,imageRemix}));
+  activity.setTaskController(createTaskController({library,gallery,civitai,components,modelHub,comfy,musicAi,voice,videoIdeas,imageRemix}));
   const activitySources=()=>[...library.activitySources(),...gallery.activitySources()];
   activity.seedSources(activitySources());
   for(const [kind,items]of Object.entries({scan:activitySources(),'source-sync':civitai.sourceSync.list(),civitai:civitai.activityJobs(),'model-operation':modelActions.activityOperations(),'comfy-job':comfy.activityJobs(),'comfy-runtime':comfy.activityRuns(),'prompt-ai':promptAi.activityJobs(),studio:studio.activityDrafts()}))for(const data of items)activity.capture({kind,data,sourceKind:data.sourceKind,imported:true});

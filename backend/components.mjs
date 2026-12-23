@@ -231,10 +231,6 @@ export async function createComponentsService({dataDir,library,getEnvironment,li
   schedule();
   return{activate,settings,operations,closeSettings,refreshFolders:()=>folderSync.refresh(),getJob:publicJob,activityJobs:()=>job?[publicJob()]:[],async handle({method,path:route,body={},query,signal}){
     if(!route.startsWith('/api/components'))return null;
-    if(route==='/api/components/settings'){
-      if(method==='PUT')return{data:await operations.saveSettings(body,{signal})};
-      if(method==='GET'||method==='HEAD')return{data:await operations.readSettings({},{signal})};
-    }
     if(route==='/api/components'&&method==='GET'){
       const filters=Object.fromEntries(['q','sourceId','status','sort','offset','limit'].map(key=>[key,qget(query,key)]).filter(([,value])=>value!=null&&value!==''));
       return{data:{...library.listModels({...filters,scope:'components',componentKind:qget(query,'kind')||'all',view:'summary'}),sources:sources(),job:publicJob(),settings:settings(),folderSync:folderSync.status()}};
