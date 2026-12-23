@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile, open, realpath, stat, readdir, unlink } from 'node:fs/promises';
-import { resolve, join, extname, relative, isAbsolute } from 'node:path';
+import { resolve, join, extname } from 'node:path';
 import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -67,6 +67,7 @@ import { createVideoExports } from './video-exports.mjs';
 import { videoWorkProject } from './video-works.mjs';
 import { createComfyVideoProjectMedia } from './comfy-video-project-media.mjs';
 import { createComfyVideoOutputCache } from './comfy-video-output-cache.mjs';
+import { keepMoved, moveOutput, outputPlace, outputState } from './comfy-output-places.mjs';
 import { createComfyVideoDelivery } from './comfy-video-delivery.mjs';
 import { createComfyVideoJobAssets } from './comfy-video-job-assets.mjs';
 import { createComfyMemory } from './comfy-memory.mjs';
@@ -251,12 +252,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   async function ownedOutput(item, file) {
     if (!builtIn(item) || file?.type !== 'output' || runtime?.hasCustomOutputDirectory?.(item.id) !== false) return { state: 'unknown' };
     const root = managedComfyOutputDirectory(item, { appRoot });
-    if (!root || typeof file.filename !== 'string' || !file.filename) return { state: 'unknown' };
-    const path = resolve(root, String(file.subfolder || ''), file.filename), inside = relative(root, path);
-    if (!inside || inside.startsWith('..') || isAbsolute(inside)) return { state: 'unknown' };
-    try { if (!(await stat(root)).isDirectory()) return { state: 'unknown' }; } catch { return { state: 'unknown' }; }
-    try { return (await stat(path)).isFile() ? { state: 'present', path } : { state: 'unknown' }; }
-    catch (error) { return error.code === 'ENOENT' ? { state: 'missing' } : { state: 'unknown' }; }
+    return root ? outputState(root, file) : { state: 'unknown' };
   }
   async function outputsDeleted(item, job) {
     if (job?.status !== 'complete') return false;
@@ -655,7 +651,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       }
       if (!job.startedAt && Number.isFinite(started?.timestamp)) { job.startedAt = new Date(started.timestamp).toISOString(); changed = true; }
       const delivery = job.relay && job.outputNodeId ? { ...record, outputs: { [job.outputNodeId]: record.outputs?.[job.outputNodeId] } } : record;
-      const files = resultFiles(delivery).filter(file => !job.relay || file.type === 'output').map((file, index) => ({ ...file, index, url: `/api/comfy/environments/${item.id}/output?promptId=${encodeURIComponent(id)}&index=${index}` }));
+      const files = keepMoved(resultFiles(delivery).filter(file => !job.relay || file.type === 'output').map((file, index) => ({ ...file, index, url: `/api/comfy/environments/${item.id}/output?promptId=${encodeURIComponent(id)}&index=${index}` })), job.files);
       if (JSON.stringify(files) !== JSON.stringify(job.files)) { job.files = files; changed = true; }
       if (job.origin === 'composer-video-prompt' && status === 'complete' && record.status?.completed) {
         // Only the saved helper graph's designated text output is a suggestion.
@@ -900,7 +896,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       return cancelOwnedJob(env(environmentId), promptId);
     } }));
   const videoOutputCache = await lifecycle.start('video-output-cache', () => factories.videoOutputCache({ directory: join(dir, 'results'),
-    getJob: getRawVideoJob, getEnvironment: env, validateUrl: validateComfyUrl }));
+    getJob: getRawVideoJob, getEnvironment: env, findOutput: ownedOutput, validateUrl: validateComfyUrl }));
   const getUpscaleJob = (id, promptId) => getComposerJob(id, promptId, 'composer-video-upscale');
   const upscaleCache = await lifecycle.start('video-upscale-cache', () => factories.videoUpscaleOutputCache({ directory: join(dir, 'video-upscale-results'),
     getJob: getUpscaleJob, getEnvironment: env, validateUrl: validateComfyUrl, ephemeral: true, maxBytes: 4 * 1024 ** 3, timeoutMs: 600000 }));
@@ -1367,9 +1363,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     relocateOutputs:async moves=>{const wanted=new Map(moves.map(move=>[resolve(move.from).toLowerCase(),resolve(move.to)]));let count=0;
       for(const job of state.jobs){const item=state.environments.find(env=>env.id===job.environmentId);
         if(!builtIn(item)||runtime?.hasCustomOutputDirectory?.(item.id)!==false)continue;const root=managedComfyOutputDirectory(item,{appRoot});if(!root)continue;
-        for(const file of job.files||[]){if(file?.type!=='output'||typeof file.filename!=='string'||!file.filename)continue;
-          const to=wanted.get(resolve(root,String(file.subfolder||''),file.filename).toLowerCase());if(!to)continue;const inside=relative(root,to);
-          if(!inside||inside.startsWith('..')||isAbsolute(inside))continue;const parts=inside.split(/[\\/]/);file.filename=parts.pop();file.subfolder=parts.join('/');count++;}}
+        for(const file of job.files||[]){const at=outputPlace(root,file),to=at&&wanted.get(at.toLowerCase());if(to){moveOutput(root,file,to);count++;}}}
       if(count)await save();return count;},
     jobOrigins:()=>state.jobs.flatMap(job=>{if(job.status!=='complete')return[];const feature=originOfJob(job),files=feature?(job.files||[]).flatMap(file=>file?.type==='output'&&typeof file.filename==='string'?[(file.subfolder?String(file.subfolder).replace(/\\/g,'/')+'/':'')+file.filename]:[]):[];return files.length?[{promptId:job.promptId,feature,files}]:[];}),
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
