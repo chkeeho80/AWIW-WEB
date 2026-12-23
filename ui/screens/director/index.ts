@@ -4,7 +4,7 @@ import { css, html, LitElement } from 'lit';
 import { keyed } from 'lit/directives/keyed.js';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Card, Kind } from '../../data/director-types.ts';
-import { base, deepFocus } from '../../parts/base.ts';
+import { base, deepFocus, motionReduced } from '../../parts/base.ts';
 import { logicalRect, readUiScale } from '../../../shared/ui-rect.js';
 import { libraryPicker } from './bringing.ts';
 import { CanvasCard } from './card.ts';
@@ -15,11 +15,13 @@ import type { CanvasGroups } from './groups.ts';
 import type { CanvasLook } from './look.ts';
 import { deskStyles } from './part.ts';
 import { WIDTH } from './rules.ts';
+import { hold } from './surface.ts';
 import type { Point } from './surface.ts';
 import type { CanvasTrimPanel } from './trim-panel.ts';
 import type { CanvasViewer } from './viewer.ts';
-import { wireLines } from './wires.ts';
-import type { Drawing } from './wires.ts';
+import { Threads } from './threads.ts';
+import { drawnThread, threadsOf, wireLines } from './wires.ts';
+import type { Drawing, Thread } from './wires.ts';
 import { tr } from './words.ts';
 import './add-menu.ts';
 import './film.ts';
@@ -44,8 +46,10 @@ import './viewer.ts';
 type Drag = { start: Point; moved: boolean } & (
   | { kind: 'pan'; view: { x: number; y: number } }
   | { kind: 'move'; origin: Map<string, Point>; card?: string; narrow?: boolean }
-  | ({ kind: 'wire' } & Drawing)
+  | ({ kind: 'wire'; takes: Set<string> } & Drawing)
   | { kind: 'marquee'; from: Point; to: Point });
+/** On the screen: how near a line catches a card, from how far cards lean to it, and how much. */
+const REACH = 40, PULL = 220, LEAN = 10;
 const FIELDS = 'textarea, input, select';
 const FILES = 'image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac';
 
@@ -54,13 +58,11 @@ class DirectorCanvas extends LitElement {
     :host { position: relative; display: block; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--canvas-ground); }
     .viewport { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(var(--canvas-dot) 1.2px, transparent 1.3px); outline: none; touch-action: none; user-select: none; }
     .viewport.panning { cursor: grabbing; }
+    .panning .layer { will-change: transform; }
     .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    .threads:last-child { z-index: var(--layer-canvas-3); }
     .wires { position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; }
-    .wire { stroke: var(--canvas-soft); stroke-width: 1.5; opacity: .55; }
-    .faint { opacity: .16; }
-    .hot, .drawing { stroke: var(--canvas-accent); opacity: 1; stroke-width: 2; }
-    .wire.picked { stroke-width: 3; }
-    .drawing { stroke-dasharray: 6 6; }
+    .threads { position: absolute; left: 0; top: 0; transform-origin: 0 0; color: var(--canvas-accent); pointer-events: none; }
     .wire-hit { stroke: transparent; stroke-width: 16; pointer-events: stroke; cursor: pointer; }
     .order circle { fill: var(--canvas-accent); stroke: none; }
     .order text { fill: var(--canvas-on-accent); stroke: none; font-size: var(--font-size-12); font-weight: var(--weight-bold); text-anchor: middle; }
@@ -73,6 +75,10 @@ class DirectorCanvas extends LitElement {
   `];
   readonly desk: Desk;
   #drag: Drag | null = null;
+  #threads?: Threads;
+  #shown: Thread[] = [];
+  /** The card a line was just joined to, lit for a moment. */
+  #took = ''; #from = '';
   #events?: AbortController;
   #library?: ReturnType<typeof libraryPicker>;
   #leave: (() => void)[] = [];
@@ -85,10 +91,10 @@ class DirectorCanvas extends LitElement {
     const signal = (this.#events = new AbortController()).signal, view = window;
     view.addEventListener('pointermove', this.#move, { signal }); view.addEventListener('pointerup', this.#up, { signal }); view.addEventListener('pointercancel', this.#up, { signal });
     view.addEventListener('keydown', this.#keys, { signal });
-    this.#leave = [this.desk.follow(() => this.requestUpdate()), this.desk.followMoves(() => this.requestUpdate())];
+    this.#leave = [this.desk.follow(() => this.requestUpdate()), this.desk.followMoves(() => this.requestUpdate()), this.desk.strands.follow(() => this.requestUpdate())];
     this.#sizes.observe(this); this.#library = libraryPicker(this.desk, this);
   }
-  disconnectedCallback() { super.disconnectedCallback(); this.#library?.end(); this.#events?.abort(); this.#leave.forEach(leave => leave()); this.#sizes.disconnect(); this.#watched.clear(); this.#drag = null; }
+  disconnectedCallback() { super.disconnectedCallback(); this.#library?.end(); this.#events?.abort(); this.#leave.forEach(leave => leave()); this.#sizes.disconnect(); this.#watched.clear(); this.#drag = null; this.#threads?.stop(); this.#threads = undefined; }
   get #cards() { return [...this.renderRoot.querySelectorAll<CanvasCard>('awiw-canvas-card')]; }
 
   willUpdate() {
@@ -99,6 +105,7 @@ class DirectorCanvas extends LitElement {
   }
   updated() {
     this.#library?.follow();
+    this.#drawThreads();
     const cards = new Set<Element>(this.#cards);
     for (const card of this.#watched) if (!cards.has(card)) { this.#sizes.unobserve(card); this.#watched.delete(card); }
     for (const card of cards) if (!this.#watched.has(card)) { this.#watched.add(card); this.#sizes.observe(card); }
@@ -106,6 +113,11 @@ class DirectorCanvas extends LitElement {
     if (fresh?.card.kind === 'text') { this.desk.blank = ''; void fresh.updateComplete.then(() => fresh.focusWords()); }
     this.#fitWhenMeasured();
     if (this.desk.uploadTo && !this.#asking) this.#askFiles();
+  }
+  #drawThreads() {
+    const [under, over] = this.renderRoot.querySelectorAll<HTMLCanvasElement>('.threads'), drag = this.#drag;
+    if (!under) { this.#threads?.stop(); this.#threads = undefined; return; }
+    (this.#threads ||= new Threads(this.desk, under, over)).show(this.#shown, drag?.kind === 'wire' && drag.moved ? drawnThread(this.desk, drag) : null);
   }
   /** Every card's height, read as it is drawn: lines, frames and the layout stand by it. */
   #measure(found: Element[]) {
@@ -152,7 +164,7 @@ class DirectorCanvas extends LitElement {
     if (desk.stage && !find('awiw-canvas-stage-dot')) desk.stage = '';
     if (desk.menu || desk.boardsOpen) { desk.menu = null; desk.boardsOpen = false; }
     const moving = (): Drag => ({ kind: 'move', start, moved: false, origin: new Map(desk.pickedCards.map(row => [row.id, [row.x, row.y]])) });
-    if (port) { event.preventDefault(); this.#drag = { kind: 'wire', from: id, side: port, at: this.#toCanvas(event), start, moved: false }; return desk.paint(); }
+    if (port) { event.preventDefault(); this.#drag = { kind: 'wire', from: id, side: port, at: this.#toCanvas(event), start, moved: false, takes: new Set(desk.standing.filter(row => port === 'out' ? desk.view.canWire(id, row.id) : desk.view.canWire(row.id, id)).map(row => row.id)) }; return desk.paint(); }
     if (card) {
       if (find('button, a, summary')) return desk.paint();
       if (event.shiftKey) return desk.togglePick(id);
@@ -186,7 +198,7 @@ class DirectorCanvas extends LitElement {
     if (drag.kind === 'pan') surface.look(drag.view.x + dx, drag.view.y + dy);
     else {
       if (drag.kind === 'move') for (const card of desk.view.cards(drag.origin.keys())) { const [x, y] = drag.origin.get(card.id)!; card.x = Math.round(x + dx / surface.view.k); card.y = Math.round(y + dy / surface.view.k); }
-      else if (drag.kind === 'wire') drag.at = this.#toCanvas(event); else drag.to = this.#at(event);
+      else if (drag.kind === 'wire') { drag.at = this.#toCanvas(event); drag.near = this.#nearest(drag); } else drag.to = this.#at(event);
       desk.shift();
     }
   };
@@ -204,14 +216,35 @@ class DirectorCanvas extends LitElement {
     } else if (event.type !== 'pointercancel') return this.#wired(drag, event);
     desk.paint();
   };
+  /** The card a line would be joined to if let go here: the one under the pointer, else the closest within reach. */
+  #nearest({ at: [x, y], takes, from }: Drawing & { takes: Set<string> }) {
+    const { surface } = this.desk; let near: string | undefined, best = REACH / surface.view.k;
+    for (const [id, box] of surface.boxes()) {
+      const away = Math.hypot(x - hold(x, box.x, box.x + box.w), y - hold(y, box.y, box.y + box.h));
+      if (!takes.has(id)) { if (!away && id !== from) return; } else if (away <= best) { near = id; best = away; }
+    }
+    return near;
+  }
+  /** While a line is in the hand: what it can be joined to leans towards it, what it cannot steps back. */
+  #leaning(card: Card, drag: Drag | null) {
+    const took = this.#took === card.id;
+    if (drag?.kind !== 'wire' || !drag.moved) return { took, lit: took ? this.#lit(this.#from) : '' };
+    if (!drag.takes.has(card.id)) return { away: card.id !== drag.from, lit: '' };
+    const { surface } = this.desk, { k } = surface.view, box = surface.boxOf(card), [x, y] = drag.at, dx = x - box.x - box.w / 2, dy = y - box.y - box.h / 2, near = drag.near === card.id;
+    const share = Math.max(0, 1 - Math.hypot(x - hold(x, box.x, box.x + box.w), y - hold(y, box.y, box.y + box.h)) * k / PULL) * LEAN / k / (Math.hypot(dx, dy) || 1);
+    return { near, lit: (share && !motionReduced() ? `;translate:${(dx * share).toFixed(1)}px ${(dy * share).toFixed(1)}px` : '') + (near ? this.#lit(drag.side === 'out' ? drag.from : card.id) : '') };
+  }
+  #lit(id: string) { const card = this.desk.view.card(id); return card ? `;--lit:${this.desk.strands.of(this.desk, card).lit}` : ''; }
   /** A press on a card's + asks what to add next to it; a line let go on empty ground asks what to put there. */
   #wired(drag: Drawing & { moved: boolean }, event: PointerEvent) {
     const { desk } = this, [x, y] = this.#at(event), out = drag.side === 'out', from: From = { id: drag.from, side: drag.side };
     if (!drag.moved) return desk.openMenu([x + (out ? 16 : -196), y - 18], null, from);
-    const other = (this.renderRoot as ShadowRoot).elementsFromPoint(event.clientX, event.clientY).find((row): row is CanvasCard => row instanceof CanvasCard)?.card.id;
+    const other = drag.near || (this.renderRoot as ShadowRoot).elementsFromPoint(event.clientX, event.clientY).find((row): row is CanvasCard => row instanceof CanvasCard)?.card.id;
     if (!other) return desk.openMenu([x, y], [drag.at[0] - (out ? 0 : WIDTH.image), drag.at[1] - 120], from);
     if (other === drag.from) return desk.paint();
-    if (out) desk.wireUp(drag.from, other); else desk.wireUp(other, drag.from);
+    const [source, target] = out ? [drag.from, other] : [other, drag.from];
+    if (drag.near) { this.#from = source; this.#took = target; setTimeout(() => { if (this.#took === target) { this.#took = ''; this.requestUpdate(); } }, 1100); }
+    desk.wireUp(source, target);
   }
   #twice(event: MouseEvent) {
     const { desk } = this, { find, card, wire, group } = this.#under(event);
@@ -270,12 +303,14 @@ class DirectorCanvas extends LitElement {
     return html`<div class="marquee" style="left:${Math.min(a, c)}px;top:${Math.min(b, d)}px;width:${Math.abs(c - a)}px;height:${Math.abs(d - b)}px"></div>`;
   }
   #board() {
-    const { desk } = this, { view, surface } = desk, asked = new Set(desk.boards.asks.running.flatMap(item => item.cardIds)), now = view.currentStep()?.group, targets = new Set(now ? view.stageTargets(now) : []), unused = view.unused();
+    const { desk } = this, { view, surface } = desk, asked = new Set(desk.boards.asks.running.flatMap(item => item.cardIds)), now = view.currentStep()?.group, targets = new Set(now ? view.stageTargets(now) : []), unused = view.unused(), drag = this.#drag;
+    this.#shown = threadsOf(desk);
     return html`<div class="layer" style="transform:translate(${surface.view.x}px, ${surface.view.y}px) scale(${surface.view.k});--unzoom:${surface.unzoom}">
       <awiw-canvas-groups .desk=${desk}></awiw-canvas-groups>
-      <svg class="wires" aria-hidden="true">${wireLines(desk, this.#drag?.kind === 'wire' && this.#drag.moved ? this.#drag : null)}</svg>
-      ${repeat(desk.standing, card => card.id, card => html`<awiw-canvas-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px" .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)}
-        ?narrow=${card.w < 300} ?busy=${view.working(card) || asked.has(card.id)} ?target=${targets.has(card.id)} ?unused=${unused.has(card.id)}></awiw-canvas-card>`)}</div>`;
+      <canvas class="threads"></canvas><svg class="wires" aria-hidden="true">${wireLines(desk, this.#shown)}</svg>
+      ${repeat(desk.standing, card => card.id, card => { const { near, away, took, lit } = this.#leaning(card, drag); return html`<awiw-canvas-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px${lit}" ?near=${near} ?away=${away} ?took=${took} .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)}
+        ?narrow=${card.w < 300} ?busy=${view.working(card) && !['image', 'video'].includes(card.kind) || asked.has(card.id)} ?target=${targets.has(card.id)} ?unused=${unused.has(card.id)}></awiw-canvas-card>`; })}
+      <canvas class="threads"></canvas></div>`;
   }
   render() {
     const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active;

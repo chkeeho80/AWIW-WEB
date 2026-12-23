@@ -66,6 +66,11 @@ export class BoardView {
   result(card?: Card | null): Result | undefined { return card ? this.board.results?.[card.id] : undefined; }
   made(card?: Card | null) { return this.result(card)?.status === 'done'; }
   working(card?: Card | null) { return ['queued', 'running'].includes(this.result(card)?.status || ''); }
+  /** About how many seconds one like it takes: the middle one of those this board has made, else what is usual here. */
+  usualSeconds(card: Card) {
+    const took = this.board.nodes.filter(row => row.kind === card.kind && (row.mode === 'join') === (card.mode === 'join')).map(row => this.result(row)?.took || 0).filter(Boolean).sort((a, b) => a - b);
+    return took[took.length >> 1] || (card.kind === 'video' && card.mode !== 'join' ? 240 : 45);
+  }
   live(card?: Card | null) { return !!card && !this.result(card)?.earlier; }
   inputs(card: Card) { return this.#into.get(card.id) || []; }
   outputs(card: Card) { return this.#from.get(card.id) || []; }

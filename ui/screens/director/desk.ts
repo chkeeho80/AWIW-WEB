@@ -9,6 +9,7 @@ import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes
 import { BoardView, nearestRatio, RATIOS, WIDTH } from './rules.ts';
 import { FilmClock } from './sound-rules.ts';
 import { SongDeck } from './song-deck.ts';
+import { Strands } from './strands.ts';
 import { Surface } from './surface.ts';
 import type { Point } from './surface.ts';
 import { Talk, TALK_WIDTH } from './talk.ts';
@@ -43,6 +44,7 @@ export class Desk {
   readonly talk: Talk;
   readonly songs: SongDeck;
   readonly surface: Surface;
+  readonly strands = new Strands();
   readonly toast: Toast;
   readonly storage: Storage | null;
   picked = new Set<string>();
