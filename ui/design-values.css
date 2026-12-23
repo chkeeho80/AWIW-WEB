@@ -648,6 +648,23 @@
   --radius-2: 2px;
   --radius-18: 18px;
   --radius-22: 22px;
+  --radius-30: 30px;
+
+  /* The LoRA dial (ui/parts/lora-dial): a LoRA without a picture wears one of these by its name; a mark springs in. */
+  --dial-tone-1: #f0997b;
+  --dial-tone-2: #afa9ec;
+  --dial-tone-3: #5dcaa5;
+  --dial-tone-4: #ed93b1;
+  --dial-tone-5: #85b7eb;
+  --dial-tone-6: #fac775;
+  --dial-tone-7: #97c459;
+  --dial-tone-8: #d3d1c7;
+  --dial-front: 200;
+  --ease-dial: cubic-bezier(.34, 1.56, .64, 1);
+  /* The writing AI's window (ui/parts/local-ai): the light at the head of its line, and the ring of the field in hand. */
+  --shadow-ai-window: 0 0 0 1px rgb(241 238 232 / .07), 0 50px 140px rgb(0 0 0 / .7);
+  --shadow-ai-light: 0 0 22px 4px color-mix(in srgb, var(--color-progress) 80%, transparent);
+  --shadow-ai-field: 0 0 0 1px color-mix(in srgb, var(--color-progress) 55%, transparent);
 
   --color-file-dialog: rgba(24,23,21,.94);
   --color-file-backdrop: #000a;

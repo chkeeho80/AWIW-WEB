@@ -20,7 +20,7 @@ export function loraButton(s:Session,picker:LoraPicker,chip=true){
     const title=p.tr(p.effectiveEnvironment(d)?'referenceLoraUnavailable':'noEnvironment');
     return chip?html`<button disabled title=${title}>LoRA ${s.generation.loras.length}</button>`:title;
   }
-  return html`<span @click=${(e:Event)=>{if((e.target as Element).closest("[data-find-lora]"))void s.run(()=>s.listLoras())}}>${picker.view(s.loras,s.files,(name,details)=>{
+  return html`<span @click=${(e:Event)=>{if((e.target as Element).closest("[data-find-lora]"))void s.run(()=>s.listLoras())}}>${picker.view(s.loras,s.files,s.generation.loras,(name,details)=>{
       if(s.blocked||role!==s.role||d!==s.draft)return false;
       try{s.changeGeneration({loras:[...s.generation.loras,{name,strengthModel:1,strengthClip:1}]});picker.remember(s.p.effectiveEnvironment(d),name,details);return true}catch(e){s.fail(e);return false}
     },chip?'LoRA '+s.generation.loras.length:'＋')}</span>`;

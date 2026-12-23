@@ -2,6 +2,7 @@
 // question naming the ComfyUI that stops with it), and the window that prepares the AI on this PC.
 // The version and the data folder are the values the globe already reads (no read of their own).
 import { html } from 'lit';
+import { openLocalAi } from '../../../parts/local-ai/window.ts';
 import '../../../parts/question/question.ts';
 import type { Question } from '../../../parts/question/question.ts';
 import { appUpdates } from '../../../data/app-updates.ts';
@@ -110,7 +111,7 @@ export class HomePage extends Leaf {
         ${view.notes.map(note => html`<small class="note">${say(note)}</small>`)}
         <awiw-question danger yes-label=${tr('stopFull')} no-label=${tr('keepRunning')}
           text=${owned.length ? tr('stopQuestionNamed', { names: owned.join(', ') }) : tr('stopQuestion')}></awiw-question>`)}
-      ${row(tr('localAi'), html`<button type="button" class="act" data-action="local-ai" @click=${() => this.context.openLocalAi()}>${tr('localAiOpen')}</button>`, tr('localAiNote'))}
+      ${row(tr('localAi'), html`<button type="button" class="act" data-action="local-ai" @click=${() => openLocalAi(this.#stop.signal)}>${tr('localAiOpen')}</button>`, tr('localAiNote'))}
     </div>`;
   }
 }

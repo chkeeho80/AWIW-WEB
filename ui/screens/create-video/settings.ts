@@ -130,7 +130,7 @@ export class VideoSettings {
     const d=s.draft,support=s.recipe?.loraSupport as {available?:boolean;phases?:string[];clip?:boolean}|undefined;
     const env=s.execution;
     return html`<div>LoRA　${d.loras.length}
-      ${support?.available?this.picker.view(s.loraSource,s.loras,(name,model)=>{
+      ${support?.available?this.picker.view(s.loraSource,s.loras,d.loras,(name,model)=>{
         if(!s.canEdit()||s.draft!==d||s.execution!==env||d.loras.length>=16||d.loras.some(l=>l.name===name))return false;
         this.picker.remember(s.execution,name,model);d.loras.push({name,strengthModel:1,strengthClip:support.clip===false?0:1,phase:'both'});s.changed();return true;
       }):html`<button class="add-file" disabled aria-label=${k('LoRA 추가','Add LoRA')}>＋</button>`}</div>

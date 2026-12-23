@@ -7,7 +7,6 @@ import type { Card, Size, Step } from '../../data/director-types.ts';
 import { stepUrl } from '../../data/director-board.ts';
 import { firstBlank } from '../../../shared/canvas-recipes.js';
 import { base } from '../../parts/base.ts';
-import { pickerStyles } from '../../parts/create/lora-picker.ts';
 import type { CanvasCard } from './card.ts';
 import { findingsOf } from './findings.ts';
 import { fileStem, flag, named, pick, seconds, songAt, songSkip, tick, words } from './form.ts';
@@ -26,7 +25,7 @@ const FACE_VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 
 type Fold = 'found' | 'fix' | 'join';
 
 class CanvasMakingBox extends Floating {
-  static styles = [base, deskStyles, panelStyles, pickerStyles, css`
+  static styles = [base, deskStyles, panelStyles, css`
     :host { z-index: var(--layer-canvas-bar); width: 600px; max-width: calc(100% - 32px); max-height: calc(100% - 70px); overflow: auto; scrollbar-width: thin; }
     .box { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
     .box > * { flex-shrink: 0; }

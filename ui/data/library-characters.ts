@@ -1,4 +1,5 @@
 import {appRequest} from '../../shared/app-request.js';
+import {characterDeletion} from '../../shared/character-deletion.js';
 import {enKo as L} from '../../shared/i18n.js';
 export type Kept={assetId:string;name:string;thumbnailUrl?:string;reason:string;users:{deleted?:boolean;kind:string;route?:string;title?:string}[]};
 export type Setup={stage?:string;ready?:boolean;why?:string;message?:string;error?:string;bytes?:number;downloadedBytes?:number;installing?:boolean;canInstall?:boolean};
@@ -22,6 +23,7 @@ export const walks=(signal:AbortSignal):Promise<Walks>=>appRequest(path+'walk',{
 export const setup=(signal:AbortSignal):Promise<Setup>=>appRequest(path+'walk-setup',{signal});
 export const install=async():Promise<Setup>=>{const r=await appRequest(path+'walk-setup',{body:{}});return r.data||r;};
 export const changeWalk=(id:string,remove=false)=>appRequest(walkUrl(id),{method:remove?'DELETE':'POST',body:{}});
+export const deletePerson=characterDeletion();
 export const renamePerson=(id:string,name:string)=>appRequest('/api/mcp-characters/characters/'+encodeURIComponent(id)+'/update',{body:{name}});
 export async function people(trash:boolean,signal:AbortSignal){
   const view=trash?'trash':'active',rows:Row[]=[],walkById=new Map<string,Walk>();

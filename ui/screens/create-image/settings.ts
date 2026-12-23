@@ -1,5 +1,5 @@
 import {html, css, nothing} from 'lit';
-import {LoraPicker, pickerStyles, type LoraDetails} from '../../parts/create/lora-picker.ts';
+import {LoraPicker, type LoraDetails} from '../../parts/create/lora-picker.ts';
 import {loraKey,modelStem,normalizeName as normalized,validName} from '../../../shared/composer-lora-assets.js';
 import {live} from 'lit/directives/live.js';
 import {koEn} from '../../../shared/i18n.js';
@@ -84,8 +84,6 @@ export class ImageSettings {
     const toggle=(label:string,value:boolean,set:(v:boolean)=>void)=>html`<label class="switch soft">
       <input type="checkbox" role="switch" .checked=${live(value)} @change=${(e:Event)=>{set((e.target as HTMLInputElement).checked);save()}}>${label}</label>`;
     const shape=direction(d);
-    const available=options?.loras||[];
-    const choices=available.filter(name=>validName(name)&&!d.loras.some(l=>normalized(l.name)===normalized(name)));
     const env=w.environmentId;
     const add=(name:string,details?:LoraDetails)=>{
       if(s.busy||s.work!==w||s.draft!==d||env!==w.environmentId||!validName(name)||d.loras.length>=64||
@@ -131,7 +129,7 @@ export class ImageSettings {
         ${imageModelFields(recipe,tr).map((field:{type?:string;key:ModelKey;label?:string;choices?:string[];optional?:boolean})=>
           field.type==='embedded'?html`<small>${field.label||field.key} · ${tr('embedded')}</small>`:select(field.key,field.label||tr(field.key==='modelName'?'model':field.key==='clipName1'?'textEncoder1':field.key==='clipName2'?'textEncoder2':'vae'),[...(field.optional?['']:[]),...field.choices||[]],d[field.key],v=>{this.controls().invalidate();d[field.key]=v}))}
         <div data-section="lora" class="line loras"><small>LoRA</small> ${d.loras.length}
-          ${this.picker.view(s.loraSource,choices,add)}
+          ${this.picker.view(s.loraSource,options?.loras||[],d.loras,add)}
         </div>
         ${d.loras.map((row,index)=>{
           const key=loraKey(env,row.name),asset=this.picker.details(env,row.name);
@@ -207,7 +205,6 @@ export class ImageSettings {
 }
 
 export const settingsStyles=css`
-  ${pickerStyles}
   .settings-pane label,.settings-pane small,.manual {color:var(--create-muted);font-weight:600;font-size:var(--font-size-11)}
   .parameters,.pair,.shapes,.line {display:flex;align-items:center;justify-content:space-evenly;gap:18px}
   .parameters {min-height:146px;flex-wrap:wrap;padding:10px}

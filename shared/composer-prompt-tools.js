@@ -18,7 +18,7 @@ export function insertPromptTriggers(prompt, triggers) {
   return result;
 }
 
-// Used only to translate a folder-picker selection into a relative output path.
+// Used only to translate a folder the person chose into a relative output path.
 // The service validates the resulting setting again before compiling a graph.
 export function relativeOutputFolder(root, selected) {
   const normalize=value=>{const path=String(value||'').replaceAll('\\','/');return path==='/'?path:path.replace(/\/+$/,'');};

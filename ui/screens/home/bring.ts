@@ -43,10 +43,9 @@ export async function bringAssets(welcome:Welcome){
   }
   await bringIn(welcome,await keep(welcome,found));
 }
-async function pickFolder({talk,data}:Welcome){
-  const waiting=talk.add(tr('picking'));
-  try{return await talk.working(data.pickFolder())}
-  finally{talk.drop(waiting)}
+async function pickFolder({talk,data,context}:Welcome){
+  const path=await context.chooseFolder({signal:talk.signal});
+  return path?talk.working(data.inspectFolder(path)):null;
 }
 /** The found places as cards; the person leaves out what should not come in. */
 async function keep(welcome:Welcome,found:FoundFolder[]){

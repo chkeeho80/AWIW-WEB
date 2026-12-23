@@ -1,7 +1,8 @@
 import {LitElement,html,nothing,noChange} from 'lit';
 import {enKo as L} from '../../../shared/i18n.js';
-import {word,VIEWS,cutout,renamePerson,people,voiceUrl,type Person} from '../../data/library-characters.ts';
+import {word,VIEWS,cutout,deletePerson,renamePerson,people,voiceUrl,type Person} from '../../data/library-characters.ts';
 import {base} from '../../parts/base.ts';
+import {askCharacterDelete} from '../../parts/character-delete/window.ts';
 import {FileActions} from '../../parts/library/file-actions.ts';
 import {fileStyle} from '../../parts/library/file-style.ts';
 import {libraryTitle,titleStyle} from '../../parts/library/title.ts';
@@ -11,11 +12,9 @@ import {walking} from './walk.ts';
 import {styles} from './styles.ts';
 
 type Snapshot={id:string;revision:number};
-type Deletion={isOpen:()=>boolean;open:(s:Snapshot&{title:string})=>Promise<{kind:string}>};
 type CharacterContext={
   toast:(text:string,o?:{kind:string})=>void;
   lifecycle:(s:Snapshot&{action:'restore'|'trash'})=>Promise<unknown>;
-  deletion:(current:(s:Snapshot)=>boolean)=>Deletion;
 };
   function readRoute() { const [route, search = ''] = location.hash.split('?'), query = new URLSearchParams(search); return ['#assets/characters','#library/characters'].includes(route) ? { id: query.get('character') || '', asset: query.get('asset') || '', trash: query.get('view') === 'trash' } : null; }
 export class CharacterLibrary extends LitElement{
@@ -33,7 +32,6 @@ export class CharacterLibrary extends LitElement{
   private stage!:ReturnType<typeof watchStage>;
   private setRole=figures(this.signal);
   private walk!:ReturnType<typeof walking>;
-  private deletion!:Deletion;
   private focusEpoch=0;
   private refresh=()=>{if(!this.signal.aborted)this.requestUpdate();};
   private files=new FileActions(this.signal,this.refresh,()=>void this.load(),s=>this.context.toast(s));
@@ -45,7 +43,6 @@ export class CharacterLibrary extends LitElement{
   private error(e:unknown){if(!this.signal.aborted)this.context.toast((e as Error).message,{kind:'error'});}
   protected firstUpdated(){
     const signal=this.signal,s=this.scene;
-    this.deletion=this.context.deletion(p=>!signal.aborted&&this.trash&&this.person?.id===p.id&&this.person.revision===p.revision);
     this.walk=walking({signal,state:s,current:()=>this.person,toast:this.context.toast,load:id=>void this.load(id),refresh:this.refresh,role:this.setRole});
     this.stage=watchStage(this.root,signal,s);
     this.root.addEventListener('wheel',e=>{
@@ -71,7 +68,7 @@ export class CharacterLibrary extends LitElement{
     },{signal});
     window.addEventListener('keydown',e=>{
       const t=e.composedPath()[0] as HTMLElement;
-      if(this.deletion.isOpen()||this.renderRoot.querySelector('dialog[open]')||e.defaultPrevented)return;
+      if(document.querySelector('awiw-character-delete')||this.renderRoot.querySelector('dialog[open]')||e.defaultPrevented)return;
       if(t.closest?.('input,textarea,[contenteditable]')){if(e.key==='Escape'&&t===this.slotOf('find'))t.blur();return;}
       if(e.key==='Escape'){if(s.mode==='near')this.closeNear();else if(s.mode==='far')this.mode('line');}
       else if(s.mode==='line'){
@@ -187,9 +184,10 @@ export class CharacterLibrary extends LitElement{
     const {id,revision}=p;
     try{
       if(action==='purge'){
-        if(!this.trash||!p.canDelete||this.deletion.isOpen())return;
-        const result=await this.deletion.open({id,revision,title:p.name});
-        if(!['deleted','incomplete'].includes(result.kind))return;
+        if(!this.trash||!p.canDelete)return;
+        const answer=await askCharacterDelete({deletion:deletePerson,id,name:p.name,revision:()=>revision,withFiles:true,signal:this.signal,
+          current:()=>!this.signal.aborted&&this.trash&&this.person?.id===id&&this.person.revision===revision});
+        if(answer==='cancel')return;
       }else{
         await this.context.lifecycle({revision,id,action});
         this.context.toast(action==='trash'?L('Moved to the trash.','휴지통으로 옮겼습니다.'):L('Brought back.','되살렸습니다.'));

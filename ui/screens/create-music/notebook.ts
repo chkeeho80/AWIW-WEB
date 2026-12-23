@@ -1,5 +1,5 @@
 import {stageIcon} from '../../parts/create/stage.ts';
-import {openLocalAi} from '../../data/local-ai-setup.ts';
+import {openLocalAi} from '../../parts/local-ai/window.ts';
 import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {musicThemeIdeas,musicThemeIdeaValues} from '../../../shared/music-writing-materials.js';

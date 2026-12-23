@@ -1,7 +1,6 @@
 import {html,nothing} from 'lit';
-import {kept,deletionReason,deletionRole} from '../../../shared/director-work-trash.js';
-import {characterKeepReasons} from '../../../shared/character-deletion.js';
-import {getLocale,t,koEn} from '../../../shared/i18n.js';
+import {koEn,t} from '../../../shared/i18n.js';
+import {askCharacterDelete} from '../../parts/character-delete/window.ts';
 import {st} from '../../../shared/character-words.js';
 import {WorkMenu} from '../../parts/create/work-menu.ts';
 import type {CharacterSession} from '../../data/create-character.ts';
@@ -9,14 +8,6 @@ import type {CharacterSession} from '../../data/create-character.ts';
 type Draft=CharacterSession['draft'];
 const row=(d:Draft)=>({id:d.id,title:d.name||koEn('새 캐릭터','New character'),savedAt:d.savedAt,updatedAt:d.updatedAt,saveKind:d.saveKind});
 
-const message=(key:string,values={})=>t('characterDelete.'+key,values);
-function reviewFiles(items:NonNullable<CharacterSession['review']>['deleting'],preserve=false){
-  const files:typeof items=preserve?kept(items):items;
-  return html`<h4>${message(preserve?'preserved':'deleting',{count:files.length})}</h4>
-    ${files.length?files.map(file=>html`<p>${file.name} · ${message(deletionRole(file.role))}
-      ${file.reason?' · '+message(deletionReason(file.reason,characterKeepReasons)):nothing}
-      ${file.path?html`<br>${file.path}`:nothing}</p>`):message(preserve?'emptyKeep':'emptyDelete')}`;
-}
 export class Characters{
   private s:CharacterSession;
   private menu:WorkMenu;
@@ -33,6 +24,12 @@ export class Characters{
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([file.text],{type:file.mime}));link.download=file.filename;
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),5000);
+  }
+  private async deleteForever(item:Draft){
+    const {s}=this,{id}=item,answer=await askCharacterDelete({deletion:s.deletion,id,name:s.p.named(item),withFiles:false,signal:s.signal,
+      revision:()=>s.trashRevision(id),current:revision=>s.trashIsCurrent(id,revision)});
+    if(answer==='deleted')s.ctx.toast?.(t('characterDelete.done'));
+    if(answer!=='cancel')await s.trashDeleted();
   }
   view(){
     const s=this.s,{cs,p,draft:d}=s;
@@ -73,28 +70,12 @@ export class Characters{
       const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';
       if(file&&!s.blocked)void s.run(()=>p.importFile(file))
     }}>
-    <dialog class="sheet" id="trash" @close=${()=>{s.clearReview();s.redraw()}}>
+    <dialog class="sheet" id="trash">
       <form method="dialog"><button>${st('close')}</button></form><h2>${koEn('휴지통','Trash')}</h2>
-      ${!s.trash.length?koEn('휴지통이 비었어요','Trash is empty'):s.trash.map(item=>{
-        const review=s.review?.characterId===item.id?s.review:null;
-        return html`<section><h3>${p.named(item)}</h3>
-          <button ?disabled=${s.blocked} @click=${()=>s.run(()=>{s.clearReview();return p.lifecycle('restore',item.id,item.lifecycleVersion)})}>${koEn('복원','Restore')}</button>
-          <button ?disabled=${s.blocked||s.reviewingId===item.id} @click=${()=>s.run(()=>s.reviewTrash(item.id,review?.deleteGeneratedFiles))}>
-            ${review?message('reviewAgain'):koEn('영구 삭제 범위 확인','Review permanent deletion')}</button>
-          ${s.reviewingId===item.id?html`<p role="status">${message('reviewLoading')}</p>`:nothing}
-          ${review?html`<div><p>${message('warning')}</p><label><input type="checkbox" .checked=${review.deleteGeneratedFiles}
-            @change=${(e:Event)=>s.run(()=>s.reviewTrash(item.id,(e.target as HTMLInputElement).checked))}>${message('option')}</label>
-            <p>${message('optionHelp')}</p>
-            ${reviewFiles(review.deleting)}${reviewFiles(review.preserved,true)}
-            <p role="status">${s.expired?message('expired'):message('expires',{time:new Date(review.expiresAt).toLocaleTimeString(getLocale())})}</p>
-            <p>${message('nothingDeleted')}</p>
-            <button @click=${()=>{s.clearReview();s.redraw()}}>${message('cancel')}</button>
-            <button data-confirm-delete ?disabled=${s.blocked||s.expired} @click=${()=>{
-              if(s.review===review&&confirm(message('title')+' '+p.named(item)))void s.run(()=>s.purge())
-            }}>${message('confirm')}</button></div>`:nothing}
-          </section>`
-      })}
-      ${s.deleting?html`<p role="status">${message('confirming')}</p>`:nothing}
+      ${!s.trash.length?koEn('휴지통이 비었어요','Trash is empty'):s.trash.map(item=>html`<section><h3>${p.named(item)}</h3>
+        <button ?disabled=${s.blocked} @click=${()=>s.run(()=>p.lifecycle('restore',item.id,item.lifecycleVersion))}>${koEn('복원','Restore')}</button>
+        <button data-delete-forever ?disabled=${s.blocked} @click=${()=>s.run(()=>this.deleteForever(item))}>${koEn('영구 삭제 범위 확인','Review permanent deletion')}</button>
+      </section>`)}
       ${s.error?html`<p role="alert">${s.error}</p>`:nothing}
     </dialog>`
   }

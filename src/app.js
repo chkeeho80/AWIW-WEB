@@ -1,4 +1,3 @@
-import { bindLocalAiSetup, openLocalAi } from '../ui/data/local-ai-setup.ts';
 import { recordTabs } from './records-presentation.js';
 import { createComponentPreferences, assetLeavesWithComponents } from './component-preferences.js';
 import { createComposerWorkStore } from './composer-work-store.js';
@@ -10,7 +9,6 @@ import { createUtilityWorkspaces } from './utility-workspaces.js';
 import { closeRatings, promptRatingsOnce } from '../ui/parts/civitai/ratings.ts';
 import { contentRatings } from '../ui/data/civitai-settings.ts';
 import { followServerLanguage } from '../ui/data/app-language.ts';
-import { createFolderPicker } from './folder-picker.js';
 import { t, getLocale, translateDocument } from '../shared/i18n.js';
 import './locales/shell.js';
 import { categories, categoryName, leafName, navigationTitles, navigationGroups, canonicalWorkspaceRoute } from './shell-navigation.js';
@@ -72,6 +70,8 @@ function navigate(category, leaf) {
   const route = canonicalWorkspaceRoute(leaf ? category + '/' + leaf : category);
   if (location.hash === '#' + route) assetNavigation.sync({force:true}); else location.hash = route;
 }
+// The app's one folder window (ui/parts/folder-window): every screen that needs a folder of this PC asks here.
+const chooseFolder=request=>loadPart(()=>import('../ui/parts/folder-window/folder-window.ts')).then(module=>module.chooseFolder(request));
 const composerWorkStore = createComposerWorkStore();
 // A prompt found elsewhere (a model's trigger words, a Civitai picture) goes straight to where pictures are made.
 const promptToImage=draft=>{const text=String(draft?.positive||'').trim();if(text)imageComposer.openPrompt({text,negativePrompt:String(draft?.negative||'')});};
@@ -83,7 +83,7 @@ const lazyWorkspaceOptions = {text:key=>t('shell.'+key),onError:message=>toast(m
 const prepareWorkspace = createWorkspacePreparation();
 // Create and Edit (ui/screens/create-*, edit-*). What each gets from src/ is in screen-context.js; the shell adds where things go.
 const workShell={toast,navigate,workStore:composerWorkStore,showImage,
-  chooseAsset:request=>chooseAsset(request),chooseFolder:request=>appFolders.choose(request),openWorkflow:data=>comfy.openWorkflow(data),
+  chooseAsset:request=>chooseAsset(request),chooseFolder,openWorkflow:data=>comfy.openWorkflow(data),
   openImage:data=>imageEditor.openImage(data),openVideo:data=>videoComposer.openImage(data),sendVideo:data=>videoComposer.receiveVideo(data),
   receiveEditedAsset:data=>characterStudio.receiveEditedAsset(data)};
 const workScreen=(route,load,contextFor,service)=>createWorkScreen({...lazyWorkspaceOptions,route,load,contextFor,navigate,...(service?{prepare:()=>prepareWorkspace(service)}:{})});
@@ -103,7 +103,7 @@ const door=()=>({want:'',open:null,close:null});
 const imagesDoor={...door(),closed:()=>{if(readAssetRoute(location.hash).target)assetNavigation.changed(null,{replace:true});}};
 const modelsDoor={...door(),aux:false};
 const doors={'assets/images':imagesDoor,'assets/models':modelsDoor,'assets/videos':door(),'assets/music':door()};
-const libraryShell={toast,navigate,chooseFolder:request=>appFolders.choose(request),onDetailChange:assetNavigation.changed,
+const libraryShell={toast,navigate,chooseFolder,onDetailChange:assetNavigation.changed,
   openCreate:()=>navigate('composer','image'),openSearch:q=>handToSearch(q),openPrompt:promptToImage,openModel:id=>showModel(id,{fromDetail:true}),
   openMotion:data=>motionComposer.openAsset(data),openStudio:data=>studio.open(data),
   openWorkflow:data=>comfy.openWorkflow(data),openMetadataWorkflow:data=>comfy.openMetadataWorkflow(data),openLora:data=>comfy.openLora(data)};
@@ -116,7 +116,7 @@ const libraryScreens={
   'assets/characters':libraryScreen(()=>import('../ui/screens/library-characters/index.ts')),
   'assets/film':libraryScreen(()=>import('../ui/screens/library-film/index.ts'))};
 // Home (ui/screens/home): the welcome on a first visit, afterwards the sky.
-const homeScreen=createLibraryScreen({...lazyWorkspaceOptions,load:()=>import('../ui/screens/home/index.ts'),contextFor:contexts=>contexts.homeContext({openMedia:showImage})});
+const homeScreen=createLibraryScreen({...lazyWorkspaceOptions,load:()=>import('../ui/screens/home/index.ts'),contextFor:contexts=>contexts.homeContext({openMedia:showImage,chooseFolder})});
 const memorySpace = createLazyWorkspace({...lazyWorkspaceOptions,
   load:()=>import('./reminique-space.js'),create:module=>module.createMemorySpace({escapeHtml}),
   styles:['/src/reminique.css','/src/reminique-space.css']});
@@ -137,7 +137,7 @@ const directorCanvas=createLazyWorkspace({...lazyWorkspaceOptions,prepare:()=>pr
 const civitaiContext={pageClass:(name,on)=>document.body.classList.toggle(name,on),ready:()=>startupDiagnostics.workspaceReady()};
 // Civitai › Search (ui/screens/civitai-search): loaded on first use; leaving while it loads mounts nothing. Other screens hand it words.
 const civitaiSearch=(()=>{let shown=0,screen=null;return {
-  mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,navigate,openPrompt:promptToImage,openModel:showModel,chooseFolder:request=>appFolders.choose(request)});}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
+  mount(target){const own=++shown;loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,{...civitaiContext,toast,navigate,openPrompt:promptToImage,openModel:showModel,chooseFolder});}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
   unmount(){shown++;screen?.unmount();}};})();
 const handToSearch=q=>loadPart(()=>import('../ui/screens/civitai-search/index.ts')).then(module=>{module.openSearch(q);navigate('civitai','search');}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});});
 // Civitai › Studio (ui/screens/civitai-studio): loaded on first use; leaving while it loads mounts nothing. It opens a library
@@ -150,44 +150,22 @@ const studio=(()=>{let shown=0,screen=null;const load=()=>loadPart(()=>import('.
 // and asset screens wait in the workspace (ui/screens/comfy-workspace/handoff.ts), which then opens; a refused one says why and stays here.
 const handToComfy=(hand,data)=>loadPart(()=>import('../ui/screens/comfy/index.ts')).then(module=>{const leaf=module[hand](data,toast);if(leaf)navigate('comfy',leaf);}).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});});
 const comfy={openLora:data=>handToComfy('handLora',data),openWorkflow:data=>handToComfy('handWorkflow',data),openMetadataWorkflow:data=>handToComfy('handDraft',data)};
-// The LoRA dial of Create › Image, for the ComfyUI new workflow window: one request at a time; a swap closes it after one pick.
-let comfyLoraDial=null,comfyLoraRequest=null;
-async function chooseComfyLora(request){
-  if(!comfyLoraDial){
-    const [module]=await Promise.all([loadPart(()=>import('./composer-lora-picker.js')),loadWorkspaceStyles(document,['/src/composer-lora-picker.css'])]);
-    comfyLoraDial??=module.createComposerLoraPicker({escapeHtml,getSelectedNames:()=>comfyLoraRequest?.selected()||[],onAdd:row=>{const asked=comfyLoraRequest;asked?.onAdd(row);if(asked?.single)comfyLoraDial.close();}});
-  }
-  comfyLoraRequest=request;comfyLoraDial.open({host:document.body,environmentId:request.environmentId,files:request.files,model:request.model});
-}
 // What the shell (ui/screens/comfy/index.ts ComfyContext) gets from this shell:
-const comfyContext={toast,navigate,chooseFolder:request=>appFolders.choose(request),
+const comfyContext={toast,navigate,chooseFolder,
   engine:{state:engineState,ofEnvironment:engineStateOfEnvironment,ofRow:engineStateOfRow,report:reportEngine,reportRuntime,watch:watchEngine},
   environmentsChanged:()=>void componentPreferences.refresh({force:true}),
   loading:label=>createWorkspaceLoading({document,label}),pageClass:(name,on)=>document.body.classList.toggle(name,on),
   placeCanvas:element=>$('#workspace-content').after(element),
-  chooseAsset:request=>chooseAsset(request),chooseLora:request=>void chooseComfyLora(request).catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});})};
+  chooseAsset:request=>chooseAsset(request)};
 const newComfyLeaves=new Set(comfyLeaves);
 const newComfy=(()=>{let shown=0,screen=null;return {
   mount(target,leaf,params){const own=++shown;loadPart(()=>import('../ui/screens/comfy/index.ts')).then(module=>{if(own!==shown||!target.isConnected)return;screen=module;module.mount(target,comfyContext,leaf,params);}).catch(error=>{if(own===shown&&!error.outdated)toast(error.message,{kind:'error'});});},
   unmount(){shown++;screen?.unmount();}};})();
-// The app's one folder window, inside the page: settings and the ComfyUI screens choose folders in it.
-const appFolders=createFolderPicker({esc:escapeHtml,icon,inApp:true});
 // The app's asset window, for Settings (YouTube upload: videos) and the ComfyUI workspace (From a picture: pictures with a
 // workflow). One window per kind, since its kind is fixed when it is made; the newest request wins and the one before gets null.
 // With `use`, the window stays open while the screen works with the chosen asset: true closes it, false keeps it open with
 // "could not open", null keeps it open quietly (the window's own onChoose rule); the promise then answers null on close.
 let assetChosen=null,assetWords=null,assetUse=null;
-bindLocalAiSetup(async signal=>{
-  const [module]=await Promise.all([loadPart(()=>import('./composer-ai-setup.js')),loadWorkspaceStyles(document,['/src/prompt-ai.css'])]);
-  if(signal?.aborted)return;
-  await new Promise(resolve=>{
-    const done=()=>{signal?.removeEventListener('abort',leave);resolve();};
-    const setup=module.createComposerAiSetup({toast,onClose:done});
-    const leave=()=>setup.close({restoreFocus:false});
-    if(!setup.open()){done();return;}
-    signal?.addEventListener('abort',leave,{once:true});
-  });
-});
 const assetPickers=new Map();
 // The window belongs to the screen that asked: it goes when the page does.
 const closeAssetPickers=()=>{for(const picker of assetPickers.values())picker.closeAssets({restoreFocus:false});};
@@ -210,8 +188,7 @@ async function chooseAsset({mediaType='video',workflowFilter='',words,use=null})
 // What the settings screen (ui/screens/settings/index.ts SettingsContext) gets from this shell. The size and motion
 // stay in this browser (their old owners here).
 const settingsContext={toast,navigate,chooseAsset,origin:()=>location.origin,goTo:address=>location.assign(address),
-  chooseFolder:request=>appFolders.choose(request),
-  openLocalAi:()=>void openLocalAi().catch(error=>{if(!error.outdated)toast(error.message,{kind:'error'});}),
+  chooseFolder,
   screen:{scale:()=>window.awiwUiScale.snapshot(),setScale:value=>window.awiwUiScale.set(value),reducedMotion:()=>isMotionReduced(),setReducedMotion:reduced=>setMotionReduced(reduced)}};
 const utilities = createUtilityWorkspaces({...lazyWorkspaceOptions,settingsContext,
   onPhase:phase=>startupDiagnostics.workspacePhase(phase)});

@@ -7,6 +7,8 @@
 // round 6); the channel awiw-comfy-workflow is the contract with resources/awiw-comfy-nodes/web/WorkflowTemplates.
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { base, emit } from '../../../parts/base.ts';
+import { createLoraSource } from '../../../data/create-loras.ts';
+import { openLoraDial } from '../../../parts/lora-dial/dial.ts';
 import { createNodeBridge, type BridgeError } from '../frame/bridge.ts';
 import { tt } from '../text.ts';
 import {
@@ -15,21 +17,16 @@ import {
 } from './templates-view.ts';
 
 export type Availability = 'ready' | 'offline' | 'stale' | 'noEnvironment' | 'unsupported' | 'checking';
-/** The app's LoRA dial (the same as Create › Image): it adds a LoRA, or swaps one row's file (single). */
-export type ChooseLora = (request: { environmentId: string; files: string[]; model: { label: string; files: string[] }; selected(): string[]; single: boolean; onAdd(row: LoraPick): void }) => void;
-type LoraPick = { name: string; displayName?: string; version?: string; base?: string; previewUrl?: string };
 export type TemplatesHost = {
   /** A fresh connection check: 'ready' when the canvas answers. */
   check(): Promise<Availability>;
   /** The AWIW node pack is ready; when it is not, the node pack window opens and this answers false. */
   nodesReady(): Promise<boolean>;
-  chooseLora?: ChooseLora;
 };
 type Stage = 'checkingConnection' | 'connection' | 'checking' | 'ready' | 'error' | 'opening' | 'preparing';
 const STEPS = ['model', 'lora', 'size', 'prompt', 'sampler', 'save'] as const;
 type Step = typeof STEPS[number] | '';
 const short = (name: string) => String(name).split(/[\\/]/).pop()!.replace(/\.(safetensors|ckpt|pt)$/i, '');
-const key = (name: string) => String(name).replaceAll('\\', '/').toLowerCase();
 const number = (event: Event) => (event.target as HTMLInputElement).valueAsNumber;
 
 export class ComfyTemplates extends LitElement {
@@ -55,6 +52,8 @@ export class ComfyTemplates extends LitElement {
   private generation = 0;
   private bound: HTMLIFrameElement | null = null;
   private frameEvents: AbortController | null = null;
+  /** Closes the LoRA dial with this window. */
+  private dial: AbortController | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
 
   constructor() {
@@ -259,7 +258,7 @@ export class ComfyTemplates extends LitElement {
     void this.refresh();
   }
   disconnectedCallback() {
-    this.generation++; this.bridge.cancel(); this.frameEvents?.abort(); this.frameEvents = null; this.bridge.disconnect(); this.bound = null;
+    this.generation++; this.bridge.cancel(); this.frameEvents?.abort(); this.frameEvents = null; this.dial?.abort(); this.bridge.disconnect(); this.bound = null;
     for (const timer of this.timers) clearTimeout(timer);
     super.disconnectedCallback();
   }
@@ -355,18 +354,16 @@ export class ComfyTemplates extends LitElement {
   }
   /** The app's LoRA dial adds one, or swaps one row's file (a row read from a picture). */
   private pickLora(index?: number) {
-    const choose = this.host.chooseLora, rules = this.rules, recipe = rules.recipe, form = this.form;
-    if (!choose || !this.environmentId) return;
-    const swapping = index !== undefined && Boolean(form.loras[index]);
-    choose({ environmentId: this.environmentId, files: rules.names('loras'), single: swapping,
-      model: { label: recipe?.name ?? '', files: [...(recipe?.modelSelection && form.modelName ? [form.modelName] : []), ...(recipe?.components ?? []).filter(item => item.kind === 'model' && item.name).map(item => item.name)] },
-      selected: () => form.loras.filter((_, at) => !swapping || at !== index).map(row => row.name),
-      onAdd: row => {
-        if (!this.isConnected || !this.rules.names('loras').includes(row?.name) || form.loras.some((item, at) => (!swapping || at !== index) && key(item.name) === key(row.name))) return;
-        if (swapping) form.loras[index!].name = row.name;
-        else { if (form.loras.length >= 64) return; form.loras.push({ name: row.name, sourceName: '', title: row.displayName || '', sub: [row.version, row.base].filter(Boolean).join(' · '), previewUrl: row.previewUrl || '', strengthModel: 1, strengthClip: 1, skip: false }); }
-        this.changed();
-      } });
+    const form = this.form, swapping = index !== undefined && Boolean(form.loras[index]);
+    const { recipe } = this.rules, models = [...(recipe?.modelSelection && form.modelName ? [form.modelName] : []), ...(recipe?.components ?? []).filter(item => item.kind === 'model' && item.name).map(item => item.name)];
+    const source = createLoraSource(() => form, () => this.environmentId, () => models, (this.dial = new AbortController()).signal);
+    openLoraDial(() => ({ source, label: recipe?.name, single: swapping, files: this.rules.names('loras'), selected: form.loras.filter((_, at) => !swapping || at !== index).map(row => row.name),
+      add: (name, details) => {
+        if (!this.rules.names('loras').includes(name)) return false;
+        if (swapping) form.loras[index!].name = name;
+        else { if (form.loras.length >= 64) return false; form.loras.push({ name, sourceName: '', title: details?.displayName || '', sub: [details?.version, details?.base].filter(Boolean).join(' · '), previewUrl: details?.previewUrl || '', strengthModel: 1, strengthClip: 1, skip: false }); }
+        this.changed(); return true;
+      } }));
   }
 
   /** A step's tray sits on its node; the node takes the tray's width (old place()). */
@@ -433,16 +430,16 @@ export class ComfyTemplates extends LitElement {
       ${parts}</section>`;
   }
   private loraTray(rules: Rules, busy: boolean) {
-    const form = this.form, names = rules.names('loras'), choose = Boolean(this.host.chooseLora);
+    const form = this.form, names = rules.names('loras');
     return html`<section class="tray" data-step="lora">${form.loras.some(row => row.sourceName) ? html`<p class="help">${tt('loraReviewHelp')}</p>` : nothing}
       ${form.loras.length ? nothing : html`<p class="lora-empty">${tt(names.length ? 'loraEmpty' : 'loraNone')}</p>`}
       ${form.loras.map((row, index) => html`<div class="lora-row ${row.skip ? 'skipped' : ''}">
         ${row.title ? html`<div class="lora-title" title=${row.name}>${row.previewUrl ? html`<img src=${row.previewUrl} alt="" loading="lazy">` : html`<i></i>`}<b>${row.title}</b>${row.sub ? html`<small>${row.sub}</small>` : nothing}</div>`
-          : html`<div class="field swap"><span>${row.sourceName || tt('lora')}</span><button type="button" title=${row.name || tt('chooseLora')} ?disabled=${busy || row.skip || !choose} @click=${() => this.pickLora(index)}>${row.name ? short(row.name) : tt('chooseLora')}</button></div>`}
+          : html`<div class="field swap"><span>${row.sourceName || tt('lora')}</span><button type="button" title=${row.name || tt('chooseLora')} ?disabled=${busy || row.skip} @click=${() => this.pickLora(index)}>${row.name ? short(row.name) : tt('chooseLora')}</button></div>`}
         ${this.slide(tt('strengthModel'), row.strengthModel, [0, 2, 0.05], value => { row.strengthModel = value; row.strengthClip = value; this.changed(); }, busy || row.skip, { min: '-20', max: '20' })}
         ${row.sourceName ? html`<label class="skip"><input type="checkbox" .checked=${row.skip} ?disabled=${busy} @change=${(event: Event) => { row.skip = (event.target as HTMLInputElement).checked; this.changed(); }}>${tt('skipLora')}</label>`
           : html`<button type="button" class="remove" title=${tt('loraRemove')} aria-label=${tt('loraRemove')} ?disabled=${busy} @click=${() => { form.loras.splice(index, 1); this.changed(); }}></button>`}</div>`)}
-      ${names.length && choose ? html`<button type="button" class="pick" ?disabled=${busy} @click=${() => this.pickLora()}>${tt('loraAdd')}</button>` : nothing}</section>`;
+      ${names.length ? html`<button type="button" class="pick" ?disabled=${busy} @click=${() => this.pickLora()}>${tt('loraAdd')}</button>` : nothing}</section>`;
   }
   private sizeTray(rules: Rules, busy: boolean) {
     const form = this.form, recommended = form.recommended, origin = recommended?.origin;

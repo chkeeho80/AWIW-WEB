@@ -15,12 +15,11 @@ import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck,deckStyles,stageText as st} from '../../parts/create/settings-deck.ts';
-import {pickerStyles} from '../../parts/create/lora-picker.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import {VideoIdeas} from '../../data/video-ideas.ts';
 import {VideoSession,authoredVideo,videoText as tr,type Clip,type Incoming,type Take,type VideoContext,type VideoWork} from '../../data/create-video.ts';
-import {openLocalAi,localAiLabel} from '../../data/local-ai-setup.ts';
+import {openLocalAi,localAiLabel} from '../../parts/local-ai/window.ts';
 import {generationProgress,jobLabel} from '../../parts/create/generation-progress.ts';
 import {VideoSettings} from './settings.ts';
 import {VideoMedia} from './media.ts';
@@ -40,7 +39,7 @@ function made(job?:Take){
 }
 const writerKey='awiw.composer.video.moves.writer.v1';
 class CreateVideo extends LitElement {
-  static styles=[base,controls,createStyles,workStyles,deckStyles,pickerStyles,railStyles,resultActionStyles,videoStyles,restStyles];
+  static styles=[base,controls,createStyles,workStyles,deckStyles,railStyles,resultActionStyles,videoStyles,restStyles];
   private recentRail=new Recent(()=>this.requestUpdate());
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('video',row));

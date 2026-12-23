@@ -11,7 +11,6 @@ import {createLoraSource} from './create-loras.ts';
 import '../../shared/locales/character-studio.js';
 import '../../shared/locales/character-evolution.js';
 import '../../shared/locales/character-delete.js';
-import {t} from '../../shared/i18n.js';
 import {readEnvironments} from './comfy-environments.ts';
 
 export type CharacterContext={
@@ -37,9 +36,6 @@ type State=Omit<Project['cs'],'collection'|'catalog'|'editCatalog'|'environments
   usedIn:{characterId:string;rows:null|{id:string;name:string;cards:number}[]};
   referenceQueue:{isRunning():boolean;cancel():void;getStatus():{characterId:string;phase:string;roles:{role:string;phase:string}[]}|null};
 };
-type ReviewFile={name:string;role:string;path?:string;reason?:string};
-type Review={id:string;revision:number;expiresAt:string;deleteGeneratedFiles:boolean;characterId:string;
-  deleting:ReviewFile[];preserved:ReviewFile[]};
 type Voice=ReturnType<typeof createCharacterAuditions>;
 type Trial={id:string;status:string;line?:string;error?:string;cancelRequested?:boolean;
   candidates:{status:string;note?:string;error?:string;label?:string}[]};
@@ -50,18 +46,14 @@ export class CharacterSession{
   readonly ctx:CharacterContext;
   readonly redraw:()=>void;
   private fetcher:typeof fetch;
-  private signal:AbortSignal;
+  /** Aborted when the page is left. */
+  readonly signal:AbortSignal;
   private selection=0;
 
   private audition?:Voice;
-  private deletion;
+  readonly deletion;
   readonly loras;
   error='';
-  review?:Review;
-  deleting=false;
-  private reviewing=0;
-  private expiry?:number;
-  reviewingId='';
   constructor(ctx:CharacterContext,signal:AbortSignal,redraw:()=>void){
     this.ctx=ctx;this.signal=signal;this.redraw=redraw;
     this.fetcher=ctx.fetcher??window.fetch.bind(window);
@@ -76,12 +68,12 @@ export class CharacterSession{
       }});
     this.cs=this.p.cs as unknown as State;
     this.loras=createLoraSource(()=>this.draft,()=>this.p.effectiveEnvironment(this.draft),
-      ()=>this.p.loraModel(this.role||'candidate').files,this.fetcher,signal,this.p.tr('referenceLoraUnavailable'));
+      ()=>this.p.loraModel(this.role||'candidate').files,signal,this.fetcher);
     const unsubscribe=onEngineReady((id:string)=>{
       if(!this.cs.catalog&&id===this.cs.catalogEnvironmentId&&!this.cs.loading)void this.p.refresh();
     });
     signal.addEventListener('abort',()=>{
-      unsubscribe();this.clearReview();this.audition?.stop();this.p.faceSimilarity.stop();
+      unsubscribe();this.audition?.stop();this.p.faceSimilarity.stop();
       this.cs.loadEpoch++;this.cs.presentationEpoch++;
       if(this.cs.referenceQueue.isRunning())this.cs.referenceQueue.cancel();
       if(this.cs.candidateRun)this.cs.candidateRun.stopped=true;
@@ -92,7 +84,7 @@ export class CharacterSession{
   }
   get draft():Draft{return this.p.current()}
   get active():Draft{return this.p.currentView()}
-  get blocked(){return this.p.busy()||!!this.cs.candidateRun||!!this.cs.autoRun||!!this.audition?.state.phase||this.deleting}
+  get blocked(){return this.p.busy()||!!this.cs.candidateRun||!!this.cs.autoRun||!!this.audition?.state.phase}
   get role(){
     const d=this.active;
     return !d?.canonicalId?'':ROOM_ROLES.includes(this.cs.reviewRole)?this.cs.reviewRole:d.references.fullbody?'fullbody':d.references.front?'front':'portrait';
@@ -219,43 +211,13 @@ export class CharacterSession{
     if(!response.ok)throw Error(this.p.tr('generationFailed'));
     await this.p.sync.loadLatest({apply:true});
   }
-  clearReview(){
-    clearTimeout(this.expiry);this.review=undefined;this.reviewingId='';this.reviewing++;
+  /** The saved revision a permanent deletion is reviewed against; what was just typed is saved first. */
+  async trashRevision(id:string){
+    clearTimeout(this.cs.saveTimer??undefined);await this.p.sync.flush();
+    const latest=await this.p.sync.loadLatest({apply:true});
+    if(!this.trash.some(d=>d.id===id))throw Error(this.p.ex('targetChanged'));
+    return latest.revision;
   }
-  get expired(){
-    return !this.review||Date.parse(this.review.expiresAt)<=Date.now()||this.p.sync.getStatus().revision!==this.review.revision;
-  }
-  async reviewTrash(id:string,deleteMaterials=false){
-    this.clearReview();const epoch=this.reviewing;
-    this.reviewingId=id;this.redraw();
-    try{
-      clearTimeout(this.cs.saveTimer??undefined);await this.p.sync.flush();
-      const latest=await this.p.sync.loadLatest({apply:true});
-      if(epoch!==this.reviewing)return;
-      if(!this.trash.some(d=>d.id===id))throw Error(this.p.ex('targetChanged'));
-      const {request,reviewDeletion}=this.deletion;
-      const next=await reviewDeletion({request,id,revision:latest.revision,deleteMaterials});
-      if(epoch!==this.reviewing)return;
-      this.review=next;
-      this.expiry=window.setTimeout(this.redraw,Math.max(0,Date.parse(next.expiresAt)-Date.now()+1));
-    }catch{
-      if(epoch===this.reviewing)throw Error(t('characterDelete.reviewError'));
-    }finally{if(epoch===this.reviewing)this.reviewingId=''}
-  }
-  async purge(){
-    const review=this.review;
-    if(this.deleting||!review||this.expired||!this.trash.some(d=>d.id===review.characterId))throw Error(this.p.ex('targetChanged'));
-    this.deleting=true;this.clearReview();this.redraw();
-    try{
-      const {request,confirmDeletion,readDeletion}=this.deletion;
-      const input={id:review.characterId,request,review};
-      const receipt=await confirmDeletion(input).catch(()=>readDeletion(input).catch(()=>null));
-      const op=receipt?.operation;
-      if(!op?.characterDeleted){
-        const message=!op||op.status==='applying'?'pending':['partial','interrupted','failed'].includes(op.status)?op.status:'incomplete';
-        throw Error(t('characterDelete.'+message));
-      }
-      this.ctx.toast?.(t('characterDelete.done'));
-    }finally{this.deleting=false;await this.p.sync.loadLatest({apply:true});await this.p.refresh()}
-  }
+  trashIsCurrent(id:string,revision:number){return !this.signal.aborted&&this.p.sync.getStatus().revision===revision&&this.trash.some(d=>d.id===id)}
+  async trashDeleted(){await this.p.sync.loadLatest({apply:true});await this.p.refresh()}
 }

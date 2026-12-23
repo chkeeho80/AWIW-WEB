@@ -34,7 +34,7 @@ function validateState(value, characterId, issued) {
   return { review, operation };
 }
 
-export function characterDeletion(fetcher) {
+export function characterDeletion(fetcher = (...args) => fetch(...args)) {
   const request = async (path, body) => {
     const response = await fetcher(path, appRequestInit(body));
     const value = await response.json();

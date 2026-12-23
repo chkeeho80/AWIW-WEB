@@ -23,7 +23,7 @@ export function mount(_root: HTMLElement, context: WorkspaceLeafContext) {
   const host = stage.take(context.placeCanvas);
   marked = context; context.pageClass('comfy-native-page', true);
   screen = new ComfyWorkspace();
-  screen.context = { environment, toast: context.toast, navigate: context.navigate, chooseAsset: context.chooseAsset, chooseLora: context.chooseLora, connectionChecked: context.connectionChecked, nodeTools: context.nodeTools };
+  screen.context = { environment, toast: context.toast, navigate: context.navigate, chooseAsset: context.chooseAsset, connectionChecked: context.connectionChecked, nodeTools: context.nodeTools };
   host.append(screen);
 }
 

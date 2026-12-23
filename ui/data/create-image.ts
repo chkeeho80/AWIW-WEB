@@ -144,7 +144,7 @@ export class ImageSession {
     return {sourceType:category,sourceId:item.id,name:item.name,text:itemText(category,item),preview:item.preview,colors:item.colors};
   }
   get loraSource(){
-    return createLoraSource(()=>this.work,()=>this.work.environmentId,()=>[this.draft.modelName,...(this.recipe?.components||[]).map(row=>row.name)],this.fetcher,this.signal,imageText('unavailable'));
+    return createLoraSource(()=>this.work,()=>this.work.environmentId,()=>[this.draft.modelName,...(this.recipe?.components||[]).map(row=>row.name)],this.signal,this.fetcher);
   }
   async photo(assetId:string,name:string){
     if(!validId(assetId))throw new Error(imageText('unavailable'));

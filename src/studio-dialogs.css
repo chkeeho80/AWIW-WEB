@@ -51,17 +51,14 @@ dialog .button.primary {
   border-color:transparent;
 }
 dialog .button.primary:hover:not(:disabled) { background:var(--studio-primary-hover); }
-dialog .button:is(.danger,.danger-button,.asset-delete-danger,.asset-delete-permanent) {
+dialog .button:is(.danger,.danger-button) {
   color:var(--danger);
   background:var(--danger-bg);
   border-color:transparent;
 }
-dialog .button:is(.danger,.danger-button,.asset-delete-danger,.asset-delete-permanent):hover:not(:disabled) { background:var(--danger-border); }
-/* Keep permanent deletion visually distinct from the recoverable option. */
-dialog .button.asset-delete-permanent { color:#fff; background:#b42332; }
-dialog .button.asset-delete-permanent:hover:not(:disabled) { background:#8f1723; }
+dialog .button:is(.danger,.danger-button):hover:not(:disabled) { background:var(--danger-border); }
 /* Full media previews keep their existing viewport and image layout. */
-:is(.composer-lora-picker,.ies-dialog,.composer-video-assets) :is(header,.clp-header) {
+:is(.ies-dialog,.composer-video-assets) header {
   background:var(--studio-card);
 }
 @media(prefers-reduced-motion:reduce) {

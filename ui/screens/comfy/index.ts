@@ -1,12 +1,11 @@
 // The ComfyUI shell's entry. src/app.js mounts it for every ComfyUI leaf (view.ts LEAVES) and hands over, once, what only
-// the app shell owns: the engine states (shared/comfy-engine.js), the folder window, the asset window, the LoRA
-// dial, the loading picture, the canvas place and the page marks.
+// the app shell owns: the engine states (shared/comfy-engine.js), the folder window, the asset window, the
+// loading picture, the canvas place and the page marks.
 import type { EngineState, EnvironmentRow } from '../../data/comfy-types.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
 import { ComfyShell } from './shell.ts';
 import type { Leaf } from './view.ts';
 import type { WorkspaceContext } from '../comfy-workspace/workspace.ts';
-import type { ChooseLora } from '../comfy-workspace/windows/templates.ts';
 // What other screens hand to the workspace (src/app.js calls these, then opens the leaf they answer).
 export { handDraft, handLora, handWorkflow } from '../comfy-workspace/handoff.ts';
 
@@ -31,8 +30,6 @@ export type ComfyContext = {
   loading(label: string): HTMLElement;
   /** The app's asset window (src/image-edit-source-picker.js), shared with Settings: the workspace's From a picture. */
   chooseAsset: WorkspaceContext['chooseAsset'];
-  /** The app's LoRA dial (src/composer-lora-picker.js): the new workflow window. */
-  chooseLora: ChooseLora;
   /** Puts the canvas stage right after #workspace-content, once (the workspace's iframes live in it). */
   placeCanvas(element: HTMLElement): void;
   /** Marks the page (body class) for the shell rules that make a ComfyUI page fill the window (src/system-v2.css). */
