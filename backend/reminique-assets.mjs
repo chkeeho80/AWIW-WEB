@@ -1,6 +1,6 @@
 import { validBuildRequest, visualBuild } from './reminique-visual-build.mjs';
 import { wemmMemoryLow } from './reminique-wemm-session.mjs';
-import { eligibleImage, maintenancePage, refreshCounts } from './reminique-asset-maintenance.mjs';
+import { analysisPacing, analysisBatchSize, eligibleImage, maintenancePage, refreshCounts } from './reminique-asset-maintenance.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,7 +11,6 @@ import { createWemm } from './reminique-wemm.mjs';
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const validId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
 const dimension = 512;
-const batchSize = 4;
 const limit = 12;
 const eligible = ` FROM catalog.images i JOIN catalog.sources s ON i.source_id=s.id WHERE ${eligibleImage}`;
 const linked = ` FROM embedding e JOIN catalog.images i ON i.id=e.asset AND i.signature=e.revision
@@ -224,7 +223,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
   async function index(asset,signal,refreshRows,guard,building=false) {
     const model=encoder.key;
     const rows = refreshRows || (asset ? [current(asset)] : reader.prepare('SELECT i.id,i.signature'+pending+
-      ' ORDER BY i.modified DESC,i.id LIMIT ?').all(model,Date.now(),batchSize));
+      ' ORDER BY i.modified DESC,i.id LIMIT ?').all(model,Date.now(),analysisBatchSize));
     if (!rows[0] && asset) throw fail(404,'Picture unavailable.');
     if (!rows.length || (asset && cached(asset,true))) return {added:0,skipped:0};
     const pictures = [];
@@ -510,14 +509,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     retryAt.delete(id);
     return false;
   }
+  const pacing=analysisPacing(available);
   function schedule(delay=30000) {
     if (closed || timer) return;
+    pacing.resting();
     timer=setTimeout(async()=>{
       timer=null;
-      let more=false;
-      try {more=await maintain();}
-      catch { /* Unavailable optional services are retried on the next idle turn. */ }
-      finally {schedule(more?1500:30000);}
+      let next=30000;
+      try {
+        const {size,delay}=pacing.next();
+        if (!size) {
+          if (!active) await encoder.release?.();
+        } else if (await maintain(size)) next=delay;
+      } catch { /* Unavailable optional services are retried on the next idle turn. */ }
+      finally {schedule(next);}
     },delay);
     timer.unref?.();
   }
@@ -525,8 +530,14 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     if (active?.maintenance) active.controller.abort();
     cursor=''; completed=undefined; isolateThrough='';
   }
-  const idle=async building=>!closed && !(await busy?.()) && !closed && enabled() &&
-    (building?build.running():automatic()) && canRecord() && !wemmMemoryLow(available);
+  async function idle(building) {
+    if (closed || pacing.memoryLow()) return false;
+    if (await busy?.()) {
+      pacing.activity();
+      return false;
+    }
+    return !closed && enabled() && (building?build.running():automatic()) && canRecord();
+  }
   async function background(rows,model,building) {
     if (!await idle(building) || active || closed || model!==encoder.key) return;
     return withWorker(null,async signal=>{
@@ -538,10 +549,22 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       await guard();
       if (!await encoder.check(signal)) throw Error('Encoder unavailable');
       await guard();
-      return index(null,signal,rows,guard,building);
+      // External queues and memory pressure can change during native inference.
+      // A late poll must never cancel a subsequent foreground search.
+      const worker=active;
+      let polling=false;
+      const monitor=setInterval(async()=>{
+        if (polling) return;
+        polling=true;
+        try {await guard();}
+        catch {if (active===worker) worker.controller.abort();}
+        finally {polling=false;}
+      },2000);
+      try {return await index(null,signal,rows,guard,building);}
+      finally {clearInterval(monitor);}
     },true,true);
   }
-  async function advance(model) {
+  async function advance(model,size) {
     if (!build.running() || !canRecord()) return;
     if (build.status().continuous) {
       if (!await idle(true) || active || closed) return;
@@ -549,23 +572,23 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
         ()=>!closed && enabled() && canRecord() && build.running() && model===encoder.key),true,true);
       if (closed || !build.running()) return;
     }
-    const rows=build.next(batchSize);
+    const rows=build.next(size);
     if (!rows.length) return;
     const result=await background(rows,model,true);
     if (!result || closed) return;
     build.finish(rows,result.failed);
     return build.running();
   }
-  async function maintain() {
+  async function maintain(size=analysisBatchSize) {
     if (closed || active || !writer && !existsSync(file)) return;
     open();
     if (!enabled()) return;
     const model=encoder.key, auto=automatic() && canRecord();
     if (!cursor) {
       sweep=model+':'+auto+':'+reader.prepare('PRAGMA catalog.data_version').get().data_version;
-      if (sweep===completed && Date.now()<nextCheck) return advance(model);
+      if (sweep===completed && Date.now()<nextCheck) return advance(model,size);
     }
-    const limit=auto ? (isolateThrough?1:batchSize) : 0;
+    const limit=auto ? (isolateThrough?1:size) : 0;
     const {rows,next}=maintenancePage(reader,writer,model,cursor,limit,waiting);
     if (rows.length) {
       const result=await background(rows,model,false);
@@ -593,7 +616,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       }
     }
     if (rows.length) return !!next || build.running();
-    return await advance(model) || !!next;
+    return await advance(model,size) || !!next;
   }
   if (existsSync(file)) schedule(10000);
 
@@ -687,6 +710,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     choiceSource,
     maintain,
     activity() {
+      pacing.activity();
       if (active?.maintenance) active.controller.abort();
       encoder.activity?.();
     },

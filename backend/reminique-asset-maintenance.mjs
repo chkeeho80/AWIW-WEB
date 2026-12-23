@@ -1,3 +1,38 @@
+import { cpus, freemem } from 'node:os';
+import { cpuCounters, cpuUsagePercent } from './comfy-resources.mjs';
+import { wemmMemoryLow } from './reminique-wemm-session.mjs';
+
+export const analysisBatchSize=4;
+
+// Sample the rest interval only. Otherwise WeMM's own CPU time can cause
+// the next batch to slow down and the following batch to speed up again.
+export function analysisPacing(available=freemem) {
+  let baseline,recovering=false,quietSince=performance.now(),lastActivity=-Infinity;
+  function sample() {
+    try {return cpuCounters(cpus());} catch {return null;}
+  }
+  // Reloading the model can consume nearly 4 GiB. Don't let unloading it
+  // alone trigger an immediate retry on a machine already short of memory.
+  function memoryLow(free=available()) {
+    recovering=wemmMemoryLow(()=>free) || (recovering && free<10*1024**3);
+    return recovering;
+  }
+  return {
+    memoryLow,
+    resting() {baseline=sample();},
+    activity() {lastActivity=quietSince=performance.now();},
+    next() {
+      const now=performance.now(),load=cpuUsagePercent(baseline,sample()),free=available();
+      if (load===null || load>=20 || free<10*1024**3) quietSince=now;
+      if (memoryLow(free) || load>=80) return {size:0,delay:30000};
+      if (now-lastActivity<60000 || load===null || load>=50 || free<8*1024**3)
+        return {size:1,delay:12000};
+      if (now-quietSince<300000) return {size:2,delay:6000};
+      return {size:analysisBatchSize,delay:500};
+    }
+  };
+}
+
 // Walk only assets the user previously indexed, in key order. A temporarily
 // missing file still has its Gallery row. Only an authoritative row removal
 // (or explicit exclusion) removes the corresponding search record.
