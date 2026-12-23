@@ -4,6 +4,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { coverUrl, filmUrl } from '../../data/director-board.ts';
 import type { BoardRow } from '../../data/director-types.ts';
 import { base, emit } from '../../parts/base.ts';
+import { wheelSideways } from '../../parts/wheel-sideways.ts';
 import { filmStyles } from './film-parts.ts';
 import { DeskPart } from './part.ts';
 import { tr } from './words.ts';
@@ -51,7 +52,7 @@ class FilmShelf extends DeskPart {
   render() {
     const { desk } = this, { boards, trash } = desk.boards, rows = [...boards].sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
     return html`<header><span>${tr('filmBoards')}</span><button type="button" class="quiet" aria-label=${tr('filmListClose')} @click=${this.#close}>×</button></header>
-      <div class="shelf" @wheel=${(event: WheelEvent) => { event.preventDefault(); (event.currentTarget as Element).scrollLeft += event.deltaY + event.deltaX; }} @click=${(event: Event) => { if (event.target === event.currentTarget) this.#close(); }}>
+      <div class="shelf" @wheel=${wheelSideways} @click=${(event: Event) => { if (event.target === event.currentTarget) this.#close(); }}>
         <div class="film new" style="--i:0"><button type="button" class="poster" aria-label=${tr('filmListNew')} @click=${() => { this.#close(); desk.go(desk.newBoard()); }}>＋</button><b class="title">${tr('filmListNew')}</b></div>
         ${repeat(rows, row => row.id, (row, at) => this.#film(row, at))}</div>
       <footer><button type="button" class="quiet" aria-expanded=${this.bin} @click=${() => this.#toggleBin()}>${tr('filmListBinOpen')}</button>

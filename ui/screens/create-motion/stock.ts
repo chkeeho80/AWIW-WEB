@@ -1,6 +1,7 @@
 import {html,nothing} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
 import {styleMap} from 'lit/directives/style-map.js';
+import {wheelSideways} from '../../parts/wheel-sideways.ts';
 import {motionText as tr} from '../../../shared/locales/composer-motion.js';
 import {STOCK_LENGTHS,STOCK_IDEAS} from '../../../shared/motion-authoring.js';
 import {stockKey} from '../../../shared/motion-stock.js';
@@ -101,7 +102,7 @@ export class FilmSearch{
             @click=${()=>{this.reset();void project.useHit()}}>${tr(p.importing?'importing':'stUse')}</button>
         </section>
         <div class="film" data-stock-strip @pointerleave=${()=>{this.reset();void refresh()}}
-          @wheel=${(e:WheelEvent)=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){(e.currentTarget as HTMLElement).scrollLeft+=e.deltaY;e.preventDefault()}}}>
+          @wheel=${wheelSideways}>
           ${items.map(item=>html`<button data-hit=${stockKey(item)} ?data-current=${item===current} aria-pressed=${item===selected}
             style=${styleMap({width:Math.round(Math.min(300,Math.max(84,70+item.duration*3.2)))+'px'})}
             @pointerenter=${()=>{clearTimeout(this.timer);this.timer=window.setTimeout(()=>{this.hover=stockKey(item);void refresh()},140)}}

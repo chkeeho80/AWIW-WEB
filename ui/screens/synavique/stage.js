@@ -5,6 +5,7 @@ import {synaviqueProviderName as name} from '../../../shared/synavique-provider-
 import {thumbnail,mediaFile} from '../../data/reminique.js';
 import {synaviquePreviewItem} from '../../data/synavique-previews.js';
 import {request} from '../../data/synavique.js';
+import {wheelSideways} from '../../parts/wheel-sideways.ts';
 import {createImageSuggestion} from './suggestion.js';
 import {createRequestReview} from './review.js';
 import {short} from './chat.js';
@@ -117,7 +118,7 @@ function media(item,main){
 function details(s,item){
   if(!item)return nothing;
   if(s.boardPick===item.assetId&&s.boardPick)return html`<span class="syt-ask-where">${tr('Which canvas?','어느 캔버스에 놓을까요?')}</span>
-    <span class="syt-boards" @wheel=${e=>{if(!e.shiftKey&&Math.abs(e.deltaY)>Math.abs(e.deltaX)){e.currentTarget.scrollLeft+=e.deltaY;e.preventDefault()}}}>
+    <span class="syt-boards" @wheel=${wheelSideways}>
     <button data-act="canvas-new" @click=${()=>s.place(item)}>+ ${tr('New canvas','새 캔버스')}</button>
     ${s.boards?s.boards.map(b=>html`<button data-act="canvas-put" data-id=${b.id} @click=${()=>s.place(item,b)}>${short(b.name,28)}</button>`):tr('Looking…','찾는 중…')}</span>
     <span class="syt-acts"><button data-act="canvas-cancel" @click=${()=>s.closeBoards()}>${tr('Not now','그만두기')}</button></span>`;
