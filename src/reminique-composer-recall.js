@@ -104,7 +104,9 @@ export function createComposerRecall(surface,remember=()=>{}){
       apply.className='rwc-apply';dismiss.className='rwc-dismiss';
       const summary=doc.createElement('span');
       const verb=doc.createElement('strong');verb.textContent=korean()?'적용':'Apply';
-      apply.append(summary,verb);
+      const star=doc.createElement('i');
+      star.className='rm-pair-star';star.setAttribute('aria-hidden','true');
+      apply.append(star,summary,verb);
       const variation=variationPicker(doc,items,!korean(),()=>work.updateOffer());
       work.updateOffer=()=>{
         items=items.filter(item=>!work.touched.has(item.field));

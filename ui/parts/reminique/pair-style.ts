@@ -1,11 +1,11 @@
 import {css} from 'lit';
 
 export const pairStar=css`
-.ci-rm-head i { width:18px; height:18px; position:relative; border:1px solid var(--syn-color-91d9ff91); border-radius:50%; box-shadow:var(--syn-shadow-depth-12); }
-.ci-rm-head i::before { content:""; position:absolute; inset:1px; background:linear-gradient(135deg,var(--syn-color-98fff0),var(--syn-color-fcfcff),var(--syn-color-b3a0ff)); clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%); }
-.ci-rm-head i::after { content:""; position:absolute; inset:-1px; border-radius:50%; background:radial-gradient(circle at 50% 8%,var(--syn-color-d9feff) 1px,transparent 2px); }
+.rm-pair-star { flex:none; width:18px; height:18px; position:relative; border:1px solid var(--syn-color-91d9ff91); border-radius:50%; box-shadow:var(--syn-shadow-depth-12); }
+.rm-pair-star::before { content:""; position:absolute; inset:1px; background:linear-gradient(135deg,var(--syn-color-98fff0),var(--syn-color-fcfcff),var(--syn-color-b3a0ff)); clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%); }
+.rm-pair-star::after { content:""; position:absolute; inset:-1px; border-radius:50%; background:radial-gradient(circle at 50% 8%,var(--syn-color-d9feff) 1px,transparent 2px); }
 @keyframes ci-rm-orbit { to { transform:rotate(360deg); } }
-@container style(--motion:full) { .ci-rm-head i::after { animation:ci-rm-orbit var(--syn-time-7000) linear infinite; } }
+@container style(--motion:full) { .rm-pair-star::after { animation:ci-rm-orbit var(--syn-time-7000) linear infinite; } }
 `;
 
 export const pairStyle=css`
@@ -50,9 +50,9 @@ export const pairStyle=css`
 .ci-rm-pair .rm-one-choose {
   display:flex;align-items:center;justify-content:space-between;gap:14px;font:inherit;font-weight:650;
   cursor:pointer;border-radius:var(--syn-radius-11);
-  color:var(--syn-color-c0fff0);background:linear-gradient(112deg,var(--syn-color-41cbb927),var(--syn-color-9585fb23));border:1px solid var(--syn-color-7ce0d442);
+  color:var(--syn-color-c0fff0);background:var(--rm-choose-background);border:1px solid var(--syn-color-7ce0d442);
+  padding:8px 12px;margin:1px 10px 8px;width:calc(100% - 20px);
 }
-.ci-rm-pair .rm-one-choose { padding:8px 12px;margin:1px 10px 8px;width:calc(100% - 20px); }
 .ci-rm-pair .rm-one-choose:disabled { opacity:.55;cursor:wait; }
 .ci-rm-pair .rm-one-choose:hover { border-color:var(--syn-color-93eedea6); }
 .rm-one-choose span { line-height:.9;font-size:var(--font-size-18); }

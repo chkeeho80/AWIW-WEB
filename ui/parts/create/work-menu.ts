@@ -1,4 +1,5 @@
 import { css, html, nothing } from 'lit';
+import { pairStar } from '../reminique/pair-style.ts';
 import { renameInPlace } from '../../../shared/rename-in-place.js';
 import { getLocale, koEn } from '../../../shared/i18n.js';
 import { tabTitle, workText as label } from '../../../shared/creation-text.js';
@@ -144,6 +145,7 @@ export class WorkMenu {
 }
 
 export const workStyles=css`
+  ${pairStar}
   :host {--work-inset:20px}
   @media (min-width:721px) and (min-height:860px){
     :host {--work-inset:69px}
@@ -157,6 +159,10 @@ export const workStyles=css`
   .work-title {display:flex;align-items:center}
   .rwc-offer {position:absolute;right:0;top:calc(100% + 8px);display:flex;align-items:center;gap:4px;max-width:min(100%,460px)}
   .rwc-apply,.rwc-variation {min-width:0}
+  @keyframes composer-work-menu-in {from {opacity:0;translate:0 -4px;scale:.97}}
+  @container style(--motion:full) {
+    .work-menu:popover-open,.rwc-offer {animation:composer-work-menu-in var(--duration-fast) var(--ease-motion)}
+  }
   .rwc-apply span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .rwc-apply strong {white-space:nowrap;color:var(--color-accent)}
   .rwc-variation {max-width:35%;color:var(--create-paper);background:var(--create-panel);font-size:var(--font-size-create-compact);border-radius:var(--radius-8)}

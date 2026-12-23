@@ -1,5 +1,6 @@
 import { koEn as L } from '../shared/i18n.js';
 import { memoryData } from '../ui/data/reminique.js';
+import { observeMotion } from './motion.js';
 import { createLight } from './reminique-light.js';
 import { verdictLabel } from '../shared/reminique-forecast.js';
 import { currentWork, displayedEditResult, comparisonLabel, localIntent, mountContinuity } from './reminique-continuity.js';
@@ -75,6 +76,10 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const sense=document.createElement('button');
   sense.type='button';sense.dataset.observe='';$('[data-dreams]').before(sense);
   let active=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
+  observeMotion(()=>{
+    light.syncMotion();
+    if (!active && isMotionReduced() && flight?.playState==='running') flight.finish();
+  });
   const history=[];
   let invitation='';
   const draftSources=new Map();

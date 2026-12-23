@@ -1,5 +1,12 @@
 const STORAGE_KEY='awiw.reduce-motion';
 
+// The shell owns the app preference. Mounted canvases also need live changes.
+export function observeMotion(sync,signal){
+  const observer=new MutationObserver(sync);
+  observer.observe(document.documentElement,{attributes:true,attributeFilter:['data-motion']});
+  signal?.addEventListener('abort',()=>observer.disconnect(),{once:true});
+}
+
 function apply(reduced,doc){
   doc?.documentElement?.setAttribute?.('data-motion',reduced?'reduced':'full');
   doc?.body?.classList.toggle('reduce-motion',reduced);

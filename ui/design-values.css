@@ -1032,6 +1032,7 @@
   --syn-color-41cbb927: #41cbb927;
   --syn-color-9585fb23: #9585fb23;
   --syn-color-7ce0d442: #7ce0d442;
+  --rm-choose-background: linear-gradient(112deg,var(--syn-color-41cbb927),var(--syn-color-9585fb23));
   --syn-color-93eedea6: #93eedea6;
   --syn-time-7000: 7000ms;
 

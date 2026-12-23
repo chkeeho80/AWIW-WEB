@@ -1,61 +1,3 @@
-/* Image suggestions also appear before Image Composer has been loaded. */
-:is(.ci-v2-dock,.hc-front,.syt-composer) .ci-rm-pair {
-  position:absolute; z-index:10; bottom:calc(100% + 10px); left:4px; width:max-content; max-width:calc(100% - 8px);
-  color:#e8f3ff; background:radial-gradient(ellipse at top left,#183b46,transparent 64%),#131828f7;
-  border:1px solid #91e3ed40; border-radius:24px; box-shadow:0 7px 24px #0309174a,inset 0 1px 0 #ecffff0d;
-  font-size:12px; line-height:1.5; text-align:left; color-scheme:dark;
-}
-.ci-rm-pair.is-open { width:min(440px,calc(100% - 8px)); border-radius:18px; }
-.ci-rm-pair button { border:0; background:transparent; padding:0; color:inherit; font:inherit; cursor:pointer; }
-.ci-rm-pair button:focus-visible { outline:2px solid #9decf2; outline-offset:1px; }
-.ci-rm-head,.ci-rm-head [data-rm-show],.ci-rm-note { display:flex; align-items:center; gap:10px; }
-.ci-rm-head { padding:3px 5px 3px 12px; }
-.ci-rm-head [data-rm-show] { flex:1; min-height:30px; color:#9df5e4; font-weight:650; }
-.ci-rm-head [data-rm-show] span { color:#e1ebfc; font-weight:500; }
-.ci-rm-head [data-rm-show]:hover span { color:white; }
-.ci-rm-head [data-rm-show] b { margin-left:auto; transform:translateY(3px); }
-.ci-rm-head [aria-expanded=true] b { transform:translateY(-2px) rotate(180deg); }
-.ci-rm-head i { width:18px; height:18px; position:relative; border:1px solid #91d9ff91; border-radius:50%; box-shadow:inset 0 0 7px #56f7e44d,0 0 12px #41dfdd5c; }
-.ci-rm-head i::before { content:""; position:absolute; inset:1px; background:linear-gradient(135deg,#98fff0,#fcfcff,#b3a0ff); clip-path:polygon(50% 0,63% 37%,100% 50%,63% 63%,50% 100%,37% 63%,0 50%,37% 37%); }
-.ci-rm-head i::after { content:""; position:absolute; inset:-1px; border-radius:50%; background:radial-gradient(circle at 50% 8%,#d9feff 1px,transparent 2px); animation:ci-rm-orbit 7s linear infinite; }
-@keyframes ci-rm-orbit { to { transform:rotate(360deg); } }
-@media (prefers-reduced-motion:reduce) { .ci-rm-head i::after { animation:none; } }
-.ci-rm-head [data-rm-dismiss] { font-size:18px; color:#9cacc2; width:27px; height:27px; border-radius:50%; }
-.ci-rm-head [data-rm-dismiss]:hover { color:white; background:#ffffff15; }
-.ci-rm-list { max-height:min(36vh,320px); overflow:auto; padding:0 9px; overscroll-behavior:contain; }
-.ci-rm-list > div { display:grid; gap:2px 10px; grid-template-columns:minmax(0,1fr) auto; align-items:center; overflow-wrap:anywhere; border-top:1px solid #b0ceff21; padding:10px 5px; }
-.ci-rm-list small { grid-column:1/-1; font-size:11px; color:#a4dace; margin-bottom:3px; }
-.ci-rm-list span { color:#99abcd; display:inline-block; min-width:40px; font-size:11px; }
-.ci-rm-list [data-rm-open] { grid-column:2; grid-row:2/4; padding:7px 10px; border-radius:10px; background:#7ee9d81c; border:1px solid #75e6d541; color:#abfaeb; }
-.ci-rm-list [data-rm-open]:hover { background:#7ee9d832; }
-.ci-rm-list button:disabled { opacity:.6; cursor:wait; }
-.ci-rm-note { border-top:1px solid #b0ceff21; padding:10px 14px; justify-content:space-between; color:#b4c4da; font-size:11px; }
-.ci-rm-note [data-rm-off] { flex:none; color:#c5ccd9; text-decoration:underline; text-underline-offset:3px; }
-@media (max-width:600px) {
-  .ci-rm-list > div { display:flex; flex-direction:column; align-items:stretch; }
-  .ci-rm-list [data-rm-open] { margin-top:4px; }
-}
-.hc-front .ci-rm-pair,.ci-rm-notice { left:50%; transform:translateX(-50%); }
-.hc-front .ci-rm-pair { bottom:auto; top:calc(100% + 56px); }
-.hc-front .ci-rm-list { max-height:clamp(80px,calc(50vh - 286px),280px); }
-.syt[data-view=empty] .ci-rm-pair { bottom:auto; top:calc(100% + 8px + var(--ci-rm-offset,0px)); left:50%; transform:translateX(-50%); }
-.syt[data-view=empty] .ci-rm-list { max-height:clamp(80px,calc(32vh - 48px),220px); }
-.ci-rm-notice { position:absolute; bottom:calc(100% + 15px); width:max-content; max-width:100%; color:#c6ecea; font-size:13px; }
-@media(max-height:680px) {
-  .hc-front .ci-rm-pair.is-open,.syt[data-view=empty] .ci-rm-pair.is-open { top:50%; transform:translate(-50%,-50%); }
-  .hc-front .ci-rm-list { max-height:36vh; }
-}
-
-.ci-rm-pair .rm-one-choose,.rm-assets .rma-suggestions .rm-one-choose {
-  display:flex;align-items:center;justify-content:space-between;gap:14px;font:inherit;font-weight:650;
-  cursor:pointer;border-radius:11px;
-  color:#c0fff0;background:linear-gradient(112deg,#41cbb927,#9585fb23);border:1px solid #7ce0d442;
-}
-.ci-rm-pair .rm-one-choose { padding:8px 12px;margin:1px 10px 8px;width:calc(100% - 20px); }
-.rm-assets .rma-suggestions .rm-one-choose { margin:0;width:100%;padding:12px 16px; }
-.ci-rm-pair .rm-one-choose:disabled { opacity:.55;cursor:wait; }
-.ci-rm-pair .rm-one-choose:hover,.rm-assets .rma-suggestions .rm-one-choose:hover { border-color:#93eedea6; }
-.rm-one-choose span { line-height:.9;font-size:18px; }
 dialog.rm-one-picture {
   position:fixed;inset:0;margin:auto;padding:0;width:min(460px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
   color-scheme:dark;color:#edf5ff;background:radial-gradient(ellipse at 12% -25%,#245665,transparent 62%),linear-gradient(125deg,#101929,#19192c);
@@ -151,9 +93,9 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
 .rmc .rmc-customizing .rmc-association{display:none}
 .rmc #rmc-window:not(.rmc-customizing,.rmc-chatting):has(.rmc-association:not([hidden])) .rmc-presence{height:31%}
 @keyframes rmc-orbit-pair{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc-star.rmc-linked::before{animation:rmc-orbit-pair 22s linear infinite}
-  html:not([data-motion=reduced]) .rmc-association:not([hidden]){animation:rmc-emerge .45s ease-out}
+@container style(--motion:full){
+  .rmc-star.rmc-linked::before{animation:rmc-orbit-pair 22s linear infinite}
+  .rmc-association:not([hidden]){animation:rmc-emerge .45s ease-out}
 }
 .rmc #rmc-window[inert]{pointer-events:none}
 .rmc canvas{display:block;flex:none;pointer-events:none;aspect-ratio:18/11;max-width:none;max-height:none}
@@ -368,8 +310,8 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
 .rmc .rmc-recall details p{text-align:left}
 .rmc .rmc-recall summary:focus-visible{outline:2px solid var(--blue);outline-offset:-2px}
 @keyframes rmc-emerge{from{transform:scale(.62);opacity:.55}}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc .rmc-recall-point[aria-current] i{animation:rmc-emerge .48s ease-out}
+@container style(--motion:full){
+  .rmc .rmc-recall-point[aria-current] i{animation:rmc-emerge .48s ease-out}
 }
 .rmc .rmc-scroll .rmc-decisions{line-height:1.65;padding-left:17px}
 .rmc .rmc-decisions::before{top:.55em;background:#ffde9e;box-shadow:0 0 9px 2px #ffbd75}
@@ -393,8 +335,8 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
   content:'';position:absolute;left:-16px;top:9px;width:5px;height:5px;border-radius:50%;background:#93b9e6;box-shadow:0 0 7px #77afff;
 }
 @keyframes rmc-thread{from{transform:scaleY(0)}}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc-decision-trail:not([hidden])::before{animation:rmc-thread .35s ease-out}
+@container style(--motion:full){
+  .rmc-decision-trail:not([hidden])::before{animation:rmc-thread .35s ease-out}
 }
 .rmc .rmc-whisper{
   pointer-events:auto;isolation:isolate;position:absolute;right:78px;width:min(265px,calc(100% - 99px));
@@ -454,13 +396,13 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
   background:linear-gradient(35deg,#8ce4de,#fff2c2 53%,#ffba73);
   clip-path:polygon(50% 0,61% 36%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 36%);
 }
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc :is(.rmc-proposal small,.rmc-spark span)::before{animation:rmc-kindling 3.6s ease-in-out infinite}
+@container style(--motion:full){
+  .rmc :is(.rmc-proposal small,.rmc-spark span)::before{animation:rmc-kindling 3.6s ease-in-out infinite}
 }
 @keyframes rmc-kindling{50%{transform:scale(.78) rotate(90deg);opacity:.74}100%{transform:rotate(180deg)}}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc-whisper:not([hidden]){animation:rmc-haze .6s both}
-  html:not([data-motion=reduced]) .rmc-pace-menu{animation:rmc-haze .22s both}
+@container style(--motion:full){
+  .rmc-whisper:not([hidden]){animation:rmc-haze .6s both}
+  .rmc-pace-menu{animation:rmc-haze .22s both}
 }
 .rmc #rmc-options{order:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:8px 16px 6px}
 .rmc .rmc-customizing .rmc-presence{height:18%;min-height:0}
@@ -549,10 +491,11 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
   .rmc.rmc-left .rmc-star{left:8px}
   .rmc form textarea{font-size:16px}
 }
-html:not([data-motion=reduced]) .rmc-scene::before,
-html:not([data-motion=reduced]) .rmc-scene::after{animation:rmc-haze .46s both}
-html:not([data-motion=reduced]) #rmc-window:not([hidden])>:is(header,.rmc-scroll,form,.rmc-foot){animation:rmc-arrive .45s .11s both}
-html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both}
+@container style(--motion:full){
+  .rmc-scene::before,.rmc-scene::after{animation:rmc-haze .46s both}
+  .rmc-scene>section:not([hidden])>:is(header,.rmc-scroll,form,.rmc-foot){animation:rmc-arrive .45s .11s both}
+  .rmc [role=log] p{animation:rmc-arrive .32s both}
+}
 @keyframes rmc-arrive{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes rmc-haze{from{opacity:0}}
 
@@ -592,8 +535,8 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-senses .rmc-meaning~.rmc-link-orbit .rmc-link-path{margin:5px 0 10px}
 .rmc .rmc-link-orbit .rmc-interpretation small{display:block;font-size:11px;color:#d2c5ff;margin-bottom:3px}
 .rmc .rmc-senses .rmc-link-orbit .rmc-interpretation{margin:10px 0 4px;line-height:1.55}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc .rmc-meaning.is-searching .rmc-meaning-find:before{animation:rmc-meaning-turn 2.4s ease-in-out infinite}
+@container style(--motion:full){
+  .rmc .rmc-meaning.is-searching .rmc-meaning-find:before{animation:rmc-meaning-turn 2.4s ease-in-out infinite}
 }
 @keyframes rmc-meaning-turn{50%{transform:scale(.62) rotate(90deg);opacity:.65}100%{transform:rotate(180deg)}}
 .rmc .rmc-senses .rmc-meaning~.rmc-meaning-pair .rmc-link-path{margin:0 0 4px}
@@ -612,10 +555,10 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 }
 .rmc .rmc-meaning-motion i:nth-child(2):before{color:#ffc794;offset-distance:5%}
 .rmc .rmc-meaning-motion i:last-child:before{color:#d2c5ff;offset-distance:76%}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc .rmc-meaning-motion i:before{animation:rmc-meaning-orbit 5s linear infinite}
-  html:not([data-motion=reduced]) .rmc .rmc-meaning-motion i:nth-child(2):before{animation-direction:reverse;animation-delay:-2s}
-  html:not([data-motion=reduced]) .rmc .rmc-meaning-motion i:last-child:before{animation-duration:7s}
+@container style(--motion:full){
+  .rmc .rmc-meaning-motion i:before{animation:rmc-meaning-orbit 5s linear infinite}
+  .rmc .rmc-meaning-motion i:nth-child(2):before{animation-direction:reverse;animation-delay:-2s}
+  .rmc .rmc-meaning-motion i:last-child:before{animation-duration:7s}
 }
 @keyframes rmc-meaning-orbit{from{offset-distance:0%}to{offset-distance:100%}}
 .rmc .rmc-link-orbit{--cold:#92e3fb;--warm:#ffc794;text-align:center}
@@ -628,9 +571,9 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-link-path>svg{position:absolute;left:20%;width:60%;top:4px;height:76px;fill:none;stroke:#92c5ff61;pointer-events:none}
 .rmc .rmc-link-path>svg path+path{stroke:var(--cold);stroke-width:3.2;stroke-linecap:round;stroke-dasharray:1 232;stroke-dashoffset:-55;filter:drop-shadow(0 0 4px currentColor)}
 .rmc .rmc-link-path>svg path:last-child{stroke:var(--warm)}
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc .rmc-link-path>svg path+path{animation:rmc-cross-light 4.6s ease-in-out infinite}
-  html:not([data-motion=reduced]) .rmc .rmc-link-path>svg path:last-child{animation-delay:-.45s}
+@container style(--motion:full){
+  .rmc .rmc-link-path>svg path+path{animation:rmc-cross-light 4.6s ease-in-out infinite}
+  .rmc .rmc-link-path>svg path:last-child{animation-delay:-.45s}
 }
 @keyframes rmc-cross-light{from{stroke-dashoffset:0}to{stroke-dashoffset:-216}}
 .rmc .rmc-link-work,.rmc .rmc-link-quotes>div{--tone:var(--cold)}
@@ -669,8 +612,8 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-proposal small{font-size:12px;filter:drop-shadow(0 0 6px #ffbc7766)}
 .rmc .rmc-senses .rmc-proposal p{font-size:16px;color:#ffefd5;line-height:1.6;margin:4px 2px 7px}
 .rmc .rmc-senses .rmc-proposal button{min-height:40px}
-.rmc .rmc-echo,.rmc .rmc-experience-link,#rmc-options [data-experience]{color:#98e3dc}
-.rmc .rmc-echo{font-size:12px;line-height:1.6}
+.rmc .rmc-echo-note,.rmc .rmc-experience-link,#rmc-options [data-experience]{color:#98e3dc}
+.rmc .rmc-echo-note{font-size:12px;line-height:1.6}
 .rmc .rmc-experience-link{display:flex;gap:7px;border-radius:8px;margin:-14px 0 12px 9px;padding:6px;font-size:13px;min-height:34px}
 .rmc .rmc-experience-link::before,.rmc .rmc-experience h3::before{content:'✧';color:#ffda9e;text-shadow:0 0 8px #ffcc7eaa}
 .rmc .rmc-experience-link::after{content:'›';font-size:17px}
@@ -748,8 +691,8 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-wonder-arc::after{
   content:'✦';position:relative;color:#fff3db;font-size:17px;line-height:1;text-shadow:0 0 5px #ffd696,0 0 13px #af8bff;
 }
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc .rmc-wonder-arc::after{animation:rmc-arc-light 1.2s ease-out both}
+@container style(--motion:full){
+  .rmc .rmc-wonder-arc::after{animation:rmc-arc-light 1.2s ease-out both}
 }
 @keyframes rmc-arc-light{from{opacity:0;transform:translate(-19px,4px) scale(.3)}65%{opacity:1;transform:scale(1.2)}}
 .rmc .rmc-taste-link::before{
@@ -787,8 +730,8 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-taste-star[aria-pressed=true]::after,.rmc .rmc-taste-star:hover::after{
   content:'';position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;
 }
-@media(prefers-reduced-motion:no-preference){
-  html:not([data-motion=reduced]) .rmc .rmc-taste-star[aria-pressed=true]::after{animation:rmc-taste-orbit .45s ease-out}
+@container style(--motion:full){
+  .rmc .rmc-taste-star[aria-pressed=true]::after{animation:rmc-taste-orbit .45s ease-out}
 }
 @keyframes rmc-taste-orbit{from{transform:scale(1.65);opacity:0}to{transform:scale(1);opacity:1}}
 .rmc .rmc-taste .rmc-star-tip{display:block;color:var(--dim);font-size:12px;text-align:right}
@@ -859,7 +802,7 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 .rmc .rmc-revisit .rmc-review-help{display:block;margin:9px 0;color:var(--dim)}
 .rmc .rmc-echo{
   position:relative;height:76px;width:76px;margin:46px auto 24px;border-radius:50%;border:1px solid #9acfff6b;
-  box-shadow:inset 0 0 20px #649af338,0 0 28px #9acfff24;animation:rmc-return 6s linear infinite;
+  box-shadow:inset 0 0 20px #649af338,0 0 28px #9acfff24;
 }
 .rmc .rmc-echo::before,.rmc .rmc-echo::after{
   content:'';position:absolute;left:calc(50% - 4px);
@@ -867,8 +810,7 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
 }
 .rmc .rmc-echo::before{top:-4px;background:#ffe2ae;color:#ffbd60}
 .rmc .rmc-echo::after{top:calc(100% - 4px);background:#bfe4ff;color:#6ca9ff}
-@keyframes rmc-return{to{transform:rotate(360deg)}}
-@media(prefers-reduced-motion:reduce){.rmc .rmc-echo{animation:none}}
+@container style(--motion:full){.rmc .rmc-echo{animation:rmc-orbit-pair 6s linear infinite}}
 .rmc .rmc-confirm-card{margin:4px 0 10px}
 .rmc .rmc-confirm-card select{color-scheme:dark;color:var(--blue);border:0;background:#11182e;padding:7px 8px;font:inherit;border-radius:7px;margin-right:8px}
 .rmc .rmc-confirm-card small{display:block;color:var(--moon);line-height:1.7}
@@ -884,4 +826,3 @@ html:not([data-motion=reduced]) .rmc [role=log] p{animation:rmc-arrive .32s both
   .rmc.rmc-dreaming .rmc-dream-view .rmc-presence canvas{max-width:170px}
   .rmc .rmc-drift{margin:0 auto}
 }
-@media(max-width:360px){.rmc .rmc-foot span{display:none}}

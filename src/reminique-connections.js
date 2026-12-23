@@ -166,7 +166,7 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
     if(idea.echo){
       const {technique,count}=idea.echo;
       add(section,'div',L('‘'+technique[0]+'’ 얘기를 다른 연결에서도 나눴어 · '+count+'번',
-        'We discussed '+technique[1]+' across '+count+' pairs.'),'rmc-echo');
+        'We discussed '+technique[1]+' across '+count+' pairs.'),'rmc-echo-note');
     }
     const use=button(section,L('대화 초안에 담기','Add to chat draft'),async()=>{
       use.disabled=true;

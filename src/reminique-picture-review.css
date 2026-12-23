@@ -32,7 +32,7 @@
 .rp-intent .rp-cue-uncertain{color:#ebc595}
 .rp-intent dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:#edf4ff}
 .rp-intent small{display:block;font-size:12px;line-height:1.6;color:#adbcd3}
-@media(prefers-reduced-motion:no-preference){.rp-intent[open] dl{animation:rp-intent-reveal .28s ease-out}}
+@container style(--motion:full){.rp-intent[open] dl{animation:rp-intent-reveal .28s ease-out}}
 @keyframes rp-intent-reveal{from{opacity:0;transform:translateY(-4px)}}
 .rp-sfx{background:radial-gradient(ellipse at 48% 44%,#12494d9e,transparent 72%),#06121a}
 .rp-sfx .rp-song-wave{color:#74f4da}
@@ -69,4 +69,4 @@
 .rp-pick-options .rp-action{flex:1;padding:9px 8px;border-radius:12px;font-size:13px}
 .rp-pick-options [aria-pressed=true]{border-color:#a0e8da;background:#a0e8da1f;color:#a0e8da}
 .rp-pick-options [aria-pressed=true]::before{content:'✦';margin-right:6px}
-@media(prefers-reduced-motion:no-preference){.rp-pick-options .rp-action{transition:background-color .2s,color .2s,border-color .2s}}
+@container style(--motion:full){.rp-pick-options .rp-action{transition:background-color .2s,color .2s,border-color .2s}}

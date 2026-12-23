@@ -3,7 +3,6 @@ import {koEn} from '../../../shared/i18n.js';
 import {modelStem,normalizeName} from '../../../shared/composer-lora-assets.js';
 import type {Suggestion} from '../../data/image-assistance.ts';
 import {stageIcon} from '../../parts/create/stage.ts';
-import {pairStar} from '../../parts/reminique/pair-style.ts';
 
 const label=(path:string)=>modelStem(path).replace(/_+/g,' ').trim()||path;
 
@@ -38,7 +37,7 @@ export function suggestionView(items:Suggestion[],currentModel:string,modelLabel
   const loras=names(items.map(item=>item.file),path=>label(path).replace(/ epoch \d+$/i,''));
   return html`<aside class="pair-picker" aria-label=${koEn('레미니크 추천','Reminique suggestions')}>
     <button class="pair-toggle" popovertarget="pair-options">
-      <span class="ci-rm-head"><i aria-hidden="true"></i>${koEn('레미니크','Reminique')}</span>
+      <span class="ci-rm-head"><i class="rm-pair-star" aria-hidden="true"></i>${koEn('레미니크','Reminique')}</span>
       <span role="status">${koEn(`추천 조합 ${n}개`,`${n} suggested pair${n===1?'':'s'}`)}</span>
       ${stageIcon('chevron-up')}
     </button>
@@ -69,7 +68,6 @@ export function suggestionView(items:Suggestion[],currentModel:string,modelLabel
 }
 
 export const suggestionStyles=css`
-  ${pairStar}
   .pair-picker {
     position:absolute;bottom:calc(100% + 10px);left:0;max-width:100%;display:flex;align-items:center;
     color:var(--syn-color-e1ebfc);font-size:var(--font-size-13);line-height:1.45;
