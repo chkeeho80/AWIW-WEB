@@ -95,8 +95,8 @@ export function pairingSignalIds(db,ids,tests,domain='image'){
     WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${where}`).iterate(JSON.stringify(ids),...scope.args);
   const groups=new Map(),versions=domain==='image'?null:new Map();
   for(const row of rows){
-    const version=tests||versions?revisionKey(row.id,row.signature):undefined;
-    if(tests?.has(version))continue;
+    const version=tests?.size||versions?revisionKey(row.id,row.signature):undefined;
+    if(tests?.size && tests.has(version))continue;
     if(grouped){
       const text=typeof row.line==='string'&&row.line.normalize('NFC').trim().replace(/\s+/gu,' ');
       if(!text)continue;

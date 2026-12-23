@@ -46,7 +46,7 @@ function validate(body) {
 // reader joins the live Gallery read-only. No memory log or model prompts.
 export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()=>false,available,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
-  let writer, reader, build, active, closed = false, epoch = 0;
+  let writer, reader, build, active, snapshot, closed = false, epoch = 0;
   // Only fixed app examples have stable identities. Never cache a user's
   // question or the request fragments used to compare personal choices.
   const exampleVectors=new WeakMap();
@@ -95,6 +95,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     } catch (error) {writer.exec('ROLLBACK');throw error;}
   }
   function forget(id) {
+    snapshot=undefined;
     pauseRefresh();
     retryAt.delete(id);
     epoch++;
@@ -107,7 +108,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     }
   }
   function current(id) {
-    return reader.prepare('SELECT i.id,i.signature,i.file AS name'+eligible+' AND i.id=?').get(id);
+    return reader.prepare('SELECT i.id,i.signature,i.modified,i.file AS name'+eligible+' AND i.id=?').get(id);
   }
   function cached(id,original=false) {
     const row = reader.prepare('SELECT e.vector'+linked+' AND i.id=?'+(original?' AND e.preview=0':'')).get(encoder.key,id);
@@ -118,8 +119,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   // Manual indexing keeps its original scope. A library batch also has
   // to pass the Gallery's current rules before it can occupy a result slot.
-  function visibility(signal) {
-    let visible;
+  function visibility(signal,visible,onError) {
     return async rows=>{
       const managed=rows.filter(r=>r.managed);
       let allowed;
@@ -129,58 +129,78 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
           allowed=visible(managed);
         } catch {
           signal.throwIfAborted();
+          onError?.();
           visible=()=>new Set();
         }
       }
       return rows.filter(r=>!r.managed || allowed?.has(r.id));
     };
   }
-  async function* summaryPages(signal) {
-    const next=reader.prepare('SELECT e.asset AS id,e.managed,e.revision,i.modified'+linked+
-      ' AND e.asset>? ORDER BY e.asset LIMIT 256');
-    const visible=visibility(signal);
-    let cursor='';
+  // The reader sees commits from both the index writer and Gallery. Gallery's
+  // character projection and reviewed test list can also change without a commit.
+  const indexVersion=()=>reader.prepare('PRAGMA data_version').get().data_version;
+  function versions() {
+    return [writer.prepare('PRAGMA data_version').get().data_version,
+      reader.prepare('PRAGMA catalog.data_version').get().data_version,encoder.key,JSON.stringify([...excluded])].join(':');
+  }
+  function keepRecent(recent,rows) {
+    recent.push(...rows);
+    recent.sort((a,b)=>b.modified-a.modified || (a.id<b.id?-1:1));
+    if (recent.length>limit) recent.length=limit;
+  }
+  const scopeKey=tests=>JSON.stringify([gallery.reminiqueScopeKey(),...tests]);
+  async function counts(signal) {
+    let scope,member;
+    if (gallery?.reminiqueScopeKey) {
+      try {
+        member=await build.membership(signal,tests=>{scope=scopeKey(tests);});
+      } catch {
+        signal.throwIfAborted();
+        member=()=>new Set();
+        scope=undefined;
+      }
+    }
+    const version=versions(),stamp=indexVersion(),now=Date.now();
+    if (snapshot && snapshot.stamp===stamp && snapshot.version===version && scope===snapshot.scope && now<snapshot.until) return snapshot;
+    snapshot=undefined;
+    const visible=visibility(signal,member,()=>{scope=undefined;});
+    const next=reader.prepare('SELECT e.rowid AS pos,e.asset AS id,e.managed,e.revision,i.modified'+linked+
+      ' AND e.rowid>? ORDER BY e.rowid LIMIT 512');
+    const recent=[];
+    let indexed=0,cursor=0;
     for (;;) {
       signal.throwIfAborted();
       const rows=next.all(encoder.key,cursor);
-      if (!rows.length) return;
-      cursor=rows.at(-1).id;
-      yield await visible(rows);
-      if (rows.length<256) return;
+      if (!rows.length) break;
+      const batch=await visible(rows);
+      indexed+=batch.length;
+      keepRecent(recent,batch);
+      if (rows.length<512) break;
+      cursor=rows.at(-1).pos;
       await yieldTurn();
     }
+    signal.throwIfAborted();
+    const remaining=reader.prepare('SELECT count(*) AS n'+pending).get(encoder.key,now).n;
+    const refresh=refreshCounts(reader,encoder.key);
+    const until=reader.prepare('SELECT min(retry) AS deadline FROM embedding WHERE retry>? AND vector IS NULL').get(now).deadline??Infinity;
+    const result={recent,indexed,remaining,refresh,until,version,scope,stamp};
+    if (scope!==undefined && version===versions() && stamp===indexVersion()) snapshot=result;
+    return result;
   }
-  async function summary(signal) {
-    if (!writer.prepare('SELECT 1 FROM embedding WHERE managed=1 LIMIT 1').get()) {
-      const items=reader.prepare('SELECT i.id,i.file AS name'+linked+' ORDER BY i.modified DESC,i.id LIMIT ?').all(encoder.key,limit);
-      return {items,indexed:reader.prepare('SELECT count(*) AS n'+linked).get(encoder.key).n};
-    }
-    const recent=[];
-    let indexed=0;
-    for await (const rows of summaryPages(signal)) {
-      indexed+=rows.length;
-      recent.push(...rows);
-      recent.sort((a,b)=>a.modified===b.modified ? (a.id<b.id?-1:1) : (a.modified>b.modified?-1:1));
-      if (recent.length>limit) recent.length=limit;
-    }
+
+  async function status(signal) {
+    if (!enabled()) return {enabled:false};
+    const ready=await encoder.check(signal);
+    signal.throwIfAborted();
+    if (!enabled()) return {enabled:false};
+    const {recent,indexed,remaining,refresh:totals}=await counts(signal);
+    signal.throwIfAborted();
     const items=[];
     for (const row of recent) {
       const picture=current(row.id);
       if (picture?.signature===row.revision) items.push({id:row.id,name:picture.name});
     }
-    return {items,indexed};
-  }
-
-  async function status(signal) {
-    const on = enabled();
-    if (!on) return {enabled:false};
-    const ready = await encoder.check(signal);
-    signal.throwIfAborted();
-    if (!enabled()) return {enabled:false};
-    const {items,indexed}=await summary(signal);
-    signal.throwIfAborted();
-    const remaining = reader.prepare('SELECT count(*) AS n'+pending).get(encoder.key,Date.now()).n;
-    const refresh={enabled:automatic(),recording:canRecord(),...refreshCounts(reader,encoder.key)};
+    const refresh={enabled:automatic(),recording:canRecord(),...totals};
     return {enabled:true,ready,indexed,remaining,items,refresh,build:build.status()};
   }
 
@@ -242,28 +262,46 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     signal.throwIfAborted();
     if (guard) await guard();
     signal.throwIfAborted();
-    const confirmed=managed && (await build.membership(signal))(rows);
+    let sameScope=true;
+    const confirmed=managed && (await build.membership(signal,tests=>{
+      if (snapshot) sameScope=snapshot.scope===scopeKey(tests);
+    }))(rows);
     if (managed) await guard();
     if (encoder.key!==model) throw Error('Encoder changed');
     let added = 0;
     const save = writer.prepare('INSERT OR REPLACE INTO embedding(asset,revision,model,vector,retry,preview,managed) VALUES(?,?,?,?,?,?,?)');
+    // Only fresh, successful additions can be applied without knowing the
+    // old contribution. A replacement, retry or external commit forces a recount.
+    let delta=sameScope && snapshot && snapshot.stamp===indexVersion() && snapshot.version===versions() ? [] : null;
+    const exists=delta && writer.prepare('SELECT 1 FROM embedding WHERE asset=?');
     writer.exec('BEGIN');
     try {
       for (const row of rows) {
         if ((building || row.managed) && !confirmed.has(row.id)) continue;
-        if (current(row.id)?.signature!==row.signature) continue;
+        const picture=current(row.id);
+        if (picture?.signature!==row.signature) continue;
         const vector = vectors[row.slot];
         if (refreshRows && !vector) {
           if (!building && !cached(row.id)) deferImage(row);
           continue;
         }
         if (!vector && cached(row.id)) continue;
+        if (delta) {
+          if (!vector || exists.get(row.id)) delta=null;
+          else delta.push({id:row.id,revision:row.signature,modified:picture.modified});
+        }
         save.run(row.id,row.signature,model,vector ? Buffer.from(vector.buffer) : null,vector ? 0 : Date.now()+3600000,Number(!!row.preview),Number(building || !!row.managed));
         if (vector) {added++;row.saved=true;}
       }
       if (building) build.settle(rows);
       writer.exec('COMMIT');
     } catch (error) { writer.exec('ROLLBACK'); throw error; }
+    if (delta) {
+      snapshot.stamp=indexVersion();
+      snapshot.indexed+=delta.length;
+      snapshot.remaining-=delta.length;
+      keepRecent(snapshot.recent,delta);
+    } else snapshot=undefined;
     return {added,skipped:rows.length-added};
   }
 
@@ -604,6 +642,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
         writer.prepare('INSERT INTO settings(id,enabled) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').run(Number(body.enabled));
         pauseRefresh();
         epoch++;
+        snapshot=undefined;
         if (!body.enabled) {
           active?.controller.abort();
           await encoder.release?.();

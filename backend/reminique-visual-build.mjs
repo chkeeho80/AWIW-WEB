@@ -37,12 +37,13 @@ export function visualBuild({writer,reader,gallery,dataDir,pending}) {
 
   // Use the Gallery owner's live production/character projections and the
   // same ordinary-library and reviewed-test rules as picture recommendations.
-  async function membership(signal) {
+  async function membership(signal,inspect) {
     const [production,characters,tests]=await Promise.all([
       gallery.refreshProductionLinks(),gallery.refreshCharacterLinks(),verifiedTests(dataDir)
     ]);
     signal.throwIfAborted();
     if (!['ready','not-configured'].includes(production?.status) || characters===false) throw conflict();
+    inspect?.(tests);
     return rows=>gallery.reminiqueSignalIds(rows.map(r=>r.id),tests,'image');
   }
   // The high-water mark catches new files while an older batch drains. A periodic
