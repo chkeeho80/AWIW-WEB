@@ -15,10 +15,36 @@ export function setupCanvasForecasts(db){
     observed TEXT,PRIMARY KEY(work,field)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_canvas_forecast_age ON memory_canvas_forecasts(at);
     CREATE INDEX IF NOT EXISTS memory_canvas_observed ON memory_canvas_forecasts(observed,field);`);
+  // An offer may precede the first prompt save. Keep only coded settings
+  // and the card digest, never the prompt or a reusable application receipt.
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_canvas_exposures(
+    work TEXT NOT NULL,field TEXT NOT NULL,kind TEXT NOT NULL,scene TEXT NOT NULL,
+    scope TEXT NOT NULL,value TEXT NOT NULL,at INTEGER NOT NULL,
+    PRIMARY KEY(work,field,kind,scene,scope,value)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_canvas_exposure_age ON memory_canvas_exposures(at);
+    CREATE TRIGGER IF NOT EXISTS memory_forget_exposure AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_canvas_exposures WHERE work=NEW.asset;
+    END;`);
   // A replaced or retracted choice can no longer verify the first prediction.
   for(const op of ['UPDATE','DELETE'])db.exec(`CREATE TRIGGER IF NOT EXISTS canvas_forecast_${op}
     AFTER ${op} ON memory_manual_edits BEGIN
     DELETE FROM memory_canvas_forecasts WHERE observed=OLD.asset AND field=OLD.field;END;`);
+}
+
+export function recordCanvasExposure(db,work,field,kind,scene,scope,time,value){
+  if(!scope||!scene||cardSetting(kind,field,value)===undefined)return;
+  db.prepare(`INSERT INTO memory_canvas_exposures VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT DO UPDATE SET at=excluded.at`).run(work,field,kind,scene,scope,JSON.stringify(value),time);
+  db.prepare(`UPDATE memory_canvas_forecasts SET exposed=1
+    WHERE work=? AND field=? AND kind=? AND scene=? AND scope=? AND observed IS NULL`)
+    .run(work,field,kind,scene,scope);
+}
+
+export function canvasInfluence(db,work,field,kind,scene,scope,time,value){
+  const {matched}=db.prepare(`SELECT max(value IS ?) AS matched FROM memory_canvas_exposures
+    WHERE work=? AND field=? AND kind=? AND scene=? AND scope=? AND at>? AND at<=?`)
+    .get(JSON.stringify(value)??null,work,field,kind,scene,scope,time-age,time);
+  return matched===null?null:matched?'matched':'different';
 }
 
 // Read newest first. Revocations belong to their own output, even if that
@@ -48,8 +74,7 @@ function outcomes(db,time){
 
 function sources(db,time,scope){
   const cards=outcomes(db,time),groups=new Map();
-  const rows=db.prepare(`SELECT m.*,t.unit,EXISTS(SELECT 1 FROM memory_canvas_forecasts f
-    WHERE f.observed=m.asset AND f.field=m.field AND f.exposed=1) AS exposed
+  const rows=db.prepare(`SELECT m.*,t.unit,t.influence
     FROM memory_manual_edits m JOIN memory_canvas_trials t USING(asset,field)
     WHERE m.at>? AND m.at<=? AND t.latest=m.value ORDER BY m.at DESC LIMIT 2048`);
   for(const row of rows.iterate(time-age,time)){
@@ -61,7 +86,7 @@ function sources(db,time,scope){
     if(!valid(row.kind,row.field,value))continue;
     const made=take?.kind===row.kind&&take.at>=row.at&&take[row.field]===value;
     groups.get(key).push({project:projectOf(row.asset),value,at:row.at,direct:true,made,
-      kept:made&&take.kept,approved:made&&take.approved,exposed:row.exposed,
+      kept:made&&take.kept,approved:made&&take.approved,exposed:!!row.influence,
       result:made?take:undefined});
   }
   return groups;
@@ -97,7 +122,7 @@ function* predictions(db,scope,time){
   }
 }
 
-export function predictCanvas(db,snapshot,settings,unit,exposures){
+export function predictCanvas(db,snapshot,settings,unit){
   const {before,after,previous,entries,time}=snapshot;
   if(!before||!after||before.id!==after.id||after.layoutRevision!==before.layoutRevision+1)return;
   const old=new Map(previous.map(node=>[node.id,node])),project=projectKey('canvas',after.id);
@@ -122,7 +147,7 @@ export function predictCanvas(db,snapshot,settings,unit,exposures){
         history??=sources(db,time,work=>unit(work,undefined,state.scope));
         const rows=(history.get(key)||[]).filter(r=>r.project!==project),votes={};
         for(const method of methods){
-          const value=canvasVote(rows.filter(r=>r[method]));
+          const value=canvasVote(rows.filter(r=>r[method]&&!r.exposed));
           if(value!==undefined&&cardSetting(kind,field,value)!==undefined)votes[method]=value;
         }
         const competing=new Set(Object.values(votes)).size>1;
@@ -143,7 +168,7 @@ export function predictCanvas(db,snapshot,settings,unit,exposures){
       if(!Object.keys(guesses).length)continue;
       db.prepare(`INSERT OR IGNORE INTO memory_canvas_forecasts(work,field,kind,scene,scope,revision,at,guesses,exposed)
         VALUES(?,?,?,?,?,?,?,?,?)`).run(work,field,kind,scene,state.scope,after.layoutRevision,time,
-          JSON.stringify(guesses),Number((exposures.get(work+':'+field)||0)>time));
+          JSON.stringify(guesses),Number(!!canvasInfluence(db,work,field,kind,scene,state.scope,time)));
     }
   }
 }

@@ -176,7 +176,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
-  const timedTables=['memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts',
+  const timedTables=['memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts','memory_canvas_exposures',
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {

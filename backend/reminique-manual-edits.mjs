@@ -85,12 +85,25 @@ export function setupManualEdits(db){
   db.exec(`CREATE TABLE IF NOT EXISTS memory_canvas_trials(
     asset TEXT NOT NULL,field TEXT NOT NULL,unit TEXT NOT NULL,scene TEXT NOT NULL,
     origin TEXT NOT NULL,dayOrigin TEXT NOT NULL,latest TEXT NOT NULL,steps INTEGER NOT NULL,
-    firstRevision INTEGER NOT NULL,revision INTEGER NOT NULL,at INTEGER NOT NULL,
+    firstRevision INTEGER NOT NULL,revision INTEGER NOT NULL,at INTEGER NOT NULL,influence TEXT,
     PRIMARY KEY(asset,field)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_canvas_trial_age ON memory_canvas_trials(at);
     CREATE TRIGGER IF NOT EXISTS memory_forget_trial AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_canvas_trials WHERE asset=NEW.asset;
     END;`);
+  if(!db.prepare("PRAGMA table_info(memory_canvas_trials)").all().some(c=>c.name==='influence')){
+    // Older forecasts recorded possible exposure without the actual offer.
+    // Preserve the edit, but never certify it as an independent preference.
+    db.exec('SAVEPOINT classify_canvas');
+    try{
+      db.exec('ALTER TABLE memory_canvas_trials ADD COLUMN influence TEXT');
+      if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_canvas_forecasts'").get()){
+        db.exec(`UPDATE memory_canvas_trials AS t SET influence='unknown' WHERE EXISTS(
+          SELECT 1 FROM memory_canvas_forecasts f WHERE f.observed=t.asset AND f.field=t.field AND f.exposed=1)`);
+      }
+      db.exec('RELEASE classify_canvas');
+    }catch(error){db.exec('ROLLBACK TO classify_canvas; RELEASE classify_canvas');throw error;}
+  }
   setupEditUnits(db);
   setupResultFeedback(db);
 }
@@ -239,7 +252,9 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
   const args=[now-days90,now,...(filterKind?[filterKind,...contexts]:[])];
   const pairs=combinationReader(!filterKind,known,recordVote);
   const query=db.prepare('SELECT asset,unit,kind,scene,field,value,at FROM memory_manual_edits '+
-    'LEFT JOIN memory_edit_units USING(asset,field) WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
+    'LEFT JOIN memory_edit_units USING(asset,field) WHERE at>? AND at<=?'+filter+
+    ` AND NOT EXISTS(SELECT 1 FROM memory_canvas_trials t WHERE t.asset=memory_manual_edits.asset
+      AND t.field=memory_manual_edits.field AND t.influence IN ('matched','unknown')) ORDER BY at DESC`);
   for(const {asset,unit,kind,scene,field,value,at} of query.iterate(...args)){
     const id=projectOf(asset);
     if(!id)continue;

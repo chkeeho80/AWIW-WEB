@@ -8,7 +8,7 @@ import { cardSetting, cardValue, standaloneCard } from '../shared/reminique-dire
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../shared/composer-video-duration.js';
 import { bindEdit } from './reminique-combinations.mjs';
-import { predictCanvas } from './reminique-canvas-forecast.mjs';
+import { canvasInfluence, predictCanvas, recordCanvasExposure } from './reminique-canvas-forecast.mjs';
 import { isWorkspaceRequest, canvasUndoRevision, workControlTokens, isGesture } from './reminique-assist.mjs';
 import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { projectKey, cardKey, legacyCardKey, preferenceContext } from './reminique-preference-scope.mjs';
@@ -66,7 +66,7 @@ function linkEvidence(db,asset,field,revision){
 
 // Match the prior saved value, not just the most recent timestamp. The
 // scope digest keeps a new recording period independent of older trials.
-function returnedToOrigin(db,entry,asset,revision,time){
+function returnedToOrigin(db,entry,asset,revision,time,scope){
   const {work,field,prior,edit,asset:unit,context:scene}=entry;
   if(!prior||!Number.isSafeInteger(revision))return false;
   const from=JSON.stringify(cardValue(prior,field)),latest=JSON.stringify(edit.value);
@@ -85,8 +85,9 @@ function returnedToOrigin(db,entry,asset,revision,time){
   }else if(dayOrigin===latest){
     db.prepare('DELETE FROM memory_manual_edits WHERE asset=? AND field=?').run(asset,field);
   }
-  db.prepare('INSERT OR REPLACE INTO memory_canvas_trials(asset,field,unit,scene,origin,dayOrigin,latest,steps,firstRevision,revision,at) '+
-    'VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(asset,field,unit,scene,origin,dayOrigin,latest,continued?last.steps+1:1,first,revision,time);
+  db.prepare('INSERT OR REPLACE INTO memory_canvas_trials(asset,field,unit,scene,origin,dayOrigin,latest,steps,firstRevision,revision,at,influence) '+
+    'VALUES(?,?,?,?,?,?,?,?,?,?,?,?)').run(asset,field,unit,scene,origin,dayOrigin,latest,continued?last.steps+1:1,first,revision,time,
+      canvasInfluence(db,work,field,entry.kind,scene,scope,time,edit.value));
   return origin===latest||dayOrigin===latest;
 }
 
@@ -140,7 +141,7 @@ function recordFeedback(db,entry,blocked,time,restored){
 // Evidence is issued only for the current workspace. A visible suggestion
 // cannot be submitted as a selection until it is checked again on Apply.
 export function createWorkControls({open,settings,now}){
-  const pending=new Map(),offers=new Map(),exposures=new Map();
+  const pending=new Map(),offers=new Map();
   // A gesture and its save can reach the server in either order. Only the
   // local, validated control request can supply a value. A header is never
   // evidence by itself. Keep opaque spent ids separate from server receipts.
@@ -158,7 +159,6 @@ export function createWorkControls({open,settings,now}){
     for(const id of pending.keys())if(id.startsWith('~'))retire(id,now());
     pending.clear();
     offers.clear();
-    exposures.clear();
   }
   function remember(map,data,ttl=120000,token=randomUUID()){
     const time=now();
@@ -202,12 +202,7 @@ export function createWorkControls({open,settings,now}){
     // A returned suggestion might have been visible. Never grade it as a blind choice.
     if(canvas){
       const key=cardKey({id:canvas},{id:work});
-      for(const {field} of choices){
-        if(field!=='seconds'&&field!=='shape')continue;
-        if(exposures.size>=256)exposures.delete(exposures.keys().next().value);
-        exposures.set(key+':'+field,now()+30*60000);
-        open().prepare('UPDATE memory_canvas_forecasts SET exposed=1 WHERE work=? AND field=? AND observed IS NULL').run(key,field);
-      }
+      for(const {field,value} of choices)recordCanvasExposure(open(),key,field,surface,context,scope,now(),value);
     }
     const items=choices.filter(c=>!c.automatic);
     const result=choices.map(c=>{
@@ -270,7 +265,7 @@ export function createWorkControls({open,settings,now}){
     const undoTo=canvas&&before?.id===after?.id&&target<before?.layoutRevision&&
       after.layoutRevision===before.layoutRevision+1?target:undefined;
     if(canvas&&!undoTo&&!received.length&&!missing.size&&isWorkspaceRequest()&&!removed.length)
-      predictCanvas(open(),snapshot,settings,feedbackKey,exposures);
+      predictCanvas(open(),snapshot,settings,feedbackKey);
     if(!received.length&&!removed.length&&!missing.size&&!undoTo)return;
     const state=settings();
     apply(snapshot,received,removed,state,undoTo);
@@ -345,7 +340,10 @@ export function createWorkControls({open,settings,now}){
       for(const item of removed){
         const keys=canvas?[cardKey(before,item),legacyCardKey(before,item)]:[projectKey(surface,item.id)];
         for(const key of keys){
-          if(canvas)db.prepare('DELETE FROM memory_canvas_forecasts WHERE work=?').run(key);
+          if(canvas){
+            db.prepare('DELETE FROM memory_canvas_forecasts WHERE work=?').run(key);
+            db.prepare('DELETE FROM memory_canvas_exposures WHERE work=?').run(key);
+          }
           if(canvas)count+=db.prepare('DELETE FROM memory_canvas_trials WHERE asset GLOB ?').run(key+':*').changes;
           count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(key+':*').changes;
           count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset GLOB ?').run(key+':*').changes;
@@ -356,7 +354,7 @@ export function createWorkControls({open,settings,now}){
         // One direct preference vote per work, field and local day.
         const asset=work+':'+localDay(time);
         const direct=edit&&!matches(entry,edit.value,prior)&&edit.value!==proposal?.value;
-        const restored=canvas&&direct&&returnedToOrigin(db,entry,asset,after.layoutRevision,time);
+        const restored=canvas&&direct&&returnedToOrigin(db,entry,asset,after.layoutRevision,time,scope);
         const feedback=recordFeedback(db,entry,blocked,time,restored);
         count+=feedback;
         if(canvas&&feedback)linkEvidence(db,entry.asset,field,after.layoutRevision);
