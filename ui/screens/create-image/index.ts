@@ -17,6 +17,7 @@ import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
+import {suggestionView,suggestionStyles} from './suggestions.ts';
 import { stageStyles } from './stage.ts';
 import { createCreationSession, mountCreationScreen } from '../../../shared/creation-session.js';
 import { workText } from '../../../shared/creation-text.js';
@@ -58,13 +59,14 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,deckStyles,settingsStyles,railStyles,resultActionStyles,stageStyles,restStyles];
+  static styles=[base,controls,workStyles,deckStyles,settingsStyles,suggestionStyles,railStyles,resultActionStyles,stageStyles,restStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
   private recentRail=new Recent(()=>this.requestUpdate());
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
+  private checkingPair=false;
   private suggestions!:ImageSuggestions;
   private remix!:PhotoRemix;
   private settings=new ImageSettings(()=>this.requestUpdate(),()=>this.context.workControls);
@@ -365,23 +367,23 @@ class CreateImage extends LitElement {
     return true;
   }
   private proposals(){
-    const pairs=this.suggestions;
-    if(!pairs.items.length||this.deck.open||this.category)return nothing;
-    const confirm=this.context.chooseOnePicture;
-    return html`<div class="proposals">
-      ${confirm&&this.context.takeOnePicture?html`<button class="one-picture" @click=${async()=>{
-        try{
-          const offer=await pairs.approve(this.s,confirm);
-          if(offer&&!await this.openRecommendedPair(offer))this.context.toast(tr('reuseBusy'));
-        }catch(error){this.report(error)}
-      }}>${koEn('레미에게 한 장 맡기기','Let Reminique create one')}</button>`:nothing}${pairs.items.map(item=>html`<button @click=${async()=>{
+    const pairs=this.suggestions,{items}=pairs,confirm=this.context.chooseOnePicture;
+    if(!items.length||this.deck.open||this.category||this.s.busy||this.photo)return nothing;
+    const open=async(item?:typeof items[number])=>{
+      if(this.checkingPair)return;
+      this.checkingPair=true;this.requestUpdate();
       try{
-        const value=await pairs.choose(this.s,item);
-        if(!value||!await this.openRecommendedPair(value))this.context.toast(tr('reuseBusy'));
-      }catch(e){this.report(e)}
-    }}>${item.base} + ${item.file}</button>`)}
-      <button aria-label=${tr('close')} @click=${()=>{pairs.clear();this.requestUpdate()}}>×</button>
-    </div>`;
+        const value=item?await pairs.choose(this.s,item):confirm&&await pairs.approve(this.s,confirm);
+        if(items!==pairs.items)return;
+        if(!value){
+          if(item)this.context.toast(koEn('추천 조합을 다시 확인해 주세요.','Check the suggested pair again.'));
+        }else if(!await this.openRecommendedPair(value))this.context.toast(tr('reuseBusy'));
+      }catch(error){this.report(error)}
+      finally{this.checkingPair=false;this.requestUpdate()}
+    };
+    return keyed(items,suggestionView(items,this.s.draft.modelName,this.settings.modelLabel(this.s),this.checkingPair,
+      open,confirm&&this.context.takeOnePicture?()=>open():undefined,
+      ()=>{pairs.clear();this.requestUpdate();this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus()}));
   }
   private async recent(id:string){
     if(!this.usable())return;
