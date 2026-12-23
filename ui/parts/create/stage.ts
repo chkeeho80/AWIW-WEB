@@ -26,7 +26,7 @@ export const createStyles=css`
   main:has(>awiw-comfy-off[data-on])>:is(.dock,.composer,.console) {translate:0 -42px}
   .ideas {display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
   .ideas button,.ideas a {border-radius:var(--radius-pill);border:1px solid var(--create-line);height:32px;display:flex;align-items:center;gap:7px;padding:0 14px;font-size:var(--font-size-create-compact);color:var(--create-muted);background:color-mix(in srgb,var(--create-paper) 3%,transparent)}
-  .prompt {display:block;width:calc(100% - 32px);margin:6px 16px 0;padding:4px 0;min-height:32px;max-height:18vh;line-height:1.5;field-sizing:content;resize:none;border:none;outline:none;font-size:var(--font-size-create-prompt);background:transparent}
+  .prompt {display:block;width:calc(100% - 32px);margin:6px 16px 0;padding:4px 0;min-height:32px;max-height:min(18vh,152px);line-height:1.5;scrollbar-width:thin;field-sizing:content;resize:none;border:none;outline:none;font-size:var(--font-size-create-prompt);background:transparent}
   .prompt::placeholder {color:var(--create-muted)}
   .launcher {height:36px;padding:0 12px;border:1px solid var(--create-line);background:var(--create-surface);border-radius:var(--radius-8);font-size:var(--font-size-13);font-weight:520}
   .save,.run {display:flex;align-items:center;justify-content:center;height:36px}

@@ -9,6 +9,7 @@ import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
 import {deckStyles} from '../../parts/create/settings-deck.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
+import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
@@ -28,8 +29,9 @@ let left:VoiceWork['mode']|undefined;
 
 class CreateVoice extends AudioCreationScreen<VoiceSession> {
   protected readonly storageKey=STORAGE;
-  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,voiceStyles];
+  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,voiceStyles,restStyles];
   private settings=new VoiceSettings();
+  private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('voice',row));
   private opening=false;
   private line?:ReturnType<typeof mountVoiceLightLine>;
@@ -51,7 +53,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       getSnapshot:()=>this.s.work,createSnapshot:()=>freshVoice(this.s.work,this.s.work.mode),
       duplicateSnapshot:(v:VoiceWork)=>({...v,referenceAsr:null,jobIds:[],selectedJobId:'',transcripts:{},transcriptEdited:!!v.transcript}),
       applySnapshot:(v:VoiceWork)=>{
-        this.clear();this.s.dispose();this.recentRail.fold();this.deck.open=false;this.settings=new VoiceSettings();
+        this.clear();this.s.dispose();this.recentRail.fold();this.rest.settle(this.root);this.deck.open=false;this.settings=new VoiceSettings();
         this.s=new VoiceSession(ctx,v,paint,this.save);this.s.importing=this.opening;
         if(this.started)return this.s.start();
       },
@@ -196,16 +198,16 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
   }
   private submit=()=>{
     if(this.session.transitioning()||this.opening||this.s.busy||this.s.reason)return;
-    this.pause();this.s.clearPreview();void this.s.generate();
+    this.pause();this.rest.settle(this.root);this.s.clearPreview();void this.s.generate();
   };
   private dock(){
     const s=this.s,d=s.draft,person=s.character&&s.cast.who(),source=s.work.textSource;
     const hint=s.character?vs(person?'castLinePlaceholder':'castLinePlaceholderNone',{name:person?.name}):tr('textPlaceholder');
     const error=s.error||s.historyError||(s.character&&s.cast.state.error)||(s.storageError&&tr('storageError'));
     const status=error||(s.installing&&s.setupState?.message)||s.reason||(source&&s.tts?tr(source.type==='prompt'?'fromPrompt':'fromTranscript',{name:source.title}):'');
-    return html`<div class="dock" ?data-expanded=${this.deck.open}>
+    return html`<div class="dock" ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(!!(s.playingJob||s.running||s.work.jobIds?.length))}>
       ${this.settings.view(s,this.deck,this.pick)}
-      ${s.tts?html`<textarea data-voice-field="text" class="prompt" rows="1" aria-label=${tr('writing')}
+      ${s.tts?html`<textarea data-voice-field="text" class="prompt" rows="1" @focus=${this.rest.wake} aria-label=${tr('writing')}
         .value=${live(d.text)} maxlength=${WRITING_LIMIT} placeholder=${hint} ?disabled=${s.casting}
         @input=${(e:Event)=>{d.text=(e.currentTarget as HTMLTextAreaElement).value;s.change();this.line?.pulse(.13)}}></textarea>`:
         html`<div class="hint"><span>${vs(s.work.source?'listenReadyHint':'listenLineHint')}</span>

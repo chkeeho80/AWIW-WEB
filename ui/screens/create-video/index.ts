@@ -9,8 +9,10 @@ import {describeSavedWork} from '../../../shared/composer-work-summary.js';
 import {safeVideoMediaUrl} from '../../../shared/video-media.js';
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
-import {createStyles,tiltStage} from '../../parts/create/stage.ts';
-import {Recent,railStyles} from '../../parts/create/recent.ts';
+import {createStyles,stageIcon,tiltStage} from '../../parts/create/stage.ts';
+import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
+import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
+import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {SettingsDeck,deckStyles,stageText as st} from '../../parts/create/settings-deck.ts';
 import {pickerStyles} from '../../parts/create/lora-picker.ts';
@@ -38,8 +40,9 @@ function made(job?:Take){
 }
 const writerKey='awiw.composer.video.moves.writer.v1';
 class CreateVideo extends LitElement {
-  static styles=[base,controls,createStyles,workStyles,deckStyles,pickerStyles,railStyles,videoStyles];
+  static styles=[base,controls,createStyles,workStyles,deckStyles,pickerStyles,railStyles,resultActionStyles,videoStyles,restStyles];
   private recentRail=new Recent(()=>this.requestUpdate());
+  private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('video',row));
   private settings=new VideoSettings(()=>this.requestUpdate());
   private deck!:SettingsDeck;
@@ -80,7 +83,7 @@ class CreateVideo extends LitElement {
     this.view=new VideoMedia(s,update,this.root);this.ideas=new VideoIdeas(s,update);
     const {signal}=this.lifetime;
     this.root.addEventListener('keydown',e=>{
-      if((e as KeyboardEvent).key==='Escape'&&this.view.closePictures()){e.stopPropagation();return}
+      if((e as KeyboardEvent).key==='Escape'&&(this.view.closeReferences()||this.view.closePictures())){e.stopPropagation();return}
       if((e as KeyboardEvent).key==='Escape'&&this.deck.open&&!this.root.querySelector('dialog[open],:popover-open')){
         this.deck.close();e.stopPropagation();
       }
@@ -108,7 +111,7 @@ class CreateVideo extends LitElement {
   }
   protected willUpdate(){
     if(this.seen!==this.s?.work){
-      this.seen=this.s.work;this.recentRail.fold();
+      this.seen=this.s.work;this.recentRail.fold();this.rest.settle(this.root);
       this.ideas.clear();this.view.stop();this.settings.clear();this.deck.open=false;
     }
   }
@@ -126,7 +129,7 @@ class CreateVideo extends LitElement {
     if(!value?.text?.trim()||!s.canEdit())return false;
     s.draft.prompt=value.text.slice(0,16000);
     if(typeof value.negativePrompt==='string')s.draft.negativePrompt=value.negativePrompt.slice(0,16000);
-    s.changed();return true;
+    this.rest.wake();s.changed();return true;
   }
   private startMode(picture:boolean){
     const s=this.s,keys=picture?['reference','image']:['text'];
@@ -139,17 +142,21 @@ class CreateVideo extends LitElement {
   }
   private stage(){
     const s=this.s,d=s.draft,url=safeVideoMediaUrl(s.file?.url),picture=s.sources.get(s.pictureId||'');
+    // A work with results says nothing until they are read. It is not an empty one.
+    const waiting=!url&&s.loading&&(s.work.jobIds.length>0||!!s.work.clip);
     const progress=s.progress,frame=picture&&safeVideoMediaUrl(picture.url);
     const title=!progress.active?'':progress.state==='disconnected'||progress.state==='canceling'?tr('execution_'+progress.state):
       progress.stage==='submitting'?tr('submitting'):tr('stage_'+progress.stage);
-    return html`<section class="studio" ?inert=${this.deck.open}>
+    return html`<section class="studio" ?inert=${this.deck.open} @click=${(e:Event)=>{
+      if((e.target as Element).closest('button,a,input,dialog'))return;
+      this.view.closeReferences();this.rest.settle(this.root)}}>
       <div class="modes">
         <button ?disabled=${s.locked} aria-pressed=${d.mode!=='text'} @click=${()=>this.startMode(true)}>${k('그림에서 시작','Start from a picture')} <small>${k('추천','Recommended')}</small></button>
         <button ?disabled=${s.locked} aria-pressed=${d.mode==='text'} @click=${()=>this.startMode(false)}>${k('글로 시작','Start with text')}</button>
       </div>
-      ${url?html`${keyed(s.selected?.id+url,this.view.preview(url))}${this.view.tools()}`:html`
+      ${url?html`${keyed(s.selected?.id+url,this.view.preview(url,this.actions()))}${this.view.tools()}${this.exports()}`:waiting?nothing:html`
         ${frame?html`<img class="start-image" src=${frame} alt=${picture?.name||''}>`:html`
-        <div class="film" @pointermove=${tiltStage} @pointerleave=${tiltStage} style=${styleMap({'--ratio':String(d.width/d.height)})}>
+        <div class="film" ?data-rolling=${progress.active} @pointermove=${tiltStage} @pointerleave=${tiltStage} style=${styleMap({'--ratio':String(d.width/d.height)})}>
           <i class="glow"></i>
           <i class="corner"></i><i class="corner"></i><i class="corner"></i><i class="corner"></i>
           <div class="copy"><h2>${st(progress.active?'filmRolling':'filmTitle')}</h2><span>${st(progress.active?'filmRollingHelp':'filmHelp')}</span>
@@ -159,8 +166,8 @@ class CreateVideo extends LitElement {
         ${frame||progress.active?nothing:html`<div class="ideas">${[1,2,3,4].map(n=>html`<button ?disabled=${!s.canEdit()||!!d.prompt.trim()} @click=${()=>{
           this.openPrompt({text:st('filmIdea'+n+'Text')});this.root.querySelector<HTMLTextAreaElement>('.prompt')?.focus();
         }}>${st('filmIdea'+n)}</button>`)}</div>`}`}
-      ${progress.active?generationProgress(title,progress,progress.detail):nothing}
-      ${!url&&!frame&&d.mode!=='text'&&!progress.active?this.view.pictureStrip():nothing}
+      ${progress.active?generationProgress(title,progress,progress.detail):!url&&s.job?.error?html`<p role="alert">${s.job.error}</p>`:nothing}
+      ${!url&&!waiting&&!frame&&d.mode!=='text'&&!progress.active?this.view.pictureStrip():nothing}
       ${this.results()}
     </section>`;
   }
@@ -168,58 +175,69 @@ class CreateVideo extends LitElement {
     const s=this.s,name=prompt(tr('renameClip'),c.name)?.trim().slice(0,160);
     if(name)s.rename(c,name);
   }
+  /** What can be done with the video on the stage. A result of another work is only looked at, so it is neither renamed nor removed here. */
+  private actions(){
+    const s=this.s,c=s.selected,j=s.job;
+    if(!c)return nothing;
+    const own=s.canEdit()&&s.candidates.some(row=>row.id===c.id);
+    const button=(icon:string,label:string,act:()=>unknown)=>html`<button title=${label} aria-label=${label} @click=${act}>${stageIcon(icon)}</button>`;
+    return html`<div class="result-actions">
+      ${j?.settings?html`${button('circle-info',k('생성 정보','Generation details'),()=>this.root.querySelector<HTMLDialogElement>('.run-info')?.showModal())}
+        <dialog class="run-info" aria-label=${k('생성 정보','Generation details')}>
+          <button @click=${(e:Event)=>(e.target as Element).closest('dialog')?.close()}>${k('닫기','Close')}</button>
+          <h3>${c.name}</h3>
+          <p>${j.settings.models?.primary} · ${j.settings.width} × ${j.settings.height} · ${j.settings.fps} fps · ${tr('seed')} ${j.settings.seed}</p>
+          <p>${j.settings.prompt}</p></dialog>
+        ${s.canEdit()?button('rotate-ccw',k('재사용','Reuse'),()=>void s.handoff('settings',{name:c.name,settings:j.settings,environmentId:j.environmentId}).catch(s.fail)):nothing}`:nothing}
+      ${(j?.files||(c.sourceInfo?[c.sourceInfo]:[])).filter(f=>safeVideoMediaUrl(f.url)).map(f=>{const label=tr('download')+' · '+(f.filename||c.name);
+        return html`<a href=${f.url} download=${f.filename||c.name} title=${label} aria-label=${label}>${stageIcon('download')}</a>`})}
+      ${own?html`${button('feather',tr('renameClip'),()=>this.rename(c))}
+        ${button('x',tr('removeTake'),()=>{if(confirm(tr('removeTakeHelp')))s.remove(c)})}`:nothing}
+    </div>`;
+  }
+  private exports(){
+    const s=this.s;
+    return s.exports.length?html`<div class="exports">${s.exports.map(x=>html`<span>${jobLabel(x.status,tr)} · ${x.format}
+      ${safeVideoMediaUrl(x.url)?html`<a href=${x.url} download>${tr('downloadSequence')}</a>`:nothing}
+      ${x.status==='complete'&&x.saveStatus==='failed'&&x.outputAvailable!==false?html`<button @click=${()=>void s.exportCommand(x,'save').catch(s.fail)}>${tr('retrySave')}</button>`:nothing}
+      ${x.status==='complete'&&x.saveStatus==='saved'&&x.outputAvailable!==false?this.view.editButton(x.assetId):nothing}
+      ${['exporting','queued','running'].includes(x.status)?html`<button @click=${()=>void s.exportCommand(x,'cancel').catch(s.fail)}>${tr('cancel')}</button>`:nothing}
+    </span>`)}</div>`:nothing;
+  }
   private results(){
     const s=this.s,list=s.candidates,others=s.others,chosen=s.selected?.id;
-    if(!list.length&&!others.length&&!s.exports.length)return nothing;
+    if(!list.length&&!others.length)return nothing;
+    const film=(c:Clip)=>html`<video src=${safeVideoMediaUrl(c.sourceInfo?.url)+'#t=0.01'} muted playsinline preload="metadata" aria-hidden="true"></video>`;
     return html`<aside class="results">
-      ${list.map(c=>{
-        const preview=safeVideoMediaUrl(c.sourceInfo?.url);
-        const j=s.jobFor(c),active=c.id===chosen;
-        return html`<div><button aria-pressed=${active} @click=${()=>this.view.select(c)}>${preview?html`<video src=${preview+'#t=0.01'} loading="lazy" muted playsinline preload="metadata" aria-hidden="true"></video>`:nothing}${c.name}</button>
-          <small>${j?jobLabel(j.status,tr):''} ${j?.error||''}</small>
-            ${active&&j?.settings?html`<details><summary>${k('생성 정보','Generation details')}</summary>
-              <p>${j.settings.models?.primary} · ${j.settings.width} × ${j.settings.height} · ${j.settings.fps} fps · ${tr('seed')} ${j.settings.seed}</p>
-              <p>${j.settings.prompt}</p></details>`:nothing}
-            ${active&&s.canEdit()?html`<button @click=${()=>this.rename(c)}>${tr('renameClip')}</button>
-            ${j?.settings?html`<button data-cv-action="reuse" @click=${()=>void s.handoff('settings',{name:c.name,settings:j.settings,environmentId:j.environmentId}).catch(s.fail)}>${k('재사용','Reuse')}</button>`:nothing}
-            ${j?.files?.filter(f=>safeVideoMediaUrl(f.url)).map(f=>html`<a href=${f.url} download>${f.filename}</a>`)}
-            <button @click=${()=>{if(confirm(tr('removeTakeHelp')))s.remove(c)}}>${tr('removeTake')}</button>`:nothing}
-        </div>`;
-      })}
+      ${list.map(c=>{const j=s.jobFor(c);return railResult({id:c.id,title:j?.error||c.name,pressed:c.id===chosen,open:()=>this.view.select(c),
+        ...safeVideoMediaUrl(c.sourceInfo?.url)?{art:film(c)}:{name:j?jobLabel(j.status,tr):c.name}})})}
       ${this.recentRail.view(others.map(c=>{const job=s.jobFor(c),name=said(c,job);return {id:c.id,title:name,name,detail:made(job),pressed:c.id===chosen,
-        open:()=>this.view.select(c),art:html`<video src=${safeVideoMediaUrl(c.sourceInfo?.url)+'#t=0.01'} muted playsinline preload="metadata" aria-hidden="true"></video>`}}))}
-      ${s.exports.map(x=>html`<div>${jobLabel(x.status,tr)} · ${x.format}
-        ${safeVideoMediaUrl(x.url)?html`<a href=${x.url} download>${tr('downloadSequence')}</a>`:nothing}
-        ${x.status==='complete'&&x.saveStatus==='failed'&&x.outputAvailable!==false?html`<button @click=${()=>void s.exportCommand(x,'save').catch(s.fail)}>${tr('retrySave')}</button>`:nothing}
-        ${x.status==='complete'&&x.saveStatus==='saved'&&x.outputAvailable!==false?this.view.editButton(x.assetId):nothing}
-        ${['exporting','queued','running'].includes(x.status)?html`<button @click=${()=>void s.exportCommand(x,'cancel').catch(s.fail)}>${tr('cancel')}</button>`:nothing}
-      </div>`)}
+        open:()=>this.view.select(c),art:film(c)}}))}
     </aside>`;
   }
+  // What is in the picture is asked for only when nobody has said it yet. Afterwards it stands beside the picture in the references.
   private motion(){
-    const s=this.s,p=s.plan,line=s.moves?.line||'';
-    return html`${s.pictureId||p?html`<div class="motion-source">
-      <input maxlength="4000" aria-label=${k('장면 설명','Scene description')}
-        placeholder=${s.pictureId?k('그림 설명 · 비우면 동작을 풀 때 분석해요','Describe the image or analyze when planning'):k('장면에 있는 것','What is in the scene')}
-        ?disabled=${s.working||!s.canEdit()} .value=${live((s.pictureId?s.moves?.pictureText:s.moves?.given)||'')}
-        @input=${(e:Event)=>s.setDescription((e.target as HTMLInputElement).value)}>
-      ${p?html`<button @click=${()=>{s.resetMoves();s.changed()}} ?disabled=${!s.canEdit()||s.working}>${k('원래 문장','Original sentence')}</button>`:nothing}
-    </div>`:nothing}
+    const s=this.s,p=s.plan,line=s.moves?.line||'',closed=s.working||!s.canEdit();
+    return html`${s.pictureId&&!s.moves?.pictureText?html`<div class="motion-source">${this.view.description(k('그림 설명 · 비우면 동작을 풀 때 분석해요','Describe the image or analyze when planning'))}</div>`:nothing}
     ${p?.moves?.length?html`<div class="motion">
-      ${p.moves.map((m,i)=>html`<input aria-label=${m.en} title=${m.en} .value=${live(m.ko||m.en)} ?disabled=${s.working||!s.canEdit()}
+      ${s.pictureId?nothing:html`<input maxlength="4000" aria-label=${k('장면 설명','Scene description')} placeholder=${k('장면에 있는 것','What is in the scene')}
+        ?disabled=${closed} .value=${live(s.moves?.given||'')} @change=${(e:Event)=>s.setDescription((e.target as HTMLInputElement).value)}>`}
+      ${p.moves.map((m,i)=>html`<input aria-label=${m.en} title=${m.en} .value=${live(m.ko||m.en)} ?disabled=${closed}
         @keydown=${(e:KeyboardEvent)=>{if(e.isComposing)return;const field=e.target as HTMLInputElement;
           if(e.key==='Escape'){field.value=m.ko||m.en;e.stopPropagation()}else if(e.key==='Enter')field.blur()}}
         @change=${(e:Event)=>void s.motion((e.target as HTMLInputElement).value,this.brain,i).catch(s.fail)}>`)}
-      ${s.cameras.length?html`<select aria-label=${k('카메라','Camera')} ?disabled=${!s.canEdit()||s.working}
+      ${s.cameras.length?html`<select aria-label=${k('카메라','Camera')} ?disabled=${closed}
         @change=${(e:Event)=>void s.motion(line,this.brain,undefined,(e.target as HTMLSelectElement).value).catch(s.fail)}>
         ${s.cameras.map(c=>html`<option value=${c.id} ?selected=${c.id===p.camera}>${k(c.ko,c.en)||c.id}</option>`)}
       </select>`:nothing}
+      <button @click=${()=>{s.resetMoves();s.changed()}} ?disabled=${closed}>${k('원래 문장','Original sentence')}</button>
     </div>`:nothing}`;
   }
   private generate(){
     const s=this.s;
     const invalid=this.root.querySelector<HTMLInputElement>('.settings-pane input:invalid');
     if(invalid){void this.deck.show().then(()=>{invalid.closest('details')?.setAttribute('open','');invalid.reportValidity()});return}
+    this.view.closeReferences();this.rest.settle(this.root);
     void s.run().catch(s.fail);
   }
   private assistant(){
@@ -258,12 +276,14 @@ class CreateVideo extends LitElement {
     const s=this.s,d=s.draft;
     const quiet=!s.asked||engineDown(s.execution),prep=!quiet&&!s.environments.length?s.ctx.preparation?.(s.builtin):null;
     const why=s.error||(s.storageError?tr('storageError'):'')||[prep?.title,prep?.detail].filter(Boolean).join(' · ')||(quiet?'':s.reason);
-    return html`<section class="dock" ?data-expanded=${this.deck.open}>
+    const resting=this.rest.resting(!!s.selected||s.progress.active||s.work.jobIds.length>0);
+    return html`<section class="dock" ?data-expanded=${this.deck.open} ?data-resting=${resting}>
       ${this.deck.controls(this.settings.chips(s),keyed(s.work,this.settings.view(s,s.canEdit()?()=>{this.deck.close();this.root.querySelector<HTMLDialogElement>('[data-ideas]')?.showModal();void this.ideas.refresh().catch(s.fail)}:undefined)))}
-      ${this.view.references()}${this.motion()}
-      <textarea rows="1" class="prompt" data-cv-field="prompt" aria-label=${k('장면과 움직임','Scene and motion')} maxlength="16000" ?readonly=${!s.canEdit()}
+      ${this.view.references()}${resting?nothing:this.motion()}
+      <div class="line">${this.view.materials(()=>{this.deck.open=false})}
+      <textarea rows="1" class="prompt" @focus=${this.rest.wake} data-cv-field="prompt" aria-label=${k('장면과 움직임','Scene and motion')} maxlength="16000" ?readonly=${!s.canEdit()}
         placeholder=${k('무슨 일이 일어나나요? 한 줄이면 돼요','What happens? One line is enough')}
-        .value=${live(d.prompt)} @input=${(e:Event)=>{d.prompt=(e.target as HTMLTextAreaElement).value;s.changed()}}></textarea>
+        .value=${live(d.prompt)} @input=${(e:Event)=>{d.prompt=(e.target as HTMLTextAreaElement).value;s.changed()}}></textarea></div>
       <footer class="actions">
         <button class="unfold" ?disabled=${!s.canEdit()} @click=${()=>s.working?s.cancel():void s.motion(s.plan&&s.moves?.line||d.prompt,this.brain).catch(s.fail)}>${s.working?tr('cancel'):k('동작으로 풀기','Break into moves')}</button>
         <label>${k('푸는 AI','Writer')} · <select @change=${(e:Event)=>{this.brain=(e.target as HTMLSelectElement).value;try{s.ctx.storage?.setItem(writerKey,this.brain)}catch{s.storageError=true}}}>

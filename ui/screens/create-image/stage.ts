@@ -33,10 +33,7 @@ export const stageStyles=css`
   [role=alert] {color:var(--create-warning)}
   .history {position:absolute;top:70px;bottom:10px;left:calc(var(--work-inset) - min(172px,10vw));display:flex;flex-direction:column;gap:2px;width:min(11cqw,104px);overflow:auto;scrollbar-width:thin}
   .wash {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(78px);opacity:.28;pointer-events:none}
-  .result-frame {position:relative;display:grid;place-items:center;max-width:86%;max-height:calc(100% - 156px);min-height:0;grid-template-rows:minmax(0,1fr)}
-  .result-actions {position:absolute;left:calc(100% + 12px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;max-height:min(65vh,520px);overflow:auto;scrollbar-width:thin}
-  .result-actions :is(button,a) {width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:var(--radius-pill);color:var(--create-paper);background:var(--create-surface)}
-  .result-actions :is(button,a):hover {color:var(--color-accent);background:var(--create-line)}
+  .result-frame {max-width:86%;max-height:calc(100% - 100px)}
   .tiles img {width:100%;aspect-ratio:1;object-fit:cover;border-radius:var(--radius-8)}
   .proposals {position:absolute;bottom:calc(100% + 10px);left:0;display:flex;gap:8px;padding:8px;border-radius:var(--radius-12);background:var(--create-panel);max-width:100%;overflow:auto}
   .photo-view {display:grid;align-items:center;gap:24px;grid-template-columns:1fr 1fr;max-height:88%;max-width:1100px;overflow:auto}
@@ -51,12 +48,9 @@ export const stageStyles=css`
   .review button:hover:enabled {border-color:var(--syn-color-c0fff0)}
   .review button:disabled {color:var(--create-muted);cursor:progress}
   .result {max-height:100%;max-width:100%;object-fit:contain}
-  .large,.run-info {background:var(--create-panel);color:var(--create-paper);border:1px solid var(--create-line);padding:18px;border-radius:var(--radius-12)}
-  .large::backdrop,.run-info::backdrop {background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}
+  .large {background:var(--create-panel);color:var(--create-paper);border:1px solid var(--create-line);padding:18px;border-radius:var(--radius-12)}
+  .large::backdrop {background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}
   .large img {max-width:90vw;max-height:86vh;cursor:zoom-out}
-  .run-info {width:min(640px,88vw);max-height:78vh;overflow-wrap:anywhere}
-  .run-info p {white-space:pre-line}
-  .run-info button {float:right}
   .material-groups {display:flex;gap:12px;overflow:auto;white-space:nowrap;padding-block:10px}
   .material-groups [aria-pressed=true],.tiles [aria-pressed=true] {color:var(--color-accent)}
   .tiles svg,.bands {display:flex;width:100%;aspect-ratio:200/128;margin-bottom:8px;border-radius:var(--radius-8);overflow:hidden}
