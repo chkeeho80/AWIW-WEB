@@ -68,6 +68,14 @@ class EditImage extends LitElement{
       if(e.key!=='Escape'||e.isComposing||e.defaultPrevented||this.root.querySelector('dialog[open],:popover-open')||(!this.region&&!this.preview&&this.review==='edit'))return;
       this.review='edit';this.preview='';this.region=null;this.requestUpdate();
     },{signal});
+    const space=(e:KeyboardEvent)=>{
+      if(e.key!==' ')return;
+      if(e.type==='keyup')return this.surface.hold(false);
+      if(w.e.mode!=='basic'||!w.photo?.ready||this.review!=='edit'||this.root.querySelector('dialog[open]')||e.composedPath().some(x=>x instanceof HTMLElement&&x.matches('input,textarea,select,button,[contenteditable]')))return;
+      e.preventDefault();this.surface.hold(true);
+    };
+    window.addEventListener('keydown',space,{signal});window.addEventListener('keyup',space,{signal});
+    window.addEventListener('blur',()=>this.surface.hold(false),{signal});
     this.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()},{signal});
     this.addEventListener('drop',e=>{
       if(!e.dataTransfer?.files.length)return;
@@ -174,20 +182,30 @@ class EditImage extends LitElement{
     const w=this.w,b=w.basic;
     const s=this.surface;
     return html`<div class="native" @pointerdown=${s.pointer} @pointermove=${s.pointer} @pointerup=${s.pointer}
-      @pointercancel=${s.pointer} @lostpointercapture=${s.pointer} @wheel=${s.wheel}></div>
+      @pointercancel=${s.pointer} @lostpointercapture=${s.pointer} @wheel=${s.wheel} ?data-pan=${s.pan||s.space}></div>
       ${s.overlay()}
       ${this.review==='edit'?signatureLayer(this.stamp(),(signature:object)=>{b.signature=signature;w.touch()}):
       html`<div class="cover ${this.review==='split'?'split':''}">${this.review==='preview'?html`<img alt="" src=${this.preview}>`:this.originalCanvas}</div>
         ${this.review==='split'?html`<button class="divider" aria-label=${tr('비교 경계','Compare')} @pointerdown=${this.slide} @pointermove=${this.slide}
           @keydown=${(e:KeyboardEvent)=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){this.split=Math.min(100,Math.max(0,this.split+(e.key==='ArrowLeft'?-2:2)));this.requestUpdate()}}}></button>`:nothing}`}`;
   }
+  private peek=false;
+  // Holding the result shows the picture it was made from; letting go brings the result back.
+  private hold=(e:PointerEvent)=>{
+    const on=e.type==='pointerdown';
+    if(on&&(e.button!==0||!this.w.ai.candidate||this.w.ai.compare)||on===this.peek)return;
+    if(on){e.preventDefault();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}
+    this.peek=on;this.requestUpdate();
+  };
   private aiPicture(){
     const w=this.w,a=w.ai;
     const {width,height}=a.source,at=(x:number,y:number)=>({left:100*x/width+'%',top:100*y/height+'%'});
     const crop=this.region?.crop;
-    return html`<div class="ai-board">${keyed(a.candidate?.id||a.source.url,html`<img src=${a.candidate&&!a.compare?a.candidate.url:a.source.url} alt=${a.source.name}>`)}
+    return html`<div class="ai-board">${keyed(a.candidate?.id||a.source.url,html`<img src=${a.candidate&&!a.compare&&!this.peek?a.candidate.url:a.source.url} alt=${a.source.name}
+      @pointerdown=${this.hold} @pointerup=${this.hold} @pointercancel=${this.hold} @lostpointercapture=${this.hold}>`)}
       <canvas ?hidden=${!!a.candidate||a.generationMode!=='masked'} @pointerdown=${this.stroke} @pointermove=${this.stroke}
        @pointerup=${this.stroke} @pointercancel=${this.stroke} @lostpointercapture=${this.stroke}
+       @wheel=${(e:WheelEvent)=>{if(w.enabled&&!a.candidate&&this.mask.resize(e,a))this.requestUpdate()}}
        @pointerleave=${()=>{this.root.querySelector<HTMLElement>('.brush')!.hidden=true}}></canvas>
       <i class="brush" hidden></i>
       <div class="sheet" ?data-working=${w.running}>

@@ -30,6 +30,7 @@ import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, materialIllustration } from '../
 import { restoreImageMaterials } from '../../../shared/image-materials.js';
 import {outputSubfolder} from '../../data/creation-context.ts';
 import '../../parts/create/comfy-off.ts';
+import { wheelSideways } from '../../parts/wheel-sideways.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import { koEn, t } from '../../../shared/i18n.js';
 import '../../../shared/locales/composer-image-materials.js';
@@ -258,9 +259,9 @@ class CreateImage extends LitElement {
           @input=${(e:Event)=>{this.query=(e.target as HTMLInputElement).value;this.requestUpdate()}}>
         <button @click=${()=>this.take(key)}>${tr('remove')}</button>
         <button aria-label=${tr('close')} @click=${()=>{this.category='';this.requestUpdate()}}>×</button></header>
-      ${groups.length?html`<div class="material-groups">${['',...groups].map(group=>html`<button aria-pressed=${this.group===group}
+      ${groups.length?html`<div class="material-groups" @wheel=${wheelSideways}>${['',...groups].map(group=>html`<button aria-pressed=${this.group===group}
         @click=${()=>{this.group=group;this.requestUpdate()}}>${group.replace(/ Style$/,'')||materialLabel('all')}</button>`)}</div>`:nothing}
-      <div class="tiles">${choices.map(row=>{
+      <div class="tiles" @wheel=${wheelSideways}>${choices.map(row=>{
         const active=s.work.materials.some(m=>m.sourceType===key&&m.sourceId===row.id);
         return html`<button aria-pressed=${active} title=${s.material(key,row).text} @click=${()=>this.take(key,active?undefined:row)}>
           ${picture(row)}${koEn(row.nameKo||row.name,row.name)}</button>`;

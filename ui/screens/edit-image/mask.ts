@@ -45,6 +45,25 @@ export class SelectionMask{
     const image=new Image();image.src=a.maskDataUrl;await image.decode();
     if(own===this.read&&image.width===el.width&&image.height===el.height){ctx.drawImage(image,0,0);this.display(el,a)}
   }
+  // The ring follows the pointer at the brush's real size on the picture; null when the pointer is off the picture.
+  private ring(e:MouseEvent,a:Selection){
+    const el=e.currentTarget as HTMLCanvasElement;
+    const outer=el.getBoundingClientRect(),rect=fitted({clientWidth:outer.width,clientHeight:outer.height},a.source);
+    const point=imageEditorPoint(e,{...rect,left:outer.left+rect.left,top:outer.top+rect.top},a.source);
+    const cursor=el.parentElement!.querySelector<HTMLElement>('.brush')!;
+    cursor.hidden=!point||!['paint','erase'].includes(a.tool);
+    const scale=el.clientWidth/outer.width;
+    cursor.style.left=(e.clientX-outer.left)*scale+'px';
+    cursor.style.top=(e.clientY-outer.top)*scale+'px';
+    cursor.style.width=a.brushSize*rect.width/a.source.width*scale+'px';
+    return point;
+  }
+  resize(e:WheelEvent,a:Selection){
+    if(!['paint','erase'].includes(a.tool)||!e.deltaY)return false;
+    e.preventDefault();
+    a.brushSize=Math.max(4,Math.min(240,a.brushSize+(e.deltaY<0?6:-6)));
+    this.ring(e,a);return true;
+  }
   stroke(e:PointerEvent,a:Selection,segment:(points:Selection['points'])=>void,save:(url:string)=>void){
     const el=e.currentTarget as HTMLCanvasElement;
     if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){
@@ -52,15 +71,8 @@ export class SelectionMask{
       this.last=undefined;this.drawn=false;return;
     }
 
-    const outer=el.getBoundingClientRect(),rect=fitted({clientWidth:outer.width,clientHeight:outer.height},a.source);
-    const point=imageEditorPoint(e,{...rect,left:outer.left+rect.left,top:outer.top+rect.top},a.source);
-    const cursor=el.parentElement!.querySelector<HTMLElement>('.brush')!;
-    cursor.hidden=!point||!['paint','erase'].includes(a.tool);
+    const point=this.ring(e,a);
     if(!point)return;
-    const scale=el.clientWidth/outer.width;
-    cursor.style.left=(e.clientX-outer.left)*scale+'px';
-    cursor.style.top=(e.clientY-outer.top)*scale+'px';
-    cursor.style.width=a.brushSize*rect.width/a.source.width*scale+'px';
     if(e.type==='pointerdown'){
       if(e.button!==0||!e.isPrimary)return;
       if(['include','exclude'].includes(a.tool)){

@@ -6,9 +6,13 @@ import {imageAdjustmentFields} from '../../../shared/image-adjustment-fields.js'
 import {getLocale,koEn as tr} from '../../../shared/i18n.js';
 
 export class Surface{
-  constructor(view){this.view=view}
+  constructor(view){
+    this.view=view;
+    // Heard before the picture engine, which would otherwise zoom once more from its own wheel and drag its handles while the view is moved.
+    this.wheel.capture=this.pointer.capture=true;
+  }
   dispose(){
-    this.end();this.pan=false;
+    this.end();this.pan=this.space=false;
     cancelAnimationFrame(this.frame);cancelAnimationFrame(this.plotFrame);this.grid=null;this.state=null;this.sample=null;this.plot=null;
   }
   get field(){return imageAdjustmentFields.find(x=>x.key===this.view.field)}
@@ -26,6 +30,11 @@ export class Surface{
     this.hud=next;this.view.w.photo.setPhoto(key,next);
     this.view.requestUpdate();
   }
+  // Space held: the picture moves instead of the value, until the key comes up or the window loses focus.
+  hold(on){
+    if(on===!!this.space)return;
+    this.space=on;this.view.requestUpdate();
+  }
   pointer=e=>{
     const {w}=this.view,el=e.currentTarget;
     if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){
@@ -38,9 +47,10 @@ export class Surface{
     }
     if(!w.enabled||!w.photo?.ready||!e.isPrimary)return;
     if(e.type==='pointerdown'){
-      const pan=e.button===1||this.pan||e.shiftKey;
+      const pan=e.button===1||this.pan||this.space||e.shiftKey;
       if(!pan&&(e.button!==0||!this.tuning||e.metaKey||e.ctrlKey))return;
       if(w.photo.crop?.view==='crop')return;
+      if(pan)e.stopPropagation();
       this.end();el.setPointerCapture(e.pointerId);
       this.drag={id:e.pointerId,x:e.clientX,start:w.photo.adjustment(this.field.key),pan};
       if(!pan)this.hold=setTimeout(()=>{
@@ -62,8 +72,13 @@ export class Surface{
   wheel=e=>{
     const {w}=this.view;
     if(!w.enabled||!w.photo?.ready||this.view.review!=='edit')return;
-    e.preventDefault();
-    if(!e.shiftKey||!this.tuning){w.photo.viewport.zoomBy(e.deltaY<0?1.12:.89);return}
+    e.preventDefault();e.stopPropagation();
+    if(!e.shiftKey||!this.tuning){
+      // The point under the pointer stays where it is; the shell may scale the page, so the anchor goes back to layout pixels.
+      const stage=e.currentTarget.querySelector('.konvajs-content')||e.currentTarget,r=stage.getBoundingClientRect(),scale=r.width/stage.clientWidth;
+      const step=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?stage.clientHeight:1)*.0012;
+      w.photo.viewport.zoomBy(Math.exp(-Math.max(-.6,Math.min(.6,step))),{x:(e.clientX-r.left)/scale,y:(e.clientY-r.top)/scale});return;
+    }
     const {key,min,max,step=1}=this.field;
     this.set((this.hud??w.photo.adjustment(key))+((e.deltaY||e.deltaX)<0?1:-1)*step*(max-min>50?2:1));
     clearTimeout(this.fade);this.fade=setTimeout(this.end,700);
@@ -82,7 +97,7 @@ export class Surface{
     return this.hud==null?nothing:html`<output class="meter">${this.label}<strong>${this.hud>0?'+':''}${this.hud}</strong><i style=${styleMap({'--progress':100*(this.hud-this.field.min)/(this.field.max-this.field.min)+'%'})}></i></output>`;
   }
   hint(){
-    return this.tuning&&!this.pan&&this.view.w.photo?.ready?html`<span class="hint">${tr('그림 위에서 좌우로 끌기 · '+this.label+' · 누르고 있으면 원본','Drag across the picture · '+this.label+' · hold for original')}</span>`:nothing;
+    return this.tuning&&!this.pan&&!this.space&&this.view.w.photo?.ready?html`<span class="hint">${tr('그림 위에서 좌우로 끌기 · '+this.label+' · 누르고 있으면 원본','Drag across the picture · '+this.label+' · hold for original')}</span>`:nothing;
   }
   refresh(){
     const {w,tool,shadowRoot:root,review,preview}=this.view,p=w?.photo;

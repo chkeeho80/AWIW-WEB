@@ -23,6 +23,8 @@ main {height:100%;position:relative;isolation:isolate;overflow:hidden;background
 .stage {position:relative;overflow:hidden;min-height:0;min-width:0;touch-action:none}
 .native,.FIE_root,.FIE_main-container,.FIE_editor-content,.FIE_canvas-container,.FIE_canvas-node {width:100%;height:100%;overflow:hidden;display:block}
 .FIE_tabs,.FIE_tabs-drawer,.FIE_topbar,.FIE_tools-bar,.FIE_watermark {display:none}
+.native[data-pan] .konvajs-content {cursor:grab}
+.native[data-pan]:active .konvajs-content {cursor:grabbing}
 .konvajs-content {position:relative;outline:0}
 .cover,.ai-board {position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .cover {pointer-events:none}
