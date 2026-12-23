@@ -174,7 +174,7 @@ export class ComfyShell extends LitElement {
     }
     if (this.leaf === 'workspace') {
       const { context } = this;
-      return { environment: () => this.current, toast: context.toast, navigate: context.navigate, chooseAsset: context.chooseAsset, chooseLora: context.chooseLora,
+      return { environment: () => this.current, toast: context.toast, navigate: context.navigate, chooseAsset: context.chooseAsset,
         connectionChecked: (row: EnvironmentRow) => this.connectionChecked(row), placeCanvas: context.placeCanvas, pageClass: context.pageClass,
         nodeTools: this.params.get('setup') === 'nodes' };
     }

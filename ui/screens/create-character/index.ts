@@ -12,7 +12,7 @@ import {createStyles} from '../../parts/create/stage.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import {workStyles} from '../../parts/create/work-menu.ts';
-import {LoraPicker,pickerStyles} from '../../parts/create/lora-picker.ts';
+import {LoraPicker} from '../../parts/create/lora-picker.ts';
 import {CharacterSession,type CharacterContext,type Picture} from '../../data/create-character.ts';
 import {Appearance,archive,raw} from './appearance.ts';
 import {room,roomActions,roomControls,roomMenu,referenceInput,useView} from './room.ts';
@@ -21,7 +21,7 @@ import {settings} from './settings.ts';
 import {styles} from './styles.ts';
 
 class CreateCharacter extends LitElement{
-  static styles=[base,controls,createStyles,workStyles,pickerStyles,styles];
+  static styles=[base,controls,createStyles,workStyles,styles];
   private get root(){return this.shadowRoot!}
   private events=new AbortController();
   private look=new Appearance();

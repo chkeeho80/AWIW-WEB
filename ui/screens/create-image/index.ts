@@ -3,7 +3,7 @@ import {keyed} from 'lit/directives/keyed.js';
 import {describeSavedWork} from '../../../shared/composer-work-summary.js';
 import { live } from 'lit/directives/live.js';
 import { styleMap } from 'lit/directives/style-map.js';
-import {openLocalAi,localAiLabel} from '../../data/local-ai-setup.ts';
+import {openLocalAi,localAiLabel} from '../../parts/local-ai/window.ts';
 import {imageProgress,jobLabel} from '../../parts/create/generation-progress.ts';
 import { base,motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';

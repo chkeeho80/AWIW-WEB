@@ -19,9 +19,8 @@ export type SettingsContext = {
   toast(text: string, options?: { kind?: 'success' | 'error' | 'info' }): void;
   navigate(category: string, leaf: string): void;
   /** The window that chooses and prepares the AI on this PC (shared with the make screens). */
-  openLocalAi(): void;
   screen: ScreenPreferences;
-  /** The app's one folder window (src/folder-picker.js with shortcuts): the downloads page chooses its folders in it. */
+  /** The app's one folder window (ui/parts/folder-window): the downloads page chooses its folders in it. */
   chooseFolder: ChooseFolder;
   /** The address this window was opened at (connecting to Google starts only at http://127.0.0.1:4173). */
   origin(): string;

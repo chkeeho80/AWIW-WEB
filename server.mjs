@@ -36,7 +36,6 @@ import { createHomeMedia } from './backend/home-media.mjs';
 import { createHomeCreate } from './backend/home-create.mjs';
 import { createVideoMovesService } from './backend/video-moves.mjs';
 import { createAiBrain } from './backend/ai-brain.mjs';
-import { createNativeFolderPicker } from './backend/native-folder-picker.mjs';
 import { registerSourceBatch } from './backend/source-registration.mjs';
 import { createCivitaiService } from './backend/civitai.mjs';
 import { createStorageCleanupService } from './backend/storage-cleanup-service.mjs';
@@ -222,12 +221,12 @@ async function serveHandle(request,response,file){
 }
 // Close consumers before the services they use. Activity remains available
 // while final job states are persisted; its polling stops before workers close.
-const appCloseOrder = ['httpStop','storageCleanup','folderPicker','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeAnalytics','youtube',
+const appCloseOrder = ['httpStop','storageCleanup','requestProducersStop','appUpdates','remoteAiConnections','aiConnections','mcpOperations','httpDrain','synavique','mcpAudit','activityObserver','settings','youtubeActionCards','youtubeUploadCards','youtubeAnalytics','youtube',
   'environmentMigration','modelAssetCatalog','modelRoleOverrides','modelNotes','hashEnrichment','components','characterPermanentDelete','assetDeletions','assetMoves','assetProvenance','characterPacks','characterMcp','characterCutout','characterFaceSimilarity','assetMediaAnalysis','mcpComposers','mcpImageEditSave','mcpAssets',
   'modelHub','studio','updates','curateImagePreview','curate','modelActions','imagePostprocessingHdr','imagePostprocessing','editVideo','imageEditPromptAssist','imageEditGuidance','imageRemix','directorCanvas','videoIdeas','voice','comfy','executionEnvironments','gallery','civitai',
   'musicAi','promptAi','characterStudio','composerWorks','reminique','memoryHistory','library','activity'];
 
-export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},nativeFolderPicker,serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
+export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root,'.awiw-data'),appRoot=root,civitaiOptions={},hashEnrichmentOptions={},promptAiOptions={},modelHubOptions={},provenanceOptions={},synaviqueOptions={},serviceFactories={},httpShutdownOptions={},appRuntime={}}={}) {
   const lifecycle=createServiceLifecycle({order:appCloseOrder});
   const servePreview=createComfyPreviewResponder();
   const start=(name,factory,options)=>lifecycle.start(name,()=> (serviceFactories[name]||factory)(options));
@@ -299,8 +298,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   let importingActivity=true;
   const reviews=memoryHistory.modelExperience.resultReviews;
   const onActivity=event=>activity.capture({...event,imported:importingActivity});
-  const folderPicker=nativeFolderPicker||createNativeFolderPicker();
-  lifecycle.register('folderPicker',()=>folderPicker.close());
   const library=await start('library',createLibrary,{dataDir:resolve(dataDir),onActivity});
   const videoModelPresets=createVideoModelPresets({dataDir:resolve(dataDir)});
   let gallery,resolveCharacterOutput,comfy;
@@ -941,18 +938,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           const controller=new AbortController(),abort=()=>controller.abort();response.once('close',abort);
           try{send(request,response,200,await discoverAssetFolders({appRoot:resolve(appRoot),signal:controller.signal,registered:async()=>({models:library.listSources().map(source=>source.path),images:gallery.listSources().map(source=>source.path)})}));}
           finally{response.removeListener('close',abort);}
-          return;
-        }
-        if(pathname==='/api/directories/pick'){
-          if(method!=='POST')throw failure(405,'Method not allowed');
-          if(body.initialPath!==undefined&&(typeof body.initialPath!=='string'||body.initialPath.length>32768))throw failure(400,'Enter a valid initial folder path.');
-          const controller=new AbortController(),abort=()=>controller.abort();
-          request.once('aborted',abort);response.once('close',abort);
-          if(request.aborted||response.destroyed)controller.abort();
-          try {
-            const result=await folderPicker.pick({initialPath:body.initialPath||'',signal:controller.signal});
-            if(!response.destroyed)send(request,response,200,result);
-          } finally {request.removeListener('aborted',abort);response.removeListener('close',abort);}
           return;
         }
         if(pathname==='/api/model-sources/batch'){

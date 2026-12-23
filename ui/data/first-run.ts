@@ -29,11 +29,7 @@ export const welcomeData=(signal:AbortSignal)=>{
   const read=(url:string)=>appRequest(url,{signal,cache:'no-store'});
   return {
     usualPlaces:async():Promise<FoundFolder[]>=>(await read('/api/asset-folders/discover')).items||[],
-    /** Opens the folder window of this PC; nothing when it was closed without a choice. */
-    async pickFolder():Promise<FoundFolder|null>{
-      const {path}=await appRequest('/api/directories/pick',{body:{},signal})||{};
-      return path?read('/api/asset-folders/inspect?'+new URLSearchParams({path})):null;
-    },
+    inspectFolder:(path:string):Promise<FoundFolder>=>read('/api/asset-folders/inspect?'+new URLSearchParams({path})),
     /** Registers the folders and gives back the ids of the new sources. */
     async bring(models:string[],images:string[]):Promise<string[]>{
       const replies=await Promise.all([models.length&&post('/api/model-sources/batch',{paths:models,autoSync:true}),images.length&&post('/api/gallery/sources/batch',{paths:images})]);

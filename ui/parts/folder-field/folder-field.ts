@@ -1,5 +1,5 @@
 // A folder path field and its "browse" word on one line. Browsing calls the folder chooser the screen hands over
-// (today the app's one folder window, src/folder-picker.js, passed in by the old ComfyUI shell); the word waits while
+// (the app's one folder window, ui/parts/folder-window); the word waits while
 // the window is open, focus comes back to it after, and a cancelled choice changes nothing.
 // With `clear-label` a second word empties the field (an empty folder means "use the inherited one" on the downloads page).
 // With `box` it takes the squarer, smaller field of the settings pages and the words sit beside it; `shortcuts` (folders the

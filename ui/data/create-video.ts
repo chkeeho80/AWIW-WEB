@@ -109,7 +109,7 @@ export class VideoSession {
   get owner(){return this.work.sourceEnvironmentId||this.work.environmentId}
   get uncertain(){return this.work.generationUncertain}
   get recipe(){return this.recipes.find(r=>r.id===this.draft.recipeId)}
-  get loraSource(){return createLoraSource(()=>this.draft,()=>this.execution,()=>[this.draft.models.primary,this.draft.models.secondary].filter(Boolean),this.ctx.fetcher||fetch,this.signal,tr('unavailable'))}
+  get loraSource(){return createLoraSource(()=>this.draft,()=>this.execution,()=>[this.draft.models.primary,this.draft.models.secondary].filter(Boolean),this.signal,this.ctx.fetcher)}
   get running(){return this.jobs.find(active)}
   get exporting(){return this.exports.some(x=>['queued','running','exporting'].includes(x.status))}
   get busy(){return this.submitting||this.canceling||this.transition||!!this.running||this.exporting}

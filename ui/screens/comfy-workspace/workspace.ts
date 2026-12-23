@@ -33,7 +33,7 @@ import './windows/check.ts';
 import { nodeGuideWindow } from './windows/node-guide.ts';
 import { nodePackWindow, packReady } from './windows/node-pack.ts';
 import './windows/templates.ts';
-import type { Availability, ChooseLora, TemplatesHost } from './windows/templates.ts';
+import type { Availability, TemplatesHost } from './windows/templates.ts';
 import { acceptDraft, freshForm, type Form } from './windows/templates-view.ts';
 
 export type WorkspaceContext = {
@@ -44,8 +44,6 @@ export type WorkspaceContext = {
   /** The app's asset window. `use` works with the chosen picture while the window stays open: true closes it, false
    *  keeps it open saying it could not open, null keeps it open quietly (old picturePicker onChoose). */
   chooseAsset(request: { mediaType: 'image'; workflowFilter: 'present'; words(key: string): string | undefined; use(chosen: { assetId?: string }): Promise<boolean | null> }): Promise<unknown>;
-  /** The app's LoRA dial, the same as Create › Image (src/composer-lora-picker.js): the new workflow window adds LoRAs with it. */
-  chooseLora?: ChooseLora;
   /** A connection check answered: the shell updates the list row and the app's engine state. */
   connectionChecked(row: EnvironmentRow): void;
   /** ?setup=nodes: the node pack window opens at once (a make screen's "prepare nodes"). */
@@ -161,7 +159,6 @@ export class ComfyWorkspace extends LitElement {
   }
   private readonly templatesHost: TemplatesHost = {
     check: () => this.availability(), nodesReady: () => this.nodesReady(),
-    chooseLora: request => this.context.chooseLora?.(request),
   };
   /** New workflow: the connection, then the node pack, then the window (old W:234-240). */
   private async newWorkflow() {

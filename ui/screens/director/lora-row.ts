@@ -9,7 +9,6 @@ import { loraModel } from './making-engine.ts';
 import { tr } from './words.ts';
 
 const MOST = 8;
-const same = (a: string, b: string) => a.replaceAll('\\', '/').toLowerCase() === b.replaceAll('\\', '/').toLowerCase();
 
 export class LoraRow {
   static styles = css`
@@ -32,13 +31,12 @@ export class LoraRow {
 
   /** What the picker asks: a model known only by its family is named by us, so the family's LoRAs still come first. */
   #source(desk: Desk, card: Card) {
-    const { name, base, files } = loraModel(desk, card), source = desk.boards.loraSource(() => files, () => card, tr('error'));
+    const { name, base, files } = loraModel(desk, card), source = desk.boards.loraSource(() => files, () => card);
     return { ...source, baseModel: async () => files.length ? source.baseModel() : { displayName: name, base } as LoraDetails };
   }
   #add(desk: Desk, card: Card) {
     return (name: string) => {
       const loras = card.loras || [];
-      if (loras.some(row => same(row.name, name))) return true;
       if (loras.length >= MOST) { desk.toast(tr('loraLimit'), { kind: 'error' }); return false; }
       desk.setLoras(card, [...loras, { name, strength: 1 }]);
       return true;
@@ -54,7 +52,7 @@ export class LoraRow {
       ${loras.map((row, index) => html`<span class="lora" title=${row.name}><b class="cut">${fileStem(row.name)}</b>
         <input type="number" step=".05" min="-4" max="4" .value=${String(row.strength)} aria-label=${tr('loraWeight', { name: fileStem(row.name) })} @change=${this.#weigh(desk, row)}>
         <button type="button" title=${tr('loraRemove', { name: fileStem(row.name) })} aria-label=${tr('loraRemove', { name: fileStem(row.name) })} @click=${() => desk.setLoras(card, loras.filter((_, at) => at !== index))}>×</button></span>`)}
-      ${loras.length < MOST ? this.#picker.view(this.#source(desk, card), video ? this.#videoFiles : desk.boards.imageLoras, this.#add(desk, card), tr('loraAdd')) : ''}
+      ${loras.length < MOST ? this.#picker.view(this.#source(desk, card), video ? this.#videoFiles : desk.boards.imageLoras, loras, this.#add(desk, card), tr('loraAdd')) : ''}
       ${loras.length ? '' : html`<span class="note">${tr(video && card.videoModel ? 'lorasOwnModel' : 'lorasNone')}</span>`}</div>`;
   }
 }

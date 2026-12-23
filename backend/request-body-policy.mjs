@@ -35,7 +35,6 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, voiceUplo
   if (/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)) return audioUploadJsonLimit;
   if (/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)) return Math.ceil(64 * 1024 * 1024 / 3) * 4 + 16384;
   if (/^\/api\/asset-(?:moves|deletions)\//.test(pathname)) return 256 * 1024;
-  if (pathname === '/api/directories/pick') return 64 * 1024;
   if (/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)) return 4 * 1024 * 1024;
   if (/^\/api\/civitai\/studio\/drafts\/[^/]+\/attachments$/.test(pathname)) return 42 * 1024 * 1024;
   if (/^\/api\/(comfy|prompts|gallery|civitai)(\/|$)/.test(pathname)) return 16 * 1024 * 1024;

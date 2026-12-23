@@ -409,8 +409,8 @@ export class DirectorBoards {
     this.#changed('setup');
   }
   /** What the LoRA picker asks of the library: a model's family, its LoRAs, and putting one on this computer's engine. */
-  loraSource(models: () => string[], owner: () => object, missing: string) {
-    return createLoraSource(owner, () => this.board?.environmentId || '', models, this.#options.fetcher || fetch, this.#controller!.signal, missing);
+  loraSource(models: () => string[], owner: () => object) {
+    return createLoraSource(owner, () => this.board?.environmentId || '', models, this.#controller!.signal, this.#options.fetcher);
   }
   async videoLoras() {
     const { environmentId } = this.board!;

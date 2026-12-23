@@ -14,7 +14,6 @@ import {createImageEditSourcePicker} from '../ui/parts/asset-picker/index.ts';
 import * as character from './character-edit-session.js';
 import {environmentList} from '../ui/data/comfy-environments.ts';
 import {builtinPreparationHint, readBuiltinPreparation} from '../shared/comfy-preparation.js';
-import {createCharacterDeletionDialog} from './character-delete-dialog.js';
 import {sourceProgress} from './asset-progress.js';
 import {relatedPreviewUrl} from './related-assets.js';
 import {iconPath} from './icons.js';
@@ -58,8 +57,7 @@ export const characterContext=shell=>({...workContext(shell,'character'),
 export const libraryContext=shell=>({...shell,iconPath,sourceProgress,previewUrl:relatedPreviewUrl,imageGenerationSettings,
   memoryIcon:()=>svg`${unsafeSVG(memoryIcon)}`,
   openReminique:request=>openReminique({esc:escapeHtml,...request}),
-  lifecycle:value=>createCharacterStudioApi({fetcher}).lifecycle(value),
-  deletion:isCurrent=>createCharacterDeletionDialog({getRoot:()=>document.body,isCurrent,escapeHtml,fetcher})});
+  lifecycle:value=>createCharacterStudioApi({fetcher}).lifecycle(value)});
 export const talkContext=shell=>({...shell,iconPath,createPicker:createImageEditSourcePicker,mountAssistantPairs});
 export const directorContext=shell=>({...shell,iconPath,recallFor:createDirectorRecall});
 export const homeContext=shell=>({...shell,pictureChoice,pictureWriter,writerLabel,reviewLabel,reviewCues,variationPicker,
