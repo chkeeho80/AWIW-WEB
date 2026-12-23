@@ -84,7 +84,7 @@ export async function createVideoReferenceSources({ directory, sharedDirectory, 
     const id = 'video_ref_' + randomUUID(), original = owned(id, '.original'), extension = mediaType === 'video' ? '.mp4' : '.wav', output = owned(id, extension);
     let committed = false;
     try {
-      await writeSharedFile(sharedDirectory, original, buffer, digest(buffer));
+      await fs.writeFile(original, buffer, { flag: 'wx' }); // for ffmpeg only; gone once the reference is made
       const metadata = await probe(original), video = metadata.streams?.find(item => item.codec_type === 'video'), audio = metadata.streams?.find(item => item.codec_type === 'audio');
       const stream = mediaType === 'video' ? video : audio, originalDuration = Number(stream?.duration || metadata.format?.duration);
       if (!stream || !Number.isFinite(originalDuration) || originalDuration <= 0 || originalDuration > 14400
@@ -114,8 +114,9 @@ export async function createVideoReferenceSources({ directory, sharedDirectory, 
       await fs.unlink(output); await writeSharedFile(sharedDirectory, output, bytes, value.revision);
       await checkRoot(); await fs.writeFile(owned(id, '.json'), JSON.stringify(value), { flag: 'wx', mode: 0o600 }); committed = true; return dto(value);
     } finally {
-      // Only uncommitted files of this newly allocated ID are removed.
-      if (!committed) { await fs.unlink(output).catch(error => { if (error.code !== 'ENOENT') throw error; }); await fs.unlink(original).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
+      // Only files of this newly allocated ID are removed.
+      await fs.rm(original, { force: true, maxRetries: 5, retryDelay: 50 });
+      if (!committed) await fs.rm(output, { force: true, maxRetries: 5, retryDelay: 50 });
     }
   }
   function run(operation) { if (closed) return Promise.reject(fail(503, 'Reference storage is shutting down.')); const promise = Promise.resolve().then(operation); pending.add(promise); promise.finally(() => pending.delete(promise)).catch(() => {}); return promise; }
