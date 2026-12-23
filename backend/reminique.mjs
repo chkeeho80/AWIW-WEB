@@ -476,63 +476,71 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         omitted??=new Set([...reference.read().excluded,...controls.hidden()]);
         return dreams?.impressions.frameColors(asset,kind,omitted);
       };
-      const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback,videoInputs:libraryOrigin && 'all'}) : null;
-      const tests=trends||collector ? await verifiedTests(dataDir) : null;
-      const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
-      const groups=trends ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;
-      const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded,
-        groups,picks=>editMemory.resolve(groups,picks,pictureReferences(collector?.catalog))) : null;
-      const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
-      signal?.throwIfAborted();
-      const picture = id && image(id, imagesOnly);
-      if (id && excluded.has(id)) return { data: { id, name: picture.name, media:picture.media, excluded:true, items:[], next:null } };
-      const pending = [];
-      const filmLinks = canvas.reminiqueReferences(pending,collector?.film);
-      if (!collector) {
-        if (space || history) throw fail(503, 'Memory map is unavailable.');
-        sync([...talks.reminiqueReferences(), ...filmLinks]);
-        return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
+      return readView(true);
+      async function readView(canRetry) {
+        const collector = !imagesOnly && creations ? creationGraph({identifyReceipts:flashback,videoInputs:libraryOrigin && 'all'}) : null;
+        const tests=trends||collector ? await verifiedTests(dataDir) : null;
+        const evidence = trends ? evidenceSources(tests,jobEvidence?.()) : null;
+        const groups=trends ? await gallery.reminiqueImageGroups?.({excluded,tests,signal}) : undefined;
+        const patterns = trends ? createPatternReader(query.get('timeZone'),Date.now(),samples,evidence,brief?null:reference.read().excluded,
+          groups,picks=>editMemory.resolve(groups,picks,pictureReferences(collector?.catalog))) : null;
+        const [talks, canvas, providers] = await Promise.all([conversations(), films(), collector && creations(collector)]);
+        signal?.throwIfAborted();
+        const picture = id && image(id, imagesOnly);
+        if (id && excluded.has(id)) return { data: { id, name: picture.name, media:picture.media, excluded:true, items:[], next:null } };
+        const pending = [];
+        const filmLinks = canvas.reminiqueReferences(pending,collector?.film);
+        if (!collector) {
+          if (space || history) throw fail(503, 'Memory map is unavailable.');
+          sync([...talks.reminiqueReferences(), ...filmLinks]);
+          return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
+        }
+        gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
+          collector.receipt(kind,id,info,modified);
+          patterns.receipt(kind,id,info);
+        } : collector.receipt,evidence,{tests,earlier:history ? undefined : collector.earlier,includeFilmArchive:!history});
+        const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
+        const incomplete = reads.some(row => row.status === 'rejected');
+        signal?.throwIfAborted();
+        if (id && excluded.has(id)) return { data:{id,name:picture.name,media:picture.media,excluded:true,items:[],next:null} };
+        // Model discovery may invalidate image groups during any of the awaits above.
+        // Rebuild the related receipts and groups together before publishing links
+        // or counting votes. Keep the original request's sharing revisions.
+        const stale=trends && gallery.reminiqueImageGroups && !groups?.();
+        if (stale && canRetry) return readView(false);
+        const sources = [...talks.reminiqueReferences(), ...filmLinks];
+        const resolve=ids=>gallery.reminiqueAssets(ids,tests);
+        const graph = collector.finish({ resolve, excluded, other:sources,
+          includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
+        // Only the library views consume links, and each refreshes them before use.
+        if (!brief && !stale) sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
+        const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve,query,flashback,brief,
+          patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
+            .filter(a=>a.availability==='available' && a.signature).map(a=>{
+              if (evidence?.checkRevisions) evidence.catalog(a);
+              return [a.id,receiptKey(a.signature)];
+            }))})
+          : space ? memorySpace(graph, sources, talks)
+          : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
+        if (stale || incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
+        if (patterns && (data.incomplete || data.partial)) {
+          data.items=[];
+          delete data.styleCombinations;
+        }
+        if (patterns && talks.reasons) {
+          const reasons=talks.reasons.read(data.hidden,!brief);
+          applyReasons(data,reasons,reasons.enabled?continuity?.preferenceSignals():[]);
+          if (!brief) data.reasons=reasons;
+        }
+        if (external) {
+          const settings=sharing.read(),prefs=reference.read();
+          if (settings.revision!==revision || prefs.revision!==autoRevision || !settings.enabled || !settings.recording)
+            return {data:{status:'unavailable'}};
+          return {data:externalContext(data,domain,prefs)};
+        }
+        if (brief) return {data:{...creativeBrief(data),reference:reference.read()}};
+        return { data };
       }
-      gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
-        collector.receipt(kind,id,info,modified);
-        patterns.receipt(kind,id,info);
-      } : collector.receipt,evidence,{tests,earlier:history ? undefined : collector.earlier,includeFilmArchive:!history});
-      const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
-      const incomplete = reads.some(row => row.status === 'rejected');
-      signal?.throwIfAborted();
-      if (id && excluded.has(id)) return { data:{id,name:picture.name,media:picture.media,excluded:true,items:[],next:null} };
-      const sources = [...talks.reminiqueReferences(), ...filmLinks];
-      const resolve=ids=>gallery.reminiqueAssets(ids,tests);
-      const graph = collector.finish({ resolve, excluded, other:sources,
-        includeSingleFilms:space || history || (!id && Boolean(query.get('work'))) });
-      // Only the library views consume links, and each refreshes them before use.
-      if (!brief) sync([...sources.filter(item => graph.assets.has(item.asset)), ...graph.links]);
-      const data = history ? memoryHistory.read({graph,sources,talks,excluded,resolve,query,flashback,brief,
-        patterns,hidden:patterns && controls.hidden(),signatures:ids=>new Map(gallery.productionCatalog({assetIds:ids}).items
-          .filter(a=>a.availability==='available' && a.signature).map(a=>{
-            if (evidence?.checkRevisions) evidence.catalog(a);
-            return [a.id,receiptKey(a.signature)];
-          }))})
-        : space ? memorySpace(graph, sources, talks)
-        : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
-      if (incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
-      if (patterns && (data.incomplete || data.partial)) {
-        data.items=[];
-        delete data.styleCombinations;
-      }
-      if (patterns && talks.reasons) {
-        const reasons=talks.reasons.read(data.hidden,!brief);
-        applyReasons(data,reasons,reasons.enabled?continuity?.preferenceSignals():[]);
-        if (!brief) data.reasons=reasons;
-      }
-      if (external) {
-        const settings=sharing.read(),prefs=reference.read();
-        if (settings.revision!==revision || prefs.revision!==autoRevision || !settings.enabled || !settings.recording)
-          return {data:{status:'unavailable'}};
-        return {data:externalContext(data,domain,prefs)};
-      }
-      if (brief) return {data:{...creativeBrief(data),reference:reference.read()}};
-      return { data };
     },
   };
 }
