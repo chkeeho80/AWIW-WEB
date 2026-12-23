@@ -162,9 +162,8 @@ export const videoStyles=css`
   .model-row{justify-content:space-between;min-height:110px;border-block:1px solid var(--create-line);padding:18px 22px}
   .model-file{flex:0 1 48%;display:grid;gap:8px;min-width:0}
   .model-file>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-  .model-file span,.video-mode{padding:5px 8px;border:none;border-radius:var(--radius-pill);background:var(--create-line)}
-  .model-file select{min-width:0;width:100%;padding:4px 0;border:none;background:transparent;justify-self:start;font-size:var(--font-size-12)}
-  .model-file button,.add-file{display:inline-grid;place-items:center;width:32px;height:28px}
+  .model-file>div>span,.video-mode{padding:5px 8px;border:none;border-radius:var(--radius-pill);background:var(--create-line)}
+  .model-file>div>button,.add-file{display:inline-grid;place-items:center;width:32px;height:28px}
   .add-file{border:1px solid var(--create-line);border-radius:var(--radius-pill);font-size:var(--font-size-16)}
   .video-mode{margin-right:auto;align-self:flex-start}
   .model-row select:disabled{appearance:none;opacity:1;color:var(--create-muted)}

@@ -1,3 +1,4 @@
+import {ModelPicker,modelButtonStyles} from '../../parts/create/model-picker.ts';
 import {chooseAudio} from '../../data/audio-assets.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
@@ -59,9 +60,10 @@ const colors=['synth','ballad','rock','dream'];
 
 class CreateMusic extends AudioCreationScreen<MusicSession> {
   protected readonly storageKey=storageKey;
-  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,musicStylesheet];
+  static styles=[base,controls,...modelButtonStyles,createStyles,deckStyles,workStyles,waveStyles,railStyles,musicStylesheet];
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('music',row));
   private editor?:ReturnType<typeof mountMusicLyricsEditor>;
+  private models=new ModelPicker(()=>this.requestUpdate());
   private book=new Notebook();
   private result?:ReturnType<typeof audioWaveform>;
   private source?:ReturnType<typeof audioWaveform>;
@@ -307,7 +309,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     const field=s.error||s.historyError||s.storageError?'':s.requirement?.field||'';
     const unavailable=!this.started||!this.session.hasCurrent();
     return html`<div class="dock" ?data-expanded=${this.deck.open}>
-      ${this.deck.controls(chips(s),keyed(w,musicSettings(s,()=>this.pick())))}
+      ${this.deck.controls(chips(s),keyed(w,musicSettings(s,()=>this.pick(),this.models)))}
       ${note(s,'theme')}
       <footer class="buttons">
         <button class="status" title=${field?status:status+' · '+tr('refresh')} ?disabled=${s.loading||s.busy} @click=${()=>this.locate(field)}>${status}</button>

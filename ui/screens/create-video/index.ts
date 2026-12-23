@@ -1,3 +1,4 @@
+import {modelButtonStyles} from '../../parts/create/model-picker.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
 import {LitElement,html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
@@ -39,7 +40,7 @@ function made(job?:Take){
 }
 const writerKey='awiw.composer.video.moves.writer.v1';
 class CreateVideo extends LitElement {
-  static styles=[base,controls,createStyles,workStyles,deckStyles,railStyles,resultActionStyles,videoStyles,restStyles];
+  static styles=[base,controls,...modelButtonStyles,createStyles,workStyles,deckStyles,railStyles,resultActionStyles,videoStyles,restStyles];
   private recentRail=new Recent(()=>this.requestUpdate());
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('video',row));

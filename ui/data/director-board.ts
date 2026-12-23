@@ -1,6 +1,8 @@
 // One Director board and the list of boards: reading, saving, one step back, and every request made for it.
 // The layout is saved a moment after it was last touched; results are read again while something is being made.
-import { createLoraSource } from './create-loras.ts';
+import { ModelChoices } from './model-choices.ts';
+import type { ChoiceKind, ModelChoice, ModelList } from './model-choices.ts';
+import { createLoraSource, forModel } from './create-loras.ts';
 import { appRequest } from '../../shared/app-request.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { selectBoard } from '../../shared/board-selection.js';
@@ -18,8 +20,6 @@ const FILE_TYPES = /^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav
 export const takesFile = (file: File) => FILE_TYPES.test(file.type);
 
 type Environment = { id: string; name?: string; [key: string]: unknown };
-type ImageRecipe = { id: string; name: string; checkpoints?: string[] };
-type VideoModel = { id: string; name: string; recipes: string[] };
 export type TrashRow = { key: string; name: string; cards?: number; removedAt?: string };
 export type Person = { id: string; name: string; wear?: string; pictures: { assetId: string; view: string }[] };
 export type SavedFile = BoardFile & { fileId: string };
@@ -75,9 +75,8 @@ export class DirectorBoards {
   trash: TrashRow[] = [];
   board: Board | null = null;
   environments: Environment[] = [];
-  recipes: ImageRecipe[] = [];
-  imageLoras: string[] = [];
-  videoModels: VideoModel[] = [];
+  /** What a card can be made with, by kind (backend/model-choices.mjs). */
+  models: Partial<Record<ChoiceKind, ModelList>> = {};
   voices: { id: string; label: string }[] = [];
   asks: { items: Ask[]; running: Ask[]; known: boolean } = { items: [], running: [], known: false };
   loading = true;
@@ -102,7 +101,7 @@ export class DirectorBoards {
   #beat = 0;
   #round = 0;
   #buildAt = 0;
-  #videoLoras: { environmentId: string; files: string[] } | null = null;
+  readonly #loraFiles = new Map<string, Promise<string[]>>();
   readonly #angles = new Map<string, AngleSet | null>();
   readonly #ownVoices = new Map<string, boolean>();
   readonly #motionLooks = new Map<string, MotionLook>();
@@ -173,7 +172,7 @@ export class DirectorBoards {
     this.asks = { items: board.asks || [], running: [], known: false };
     try { selectBoard(board.id); } catch { /* the first board opens next time */ }
     this.#changed('board');
-    this.#schedule(); void this.readAsks().catch(() => {}); void this.#loadModels(board);
+    this.#schedule(); void this.readAsks().catch(() => {}); void this.readModels(board);
   }
   rename(name: string) {
     if (!this.board) return;
@@ -398,25 +397,26 @@ export class DirectorBoards {
       this.#changed('setup');
     } catch { /* a voice card then offers only the default voice */ }
   }
-  async #loadModels(board: Board) {
-    const [own, catalog] = await Promise.allSettled([this.request('/api/video-model-presets'), this.request(`/api/comfy/environments/${enc(board.environmentId)}/image/catalog`)]);
-    if (!this.#is(board.id)) return;
-    if (own.status === 'fulfilled') this.videoModels = own.value.items || [];
-    if (catalog.status === 'fulfilled') {
-      type Row = { id: string; name: string; available?: boolean; defaultReady?: boolean; setupRequired?: boolean; modelSelection?: boolean; modelChoices?: string[] };
-      this.recipes = (catalog.value.recipes || []).filter((row: Row) => row.available && row.defaultReady && !row.setupRequired).map((row: Row) => ({ id: row.id, name: row.name, ...(row.modelSelection ? { checkpoints: row.modelChoices || [] } : {}) }));
-      this.imageLoras = catalog.value.options?.loras || [];
+  get signal() { return this.#controller!.signal; }
+  get modelChoices() { return new ModelChoices(this.#options.fetcher); }
+  async readModels(board = this.board!) {
+    await Promise.all((['image', 'edit', 'video', 'music'] as const).map(async kind => {
+      const list = await this.modelChoices.list(board.environmentId, kind).catch(() => null);
+      if (list && this.#is(board.id)) { this.models = { ...this.models, [kind]: list }; this.#changed('setup'); }
+    }));
+  }
+  /** What the LoRA picker asks of the library: a model's family (a chosen model's is known), its LoRAs, and putting one on this computer's engine. */
+  loraSource(models: () => string[], owner: () => object, model?: ModelChoice | null) {
+    return forModel(createLoraSource(owner, () => this.board?.environmentId || '', models, this.signal, this.#options.fetcher), model);
+  }
+  /** This computer's LoRA files for a kind of card. */
+  loraFiles(kind: 'image' | 'video') {
+    const { environmentId } = this.board!, key = environmentId + kind;
+    if (!this.#loraFiles.has(key)) {
+      const files = this.request(`/api/comfy/environments/${enc(environmentId)}/${kind}/catalog`).then(catalog => catalog.options?.loras || []);
+      files.catch(() => this.#loraFiles.delete(key)); this.#loraFiles.set(key, files);
     }
-    this.#changed('setup');
-  }
-  /** What the LoRA picker asks of the library: a model's family, its LoRAs, and putting one on this computer's engine. */
-  loraSource(models: () => string[], owner: () => object) {
-    return createLoraSource(owner, () => this.board?.environmentId || '', models, this.#controller!.signal, this.#options.fetcher);
-  }
-  async videoLoras() {
-    const { environmentId } = this.board!;
-    if (this.#videoLoras?.environmentId !== environmentId) this.#videoLoras = { environmentId, files: (await this.request(`/api/comfy/environments/${enc(environmentId)}/video/catalog`)).options?.loras || [] };
-    return this.#videoLoras.files;
+    return this.#loraFiles.get(key)!;
   }
   /** A character's angle set (their face from one side to the other): asked once per character. */
   anglesOf(characterId?: string) {

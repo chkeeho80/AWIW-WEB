@@ -1,0 +1,50 @@
+// The model in use on a Create screen, as the button that opens the chooser (ui/parts/model-chooser). The screen says what it
+// makes with now and puts in what is chosen; this keeps the list the button's name and picture come from.
+import {css,html} from 'lit';
+import {forModel} from '../../data/create-loras.ts';
+import {ModelChoices} from '../../data/model-choices.ts';
+import type {ChoiceKind,ModelChoice,ModelList,ModelValues} from '../../data/model-choices.ts';
+import {modelChipLabel,modelFace,modelFaceStyles,modelTitle,openModelChooser} from '../model-chooser/chooser.ts';
+import type {ModelAnswer} from '../model-chooser/chooser.ts';
+import type {LoraSource} from '../lora-dial/dial.ts';
+
+export type Making={
+  kind:ChoiceKind;environmentId:string;signal:AbortSignal;fetcher?:typeof fetch;
+  /** What is being made, said on the card the models stand around, and its width over its height. */
+  title:string;ratio?:number;
+  /** Its name where the list does not know it. */
+  name:string;
+  now(list:ModelList):ModelChoice|null;values?:ModelValues;
+  loras?:{source:LoraSource;files:string[];rows:{name:string}[]};
+  use(answer:ModelAnswer):void;
+  kept?():void;
+};
+export class ModelPicker{
+  private list:ModelList|null=null;
+  private key='';
+  private refresh:()=>void;
+  constructor(refresh:()=>void){this.refresh=refresh}
+  private read(making:Making){
+    const {kind,environmentId,fetcher,signal}=making,key=environmentId;
+    this.key=key;
+    new ModelChoices(fetcher).list(environmentId,kind,true).then(list=>{if(!signal.aborted&&key===this.key){this.list=list;this.refresh()}},()=>{});
+  }
+  /** The name of the model in use, the same wherever the screen says it. */
+  title(making:Making){const now=this.list&&making.now(this.list);return now?modelTitle(now):making.name}
+  view(making:Making,off=false){
+    const {environmentId,fetcher,loras}=making;
+    if(environmentId&&environmentId!==this.key){this.list=null;this.read(making)}
+    const now=this.list&&making.now(this.list),name=this.title(making);
+    const open=(event:Event)=>void openModelChooser({
+      choices:new ModelChoices(fetcher),list:this.list,environmentId,kind:making.kind,signal:making.signal,create:true,now:making.now,values:making.values,use:making.use,
+      kept:()=>{this.read(making);making.kept?.()},from:{element:event.currentTarget as HTMLElement,title:making.title,ratio:making.ratio},
+      ...(loras?{loras:{source:choice=>forModel(loras.source,choice),files:async()=>loras.files,rows:loras.rows}}:{}),
+    });
+    return html`<button type="button" class="model-button" data-model-chooser ?disabled=${off||!environmentId} aria-label=${modelChipLabel(name)} title=${name} @click=${open}>${modelFace(now,name)}</button>`;
+  }
+}
+export const modelButtonStyles=[modelFaceStyles,css`
+  button.model-button{display:inline-flex;justify-self:start;align-items:center;gap:9px;width:auto;max-width:min(100%,340px);height:36px;padding:0 15px 0 7px;border:0;border-radius:var(--radius-pill);background:var(--create-line);color:inherit;font-size:var(--font-size-13);font-weight:var(--weight-medium);cursor:pointer}
+  button.model-button:hover{background:color-mix(in srgb,var(--color-ink) 16%,transparent)}
+  .model-button .cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+`];

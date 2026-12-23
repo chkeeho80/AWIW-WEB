@@ -7,6 +7,8 @@ import {musicRecipeName} from '../../../shared/music-engine-drafts.js';
 import {datedOutputFolder} from '../../../shared/generation-output-folders.js';
 import {outputSubfolder} from '../../data/creation-context.ts';
 import {modelHubTarget} from '../../../shared/model-hub-address.js';
+import type {ModelPicker} from '../../parts/create/model-picker.ts';
+import {choiceOf} from '../../../shared/model-choice.js';
 import {modelChip,stageText as st} from '../../parts/create/settings-deck.ts';
 import type {MusicSession} from '../../data/create-music.ts';
 
@@ -73,7 +75,7 @@ async function folder(s:MusicSession){
   if(relative===null)throw Error(tr('invalidFolder'));
   s.draft.folder=relative;s.change();
 }
-export function musicSettings(s:MusicSession,pick:()=>void){
+export function musicSettings(s:MusicSession,pick:()=>void,models:ModelPicker){
   const d=s.draft,w=s.work,r=s.recipe,estimate=s.estimate;
   const raw=w.sound.preset==='custom'?w.sound.customStyle:d.style,generated=generationStyleFor(d);
   const number=(key:'seed'|'steps'|'maxDuration'|'bpm'|'repaintingStart'|'repaintingEnd',min=0,max=Number.MAX_SAFE_INTEGER)=>{
@@ -91,7 +93,9 @@ export function musicSettings(s:MusicSession,pick:()=>void){
   return html`<fieldset class="settings" ?disabled=${s.sending||s.sourceLoading}>
     <div class="primary-choices">
       <div data-section="model"><small>${tr('musicEngine')}</small>
-        ${select('recipeId',s.recipes.length?s.recipes.map(x=>x.id):[d.recipeId],d.recipeId,id=>s.switchEngine(id),musicRecipeName)}
+        ${models.view({kind:'music',environmentId:w.environmentId,signal:s.signal,fetcher:s.ctx.fetcher,title:k('새 노래','New song'),ratio:1,name:musicRecipeName(d.recipeId),values:{steps:d.steps},
+          now:list=>choiceOf('music',{recipeId:d.recipeId,steps:d.steps},[...list.mine,...list.items]),
+          use:({choice,values})=>{s.switchEngine(choice.recipe!);if(s.draft.recipeId===choice.recipe){s.draft.steps=values.steps??choice.steps??s.draft.steps;s.change()}}})}
         ${s.asked&&!r?.ready?html`<button class="missing" @click=${()=>s.ctx.navigate?.('comfy',modelHubTarget({environmentId:w.environmentId,bundleId:d.recipeId,returnTo:'composer/music'}))}>${tr('engineUnavailable')}</button>`:nothing}
       </div>
       <div data-section="length"><small>${s.ace?tr('durationAce'):k('최대 길이','Maximum length')}</small>

@@ -25,11 +25,11 @@ export function characterForm(desk: Desk, card: Card, make: unknown) {
         : pick('castModels', Object.entries(CAST_MODELS), card.models?.[0] || 'z-image-turbo', id => desk.set(card, { models: id === 'z-image-turbo' ? undefined : [id] }))}</div>
     <p class="note">${tr(card.characterId ? 'castNoteMore' : 'castNote')}</p>${make}`;
 }
-export function audioForm(desk: Desk, card: Card) {
-  const music = card.mode === 'music';
-  return html`${words(desk, card, 'prompt', music ? 'promptMusic' : 'promptVoice')}${music ? words(desk, card, 'lyrics', 'lyrics') : ''}
-    <div class="row opts dc-opts">${named('soundKind', pick('soundKind', [['voice', tr('voice')], ['music', tr('music')]], card.mode || 'voice', mode => desk.set(card, { mode })))}
-      ${music ? named('length', pick('length', seconds([30, 60, 120, 180]), card.seconds || 60, n => desk.set(card, { seconds: Number(n) }), { field: 'seconds' }))
+export function audioForm(desk: Desk, card: Card, model: unknown) {
+  const music = card.mode === 'music', effect = card.mode === 'sound', long = card.seconds || 60;
+  return html`${words(desk, card, 'prompt', music ? 'promptMusic' : effect ? 'promptSoundFx' : 'promptVoice')}${music ? words(desk, card, 'lyrics', 'lyrics') : ''}
+    <div class="row opts dc-opts">${named('soundKind', pick('soundKind', [['voice', tr('voice')], ['music', tr('music')], ['sound', tr('soundEffect')]], card.mode || 'voice', mode => desk.set(card, { mode, ...(mode === card.mode ? {} : { recipeId: undefined, steps: undefined }) })))}${music || effect ? model : ''}
+      ${music || effect ? named('length', pick('length', seconds([...new Set([...(music ? [30, 60, 120, 180] : [5, 10, 20, 30, 60, 120]), long])].sort((a, b) => a - b)), long, n => desk.set(card, { seconds: Number(n) }), { field: 'seconds' }))
         : named('voice', pick('voice', [['', tr('voiceDefault')], ...desk.boards.voices.map((row): Choice => [row.id, row.label])], card.voiceId || '', voiceId => desk.set(card, { voiceId })))}</div>`;
 }
 /** One of the things a card is made from, in a list; without it the row says what is missing. */

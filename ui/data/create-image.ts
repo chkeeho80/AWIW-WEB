@@ -88,7 +88,7 @@ export class ImageSession {
     },this.running?500:2000);
   }
   private notify: (persist:boolean)=>void;
-  private fetcher:typeof fetch;
+  readonly fetcher:typeof fetch;
 
   private fillDefaults:(apply:()=>void)=>void;
   constructor(initial:Partial<Snapshot>, fetcher:typeof fetch, notify:(persist:boolean)=>void, fillDefaults:(apply:()=>void)=>void) {

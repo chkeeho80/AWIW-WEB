@@ -13,7 +13,7 @@ export type Card = {
   at?: number; sing?: boolean; start?: boolean; hold?: boolean; ends?: boolean; carry?: boolean; close?: boolean; cut?: unknown; hand?: boolean;
   fileId?: string; assetId?: string; characterId?: string; pictures?: { assetId: string; view: string }[];
   casting?: boolean; spread?: boolean; models?: string[]; inherit?: boolean; view?: string;
-  recipeId?: string; modelName?: string; editEngine?: string; videoModel?: string; via?: 'image' | 'reference'; loras?: Lora[]; voiceId?: string;
+  recipeId?: string; modelName?: string; steps?: number; cfg?: number; editEngine?: string; videoModel?: string; via?: 'image' | 'reference'; loras?: Lora[]; voiceId?: string;
   engine?: 'swap'; pace?: 'fast'; begin?: number; skip?: number; keep?: number; move?: string; mute?: boolean; tight?: boolean;
   about?: string; titled?: boolean; subtitled?: boolean; captionAt?: string; sound?: JoinSound;
   /** A video kept for its sound alone, laid under the cuts it names ("C1-C5"). */

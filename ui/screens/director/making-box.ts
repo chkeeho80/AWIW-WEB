@@ -9,11 +9,12 @@ import { firstBlank } from '../../../shared/canvas-recipes.js';
 import { base } from '../../parts/base.ts';
 import type { CanvasCard } from './card.ts';
 import { findingsOf } from './findings.ts';
-import { fileStem, flag, named, pick, seconds, songAt, songSkip, tick, words } from './form.ts';
+import { flag, named, pick, seconds, songAt, songSkip, tick, words } from './form.ts';
 import type { Choice } from './form.ts';
 import { ICON } from './icons.ts';
 import { LoraRow } from './lora-row.ts';
-import { chooseVideoEngine, makesVideo, recipeOf, videoEngine } from './making-engine.ts';
+import { modelChipLabel, modelFace, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
+import { chooseModel, hasModel, makesVideo, modelOf } from './making-engine.ts';
 import { audioForm, characterForm, joinForm, joinOptions, motionForm, motionOptions, ratios } from './making-kinds.ts';
 import { deskStyles, Floating, panelStyles } from './part.ts';
 import { nearestRatio } from './rules.ts';
@@ -25,7 +26,7 @@ const FACE_VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 
 type Fold = 'found' | 'fix' | 'join';
 
 class CanvasMakingBox extends Floating {
-  static styles = [base, deskStyles, panelStyles, css`
+  static styles = [base, deskStyles, panelStyles, modelFaceStyles, css`
     :host { z-index: var(--layer-canvas-bar); width: 600px; max-width: calc(100% - 32px); max-height: calc(100% - 70px); overflow: auto; scrollbar-width: thin; }
     .box { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; }
     .box > * { flex-shrink: 0; }
@@ -40,6 +41,8 @@ class CanvasMakingBox extends Floating {
     .field textarea { min-height: 36px; resize: none; field-sizing: content; }
     .words { width: 100%; min-height: 68px; max-height: 220px; padding: 9px 12px; resize: vertical; border: 1px solid var(--canvas-line); border-radius: var(--radius-10); background: var(--canvas-card); font-size: var(--font-size-13); line-height: 1.55; }
     .words[readonly] { color: var(--canvas-soft); }
+    .chosen { display: inline-flex; align-items: center; gap: 8px; max-width: 260px; height: 100%; padding: 0; border: 0; background: none; color: var(--canvas-ink); font: inherit; font-size: var(--font-size-13); cursor: pointer; }
+    .opt:has(.chosen:hover) { background: var(--canvas-hover); }
     .note.warn { color: var(--canvas-stage); }
     .note b { color: var(--canvas-ink); font-weight: var(--weight-medium); }
 
@@ -217,14 +220,15 @@ class CanvasMakingBox extends Floating {
   #way(card: Card) {
     return named('makeWay', pick('makeWay', [['make', tr('modeMake')], ['join', tr('modeJoin')], ['motion', tr('modeMotion')]], ['join', 'motion'].includes(card.mode || '') ? card.mode! : 'make', mode => this.desk.set(card, { mode: mode === 'make' ? undefined : mode })));
   }
+  /** The model it is made with; the chooser opens out of the card itself where that can be seen. */
+  #model(card: Card) {
+    const { choice, name } = modelOf(this.desk, card), changed = [card.steps && `${card.steps}`, card.cfg !== undefined && `CFG ${card.cfg}`].filter(Boolean).join(' · ');
+    const open = (event: Event) => chooseModel(this.desk, card, (this.getRootNode() as ShadowRoot).querySelector<CanvasCard>(`awiw-canvas-card[data-id="${card.id}"]`) || event.currentTarget as HTMLElement);
+    return html`<span class="opt"><small>${tr('model')}</small><button type="button" class="chosen" aria-label=${modelChipLabel(name)} title=${name} @click=${open}>${modelFace(choice, name)}${changed && !choice?.preset ? html`<small>${changed}</small>` : ''}</button></span>`;
+  }
   #pictureOptions(card: Card, pictures: number) {
-    const { desk } = this, ins = desk.view.inputs(card), recipe = pictures ? undefined : recipeOf(desk, card), people = ins.filter(row => row.kind === 'character').length;
-    const recipes = desk.boards.recipes.length ? desk.boards.recipes : [{ id: 'krea2-turbo', name: 'Krea2 Turbo' }];
-    const files = recipe?.checkpoints || [], own = card.modelName || '', checkpoints = (own && !files.includes(own) ? [own, ...files] : files).map((file): Choice => [file, fileStem(file)]);
-    const choose = (id: string) => desk.set(card, { recipeId: id, ...(desk.boards.recipes.find(row => row.id === id)?.checkpoints ? {} : { modelName: undefined }) });
-    return html`${pictures ? named('model', pick('model', [['auto', tr('editAuto')], ['flux3-reference-edit', tr('editFlux')], ['reference-edit', tr('editQwen')]], card.editEngine || 'auto', id => desk.set(card, { editEngine: id === 'auto' ? undefined : id }), { hint: tr('editEngineHint') }))
-        : named('model', pick('model', recipes.map((row): Choice => [row.id, row.name]), card.recipeId || 'krea2-turbo', choose))}
-      ${recipe?.checkpoints ? named('checkpoint', pick('checkpoint', own ? checkpoints : [['', tr('checkpointPick')], ...checkpoints], own, modelName => desk.set(card, { modelName }))) : ''}
+    const { desk } = this, ins = desk.view.inputs(card), people = ins.filter(row => row.kind === 'character').length;
+    return html`${this.#model(card)}
       ${!pictures || card.close ? this.#shape(card) : ''}${this.#view(card)}
       ${ins.some(row => row.kind === 'video') ? flag(desk, card, 'carry', 'carryOn', 'carryHint') : ''}${pictures && people === 1 ? flag(desk, card, 'close', 'closeOn', 'closeHint') : ''}`;
   }
@@ -240,8 +244,8 @@ class CanvasMakingBox extends Floating {
     return named('viewLabel', pick('viewLabel', [['', tr('viewAuto')], ...FACE_VIEWS.map((view): Choice => [view, tr('view_' + view)])], card.view || '', view => desk.set(card, { view }), { hint: tr('viewHint') }));
   }
   #videoOptions(card: Card) {
-    const { desk } = this, { view } = desk, engine = videoEngine(desk, card), ins = view.inputs(card), stills = ins.filter(row => row.kind === 'image' && desk.media(row)).length, long = card.seconds || 5;
-    return html`${named('model', pick('videoModelLabel', engine.choices, engine.now, value => chooseVideoEngine(desk, value)))}${this.#shape(card)}
+    const { desk } = this, { view } = desk, ins = view.inputs(card), stills = ins.filter(row => row.kind === 'image' && desk.media(row)).length, long = card.seconds || 5;
+    return html`${this.#model(card)}${this.#shape(card)}
       ${named('length', pick('length', seconds([...(long < 5 ? [long] : []), 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]), long, n => desk.set(card, { seconds: Number(n) }), { hint: tr('lengthHint'), field: 'seconds' }))}${this.#view(card)}
       ${stills ? html`${tick('startFrom', card.start !== false, start => desk.set(card, { start }))}${card.start !== false && stills === 1 ? flag(desk, card, 'hold', 'holdShot', 'holdShotHint') : ''}` : ''}
       ${ins.some(row => row.kind === 'audio' && row.mode === 'music') ? html`${songAt(desk, card, 'songAtHint', '0')}${flag(desk, card, 'sing', 'songSing', 'songSingHint')}${songSkip(desk, card, view.result(card)?.lead)}` : ''}
@@ -276,13 +280,12 @@ class CanvasMakingBox extends Floating {
     const { desk } = this, own = desk.view.result(card), foot = this.#foot(card), failed = own?.status === 'failed' ? html`<p class="note bad">${own.error || tr('failed')}</p>` : '';
     if (card.kind === 'character') return characterForm(desk, card, html`${failed}${foot}`);
     const pictures = desk.view.inputs(card).filter(row => ['image', 'character'].includes(row.kind) && desk.media(row)).length, clip = makesVideo(card), join = card.mode === 'join', still = card.kind === 'image';
-    const options = clip ? this.#videoOptions(card) : still ? this.#pictureOptions(card, pictures) : join ? joinOptions(desk, card) : motionOptions(desk, card), warn = clip ? videoEngine(desk, card).note : '';
+    const options = clip ? this.#videoOptions(card) : still ? this.#pictureOptions(card, pictures) : join ? joinOptions(desk, card) : motionOptions(desk, card), warn = hasModel(desk, card) ? modelOf(desk, card).note : '';
     const head = html`${this.#head(card)}${join || card.mode === 'motion' ? '' : this.#materials(card)}${this.#found(card)}`;
-    if (card.kind === 'audio') return html`${head}${audioForm(desk, card)}${failed}${foot}`;
+    if (card.kind === 'audio') return html`${head}${audioForm(desk, card, this.#model(card))}${warn ? html`<p class="note warn">${tr(warn)}</p>` : ''}${failed}${foot}`;
     const about = clip || still ? html`${this.#intent(card)}<div class="part"><span>${tr('promptLabel')}</span>${words(desk, card, 'prompt', still ? pictures ? 'promptEdit' : 'promptImage' : 'promptVideo')}</div>` : join ? joinForm(desk, card) : motionForm(desk, card);
     const note = failed || (clip && !pictures ? html`<p class="note">${tr('videoFromWords')}</p>` : still && pictures ? html`<p class="note">${tr(pictures > 1 ? 'editNoteTwo' : 'editNote')}</p>` : '');
-    return html`${head}${about}${note}${warn ? html`<p class="note ${warn === 'videoModelGone' ? 'warn' : ''}">${tr(warn)}</p>` : ''}
-      ${still && !pictures && recipeOf(desk, card)?.checkpoints && !card.modelName ? html`<p class="note warn">${tr('checkpointNeeded')}</p>` : ''}
+    return html`${head}${about}${note}${warn ? html`<p class="note ${warn === 'videoModelNeedsStart' ? '' : 'warn'}">${tr(warn)}</p>` : ''}
       ${this.#fix(card)}<div><div class="row opts dc-opts">${still ? '' : this.#way(card)}${options}${clip || still ? '' : this.#more(card)}</div></div>${clip || still && !pictures ? this.#loras.view(desk, card) : ''}${this.#joining(card)}${foot}`;
   }
   render() {

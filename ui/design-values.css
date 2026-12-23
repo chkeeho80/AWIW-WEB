@@ -1124,6 +1124,8 @@
 
   /* Director › Canvas and Film (ui/screens/director): a cool dark board; the picked thing is blue, the stage waiting for the person amber. */
   --canvas-accent: #7FB2FF; --canvas-accent-soft: rgb(127 178 255 / .28); --canvas-on-accent: #0B1220;
+  --model-tone-1: #FF9D7A; --model-tone-2: #7AB8FF; --model-tone-3: #B79BFF; --model-tone-4: #79E0C0; --model-tone-5: #FFD06B; --model-tone-6: #FF8FB8; --model-tone-7: #9ADF74; --model-tone-8: #74D6EF;
+  --shadow-model: 0 14px 40px rgb(0 0 0 / .56); --shadow-model-mine: 0 0 0 2px var(--color-accent), var(--shadow-model); --layer-model-words: 200;
   --canvas-thread: #8FB0DC; --canvas-ground: #0C0D0F; --canvas-dot: rgb(255 255 255 / .07); --canvas-card: #17191D; --canvas-panel: #1F2126;
   --canvas-line: rgb(255 255 255 / .12); --canvas-ink: #F2F3F5; --canvas-soft: #9AA0AA; --canvas-hover: rgb(127 127 127 / .16);
   --canvas-bad: #FF8A80; --canvas-stage: #F5A524; --canvas-on-stage: #1D1400; --canvas-stage-ink: #FFD27A;

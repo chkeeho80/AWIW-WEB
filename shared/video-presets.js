@@ -1,6 +1,6 @@
 import { appRequest } from './app-request.js';
 // Video model presets in the video composer: a person's own H3 checkpoint saved under a name with its sampler, steps and
-// LoRAs (backend/video-model-presets.mjs). They are listed with the models, used in one choice, and made in the
+// LoRAs (backend/model-presets.mjs). They stand first in the model chooser, are used in one choice, and are made there or in the
 // "Model files · Advanced" sheet from what is set there. Director video cards choose the same presets.
 
 export const H3_WAYS = ['fasth3-omni', 'minimax-h3'];
@@ -14,11 +14,11 @@ export function videoPresetFiles(catalog) {
 }
 
 export async function fetchVideoPresets(fetcher) {
-  return (await appRequest('/api/video-model-presets', { fetcher, fallback: 'Video model presets could not be read.' })).items || [];
+  return (await appRequest('/api/model-presets?kind=video', { fetcher, fallback: 'Video model presets could not be read.' })).items || [];
 }
 
 export async function sendVideoPreset(fetcher, method, path, body) {
-  return appRequest('/api/video-model-presets' + path, { method, body: body || undefined, fetcher, fallback: 'The video model preset could not be saved.' });
+  return appRequest('/api/model-presets' + path, { method, body: body || undefined, fetcher, fallback: 'The video model preset could not be saved.' });
 }
 
 // The preset the current settings are: same way, same file, same sampler.

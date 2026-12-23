@@ -1,0 +1,376 @@
+// The one place a model is chosen: on a canvas card, in Create › Image, Video and Music. What it is chosen for (the card, or the
+// chip pressed) comes to the middle, the models downloaded here fan out of it on an arc, and light in the colours of the one in the
+// middle pours into the card. Pressing that one puts it in. Its steps and guidance are dragged sideways, and it can be kept with
+// them under a name. A model that cannot be used is there too, with why.
+import { css, html, nothing } from 'lit';
+import type { PropertyValues } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
+import { live } from 'lit/directives/live.js';
+import { t } from '../../../shared/i18n.js';
+import '../../../shared/locales/model-chooser.js';
+import { VIDEO_WAYS } from '../../../shared/model-choice.js';
+import type { ChoiceKind, ModelChoice, ModelChoices, ModelList, ModelValues } from '../../data/model-choices.ts';
+import { AskWindow } from '../ask-window.ts';
+import { base, motionReduced } from '../base.ts';
+import { LoraPicker } from '../create/lora-picker.ts';
+import type { LoraSource } from '../lora-dial/dial.ts';
+import type { Question } from '../question/question.ts';
+import '../question/question.ts';
+import { pictureLight, plainLight, plate, pour, toneOf } from './light.ts';
+
+export type ModelAnswer = { choice: ModelChoice; values: ModelValues; loras: string[] };
+type ModelRequest = {
+  choices: ModelChoices; environmentId: string; kind: ChoiceKind; signal: AbortSignal;
+  /** For a Create screen: every way of making is listed, also one still to be made ready. */
+  create?: boolean;
+  /** The list as last read, shown until it has been read anew. */
+  list?: ModelList | null;
+  /** The entry in use now, and the steps and guidance set beside its own. */
+  now(list: ModelList): ModelChoice | null; values?: ModelValues;
+  loras?: { source(choice: ModelChoice): LoraSource; files(): Promise<string[]>; rows: { name: string }[] };
+  /** What it is chosen for: where that stands, what it shows, and its shape (width over height). */
+  from: { element: HTMLElement; picture?: string; title: string; ratio?: number };
+  use(answer: ModelAnswer): void;
+  /** The models kept by the person changed. */
+  kept?(): void;
+};
+type Box = { x: number; y: number; w: number; h: number };
+type Row = { choice: ModelChoice; group: string; key: string };
+
+const tr = (key: string, values?: Record<string, unknown>): string => t('modelChooser.' + key, values);
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value)), mix = (a: number, b: number, at: number) => a + (b - a) * at, ease = (at: number) => 1 - (1 - at) ** 3;
+export const modelTitle = (choice: ModelChoice) => choice.engine === '' ? tr('auto') : choice.name || choice.file;
+const usable = (choice: ModelChoice) => !choice.why || Boolean(choice.open);
+
+/** The round picture and the name of the model in use, as the button that opens the chooser. */
+export const modelFace = (choice: ModelChoice | null, name = choice ? modelTitle(choice) : '') =>
+  html`<i class="model-face" style="--tone:var(${toneOf(choice?.family)});${choice?.picture ? `background:url(${JSON.stringify(choice.picture).replaceAll('"', "'")}) center 22% / cover` : ''}"></i><span class="cut">${name}</span>`;
+export const modelFaceStyles = css`.model-face { flex: none; display: inline-block; width: 22px; height: 22px; border-radius: var(--radius-50pct); background: repeating-conic-gradient(var(--tone) 0 7deg, color-mix(in srgb, var(--tone) 30%, var(--canvas-ground)) 9deg 22deg, var(--tone) 24deg); }`;
+export const modelChipLabel = (name: string) => tr('chip', { name });
+
+class ModelChooser extends AskWindow<void> {
+  static properties = Object.fromEntries(['list', 'word', 'target', 'centre', 'values', 'added', 'way', 'error', 'saving', 'open'].map(name => [name, { state: true }]));
+  declare list: ModelList | null;
+  declare word: string;
+  /** The row the arc turns to, and the one it stands at. */
+  declare target: number;
+  declare centre: number;
+  /** Steps and guidance set here for the row in the middle, and the LoRAs to go on with it. */
+  declare values: ModelValues;
+  declare added: string[];
+  /** How a model of an unknown family is to be made. */
+  declare way: string;
+  declare error: string;
+  declare saving: boolean;
+  declare open: boolean;
+  request!: ModelRequest;
+  protected readonly none = undefined;
+  #rows: Row[] = [];
+  #now: ModelChoice | null = null;
+  /** The values set beside those of the model in use. */
+  #set: ModelValues = {};
+  #files: string[] = [];
+  #light = new Map<string, string[]>();
+  #rot = 0; #come = 0; #gone = 0; #flying = -1; #last = 0; #time = 0; #frame = 0; #wheel = 0;
+  readonly #picker = new LoraPicker(() => this.requestUpdate());
+
+  constructor() {
+    super();
+    this.list = null; this.word = this.way = this.error = ''; this.target = this.centre = 0; this.values = {}; this.added = []; this.saving = false; this.open = true;
+  }
+
+  static styles = [base, modelFaceStyles, css`
+    :host { display: contents; }
+    dialog { position: fixed; inset: 0 0 0 var(--sidebar-width, 0px); width: auto; height: auto; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--color-ink); user-select: none; }
+    dialog::backdrop { background: none; }
+    dialog:focus { outline: none; }
+    button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+    .ground { position: absolute; inset: 0; background: radial-gradient(circle, var(--canvas-dot) 1px, transparent 1.2px) 0 0 / 26px 26px var(--canvas-ground); }
+    canvas.light { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+    .card { position: absolute; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-22); background: var(--canvas-card); box-shadow: var(--shadow-canvas-card), var(--shadow-model); }
+    .card .shown { flex: 1; min-height: 0; margin: 6px 6px 0; overflow: hidden; border-radius: var(--radius-14); background: var(--canvas-ground); }
+    .card img, .card canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .card strong { margin: 9px 16px 0; overflow: hidden; font-size: var(--font-size-14); font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
+    .card .chip { display: flex; align-items: center; gap: 8px; align-self: flex-start; max-width: calc(100% - 20px); height: 32px; margin: 6px 10px 9px; padding: 0 13px 0 5px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ink) 7%, transparent); font-size: var(--font-size-13); }
+    .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .model { position: absolute; left: 0; top: 0; overflow: hidden; border-radius: var(--radius-14); background: color-mix(in srgb, var(--tone) 34%, var(--canvas-ground)); box-shadow: var(--shadow-model); will-change: transform; }
+    .model img, .model canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .model::after { content: ''; position: absolute; inset: 0; background: var(--canvas-ground); opacity: var(--dim, .55); transition: opacity var(--duration-base); }
+    .model:hover::after { opacity: calc(var(--dim, .55) * .4); }
+    .model b { position: absolute; left: 14px; right: 12px; bottom: 12px; color: color-mix(in srgb, var(--tone) 45%, var(--color-ink)); font-size: var(--font-size-16); font-weight: var(--weight-medium); line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
+    .model.off img { filter: grayscale(1); }
+    .model.mine { box-shadow: var(--shadow-model-mine); }
+    .model:focus-visible { outline-color: color-mix(in srgb, var(--color-ink) 60%, transparent); }
+
+    .side, input.find, .out, .hint { z-index: var(--layer-model-words); transition: opacity var(--duration-base), translate var(--duration-slow) var(--ease-out); }
+    .side { position: absolute; }
+    .families { display: grid; justify-items: end; gap: 2px; transform-origin: 100% 0; }
+    .families button { padding: 2.5px 0; color: var(--color-ink-muted); font-size: var(--font-size-15); line-height: 1.4; transition: color var(--duration-fast), font-size var(--duration-base); }
+    .families button:hover { color: var(--color-ink); }
+    .families [aria-current=true] { color: var(--color-ink); font-size: var(--font-size-22); font-weight: var(--weight-medium); }
+    .families small { margin-left: 8px; color: var(--color-ink-subtle); font-size: var(--font-size-13); }
+    .about { transform-origin: 0 0; }
+    h1, .name { width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; font-size: var(--font-size-30); font-weight: var(--weight-medium); line-height: 1.2; letter-spacing: var(--tracking-display); overflow-wrap: anywhere; user-select: text; }
+    .name { padding: 2px 12px; margin-left: -12px; border-radius: var(--radius-12); resize: none; field-sizing: content; }
+    .name:hover, .name:focus { outline: 0; background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
+    p { margin: 8px 0 0; color: var(--color-ink-muted); text-wrap: balance; }
+    .why { margin-top: 18px; color: var(--canvas-warm); font-size: var(--font-size-15); }
+    .ways { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .ways button { height: 34px; padding: 0 14px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ink) 8%, transparent); font-size: var(--font-size-13); }
+    .ways button:hover { background: color-mix(in srgb, var(--color-ink) 15%, transparent); }
+    .ways [aria-pressed=true] { background: var(--color-ink); color: var(--color-on-accent); }
+    .numbers { display: flex; gap: 30px; margin-top: 24px; }
+    .numbers > div { color: var(--color-ink-muted); font-size: var(--font-size-13); }
+    .numbers b, .numbers [data-find-lora] { display: block; color: var(--color-ink); font-size: var(--font-size-36); font-weight: var(--weight-regular); line-height: 1.2; font-variant-numeric: tabular-nums; }
+    .numbers b { cursor: ew-resize; touch-action: none; }
+    .numbers b[aria-disabled=true] { color: var(--color-ink-subtle); cursor: default; }
+    .numbers b.set, .numbers [data-find-lora]:hover { color: var(--color-accent); }
+    .extra { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+    .extra button { max-width: 100%; height: 28px; padding: 0 12px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-accent) 16%, transparent); font-size: var(--font-size-12); }
+    .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; margin-top: 26px; }
+    .go { height: 44px; padding: 0 24px; border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-on-accent); font-size: var(--font-size-15); font-weight: var(--weight-medium); }
+    .go:disabled { background: color-mix(in srgb, var(--color-ink) 8%, transparent); color: var(--color-ink-subtle); cursor: default; }
+    .quiet { height: 44px; color: var(--color-ink-muted); }
+    .quiet:hover { color: var(--color-ink); }
+    awiw-question { margin-top: 14px; }
+    input.find { position: absolute; left: 50%; top: 22px; width: 280px; height: 40px; margin-left: -140px; padding: 0 18px; border: 0; outline: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ink) 8%, transparent); color: inherit; font: inherit; text-align: center; }
+    input.find:focus { background: color-mix(in srgb, var(--color-ink) 13%, transparent); }
+    input.find::placeholder { color: var(--color-ink-subtle); }
+    .out { position: absolute; right: 26px; top: 22px; height: 40px; padding: 0 18px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ink) 8%, transparent); }
+    .out:hover { background: color-mix(in srgb, var(--color-ink) 15%, transparent); }
+    .hint { position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; color: var(--color-ink-subtle); font-size: var(--font-size-13); text-align: center; pointer-events: none; }
+    input.find, .hint, .out, .card strong, .card .chip { zoom: var(--k, 1); }
+    .shut .side, .shut input.find, .shut .out, .shut .hint { opacity: 0; pointer-events: none; }
+    .shut .about { translate: 30px; } .shut .families { translate: -30px; }
+  `];
+
+  // --- the rows ------------------------------------------------------------
+  /** Kept ones first, then families from the largest, and last what cannot be used. */
+  #gather() {
+    const { list } = this;
+    if (!list) return;
+    const word = this.word.trim().toLowerCase(), many = new Map<string, number>(), named = (choice: ModelChoice) => choice.family || (this.request.kind === 'image' ? tr('other') : modelTitle(choice));
+    for (const choice of list.items) if (usable(choice)) many.set(named(choice), (many.get(named(choice)) || 0) + 1);
+    const group = (choice: ModelChoice) => !usable(choice) ? tr('off') : choice.preset ? tr('mine') : named(choice), rank = (choice: ModelChoice) => !usable(choice) ? 1 : choice.preset ? -1e6 : -(many.get(named(choice)) || 0);
+    this.#rows = [...list.mine, ...list.items].filter(choice => !word || [modelTitle(choice), choice.file, choice.family, choice.version].join(' ').toLowerCase().includes(word)).map(choice => ({ choice, group: group(choice), key: choice.id }))
+      .sort((a, b) => rank(a.choice) - rank(b.choice) || a.group.localeCompare(b.group) || (this.request.kind === 'edit' ? 0 : modelTitle(a.choice).localeCompare(modelTitle(b.choice))) || (a.choice.version || '').localeCompare(b.choice.version || ''));
+  }
+  /** Reads the models. One already shown stays in the middle, `stay` comes there, and otherwise the one in use does. */
+  async #read(stay = '') {
+    const { choices, environmentId, kind, create } = this.request, first = !this.list;
+    try { this.list = await choices.list(environmentId, kind, create); this.error = ''; } catch (error) { if (first) this.error = (error as Error).message || tr('failed'); return; }
+    if (this.#flying >= 0 || !this.open) return;
+    this.#stand(first ? '' : stay || this.#rows[this.target]?.key, !first && !stay);
+  }
+  #stand(key = '', quiet = false) {
+    this.#now = this.request.now(this.list!); this.#gather();
+    const at = this.#rows.findIndex(row => row.key === key), used = this.#now, { values = {} } = this.request;
+    this.#rot = this.target = this.centre = Math.max(0, at >= 0 ? at : this.#rows.findIndex(row => row.key === used?.id));
+    this.#set = used ? Object.fromEntries((['steps', 'cfg'] as const).filter(name => Number.isFinite(values[name]) && values[name] !== used[name]).map(name => [name, values[name]])) : {};
+    if (!quiet || at < 0) this.values = this.#rows[this.target]?.choice === used ? { ...this.#set } : {};
+  }
+  get #middle() { return this.#rows[this.target]?.choice; }
+  /** The middle one as it would be used: one of an unknown family with the way chosen for it. */
+  get #chosen(): ModelChoice | undefined {
+    const choice = this.#middle, like = this.way && this.list?.items.find(row => row.standard && row.recipe === this.way || row.recipe === this.way);
+    return choice?.why === 'unknown-family' && this.way ? { ...choice, recipe: this.way, why: '', ...(like ? { steps: like.steps, cfg: like.cfg } : {}) } : choice;
+  }
+  #go(at: number) {
+    const next = clamp(at, 0, Math.max(0, this.#rows.length - 1));
+    if (next === this.target || this.#flying >= 0) return;
+    this.target = next; this.values = this.#rows[next]?.choice === this.#now ? { ...this.#set } : {}; this.way = this.error = '';
+  }
+  #find = (event: Event) => { this.word = (event.target as HTMLInputElement).value; this.#gather(); this.#rot = this.target = this.centre = 0; this.values = {}; this.way = ''; };
+
+  // --- choosing ------------------------------------------------------------
+  #use = () => {
+    const choice = this.#chosen;
+    if (!choice || !usable(choice) || this.#flying >= 0 || !this.open) return;
+    const answer = { choice, values: { ...this.values }, loras: this.added };
+    if (motionReduced()) { this.request.use(answer); this.leave(); return; }
+    this.#flying = this.target; this.#gone = 0;
+    // Set down in the card when its picture has reached it; the card then goes back to its place.
+    setTimeout(() => { if (!this.isConnected) return; this.#now = choice; this.request.use(answer); this.leave(); }, 420);
+  };
+  leave = () => {
+    if (!this.open) return;
+    this.open = false; this.#picker.close();
+    if (motionReduced() || !this.#frame) this.#end();
+  };
+  #end() { this.answer(undefined); }
+  async #keep() {
+    const choice = this.#chosen, { choices, kind } = this.request;
+    if (!choice || this.saving) return;
+    this.saving = true; this.error = '';
+    try {
+      const id = await choices.keep(kind, choice, this.values, this.added, tr('keepName', { name: modelTitle(choice) }).slice(0, 60));
+      this.word = ''; this.added = []; await this.#read('preset:' + id); this.request.kept?.();
+      await this.updateComplete; const field = this.renderRoot.querySelector<HTMLTextAreaElement>('.name'); field?.focus(); field?.select();
+    } catch (error) { this.error = (error as Error).message || tr('saveFailed'); } finally { this.saving = false; }
+  }
+  async #rename(choice: ModelChoice, name: string) {
+    if (!name || name === choice.name) return;
+    try { await this.request.choices.rename(choice.preset!, name); choice.name = name; this.request.kept?.(); } catch (error) { this.error = (error as Error).message; }
+    this.requestUpdate();
+  }
+  async #forget(choice: ModelChoice) {
+    if (!await this.renderRoot.querySelector<Question>('awiw-question')!.ask('no')) return;
+    try { await this.request.choices.forget(choice.preset!); await this.#read(choice.id); this.request.kept?.(); } catch (error) { this.error = (error as Error).message; }
+  }
+
+  // --- drawing -------------------------------------------------------------
+  render() {
+    const { request, centre } = this, reach = 6, first = Math.max(0, centre - reach);
+    return html`<dialog class=${this.open ? '' : 'shut'} aria-label=${tr('title')} tabindex="-1" @wheel=${this.#turn} @keydown=${this.#key}>
+      <div class="ground" @click=${this.leave}></div>
+      <div class="card"><div class="shown">${request.from.picture ? html`<img src=${request.from.picture} alt="" draggable="false">` : html`<canvas width="300" height="400" data-plate></canvas>`}</div>
+        <strong>${request.from.title}</strong><span class="chip">${modelFace(this.#now)}</span></div>
+      <canvas class="light"></canvas>
+      ${repeat(this.#rows.slice(first, centre + reach + 1), row => row.key, (row, offset) => this.#cover(row, first + offset))}
+      <nav class="side families">${this.#families()}</nav>
+      <section class="side about">${this.#about()}</section>
+      <input class="find" type="search" placeholder=${tr('find')} aria-label=${tr('find')} .value=${live(this.word)} @input=${this.#find}>
+      <button type="button" class="out" @click=${this.leave}>${tr('close')}</button>
+      <p class="hint">${tr('hint')}</p>
+    </dialog>`;
+  }
+  #cover({ choice }: Row, at: number) {
+    const drawn = (event: Event) => { const picture = event.target as HTMLImageElement; this.#light.set(choice.id, pictureLight(picture)); };
+    const lost = () => { choice.picture = ''; this.requestUpdate(); };
+    return html`<button type="button" class="model ${usable(choice) ? '' : 'off'} ${choice.preset ? 'mine' : ''}" data-at=${at} style="--tone:var(${toneOf(choice.family)})" tabindex=${at === this.target ? 0 : -1} aria-current=${at === this.target}
+      aria-label=${[modelTitle(choice), choice.version].filter(Boolean).join(' · ')} @click=${() => at === this.target ? this.#use() : this.#go(at)}>
+      ${choice.picture ? html`<img src=${choice.picture} alt="" draggable="false" @load=${drawn} @error=${lost}>` : html`<canvas width="296" height="400" data-plate></canvas><b>${modelTitle(choice)}</b>`}</button>`;
+  }
+  #families() {
+    const rows = this.#rows, groups = [...new Set(rows.map(row => row.group))], now = rows[this.target]?.group;
+    return groups.map(group => html`<button type="button" aria-current=${group === now} @click=${() => this.#go(rows.findIndex(row => row.group === group))}>${group}<small>${rows.filter(row => row.group === group).length}</small></button>`);
+  }
+  #about() {
+    const choice = this.#chosen, middle = this.#middle;
+    if (!choice || !middle) return this.error ? html`<h1>${tr('failed')}</h1><p>${this.error}</p><div class="acts"><button type="button" class="go" @click=${() => this.#read()}>${tr('again')}</button></div>` : html`<h1>${tr(this.list ? 'none' : 'loading')}</h1>`;
+    const { kind, loras } = this.request, plain = kind !== 'edit', ready = usable(choice), inUse = middle === this.#now, changed = this.added.length > 0 || (['steps', 'cfg'] as const).some(key => this.values[key] !== (inUse ? this.#set[key] : undefined)), keeps = !choice.preset || this.added.length > 0 || Object.values(this.values).some(Number.isFinite), sub = [choice.version, choice.family, choice.bytes ? (choice.bytes / 1e9).toFixed(1) + 'GB' : '', kind === 'video' && choice.recipes?.length === 1 && choice.recipes[0] in VIDEO_WAYS ? tr('way_' + choice.recipes[0]) : ''];
+    return html`${choice.preset ? html`<textarea class="name" rows="1" maxlength="60" aria-label=${tr('rename')} .value=${live(choice.name)} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); (event.target as HTMLElement).blur(); } }}
+          @change=${(event: Event) => void this.#rename(middle, (event.target as HTMLTextAreaElement).value.replace(/\s+/g, ' ').trim())}></textarea>` : html`<h1>${modelTitle(choice)}</h1>`}
+      <p>${choice.engine === '' ? tr('autoNote') : sub.filter(Boolean).join(' · ')}</p>
+      ${middle.why ? html`<p class="why">${tr('why_' + middle.why)}${middle.reason ? html`<br>${middle.reason}` : ''}</p>` : ''}
+      ${middle.why === 'unknown-family' ? html`<div class="ways">${middle.ways?.map(id => html`<button type="button" aria-pressed=${this.way === id} @click=${() => { this.way = id; }}>${this.list?.recipes?.find(row => row.id === id)?.name || id}</button>`)}</div>` : ''}
+      ${ready && plain && !choice.why ? html`<div class="numbers">${this.#number('steps', choice)}${this.#number('cfg', choice)}
+        ${loras ? html`<div>${tr('lora')}${this.#picker.view(loras.source(choice), this.#files, [...loras.rows, ...(choice.loras || []), ...this.added.map(name => ({ name }))], name => { this.added = [...this.added, name]; return true; }, '+')}</div>` : ''}</div>
+        ${this.added.length ? html`<div class="extra">${this.added.map(name => html`<button type="button" class="cut" title=${name} @click=${() => { this.added = this.added.filter(row => row !== name); }}>${name.split(/[\\/]/).pop()!.replace(/\.[a-z]+$/i, '')} ×</button>`)}</div>` : ''}` : ''}
+      <div class="acts"><button type="button" class="go" ?disabled=${!ready} @click=${this.#use}>${tr(!ready ? 'cannot' : choice.why ? 'open' : changed ? 'useValues' : inUse ? 'current' : 'use')}</button>
+        ${ready && plain && !choice.why && keeps ? html`<button type="button" class="quiet" ?disabled=${this.saving} @click=${() => this.#keep()}>${tr('keep')}</button>` : ''}
+        ${choice.preset ? html`<button type="button" class="quiet" @click=${() => this.#forget(middle)}>${tr('forget')}</button>` : ''}</div>
+      <awiw-question danger .text=${tr('forgetAsk', { name: choice.name })} yes-label=${tr('yes')} no-label=${tr('no')}></awiw-question>
+      ${this.error ? html`<p class="why" role="alert">${this.error}</p>` : ''}`;
+  }
+  /** A number dragged sideways (or moved with ↑ ↓). One the model does not let change stands still. */
+  #number(key: 'steps' | 'cfg', choice: ModelChoice) {
+    if (choice[key] === undefined || choice[key] === null) return nothing;
+    const own = this.values[key], shown = own ?? choice[key]!, fixed = key === 'steps' && Boolean(choice.fixedSteps), [low, high] = key === 'cfg' ? [0, 20] : choice.range || [1, 100], step = key === 'cfg' ? .1 : 1;
+    const put = (value: number) => { const next = +clamp(Math.round(value / step) * step, low, high).toFixed(1); this.values = { ...this.values, [key]: next === choice[key] ? undefined : next }; };
+    const drag = (event: PointerEvent) => {
+      const field = event.currentTarget as HTMLElement, x = event.clientX;
+      if (fixed || event.button !== 0) return;
+      field.setPointerCapture(event.pointerId);
+      const move = (next: PointerEvent) => put(shown + (next.clientX - x) / 9 * step);
+      field.addEventListener('pointermove', move);
+      field.addEventListener('lostpointercapture', () => field.removeEventListener('pointermove', move), { once: true });
+    };
+    const keys = (event: KeyboardEvent) => { const by = ({ ArrowUp: step, ArrowDown: -step } as Record<string, number>)[event.key]; if (by && !fixed) { event.preventDefault(); event.stopPropagation(); put(shown + by); } };
+    return html`<div>${tr(key)}<b class=${own === undefined ? '' : 'set'} role="spinbutton" tabindex="0" aria-label=${tr(key)} aria-valuenow=${shown} aria-valuemin=${low} aria-valuemax=${high} aria-disabled=${fixed} @pointerdown=${drag} @keydown=${keys}>${shown}</b></div>`;
+  }
+
+  #turn = (event: WheelEvent) => {
+    event.preventDefault();
+    this.#wheel += event.deltaY + event.deltaX;
+    if (Math.abs(this.#wheel) < 40) return;
+    this.#go(this.target + Math.sign(this.#wheel)); this.#wheel = 0;
+  };
+  #key = (event: KeyboardEvent) => {
+    const from = event.composedPath()[0] as HTMLElement, typing = from instanceof HTMLTextAreaElement, by = ({ ArrowLeft: -1, ArrowRight: 1 } as Record<string, number>)[event.key];
+    if (typing || event.isComposing) return;
+    if (by && !(from instanceof HTMLInputElement && from.value)) { event.preventDefault(); this.#go(this.target + by); }
+    else if (event.key === 'Enter' && !(from instanceof HTMLButtonElement)) { event.preventDefault(); this.#use(); }
+  };
+
+  // --- moving --------------------------------------------------------------
+  protected firstUpdated(changed: PropertyValues) {
+    super.firstUpdated(changed);
+    if (!this.isConnected) return;
+    this.dialog.focus({ preventScroll: true });
+    this.request.from.element.style.visibility = 'hidden';
+    if (motionReduced()) this.#come = 1;
+    this.#frame = requestAnimationFrame(this.#step);
+    if (this.request.list) { this.list = this.request.list; this.#stand(); }
+    void this.#read();
+    void this.request.loras?.files().then(files => { this.#files = files; this.requestUpdate(); }, () => {});
+  }
+  protected updated(changed: PropertyValues) {
+    super.updated(changed);
+    for (const canvas of this.renderRoot.querySelectorAll<HTMLCanvasElement>('canvas[data-plate]')) {
+      const at = canvas.closest<HTMLElement>('.model')?.dataset.at, choice = at === undefined ? null : this.#rows[Number(at)]?.choice, family = (choice || this.#now)?.family, key = choice?.id || 'card ' + family;
+      if (canvas.dataset.plate === key) continue;
+      canvas.dataset.plate = key; plate(canvas, choice ? modelTitle(choice) : this.request.from.title, family, this.request.kind === 'music');
+    }
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    cancelAnimationFrame(this.#frame); this.#frame = 0; this.#picker.close();
+    this.request.from.element.style.visibility = '';
+  }
+  /** Where the card stands: from its own place to the middle of the window. */
+  #place(W: number, H: number, k: number, come: number): Box {
+    const own = this.request.from.element.getBoundingClientRect(), left = this.dialog.getBoundingClientRect().left, foot = 76 * k, ratio = clamp(this.request.from.ratio || 1, .5, 1.9);
+    const w = Math.min((H * .47 - foot) * ratio, W * .34, 1.35 * 640 * k), h = w / ratio + foot;
+    return { x: mix(own.left - left, W / 2 - w / 2, come), y: mix(own.top, H * .475, come), w: mix(own.width, w, come), h: mix(own.height, h, come) };
+  }
+  #step = (now: number) => {
+    const { dialog } = this, W = dialog.clientWidth, H = dialog.clientHeight, k = clamp(H / 1080, .82, 2), still = motionReduced(), past = Math.min(.05, (now - this.#last) / 1000 || 0), want = this.open ? 1 : 0;
+    this.#last = now; this.#time += past;
+    this.#come = still || Math.abs(want - this.#come) < .004 ? want : this.#come + (want - this.#come) * Math.min(1, past * (want ? 7 : 10));
+    this.#rot = still || Math.abs(this.target - this.#rot) < .001 ? this.target : this.#rot + (this.target - this.#rot) * Math.min(1, past * 11);
+    if (Math.round(this.#rot) !== this.centre) this.centre = Math.round(this.#rot);
+    if (this.#flying >= 0) this.#gone = Math.min(1, this.#gone + past * 2.6);
+    if (!want && !this.#come) { this.#end(); return; }
+    const come = ease(this.#come), card = this.#place(W, H, k, come), root = this.renderRoot, shown = root.querySelector<HTMLElement>('.card')!;
+    dialog.style.setProperty('--k', String(k)); root.querySelector<HTMLElement>('.ground')!.style.opacity = String(come);
+    Object.assign(shown.style, { left: card.x + 'px', top: card.y + 'px', width: card.w + 'px', height: card.h + 'px', opacity: String(Math.min(1, this.#come * 6)) });
+    this.#arc(W, H, k, card, come, still);
+    this.#words(W, H, k, card);
+    this.#frame = requestAnimationFrame(this.#step);
+  };
+  #arc(W: number, H: number, scale: number, card: Box, come: number, still: boolean) {
+    const tall = H * .3, wide = tall * .74, top = H * .095, radius = Math.max(W * 1.05, 1300), step = wide * 1.12 / radius, out = [card.x + card.w / 2, card.y + card.h - 26 * scale], flying = this.#flying;
+    for (const model of this.renderRoot.querySelectorAll<HTMLElement>('.model')) {
+      const at = Number(model.dataset.at), far = Math.abs(at - this.#rot), late = still ? come : clamp(come * 1.7 - far * .1, 0, 1), k = ease(late), angle = (at - this.#rot) * step, near = Math.max(0, 1 - far);
+      let x = mix(out[0], W / 2 + radius * Math.sin(angle), k), y = mix(out[1], top + tall / 2 + radius * (1 - Math.cos(angle)), k), size = mix(.12, .86 + near * .16, k), seen = late;
+      if (flying === at) { const gone = this.#gone ** 2; x = mix(x, card.x + 27 * scale, gone); y = mix(y, card.y + card.h - 25 * scale, gone); size = mix(size, .07, gone); seen = this.open ? 1 - Math.max(0, gone - .85) * 6 : 0; }
+      else if (flying >= 0) { const gone = ease(this.#gone); y -= gone * 90; seen *= 1 - gone; }
+      const off = model.classList.contains('off');
+      Object.assign(model.style, { width: wide + 'px', height: tall + 'px', zIndex: String(100 - Math.round(far * 2)), opacity: String(Math.max(0, seen)), transform: `translate(${x - wide / 2}px,${y - tall / 2}px) rotate(${angle * k}rad) scale(${size})` });
+      model.style.setProperty('--dim', String(off ? .5 - near * .25 : .58 * (1 - near)));
+    }
+    const canvas = this.renderRoot.querySelector<HTMLCanvasElement>('canvas.light')!, fine = Math.min(2, devicePixelRatio), pen = canvas.getContext('2d')!, choice = this.#rows[this.centre]?.choice;
+    if (canvas.width !== Math.round(W * fine) || canvas.height !== Math.round(H * fine)) { canvas.width = Math.round(W * fine); canvas.height = Math.round(H * fine); }
+    pen.setTransform(fine, 0, 0, fine, 0, 0); pen.clearRect(0, 0, W, H);
+    if (!choice) return;
+    let light = this.#light.get(choice.id);
+    if (!light) { light = plainLight(choice.family); if (!choice.picture) this.#light.set(choice.id, light); }
+    const calm = 1 - Math.min(1, Math.abs(this.target - this.#rot) * 1.4), power = clamp(come * 2 - 1, 0, 1) * (usable(choice) ? 1 : .12) * (.25 + .75 * calm);
+    if (power > .01) pour(pen, { x: W / 2 - wide / 2, y: top, w: wide, h: tall }, card, light, power, this.#time, still);
+  }
+  /** The families on the left of the card and the middle model's words on its right. */
+  #words(W: number, H: number, k: number, card: Box) {
+    const wide = H * .3 * .74, side = Math.max(card.w / 2, wide / 2) + W * .035, families = this.renderRoot.querySelector<HTMLElement>('.families')!, about = this.renderRoot.querySelector<HTMLElement>('.about')!, high = families.offsetHeight * k;
+    Object.assign(about.style, { left: W / 2 + side + 'px', top: H * .53 + 'px', width: (W / 2 - side - 36) / k + 'px', maxWidth: '520px', transform: `scale(${k})` });
+    Object.assign(families.style, { right: W / 2 + side + 'px', top: clamp(H * .71 - high / 2, H * .43, Math.max(H * .43, H * .95 - high)) + 'px', transform: `scale(${k})` });
+  }
+}
+customElements.define('awiw-model-chooser', ModelChooser);
+
+export function openModelChooser(request: ModelRequest) {
+  const view = new ModelChooser();
+  view.request = request;
+  return view.ask(request.signal);
+}
