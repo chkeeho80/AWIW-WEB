@@ -71,6 +71,15 @@ export function setupManualEdits(db){
     CREATE TRIGGER IF NOT EXISTS memory_forget_edit_outcome AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_edit_outcomes WHERE asset=NEW.asset;
     END;`);
+  // Daily edits and scoped feedback have distinct asset suffixes. Retain
+  // only the saved layout number, never a second copy of the card.
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_canvas_evidence(
+    asset TEXT NOT NULL,field TEXT NOT NULL,revision INTEGER NOT NULL,
+    PRIMARY KEY(asset,field)) WITHOUT ROWID;`);
+  for(const table of ['memory_manual_edits','memory_edit_outcomes']){
+    db.exec(`CREATE TRIGGER IF NOT EXISTS forget_canvas_${table} AFTER DELETE ON ${table}
+      BEGIN DELETE FROM memory_canvas_evidence WHERE asset=OLD.asset AND field=OLD.field; END;`);
+  }
   setupEditUnits(db);
   setupResultFeedback(db);
 }

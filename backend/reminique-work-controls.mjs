@@ -8,7 +8,7 @@ import { cardSetting, cardValue, standaloneCard } from '../shared/reminique-dire
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../shared/composer-video-duration.js';
 import { bindEdit } from './reminique-combinations.mjs';
-import { workControlTokens, isGesture } from './reminique-assist.mjs';
+import { canvasUndoRevision, workControlTokens, isGesture } from './reminique-assist.mjs';
 import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { projectKey, cardKey, legacyCardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
@@ -58,6 +58,28 @@ export const feedbackKey=(work,scene,scope)=>work+':'+receiptKey([scene,scope]);
 const maxAge=90*86400000;
 export const matches=(entry,value,item)=>entry.canvas ? !!item&&cardValue(item,entry.field)===value :
   control(entry.surface,entry.field,item,entry.scene,value)===value;
+
+function linkEvidence(db,asset,field,revision){
+  if(Number.isSafeInteger(revision))db.prepare('INSERT OR REPLACE INTO memory_canvas_evidence VALUES(?,?,?)').run(asset,field,revision);
+}
+
+function withdrawUndo(db,{before,previous,active},undoTo){
+  let count=0;
+  for(const prior of previous){
+    const item=active.get(prior.id);
+    if(!item||item.kind!==prior.kind)continue;
+    for(const field of ['shape','seconds']){
+      if(cardValue(prior,field)===cardValue(item,field))continue;
+      const rows=db.prepare('SELECT asset FROM memory_canvas_evidence WHERE asset GLOB ? AND field=? AND revision>? AND revision<=?')
+        .all(cardKey(before,prior)+':*',field,undoTo,before.layoutRevision);
+      for(const {asset} of rows){
+        count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset=? AND field=?').run(asset,field).changes;
+        count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset=? AND field=?').run(asset,field).changes;
+      }
+    }
+  }
+  return count;
+}
 
 function recordFeedback(db,entry,blocked,time){
   const {asset,kind,context:scene,field,proposal,edit,item,prior}=entry;
@@ -203,9 +225,12 @@ export function createWorkControls({open,settings,now}){
     const removed=previous.filter(row=>liveWork(row)&&(!active.has(row.id)||canvas&&active.get(row.id).kind!==row.kind));
     const snapshot={surface,canvas,before,after,previous,entries,active,time};
     if(waiting.size)supersede(snapshot);
-    if(!received.length&&!removed.length&&!missing.size)return;
+    const target=canvasUndoRevision();
+    const undoTo=canvas&&before?.id===after?.id&&target<before?.layoutRevision&&
+      after.layoutRevision===before.layoutRevision+1?target:undefined;
+    if(!received.length&&!removed.length&&!missing.size&&!undoTo)return;
     const state=settings();
-    apply(snapshot,received,removed,state);
+    apply(snapshot,received,removed,state,undoTo);
     if(!missing.size||!state.scope)return;
     defer(snapshot,received.filter(p=>p.mode),missing,state.scope);
   }
@@ -243,7 +268,8 @@ export function createWorkControls({open,settings,now}){
     save.timer=setTimeout(()=>cancel(save),10000).unref();
     waiting.add(save);
   }
-  function apply({surface,canvas,before,after,previous,entries,active,time},proofs,removed,{scope,blocked}){
+  function apply(snapshot,proofs,removed,{scope,blocked},undoTo){
+    const {surface,canvas,before,after,previous,entries,active,time}=snapshot;
     const db=open(),changes=new Map();
     for(const p of proofs){
       if(canvas&&(!after||p.canvas!==after.id||before?.id!==after.id))continue;
@@ -269,10 +295,10 @@ export function createWorkControls({open,settings,now}){
       else continue;
       changes.set(key,entry);
     }
-    if(!changes.size&&!removed.length)return;
+    if(!changes.size&&!removed.length&&!undoTo)return;
     db.exec('BEGIN IMMEDIATE');
     try{
-      let count=0;
+      let count=undoTo?withdrawUndo(db,snapshot,undoTo):0;
       for(const item of removed){
         const keys=canvas?[cardKey(before,item),legacyCardKey(before,item)]:[projectKey(surface,item.id)];
         for(const key of keys){
@@ -282,13 +308,16 @@ export function createWorkControls({open,settings,now}){
       }
       for(const entry of changes.values()){
         const {kind,work,context,field,edit,proposal,prior}=entry;
-        count+=recordFeedback(db,entry,blocked,time);
+        const feedback=recordFeedback(db,entry,blocked,time);
+        count+=feedback;
+        if(canvas&&feedback)linkEvidence(db,entry.asset,field,after.layoutRevision);
         if(!edit||matches(entry,edit.value,prior)||edit.value===proposal?.value)continue;
         // One direct preference vote per work, field and local day.
         const asset=work+':'+localDay(time);
         count+=db.prepare('INSERT INTO memory_manual_edits(asset,kind,scene,field,value,at) VALUES(?,?,?,?,?,?) '+
           'ON CONFLICT(asset,field) DO UPDATE SET scene=excluded.scene,value=excluded.value,at=excluded.at')
           .run(asset,kind,context,field,JSON.stringify(edit.value),time).changes;
+        if(canvas)linkEvidence(db,asset,field,after.layoutRevision);
         bindEdit(db,asset,entry,matches);
       }
       if(count)db.exec('UPDATE memory_model_control SET revision=revision+1');

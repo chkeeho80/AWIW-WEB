@@ -1525,7 +1525,7 @@
     },
     {
       "path": "ui/data/director-board.ts",
-      "sha256": "b367309d030097e110b69ebbd87375b34621131d6779ad43d00dcc1551f7b7c2"
+      "sha256": "cc74b159309c36869acd3d29fa1d23f8f048cea4d828dbc4fd06a87bfaecbe00"
     },
     {
       "path": "ui/data/download-settings.ts",
@@ -3304,7 +3304,7 @@
     {
       "path": "public/app/app.js",
       "size": 252820,
-      "sha256": "c5c5c05b70865f857f7f0d901b8070b0c1c838b2c88c6fd2d7313448b428972e"
+      "sha256": "79d04cc8b437faecfca28fb542a131bc3259bfedc80a0e8a45ea7ff4bc9d1cbe"
     },
     {
       "path": "public/app/chunks/asset-picker-DLYDRLW4.js",
@@ -3907,14 +3907,14 @@
       "sha256": "934821496482979d1d3f9764ae3307e2faa8f78db4d1e4354c985188f5c9a452"
     },
     {
+      "path": "public/app/chunks/director-DLDO4NW3.js",
+      "size": 337275,
+      "sha256": "067881b97fe52fcfe1d86cc58de23edc4939a220032f4a3bff93e7210fa033dd"
+    },
+    {
       "path": "public/app/chunks/director-stories-JKPUGGCY.js",
       "size": 82049,
       "sha256": "cd1fa0f351598d24a85649274ffe618553f69744b4b9cbf6131a61036eafd283"
-    },
-    {
-      "path": "public/app/chunks/director-VLNUYP2M.js",
-      "size": 337025,
-      "sha256": "999316c866ac0666accd99f79baf355bb1b74d48b122d576bfb0b5381dcd407a"
     },
     {
       "path": "public/app/chunks/edit-image-S7VROQWX.js",
@@ -4109,7 +4109,7 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-RQEUXVFP.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-3NMULHWS.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-5UKRPIRH.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-VLNUYP2M.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-DLDO4NW3.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-S7VROQWX.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-O7BC2UE5.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-BYRTS5T3.js",
