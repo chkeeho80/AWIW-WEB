@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { constants } from 'node:fs';
-import { copyFile, lstat, mkdir, open, readFile, readdir, realpath, rename, statfs, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, statfs, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -198,6 +198,19 @@ export async function executeUpdate(transaction, options = {}) {
   }
 }
 
+// The saved copies hold every database and can take gigabytes. Records and logs of the operation stay.
+async function removeCopies(operationDir) {
+  for (const name of ['backup', 'stage', 'failed-node_modules']) {
+    try { await rm(join(operationDir, name), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+    catch { /* A file still in use is removed after the next update. */ }
+  }
+}
+
+async function removeAllCopies(updatesDir) {
+  for (const entry of await readdir(updatesDir, { withFileTypes: true }))
+    if (entry.isDirectory() && uuid.test(entry.name)) await removeCopies(join(updatesDir, entry.name));
+}
+
 async function executeTransaction(transaction, { run = command, revalidate = revalidateInstall, inspect = inspectInstall,
   launch = launchUpdateVersion, onPhase = async () => {} } = {}) {
   const { projectRoot, dataDir, plan, operationId } = transaction;
@@ -208,18 +221,19 @@ async function executeTransaction(transaction, { run = command, revalidate = rev
   let result = { operationId, version: transaction.version, status: 'applying', phase: 'validating' };
   const persist = async () => { await json(resultPath, result); await json(join(projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId, status: result.status, phase: result.phase }); };
   const phase = async value => { result = { ...result, phase: value }; await persist(); await onPhase(value); };
-  await revalidate({ appRoot: projectRoot, plan });
-  await mkdir(sourceBackup, { recursive: true });
-  await assertUpdateSpace({ projectRoot, dataDir, oldFiles: plan.oldFiles });
-  for (const record of plan.oldFiles) {
-    const source = await fileRecord(projectRoot, record), target = await checkedUpdatePath(sourceBackup, record.path, { missing: true });
-    await mkdir(dirname(target), { recursive: true }); await copyFile(source, target);
-  }
-  const metadataRecords = await captureMetadata(dataDir, join(backup, 'metadata'));
-  let depsSaved = false, sourceTouched = false, replacement, commitSent = false;
-  const journal = { operationId, stage: 'backed-up', oldFiles: plan.oldFiles, metadataRecords, oldHead: plan.install.head || null };
-  await json(join(operationDir, 'rollback.json'), journal);
+  let depsSaved = false, sourceTouched = false, replacement, commitSent = false, metadataRecords;
   try {
+    // The old application is already closed here, so from the first check on a failure has to open it again.
+    await revalidate({ appRoot: projectRoot, plan });
+    await mkdir(sourceBackup, { recursive: true });
+    await assertUpdateSpace({ projectRoot, dataDir, oldFiles: plan.oldFiles });
+    for (const record of plan.oldFiles) {
+      const source = await fileRecord(projectRoot, record), target = await checkedUpdatePath(sourceBackup, record.path, { missing: true });
+      await mkdir(dirname(target), { recursive: true }); await copyFile(source, target);
+    }
+    metadataRecords = await captureMetadata(dataDir, join(backup, 'metadata'));
+    const journal = { operationId, stage: 'backed-up', oldFiles: plan.oldFiles, metadataRecords, oldHead: plan.install.head || null };
+    await json(join(operationDir, 'rollback.json'), journal);
     await phase('replacing');
     await revalidate({ appRoot: projectRoot, plan });
     const newSet = new Set(plan.files.map(entry => entry.path));
@@ -256,13 +270,15 @@ async function executeTransaction(transaction, { run = command, revalidate = rev
     await phase('restoring');
     const restored = await replacement.restored();
     result = { ...result, status: 'succeeded', phase: 'complete', restored, completedAt: new Date().toISOString() };
-    await persist(); replacement.detach(); return result;
+    await persist(); replacement.detach(); await removeAllCopies(dirname(operationDir)).catch(() => {}); return result;
   } catch (error) {
     if (commitSent) {
       result = { ...result, status: 'failed', phase: 'confirmation-required', error: { code: 'update_confirmation_unavailable', message: 'The new version may be running. Refresh its status; do not start another update or roll back live data.' } };
       await persist(); replacement?.detach(); return result;
     }
     await replacement?.stop();
+    // Nothing was replaced: the copies are of no use, and a full disk needs their space to write the result.
+    if (!sourceTouched) await removeCopies(operationDir);
     await phase('rolling-back');
     if (sourceTouched) {
       if (plan.install.kind === 'git-source') {
@@ -299,12 +315,17 @@ async function executeTransaction(transaction, { run = command, revalidate = rev
       try { await rename(dependencies, join(operationDir, 'failed-node_modules')); } catch (missing) { if (missing.code !== 'ENOENT') throw missing; }
       await rename(join(backup, 'node_modules'), dependencies);
     }
-    await restoreMetadata(dataDir, join(backup, 'metadata'), metadataRecords);
-    result = { ...result, status: 'rolled-back', phase: 'restoring-previous-version', error: { code: 'update_rolled_back', message: 'The update did not pass its checks. The previous application files, dependencies and backed-up metadata were restored.' } };
+    if (sourceTouched) await restoreMetadata(dataDir, join(backup, 'metadata'), metadataRecords);
+    result = { ...result, status: 'rolled-back', phase: 'restoring-previous-version', error: { code: 'update_rolled_back', message: sourceTouched
+      ? 'The update did not pass its checks. The previous application files, dependencies and backed-up metadata were restored.'
+      : 'The update stopped before any file was replaced. The previous version was opened again.' } };
     await persist();
     // The previous compatible launcher also understands this private protocol.
-    const previous = await launch({ ...transaction, version: transaction.oldVersion });
-    await previous.commit(); const restored = await previous.restored(); previous.detach();
+    let restored = { recoveryPending: true };
+    try {
+      const previous = await launch({ ...transaction, version: transaction.oldVersion });
+      await previous.commit(); restored = await previous.restored(); previous.detach();
+    } catch { /* The files are back in place. Completing the record lets the application be opened by hand. */ }
     result = { ...result, phase: 'complete', restored, completedAt: new Date().toISOString(), failureCode: /^update_[a-z_]+$/.test(error.code || '') ? error.code : 'update_apply_failed' };
     await persist(); return result;
   }
@@ -323,7 +344,7 @@ async function main() {
     if (!alive) break;
     await delay(100);
   }
-  try { process.kill(transaction.parentPid, 0); throw fail('update_parent_active', 'The old application launcher has not finished. Files were not replaced.'); }
+  try { process.kill(transaction.parentPid, 0); throw fail('update_parent_active', 'The application did not close, so the update did not start. No files were replaced.'); }
   catch (error) { if (error.code !== 'ESRCH') throw error; }
   await executeUpdate(transaction);
 }
@@ -337,8 +358,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     if (index >= 0) {
       try {
         const value = JSON.parse(await readFile(process.argv[index + 1], 'utf8'));
-        await json(join(dirname(resolve(process.argv[index + 1])), 'result.json'), { operationId: value.operationId, version: value.version, status: 'failed', phase: 'recovery-required', error: { code: /^update_[a-z_]+$/.test(error.code || '') ? error.code : 'update_failed', message: 'Automatic update recovery could not finish. Existing backups were preserved; do not overwrite the installation.' } });
-        await json(join(value.projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId: value.operationId, status: 'failed', phase: 'recovery-required' });
+        // The old application still running is no damage: a record that asks for recovery would keep it from opening next time.
+        const [status, phase, message] = error.code === 'update_parent_active' ? ['rolled-back', 'complete', error.message]
+          : ['failed', 'recovery-required', 'Automatic update recovery could not finish. Existing backups were preserved; do not overwrite the installation.'];
+        await json(join(dirname(resolve(process.argv[index + 1])), 'result.json'), { operationId: value.operationId, version: value.version, status, phase, error: { code: /^update_[a-z_]+$/.test(error.code || '') ? error.code : 'update_failed', message } });
+        await json(join(value.projectRoot, 'runtimes', 'app-updates', 'active.json'), { operationId: value.operationId, status, phase });
       } catch { /* Never reflect private paths or journal contents to logs. */ }
     }
     process.exitCode = 1;
