@@ -19,7 +19,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createWorkResults } from './reminique-work-results.mjs';
 import { createWorkControls, feedbackKey } from './reminique-work-controls.mjs';
 import { preferenceContext } from './reminique-preference-scope.mjs';
-import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
+import { recommendationMode, requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
 import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
@@ -195,7 +195,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
         (surface==='voice'&&idea!=='')||!controls.validRecall(body))throw failure(400);
     const empty={choices:[]};
-    if(requestIntent(requestWords(idea))!=='standard')return empty;
+    const mode=recommendationMode(idea);
+    if(mode==='off'||requestIntent(requestWords(idea))!=='standard')return empty;
     const initial=settings();
     if(!initial.active)return empty;
     const project=controls.project(body);
@@ -205,7 +206,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       ...readUses(db,blocked,time,kind,scene),
       ...canvasAdoptions(db,blocked,time,kind,scene,project,work=>feedbackKey(work,undefined,initial.scope),results.permitted)
     ]:readUses;
-    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,uses,!!body.work);
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},mode??initial.style,project,body.fixed,uses,!!body.work);
     const scene=readGrades&&surface==='image'&&body.work&&!body.canvas&&
       openPhotoEdits(idea,initial.blocked)&&preferenceContext(surface,idea);
     let edits=[];
@@ -221,7 +222,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,uses,!!body.work,edits);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal,readEdits) {
@@ -269,7 +270,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if (!isWorkspaceRequest() || skipsMemory(idea)) return;
     try {
       const initial=settings();
-      const {scope,blocked,style} = initial;
+      const {scope,blocked} = initial;
+      const style=recommendationMode(idea)??initial.style;
       if (!scope) return;
       let guidance,offer,compare,reminder,creativeTask;
       const finish = (proposal,brain,checks=[],verified=[]) => {
@@ -312,7 +314,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       finish.compare=(intent,{prompt,instruction})=>{
         compare=proposal=>measureDraftCues(proposal.kind||'image',idea,intent,{prompt,instruction},proposal);
       };
-      if (requestIntent(requestWords(idea)) !== 'standard') return finish;
+      if (style==='off'||requestIntent(requestWords(idea)) !== 'standard') return finish;
       finish.guide=(task,medium)=>{
         creativeTask=task;
         task.selectObservations=(items,topics)=>{

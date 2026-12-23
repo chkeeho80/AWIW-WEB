@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mentionedTopics, relevant, workspaceHint } from './reminique-context.mjs';
-import { automaticTopics, requestWords, skipsMemory } from './reminique-intent.mjs';
+import { automaticTopics, requestWords, recommendationMode, skipsMemory } from './reminique-intent.mjs';
 
 // Only interactive requests from the app receive this capability. MCP calls,
 // background jobs and ordinary programmatic callers do not inherit it.
@@ -85,7 +85,7 @@ export function workspaceTopics({task,text='',preset=false,cards=[]},includeStyl
 export async function referenceFor(input,context,signal) {
   signal?.throwIfAborted();
   const read=scope.getStore();
-  if (!read || !context || (context.readPairHint && skipsMemory(context.text??''))) return input;
+  if (!read || !context || recommendationMode(context.text??'')==='off' || (context.readPairHint && skipsMemory(context.text??''))) return input;
   const topics=workspaceTopics(context,true);
   const localSound=context.onVideoSound && automaticTopics(['sound'],context.text).has('sound');
   const remedy=context.task==='companion'&&context.readExperience;

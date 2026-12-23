@@ -5,7 +5,7 @@ import { judgePairing } from './reminique-pair-outcomes.mjs';
 import { wantsImagePair } from '../shared/reminique-pair-intent.js';
 import { pictureSignals } from './reminique-lora-pairs.mjs';
 import { specifiesPictureLook } from './reminique-style.mjs';
-import { automaticTopics, skipsMemory } from './reminique-intent.mjs';
+import { automaticTopics, skipsSuggestions, skipsMemory } from './reminique-intent.mjs';
 import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { guidePictureChoices, pictureIntentTopics, promptLessons, repairPicturePrompt } from './reminique-picture-lessons.mjs';
 import { verifiedTests } from './reminique-evidence.mjs';
@@ -205,7 +205,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
       (draft && (typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))) || Object.keys(body).length!==(draft||checking?2:1))
     throw fail(400,'Enter a short description of your picture.');
   const initial=scope(),paused={status:'paused'},changed={status:'changed'};
-  if (!initial || !pairHost || skipsMemory(text)) return paused;
+  if (!initial || !pairHost || skipsSuggestions(text)) return paused;
   if(checking){
     const {translated}=body;
     if(typeof translated!=='string'||!translated.trim()||translated.length>4000)throw fail(400,'Choose a translation.');
