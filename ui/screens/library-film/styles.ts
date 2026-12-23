@@ -2,7 +2,7 @@ import {iconStyle} from '../../parts/library/icon.ts';
 import {css} from 'lit';
 export const styles = css`
   ${iconStyle}
-  .library-canvas{ --ink:var(--color-library-title); --dim:var(--color-cinema-1); --faint:var(--color-cinema-2); --lime:var(--accent,var(--color-cinema-3)); --ease:cubic-bezier(.2,.8,.2,1); position:absolute; inset:0; overflow:hidden; background:var(--color-cinema-4); color:var(--ink); font-size:var(--font-size-cinema-scaled-1); line-height:1.45; -webkit-font-smoothing:antialiased; user-select:none; }
+  .library-canvas{ --ink:var(--color-library-title); --dim:var(--color-cinema-1); --faint:var(--color-cinema-2); --lime:var(--color-accent); --ease:cubic-bezier(.2,.8,.2,1); position:absolute; inset:0; overflow:hidden; background:var(--color-cinema-4); color:var(--ink); font-size:var(--font-size-cinema-scaled-1); line-height:1.45; -webkit-font-smoothing:antialiased; user-select:none; }
   button { font:inherit; color:inherit; background:none; border:0; padding:0; margin:0; cursor:pointer; }
 
   a{ color:inherit; text-decoration:none; }

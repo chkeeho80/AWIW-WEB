@@ -4,38 +4,33 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101112" />
-    <script src="/src/theme-init.js"></script>
     <script src="/src/ui-scale.js"></script>
-    <title data-i18n="shell.documentTitle">Assets · AWIW</title>
+    <title>AWIW</title>
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon.png" />
     <link rel="icon" type="image/png" href="/public/brand/awiw-favicon-light.png" media="(prefers-color-scheme: dark)" />
-    <link rel="stylesheet" href="/public/app/styles-01.css" data-app-styles="/src/styles.css|/src/models.css" />
+    <link rel="stylesheet" href="/public/app/styles-01.css" data-app-styles="/src/old-screens.css" />
     <meta data-workspace-style="/src/director-stories.css" />
-    <link rel="stylesheet" href="/public/app/styles-02.css" data-app-styles="/src/asset-library-controls.css|/src/related-assets.css|/src/theme.css|/src/shell-layout.css|/src/workspace-layout.css|/src/composer-execution.css|/src/composer-workbench.css|/src/assets-workbench.css|/src/studio.css|/src/studio-assets.css|/src/studio-gallery.css|/src/studio-frames.css|/src/studio-dialogs.css" />
     <meta data-workspace-style="/src/reminique.css" />
     <meta data-workspace-style="/src/reminique-space.css" />
-    <link rel="stylesheet" href="/public/app/styles-03.css" data-app-styles="/src/panel-layout.css|/src/panel-controls.css|/src/shell-scroll-insets.css" />
+    <link rel="stylesheet" href="/public/app/styles-02.css" data-app-styles="/src/reminique-picture-review.css|/src/reminique-companion.css" />
+    <link rel="stylesheet" href="/public/fonts/pretendard.css" />
     <link rel="preload" href="/public/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/public/app/styles-04.css" data-app-styles="/src/design-v2.css|/src/ui-scale.css|/src/reminique-picture-review.css|/src/shell-navigation-v2.css|/src/create-topbar.css|/src/create-settings-deck.css|/src/library-v2.css|/src/system-v2.css|/src/reminique-companion.css" />
     <link rel="stylesheet" href="/public/app/ui.css" />
     <script type="module" src="/public/app/ui.js"></script>
     <script type="module" src="/public/app/app.js" data-app-source="/src/app.js"></script>
   </head>
-  <body>
-    <a class="skip-link" href="#main" data-i18n="shell.skip">Skip to workspace</a>
+  <body class="app">
+    <a class="skip-link" href="#main"></a>
     <div class="app-shell">
-      <awiw-side-menu id="sidebar"><awiw-work-line id="global-task-status" slot="work" hidden></awiw-work-line></awiw-side-menu>
+      <awiw-side-menu id="sidebar" class="side-menu"><awiw-work-line id="global-task-status" slot="work" hidden></awiw-work-line></awiw-side-menu>
       <div class="shell-main" id="shell-main">
-        <header class="app-header" id="app-header">
-          <div class="header-leading"><button class="icon-button mobile-menu" data-action="toggle-nav" aria-label="Open navigation" data-i18n-aria-label="shell.openNavigation" aria-expanded="false"></button><span class="breadcrumb" id="breadcrumb"></span><div id="model-library-header-tabs" hidden></div></div>
-          <div class="header-trailing"></div>
-        </header>
-        <main id="main" tabindex="-1">
-          <section class="workspace workspace-primary"><div id="page-heading"></div><div id="workspace-content"></div></section>
+        <div class="menu-row"><button type="button" class="menu-button" aria-expanded="false"><img src="/public/icons/menu.svg" alt="" /></button></div>
+        <main class="page" id="main" tabindex="-1">
+          <h1 class="page-heading" id="page-heading"></h1>
+          <div class="page-content" id="workspace-content"></div>
         </main>
       </div>
     </div>
-    <dialog id="preview-dialog" class="preview-dialog" aria-labelledby="preview-title"></dialog>
     <awiw-app-search id="app-search"></awiw-app-search>
     <awiw-notices id="notices"></awiw-notices>
   </body>

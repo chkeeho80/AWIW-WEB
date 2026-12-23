@@ -1,6 +1,6 @@
 // What other screens hand to the workspace (the old entrances openWorkflow · openLora · openMetadataWorkflow): a make
 // screen's or an asset's workflow (the import strip), a LoRA from Assets › Models (the LoRA strip), a draft from a picture's
-// record (the new workflow window). src/app.js calls these through the ComfyUI shell's entry and then opens the
+// record (the new workflow window). The app shell calls these through the ComfyUI shell's entry and then opens the
 // workspace; the first workspace shown takes what waits. Rebuilt 2026-12-20 (round 6) from the old workspace's methods.
 import { workflowResume } from '../../data/comfy-workflow.ts';
 import type { LoraAsset } from './lora.ts';

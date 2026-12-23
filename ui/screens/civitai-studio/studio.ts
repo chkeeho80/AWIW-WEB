@@ -83,7 +83,6 @@ export class CivitaiStudio extends LitElement {
   }
   private unwatch: (() => void)[] = [];
   private sizeWatch: ResizeObserver | null = null;
-  private told = false;
   private ratingsSeen = '';
   /** The picture shown full size over the page (its gallery id; old state.imagePreview). */
   private preview = '';
@@ -159,10 +158,9 @@ export class CivitaiStudio extends LitElement {
     // Nothing on its way is waited for after leaving, and a question or a window over the page is not there on the way back.
     if (this.sending) this.review = null;
     this.leftBusy = this.busy;
-    this.sending = false; this.busy = false; this.told = false; this.stampsOpen = false; this.preview = ''; this.ask?.answer(false);
+    this.sending = false; this.busy = false; this.stampsOpen = false; this.preview = ''; this.ask?.answer(false);
   }
   protected updated() {
-    if (!this.told && (this.list.data || this.list.error)) { this.told = true; this.context?.ready(); }
     if (this.incoming && this.list.data && !this.busy) { const payload = this.incoming; this.incoming = null; void this.take(payload); }
     fitTable(this.renderRoot.querySelector('.sd-table'));
     this.hydratePreviews();

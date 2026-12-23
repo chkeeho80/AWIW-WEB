@@ -1,13 +1,9 @@
-// The Civitai › Curate screen's entry. src/app.js mounts it for #civitai/curate and hands over what only the shell owns:
-// the page mark that makes a Civitai page fill the window (src/system-v2.css), the start-up report, the toast, and the
+// The Civitai › Curate screen's entry. The app shell mounts it for #civitai/curate and hands over what only the shell owns: the toast and the
 // app's ways to other places (settings, making a picture, a library model, a new Civitai search).
+import { libraryScreen } from '../../parts/library/screen.ts';
 import { CivitaiCurate } from './curate.ts';
 
 export type CurateContext = {
-  /** Marks the page (body class) for the shell rules that make a Civitai page fill the window (src/system-v2.css). */
-  pageClass(name: string, on: boolean): void;
-  /** Tells the start-up report that the screen has drawn (src/startup-diagnostics.js workspaceReady). */
-  ready(): void;
   toast(text: string, options?: { kind?: string }): void;
   /** Settings › Civitai for a missing key (old K:806). */
   navigate(category: string, leaf?: string): void;
@@ -19,20 +15,4 @@ export type CurateContext = {
   openSearch(q: string): void;
 };
 
-let screen: CivitaiCurate | null = null, shown: CurateContext | null = null;
-
-export function mount(root: HTMLElement, context: CurateContext) {
-  unmount();
-  shown = context;
-  context.pageClass('civitai-category-page', true);
-  screen = new CivitaiCurate();
-  screen.context = context;
-  root.replaceChildren(screen);
-}
-
-export function unmount() {
-  screen?.remove();
-  screen = null;
-  shown?.pageClass('civitai-category-page', false);
-  shown = null;
-}
+export const { mount, unmount } = libraryScreen(CivitaiCurate);

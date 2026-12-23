@@ -1,6 +1,6 @@
 /* The one place for design values. Screens and parts use these names only (tools/check-ui.mjs enforces it).
    Decided with the user on 2026-12-19 by merging the near-duplicate values the old screens used. */
-/* The app's own motion setting (src/motion.js marks the page). Screens ask for it with @container style(--motion:full) or
+/* The app's own motion setting (ui/screens/app-shell/preferences.ts marks the page). Screens ask for it with @container style(--motion:full) or
    style(--motion:reduced) and never read the system's setting: tools/check-ui.mjs, no-system-motion. */
 :root { --motion: full; }
 [data-motion=reduced] { --motion: reduced; }
@@ -265,8 +265,7 @@
   --radius-24: 24px;
   --radius-pill: 999px;
 
-  /* Spacing (gaps and padding). The old windows' 7·9·10·14·18·22·26 px and 46·50·56 px round to these.
-     Not --space-*: src/design-v2.css still defines unused --space-1…8 with other sizes. */
+  /* Spacing (gaps and padding). The old windows' 7·9·10·14·18·22·26 px and 46·50·56 px round to these. */
   --spacing-4: 4px;
   --spacing-8: 8px;
   --spacing-12: 12px;
@@ -826,7 +825,6 @@
   --color-lineup-16: rgba(255,200,140,.35);
   --color-cinema-1: rgba(243,242,238,.58);
   --color-cinema-2: rgba(243,242,238,.3);
-  --color-cinema-3: #c8f04a;
   --color-cinema-4: #0b0b0c;
   --color-cinema-5: rgba(11,11,12,.25);
   --color-cinema-6: rgba(11,11,12,.82);
@@ -1251,6 +1249,13 @@ awiw-library-film {
   --layer-menu: 60;
   --layer-menu-column: 30;
   --layer-menu-drawer: 50;
+
+  /* The document around the pages (ui/screens/app-shell/page.css). */
+  --layer-skip-link: 100;
+  --color-selection: #2a3312;
+  --color-scrollbar: #44444e;
+  --color-loading: #a6a6ad;
+  --picture-page-ground: radial-gradient(ellipse at 20% 0%, #16161622, transparent 46%), linear-gradient(155deg, #0f0f0f, #0c0c0c 58%, #0b0b0b);
 }
 
 awiw-home-sky {

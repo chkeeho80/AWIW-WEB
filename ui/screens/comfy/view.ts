@@ -3,8 +3,8 @@
 import type { EnvironmentListValue } from '../../data/comfy-environments.ts';
 import type { EnvironmentRow } from '../../data/comfy-types.ts';
 
-/** The ComfyUI leaves (src/shell-navigation.js); this shell draws all six since 2026-12-20 (round 5). */
-export const LEAVES = ['launcher', 'workspace', 'model-hub', 'console', 'custom-nodes', 'updates'] as const;
+/** The ComfyUI leaves (ui/screens/app-shell/routes.ts); this shell draws all six since 2026-12-20 (round 5). */
+const LEAVES = ['launcher', 'workspace', 'model-hub', 'console', 'custom-nodes', 'updates'] as const;
 export type Leaf = typeof LEAVES[number];
 
 /** The environment on show: the one chosen before while it still exists, else the default for new work, else the first. */

@@ -1,6 +1,7 @@
 import {symbol} from '../library/icon.ts';
 import {LitElement,html} from 'lit';
 import {t} from '../../../shared/i18n.js';
+import '../../../shared/locales/image-edit-source-picker.js';
 import {base,deepFocus} from '../base.ts';
 import {catalogue,readFile,remember,type Asset,type Media,type Fetcher} from '../../data/asset-picker.ts';
 import {AssetBrowser} from './browser.ts';

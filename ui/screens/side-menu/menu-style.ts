@@ -3,7 +3,7 @@ import { glass } from './glass.ts';
 
 export const menuStyles = [glass, css`
   :host { position: sticky; top: 0; left: 0; z-index: var(--layer-menu); height: var(--awiw-viewport-height, 100dvh); line-height: 1.5; }
-  /* A low window keeps the menu in a column of its own beside the page (src/shell-layout.css). */
+  /* A low window keeps the menu in a column of its own beside the page (ui/screens/app-shell/page.css). */
   @media (max-height: 859.98px) { :host { z-index: var(--layer-menu-column); } }
   a, button { font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
   button { padding: 0; border: 0; background: none; text-align: start; }
@@ -59,7 +59,7 @@ export const menuStyles = [glass, css`
   :host([open]) .scrim { opacity: 1; }
   :host([narrow]) {
     & .body { position: absolute; inset: 0 auto 0 0; width: 232px; padding: 16px 12px; display: flex; flex-direction: column; background: var(--color-menu-drawer); border-inline-end: 1px solid var(--color-menu-line); translate: -100% 0; transition: translate 180ms; }
-    & .dock { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; background: none; backdrop-filter: none; box-shadow: none; }
+    & .dock { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--color-scrollbar) transparent; background: none; backdrop-filter: none; box-shadow: none; }
     & .is-working::after { display: none; }
     & .brand { height: 38px; margin: 0 0 12px 12px; }
     & .item { gap: 12px; width: 100%; min-height: 36px; padding: 0 12px; }

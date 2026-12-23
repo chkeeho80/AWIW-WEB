@@ -10,6 +10,7 @@ import type { EnvironmentRow } from '../../data/comfy-types.ts';
 import { readModelHubTarget } from '../../../shared/model-hub-address.js';
 import { base } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
+import { loading } from '../../parts/loading/loading.ts';
 import type { LauncherContext } from '../comfy-launcher/index.ts';
 import type { SetupContext } from '../comfy-setup/index.ts';
 import type { ComfyContext } from './index.ts';
@@ -30,7 +31,6 @@ const choosing = (): SetupContext['entry'] => ({ mode: 'choice' });
 let editing = false, setupEntry = choosing();
 /** The next answer of the list (an action changed it on the server). */
 const reread = async () => { await environmentList.fresh(); };
-const signature = (items: readonly EnvironmentRow[]) => items.map(row => `${row.id}:${row.defaultForNewWork ? 1 : 0}`).join(',');
 
 export class ComfyShell extends LitElement {
   static properties = { context: { attribute: false }, leaf: { attribute: false }, params: { attribute: false }, list: { state: true }, missing: { state: true }, resume: { state: true } };
@@ -52,7 +52,6 @@ export class ComfyShell extends LitElement {
   private setupModule: SetupModule | null = null;
   private setupShown = false;
   private shown = 0;
-  private listSignature: string | null = null;
   private setupMounted: SetupContext['entry'] | null = null;
   private watchedJob = '';
   private jobStatus = '';
@@ -64,7 +63,6 @@ export class ComfyShell extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
-    this.context.pageClass('comfy-category-page', true);
     // The model hub and the workspace (a make screen's "prepare nodes") open on the ComfyUI their address names.
     this.requested = this.leaf === 'model-hub' || this.leaf === 'workspace' ? this.target().environmentId : '';
     this.stops = [
@@ -79,7 +77,6 @@ export class ComfyShell extends LitElement {
     this.shown++; this.leafModule?.unmount(); this.leafModule = null; this.leafKey = '';
     this.hideSetup();
     this.removeAttribute('aria-busy');
-    this.context.pageClass('comfy-category-page', false);
     super.disconnectedCallback();
   }
 
@@ -90,9 +87,7 @@ export class ComfyShell extends LitElement {
       this.requested = '';
     }
     // A requested environment that is gone is not swapped for another: the setup page shows under the error (old shell).
-    const id = this.missing ? chosen : pickEnvironment(this.list.items, chosen), items = this.list.items;
-    const listed = signature(items);
-    if (listed !== this.listSignature) { this.listSignature = listed; this.context.environmentsChanged(items); }
+    const id = this.missing ? chosen : pickEnvironment(this.list.items, chosen);
     // The side menu speaks of the environment on show here.
     if (id !== chosen) this.select(id, false);
     else showEnvironment(id);
@@ -175,7 +170,7 @@ export class ComfyShell extends LitElement {
     if (this.leaf === 'workspace') {
       const { context } = this;
       return { environment: () => this.current, toast: context.toast, navigate: context.navigate, chooseAsset: context.chooseAsset,
-        connectionChecked: (row: EnvironmentRow) => this.connectionChecked(row), placeCanvas: context.placeCanvas, pageClass: context.pageClass,
+        connectionChecked: (row: EnvironmentRow) => this.connectionChecked(row), placeCanvas: context.placeCanvas,
         nodeTools: this.params.get('setup') === 'nodes' };
     }
     if (this.leaf === 'custom-nodes') {
@@ -193,7 +188,7 @@ export class ComfyShell extends LitElement {
     const page = pageOf(this.list, chosen, editing);
     this.toggleAttribute('aria-busy', page === 'loading');
     if (page === 'loading') {
-      if (!this.leafHost.isConnected || !this.leafHost.firstChild) { this.leafHost.replaceChildren(this.context.loading(tr('loading'))); this.replaceChildren(this.leafHost); }
+      if (!this.leafHost.isConnected || !this.leafHost.firstChild) { this.leafHost.replaceChildren(loading(tr('loading'))); this.replaceChildren(this.leafHost); }
       return;
     }
     const over = page === 'setup' && Boolean(this.current);

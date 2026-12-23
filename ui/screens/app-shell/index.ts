@@ -1,0 +1,126 @@
+// The app shell: which page is on show, how it changes, the side menu's sections, the search, the notices and what AI
+// apps ask for. index.html holds the places; page.css draws them. src/app.js starts it.
+import { getLocale, koEn } from '../../../shared/i18n.js';
+import { mountCivitaiVisitLinks } from '../../../shared/civitai-visit-links.js';
+import { aiRequests, recordsBroken } from '../../data/ai-requests.ts';
+import { followServerLanguage } from '../../data/app-language.ts';
+import { contentRatings } from '../../data/civitai-settings.ts';
+import { closeRatings, promptRatingsOnce } from '../../parts/civitai/ratings.ts';
+import type { AppSearch } from '../app-search/search.ts';
+import '../app-search/index.ts';
+import type { Notices } from '../notices/notices.ts';
+import '../notices/index.ts';
+import type { MenuItem, SideMenu } from '../side-menu/menu.ts';
+import '../side-menu/index.ts';
+import { Address, type Asked, type Way } from './address.ts';
+import type { Guests } from './guests.ts';
+import { changeKind, changePage } from './page-change.ts';
+import { createPages } from './pages.ts';
+import { startMotion } from './preferences.ts';
+import { openAiRequests } from './requests-window.ts';
+import { menuItems, nameOf, pageAt, places, remember, titleOf, type PageName } from './routes.ts';
+import { Slot } from './slot.ts';
+
+/** Sections whose pages are drawn again when only the query of their address changes. */
+const READS_QUERY = ['composer', 'edit', 'director', 'activity', 'tasks'];
+/** Going back to a used link can meet the same address: these pages look at it again. */
+const TAKES_LINKS = ['composer/image', 'edit/image', 'edit/video'];
+
+export function startApp(guests: Guests) {
+  startMotion();
+  const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
+  const menu = find<SideMenu>('#sidebar'), search = find<AppSearch>('#app-search'), notices = find<Notices>('#notices');
+  const main = find('#main'), heading = find('#page-heading'), menuButton = find<HTMLButtonElement>('.menu-button'), skip = find<HTMLAnchorElement>('.skip-link');
+  const slot = new Slot(find('#workspace-content'));
+  let shown: PageName | null = null, query = '', afresh = '';
+  /** Create, Edit and Director come back with the work left open while this window lives; a new window starts clean. */
+  const visited = new Set<string>();
+  const address = new Address((asked, way) => {
+    const next = pageAt(asked.base);
+    changePage(asked.item || way.again || !shown ? '' : changeKind(shown.route, next.route), () => apply(next, asked, way));
+  });
+  const pages = createPages({ slot, address, toast: notices.show, guests });
+
+  function apply(page: PageName, { item, params }: Asked, way: Way) {
+    if (page.route === 'assets/components') { pages.doors['assets/models']!.aux = true; location.replace('#assets/models'); return; }
+    const same = shown?.route === page.route, again = Boolean(way.again) || afresh === location.hash, asks = params.toString();
+    const moved = asks !== query && (READS_QUERY.includes(page.section.id) || page.section.id === 'settings');
+    afresh = '';
+    if (!same || again || moved) {
+      const visit = { leaf: page.leaf.id, params, restore: Boolean(way.keep) || visited.has(page.route) };
+      const wanted = pages.of(page.route);
+      if (again || !slot.turn(wanted, visit)) {
+        pages.leave(); menu.open = false;
+        slot.show(wanted, visit);
+        scrollTo(0, 0);
+      }
+      visited.add(page.route);
+      if (page.section.id === 'civitai') { void contentRatings.refresh(); promptRatingsOnce(page.leaf.id !== 'studio'); } else { promptRatingsOnce(false); closeRatings(); }
+      shown = page; query = asks;
+      remember(page); name(page);
+    }
+    const door = pages.doors[page.route];
+    if (!door) return;
+    if (!item) { door.want = ''; door.close?.(); } else if (door.open) door.open(item.id); else door.want = item.id;
+  }
+
+  function name(page: PageName) {
+    document.documentElement.lang = getLocale();
+    document.body.dataset.workspace = page.section.id;
+    document.title = titleOf(page);
+    heading.textContent = nameOf(page.leaf);
+    skip.textContent = koEn('작업 공간으로 건너뛰기', 'Skip to workspace');
+    menuButton.ariaLabel = koEn('메뉴 열기', 'Open navigation');
+    menu.sections = menuItems(false, page);
+    menu.tools = [...waiting(), ...menuItems(true, page)];
+  }
+
+  // ---------- what AI apps ask for ----------
+  let told = new Set<string>();
+  /** There only while something waits (or the records of what ran are broken), with the menu's dot. */
+  function waiting(): MenuItem[] {
+    const count = aiRequests.get().data?.items.length ?? 0;
+    if (!count && !recordsBroken()) return [];
+    const words = count ? koEn(`AI 요청 ${count}건`, `AI requests · ${count}`) : koEn('AI 실행 기록 복구 필요', 'AI execution records need recovery');
+    return [{ id: 'ai-requests', name: words, icon: 'circle-alert', current: false, pages: [], waiting: true, press: () => void openAiRequests() }];
+  }
+  aiRequests.subscribe(({ data }) => {
+    const items = data?.items ?? [], fresh = items.filter(item => !told.has(item.id));
+    told = new Set(items.map(item => item.id));
+    if (fresh[0]) notices.show(koEn(`${fresh[0].connectionLabel}이(가) 승인을 기다려요: ${fresh[0].title}`, `${fresh[0].connectionLabel} is waiting for your approval: ${fresh[0].title}`), { kind: 'info' });
+    if (shown) name(shown);
+  });
+
+  // ---------- the menu, the search and the page around them ----------
+  menu.shell = {
+    search: () => search.show(),
+    // Director and Edit open afresh from the menu, also when their page is the one on show.
+    go(event, href) {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !/^#(?:director|edit)\//.test(href)) return;
+      afresh = href;
+      if (location.hash === href) { event.preventDefault(); address.follow({ again: true }); }
+    },
+    drawer(open) { find('#shell-main').inert = open; menuButton.ariaExpanded = String(open); },
+    toPage: () => main.focus(), toButton: () => menuButton.focus(),
+  };
+  menuButton.onclick = () => { menu.open = !menu.open; };
+  skip.onclick = event => { event.preventDefault(); main.focus(); };
+  search.shell = { go: route => address.go(route), openMedia: pages.showMedia, places };
+  // A Create page's composer floats above the window's bottom edge: notices stand clear of it.
+  notices.floor = () => document.querySelector('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock');
+
+  addEventListener('awiw:languagechange', () => { notices.clear(); address.follow({ again: true, keep: true }); });
+  addEventListener('hashchange', () => { address.follow(); slot.view?.moved?.(); });
+  addEventListener('popstate', () => {
+    const { route } = pageAt(location.hash.slice(1).split('?')[0]!);
+    address.follow({ again: route === shown?.route && TAKES_LINKS.includes(route) });
+    slot.view?.moved?.();
+  });
+  addEventListener('pagehide', () => notices.clear());
+
+  if (!location.hash) history.replaceState(history.state, '', '#home/overview');
+  address.follow({ again: true });
+  mountCivitaiVisitLinks();
+  followServerLanguage();
+  guests.companion();
+}

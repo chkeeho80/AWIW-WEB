@@ -70,7 +70,6 @@ export class CivitaiSearch extends LitElement {
   private bigShown: { version: SearchVersion; mediaIndex: number } | null = null;
   private resetResults = false;
   private resetDetail = false;
-  private readied = false;
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.defaultPrevented || !this.isConnected) return;
     if (event.composedPath().some(node => node instanceof HTMLDialogElement) || document.querySelector('dialog[open]')) return;
@@ -426,7 +425,6 @@ export class CivitaiSearch extends LitElement {
         <awiw-civitai-download-review heading .flow=${download} .chooseFolder=${this.context?.chooseFolder ?? null}></awiw-civitai-download-review></dialog>` : nothing}</div>`;
   }
 
-  protected firstUpdated() { if (!this.readied) { this.readied = true; this.context?.ready(); } }
 
   protected updated(changed: PropertyValues) {
     super.updated(changed);

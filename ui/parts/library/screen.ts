@@ -1,4 +1,4 @@
-/** One active instance per library route. Removing it releases the screen's resources. */
+/** One active instance per page. Removing it releases the screen's resources. */
 export function libraryScreen<T extends HTMLElement & {context:unknown}>(Screen:new()=>T){
   let current:T|undefined;
   function unmount(){

@@ -3,6 +3,8 @@ import {readImage} from './comfy-workflow.ts';
 import { appRequest } from '../../shared/app-request.js';
 
 export const imagePath = (id: string) => '/api/gallery/images/' + encodeURIComponent(id);
+/** Whether a library file is a picture, a video or a sound. */
+export const mediaKind = async (id: string) => { const { mediaType } = await appRequest(imagePath(id)); return ['video', 'audio'].includes(mediaType) ? mediaType as 'video' | 'audio' : 'image'; };
 export const thumbnail = (id: string) => imagePath(id) + '/thumbnail';
 export const original = (id: string) => imagePath(id) + '/file';
 

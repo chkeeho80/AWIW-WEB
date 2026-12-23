@@ -1,0 +1,81 @@
+/* The document around the pages (index.html): the menu's column, the place a page fills, the row with the menu button in a
+   narrow window, and how one page changes into the next. A page draws itself inside its own shadow root; what it takes
+   from here is only what is inherited: the type, the colours and the scrollbar. */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+/* src/ui-scale.js measures the window before anything draws; every height in the app counts in its scaled units. */
+[data-ui-scale] {
+  --sidebar-width: 72px;
+  zoom: var(--awiw-ui-scale); color-scheme: dark; accent-color: var(--color-accent); background: var(--color-base);
+  scrollbar-width: thin; scrollbar-color: transparent transparent;
+}
+/* Pages run under the floating menu to the window's left edge. A low window keeps a column for it, and so does the ComfyUI
+   canvas, which has tools of its own at that edge. */
+@media (min-width: 721px) and (min-height: 860px) { [data-ui-scale]:not(:has(awiw-comfy-canvas:not([hidden]))) { --sidebar-width: 0px; } }
+@media (max-width: 720px) { [data-ui-scale] { --sidebar-width: 0px; } }
+[data-ui-viewport=mobile] { --sidebar-width: 0px; }
+
+.app {
+  margin: 0; min-height: var(--awiw-viewport-height); overflow: hidden;
+  color: var(--color-ink); background: var(--color-base); font-family: var(--font-family-ui); font-size: var(--font-size-14); line-height: 1.5; font-synthesis: none;
+}
+.app ::selection { background: var(--color-selection); color: var(--color-ink); }
+.app-shell { display: grid; grid-template-columns: var(--sidebar-width) minmax(0, 1fr); height: var(--awiw-viewport-height); }
+.shell-main, .page, .page-content, .page-content > * { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.shell-main { grid-column: 2; height: 100%; }
+.page { outline: none; background: var(--picture-page-ground); scrollbar-color: inherit; }
+[data-workspace=assets] .page { background: var(--color-base); }
+.page * { scrollbar-width: thin; }
+.page:is(:hover, :focus-within) { scrollbar-color: var(--color-scrollbar) transparent; }
+@media (hover: none), (forced-colors: active) { .page { scrollbar-color: auto; } }
+.page-content > * { position: relative; height: 100%; }
+/* The memory map lies under the menu in a low window too. */
+[data-ui-viewport]:not([data-ui-viewport=mobile]) [data-workspace=reminique] .page-content > * { position: static; }
+/* While the ComfyUI canvas shows, it stands in the page's place; its frames stay loaded behind other pages. */
+.page-content:has(+ awiw-comfy-canvas:not([hidden])) { display: none; }
+.page-heading { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.skip-link { position: fixed; top: -70px; left: 16px; z-index: var(--layer-skip-link); padding: 12px 20px; border-radius: var(--radius-8); background: var(--color-accent); color: var(--color-on-accent); text-decoration: none; }
+.skip-link:focus { top: 10px; }
+.menu-row { display: none; flex: none; align-items: center; height: 52px; padding: 0 12px; }
+[data-ui-viewport=mobile] .menu-row { display: flex; }
+.menu-button { display: flex; align-items: center; justify-content: center; width: 33px; height: 33px; padding: 0; border: 0; border-radius: var(--radius-8); background: none; cursor: pointer; transition: background var(--duration-fast); }
+.menu-button:hover { background: var(--color-raised-2); }
+.menu-button img { width: 17px; height: 17px; opacity: .7; filter: invert(1); }
+.menu-button:focus-visible, .skip-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
+/* A page whose code could not be fetched. */
+.page-problem { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; color: var(--color-loading); text-align: center; }
+.page-problem p { margin: 0; }
+.page-problem button { height: 38px; padding: 0 18px; border: 0; border-radius: var(--radius-pill); background: var(--color-raised-2); color: var(--color-ink); font: inherit; cursor: pointer; }
+.page-problem button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+
+/* ---------- from one page to the next (page-change.ts) ----------
+   The names exist only while a change runs. The menu does not cross-fade (two lists over each other read as noise): it is
+   the new one at once, and its light glides. */
+[data-route-motion] .side-menu { view-transition-name: awiw-sidebar; }
+[data-route-motion] .shell-main { view-transition-name: awiw-main; }
+[data-route-motion] .side-menu::part(current) { view-transition-name: awiw-nav-mark; }
+[data-route-motion]::view-transition-old(root), [data-route-motion]::view-transition-new(root) { animation: none; }
+[data-route-motion]::view-transition-group(awiw-nav-mark) { animation-duration: .32s; animation-timing-function: cubic-bezier(.3, .9, .3, 1); }
+[data-route-motion]::view-transition-old(awiw-nav-mark), [data-route-motion]::view-transition-new(awiw-nav-mark) { height: 100%; object-fit: none; object-position: left center; animation-duration: .2s; }
+[data-route-motion]::view-transition-old(awiw-sidebar) { display: none; }
+[data-route-motion]::view-transition-new(awiw-sidebar) { animation: none; }
+[data-route-motion]::view-transition-image-pair(awiw-main) { isolation: auto; }
+[data-route-motion]::view-transition-old(awiw-main), [data-route-motion]::view-transition-new(awiw-main) { mix-blend-mode: normal; transform-origin: 50% 46%; animation: page-out .16s ease-in both; }
+[data-route-motion]::view-transition-new(awiw-main) { animation: page-in .3s cubic-bezier(.2, .8, .2, 1) both; }
+[data-route-motion=leaf]::view-transition-old(awiw-main) { animation: page-fade-out .14s ease-in both; }
+[data-route-motion=leaf]::view-transition-new(awiw-main) { animation: page-fade-in .22s ease-out both; }
+[data-route-motion=dive]::view-transition-old(awiw-main) { animation: page-dive-out .3s cubic-bezier(.5, 0, .8, .4) both; }
+[data-route-motion=dive]::view-transition-new(awiw-main) { animation: page-dive-in .44s cubic-bezier(.16, .84, .3, 1) .08s both; }
+[data-route-motion=surface]::view-transition-old(awiw-main) { animation: page-surface-out .24s ease-in both; }
+[data-route-motion=surface]::view-transition-new(awiw-main) { animation: page-surface-in .5s cubic-bezier(.16, .84, .3, 1) .06s both; }
+@keyframes page-out { to { opacity: 0; transform: scale(.985); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px) scale(1.012); } }
+@keyframes page-fade-out { to { opacity: 0; } }
+@keyframes page-fade-in { from { opacity: 0; } }
+@keyframes page-dive-out { to { opacity: 0; transform: scale(1.14); } }
+@keyframes page-dive-in { from { opacity: 0; transform: scale(.95); } }
+@keyframes page-surface-out { to { opacity: 0; transform: scale(.94); } }
+@keyframes page-surface-in { from { opacity: 0; transform: scale(1.1); } }

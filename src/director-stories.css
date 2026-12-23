@@ -1,5 +1,5 @@
 /* (The stories page fills its space like the canvas does.) */
-body.composer-page #director-stories-content { display:flex; flex-direction:column; flex:1 1 0px; min-width:0; min-height:0; overflow:hidden; }
+
 /* Stories: the list and a story's bible. Laid out for a 1920 x 1080 screen; the same tokens as the canvas. */
 .ds { --ds-ground:#0C0D0F; --ds-card:#17191D; --ds-panel:#1F2126; --ds-raise:#262930; --ds-line:rgb(255 255 255 / .09); --ds-line2:rgb(255 255 255 / .15); --ds-ink:#F2F3F5; --ds-soft:#9AA0AA; --ds-faint:#6B717B; --ds-accent:#7FB2FF; --ds-ok:#4ADE80; --ds-warn:#FBBF24; --ds-pink:#F0A8C8; --ds-bad:#FF8A80;
   position:relative; display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; height:100%; background:var(--ds-ground); color:var(--ds-ink); font-size:13.5px; line-height:1.55; }
@@ -396,5 +396,5 @@ button.ds-sc { cursor:pointer; } button.ds-sc:hover { color:var(--ds-ink); backg
 .ds-sprops .ds-pv { max-height:420px; }
 .ds-new textarea { box-sizing:border-box; width:100%; padding:8px 11px; border:0; border-radius:10px; outline:none; resize:vertical; background:var(--ds-ground); box-shadow:inset 0 0 0 1px var(--ds-line); color:var(--ds-ink); font:inherit; font-size:13px; }
 .ds-new textarea:focus { box-shadow:inset 0 0 0 1.5px var(--ds-accent); }
-/* Clear of the floating side menu where pages run under it (src/design-v2.css). */
+/* Clear of the floating side menu where pages run under it (ui/screens/app-shell/page.css). */
 @media(min-width:721px) and (min-height:860px) { .ds-top, .ds-list { padding-left:84px; } }

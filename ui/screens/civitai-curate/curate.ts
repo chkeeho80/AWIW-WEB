@@ -96,7 +96,7 @@ export class CivitaiCurate extends LitElement {
   });
   private abort = new AbortController();
   private unwatch: (() => void)[] = [];
-  private readied = false; private opened = false;
+  private opened = false;
   private sizeWatch: ResizeObserver | null = null;
 
   connectedCallback() {
@@ -373,7 +373,6 @@ export class CivitaiCurate extends LitElement {
     if (!['level', 'at', 'about', 'streetAt', 'results', 'feedItems', 'collections', 'order', 'ratings'].some(key => changed.has(key as keyof CivitaiCurate))) return;
     this.gallery.sync(this.renderRoot.querySelector<HTMLElement>('.cg-stage'), { level: this.level, images: feeds.images, at: this.at, about: this.about != null && this.level === 'walk',
       places: this.level === 'street' || feeds.images.length ? this.placeList() : [], streetAt: this.streetAt, setKey: feeds.viewKey() });
-    if (!this.readied && feeds.images.length) { this.readied = true; this.context?.ready(); }
   }
 }
 customElements.define('awiw-civitai-curate', CivitaiCurate);
