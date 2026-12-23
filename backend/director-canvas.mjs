@@ -1466,9 +1466,18 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
     const run = seek => runFfmpeg(ffmpegPath, ['-y', ...(seek ? ['-ss', '0.5'] : []), '-i', source, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '4', temp]);
     try { try { await run(video); } catch (error) { if (!video) throw error; await run(false); } await stat(temp); await replaceAtomicFile(temp, target); } finally { await rm(temp, { force: true }).catch(() => {}); } }
   async function openThumb(id, fileId) { const board = owned(id), file = board.files?.[fileId]; if (!file) throw fail(404, 'This file was not found.'); if (!/^(?:image|video)\//.test(file.mime || '')) return openFile(id, fileId);
-    const target = join(fileRoot, board.id, 'thumbs', fileId + '.jpg');
-    if (!(await stat(target).catch(() => null))) { if (!thumbsMaking.has(target)) thumbsMaking.set(target, thumbSlot(() => makeThumb(filePath(board, fileId), target, /^video\//.test(file.mime))).finally(() => thumbsMaking.delete(target))); await thumbsMaking.get(target); }
-    return { handle: await open(target, 'r'), mime: 'image/jpeg', cacheKey: fileId + ':thumb' }; }
+    return keptThumb(board.id, fileId, target => makeThumb(filePath(board, fileId), target, /^video\//.test(file.mime))); }
+  async function keptThumb(id, name, make) { const target = join(fileRoot, id, 'thumbs', name + '.jpg');
+    if (!(await stat(target).catch(() => null))) { if (!thumbsMaking.has(target)) thumbsMaking.set(target, thumbSlot(() => make(target)).finally(() => thumbsMaking.delete(target))); await thumbsMaking.get(target); }
+    return { handle: await open(target, 'r'), mime: 'image/jpeg', cacheKey: name + ':thumb' }; }
+  // The same for what a card made that is still ComfyUI's file: a canvas of hundreds of cards seen from afar reads these.
+  const outputThumb = result => `out-${result.promptId}-${Number(result.index) || 0}`;
+  async function openOutputThumb(id, promptId, index) { const board = owned(id), made = Object.values(board.results || {}).find(row => row?.promptId === promptId && (Number(row.index) || 0) === index);
+    if (!made || !['image', 'video'].includes(made.kind)) throw fail(404, 'This file was not found.');
+    return keptThumb(id, outputThumb(made), async target => { const source = target + '.' + randomUUID() + '.in'; await mkdir(dirname(target), { recursive: true });
+      try { await writeFile(source, await readOutput(board.environmentId, promptId, index)); await makeThumb(source, target, made.kind === 'video'); } finally { await rm(source, { force: true }).catch(() => {}); } }); }
+  async function sweepOutputThumbs(board) { const folder = join(fileRoot, board.id, 'thumbs'), used = new Set(Object.values(board.results || {}).filter(row => row?.promptId).map(row => outputThumb(row) + '.jpg'));
+    for (const name of await readdir(folder).catch(() => [])) if (name.startsWith('out-') && !used.has(name)) await rm(join(folder, name), { force: true }).catch(() => {}); }
   async function openFile(id, fileId) { const board = owned(id); return { handle: await open(filePath(board, fileId), 'r'), mime: board.files[fileId].mime, cacheKey: fileId }; }
 
   // --- making ---------------------------------------------------------------
@@ -2912,6 +2921,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
   // Files of a canvas no card uses any more (earlier passes, takes put away, joins made again) are deleted, from the canvas and
   // from the disk. A file is kept when its id is anywhere in the canvas (a card, a result, an earlier take, a request's note).
   async function sweep(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'Wait until nothing is being made on this canvas.');
+    await sweepOutputThumbs(board);
     const files = board.files || {}, gone = Object.keys(files).filter(key => !canvasFileHeld(board, key)); if (!gone.length) return { removed: 0, bytes: 0 };
     const paths = gone.map(key => ({ key, path: filePath(board, key), bytes: Number(files[key]?.bytes) || 0 }));
     await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));
@@ -3053,6 +3063,8 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
       return { file: { handle: await open(kept.path, 'r'), mime: AUDIO_MIME[kept.kind], cacheKey: `${voiceOf[1]}:${kept.stamp}` } }; }
     const thumb = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)\/thumbnail$/);
     if (thumb && ['GET', 'HEAD'].includes(method)) return { file: await openThumb(thumb[1], thumb[2]) };
+    const outputThumbOf = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/outputs\/([A-Za-z0-9_-]+)\/(\d{1,4})\/thumbnail$/);
+    if (outputThumbOf && ['GET', 'HEAD'].includes(method)) return { file: await openOutputThumb(outputThumbOf[1], outputThumbOf[2], Number(outputThumbOf[3])) };
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
     const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|files|keep|own|angles|asset|clear|line|remove|apply|clips|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape|sweep|drama|source))?$/); if (!match) return null;

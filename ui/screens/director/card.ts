@@ -4,7 +4,7 @@ import { css, html, nothing } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { angleUrl, assetUrl, voiceUrl } from '../../data/director-board.ts';
 import type { Card, Result, Shown } from '../../data/director-types.ts';
-import { base, emit, motionReduced } from '../../parts/base.ts';
+import { base, motionReduced } from '../../parts/base.ts';
 import { againLine, findingsOf, sentLine } from './findings.ts';
 import { ICON } from './icons.ts';
 import { deskStyles, DeskPart } from './part.ts';
@@ -19,8 +19,12 @@ import type { CanvasWeave } from './weave.ts';
 const EMPTY = { text: '', image: 'emptyImage', video: 'emptyVideo', audio: 'emptyVoice', character: 'emptyCast' };
 
 export class CanvasCard extends DeskPart {
-  static properties = { card: { attribute: false }, picked: { type: Boolean, reflect: true }, naming: { state: true }, heard: { state: true }, unfolding: { state: true } };
+  static properties = { card: { attribute: false }, small: { type: Boolean }, unsmall: { state: true }, picked: { type: Boolean, reflect: true }, naming: { state: true }, heard: { state: true }, unfolding: { state: true } };
   declare card: Card;
+  /** Seen from afar, or off the screen: a small picture will do. */
+  declare small: boolean;
+  /** The address of a small picture that could not be had. */
+  declare unsmall: string;
   declare picked: boolean;
   /** Its name is being typed. */
   declare naming: boolean;
@@ -166,7 +170,6 @@ export class CanvasCard extends DeskPart {
   #sized = (event: Event) => {
     const media = event.target as HTMLImageElement & HTMLVideoElement;
     this.desk.sized(this.card, [media.naturalWidth || media.videoWidth, media.naturalHeight || media.videoHeight]);
-    if (event.type === 'loadedmetadata') emit(this, 'canvas-video-ready', this.card.id);
   };
   /** Its picture (or the first of its video) can be seen: its colours are read, and if it was just made it unfolds. */
   #seen = (event: Event) => {
@@ -211,8 +214,11 @@ export class CanvasCard extends DeskPart {
   }
   #empty(hint: string) { const own = this.#own; return html`<div class="empty">${ICON[this.card.kind]}<span>${own?.status === 'failed' ? own.error || tr('failed') : tr(hint)}</span></div>`; }
   #media(shown: Shown) {
+    // (A small picture does not tell the card's size, so one whose size is not known yet reads the original.)
+    if (this.small && !this.picked && !this.heard && !this.unfolding && shown.thumb && shown.thumb !== this.unsmall && (this.card.size || shown.size))
+      return html`<img class="media" src=${shown.thumb} alt="" draggable="false" @load=${this.#seen} @error=${() => { this.unsmall = shown.thumb!; }}>`;
     return shown.kind === 'video'
-      ? html`<video class="media" src="${shown.url}#t=0.1" preload="metadata" playsinline ?loop=${!this.heard} .muted=${!this.heard} ?controls=${this.heard} @loadedmetadata=${this.#sized} @loadeddata=${this.#seen}></video>`
+      ? html`<video class="media" src="${shown.url}#t=0.1" poster=${shown.thumb || nothing} preload="metadata" playsinline ?loop=${!this.heard} .muted=${!this.heard} ?controls=${this.heard} @loadedmetadata=${this.#sized} @loadeddata=${this.#seen}></video>`
       : html`<img class="media" src=${shown.url} alt="" draggable="false" @load=${(event: Event) => { this.#sized(event); this.#seen(event); }}>`;
   }
   #peek(shown: Shown | null, label: string, ratio: number) {

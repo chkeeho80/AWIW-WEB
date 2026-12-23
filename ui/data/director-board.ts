@@ -49,9 +49,10 @@ type Options = {
 export const assetUrl = (id: string, part: 'file' | 'thumbnail' = 'file') => `/api/gallery/images/${enc(id)}/${part}`;
 const outputUrl = (environmentId: string, promptId: string, index?: number) => `/api/comfy/environments/${enc(environmentId)}/output?promptId=${enc(promptId)}&index=${Number(index) || 0}`;
 export const fileUrl = (boardId: string, fileId: string) => `${BOARDS}/${enc(boardId)}/files/${enc(fileId)}`;
+const outputThumb = (boardId: string, promptId: string, index?: number) => `${BOARDS}/${enc(boardId)}/outputs/${enc(promptId)}/${Number(index) || 0}/thumbnail`;
 export const angleUrl = (characterId: string, file: string, madeAt?: string) => `/api/canvas/angles/${enc(characterId)}/${enc(file)}?v=${enc(madeAt || '')}`;
 export const voiceUrl = (characterId: string) => '/api/canvas/voices/' + enc(characterId);
-export const coverUrl = (row: BoardRow) => row.cover?.promptId && row.environmentId ? outputUrl(row.environmentId, row.cover.promptId, row.cover.index) : '';
+export const coverUrl = (row: BoardRow) => row.cover?.promptId ? outputThumb(row.id, row.cover.promptId, row.cover.index) : '';
 export const filmUrl = (row: BoardRow) => row.film?.fileId ? fileUrl(row.id, row.film.fileId) : '';
 
 /** What a card shows: what it made, a file put into it, or something from the library. */
@@ -62,9 +63,9 @@ export function shownBy(board: Board, card: Card): Shown | null {
     return face ? { kind: 'image', url: assetUrl(face), thumb: assetUrl(face, 'thumbnail'), key: face } : null;
   }
   const own = board.results?.[card.id], file = card.fileId ? board.files?.[card.fileId] : undefined;
-  if (own?.status === 'done' && opaque(own.fileId)) return { kind: own.kind || card.kind, url: fileUrl(board.id, own.fileId), key: own.fileId };
-  if (own?.status === 'done' && opaque(own.promptId)) return { kind: own.kind || card.kind, url: outputUrl(board.environmentId, own.promptId, own.index), key: own.promptId + ':' + own.index };
-  if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: fileUrl(board.id, card.fileId!), key: card.fileId!, size: file.size };
+  if (own?.status === 'done' && opaque(own.fileId)) return { kind: own.kind || card.kind, url: fileUrl(board.id, own.fileId), thumb: fileUrl(board.id, own.fileId) + '/thumbnail', key: own.fileId };
+  if (own?.status === 'done' && opaque(own.promptId)) return { kind: own.kind || card.kind, url: outputUrl(board.environmentId, own.promptId, own.index), thumb: outputThumb(board.id, own.promptId, own.index), key: own.promptId + ':' + own.index };
+  if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: fileUrl(board.id, card.fileId!), thumb: fileUrl(board.id, card.fileId!) + '/thumbnail', key: card.fileId!, size: file.size };
   return opaque(card.assetId) ? { kind: card.kind, url: assetUrl(card.assetId), thumb: assetUrl(card.assetId, 'thumbnail'), key: card.assetId } : null;
 }
 export const stepUrl = (board: Board, step: Step) => step.fileId ? fileUrl(board.id, step.fileId) : step.assetId ? assetUrl(step.assetId) : step.promptId ? outputUrl(board.environmentId, step.promptId, step.index) : '';

@@ -37,6 +37,11 @@ export class Surface {
   toCanvas([x, y]: Point): Point { return [(x - this.view.x) / this.view.k, (y - this.view.y) / this.view.k]; }
   toScreen(x: number, y: number): Point { return [x * this.view.k + this.view.x, y * this.view.k + this.view.y]; }
   boxOf(card: Card): Box { return { x: card.x, y: card.y, w: card.w, h: this.heights.get(card.id) || 200 }; }
+  /** A small picture (some 400 points wide) is enough for it: it is drawn no larger, or is well off the screen. */
+  small(card: Card) {
+    const { x, y, w, h } = this.boxOf(card), { k } = this.view, [left, top] = this.toScreen(x, y), { width, height } = this;
+    return w * k * devicePixelRatio <= 400 || left > width * 1.5 || top > height * 1.5 || left + w * k < -width / 2 || top + h * k < -height / 2;
+  }
   /** Every standing card's box, or those of these cards. */
   boxes(ids?: Iterable<string>) {
     const wanted = ids && new Set(ids), found = new Map<string, Box>();
