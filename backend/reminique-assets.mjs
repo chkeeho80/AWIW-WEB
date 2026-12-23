@@ -319,7 +319,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       signal.throwIfAborted();
       query = unit((await encoder.embed({dataDir,pictures,text:text?.trim(),signal}))[0]);
     }
-    const top = asset ? await nearest(query,asset,signal) : await textMatches(query,text,signal);
+    const top = asset ? await nearest(query,asset,signal) : await textMatches(query,visualEvidence(text),signal);
     if (asset && current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
     const items = [];
     for (const {id,revision} of top) {
@@ -384,10 +384,9 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
   // Inspect only the visible shortlist. Never load prompt blobs for a full
   // vector scan or expose them to callers. Keep the original cosine for the
   // recommendation confidence checks, including the minimum similarity.
-  async function textMatches(query,text,signal,groups,forScene=false) {
-    const evidence=visualEvidence(text);
+  async function textMatches(query,evidence,signal,groups,mode='search') {
     if (!evidence || !reader.prepare("SELECT 1 FROM pragma_table_info('images','catalog') WHERE name='metadata'").get())
-      return nearest(query,null,signal,groups);
+      return mode==='prompt'?[]:nearest(query,null,signal,groups);
     const rows=await nearest(query,null,signal,groups,limit*4);
     signal.throwIfAborted();
     const prompt=reader.prepare(`SELECT CASE WHEN json_valid(i.metadata)
@@ -397,11 +396,13 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     for (const row of rows) {
       // Demoting the strongest visual neighbor must not lower the existing
       // scene cutoff and turn an unrelated match into a recommendation.
-      if (forScene && row.score<rows[0].score-sceneSimilarityGap) break;
+      if (mode!=='search' && row.score<rows[0].score-sceneSimilarityGap) break;
       const picture=prompt.get(row.id,row.revision);
       if (!picture) continue;
       const {supported,bonus}=evidence(picture.positive??'');
-      if (!forScene || supported) ranked.push({row,rank:row.score+bonus});
+      // An unsolicited suggestion needs both visual and written evidence.
+      if (mode==='prompt' && !bonus) continue;
+      if (mode==='search' || supported) ranked.push({row,rank:row.score+bonus});
     }
     return ranked.sort((a,b)=>b.rank-a.rank).slice(0,limit).map(item=>item.row);
   }
@@ -439,15 +440,33 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     }
   }
 
-  // Only an explicit scene request can run the text encoder. With no index
-  // or no optional runtime, the local file and relationship evidence still works.
-  async function scene(text,signal,groups) {
+  let retryPromptAt=0;
+  // Composer sends a settled prompt. Read an existing index only, behind
+  // foreground work. Back off after a slow start without retaining user text.
+  async function promptScene(text,signal,groups,current) {
+    if (!reader || closed || active || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
+    const evidence=visualEvidence(text);
+    if (!evidence) return;
+    const deadline=AbortSignal.timeout(4000);
+    const bound=signal?AbortSignal.any([signal,deadline]):deadline;
+    try {
+      bound.throwIfAborted();
+      if (await busy?.() || bound.aborted || active || closed || !current()) return;
+      return await withWorker(bound,job=>scene(text,job,groups,evidence),true,true);
+    } catch {
+      signal?.throwIfAborted();
+    } finally {
+      if (deadline.aborted) retryPromptAt=Date.now()+60000;
+    }
+  }
+
+  async function scene(text,signal,groups,promptEvidence) {
     const start=epoch;
     let matches=[],vision='empty';
     if (reader.prepare('SELECT 1'+linked+' LIMIT 1').get(encoder.key)) {
       try {
         const query=unit((await encoder.embed({dataDir,text,signal}))[0]);
-        matches=await textMatches(query,text,signal,groups,true);
+        matches=await textMatches(query,promptEvidence??visualEvidence(text),signal,groups,promptEvidence?'prompt':'scene');
         vision='searched';
       } catch {
         signal.throwIfAborted();
@@ -740,7 +759,8 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       if (active?.maintenance) active.controller.abort();
       encoder.activity?.();
     },
-    // Typing in Composer must never initialize a new index or run WeMM.
+    promptScene,
+    // A permission probe alone must never create an index or start WeMM.
     promptScope() {
       if (closed || (active && !active.maintenance)) return null;
       if (active?.maintenance) active.controller.abort();

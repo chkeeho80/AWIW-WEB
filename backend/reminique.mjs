@@ -64,6 +64,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
   const signals={db,conversations,creations,dataDir,excluded,editMemory,libraryOrigin,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
+    imageChoiceScope:memoryHistory?.modelExperience?.imageChoiceScope,
     lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
     outcomes:memoryHistory?.imageChoices?.outcomes};
   dreamHost?.onYield?.(()=>{

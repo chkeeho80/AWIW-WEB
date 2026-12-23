@@ -216,16 +216,28 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
     if(initial!==scope())return paused;
     return repairPicturePrompt(text,translated,promptLessons(signals.lessons(text,tests)));
   }
-  let snapshot=automatic ? ()=>({vision:'metadata',matches:[]}) : null;
+  let snapshot;
+  const prompt=text.trim();
+  const visualScope=automatic && !recipesOnly && prompt.length<=240 && signals.imageChoiceScope?.();
+  const permitted=()=>initial===scope() && (!visualScope || visualScope===signals.imageChoiceScope());
   const read=async()=>{
     if (initial!==scope()) return;
     const experience=await pictureSignals({...signals,signal});
     signal?.throwIfAborted();
     if (initial!==scope()) return;
-    snapshot??=await assets.scene(text.trim(),signal,experience.groups);
+    if (!snapshot) {
+      if (!automatic) snapshot=await assets.scene(prompt,signal,experience.groups);
+      else {
+        // Recipe lookups outside Composer must not start the visual worker.
+        if (visualScope)
+          snapshot=await assets.promptScene(prompt,signal,experience.groups,permitted);
+        snapshot??=()=>({vision:'metadata',matches:[]});
+      }
+      signal?.throwIfAborted();
+    }
     const collect=()=>{
       const current=snapshot();
-      if (!current || initial!==scope()) return;
+      if (!current || !permitted()) return;
       const {models,limited}=libraryPool(pairHost.library);
       const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience,models});
       const lessons=recipesOnly?undefined:signals.lessons?.(text,experience.tests);
