@@ -473,6 +473,12 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
   }
   async function advance(model) {
     if (!build.running() || !canRecord()) return;
+    if (build.status().continuous) {
+      if (!await idle(true) || active || closed) return;
+      await withWorker(null,signal=>build.discover(model,signal,
+        ()=>!closed && enabled() && canRecord() && build.running() && model===encoder.key),true,true);
+      if (closed || !build.running()) return;
+    }
     const rows=build.next(batchSize);
     if (!rows.length) return;
     const result=await background(rows,model,true);
