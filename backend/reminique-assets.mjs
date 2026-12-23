@@ -118,15 +118,9 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   // Manual indexing keeps its original scope. A library batch also has
   // to pass the Gallery's current rules before it can occupy a result slot.
-  async function* entries(columns,signal) {
-    const next=reader.prepare('SELECT e.asset AS id,e.managed,e.revision,'+columns+linked+
-      ' AND e.asset>? ORDER BY e.asset LIMIT 256');
-    let cursor='',visible;
-    for (;;) {
-      signal.throwIfAborted();
-      const rows=next.all(encoder.key,cursor);
-      if (!rows.length) return;
-      cursor=rows.at(-1).id;
+  function visibility(signal) {
+    let visible;
+    return async rows=>{
       const managed=rows.filter(r=>r.managed);
       let allowed;
       if (managed.length) {
@@ -138,7 +132,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
           visible=()=>new Set();
         }
       }
-      yield rows.filter(r=>!r.managed || allowed?.has(r.id));
+      return rows.filter(r=>!r.managed || allowed?.has(r.id));
+    };
+  }
+  async function* summaryPages(signal) {
+    const next=reader.prepare('SELECT e.asset AS id,e.managed,e.revision,i.modified'+linked+
+      ' AND e.asset>? ORDER BY e.asset LIMIT 256');
+    const visible=visibility(signal);
+    let cursor='';
+    for (;;) {
+      signal.throwIfAborted();
+      const rows=next.all(encoder.key,cursor);
+      if (!rows.length) return;
+      cursor=rows.at(-1).id;
+      yield await visible(rows);
       if (rows.length<256) return;
       await yieldTurn();
     }
@@ -150,7 +157,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     }
     const recent=[];
     let indexed=0;
-    for await (const rows of entries('i.modified',signal)) {
+    for await (const rows of summaryPages(signal)) {
       indexed+=rows.length;
       recent.push(...rows);
       recent.sort((a,b)=>a.modified===b.modified ? (a.id<b.id?-1:1) : (a.modified>b.modified?-1:1));
@@ -284,31 +291,56 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     return {items,reference:reference ? {id:asset,name:reference.name} : null};
   }
 
+  // Scan vectors sequentially. Only a candidate that can displace a verified
+  // match needs the more expensive Gallery joins. A rejection never sets the
+  // threshold, so even a whole page of hidden results cannot hide a valid one.
   async function nearest(query,asset,signal,groups) {
-    const target=groups?.get(asset)??asset;
-    const top = [];
-    for await (const rows of entries('e.vector',signal)) {
-      for (const row of rows) {
-        const root=groups?.get(row.id)??row.id;
-        if (root===target) continue;
-        const vector = new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
+    const target=groups?.get(asset)??asset, top=[];
+    const model=encoder.key, visible=visibility(signal);
+    const scan=reader.prepare(`SELECT rowid,asset AS id,revision,vector FROM embedding
+      WHERE rowid>? AND model=? AND vector IS NOT NULL ORDER BY rowid LIMIT 1024`);
+    const verify=reader.prepare('SELECT e.asset AS id,e.revision,e.managed'+linked+
+      ' AND e.rowid IN (SELECT value FROM json_each(?))');
+    const compare=(a,b)=>b.score-a.score || (a.id<b.id?-1:a.id>b.id?1:0);
+    let cursor=0;
+    for (;;) {
+      signal.throwIfAborted();
+      const page=scan.all(cursor,model);
+      const candidates=[];
+      for (const row of page) {
+        if (!allowed(row.id) || (groups?.get(row.id)??row.id)===target) continue;
+        const vector=new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
         const score=cosine(query,vector);
-        if (top.length===limit && score<=top.at(-1).score) continue;
-        // Keep the closest actual file from each work before applying the
-        // search cap. Ordinary asset searches still return individual files.
-        if (groups?.size) {
-          const prior=top.findIndex(item=>(groups.get(item.id)??item.id)===root);
-          if (prior>=0) {
-            if (top[prior].score>=score) continue;
-            top.splice(prior,1);
-          }
-        }
-        top.push({id:row.id,revision:row.revision,score});
-        top.sort((a,b)=>b.score-a.score);
-        if (top.length>limit) top.pop();
+        if (top.length===limit && score<top.at(-1).score) continue;
+        if (Number.isFinite(score)) candidates.push({rowid:row.rowid,id:row.id,revision:row.revision,score});
       }
+      candidates.sort(compare);
+      for (let i=0;i<candidates.length;i+=32) {
+        if (top.length===limit && compare(candidates[i],top.at(-1))>=0) break;
+        const batch=candidates.slice(i,i+32);
+        const live=await visible(verify.all(model,JSON.stringify(batch.map(x=>x.rowid))));
+        const versions=new Map(live.map(x=>[x.id,x.revision]));
+        for (const {id,revision,score} of batch) {
+          if (versions.get(id)!==revision) continue;
+          const item={id,revision,score};
+          if (top.length===limit && compare(item,top.at(-1))>=0) break;
+          if (groups?.size) {
+            const root=groups.get(id)??id;
+            const prior=top.findIndex(x=>(groups.get(x.id)??x.id)===root);
+            if (prior>=0) {
+              if (compare(item,top[prior])>=0) continue;
+              top.splice(prior,1);
+            }
+          }
+          top.push(item);
+          top.sort(compare);
+          if (top.length>limit) top.pop();
+        }
+      }
+      if (page.length<1024) return top;
+      cursor=page.at(-1).rowid;
+      await yieldTurn();
     }
-    return top;
   }
 
   // Internal to the pairing reader. Never launch the encoder or start indexing
