@@ -218,7 +218,8 @@ class EditImage extends LitElement{
   private async showTool(key:string){
     this.surface.end();this.surface.pan=false;this.w.photo?.cropMode(key==='crop');
     this.tool=key;this.review='edit';this.requestUpdate();
-    if(key==='signature')await this.w.run(()=>this.w.signatures());
+    // Reading the list must not lock the screen: a press on the next tool would be lost.
+    if(key==='signature')await this.w.signatures().catch((e:unknown)=>this.w.report(e));
   }
   private basicFoot(){
     const w=this.w,p=w.photo,b=w.basic;

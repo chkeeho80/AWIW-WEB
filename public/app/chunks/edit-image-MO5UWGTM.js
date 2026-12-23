@@ -342,7 +342,7 @@ fieldset {margin:0;padding:0;border:0;min-width:0}
           ${t.points.map(s=>u`<span class="point" style=${J(o(s.x,s.y))} aria-hidden="true">${s.label?"+":"−"}</span>`)}
           ${r?u`<i class="region" style=${J({"mask-image":`url("${this.region.url}")`})}></i>
             <i class="around" style=${J({...o(r.x,r.y),width:100*r.width/i+"%",height:100*r.height/n+"%"})}></i>`:g}`}
-      </div></div>`}async showTool(e){this.surface.end(),this.surface.pan=!1,this.w.photo?.cropMode(e==="crop"),this.tool=e,this.review="edit",this.requestUpdate(),e==="signature"&&await this.w.run(()=>this.w.signatures())}basicFoot(){let e=this.w,t=e.photo,i=e.basic;return u`<footer><div class="review">
+      </div></div>`}async showTool(e){this.surface.end(),this.surface.pan=!1,this.w.photo?.cropMode(e==="crop"),this.tool=e,this.review="edit",this.requestUpdate(),e==="signature"&&await this.w.signatures().catch(t=>this.w.report(t))}basicFoot(){let e=this.w,t=e.photo,i=e.basic;return u`<footer><div class="review">
       ${[["edit","편집","Edit"],["original","원본","Original"],["split","밀어서 비교","Compare"]].map(([n,o,r])=>u`<button aria-pressed=${this.review===n}
         @click=${()=>this.compare(n)}>${l(o,r)}</button>`)}
       <button @click=${()=>t?.viewport.fit()}>${l("화면 맞춤","Fit")}</button><button @click=${()=>t?.viewport.actualSize()}>1:1</button>
