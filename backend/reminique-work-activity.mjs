@@ -19,7 +19,7 @@ const shareable=value=>value&&value.split(',').every(role=>Object.hasOwn(roleTer
 function edit(row,kind,card){
   if(row.action==='renamed')return {action:'renamed'};
   if(kind==='character'&&['hair','appearance'].includes(row.action))return {action:row.action};
-  if(row.action!=='edited')return;
+  if(row.action!=='edited'&&row.action!=='canvasResult')return;
   if(kind==='canvas'&&row.anchor)return card(row);
   if(!row.now)return {action:'edited'}; // Earlier journal, no known field.
   const changed=row.now.split(',');
@@ -78,10 +78,10 @@ export const editPageSize=16;
 export function recentChanges(db,work,members,resolve,omitted,range){
   if(omitted.has('medium')||!allowsWorkSignal(work.kind,omitted)||
     (omitted.has('sound')&&['voice','music','edit','canvas'].includes(work.kind)))return [];
-  const seen=range?null:new Set(),changes=new Map(),card=cardReader(db);
+  const seen=range?null:new Set(),changes=new Map(),card=cardReader(db,omitted);
   const limit=range?editPageSize+Number(!!range.page):4;
   for(const row of visibleEvents(db,'w:'+work.key,members,resolve,range)){
-    const item=row.asset?linkChange(row,members,seen):edit(row,work.kind,card);
+    const item=row.asset&&row.action!=='canvasResult'?linkChange(row,members,seen):edit(row,work.kind,card);
     if(!item)continue;
     const distinct=row.asset||item.card||item.now==='wires';
     if(range){
@@ -89,7 +89,7 @@ export function recentChanges(db,work,members,resolve,omitted,range){
       if(!(at>=range.since&&at<range.until))continue;
       // Keep asset IDs inside the local selection lookup. Even a burst
       // larger than one page must not hide an earlier direct link.
-      if(range.links&&row.asset&&item.action!=='removed')range.links.set(row.asset,{at,now:item.now});
+      if(range.links&&row.asset&&item.action!=='removed'&&item.action!=='edited')range.links.set(row.asset,{at,now:item.now});
       if(changes.size===limit)continue;
       // Preserve successive links and saved card transitions. The
       // journal key stays local, including when two events share a timestamp.

@@ -20,9 +20,21 @@ const cardFields={
   mode:['제작 방식','Mode'], duration:['길이','Duration'], timing:['구간','Timing'], camera:['카메라','Camera'],
   caption:['자막','Captions'], sound:['소리','Sound'], voice:['목소리','Voice'], lyrics:['가사','Lyrics'],
 };
+const resultStates={
+  made:['생성 완료','Generated'],keep:['자산에 보관','Kept in library'],unkeep:['보관 해제','Removed from library'],
+  approve:['그룹 승인','Group approved'],endApproval:['그룹 승인 효력 종료','Group approval ended'],
+};
+const framing={landscape:['가로','Landscape'],portrait:['세로','Portrait'],square:['정사각형','Square']};
 function cardParts(now){
   const [prefix,kind,fields,more]=now.split(':');
   if(prefix!=='card'||!Object.hasOwn(cardKinds,kind)||!fields||more!==undefined)return;
+  if(fields.includes('~')){
+    const [state,take,seconds,shape,...extra]=fields.split('~');
+    if(!extra.length&&Object.hasOwn(resultStates,state)&&/^[1-9][0-9]{0,8}$/.test(take)&&
+      /^(0|[5-9]|1[0-5])$/.test(seconds)&&(shape==='none'||Object.hasOwn(framing,shape)))
+      return {kind,state,take,seconds,shape};
+    return;
+  }
   if(fields==='add'||fields==='remove'||fields.split(',').every(key=>Object.hasOwn(cardFields,key)))return {kind,fields};
 }
 export function cardEdit(now,number){
@@ -32,6 +44,12 @@ function cardLabel({now,card},L){
   const parts=cardParts(now);
   if(!parts||!Number.isSafeInteger(card)||card<1)return;
   const name=L(...cardKinds[parts.kind])+L(' 카드 ',' card ')+card;
+  if(parts.state){
+    const detail=[name,L('결과 ','Take ')+parts.take];
+    if(parts.seconds!=='0')detail.push(parts.seconds+L('초','s'));
+    if(parts.shape!=='none')detail.push(L(...framing[parts.shape]));
+    return [...detail,L(...resultStates[parts.state])].join(' · ');
+  }
   if(parts.fields==='add')return name+L(' 추가',' added');
   if(parts.fields==='remove')return name+L(' 제거',' removed');
   return name+' · '+parts.fields.split(',').map(key=>L(...cardFields[key])).join(' · ')+L(' 수정',' edited');

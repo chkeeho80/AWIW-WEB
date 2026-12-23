@@ -73,7 +73,7 @@ function changedFields(kind,a,b,linked) {
     !isDeepStrictEqual(first?.[key],second?.[key])).join(',');
 }
 
-function changes(kind, previous, current, started) {
+function changes(kind, previous, current, started, resolve, madeFrom) {
   const events=[];
   for (const [key,next] of current) {
     if (next.deleted) continue;
@@ -110,7 +110,7 @@ function changes(kind, previous, current, started) {
     if (old && !old.deleted) {
       // Ignore timestamps, tab order, active selections, preview and render progress.
       if(kind==='canvas'){
-        canvasEdits(old.source,next.source,'w:'+key,events);
+        canvasEdits(old.source,next.source,'w:'+key,events,resolve,madeFrom);
         continue;
       }
       const fields=changedFields(kind,old.source,next.source,linked);
@@ -242,7 +242,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   // Invalidate in-flight work reads even on an unrecorded or failed save.
   let workVersion=0,forecastCommit;
-  function commit(kind,before,after,resolve) {
+  function commit(kind,before,after,resolve,madeFrom) {
     workVersion++;
     const events=record(since=>{
       const previous=project(kind,before,resolve),current=project(kind,after,resolve);
@@ -251,7 +251,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
           try{modelExperience.forgetTarget('w:'+key);}catch{ /* Optional use evidence. */ }
         }
       }
-      return changes(kind,previous,current,since);
+      return changes(kind,previous,current,since,resolve,madeFrom);
     },kind);
     if(events)try { forecastCommit?.(kind,before,after,events); }
     catch { /* A missing cue must never change the saved work or its journal. */ }
@@ -388,10 +388,10 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         point={id:row.owner,name:output.name,kind:output.media};
       }
       const item={at:row.at,point,action:row.action,was:row.action==='picked'?'':row.was||'',now:row.now||'',prior};
-      if(row.action==='edited'&&row.anchor){
+      if((row.action==='edited'||row.action==='canvasResult')&&row.anchor){
         const change=point.type==='canvas'&&card(row);
         if(!change)return;
-        item.card=change.card;
+        Object.assign(item,change,{was:''});
       }
       if (row.action==='cast') {
         const character=graph.summaries.get(row.anchor);

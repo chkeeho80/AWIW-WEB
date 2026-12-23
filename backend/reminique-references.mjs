@@ -50,7 +50,7 @@ export function pictureReferences(catalog,uses){
 
 // A copied card can still point to the same render. Identify the output,
 // independently of the card's current title, position and modification time.
-function production(board,node,item) {
+export function canvasProduction(board,node,item) {
   const result=board.results?.[node.id];
   if (result?.status!=='done' || result.fileId || !board.environmentId ||
       result.promptId!==item.promptId || result.index!==item.index || item.index<0 ||
@@ -86,7 +86,7 @@ export function filmImageReferences(boards, resolveMedia, pending) {
         connections:destinations.get(node.id) || [], at:board.updatedAt || board.createdAt || '' };
       if (pending && !kept && item?.promptId && Number.isSafeInteger(item.index)) {
         pending.push({ env:board.environmentId, prompt:item.promptId, index:item.index,
-          link:{ ...meta, ...production(board,node,item), kind:board.results?.[node.id]?.earlier ? 'earlier' : 'made' } });
+          link:{ ...meta, ...canvasProduction(board,node,item), kind:board.results?.[node.id]?.earlier ? 'earlier' : 'made' } });
       }
       const kind = !portrait && board.results?.[node.id]?.earlier ? 'earlier' : portrait ? 'portrait' : kept ? 'kept' : item?.kind === 'audio' ? 'sound' : item?.kind === 'video' ? 'video' : 'picture';
       for (const asset of new Set(ids.filter(Boolean))) links.push({ ...meta, asset, kind });
