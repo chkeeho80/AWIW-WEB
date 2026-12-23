@@ -171,7 +171,7 @@ export class CanvasCard extends DeskPart {
   /** Its picture (or the first of its video) can be seen: its colours are read, and if it was just made it unfolds. */
   #seen = (event: Event) => {
     const media = event.target as HTMLImageElement | HTMLVideoElement, key = this.desk.media(this.card)?.key;
-    if (key) void this.desk.strands.learn(key, media);
+    if (key) this.desk.strands.learn(key, media);
     if (this.unfolding) void this.renderRoot.querySelector<CanvasWeave>('awiw-canvas-weave')?.unfold(media).then(() => { this.unfolding = false; });
   };
   #listen() {
