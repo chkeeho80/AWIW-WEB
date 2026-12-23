@@ -17,9 +17,9 @@ export function decodeVideoSource(value) {
 
 // The same verified image store backs editing and video, with separate records.
 // Only a server-owned source ID crosses the generation service boundary.
-export async function createComfyVideoSources({ directory, getEnvironment, request, readGalleryImage, readJobFile, resolveGalleryVideo, resolveGalleryAudio }) {
-  const assets = await createImageEditAssets({ directory });
-  const media = await createVideoReferenceSources({ directory: join(directory, 'references'), resolveGalleryVideo, resolveGalleryAudio });
+export async function createComfyVideoSources({ directory, sharedDirectory, getEnvironment, request, readGalleryImage, readJobFile, resolveGalleryVideo, resolveGalleryAudio }) {
+  const assets = await createImageEditAssets({ directory, sharedDirectory });
+  const media = await createVideoReferenceSources({ directory: join(directory, 'references'), sharedDirectory, resolveGalleryVideo, resolveGalleryAudio });
   const pending = new Set(), transfers = new Map(); let closed = false, closing;
   function run(fn) {
     if (closed) return Promise.reject(fail(503, 'Video image storage is shutting down.'));

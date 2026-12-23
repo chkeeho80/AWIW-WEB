@@ -6,6 +6,7 @@ import sharp from 'sharp';
 import { crc32 } from 'node:zlib';
 import { normalizeEditRegionOptions } from './comfy-image-edit-region-options.mjs';
 import { fail } from './app-error.mjs';
+import { writeSharedFile } from './shared-files.mjs';
 export { normalizeEditRegionOptions } from './comfy-image-edit-region-options.mjs';
 
 export const EDIT_MAX_BYTES = 64 * 1024 * 1024;
@@ -78,7 +79,7 @@ async function maskPixels(buffer, source) {
 
 // Opaque, environment-scoped records are the only source of paths. Original
 // Gallery files and Comfy outputs are read once, never changed by this store.
-export async function createImageEditAssets({ directory }) {
+export async function createImageEditAssets({ directory, sharedDirectory }) {
   const dir = resolve(directory); await fs.mkdir(dir, { recursive: true });
   const anchor = await fs.lstat(dir, { bigint: true }), real = await fs.realpath(dir);
   if (!anchor.isDirectory() || anchor.isSymbolicLink() || real !== dir) throw fail(409, 'Image editing storage must be a regular local directory.');
@@ -123,7 +124,7 @@ export async function createImageEditAssets({ directory }) {
     const existing = artifactKey && artifact(environmentId, artifactKey); if (existing) return dto(environmentId, existing);
     bounded(value.buffer); await checkDirectory();
     const id = 'edit_' + randomUUID(), data = { name: cleanName(value.name), width: value.width, height: value.height, size: value.buffer.length, digest: hash(value.buffer), createdAt: new Date().toISOString(), ...(metadata ? { metadata } : {}) };
-    await fs.writeFile(join(dir, id + '.png'), value.buffer, { flag: 'wx' }); await checkDirectory();
+    await writeSharedFile(sharedDirectory, join(dir, id + '.png'), value.buffer, data.digest); await checkDirectory();
     db.prepare('INSERT INTO assets(id,environment_id,kind,source_id,artifact_key,data) VALUES(?,?,?,?,?,?)').run(id, environmentId, kind, sourceId, artifactKey ? `${environmentId}:${artifactKey}` : null, JSON.stringify(data));
     return dto(environmentId, { ...data, id, kind, sourceId });
   }

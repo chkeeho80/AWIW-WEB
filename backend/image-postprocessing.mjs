@@ -13,6 +13,7 @@ import { managedOutputDirectory, verifiedCharacterOutput } from './generation-ou
 import { normalizeImageTransformRequest, renderImageTransforms } from './image-postprocessing-transforms.mjs';
 import { createSignatureStore } from './signature-store.mjs';
 import { fail } from './app-error.mjs';
+import { writeSharedFile } from './shared-files.mjs';
 import { isObject as object } from './plain-values.mjs';
 import { POSTPROCESS_MAX_BYTES, editorImageOptions as options, normalizedImage, digest } from './image-postprocessing-source.mjs';
 
@@ -96,7 +97,7 @@ async function anchoredDirectory(directory) {
   } };
 }
 
-export async function createImagePostprocessingService({ directory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, drawSignatures, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
+export async function createImagePostprocessingService({ directory, sharedDirectory, outputDirectory, managedOutputRoot, validateCharacterContext, readCharacterSource, readGalleryImage, indexImageAsset, drawSignatures, ffmpegPath = process.env.AWIW_FFMPEG_PATH || require('ffmpeg-static'), spawnProcess = spawn, processTimeoutMs = 60000 } = {}) {
   const storage = await anchoredDirectory(directory), output = await anchoredDirectory(outputDirectory);
   const db = openAppDatabase(join(storage.path, 'postprocessing.sqlite3'));
   db.exec(`CREATE TABLE IF NOT EXISTS sources(id TEXT PRIMARY KEY,data TEXT NOT NULL);
@@ -147,7 +148,7 @@ export async function createImagePostprocessingService({ directory, outputDirect
     const image = await normalizedImage(buffer), text = await generationText(buffer), id = 'post_' + randomUUID();
     if (!previousPostprocessing) { const metadata = await readImageMetadata({ async read(target, offset, length, position) { return { bytesRead: buffer.copy(target, offset, position, position + length) }; } }, buffer.length); try { previousPostprocessing = JSON.parse(metadata.raw?.awiw_postprocessing || 'null'); } catch {} }
     const record = { name: cleanName(name), width: image.width, height: image.height, bytes: image.buffer.length, digest: digest(image.buffer), sourceAssetId, originalAssetId, createdAt: new Date().toISOString(), generationText: text, ...(previousPostprocessing ? { previousPostprocessing } : {}), ...(characterOutput ? { characterOutput } : {}) };
-    await storage.check(); await fs.writeFile(join(storage.path, id + '.png'), image.buffer, { flag: 'wx' }); await storage.check();
+    await storage.check(); await writeSharedFile(sharedDirectory, join(storage.path, id + '.png'), image.buffer, record.digest); await storage.check();
     db.prepare('INSERT INTO sources VALUES(?,?)').run(id, JSON.stringify(record)); return sourceDto({ id, ...record });
   }
   const lutSwatches=new Map();

@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
 import { copyTokens, findReferences, sqliteRecords } from './storage-cleanup.mjs';
+import { ownBytes } from './shared-files.mjs';
 
 const GB = 1e9;
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -24,7 +25,7 @@ function fileStore({ key, label, root, pattern, tokens = id => [id, bare(id)].fi
         const match = entry.isFile() && entry.name.match(pattern); if (!match) continue;
         const file = path.join(root, entry.name), info = await fileFacts(file); if (!info) continue;
         const copy = byId.get(match[1]) || { id: match[1], tokens: tokens(match[1]), files: [], bytes: 0, createdMs: 0 };
-        copy.files.push(file); copy.bytes += info.size; copy.createdMs = Math.max(copy.createdMs, info.mtimeMs); byId.set(match[1], copy);
+        copy.files.push(file); copy.bytes += ownBytes(info); copy.createdMs = Math.max(copy.createdMs, info.mtimeMs); byId.set(match[1], copy);
       }
       return [...byId.values()];
     } };
@@ -48,7 +49,7 @@ function rowStore({ key, label, root, database, table, pattern, why }) {
         if (row) { let data = {}; try { data = JSON.parse(row.data); } catch { /* an unreadable row only gives its file time */ }
           const at = Date.parse(data.createdAt); if (Number.isFinite(at)) created = Math.max(created, at);
           links = [...copyTokens(JSON.stringify(row))].filter(token => token !== match[1]); }
-        copies.push({ id: match[1], tokens: [match[1], bare(match[1])].filter(Boolean), files: [file], bytes: info.size, createdMs: created, links });
+        copies.push({ id: match[1], tokens: [match[1], bare(match[1])].filter(Boolean), files: [file], bytes: ownBytes(info), createdMs: created, links });
       }
       return copies;
     } };
@@ -75,16 +76,16 @@ export function storageCleanupLayout({ dataDir, appRoot }) {
     rowStore({ key: 'video-source-images', label: ['Video start and reference pictures', '영상 시작·참조 그림 사본'], root: data('comfy', 'video-sources'), database: data('comfy', 'video-sources', 'assets.sqlite3'), table: 'assets', pattern: new RegExp(`^(edit_${UUID})\\.png$`) }),
     fileStore({ key: 'video-source-media', label: ['Video reference clips and sounds', '영상 참조 영상·소리 사본'], root: data('comfy', 'video-sources', 'references'), pattern: new RegExp(`^(video_ref_${UUID})\\.(?:json|mp4|wav|original)$`) }),
     rowStore({ key: 'postprocessing', label: ['Picture finishing inputs', '그림 후처리 사본'], root: data('image-postprocessing'), database: data('image-postprocessing', 'postprocessing.sqlite3'), table: 'sources', pattern: new RegExp(`^(post_${UUID})\\.png$`) }),
-    fileStore({ key: 'comfy-input-edits', label: ['Edit inputs sent to ComfyUI', 'ComfyUI로 보낸 편집 입력'], root: path.join(input, 'awiw_edits'), pattern: new RegExp(`^awiw-edit-(${UUID})\\.png$`), tokens: id => [id] }),
+    fileStore({ key: 'comfy-input-edits', label: ['Edit inputs sent to ComfyUI', 'ComfyUI로 보낸 편집 입력'], root: path.join(input, 'awiw_edits'), pattern: new RegExp(`^(awiw-edit-(?:${UUID}|[0-9a-f]{64}))\\.png$`) }),
     fileStore({ key: 'comfy-input-video', label: ['Video inputs sent to ComfyUI', 'ComfyUI로 보낸 영상 입력'], root: path.join(input, 'awiw_video_inputs'), pattern: /^(awiw-(?:video|reference)-[0-9a-f]{64})\.(?:png|mp4|wav)$/, tokens: id => [id] }),
   ];
   // A store's own list of its copies never makes them owned. The inputs sent to ComfyUI are uploaded again for every
-  // run (edit inputs under a new random name, video inputs from AWIW's own copy), so a finished job's record does not
+  // run (from AWIW's own copy), so a finished job's record does not
   // keep them; a job that is still submitting, queued or running does.
   const own = { 'image-edits': ['comfy/image-edits/assets.sqlite3'], 'video-source-images': ['comfy/video-sources/assets.sqlite3'], postprocessing: ['image-postprocessing/postprocessing.sqlite3:sources'],
     'comfy-input-edits': [FINISHED_JOBS], 'comfy-input-video': [FINISHED_JOBS] };
   for (const store of stores) store.ownRecords = own[store.key] || [];
-  return { caches, logs, stores, owners: () => ownerSources(dataDir), trashDirectory: data('storage-cleanup', 'trash'), stateFile: data('storage-cleanup', 'state.json') };
+  return { caches, logs, stores, sharedDirectory: data('comfy', 'shared-files'), owners: () => ownerSources(dataDir), trashDirectory: data('storage-cleanup', 'trash'), stateFile: data('storage-cleanup', 'state.json') };
 }
 
 // Records that are logs, receipts, catalogs of models and settings never own a working copy.

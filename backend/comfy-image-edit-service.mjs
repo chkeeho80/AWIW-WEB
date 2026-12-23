@@ -18,8 +18,8 @@ const offlineReason = 'ComfyUI is not running or cannot be reached. Open Launche
 
 // Editing is an application service. The HTTP adapter exposes opaque source and
 // job IDs, never caller-provided paths, model graphs or external image URLs.
-export async function createComfyImageEditService({ directory, getEnvironment, request, check, submit, getJob, readJobFile, readGalleryImage, promptAssist, readResourceAssessment, validateExecutionBinding, getOutputLocation, validateCharacterContext }) {
-  const assets = await createImageEditAssets({ directory });
+export async function createComfyImageEditService({ directory, sharedDirectory, getEnvironment, request, check, submit, getJob, readJobFile, readGalleryImage, promptAssist, readResourceAssessment, validateExecutionBinding, getOutputLocation, validateCharacterContext }) {
+  const assets = await createImageEditAssets({ directory, sharedDirectory });
   async function ownedOutput(environmentId, body, admission, original) {
     if (body.characterContext === undefined) return null;
     if (typeof validateCharacterContext !== 'function') throw fail(503, 'Character output ownership is unavailable.');
@@ -102,7 +102,8 @@ export async function createComfyImageEditService({ directory, getEnvironment, r
   }
   async function upload(environment, buffer, binding) {
     if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > EDIT_MAX_BYTES) throw fail(413, 'The editing image is too large to upload.');
-    const name = `awiw-edit-${randomUUID()}.png`, subfolder = 'awiw_edits';
+    // Named by its bytes: ComfyUI keeps one file when the same picture is sent again.
+    const name = `awiw-edit-${createHash('sha256').update(buffer).digest('hex')}.png`, subfolder = 'awiw_edits';
     const formData = new FormData();
     formData.set('image', new Blob([buffer], { type: 'image/png' }), name);
     formData.set('type', 'input'); formData.set('subfolder', subfolder); formData.set('overwrite', 'false');

@@ -851,7 +851,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     await writeFile(cached, result.buffer, { flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
     return { buffer: result.buffer, name: file.filename };
   }
-  const imageEditService = await lifecycle.start('image-edits', () => factories.imageEdits({ directory: join(dir, 'image-edits'), getEnvironment: env, validateExecutionBinding,
+  const imageEditService = await lifecycle.start('image-edits', () => factories.imageEdits({ directory: join(dir, 'image-edits'), sharedDirectory: join(dir, 'shared-files'), getEnvironment: env, validateExecutionBinding,
     request, check, submit: submitWorkflow, getJob: getImageJob, readJobFile: readImageJobFile, readGalleryImage, promptAssist,
     validateCharacterContext:(context,request)=>{if(typeof characterOutputContextValidator!=='function')throw fail(503,'Character output ownership is unavailable.');return characterOutputContextValidator(context,request);},
     getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))),
@@ -859,7 +859,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       const [host, fresh] = await Promise.all([resourceMonitor.snapshot(), check(env(id))]);
       return assessImageEditResources({ engine, connection: fresh, host, launchConfig: runtime.modelHubConfig(id), launchContext: runtime.modelHubContext(id) });
     } }));
-  const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), getEnvironment: env,
+  const videoSources = await lifecycle.start('video-sources', () => factories.videoSources({ directory: join(dir, 'video-sources'), sharedDirectory: join(dir, 'shared-files'), getEnvironment: env,
     request, readGalleryImage, readJobFile: readImageJobFile, resolveGalleryVideo, resolveGalleryAudio }));
   const motionService = await lifecycle.start('motion', () => factories.motion({ directory: join(dir, 'motion'), getEnvironment: env, request, check, submit: submitWorkflow, cancel: cancelOwnedJob, sources: videoSources, getOutputLocation: async id => imageOutputLocation(env(id), await check(env(id))), indexVideoAsset }));
   const videoStorage = await lifecycle.start('video-storage', () => factories.videoStorage({ getContext: id => ({ environment: publicEnv(env(id)),
