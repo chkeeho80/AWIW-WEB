@@ -80,39 +80,66 @@ function outcomes(db,time){
 // The applied receipt, generation and two live decisions must refer to
 // one card and one output. These are suggestion signals, never direct votes.
 export function canvasAdoptions(db,blocked,time,kind,scene,project,unit,permitted){
-  const selected=db.prepare(`SELECT asset,field,proposed,at FROM memory_edit_outcomes
-    WHERE asset GLOB 'work:canvas:*' AND outcome='selected' AND kind=? AND scene=?
+  const reactions=db.prepare(`SELECT asset,field,proposed,outcome,at FROM memory_edit_outcomes
+    WHERE asset GLOB 'work:canvas:*' AND outcome IN ('selected','revised') AND kind=? AND scene=?
       AND at>? AND at<=? ORDER BY at DESC LIMIT 2049`).all(kind,scene,time-age,time);
-  if(selected.length<2||selected.length>2048)return [];
+  if(!reactions.length||reactions.length>2048)return [];
   const cards=outcomes(db,time),groups=new Map();
   if(!cards.size)return [];
+  const candidates=reactions.filter(r=>r.outcome==='selected');
+  // After a correction the old offer usually stops. A later unprompted
+  // success can corroborate that correction, never establish one by itself.
+  if(candidates.length!==reactions.length){
+    const byUnit=new Map(reactions.map(r=>[r.asset+'/'+r.field,r]));
+    const trials=db.prepare(`SELECT t.unit AS asset,m.asset AS source,m.field,m.value,m.at,t.origin,t.influence
+      FROM memory_manual_edits m JOIN memory_canvas_trials t USING(asset,field)
+      WHERE m.kind=? AND m.scene=? AND t.scene=m.scene AND t.at=m.at AND t.latest=m.value
+        AND m.at>? AND m.at<=? ORDER BY m.at DESC LIMIT 2049`).all(kind,scene,time-age,time);
+    if(trials.length<=2048)for(const trial of trials){
+      if(!trial.source.startsWith(trial.asset.slice(0,trial.asset.lastIndexOf(':')+1)))continue;
+      const prior=byUnit.get(trial.asset+'/'+trial.field);
+      if(prior){
+        if(prior.outcome!=='revised'||prior.proposed!==trial.origin||
+           trial.influence!=='different'||trial.at<prior.at||trial.value===prior.proposed)continue;
+        trial.proposed=prior.proposed;
+      }else if(trial.influence!==null)continue;
+      candidates.push(trial);
+    }
+  }
+  if(candidates.length<2)return [];
   const edits=db.prepare(`SELECT now FROM memory_events WHERE owner=? AND anchor=? AND action='edited'
     AND at>? AND at<=?`);
   // Delivery already compares video duration to the planned frame grid.
   const feedback=db.prepare(`SELECT f.delivery,f.choice,l.owner,r.proposed FROM memory_result_feedback f
     LEFT JOIN memory_result_links l ON l.asset=f.asset AND l.field=f.field
     ${linkedRunSql} WHERE f.asset=? AND f.field=?`);
-  for(const {asset,field,proposed,at} of selected){
+  for(const {asset,field,proposed,at,value:edit} of candidates.sort((a,b)=>a.at-b.at)){
     const work=asset.slice(0,asset.lastIndexOf(':')),board=projectOf(asset),take=cards.get(work);
     if(!take?.saved||!take.approved||take.kind!==kind||take.at<=at||!board||board===project||
        !permitted(kind,field,blocked)||asset!==unit(work))continue;
     const value=take[field];
-    if(cardSetting(kind,field,value)===undefined||JSON.stringify(value)!==proposed)continue;
+    if(cardSetting(kind,field,value)===undefined||JSON.stringify(value)!==(edit??proposed))continue;
+    const key=(edit?'revision/':'selected/')+field+'/'+value;
+    const prior=groups.get(key)?.correction;
+    if(!proposed&&(!prior||at<=prior.made))continue;
+    if(proposed&&prior&&proposed!==prior.from)continue;
     const observed=feedback.get(take.saved,field);
     if(observed&&(observed.delivery!=='match'||observed.choice==='ask'||
       observed.owner&&(observed.owner!==asset||observed.proposed!==proposed)))continue;
     const changed=edits.all(take.owner,take.anchor,new Date(at).toISOString(),new Date(take.at).toISOString());
     if(changed.some(r=>r.now.split(':').at(-1).split(',').some(k=>['add','remove','prompt','intent',field==='shape'?'ratio':'duration'].includes(k))))continue;
-    const key=field+'/'+value;
-    if(!groups.has(key))groups.set(key,{field,value,boards:new Set(),days:new Set(),outputs:new Set()});
+    if(!groups.has(key)){
+      groups.set(key,{field,value,boards:new Set(),days:new Set(),outputs:new Set(),
+        correction:edit?{from:proposed,at,made:take.at}:undefined});
+    }
     const g=groups.get(key);
     if(g.outputs.has(take.saved))continue;
     g.outputs.add(take.saved);
     g.boards.add(board);
     g.days.add(localDay(take.at));
   }
-  return [...groups.values()].map(({field,value,boards,days})=>({
-    kind,scene,field,value,picked:true,works:boards.size,firstDays:days.size
+  return [...groups.values()].map(({field,value,boards,days,correction})=>({
+    kind,scene,field,value,correction,picked:true,works:boards.size,firstDays:days.size
   }));
 }
 

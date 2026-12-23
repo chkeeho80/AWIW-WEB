@@ -207,7 +207,10 @@ export function useSuggestions(rows,direct,groups,outcomes,topics){
     const edit=direct.find(same);
     row.topic=topics[kind][field];
     const observed=groups.get([kind,scene,field].join('/'));
-    const conflict=observed&&[...observed.dates.values()].some(d=>[...d.counts.keys()].some(v=>v!==value));
+    // Only the old value that was explicitly corrected may predate the
+    // successful change. A later disagreement still blocks the suggestion.
+    const conflict=observed&&[...observed.dates.values()].some(d=>[...d.counts].some(([v,{at}])=>
+      v!==value&&!(row.correction&&at<row.correction.at&&JSON.stringify(v)===row.correction.from)));
     const reaction=outcomes.get([kind,scene,field,JSON.stringify(value)].join('/'))?.row;
     if(edit?.value!==undefined||edit?.singleWork||conflict||reaction?.changed||reaction?.revised){
       row.state='direct';
