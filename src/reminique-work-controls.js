@@ -66,5 +66,5 @@ export function createWorkControls(surface){
     if(!duringSave.size)return;
     await Promise.race([Promise.all(duringSave),new Promise(resolve=>setTimeout(resolve,100))]);
   }
-  return {mount,take,fresh:recall.fresh,settleInitial,select:(event,field,value)=>select?.(event,field,value),invalidate:recall.invalidate};
+  return {mount,take,fresh:recall.fresh,ready:recall.ready,settleInitial,select:(event,field,value)=>select?.(event,field,value),invalidate:recall.invalidate};
 }

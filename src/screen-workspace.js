@@ -21,12 +21,14 @@ export function createWorkScreen({route,load,contextFor,navigate,...lazy}) {
     return target?target[method](value):false;
   };
   const screen=createLazyWorkspace({...lazy,load:()=>Promise.all([load(),context()]),create:([module,contexts])=>({
-    mount(host,options){
+    async mount(host,options){
       stage=host;
-      view=module.mount(host,contextFor(contexts),options);
+      const ctx=contextFor(contexts);
+      view=module.mount(host,ctx,options);
       arrive?.(view);arrive=null;
       if(route.startsWith('composer/'))contexts.carryLight(host.firstElementChild);
-      return view.ready;
+      await view.ready;
+      ctx.workControls.ready();
     },
     unmount(){contexts.leaveLight(stage.firstElementChild);view?.unmount();view=null;},
     ...Object.fromEntries(['openAsset','openWork','openImage','openSettings','openPrompt','openPhoto','openRecommendedPair','receiveEditedAsset','receiveVideo'].map(name=>[name,hand(name)]))

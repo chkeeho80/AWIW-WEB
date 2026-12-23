@@ -19,9 +19,9 @@ function label({field,value}){
 // previously selected work. The first video scene survives its initial save.
 export function createComposerRecall(surface,remember=()=>{}){
   let active,clear=()=>{},revisit=()=>{};
-  function fresh(id){
+  function fresh(id,seeded=false){
     clear();
-    active=id&&writing.includes(surface)?{id,touched:new Set(),fixed:{}}:null;
+    active=id&&writing.includes(surface)?{id,seeded,touched:new Set(),fixed:{}}:null;
   }
   function touch(field,value){
     if(!active)return;
@@ -35,7 +35,7 @@ export function createComposerRecall(surface,remember=()=>{}){
     if(!valid&&!Object.hasOwn(active.fixed,field))return;
     if(valid)active.fixed[field]=value;
     else delete active.fixed[field];
-    revisit(active);
+    revisit(active,true);
   }
   function mount(root,signal,owner,inspect,editor){
     const doc=root.ownerDocument;
@@ -47,7 +47,7 @@ export function createComposerRecall(surface,remember=()=>{}){
     };
     clear=()=>{
       clearTimeout(timer);version++;
-      if(active)delete active.updateOffer;
+      if(active){active.seeded=false;delete active.updateOffer;}
       editor.show();
     };
     signal.addEventListener('abort',()=>{
@@ -173,13 +173,15 @@ export function createComposerRecall(surface,remember=()=>{}){
       const remaining=options.filter(row=>!row.automatic);
       if(remaining.length)offer(work,remaining,data.offer);
     }
-    revisit=work=>{
+    revisit=(work,fromControl=false)=>{
       if(!matches(work))return;
       clear();
       const serial=version;
       timer=setTimeout(()=>{
-        const context=read(work);
-        if(!context||(!context.idea.trim()&&!context.d.lyrics?.trim()))return;
+        if(fromControl){
+          const context=read(work);
+          if(!context||(!context.idea.trim()&&!context.d.lyrics?.trim()))return;
+        }
         void refresh(work,serial).catch(()=>{if(version===serial)clear();});
       },650);
     };
@@ -191,13 +193,14 @@ export function createComposerRecall(surface,remember=()=>{}){
       const field=target.dataset?.workEditing;
       if(field){touch(field);return;}
       if(!target.hasAttribute('data-work-writing'))return;
-      clear();
-      if(event.isComposing)return;
-      const work=active,serial=version;
-      timer=setTimeout(()=>void refresh(work,serial).catch(()=>{if(version===serial)clear();}),650);
+      if(event.isComposing)clear();
+      else revisit(active);
     }
     root.addEventListener('input',input,{signal,capture:true});
     root.addEventListener('compositionend',input,{signal,capture:true});
   }
-  return {mount,fresh,touch,invalidate:()=>clear()};
+  // A link can supply writing before the screen has loaded its catalog.
+  // Any real input, invalidation or work switch cancels that initial lookup.
+  function ready(){if(active?.seeded)revisit(active);}
+  return {mount,fresh,ready,touch,invalidate:()=>clear()};
 }

@@ -393,7 +393,7 @@ window.addEventListener('hashchange',()=>{assetNavigation.sync();synaviqueRoute(
 window.addEventListener('popstate',()=>{
   // Consumed work links may have identical hashes but different history entries.
   const sameWorkPage=mountedRoute===readAssetRoute(location.hash).base&&
-    ['edit/image','composer/image','edit/video'].includes(mountedRoute);
+    Object.hasOwn(workScreens,mountedRoute);
   assetNavigation.sync({force:sameWorkPage});synaviqueRoute();
 });
 window.addEventListener('pagehide',event=>{if(!event.persisted){shellPresentation.abort();homeScreen.unmount();memorySpace.unmount();componentPreferences.dispose();mcpOperationApprovals.dispose();stopLanguageWatch();}});

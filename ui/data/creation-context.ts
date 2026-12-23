@@ -44,7 +44,7 @@ type WorkEditor={
 export type WorkControls<Work=unknown>={
   mount:(root:ShadowRoot,signal:AbortSignal,current:()=>unknown,read:()=>Work,editor?:WorkEditor)=>void;
   select:(event:Event,field:string,value:unknown)=>void;
-  invalidate:()=>void;fresh:(key?:string)=>void;
+  invalidate:()=>void;fresh:(key?:string,seeded?:boolean)=>void;ready:()=>void;
   take:(id?:string)=>Record<string,string>|undefined;
   settleInitial:()=>Promise<void>;
 };
