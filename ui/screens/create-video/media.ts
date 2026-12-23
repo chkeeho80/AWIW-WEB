@@ -202,7 +202,8 @@ export class VideoMedia {
     const label=d.mode==='image'?k('시작 그림','Starting picture'):k('레퍼런스','References');
     return html`<button class="materials" title=${label} aria-label=${label+(rows.length?' · '+rows.length:'')} aria-expanded=${this.looking}
       @click=${()=>{before();this.looking=!this.looking;this.update()}}>
-      ${rows.length?this.thumb(...rows[0]):html`<i>${stageIcon('plus')}</i>`}${rows.length>1?html`<b>${rows.length}</b>`:nothing}</button>`;
+      ${rows.length?rows.slice(0,3).reverse().map(row=>html`<span>${this.thumb(...row)}</span>`):html`<span></span><span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M5 1v8M1 5h8"/></svg></span>`}
+      ${rows.length>3?html`<b>${rows.length}</b>`:nothing}</button>`;
   }
   description(placeholder:string){
     const s=this.s;

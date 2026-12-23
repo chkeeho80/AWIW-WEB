@@ -70,10 +70,21 @@ export const videoStyles=css`
   .transport [data-seek] {flex:1}
   .line{display:flex;align-items:flex-start;padding-left:16px}
   .line .prompt{flex:1;min-width:0;width:auto;margin-left:0}
-  .materials{position:relative;flex:none;margin:6px 12px 0 0;width:32px;height:32px}
-  .materials :is(img,video,i),.references figure>:is(img,video,i){display:grid;place-items:center;width:100%;height:100%;object-fit:cover;border-radius:var(--radius-8);background:var(--create-line)}
-  .materials:is(:hover,[aria-expanded=true]) i{color:var(--color-accent)}
-  .materials b{position:absolute;right:-6px;bottom:-4px;min-width:16px;padding:0 4px;border-radius:var(--radius-pill);font-size:var(--font-size-11);line-height:16px;color:var(--color-on-accent);background:var(--create-paper)}
+  /* A small hand of picture cards. It opens like the pile of pictures on the empty stage. */
+  .materials{position:relative;flex:none;width:44px;height:34px;margin:4px 10px 0 -4px;color:var(--create-dim)}
+  .materials span{position:absolute;left:11px;top:3px;width:22px;height:28px;display:grid;place-items:center;overflow:hidden;border:1px solid;border-radius:var(--radius-4);background:var(--create-panel);transition:transform var(--duration-base) var(--ease-motion),color var(--duration-base)}
+  .materials span:nth-last-of-type(1){transform:rotate(5deg)}
+  .materials span:nth-last-of-type(2){transform:rotate(-9deg) translateX(-4px)}
+  .materials span:nth-last-of-type(3){transform:rotate(15deg) translateX(6px)}
+  .materials:is(:hover,:focus-visible,[aria-expanded=true]){color:var(--color-accent)}
+  .materials:is(:hover,:focus-visible,[aria-expanded=true]) span:nth-last-of-type(1){transform:rotate(9deg) translate(4px,-2px)}
+  .materials:is(:hover,:focus-visible,[aria-expanded=true]) span:nth-last-of-type(2){transform:rotate(-15deg) translateX(-8px)}
+  .materials:is(:hover,:focus-visible,[aria-expanded=true]) span:nth-last-of-type(3){transform:rotate(24deg) translateX(12px)}
+  .materials svg{width:9px;height:9px}
+  .materials :is(img,video),.references figure>:is(img,video){width:100%;height:100%;object-fit:cover}
+  .references figure>:is(img,video,i){border-radius:var(--radius-8);background:var(--create-line)}
+  .references figure>i{display:grid;place-items:center}
+  .materials b{position:absolute;right:-4px;bottom:-3px;min-width:16px;padding:0 4px;border-radius:var(--radius-pill);font-size:var(--font-size-11);line-height:16px;color:var(--color-on-accent);background:var(--create-paper)}
   .references fieldset{padding:0 6px 16px;font-size:var(--font-size-13);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 28px}
   .references section:first-child,.references .words{grid-column:1/-1}
   .references header{display:flex;align-items:center;gap:14px}
