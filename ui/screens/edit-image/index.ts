@@ -218,7 +218,8 @@ class EditImage extends LitElement{
   private async showTool(key:string){
     this.surface.end();this.surface.pan=false;this.w.photo?.cropMode(key==='crop');
     this.tool=key;this.review='edit';this.requestUpdate();
-    if(key==='signature')await this.w.run(()=>this.w.signatures());
+    // Reading the list must not lock the screen: a press on the next tool would be lost.
+    if(key==='signature')await this.w.signatures().catch((e:unknown)=>this.w.report(e));
   }
   private basicFoot(){
     const w=this.w,p=w.photo,b=w.basic;
@@ -339,7 +340,7 @@ class EditImage extends LitElement{
       <div class="modes">${[['basic','기본 편집','Basic'],['ai','AI 편집','AI edit']].map(([key,ko,en])=>html`<button ?disabled=${!w.enabled} data-mode=${key}
         aria-pressed=${w.e.mode===key} @click=${()=>w.run(()=>w.switchMode(key))}>${tr(ko,en)}</button>`)}</div>
       <fieldset ?disabled=${!w.enabled||!ai&&!!source&&!w.photo?.ready}>
-      ${source?html`<section class="studio" style=${styleMap({'--shape':String((ai?source:w.photo?.size)?.width/(ai?source:w.photo?.size)?.height||1)})} data-panel=${ai?"ai":this.tool} ?data-running=${w.running}><div class="stage" style=${styleMap({'--split':this.split+'%'})}>${ai?this.aiPicture():this.picture()}</div>
+      ${source?html`<section class="studio" style=${styleMap({'--shape':String((ai?source.width/source.height:w.photo?.shape)||1)})} data-panel=${ai?"ai":this.tool} ?data-running=${w.running}><div class="stage" style=${styleMap({'--split':this.split+'%'})}>${ai?this.aiPicture():this.picture()}</div>
         <aside class="panel" ?data-ai=${ai}>${!ai&&this.histogram?html`<canvas data-histogram width="192" height="52"></canvas>`:nothing}${ai?this.aiSide():basicPanel(this)}</aside></section>
         ${ai?this.aiFoot():this.basicFoot()}`:w.session.waiting||w.loading?nothing:this.landing(ai)}
       </fieldset>
