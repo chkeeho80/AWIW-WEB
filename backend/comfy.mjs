@@ -210,11 +210,10 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   const builtIn = item => Boolean(item?.setup?.managed && item.setup.origin === 'awiw');
   const stoppedAtStart = state.environments.filter(builtIn).flatMap(item => stoppedWith(item.id, 'ComfyUI stopped before this finished (it is started and stopped with AWIW).'));
   if (stoppedAtStart.length) await save();
-  const live = new Map(), logs = [], executionStates = new Map(), pendingSubmissions = new Map();
+  const live = new Map(), executionStates = new Map(), pendingSubmissions = new Map();
   previews = createComfyPreviewStore({ getJob: (environmentId, promptId) => state.jobs.find(job => job.environmentId === environmentId && job.promptId === promptId) });
   const pendingChecks = new Set(), latestChecks = new Map();
   const historyMessages = new WeakMap();
-  const log = (environmentId, type, message, details) => { logs.push({ id: randomUUID(), at: new Date().toISOString(), environmentId, type, message, ...(details ? { details } : {}) }); if (logs.length > 300) logs.shift(); };
   const env = id => { const item = state.environments.find(e => e.id === id); if (!item) throw fail(404, 'ComfyUI environment not found.'); return item; };
   const connectionIdentity = comfyEnvironmentIdentity;
   const currentConnection = (item, identity) => !stopping && !lifecycle.closing
@@ -234,6 +233,12 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
   }
   const publicEnv = item => { const { token, clientId, ...safe } = item; const status = live.get(item.id); return { ...safe, defaultForNewWork: executionManager?.selection().environment?.adapterId==='comfy' && executionManager.selection().environment.environmentId===item.id, executionBinding: publicExecutionBinding(item.id), ownership:item.setup?.managed && item.setup?.origin==='awiw'?'internal':'external', hasToken: Boolean(token), connection: status?.connection || 'unchecked', checkedAt: status?.checkedAt || null, error: status?.error || null, system: status?.system || null, progress: status?.progress || null, websocket: status?.ws?.readyState === 1 }; };
 
+  // Trouble with no screen of its own goes to the server's own log, once until the message changes.
+  const lastTrouble = new Map();
+  const log = (environmentId, type, message) => {
+    if (!type.includes('error') || lastTrouble.get(environmentId) === message) return;
+    lastTrouble.set(environmentId, message); console.error('ComfyUI:', message);
+  };
   const transport = createComfyTransport({ isClosing: () => stopping || lifecycle.closing, log });
   const healthTransport = createComfyTransport({ isClosing: () => stopping || lifecycle.closing, requestTimeoutMs: 2500 });
   const healthChecks = new Map();
@@ -384,7 +389,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     if (!body.jobReservation) state.jobs.push(job);
     executionTracker(job);
     release(result.prompt_id);
-    await save(); log(item.id, 'execution', 'Workflow submitted.', { promptId: result.prompt_id });
+    await save();
     try { rememberImage?.(job); } catch { /* The job was already submitted. */ }
     if (!stopping && !lifecycle.closing) void jobHistory.trim().catch(error => console.error('AWIW could not trim the generation job history:', error.message));
     return { ...result, ...(composer ? { job: composerJobSnapshot(job) } : {}) };
@@ -529,9 +534,9 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         if (!(job.status === 'canceled' && nextStatus === 'failed')) job.status = nextStatus;
         if (type !== 'execution_start') job.finishedAt = new Date().toISOString();
         if (data.exception_message && job.status !== 'canceled') job.error = data.exception_message;
-        if (persist) void save().catch(error => log(item.id, 'error', 'ComfyUI execution state could not be saved.', { message: error.message }));
+        if (persist) void save().catch(error => log(item.id, 'error', `Execution state could not be saved: ${error.message}`));
       }
-      log(item.id, type.includes('error') ? 'error' : 'execution', type, { promptId: data.prompt_id, node: data.node_id, message: data.exception_message });
+      if (type.includes('error')) log(item.id, 'error', data.exception_message || type);
       if (type !== 'execution_start') {
         if (job) previews.clear(item.id, job.promptId, { keepBase: type === 'execution_success' });
         if (current.activePromptId === job?.promptId) current.activePromptId = null;
@@ -592,7 +597,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       } else {
         Object.assign(previous, { connection: 'connected', error: null, system, checkedAt: new Date().toISOString() });
         live.set(selected.id, previous); attachEvents(selected); memory?.seed([selected.id]);
-        log(selected.id, 'connection', 'Connected to ComfyUI.');
       }
       // Every service reads the same engine state from this one check.
       const result = publicEnv(env(selected.id));
@@ -1056,7 +1060,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     const requested = legacy ? job.status === 'canceled' : result?.cancelled !== false;
     if (requested) previews.cancel(item.id, promptId);
     else if (terminal) previews.clear(item.id, promptId);
-    log(item.id, 'execution', requested ? 'Cancellation requested.' : 'Job already finished.', { promptId });
     return { requested, job: composerJob(job) ? composerJobSnapshot(job) : structuredClone(job) };
   }
   function assertReady() {
@@ -1085,14 +1088,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     if (changed) await save();
     return { items: [...rows(queue.queue_running, 'running'), ...rows(queue.queue_pending, 'pending')],
       connection: structuredClone(publicEnv(item)) };
-  }
-  async function readEvents({ environmentId } = {}) {
-    assertReady();
-    const activeIds = [...new Set(state.jobs.filter(job => ['queued', 'running'].includes(job.status) &&
-      (!environmentId || job.environmentId === environmentId)).map(job => job.environmentId))].slice(0, 4);
-    await Promise.allSettled(activeIds.map(id => history(env(id))));
-    return structuredClone({ items: logs.filter(row => !environmentId || row.environmentId === environmentId),
-      jobs: [...state.jobs.slice(-100), ...management.jobs()].filter(job => !environmentId || job.environmentId === environmentId) });
   }
   async function readOutput(environmentId, { promptId, index } = {}) {
     assertReady();
@@ -1200,7 +1195,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       const body = operationInput(value);
       return prepareComfyLoraTransfer({ environment: env(id), library, request, body });
     },
-    events: readEvents, output: readOutput,
+    output: readOutput,
   };
   const inspection = createComfyInspectionOperations({ getEnvironment: env, request, isClosing: () => stopping || lifecycle.closing });
   const inspectionHttp = createComfyInspectionHttpHandler({ operations: inspection });
@@ -1381,7 +1376,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     // Whether the running ComfyUI pages models with dynamic VRAM (null when its command line is not known).
     dynamicVram: id => { const argv = live.get(id)?.system?.system?.argv; return Array.isArray(argv) ? !argv.includes('--disable-dynamic-vram') : null; },
     // Releasing models and saying when a feature is busy go through the one memory owner.
-    memory: { release: (id, options) => memory.release(id, options), register: (name, check) => memory.register(name, check), releases: id => memory.releases(id) },
+    memory: { release: (id, options) => memory.release(id, options), register: (name, check) => memory.register(name, check) },
     // What ComfyUI reports of the machine's memory now (RAM and VRAM, in bytes), for a caller about to load a large model.
     gpuNow: async () => (await resourceMonitor.snapshot())?.gpus || [],
     // Whether AWIW has something queued or being made in any engine (storage cleanup waits for it).

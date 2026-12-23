@@ -37,14 +37,14 @@ export function createGalleryLinkSync({db,listSources,managedSourceIds,origins,p
     productionLinksProvider=provider;productionProviderRevision++;
     syncProductionLinks([]);productionLinksState={status:provider?'pending':'not-configured',count:0};
   }
-  async function refreshProductionLinks({force=false,onStage}={}){
+  async function refreshProductionLinks({force=false}={}){
     if(live.closed)throw failure(503,'Gallery is closed.');
     if(productionRefreshing)return productionRefreshing;
     if(!productionLinksProvider)return{...productionLinksState};
     const provider=productionLinksProvider,revision=productionProviderRevision;
     productionRefreshing=(async()=>{
       try{
-        const rows=await provider({force,...(typeof onStage==='function'?{onStage}:{})});
+        const rows=await provider({force});
         if(live.closed||revision!==productionProviderRevision)return{...productionLinksState};
         syncProductionLinks(rows);
       }catch{

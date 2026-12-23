@@ -4,7 +4,6 @@ import { comfyOperationDetail } from './activity-comfy-detail.mjs';
 import { createActivityOperations } from './activity-operations.mjs';
 import { createActivityHttpHandler } from './activity-http.mjs';
 import { mcpAuditActivity } from './mcp-audit.mjs';
-import { measureRuntimeSync } from './runtime-latency-probe.mjs';
 
 const ACTIVE = new Set(['queued','running','paused']);
 const attention = new Set(['failed','partial','interrupted']);
@@ -163,8 +162,8 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const titles=j.kind==='ideas'?['Song idea suggestions','곡 아이디어 추천']:j.kind==='refine'?['Lyrics refinement','가사 다듬기']:['Lyric candidates','가사 후보 생성'];
       item={id:activityId('music-ai:'+j.id),domain:'prompts',action:'music-ai',titleEn:titles[0],titleKo:titles[1],target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'candidates'),route:route('composer','music'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
     } else if(event.kind==='prompt-ai'){
-      const state=status(j.status),controls=[];if(['queued','running'].includes(state))controls.push(control('cancel','Cancel','취소','/api/prompts/ai/runs/'+j.id+'/cancel'));
-      item={id:activityId('prompt-ai:'+j.id),domain:'prompts',action:'ai',titleEn:j.kind==='refine'?'Prompt refinement':'Prompt candidates',titleKo:j.kind==='refine'?'프롬프트 다듬기':'프롬프트 후보 생성',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'stages'),route:route('composer','prompt'),controls,detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
+      const state=status(j.status);
+      item={id:activityId('prompt-ai:'+j.id),domain:'prompts',action:'ai',titleEn:j.kind==='refine'?'Prompt refinement':'Prompt candidates',titleKo:j.kind==='refine'?'프롬프트 다듬기':'프롬프트 후보 생성',target:'',status:state,createdAt:j.createdAt,updatedAt:j.updatedAt,finishedAt:j.finishedAt,progress:progress(j.completedStages,j.totalStages,'stages'),route:route('composer','prompt'),controls:[],detail:{facts:[fact('Phase','단계',j.phase)],errors:errors(j.error)}};
     } else if(event.kind==='studio'){
       if(!j.submissionId&&!['uploading','creating','partial','submitted','uncertain'].includes(j.state))return;
       item={id:activityId('studio:'+j.id+':'+(j.submissionId||'import')),domain:'civitai',action:'studio-submit',// (A post holding videos is named for them: pictures only → image post, videos only → video post, both → picture and video post.)
@@ -228,20 +227,19 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       return record;
     }
   }
-  function capture(event){if(closed)return;try{return measureRuntimeSync('activity.capture',()=>store.transaction(()=>captureUnsafe(event)));}catch(error){console.error('Activity recording failed:',text(error.message,1000));}}
+  function capture(event){if(closed)return;try{return store.transaction(()=>captureUnsafe(event));}catch(error){console.error('Activity recording failed:',text(error.message,1000));}}
   function seedSources(sources){if(closed)return;store.transaction(()=>{for(const source of sources)store.setState('source:'+source.sourceKind+':'+source.id,{id:source.id,name:source.name,path:source.path});});}
   function invalidateSource(id,kind){
     for(const record of store.sourceRecords(id,kind))store.record({...record,controls:[],status:ACTIVE.has(record.status)?'interrupted':record.status,updatedAt:stamp(),detail:{...record.detail,message:'This folder is no longer registered.'}});
   }
-  function observe(){return measureRuntimeSync('activity.observe',()=>{
+  function observe(){
     if(closed)return {observedAt:stamp(),availability:{status:'partial',failedSources:['activity']}};
     const failedSources=[];
     for(const [kind,get]of Object.entries(providers)){
-      const stage={'scan':'activity.providerScan','source-sync':'activity.providerSync','comfy-job':'activity.providerComfy'}[kind];
-      try{measureRuntimeSync(stage,()=>{for(const data of get()||[])store.transaction(()=>captureUnsafe({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{})}));});}catch(error){failedSources.push(kind);console.error('Activity observation failed:',kind,text(error.message,1000));}
+      try{for(const data of get()||[])store.transaction(()=>captureUnsafe({kind,data,...(kind==='scan'?{sourceKind:data.sourceKind,issues:data.issues}:{})}));}catch(error){failedSources.push(kind);console.error('Activity observation failed:',kind,text(error.message,1000));}
     }
     return {observedAt:stamp(),availability:{status:failedSources.length?'partial':'ready',failedSources}};
-  });}
+  }
   function connect(next){if(closed||closing)return;providers=next;observe();if(timer)clearInterval(timer);timer=setInterval(observe,pollMs);timer.unref?.();}
   function stopObserving(){clearInterval(timer);timer=null;}
   function stop(){boundary.stop();stopObserving();}

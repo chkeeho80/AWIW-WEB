@@ -53,13 +53,12 @@ function activityId(input) {
   return input.activityId;
 }
 
-function filters(input, tasks = false) {
+function filters(input) {
   const value = inputData(input, FILTERS);
   for (const [key, item] of Object.entries(value)) {
     if (typeof item !== 'string' && !(key === 'limit' && typeof item === 'number')) throw fail(400, 'Use scalar Activity filters.');
   }
-  if (tasks && value.view !== undefined && value.view !== 'tasks') throw fail(400, 'Task operations use the Tasks view.');
-  return tasks ? { ...value, view: 'tasks' } : value;
+  return value;
 }
 
 function freezeData(value) {
@@ -112,7 +111,6 @@ export function createActivityOperations({ store, getTaskController = () => null
   }
   const operations = Object.freeze({
     listActivity(input = {}, options = {}) { return invoke(input, options, filters, (value,signal) => store.listAsync?store.listAsync(value,{signal}):store.list(value)); },
-    listTasks(input = {}, options = {}) { return invoke(input, options, value => filters(value, true), (value,signal) => store.listAsync?store.listAsync(value,{signal}):store.list(value)); },
     listActiveWork(input = {}, options = {}) {
       return invoke(input, options, value => {
         const copied=inputData(value,['limit']);

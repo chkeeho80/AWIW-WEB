@@ -103,21 +103,3 @@ export function galleryAssetSummary(row) {
     thumbnailUrl: `/api/gallery/images/${encodeURIComponent(row.id)}/thumbnail?v=${thumbnailRevision}`,
   };
 }
-
-// Home needs media identities, not the library's metadata and navigation
-// aggregates. Keep URLs/revisions owned by the same Gallery file handlers.
-export function galleryRecentAssetSummary(row) {
-  const mediaType = mediaTypeOf(row.format);
-  const previewUrl = `/api/gallery/images/${encodeURIComponent(row.id)}/file`;
-  const thumbnailRevision = createHash('sha256').update(row.thumbnail_signature || row.signature).digest('hex').slice(0, 16);
-  const duration = typeof row.duration === 'number' && Number.isFinite(row.duration) && row.duration >= 0 ? row.duration : null;
-  return { id: row.id, sourceId: row.source_id, sourceName: row.source_name, file: row.file, name: path.parse(row.file).name,
-    format: row.format, mediaType, size: row.size, modified: row.modified, width: row.width, height: row.height,
-    availability: row.source_status === 'error' ? 'unverified' : row.availability,
-    previewUrl, thumbnailUrl: `/api/gallery/images/${encodeURIComponent(row.id)}/thumbnail?v=${thumbnailRevision}`,
-    ...(mediaType === 'video' ? { videoUrl: previewUrl, duration,
-      frameRate: typeof row.frame_rate === 'number' && Number.isFinite(row.frame_rate) ? row.frame_rate : null,
-      hasAudio: row.has_audio === 1 ? true : row.has_audio === 0 ? false : null } : {}),
-    ...(mediaType === 'audio' ? { audioUrl: previewUrl, duration } : {}),
-  };
-}

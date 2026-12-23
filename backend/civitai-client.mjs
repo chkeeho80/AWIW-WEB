@@ -218,5 +218,5 @@ export function createCivitaiClient({fetchImpl=fetch,tokenProvider=()=>'',baseUr
     const data=await request('/api/v1/models?'+p,options);
     return {items:(data.items||[]).map(m=>({id:m.id,name:plainText(m.name,512),type:plainText(m.type,100),creator:plainText(m.creator?.username,200),description:plainText(m.description),tags:m.tags||[],...ratingMetadata(m),versions:(m.modelVersions||[]).map(v=>normalizeVersion({...v,modelId:m.id},m))})),nextCursor:data.metadata?.nextCursor||null};
   }
-  return {request,search,version,resolve,imageResources,async images(filters={},options={}){const p=new URLSearchParams({limit:'30'});for(const key of ['modelId','modelVersionId','username','cursor','sort','period','nsfw','browsingLevel'])if(filters[key]!==undefined&&filters[key]!=='')p.set(key,String(filters[key]));return request('/api/v1/images?'+p,options);},async articles(filters={},options={}){const p=new URLSearchParams({limit:'30'});if(filters.cursor)p.set('cursor',filters.cursor);return request('/api/v1/articles?'+p,options);},mediaId:url=>createHash('sha256').update(url).digest('hex')};
+  return {request,search,version,resolve,imageResources,mediaId:url=>createHash('sha256').update(url).digest('hex')};
 }

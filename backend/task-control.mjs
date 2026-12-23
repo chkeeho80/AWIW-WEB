@@ -8,7 +8,7 @@ const identifier = value => {
 // Activity stores display controls, but it is not a general HTTP proxy. Only
 // known task owners may receive a reconstructed action and target identifier.
 export function createTaskController({ library, gallery, civitai, components, modelHub, comfy,
-  musicAi, voice, promptAi, videoIdeas, imageRemix }) {
+  musicAi, voice, videoIdeas, imageRemix }) {
   async function legacy(service, path, body, signal) {
     const result = await service.handle({ method: 'POST', path, body, query: new URLSearchParams(), signal });
     if (!result) throw fail(409, 'This task owner is no longer available.');
@@ -62,7 +62,7 @@ export function createTaskController({ library, gallery, civitai, components, mo
     if ((match = /^\/api\/comfy\/environments\/([^/]+)\/cancel-job$/.exec(path)) && action === 'cancel') {
       return comfy.management.cancelJob(identifier(match[1]), { jobId: identifier(body.jobId) });
     }
-    for (const [prefix, service] of [['music/ai/runs', musicAi], ['prompts/ai/runs', promptAi], ['video/ideas/runs', videoIdeas], ['image/remix/runs', imageRemix]]) {
+    for (const [prefix, service] of [['music/ai/runs', musicAi], ['video/ideas/runs', videoIdeas], ['image/remix/runs', imageRemix]]) {
       const start = '/api/' + prefix + '/';
       if (typeof path === 'string' && path.startsWith(start) && path.endsWith('/cancel') && action === 'cancel') {
         const id = identifier(path.slice(start.length, -'/cancel'.length));

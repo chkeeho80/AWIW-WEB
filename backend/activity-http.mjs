@@ -16,7 +16,6 @@ export function createActivityHttpHandler({ operations }) {
     if (!path.startsWith('/api/activity')) return null;
     const read = method === 'GET' || method === 'HEAD', options = signal === undefined ? {} : { signal };
     if (path === '/api/activity' && read) return { data: await operations.listActivity(queryData(query), options) };
-    if (path === '/api/activity/tasks' && read) return { data: await operations.listTasks(queryData(query), options) };
     if (path === '/api/activity/work' && read) return { data: await operations.listActiveWork(queryData(query), options) };
     if (path === '/api/activity/dismiss-completed' && method === 'POST') {
       const summary = mutationSummary(query), result = await operations.dismissCompletedTasks(body, options);

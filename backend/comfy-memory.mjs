@@ -21,7 +21,6 @@
 import { fail } from './app-error.mjs';
 export const IDLE_RELEASE_MS = 10 * 60 * 1000;
 const KINDS = new Set(['idle', 'make-room', 'manual']);
-const HISTORY = 100;
 
 const WHO = {
   app: ['AWIW', 'AWIW'], canvas: ['Director canvas', '감독 캔버스'], 'voice-character': ['Character voice', '인물 목소리'],
@@ -34,7 +33,7 @@ const WHO = {
 const who = (by, ko) => (WHO[by] || [by, by])[ko ? 1 : 0];
 
 export function createComfyMemory({ getEnvironment, request, onActivity = () => {}, clock = () => Date.now(), idleMs = IDLE_RELEASE_MS, tickMs = 30000 }) {
-  const busyChecks = new Map(), lastUse = new Map(), pending = new Map(), history = [];
+  const busyChecks = new Map(), lastUse = new Map(), pending = new Map();
   let closed = false;
 
   // A feature registers how to tell whether it has work running, preparing or
@@ -53,7 +52,6 @@ export function createComfyMemory({ getEnvironment, request, onActivity = () => 
   }
 
   function record(entry) {
-    history.push(entry); if (history.length > HISTORY) history.shift();
     if (!entry.released && entry.kind === 'idle') return;
     const why = entry.released ? '' : entry.blockedBy?.length ? entry.blockedBy.map(name => who(name)).join(', ') : entry.why;
     const whyKo = entry.released ? '' : entry.blockedBy?.length ? entry.blockedBy.map(name => who(name, true)).join(', ') : entry.why;
@@ -97,7 +95,7 @@ export function createComfyMemory({ getEnvironment, request, onActivity = () => 
       catch (error) {
         entry = { at: new Date(clock()).toISOString(), environmentId, kind, by, reason: reason || kind, released: false, why: 'error', error: error.message };
         // An idle check on a ComfyUI that went away is not news: it is simply no longer watched.
-        if (kind === 'idle') { lastUse.delete(environmentId); history.push(entry); if (history.length > HISTORY) history.shift(); } else record(entry);
+        if (kind === 'idle') lastUse.delete(environmentId); else record(entry);
         throw error;
       }
       record(entry);
@@ -118,18 +116,12 @@ export function createComfyMemory({ getEnvironment, request, onActivity = () => 
   }, tickMs);
   timer.unref?.();
 
-  const releases = environmentId => structuredClone(history.filter(row => !environmentId || row.environmentId === environmentId));
   return {
-    register, used, release, releases,
+    register, used, release,
     // Started with models possibly already loaded: these count as just used.
     seed(ids = []) { for (const id of ids) if (!lastUse.has(id)) used(id); },
     close() { closed = true; clearInterval(timer); },
-    async handle({ method, path, query }) {
-      if (path === '/api/comfy/memory/releases') {
-        if (method !== 'GET') throw fail(405, 'Use GET to read memory releases.');
-        const id = typeof query?.get === 'function' ? query.get('environmentId') : query?.environmentId;
-        return { data: { items: releases(id || ''), idleMinutes: Math.round(idleMs / 60000) } };
-      }
+    async handle({ method, path }) {
       const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/(?:video\/)?memory\/release$/);
       if (!match) return null;
       if (method !== 'POST') throw fail(405, 'Use POST to release loaded models.');

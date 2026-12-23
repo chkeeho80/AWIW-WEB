@@ -24,7 +24,6 @@ import { createVisualRecipeReader } from './reminique-visual-recipe.mjs';
 import { intentHistory } from './reminique-lora-pairs.mjs';
 import { pairingSignalIds } from './reminique-library-scope.mjs';
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
-import { measureRuntimeSync } from './runtime-latency-probe.mjs';
 import { openGalleryDatabase } from './gallery-schema.mjs';
 import path from 'node:path';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
@@ -115,7 +114,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   // Library table: every picture on one surface (gallery-table.mjs). Reads cached thumbnails only.
   const tableRevision=createGalleryTableRevision(db);
   const table=createGalleryTable({db,dataDir,catalogRevision:tableRevision,openCachedThumbnail:name=>cacheFile(name),thumbnailName:thumbName,resolveBases:()=>queries.resolvedBases().bases,isClosed:()=>closed});
-  function writeProgress(id,p){p.updatedAt=now();measureRuntimeSync('gallery.progressWrite',()=>db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id));const s=source(id);if(s)measureRuntimeSync('gallery.progressActivity',()=>onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]}));}
+  function writeProgress(id,p){p.updatedAt=now();db.prepare('UPDATE sources SET progress=? WHERE id=?').run(JSON.stringify(p),id);const s=source(id);if(s)onActivity({kind:'scan',sourceKind:'gallery',data:{id,name:s.name,path:s.path,progress:p},issues:['error','complete'].includes(p.status)?preparationIssues.list({sourceId:id,limit:50}).items:[]});}
   function clearProgressTimer(id){clearTimeout(progressTimers.get(id));progressTimers.delete(id);}
   function preparationProgress(id,force=false){
     if(closed||removingSources.has(id)||deletionSources.has(id))return;
@@ -158,7 +157,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   function scheduleSearch(){
     if(closed||searchTimer||searching||deletionSources.size)return;
     searchTimer=setImmediate(()=>{searchTimer=null;searching=Promise.resolve().then(()=>{
-      const result=measureRuntimeSync('gallery.searchStep',()=>searchIndex.step()),presence=measureRuntimeSync('gallery.presenceStep',()=>presenceIndex.step());for(const id of result.sources)if(!removingSources.has(id))preparationProgress(id);return result.more||presence.more;
+      const result=searchIndex.step(),presence=presenceIndex.step();for(const id of result.sources)if(!removingSources.has(id))preparationProgress(id);return result.more||presence.more;
     }).catch(()=>false).then(more=>{searching=null;if(!closed){scheduleRelations();if(more)scheduleSearch();}});});searchTimer.unref?.();
   }
   function refreshRelationCatalog(){
@@ -179,7 +178,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     relationTimer=setTimeout(()=>{
       relationTimer=null;
       if(scans.size||deletionSources.size||library?.isForegroundBusy?.()){scheduleRelations();return;}
-      relating=Promise.resolve().then(()=>measureRuntimeSync('gallery.relationStep',()=>{refreshRelationCatalog();return relationIndex.step();}))
+      relating=Promise.resolve().then(()=>{refreshRelationCatalog();return relationIndex.step();})
         .then(result=>{for(const id of result.sources)if(!removingSources.has(id))preparationProgress(id);return result.more;})
         .then(more=>{retryDelay=0;return more;})
         .catch(error=>{

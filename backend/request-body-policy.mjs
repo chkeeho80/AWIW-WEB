@@ -5,7 +5,6 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, voiceUplo
   // Exact/specialized routes precede broader families. These were previously
   // selected separately at readJson(), overriding the general route policy.
   if (pathname === '/api/character-studio/pack/import') return 64 * 1024 * 1024 + 1024;
-  if (pathname === '/api/character-studio/face-similarity/score-images') return 8 * 12 * 1024 * 1024;   // up to eight pictures as data URLs
   if (['/api/character-studio/collection', '/api/character-studio/collection/import'].includes(pathname)) return 4 * 1024 * 1024;
   if (pathname === '/api/mcp-composers/image-edit-native/generate') return 3 * 1024 * 1024;
   if (/^\/api\/edit-video\/uploads\/[A-Za-z0-9_-]+\/chunks$/.test(pathname)) return 2 * 1024 * 1024;

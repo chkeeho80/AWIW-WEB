@@ -110,19 +110,10 @@ export function createComfyCatalog({ getState, save, commitEnvironments, getEnvi
     rows.splice(index, 1); await save();
     return { removed: true };
   }
-  async function sendToWorkspace(environmentId, value) {
-    const body = input(value), item = getEnvironment(environmentId), workflow = body.workflow;
-    if (!workflow || typeof workflow !== 'object' || Array.isArray(workflow) || JSON.stringify(workflow).length > 3_500_000) throw fail(400, 'Provide a ComfyUI workflow up to 3.5 MB.');
-    if (!Array.isArray(workflow.nodes)) normalizeWorkflow(workflow);
-    const name = cleanText(body.name || 'Workflow', 80).replace(/[^\p{L}\p{N}._ -]/gu, '_');
-    const destination = `workflows/AWIW/${name}-${randomUUID().slice(0, 8)}.json`;
-    await request(item, 'userdata/' + encodeURIComponent(destination) + '?overwrite=false', { method: 'POST', body: workflow });
-    return { path: destination };
-  }
   return {
     environments: environmentOwner.environments,
     workflows: { list: listWorkflows, listSummaries: listWorkflowSummaries, get: readWorkflow,
-      save: saveWorkflow, saveSummary: value => saveWorkflow(value, true), remove: removeWorkflow, sendToWorkspace },
+      save: saveWorkflow, saveSummary: value => saveWorkflow(value, true), remove: removeWorkflow },
     environmentBusy: environmentOwner.busy, environmentIdentity: environmentOwner.identity,
     close: environmentOwner.close,
   };
