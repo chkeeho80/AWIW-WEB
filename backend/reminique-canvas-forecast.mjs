@@ -3,6 +3,7 @@ import { allowed, canvasVote, valid } from './reminique-manual-edits.mjs';
 import { dailyAssessment } from './reminique-assessment.mjs';
 import { automaticTopics } from './reminique-intent.mjs';
 import { standaloneCard, cardSetting } from '../shared/reminique-director-fields.js';
+import { canvasOrderVotes } from './reminique-canvas-order.mjs';
 
 const age=90*86400000;
 const methods=['direct','made','kept','approved'];
@@ -30,11 +31,15 @@ function outcomes(db,time){
     AND asset NOT IN (SELECT asset FROM memory_omitted) ORDER BY seq DESC LIMIT 4096`);
   for(const row of rows.iterate(new Date(time-age).toISOString(),new Date(time).toISOString())){
     const [code,seconds,shape]=row.now.split('~'),[,kind,step]=code.split(':');
-    const state=states.get(row.was)||{};
+    const state=states.get(row.was)||{steps:[],last:Date.parse(row.at)};
     states.set(row.was,state);
     if(step==='keep'||step==='unkeep')state.kept??=step==='keep';
     if(step==='approve'||step==='endApproval')state.approved??=step==='approve';
-    if(step!=='made')continue;
+    if(step!=='made'){
+      // Bound long toggle histories and never match a truncated sequence.
+      if(state.steps.length<=12)state.steps.push(step);
+      continue;
+    }
     const work=canvasWorkKey(row.owner.slice(2),row.anchor);
     if(!cards.has(work))cards.set(work,{...state,kind,seconds:Number(seconds),shape,at:Date.parse(row.at)});
   }
@@ -43,7 +48,9 @@ function outcomes(db,time){
 
 function sources(db,time,scope){
   const cards=outcomes(db,time),groups=new Map();
-  const rows=db.prepare(`SELECT m.*,t.unit FROM memory_manual_edits m JOIN memory_canvas_trials t USING(asset,field)
+  const rows=db.prepare(`SELECT m.*,t.unit,EXISTS(SELECT 1 FROM memory_canvas_forecasts f
+    WHERE f.observed=m.asset AND f.field=m.field AND f.exposed=1) AS exposed
+    FROM memory_manual_edits m JOIN memory_canvas_trials t USING(asset,field)
     WHERE m.at>? AND m.at<=? AND t.latest=m.value ORDER BY m.at DESC LIMIT 2048`);
   for(const row of rows.iterate(time-age,time)){
     const work=row.asset.slice(0,row.asset.lastIndexOf(':'));
@@ -54,7 +61,8 @@ function sources(db,time,scope){
     if(!valid(row.kind,row.field,value))continue;
     const made=take?.kind===row.kind&&take.at>=row.at&&take[row.field]===value;
     groups.get(key).push({project:projectOf(row.asset),value,at:row.at,direct:true,made,
-      kept:made&&take.kept,approved:made&&take.approved});
+      kept:made&&take.kept,approved:made&&take.approved,exposed:row.exposed,
+      result:made?take:undefined});
   }
   return groups;
 }
@@ -112,16 +120,23 @@ export function predictCanvas(db,snapshot,settings,unit,exposures){
       const key=[kind,scene,field].join('/');
       if(!cache.has(key)){
         history??=sources(db,time,work=>unit(work,undefined,state.scope));
-        const rows=history.get(key)||[],votes={};
+        const rows=(history.get(key)||[]).filter(r=>r.project!==project),votes={};
         for(const method of methods){
-          const value=canvasVote(rows.filter(r=>r[method]&&r.project!==project));
+          const value=canvasVote(rows.filter(r=>r[method]));
           if(value!==undefined&&cardSetting(kind,field,value)!==undefined)votes[method]=value;
         }
-        if(new Set(Object.values(votes)).size>1){
-          checks??=[...predictions(db,state.scope,time)].filter(r=>!r.exposed&&r.value!==null&&!r.work.startsWith(project+':'));
-          const learned=learnedChoice(votes,checks.filter(r=>r.kind===kind&&r.field===field&&r.scene===scene));
+        const competing=new Set(Object.values(votes)).size>1;
+        if(competing||rows.length>=4){
+          checks??=[...predictions(db,state.scope,time)].filter(r=>!r.exposed&&r.value!==null&&r.checked<=time&&!r.work.startsWith(project+':'));
+        }
+        const priorGrades=checks?.filter(r=>r.kind===kind&&r.field===field&&r.scene===scene);
+        if(competing){
+          const learned=learnedChoice(votes,priorGrades);
           if(learned!==undefined)votes.learned=learned;
         }
+        // Score sequence forecasts independently, without changing the
+        // competing sources used for the previous blind comparison.
+        Object.assign(votes,canvasOrderVotes(rows,kind,field,priorGrades));
         cache.set(key,votes);
       }
       const guesses=cache.get(key);
