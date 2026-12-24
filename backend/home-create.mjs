@@ -36,12 +36,6 @@ const KIND_RULES = {
 };
 const LIMIT = 200;
 
-// Reminique also answers with one of the speakers of the models before VoxCPM2 and a language: speech is asked for with a direction alone.
-const spoken = ({voice:_speaker,language:_language,...plan}) => plan, asked = topic => !['voiceSpeaker','voiceLanguage'].includes(topic);
-function speechTask(text,receipt) {
-  const task = voiceTask(text,receipt&&Object.assign((plan,writer,...checks)=>receipt(spoken(plan),writer,...checks.map(list=>list.filter(row=>asked(row.topic)))),receipt)), topics = task.writerTopics;
-  return {...task,...(topics?{writerTopics:()=>topics().filter(asked)}:{}),check:(...drafted)=>spoken(task.check(...drafted))};
-}
 export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, readPairAdvice, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');
   let creations = null, current = null, writing = Promise.resolve();
@@ -107,7 +101,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       namesMusic(text)?'music':namesVideo(text)?'video':'auto';
     const clip=medium==='video',song=medium==='music',speech=medium==='voice',effect=medium==='sfx';
     const receipt = modelExperience?.begin(text);
-    const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? speechTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
+    const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? voiceTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
       pictureTask(({auto:'home',image:'picture'})[kind],text,receipt);
     receipt?.guide?.(creativeTask,medium);
     if (clip && (creativeTask.seconds<3 || creativeTask.seconds>15))
@@ -171,7 +165,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       if (!effect) Object.assign(data,receipt?.(data,brain));
     }
     if (data.kind==='voice') {
-      const task=speech?creativeTask:speechTask(text);
+      const task=speech?creativeTask:voiceTask(text);
       data=task.check(data,brain,intent);
       if (!speech) Object.assign(data,receipt?.(data,brain));
     }

@@ -1,3 +1,4 @@
+import { readerCode, rememberedDirection } from '../shared/voice-direction.js';
 import { suggestionsVisible, watchSuggestions } from '../shared/image-pair.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { variationPicker } from './reminique-variation.js';
@@ -8,6 +9,7 @@ import { resolveVideoDuration } from '../shared/composer-video-duration.js';
 const writing=['image','video','music','voice'];
 const korean=()=>getLocale()==='ko';
 function label({field,value}){
+  if(field==='voice')return rememberedDirection(value);
   if(isExpression(field))return expressionLabel({field,value},!korean());
   if(field==='shape')return korean()?{landscape:'가로',portrait:'세로',square:'정사각형'}[value]:{landscape:'Landscape',portrait:'Portrait',square:'Square'}[value];
   if(field==='seconds')return value+(korean()?'초':' s');
@@ -61,12 +63,12 @@ export function createComposerRecall(surface,remember=()=>{}){
       const snap=inspect(),d=snap?.draft;
       if(!d||snap.pendingImage||snap.editorVisible||snap.workspace==='edit-image'||snap.jobIds?.length)return;
       if(surface==='music'&&(d.taskType==='repaint'||d.sourceAssetId))return;
-      if(surface==='voice'&&(snap.mode!=='tts'||d.model!=='qwen3-tts-custom-voice'||d.way!=='reader'||snap.referenceChoice==='custom'||!d.text?.trim()))return;
+      if(surface==='voice'&&(!readerCode(snap)||!d.text?.trim()))return;
       if(surface==='video'&&(!snap.recipe||Object.entries(d).some(([key,value])=>/SourceId$/.test(key)&&value||/SourceIds$/.test(key)&&value?.length)))return;
       // Voice lines and lyrics are content, never instructions.
       const idea=surface==='voice'?'':surface==='music'?d.style||'':d.prompt||'';
       if(idea.length>4000||(!idea.trim()&&['image','video'].includes(surface)))return;
-      return {snap,d,idea,key:JSON.stringify([idea,d.recipeId,d.model,d.mode,d.fps,d.taskType])};
+      return {snap,d,idea,key:JSON.stringify([idea,d.recipeId,d.model,d.mode,d.fps,d.taskType,surface==='voice'?readerCode(snap):null])};
     }
 
     function changes(context,choices,work){
@@ -87,9 +89,9 @@ export function createComposerRecall(surface,remember=()=>{}){
         const apply=editor.prepare(field,value);
         if(apply)result.push({...choice,apply});
       }
-      const key=surface==='music'?'style':surface==='voice'?'instruct':'prompt';
+      const key=surface==='music'?'style':surface==='voice'?'direction':'prompt';
       const original=d[key]||'';
-      const cues=choices.filter(c=>isExpression(c.field)&&!c.automatic&&!work.touched.has(c.field));
+      const cues=result.some(c=>c.field==='voice')?[]:choices.filter(c=>isExpression(c.field)&&!c.automatic&&!work.touched.has(c.field));
       if(cues.length&&(surface!=='voice'||!original.trim())){
         const next=withExpression(surface,original,cues);
         const apply=next!==original&&editor.prepare(key,next);

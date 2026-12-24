@@ -196,7 +196,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
   };
   // ---- the direction, in the person's own words or the turned ones
   private directing=(e:Event)=>{
-    const s=this.s;this.typed=(e.currentTarget as HTMLTextAreaElement).value;s.direct(this.typed);
+    const s=this.s;this.typed=(e.currentTarget as HTMLTextAreaElement).value;s.direct(this.typed);s.ctx.workControls.invalidate();
     clearTimeout(this.waiting);this.waiting=window.setTimeout(()=>void s.translate(),1400);
   };
   private settleDirection=()=>{

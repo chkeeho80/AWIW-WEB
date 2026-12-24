@@ -1,3 +1,4 @@
+import { rememberedDial, directionEnglish } from '../shared/voice-direction.js';
 import { creationRoots } from './reminique-creation-groups.mjs';
 import { imageEditPath } from './reminique-edit-memory.mjs';
 import { liveWork, videoProjects } from './reminique-references.mjs';
@@ -69,6 +70,10 @@ function submitted(row,d){
   if(!d)return false;
   const {field,kind,value}=row;
   if(field==='shape')return orientation(d.canvas||d)===value;
+  if(field==='voice'&&d.modelId==='voxcpm2'){
+    const dial=rememberedDial(value);
+    return !!dial&&!d.lora&&!d.referenceSourceId&&d.direction===directionEnglish(dial);
+  }
   if(field==='voice')return d.modelId==='qwen3-tts-custom-voice'&&d.voice===value;
   if(kind==='music')return (field==='bpm'?d.bpm:d.maxDuration)===value;
   if(field==='generateAudio')return d.generateAudio===value;
@@ -213,7 +218,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       const promptedPalette=/\b(?:warm|cool) color palette\b/i.test(d.prompt||'');
       found.set(asset,{asset,fields,scope,kind,source,at:attached,key,index,parent:'',promptedPalette,
         plan:{width:d.width,height:d.height,frames:d.frames,fps:d.fps,generateAudio:d.generateAudio,
-          model:d.recipeId,voice:d.voice}});
+          model:kind==='voice'?d.modelId:d.recipeId,voice:kind==='voice'&&d.modelId==='voxcpm2'?fields[0].value:d.voice}});
       const ref=key+':'+index;
       outputs.set(ref,outputs.has(ref)&&outputs.get(ref)!==asset?null:asset);
     }

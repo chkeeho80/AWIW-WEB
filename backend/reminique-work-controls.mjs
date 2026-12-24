@@ -1,3 +1,4 @@
+import { readerCode } from '../shared/voice-direction.js';
 import { continuesWork, liveWork, videoProjects } from './reminique-references.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
@@ -44,7 +45,7 @@ function control(surface,field,item,sceneId,requested){
   const s=item.snapshot,d=s?.draft;
   if(!d)return;
   if(surface==='image')return s.workspace!=='edit-image'&&!s.editorVisible?shape(d):undefined;
-  if(surface==='voice')return s.mode==='tts'&&d.way==='reader'&&d.model==='qwen3-tts-custom-voice'&&
+  if(surface==='voice')return d.model==='voxcpm2'?readerCode(s):s.mode==='tts'&&d.way==='reader'&&d.model==='qwen3-tts-custom-voice'&&
     s.referenceChoice!=='custom'?d.speaker:undefined;
   if(d.taskType==='repaint')return;
   if(field==='bpm')return d.recipeId==='ace-step-1.5'&&s.aceTempoAuto===false?d.bpm:undefined;

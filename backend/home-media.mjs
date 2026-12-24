@@ -33,7 +33,7 @@ export const HOME_MEDIA_MODELS = Object.freeze({
   ]),
 });
 export const HOME_MEDIA_KINDS = Object.freeze(Object.keys(HOME_MEDIA_MODELS));
-// (Only Reminique still reads these: speech is asked for with a direction, not a speaker.)
+// Read-only identifiers for historical Reminique choices. VoxCPM2 has no preset speaker.
 export const HOME_VOICES = Object.freeze([
   { id: 'sohee', gender: 'female', language: 'Korean' }, { id: 'ryan', gender: 'male', language: 'English' }, { id: 'aiden', gender: 'male', language: 'English' },
   { id: 'ono_anna', gender: 'female', language: 'Japanese' }, { id: 'vivian', gender: 'female', language: 'Chinese' }, { id: 'serena', gender: 'female', language: 'Chinese' },
@@ -198,7 +198,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const assetId = saved?.asset?.assetId;
     if (!assetId) throw fail(502, 'The voice was made but not saved to Assets.', 'save-failed');
     if (resolveAudio) {
-      current.review=await reviewVoice(resolveAudio,assetId,current,{...run,settings:{...run.settings,instruction:run.settings.directionWords||run.settings.direction}});
+      current.review=await reviewVoice(resolveAudio,assetId,current,run);
       if (!current.controller.signal.aborted) record?.(assetId,current.review);
     }
     return { assetId, url: fileUrl(assetId) };

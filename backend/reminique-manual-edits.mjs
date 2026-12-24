@@ -1,3 +1,4 @@
+import { rememberedDial } from '../shared/voice-direction.js';
 import { localDay } from '../shared/local-day.js';
 import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionHints } from './reminique-expression.mjs';
@@ -36,12 +37,13 @@ export function valid(kind,key,value){
     case 'bpm':return Number.isInteger(value)&&interval(value,10,300);
     case 'generateAudio':return typeof value==='boolean';
     case 'shape':return ['portrait','landscape','square'].includes(value);
-    case 'voice':return HOME_VOICES.some(v=>v.id===value);
+    case 'voice':return !!rememberedDial(value)||HOME_VOICES.some(v=>v.id===value);
   }
 }
 export function allowed(kind,key,blocked){
   // One setting belongs to one medium. "duration" describes video only.
   if(!Object.hasOwn(controls,kind)||!Object.hasOwn(controls[kind],key))return false;
+  if(kind==='voice'&&['voiceRequest','voiceTone','voicePace','sound','voiceSignal'].some(t=>blocked.has(t)))return false;
   if(blocked.has('legacyEdits')||blocked.has(controls[kind][key]))return false;
   if(key==='seconds'&&blocked.has('legacySeconds'))return false;
   return key!=='shape'||!blocked.has(kind==='image'?'pickedImage':'pickedVideo');
@@ -357,7 +359,7 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
     if(Object.hasOwn(fixed,field)||value===undefined||!allowed(kind,field,blocked))continue;
     if(field!=='voice'&&!open.has(field==='seconds'?'duration':topic))continue;
     if(!compatible(topic,stated[topic],value))continue;
-    choices.push({field,value,automatic:style==='quiet'&&!state});
+    choices.push({field,value,automatic:field!=='voice'&&style==='quiet'&&!state});
   }
   if(includeExpressions){
     const draft=kind==='image'?{kind,prompt:idea}:{kind};

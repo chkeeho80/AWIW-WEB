@@ -6,7 +6,7 @@ import {active,bounded,canPrepareRuntime,exampleLine,folderInvalid,hasSavedResul
   restoreReference,restoreSource,restoreVoiceDraft,runtimePrerequisite,safeVoiceMediaUrl,
   sttModel,tr,validId,voiceDirection,voiceInputIssue,voicePayload,voiceRuntime,voiceTakes,voiceWork,
   ASR_MODEL} from '../../shared/voice-authoring.js';
-import {mixedDial,VOICE_STARTS} from '../../shared/voice-direction.js';
+import {readerCode,rememberedDial,mixedDial,VOICE_STARTS} from '../../shared/voice-direction.js';
 import {base as castPath,createVoiceAudition,restoreCharacterDraft} from '../../shared/voice-audition.js';
 import {voiceReferences} from '../../shared/voice-references.js';
 import {createVoiceMicrophone} from '../../shared/voice-microphone.js';
@@ -174,15 +174,24 @@ export class VoiceSession {
   change(){this.error='';this.save(true)}
   prepareSetting(field:string,value:unknown){
     if(this.busy||typeof value!=='string')return;
-    if(field==='instruct'&&value.length<=1000)return ()=>{this.direct(value);return true};
+    if(field==='voice'){
+      const before=readerCode(this.work),dial=rememberedDial(value);
+      if(!before||!dial||before===value)return;
+      return ()=>{
+        if(this.busy||readerCode(this.work)!==before)return false;
+        Object.assign(this.draft.dial,dial);this.draft.start=-1;this.change();return true;
+      };
+    }
+    if(field==='direction'&&value.length<=1000)return ()=>{this.direct(value);return true};
   }
   // ---- who speaks and how
   /** One of the turned words; the direction the person wrote gives way to them. */
-  turn(key:keyof Draft['dial'],index:number){this.draft.dial[key]=index;this.draft.start=-1;this.change()}
-  begin(start:number,language:'ko'|'en'){
+  turn(key:keyof Draft['dial'],index:number,event:Event){this.draft.dial[key]=index;this.draft.start=-1;this.ctx.workControls.select(event,'voice',readerCode(this.work));this.change()}
+  begin(start:number,language:'ko'|'en',event?:Event){
     const from=VOICE_STARTS[start],text=from&&(language==='en'?from.textEn:from.textKo);
     if(!from||!text||this.submitting)return;
     Object.assign(this.draft,{text,dial:{...from.dial},start,direction:''});
+    if(event)this.ctx.workControls.select(event,'voice',readerCode(this.work));
     this.work.textSource=null;this.clearStage();this.change();
   }
   mix(){Object.assign(this.draft,{dial:mixedDial(),start:-1,direction:''});this.clearStage();this.change()}

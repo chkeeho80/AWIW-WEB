@@ -66,21 +66,21 @@ export class VoiceStage{
 
   // ---- who speaks and how
   private dial(s:VoiceSession,key:Key){
-    const now=s.draft.dial[key],words=dialWords(key),turn=(to:number)=>{if(to!==now&&words[to]){this.hover=null;s.turn(key,to)}};
+    const now=s.draft.dial[key],words=dialWords(key),turn=(to:number,e:Event)=>{if(to!==now&&words[to]){this.hover=null;s.turn(key,to,e)}};
     let from:number|undefined,moved=false;
     return html`<div class="dial" data-dial=${key} ?data-open=${this.open===key}
-      @wheel=${{passive:false,handleEvent:(e:WheelEvent)=>{e.preventDefault();if(e.timeStamp-this.turnedAt<90)return;this.turnedAt=e.timeStamp;turn(now+Math.sign(e.deltaY))}}}
+      @wheel=${{passive:false,handleEvent:(e:WheelEvent)=>{e.preventDefault();if(e.timeStamp-this.turnedAt<90)return;this.turnedAt=e.timeStamp;turn(now+Math.sign(e.deltaY),e)}}}
       @keydown=${(e:KeyboardEvent)=>{const step={ArrowUp:-1,ArrowDown:1}[e.key];if(!step)return;
-        e.preventDefault();const box=e.currentTarget as HTMLElement;turn(now+step);
+        e.preventDefault();const box=e.currentTarget as HTMLElement;turn(now+step,e);
         requestAnimationFrame(()=>box.querySelector<HTMLElement>('[data-away="0"]')?.focus())}}
       @pointerdown=${(e:PointerEvent)=>{from=e.clientY;moved=false}}
       @pointermove=${(e:PointerEvent)=>{
         if(from===undefined||!e.buttons){from=undefined;return}
-        const by=e.clientY-from;if(abs(by)>(e.currentTarget as HTMLElement).offsetHeight*.8){moved=true;from=e.clientY;turn(s.draft.dial[key]-Math.sign(by))}
+        const by=e.clientY-from;if(abs(by)>(e.currentTarget as HTMLElement).offsetHeight*.8){moved=true;from=e.clientY;turn(s.draft.dial[key]-Math.sign(by),e)}
       }}>
       ${words.map((word,i)=>html`<button type="button" data-away=${min(3,abs(i-now))} style=${styleMap({'--away':String(i-now)})}
         tabindex=${i===now?0:-1} aria-expanded=${i===now?String(this.open===key):nothing}
-        @click=${()=>{if(moved)return;if(i!==now)turn(i);else{this.open=this.open===key?'':key;this.repaint()}}}>${word}</button>`)}
+        @click=${(e:Event)=>{if(moved)return;if(i!==now)turn(i,e);else{this.open=this.open===key?'':key;this.repaint()}}}>${word}</button>`)}
     </div>`;
   }
   private sentence(s:VoiceSession){
@@ -103,7 +103,7 @@ export class VoiceStage{
   }
   private picks(s:VoiceSession){
     const d=s.draft,own=d.direction.trim(),en=this.examples==='en';
-    const one=(label:string,i:number,on:boolean,press:()=>void,over?:Dial)=>html`<button type="button" style=${styleMap({'--i':String(i)})}
+    const one=(label:string,i:number,on:boolean,press:(e:Event)=>void,over?:Dial)=>html`<button type="button" style=${styleMap({'--i':String(i)})}
       aria-pressed=${on} ?disabled=${s.submitting} @click=${press}
       @pointerenter=${()=>{if(over){this.hover=over;this.look(s)}}} @pointerleave=${()=>{this.hover=null;this.look(s)}}>${label}</button>`;
     if(s.peek){
@@ -112,15 +112,15 @@ export class VoiceStage{
         ${one(k('쓰던 대사로 돌아가기','Back to my line'),1,false,()=>{this.stop();s.peek=undefined;s.paint()})}`;
     }
     const open=this.open;
-    if(open&&!own)return dialWords(open).map((word,i)=>one(word,i,d.dial[open]===i,()=>s.turn(open,i),{...d.dial,[open]:i}));
+    if(open&&!own)return dialWords(open).map((word,i)=>one(word,i,d.dial[open]===i,e=>s.turn(open,i,e),{...d.dial,[open]:i}));
     if(own)this.last=own;
     const mine=this.last?one(k('내가 적은 디렉션','My own direction'),0,!!own,()=>{if(!own){s.direct(this.last);void s.translate()}}):nothing;
     if(s.work.reference){
       const way=(same:boolean)=>()=>{this.open=same?'':'heart';if(own)s.direct('');d.asRecorded=same;s.change()};
       return html`${one(k('처음 말투 그대로','Just as recorded'),0,!own&&d.asRecorded,way(true))}${one(k('말투 고르기','Choose a way'),1,!own&&!d.asRecorded,way(false))}${mine}`;
     }
-    return html`${mine}${VOICE_STARTS.map((start,i)=>en&&!start.textEn?nothing:one(startName(i),i,!own&&d.start===i,()=>{
-      this.stop();this.open='';this.part=0;s.begin(i,this.examples);
+    return html`${mine}${VOICE_STARTS.map((start,i)=>en&&!start.textEn?nothing:one(startName(i),i,!own&&d.start===i,e=>{
+      this.stop();this.open='';this.part=0;s.begin(i,this.examples,e);
     },start.dial as Dial))}${one(k('마음대로 섞기','Surprise me'),VOICE_STARTS.length+1,false,()=>{this.stop();this.open='';s.mix()})}`;
   }
 
