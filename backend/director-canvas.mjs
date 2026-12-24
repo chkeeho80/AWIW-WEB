@@ -907,7 +907,7 @@ export function describeCanvas(board, making = { active: null, queued: [] }) {
 }
 
 // How long the canvas waits with nothing to make before it gives the graphics card back.
-export async function createDirectorCanvas({ onCopiesReleased = () => {}, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
+export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn = null, dropFolder = null, memoryHistory, videoModelPreset = null, modelChoices = null, lipsync = null, dynamicVram = null, directory, imageGenerate, imageJob, imageEdit, videoCatalog, videoGenerate, videoJob, videoCancel, videoSource, readOutput, releaseMemory, memoryOf = null, restartComfy = null, gpuNow = null, songLines, songWords, voice, readSpeech, readVoicePreset, musicGenerate, musicJob, editAssist, motion = null, ai = null, readAsset = null, characters = null, characterAssets = null, keepVideo = null, assetOf = null, forgetAssets = null, assetsOf = null, assetsAt = null, usedAssets = null, recycleAssets = null, songLength = null, faceScore = null, faceScoreImages = null, backJudge = null, ffmpegPath, pollMs = 1500, random = Math.random }) {
   const boardRoot = join(directory, 'boards'), fileRoot = join(directory, 'files'), trashRoot = join(directory, 'trash');
   await mkdir(boardRoot, { recursive: true }); await mkdir(fileRoot, { recursive: true });
   // The stories a canvas is made against (their bibles), kept beside the canvases.
@@ -1287,8 +1287,10 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
     // (With the library items it took in as its own: those a character still uses stay.)
     const taken = twin || !Array.isArray(board?.madeAssets) ? [] : board.madeAssets.filter(assetId => typeof assetId === 'string' && ID.test(assetId));
     // (This canvas's own file in the trash names what it made: it is not a use of them.)
-    for (const assetId of (prompts.length || taken.length) && typeof usedAssets === 'function' ? await usedAssets({ except: [join(trashRoot, file.name)] }) : []) held.add(assetId);
-    const all = [...new Set([...lists.flatMap(list => (list || []).map(item => item.assetId)), ...taken])], files = all.filter(assetId => !held.has(assetId)), own = twin || !plain(board.files) ? 0 : Object.keys(board.files).length;
+    for (const assetId of (prompts.length || taken.length || lying.length) && typeof usedAssets === 'function' ? await usedAssets({ except: [join(trashRoot, file.name)] }) : []) held.add(assetId);
+    // (And whatever else lies in the folder it saved into: a result its cards no longer name had stayed behind with no owner.)
+    const lying = twin || !plain(board) ? [] : await leftIn?.(board) || [];
+    const all = [...new Set([...lists.flatMap(list => (list || []).map(item => item.assetId)), ...taken, ...lying])], files = all.filter(assetId => !held.has(assetId)), own = twin || !plain(board.files) ? 0 : Object.keys(board.files).length;
     // (The people it cast for itself and nobody grew go to the Characters' trash, unless another canvas has them on a card.)
     const cast = twin ? [] : [...new Set((board.nodes || []).filter(node => node?.kind === 'character' && ID.test(node.characterId || '')).map(node => node.characterId))].filter(characterId => ![...boards.values()].some(other => other.nodes.some(node => node.characterId === characterId)));
     const found = { files: files.length, left: all.length - files.length, own };
@@ -1297,6 +1299,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
     const gone = files.length ? (await recycleAssets(files)).length : 0;
     await rm(join(trashRoot, file.name), { force: true }); if (!twin) await rm(join(fileRoot, file.id), { recursive: true, force: true });
     for (const characterId of cast) await casting.retire(characterId, file.id).catch(() => {});
+    if (!twin && plain(board)) await dropFolder?.(board);
     forgetAssets?.();
     // The start pictures and reference clips only this canvas named are deleted with it (not when a copy of it stays).
     if (!twin) try { void Promise.resolve(onCopiesReleased({ reason: 'deleted-canvas', label: board.name || file.id, text: JSON.stringify(board) })).catch(() => {}); } catch { /* never blocks the deletion */ }

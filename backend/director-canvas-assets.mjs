@@ -1,7 +1,8 @@
 // What a canvas made belongs to that canvas. The library is told so, and keeps those things out of its general
 // list until one is kept ("Save to Assets"); the canvas stays the place where they are seen and worked with.
 // This reads the saved canvases from disk, so it works whether or not the canvas feature has been opened.
-import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { readdir, readFile, stat, writeFile, rmdir } from 'node:fs/promises';
+import { CANVAS_OUTPUT_FOLDER, canvasFolderName } from './canvas-output-folder.mjs';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { madeRows, takesInUse } from './canvas-direct.mjs';
@@ -110,6 +111,21 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     const found = paths.length ? await assetsAtFiles(paths) : []; let at = 0; const byId = new Map(ids.map((id, index) => [id, lists[index].map(() => found[at++]).filter(Boolean)]));
     return promptIds.map(id => byId.get(id) || []);
   }
+  // The folder a canvas saved into — only one that carries this canvas's own id: a folder name is never taken on trust.
+  const folderOf = board => { const name = board?.folder; return typeof name === 'string' && !/[\\/:]|^\.+$/.test(name) && name.endsWith(canvasFolderName({ id: board.id })) ? join(outputDirectory, CANVAS_OUTPUT_FOLDER, name) : null; };
+  // The library items lying in it, whether the canvas still names them or not. What another canvas names is that one's.
+  async function leftIn(board) {
+    const root = folderOf(board); if (!root) return [];
+    let entries; try { entries = await readdir(root, { recursive: true, withFileTypes: true }); } catch (error) { if (error.code === 'ENOENT') return []; throw error; }
+    const files = entries.filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)); if (!files.length) return [];
+    memo = null; const others = new Set((await links()).filter(row => row.workId !== board.id).map(row => row.assetId));
+    return [...new Set((await assetsAtFiles(files)).filter(Boolean).map(asset => asset.assetId))].filter(assetId => !others.has(assetId));
+  }
+  // The folders left empty in it go too; one that still holds a file stays.
+  async function dropFolder(board) {
+    const drop = async path => { for (const entry of await readdir(path, { withFileTypes: true })) if (entry.isDirectory()) await drop(join(path, entry.name)); await rmdir(path).catch(() => {}); }, root = folderOf(board);
+    if (root) await drop(root).catch(() => {});
+  }
   // Browse existing links without expanding the canvas job ledger. Keep the
   // exact output index even when a job produced just one file.
   async function recordedAssets(environmentId, ids) {
@@ -124,5 +140,5 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     })]));
     return ids.map(id => items.get(id) || []);
   }
-  return { links, works, find, findMany, assetsOf, recordedAssets, relocate, forget() { memo = null; } };
+  return { links, works, find, findMany, assetsOf, leftIn, dropFolder, recordedAssets, relocate, forget() { memo = null; } };
 }

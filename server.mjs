@@ -560,7 +560,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'What the voice said is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A video on a canvas is kept in the library as a copy in the Director output folder, indexed like a saved film.
     assetOf:(environmentId,promptId,index)=>canvasAssets.find(environmentId,promptId,index),forgetAssets:()=>canvasAssets.forget(),
-    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),assetsAt:(environmentId,rows)=>canvasAssets.findMany(environmentId,rows),usedAssets:async options=>{const outside=await outsideAssetUsage(),mentioned=await assetMentions.referenceUsage(options);
+    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),leftIn:board=>canvasAssets.leftIn(board),dropFolder:board=>canvasAssets.dropFolder(board),assetsAt:(environmentId,rows)=>canvasAssets.findMany(environmentId,rows),usedAssets:async options=>{const outside=await outsideAssetUsage(),mentioned=await assetMentions.referenceUsage(options);
       // (Deleting is only right when everything that could use an asset was read: otherwise nothing is recycled, and the person is told.)
       if(outside.complete===false||mentioned.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so nothing was removed. Try again in a moment.'),{status:409,code:'asset_usage_incomplete'});
       return new Set([...outside.assetIds,...mentioned.assetIds]);},
