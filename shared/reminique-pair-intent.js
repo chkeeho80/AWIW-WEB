@@ -1,3 +1,10 @@
+const namesModel=text=>/모델|체크포인트|로우?라|\b(?:loras?|checkpoints?|models?)\b/i.test(text);
+
+export function restrictsImagePair(raw){
+  const text=raw.normalize('NFKC').replace(/\s+/g,' ');
+  return namesModel(text) && /없이|제외|지정|사용해|적용해|그대로|유지|고정|\b(?:no|without|exclude|keep|use|using|apply)\b/i.test(text);
+}
+
 // Only the current user turn is eligible. Never infer an image request from
 // conversation history, an attachment, a model response or a filename.
 export function wantsImagePair(surface,raw) {
@@ -10,10 +17,9 @@ export function wantsImagePair(surface,raw) {
   if (/\.safetensors|\.ckpt|제안하지|추천하지|기억하지|레미니크.{0,16}(?:없이|끄|꺼|무시)|(?:기억|취향|기록).{0,15}(?:빼|무시|없이|말고|하지)|\b(?:flux\w*|sdxl|sd1[. ]?5|pony|anima|qwen|krea\s*2|moss[- ]?image|z[- ]?image|stable diffusion)\b|크레아|플럭스/i.test(text)) return false;
   if (/말고|금지|빼고\s*(?:해|그려)|(?:추천|생성|적용)\s*하지|\b(?:without|ignore|exclude|no)\s+(?:my\s+)?(?:memory|suggestions?|preferences?|recommendations?)\b/i.test(text)) return false;
   // Asking for a pairing is different from pinning a model or excluding LoRAs.
-  const choice=/모델|체크포인트|로우?라|\b(?:loras?|checkpoints?|models?)\b/i.test(text);
-  if (choice && /없이|제외|지정|사용해|적용해|그대로|유지|고정|\b(?:no|without|exclude|keep|use|using|apply)\b/i.test(text)) return false;
+  if (restrictsImagePair(text)) return false;
   const recommend=/추천|골라|제안|\b(?:recommend|suggest|choose)\b/i.test(text);
-  if (choice && !recommend) return false;
+  if (namesModel(text) && !recommend) return false;
   if (surface==='home-image') return true;
   const image=/이미지|그림|사진|포스터|일러스트|초상화|삽화|수채화|유화|스케치|배경화면|\b(?:images?|pictures?|illustrations?|photos?|posters?|portraits?|paintings?|wallpapers?)\b/i.test(text);
   const draw=/그려|그리자|그려줄|\b(?:draw|paint|sketch)\b/i.test(text);
