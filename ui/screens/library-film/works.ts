@@ -48,7 +48,7 @@ export function plan(one?:Work){
     for(const row of item.nodeId&&screen?.made?.[item.nodeId]||[]){
       const source=byNode.get(row.nodeId);
       if(source)made.push({...source,role:row.role});
-      else if(row.role==='person')made.push({media:'image',role:'person',title:row.title});
+      else if(row.role==='person')made.push({...row,media:'image'});
       if(made.length===5)break;
     }
     return made;
