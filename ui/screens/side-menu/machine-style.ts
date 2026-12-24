@@ -3,7 +3,7 @@ import { glass } from './glass.ts';
 
 export const machineStyles = [glass, css`
   :host { line-height: 1.5; }
-  a, button { font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
+  a { font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
   b { font-weight: var(--weight-regular); }
   :host { --focus-gap: -5px; }
   :focus-visible { border-radius: var(--radius-14); }
@@ -52,12 +52,6 @@ export const machineStyles = [glass, css`
     & .pc:focus-visible { outline: none; }
     & .pc:focus-visible .ring { outline: var(--focus-outline); border-radius: 50%; }
   }
-  .fold { position: absolute; left: 216px; top: 12px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--color-menu-fold); transition: color .16s, background .16s; }
-  .fold:hover { color: var(--color-ink); background: var(--color-menu-line); }
-  .fold { --focus-gap: -2px; }
-  .fold:focus-visible { border-radius: 50%; }
-  .fold svg { width: 14px; height: 14px; fill: none; stroke: currentcolor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: rotate .28s cubic-bezier(.2, .8, .2, 1); }
-  .is-folded svg { rotate: 180deg; }
   .beat { position: absolute; left: 38px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); box-shadow: var(--shadow-menu-dot); pointer-events: none; animation: beat 1.6s ease-in-out infinite; }
   @keyframes beat { 50% { opacity: .35; } }
 
@@ -69,5 +63,5 @@ export const machineStyles = [glass, css`
     & .details { grid-column: 1 / -1; margin-top: 8px; }
   }
 
-  :host-context([data-motion=reduced]) :is(.island, .used, .fold svg, .beat) { transition: none; animation: none; }
+  :host-context([data-motion=reduced]) :is(.island, .used, .beat) { transition: none; animation: none; }
 `];
