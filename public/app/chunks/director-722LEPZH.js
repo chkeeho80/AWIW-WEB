@@ -345,7 +345,7 @@ import"./chunk-FPYS763V.js";import{a as Ja}from"./chunk-WBJXNJB4.js";import{a as
 
 
 
-  .takes { position: absolute; display: flex; align-items: flex-end; justify-content: safe center; gap: calc(var(--u) * .55); height: calc(var(--u) * 8); overflow: auto hidden; scrollbar-width: none; }
+  .takes { --focus-gap: -2px; position: absolute; display: flex; align-items: flex-end; justify-content: safe center; gap: calc(var(--u) * .55); height: calc(var(--u) * 8); overflow: auto hidden; scrollbar-width: none; }
   .take { position: relative; flex: none; height: 74%; opacity: .5; transition: height .3s var(--ease-out), opacity .2s; }
   .take:hover, .take:focus-within { height: 88%; opacity: .95; }
   .take.at { height: 100%; opacity: 1; }
@@ -363,10 +363,10 @@ import"./chunk-FPYS763V.js";import{a as Ja}from"./chunk-WBJXNJB4.js";import{a as
   /* The right side: as tall as what it says, no taller than the room; beside what is shown when that is the taller one. */
   .side { position: absolute; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
   .side.over-line { justify-content: flex-end; }
-  .room { display: flex; flex-direction: column; flex: 0 1 auto; justify-content: safe center; min-height: 0; overflow: hidden auto; padding-right: calc(var(--u) * .5); scrollbar-width: none; pointer-events: auto; }
+  .room { display: flex; flex-direction: column; flex: 0 1 auto; justify-content: safe center; min-height: 0; overflow: hidden auto; margin: -6px 0 -6px -6px; padding: 6px calc(var(--u) * .5) 6px 6px; scrollbar-width: none; pointer-events: auto; }
   .room > * { flex: none; }
   .room > awiw-open-side { flex: 0 1 auto; }
-  .uses { position: absolute; top: calc(var(--u) * 5); bottom: calc(var(--u) * 2); display: flex; flex-direction: column; justify-content: safe center; gap: calc(var(--u) * 1.4); width: max(calc(var(--u) * 6.6), 90px); overflow: hidden auto; scrollbar-width: none; }
+  .uses { position: absolute; top: calc(var(--u) * 5); bottom: calc(var(--u) * 2); display: flex; flex-direction: column; justify-content: safe center; gap: calc(var(--u) * 1.4); width: calc(max(var(--u) * 6.6, 90px) + 12px); margin-left: -6px; padding: 0 6px; overflow: hidden auto; scrollbar-width: none; }
   .uses > button { flex: none; line-height: 1.25; text-align: left; }
   .uses span { display: block; width: 100%; margin-bottom: calc(var(--u) * .4); overflow: hidden; border-radius: var(--radius-open-small); background: var(--canvas-card); box-shadow: var(--shadow-canvas-line); }
   .uses img { width: 100%; height: 100%; object-fit: cover; }
@@ -571,7 +571,7 @@ import"./chunk-FPYS763V.js";import{a as Ja}from"./chunk-WBJXNJB4.js";import{a as
       <div id="menu" class="menu" popover @toggle=${e=>{this.open=e.newState==="open"}}><div role="listbox" aria-label=${this.label}>${this.choices.map(e=>c`<button type="button" role="option" aria-selected=${e.value===String(this.value)} @click=${this.#a(e.value)}>${e.label}</button>`)}</div></div>`}};customElements.define("awiw-card-value",Us);var Ai=(l,t=e=>e)=>l.map(e=>({value:e,label:t(e)})),Ks=class extends L{static properties={card:{attribute:!1},over:{attribute:!1},catalog:{attribute:!1},planning:{type:Boolean},look:{attribute:!1},fine:{state:!0},adding:{state:!0},saying:{state:!0}};static styles=[S,E,ut,le,$`
     :host { display: flex; flex-direction: column; min-height: 0; font-size: var(--font-size-open-small); line-height: 1.5; }
     /* (What is told scrolls when there is no room for all of it; the button that makes it always stands.) */
-    .told { display: flex; flex-direction: column; flex: 0 1 auto; gap: calc(var(--u) * 1.3); min-height: 0; padding-bottom: calc(var(--u) * 1.3); overflow: hidden auto; scrollbar-width: none; mask-image: linear-gradient(to top, transparent, var(--canvas-black) calc(var(--u) * 1.3)); }
+    .told { display: flex; flex-direction: column; flex: 0 1 auto; gap: calc(var(--u) * 1.3); min-height: 0; margin: 0 -6px; padding: 0 6px calc(var(--u) * 1.3); overflow: hidden auto; scrollbar-width: none; mask-image: linear-gradient(to top, transparent, var(--canvas-black) calc(var(--u) * 1.3)); }
     .told > *, .doing { flex: none; }
     .care > small { display: block; margin-bottom: calc(var(--u) * .4); }
     .new-care { width: calc(var(--u) * 13); outline: none; user-select: text; }

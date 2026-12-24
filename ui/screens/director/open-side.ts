@@ -40,7 +40,7 @@ export class OpenSide extends DeskPart {
   static styles = [base, deskStyles, modelFaceStyles, sideStyles, css`
     :host { display: flex; flex-direction: column; min-height: 0; font-size: var(--font-size-open-small); line-height: 1.5; }
     /* (What is told scrolls when there is no room for all of it; the button that makes it always stands.) */
-    .told { display: flex; flex-direction: column; flex: 0 1 auto; gap: calc(var(--u) * 1.3); min-height: 0; padding-bottom: calc(var(--u) * 1.3); overflow: hidden auto; scrollbar-width: none; mask-image: linear-gradient(to top, transparent, var(--canvas-black) calc(var(--u) * 1.3)); }
+    .told { display: flex; flex-direction: column; flex: 0 1 auto; gap: calc(var(--u) * 1.3); min-height: 0; margin: 0 -6px; padding: 0 6px calc(var(--u) * 1.3); overflow: hidden auto; scrollbar-width: none; mask-image: linear-gradient(to top, transparent, var(--canvas-black) calc(var(--u) * 1.3)); }
     .told > *, .doing { flex: none; }
     .care > small { display: block; margin-bottom: calc(var(--u) * .4); }
     .new-care { width: calc(var(--u) * 13); outline: none; user-select: text; }
