@@ -12,8 +12,10 @@ export const SOUND_ON = SVG(svg`<path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1
 export const clock = (seconds?:number) => { const whole = Math.max(0, Math.round(Number(seconds) || 0)); return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`; };
   const day = (value:string) => { const date = new Date(value); if (Number.isNaN(date.getTime())) return ''; try { return new Intl.DateTimeFormat(getLocale() === 'ko' ? 'ko-KR' : 'en-US', { month: 'long', day: 'numeric' }).format(date); } catch { return date.toLocaleDateString(); } };
 
+/** English says one thing and two things; `<key>_1` holds the words for one. */
+const many=(key:string,n:number)=>n===1?key+'_1':key;
 export function counted(key:string,n:number){
-  const [before,after]=tr(key,{n:'|'}).split('|');
+  const [before,after]=tr(many(key,n),{n:'|'}).split('|');
   return html`${before}<b>${n}</b>${after}`;
 }
 export function facts(board:Board){
@@ -29,7 +31,7 @@ export function wall(boards:Board[],current:Board|undefined,q:string,sections:Re
   const others=SECTIONS.filter(([key])=>sections[key]>0);
   return html`<div class="lc-wall">${rows.length?rows.map((row,index)=>{
     const pic=row.cover&&source(row.cover,row.id).thumb,k=row.kinds||{};
-    const what=k.film?html`<em>${tr('poster_film')}</em>`:k.cut?tr('fact_cut',{n:k.cut}):k.picture?tr('fact_picture',{n:k.picture}):k.person?tr('fact_person',{n:k.person}):tr('things',{n:row.used});
+    const what=k.film?html`<em>${tr('poster_film')}</em>`:k.cut?tr(many('fact_cut',k.cut),{n:k.cut}):k.picture?tr(many('fact_picture',k.picture),{n:k.picture}):k.person?tr(many('fact_person',k.person),{n:k.person}):tr(many('things',row.used),{n:row.used});
     return html`<button type="button" class="lc-poster${row===current?' is-current':''}" data-lc-canvas=${row.id} style="--i:${Math.min(index,40)}">
       <span class="lc-poster-pic">${pic?html`<img src=${pic} alt="" loading="lazy" draggable="false">`:html`<i class="lc-mark">${symbol(fallback)}</i>`}</span>
       <strong>${row.name||tr('untitled')}</strong><small>${day(row.createdAt)}<i>·</i>${what}</small></button>`;
@@ -61,7 +63,7 @@ export function folded(items:FilmItem[]|undefined,error:string,open:string|null,
     const seen=row.rows.find(item=>item.media!=='audio'),got=seen&&locate(seen),pic=got&&(got.thumb||(seen?.media==='video'?'':got.file));
     return html`<button type="button" class="lc-poster" data-lc-fold=${row.key||'none'} style="--i:${Math.min(index,40)}">
       <span class="lc-poster-pic">${pic?html`<img src=${pic} alt="" loading="lazy" draggable="false">`:html`<i class="lc-mark">${symbol(music)}</i>`}</span>
-      <strong>${named(row)}</strong><small>${tr('things',{n:row.rows.length})}</small></button>`;
+      <strong>${named(row)}</strong><small>${tr(many('things',row.rows.length),{n:row.rows.length})}</small></button>`;
   })}</div>`;
 }
 export function large(list:FilmItem[],at:number,from:Locate,icon:(name:string)=>TemplateResult){
