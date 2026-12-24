@@ -79,7 +79,7 @@ function otherSubject(parts){
 // Match the visible action, not the performer's occupation, the music
 // or the subject of the conversation. A cut between actions is not a
 // reason to give one of them credit for the whole work.
-const dance=/(?<![가-힣])(?:춤(?:을)?\s*(?:[추춘출춰]|선보|보여|연습)|댄스|군무|안무(?!가)|(?:리듬|음악|박자)에 맞(?:춰|추어) (?:스텝(?:을)? 밟|발을 구르며 (?:회전|돌))|춤(?=\s|$))|\b(?:danc(?:e|es|ing|ed)|choreography|(?:performing )?steps to the (?:beat|rhythm))\b/g;
+const dance=/(?<![가-힣])(?:(?:탱고|브레이크댄스|왈츠|팝핀|발레)(?:을|를)?\s*(?:추|선보|공연하)|무용수(?:가|의)?\s*(?:화려한\s*)?(?:회전|도약)|춤(?:을)?\s*(?:[추춘출춰]|선보|보여|연습)|댄스|군무|안무(?!가)|(?:리듬|음악|박자)에 맞(?:춰|추어) (?:스텝(?:을)? 밟|발을 구르며 (?:회전|돌))|춤(?=\s|$))|\b(?:danc(?:e|es|ing|ed)|choreography|(?:performing )?steps to the (?:beat|rhythm))\b/g;
 const conversation=/(?<![가-힣])(?:대화|담소|수다|이야기(?:를)?\s*(?:하|나누|주고받)|얘기(?:를)?\s*(?:하|나누|주고받)|대사(?:를)?\s*주고받)|\b(?:conversations?|dialogues?|talking|chatting|conversing|(?:talks?|chats?) (?:to|with|together)|(?:having|have|has) a chat)\b/g;
 // A requested photograph and a photograph hanging on a wall have different
 // subjects. Mask the depicted actors only when the medium is itself a prop.

@@ -1,3 +1,4 @@
+import { fitsCreationRole } from '../shared/reminique-creation-role.js';
 import { effectSource, knownEffectSource } from './reminique-sfx.mjs';
 import { cardAnchor, keyOf } from './reminique-keys.mjs';
 import { preferenceScene } from './reminique-scene.mjs';
@@ -86,5 +87,8 @@ export function preferenceContext(kind,idea){
   if(!intent.length&&uses.some(([,pattern])=>pattern.test(text)))return;
   const category=kind==='sfx'?effectSource(idea):hits[0]?.[0];
   if(kind==='sfx'&&!category)return;
+  const key=kind==='image'?scene:kind==='video'?intent[0]?.[0]:category;
+  const anchor=kind==='music'?hits[0]?.[1]:intent[0]?.[1];
+  if(!fitsCreationRole(kind,key,text,anchor))return;
   return contextOf(scene,intent.length?(category||'')+'+'+intent[0][0]:category);
 }

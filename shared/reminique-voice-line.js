@@ -1,3 +1,4 @@
+import { fitsCreationRole } from './reminique-creation-role.js';
 // The composer sends only these closed categories, never the spoken line.
 // A line describes the scene and delivery, not the user's own state.
 // Recognize relief from a burden and acknowledgment of effort as speech
@@ -36,7 +37,7 @@ export function voiceCues(value){
     .replace(/무서워하지\s*마/g,'걱정 마');
   return keys.filter(k=>{
     const hit=(scenes[k]||moods[k]).exec(text) || (k==='comfort'&&support.exec(text));
-    if(!hit)return false;
+    if(!hit||!fitsCreationRole('voice',k,text))return false;
     const before=text.slice(0,hit.index),after=text.slice(hit.index+hit[0].length);
     return !/(?:\b(?:not|never|without|avoid|no|isn't|don't|wasn't)(?: a| too| so| very)?|안)\s*$/.test(before)&&
       !/^\s*(?:게|하게|한|다고|하는|워|서|을|할|이|가|은|는)?\s*(?:말고|대신|아니|아닌|하지\s*마|지\s*않|지\s*마|하지\s*않)/.test(after);

@@ -1,3 +1,4 @@
+import { fitsCreationRole } from '../shared/reminique-creation-role.js';
 import { contextOf, preferenceContext } from './reminique-preference-scope.mjs';
 import { parseLine } from './reminique-voice.mjs';
 import { voiceCues } from '../shared/reminique-voice-line.js';
@@ -36,7 +37,10 @@ export function meaningPlan({surface,idea,work,canvas}){
   if(surface==='music'&&/소리|소음|잡음|음향|\b(?:noise|sounds?|foley|ambience)\b/i.test(text))return;
   const context=preferenceContext(surface,idea);
   if(!context||context.includes(':')||surface!=='video'&&context!=='general')return;
-  const scenes=bank.keys.map(key=>surface==='image'?key:contextOf(context,surface==='video'?'+'+key:key));
+  const scenes=bank.keys.map(key=>{
+    if(!fitsCreationRole(surface,key,text))return;
+    return surface==='image'?key:contextOf(context,surface==='video'?'+'+key:key);
+  });
   return {text,scenes,examples:bank.examples};
 }
 
@@ -53,10 +57,10 @@ export function audioMeaningPlan(idea,{kind,prompt,model},task){
     /루프|반복|단발|원샷|한\s*번만|동시에|함께|그리고|\b(?:loop|one[- ]shot|together|and|shorter|longer)\b/i.test(idea))return;
   const text=(speech?prompt:requestWords(idea).replace(/효과음|\bsfx\b/gi,' ')).trim().replace(/[.!。]+$/,'');
   if(text.length<5||text.length>120||!/^[\p{L} ]+$/u.test(text)||unclear.test(text)||/없|절대|안 돼|못해|못하/.test(text))return;
-  if(speech)return {text,scenes:['comfort','celebrate','apology'],examples:voice};
+  if(speech)return {text,scenes:['comfort','celebrate','apology'].map(key=>fitsCreationRole(kind,key,text)?key:undefined),examples:voice};
   const named=effectSources(prompt);
-  if(named.length>1||/자물쇠|타자기|\b(?:padlock|typewriter)\b/i.test(text))return;
-  const scenes=['rain','click','footsteps'].map(key=>!named.length||named[0]===key?contextOf('general',key):undefined);
+  if(named.length>1)return;
+  const scenes=['rain','click','footsteps'].map(key=>(!named.length||named[0]===key)&&fitsCreationRole(kind,key,text)?contextOf('general',key):undefined);
   return {text,scenes,examples:effects};
 }
 
