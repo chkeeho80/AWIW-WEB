@@ -120,6 +120,8 @@ export function stopping(desk: Desk, card: Card) {
   if (rows.length && settings.loras?.length && !(rows.length === 1 && editorOf(settings)?.size)) return say('noLora');
   return settings.prompt?.trim() ? '' : say('needWords');
 }
+/** A voice is wired in and nothing is written for it to say: the model would make words up. */
+export const unsaid = (desk: Desk, card: Card) => kindOf(card) === 'video' && rolesIn(desk.board!, card).includes('speech') && Boolean(card.settings?.prompt?.trim()) && !spoken(card.settings!.prompt!).lines.length;
 export const nameOf = (desk: Desk, card: Card) => card.title || (kindOf(card) in DIRECT_KINDS ? say('kind.' + kindOf(card)) : desk.view.titleOf(card));
 /** What it shows was made from something that is no longer what is wired in. */
 export function outOfDate(desk: Desk, card: Card) {

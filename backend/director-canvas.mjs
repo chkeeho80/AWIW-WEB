@@ -2705,6 +2705,9 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
     if (kind === 'picture') return size ? forVideoShaped(board, item, size) : forVideo(board, item);
     if (item.ownVoice) return ownVoiceFor(board.environmentId, item);
     const facts = await factsOf(board, item), begin = from ?? (use && facts ? use[0] / facts.fps : 0), end = to ?? (use && facts ? use[1] / facts.fps : facts?.seconds);
+    // (Of a video only its sound goes in.)
+    if (kind === 'sound' && item.kind === 'video') return once(`voice-of:${board.environmentId}:${item.key}:${begin}:${end}`, async () => { const { bytes } = await fromVideo(board, item, 'voice.wav', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-y', '-ss', String(begin), '-i', input, '-t', String(Math.min((end || begin + 15) - begin, 15)), '-map', '0:a:0', '-vn', '-ac', '1', '-ar', '48000', output]).catch(() => { throw fail(409, 'The video wired in for its voice has no sound.', 'canvas_no_sound'); }));
+      return sourceId(await videoSource(board.environmentId, { dataUrl: 'data:audio/wav;base64,' + bytes.toString('base64'), mediaType: 'audio', name: 'Voice of a video.wav' })); });
     // (The engine listens to fifteen seconds of a sound; how a voice sounds is heard well before that.)
     if (kind !== 'video') return stretchFor(board, item, begin, Math.min(end || begin + 15, begin + 15));
     return once(`moves:${board.environmentId}:${item.key}:${begin}:${end}`, async () => { const { bytes } = await fromVideo(board, item, 'moves.mp4', (ffmpeg, input, output) => runFfmpeg(ffmpeg, ['-y', '-ss', String(begin), '-i', input, ...(end ? ['-t', String(end - begin)] : []), '-an', '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', output]));

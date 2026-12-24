@@ -8,7 +8,7 @@ export const kindOf = card => card.kind === 'audio' ? ({ music: 'song', sound: '
 /** What goes into each kind of card, and what it can be for there; the first that is free is taken. */
 export const DIRECT_ROLES = Object.freeze({
   image: { image: ['base', 'ref'], person: ['person'] },
-  video: { image: ['start', 'end', 'ref'], person: ['person'], video: ['from', 'motion', 'swap'], song: ['song'], voice: ['speech'] },
+  video: { image: ['start', 'end', 'ref'], person: ['person'], video: ['from', 'motion', 'swap', 'speech'], song: ['song'], voice: ['speech'] },
   voice: { person: ['voice'], voice: ['voice'] },
   join: { video: ['clip'], song: ['song'], sound: ['bed'], voice: ['bed'] },
 });

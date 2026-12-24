@@ -10,7 +10,7 @@ import { KEYS, METERS, RECORDED, SONG_MODELS, SOUND_MODEL, SPEAKERS, SPEECH, SPO
 import { base, emit } from '../../parts/base.ts';
 import { openLoraDial } from '../../parts/lora-dial/dial.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
-import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, speaksWith, stopping, takesSize, unfit, wordsOf } from './direct.ts';
+import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, speaksWith, stopping, takesSize, unfit, wordsOf, unsaid } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { fileStem } from './form.ts';
 import { DeskPart, deskStyles } from './part.ts';
@@ -169,6 +169,7 @@ export class OpenSide extends DeskPart {
       <div class="vals">${main}</div>
       ${fine ? html`<button type="button" class="quiet" aria-expanded=${this.fine} @click=${() => { this.fine = !this.fine; }}>${this.fine ? say('fineHide') : [say('fine'), names.join(', ')].join(' · ')}</button>${this.fine ? html`<div class="fine">${fine}</div>` : ''}` : ''}
       ${result?.status === 'failed' ? html`<p class="why bad">${result.error}</p>` : ''}${!busy && outOfDate(desk, card) ? html`<p class="why">${say('stale')}</p>` : ''}${note && !busy ? html`<p class="why">${say('note.' + note)}</p>` : ''}
+      ${unsaid(desk, card) && !busy && !over ? html`<p class="why">${say('unsaid')}</p>` : ''}
       ${why && (odd || made || own.prompt || own.lyrics || kind === 'join') ? html`<p class="why">${why}${odd?.fit ? html` <button type="button" class="quiet" @click=${() => this.#set({ recipeId: odd.fit, modelName: undefined, videoModel: undefined, samplingProfileId: undefined, steps: undefined })}>${say('useFitting', { name: odd.name })}</button>` : ''}</p>` : ''}</div>
       ${this.#makes(kind, busy, why, made)}`;
   }
