@@ -226,7 +226,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
   private dock(){
     const s=this.s,source=s.work.textSource;
     const error=s.error||s.historyError||(s.character&&s.cast.state.error)||(s.storageError&&tr('storageError'));
-    const status=error||(s.installing&&s.setupState?.message)||(s.asked||!this.speaking?s.reason:'')||(source&&s.tts?tr(source.type==='prompt'?'fromPrompt':'fromTranscript',{name:source.title}):'');
+    const status=error||(s.installing&&s.setupState?.message)||((s.asked||!this.speaking)&&s.reason!==tr('sourceNeeded')?s.reason:'')||(source&&s.tts?tr(source.type==='prompt'?'fromPrompt':'fromTranscript',{name:source.title}):'');
     const example=!this.speaking||s.work.reference?nothing:html`<button type="button" ?disabled=${s.submitting} @click=${()=>{
       const v=this.stageView;v.examples=v.examples==='ko'?'en':'ko';this.pause();
       s.begin(s.draft.start>=0&&(v.examples==='ko'||VOICE_STARTS[s.draft.start].textEn)?s.draft.start:10,v.examples);this.requestUpdate();
