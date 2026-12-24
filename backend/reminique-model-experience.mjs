@@ -159,9 +159,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const pending = new Map();
   const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope,voiceAllowed});
   const readUses=results.uses.read;
-  const works=createWorkResults({open,settings,now,results,resultAsset,workMedia});
   const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,resultAssets,now});
   const directions=createVoiceDirections({open,now,scope:voiceChoiceScope,workMedia,uses:results.uses,settings});
+  const works=createWorkResults({open,settings,now,results,resultAsset,workMedia,directions});
   const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
@@ -181,7 +181,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
   const timedTables=['memory_voice_reviews','memory_voice_applied','memory_voice_trials','memory_voice_directions','memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts','memory_canvas_exposures',
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
-  const allTables=[...timedTables,'memory_pair_outcomes'];
+  const allTables=[...timedTables,'memory_pair_outcomes','memory_result_runs'];
   function prune(db) {
     results.uses.prunePending(db,now());
     const cutoff=now()-90*day;
@@ -295,20 +295,21 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         const receipt=randomUUID(), stage=medium(proposal.kind);
         const pairs=writers.has(writer)&&compare?compare(proposal):[];
         let manual,patch,direction,hints;
-        if(creativeTask && writers.has(writer) && brain.writerReason!=='original' && isWorkspaceRequest()){
+        const original=brain?.kind==='none'||brain?.writerReason==='original';
+        if(creativeTask && (writers.has(writer)||original) && isWorkspaceRequest()){
           try{
             const current=settings();
             if(current.scope===scope){
               const omitted=new Set([...blocked,...current.blocked]);
-              const info=manualPlan(open(),omitted,now(),idea,proposal,checks,creativeTask,style,readUses);
+              const info=manualPlan(open(),omitted,now(),idea,proposal,checks,creativeTask,style,readUses,original);
               if(info){
                 patch=info.patch;
                 hints=info.hints;
                 if(hints.length)patch.expressionSuggestions=hints.map(h=>({...h}));
                 const {kind,scene,shown,validationOnly,applied,suggested}=info;
-                manual={kind,scene,shown,validationOnly,applied,suggested};
+                manual={kind,scene,shown,validationOnly,applied,suggested,original};
               }
-              direction=expressionIntent(proposal.kind||'image',idea,{...proposal,...patch},omitted);
+              if(!original)direction=expressionIntent(proposal.kind||'image',idea,{...proposal,...patch},omitted);
             }
           }catch{ /* Optional suggestions cannot prevent creating the original draft. */ }
         }

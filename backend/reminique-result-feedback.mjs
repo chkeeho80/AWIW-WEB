@@ -10,7 +10,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 const lifetime=90*86400000;
 export const resultTopics={
   image:{shape:'imageShape'},video:{shape:'direction',seconds:'duration',generateAudio:'sound'},
-  music:{bpm:'tempo',seconds:'musicLength'},voice:{voice:'voiceRequest'},sfx:{seconds:'sfxLength'},
+  music:{bpm:'tempo',seconds:'musicLength'},voice:{voice:'voiceRequest',instruction:'voiceRequest'},sfx:{seconds:'sfxLength'},
 };
 const invalid=statusCode=>Object.assign(new Error('Invalid or expired result review.'),{statusCode});
 
@@ -73,6 +73,11 @@ export function setupResultFeedback(db){
       DELETE FROM memory_result_links WHERE asset=NEW.asset OR parent=NEW.asset;
     END;`);
   upgradeRunSettings(db);
+  // A direct run has no edit outcome to cascade when its source disappears.
+  db.exec(`CREATE TRIGGER IF NOT EXISTS memory_drop_direct_run AFTER DELETE ON memory_result_runs
+    WHEN OLD.outcome='direct' BEGIN
+      DELETE FROM memory_result_links WHERE run=OLD.run AND slot=OLD.slot AND owner=OLD.owner AND field=OLD.field;
+    END;`);
   setupUsePatterns(db);
 }
 
@@ -116,7 +121,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
     allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal'));
   const uses=createUsePatterns({now,settings,revision,revisions,permitted});
   function bind(db,row,review,blocked){
-    if(!row.stamp||!permitted(row.kind,row.field,blocked)||delivery(row.field==='instruction'?{...row,field:'voice'}:row,review)!=='match')return 0;
+    if(!row.stamp||!permitted(row.kind,row.field,blocked)||delivery(row,review)!=='match')return 0;
     return uses.bind(db,row);
   }
   function stamp(asset,current){
@@ -140,7 +145,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   }
   const tickets=new Map();
   function store(db,asset,outcome,review,stamp){
-    if(!['automatic','kept','selected'].includes(outcome.outcome))return false;
+    if(!['automatic','kept','selected','direct'].includes(outcome.outcome))return false;
     const state=delivery(outcome,review);
     if(!['match','different','uncertain'].includes(state))return false;
     db.prepare('INSERT INTO memory_result_feedback(asset,field,delivery,stamp,actual,checked) VALUES(?,?,?,?,?,?)')

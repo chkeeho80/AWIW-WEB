@@ -53,6 +53,19 @@ function control(surface,field,item,sceneId,requested){
   if(s.durationAuto===false&&!String(d.lyrics||'').trim())return d.maxDuration;
 }
 
+// A saved value is a comparison target only. Keep the displayed frame
+// duration rather than guessing an earlier request from a snapped grid.
+export function directControls(surface,item,scene){
+  const settings=surface==='video'?item.scenes?.find(s=>s.id===scene)?.settings:null;
+  const values=[];
+  for(const field of fields[surface]||[]){
+    const requested=settings&&field==='seconds'?+(settings.frames/settings.fps).toFixed(2):undefined;
+    const value=control(surface,field,item,scene,requested);
+    if(valid(surface,field,value))values.push({field,value});
+  }
+  return values;
+}
+
 const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video'?videoProjects(state):surface==='edit'?state?.works||[]:state?.items||[];
 
 // Work identities and scene ids are opaque outside this module. A later
@@ -349,6 +362,7 @@ export function createWorkControls({open,settings,now}){
             db.prepare('DELETE FROM memory_canvas_exposures WHERE work=?').run(key);
           }
           if(canvas)count+=db.prepare('DELETE FROM memory_canvas_trials WHERE asset GLOB ?').run(key+':*').changes;
+          count+=db.prepare("DELETE FROM memory_result_runs WHERE outcome='direct' AND owner GLOB ?").run(key+':*').changes;
           count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(key+':*').changes;
           count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset GLOB ?').run(key+':*').changes;
         }

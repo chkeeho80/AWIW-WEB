@@ -1,4 +1,5 @@
 import { rememberedDial, directionEnglish } from '../shared/voice-direction.js';
+import { savedVideoFile } from './comfy-video-project-records.mjs';
 import { creationRoots } from './reminique-creation-groups.mjs';
 import { imageEditPath } from './reminique-edit-memory.mjs';
 import { liveWork, videoProjects } from './reminique-references.mjs';
@@ -9,9 +10,10 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { completedOutput, currentAsset, runKey, revisionKey, matchingJobs, visitImageFiles,
   matchesOutputTime, newWorkRuns, savedTimeLookup, visitResultReceipts } from './reminique-evidence.mjs';
-import { projectKey, cardKey } from './reminique-preference-scope.mjs';
+import { projectKey, cardKey, preferenceContext } from './reminique-preference-scope.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
-import { feedbackKey, matches } from './reminique-work-controls.mjs';
+import { isWorkspaceRequest } from './reminique-assist.mjs';
+import { feedbackKey, matches, directControls } from './reminique-work-controls.mjs';
 import { resultTopics } from './reminique-result-feedback.mjs';
 import { measurePicture } from './reminique-picture-review.mjs';
 import { reviewVideo } from './reminique-video.mjs';
@@ -20,6 +22,7 @@ import { reviewReaderPreset } from './reminique-voice.mjs';
 
 const age=90*86400000;
 const applied=row=>['automatic','selected','kept'].includes(row.outcome);
+const comparable=row=>row.outcome==='direct'||applied(row);
 const invalid=statusCode=>Object.assign(new Error('Work result unavailable.'),{statusCode});
 const orientation=d=>d?.width>0&&d.height>0?(d.width===d.height?'square':d.width>d.height?'landscape':'portrait'):null;
 
@@ -43,9 +46,13 @@ function* additions(surface,before,after,resolve){
       for(const scene of project.scenes||[]){
         const old=previous?.scenes?.find(s=>s.id===scene.id)?.candidates||[];
         for(const c of scene.candidates||[]){
-          if(!liveWork(c)||c.status!=='complete'||old.some(o=>o.promptId===c.promptId&&o.status==='complete'))continue;
-          let slot;
-          try{slot=resolve(c).fileIndex;}catch{continue;}
+          if(!liveWork(c)||old.some(o=>o.promptId===c.promptId&&o.status==='complete'))continue;
+          // Register local direct work while the save still has a permission
+          // context. A later completion notification has no user request.
+          let slot=-1;
+          if(c.status==='complete'){
+            try{slot=resolve(c).fileIndex;}catch{continue;}
+          }else if(!['pending','queued','running','generating'].includes(c.status)||old.some(o=>o.promptId===c.promptId))continue;
           yield {work:projectKey(surface,project.id),scene:scene.id,source:'composer',kind:surface,
             item:project,draft:scene.settings,run:runKey(c.environmentId||project.environmentId,c.promptId),slot};
         }
@@ -66,9 +73,14 @@ function* additions(surface,before,after,resolve){
 
 // Check the actual submission as well as the saved draft. Duration uses
 // the same model-specific frame rounding as the video editor.
-function submitted(row,d){
+function submitted(row,d,directions){
   if(!d)return false;
   const {field,kind,value}=row;
+  if(field==='instruction'){
+    if(d.lora||d.referenceSourceId)return false;
+    const observed=directions.observation({model:d.modelId,prompt:d.text,instruction:d.directionWords||d.direction});
+    return observed?.value===value&&observed.scene===row.scene;
+  }
   if(field==='shape')return orientation(d.canvas||d)===value;
   if(field==='voice'&&d.modelId==='voxcpm2'){
     const dial=rememberedDial(value);
@@ -116,7 +128,7 @@ export function automaticReviews(scan){
   return {start(check){busy=check;wake();},wake,cancel,async stop(){busy=null;cancel();await active;}};
 }
 
-export function createWorkResults({open,settings,now,results,resultAsset,workMedia}){
+export function createWorkResults({open,settings,now,results,resultAsset,workMedia,directions}){
   const offers=new Map();
   const automatic=automaticReviews(scan);
   const usable=(r,blocked)=>resultTopics[r.kind]?.[r.field]&&results.permitted(r.kind,r.field,blocked);
@@ -133,12 +145,34 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     const insert=db.prepare(`INSERT OR IGNORE INTO memory_result_runs
       (run,slot,owner,field,scope,source,at,kind,scene,proposed,outcome,accepted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
     let changes=0;
+    const queued=db.prepare("SELECT 1 FROM memory_result_runs WHERE run=? AND scope=? AND outcome='direct'");
     for(const {work,kind,source,scene,item,draft,run,slot,created} of added){
-      if(!run||!Number.isSafeInteger(slot)||slot<(source==='composer'&&kind!=='video'?-1:0))continue;
+      if(!run||!Number.isSafeInteger(slot)||slot<(source==='composer'?-1:0))continue;
       const text=String(kind==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||requestIntent(requestWords(text))!=='standard')continue;
       const owner=feedbackKey(work,scene,scope);
-      for(const r of outcomes.all(owner,kind,time-age,time)){
+      if(queued.get(run,scope))continue;
+      const prior=outcomes.all(owner,kind,time-age,time);
+      // Never reinterpret a declined, altered or invalid recommendation as
+      // independent evidence. Direct outputs stay outside recommendation UI.
+      if(!prior.length&&source==='composer'&&draft&&isWorkspaceRequest()){
+        const context=preferenceContext(kind,text);
+        if(!context)continue;
+        const values=directControls(surface,item,scene);
+        if(kind==='voice'){
+          if(draft.voiceOffer||item.snapshot.reference||draft.lora||draft.referenceSourceId)continue;
+          if(draft.directionAuthored&&item.snapshot.mode==='tts'&&draft.way==='reader'){
+            const spoken=directions.observation({model:draft.model,prompt:draft.text,instruction:draft.direction?.trim()});
+            if(spoken)values.push(spoken);
+          }
+        }
+        for(const r of values){
+          if(!results.permitted(kind,r.field,blocked))continue;
+          changes+=insert.run(run,slot,owner+':direct',r.field,scope,source,time,kind,r.scene||context,JSON.stringify(r.value),'direct',time).changes;
+        }
+      }
+      if(kind==='video'&&slot<0)continue;
+      for(const r of prior){
         if(!applied(r)||!usable(r,blocked)||source==='editor'&&!(created>=r.at&&created<=time))continue;
         if(matches({surface,canvas:surface==='canvas',scene,field:r.field},JSON.parse(r.proposed),item))
           changes+=insert.run(run,slot,owner,r.field,scope,source,time,r.kind,r.scene,r.proposed,r.outcome,r.at).changes;
@@ -178,7 +212,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       WHERE run=? AND slot=? AND owner=? AND field=? AND scope=?`);
     return row.fields.every(r=>{
       const o=r.home?home.get(row.parent,row.parentStamp):valid.get(r.run,r.slot,r.owner,r.field,row.scope);
-      if(!o||o.proposed!==r.proposed||!applied(o)||o.at!==r.at||o.at<=now()-age)return false;
+      if(!o||o.proposed!==r.proposed||!comparable(o)||o.at!==r.at||o.at<=now()-age)return false;
       const prior=saved.get(row.asset,r.field),l=link.get(row.asset,r.field);
       return !prior||prior.stamp===row.stamp&&l?.owner===r.owner&&l.run===r.run&&l.slot===(r.slot??null)&&l.parent===row.parent;
     });
@@ -194,7 +228,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     for(const r of db.prepare(`SELECT run,slot,owner,source,at AS attached,kind,scene,field,proposed,outcome,accepted AS at
       FROM memory_result_runs WHERE scope=? AND accepted>? AND accepted<=at AND at<=? ORDER BY at DESC`)
       .iterate(scope,time-age,time)){
-      if(!applied(r)||!usable(r,blocked))continue;
+      if(!(direct?comparable(r):applied(r))||!usable(r,blocked))continue;
       if(!runs.has(r.run))runs.set(r.run,[]);
       runs.get(r.run).push({...r,value:JSON.parse(r.proposed)});
     }
@@ -208,8 +242,8 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     const found=new Map(),outputs=new Map(),derivatives=[];
     function attach(asset,key,index,created,d,source){
       if(!Number.isSafeInteger(index)||index<0||!runs.has(key))return;
-      const fields=runs.get(key).filter(r=>(r.slot===-1||r.slot===index)&&r.at<=created&&
-        created<=r.attached&&r.source===source&&submitted(r,d));
+      const fields=runs.get(key).filter(r=>(r.slot===-1||r.slot===index)&&(r.outcome==='direct'?created>time-age:r.at<=created)&&
+        created<=r.attached&&r.source===source&&submitted(r,d,directions));
       if(!fields.length||new Set(fields.map(f=>f.owner)).size!==1)return;
       const old=found.get(asset);
       if(old&&(old.key!==key||old.index!==index)||found.has(asset)&&!old){found.set(asset,null);return;}
@@ -225,11 +259,14 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     function jobOutput(asset,key,index,receipt){
       const j=jobs.get(key);
       if(!j||!completedOutput(j,runs.get(key)[0].kind,index,asset))return;
+      if(runs.get(key).some(r=>r.kind==='video'&&r.slot===-1)){
+        try{if(savedVideoFile(j).fileIndex!==index)return;}catch{return;}
+      }
       const created=Date.parse(j.submittedAt);
       if(receipt&&receipt.createdAt&&Date.parse(receipt.createdAt)!==created)return;
       const sent=j.settings;
       if(receipt&&!receipt.settings)return;
-      if(receipt&&runs.get(key).some(r=>submitted(r,sent)!==submitted(r,receipt.settings)))return;
+      if(receipt&&runs.get(key).some(r=>submitted(r,sent,directions)!==submitted(r,receipt.settings,directions)))return;
       attach(asset,key,index,created,sent,j.madeBy.feature);
     }
     await visitImageFiles(api,jobs,jobOutput,signal);
@@ -396,7 +433,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
       review=await reviewMusic(api.audio,asset,{...request,model:plan.model},signal);
     }else{
       // No transcript is retained. Only the preset and signal can be checked.
-      review=await reviewReaderPreset(api.audio,asset,request.voice,plan.voice);
+      review=await reviewReaderPreset(api.audio,asset,request.voice??request.instruction,plan.voice);
     }
     if(review.unavailable)throw invalid(409);
     const memory=row.pathStamp?await readEdits(await api.tests(),row.editLinks):undefined;

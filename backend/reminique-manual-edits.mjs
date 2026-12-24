@@ -368,7 +368,7 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
   return choices;
 }
 
-export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUses){
+export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUses,original=false){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind))return;
   const text=unquoted(idea);
@@ -394,6 +394,9 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
     if(prior==null&&checks.some(c=>c.topic===topic))continue;
     values[field]=proposal[field];
     const row=history.find(r=>r.kind===kind&&r.scene===scene&&r.field===field);
+    // An unassisted draft has no writer to correct. Only offer a verified
+    // pattern of repeat use and never inherit a writer's corrections.
+    if(original&&row?.state!=='observed')continue;
     if(row?.value===undefined||row.value===proposal[field]||!compatible(topic,prior,row.value))continue;
     if(kind==='video'&&proposal.model==='minimax-h3'&&field==='seconds'&&row.value<5)continue;
     if(style==='suggest'||row.state)suggestions[field]=row.value;
@@ -409,7 +412,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
   for(const key of applied)shown[key]=patch[key];
   // The receipt keeps only coded fields. Don't retain a reference to any
   // mutable response object or the prompt adjusted for image framing.
-  const hints=expressionHints(expressionPatterns,kind,idea,{...proposal,...patch},blocked,task.defaults);
+  const hints=original?[]:expressionHints(expressionPatterns,kind,idea,{...proposal,...patch},blocked,task.defaults);
   return {kind,scene,hints,shown,validationOnly,applied:[...applied],suggested:{...suggestions},patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
     ...(Object.keys(suggestions).length?{editSuggestions:suggestions}:{})}};
 }
@@ -433,7 +436,7 @@ export function verifiedEdits(plan,final,fields=[],fingerprint,reviewed){
     }
     if(!Object.hasOwn(shown,field))continue;
     original[field]=shown[field];
-    if(final[field]!==shown[field]&&!(reviewed?.includes(field)&&final[field]===suggested[field]))
+    if(!info.original&&final[field]!==shown[field]&&!(reviewed?.includes(field)&&final[field]===suggested[field]))
       edits.push({kind,scene,field,value:final[field]});
   }
   if(fingerprint(original)!==plan.hash)return none;
