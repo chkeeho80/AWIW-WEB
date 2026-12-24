@@ -5,6 +5,7 @@ import { isGeneratedVideoOutput } from './comfy-video-project-records.mjs';
 import { fail } from './app-error.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { comfyApiUrl } from './comfy-transport.mjs';
 
 const OUTPUT_VIDEO_MIME = mimeTypesFor(['.mp4', '.webm', '.mov']);
 const MAX_BYTES = 4 * 1024 ** 3;
@@ -51,7 +52,7 @@ export async function createComfyVideoOutputCache({ directory, getJob, getEnviro
         if (!await existing(destination)) await replaceAtomicFile(temporary, destination);
         return;
       }
-      const response = await fetcher(new URL('view?' + params, base), { signal: controller.signal, redirect: 'manual', headers: { ...(environment.token ? { Authorization: 'Bearer ' + environment.token } : {}), 'Comfy-Usage-Source': 'AWIW-WEB' } });
+      const response = await fetcher(comfyApiUrl('view?' + params, base), { signal: controller.signal, redirect: 'manual', headers: { ...(environment.token ? { Authorization: 'Bearer ' + environment.token } : {}), 'Comfy-Usage-Source': 'AWIW-WEB' } });
       if (!response.ok) throw fail(502, 'ComfyUI could not provide the recorded video.');
       if (Number(response.headers.get('content-length')) > maxBytes) throw fail(413, 'This recorded video exceeds the preparation limit.');
       if (!response.body) throw fail(502, 'The recorded video response is empty.');
