@@ -1,7 +1,7 @@
 import { receiptKey } from './reminique-keys.mjs';
 import { styleFields, styleValues } from '../shared/reminique-style-fields.js';
 import { styleLabels } from './reminique-style.mjs';
-import { automaticTopics, requestWords, skipsMemory, shape, duration, audio } from './reminique-intent.mjs';
+import { automaticTopics, requestWords, skipsSuggestions, skipsMemory, shape, duration, audio } from './reminique-intent.mjs';
 
 // A closed vocabulary is the entire boundary between local observations and
 // the provider prompt. Never interpolate names, IDs, dates or free-form text.
@@ -315,7 +315,7 @@ export function workspaceHint(brief,topics,task,text='',onDefaults) {
 export async function prepareCreativeContext(choice,text,read,signal,onIncluded) {
   text=requestWords(text);
   const skip=state=>({receipt:{state}});
-  if (skipsMemory(text))
+  if (skipsSuggestions(text))
     return skip('unrelated');
   // A deliberate one-time selection keeps its exact scope. Only an
   // automatic selection is narrowed to the gaps in this turn.

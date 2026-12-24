@@ -1,3 +1,4 @@
+import { invalidateSuggestions, starPreference as storageKey } from '../shared/image-pair.js';
 import { koEn as L } from '../shared/i18n.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { observeMotion } from './motion.js';
@@ -11,7 +12,6 @@ import { mountExperience } from './reminique-experience.js';
 import { mountPersonality } from './reminique-personality.js';
 import { topicName, valueName } from '../shared/reminique-labels.js';
 
-const storageKey='awiw.reminique.star';
 const areas=['home','assets','composer','character','director','edit','synavique','reminique','comfy','settings','civitai'];
 function currentArea() {
   const area=location.hash.slice(1).split(/[/?]/)[0];
@@ -473,7 +473,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   $('[data-side]').onclick=()=>{
     pref.left=!pref.left;save();position();menu(false);draft.focus();
   };
-  $('[data-vanish]').onclick=()=>{pref.hidden=true;save();close();};
+  $('[data-vanish]').onclick=()=>{pref.hidden=true;save();invalidateSuggestions();close();};
   $('[data-recheck]').onclick=()=>void checkBrain(true);
   $('[data-flow]').onclick=()=>void showFlow();
   $('[data-patterns]').onclick=()=>{menu(false);draft.focus();void showFlow();};
@@ -509,6 +509,12 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     e.preventDefault();e.stopImmediatePropagation();
     if (active) close();else summon();
   },true);
+  window.addEventListener('storage',event=>{
+    if(event.key!==storageKey&&event.key!==null)return;
+    Object.assign(pref,locationPreference());
+    if(pref.hidden)continuity.dismiss();
+    position();association.sync();
+  });
   window.addEventListener('awiw:call-companion',summon);
   window.addEventListener('hashchange',()=>{
     invitation='';

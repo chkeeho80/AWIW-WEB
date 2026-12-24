@@ -1,4 +1,4 @@
-import { recordedSoundType } from './reminique-library-scope.mjs';
+import { recordedEditSource, recordedSoundType } from './reminique-library-scope.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 import { CANVAS_EARLIER } from './director-canvas-assets.mjs';
 import { galleryMediaTypeSql, mediaTypeOf } from './gallery-media-types.mjs';
@@ -6,7 +6,7 @@ import { galleryMediaTypeSql, mediaTypeOf } from './gallery-media-types.mjs';
 const ordinary=`NOT EXISTS(SELECT 1 FROM gallery_origin o WHERE o.image_id=i.id AND o.feature IN ('test','internal'))`;
 // Apply the same restrictions after job resolution. A direct card, timeline
 // or retained job must not reintroduce an excluded or unavailable output.
-const productionSource=`${ordinary} AND (s.status='ready' OR (s.status='idle' AND
+const productionSource=`${ordinary} AND (${recordedEditSource} OR (s.status='idle' AND
   ${galleryMediaTypeSql('i.')}='audio' AND EXISTS(SELECT 1 FROM gallery_music_generations g
     WHERE g.image_id=i.id AND g.signature=i.signature)))`;
 
@@ -62,11 +62,13 @@ export function readProductionRecords(db,collect,evidence,{earlier,tests,include
     if (kind==='film' && !includeFilmArchive) continue;
     const sound=kind==='sound', media=sound?'audio':kind==='image'?'image':'video';
     const pin=kind==='film'?'':' AND g.signature=i.signature';
+    // Both direct registrations below are pinned to the receipt signature.
+    const status=sound||kind==='image'?"s.status IN ('ready','idle')":"s.status='ready'";
     const type=sound?recordedSoundType(db):`'${kind}'`;
     for (const row of db.prepare(`SELECT i.id,i.signature,g.${field} AS receipt,${type} AS type
         FROM ${table} g CROSS JOIN images i ON g.image_id=i.id${pin}
         CROSS JOIN sources s ON s.id=i.source_id
-        WHERE i.availability='available' AND ${sound?"s.status IN ('ready','idle')":"s.status='ready'"}
+        WHERE i.availability='available' AND ${status}
           AND ${galleryMediaTypeSql('i.')}='${media}'
           AND ${ordinary}`).iterate()) {
       if (tested(row)) continue;

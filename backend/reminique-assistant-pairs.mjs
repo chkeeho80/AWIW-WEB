@@ -1,5 +1,5 @@
 import { wantsImagePair } from '../shared/reminique-pair-intent.js';
-import { requestWords, skipsMemory } from './reminique-intent.mjs';
+import { requestWords, skipsSuggestions } from './reminique-intent.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 
 // These are built-in recipe identifiers, not values copied from a model's
@@ -25,7 +25,7 @@ export function pairGuidance(surface,candidates,owned) {
 // Optional context must not block an ordinary send. Re-evaluate availability
 // at the point of use, also on native session retries.
 export async function readAssistantPair(load,{surface,text,revision,owned},signal) {
-  if (!isWorkspaceRequest() || !wantsImagePair(surface,text) || skipsMemory(text)) return '';
+  if (!isWorkspaceRequest() || !wantsImagePair(surface,text) || skipsSuggestions(text)) return '';
   if (surface==='synavique' && !Number.isSafeInteger(revision)) return '';
   const timeout=AbortSignal.timeout(2400);
   const bound=signal?AbortSignal.any([signal,timeout]):timeout;

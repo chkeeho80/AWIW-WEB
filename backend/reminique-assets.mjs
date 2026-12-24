@@ -1,17 +1,19 @@
+import { createCreatorKnowledge, setupCreatorKnowledge } from './reminique-creator-knowledge.mjs';
+import { visualEvidence, sceneSimilarityGap } from './reminique-visual-evidence.mjs';
 import { validBuildRequest, visualBuild } from './reminique-visual-build.mjs';
 import { wemmMemoryLow } from './reminique-wemm-session.mjs';
-import { eligibleImage, maintenancePage, refreshCounts } from './reminique-asset-maintenance.mjs';
+import { analysisPacing, analysisBatchSize, eligibleImage, maintenancePage, refreshCounts } from './reminique-asset-maintenance.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { revisionKey } from './reminique-evidence.mjs';
+import { creatorQuestion } from './reminique-creator-analysis.mjs';
 import { createWemm } from './reminique-wemm.mjs';
 
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const validId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
 const dimension = 512;
-const batchSize = 4;
 const limit = 12;
 const eligible = ` FROM catalog.images i JOIN catalog.sources s ON i.source_id=s.id WHERE ${eligibleImage}`;
 const linked = ` FROM embedding e JOIN catalog.images i ON i.id=e.asset AND i.signature=e.revision
@@ -34,6 +36,7 @@ function validate(body) {
   const {action,asset,text,enabled} = body || {};
   const count = Object.keys(body || {}).length;
   if (validBuildRequest(body,count)) return;
+  if (action==='creator-analyze' && count===3 && validId(asset) && ['claude','codex'].includes(body.provider)) return;
   if (action==='status' && count===1) return;
   if ((action==='configure'||action==='refresh') && count===2 && typeof enabled==='boolean') return;
   if (action==='index' && (count===1 || (count===2 && validId(asset)))) return;
@@ -44,16 +47,16 @@ function validate(body) {
 
 // The writer owns only the rebuildable index and its own preference. The
 // reader joins the live Gallery read-only. No memory log or model prompts.
-export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()=>false,available,encoder=createWemm({busy})}) {
+export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,creatorCatalog,creatorAI,recording=()=>false,available,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
-  let writer, reader, build, active, closed = false, epoch = 0;
+  let writer, reader, build, active, snapshot, closed = false, epoch = 0;
   // Only fixed app examples have stable identities. Never cache a user's
   // question or the request fragments used to compare personal choices.
   const exampleVectors=new WeakMap();
   const allowed = id => validId(id) && !excluded.has(id);
-  function open() {
+  function openStore() {
     if (closed) throw fail(503,'Asset search closed.');
-    if (reader) return;
+    if (writer) return;
     try {
       writer = new DatabaseSync(file);
       writer.exec(`PRAGMA journal_mode=WAL;
@@ -66,6 +69,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
         writer.exec('ALTER TABLE embedding ADD COLUMN preview INTEGER NOT NULL DEFAULT 0');
       if (!writer.prepare('PRAGMA table_info(embedding)').all().some(c=>c.name==='managed'))
         writer.exec('ALTER TABLE embedding ADD COLUMN managed INTEGER NOT NULL DEFAULT 0');
+      setupCreatorKnowledge(writer);
+      for (const id of excluded) forgetCreator(id);
+    } catch {
+      writer?.close(); writer=null;
+      throw fail(503,'Asset store unavailable.');
+    }
+  }
+  function forgetCreator(id) {
+    writer.prepare('DELETE FROM creator_knowledge WHERE asset=?').run(id);
+  }
+  function open() {
+    openStore();
+    if (reader) return;
+    try {
       reader = new DatabaseSync(file,{readOnly:true});
       reader.prepare('ATTACH DATABASE ? AS catalog').run(join(dataDir,'gallery.sqlite3'));
       reader.function('allowed',id=>Number(allowed(id)));
@@ -73,7 +90,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       // Recover a missed invalidation (e.g. an exclusion while the index was offline).
       for (const id of excluded) remove(id);
     } catch {
-      reader?.close(); writer?.close(); reader=writer=null;
+      reader?.close(); reader=null;
       throw fail(503,'Asset index unavailable.');
     }
   }
@@ -86,6 +103,65 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
   function automatic() {
     return writer.prepare('SELECT refresh FROM settings WHERE id=1').get()?.refresh===1;
   }
+  function creatorStore() {
+    if (closed||!creatorSource||!canRecord()) return;
+    openStore();
+    return enabled()?writer:undefined;
+  }
+  const creatorKnowledge=createCreatorKnowledge({
+    onPending:creatorAI&&scheduleCreator,
+    source:creatorSource,catalog:creatorCatalog,busy,allowed,
+    store:()=>!writer&&!existsSync(file)&&!creatorCatalog.page('',1).length?undefined:creatorStore(),
+    access:id=>allowed(id)?creatorStore():undefined
+  });
+  let creatorTimer,creatorRunning=false;
+  function scheduleCreator(delay=5000) {
+    if (!creatorAI||closed||creatorTimer||creatorRunning) return;
+    creatorTimer=setTimeout(async()=>{
+      creatorTimer=null;
+      creatorRunning=true;
+      let next;
+      try {
+        if (!writer||!enabled()||!automatic()||!canRecord()) return;
+        if (pacing.memoryLow()||await busy?.()||active) {next=15000;return;}
+        if (closed) return;
+        const id=creatorKnowledge.next();
+        if (!id) return;
+        const result=await withWorker(null,signal=>creatorAI.discover(signal,async(runtime,options)=>{
+          const ticket=creatorKnowledge.begin(id);
+          if (!ticket) return;
+          const {schema,system,prompt,maxTokens}=creatorQuestion(ticket.text);
+          const data=await runtime.generate({...options,schema,maxTokens,messages:[
+            {role:'system',content:system},{role:'user',content:prompt}
+          ]});
+          options.signal.throwIfAborted();
+          if (closed||!automatic()||await busy?.()||options.signal.aborted) return;
+          return creatorKnowledge.finish(ticket,data,'local');
+        }),true,true);
+        next=result===true?5000:result?.result==='unavailable'?300000:60000;
+      } catch {next=60000;}
+      finally {
+        creatorRunning=false;
+        if (next) scheduleCreator(next);
+      }
+    },delay);
+    creatorTimer.unref?.();
+  }
+  // Explicit workspace request, one asset and one pinned provider. No saved
+  // consent, automatic fallback or retry on a subscription.
+  async function paidCreator({asset,provider},signal) {
+    if (!creatorAI||!creatorKnowledge.waiting(asset)||active||await busy?.()||closed)
+      throw fail(409,'Creator analysis unavailable.');
+    return withWorker(signal,async job=>{
+      const ticket=creatorKnowledge.begin(asset);
+      if (!ticket) throw fail(409,'Creator description unavailable.');
+      const bound=AbortSignal.any([job,AbortSignal.timeout(120000)]);
+      const {data}=await creatorAI.ask({...creatorQuestion(ticket.text),provider,expectedBrain:provider,signal:bound});
+      bound.throwIfAborted();
+      return {saved:creatorKnowledge.finish(ticket,data,provider)};
+    },true,true);
+  }
+
   function remove(id) {
     writer.exec('BEGIN');
     try {
@@ -95,11 +171,15 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     } catch (error) {writer.exec('ROLLBACK');throw error;}
   }
   function forget(id) {
+    creatorKnowledge.forget(id);
+    snapshot=undefined;
     pauseRefresh();
     retryAt.delete(id);
     epoch++;
     if (!writer && !existsSync(file)) return;
     try {
+      openStore();
+      forgetCreator(id);
       open();
       remove(id);
     } catch {
@@ -107,7 +187,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     }
   }
   function current(id) {
-    return reader.prepare('SELECT i.id,i.signature,i.file AS name'+eligible+' AND i.id=?').get(id);
+    return reader.prepare('SELECT i.id,i.signature,i.modified,i.file AS name'+eligible+' AND i.id=?').get(id);
   }
   function cached(id,original=false) {
     const row = reader.prepare('SELECT e.vector'+linked+' AND i.id=?'+(original?' AND e.preview=0':'')).get(encoder.key,id);
@@ -118,15 +198,8 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   // Manual indexing keeps its original scope. A library batch also has
   // to pass the Gallery's current rules before it can occupy a result slot.
-  async function* entries(columns,signal) {
-    const next=reader.prepare('SELECT e.asset AS id,e.managed,e.revision,'+columns+linked+
-      ' AND e.asset>? ORDER BY e.asset LIMIT 256');
-    let cursor='',visible;
-    for (;;) {
-      signal.throwIfAborted();
-      const rows=next.all(encoder.key,cursor);
-      if (!rows.length) return;
-      cursor=rows.at(-1).id;
+  function visibility(signal,visible,onError) {
+    return async rows=>{
       const managed=rows.filter(r=>r.managed);
       let allowed;
       if (managed.length) {
@@ -135,45 +208,78 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
           allowed=visible(managed);
         } catch {
           signal.throwIfAborted();
+          onError?.();
           visible=()=>new Set();
         }
       }
-      yield rows.filter(r=>!r.managed || allowed?.has(r.id));
-      if (rows.length<256) return;
+      return rows.filter(r=>!r.managed || allowed?.has(r.id));
+    };
+  }
+  // The reader sees commits from both the index writer and Gallery. Gallery's
+  // character projection and reviewed test list can also change without a commit.
+  const indexVersion=()=>reader.prepare('PRAGMA data_version').get().data_version;
+  function versions() {
+    return [writer.prepare('PRAGMA data_version').get().data_version,
+      reader.prepare('PRAGMA catalog.data_version').get().data_version,encoder.key,JSON.stringify([...excluded])].join(':');
+  }
+  function keepRecent(recent,rows) {
+    recent.push(...rows);
+    recent.sort((a,b)=>b.modified-a.modified || (a.id<b.id?-1:1));
+    if (recent.length>limit) recent.length=limit;
+  }
+  const scopeKey=tests=>JSON.stringify([gallery.reminiqueScopeKey(),...tests]);
+  async function counts(signal) {
+    let scope,member;
+    if (gallery?.reminiqueScopeKey) {
+      try {
+        member=await build.membership(signal,tests=>{scope=scopeKey(tests);});
+      } catch {
+        signal.throwIfAborted();
+        member=()=>new Set();
+        scope=undefined;
+      }
+    }
+    const version=versions(),stamp=indexVersion(),now=Date.now();
+    if (snapshot && snapshot.stamp===stamp && snapshot.version===version && scope===snapshot.scope && now<snapshot.until) return snapshot;
+    snapshot=undefined;
+    const visible=visibility(signal,member,()=>{scope=undefined;});
+    const next=reader.prepare('SELECT e.rowid AS pos,e.asset AS id,e.managed,e.revision,i.modified'+linked+
+      ' AND e.rowid>? ORDER BY e.rowid LIMIT 512');
+    const recent=[];
+    let indexed=0,cursor=0;
+    for (;;) {
+      signal.throwIfAborted();
+      const rows=next.all(encoder.key,cursor);
+      if (!rows.length) break;
+      const batch=await visible(rows);
+      indexed+=batch.length;
+      keepRecent(recent,batch);
+      if (rows.length<512) break;
+      cursor=rows.at(-1).pos;
       await yieldTurn();
     }
+    signal.throwIfAborted();
+    const remaining=reader.prepare('SELECT count(*) AS n'+pending).get(encoder.key,now).n;
+    const refresh=refreshCounts(reader,encoder.key);
+    const until=reader.prepare('SELECT min(retry) AS deadline FROM embedding WHERE retry>? AND vector IS NULL').get(now).deadline??Infinity;
+    const result={recent,indexed,remaining,refresh,until,version,scope,stamp};
+    if (scope!==undefined && version===versions() && stamp===indexVersion()) snapshot=result;
+    return result;
   }
-  async function summary(signal) {
-    if (!writer.prepare('SELECT 1 FROM embedding WHERE managed=1 LIMIT 1').get()) {
-      const items=reader.prepare('SELECT i.id,i.file AS name'+linked+' ORDER BY i.modified DESC,i.id LIMIT ?').all(encoder.key,limit);
-      return {items,indexed:reader.prepare('SELECT count(*) AS n'+linked).get(encoder.key).n};
-    }
-    const recent=[];
-    let indexed=0;
-    for await (const rows of entries('i.modified',signal)) {
-      indexed+=rows.length;
-      recent.push(...rows);
-      recent.sort((a,b)=>a.modified===b.modified ? (a.id<b.id?-1:1) : (a.modified>b.modified?-1:1));
-      if (recent.length>limit) recent.length=limit;
-    }
+
+  async function status(signal) {
+    if (!enabled()) return {enabled:false};
+    const ready=await encoder.check(signal);
+    signal.throwIfAborted();
+    if (!enabled()) return {enabled:false};
+    const {recent,indexed,remaining,refresh:totals}=await counts(signal);
+    signal.throwIfAborted();
     const items=[];
     for (const row of recent) {
       const picture=current(row.id);
       if (picture?.signature===row.revision) items.push({id:row.id,name:picture.name});
     }
-    return {items,indexed};
-  }
-
-  async function status(signal) {
-    const on = enabled();
-    if (!on) return {enabled:false};
-    const ready = await encoder.check(signal);
-    signal.throwIfAborted();
-    if (!enabled()) return {enabled:false};
-    const {items,indexed}=await summary(signal);
-    signal.throwIfAborted();
-    const remaining = reader.prepare('SELECT count(*) AS n'+pending).get(encoder.key,Date.now()).n;
-    const refresh={enabled:automatic(),recording:canRecord(),...refreshCounts(reader,encoder.key)};
+    const refresh={enabled:automatic(),recording:canRecord(),...totals};
     return {enabled:true,ready,indexed,remaining,items,refresh,build:build.status()};
   }
 
@@ -197,7 +303,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
   async function index(asset,signal,refreshRows,guard,building=false) {
     const model=encoder.key;
     const rows = refreshRows || (asset ? [current(asset)] : reader.prepare('SELECT i.id,i.signature'+pending+
-      ' ORDER BY i.modified DESC,i.id LIMIT ?').all(model,Date.now(),batchSize));
+      ' ORDER BY i.modified DESC,i.id LIMIT ?').all(model,Date.now(),analysisBatchSize));
     if (!rows[0] && asset) throw fail(404,'Picture unavailable.');
     if (!rows.length || (asset && cached(asset,true))) return {added:0,skipped:0};
     const pictures = [];
@@ -235,28 +341,46 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     signal.throwIfAborted();
     if (guard) await guard();
     signal.throwIfAborted();
-    const confirmed=managed && (await build.membership(signal))(rows);
+    let sameScope=true;
+    const confirmed=managed && (await build.membership(signal,tests=>{
+      if (snapshot) sameScope=snapshot.scope===scopeKey(tests);
+    }))(rows);
     if (managed) await guard();
     if (encoder.key!==model) throw Error('Encoder changed');
     let added = 0;
     const save = writer.prepare('INSERT OR REPLACE INTO embedding(asset,revision,model,vector,retry,preview,managed) VALUES(?,?,?,?,?,?,?)');
+    // Only fresh, successful additions can be applied without knowing the
+    // old contribution. A replacement, retry or external commit forces a recount.
+    let delta=sameScope && snapshot && snapshot.stamp===indexVersion() && snapshot.version===versions() ? [] : null;
+    const exists=delta && writer.prepare('SELECT 1 FROM embedding WHERE asset=?');
     writer.exec('BEGIN');
     try {
       for (const row of rows) {
         if ((building || row.managed) && !confirmed.has(row.id)) continue;
-        if (current(row.id)?.signature!==row.signature) continue;
+        const picture=current(row.id);
+        if (picture?.signature!==row.signature) continue;
         const vector = vectors[row.slot];
         if (refreshRows && !vector) {
           if (!building && !cached(row.id)) deferImage(row);
           continue;
         }
         if (!vector && cached(row.id)) continue;
+        if (delta) {
+          if (!vector || exists.get(row.id)) delta=null;
+          else delta.push({id:row.id,revision:row.signature,modified:picture.modified});
+        }
         save.run(row.id,row.signature,model,vector ? Buffer.from(vector.buffer) : null,vector ? 0 : Date.now()+3600000,Number(!!row.preview),Number(building || !!row.managed));
         if (vector) {added++;row.saved=true;}
       }
       if (building) build.settle(rows);
       writer.exec('COMMIT');
     } catch (error) { writer.exec('ROLLBACK'); throw error; }
+    if (delta) {
+      snapshot.stamp=indexVersion();
+      snapshot.indexed+=delta.length;
+      snapshot.remaining-=delta.length;
+      keepRecent(snapshot.recent,delta);
+    } else snapshot=undefined;
     return {added,skipped:rows.length-added};
   }
 
@@ -274,7 +398,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       signal.throwIfAborted();
       query = unit((await encoder.embed({dataDir,pictures,text:text?.trim(),signal}))[0]);
     }
-    const top = await nearest(query,asset,signal);
+    const top = asset ? await nearest(query,asset,signal) : await textMatches(query,visualEvidence(text),signal);
     if (asset && current(asset)?.signature!==reference.signature) throw fail(409,'Picture changed.');
     const items = [];
     for (const {id,revision} of top) {
@@ -284,31 +408,82 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     return {items,reference:reference ? {id:asset,name:reference.name} : null};
   }
 
-  async function nearest(query,asset,signal,groups) {
-    const target=groups?.get(asset)??asset;
-    const top = [];
-    for await (const rows of entries('e.vector',signal)) {
-      for (const row of rows) {
-        const root=groups?.get(row.id)??row.id;
-        if (root===target) continue;
-        const vector = new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
+  // Scan vectors sequentially. Only a candidate that can displace a verified
+  // match needs the more expensive Gallery joins. A rejection never sets the
+  // threshold, so even a whole page of hidden results cannot hide a valid one.
+  async function nearest(query,asset,signal,groups,capacity=limit) {
+    const target=groups?.get(asset)??asset, top=[];
+    const model=encoder.key, visible=visibility(signal);
+    const scan=reader.prepare(`SELECT rowid,asset AS id,revision,vector FROM embedding
+      WHERE rowid>? AND model=? AND vector IS NOT NULL ORDER BY rowid LIMIT 1024`);
+    const verify=reader.prepare('SELECT e.asset AS id,e.revision,e.managed'+linked+
+      ' AND e.rowid IN (SELECT value FROM json_each(?))');
+    const compare=(a,b)=>b.score-a.score || (a.id<b.id?-1:a.id>b.id?1:0);
+    let cursor=0;
+    for (;;) {
+      signal.throwIfAborted();
+      const page=scan.all(cursor,model);
+      const candidates=[];
+      for (const row of page) {
+        if (!allowed(row.id) || (groups?.get(row.id)??row.id)===target) continue;
+        const vector=new Float32Array(row.vector.buffer,row.vector.byteOffset,dimension);
         const score=cosine(query,vector);
-        if (top.length===limit && score<=top.at(-1).score) continue;
-        // Keep the closest actual file from each work before applying the
-        // search cap. Ordinary asset searches still return individual files.
-        if (groups?.size) {
-          const prior=top.findIndex(item=>(groups.get(item.id)??item.id)===root);
-          if (prior>=0) {
-            if (top[prior].score>=score) continue;
-            top.splice(prior,1);
-          }
-        }
-        top.push({id:row.id,revision:row.revision,score});
-        top.sort((a,b)=>b.score-a.score);
-        if (top.length>limit) top.pop();
+        if (top.length===capacity && score<top.at(-1).score) continue;
+        if (Number.isFinite(score)) candidates.push({rowid:row.rowid,id:row.id,revision:row.revision,score});
       }
+      candidates.sort(compare);
+      for (let i=0;i<candidates.length;i+=32) {
+        if (top.length===capacity && compare(candidates[i],top.at(-1))>=0) break;
+        const batch=candidates.slice(i,i+32);
+        const live=await visible(verify.all(model,JSON.stringify(batch.map(x=>x.rowid))));
+        const versions=new Map(live.map(x=>[x.id,x.revision]));
+        for (const {id,revision,score} of batch) {
+          if (versions.get(id)!==revision) continue;
+          const item={id,revision,score};
+          if (top.length===capacity && compare(item,top.at(-1))>=0) break;
+          if (groups?.size) {
+            const root=groups.get(id)??id;
+            const prior=top.findIndex(x=>(groups.get(x.id)??x.id)===root);
+            if (prior>=0) {
+              if (compare(item,top[prior])>=0) continue;
+              top.splice(prior,1);
+            }
+          }
+          top.push(item);
+          top.sort(compare);
+          if (top.length>capacity) top.pop();
+        }
+      }
+      if (page.length<1024) return top;
+      cursor=page.at(-1).rowid;
+      await yieldTurn();
     }
-    return top;
+  }
+
+  // Inspect only the visible shortlist. Never load prompt blobs for a full
+  // vector scan or expose them to callers. Keep the original cosine for the
+  // recommendation confidence checks, including the minimum similarity.
+  async function textMatches(query,evidence,signal,groups,mode='search') {
+    if (!evidence || !reader.prepare("SELECT 1 FROM pragma_table_info('images','catalog') WHERE name='metadata'").get())
+      return mode==='prompt'?[]:nearest(query,null,signal,groups);
+    const rows=await nearest(query,null,signal,groups,limit*4);
+    signal.throwIfAborted();
+    const prompt=reader.prepare(`SELECT CASE WHEN json_valid(i.metadata)
+      THEN substr(json_extract(i.metadata,'$.positive'),1,4096) END AS positive
+      ${eligible} AND i.id=? AND i.signature=?`);
+    const ranked=[];
+    for (const row of rows) {
+      const picture=prompt.get(row.id,row.revision);
+      if (!picture) continue;
+      const {supported,bonus,corroborated}=evidence(picture.positive??'');
+      // Beyond the ordinary visual neighborhood, only allow a second
+      // chance when multiple distinct cues all agree. Keep raw scores.
+      if (mode!=='search' && row.score+(corroborated?bonus:0)<rows[0].score-sceneSimilarityGap) continue;
+      // An unsolicited suggestion needs both visual and written evidence.
+      if (mode==='prompt' && !bonus) continue;
+      if (mode==='search' || supported) ranked.push({row,rank:row.score+bonus});
+    }
+    return ranked.sort((a,b)=>b.rank-a.rank).slice(0,limit).map(item=>item.row);
   }
 
   // Internal to the pairing reader. Never launch the encoder or start indexing
@@ -344,15 +519,33 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     }
   }
 
-  // Only an explicit scene request can run the text encoder. With no index
-  // or no optional runtime, the local file and relationship evidence still works.
-  async function scene(text,signal,groups) {
+  let retryPromptAt=0;
+  // Composer sends a settled prompt. Read an existing index only, behind
+  // foreground work. Back off after a slow start without retaining user text.
+  async function promptScene(text,signal,groups,current) {
+    if (!reader || closed || active || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
+    const evidence=visualEvidence(text);
+    if (!evidence) return;
+    const deadline=AbortSignal.timeout(4000);
+    const bound=signal?AbortSignal.any([signal,deadline]):deadline;
+    try {
+      bound.throwIfAborted();
+      if (await busy?.() || bound.aborted || active || closed || !current()) return;
+      return await withWorker(bound,job=>scene(text,job,groups,evidence),true,true);
+    } catch {
+      signal?.throwIfAborted();
+    } finally {
+      if (deadline.aborted) retryPromptAt=Date.now()+60000;
+    }
+  }
+
+  async function scene(text,signal,groups,promptEvidence) {
     const start=epoch;
     let matches=[],vision='empty';
     if (reader.prepare('SELECT 1'+linked+' LIMIT 1').get(encoder.key)) {
       try {
         const query=unit((await encoder.embed({dataDir,text,signal}))[0]);
-        matches=await nearest(query,null,signal,groups);
+        matches=await textMatches(query,promptEvidence??visualEvidence(text),signal,groups,promptEvidence?'prompt':'scene');
         vision='searched';
       } catch {
         signal.throwIfAborted();
@@ -440,14 +633,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     retryAt.delete(id);
     return false;
   }
+  const pacing=analysisPacing(available);
   function schedule(delay=30000) {
     if (closed || timer) return;
+    pacing.resting();
     timer=setTimeout(async()=>{
       timer=null;
-      let more=false;
-      try {more=await maintain();}
-      catch { /* Unavailable optional services are retried on the next idle turn. */ }
-      finally {schedule(more?1500:30000);}
+      let next=30000;
+      try {
+        const {size,delay}=pacing.next();
+        if (!size) {
+          if (!active) await encoder.release?.();
+        } else if (await maintain(size)) next=delay;
+      } catch { /* Unavailable optional services are retried on the next idle turn. */ }
+      finally {schedule(next);}
     },delay);
     timer.unref?.();
   }
@@ -455,8 +654,14 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     if (active?.maintenance) active.controller.abort();
     cursor=''; completed=undefined; isolateThrough='';
   }
-  const idle=async building=>!closed && !(await busy?.()) && !closed && enabled() &&
-    (building?build.running():automatic()) && canRecord() && !wemmMemoryLow(available);
+  async function idle(building) {
+    if (closed || pacing.memoryLow()) return false;
+    if (await busy?.()) {
+      pacing.activity();
+      return false;
+    }
+    return !closed && enabled() && (building?build.running():automatic()) && canRecord();
+  }
   async function background(rows,model,building) {
     if (!await idle(building) || active || closed || model!==encoder.key) return;
     return withWorker(null,async signal=>{
@@ -468,28 +673,46 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       await guard();
       if (!await encoder.check(signal)) throw Error('Encoder unavailable');
       await guard();
-      return index(null,signal,rows,guard,building);
+      // External queues and memory pressure can change during native inference.
+      // A late poll must never cancel a subsequent foreground search.
+      const worker=active;
+      let polling=false;
+      const monitor=setInterval(async()=>{
+        if (polling) return;
+        polling=true;
+        try {await guard();}
+        catch {if (active===worker) worker.controller.abort();}
+        finally {polling=false;}
+      },2000);
+      try {return await index(null,signal,rows,guard,building);}
+      finally {clearInterval(monitor);}
     },true,true);
   }
-  async function advance(model) {
+  async function advance(model,size) {
     if (!build.running() || !canRecord()) return;
-    const rows=build.next(batchSize);
+    if (build.status().continuous) {
+      if (!await idle(true) || active || closed) return;
+      await withWorker(null,signal=>build.discover(model,signal,
+        ()=>!closed && enabled() && canRecord() && build.running() && model===encoder.key),true,true);
+      if (closed || !build.running()) return;
+    }
+    const rows=build.next(size);
     if (!rows.length) return;
     const result=await background(rows,model,true);
     if (!result || closed) return;
     build.finish(rows,result.failed);
     return build.running();
   }
-  async function maintain() {
+  async function maintain(size=analysisBatchSize) {
     if (closed || active || !writer && !existsSync(file)) return;
     open();
     if (!enabled()) return;
     const model=encoder.key, auto=automatic() && canRecord();
     if (!cursor) {
       sweep=model+':'+auto+':'+reader.prepare('PRAGMA catalog.data_version').get().data_version;
-      if (sweep===completed && Date.now()<nextCheck) return advance(model);
+      if (sweep===completed && Date.now()<nextCheck) return advance(model,size);
     }
-    const limit=auto ? (isolateThrough?1:batchSize) : 0;
+    const limit=auto ? (isolateThrough?1:size) : 0;
     const {rows,next}=maintenancePage(reader,writer,model,cursor,limit,waiting);
     if (rows.length) {
       const result=await background(rows,model,false);
@@ -517,7 +740,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       }
     }
     if (rows.length) return !!next || build.running();
-    return await advance(model) || !!next;
+    return await advance(model,size) || !!next;
   }
   if (existsSync(file)) schedule(10000);
 
@@ -535,6 +758,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   async function request(body,signal,forScene=false,original,groups) {
     validate(body);
+    if (body.action==='creator-analyze') return paidCreator(body,signal);
     try {
       if (body.action==='progress') {
         signal?.throwIfAborted();
@@ -557,6 +781,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       }
       if (body.action==='refresh') {
         if (!enabled()) throw fail(409,'Asset search disabled.');
+        if (body.enabled) scheduleCreator();
         writer.prepare('INSERT INTO settings(id,enabled,refresh) VALUES(1,1,?) ON CONFLICT(id) DO UPDATE SET refresh=excluded.refresh').run(Number(body.enabled));
         pauseRefresh();
         clearTimeout(timer);timer=null;schedule(10000);
@@ -566,6 +791,8 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
         writer.prepare('INSERT INTO settings(id,enabled) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').run(Number(body.enabled));
         pauseRefresh();
         epoch++;
+        creatorKnowledge.refresh();
+        snapshot=undefined;
         if (!body.enabled) {
           active?.controller.abort();
           await encoder.release?.();
@@ -606,14 +833,17 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   return {
     forget,
+    creatorKnowledge,
     nearby,
     choiceSource,
     maintain,
     activity() {
+      pacing.activity();
       if (active?.maintenance) active.controller.abort();
       encoder.activity?.();
     },
-    // Typing in Composer must never initialize a new index or run WeMM.
+    promptScene,
+    // A permission probe alone must never create an index or start WeMM.
     promptScope() {
       if (closed || (active && !active.maintenance)) return null;
       if (active?.maintenance) active.controller.abort();
@@ -626,6 +856,8 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     scene:(text,signal,groups)=>request({action:'search',text},signal,true,undefined,groups),
     close() {
       closed=true;
+      clearTimeout(creatorTimer);
+      creatorKnowledge.close();
       clearTimeout(timer);
       active?.controller.abort();
       reader?.close(); writer?.close();

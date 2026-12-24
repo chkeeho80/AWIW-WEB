@@ -108,6 +108,7 @@ export class DirectorBoards {
   #saving: Promise<void> | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #history: string[] = [];
+  #undoTo?: number;
   #copies: Record<string, string> = {};
   #asksSeen = '';
   #beat = 0;
@@ -180,7 +181,7 @@ export class DirectorBoards {
   #show(board: Board, linked: boolean) {
     if (!this.open) return;
     this.recall?.reset();
-    this.linked = linked; this.board = board; this.#dirty = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#asksSeen = '';
+    this.linked = linked; this.board = board; this.#dirty = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
     this.asks = { items: board.asks || [], running: [], known: false };
     try { selectBoard(board.id); } catch { /* the first board opens next time */ }
     this.#changed('board');
@@ -222,11 +223,15 @@ export class DirectorBoards {
     this.#dirty = false;
     const copies = this.#copies; this.#copies = {};
     const { name, nodes, wires, groups, layoutRevision } = board;
-    this.#saving = this.request(this.#base(board), { name, nodes, wires, groups, layoutRevision, copies }, this.recall?.take()).then(data => {
+    const headers = this.recall?.take(), undoTo = this.#undoTo;
+    this.#undoTo = undefined;
+    this.#saving = this.request(this.#base(board), { name, nodes, wires, groups, layoutRevision, copies },
+      undoTo === undefined ? headers : { ...headers, 'X-AWIW-Canvas-Undo': String(undoTo) }).then(data => {
       if (this.board?.id === board.id) { this.#absorb(data); this.board.layoutRevision = data.layoutRevision; }
       if (this.saveError) { this.saveError = ''; this.#changed('save'); }
     }, async error => {
       if (error?.code === 'canvas_changed_elsewhere') { this.#options.elsewhere(); return this.reread(); }
+      if (this.board === board && undoTo !== undefined) this.#rememberUndo(undoTo);
       this.#dirty = true; this.#copies = { ...copies, ...this.#copies };
       if (!isAbort(error)) { this.saveError = error?.message || this.#options.fallback(); this.#changed('save'); }
       throw error;
@@ -243,20 +248,24 @@ export class DirectorBoards {
     const id = this.board!.id, data: Board = await this.request(`${BOARDS}/${enc(id)}`);
     if (!this.#is(id)) return;
     this.recall?.reset();
-    this.board = data; this.asks.items = data.asks || []; this.#dirty = false; this.#copies = {}; this.#history = [];
+    this.board = data; this.asks.items = data.asks || []; this.#dirty = false; this.#copies = {}; this.#history = []; this.#undoTo = undefined;
     this.#changed('board', true);
   }
   /** One step back for what was just moved, added, wired or removed (never for what was made). */
   checkpoint() {
-    const { name, nodes, wires, groups } = this.board!;
-    this.#history.push(JSON.stringify({ name, nodes, wires, groups }));
+    const { nodes, wires, groups, layoutRevision } = this.board!;
+    this.#history.push(JSON.stringify({ nodes, wires, groups, layoutRevision }));
     if (this.#history.length > 60) this.#history.shift();
+  }
+  #rememberUndo(revision: number) {
+    this.#undoTo = Math.min(this.#undoTo ?? revision, revision);
   }
   undo() {
     const last = this.#history.pop();
     if (!last || !this.board) return false;
     this.recall?.reset();
-    const { nodes, wires, groups } = JSON.parse(last) as Board;
+    const { nodes, wires, groups, layoutRevision } = JSON.parse(last) as Board;
+    this.#rememberUndo(layoutRevision);
     Object.assign(this.board, { nodes, wires, groups });
     this.touch();
     return true;
@@ -296,7 +305,7 @@ export class DirectorBoards {
     if (!this.#is(data.id)) return;
     const { nodes, wires, groups, layoutRevision } = data;
     Object.assign(this.board!, { nodes, wires, groups, layoutRevision });
-    this.#absorb(data); this.#history = [];
+    this.#absorb(data); this.#history = []; this.#undoTo = undefined;
     this.#changed('results'); this.#schedule(soon);
   }
   /** The stretch of a take that is used; null: all of it. */

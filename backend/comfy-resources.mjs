@@ -51,7 +51,7 @@ export function parseNvidiaResources(output) {
   return result;
 }
 
-function cpuCounters(cores) {
+export function cpuCounters(cores) {
   if (!Array.isArray(cores) || !cores.length) return null;
   const counters = [];
   for (const core of cores) {

@@ -1,20 +1,23 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { mentionedTopics, relevant, workspaceHint } from './reminique-context.mjs';
-import { automaticTopics, requestWords, skipsMemory } from './reminique-intent.mjs';
+import { automaticTopics, requestWords, recommendationMode, skipsMemory } from './reminique-intent.mjs';
 
 // Only interactive requests from the app receive this capability. MCP calls,
 // background jobs and ordinary programmatic callers do not inherit it.
 const scope=new AsyncLocalStorage();
 const workControls=new AsyncLocalStorage();
 export const isGesture=id=>/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(id);
-export const workControlTokens=()=>isWorkspaceRequest()?workControls.getStore()||[]:[];
+export const workControlTokens=()=>isWorkspaceRequest()?workControls.getStore()?.tokens||[]:[];
+export const canvasUndoRevision=()=>isWorkspaceRequest()?workControls.getStore()?.undoTo:undefined;
 export const isWorkspaceRequest=()=>typeof scope.getStore()==='function';
 export function withWorkspaceReferences(headers,read,work) {
   const local=headers.origin && headers.origin==='http://'+headers.host && headers['x-awiw-request']==='1' && !headers['x-awiw-mcp-actor'];
   const tokens=local&&headers['x-awiw-work-controls'];
   const ids=typeof tokens==='string'&&tokens.length<=512?tokens.split(','):[];
   const valid=ids.length<=12&&ids.every(id=>isGesture(id.startsWith('~')?id.slice(1):id));
-  return workControls.run(valid?ids:[],()=>scope.run(local?read:null,work));
+  const revision=headers['x-awiw-canvas-undo'];
+  const undoTo=local&&typeof revision==='string'&&/^[1-9]\d{0,14}$/.test(revision)?Number(revision):undefined;
+  return workControls.run({tokens:valid?ids:[],undoTo},()=>scope.run(local?read:null,work));
 }
 
 // A queue may drain several submissions in the async context of its first
@@ -82,7 +85,7 @@ export function workspaceTopics({task,text='',preset=false,cards=[]},includeStyl
 export async function referenceFor(input,context,signal) {
   signal?.throwIfAborted();
   const read=scope.getStore();
-  if (!read || !context || (context.readPairHint && skipsMemory(context.text??''))) return input;
+  if (!read || !context || recommendationMode(context.text??'')==='off' || (context.readPairHint && skipsMemory(context.text??''))) return input;
   const topics=workspaceTopics(context,true);
   const localSound=context.onVideoSound && automaticTopics(['sound'],context.text).has('sound');
   const remedy=context.task==='companion'&&context.readExperience;

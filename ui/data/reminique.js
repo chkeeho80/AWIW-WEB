@@ -1,3 +1,4 @@
+import { invalidateSuggestions } from '../../shared/image-pair.js';
 import { appRequest } from '../../shared/app-request.js';
 import { episodeQuestion, reportReference, solutionReference } from '../../shared/reminique-episodes.js';
 
@@ -8,7 +9,10 @@ const read = (url, signal, fetcher) => appRequest(url, { signal, fetcher, cache:
 const send = (url, body, signal, fetcher) => appRequest(url, { body, signal, fetcher, cache: 'no-store' });
 const post = name => (body, signal, fetcher) => send(root + name, body, signal, fetcher);
 const setting = (name, body, signal) => body == null ? read(root + name, signal)
-  : appRequest(root + name, { method: 'PUT', body, signal, cache: 'no-store' });
+  : appRequest(root + name, { method: 'PUT', body, signal, cache: 'no-store' }).then(data=>{
+      if(name!=='sharing')invalidateSuggestions();
+      return data;
+    });
 const experience = root + 'model-experience';
 
 const picturePath = id => '/api/gallery/images/' + encodeURIComponent(id);
@@ -24,6 +28,11 @@ function endRecall() {
   turn++;
 }
 export async function continuity(body, signal, fetcher) {
+  if(['pace','pause','style','toggle','forget','clear'].includes(body.action)){
+    const result=await requestContinuity(body,signal,fetcher);
+    invalidateSuggestions();
+    return result;
+  }
   const namedRead = body.action === 'read' && body.work && body.subject;
   if (!body.episode && !namedRead) return requestContinuity(body, signal, fetcher);
   // Keep one opaque reference per tab. A later submission or a cleared

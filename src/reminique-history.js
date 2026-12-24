@@ -14,12 +14,12 @@ const colors={
 const swatches={black:'#0a0c11',darkBrown:'#4e332b',brown:'#a26947',blonde:'#edd29a',red:'#bd4953',gray:'#92949b',silver:'#d8e0ec'};
 const color=value=>`<span class="rms-hair" style="--shade:${swatches[value]}">${L(...colors[value])}</span>`;
 const roles=value=>value.split(',').map(term).join(' · ');
-export function description({action,was,now}) {
+export function description({action,was,now,card}) {
   const idea=()=>({action:L('동작','Action'),camera:L('카메라','Camera'),atmosphere:L('분위기','Atmosphere')})[now];
   switch(action) {
     case 'created':return L('작업을 만들었어요','Work created');
     case 'restored':return L('작업을 복구했어요','Work restored');
-    case 'edited':return now&&now!=='jobIds'?editLabel(now,L):L('작업을 수정했어요','Work edited');
+    case 'edited':return now&&now!=='jobIds'?editLabel(now,L,card):L('작업을 수정했어요','Work edited');
     case 'renamed':return L('이름을 바꿨어요','Name changed');
     case 'hair':return L('머리색','Hair color')+' · '+color(was)+' → '+color(now);
     case 'appearance':return L('외형을 바꿨어요','Appearance changed');

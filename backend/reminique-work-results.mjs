@@ -1,6 +1,6 @@
 import { creationRoots } from './reminique-creation-groups.mjs';
 import { imageEditPath } from './reminique-edit-memory.mjs';
-import { liveWork } from './reminique-references.mjs';
+import { liveWork, videoProjects } from './reminique-references.mjs';
 import { creationMedia } from './reminique-choice-domains.mjs';
 import { expressionAllowed } from './reminique-expression.mjs';
 import { paletteOf } from './reminique-palette.mjs';
@@ -35,15 +35,19 @@ function* additions(surface,before,after,resolve){
         run:runKey(after.environmentId,r.promptId),slot:r.index};
     }
   }else if(surface==='video'){
-    if(after.externalDirector||['director-external','film','ai-influencer','music-video'].includes(after.workspace))return;
-    for(const scene of after.scenes||[]){
-      const old=before?.scenes?.find(s=>s.id===scene.id)?.candidates||[];
-      for(const c of scene.candidates||[]){
-        if(!liveWork(c)||c.status!=='complete'||old.some(o=>o.promptId===c.promptId&&o.status==='complete'))continue;
-        let slot;
-        try{slot=resolve(c).fileIndex;}catch{continue;}
-        yield {work:projectKey(surface,after.id),scene:scene.id,source:'composer',kind:surface,
-          item:after,draft:scene.settings,run:runKey(c.environmentId||after.environmentId,c.promptId),slot};
+    const prior=new Map(videoProjects(before).map(item=>[item.id,item]));
+    for(const project of videoProjects(after)){
+      if(!liveWork(project)||project.externalDirector||['director-external','film','ai-influencer','music-video'].includes(project.workspace))continue;
+      const previous=prior.get(project.id);
+      for(const scene of project.scenes||[]){
+        const old=previous?.scenes?.find(s=>s.id===scene.id)?.candidates||[];
+        for(const c of scene.candidates||[]){
+          if(!liveWork(c)||c.status!=='complete'||old.some(o=>o.promptId===c.promptId&&o.status==='complete'))continue;
+          let slot;
+          try{slot=resolve(c).fileIndex;}catch{continue;}
+          yield {work:projectKey(surface,project.id),scene:scene.id,source:'composer',kind:surface,
+            item:project,draft:scene.settings,run:runKey(c.environmentId||project.environmentId,c.promptId),slot};
+        }
       }
     }
   }else if(['edit','image','music','voice'].includes(surface)){

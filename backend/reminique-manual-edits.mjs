@@ -71,6 +71,39 @@ export function setupManualEdits(db){
     CREATE TRIGGER IF NOT EXISTS memory_forget_edit_outcome AFTER INSERT ON excluded BEGIN
       DELETE FROM memory_edit_outcomes WHERE asset=NEW.asset;
     END;`);
+  // Daily edits and scoped feedback have distinct asset suffixes. Retain
+  // only the saved layout number, never a second copy of the card.
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_canvas_evidence(
+    asset TEXT NOT NULL,field TEXT NOT NULL,revision INTEGER NOT NULL,
+    PRIMARY KEY(asset,field)) WITHOUT ROWID;`);
+  for(const table of ['memory_manual_edits','memory_edit_outcomes']){
+    db.exec(`CREATE TRIGGER IF NOT EXISTS forget_canvas_${table} AFTER DELETE ON ${table}
+      BEGIN DELETE FROM memory_canvas_evidence WHERE asset=OLD.asset AND field=OLD.field; END;`);
+  }
+  // One summary per card, control and local day. A return remains an
+  // observation even when there is no preference left to count.
+  db.exec(`CREATE TABLE IF NOT EXISTS memory_canvas_trials(
+    asset TEXT NOT NULL,field TEXT NOT NULL,unit TEXT NOT NULL,scene TEXT NOT NULL,
+    origin TEXT NOT NULL,dayOrigin TEXT NOT NULL,latest TEXT NOT NULL,steps INTEGER NOT NULL,
+    firstRevision INTEGER NOT NULL,revision INTEGER NOT NULL,at INTEGER NOT NULL,influence TEXT,
+    PRIMARY KEY(asset,field)) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_canvas_trial_age ON memory_canvas_trials(at);
+    CREATE TRIGGER IF NOT EXISTS memory_forget_trial AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_canvas_trials WHERE asset=NEW.asset;
+    END;`);
+  if(!db.prepare("PRAGMA table_info(memory_canvas_trials)").all().some(c=>c.name==='influence')){
+    // Older forecasts recorded possible exposure without the actual offer.
+    // Preserve the edit, but never certify it as an independent preference.
+    db.exec('SAVEPOINT classify_canvas');
+    try{
+      db.exec('ALTER TABLE memory_canvas_trials ADD COLUMN influence TEXT');
+      if(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='memory_canvas_forecasts'").get()){
+        db.exec(`UPDATE memory_canvas_trials AS t SET influence='unknown' WHERE EXISTS(
+          SELECT 1 FROM memory_canvas_forecasts f WHERE f.observed=t.asset AND f.field=t.field AND f.exposed=1)`);
+      }
+      db.exec('RELEASE classify_canvas');
+    }catch(error){db.exec('ROLLBACK TO classify_canvas; RELEASE classify_canvas');throw error;}
+  }
   setupEditUnits(db);
   setupResultFeedback(db);
 }
@@ -201,6 +234,13 @@ function recordVote(dates,id,at,parsed){
   day.total++;
 }
 
+export function canvasVote(rows){
+  if(rows.length<3)return;
+  const dates=new Map();
+  for(const row of rows)recordVote(dates,row.project,row.at,row.value);
+  return choose(dates).setting.value;
+}
+
 export function editHistory(db,blocked,now,filterKind,filterScene,project,known={},readUses){
   // A direct setting is independent of the output-type preference.
   // Keep inferred combinations and reuse patterns off when it is excluded.
@@ -212,7 +252,9 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
   const args=[now-days90,now,...(filterKind?[filterKind,...contexts]:[])];
   const pairs=combinationReader(!filterKind,known,recordVote);
   const query=db.prepare('SELECT asset,unit,kind,scene,field,value,at FROM memory_manual_edits '+
-    'LEFT JOIN memory_edit_units USING(asset,field) WHERE at>? AND at<=?'+filter+' ORDER BY at DESC');
+    'LEFT JOIN memory_edit_units USING(asset,field) WHERE at>? AND at<=?'+filter+
+    ` AND NOT EXISTS(SELECT 1 FROM memory_canvas_trials t WHERE t.asset=memory_manual_edits.asset
+      AND t.field=memory_manual_edits.field AND t.influence IN ('matched','unknown')) ORDER BY at DESC`);
   for(const {asset,unit,kind,scene,field,value,at} of query.iterate(...args)){
     const id=projectOf(asset);
     if(!id)continue;
@@ -304,7 +346,7 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
 
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
-export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false){
+export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false,edits=[]){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const scene=preferenceContext(kind,idea);
@@ -317,7 +359,10 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
     if(!compatible(topic,stated[topic],value))continue;
     choices.push({field,value,automatic:style==='quiet'&&!state});
   }
-  if(includeExpressions)choices.push(...expressionHints(expressionPatterns,kind,idea,{kind},blocked,stated));
+  if(includeExpressions){
+    const draft=kind==='image'?{kind,prompt:idea}:{kind};
+    choices.push(...expressionHints([...expressionPatterns,...edits],kind,idea,draft,blocked,stated));
+  }
   return choices;
 }
 
