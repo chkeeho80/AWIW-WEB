@@ -16,6 +16,13 @@ async function load() { return table ??= compile((await import('./error-messages
 
 export const errorLocale = request => String(request?.headers?.['x-awiw-locale'] || '').toLowerCase() === 'ko' ? 'ko' : 'en';
 
+/** An answer that carries a problem as part of its state ({ error: { message } }), said in the language it was asked for.
+ * @param {any} data @param {'en'|'ko'} locale */
+export async function localizedState(data, locale) {
+  const message = data?.error?.message, said = await localizedErrorMessage(message, locale);
+  return said === message ? data : { ...data, error: { ...data.error, message: said } };
+}
+
 /** @param {string} message @param {'en'|'ko'} locale */
 export async function localizedErrorMessage(message, locale) {
   if (locale !== 'ko' || typeof message !== 'string' || !message) return message;

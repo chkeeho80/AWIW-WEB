@@ -442,9 +442,10 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
       return null;
     } catch (error) { return error.message; }
   }
-  // The newest ones, and the results of the work on show however old they are (?own= its job IDs).
+  // The newest ones, and the results of the work on show however old they are (?own= its job IDs). What a canvas makes stays
+  // with that canvas, so it is neither listed here nor counted among the newest.
   async function listComposerJobs(environmentId, origin, query) {
-    const item = env(environmentId), kept = new Set(String((query?.get ? query.get('own') : query?.own) || '').split(',').slice(0, 200)), all = state.jobs.filter(job => job.environmentId === environmentId && job.origin === origin && !job.purpose);
+    const item = env(environmentId), kept = new Set(String((query?.get ? query.get('own') : query?.own) || '').split(',').slice(0, 200)), all = state.jobs.filter(job => job.environmentId === environmentId && job.origin === origin && !job.purpose && (job.madeBy?.feature !== 'canvas' || kept.has(job.promptId)));
     const jobs = all.filter((job, index) => index >= all.length - 40 || kept.has(job.promptId)).reverse();
     const error = await refreshComposerJobs(item, jobs);
     const items = await Promise.all(jobs.map(async job => ({ ...composerJobSnapshot(job), ...(await outputsDeleted(item, job) ? { outputsDeleted: true } : {}) })));

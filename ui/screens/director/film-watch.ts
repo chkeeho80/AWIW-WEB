@@ -4,7 +4,8 @@
 import { css, html } from 'lit';
 import type { Card, Shown } from '../../data/director-types.ts';
 import { base, emit } from '../../parts/base.ts';
-import { cutName, filmTimeLeft, lookCards, storyOf } from './film-rules.ts';
+import { cutName } from '../../parts/cut-name.ts';
+import { filmTimeLeft, lookCards, storyOf } from './film-rules.ts';
 import { FilmPage, filmStyles, sayLine, since } from './film-parts.ts';
 import { clock } from './rules.ts';
 import { cutNo, FilmClock } from './sound-rules.ts';

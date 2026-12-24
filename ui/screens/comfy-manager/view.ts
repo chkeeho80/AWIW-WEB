@@ -219,7 +219,7 @@ export function updateReason(row: UpdateRow | undefined, compact = false): Said 
     ? [{ key: 'reasonRemoteCheckFailed' }, ...(row.remoteCheck.message ? [{ text: String(row.remoteCheck.message).slice(0, 800) }] : [])] : [];
   if (row.reasonCode === 'local_changes') return [{ key: row.trackedChanges?.length ? 'trackedBlocker' : 'localFilesBlocker' }, ...remote];
   if (additional) return [{ key: 'untrackedPreserved' }];
-  const key = LONG[row.reasonCode ?? ''], detail = row.gitInspection?.state === 'verified' ? '' : row.gitInspection?.detail || '';
+  const key = LONG[row.reasonCode ?? ''], detail = row.gitInspection?.state === 'verified' || row.reasonCode === 'not_git' ? '' : row.gitInspection?.detail || '';
   const step = STEPS[row.gitInspection?.operation ?? ''];
   if (!key) return [...(row.message ? [{ text: row.message }] : []), ...remote];
   const more: Said = detail ? [...(step ? [{ key: step }] : []), { text: String(detail).slice(0, 800) }] : row.reasonCode === 'check_failed' && row.message ? [{ text: row.message }] : [];

@@ -8,6 +8,8 @@ type Day = { key: string; at: number; groups: Group[] };
 export const blockSize = 40;
 export const ko = () => getLocale() === 'ko';
 const locale = () => ko() ? 'ko-KR' : 'en-GB';
+/** What the entry was done to; some records repeat their own title there. */
+export const target = (r: Entry) => r.target === r.titleEn || r.target === r.titleKo ? '' : r.target || '';
 export const title = (r: Entry) => (ko() ? r.titleKo : r.titleEn) || r.titleEn || r.titleKo || '';
 export const short = (s: string) => s.replace(/^External AI · |^외부 AI · |^AWIW · |^Canvas · /, '');
 export const at = (r: Entry) => Date.parse(r.finishedAt || r.updatedAt || r.createdAt);
@@ -95,9 +97,9 @@ export function heading(g: Group) {
   const name=short(title(first))+(n>1?' '+n:'');
   if(g.kind==='auto')return {main:tr('Done on its own '+n+' — ','자동으로 한 일 '+n+' — ')+parts};
   if(g.kind==='ai')return {main:tr((first.target||'An outside AI')+' used the app',(first.target||'외부 AI')+'가 앱을 불렀어요'),sub:tr(n+' time'+(n>1?'s':''),n+'번'),tag:tr('outside AI','외부 AI')};
-  if(g.kind==='bad')return {main:name,sub:[n>1?'':first.target,status(first)].filter(Boolean).join(' · ')};
+  if(g.kind==='bad')return {main:name,sub:[n>1?'':target(first),status(first)].filter(Boolean).join(' · ')};
   if(first.domain==='comfy'&&first.action==='execution')return {main:tr('Made '+n+' time'+(n>1?'s':''),'만들기 '+n+'번'),sub:parts+(n>1?' · '+range:'')};
-  return {main:name,sub:n>1?range:first.target};
+  return {main:name,sub:n>1?range:target(first)};
 }
 
 // Only merge a continuous prefix in server order. Never derive a cursor from display timestamps.

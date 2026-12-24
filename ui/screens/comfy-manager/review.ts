@@ -9,7 +9,7 @@ import { base, emit } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import '../../parts/dialog/dialog.ts';
 import { canApply, canStopForUpdate, operationNotice, planEvidence, planTalk, planWarnings, updateVersions, versionParts } from './view.ts';
-import { tr } from './text.ts';
+import { jobName, tr } from './text.ts';
 
 type Leaf = 'custom-nodes' | 'updates';
 const version = (value: string | null | undefined, revision: string | null | undefined) => {
@@ -71,7 +71,7 @@ export class ComfyReview extends LitElement {
       <slot></slot>
       ${readiness(op, plan, this.leaf, true, where => emit(this, 'review-go', { where }))}
       ${this.error ? html`<p class="error" role="alert">${this.error}</p>` : nothing}
-      <h3>${talk ? tr(talk.key, { name: talk.name }) : plan.description}</h3>
+      <h3>${talk ? tr(talk.key, { name: talk.name }) : jobName(plan.description)}</h3>
       ${talk ? html`<p class="what">${tr(`${talk.key}Help`)}</p>` : html`<p class="small">${tr('target')}: ${plan.destination || plan.target || plan.root}</p>`}
       ${plan.archiveSha256 ? html`<p class="small">${tr('exactVersion')}: ${plan.version} · ${((plan.archiveBytes ?? 0) / 1024 ** 2).toFixed(1)} MiB</p><code>SHA-256 ${plan.archiveSha256}</code>` : nothing}
       ${plan.targets?.length ? html`<h4>${tr('reviewTargets', { count: plan.targets.length })}</h4>${plan.targets.map(item => {

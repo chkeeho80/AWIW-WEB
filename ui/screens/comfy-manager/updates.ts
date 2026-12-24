@@ -15,7 +15,7 @@ import { nodePackWindow } from '../comfy-workspace/windows/node-pack.ts';
 import { jobBoard, jobStyles } from './jobs.ts';
 import { readiness } from './review.ts';
 import { managerStyles } from './styles.ts';
-import { tr } from './text.ts';
+import { jobName, tr } from './text.ts';
 import { updatesStyles } from './updates-styles.ts';
 import { boardStyles, versionBoard } from './version-board.ts';
 import './env-picker.ts';
@@ -186,7 +186,7 @@ export class ComfyUpdates extends LitElement {
 
   private versions(row: UpdateRow) {
     const { installed, latest, moves } = updateVersions(row), same = moves && installed.version && installed.version === latest.version;
-    const word = (part: typeof installed) => html`<span class="identity">${part.version || part.short || tr('versionNotDeclared')}</span>`;
+    const word = (part: typeof installed) => html`<span class=${part.version || part.short ? 'identity' : 'identity unnamed'}>${part.version || part.short || tr('versionNotDeclared')}</span>`;
     return html`<span class="versions">${word(installed)}${moves ? html`<span class="arrow">→</span>${word(latest)}` : nothing}${same ? html`<span class="note">${tr('sameVersionUpdate')}</span>` : nothing}</span>`;
   }
 
@@ -239,8 +239,8 @@ export class ComfyUpdates extends LitElement {
           <strong>${version || day}</strong><time datetime=${row.createdAt ?? ''}>${day}</time><em>${tr(mark)}</em><b>${row.bytes === null ? '…' : bytesLabel(row.bytes)}</b></button>`; })}
       <div class="keep-act"><p>${shown.chosen.length ? tr('backupsFree', { count: shown.chosen.length, size: shown.chosenSize || tr('backupsMeasuring') }) : tr('backupsPickNone')}</p>
         <button type="button" class="keep-go" ?disabled=${!shown.chosen.length || this.pruning || Boolean(this.backups?.busy)} @click=${() => this.prune()}>${tr(this.pruning ? 'backupsRemovingNow' : 'backupsRemove')}</button></div>`
-      : past.map(({ job, shown: on, version }) => html`<button type="button" class="bare old" aria-pressed=${String(on)} title=${job.name} @click=${() => this.boardActions().pick(job.id)}>
-          <strong>${version || job.name}</strong>${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString(getLocale())}</time>` : nothing}${pill(job.status)}${version ? html`<small>${job.name}</small>` : nothing}</button>`);
+      : past.map(({ job, shown: on, version }) => html`<button type="button" class="bare old" aria-pressed=${String(on)} title=${jobName(job.name)} @click=${() => this.boardActions().pick(job.id)}>
+          <strong>${version || jobName(job.name)}</strong>${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString(getLocale())}</time>` : nothing}${pill(job.status)}${version ? html`<small>${jobName(job.name)}</small>` : nothing}</button>`);
     return html`<section class="past" ?data-keep=${open}><h4><span>${tr(open ? 'backupsTitle' : 'upPast')}</span>${toggle}</h4>${list}</section>`;
   }
 

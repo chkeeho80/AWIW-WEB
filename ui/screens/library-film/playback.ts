@@ -1,7 +1,8 @@
 import {html,svg,nothing,render} from 'lit';
 import {zoomOf} from '../../parts/side-menu.ts';
 import {source,tr,type Board,type Work} from '../../data/library-film.ts';
-import {plan,cutName,cutLabel,plainName} from './works.ts';
+import {cutName} from '../../parts/cut-name.ts';
+import {plan,cutLabel,plainName} from './works.ts';
 import {clock,counted,SOUND_OFF,SOUND_ON,type Locate} from './views.ts';
 
 // Only the current cut and the playhead change while playing.
