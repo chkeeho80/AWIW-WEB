@@ -19,7 +19,7 @@ registerMessages('imageEditSource', {
     sort_recent: 'Newest', sort_oldest: 'Oldest', sort_name: 'Name', flowFilter: 'Workflow', flow_all: 'All', flow_present: 'With workflow', flow_absent: 'Without', tileSize: 'Thumbnail size', size_s: 'Small', size_m: 'Medium', size_l: 'Large',
     where: 'Current location', keysHelp: 'Arrow keys to move · Enter or double-click to use', unnamed: 'Untitled',
     media: 'Kind', media_image: 'Pictures', media_video: 'Videos', media_audio: 'Sounds', sounds: 'Sounds', sound_music: 'Music', sound_voice: 'Voice', sound_radio: 'Radio', sound_other: 'Other',
-    films: 'Films', filmsAll: 'All films', filmHere: 'This film', filmAlso: 'Also in {names}', filmKind_film: 'Finished', filmKind_place: 'Place', filmKind_prop: 'Prop', filmKind_cut: 'Cut', filmKind_picture: 'Picture', filmKind_sound: 'Sound', filmKind_take: 'Take',
+    films: 'Films', filmsAll: 'All films', filmHere: 'This film', filmAlso: 'Also in {names}', filmKind_film: 'Finished', filmKind_person: 'Person', filmKind_place: 'Place', filmKind_prop: 'Prop', filmKind_cut: 'Cut', filmKind_picture: 'Picture', filmKind_sound: 'Sound', filmKind_take: 'Take',
     origins: 'Other work', 'origin_set-studio': 'Set studio', origin_legacy: 'Earlier work',
   },
   ko: {
@@ -40,7 +40,7 @@ registerMessages('imageEditSource', {
     sort_recent: '최신순', sort_oldest: '오래된순', sort_name: '이름순', flowFilter: '워크플로', flow_all: '전체', flow_present: '워크플로 있음', flow_absent: '없음', tileSize: '썸네일 크기', size_s: '작게', size_m: '보통', size_l: '크게',
     where: '현재 위치', keysHelp: '방향키로 이동 · Enter나 더블클릭으로 쓰기', unnamed: '이름 없음',
     media: '종류', media_image: '그림', media_video: '영상', media_audio: '소리', sounds: '소리 종류', sound_music: '음악', sound_voice: '음성', sound_radio: '라디오', sound_other: '기타',
-    films: '영화', filmsAll: '전체 영화', filmHere: '이 영화', filmAlso: '다른 영화에도: {names}', filmKind_film: '완성', filmKind_place: '장소', filmKind_prop: '소품', filmKind_cut: '컷', filmKind_picture: '그림', filmKind_sound: '소리', filmKind_take: '시도',
+    films: '영화', filmsAll: '전체 영화', filmHere: '이 영화', filmAlso: '다른 영화에도: {names}', filmKind_film: '완성', filmKind_person: '인물', filmKind_place: '장소', filmKind_prop: '소품', filmKind_cut: '컷', filmKind_picture: '그림', filmKind_sound: '소리', filmKind_take: '시도',
     origins: '다른 작업', 'origin_set-studio': '세트 스튜디오', origin_legacy: '이전 작업물',
   },
 });

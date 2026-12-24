@@ -3,7 +3,7 @@ import {html,nothing,svg,type TemplateResult} from 'lit';
 import {getLocale,t} from '../../../shared/i18n.js';
 import '../../../shared/locales/director-canvas.js';
 import {tr,source,type FilmItem,type Board,type Take} from '../../data/library-film.ts';
-import {groups,keyOf,SECTIONS,ORDERS,type Order} from './works.ts';
+import {groups,keyOf,tries,SECTIONS,ORDERS,type Order} from './works.ts';
 
 const SVG = (d:TemplateResult) => html`<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ARROW = SVG(svg`<path d="M7 17 17 7M8 7h9v9"/>`), PLAY = SVG(svg`<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>`);
@@ -19,7 +19,7 @@ export function counted(key:string,n:number){
 export function facts(board:Board){
   const kinds=board.kinds||{};
   const first=kinds.film?[tr('fact_film')]:[];
-  const rest=['cut','place','prop','picture','sound'].filter(k=>kinds[k]).map(k=>counted('fact_'+k,kinds[k]));
+  const rest=['cut','person','place','prop','picture','sound'].filter(k=>kinds[k]).map(k=>counted('fact_'+k,kinds[k]));
   return [day(board.createdAt),...[...first,...rest].slice(0,3)].filter(Boolean).map((v,i)=>html`${i?html`<i>·</i>`:nothing}${v}`);
 }
 export const sortOptions=(order:Order)=>Object.keys(ORDERS).map(k=>html`<button type="button" data-lc-order=${k} aria-pressed=${k===order}>${tr('order_'+k)}</button>`);
@@ -29,7 +29,7 @@ export function wall(boards:Board[],current:Board|undefined,q:string,sections:Re
   const others=SECTIONS.filter(([key])=>sections[key]>0);
   return html`<div class="lc-wall">${rows.length?rows.map((row,index)=>{
     const pic=row.cover&&source(row.cover,row.id).thumb,k=row.kinds||{};
-    const what=k.film?html`<em>${tr('poster_film')}</em>`:k.cut?tr('fact_cut',{n:k.cut}):k.picture?tr('fact_picture',{n:k.picture}):tr('things',{n:row.used});
+    const what=k.film?html`<em>${tr('poster_film')}</em>`:k.cut?tr('fact_cut',{n:k.cut}):k.picture?tr('fact_picture',{n:k.picture}):k.person?tr('fact_person',{n:k.person}):tr('things',{n:row.used});
     return html`<button type="button" class="lc-poster${row===current?' is-current':''}" data-lc-canvas=${row.id} style="--i:${Math.min(index,40)}">
       <span class="lc-poster-pic">${pic?html`<img src=${pic} alt="" loading="lazy" draggable="false">`:html`<i class="lc-mark">${symbol(fallback)}</i>`}</span>
       <strong>${row.name||tr('untitled')}</strong><small>${day(row.createdAt)}<i>·</i>${what}</small></button>`;
@@ -39,17 +39,30 @@ export type Locate=(i:FilmItem)=>ReturnType<typeof source>;
 const quiet=(msg:string)=>html`<p class="lc-quiet">${msg}</p>`;
 const caption=(item:FilmItem)=>item.title||item.name||tr('unnamed');
 const alsoIn=(item:FilmItem)=>item.alsoIn?.length?t('directorCanvas.pickerAlsoIn',{names:item.alsoIn.map(one=>one.name||tr('unnamed')).join(', ')}):'';
+function brick(item:FilmItem,locate:Locate,music:string){
+  const {thumb,file}=locate(item),video=item.media==='video';
+  const still=item.media==='audio'?html`<span class="lc-note-mark">${symbol(music)}</span>`:
+    !thumb&&file&&video?html`<video src="${file}#t=0.5" muted preload="metadata" playsinline tabindex="-1"></video>`:
+    thumb||file?html`<img src=${thumb||file} alt="" loading="lazy" draggable="false">`:nothing;
+  return html`<button type="button" class="lc-brick is-${item.kind||'picture'}${video?' is-video':''}" data-lc-open=${keyOf(item)} title=${alsoIn(item)||nothing}>${still}${video&&item.seconds?html`<em>${clock(item.seconds)}</em>`:nothing}${item.title?html`<span>${caption(item)}</span>`:nothing}</button>`;
+}
 export function bricks(items:FilmItem[]|undefined,error:string,locate:Locate,music:string,total?:number){
   if(error||!items)return quiet(error||tr('loading'));
-  function brick(item:FilmItem){
-    const {thumb,file}=locate(item),video=item.media==='video';
-    const still=item.media==='audio'?html`<span class="lc-note-mark">${symbol(music)}</span>`:
-      !thumb&&file&&video?html`<video src="${file}#t=0.5" muted preload="metadata" playsinline tabindex="-1"></video>`:
-      thumb||file?html`<img src=${thumb||file} alt="" loading="lazy" draggable="false">`:nothing;
-    return html`<button type="button" class="lc-brick is-${item.kind||'picture'}${video?' is-video':''}" data-lc-open=${keyOf(item)} title=${alsoIn(item)||nothing}>${still}${video&&item.seconds?html`<em>${clock(item.seconds)}</em>`:nothing}${item.title?html`<span>${caption(item)}</span>`:nothing}</button>`;
-  }
-  if(total!==undefined)return html`<div class="lc-bricks">${items.map(brick)}</div>${items.length<total?html`<p class="lc-more"><button type="button" data-lc-more>${tr('more')} · ${items.length} / ${total}</button></p>`:nothing}`;
-  return !items.length?quiet(tr('none')):groups(items).map(({kind,rows},i)=>html`<section class="lc-kind" style="--i:${i}"><h3>${tr('kind_'+kind)} <b>${rows.length}</b></h3><div class="lc-bricks is-${kind}">${rows.map(brick)}</div></section>`);
+  if(total!==undefined)return html`<div class="lc-bricks">${items.map(row=>brick(row,locate,music))}</div>${items.length<total?html`<p class="lc-more"><button type="button" data-lc-more>${tr('more')} · ${items.length} / ${total}</button></p>`:nothing}`;
+  return !items.length?quiet(tr('none')):groups(items).map(({kind,rows},i)=>html`<section class="lc-kind" style="--i:${i}"><h3>${tr('kind_'+kind)} <b>${rows.length}</b></h3><div class="lc-bricks is-${kind}">${rows.map(row=>brick(row,locate,music))}</div></section>`);
+}
+/** The tries of a canvas, folded: one tile for each card, opened where it stands. */
+export function folded(items:FilmItem[]|undefined,error:string,open:string|null,locate:Locate,music:string){
+  if(error||!items?.length)return quiet(error||tr(items?'none':'loading'));
+  const cards=tries(items),named=(row:typeof cards[number])=>row.title||tr(row.key?'unnamed':'kind_take'),one=cards.find(row=>row.key===open);
+  if(one)return html`<button type="button" class="lc-word" data-lc-fold>${LEFT} ${tr('foldBack')}</button>
+    <section class="lc-kind" style="--i:0"><h3>${named(one)} <b>${one.rows.length}</b></h3><div class="lc-bricks">${one.rows.map(row=>brick(row,locate,music))}</div></section>`;
+  return html`<p class="lc-layer-say">${tr('foldSay')}</p><div class="lc-wall">${cards.map((row,index)=>{
+    const seen=row.rows.find(item=>item.media!=='audio'),got=seen&&locate(seen),pic=got&&(got.thumb||(seen?.media==='video'?'':got.file));
+    return html`<button type="button" class="lc-poster" data-lc-fold=${row.key||'none'} style="--i:${Math.min(index,40)}">
+      <span class="lc-poster-pic">${pic?html`<img src=${pic} alt="" loading="lazy" draggable="false">`:html`<i class="lc-mark">${symbol(music)}</i>`}</span>
+      <strong>${named(row)}</strong><small>${tr('things',{n:row.rows.length})}</small></button>`;
+  })}</div>`;
 }
 export function large(list:FilmItem[],at:number,from:Locate,icon:(name:string)=>TemplateResult){
   if(!list[at])return nothing;

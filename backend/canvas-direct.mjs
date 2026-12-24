@@ -138,6 +138,15 @@ export function cleanDirectNode(row, node) {
 /** Everything the cards of a canvas have made: what each shows now and every other take in it. */
 export const madeRows = board => [...Object.values(board.results || {}), ...Object.values(board.takes || {}).flat().flatMap(take => [take, ...Object.values(take.bodies || {})])].filter(Boolean);
 export const chosenTake = (board, id) => (board.takes?.[id] || []).find(take => take.id === board.shown?.[id]) || null;
+/** What the cards show now: the chosen take with the body that goes with it. While nothing is chosen, all there is to choose from. */
+export const takesInUse = board => (board.nodes || []).flatMap(node => { const take = chosenTake(board, node.id); return (take ? [take, take.bodies?.[take.build]] : board.takes?.[node.id] || []).filter(Boolean).map(row => ({ node, row })); });
+/** Every other take of the cards: what was tried and is not used. */
+export const takesPassed = board => { const used = new Set(takesInUse(board).map(({ row }) => row));
+  return (board.nodes || []).flatMap(node => (board.takes?.[node.id] || []).flatMap(take => [take, ...Object.values(take.bodies || {})]).filter(row => !used.has(row)).map(row => ({ node, row }))); };
+/** The takes and bodies that were cleared away leave their cards. */
+export function dropTakes(board, gone) { const used = new Set(takesInUse(board).map(({ row }) => row)), stays = row => used.has(row) || !gone(row);
+  for (const [id, takes] of Object.entries(board.takes || {})) { board.takes[id] = takes.filter(stays);
+    for (const take of board.takes[id]) if (take.bodies) { take.bodies = Object.fromEntries(Object.entries(take.bodies).filter(([, body]) => stays(body))); if (!Object.keys(take.bodies).length) delete take.bodies; } } }
 const asResult = take => ({ status: 'done', kind: take.kind, ...(take.fileId ? { fileId: take.fileId } : { promptId: take.promptId, index: take.index }), ...(take.size ? { size: take.size } : {}), takeId: take.id, at: take.at });
 /** The stretch of a video or a sound that is used, in frames; undefined: all of it. */
 export const useOf = (board, card) => chosenTake(board, card.id)?.use || (board.takes?.[card.id]?.length ? undefined : card.use);

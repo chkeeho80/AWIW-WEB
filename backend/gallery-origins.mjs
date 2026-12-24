@@ -12,6 +12,7 @@ import { canvasFolderExclusion } from './canvas-output-folder.mjs';
 import { OWNED_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
 import { fail as appFail } from './app-error.mjs';
 const failure = message => appFail(400, message);
+export const CANVAS_LEFT = 'canvas-left';
 export const ORIGIN_SECTIONS = ['set-studio', 'film', 'internal', 'test', 'legacy'];
 // Before 2026-12-02 a job did not say who asked for it. What the generating folders of the managed output hold from before
 // then, and no canvas claims, cannot be told apart any more — the Set studio's trials, scripts' tests and the person's own
@@ -45,7 +46,11 @@ export function initializeGalleryOrigins(db) {
 // rule that keeps working results out of the general list must not be applied on top of it.
 export function galleryOriginScope(query = {}, prefix = 'i.') {
   const origin = query.origin || 'library';
-  if (origin === 'library') { const canvas = canvasFolderExclusion(prefix); return { sql: `${prefix}id NOT IN(SELECT image_id FROM gallery_origin) AND ${canvas.sql}`, args: canvas.args, own: false }; }
+  // (What the person kept from a canvas is in the general list, wherever its file lies.)
+  if (origin === 'library') { const canvas = canvasFolderExclusion(prefix); return { sql: `${prefix}id NOT IN(SELECT image_id FROM gallery_origin) AND (${canvas.sql} OR ${prefix}id IN(SELECT image_id FROM gallery_production_links WHERE final=1))`, args: canvas.args, own: false }; }
+  // What lies in the canvas folder and no canvas names any more: left from canvases that were deleted for good. Nothing is ever
+  // out of every list.
+  if (origin === CANVAS_LEFT) { const canvas = canvasFolderExclusion(prefix); return { sql: `NOT (${canvas.sql}) AND ${prefix}id NOT IN(SELECT image_id FROM gallery_origin) AND ${prefix}id NOT IN(SELECT image_id FROM gallery_production_links)`, args: canvas.args, own: true }; }
   if (origin === 'canvas') { const state = query.originState || 'used'; if (!['used', 'discarded', 'all'].includes(state)) throw failure('Choose used, discarded or all.');
     const roles = state === 'all' ? [...CANVAS_ROLES.used, ...CANVAS_ROLES.discarded] : CANVAS_ROLES[state], work = query.workId;
     if (work !== undefined && work !== '' && !WORK.test(String(work))) throw failure('Choose a canvas.');

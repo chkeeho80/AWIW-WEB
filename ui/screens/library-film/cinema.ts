@@ -3,8 +3,8 @@ import {LitElement,html,nothing,render} from 'lit';
 import {base} from '../../parts/base.ts';
 import {libraryTitle,titleStyle} from '../../parts/library/title.ts';
 import {boards,production,section,source,tr,type Board,type FilmItem,type Take,type Work} from '../../data/library-film.ts';
-import {groups,keyOf,order,ORDERS,SECTIONS,type Order} from './works.ts';
-import {ARROW,PLAY,bricks,facts,large,sortOptions,states,wall} from './views.ts';
+import {groups,keyOf,tries,order,ORDERS,SECTIONS,type Order} from './works.ts';
+import {ARROW,PLAY,bricks,folded,facts,large,sortOptions,states,wall} from './views.ts';
 import {playback} from './playback.ts';
 import {styles} from './styles.ts';
 
@@ -28,6 +28,8 @@ export class FilmLibrary extends LitElement{
   private seen=new Set<Layer>();
   private q='';
   private take:Take='used';
+  /** The card whose tries are open; none: one tile for each card. */
+  private fold:string|null=null;
   private origin='';
   private total=0;
   private items?:FilmItem[];
@@ -130,6 +132,7 @@ export class FilmLibrary extends LitElement{
     if(!layer)(this.shadowRoot?.activeElement as HTMLElement|null)?.blur();
     if(layer==='far')this.node('search').focus({preventScroll:true});
     this.take=take;
+    this.fold=null;
     this.requestUpdate();
     if(layer==='all'||layer==='section')void this.read();
   }
@@ -185,11 +188,11 @@ export class FilmLibrary extends LitElement{
       return this.requestUpdate();
     }
     if(d.lcSection){this.origin=d.lcSection;return this.open('section');}
-    if(d.lcState&&d.lcState!==this.take){this.take=d.lcState as Take;return void this.read();}
+    if(d.lcState&&d.lcState!==this.take){this.take=d.lcState as Take;this.fold=null;return void this.read();}
+    if('lcFold'in d){this.fold=d.lcFold?d.lcFold==='none'?'':d.lcFold:null;return this.requestUpdate();}
     if('lcMore'in d)return void this.read(true);
-    if(d.lcAsset)return this.display([{assetId:d.lcAsset,media:'image',role:'person',title:b?.querySelector('strong')?.textContent||''}],0);
     if(d.lcOpen){
-      const list=this.layer==='section'?this.items||[]:this.layer?groups(this.items||[]).flatMap(g=>g.rows):p.ingredients();
+      const list=this.layer==='section'?this.items||[]:this.layer&&this.take==='discarded'?tries(this.items||[]).find(row=>row.key===this.fold)?.rows||[]:this.layer?groups(this.items||[]).flatMap(g=>g.rows):p.ingredients();
       return this.display(list,list.findIndex(i=>keyOf(i)===d.lcOpen));
     }
     if(el.closest('[data-lc="film"]'))p.toggle();
@@ -202,6 +205,7 @@ export class FilmLibrary extends LitElement{
       if(k==='ArrowRight'||k==='ArrowLeft')this.step(k==='ArrowRight'?1:-1);
       return;
     }
+    if(this.layer==='all'&&this.fold!==null&&k==='Escape'){this.fold=null;return this.requestUpdate();}
     if(this.layer){if(k==='Escape')this.open(this.layer==='section'?'far':'');return;}
     if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();void this.show(this.at+(k==='ArrowDown'?1:-1));}
     else if(k==='ArrowRight'||k==='ArrowLeft')this.stage.move(k==='ArrowRight'?1:-1);
@@ -293,7 +297,7 @@ export class FilmLibrary extends LitElement{
       </span>
       <button type="button" class="lc-word" data-lc-back>${(tr('back'))} ${icon('x')}</button>
       </div>
-      <div data-lc="allBody">${this.layer==='all'?bricks(this.items,this.error,this.from,music):nothing}</div>
+      <div data-lc="allBody">${this.layer!=='all'?nothing:this.take==='discarded'?folded(this.items,this.error,this.fold,this.from,music):bricks(this.items,this.error,this.from,music)}</div>
       </div>
       <div class="lc-layer${this.layer==='section'?' is-open':''}" data-lc="sectionLayer" aria-hidden=${this.layer==='section'?nothing:'true'}>
       <div class="lc-layer-top">

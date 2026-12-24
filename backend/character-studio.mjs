@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createWorksStore } from './works-store.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
-import { normalizeCharacterCollection, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterCurrentView, normalizeCharacterReferenceDefaults } from '../shared/character-studio-state.js';
+import { normalizeCharacterCollection, characterIsCanvasOnly, characterIsDeleted, characterIsPurged, createPurgedCharacter, characterCurrentView, normalizeCharacterReferenceDefaults } from '../shared/character-studio-state.js';
 import { fail as appFail } from './app-error.mjs';
 import { isPlainObject as plain } from './plain-values.mjs';
 
@@ -186,7 +186,7 @@ export async function createCharacterStudioService({ dataDir, memoryHistory, ref
       if (next.referenceBatch && !['complete', 'failed'].includes(next.referenceBatch.phase)) next.referenceBatch = { ...next.referenceBatch, phase: 'paused', updatedAt: at, reason: 'stopped', roles: next.referenceBatch.roles.map(item => item.phase === 'running' ? { ...item, phase: 'paused' } : item) };
       if (action === 'trash') next.deletedAt = at;
       if (action === 'restore') {
-        if (current.state.items.filter(item => !characterIsDeleted(item)).length >= 64) throw fail(409, 'CHARACTER_LIMIT', 'Close or remove another character before restoring this one.');
+        if (!characterIsCanvasOnly(row) && current.state.items.filter(item => !characterIsDeleted(item) && !characterIsCanvasOnly(item)).length >= 64) throw fail(409, 'CHARACTER_LIMIT', 'Close or remove another character before restoring this one.');
         delete next.deletedAt;
       }
       const items = current.state.items.map(item => item.id === id ? next : item);

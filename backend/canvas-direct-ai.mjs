@@ -73,7 +73,7 @@ export async function directWork(entry, on) {
     return card.kind === 'audio' ? [] : one(labelOf(card) + (card.kind === 'video' ? ', six moments from its start to its end' : ''), () => card.kind === 'video' ? on.readStrip(now, card) : on.readPicture(now, card));
   }
   let seen = (await Promise.all(entry.cardIds.slice(0, 4).map(key => shownOf(cardAt(key))))).flat().slice(0, PICTURES); entry.saw = seen.length;
-  const [characters, voices, models] = await Promise.all([quiet(() => on.ai.characters?.() || [], []), quiet(() => on.ai.keptVoices?.() || [], []), quiet(() => on.ai.models?.(id) || {}, {})]);
+  const [characters, voices, models] = await Promise.all([quiet(async () => ((await on.ai.characters?.()) || []).filter(row => !row.canvasId || row.canvasId === id), []), quiet(() => on.ai.keptVoices?.() || [], []), quiet(() => on.ai.models?.(id) || {}, {})]);
   const before = on.past(board).filter(item => entry.cardIds.length ? [...item.cardIds, ...item.added, ...item.made].some(key => mine.has(key)) : !item.cardIds.length).slice(-6), thread = before.map(item => ({ request: item.text, answer: item.say || item.error || '', ...(item.offer?.length ? { offered: item.offer } : {}) }));
   for (const item of before.flatMap(row => row.offer || [])) found.set(on.keyOf(item), item);
   const chosen = entry.use.length && on.ai.library ? await quiet(() => on.ai.library({ ids: entry.use }), []) : []; for (const item of chosen) found.set(item.assetId, item);

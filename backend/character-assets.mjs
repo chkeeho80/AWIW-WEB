@@ -2,7 +2,7 @@ import { readFile, lstat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../shared/character-studio-state.js';
+import { characterStandsInLibrary, characterIsDeleted, characterIsPurged, characterCurrentView, CHARACTER_PRIMARY_REFERENCE_ROLES, APPEARANCE_GROUPS } from '../shared/character-studio-state.js';
 import { redactSensitiveText } from './sensitive-text.mjs';
 import { fail } from './app-error.mjs';
 
@@ -129,9 +129,9 @@ export async function createCharacterAssetsService({ dataDir, characterStudio, g
       rowCache.set(character.id, rows);
       return rows;
     };
-    // A generated candidate is already an asset before a representative is
-    // chosen. The shared image rows, not canonical selection, own discovery.
-    const characters = (saved.state?.items || []).filter(row => (view === 'trash' ? characterIsDeleted(row) : !characterIsDeleted(row)) && rowsFor(row).size > 0);
+    // Only a character whose face is decided stands here: one still being made is in Create, one a canvas cast for itself on
+    // that canvas (2026-12-24).
+    const characters = (saved.state?.items || []).filter(row => (view === 'trash' ? characterIsDeleted(row) : !characterIsDeleted(row) && characterStandsInLibrary(row)) && rowsFor(row).size > 0);
     const ids = [...new Set(characters.flatMap(character => [...rowsFor(character).keys()]))];
     const catalog = await gallery.productionCatalog({ assetIds: ids });
     const media = new Map((catalog.items || []).filter(row => row.mediaType === 'image').map(row => [row.id, row]));

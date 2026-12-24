@@ -96,7 +96,7 @@ export function playback(host:HTMLElement,root:HTMLElement,from:Locate,signal:Ab
     render(html`<div class="lc-made-head">${tr('madeFrom')}</div>${part.made.length?part.made.map((made,n)=>{
       const got=from(made),pic=got.thumb||got.file;
       return html`<button type="button" class="lc-ing is-${made.role}" style="--i:${n}"
-        data-lc-open=${made.nodeId||nothing} data-lc-asset=${!made.nodeId&&made.assetId||nothing} ?disabled=${!made.nodeId&&!made.assetId}>
+        data-lc-open=${made.nodeId||nothing} ?disabled=${!made.nodeId}>
         <span class="lc-ing-pic">${pic?html`<img src=${pic} alt="" draggable="false">`:nothing}</span>
         <span class="lc-ing-text"><small>${tr('role_'+made.role)}</small><strong>${plainName(made.title)||tr('unnamed')}</strong></span></button>`;
     }):html`<div class="lc-made-none">${tr('madeNone')}</div>`}`,$('made'));

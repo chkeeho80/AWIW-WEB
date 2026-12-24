@@ -9,7 +9,7 @@ import { characterCandidateSettings, characterGenerationOutputContext, character
 import { createCharacterStudioSync } from './character-studio-sync.js';
 import { createCharacterReferenceQueue } from './character-reference-queue.js';
 import { ROOM_ROLES } from './character-camera.js';
-import { characterIsDeleted, characterIsPurged, characterCurrentView } from './character-studio-state.js';
+import { characterIsCanvasOnly, characterIsDeleted, characterIsPurged, characterCurrentView } from './character-studio-state.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
 import { appRequestInit } from './app-request.js';
 
@@ -87,10 +87,12 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   const transientIds=new Set();
   try { cs.collection=store.load(); } catch(error) { cs.collection={items:[],openIds:[],activeId:''}; cs.storageError=error.message; }
   const liveItems = () => cs.collection.items.filter(item=>!characterIsDeleted(item));
+  // A person a canvas cast for itself is no work of this page (it opens by its id): it stands on its canvas.
+  const ownItems = () => liveItems().filter(item=>!characterIsCanvasOnly(item)&&!transientIds.has(item.id));
   const current = () => liveItems().find(item=>item.id===cs.collection.activeId);
   const blankAppearance=JSON.stringify(createCharacterDraft().appearance);
   const blankCharacter=row=>!String(row.name||'').trim()&&!row.candidates?.length&&!row.canonicalId&&!String(row.candidatePrompt||'').trim()&&JSON.stringify(row.appearance)===blankAppearance;
-  const transientCapacityBlocked = () => transientIds.has(cs.collection.activeId)&&liveItems().filter(item=>!transientIds.has(item.id)).length>=64;
+  const transientCapacityBlocked = () => transientIds.has(cs.collection.activeId)&&ownItems().length>=64;
   const currentView = () => characterCurrentView(current());
   // The home screen is a view, not a mutation of the saved workspace tabs.
   function clearReviewState(){cs.reviewRole='';cs.viewStep=null;cs.candidateLook='';cs.looking={role:'',assetId:''};tryScores.clear();scoresPending.clear();backNotes.clear();}
@@ -114,7 +116,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   const recipe = () => cs.catalogEnvironmentId===effectiveEnvironment(current())?cs.catalog?.recipes?.find(row=>row.id===current()?.candidateRecipeId):null;
   function savedWorks(text='',trash=false){
     const query=text.trim().toLocaleLowerCase();
-    return (trash?cs.collection.items.filter(row=>characterIsDeleted(row)&&!characterIsPurged(row)):liveItems()).filter(item=>!transientIds.has(item.id)&&(!query||[named(item),item.candidatePrompt,buildCandidatePrompt(item.appearance),tr(item.canonicalId?'identitySelected':'draft')].join(' ').toLocaleLowerCase().includes(query))).sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
+    return (trash?cs.collection.items.filter(row=>characterIsDeleted(row)&&!characterIsPurged(row)):ownItems()).filter(item=>!transientIds.has(item.id)&&(!query||[named(item),item.candidatePrompt,buildCandidatePrompt(item.appearance),tr(item.canonicalId?'identitySelected':'draft')].join(' ').toLocaleLowerCase().includes(query))).sort((a,b)=>String(b.savedAt||b.updatedAt).localeCompare(String(a.savedAt||a.updatedAt)));
   }
   const named = draft => draft.name||tr('untitled');
   const sync=createCharacterStudioSync({api,localStore:store,storage,sessionStorage,
@@ -346,9 +348,11 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     }catch(error){if(epoch===cs.loadEpoch){cs.connectionError=reportEngineError(cs.catalogEnvironmentId,error)?'':error.message;cs.catalog=null;cs.editCatalog=null;}}
     finally{if(epoch===cs.loadEpoch){cs.loading=false;paint();schedule();}}
   }
+  /** The character this picture is a face of already, the one with its face decided first. */
+  const withFace = assetId => ownItems().filter(row=>row.candidates.some(item=>item.assetId===assetId)).sort((a,b)=>Number(b.canonicalId===assetId)-Number(a.canonicalId===assetId))[0];
   function addDraft({entry=false}={}) {
     if(busy()&&!entry)return;
-    if(!entry&&liveItems().filter(row=>!transientIds.has(row.id)).length>=64)throw new Error(tr('limit'));
+    if(!entry&&ownItems().length>=64)throw new Error(tr('limit'));
     cs.collection.items=cs.collection.items.filter(row=>!transientIds.has(row.id));cs.collection.openIds=cs.collection.openIds.filter(id=>!transientIds.has(id));transientIds.clear();
     const draft=createCharacterDraft();
     cs.collection.items.push(draft);cs.collection.openIds.push(draft.id);showCharacter(draft.id);transientIds.add(draft.id);void refresh();return draft;
@@ -493,7 +497,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     if(file.size>4*1024*1024)throw new Error(tr('importTooLarge'));
     const incoming=store.importJSON(await file.text()),working=structuredClone(cs.collection),rows=[];
     for(const item of incoming.items){const existing=working.items.find(row=>row.id===item.id);if(characterIsDeleted(existing))continue;if(characterIsDeleted(item)){if(!existing)rows.push(item);continue;}if(existing){rows.push(importedCopy(item));}else rows.push(item);}
-    if(working.items.filter(row=>!characterIsDeleted(row)).length+rows.filter(row=>!characterIsDeleted(row)).length>64)throw new Error(tr('limit'));
+    if([...working.items,...rows].filter(row=>!characterIsDeleted(row)&&!characterIsCanvasOnly(row)).length>64)throw new Error(tr('limit'));
     working.items.push(...rows);working.openIds=working.openIds.filter(id=>working.items.some(row=>row.id===id&&!characterIsDeleted(row)));
     const added=rows.filter(row=>!characterIsDeleted(row));working.openIds.push(...added.map(row=>row.id));if(added.length)working.activeId=added[0].id;if(!working.openIds.includes(working.activeId))working.activeId=working.openIds[0]||'';
     cs.collection=store.importJSON(store.exportJSON(working));
@@ -538,5 +542,5 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     const result=retry?cs.referenceQueue.retryFailed():cs.referenceQueue.start(resume?{...input,resume:true}:{...input,roles});paintBatchStatus();
     await result;if(visible())paint();
   }
-  return {cs,savedWorks,chooseFace,chooseAsset,closeTab,batch,tr,ex,api,store,setReferenceDefault,faceSimilarity,tryScores,scoresPending,transientIds,liveItems,current,transientCapacityBlocked,currentView,showCharacter,openWork,effectiveEnvironment,nativeBusy,busy,pending,canonical,referenceIdentityReady,recipe,named,sync,generation,loraModel,receiveEditedAsset,editImage,lifecycle,persist,facePresentation,syncFaceSimilarity,triesFor,thumbUrl,cutUrl,loadTryScores,stepProgress,freshFace,viewedStep,displayRow,loadUsedIn,studioMaking,studioScore,roomReview,refresh,addDraft,runCandidates,ROOM_NEEDED,AUTO_ROLES,NO_FACE,backNotes,autoReferences,submitReference,poll,importFile,adoptTry,schedule,notifyJobWaiters};
+  return {cs,savedWorks,withFace,chooseFace,chooseAsset,closeTab,batch,tr,ex,api,store,setReferenceDefault,faceSimilarity,tryScores,scoresPending,transientIds,liveItems,current,transientCapacityBlocked,currentView,showCharacter,openWork,effectiveEnvironment,nativeBusy,busy,pending,canonical,referenceIdentityReady,recipe,named,sync,generation,loraModel,receiveEditedAsset,editImage,lifecycle,persist,facePresentation,syncFaceSimilarity,triesFor,thumbUrl,cutUrl,loadTryScores,stepProgress,freshFace,viewedStep,displayRow,loadUsedIn,studioMaking,studioScore,roomReview,refresh,addDraft,runCandidates,ROOM_NEEDED,AUTO_ROLES,NO_FACE,backNotes,autoReferences,submitReference,poll,importFile,adoptTry,schedule,notifyJobWaiters};
 }

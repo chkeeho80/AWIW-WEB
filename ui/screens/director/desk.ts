@@ -508,6 +508,9 @@ export class Desk {
     await this.options.growPerson?.({ assetId, name: card.title });
   }
 
+  /** A person a preset cast for this canvas is kept as a character of the app. */
+  async growCast(card: Card) { await this.boards.growPerson(card.id); this.toast(tr('castGrown', { name: card.title || '' })); }
+
   // --- tidying -------------------------------------------------------------
   async showTakes(on: boolean) {
     try { this.storage?.setItem(TAKES_KEY + this.board!.id, on ? 'shown' : 'folded'); } catch { /* folded again next time */ }

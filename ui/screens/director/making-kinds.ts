@@ -16,7 +16,8 @@ const line = (label: string, value: string, max: number, placeholder: string, ch
 /** Who a person is, and what they usually wear: that goes with every picture and video made with them unless a card says otherwise. */
 export function characterForm(desk: Desk, card: Card, make: unknown) {
   const name = line('nameLabel', card.title, 120, card.casting ? 'namePlaceholderCast' : 'nameLabel', title => desk.set(card, { title })), wear = line('wearLabel', card.wear || '', 300, 'wearPlaceholder', text => desk.set(card, { wear: text }));
-  if (!card.casting) return html`${name}${wear}<p class="note">${tr('wearNote')}</p>${card.about ? html`<p class="note"><b>${tr('aboutLabel')}</b> ${card.about}</p>` : ''}`;
+  if (!card.casting) return html`${name}${wear}<p class="note">${tr('wearNote')}</p>${card.about ? html`<p class="note"><b>${tr('aboutLabel')}</b> ${card.about}</p>` : ''}
+    ${desk.boards.castHere(card.characterId) ? html`<div class="row"><button type="button" class="btn" @click=${() => desk.go(desk.growCast(card))}>${tr('castGrow')}</button><span class="note">${tr('castHere')}</span></div>` : ''}`;
   const all = Object.keys(CAST_MODELS), chosen = card.models?.length ? card.models : all;
   const toggle = (id: string) => { const next = all.filter(row => row === id ? !chosen.includes(row) : chosen.includes(row)); if (next.length) desk.edit(() => { if (next.length === all.length) delete card.models; else card.models = next; }); };
   return html`${name}${words(desk, card, 'prompt', 'promptCast', Boolean(card.characterId))}${wear}

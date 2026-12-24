@@ -21,7 +21,7 @@ const ROOM_ROLES=['front','portrait','back','fullbody'];
 function publicCharacter(row,characters){
   if(characterIsPurged(row))return select(row,['id','lifecycleVersion','deletedAt','purgedAt']);
   row=characterCurrentView(row);
-  return {...select(row,['id','lifecycleVersion','environmentId','appearance','candidateRecipeId','generation','updatedAt','deletedAt','saveKind','covers','coverId']),name:redactSensitiveText(row.name),
+  return {...select(row,['id','canvasId','lifecycleVersion','environmentId','appearance','candidateRecipeId','generation','updatedAt','deletedAt','saveKind','covers','coverId']),name:redactSensitiveText(row.name),
     candidatePrompt:redactSensitiveText(row.candidatePrompt),canonicalId:row.canonicalId,candidates:row.candidates.map(receipt),
     appearanceSettingsMeaning:characterReferenceUsesSourceAppearance(row)?'original-design; current reference appearance comes from the representative image':'current-authoring',
     referencePrompts:Object.fromEntries(CHARACTER_REFERENCE_ROLES.map(role=>[role,redactSensitiveText(row.referencePrompts[role])])),referenceGeneration:clone(row.referenceGeneration),
@@ -31,7 +31,7 @@ function publicCharacter(row,characters){
     roomRolesMissing:row.canonicalId?ROOM_ROLES.filter(role=>!row.references[role]?.approved):[],
     jobs:row.jobs.map(publicJob)};
 }
-const summary=row=>({...select(row,['id','canonicalId','updatedAt','deletedAt','lifecycleVersion']),name:redactSensitiveText(row.name),candidates:row.candidates.length,references:Object.values(row.references).filter(Boolean).length,approvedReferences:Object.values(row.references).filter(value=>value?.approved).length,pendingJobs:row.jobs.filter(row=>!terminal(row)).length});
+const summary=row=>({...select(row,['id','canvasId','canonicalId','updatedAt','deletedAt','lifecycleVersion']),name:redactSensitiveText(row.name),candidates:row.candidates.length,references:Object.values(row.references).filter(Boolean).length,approvedReferences:Object.values(row.references).filter(value=>value?.approved).length,pendingJobs:row.jobs.filter(row=>!terminal(row)).length});
 function response(saved,id,extra={}){
   const row=saved.state.items.find(item=>item.id===id);
   return {revision:saved.revision,character:row?publicCharacter(row,saved.state.items):null,...extra,reviewPath:'#composer/character-studio',mediaTools:{inspect:'awiw_media_results_get',preview:'awiw_show_media'}};
@@ -75,7 +75,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     for(let attempt=0;;attempt++){
       const saved=await characterStudio.get(),existing=saved.state.items.find(row=>row.id===id);
       if(existing){rowOf(saved,id);return response(saved,id,{created:false,reused:true});}
-      const options={id,...(input.name!==undefined?{name:input.name}:{}),...(input.environmentId?{environmentId:input.environmentId}:{}),...(input.recipeId?{candidateRecipeId:input.recipeId}:{}),...(input.prompt!==undefined?{candidatePrompt:input.prompt}:{})};
+      const options={id,...(input.canvasId?{canvasId:input.canvasId}:{}),...(input.name!==undefined?{name:input.name}:{}),...(input.environmentId?{environmentId:input.environmentId}:{}),...(input.recipeId?{candidateRecipeId:input.recipeId}:{}),...(input.prompt!==undefined?{candidatePrompt:input.prompt}:{})};
       if(input.appearance)options.appearance={...input.appearance};
       if(input.generation)options.generation={...input.generation};
       const draft=createCharacterDraft({...options,...(asset?{candidates:[asset]}:{})});
@@ -173,7 +173,7 @@ export function createCharacterMcpService({characterStudio,sharedRequest,readAss
     if(name==='get'){const saved=await characterStudio.get();rowOf(saved,input.characterId,{live:false});return response(saved,input.characterId);}
     if(name==='create')return create(input);
     if(name==='referenceSettings')return response(await pinned(input,row=>{if(input.prompt!==undefined)row.referencePrompts[input.role]=input.prompt;if(input.generation)row.referenceGeneration[input.role]={...row.referenceGeneration[input.role],...input.generation};}),input.characterId);
-    if(name==='update')return response(await mutate(input.characterId,row=>{idle(row);if(row.canonicalId&&['appearance','recipeId','prompt','generation'].some(key=>input[key]!==undefined))throw fail(409,'CHARACTER_IDENTITY_LOCKED','This character’s face is already chosen; its appearance and face settings are locked.');if(input.name!==undefined)row.name=input.name;if(input.environmentId!==undefined)row.environmentId=input.environmentId;if(input.appearance)row.appearance={...row.appearance,...input.appearance};if(input.recipeId)row.candidateRecipeId=input.recipeId;if(input.prompt!==undefined)row.candidatePrompt=input.prompt;if(input.generation)row.generation={...row.generation,...input.generation};}),input.characterId);
+    if(name==='update')return response(await mutate(input.characterId,row=>{idle(row);if(row.canonicalId&&['appearance','recipeId','prompt','generation'].some(key=>input[key]!==undefined))throw fail(409,'CHARACTER_IDENTITY_LOCKED','This character’s face is already chosen; its appearance and face settings are locked.');if(input.grow)delete row.canvasId;if(input.name!==undefined)row.name=input.name;if(input.environmentId!==undefined)row.environmentId=input.environmentId;if(input.appearance)row.appearance={...row.appearance,...input.appearance};if(input.recipeId)row.candidateRecipeId=input.recipeId;if(input.prompt!==undefined)row.candidatePrompt=input.prompt;if(input.generation)row.generation={...row.generation,...input.generation};}),input.characterId);
     if(name==='candidate'||name==='reference')return generate(input,name,context);
     if(name==='job'||name==='save')return reconcile(input,context);
     if(name==='asset')return changeAsset(input);

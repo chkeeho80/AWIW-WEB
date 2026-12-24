@@ -1,7 +1,8 @@
 import { managedComfyPaths } from './comfy-managed-paths.mjs';
-import { madeByScope } from './made-by-scope.mjs';
+import { canvasScope, madeByScope } from './made-by-scope.mjs';
 import { OWNED_OUTPUT_FOLDERS } from '../shared/generation-output-folders.js';
-// What a canvas makes is saved under its own folder of the managed output (2026-12-16): Canvas/<the usual place>.
+// What a canvas makes is saved under its own folder of the managed output (2026-12-16), each canvas
+// in one of its own (2026-12-24): Canvas/<the canvas>/<the usual place>.
 // A picture then never enters the general Images list in the first place, instead of being taken out of it after a
 // canvas claims it. A character's own pictures keep their Characters folder, tests keep theirs, and hidden working
 // files (a folder starting with a dot) are left alone.
@@ -16,8 +17,11 @@ export function canvasOutputPrefix(prefix) {
   if (typeof prefix !== 'string' || !prefix.trim()) return prefix;
   const clean = prefix.replaceAll('\\', '/').replace(/^\/+/, '');
   if (!clean || clean.startsWith('.') || KEEP.test(clean)) return prefix;
-  return `${CANVAS_OUTPUT_FOLDER}/${clean}`;
+  return [CANVAS_OUTPUT_FOLDER, canvasScope.getStore()?.folder, clean].filter(Boolean).join('/');
 }
+// The folder of one canvas: its name, to be known by, and a piece of its id, so that two canvases of one name stay apart.
+// Written on the canvas when it first makes something: renaming the canvas does not split what it made.
+export const canvasFolderName = board => [String(board.name || '').normalize('NFC').replace(/[^\p{L}\p{N} _-]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 32).trim(), String(board.id).replace(/[^A-Za-z0-9]/g, '').slice(0, 8)].filter(Boolean).join(' ');
 
 // Every save node of a prompt (images, videos, sound) writes below the canvas folder. The prompt is changed in place.
 export function moveCanvasOutputs(prompt) {

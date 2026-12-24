@@ -5,7 +5,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { originOfJob } from './gallery-origins.mjs';
 import { moveCanvasOutputs, isCanvasWork, isTestOutput } from './canvas-output-folder.mjs';
-import { madeByScope } from './made-by-scope.mjs';
+import { canvasScope, madeByScope } from './made-by-scope.mjs';
 import { jobEvidence } from './reminique-evidence.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
 import { comfyApiUrl, createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
@@ -102,6 +102,7 @@ const nativeTextRecipes = {
 // Who a generation is made for, carried to where its job is made: { feature, workId?, cardId?, test? }.
 const MADE_BY_FEATURE = /^[a-z][a-z0-9-]{0,39}$/;
 export function asMadeBy(who, work) { const feature = MADE_BY_FEATURE.test(String(who?.feature || '')) ? who.feature : 'internal'; const text = value => typeof value === 'string' && value ? { value: value.slice(0, 120) } : null;
+  if (feature === 'canvas' && !who.workId) who = { ...who, workId: canvasScope.getStore()?.workId };
   return madeByScope.run({ feature, ...(text(who?.workId) ? { workId: text(who.workId).value } : {}), ...(text(who?.cardId) ? { cardId: text(who.cardId).value } : {}), ...(who?.test === true ? { test: true } : {}) }, work); }
 export async function createComfyService({ dataDir, memoryHistory, onVideoRunFinished = () => {}, videoModelName = async () => '', appRoot = fileURLToPath(new URL('..', import.meta.url)), library, readGalleryImage, resolveGalleryVideo, resolveGalleryAudio, indexImageAsset, indexVideoAsset, indexMusicAsset, filmSave, promptAssist = () => null, imageEditGuidance = () => null, imageRemix = () => null, setupSystemInspector = inspectComfySystem, setupInstallationInspector = inspectComfyInstallation, resourceMonitor = createComfyResourceMonitor(), onActivity = () => {}, onCopiesReleased = () => {}, onEnvironmentRegistered = () => {}, externalEnvironmentBusy = () => false, serviceFactories = {}, referenceMutation = task => task(), promptIdsInUse = ids => recordsNamingPromptIds(dataDir, ids) }) {
   const lifecycle = createServiceLifecycle({ order: [

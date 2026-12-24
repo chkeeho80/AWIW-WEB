@@ -7,6 +7,8 @@ export const tr=(key:string,values?:Record<string,unknown>)=>t('libraryFilm.'+ke
 export type FilmItem={
   media:string; title?:string; name?:string; kind?:string; role?:string; seconds?:number;
   assetId?:string; fileId?:string; nodeId?:string; promptId?:string; index?:number;
+  /** One of several things of the same card: a body beside the face, a try the card does not show. */
+  part?:string;
   alsoIn?:{name?:string}[];
 };
 export type Board={
@@ -42,4 +44,4 @@ export async function section(origin:string,offset:number,signal:AbortSignal){
 export const source=(item:FilmItem,board:string,environmentId='')=>item.assetId
   ? {thumb:thumbnail(item.assetId),file:original(item.assetId)}
     : item?.fileId ? { thumb: `/api/canvas/boards/${encodeURIComponent(board)}/files/${encodeURIComponent(item.fileId)}/thumbnail`, file: `/api/canvas/boards/${encodeURIComponent(board)}/files/${encodeURIComponent(item.fileId)}` }
-    : item?.promptId ? { thumb: '', file: `/api/comfy/environments/${encodeURIComponent(environmentId)}/output?promptId=${encodeURIComponent(item.promptId)}&index=${encodeURIComponent(String(item.index))}` } : { thumb: '', file: '' };
+    : item?.promptId ? { thumb: `/api/canvas/boards/${encodeURIComponent(board)}/outputs/${encodeURIComponent(item.promptId)}/${encodeURIComponent(String(item.index))}/thumbnail`, file: `/api/comfy/environments/${encodeURIComponent(environmentId)}/output?promptId=${encodeURIComponent(item.promptId)}&index=${encodeURIComponent(String(item.index))}` } : { thumb: '', file: '' };

@@ -2,8 +2,8 @@
 // yet. The person describes who it is; the app's own Character owner (the one
 // behind the Character menu) makes face candidates; the person picks the face,
 // and only then is the card a character that pictures and videos can use. What
-// is made here is an ordinary saved Character: it shows in the Character menu
-// and can be used anywhere in the app.
+// is made here is an ordinary saved Character marked with its canvas: it stands on
+// that canvas alone until the person grows it into a character of the app.
 import { isObject as plain } from './plain-values.mjs';
 import { randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
@@ -83,8 +83,8 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
       if (!read) throw fail(502, 'The AI could not read this description. Write it a little more plainly and try again.');
       return read;
     },
-    async draft(environmentId, name, brief) { ready();
-      const data = await characters('POST', '/characters', { requestId: randomUUID(), ...(name ? { name: name.slice(0, 160).replace(/[\r\n]+/g, ' ') } : {}), appearance: brief.appearance, prompt: castPrompt(brief), environmentId });
+    async draft(environmentId, name, brief, canvasId) { ready();
+      const data = await characters('POST', '/characters', { requestId: randomUUID(), ...(canvasId ? { canvasId } : {}), ...(name ? { name: name.slice(0, 160).replace(/[\r\n]+/g, ' ') } : {}), appearance: brief.appearance, prompt: castPrompt(brief), environmentId });
       if (!data?.character?.id) throw fail(502, 'The character could not be saved.'); return data.character.id; },
     // A face made with the given picture model (the Character's own choice of model when none is given); the face says which.
     async candidate(environmentId, characterId, signal, model = '') { ready(); const requestId = randomUUID();
@@ -100,6 +100,11 @@ export function createCanvasCasting({ characters, think, pollMs = 1500, limitMs 
       const data = await characters('POST', `/characters/${characterId}/identity`, { assetId }); return called || data?.character?.name || ''; },
     async view(environmentId, characterId, signal, role = CAST_VIEW) { ready(); const requestId = randomUUID();
       await characters('POST', `/characters/${characterId}/reference`, { requestId, environmentId, role }); return finish(characterId, requestId, signal); },
+    async grow(characterId) { ready(); return characters('POST', `/characters/${characterId}/update`, { grow: true }); },
+    // The person of a canvas that is gone goes to the Characters' trash, unless they were grown in the meantime.
+    async retire(characterId, canvasId) { ready(); const held = await characters('GET', `/characters/${characterId}`);
+      if (held?.character?.canvasId !== canvasId || held.character.deletedAt) return false;
+      await characters('POST', `/characters/${characterId}/lifecycle`, { revision: held.revision, action: 'trash' }); return true; },
     async rename(characterId, name) { ready(); const called = String(name || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 160); if (called) await characters('POST', `/characters/${characterId}/update`, { name: called }); },
     // A picture made outside the Character owner (a reference drawn again at 2K) becomes the character's reference for a role, approved.
     async keepReference(characterId, assetId, role) { ready(); const canonicalId = (await characters('GET', `/characters/${characterId}`))?.character?.canonicalId;

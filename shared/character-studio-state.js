@@ -280,6 +280,8 @@ export function normalizeCharacterDraft(value = {}) {
     lifecycleVersion: value.lifecycleVersion || 0,
     ...(referenceBatch ? { referenceBatch } : {}),
     // Pictures made only to show who this character is (the Character list and header): never a source or a reference for anything.
+    // Made for one canvas and not grown into a character of the app: it stands with that canvas and nowhere else.
+    ...(value.canvasId && identifier(value.canvasId) ? { canvasId: value.canvasId } : {}),
     // What this person usually wears in a scene that does not say otherwise (their reference pictures show them in swimwear).
     ...(typeof value.wear === 'string' && value.wear.trim() ? { wear: value.wear.replace(/[\r\n\0]+/g, ' ').trim().slice(0, 300) } : {}),
     ...(covers.length ? { covers } : {}), ...(covers.some(row => row.assetId === value.coverId) ? { coverId: value.coverId } : {}),
@@ -378,19 +380,24 @@ export function characterReferenceUsesSourceAppearance(draft) {
   return ['assets','character-edit'].includes(draft?.candidates?.find(row=>row.assetId===draft.canonicalId)?.origin);
 }
 
+/** A person a canvas cast for itself: not among the characters of the app until it is grown into one. */
+export const characterIsCanvasOnly = row => Boolean(row?.canvasId);
+/** The Characters of the library are those kept for long: grown, with their face decided. */
+export const characterStandsInLibrary = row => Boolean(row?.canonicalId) && !characterIsCanvasOnly(row);
+
 function collection(value, strict = false) {
   if (!plain(value) || !Array.isArray(value.items) || value.items.length > MAX_STORED_ITEMS || typeof value.activeId !== 'string') throw fail('Invalid character collection.');
   if (strict && Object.keys(value).some(key => !['items', 'activeId', 'openIds'].includes(key))) throw fail('Unknown collection field.');
   const items = value.items.map(item => {
     if (strict) {
-      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places', 'outfits'].includes(key) /* places (kept before 2026-11-29) and parentId/versionEdit (the retired character versions): read and dropped */)) throw fail('Unknown character field.');
+      if (!plain(item) || Object.keys(item).some(key => !['version', 'id', 'name', 'appearance', 'environmentId', 'candidateRecipeId', 'candidatePrompt', 'candidates', 'canonicalId', 'references', 'referenceHistory', 'generation', 'referenceGeneration', 'referencePrompts', 'referencePromptHistory', 'jobs', 'updatedAt', 'saveKind', 'savedAt', 'deletedAt', 'purgedAt', 'lifecycleVersion', 'parentId', 'sourceAssetIds', 'referenceBatch', 'versionEdit', 'canvasId', 'covers', 'coverId', 'wear', 'voiceId', 'voice', 'places', 'outfits'].includes(key) /* places (kept before 2026-11-29) and parentId/versionEdit (the retired character versions): read and dropped */)) throw fail('Unknown character field.');
       if (item.version !== 1 || !identifier(item.id)) throw fail('Invalid saved character identity.');
       if (!characterIsPurged(item)) appearance(item.appearance, true);
     }
     return normalizeCharacterDraft(item);
   });
   const live = items.filter(item => !characterIsDeleted(item));
-  if (live.length > MAX_ITEMS) throw fail('Keep at most 64 active characters.');
+  if (live.filter(item => !characterIsCanvasOnly(item)).length > MAX_ITEMS) throw fail('Keep at most 64 active characters.');
   const openIds = value.openIds === undefined ? live.map(item => item.id) : value.openIds;
   if (!Array.isArray(openIds) || openIds.length > MAX_ITEMS || new Set(openIds).size !== openIds.length || openIds.some(key => !identifier(key) || !live.some(item => item.id === key))) throw fail('Invalid open character tabs.');
   const activeId = value.openIds === undefined && (!value.activeId || characterIsDeleted(items.find(item => item.id === value.activeId))) ? openIds[0] || '' : value.activeId;

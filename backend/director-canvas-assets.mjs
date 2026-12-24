@@ -4,18 +4,20 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { madeRows, takesInUse } from './canvas-direct.mjs';
 
 const PROMPT = /^[A-Za-z0-9_-]{1,100}$/, ASSET = /^[A-Za-z0-9_-]{1,200}$/;
 export const CANVAS_MADE = 'canvas-made', CANVAS_KEPT = 'canvas-kept', CANVAS_EARLIER = 'canvas-earlier';
 // The jobs whose results stand on a canvas's cards now. Everything else it made is an earlier take or one it tried and passed over.
 export function canvasStandingPromptIds(board) { const cards = Array.isArray(board?.nodes) ? new Set(board.nodes.map(node => node?.id)) : null, ids = new Set();
   for (const [nodeId, result] of Object.entries(board?.results || {})) if (result && typeof result.promptId === 'string' && result.earlier !== true && (!cards || cards.has(nodeId))) ids.add(result.promptId);
-  return [...ids].filter(id => PROMPT.test(id)); }
+  for (const { row } of takesInUse(board || {})) ids.add(row.promptId);
+  return [...ids].filter(id => typeof id === 'string' && PROMPT.test(id)); }
 
 // Every job a canvas started: what stands on its cards (earlier takes too) and the takes it tried and passed over.
 export function canvasPromptIds(board) {
   const ids = new Set(Array.isArray(board?.made) ? board.made : []);
-  for (const result of Object.values(board?.results || {})) if (result && typeof result.promptId === 'string') ids.add(result.promptId);
+  for (const row of madeRows(board || {})) ids.add(row.promptId);
   return [...ids].filter(id => typeof id === 'string' && PROMPT.test(id));
 }
 // Library items a canvas took in as its own without a job of its own to show for them (the side work made before the canvas

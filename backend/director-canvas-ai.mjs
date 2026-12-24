@@ -477,7 +477,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     for (const node of entry.cardIds.map(key => board.nodes.find(row => row.id === key)).filter(row => row && ['image', 'character'].includes(row.kind)).slice(0, 4)) {
       const picture = await shown(await quiet(() => readPicture(board, node), null)); if (picture) seen.push({ label: `card ${node.id}${node.title ? ` "${node.title}"` : ''}`, cardId: node.id, title: node.title || '', ...picture }); }
     entry.saw = seen.length;
-    const [characters, voices, models] = await Promise.all([quiet(() => ai.characters?.() || [], []), quiet(() => ai.voices?.() || [], []), quiet(() => ai.models?.(id) || {}, {})]);
+    const [characters, voices, models] = await Promise.all([quiet(async () => ((await ai.characters?.()) || []).filter(row => !row.canvasId || row.canvasId === id), []), quiet(() => ai.voices?.() || [], []), quiet(() => ai.models?.(id) || {}, {})]);
     const before = past(board).filter(item => entry.cardIds.length ? [...item.cardIds, ...item.added, ...item.made].some(key => mine.has(key)) : !item.cardIds.length).slice(-6);
     // What was offered here before, and what the person now chose, may be put on the canvas.
     for (const item of before.flatMap(row => row.offer || [])) found.set(thingKey(item), item);

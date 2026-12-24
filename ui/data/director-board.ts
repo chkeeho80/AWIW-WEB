@@ -117,6 +117,7 @@ export class DirectorBoards {
   readonly #catalogs = new Map<string, Promise<EngineCatalog>>();
   readonly #angles = new Map<string, AngleSet | null>();
   readonly #ownVoices = new Map<string, boolean>();
+  #castHere?: Set<string>;
   readonly #motionLooks = new Map<string, MotionLook>();
 
   constructor(options: Options) { this.#options = options; }
@@ -298,7 +299,9 @@ export class DirectorBoards {
     this.#dirty = true; await this.flush();
     this.#take(await this.request(this.#base() + '/cast', { nodeId, ...answer }), true);
   }
-  chooseFace(nodeId: string, assetId: string) { return this.#cast(nodeId, { assetId }); }
+  chooseFace(nodeId: string, assetId: string) { this.#castHere = undefined; return this.#cast(nodeId, { assetId }); }
+  /** A person cast for this canvas becomes a character of the app. */
+  async growPerson(nodeId: string) { await this.#cast(nodeId, { grow: true }); this.#castHere = undefined; }
   answerView(nodeId: string, assetId: string | null) { return this.#cast(nodeId, assetId ? { approve: assetId } : { discard: true }); }
   /** A reply that carries the whole layout: the server put cards down itself. */
   #take(data: Board, soon = false) {
@@ -417,9 +420,10 @@ export class DirectorBoards {
   // --- models, voices, people ----------------------------------------------
   /** The characters that can be brought in: those with a picture the person approved. */
   async people(): Promise<Person[]> {
-    type Row = { id?: string; name?: string; wear?: unknown; references?: Record<string, { approved?: boolean; assetId?: string } | null> };
+    type Row = { id?: string; canvasId?: string; deletedAt?: string; name?: string; wear?: unknown; references?: Record<string, { approved?: boolean; assetId?: string } | null> };
     const data = await this.request('/api/character-studio/collection'), rows: (Row | null)[] = data.state?.items || data.collection?.state?.items || [];
     return rows.flatMap(row => {
+      if (row?.deletedAt || row?.canvasId && row.canvasId !== this.board?.id) return [];
       const pictures = VIEWS.flatMap(view => { const picture = row?.references?.[view]; return picture?.approved === true && opaque(picture.assetId) ? [{ assetId: picture.assetId, view }] : []; });
       return opaque(row?.id) && pictures.length ? [{ id: row.id, name: row.name || '', pictures, ...(typeof row.wear === 'string' && row.wear ? { wear: row.wear } : {}) }] : [];
     });
@@ -464,6 +468,16 @@ export class DirectorBoards {
       void this.request('/api/canvas/angles/' + enc(characterId)).then((set: AngleSet) => { if (set?.pictures?.length) { this.#angles.set(characterId, set); this.#changed('setup'); } }, () => {});
     }
     return this.#angles.get(characterId) || null;
+  }
+  /** Whether a person was cast for a canvas alone and is not a character of the app yet: asked once. */
+  castHere(characterId?: string) {
+    if (!this.#castHere) {
+      this.#castHere = new Set();
+      void this.request('/api/character-studio/collection').then((data: { state?: { items?: { id: string; canvasId?: string }[] } }) => {
+        this.#castHere = new Set((data.state?.items || []).filter(row => row.canvasId).map(row => row.id)); if (this.#castHere.size) this.#changed('setup');
+      }, () => { this.#castHere = undefined; });
+    }
+    return Boolean(characterId && this.#castHere?.has(characterId));
   }
   /** Whether a character has a voice of their own: asked once per character. */
   hasVoice(characterId?: string) {

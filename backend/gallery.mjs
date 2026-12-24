@@ -1,4 +1,4 @@
-import { CANVAS_ROLES, ORIGIN_SECTIONS, createGalleryOrigins } from './gallery-origins.mjs';
+import { CANVAS_LEFT, CANVAS_ROLES, ORIGIN_SECTIONS, createGalleryOrigins, galleryOriginScope } from './gallery-origins.mjs';
 import { createCatalogReadWorker } from './catalog-read-worker.mjs';
 import { createGalleryFacetRevision } from './gallery-facet-revision.mjs';
 import { createGalleryModelLinks } from './gallery-model-links.mjs';
@@ -95,6 +95,7 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
   // How many things stand in each section, and in each canvas (used now / earlier takes), for one kind of media.
   async function originCounts(query={}){const media=mediaScope(query.mediaType),where=media.sql?' AND '+media.sql:'';
     const sections=Object.fromEntries(ORIGIN_SECTIONS.map(feature=>[feature,db.prepare(`SELECT COUNT(*) AS n FROM images i WHERE i.id IN(SELECT image_id FROM gallery_origin WHERE feature=?)${where}`).get(feature,...media.args).n]));
+    const left=galleryOriginScope({origin:CANVAS_LEFT});sections[CANVAS_LEFT]=db.prepare(`SELECT COUNT(*) AS n FROM images i WHERE ${left.sql}${where}`).get(...left.args,...media.args).n;
     const roles=[...CANVAS_ROLES.used,...CANVAS_ROLES.discarded],marks=list=>list.map(()=>'?').join(',');
     const rows=db.prepare(`SELECT l.work_id AS id,COUNT(DISTINCT CASE WHEN l.role IN(${marks(CANVAS_ROLES.used)}) THEN l.image_id END) AS used,COUNT(DISTINCT l.image_id) AS total FROM gallery_production_links l JOIN images i ON i.id=l.image_id WHERE l.role IN(${marks(roles)})${where} GROUP BY l.work_id`).all(...CANVAS_ROLES.used,...roles,...media.args);
     let names=[];try{names=typeof originWorksProvider==='function'?await originWorksProvider():[];}catch{names=[];}

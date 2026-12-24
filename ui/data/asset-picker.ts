@@ -1,4 +1,5 @@
 import {appRequest} from '../../shared/app-request.js';
+import {characterStandsInLibrary} from '../../shared/character-studio-state.js';
 import {batch,imagePath} from './library-media.ts';
 
 export type Media='image'|'video'|'audio';
@@ -19,7 +20,7 @@ type Folder={sourceId:string;folder:string;count:number};
 export type Branch={sourceId:string;name:string;path:string;count:number;children:Branch[]};
 type Family={label:string;value:string;count:number};
 type Photo={assetId?:string}|null;
-type Person={id:string;name?:string;canonicalId?:string;deletedAt?:string;covers?:Photo[];references?:Record<string,Photo>;referenceHistory?:Record<string,Photo[]>;candidates?:Photo[]};
+type Person={id:string;name?:string;canonicalId?:string;canvasId?:string;deletedAt?:string;covers?:Photo[];references?:Record<string,Photo>;referenceHistory?:Record<string,Photo[]>;candidates?:Photo[]};
 export type Rail={sources?:Source[];folders?:Folder[];characters?:{id:string;name:string;ids:string[]}[];families?:Family[];total?:number;favorites?:number;
   sounds?:{value:string;count:number}[];origins?:{value:string;count:number}[];films?:{id:string;name:string;used:number}[]};
 export type Fetcher=typeof fetch;
@@ -125,7 +126,7 @@ export function catalogue(media:Media,fetcher?:Fetcher,films=false){
       films?optional<FilmPage>(filmUrl({limit:'0'}),signal):null,
       films&&media!=='audio'?optional<{sections?:Record<string,number>}>('/api/gallery/origins?mediaType='+media,signal):null
     ]);
-    const characters=(people?.state?.items||[]).filter(p=>p&&!p.deletedAt&&p.canonicalId).map(p=>{
+    const characters=(people?.state?.items||[]).filter(p=>p&&!p.deletedAt&&characterStandsInLibrary(p)).map(p=>{
       const photos=[...p.covers||[],...Object.values(p.references||{}),...Object.values(p.referenceHistory||{}).flat(),...p.candidates||[]];
       const ids=photos.map(i=>i?.assetId).filter((id):id is string=>typeof id==='string'&&/^[\w-]+$/.test(id));
       return {id:p.id,name:p.name||unnamed,ids:[...new Set(ids)]};
