@@ -125,6 +125,10 @@
   --font-size-create-body: 13.5px;
   --font-size-create-compact: 12.5px;
   --font-size-create-small: 10.5px;
+  /* The composer box (ui/parts/create/composer-box.ts) */
+  --create-word: #ffc765; --light-golden: #ffa052; --light-blue-hour: #6e91ff; --light-neon: #ff50d2; --light-leaves: #bee06e; --light-water: #5ac8e1;
+  --font-size-create-ask: 23px; --font-size-create-phrase: 21px; --font-size-create-choice: 18px; --font-size-create-add: 16px; --font-size-create-how: 13.5px; --font-size-create-tile: 12.5px;
+  --radius-create-box: 28px;
   --layer-film-shine: 1;
   --layer-film-words: 2;
   --layer-create-settings: 2;

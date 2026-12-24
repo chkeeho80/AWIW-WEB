@@ -1,6 +1,6 @@
 import { registerMessages } from '../i18n.js';
 
 registerMessages('imageMaterials', {
-  en: { label: 'Materials added to the sentence', styles: 'Style', colors: 'Color', composition: 'Framing', lighting: 'Light', mood: 'Mood', action: 'Action', camera: 'Camera', environment: 'Place', find: 'Find', all: 'All', one: 'Pick one. Its sentence is added after yours when the picture is made.', mix: 'Shuffle', mixHelp: 'Pick one of each at random', clear: 'Clear', remove: 'Remove {name}', loading: 'Bringing the materials…', failed: 'The materials could not be loaded.', retry: 'Try again', none: 'Nothing matches.' },
-  ko: { label: '문장에 더하는 재료', styles: '스타일', colors: '색', composition: '구도', lighting: '조명', mood: '분위기', action: '동작', camera: '카메라', environment: '배경', find: '찾기', all: '전체', one: '하나를 고르면, 만들 때 그 문장이 내 글 뒤에 더해져요.', mix: '섞기', mixHelp: '종류마다 하나씩 무작위로 골라요', clear: '비우기', remove: '{name} 빼기', loading: '재료를 가져오는 중…', failed: '재료를 불러오지 못했어요.', retry: '다시 시도', none: '맞는 재료가 없어요.' }
+  en: { styles: 'Style', colors: 'Color', composition: 'Framing', lighting: 'Light', mood: 'Mood', action: 'Action', camera: 'Camera', environment: 'Place', find: 'Find', all: 'All', mix: 'Shuffle', mixHelp: 'Three or four words at random', off: 'Take out', add: 'Add', addFirst: 'Add light, framing, a style', loading: 'Bringing the words…', none: 'Nothing matches.' },
+  ko: { styles: '스타일', colors: '색', composition: '구도', lighting: '빛', mood: '분위기', action: '동작', camera: '카메라', environment: '장소', find: '찾기', all: '전체', mix: '섞기', mixHelp: '서너 가지를 아무거나 골라요', off: '빼기', add: '더하기', addFirst: '빛, 구도, 스타일 더하기', loading: '낱말을 가져오는 중…', none: '맞는 낱말이 없어요.' }
 });

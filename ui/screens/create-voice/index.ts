@@ -9,6 +9,7 @@ import {controls} from '../../parts/controls.ts';
 import {createStyles} from '../../parts/create/stage.ts';
 import {deckStyles} from '../../parts/create/settings-deck.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
+import {wordDialStyles} from '../../parts/create/word-dial.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
@@ -31,7 +32,7 @@ let left:VoiceWork['mode']|undefined;
 
 class CreateVoice extends AudioCreationScreen<VoiceSession> {
   protected readonly storageKey=STORAGE;
-  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,voiceStyles,restStyles];
+  static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,wordDialStyles,voiceStyles,restStyles];
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('voice',row));
   private opening=false;

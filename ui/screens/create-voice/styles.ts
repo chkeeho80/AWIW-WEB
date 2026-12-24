@@ -78,13 +78,9 @@ export const voiceStyles=css`
   .own {line-height:1.4;color:var(--voice-tint);text-wrap:balance;max-width:82%;margin:0 auto;padding-top:.9em;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;cursor:text}
   .turn+.own {padding-top:0}
   [data-state=voices] .own {-webkit-line-clamp:2;padding-top:.2em}
-  .dial {position:relative;height:1.3em;touch-action:none}
-  .dial button {position:absolute;left:50%;top:0;translate:-50% calc(var(--away) * 1.02em);scale:.72;opacity:0;pointer-events:none;white-space:nowrap;line-height:1.3;color:var(--create-paper)}
-  .dial [data-away="0"] {scale:1;opacity:1;color:var(--voice-tint);pointer-events:auto}
-  .dial [data-away="1"] {opacity:.14}
+  .dials {--dial-tint:var(--voice-tint)}
+  .dial:not(:hover,:focus-within) [data-away="1"] {opacity:.14}
   .dial:not(:hover,:focus-within) [data-away="1"][data-wide],.turn:has(.dial:hover) .dial:not(:hover) [data-away="1"],[data-state=voices] .dial:not(:hover) [data-away="1"] {opacity:0}
-  .dial:is(:hover,:focus-within) [data-away="1"] {opacity:.6;pointer-events:auto}
-  .dial[data-open] [data-away="0"] {text-decoration:underline 2px;text-underline-offset:.24em}
   .picks {top:calc(646 * var(--voice-u));display:flex;flex-wrap:wrap;justify-content:center;align-content:start;gap:calc(10 * var(--voice-u)) calc(30 * var(--voice-u));font-size:var(--font-size-voice-pick);color:var(--create-muted)}
   [data-state=voices] .picks {top:calc(716 * var(--voice-u));max-height:calc(84 * var(--voice-u));overflow:hidden}
   .picks button:hover:enabled {color:var(--create-paper);translate:0 -3px}
@@ -149,8 +145,6 @@ export const voiceStyles=css`
     .speak>:not(.field) {transition:top .8s var(--ease-motion),height .8s var(--ease-motion),font-size .8s var(--ease-motion)}
     .say {transition:font-size .8s var(--ease-motion),letter-spacing .6s var(--ease-motion),font-weight .6s var(--ease-motion)}
     .say i {transition:opacity .25s}
-    .dial {transition:width .4s var(--ease-motion)}
-    .dial button {transition:translate .45s var(--ease-motion),opacity .35s,color .3s,scale .45s var(--ease-motion)}
     .picks button {transition:color .25s,translate .35s var(--ease-motion);animation:rise .45s var(--ease-motion) both;animation-delay:calc(var(--i) * 14ms)}
     .field {animation:rise .7s var(--ease-motion)}
     .lane {transition:opacity .5s,top .7s var(--ease-motion),height .7s var(--ease-motion)}

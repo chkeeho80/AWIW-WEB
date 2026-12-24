@@ -2,9 +2,10 @@ import {createStyles} from '../../parts/create/stage.ts';
 import {css} from 'lit';
 export const stageStyles=css`
   ${createStyles}
-  .stage {position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:0;gap:24px;margin:0 min(172px,10vw) 18px;container-type:inline-size}
+  main {container-type:size}
+  .stage {position:relative;display:flex;align-items:center;justify-content:center;flex-direction:column;min-height:0;gap:24px;margin:0 min(172px,10vw) 18px;container-type:size}
   .paper-wrap {position:relative;perspective:1400px}
-  .paper {--height:min(50vh,540px,calc(56cqw / var(--aspect)));width:calc(var(--height) * var(--aspect));height:var(--height);position:relative;overflow:hidden;border-radius:var(--radius-8);background:var(--create-sheet);box-shadow:var(--shadow-create-sheet);
+  .paper {--height:min(50vh,540px,calc(56cqw / var(--aspect)),max(80px,100cqh - 150px));width:calc(var(--height) * var(--aspect));height:var(--height);position:relative;overflow:hidden;border-radius:var(--radius-8);background:var(--create-sheet);box-shadow:var(--shadow-create-sheet);
     --light-1:var(--create-rose);--light-2:var(--create-mint);--light-3:var(--create-iris)}
   /* The light an idea would have, while the pointer is on it. */
   .paper[data-mood="0"] {--light-1:var(--mood-portrait-1);--light-2:var(--mood-portrait-2);--light-3:var(--mood-portrait-3)}
@@ -25,15 +26,8 @@ export const stageStyles=css`
   .paper footer button {overflow:hidden;text-overflow:ellipsis}
   .paper-wrap small {position:absolute;left:calc(100% + 18px);top:50%;transform:translateY(-50%);color:var(--create-muted);font-size:var(--font-size-create-small);font-weight:600;letter-spacing:.12em;white-space:nowrap}
   .ideas button:last-of-type {color:var(--create-paper);border-color:color-mix(in srgb,var(--create-paper) 24%,transparent);background:transparent}
-  .ideas button:hover,.materials-line button:hover {color:var(--create-paper);border-color:var(--create-muted)}
-  .actions,.materials-line {display:flex;align-items:center;gap:4px}
-  .actions {min-height:40px;padding:0 8px 0 18px}
-  .materials-line {flex:1;min-width:0;gap:18px;margin:-4px 22px -4px -4px;padding:4px;overflow:auto;scrollbar-width:none}
-  .materials-line button {height:26px;white-space:nowrap;font-size:var(--font-size-13);color:color-mix(in srgb,var(--create-muted) 68%,transparent)}
-  .materials-line button[aria-pressed=true] {color:var(--color-accent)}
-  .materials-line .shuffle {margin-left:auto}
-  .run:disabled {background:color-mix(in srgb,var(--create-paper) 9%,transparent);color:color-mix(in srgb,var(--create-paper) 38%,transparent);opacity:1}
-  .notice {padding:0 10px 12px;font-size:var(--font-size-12);line-height:1.51;text-align:right;color:var(--create-dim)}
+  .ideas button:hover {color:var(--create-paper);border-color:var(--create-muted)}
+  .notice {padding:0 28px 14px;font-size:var(--font-size-12);line-height:1.51;color:var(--create-dim)}
   [role=alert] {color:var(--create-warning)}
   .history {position:absolute;top:70px;bottom:10px;left:calc(var(--work-inset) - min(172px,10vw));display:flex;flex-direction:column;gap:2px;width:min(11cqw,104px);overflow:auto;scrollbar-width:thin}
   .wash {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(78px);opacity:.28;pointer-events:none}
@@ -54,20 +48,15 @@ export const stageStyles=css`
   .large {background:var(--create-panel);color:var(--create-paper);border:1px solid var(--create-line);padding:18px;border-radius:var(--radius-12)}
   .large::backdrop {background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}
   .large img {max-width:90vw;max-height:86vh;cursor:zoom-out}
-  .material-groups {display:flex;gap:12px;overflow:auto;white-space:nowrap;padding-block:10px}
-  .material-groups [aria-pressed=true],.tiles [aria-pressed=true] {color:var(--color-accent)}
-  .tiles svg,.bands {display:flex;width:100%;aspect-ratio:200/128;margin-bottom:8px;border-radius:var(--radius-8);overflow:hidden}
-  .bands i {flex:1}
-  .tiles {display:flex;gap:8px;overflow-x:auto;padding-bottom:12px;scrollbar-width:thin;scroll-snap-type:x proximity}
-  .tiles img {height:70px}
-  .materials header {gap:12px;font-size:var(--font-size-13)}
-  .materials header input {min-width:0;flex:1}
-  .materials header button {white-space:nowrap}
-  .tiles button {flex:0 0 112px;scroll-snap-align:start;font-size:var(--font-size-12);padding:6px;border:1px solid var(--create-line);border-radius:var(--radius-12)}
-  .tiles button:hover {border-color:var(--color-accent)}
+  /* While a list or the settings unfold in the composer, a low stage keeps only the sheet. */
+  @container (max-height:330px) {
+    .copy,.paper footer,.ideas {display:none}
+    .paper {--height:min(calc(56cqw / var(--aspect)),max(60px,100cqh - 90px))}
+  }
+  @container (max-height:230px) {
+    .paper-wrap {visibility:hidden}
+  }
   @container (max-width:800px) {
-    .actions {flex-wrap:wrap;justify-content:flex-end}
-    .materials-line {flex-basis:100%;margin:-4px;gap:12px}
     .copy {padding:0 12px}
     h3 {font-size:var(--font-size-20)}
   }

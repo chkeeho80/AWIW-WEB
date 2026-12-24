@@ -7,6 +7,7 @@ import {active,clock,hasSavedResult,phase,resultModel,tr,vs} from '../../../shar
 import {VOICE_STARTS,dialOf,dialWords,DIAL_KEYS,startName,voiceParts} from '../../../shared/voice-direction.js';
 import {runAudio,type VoiceRun,type VoiceSession} from '../../data/create-voice.ts';
 import {motionReduced} from '../../parts/base.ts';
+import {fitDials,wordDial} from '../../parts/create/word-dial.ts';
 import {zoomOf} from '../../parts/side-menu.ts';
 import type {MenuOption} from '../../parts/word-menu/word-menu.ts';
 import '../../parts/word-menu/word-menu.ts';
@@ -54,7 +55,6 @@ export class VoiceStage{
   private playing='';
   private over='';
   private frame=0;
-  private turnedAt=0;
   examples:'ko'|'en'=getLocale()==='ko'?'ko':'en';
   constructor(find:()=>ShadowRoot,repaint:()=>void,write:()=>void){this.find=find;this.repaint=repaint;this.write=write}
   clear(){
@@ -66,22 +66,8 @@ export class VoiceStage{
 
   // ---- who speaks and how
   private dial(s:VoiceSession,key:Key){
-    const now=s.draft.dial[key],words=dialWords(key),turn=(to:number,e:Event)=>{if(to!==now&&words[to]){this.hover=null;s.turn(key,to,e)}};
-    let from:number|undefined,moved=false;
-    return html`<div class="dial" data-dial=${key} ?data-open=${this.open===key}
-      @wheel=${{passive:false,handleEvent:(e:WheelEvent)=>{e.preventDefault();if(e.timeStamp-this.turnedAt<90)return;this.turnedAt=e.timeStamp;turn(now+Math.sign(e.deltaY),e)}}}
-      @keydown=${(e:KeyboardEvent)=>{const step={ArrowUp:-1,ArrowDown:1}[e.key];if(!step)return;
-        e.preventDefault();const box=e.currentTarget as HTMLElement;turn(now+step,e);
-        requestAnimationFrame(()=>box.querySelector<HTMLElement>('[data-away="0"]')?.focus())}}
-      @pointerdown=${(e:PointerEvent)=>{from=e.clientY;moved=false}}
-      @pointermove=${(e:PointerEvent)=>{
-        if(from===undefined||!e.buttons){from=undefined;return}
-        const by=e.clientY-from;if(abs(by)>(e.currentTarget as HTMLElement).offsetHeight*.8){moved=true;from=e.clientY;turn(s.draft.dial[key]-Math.sign(by),e)}
-      }}>
-      ${words.map((word,i)=>html`<button type="button" data-away=${min(3,abs(i-now))} style=${styleMap({'--away':String(i-now)})}
-        tabindex=${i===now?0:-1} aria-expanded=${i===now?String(this.open===key):nothing}
-        @click=${(e:Event)=>{if(moved)return;if(i!==now)turn(i,e);else{this.open=this.open===key?'':key;this.repaint()}}}>${word}</button>`)}
-    </div>`;
+    return wordDial({key,words:dialWords(key),now:s.draft.dial[key],open:this.open===key,
+      turn:(to,e)=>{this.hover=null;s.turn(key,to,e)},press:()=>{this.open=this.open===key?'':key;this.repaint()}});
   }
   private sentence(s:VoiceSession){
     if(s.peek){
@@ -198,11 +184,7 @@ export class VoiceStage{
   /** After the screen has drawn: the letters, the widths of the turned words and the clock that moves them. */
   updated(s:VoiceSession,main:HTMLElement|null){
     this.letters(s);this.look(s,main);
-    for(const dial of this.root.querySelectorAll<HTMLElement>('.dial')){
-      const now=dial.querySelector<HTMLElement>('[data-away="0"]');if(!now)continue;
-      for(const near of dial.querySelectorAll<HTMLElement>('[data-away="1"]'))near.toggleAttribute('data-wide',near.offsetWidth*.72>now.offsetWidth+8);
-      dial.style.width=now.offsetWidth+'px';
-    }
+    fitDials(this.root);
     if(!this.frame)this.frame=requestAnimationFrame(now=>this.tick(s,now));
   }
   private letters(s:VoiceSession){

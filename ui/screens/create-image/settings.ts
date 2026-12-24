@@ -11,7 +11,7 @@ import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
 import {direction,type WorkControls} from '../../data/creation-context.ts';
 import type {ImageSuggestions} from '../../data/image-assistance.ts';
 import {imageText as tr, type ImageSession, type Draft} from '../../data/create-image.ts';
-import {modelChip,stageText as st} from '../../parts/create/settings-deck.ts';
+import {modelChip,stageText as st,type LineChip} from '../../parts/create/settings-deck.ts';
 
 type ModelKey='modelName'|'clipName1'|'clipName2'|'vaeName';
 type NumberKey<T>={[P in keyof T]:T[P] extends number?P:never}[keyof T];
@@ -70,14 +70,16 @@ export class ImageSettings {
         save();
       }};
   }
-  chips(s:ImageSession){
-    const d=s.draft,g=d.generation;
+  /** The quiet line under the composer. The wheel turns the shape, the steps and the seed where they stand. */
+  chips(s:ImageSession,save:()=>void):LineChip[]{
+    const d=s.draft,g=d.generation,shapes=['square','portrait','landscape'];
+    const turn=(change:(step:number,e:Event)=>void)=>(step:number,e:Event)=>{if(!s.busy)change(step,e)};
     return [
       {section:'model',body:modelChip(this.modelLabel(s),s.asked?s.ready:undefined,s.work.environmentId)},
-      {section:'size',body:d.width+' × '+d.height},
-      {section:'sampling',body:st('sampling',{...g})},
+      {section:'size',body:d.width+' × '+d.height,wheel:turn((step,e)=>this.shape(s,shapes[(shapes.indexOf(direction(d))+step+3)%3],save,e))},
+      {section:'sampling',body:st('sampling',{...g}),wheel:turn(step=>{g.steps=Math.min(1000,Math.max(1,g.steps+step));save()})},
       {section:'lora',body:html`LoRA <strong>${d.loras.length}</strong>`},
-      {section:'seed',body:s.work.random?st('randomSeed'):st('seed',{seed:g.seed})},
+      {section:'seed',body:s.work.random?st('randomSeed'):st('seed',{seed:g.seed}),wheel:turn(()=>{s.work.random=!s.work.random;save()})},
       ...(d.includeUpscale?[{section:'finish',body:st('finish',{target:d.upscale.target.toUpperCase()})}]:[]),
       ...(d.includeRefiner?[{section:'finish',body:st('polish')}]:[]),
       {section:'negative',body:st('avoid')}
