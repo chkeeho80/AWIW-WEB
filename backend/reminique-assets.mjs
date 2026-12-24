@@ -45,7 +45,7 @@ function validate(body) {
 
 // The writer owns only the rebuildable index and its own preference. The
 // reader joins the live Gallery read-only. No memory log or model prompts.
-export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,recording=()=>false,available,encoder=createWemm({busy})}) {
+export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,creatorCatalog,recording=()=>false,available,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
   let writer, reader, build, active, snapshot, closed = false, epoch = 0;
   // Only fixed app examples have stable identities. Never cache a user's
@@ -101,13 +101,15 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
   function automatic() {
     return writer.prepare('SELECT refresh FROM settings WHERE id=1').get()?.refresh===1;
   }
+  function creatorStore() {
+    if (closed||!creatorSource||!canRecord()) return;
+    openStore();
+    return enabled()?writer:undefined;
+  }
   const creatorKnowledge=createCreatorKnowledge({
-    source:creatorSource,
-    access(id) {
-      if (closed||!creatorSource||!allowed(id)||!canRecord()) return;
-      openStore();
-      return enabled()?writer:undefined;
-    }
+    source:creatorSource,catalog:creatorCatalog,busy,allowed,
+    store:()=>!writer&&!existsSync(file)&&!creatorCatalog.page('',1).length?undefined:creatorStore(),
+    access:id=>allowed(id)?creatorStore():undefined
   });
   function remove(id) {
     writer.exec('BEGIN');
@@ -118,7 +120,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     } catch (error) {writer.exec('ROLLBACK');throw error;}
   }
   function forget(id) {
-    creatorKnowledge.cancel(id);
+    creatorKnowledge.forget(id);
     snapshot=undefined;
     pauseRefresh();
     retryAt.delete(id);
@@ -736,7 +738,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
         writer.prepare('INSERT INTO settings(id,enabled) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').run(Number(body.enabled));
         pauseRefresh();
         epoch++;
-        creatorKnowledge.cancel();
+        creatorKnowledge.refresh();
         snapshot=undefined;
         if (!body.enabled) {
           active?.controller.abort();
@@ -801,7 +803,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     scene:(text,signal,groups)=>request({action:'search',text},signal,true,undefined,groups),
     close() {
       closed=true;
-      creatorKnowledge.cancel();
+      creatorKnowledge.close();
       clearTimeout(timer);
       active?.controller.abort();
       reader?.close(); writer?.close();

@@ -611,7 +611,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const curateImagePreview=await start('curateImagePreview',createCurateImagePreview,{client:civitai.client,mediaURL:civitai.mediaURL,
     readMedia:async(path,{signal})=>(await civitai.handle({method:'GET',path,signal})).file,
     getContentRatings:()=>civitai.contentRatings(),getMediaEnabled:()=>civitai.settings().mediaEnabled});
-  civitai.setSettingsEffects({onCredentialsChanged:()=>{curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
+  civitai.setSettingsEffects({onCredentialsChanged:()=>{refreshCreatorKnowledge();curateImagePreview.invalidate();return curate.resetProviderCache();},onContentRatingsChanged:()=>{curateImagePreview.invalidate();return curate.invalidateContentRatings();}});
   const settings=await start('settings',createSettingsService,{civitai,language:createAppLanguage({file:resolve(dataDir,'app-language.json')})});
   // App features ask the AI picker: a signed-in paid AI first, else the small local AI.
   const aiBrain=createAiBrain({
@@ -727,7 +727,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   }
   let yieldDream;
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
-    pairHost:{library,comfy,creatorSource:civitai.creatorSource,cachedModelTerms:civitai.cachedModelTerms,cachedExamples:civitai.cachedExamples},
+    pairHost:{library,comfy,creatorPage:civitai.creatorPage,creatorSource:civitai.creatorSource,cachedModelTerms:civitai.cachedModelTerms,cachedExamples:civitai.cachedExamples},
     dreamHost:{ runtime:promptAi.runtime,onYield:fn=>{yieldDream=fn;},
       busy:()=>creationBusy(1) },
     memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),
@@ -1108,12 +1108,20 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   library.reconcileSources?.();
   // The Library's image list is made once shortly after start (or read back from its saved file), so the first visit to
   // Images finds it ready. It only reads the catalog; a failure leaves the visit to make it as before.
-  // Resume an existing local image index even when the user never opens chat.
-  // Do not initialize asset storage on machines where search was never used.
+  // A first sync can precede any visit to Reminique. Ignore unrelated
+  // provider activity (previews, search, filename lookups).
+  function refreshCreatorKnowledge(id) {
+    if (lifecycle.closing||!civitai.creatorPage) return;
+    reminique.ready().then(owner=>owner.creatorKnowledge?.refresh(id)).catch(()=>{});
+  }
+  civitai.subscribeRelations?.(event=>{
+    if (event?.type==='model-match') refreshCreatorKnowledge(event.modelId);
+  });
+  // Discover already synced models even without a pre-existing image index.
   const resumeAssets=setTimeout(async()=>{
     if(lifecycle.closing)return;
     try {
-      await (await import('node:fs/promises')).access(resolve(dataDir,'reminique-assets.sqlite'));
+      if (!civitai.creatorPage?.('',1).length) await (await import('node:fs/promises')).access(resolve(dataDir,'reminique-assets.sqlite'));
       if(!lifecycle.closing)await reminique.ready();
     } catch { /* Optional index. A direct request can retry initialization. */ }
   },10000);

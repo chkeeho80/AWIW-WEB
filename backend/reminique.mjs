@@ -49,7 +49,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const works=createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
-    creatorSource:pairHost?.creatorSource && (id=>pairHost.creatorSource(pairHost.library.getModel(id))),
+    creatorCatalog:pairHost?.creatorPage && {page:pairHost.creatorPage,subscribe:pairHost.library.subscribe},
+    creatorSource:pairHost?.creatorSource && (id=>{
+      const model=pairHost.library.getModel(id);
+      // Only a removed library record is null. An offline file or an
+      // unverified provider match must keep its last analysis on disk.
+      return model===null?null:pairHost.creatorSource(model);
+    }),
     recording:memoryHistory?.recording});
   const editMemory=createEditMemory(db);
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource,
@@ -471,7 +477,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (history && !flashback && !brief && method==='PUT') {
         if (trends) return {data:controls.update(body||{})};
         const data=memoryHistory.setRecording(body?.recording);
-        if (!data.recording) {assets.creatorKnowledge.cancel();assets.activity();}
+        assets.creatorKnowledge.refresh();
+        if (!data.recording) assets.activity();
         return {data};
       }
       const match = imageRoute.exec(path);

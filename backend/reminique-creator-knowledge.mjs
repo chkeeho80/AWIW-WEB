@@ -1,3 +1,4 @@
+import { createCreatorRefresh } from './reminique-creator-refresh.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 
 // One replaceable analysis per local model. Neither personal decisions nor
@@ -48,15 +49,28 @@ function unpack(text,f) {
 
 // Only trusted server analyzers can submit classified evidence. A ticket is
 // single-use, process-local and superseded by a newer request for this asset.
-export function createCreatorKnowledge({source,access}) {
+export function createCreatorKnowledge({source,access,catalog,store,busy,allowed}) {
   const pending=new Map();
   function current(id,db=access(id)) {
     if (!db) return;
     const item=source(id);
-    if (!item) return;
+    if (!item) return item;
     const {text,...identity}=item;
     return {db,item,key:receiptKey([identity,receiptKey(text)])};
   }
+  const cancel=id=>id===undefined?pending.clear():pending.delete(id);
+  function check(db,id) {
+    if (!allowed(id)) return false;
+    const row=current(id,db);
+    if (pending.get(id)?.key!==row?.key) cancel(id);
+    if (row===undefined) return false;
+    const saved=db.prepare('SELECT source_key,analysis_key FROM creator_knowledge WHERE asset=?').get(id);
+    if (!saved) return !!row;
+    if (row && saved.source_key===row.key&&saved.analysis_key===analysisKey) return false;
+    db.prepare('DELETE FROM creator_knowledge WHERE asset=?').run(id);
+    return !!row;
+  }
+  const updates=catalog&&createCreatorRefresh({catalog,store,check,cancel,busy});
   function begin(id) {
     const row=current(id);
     if (!row) return;
@@ -76,6 +90,7 @@ export function createCreatorKnowledge({source,access}) {
     if (!evidence.length) return false;
     row.db.prepare('INSERT OR REPLACE INTO creator_knowledge VALUES(?,?,?,?,?)')
       .run(id,row.key,analysisKey,JSON.stringify(evidence),Date.now());
+    updates?.complete(id);
     return true;
   }
   function read(ids) {
@@ -96,5 +111,15 @@ export function createCreatorKnowledge({source,access}) {
     }
     return result;
   }
-  return {begin,save,read,cancel:id=>id===undefined?pending.clear():pending.delete(id)};
+  return {
+    begin,save,read,cancel,
+    pending:limit=>updates?.pending(limit)??[],
+    refresh(id) {
+      if (id) updates?.change(id);
+      else if (updates) updates.reset();
+      else cancel();
+    },
+    forget(id) {cancel(id);updates?.discard(id);},
+    close() {cancel();updates?.close();}
+  };
 }
