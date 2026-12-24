@@ -369,6 +369,12 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
     if(!compatible(topic,stated[topic],value))continue;
     choices.push({field,value,automatic:field!=='voice'&&style==='quiet'&&!state});
   }
+  if(kind==='image'&&includeExpressions&&!meaning&&allowed(kind,'shape',blocked)&&!blocked.has('medium')&&
+      !Object.hasOwn(fixed,'shape')&&open.has('imageShape')&&stated.imageShape==null&&
+      !manualEdits.length&&!direct.editOutcomes.length&&!direct.usePatterns.length){
+    const shape=edits.find(row=>row.field==='imageShape'&&row.state==='suggest');
+    if(shape)choices.push({field:'shape',value:shape.value,automatic:false});
+  }
   if(includeExpressions&&!meaning){
     const draft=kind==='image'?{kind,prompt:idea}:{kind};
     choices.push(...expressionHints([...expressionPatterns,...edits],kind,idea,draft,blocked,stated));

@@ -3,7 +3,7 @@ import { receiptKey } from './reminique-keys.mjs';
 import { revisionKey, savedTimeLookup } from './reminique-evidence.mjs';
 import { localDay } from '../shared/local-day.js';
 import { adjustmentGrade } from './reminique-style.mjs';
-import { editDirections } from './reminique-patterns.mjs';
+import { direction, editDirections } from './reminique-patterns.mjs';
 import { randomUUID } from 'node:crypto';
 
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -21,6 +21,19 @@ export function imageEditPath(memory,id){
   const selected=work.final&&work.path.includes(id)&&work.path.every(recorded);
   const route=selected?work.path:path;
   return {root,path,stamp:stamp(path),route,final:selected?work.final:undefined,confirmedAt:selected?work.at:undefined};
+}
+
+// The measured orientation is narrower than the composition or framing.
+// Never infer an unchanged setting across a missing intermediate version.
+export function editShape(tree,route,original){
+  const shapes=route.map(id=>{
+    const {width,height}=tree.versions.get(id);
+    return direction(width,height);
+  });
+  if(!original||shapes[0]!==original||shapes.some(v=>!v))return;
+  const value=shapes.at(-1);
+  const state=value!==original?'changed':shapes.every(v=>v===original)?'retained':'restored';
+  return {state,value};
 }
 
 // The gallery owns ancestry. Only a confirmed local decision is stored here.
@@ -208,7 +221,7 @@ export function createEditMemory(db) {
   }
   // Only inspect the ancestry of a live reference or a confirmed final.
   // Narrow by recorded saves first. The gallery still verifies the files.
-  async function directions(scene,now,readPictures){
+  async function directions(scene,now,readPictures,readOriginal){
     const roots=new Map(db.prepare(`SELECT asset,stamp FROM memory_render_samples
       WHERE at>? AND at<=? AND json_extract(data,'$.source')='composer'
         AND json_extract(data,'$.intent.scene')=?
@@ -257,9 +270,17 @@ export function createEditMemory(db) {
       const id=work.state==='reused'?[...work.reused][0]:work.chosen;
       if(!id||id===root||(!work.final&&!work.reused.has(id)))continue;
       const path=imageEditPath(memory,id)?.path.slice(1);
-      if(!path?.length)continue;
+      if(!path?.length||!path.every(key=>dates.has(key)))continue;
       const steps=path.map(key=>memory.tree.changes.get(key));
       if(steps.some(step=>step.correction))continue;
+      // Rebuild from the live selection. A removed reference or superseded
+      // final loses its effect without rewriting the original generation.
+      const evidence=readOriginal?.(memory,id);
+      if(evidence===false)continue;
+      const shape=evidence?.shape;
+      if(shape&&(shape.state==='retained'||shape.state==='changed'&&work.final===id)){
+        observations.push({topic:'imageShape',value:shape.value,at:dates.get(id)});
+      }
       const grade=adjustmentGrade(steps.flatMap(step=>step.adjustments));
       for(const [topic,value] of Object.entries(grade||{})){
         if(!value)continue;

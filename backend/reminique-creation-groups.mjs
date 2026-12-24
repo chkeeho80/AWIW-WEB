@@ -151,7 +151,7 @@ export function createImageGroups(context) {
       const complete=new Map([...roots].filter(([,root])=>!processed.has(root)));
       if(!complete.size)return;
       const ids=new Set([...complete.keys(),...complete.values()]);
-      const versions=new Map(db.prepare('SELECT id,signature,favorite FROM images WHERE id IN (SELECT value FROM json_each(?))')
+      const versions=new Map(db.prepare('SELECT id,signature,favorite,width,height FROM images WHERE id IN (SELECT value FROM json_each(?))')
         .all(JSON.stringify([...ids])).map(row=>[row.id,row]));
       if (versions.size===ids.size && current()) return {roots:complete,parents:links,changes,versions};
     };

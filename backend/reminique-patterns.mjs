@@ -23,7 +23,7 @@ export function patternControls(db) {
   return {hidden,update};
 }
 
-function direction(width,height) {
+export function direction(width,height) {
   if (![width,height].every(n=>Number.isSafeInteger(n) && n>0)) return;
   return width>height?'landscape':width<height?'portrait':'square';
 }

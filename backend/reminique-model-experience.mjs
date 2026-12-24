@@ -221,7 +221,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       openPhotoEdits(idea,initial.blocked)&&preferenceContext(surface,idea);
     let edits=[];
     if(scene&&scene!=='general'){
-      try{edits=await readGrades(scene,now());}
+      try{
+        const conditions=useContext('image',idea,initial.blocked);
+        edits=await readGrades(scene,now(),(memory,id)=>works.selectedEdit(memory,id,scene,conditions));
+      }
       catch(error){
         if(error.name==='AbortError')throw error;
         // Optional media may be offline. Keep independently recorded controls available.
