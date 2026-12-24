@@ -198,11 +198,11 @@ export function createWorkControls({open,settings,now}){
     if(body.work===undefined)return body.canvas===undefined&&body.scene===undefined&&body.confirm===undefined;
     return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
   }
-  function propose({surface,idea,work,scene,canvas,confirm,fixed,variation,voiceCues},choices,scope){
+  function propose({surface,idea,work,scene,canvas,confirm,fixed,variation,voiceCues},choices,scope,meaning){
     if(canvas)choices=choices.filter(c=>isExpression(c.field)||cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
-    const query=receiptKey([idea,fixed,voiceCues]);
+    const query=receiptKey([idea,fixed,voiceCues,meaning]);
     if(confirm){
       const offer=offers.get(confirm);
       offers.delete(confirm);
@@ -225,7 +225,7 @@ export function createWorkControls({open,settings,now}){
       if(!confirm&&!c.automatic)return c;
       if(c.field==='writtenDirection')return {...c,confirmed:true,voiceOffer:confirm};
       if(isExpression(c.field))return {...c,confirmed:true};
-      const receipt=remember(pending,{...base,field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
+      const receipt=remember(pending,{...base,...(meaning?{promptKey:receiptKey(idea)}:{}),field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
       return {...c,receipt};
     });
     if(!confirm&&items.length)return {choices:result,offer:remember(offers,{...base,query,items},30*60000)};
@@ -342,7 +342,7 @@ export function createWorkControls({open,settings,now}){
       const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||requestIntent(requestWords(text))!=='standard')continue;
       const context=preferenceContext(kind,text);
-      if(!context||p.mode&&p.context!==context)continue;
+      if(!context||p.mode&&p.context!==context||p.promptKey&&p.promptKey!==receiptKey(text))continue;
       const work=canvas?cardKey(after,item):projectKey(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
       const entry=changes.get(key)||{work,asset,kind,surface,canvas,context,scene:p.scene,field:p.field,item,prior};
       if(p.mode)entry.proposal=p;

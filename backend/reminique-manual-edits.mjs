@@ -305,7 +305,7 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
   const uses=infer&&readUses?.(db,blocked,now,filterKind,filterScene)||[];
   const patterns=uses.filter(r=>!isExpression(r.field)),expressionPatterns=uses.filter(r=>isExpression(r.field));
   const suggestions=useSuggestions(patterns,choices,groups,outcomes,controls);
-  if(filterKind)return {manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes,expressionPatterns};
+  if(filterKind)return {usePatterns:patterns,manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes,expressionPatterns};
   const confirmed=combinations.filter(c=>c.value!==undefined&&!c.state).map(summaryContext);
   return {manualEdits:manualEdits.map(summaryContext),editOutcomes:editOutcomes.map(summaryContext),
     ...(expressionPatterns.length?{expressionPatterns:expressionPatterns.map(summaryContext)}:{}),
@@ -349,20 +349,27 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
 
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
-export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false,edits=[]){
+export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false,edits=[],meaning){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const scene=preferenceContext(kind,idea);
   if(!scene)return [];
-  const {manualEdits,expressionPatterns}=editHistory(db,blocked,now,kind,scene,project,knownSettings(kind,idea,fixed),readUses);
+  const known=knownSettings(kind,idea,fixed);
+  const direct=editHistory(db,blocked,now,kind,scene,project,known,readUses);
+  // A hold, correction, weak or competing pattern in the actual context
+  // must not become permission to seek a different answer elsewhere.
+  if(meaning&&(direct.manualEdits.length||direct.editOutcomes.length||direct.expressionPatterns.length||direct.usePatterns.length))return [];
+  const {manualEdits,expressionPatterns}=meaning?
+    editHistory(db,blocked,now,kind,meaning,project,known,readUses):direct;
   const choices=[];
   for(const {field,topic,value,state} of manualEdits){
+    if(meaning&&state!=='observed')continue;
     if(Object.hasOwn(fixed,field)||value===undefined||!allowed(kind,field,blocked))continue;
     if(field!=='voice'&&!open.has(field==='seconds'?'duration':topic))continue;
     if(!compatible(topic,stated[topic],value))continue;
     choices.push({field,value,automatic:field!=='voice'&&style==='quiet'&&!state});
   }
-  if(includeExpressions){
+  if(includeExpressions&&!meaning){
     const draft=kind==='image'?{kind,prompt:idea}:{kind};
     choices.push(...expressionHints([...expressionPatterns,...edits],kind,idea,draft,blocked,stated));
   }

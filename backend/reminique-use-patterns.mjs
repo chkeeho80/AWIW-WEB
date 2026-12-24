@@ -189,7 +189,17 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     for(const row of result)if(verifyDirection||isExpression(row.field))row.state=useState(result,row);
     return result;
   }
-  return {bind,observe,read,forgetTarget,prunePending};
+  // Cheap upper bound only. Permission checks, independent dates, current
+  // asset versions and contradictory evidence still require a full read.
+  function recentScenes(db,scope,kind,time){
+    const rows=db.prepare(`SELECT s.scene FROM memory_use_actions a
+      JOIN memory_use_settings s USING(asset,field) WHERE a.at>? AND a.at<=? AND a.target<>'picked'
+      AND s.scope=? AND s.kind=? AND s.at>? GROUP BY s.scene,s.field,s.value
+      HAVING count(DISTINCT s.origin)>=2 AND count(DISTINCT a.target)>=2`)
+      .all(time-30*day,time,scope,kind,time-90*day);
+    return new Set(rows.map(r=>r.scene));
+  }
+  return {bind,observe,read,recentScenes,forgetTarget,prunePending};
 }
 
 function useState(rows,{kind,scene,field,value,firstDays,works,picked}){

@@ -396,7 +396,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             if(!automaticRelationship(reasons))return null;
             applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
             return info.preferences||{};
-          },readGrades);
+          },readGrades,assets.choiceSource,signal);
           return {data};
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));

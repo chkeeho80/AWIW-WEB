@@ -1,3 +1,4 @@
+import { meaningPlan, verifyMeaning } from './reminique-creation-meaning.mjs';
 import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
 import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
 import { receiptKey } from './reminique-keys.mjs';
@@ -192,7 +193,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     db.prepare('DELETE FROM memory_result_runs WHERE accepted<=?').run(cutoff);
     for(const table of timedTables)db.prepare(`DELETE FROM ${table} WHERE at<=?`).run(cutoff);
   }
-  async function recall(body,readStated,readGrades){
+  async function recall(body,readStated,readGrades,choiceSource,signal){
     if(!isWorkspaceRequest())throw failure(403);
     const {surface,idea}=body;
     if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
@@ -223,9 +224,31 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       }
     }
     const checkVoice=surface==='voice'&&body.work&&!body.canvas;
-    if(!checkVoice&&!choices.length&&!edits.length)return empty;
+    const fallback=!checkVoice&&!choices.length&&!edits.length;
+    const plan=fallback&&choiceSource&&meaningPlan(body);
+    let candidates;
+    const permitted=()=>surface==='image'?imageChoiceScope():surface==='video'?videoChoiceScope():musicChoiceScope();
+    if(fallback){
+      if(!plan||signal?.aborted||permitted()!==initial.scope||initial.blocked.has('legacyEdits')||
+          surface==='music'&&initial.blocked.has('musicGenre'))return empty;
+      const recent=results.uses.recentScenes(open(),initial.scope,surface,now());
+      candidates=plan.scenes.filter(scene=>recent.has(scene));
+      if(!candidates.length)return empty;
+    }
     const stated=await readStated();
     if(stated===null||reference.readPace().paceRevision!==paceRevision)return empty;
+    let meaning;
+    if(plan){
+      if(signal?.aborted||permitted()!==initial.scope)return empty;
+      const available=candidates.filter(candidate=>composerChoices(open(),initial.blocked,now(),surface,idea,
+        stated,'suggest',project,body.fixed,uses,false,[],candidate).length);
+      if(!available.length)return empty;
+      try{
+        meaning=await verifyMeaning(plan,choiceSource(),signal);
+      }catch{return empty;}
+      if(!available.includes(meaning)||signal?.aborted||reference.readPace().paceRevision!==paceRevision||
+         permitted()!==initial.scope)return empty;
+    }
     const written=checkVoice?await directions.recall(body.work,body.voiceCues):undefined;
     if(checkVoice&&reference.readPace().paceRevision!==paceRevision)return empty;
     const current=settings();
@@ -236,9 +259,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       if(proposal.choices[0]?.confirmed)directions.applied(body,written);
       return proposal;
     }
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits,meaning);
     if(checkVoice&&body.voiceCues)return controls.propose(body,eligible.filter(c=>fitsVoiceDial(body.voiceCues,c)),current.scope);
-    return controls.propose(body,eligible,current.scope);
+    return controls.propose(body,eligible,current.scope,meaning);
   }
   function report(body,signal,readEdits) {
     if (!isWorkspaceRequest()) throw failure(403);
