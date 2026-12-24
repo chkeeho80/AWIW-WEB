@@ -1,4 +1,4 @@
-import { requestWords, instructions, memoryDirective } from '../shared/reminique-reference.js';
+import { requestWords, instructions, memoryDirective, skipsMemory } from '../shared/reminique-reference.js';
 export { requestWords, instructions, skipsMemory } from '../shared/reminique-reference.js';
 import { openStyleTopics } from './reminique-style.mjs';
 
@@ -26,6 +26,21 @@ const resume=[
   /(?:이어서|마저)\s*(?:해|하|만들|진행|작업)|(?:이전|지난|같은)\s*(?:작품|프로젝트|작업).{0,16}이어/,
   /\b(?:pick up where|continue (?:from|the previous|my last|our last)|like (?:last time|before|the previous)|same as (?:last time|before))\b/i,
 ];
+// Limit assistance for this request without changing recording or stored
+// preferences. Bind the refusal to the recommendation, not another object.
+const declineSuggestion=/(?:추천|제안)[은을이도]?\s*(?:(?:좀|따로|이번엔|지금은|아예)\s*)?(?:하(?:지[는도]?|진)\s*[마말]|안\s*해(?:도\s*(?:돼|되|괜찮)|줘도\s*(?:돼|되))|필요\s*없|필요하지\s*않|됐어|없이(?!는)|그만|빼(?!지)|꺼(?!내)|끄고|금지|생략|제외)(?!\s*(?:하지|하진|지)\s*(?:마|말))/;
+const declineEnglish=/\b(?:(?:do not|don't|never)\s+(?:recommend|suggest)\b|stop (?:recommending|suggesting)\b|(?:no|without|skip|disable|turn off) (?:(?:any|more|your|setting|automatic) )*(?:suggestions?|recommendations?)\b)/i;
+const suggestOnly=/(?:추천|제안)만\s*(?:해|하|받|부탁)|자동(?:으로)?\s*적용(?:은|을)?\s*(?:하지\s*(?:마|말)|없이|금지)|\b(?:(?:suggest(?:ions?)?|recommend(?:ations?)?) only|only (?:suggest|recommend)|(?:do not|don't|never) (?:automatically apply|apply automatically)|no auto[- ]?apply)\b/i;
+export function recommendationMode(text){
+  const words=instructions(requestWords(text));
+  if(declineSuggestion.test(words)||declineEnglish.test(words))return 'off';
+  if(suggestOnly.test(words))return 'suggest';
+}
+
+export function skipsSuggestions(text){
+  return skipsMemory(text)||recommendationMode(text)==='off';
+}
+
 export function requestIntent(words){
   words=instructions(words);
   const directive=memoryDirective(words);

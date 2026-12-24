@@ -81,7 +81,7 @@ export function createImageGroups(context) {
   function stamp(excluded,tests) {
     return JSON.stringify([revision(),characters.get().ids,post.all(),[...excluded],[...tests]]);
   }
-  async function read({excluded,tests,signal,editLinks}) {
+  async function read({excluded,tests,signal,editLinks,selectEdits}) {
     signal?.throwIfAborted();
     if (live.closed) return;
     const key=stamp(excluded,tests);
@@ -91,6 +91,15 @@ export function createImageGroups(context) {
       JOIN images i ON i.id=p.image_id AND i.signature=p.signature WHERE p.provenance<>''`).all();
     const links=new Map(),digests=new Map(),changes=new Map();
     const receipt=db.prepare('SELECT image_id,signature,provenance FROM gallery_image_postprocessing WHERE image_id=? AND signature=?');
+    if(selectEdits){
+      const signatures=new Map(edits.map(row=>[row.image_id,row.signature]));
+      editLinks=selectEdits(id=>{
+        const signature=signatures.get(id);
+        if(!signature||excluded.has(id)||tests.has(revisionKey(id,signature)))return;
+        const row=receipt.get(id,signature);
+        if(row)try{return JSON.parse(row.provenance);}catch{ /* Skip an unreadable branch. */ }
+      });
+    }
     for (const {image_id:id,signature} of edits) {
       signal?.throwIfAborted();
       if (live.closed) return;

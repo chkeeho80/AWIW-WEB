@@ -62,7 +62,9 @@ export function createGalleryPreparation({db,deletionSources,metadataJobs,metada
   function clearPreparationTimer(){if(preparationTimer){preparationDelayMs>0?clearTimeout(preparationTimer):clearImmediate(preparationTimer);preparationTimer=null;}}
   async function prepareOne(){
     if(live.closed||deletionSources.size)return;
-    const availableSources=db.prepare("SELECT id FROM sources WHERE paused=0 AND status='ready' ORDER BY id").all();let next=null;
+    // Direct saves enqueue individual files without scanning the directory.
+    // Process only those queued rows. The folder itself remains unscanned.
+    const availableSources=db.prepare("SELECT id FROM sources WHERE paused=0 AND status IN ('ready','idle') ORDER BY id").all();let next=null;
     for(let i=0;i<availableSources.length;i++){
       const s=availableSources[preparationSourceCursor++%availableSources.length];
       next=db.prepare("SELECT p.image_id FROM preparation p INDEXED BY preparation_metadata_queue JOIN images i ON i.id=p.image_id WHERE p.source_id=? AND p.metadata_state='pending' AND i.availability='available' LIMIT 1").get(s.id)||db.prepare("SELECT p.image_id FROM preparation p INDEXED BY preparation_thumbnail_queue JOIN images i ON i.id=p.image_id WHERE p.source_id=? AND p.thumbnail_state='pending' AND i.availability='available' LIMIT 1").get(s.id);

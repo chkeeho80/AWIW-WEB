@@ -1,3 +1,4 @@
+import { pairEnabled, pairVisible } from '../shared/image-pair.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { imageEditNeedsPreparation } from './image-edit-assistance.js';
 import { pictureTopics } from './reminique-picture-evaluation.js';
@@ -244,10 +245,7 @@ export function takeOnePicture({approval,settings,environment}) {
       checked=true;
       const allowed=()=>{
         if (grant.manual) return true;
-        try {
-          return storage?.getItem('awiw.composer.image.reminique.pairs')!=='off' &&
-            !JSON.parse(storage?.getItem('awiw.reminique.star')||'{}')?.hidden;
-        } catch {return false;}
+        return pairEnabled(storage)&&pairVisible(storage);
       };
       if (!allowed()) return false;
       const verify=grant.manual?memoryData.intentPairs:memoryData.promptPairs;

@@ -244,10 +244,11 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     finally{if(own===lifecycle){loading=false;notify();}}
     if(own===lifecycle)await applyRequestedEntry(own);
   }
+  const canSuggest=snapshot=>!snapshot.pendingImage&&snapshot.workspace!=='edit-image'&&!hasAuthoredContent(snapshot);
   async function applyRequestedEntry(own){
     const win=root?.ownerDocument.defaultView,entry=requestedEntry(root,kind);
     if(!entry||own!==lifecycle||blocked())return;
-    const hash=win.location.hash;let applied=false;
+    const hash=win.location.hash;let applied=false,newIdea=false;
     if(entry.work){
       // Older recall links point at Create even for edit-only images. Keep mixed works on the requested screen.
       if(kind==='image'&&hash.startsWith('#composer/image?')){
@@ -261,12 +262,16 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     }
     else{
       const snapshot=await createSnapshot();if(own!==lifecycle||!snapshot||typeof snapshot!=='object')return;
+      // A new-work link saves straight away. Check the blank template before
+      // inserting its idea, without treating other saved/imported snapshots as fresh.
+      newIdea=hash.startsWith('#composer/')&&canSuggest(snapshot);
       const field=['image','video'].includes(kind)?'prompt':kind==='voice'?'text':'style';
       snapshot.draft={...snapshot.draft,[field]:entry.idea};
       applied=await createWork({snapshot});
     }
     if(applied&&own===lifecycle&&win.location.hash===hash){
       consumeWorkLink(win,['work','newWork','idea'],kind==='image'?entry.work:'');
+      if(newIdea)controls.fresh(appliedWorkId,Boolean(entry.idea.trim()));
     }
   }
   function unmount(){
@@ -318,7 +323,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
     capture();const previousDraft=draftWork,previousActive=draftActive,previousHome=home,previousApplied=appliedWorkId,previousId=state.activeId,previousOpen=[...state.openIds];
     const created={id:id(),title:title.slice(0,160),snapshot:copy(next),updatedAt:now(),saveKind:'auto'};
     draftWork=created;draftActive=true;home=false;appliedWorkId='';
-    controls.fresh(!hasAuthoredContent(next)&&!next.pendingImage&&next.workspace!=='edit-image'?created.id:undefined);
+    controls.fresh(canSuggest(next)?created.id:undefined);
     const finish=beginApply();paint();
     try{
       await installSnapshot(draftWork);

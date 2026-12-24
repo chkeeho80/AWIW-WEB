@@ -24,8 +24,8 @@ function nouns(ko,en){
   return new RegExp('(?<![가-힣])(?:'+ko+')(?='+suffix+'(?![가-힣]))|\\b(?:'+en+')\\b','g');
 }
 const people=nouns(
-  '인물(?:화|사진|샷)?|초상(?:화|사진)?|셀카|무용수|댄서|사람|행인|남자(?:아이)?|여자(?:아이)?|남성|여성|소녀|소년|아이|어린이|아기|학생|청년|노인|할머니|할아버지|연인|커플|가족|여행자|여행객|승객|직장인|관광객|가수|배우',
-  'people|persons?|(?:lone|human) figures?|men|man|women|woman|boys?|girls?|child(?:ren)?|kids?|bab(?:y|ies)|couples?|students?|travel(?:l)?ers?|passengers?|dancers?|musicians?|pedestrians?|selfies?|headshots?|someone|portraits?(?= (?:and|alongside|beside|of (?:him|her|me|us))\\b)');
+  '인물(?:화|사진|샷)?|초상(?:화|사진)?|셀카|무용수|댄서|사람|행인|남자(?:아이)?|여자(?:아이)?|남성|여성|소녀|소년|아이|어린이|아기|학생|청년|노인|할머니|할아버지|연인|커플|가족|여행자|여행객|승객|관객|관람객|직장인|관광객|가수|배우',
+  'people|persons?|(?:lone|human) figures?|men|man|women|woman|boys?|girls?|child(?:ren)?|kids?|bab(?:y|ies)|couples?|students?|travel(?:l)?ers?|passengers?|spectators?|audience|dancers?|musicians?|pedestrians?|selfies?|headshots?|someone|portraits?(?= (?:and|alongside|beside|of (?:him|her|me|us))\\b)');
 const landscape=nouns('풍경(?:화|사진)?|경치|경관|자연경관|전경|야경|파노라마',
   'scenery|landscapes?(?![- ](?:oriented|format|orientation|framing|mode|layout|aspect|frame|video|clip|image|picture|photo|canvas)\\b)|cityscapes?|seascapes?|panoramas?');
 const place=nouns(
@@ -77,13 +77,40 @@ function otherSubject(parts){
 // Match the visible action, not the performer's occupation, the music
 // or the subject of the conversation. A cut between actions is not a
 // reason to give one of them credit for the whole work.
-const dance=/(?<![가-힣])(?:춤(?:을)?\s*(?:[추춘출춰]|선보|보여|연습)|댄스|군무|안무(?!가)|춤(?=\s|$))|\b(?:danc(?:e|es|ing|ed)|choreography)\b/g;
+const dance=/(?<![가-힣])(?:춤(?:을)?\s*(?:[추춘출춰]|선보|보여|연습)|댄스|군무|안무(?!가)|(?:리듬|음악|박자)에 맞(?:춰|추어) (?:스텝(?:을)? 밟|발을 구르며 (?:회전|돌))|춤(?=\s|$))|\b(?:danc(?:e|es|ing|ed)|choreography|(?:performing )?steps to the (?:beat|rhythm))\b/g;
 const conversation=/(?<![가-힣])(?:대화|담소|수다|이야기(?:를)?\s*(?:하|나누|주고받)|얘기(?:를)?\s*(?:하|나누|주고받)|대사(?:를)?\s*주고받)|\b(?:conversations?|dialogues?|talking|chatting|conversing|(?:talks?|chats?) (?:to|with|together)|(?:having|have|has) a chat)\b/g;
+// A requested photograph and a photograph hanging on a wall have different
+// subjects. Mask the depicted actors only when the medium is itself a prop.
+const media=/\b(?:photos?|pictures?|posters?|paintings?|videos?) (?:of|showing) (?:[\w'-]+ ){0,5}(?:dancing|talking|chatting|dance|conversation)\b/g;
+function foreground(text){
+  return text
+    .replace(/(?:춤|댄스|안무|대화|담소|수다)[가-힣 ]{0,24}?(?:사진|영상|포스터|그림|화면)(?=[이가을를은는]?\s*(?:붙|걸려|인쇄|재생|틀어|참고|참조|보며|바라보|담긴))/g,' ')
+    .replace(media,(phrase,index,source)=>{
+      const before=source.slice(Math.max(0,index-24),index),after=source.slice(index+phrase.length);
+      return /\b(?:covered with|looking at|watching) $/.test(before)||
+        /^ (?:on (?:a |the )?(?:wall|screen|poster)|as (?:a )?reference)\b/.test(after)?' ':phrase;
+    });
+}
+
+// Read only the phrase attached to this occurrence. An earlier or observed
+// activity must not suppress a later performance of that same activity.
+const past=/^[을를이가은는]?\s*(?:(?:공연|연습|수업|무대|영상|장면|시간|촬영)[을를이가은는]?\s*)?(?:마치|마친|끝나|끝난|끝내|끝낸|종료|직후|후에|이후|본 (?:뒤|후)|(?:하|나누)?고 (?:난 )?(?:뒤|후))/;
+const observed=/^(?:(?:하|나누)?는 |을 나누는 )?(?:(?:한|두|세|여러) )?[가-힣]*(?:을|를)\s*(?:바라보|구경|지켜보|관람|감상|시청|보고 있)/;
+const backdrop=/^(?:(?:하|나누)?는 |을 나누는 )?(?:(?:한|두|세|여러) )?[가-힣]*\s*(?:배경에만|배경으로|배경에 두)/;
+function incidental(before,after){
+  if(/\b(?:after|before|following|watching|watches|observing|seeing) (?:(?:a|the|an|their|his|her|two|some|group of|people|friends|children|men|women|girls|boys|dancers?|man|woman|boy|girl) ){0,3}$/.test(before))return true;
+  const tail=after.trimStart();
+  if(past.test(tail)||observed.test(tail)||backdrop.test(tail))return true;
+  if(/^(?:하|나누)?던 [가-힣]+ (?:지금|이제|현재)/.test(tail))return true;
+  return /(?:뒤에서|배경에서|배경에만) (?:[가-힣]+ ){0,2}$/.test(before)&&/^[^.!?]{0,24}(?:앞에서는|전경에|주인공|초점)/.test(after);
+}
+
 function action(text,pattern){
   for(const hit of text.matchAll(pattern)){
     const before=text.slice(Math.max(0,hit.index-36),hit.index);
     const after=text.slice(hit.index+hit[0].length,hit.index+hit[0].length+40);
-    if(/(?:\b(?:about|discussing|sound of|listening to|watching|discuss|voiceover with|audio with) |(?:배경음|배경음악|음악|소리)으로 )$/.test(before))continue;
+    if(incidental(before,after))continue;
+    if(/(?:\b(?:about|discussing|sound of|listening to|discuss|voiceover with|audio with) |(?:배경음|배경음악|음악|소리)으로 )$/.test(before))continue;
     if(/^(?:에\s*(?:대해|관해|대한)|(?:의|를|을|가|이|은|는)?\s*(?:음악|곡|소리|목소리|사운드|음성|효과음|자막|내레이션|장르|영상만 보|없이|없[는게]|금지|제외))/.test(after)||
        /^[- ](?:music|track|song|floor|hall|studio|shoes?|audio|voice|sound|bubbles?|lights?|flames?|waves?|robot)\b/.test(after))continue;
     if(pattern===dance&&/^(?:화|홀|장르|곡|장(?!면)|음악|\s*배틀에\s*(?:관해|관한|대해|대한))/.test(after))continue;
@@ -105,7 +132,8 @@ export function sceneFor(kind,idea){
 // priority, abstain from both recall and learning instead of voting there.
 export function preferenceScene(kind,idea){
   if(kind!=='image'&&kind!=='video')return 'general';
-  const {text,parts}=readScene(idea,kind);
+  const {text:visibleText,parts}=readScene(idea,kind);
+  const text=foreground(visibleText);
   const human=evidence(text,people),view=evidence(text,landscape);
   const nonhuman=/(?:강아지|고양이|동물|로봇|불꽃|빛줄기|파도)|\b(?:dog|cat|robot|flames?|lights?|waves?)\b/.test(text);
   const visible=!!human||!(nonhuman||parts.some(p=>p.type==='exclude'&&evidence(p.text,people)));

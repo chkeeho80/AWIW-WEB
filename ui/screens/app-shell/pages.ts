@@ -64,14 +64,16 @@ export function createPages({ slot, address, toast, guests }: Shell) {
       const [module, memory, light] = await Promise.all([load(), guests.memory(), import('../../parts/create/stage.ts')]);
       const context = {
         ...tools, ...workDoors, chooseAsset, fetcher, storage: localStorage, sessionStorage, iconPath, watch: watchEnvironments, workStore: composerWorks,
-        workControls: memory.workControls(surface), preparation: (value: unknown) => builtinPreparationHint(readBuiltinPreparation(value)),
+        preparation: (value: unknown) => builtinPreparationHint(readBuiltinPreparation(value)),
         chooseFolder: (initialPath: string) => folder({ initialPath }), launcher: () => go('comfy', 'launcher'), ...extra(memory),
       } as Context;
       return (host, { restore }) => {
-        const made = module.mount(host, context, { restoreCurrent: restore }), screen = host.firstElementChild;
+        const workControls = memory.workControls(surface);
+        const made = module.mount(host, { ...context, workControls }, { restoreCurrent: restore }), screen = host.firstElementChild;
         // From one Create page to the next, the light of the room carries over.
         if (composer) light.carryLight(screen as Parameters<typeof light.carryLight>[0]);
-        return { made, ready: made.ready, close() { light.leaveLight(screen); made.unmount(); } };
+        const ready = Promise.resolve(made.ready).then(() => workControls.ready());
+        return { made, ready, close() { light.leaveLight(screen); made.unmount(); } };
       };
     }, service);
   }

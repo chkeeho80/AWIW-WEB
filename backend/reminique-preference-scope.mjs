@@ -1,12 +1,13 @@
-import { keyOf } from './reminique-keys.mjs';
+import { cardAnchor, keyOf } from './reminique-keys.mjs';
 import { preferenceScene } from './reminique-scene.mjs';
 import { requestWords } from './reminique-intent.mjs';
 
 // A Director board is one project, even with hundreds of shots. Keep the
 // second digest for card-level removal. Ordinary work keys stay compatible.
 export const projectKey=(surface,id)=>surface==='canvas'?'work:canvas:'+keyOf(surface,id):'work:'+keyOf(surface,id);
-export const legacyCardKey=(board,item)=>'work:canvas:'+keyOf('canvas',[board.id,item.id]);
-export const cardKey=(board,item)=>projectKey('canvas',board.id)+':'+keyOf('canvas',[board.id,item.id]);
+export const legacyCardKey=(board,item)=>'work:canvas:'+cardAnchor(board,item);
+export const canvasWorkKey=(boardKey,anchor)=>'work:canvas:'+boardKey+':'+anchor;
+export const cardKey=(board,item)=>canvasWorkKey(keyOf('canvas',board.id),cardAnchor(board,item));
 export function projectOf(asset){
   if(!asset.startsWith('work:'))return asset; // One Home output.
   if(asset.startsWith('work:canvas:')){

@@ -25,6 +25,22 @@ function closeOnEscape(event:KeyboardEvent){
   menu.parentElement?.querySelector<HTMLButtonElement>('.pair-toggle')?.focus();
 }
 
+function evidence(item:Suggestion){
+  const used=item.count?koEn(`함께 사용 ${item.count}회`,`Used together ${item.count}×`):koEn('함께 쓴 기록 없음','No shared history');
+  const signals=[...(item.terms?.slice(0,2)??[]),item.examples?.length&&koEn('비슷한 이미지','Visual match'),
+    item.byPictureChoice&&koEn('이전 선택 참고','Past picks'),used];
+  const c=item.creator;
+  const confirmed:string[]=[],mentioned:string[]=[];
+  if(c?.trigger)confirmed.push(koEn('트리거 일치','Trigger matched'));
+  if(c?.weight)(typeof c.weight==='number'?confirmed:mentioned).push(`LoRA ${c.weight}`);
+  if(c?.steps)(typeof c.steps==='number'?confirmed:mentioned).push(koEn(`${c.steps}스텝`,`${c.steps} steps`));
+  if(c?.cfg)(typeof c.cfg==='number'?confirmed:mentioned).push(`CFG ${c.cfg}`);
+  if(c?.caution)mentioned.push(koEn('주의사항 있음','Usage notes'));
+  return html`<span>${signals.filter(Boolean).join(' · ')}</span>
+    ${confirmed.length?html`<span>${koEn('제작자 안내','Creator guidance')} · ${confirmed.join(' · ')}</span>`:nothing}
+    ${mentioned.length?html`<span>${koEn('설명에 표기(참고용)','Description only')} · ${mentioned.join(' · ')}</span>`:nothing}`;
+}
+
 export function suggestionView(items:Suggestion[],currentModel:string,modelLabel:string,checking:boolean,
     choose:(item:Suggestion)=>void,approve:(()=>void)|undefined,dismiss:()=>void){
   const n=items.length,first=items[0];
@@ -48,12 +64,11 @@ export function suggestionView(items:Suggestion[],currentModel:string,modelLabel
         <label class="switch">${koEn('파일명','File names')}<input type="checkbox" role="switch"></label>
       </div>
       ${items.map((item,i)=>{
-        const used=item.count?koEn(`함께 사용 ${item.count}회`,`Used together ${item.count}×`):koEn('함께 쓴 기록 없음','No shared history');
         return html`<button class="pair-row" ?disabled=${checking} @click=${()=>choose(item)}>
           <span class="pair-copy">
             <strong>${loras[i]}</strong>
             ${common?nothing:html`<span>${bases[i]}</span>`}
-            <span>${[...(item.terms?.slice(0,2)??[]),used].join(' · ')}</span>
+            ${evidence(item)}
           </span>
           <span class="pair-action">${koEn('새 작업','New draft')}${stageIcon('arrow-up-right')}</span>
         </button>`;

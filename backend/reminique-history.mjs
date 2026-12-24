@@ -1,4 +1,5 @@
 import { keyOf, receiptKey } from './reminique-keys.mjs';
+import { canvasEdits, cardReader } from './reminique-canvas-activity.mjs';
 import { recentChanges, trackedFields } from './reminique-work-activity.mjs';
 import { createHistoryRecovery, historyTransaction } from './reminique-history-recovery.mjs';
 import { DatabaseSync } from 'node:sqlite';
@@ -6,7 +7,7 @@ import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { creationGraph } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
-import { filmImageReferences, linkRoles, liveWork } from './reminique-references.mjs';
+import { filmImageReferences, linkRoles, liveWork, videoProjects } from './reminique-references.mjs';
 import { independentChoice, independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
@@ -36,7 +37,7 @@ function project(kind, state, resolve) {
     items=state.works;
     graph.edits(state);
   } else if (kind==='video') {
-    items=state?[state]:[];
+    items=videoProjects(state);
     graph.videos(items,resolve);
   } else if (kind==='canvas') {
     items=state?[state]:[];
@@ -72,7 +73,7 @@ function changedFields(kind,a,b,linked) {
     !isDeepStrictEqual(first?.[key],second?.[key])).join(',');
 }
 
-function changes(kind, previous, current, started) {
+function changes(kind, previous, current, started, resolve, madeFrom) {
   const events=[];
   for (const [key,next] of current) {
     if (next.deleted) continue;
@@ -108,6 +109,10 @@ function changes(kind, previous, current, started) {
     }
     if (old && !old.deleted) {
       // Ignore timestamps, tab order, active selections, preview and render progress.
+      if(kind==='canvas'){
+        canvasEdits(old.source,next.source,'w:'+key,events,resolve,madeFrom);
+        continue;
+      }
       const fields=changedFields(kind,old.source,next.source,linked);
       if (fields) add('edited','','',fields);
     }
@@ -142,6 +147,8 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
           action TEXT NOT NULL, asset TEXT NOT NULL, was TEXT NOT NULL, now TEXT NOT NULL,
           anchor TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS memory_by_owner ON memory_events(owner,seq);
+        CREATE INDEX IF NOT EXISTS memory_by_card ON memory_events(owner,anchor,seq) WHERE action='edited' AND anchor<>'';
+        CREATE INDEX IF NOT EXISTS memory_canvas_results ON memory_events(seq) WHERE action='canvasResult';
         CREATE INDEX IF NOT EXISTS memory_by_asset ON memory_events(asset,seq);
         CREATE UNIQUE INDEX IF NOT EXISTS memory_film_source ON memory_events(anchor) WHERE action='film';
         CREATE UNIQUE INDEX IF NOT EXISTS memory_picks ON memory_events(owner,anchor) WHERE action='picked';
@@ -236,7 +243,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   // Invalidate in-flight work reads even on an unrecorded or failed save.
   let workVersion=0,forecastCommit;
-  function commit(kind,before,after,resolve) {
+  function commit(kind,before,after,resolve,madeFrom) {
     workVersion++;
     const events=record(since=>{
       const previous=project(kind,before,resolve),current=project(kind,after,resolve);
@@ -245,7 +252,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
           try{modelExperience.forgetTarget('w:'+key);}catch{ /* Optional use evidence. */ }
         }
       }
-      return changes(kind,previous,current,since);
+      return changes(kind,previous,current,since,resolve,madeFrom);
     },kind);
     if(events)try { forecastCommit?.(kind,before,after,events); }
     catch { /* A missing cue must never change the saved work or its journal. */ }
@@ -345,7 +352,7 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     const since=brief&&patterns?.since;
     const choices=!replay && query.get('view')==='choices'?choiceList(cursor?Number(cursor.slice(1)):Infinity):null;
     if (choices && cursor.startsWith('p')) throw failure('Invalid choice cursor.');
-    const items=[], rooms=new Map();
+    const items=[], rooms=new Map(),card=cardReader(db);
     const conversations=new Map(), films=new Map();
     for (const s of sources) {
       if ((s.kind==='attachment'||s.kind==='preview') && graph.assets.has(s.asset))
@@ -382,6 +389,11 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         point={id:row.owner,name:output.name,kind:output.media};
       }
       const item={at:row.at,point,action:row.action,was:row.action==='picked'?'':row.was||'',now:row.now||'',prior};
+      if((row.action==='edited'||row.action==='canvasResult')&&row.anchor){
+        const change=point.type==='canvas'&&card(row);
+        if(!change)return;
+        Object.assign(item,change,{was:''});
+      }
       if (row.action==='cast') {
         const character=graph.summaries.get(row.anchor);
         if (character?.kind!=='character') return;

@@ -4,7 +4,7 @@ import { openRecommendedPair } from './reminique-pair-draft.js';
 import { wantsImagePair } from '../shared/reminique-pair-intent.js';
 import { chooseOnePicture, pictureChoiceNote } from './reminique-one-picture.js';
 
-import {preference,pairEnabled,pairVisible,setPairEnabled,pairText,otherPairs} from '../shared/image-pair.js';
+import {watchSuggestions,pairEnabled,pairVisible,setPairEnabled,pairText,otherPairs} from '../shared/image-pair.js';
 
 export function mountAssistantPairs({host,field,dock,context,fetcher,L,esc,toast}) {
   const win=host.ownerDocument.defaultView,controller=new win.AbortController();
@@ -215,10 +215,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
   },{signal});
   host.addEventListener('input',schedule,{signal});
   doc.addEventListener('visibilitychange',()=>{if (doc.hidden) clear();},{signal});
-  win.addEventListener('storage',event=>{
-    if (event.key===preference || event.key===null) toggle.checked=enabled();
-    sync();
-  },{signal});
+  watchSuggestions(win,signal,()=>{toggle.checked=enabled();clear();},true);
   signal.addEventListener('abort',()=>{clear();notice?.remove();panel.remove();},{once:true});
   return {sync,attachOption,clear,canAdvise(){
     const work=read();

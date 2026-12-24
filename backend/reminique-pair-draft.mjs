@@ -20,9 +20,11 @@ const unavailable = status=>({status});
 
 // Only the digest goes to the UI. Resolve the recommendation again on click,
 // including its source revision, current permission scope and both live files.
+export const pairRecipeId=base=>recipes.get(base.group)?.[base.family];
+
 export function pairChoice(context,slot,base,lora) {
   if (!usable(base) || !usable(lora) || lora.group!=='loras' || base.family!==lora.family) return;
-  const recipeId=recipes.get(base.group)?.[base.family];
+  const recipeId=pairRecipeId(base);
   if (typeof recipeId!=='string') return;
   const token=receiptKey([context,slot,recipeId,base.id,base.fileRevision,lora.id,lora.fileRevision]);
   return {token,recipeId,base,lora};

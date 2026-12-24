@@ -1,3 +1,4 @@
+import { pairRecipeId } from './reminique-pair-draft.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { sceneImageModels } from './reminique-image-knowledge.mjs';
 import { independentEvents } from './reminique-choice-origin.mjs';
@@ -13,7 +14,7 @@ const key=(room,message,asset)=>JSON.stringify([room,message,asset]);
 
 // A saved reference and picking one of several alternatives are different
 // observations. Keep only live memberships, without opening conversation text.
-export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,onImageWork,libraryOrigin,now=Date.now()}) {
+export async function pictureSignals({db,creations,conversations,dataDir,signal,signalIds,imageGroups,editMemory,excluded,onImageWork,selectEdits,libraryOrigin,now=Date.now()}) {
   const graph=creationGraph({onImageWork,videoInputs:libraryOrigin && 'image'}), picks=new Map(), uses=new Map();
   const recent=db.prepare(`SELECT owner,anchor,asset,was FROM memory_events
     WHERE action='picked' AND at>=? AND at<=?${independentEvents(db)} ORDER BY seq DESC LIMIT 2001`)
@@ -45,7 +46,8 @@ export async function pictureSignals({db,creations,conversations,dataDir,signal,
     for(const id of uses.keys())if(!allowed.has(id))uses.delete(id);
     for(const id of picks.keys())if(!allowed.has(id))picks.delete(id);
   }
-  const snapshot=await imageGroups?.({excluded,tests,signal});
+  const snapshot=await imageGroups?.({excluded,tests,signal,
+    ...(selectEdits&&{selectEdits:read=>selectEdits(referenced,read)})});
   const memory=editMemory?.resolve(snapshot,picks,referenced,partial);
   const decisions=()=>snapshot?.() ? memory : undefined;
   return {referenced,picks,uses,partial:!!partial,tests,decisions,get groups(){return snapshot?.();}};
@@ -55,8 +57,8 @@ const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(
 
 // History, visual examples and shared counts must all use the same current
 // relationship documents. Bind the library parameters before the exclusions.
-export function pairingScope(excluded) {
-  const scope=libraryPictures();
+export function pairingScope(excluded,options) {
+  const scope=libraryPictures('image',options);
   return {sql:`${scope.sql}
     AND i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}
     AND d.revision=${GALLERY_RELATIONS_REVISION} AND d.signature=i.signature AND d.metadata_revision=i.metadata_revision
@@ -175,17 +177,20 @@ export function visualPairing({db,asset,excluded,experience,lookup,baseId,family
   // These are conservative cosine cutoffs for the current WeMM index, not
   // confidence percentages. Small indexes can have no useful neighbor at all.
   const ranked=[...sources.values()].sort((a,b)=>b.score-a.score||a.id.localeCompare(b.id));
-  const closest=distinctWorks(ranked,groups).slice(0,5).filter(row=>row.score>=0.55 && row.score>=ranked[0].score-0.08);
-  for (const source of closest) {
-    if (verify && !verify(source)) continue;
+  let bestScore,accepted=0;
+  for (const source of distinctWorks(ranked,groups)) {
+    if (accepted===5 || source.score<0.55 || (bestScore!==undefined && source.score<bestScore-0.08)) break;
     const models=source.models.map(lookup);
     if (models.some(m=>!m)) continue;
     const bases=models.filter(m=>m.group==='checkpoints'||m.group==='diffusion');
     if (bases.length!==1) continue;
     const [base]=bases;
     if (!base.family || (baseId && base.id!==baseId) || (family && base.family!==family)) continue;
-    for (const lora of models) {
-      if (lora.group!=='loras' || lora.family!==base.family) continue;
+    const loras=models.filter(m=>m.group==='loras' && m.family===base.family);
+    if (!pairRecipeId(base) || !loras.length || (verify && !verify(source))) continue;
+    bestScore??=source.score;
+    accepted++;
+    for (const lora of loras) {
       const key=JSON.stringify([base.id,lora.id]);
       if (!pairs.has(key)) pairs.set(key,{base:base.file,file:lora.file,family:base.family,loraId:lora.id,baseId:base.id,
         examples:[],selected:0,references:0,score:source.score,key});

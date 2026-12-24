@@ -102,7 +102,7 @@ class CreateImage extends LitElement {
     if(!imageWorkSupportsWorkspace(initial,'create'))initial={};
     this.deck=new SettingsDeck(this.root,()=>{this.category='';this.requestUpdate();return this.updateComplete});
     this.s=new ImageSession(initial,ctx.fetcher,persist=>persist?this.save():this.requestUpdate(),apply=>this.session.fillDefaults(apply));
-    this.suggestions=new ImageSuggestions(ctx.storage,ctx.fetcher,()=>this.requestUpdate());
+    this.suggestions=new ImageSuggestions(ctx.storage,ctx.fetcher,()=>this.requestUpdate(),this.lifetime.signal);
     this.remix=new PhotoRemix(ctx.fetcher,()=>this.requestUpdate());
     const s=this.s;
     const options={

@@ -1,3 +1,4 @@
+import { libraryAnalysis, analysisRequest, showAnalysis } from '../ui/parts/reminique/visual-build.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { scenePairings } from './reminique-scene-pairs.js';
 
@@ -27,23 +28,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
       <button type="button" data-index>${L('분석 시작','Analyze')}</button>
       <button type="button" data-stop hidden>${L('중지','Stop')}</button>
     </div>
-    <div class="rma-build" hidden>
-      <div>
-        <strong>${L('기존 그림 · 백그라운드 분석','Library · Background analysis')}</strong>
-        <select data-amount aria-label="${L('분석할 일반 그림 범위','Library image selection')}">
-          ${[12,100,1000].map(n=>`<option value="${n}">${L('최근 등록 '+number(n)+'장',number(n)+' newest')}</option>`).join('')}
-          <option value="all">${L('현재 일반 그림 전체','All current library pictures')}</option>
-        </select>
-        <button type="button" data-build="build">${L('한가할 때 분석','Start when idle')}</button>
-        <button type="button" data-build="pause" hidden>${L('일시 정지','Pause')}</button>
-        <button type="button" data-build="resume" hidden>${L('이어가기','Resume')}</button>
-        <button type="button" data-build="cancel" hidden>${L('남은 분석 취소','Cancel remaining')}</button>
-      </div>
-      <progress hidden aria-label="${L('기존 그림 분석 진행률','Library analysis progress')}"></progress>
-      <span role="status"></span>
-      <small>${L('미분석 일반 그림만 이 PC에서 처리해요. 미리보기가 없으면 원본을 읽어요. 창을 닫아도 계속되고 앱을 다시 열면 이어져요.',
-        'Only unindexed library images on this device. Uses previews when available, otherwise originals. Continues after closing this panel and resumes on app restart.')}</small>
-    </div>
+    ${libraryAnalysis(L,number)}
     <div class="rma-maintenance" hidden>
       <button type="button" data-renew role="switch" aria-checked="false"><i></i>${L('변경된 그림 자동 갱신','Refresh changed images')}</button>
       <span></span>
@@ -76,7 +61,9 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
       if (result.enabled===false) info=result;
       else {
         const same=result.build.job===info.build.job;
-        if (!same || result.build.state!=='running') {
+        const caughtUp=result.build.continuous && result.build.added+result.build.skipped===result.build.total &&
+          result.build.total!==selection.added+selection.skipped;
+        if (!same || result.build.state!=='running' || caughtUp) {
           const updated=await request('status');
           if (busy || signal.aborted || snapshot!==info || selection!==info.build) return;
           info=updated;
@@ -106,33 +93,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
   }
   function buildControls() {
     clearTimeout(poll);
-    const b=info?.build;
-    $('.rma-build').hidden=!info?.enabled || !b;
-    if (!info?.enabled || !b) return;
-    const running=b.state==='running', paused=b.state==='paused', active=running || paused;
-    const recording=info.refresh.recording;
-    $('[data-amount]').hidden=$('[data-build="build"]').hidden=active;
-    $('[data-build="pause"]').hidden=!running;
-    $('[data-build="resume"]').hidden=!paused;
-    $('[data-build="cancel"]').hidden=!active;
-    $('[data-build="build"]').disabled=$('[data-build="resume"]').disabled=busy || !recording || !info.ready;
-    const meter=$('.rma-build progress');
-    meter.hidden=!active;
-    meter.max=b.total||1;
-    meter.value=(b.added||0)+(b.skipped||0);
-    const lines=[];
-    if (running) lines.push(L('한가할 때 진행', 'Runs when idle'));
-    if (paused) lines.push(L('일시 정지됨','Paused'));
-    if (b.state==='complete') lines.push(b.total ? L('분석 종료','Finished') : L('대상 그림 없음','No eligible pictures'));
-    if (b.state==='cancelled') lines.push(L('남은 분석 취소됨','Remainder cancelled'));
-    if (b.total) {
-      lines.push(number(meter.value)+' / '+number(b.total),L('추가 '+number(b.added)+'장',number(b.added)+' added'));
-      if (b.previews) lines.push(L('미리보기 사용 '+number(b.previews)+'장',number(b.previews)+' from previews'));
-      if (b.skipped) lines.push(L('건너뜀 '+number(b.skipped)+'장',number(b.skipped)+' skipped'));
-    }
-    if (!recording) lines.push(L('기억 기록이 꺼져 있어요','Memory recording is off'));
-    if (!info.ready) lines.push(L('WeMM 확인 필요','Check WeMM'));
-    $('.rma-build span').textContent=lines.join(' · ');
+    const running=showAnalysis({$,L,number,info,busy});
     if (running && !busy && !signal.aborted) poll=setTimeout(progress,4000);
   }
   function controls() {
@@ -322,7 +283,7 @@ export function mountAssetKnowledge({body,state,signal,thumbnail,esc,L}) {
     });
     else if (el.dataset.build) void run(async()=>{
       const action=el.dataset.build, value=$('[data-amount]').value;
-      const args=action==='build' ? {amount:value==='all'?value:Number(value)} : {job:info.build.job};
+      const args=analysisRequest(action,value,info.build.job);
       info.build=await request(action,args);
       if (action!=='build') info=await request('status');
     });

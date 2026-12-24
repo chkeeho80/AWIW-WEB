@@ -1,3 +1,4 @@
+import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { createRenderMemory, imageIntent, setupRenderMemory } from './reminique-render-memory.mjs';
@@ -8,7 +9,7 @@ import { setupMusicChoices } from './reminique-music-choices.mjs';
 import { setupVoiceChoices } from './reminique-voice-choices.mjs';
 import { setupSfxChoices } from './reminique-sfx-choices.mjs';
 import { setupImageChoices } from './reminique-image-choices.mjs';
-import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent } from './reminique-expression.mjs';
+import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent, openPhotoEdits } from './reminique-expression.mjs';
 import { randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
 import { BRAIN_ORDER } from './ai-brain.mjs';
@@ -16,8 +17,9 @@ import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { HOME_MEDIA_MODELS } from './home-media.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createWorkResults } from './reminique-work-results.mjs';
-import { createWorkControls } from './reminique-work-controls.mjs';
-import { requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
+import { createWorkControls, feedbackKey } from './reminique-work-controls.mjs';
+import { preferenceContext } from './reminique-preference-scope.mjs';
+import { recommendationMode, requestIntent, requestWords, skipsMemory } from './reminique-intent.mjs';
 import { pictureTargets } from './reminique-picture.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
@@ -92,6 +94,7 @@ export function setupModelExperience(db) {
   setupAssessment(db);
   setupDraftPairs(db);
   setupManualEdits(db);
+  setupCanvasForecasts(db);
   setupEditLimits(db);
   setupCorrectionChoices(db);
   setupWriter(db);
@@ -173,7 +176,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
-  const timedTables=['memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes',
+  const timedTables=['memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts','memory_canvas_exposures',
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {
@@ -186,23 +189,43 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     db.prepare('DELETE FROM memory_result_runs WHERE accepted<=?').run(cutoff);
     for(const table of timedTables)db.prepare(`DELETE FROM ${table} WHERE at<=?`).run(cutoff);
   }
-  async function recall(body,readStated){
+  async function recall(body,readStated,readGrades){
     if(!isWorkspaceRequest())throw failure(403);
     const {surface,idea}=body;
     if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
         (surface==='voice'&&idea!=='')||!controls.validRecall(body))throw failure(400);
     const empty={choices:[]};
-    if(requestIntent(requestWords(idea))!=='standard')return empty;
+    const mode=recommendationMode(idea);
+    if(mode==='off'||requestIntent(requestWords(idea))!=='standard')return empty;
     const initial=settings();
     if(!initial.active)return empty;
+    const {pace,paceRevision}=reference.readPace();
+    if(pace==='manual')return empty;
     const project=controls.project(body);
-    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},initial.style,project,body.fixed,readUses,!!body.work);
-    if(!choices.length)return empty;
+    // Re-read at confirmation: withdrawal, changed settings and expired
+    // evidence must invalidate an outstanding offer before a receipt is issued.
+    const uses=body.canvas?(db,blocked,time,kind,scene)=>[
+      ...readUses(db,blocked,time,kind,scene),
+      ...canvasAdoptions(db,blocked,time,kind,scene,project,work=>feedbackKey(work,undefined,initial.scope),results.permitted)
+    ]:readUses;
+    const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},mode??initial.style,project,body.fixed,uses,!!body.work);
+    const scene=readGrades&&surface==='image'&&body.work&&!body.canvas&&
+      openPhotoEdits(idea,initial.blocked)&&preferenceContext(surface,idea);
+    let edits=[];
+    if(scene&&scene!=='general'){
+      try{edits=await readGrades(scene,now());}
+      catch(error){
+        if(error.name==='AbortError')throw error;
+        // Optional media may be offline. Keep independently recorded controls available.
+      }
+    }
+    if(!choices.length&&!edits.length)return empty;
     const stated=await readStated();
+    if(stated===null||reference.readPace().paceRevision!==paceRevision)return empty;
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,current.style,project,body.fixed,readUses,!!body.work);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal,readEdits) {
@@ -232,14 +255,15 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
     prune(db);
-    const {active,enabled,recording,revision,blocked} = settings();
+    const {active,enabled,recording,revision,blocked,scope} = settings();
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
     const hasRecords = !!summary.items.length || !!db.prepare(allTables.map(table=>'SELECT 1 FROM '+table)
       .join(' UNION ALL ')+' LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
-    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
+    const forecasts=canvasScores(db,{scope,blocked},now());
+    return {active,enabled,recording,revision,hasRecords,writerMode,...(forecasts.length?{canvasForecasts:forecasts}:{}),...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
@@ -249,7 +273,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if (!isWorkspaceRequest() || skipsMemory(idea)) return;
     try {
       const initial=settings();
-      const {scope,blocked,style} = initial;
+      const {scope,blocked} = initial;
+      const style=recommendationMode(idea)??initial.style;
       if (!scope) return;
       let guidance,offer,compare,reminder,creativeTask;
       const finish = (proposal,brain,checks=[],verified=[]) => {
@@ -292,7 +317,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       finish.compare=(intent,{prompt,instruction})=>{
         compare=proposal=>measureDraftCues(proposal.kind||'image',idea,intent,{prompt,instruction},proposal);
       };
-      if (requestIntent(requestWords(idea)) !== 'standard') return finish;
+      if (style==='off'||requestIntent(requestWords(idea)) !== 'standard') return finish;
       finish.guide=(task,medium)=>{
         creativeTask=task;
         task.selectObservations=(items,topics)=>{

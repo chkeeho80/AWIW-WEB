@@ -49,6 +49,17 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const works=createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
+    creatorAI:pairHost?.creatorPage && {
+      discover:(signal,run)=>dreams?.discover(signal,run),
+      ask:options=>aiBrain.ask(options)
+    },
+    creatorCatalog:pairHost?.creatorPage && {page:pairHost.creatorPage,subscribe:pairHost.library.subscribe},
+    creatorSource:pairHost?.creatorSource && (id=>{
+      const model=pairHost.library.getModel(id);
+      // Only a removed library record is null. An offline file or an
+      // unverified provider match must keep its last analysis on disk.
+      return model===null?null:pairHost.creatorSource(model);
+    }),
     recording:memoryHistory?.recording});
   const editMemory=createEditMemory(db);
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource,
@@ -64,6 +75,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
   const signals={db,conversations,creations,dataDir,excluded,editMemory,libraryOrigin,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
+    imageChoiceScope:memoryHistory?.modelExperience?.imageChoiceScope,
     lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
     outcomes:memoryHistory?.imageChoices?.outcomes};
   dreamHost?.onYield?.(()=>{
@@ -185,6 +197,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }
     return { items, next: null };
   }
+  function automaticRelationship(reasons){
+    if(!continuity?.enabled())return null;
+    const relationship=reasons?.relationship;
+    return relationship&&!relationship.quietUntil?relationship:null;
+  }
   async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
     const paused={status:'paused'};
     if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
@@ -193,11 +210,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     // Recheck the permission and current journal after reading history and
     // after resolving files. A manual search ticket is never interchangeable.
     const scope=()=>{
-      const current=combinationScope(),{pace,paceRevision}=reference.readPace();
-      if (!current || !continuity.enabled() || pace==='manual') return null;
+      const current=combinationScope();
+      const {pace,paceRevision}=reference.readPace();
+      if (!current || pace==='manual') return null;
       if (revision!==undefined && revision!==reference.read().revision) return null;
-      const relationship=reasons.read().relationship;
-      if (!relationship || relationship.quietUntil) return null;
+      const relationship=automaticRelationship(reasons.read());
+      if (!relationship) return null;
       const epoch=assets.promptScope();
       return epoch==null ? null : JSON.stringify(['prompt',current,epoch,paceRevision,relationship.revision]);
     };
@@ -219,6 +237,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       return result.recipes||[];
     },
     // Internal only. The general MCP observation API remains aggregate-only.
+    creatorKnowledge:assets.creatorKnowledge,
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
       if (path==='/api/reminique/asset-knowledge') {
@@ -357,14 +376,27 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           return {data:version===memoryHistory.workVersion?.()?data:{items:[],processes:[],partial:true}};
         }
         if(body?.action==='compose'){
+          const readGrades=async(scene,now)=>{
+            // A new draft can autosave while its references are being read.
+            // Rebuild once from current owners, never combine two snapshots.
+            const read=selectEdits=>pictureSignals({...signals,signal,selectEdits,now});
+            for(let attempt=0;attempt<2;attempt++){
+              const version=memoryHistory.workVersion();
+              const edits=await editMemory.directions(scene,now,read);
+              signal?.throwIfAborted();
+              if(edits&&version===memoryHistory.workVersion())return edits;
+            }
+            return [];
+          };
           const data=await memoryHistory.modelExperience.recall(body,async()=>{
             const talks=await conversations();
             signal?.throwIfAborted();
             const info={hidden:controls.hidden(),items:[]};
-            const reasons=talks.reasons?.read(info.hidden,false);
+            const reasons=talks.reasons?.read(info.hidden);
+            if(!automaticRelationship(reasons))return null;
             applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
             return info.preferences||{};
-          });
+          },readGrades);
           return {data};
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));
@@ -456,6 +488,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (history && !flashback && !brief && method==='PUT') {
         if (trends) return {data:controls.update(body||{})};
         const data=memoryHistory.setRecording(body?.recording);
+        assets.creatorKnowledge.refresh();
         if (!data.recording) assets.activity();
         return {data};
       }

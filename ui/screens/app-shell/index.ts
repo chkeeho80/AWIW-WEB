@@ -25,7 +25,7 @@ import { Slot } from './slot.ts';
 /** Sections whose pages are drawn again when only the query of their address changes. */
 const READS_QUERY = ['composer', 'edit', 'director', 'activity', 'tasks'];
 /** Going back to a used link can meet the same address: these pages look at it again. */
-const TAKES_LINKS = ['composer/image', 'edit/image', 'edit/video'];
+const TAKES_LINKS = ['composer', 'edit'];
 
 export function startApp(guests: Guests) {
   startMotion();
@@ -114,8 +114,8 @@ export function startApp(guests: Guests) {
   addEventListener('awiw:languagechange', () => { notices.clear(); address.follow({ again: true, keep: true }); });
   addEventListener('hashchange', () => { address.follow(); slot.view?.moved?.(); });
   addEventListener('popstate', () => {
-    const { route } = pageAt(location.hash.slice(1).split('?')[0]!);
-    address.follow({ again: route === shown?.route && TAKES_LINKS.includes(route) });
+    const { route, section } = pageAt(location.hash.slice(1).split('?')[0]!);
+    address.follow({ again: route === shown?.route && TAKES_LINKS.includes(section.id) });
     slot.view?.moved?.();
   });
   addEventListener('pagehide', () => notices.clear());

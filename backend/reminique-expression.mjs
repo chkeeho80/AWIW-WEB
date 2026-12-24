@@ -1,6 +1,7 @@
 import { expressionFields,isExpression,varyExpression,withExpression } from '../shared/reminique-expression-fields.js';
 import { requestIntent,requestWords } from './reminique-intent.mjs';
 import { parseLine } from './reminique-voice.mjs';
+import { styleFields } from '../shared/reminique-style-fields.js';
 import { openStyleTopics,styleCues } from './reminique-style.mjs';
 import { preferenceContext } from './reminique-preference-scope.mjs';
 import { paletteOf } from './reminique-palette.mjs';
@@ -33,8 +34,16 @@ const occupied={
   delivery:/말투|목소리로|화난|슬프|슬픈|무뚝뚝|조용|감정|활기|단호|진지|차분|\b(?:tone|whisper|softly|angry|emotion|calm|sad|firmly|expressionless|excited)\b/i,
   distance:/거리|근접|원거리|\b(?:distance|foreground|background|close|near|far)\b/i,
 };
-const styleTopic={palette:'pickedImagePalette',light:'pickedLighting',shot:'pickedShot',camera:'pickedMotion',dynamics:'pickedMusicArc'};
 const styleKeys=Object.keys(expressionFields);
+const photoEdits=styleKeys.filter(field=>styleFields[field]?.source==='edit');
+const styleTopic={palette:'pickedImagePalette',light:'pickedLighting',shot:'pickedShot',camera:'pickedMotion',dynamics:'pickedMusicArc',
+  ...Object.fromEntries(photoEdits.map(field=>[field,field]))};
+export function openPhotoEdits(idea,blocked){
+  const text=directive('image',idea);
+  if(!text||negative.test(text)||personal.test(text))return false;
+  const open=openStyleTopics(['imageShape'],text);
+  return photoEdits.some(field=>open.includes(field)&&expressionAllowed('image',field,blocked));
+}
 const values=(key,text)=>Object.keys(expressionFields[key].values).filter(v=>patterns[v]?.test(text));
 const tone=/따뜻한\s*(?:색|톤)|웜톤|난색|붉은|붉게|주황|빨간|\b(?:warm (?:colou?rs?|tones?|palette)|orange|red)\b/i;
 const cold=/차가운\s*(?:색|톤)|쿨톤|한색|푸른|파란|파랑|청색|\b(?:cool (?:colou?rs?|tones?|palette)|blue)\b/i;
@@ -120,6 +129,7 @@ export function expressionHints(rows,kind,idea,draft,blocked,prior={}){
     const topic=field==='palette'&&kind==='video'?'pickedVideoPalette':styleTopic[field];
     if(topic&&(!open.includes(topic)||prior[topic]!=null))continue;
     if(field==='palette'&&(prior.photoTemperature||prior.videoSaturation))continue;
+    if(field==='photoTemperature'&&(prior.pickedImagePalette||hints.some(h=>h.field==='palette')||tone.test(text)||cold.test(text)))continue;
     if(field==='delivery'&&(prior.voiceTone||expressionText(draft).trim()))continue;
     const item={field,value:row.value,automatic:false};
     if(withExpression(kind,expressionText(draft),[...hints,item]).length>limit)continue;
@@ -127,7 +137,8 @@ export function expressionHints(rows,kind,idea,draft,blocked,prior={}){
     if(hints.length===3)break;
   }
   if(!keep.test(text))for(const hint of hints){
-    const value=alternatives[hint.value];
+    const value=photoEdits.includes(hint.field)
+      ?styleFields[hint.field].values.find(v=>v!==hint.value):alternatives[hint.value];
     const variant=hints.map(c=>c===hint?{...c,value}:c);
     if(value&&withExpression(kind,expressionText(draft),variant).length<=limit)hint.alternative=value;
   }

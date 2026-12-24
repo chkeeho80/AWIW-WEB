@@ -3,7 +3,7 @@ import { appRequest } from '../../shared/app-request.js';
 import { memoryData } from './reminique.js';
 import { getLocale, koEn } from '../../shared/i18n.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
-import { pairText, pairEnabled, setPairEnabled, pairVisible, otherPairs } from '../../shared/image-pair.js';
+import { watchSuggestions, pairText, pairEnabled, setPairEnabled, pairVisible, otherPairs } from '../../shared/image-pair.js';
 import { CATEGORIES, DEFAULTS, remixModel, ENGINES, imageRemixInstruction, remixDirections, useReference } from '../../shared/image-remix.js';
 import type { Draft, ImageSession } from './create-image.ts';
 import {readEnvironments} from './comfy-environments.ts';
@@ -12,7 +12,10 @@ export type Recommendation = {
   settings:Draft;environment:{environmentId:string;executionBinding?:object};title?:string;
   promptAtClick?:string;signal?:AbortSignal;approval?:unknown;
 };
-export type Suggestion={terms?:string[];base:string;file:string;token:string;count?:number};
+export type Suggestion={
+  terms?:string[];base:string;file:string;token:string;count?:number;examples?:string[];byPictureChoice?:boolean;
+  creator?:{trigger?:boolean;weight?:number|string;steps?:number|string;cfg?:number|string;caution?:boolean};
+};
 import {imageReader,stopReading,type Candidate,type Run} from './image-reader.ts';
 
 export class ImageSuggestions {
@@ -25,8 +28,12 @@ export class ImageSuggestions {
   private update:()=>void;
   items:Suggestion[]=[];
   enabled:boolean;
-  constructor(storage:Storage|null,fetcher:typeof fetch,update:()=>void){
+  constructor(storage:Storage|null,fetcher:typeof fetch,update:()=>void,signal:AbortSignal){
     this.storage=storage;this.fetcher=fetcher;this.update=update;this.enabled=pairEnabled(storage);
+    watchSuggestions(window,signal,()=>{
+      this.enabled=pairEnabled(storage);
+      this.clear();this.update();
+    },true);
   }
   set(value:boolean){
     this.enabled=value;this.clear();this.update();setPairEnabled(this.storage,value);
