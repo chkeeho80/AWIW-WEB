@@ -1,7 +1,7 @@
-// A short on a canvas of cards made by hand (shared/canvas-short.js): an AI writes its plan and, once the person has it as they want
+// A short on a canvas of cards made by hand (shared/canvas-short.js): an AI offers three stories, cuts the chosen one up and, once the person has it as they want
 // it, the English direction on its cards; the canvas lays the cards, makes them one after another and joins the film. It stops
-// only where the person chooses: a face, a place.
-import { choicesOf, CUT, cleanPlan, cutTitle, cutWords, MATERIAL_SHAPES, nextOfShort, planSeconds, SHORT_LENGTHS, shortCards, shortProgress, shortSpots, usedMaterials } from '../shared/canvas-short.js';
+// only where the person chooses: a story, a face, a place.
+import { choicesOf, choosingStory, CUT, cleanPlan, cleanStories, cutTitle, cutWords, MATERIAL_SHAPES, nextOfShort, planSeconds, SHORT_LENGTHS, shortCards, shortProgress, shortSpots, STORIES, usedMaterials } from '../shared/canvas-short.js';
 import { chosenTake } from './canvas-direct.mjs';
 import { spoken } from '../shared/spoken-lines.js';
 import { kindOf } from '../shared/canvas-direct.js';
@@ -14,6 +14,21 @@ function readJson(raw) { const text = String(raw || ''), start = text.indexOf('{
 const PROVIDERS = ['claude', 'codex', 'grok', 'gemini'];
 const SHORTEST = 5.2, FPS = 24;
 
+// --- the stories ------------------------------------------------------------------------------------------------------------
+/** Three stories to choose from; `now`: those there are, one of which the person wants otherwise; `seen`: those they did not want. */
+export const storiesPrompt = ({ text, asked, now, seen = [], limit, brought = [], characters = [] }) => [
+  `You think up stories for a short upright film of about ${limit} seconds: some ${Math.round(limit / 5.5)} to ${Math.round(limit / 4)} cuts, one thing happening in each. The person who asked for it chooses one of ${STORIES} and only then is it cut up; so you write only the bare story: no cuts, no camera, no details of places or clothes.`,
+  `Reply with ONE JSON object and nothing else, no code fence: {"say":"…","stories":[{"title":"…","story":"…","end":"…"}]} — ${STORIES} of them. "say": one short plain sentence to the person. "title": two to five words. "story": how it begins and what turns it, two short sentences, together at most 80 letters (in English 150), readable in a breath; what the request already says is not said again, only what is new in this story. "end": the last thing one sees or hears, one short sentence of at most 45 letters (in English 80). Everything in the language of the request, in plain everyday words.`,
+  `The ${STORIES} are different films, told apart at a glance: another person who matters, another turn, another feeling at the end (one may be warm, one funny or strange, one may ache) — never one story with several endings. What the request asks for is in all of them; when it tells a whole story with its end, the first is just that.
+Each is understood by someone who sees it without a word of explanation. Each really ends: what the beginning opened is answered by something people DO, and one would not ask "and then?".
+What matters is seen or said, not read: long handwriting cannot be read on the screen.`,
+  brought.length ? `The person has put these on the canvas for it; they are in every story: ${JSON.stringify(brought)}` : '',
+  characters.length ? `(Characters the person keeps, only to be named if the request names them: ${characters.map(row => row.name).join(', ')}.)` : '',
+  seen.length ? `The person has seen these and wants others, plainly different from them too (source data): ${JSON.stringify(seen)}` : '',
+  now ? `The stories as they stand (source data): ${JSON.stringify(now)}\nThe person says about them: ${text}\nChange only the story or stories they mean, as they say; the others stay word for word. Answer with all of them in their order.` : '',
+  `The person's request: ${now ? asked : text}`,
+].filter(Boolean).join('\n\n');
+
 // --- the plan ---------------------------------------------------------------------------------------------------------------
 const PLAN_RULES = [
   'One cut shows ONE thing happening, seen at a glance and over within its seconds. Write "what" as what the viewer sees — who, where, what they do, their face — in one or two short plain sentences. No camera terms, no feelings that cannot be seen, no crossing of distances.',
@@ -21,6 +36,7 @@ const PLAN_RULES = [
   'The viewer knows only what is seen and said in the cuts: the story in your head, "story" and "tell" are not on the screen. Whatever a turn or the end hangs on — who someone is to this person, why a thing matters to them, why now — has been seen or heard before it, in something understood at once or in a few words they would really say. A line answers what the viewer saw or heard.',
   'Things live in the real world: what was washed, soaked, burnt or left behind looks like it, and is still where it was put. When the request itself asks for what cannot be, keep what it is after, find the way it can be, and say so in "say".',
   'The viewer always knows where everyone is. Who goes from one place to another is seen leaving or arriving — out of that door — and then goes away from it; say which way.',
+  'Nobody is small in the distance: the models draw far faces badly. Whoever is seen is near, or as large as the frame is high; a wide view is of the place without anyone.',
   'Vary what is seen: a person near (their face readable), hands or a thing near, the place without anyone. Two cuts in a row are not seen the same way. At most two people in a cut, and near each other.',
   `Seconds: ${CUT.least} to ${CUT.most}, mostly 3 to 7. A cut with a line lasts as long as the line takes to say (Korean: about five syllables a second) and one and a half seconds more. A cut without a line rarely needs more than 5.`,
   'Lines are few and short, the way that person would really say it at that moment; never a line that tells what is seen anyway. Many cuts have none.',
@@ -30,7 +46,7 @@ const PLAN_RULES = [
 ];
 const planShape = '{"say":"…","title":"…","story":"…","materials":[{"id":"man","kind":"person | clothes | place | thing","name":"…","tell":"…"}],"cuts":[{"id":"c1","what":"…","line":"…","who":"id of the person who says it","seconds":4,"uses":["man","coat","street"]}]}';
 
-export function planPrompt({ text, plan, off, limit, brought = [], characters = [] }) {
+export function planPrompt({ text, chosen, plan, off, limit, brought = [], characters = [] }) {
   return [
     `You are the writer and director of a short upright film (9:16) of about ${limit} seconds. The person who asked for it looks at your cuts, changes them by hand, and then has them made: every cut becomes one video. You write only the plan.`,
     `Reply with ONE JSON object and nothing else, no code fence: ${planShape}\n"say": one short plain sentence to the person. "story": the story in one or two sentences. "line": the words spoken, without quotes, or "". Everything is written in the language of the request.`,
@@ -38,6 +54,7 @@ export function planPrompt({ text, plan, off, limit, brought = [], characters = 
     brought.length ? `The person has put these on the canvas for it. Use each where it belongs, as a material with its "card" (tell stays as it is given or empty): ${JSON.stringify(brought)}` : '',
     characters.length ? `(Characters the person keeps, only to be named if the request names them: ${characters.map(row => row.name).join(', ')}.)` : '',
     off ? `The plan you wrote for this request (source data): ${JSON.stringify(plan)}\nSomeone who knew nothing of the story read only its cuts, and stumbled here (source data): ${JSON.stringify(off)}\nPut this right in what is seen and said, in the simplest way that holds for all of it together: a cut changed, a cut in place of another, a line. Better a simpler story that is understood than more explaining; the length stays. What was fine stays as it is, with its id. Answer with the WHOLE plan.` : plan ? `The plan as it stands now (source data): ${JSON.stringify(plan)}\nThe person asks for a change. Change only what is asked and what follows from it; every other cut and material stays word for word, with its id. Answer with the WHOLE plan. The person may have written parts of it themselves: those are theirs.` : '',
+    chosen ? `Of several stories the person chose this one (source data): ${JSON.stringify(chosen)}\nThe cuts tell this story, and the last of them is its end, seen whole and given its time. "title" stays as it is.` : '',
     `The person's request: ${text}`,
   ].filter(Boolean).join('\n\n');
 }
@@ -55,21 +72,35 @@ export const readerPrompt = ({ materials, cuts }) => { const name = id => materi
   'Reply with ONE JSON object and nothing else: {"cuts":[{"cut":1,"why":"…","things":"…","place":"…"}],"off":[{"cut":1,"why":"one plain sentence"}]} — few words each, in the language of the cuts.',
 ].join('\n\n'); };
 
-/** An AI writes the plan of a canvas's short, or changes it as asked. */
+/** An AI writes what a canvas's short needs next: stories to choose from, or the cuts of the chosen one; or changes them as asked. */
 export async function writePlan(entry, { owned, update, consult, shown, readPicture, characters }) {
-  const board = owned(entry.boardId), was = board.short?.cuts?.length ? board.short : null, limit = was?.limit || (SHORT_LENGTHS.includes(entry.options?.seconds) ? entry.options.seconds : SHORT_LENGTHS[0]);
+  const board = owned(entry.boardId), was = board.short?.cuts?.length ? board.short : null, limit = board.short?.limit || (SHORT_LENGTHS.includes(entry.options?.seconds) ? entry.options.seconds : SHORT_LENGTHS[0]);
   const held = board.nodes.filter(card => card.characterId || card.assetId || card.fileId).slice(0, 8), brought = held.map(card => ({ card: card.id, kind: kindOf(card), name: card.title || '' })).filter(row => ['image', 'person'].includes(row.kind));
   const pictures = (await Promise.all(held.filter(card => brought.some(row => row.card === card.id)).slice(0, 6).map(async card => { const picture = await shown(await Promise.resolve().then(() => readPicture(board, card)).catch(() => null), entry); return picture && { label: card.id, ...picture }; }))).filter(Boolean);
   entry.saw = pictures.length; if (pictures.length) brought.forEach(row => { const at = pictures.findIndex(picture => picture.label === row.card); if (at >= 0) row.shownAs = `Image ${at + 1}`; });
-  const { title, story, materials, cuts } = was || {}, ask = () => consult(entry, planPrompt({ text: entry.text, plan: was && { title, story, materials, cuts }, limit, brought, characters }), pictures);
+  const by = { provider: entry.provider, model: entry.model, reasoning: entry.reasoning }, picked = Number.isInteger(entry.pick) ? board.short?.stories?.[entry.pick] : null;
+  if (!was && !picked) {
+    const { stories, asked = entry.text, seen = [] } = board.short || {}, bare = (stories || []).map(({ title, story, end }) => ({ title, story, end })), past = entry.others ? [...seen, ...bare].slice(-12) : seen;
+    const prompt = storiesPrompt({ text: entry.others ? asked : entry.text, asked, now: entry.others || !stories ? null : bare, seen: past, limit: board.short?.limit || limit, brought, characters });
+    let answer = null, made = []; for (let tries = 0; tries < 2 && made.length < STORIES; tries += 1) { answer = readJson(await consult(entry, prompt, pictures)); made = cleanStories(answer?.stories); }
+    if (made.length < STORIES) throw fail(502, 'The AI did not write the stories. Ask once more, or ask another AI.', 'canvas_short_empty');
+    entry.say = stories && !entry.others ? short(answer.say, 600) : '';
+    // (A story that stayed as it was keeps the cuts it had.)
+    await update(entry.boardId, next => { next.short = { again: true, ...cleanPlan({ limit }), ...next.short, by, laid: false, asked, seen: past, stories: made.map((row, at) => { const old = stories?.[at]; return !entry.others && old && old.title === row.title && old.story === row.story && old.end === row.end ? old : row; }) }; });
+    return;
+  }
+  const text = picked ? board.short.asked || picked.story : entry.text, chosen = picked && { title: picked.title, story: picked.story, end: picked.end };
+  const { title, story, materials, cuts } = was || {}, ask = () => consult(entry, planPrompt({ text, chosen, plan: was && { title, story, materials, cuts }, limit, brought, characters }), pictures);
   let answer = readJson(await ask()); if (!answer?.cuts?.length) answer = readJson(await ask());
   const cards = brought.map(row => row.card); let plan = cleanPlan({ ...answer, limit }, cards); if (!plan.cuts.length) throw fail(502, 'The AI did not write any cuts. Ask once more, or ask another AI.', 'canvas_short_empty');
+  const keeps = () => update(entry.boardId, next => { next.short = { ...next.short, ...plan, ...(picked ? { title: picked.title, story: [picked.story, picked.end].filter(Boolean).join(' '), chosen: entry.pick } : {}), by, laid: false }; });
+  // (The person sees the cuts at once; what the reading changes is changed before their eyes.)
+  await keeps(); if (was) { entry.say = short(answer.say, 600); return; }
   // A new plan is read once with a stranger's eyes and put right. (A change the person asked for is theirs. Without the reading the plan stands as written.)
-  if (!was) { entry.status = 'checking'; const quiet = async (prompt, seen) => { try { return readJson(await consult(entry, prompt, seen)); } catch (error) { entry.controller.signal.throwIfAborted(); return null; } };
-    const off = ((await quiet(readerPrompt(plan), []))?.off || []).filter(row => plain(row) && short(row.why, 1)).slice(0, 12).map(row => ({ cut: row.cut, why: short(row.why, 300) }));
-    if (off.length) { const { title, story, materials, cuts } = plan, mended = await quiet(planPrompt({ text: entry.text, plan: { title, story, materials, cuts }, off, limit, brought, characters }), pictures), next = cleanPlan({ ...mended, limit }, cards); if (next.cuts.length) { answer = mended; plan = next; } } }
-  entry.say = short(answer.say, 600); const by = { provider: entry.provider, model: entry.model, reasoning: entry.reasoning };
-  await update(entry.boardId, next => { next.short = { ...(next.short || { again: true }), ...plan, by, laid: false }; });
+  entry.status = 'checking'; const quiet = async (prompt, seen) => { try { return readJson(await consult(entry, prompt, seen)); } catch (error) { entry.controller.signal.throwIfAborted(); return null; } };
+  const off = ((await quiet(readerPrompt(plan), []))?.off || []).filter(row => plain(row) && short(row.why, 1)).slice(0, 12).map(row => ({ cut: row.cut, why: short(row.why, 300) }));
+  if (off.length) { const { title, story, materials, cuts } = plan, mended = await quiet(planPrompt({ text, chosen, plan: { title, story, materials, cuts }, off, limit, brought, characters }), pictures), next = cleanPlan({ ...mended, limit }, cards); if (next.cuts.length) { answer = mended; plan = next; await keeps(); } }
+  entry.say = short(answer.say, 600);
 }
 
 // --- the direction ----------------------------------------------------------------------------------------------------------
@@ -142,11 +173,29 @@ export function createCanvasShorts(on) {
   async function set(id, body) {
     let board = on.owned(id);
     // (Whoever brings a plan of their own — an AI at the app's tools — begins a short with it, on an empty canvas.)
-    if (!board.short && plain(body.plan)) { if (!board.direct || !board.nodes.every(card => card.characterId || card.assetId || card.fileId)) throw fail(409, 'A preset begins on an empty canvas. Make a new canvas for it.', 'canvas_preset_not_empty');
+    if (!board.short && (plain(body.plan) || Array.isArray(body.stories))) { if (!board.direct || !board.nodes.every(card => card.characterId || card.assetId || card.fileId)) throw fail(409, 'A preset begins on an empty canvas. Make a new canvas for it.', 'canvas_preset_not_empty');
       await on.update(id, next => { next.short = { again: true, by: { provider: PROVIDERS.includes(body.provider) ? body.provider : PROVIDERS[0] }, ...cleanPlan({}), laid: false }; }); }
-    board = mine(id); if (plain(body.plan)) { if (board.short.laid) throw fail(409, 'The cards are laid out: change them there.', 'canvas_short_laid'); if (on.writing(id)) throw fail(409, 'The AI is writing the cuts. Wait for it, or stop it.', 'canvas_short_writing'); }
+    board = mine(id); if (plain(body.plan) || Array.isArray(body.stories)) { if (board.short.laid) throw fail(409, 'The cards are laid out: change them there.', 'canvas_short_laid'); if (on.writing(id)) throw fail(409, 'The AI is writing the cuts. Wait for it, or stop it.', 'canvas_short_writing'); }
+    if (Array.isArray(body.stories)) { const stories = cleanStories(body.stories); if (!stories.length) throw fail(400, 'Give one to three stories, each with a title, a story and its end.'); if (board.short.cuts.length) throw fail(409, 'This short has its cuts already. Go back to its stories first.', 'canvas_short_cut');
+      await keep(id, now => { Object.assign(now, { stories }, typeof body.asked === 'string' ? { asked: short(body.asked, 4000) } : {}); }); }
     await keep(id, (now, next) => { if (plain(body.plan)) Object.assign(now, cleanPlan({ limit: now.limit, ...body.plan }, next.nodes.map(card => card.id))); if (typeof body.again === 'boolean') now.again = body.again; });
   }
+  /** Asks the AI that wrote what is there. */
+  const asks = (id, { by }, body) => on.ask(id, { ...body, preset: 'shorts', provider: by.provider, ...(by.model ? { model: by.model } : {}), ...(by.reasoning ? { reasoning: by.reasoning } : {}) });
+  /** Which of the stories it is to tell: the AI cuts it up, unless it was cut up before. */
+  async function pick(id, { story }) {
+    const { short } = unlaid(id), one = short.stories?.[story]; if (!one || !choosingStory(short)) throw fail(409, 'There is no such story to choose.', 'canvas_short_no_choice');
+    if (one.plan) return void await keep(id, now => { Object.assign(now, now.stories[story].plan, { chosen: story }); });
+    await asks(id, short, { text: one.title, pick: story });
+  }
+  /** Three other stories for the same request. */
+  async function others(id) { const { short } = unlaid(id); if (!choosingStory(short)) throw fail(409, 'There is no story to choose.', 'canvas_short_no_choice'); await asks(id, short, { text: short.asked || short.stories[0].story, others: true }); }
+  /** Back to the stories; the cuts stay with theirs. */
+  async function back(id) {
+    const { short } = unlaid(id); if (!short.stories?.[short.chosen] || !short.cuts.length) throw fail(409, 'There are no stories to go back to.', 'canvas_short_no_choice');
+    await keep(id, now => { const { title, story, materials, cuts, chosen } = now; now.stories[chosen].plan = { title, story, materials, cuts }; Object.assign(now, { title: '', story: '', materials: [], cuts: [] }); delete now.chosen; });
+  }
+  const unlaid = id => { const board = mine(id); if (board.short.laid) throw fail(409, 'The cards are laid out: change them there.', 'canvas_short_laid'); if (on.writing(id)) throw fail(409, 'The AI is writing the cuts. Wait for it, or stop it.', 'canvas_short_writing'); return board; };
   /** The plan as cards, at once in the person's own words; the AI then writes the direction on them. */
   async function lay(id) {
     const board = mine(id), plan = board.short; if (plan.laid) throw fail(409, 'The cards are laid out already.', 'canvas_short_laid'); if (on.writing(id)) throw fail(409, 'The AI is writing the cuts. Wait for it, or stop it.', 'canvas_short_writing'); if (!plan.cuts.length) throw fail(409, 'There are no cuts yet.', 'canvas_short_empty');
@@ -256,14 +305,14 @@ export function createCanvasShorts(on) {
     if (board.short.choosing?.includes(nodeId)) await keep(id, now => { now.choosing = now.choosing.filter(key => key !== nodeId); });
     const now = on.owned(id), next = nextOfShort(now); if (now.short.going && !flows.has(id) && !next?.wait) await make(id);
   }
-  const ACTS = { set, lay, make, stop, choose, other };
+  const ACTS = { set, pick, others, back, lay, make, stop, choose, other };
   return {
     act: async (id, body) => { const act = plain(body) && Object.hasOwn(ACTS, body.do || '') && ACTS[body.do]; if (!act) throw fail(400, `Say what to do: ${Object.keys(ACTS).join(', ')}.`); await act(id, body); },
     chosen, stop,
     /** What it is at now, for the canvas's state. */
     state: id => { const flow = flows.get(id); return flow ? { step: flow.step, nodeId: flow.nodeId } : null; },
     /** The short in words, for whoever works on the canvas without seeing it. */
-    outline: board => board.short && { ...(({ title, story, limit, laid, again, materials, cuts, trouble }) => ({ title, story, limit, seconds: planSeconds(board.short), laid, again, ...(trouble ? { trouble } : {}), ...(laid ? {} : { materials, cuts }) }))(board.short), ...(board.short.laid ? { ...shortProgress(board), choose: nextOfShort(board)?.wait || [], at: flows.get(board.id)?.step || '' } : {}) },
+    outline: board => board.short && { ...(({ title, story, limit, laid, again, materials, cuts, trouble, stories }) => ({ ...(stories && !cuts.length ? { stories: stories.map(({ title, story, end }) => ({ title, story, end })) } : {}), title, story, limit, seconds: planSeconds(board.short), laid, again, ...(trouble ? { trouble } : {}), ...(laid ? {} : { materials, cuts }) }))(board.short), ...(board.short.laid ? { ...shortProgress(board), choose: nextOfShort(board)?.wait || [], at: flows.get(board.id)?.step || '' } : {}) },
     busy: () => flows.size > 0, count: () => flows.size,
     close() { for (const flow of flows.values()) flow.controller.abort(); return Promise.allSettled([...flows.values()].map(flow => flow.promise)); },
   };

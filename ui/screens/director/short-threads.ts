@@ -8,6 +8,12 @@ import type { Bend, Point } from './surface.ts';
 const PARTS = 14;
 const along = ([a, b, c, d]: Bend, t: number): Point => { const v = 1 - t, at = (n: 0 | 1) => v ** 3 * a[n] + 3 * v * v * t * b[n] + 3 * v * t * t * c[n] + t ** 3 * d[n]; return [at(0), at(1)]; };
 
+/** One light on its way along a thread, its head at `head` (0 to 1), its tail fading behind it; no farther than `most`. */
+export function pulse(pen: CanvasRenderingContext2D, place: (t: number) => Point, head: number, { step, width, alpha, most = 1 }: { step: number; width: number; alpha: number; most?: number }) {
+  pen.lineWidth = width;
+  for (let part = 0; part < PARTS; part += 1) { const at = head - part * step; if (at < 0 || at > most) continue; pen.globalAlpha = alpha * (1 - part / PARTS); pen.beginPath(); pen.moveTo(...place(at)); pen.lineTo(...place(Math.min(most, at + step))); pen.stroke(); }
+}
+
 export class ShortThreads {
   readonly #canvas: HTMLCanvasElement;
   readonly #host: CanvasShort;
@@ -35,8 +41,7 @@ export class ShortThreads {
   };
   #thread(pen: CanvasRenderingContext2D, run: Bend, colour: string, how: '' | 'lit' | 'dim', now: number | null, seed: number, u: number) {
     pen.strokeStyle = colour; pen.globalAlpha = how === 'dim' ? .05 : how ? .6 : .2; pen.lineWidth = (how === 'lit' ? 1.7 : 1.1) * u; pen.beginPath(); pen.moveTo(...run[0]); pen.bezierCurveTo(...run[1], ...run[2], ...run[3]); pen.stroke();
-    if (now !== null) { const head = (now / (how === 'lit' ? 1300 : 3600) + seed * .37) % 1.35;
-      for (let part = 0; part < PARTS; part += 1) { const at = head - part * .018; if (at < 0 || at > 1) continue; pen.globalAlpha = (how === 'dim' ? .08 : how ? 1 : .65) * (1 - part / PARTS); pen.lineWidth = (how === 'lit' ? 2.8 : 1.9) * u; pen.beginPath(); pen.moveTo(...along(run, at)); pen.lineTo(...along(run, Math.min(1, at + .02))); pen.stroke(); } }
+    if (now !== null) pulse(pen, t => along(run, t), (now / (how === 'lit' ? 1300 : 3600) + seed * .37) % 1.35, { step: .018, width: (how === 'lit' ? 2.8 : 1.9) * u, alpha: how === 'dim' ? .08 : how ? 1 : .65 });
     pen.globalAlpha = 1;
   }
 }

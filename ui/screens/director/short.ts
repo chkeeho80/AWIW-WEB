@@ -1,4 +1,4 @@
-// A short before its cards: the plan is the cuts themselves, each a frame as wide as it is long, with what they are made of under
+// A short before its cards, once its story is chosen (short-stories.ts): the plan is the cuts themselves, each a frame as wide as it is long, with what they are made of under
 // them. Words are changed where they stand, a frame's edge is its length, a frame carried along is its order. Laid out, the same
 // frames go to where their cards are.
 import { css, html } from 'lit';
@@ -11,15 +11,15 @@ import { logicalRect, readUiScale } from '../../../shared/ui-rect.js';
 import { cutSeconds, MOST, overLong, planSeconds } from '../../../shared/canvas-short.js';
 import { t } from '../../../shared/i18n.js';
 import '../../../shared/locales/canvas-short.js';
+import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { carried, cutAfter, HEADLINE, placed, planLayout } from './short-rules.ts';
 import type { Place, PlanLayout } from './short-rules.ts';
 import { shortStyles } from './short-styles.ts';
 import { ShortThreads } from './short-threads.ts';
-import './since.ts';
 
 export const words = (key: string, values?: Record<string, unknown>): string => t('canvasShort.' + key, values);
-const TONES = 8, FLY = 900, STAGGER = 55;
+const TONES = 8, FLY = 900, STAGGER = 55, ARRIVE = 2600;
 type Kept = Pick<Short, 'title' | 'story' | 'materials' | 'cuts'>;
 type Hold = { id: string; what: 'edge' | 'frame'; from: [number, number]; seconds: number; perSecond: number; place: Place; moved: boolean; at: [number, number] };
 
@@ -33,7 +33,7 @@ export class CanvasShort extends DeskPart {
     :host { position: absolute; z-index: var(--layer-canvas-tool); inset: 0; overflow: hidden; background: var(--canvas-ground); transition: background .7s; user-select: none; }
     :host([flying]) { background: transparent; pointer-events: none; }
     .glow { position: absolute; left: 5%; top: 9%; width: 90%; height: 70%; background: radial-gradient(closest-side, color-mix(in srgb, var(--canvas-accent) 9%, transparent), transparent); pointer-events: none; }
-    canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .3s; } :host([flying]) canvas, :host([flying]) .glow { opacity: 0; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .3s; animation: show .8s 1.1s both; } :host([flying]) canvas, :host([flying]) .glow { opacity: 0; }
   `];
   #layout!: PlanLayout;
   #hold: Hold | null = null;
@@ -49,7 +49,7 @@ export class CanvasShort extends DeskPart {
   #leaveMoves?: () => void;
   constructor() { super(); this.pointed = ''; this.flying = false; }
   connectedCallback() {
-    super.connectedCallback(); this.#arrive = true; const { signal } = this.#events = new AbortController();
+    super.connectedCallback(); this.#arrive = true; setTimeout(() => { this.#arrive = false; }, ARRIVE); const { signal } = this.#events = new AbortController();
     window.addEventListener('pointermove', this.#move, { signal }); window.addEventListener('pointerup', this.#up, { signal }); window.addEventListener('pointercancel', this.#up, { signal });
     this.#leaveMoves = this.desk.followMoves(() => this.requestUpdate());
   }
@@ -61,14 +61,13 @@ export class CanvasShort extends DeskPart {
   protected willUpdate() {
     const { surface, board } = this.desk, short = this.#short, hold = this.#hold;
     if (this.#plan !== board!.id) { this.#plan = board!.id; this.#past = []; }
-    this.#layout = planLayout(short?.cuts.length ? short : waiting(), surface.width, surface.height, hold?.what === 'edge' ? hold.perSecond : undefined);
+    this.#layout = planLayout(short!, surface.width, surface.height, hold?.what === 'edge' ? hold.perSecond : undefined);
   }
   protected firstUpdated() { this.#threads = new ShortThreads(this.renderRoot.querySelector('canvas')!, this); }
   protected updated() {
     if (this.desk.laying && this.#short?.laid && !this.#flew) { this.#flew = true; void this.#fly().finally(() => { this.desk.laying = this.flying = false; this.desk.paint(); }); }
     this.toggleAttribute('flying', this.flying); this.#threads?.wake();
     if (this.#new) { const field = this.renderRoot.querySelector<HTMLElement>(`[data-cut="${this.#new}"] .what`); this.#new = ''; if (field) { field.focus(); getSelection()?.selectAllChildren(field); } }
-    if (this.#arrive && this.#short?.cuts.length) this.#arrive = false;
   }
 
   // --- changing the plan ---------------------------------------------------
@@ -86,7 +85,8 @@ export class CanvasShort extends DeskPart {
     event.preventDefault(); const last = this.#past.pop(); if (!last || !this.#short || this.#writing) return;
     Object.assign(this.#short, JSON.parse(last) as Kept); this.#typed = ''; this.desk.boards.touchPlan(); this.requestUpdate();
   }
-  #dropCut(id: string) { this.pointed = ''; this.#edit(short => { short.cuts = short.cuts.filter(cut => cut.id !== id); }); }
+  /** (A short keeps one cut at least.) */
+  #dropCut(id: string) { if (this.#short!.cuts.length < 2) return; this.pointed = ''; this.#edit(short => { short.cuts = short.cuts.filter(cut => cut.id !== id); }); }
   #addCut(at: number) { if (this.#short!.cuts.length < MOST.cuts) this.#edit(short => { const [cuts, fresh] = cutAfter(short.cuts, at, words('fresh')); short.cuts = cuts; this.#new = fresh.id; }); }
 
   // --- the hands -----------------------------------------------------------
@@ -153,12 +153,11 @@ export class CanvasShort extends DeskPart {
       ${this.#field('name', row.name, words('name'), (now, text) => { now.materials.find(one)!.name = text; }, row.id + 'name')}</div>`;
   }
   render() {
-    const short = this.#short, writing = this.#writing, { u, ox, oy, cuts, gaps, two } = this.#layout, spot = (x: number, y: number) => styleMap({ left: ox + x * u + 'px', top: oy + y * u + 'px' });
-    if (!short?.cuts.length) return stage(html`<div class="head" style=${spot(130, HEADLINE)}><h1 class="shine">${words(writing?.status === 'checking' ? 'reading' : 'writing')}</h1><p>${writing?.text || this.desk.talk.starting}${writing ? html` <span class="ran"><awiw-canvas-since .from=${writing.at}></awiw-canvas-since></span>` : ''}</p></div>
-      ${[...cuts].map(([, place], at) => html`<div class="cut empty busy" style="${placed(this.#layout, place)};--i:${at}"><div class="pane"></div></div>`)}`);
+    const short = this.#short!, writing = this.#writing, { u, ox, oy, gaps, two } = this.#layout, spot = (x: number, y: number) => styleMap({ left: ox + x * u + 'px', top: oy + y * u + 'px' });
     const total = planSeconds(short), over = overLong(short);
-    return stage(html`<div class="head" style=${spot(130, HEADLINE)}>${this.#field('title', short.title, words('title'), (now, text) => { now.title = text; }, 'title')}${this.#field('story', short.story, words('story'), (now, text) => { now.story = text; }, 'story')}</div>
-      <div class="sum ${over ? 'over' : ''}" title=${over ? words('over') : ''} style=${styleMap({ right: ox + 130 * u + 'px', top: oy + (HEADLINE - 4) * u + 'px' })}><b>${total}</b> / ${words('long', { n: short.limit })}</div>
+    return stage(html`<div class="head" style=${spot(130, HEADLINE - 30)}>${this.#field('title', short.title, words('title'), (now, text) => { now.title = text; }, 'title')}${this.#field('story', short.story, words('story'), (now, text) => { now.story = text; }, 'story')}</div>
+      <div class="sum ${over ? 'over' : ''}" title=${over ? words('over') : ''} style=${styleMap({ right: ox + 130 * u + 'px', top: oy + (HEADLINE - 34) * u + 'px' })}><b>${total}</b> / ${words('long', { n: short.limit })}</div>
+      ${short.stories && short.chosen !== undefined && !writing ? html`<button type="button" class="back" style=${styleMap({ right: ox + 130 * u + 'px', top: oy + (HEADLINE + 28) * u + 'px' })} @click=${() => this.desk.go(this.desk.boards.short({ do: 'back' }))}>${ICON.stories}${words('back')}</button>` : ''}
       <div class="stage ${two ? 'two' : ''} ${this.#hold?.moved ? 'dragging' : ''} ${this.#arrive ? 'arriving' : ''}">${repeat(short.cuts, cut => cut.id, (cut, at) => this.#cut(cut, at))}
         ${writing || this.#hold?.moved || this.flying ? '' : gaps.map((place, at) => html`<div class="gap" style=${placed(this.#layout, place)}><button type="button" aria-label=${words('add')} title=${words('add')} @click=${() => this.#addCut(at)}>+</button></div>`)}
         ${repeat(short.materials, row => row.id, row => this.#material(row))}</div>`);
@@ -166,7 +165,5 @@ export class CanvasShort extends DeskPart {
 }
 /** The ground is one and the same while what stands on it changes: the threads are drawn on it. */
 const stage = (inside: unknown) => html`<div class="glow"></div><canvas></canvas>${inside}`;
-/** Frames of no cuts yet, while they are written. */
-const waiting = () => ({ title: '', story: '', limit: 30, materials: [], cuts: [4, 6, 4, 5, 6, 5].map((seconds, at) => ({ id: 'w' + at, what: '', line: '', seconds, uses: [] })) });
 customElements.define('awiw-canvas-short', CanvasShort);
 declare global { interface HTMLElementTagNameMap { 'awiw-canvas-short': CanvasShort } }

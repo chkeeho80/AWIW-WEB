@@ -40,6 +40,7 @@ import './pulse.ts';
 import './stages.ts';
 import type { CanvasShort } from './short.ts';
 import './short.ts';
+import './short-stories.ts';
 import './short-bar.ts';
 import './short-choose.ts';
 import type { ShortPlay } from './short-play.ts';
@@ -285,6 +286,7 @@ class DirectorCanvas extends LitElement {
     if (!desk.board || event.defaultPrevented || !(event.composedPath().includes(this) || at === document.body)) return;
     const playing = this.renderRoot.querySelector<ShortPlay>('awiw-canvas-short-play'), plan = this.renderRoot.querySelector<CanvasShort>('awiw-canvas-short');
     if (playing) return playing.key(event);
+    if (desk.planning && !plan) return;
     if (plan) return at instanceof Element && at.matches(FIELDS) ? undefined : plan.key(event);
     if (desk.film && desk.board.nodes.length) { if (!(at instanceof Element && at.matches(FIELDS))) this.renderRoot.querySelector<DirectorFilm>('awiw-director-film')?.key(event); return; }
     const opened = this.renderRoot.querySelector<OpenCard>('awiw-canvas-open-card');
@@ -349,7 +351,7 @@ class DirectorCanvas extends LitElement {
       ${desk.boards.outdated ? html`<div class="stale"><span>${tr('staleBuild')}</span><button type="button" class="btn lead" @click=${() => location.reload()}>${tr('staleReload')}</button></div>` : ''}
       ${board.direct ? '' : html`<awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box>`}${opened || planning || short ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
       <awiw-canvas-talk-box .desk=${desk}></awiw-canvas-talk-box><awiw-canvas-add-menu .desk=${desk}></awiw-canvas-add-menu>
-      ${planning ? keyed(board.id, html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
+      ${planning ? keyed(board.id, short?.cuts.length ? html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>` : html`<awiw-canvas-stories .desk=${desk}></awiw-canvas-stories>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
       ${board.nodes.length || planning || short || desk.menu || desk.talk.box || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}
       ${board.direct ? '' : desk.trimming ? html`<awiw-canvas-trim-panel .desk=${desk}></awiw-canvas-trim-panel>` : html`<awiw-canvas-timeline .desk=${desk}></awiw-canvas-timeline>`}
       ${desk.strip && still && !board.direct ? html`<awiw-canvas-frame-strip .desk=${desk}></awiw-canvas-frame-strip>` : ''}

@@ -301,8 +301,11 @@ export class DirectorBoards {
     try { await this.request(this.#base(board) + '/short', { do: 'set', plan: { title, story, limit, materials, cuts } }); }
     catch (error) { if (this.board === board && !isAbort(error)) this.#planned = true; throw error; }
   }
-  /** Lays the cards of a short out, makes them, stops, or answers a choice. */
-  async short(body: { do: 'set' | 'lay' | 'make' | 'stop' | 'choose' | 'other'; again?: boolean; nodeId?: string; takeId?: string }) { await this.flush(); this.#take(await this.request(this.#base() + '/short', body), true); }
+  /** Chooses the story of a short, lays its cards out, makes them, stops, or answers a choice. */
+  async short(body: { do: 'set' | 'pick' | 'others' | 'back' | 'lay' | 'make' | 'stop' | 'choose' | 'other'; story?: number; again?: boolean; nodeId?: string; takeId?: string }) {
+    await this.flush(); this.#take(await this.request(this.#base() + '/short', body), true);
+    if (body.do === 'pick' || body.do === 'others') await this.readAsks();
+  }
 
   // --- changing it through the server --------------------------------------
   /** Does these steps on the saved board and shows it as it is afterwards. */

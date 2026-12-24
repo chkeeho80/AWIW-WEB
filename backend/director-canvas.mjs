@@ -3151,7 +3151,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     // moments, an AI took a smile with closed lips for a laugh with teeth, and a thin umbrella shaft in a hand for no hand at all.)
     readCloseVideo: (board, node) => videoCloseSheet(board, node) });
   // A short planned and made on a canvas of cards made by hand (canvas-short.mjs).
-  const shorts = createCanvasShorts({ owned, update, apply, run, stop, making: (id, nodeId) => making(id, nodeId), pollMs, lessons: () => lessonList, consult: (who, prompt, pictures, signal) => asks.think(who, prompt, pictures, signal), writing: id => asks.brief(id).running.length > 0, choose: (board, body) => direct.choose(board, body),
+  const shorts = createCanvasShorts({ owned, update, apply, run, stop, making: (id, nodeId) => making(id, nodeId), pollMs, lessons: () => lessonList, consult: (who, prompt, pictures, signal) => asks.think(who, prompt, pictures, signal), writing: id => asks.brief(id).running.length > 0, ask: (id, body) => asks.start(id, body), choose: (board, body) => direct.choose(board, body),
     hear: async (board, nodeId, lines, signal) => { const item = canvasMedia(board, board.nodes.find(row => row.id === nodeId)); return item ? hear(board, item, lines, signal) : null; },
     lineTimes: (board, nodeId, lines, signal) => linesHeard(board, canvasMedia(board, board.nodes.find(row => row.id === nodeId)), lines, false, signal),
     // (The stretch that is used is what is looked at.)

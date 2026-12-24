@@ -93,9 +93,12 @@ export type BoardFile = { mime: string; name?: string; size?: Size };
 /** What a short is made of besides its cuts; `card`: one the person brought is it. */
 export type ShortMaterial = { id: string; kind: 'person' | 'clothes' | 'place' | 'thing'; name: string; tell: string; card?: string };
 export type ShortCut = { id: string; what: string; line: string; seconds: number; uses: string[]; who?: string };
-/** A short planned on this board (shared/canvas-short.js): its plan until its cards are laid out, and then which card is what. */
+/** One of the stories a short can tell; `plan`: its cuts, once it had them. */
+export type ShortStory = { title: string; story: string; end: string; plan?: unknown };
+/** A short planned on this board (shared/canvas-short.js): the stories to choose from, its plan until its cards are laid out, and then which card is what. */
 export type Short = {
   title: string; story: string; limit: number; materials: ShortMaterial[]; cuts: ShortCut[]; laid?: boolean; again?: boolean; going?: boolean; trouble?: string;
+  asked?: string; stories?: ShortStory[]; chosen?: number;
   cards?: Record<string, string>; film?: string; written?: Record<string, string>; choosing?: string[]; notes?: Record<string, { why: string; takeId?: string }>;
 };
 export type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[]; short?: { step: 'words' | 'looks' | 'make' | 'again'; nodeId: string } | null };
@@ -116,7 +119,7 @@ export type BoardRow = {
 type RecordCard = { id: string; title: string; state: string; off?: string; againFor?: string[] };
 export type Ask = {
   id: string; at: string; status: string; text: string; say?: string; error?: string; provider?: string; model?: string; reasoning?: string; took?: number;
-  cardIds: string[]; added?: string[]; made?: string[]; changed?: { id: string; was?: Record<string, unknown> }[]; preset?: string;
+  cardIds: string[]; added?: string[]; made?: string[]; changed?: { id: string; was?: Record<string, unknown> }[]; preset?: string; pick?: number; others?: boolean;
   record?: { cards?: RecordCard[]; notDone?: { title: string; keys: string[] }[] };
   wants?: { op: string; title?: string; from?: string; to?: string }[]; fixed?: string[]; checks?: { ok: boolean; title?: string; note?: string }[];
   watching?: string[]; skipped?: number; why?: { code?: string; op?: string; what?: string }[]; looked?: boolean; found?: number; searched?: string[];

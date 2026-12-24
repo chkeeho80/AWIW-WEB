@@ -1,4 +1,4 @@
-// A short on a canvas of cards made by hand: first its plan — the cuts, and what they are made of — then the same cuts as cards.
+// A short on a canvas of cards made by hand: first which story it tells, then its plan — the cuts, and what they are made of — then the same cuts as cards.
 // What a plan holds, where its cards stand and what is made next: read by the screen and the server alike.
 import { kindOf } from './canvas-direct.js';
 
@@ -25,6 +25,11 @@ export function cleanPlan(raw, cards = []) {
     return { id: fresh(row.id, 'c', at), what: text(row.what, 400), line, seconds: cutSeconds(row.seconds), uses, ...(line && who ? { who } : {}) }; });
   return { title: text(raw?.title, 120), story: text(raw?.story, 600), limit: SHORT_LENGTHS.includes(Number(raw?.limit)) ? Number(raw.limit) : SHORT_LENGTHS[0], materials, cuts };
 }
+/** The stories a short can be of, for the person to choose from; one that was cut up keeps its plan. */
+export const STORIES = 3;
+export const cleanStories = raw => rows(raw).map(row => ({ title: text(row.title, 80), story: text(row.story, 300), end: text(row.end, 160) })).filter(row => row.title && row.story).slice(0, STORIES);
+/** A story is still to be chosen. */
+export const choosingStory = short => Boolean(short?.stories && !short.cuts.length);
 export const planSeconds = plan => plan.cuts.reduce((sum, cut) => sum + cut.seconds, 0);
 /** Longer than was asked for by more than a little. */
 export const overLong = plan => planSeconds(plan) > plan.limit * 1.15;

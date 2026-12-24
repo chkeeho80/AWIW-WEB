@@ -1285,6 +1285,7 @@ awiw-home-sky {
 awiw-director-canvas {
   --short: 1px; --ease-short: cubic-bezier(.22, 1, .36, 1); --radius-short: calc(var(--short) * 18); --radius-short-small: calc(var(--short) * 14);
   --font-size-short-title: max(24px, calc(var(--short) * 36)); --font-size-short-lead: max(14px, calc(var(--short) * 19)); --font-size-short-text: max(13px, calc(var(--short) * 16.5)); --font-size-short-small: max(12px, calc(var(--short) * 14.5));
+  --font-size-short-story: max(24px, calc(var(--short) * 42)); --font-size-short-how: max(14px, calc(var(--short) * 25)); --font-size-short-end: max(16px, calc(var(--short) * 32));
   --font-size-short-1: max(12px, calc(var(--short) * 12.5)); --font-size-short-2: max(12px, calc(var(--short) * 14.5)); --font-size-short-3: max(12px, calc(var(--short) * 16.5)); --font-size-short-4: max(12px, calc(var(--short) * 19));
   --font-size-short-5: max(12px, calc(var(--short) * 22)); --font-size-short-6: max(12px, calc(var(--short) * 25)); --font-size-short-7: max(12px, calc(var(--short) * 28)); --font-size-short-seconds: calc(var(--short) * 30);
   --shadow-short-held: 0 0 0 1px rgb(255 255 255 / .3), 0 40px 90px rgb(0 0 0 / .6); --shadow-short-lit: inset 0 0 0 1px currentColor, 0 8px 24px rgb(0 0 0 / .4); --shadow-canvas-askew: 0 0 0 2px var(--canvas-warm), 0 18px 40px rgb(0 0 0 / .4);
