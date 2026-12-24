@@ -304,7 +304,11 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
           // Only the runtime's discovered, structurally verified installation
           // can be used for optional repair. Ignore any caller-supplied path.
           repair_model_path:kind==='aligner'&&inventory.whisper?.ready?inventory.whisper.modelPath:undefined}),'utf8');
-        await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env:{...offlineEnv,...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{})},onLine:line=>{
+        const reviewing=payload.purpose==='voice-review';
+        const env={...offlineEnv,...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{}),
+          ...(reviewing?{OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'2'}:{})};
+        await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env,
+          ...(reviewing?{timeoutMs:120000}:{}),onLine:line=>{
           if(!line.trim())return;let event;try{event=JSON.parse(line);}catch{throw fail('Voice worker returned invalid progress.',502);}if(event.phase==='complete')result=event.result;else onProgress?.(event);
         }});
       }

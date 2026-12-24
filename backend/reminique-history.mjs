@@ -304,8 +304,9 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     modelExperience.discardControls();
     discardChoices();
     signals.reset();
-    if(value)modelExperience.resultReviews.wake();
-    else modelExperience.resultReviews.cancel();
+    for(const worker of [modelExperience.resultReviews,modelExperience.voiceReviews]){
+      if(value)worker.wake();else worker.cancel();
+    }
     return status(true);
   }
   function allowSituationAssets(ids){
@@ -498,5 +499,5 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
     allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
     withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
     allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
-    close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
+    close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.voiceReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
 }

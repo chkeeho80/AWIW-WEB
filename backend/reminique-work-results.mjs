@@ -82,7 +82,7 @@ function submitted(row,d){
 
 // Run snapshots are the durable queue. A save, a completed job and Library
 // indexing may arrive in any order, including while a pass is running.
-function automaticReviews(scan){
+export function automaticReviews(scan){
   let busy,timer,active,controller,again=false,failures=0;
   const delays=[3000,15000,60000];
   // Schedule in the service context, never with a save request's grants.

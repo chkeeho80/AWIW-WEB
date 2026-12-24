@@ -205,7 +205,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       const source=sources.get(run.id);
       if(!source)continue;
       const keptAt=source.voice.keptAt;
-      found.set(source.id,{source,run,available:async()=>{
+      found.set(source.id,{source,run,recording:()=>sourceFile(source),available:async()=>{
         const file=await sourceFile(source);
         await file.assertCurrent();
         return source.voice?.keptAt===keptAt&&state.sources.includes(source)&&state.runs.includes(run);

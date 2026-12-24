@@ -1,3 +1,6 @@
+import { freemem } from 'node:os';
+import { automaticReviews } from './reminique-work-results.mjs';
+import { assessVoice, reviewableVoice } from './reminique-voice-review.mjs';
 import { voiceDirection } from '../shared/voice-authoring.js';
 import { voiceFit, voiceCues } from '../shared/reminique-voice-line.js';
 import { directionEnglish, rememberedDial } from '../shared/voice-direction.js';
@@ -21,6 +24,15 @@ export function setupVoiceDirections(db){
     CREATE TABLE IF NOT EXISTS memory_voice_trials(
       run TEXT PRIMARY KEY, owner TEXT, scope TEXT, prior TEXT, context TEXT, outcome TEXT,
       stamp TEXT, ref TEXT, source TEXT, kept TEXT, at INTEGER) WITHOUT ROWID;
+    CREATE TABLE IF NOT EXISTS memory_voice_reviews(
+      run TEXT PRIMARY KEY, kept TEXT, source TEXT, stamp TEXT, scope TEXT, context TEXT, at INTEGER, grade INTEGER) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_voice_pending ON memory_voice_reviews(scope,at) WHERE grade IS NULL;
+    CREATE TRIGGER IF NOT EXISTS memory_voice_direction_review_drop AFTER DELETE ON memory_voice_directions BEGIN
+      DELETE FROM memory_voice_reviews WHERE run=OLD.run;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_voice_repeat_drop AFTER DELETE ON memory_voice_trials WHEN OLD.outcome='same' BEGIN
+      DELETE FROM memory_voice_reviews WHERE run=OLD.run;
+    END;
     CREATE INDEX IF NOT EXISTS memory_voice_context ON memory_voice_trials(scope,context,at DESC);
     CREATE INDEX IF NOT EXISTS memory_voice_origin ON memory_voice_trials(prior);
     CREATE TRIGGER IF NOT EXISTS memory_voice_feedback_epoch AFTER UPDATE OF epoch ON memory_model_control
@@ -50,6 +62,49 @@ function matches(row,run){
 // A committed work binds each take separately. Playback, saving a file and
 // the mutable selectedJobId are never evidence of choosing a voice.
 export function createVoiceDirections({open,now,scope,workMedia}){
+  // Queue only named, verified takes. A null grade is pending, zero is a
+  // finished check with no evidence. Neither affects future suggestions.
+  const automatic=automaticReviews(scan);
+  async function scan(signal,busy){
+    if(!workMedia)return;
+    const db=open();
+    const row=db.prepare(`SELECT * FROM memory_voice_reviews WHERE grade IS NULL AND scope=? AND at>?
+      ORDER BY at LIMIT 1`).get(scope(),now()-lifetime);
+    if(!row)return;
+    const pending=db.prepare('SELECT 1 FROM memory_voice_reviews WHERE run=? AND kept=? AND grade IS NULL');
+    const current=()=>!signal.aborted&&scope()===row.scope&&!!pending.get(row.run,row.kept);
+    const finish=grade=>{
+      db.prepare('UPDATE memory_voice_reviews SET grade=? WHERE run=? AND kept=?').run(grade,row.run,row.kept);
+      automatic.wake();
+    };
+    if(!current())return;
+    // CPU Whisper can occupy ~4 GiB. Leave room for the foreground app.
+    if(await busy()||freemem()<6*1024**3)return 'busy';
+    const media=workMedia(),runtime=media.voiceRuntime?.();
+    if(!runtime)return;
+    const inventory=await runtime.inspect();
+    if(!current()||!inventory.asr?.ready||!inventory.whisper?.ready)return;
+    const evidence=(await media.keptDirections([row.source])).get(row.source);
+    if(!current())return;
+    if(!evidence?.source.voice||identity(evidence.source)!==row.kept||!matches(row,evidence.run))return finish(0);
+    const stop=new AbortController();
+    const allowed=async()=>current()&&!await busy();
+    const watch=setInterval(async()=>{
+      try{if(!await allowed())stop.abort();}catch{stop.abort();}
+    },2000);
+    watch.unref();
+    try{
+      const file=await evidence.recording();
+      const grade=await assessVoice(runtime,file,evidence.run,AbortSignal.any([signal,stop.signal]),allowed);
+      if(grade===undefined||stop.signal.aborted)return 'busy';
+      const available=await evidence.available();
+      if(current())finish(available?grade:0);
+    }catch{
+      if(signal.aborted)return;
+      if(stop.signal.aborted)return 'busy';
+      if(current())finish(0);
+    }finally{clearInterval(watch);}
+  }
   function applied({work,confirm,voiceCues:cues},choice){
     const active=scope();
     if(!active)return;
@@ -103,6 +158,12 @@ export function createVoiceDirections({open,now,scope,workMedia}){
       if(!row||!matches(row,run))continue;
       db.prepare('UPDATE '+table+' SET source=?, kept=?, at=? WHERE run=?')
         .run(source.id,identity(source),now(),row.run);
+      if((table==='memory_voice_directions'||row.outcome==='same')&&reviewableVoice(run)){
+        const context=contextKey(voiceCues(run.settings.text));
+        db.prepare('INSERT OR IGNORE INTO memory_voice_reviews(run,kept,source,stamp,scope,context,at) VALUES(?,?,?,?,?,?,?)')
+          .run(row.run,identity(source),source.id,row.stamp,active,context,now());
+        automatic.wake();
+      }
     }
   }
   async function recall(work,cues){
@@ -123,6 +184,9 @@ export function createVoiceDirections({open,now,scope,workMedia}){
     }
     // Multiple takes from one work are one observation. An alternative
     // only shifts close matches in this context, never a global rejection.
+    const grades=new Map();
+    for(const review of db.prepare('SELECT kept,grade FROM memory_voice_reviews WHERE scope=? AND context=? AND grade>0 AND at>?')
+      .iterate(active,contextKey(cues),now()-lifetime))grades.set(review.kept,review.grade);
     const seen=new Set(),weights=new Map();
     const add=(key,n)=>weights.set(key,(weights.get(key)||0)+n);
     for(const trial of trials){
@@ -130,6 +194,9 @@ export function createVoiceDirections({open,now,scope,workMedia}){
       seen.add(trial.owner);
       add(trial.prior,trial.outcome==='same'?2:-1);
       if(trial.outcome==='edited')add(trial.kept,2);
+      if(trial.outcome==='same'&&grades.has(trial.kept)){
+        grades.set(trial.prior,Math.max(grades.get(trial.prior)||0,grades.get(trial.kept)));
+      }
     }
     const ranked=[];
     for(const row of rows){
@@ -139,16 +206,17 @@ export function createVoiceDirections({open,now,scope,workMedia}){
       const score=voiceFit(cues,text,[directionWords,direction].filter(Boolean).join(' '));
       if(score){
         const bonus=Math.max(-2,Math.min(2,weights.get(row.kept)||0));
-        ranked.push({row,evidence,score:score+bonus});
+        // A measured cue can only break a tie after intent and human feedback.
+        ranked.push({row,evidence,score:score+bonus,grade:grades.get(row.kept)||0});
       }
     }
     // Ties keep the original recency order. Only probe files that could win.
-    for(const {row,evidence} of ranked.sort((a,b)=>b.score-a.score)){
+    for(const {row,evidence} of ranked.sort((a,b)=>b.score-a.score||b.grade-a.grade)){
       try{if(!await evidence.available())continue;}catch{continue;}
       if(active!==scope()||!db.prepare('SELECT 1 FROM memory_voice_directions WHERE run=? AND kept=?').get(row.run,row.kept))return;
       const {direction,directionWords}=evidence.run.settings;
       return {field:'writtenDirection',value:row.kept,words:directionWords||direction,english:direction,automatic:false};
     }
   }
-  return {applied,capture,keep,recall};
+  return {automatic,applied,capture,keep,recall};
 }

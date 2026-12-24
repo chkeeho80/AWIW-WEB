@@ -244,6 +244,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     workMedia:()=>({
       tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
       keptDirections:ids=>voice.keptDirections(ids),
+      voiceRuntime:()=>voiceRuntime,
       jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
       receipts:(collect,evidence)=>gallery.reminiqueReceipts(collect,evidence),
       imageLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'image'),
@@ -298,7 +299,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     prepareImageMask:(environmentId,input)=>comfy.imageEdits.regionPreview(environmentId,input),appProfileFactory,...synaviqueOptions})));
   lifecycle.register('activityObserver',async()=>{activity.stop();await activity.drainOperations();});
   let importingActivity=true;
-  const reviews=memoryHistory.modelExperience.resultReviews;
+  const {resultReviews:reviews,voiceReviews}=memoryHistory.modelExperience;
   const onActivity=event=>activity.capture({...event,imported:importingActivity});
   const library=await start('library',createLibrary,{dataDir:resolve(dataDir),onActivity});
   const modelPresets=createModelPresets({dataDir:resolve(dataDir)});
@@ -1097,7 +1098,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     // Signal request-producing workers without disposing their stores. An
     // accepted mutation still retains all dependencies until httpDrain settles.
     activity.stopObserving();
-    const results=await Promise.allSettled([reviews,synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
+    const results=await Promise.allSettled([reviews,voiceReviews,synavique,assetMediaAnalysis,modelHub,gallery,imageEditPromptAssist,imageEditGuidance,comfy,studio,updates,civitai.sourceSync].map(service=>Promise.resolve().then(()=>service.stop?.())));
     const errors=results.filter(result=>result.status==='rejected').map(result=>result.reason);
     if(errors.length)throw new AggregateError(errors,'Request producers could not all be stopped.');
   });
@@ -1126,6 +1127,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   },10000);
   resumeAssets.unref?.();
   reviews.start(()=>creationBusy(0));
+  voiceReviews.start(()=>creationBusy(0));
   if(process.env.AWIW_WARM_LIBRARY!=='0'){const warm=setTimeout(()=>{gallery?.warmTable?.('image').catch(()=>{});},1500);warm.unref?.();}
   return {server,synavique,activity,settings,aiConnections,remoteAiConnections,youtube,executionEnvironments,environmentMigration,operations:Object.freeze({activity:activity.operations,settings:settings.operations}),library,modelQueries,civitai,gallery,comfy,modelHub,components,promptAi,imageEditPromptAssist,imageEditGuidance,musicAi,voice,videoIdeas,imageRemix,studio,modelActions,assetDeletions,characterPermanentDelete,assetMoves,assetProvenance,updates,curate,hashEnrichment,characterStudio,characterPacks,characterMcp,characterAssets,close:()=>lifecycle.close()};
   } catch(error) { return lifecycle.rollback(error); }
