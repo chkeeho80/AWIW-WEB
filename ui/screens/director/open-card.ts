@@ -57,12 +57,14 @@ export class OpenCard extends DeskPart {
   readonly #size = new ResizeObserver(() => { this.width = this.offsetWidth; this.height = this.offsetHeight; });
   #threads?: Threads; #clock?: JoinClock;
   #id = ''; #found = ''; #making = false; #since = ''; #before?: string;
-  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all'); }, () => this.choosing || this.#painting.on); }
+  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all, .uses, .takes'); }, () => this.#chose || this.#painting.on); }
   protected get live() { return Boolean(this.#card); }
   get #card(): Card { return this.desk.view.card(this.desk.opened)!; }
   connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true); }
   disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); this.#threads?.stop(); this.#threads = undefined; this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
-  #outside = (event: Event) => { if (this.choosing && !event.composedPath().some(row => row instanceof Element && row.matches('.add'))) this.choosing = false; };
+  /** What to put in was being chosen as the press began: that goes first, alone. */
+  #chose = false;
+  #outside = (event: Event) => { this.#chose = this.choosing; if (this.choosing && !event.composedPath().some(row => row instanceof Element && row.matches('.add'))) this.choosing = false; };
 
   willUpdate() {
     const { desk } = this, card = this.#card, kind = kindOf(card), making = desk.view.working(card), active = desk.board!.state?.active;
