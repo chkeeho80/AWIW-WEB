@@ -1,12 +1,12 @@
 import { createCreatorRefresh } from './reminique-creator-refresh.mjs';
-import { creatorRules, creatorReferences } from './reminique-creator-analysis.mjs';
+import { creatorFields, creatorRules, creatorReferences } from './reminique-creator-analysis.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 
 // One replaceable analysis per local model. Neither personal decisions nor
 // copies of the creator's description belong in this index.
-const analysisKey='creator-v1';
+const analysisKey='creator-v2';
 const partialKey=analysisKey+'-rules';
-const fields=new Set(['start','usable','limit','sample','steps','cfg','trigger','prompt','risk','fix','style','pair']);
+const fields=new Set(creatorFields);
 const states=new Set(['confirmed','conditional','reference','hold']);
 const providers=new Set(['local','claude','codex','rule']);
 
