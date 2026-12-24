@@ -185,7 +185,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
   const timedTables=['memory_voice_reviews','memory_voice_applied','memory_voice_trials','memory_voice_directions','memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts','memory_canvas_exposures',
-    'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
+    'memory_use_settings','memory_use_exports',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes','memory_result_runs'];
   function prune(db) {
     results.uses.prunePending(db,now());
@@ -627,6 +627,12 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     };
     return record;
   }
+  function exportAudio(asset,output,work) {
+    if (!isWorkspaceRequest()) return;
+    const current=settings();
+    if (!current.active || current.blocked.has('medium') || current.blocked.has('sound')) return;
+    results.uses.exportAudio(open(),asset,output,work,current);
+  }
   function reuse(...args){
     const [kind,action,asset,was,added,owner,seq]=args;
     if(inputWithdrawn(kind,action,was,added)){
@@ -689,5 +695,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {validateAudio,voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
+  return {exportAudio,validateAudio,voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
 }

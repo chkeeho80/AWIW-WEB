@@ -281,6 +281,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
     } else if (type === 'film' || type === 'musicVideo') {
       const add = recorded(type === 'film' ? 'filmSave' : 'musicVideo');
       if (type === 'musicVideo') add(info.source?.assetId, 'sound');
+      if (type === 'film') media(add,info.audioTrack?.source,'sound',info.environmentId);
       for (const [index,cut] of rows(info.clips).entries()) media(add,cut?.source,'clip',info.environmentId,index);
       for (const cue of [...rows(info.audioMix?.cues), ...rows(info.audioTimeMap)]) media(add, cue?.source, 'sound', info.environmentId);
     }

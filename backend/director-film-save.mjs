@@ -106,7 +106,12 @@ export async function createDirectorFilmSave({ directory, appRoot, gallery, priv
   }
   async function index(copy, record) {
     if (typeof gallery?.indexSavedFilm !== 'function') throw fail(503, 'Assets Videos indexing is unavailable. The film file was saved.');
-    const provenance = { projectId: record.projectId, exportId: record.id, environmentId: record.environmentId, clips: record.clips || [],
+    // Keep only the registered track identity, never the local source URL or filename.
+    const track=record.audioTrack;
+    const audioTrack=record.hasAudio===true && track?.source?.kind==='asset' &&
+      track.volumeDb>-60 && track.offset<record.duration && track.sourceInfo?.revision
+      ? {source:{kind:'asset',assetId:track.source.assetId},sourceRevision:track.sourceInfo.revision} : null;
+    const provenance = { ...(audioTrack?{audioTrack}:{}), projectId: record.projectId, exportId: record.id, environmentId: record.environmentId, clips: record.clips || [],
       ...(record.audioMix ? { audioMix: structuredClone(record.audioMix), audioTimeMap: structuredClone(record.audioTimeMap || []),
         audioReviewStatus: 'not-evaluated' } : {}) };
     const indexed = await gallery.indexSavedFilm(copy.path, { film: provenance });

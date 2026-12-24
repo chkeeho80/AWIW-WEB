@@ -233,7 +233,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // A work deleted for good hands the working copies only it named to storage cleanup (set up once the owners exist).
   let storageCleanup=null;const releaseCopies=request=>storageCleanup?.release(request);
   try {
-  const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),
+  const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),registeredAsset:id=>gallery.getDeletionAsset(id),
     resultAsset:id=>gallery.productionCatalog({assetIds:[id]}).items[0],
     resultAssets:assetIds=>gallery.productionCatalog({assetIds}).items,
     videoLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'video'),

@@ -1,3 +1,4 @@
+import { registeredMediaRevision } from './comfy-video-asset-resolver.mjs';
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { canvasEdits, cardReader } from './reminique-canvas-activity.mjs';
 import { recentChanges, trackedFields } from './reminique-work-activity.mjs';
@@ -120,7 +121,7 @@ function changes(kind, previous, current, started, resolve, madeFrom) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary,sfxLibrary}) {
+export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary,sfxLibrary}) {
   let db, closed=false;
   const recovery=createHistoryRecovery(dataDir);
   const signals=createWorkSignals();
@@ -294,8 +295,18 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   function saved(asset,output=true,receipt) {
     if(!valid(asset))return;
-    record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
+    const added=record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
       anchor:receipt ? receiptKey(receipt) : ''}]);
+    const track=receipt?.audioTrack;
+    if (output && added?.length && registeredAsset && track?.source?.kind==='asset' &&
+        valid(receipt.projectId) && valid(receipt.exportId) && valid(track.source.assetId) && track.source.assetId!==asset) {
+      try {
+        const source=registeredAsset(track.source.assetId);
+        if (source?.id===track.source.assetId && source.availability==='available' && source.signature &&
+            track.sourceRevision===registeredMediaRevision(source))
+          modelExperience.exportAudio(source.id,asset,'w:'+keyOf('video',receipt.projectId));
+      } catch { /* An unavailable track must not prevent saving the film. */ }
+    }
     modelExperience.resultReviews.wake();
   }
   // Only complete sets already recorded for this exact user turn are

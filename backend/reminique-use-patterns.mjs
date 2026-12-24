@@ -38,6 +38,17 @@ export function setupUsePatterns(db){
       PRIMARY KEY(asset,field,target)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_use_target ON memory_use_actions(target);
     CREATE INDEX IF NOT EXISTS memory_use_action_time ON memory_use_actions(at);
+    CREATE TABLE IF NOT EXISTS memory_use_exports(
+      target TEXT PRIMARY KEY,asset TEXT NOT NULL,output TEXT NOT NULL,stamp TEXT NOT NULL,
+      work TEXT NOT NULL,at INTEGER NOT NULL) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS memory_export_output ON memory_use_exports(output);
+    CREATE TRIGGER IF NOT EXISTS memory_exclude_export AFTER INSERT ON excluded BEGIN
+      DELETE FROM memory_use_exports WHERE output=NEW.asset OR asset=NEW.asset;
+    END;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_export AFTER DELETE ON memory_use_exports BEGIN
+      DELETE FROM memory_use_pending WHERE target=OLD.target;
+      DELETE FROM memory_use_actions WHERE target=OLD.target;
+    END;
     CREATE TABLE IF NOT EXISTS memory_use_pick_rooms(
       asset TEXT NOT NULL,field TEXT NOT NULL,room TEXT NOT NULL,
       PRIMARY KEY(asset,field,room)) WITHOUT ROWID;
@@ -109,6 +120,9 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     for(const use of early.iterate(asset,stamp,scope,time-day,time)){
       const event={...use,stamp,scope,blocked:new Set(JSON.parse(use.blocked))};
       if(insert(db,{asset,field,stamp,kind,at,scope,origin,parent,parentStamp},event)){
+        // Exports require a live output check on every read. Never copy their
+        // provisional credit into the unconditional draft feedback flag.
+        if(db.prepare('SELECT 1 FROM memory_use_exports WHERE target=?').get(event.target))continue;
         const key=event.target===pick?'picked':'reused';
         db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=?').run(asset,field);
       }
@@ -138,6 +152,27 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     const event={target,stamp,time,scope,blocked,room};
     return rows.reduce((n,r)=>n+insert(db,r,event),0);
   }
+  // Keep the saved copy separate from its editable timeline. Both identify
+  // one destination, but losing either must not withdraw the other.
+  function exportAudio(db,asset,output,work,current) {
+    const stamp=revision(output);
+    if (!stamp || db.prepare('SELECT 1 FROM excluded WHERE asset IN (?,?)').get(asset,output)) return;
+    const target='w:'+keyOf('export',[asset,output,stamp,work]);
+    db.exec('SAVEPOINT audio_export');
+    try {
+      const checked=db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=?').get(asset);
+      const added=observe(db,asset,false,target,current,checked);
+      if (added || db.prepare('SELECT 1 FROM memory_use_pending WHERE target=?').get(target)) {
+        db.prepare('INSERT OR IGNORE INTO memory_use_exports VALUES(?,?,?,?,?,?)')
+          .run(target,asset,output,stamp,work,now());
+        db.exec('UPDATE memory_model_control SET revision=revision+1');
+      }
+      db.exec('RELEASE audio_export');
+    } catch(error) {
+      db.exec('ROLLBACK TO audio_export; RELEASE audio_export');
+      throw error;
+    }
+  }
   function withdraw(db,asset,target){
     const pending=db.prepare('DELETE FROM memory_use_pending WHERE asset=? AND target=?').run(asset,target);
     return pending.changes+db.prepare('DELETE FROM memory_use_actions WHERE asset=? AND target=?').run(asset,target).changes;
@@ -157,9 +192,10 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     const params=[scope,time-90*day,time-30*day,time];
     if(kind)params.push(kind,scene);
     const rows=db.prepare(`SELECT s.asset,s.field,s.kind,s.scene,s.value,s.origin,s.stamp,s.parent,s.parentStamp,
-      c.conditions,a.target,a.at AS used FROM memory_use_actions a
-      JOIN memory_use_settings s USING(asset,field)
-      LEFT JOIN memory_use_context c USING(asset,field)
+      c.conditions,coalesce(e.work,a.target) AS target,a.at AS used,e.output,e.stamp AS exportStamp
+      FROM memory_use_actions a LEFT JOIN memory_use_exports e ON e.target=a.target
+      JOIN memory_use_settings s ON s.asset=a.asset AND s.field=a.field
+      LEFT JOIN memory_use_context c ON c.asset=a.asset AND c.field=a.field
       WHERE s.scope=? AND s.at>? AND a.at>? AND a.at<=? AND a.at>=s.at`+
       (verifyDirection?" AND s.field='instruction'":" AND s.field<>'instruction'")+(kind?' AND s.kind=? AND s.scene=?':'')+' ORDER BY a.at').iterate(...params);
     // Keep a single snapshot only for this read. Confirmation after the
@@ -170,6 +206,8 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
       AND parent=? AND parentStamp=?`);
     function include(r){
       if(stamps.get(r.asset)!==r.stamp||r.parent&&stamps.get(r.parent)!==r.parentStamp)return;
+      if(r.output && (stamps.get(r.output)!==r.exportStamp || blocked.has('sound') ||
+          !['music','voice','sfx'].includes(r.kind) || r.target===destination(r.origin)))return;
       if(verifyDirection&&!verifyDirection(r.asset,JSON.parse(r.value)))return;
       const key=JSON.stringify([r.kind,r.scene,r.field,r.value]);
       if(!groups.has(key))groups.set(key,{kind:r.kind,scene:r.scene,field:r.field,value:JSON.parse(r.value),
@@ -204,9 +242,10 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
         if(!permissions.get(topic))continue;
         if(!stamps.has(r.asset))ids.add(r.asset);
         if(r.parent&&!stamps.has(r.parent))ids.add(r.parent);
+        if(r.output&&!stamps.has(r.output))ids.add(r.output);
         pendingRows.push(r);
-        // Leave room for a derivative and its source in the same page.
-        if(ids.size>=499||pendingRows.length>=4096)flush();
+        // A derivative, its source and a saved export can share the page.
+        if(ids.size>=498||pendingRows.length>=4096)flush();
       }
       flush();
     }catch{ return []; } // An incomplete snapshot could hide a competing value.
@@ -223,13 +262,14 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
   // asset versions and contradictory evidence still require a full read.
   function recentScenes(db,scope,kind,time){
     const rows=db.prepare(`SELECT s.scene FROM memory_use_actions a
-      JOIN memory_use_settings s USING(asset,field) WHERE a.at>? AND a.at<=? AND a.target<>'picked'
+      JOIN memory_use_settings s USING(asset,field)
+      LEFT JOIN memory_use_exports e ON e.target=a.target WHERE a.at>? AND a.at<=? AND a.target<>'picked'
       AND s.scope=? AND s.kind=? AND s.at>? GROUP BY s.scene,s.field,s.value
-      HAVING count(DISTINCT s.origin)>=2 AND count(DISTINCT a.target)>=2`)
+      HAVING count(DISTINCT s.origin)>=2 AND count(DISTINCT coalesce(e.work,a.target))>=2`)
       .all(time-30*day,time,scope,kind,time-90*day);
     return new Set(rows.map(r=>r.scene));
   }
-  return {bind,observe,withdraw,read,recentScenes,forgetTarget,prunePending};
+  return {bind,observe,exportAudio,withdraw,read,recentScenes,forgetTarget,prunePending};
 }
 
 function useState(rows,{kind,scene,field,value,firstDays,works,picked}){
