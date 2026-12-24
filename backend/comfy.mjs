@@ -8,7 +8,7 @@ import { moveCanvasOutputs, isCanvasWork, isTestOutput } from './canvas-output-f
 import { madeByScope } from './made-by-scope.mjs';
 import { jobEvidence } from './reminique-evidence.mjs';
 import { normalizeWorkflow, resultFiles, RESULT_FILES_VERSION } from './comfy-workflows.mjs';
-import { createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
+import { comfyApiUrl, createComfyTransport, validateComfyUrl, isComfyPromptRejection } from './comfy-transport.mjs';
 import { createComfyImageHdr } from './comfy-image-hdr.mjs';
 import { createComfyImageCutout } from './comfy-image-cutout.mjs';
 import { createComfySignatureMaker } from './comfy-signature-maker.mjs';
@@ -1020,7 +1020,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     await beforeMutation();
     const targeted = async () => {
       await beforeMutation();
-      return request(item, `api/jobs/${encodeURIComponent(promptId)}/cancel`, { method: 'POST', body: {} });
+      return request(item, `jobs/${encodeURIComponent(promptId)}/cancel`, { method: 'POST', body: {} });
     };
     const queueState = queue => queue.queue_running?.some(row => row[1] === promptId) ? 'running' : queue.queue_pending?.some(row => row[1] === promptId) ? 'queued' : null;
     let legacy = false, legacyDelete = false, result;
@@ -1134,7 +1134,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         return { deferred: true, reason: 'The environment is starting or stopping.' };
       try {
         const item = env(id);
-        const response = await fetch(new URL('queue', item.url), { redirect: 'error', signal: AbortSignal.timeout(2500),
+        const response = await fetch(comfyApiUrl('queue', item.url), { redirect: 'error', signal: AbortSignal.timeout(2500),
           headers: item.token ? { Authorization: `Bearer ${item.token}` } : {} });
         if (!response.ok) return { deferred: true, reason: 'The environment could not be checked safely.' };
         const queue = await response.json();

@@ -6,12 +6,14 @@ import {VIDEO_MODEL_FIELDS,videoFrameConstraints} from '../../../shared/composer
 import {videoFrameLimits,videoFpsLimits,requestedVideoFrameCount,resolveVideoDuration,videoDurationOptions} from '../../../shared/composer-video-duration.js';
 import {selectVideoDecodingProfile} from '../../../shared/composer-video-decoding.js';
 import {samplingProfileLoras} from '../../../shared/composer-video-sampling.js';
-import {matchingVideoPreset,videoPresetFiles,H3_WAYS} from '../../../shared/video-presets.js';
+import {basename,matchingVideoPreset,videoPresetFiles,H3_WAYS} from '../../../shared/video-presets.js';
 import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
 import {direction,outputSubfolder} from '../../data/creation-context.ts';
+import {ModelPicker,type Making} from '../../parts/create/model-picker.ts';
 import {LoraPicker} from '../../parts/create/lora-picker.ts';
 import '../../../shared/locales/settings-deck.js';
 import {engineDown} from '../../../shared/comfy-engine.js';
+import type {ModelAnswer} from '../../parts/model-chooser/chooser.ts';
 import {modelChip,stageText as st} from '../../parts/create/settings-deck.ts';
 import {videoText as tr,type Draft} from '../../data/create-video.ts';
 import type {Preset,VideoSession} from '../../data/create-video.ts';
@@ -20,15 +22,17 @@ const input=(e:Event)=>e.target as HTMLInputElement;
 const options=(values:string[],value:string)=>[...new Set([value,...values])].map(x=>html`<option .value=${x} ?selected=${x===value}>${x||'—'}</option>`);
 const modeName=(mode:string)=>mode==='image'?k('이미지로 영상 만들기','Image to video'):mode==='reference'?k('참조로 영상 만들기','Reference to video'):k('텍스트로 영상 만들기','Text to video');
 const size=(d:Draft)=>d.width+' × '+d.height;
+const loraSupport=(s:VideoSession)=>s.recipe?.loraSupport as {available?:boolean;phases?:string[];clip?:boolean}|undefined;
 export class VideoSettings {
   picker:LoraPicker;
+  private models:ModelPicker;
   manual=false;
   private update:()=>void;
   private editor?:Preset&{env:string;error:string;saving:boolean;files:string[]};
   private timer?:number;
   private hdd:string[]=[];
   private diskKey='';
-  constructor(update:()=>void){this.update=update;this.picker=new LoraPicker(update)}
+  constructor(update:()=>void){this.update=update;this.picker=new LoraPicker(update);this.models=new ModelPicker(update)}
   clear(){clearTimeout(this.timer);this.diskKey='';this.hdd=[];this.editor=undefined;this.picker.reset()}
   private async folder(s:VideoSession){
     const {draft,execution,outputRoot}=s;
@@ -47,11 +51,33 @@ export class VideoSettings {
     this.timer=window.setTimeout(()=>void s.disks().then(rows=>{if(key===this.diskKey){this.hdd=rows||[];this.update()}}).catch(s.fail),350);
   }
   /** The model by name; nothing is being checked while ComfyUI is off. */
-  modelName(s:VideoSession){
+  modelName(s:VideoSession){return this.models.title(this.making(s))}
+  private plainName(s:VideoSession){
     return s.recipe?.name||(engineDown(s.execution)?s.draft.recipeId||st('noModel'):st('filmChecking'));
   }
   // Not known until the model list has been read.
   ready(s:VideoSession){return s.asked?!!s.recipe&&videoModelChoices(s.recipe,s.draft).current.ready:undefined}
+  private making(s:VideoSession):Making{
+    const d=s.draft,same=(file?:string)=>basename(file)===basename(d.models.primary);
+    return {kind:'video',environmentId:s.execution,signal:s.signal,fetcher:s.ctx.fetcher,title:k('새 영상','New video'),ratio:d.width/d.height,name:this.plainName(s),values:{steps:d.steps},
+      now:list=>{
+        const preset=matchingVideoPreset(s.presets,d),way=(row:{recipes?:string[]})=>row.recipes?.includes(d.recipeId);
+        return list.mine.find(row=>row.preset===preset?.id)||list.items.find(row=>way(row)&&same(row.file))||list.items.find(row=>way(row)&&row.standard)||null;
+      },
+      loras:loraSupport(s)?.available?{source:s.loraSource,files:s.loras,rows:d.loras}:undefined,
+      use:answer=>void this.choose(s,answer).catch(s.fail)};
+  }
+  /** Goes on in the way in use when the model can; its file, a set number of steps and added LoRAs are then put in. */
+  private async choose(s:VideoSession,{choice,values,loras}:ModelAnswer){
+    if(choice.preset&&!s.presets.some(p=>p.id===choice.preset))await s.readPresets();
+    const preset=s.presets.find(p=>p.id===choice.preset),way=choice.recipes?.includes(s.draft.recipeId)?s.draft.recipeId:choice.recipes?.[0];
+    if(!way||!await s.changeModel(way,preset))return;
+    const d=s.draft;
+    if(!preset&&s.recipe?.models?.primary?.includes(choice.file))d.models.primary=choice.file;
+    if(values.steps&&!choice.fixedSteps)d.steps=values.steps;
+    for(const name of loras)if(d.loras.length<16&&!d.loras.some(l=>l.name===name))d.loras.push({name,strengthModel:1,strengthClip:loraSupport(s)?.clip===false?0:1,phase:'both'});
+    s.changed();
+  }
   chips(s:VideoSession){
     const d=s.draft;
     return [{section:'models',body:modelChip(this.modelName(s),this.ready(s),s.execution)},{section:'models',body:modeName(d.mode)},
@@ -127,7 +153,7 @@ export class VideoSettings {
       </form></dialog>`;
   }
   private loras(s:VideoSession){
-    const d=s.draft,support=s.recipe?.loraSupport as {available?:boolean;phases?:string[];clip?:boolean}|undefined;
+    const d=s.draft,support=loraSupport(s);
     const env=s.execution;
     return html`<div>LoRA　${d.loras.length}
       ${support?.available?this.picker.view(s.loraSource,s.loras,d.loras,(name,model)=>{
@@ -195,7 +221,6 @@ export class VideoSettings {
         if(key==='frames'||key==='fps')s.ctx.workControls?.invalidate();
         s.changed();
       }}>`;
-    const preset=matchingVideoPreset(s.presets,d);
     const modelChoice=html`<div class="model-file">
         <div>${k('영상 모델','Video model')} ${s.asked&&(!r||!videoModelChoices(r,d).current.ready)?html`<span>${tr('chooseModelFiles')}</span>`:nothing}
           ${s.approvalNeeded()?nothing:html`<button title=${k('모델 파일 · 고급','Model files · Advanced')} ?disabled=${!r} @click=${(e:Event)=>{
@@ -203,17 +228,7 @@ export class VideoSettings {
             if(files){files.open=!files.open;if(files.open)files.querySelector('summary')?.focus()}
           }}><svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none"><path d="M1 3h8m3 0h3M1 8h3m3 0h8M1 13h7m3 0h4M9 1v4M6 6v4m3 1v4"/></svg></button>`}
         </div>
-        <select data-field="recipe" aria-label=${k('영상 모델','Video model')} ?disabled=${!s.recipes.length}  @change=${(e:Event)=>{
-          const field=input(e),id=field.value,p=s.presets.find(p=>'preset-'+p.id===id);
-          void s.changeModel(p?d.recipeId:id,p).catch(s.fail).finally(()=>{
-            const applied=matchingVideoPreset(s.presets,s.draft);
-            field.value=applied?'preset-'+applied.id:s.draft.recipeId;
-            if(field.isConnected&&!field.ownerDocument.activeElement?.shadowRoot?.activeElement)field.focus();
-          })}}>
-          ${!r?html`<option value="">${st('filmChecking')}</option>`:nothing}
-          ${s.recipes.map(v=>html`<option value=${v.id} ?selected=${!preset&&v.id===d.recipeId}>${v.name}</option>`)}
-          ${s.presets.map(v=>html`<option value=${'preset-'+v.id} ?selected=${v.id===preset?.id}>${v.name}</option>`)}
-        </select></div>`;
+        ${this.models.view(this.making(s),!s.recipes.length)}</div>`;
     if(s.approvalNeeded())return html`<fieldset ?disabled=${s.locked}>${modelChoice}</fieldset>`;
     return html`<fieldset ?disabled=${s.locked}>
       <div class="parameters" data-section="size">

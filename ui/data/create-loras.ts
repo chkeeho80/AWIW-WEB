@@ -34,3 +34,7 @@ export function createLoraSource(owner:()=>object, environment:()=>string, model
   },
   };
 }
+
+/** The same source asked for a model whose name and family are known already. */
+export const forModel=(source:ReturnType<typeof createLoraSource>,model?:{name:string;family?:string}|null)=>model?.family?
+  {...source,baseModel:async()=>({modelId:'',previewUrl:'',version:'',triggerWords:[] as string[],displayName:model.name,base:model.family!})}:source;

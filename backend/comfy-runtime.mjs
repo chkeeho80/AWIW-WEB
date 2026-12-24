@@ -18,6 +18,7 @@ import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { MANAGED_SAGE_REVISION, MANAGED_SAGE_WHEELS } from './comfy-managed-sage.mjs';
 import { fail } from './app-error.mjs';
 import { pathKey, caseKey } from './file-paths.mjs';
+import { comfyApiUrl } from './comfy-transport.mjs';
 
 const exec = promisify(execFile);
 const copy = value => structuredClone(value);
@@ -198,7 +199,7 @@ async function terminateComfyByCommand(command) {
   return ids;
 }
 async function comfyQueueBusy({ host, port }) {
-  const response = await fetch(`http://${host.includes(':') ? '[' + host + ']' : host}:${port}/queue`, { signal: AbortSignal.timeout(1500), redirect: 'error' }).catch(() => null);
+  const response = await fetch(comfyApiUrl('queue', `http://${host.includes(':') ? '[' + host + ']' : host}:${port}`), { signal: AbortSignal.timeout(1500), redirect: 'error' }).catch(() => null);
   const queue = response?.ok ? await response.json().catch(() => null) : null;
   return Boolean(queue?.queue_running?.length || queue?.queue_pending?.length);
 }
@@ -379,7 +380,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
         if (runtime.probeBusy || runtime.finished || run.stopRequested || run.readyAt) return;
         runtime.probeBusy = true;
         try {
-          const response = await fetch(`http://${plan.host.includes(':') ? '[' + plan.host + ']' : plan.host}:${plan.port}/system_stats`, { signal: AbortSignal.timeout(1500), redirect: 'error' }).catch(() => null);
+          const response = await fetch(comfyApiUrl('system_stats', `http://${plan.host.includes(':') ? '[' + plan.host + ']' : plan.host}:${plan.port}`), { signal: AbortSignal.timeout(1500), redirect: 'error' }).catch(() => null);
           const info = response?.ok ? await response.json().catch(() => null) : null;
           if (runtime.finished || run.stopRequested) return;
           if (info && (info.system || Array.isArray(info.devices))) { run.state = 'running'; run.readyAt = new Date().toISOString(); await append(run, 'system', 'ComfyUI is ready.'); await persist(); }

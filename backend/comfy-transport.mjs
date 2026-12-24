@@ -14,6 +14,9 @@ const promptRejections = new WeakSet();
 const promptRejectionTypes = new Set(['invalid_prompt_id', 'no_prompt', 'missing_node_type', 'prompt_no_outputs', 'prompt_outputs_failed_validation']);
 export const isComfyPromptRejection = error => error instanceof Error && promptRejections.has(error);
 
+/** Where ComfyUI answers a call. Its addresses without /api are deprecated since 0.50.0; only the socket (/ws) stays without it. */
+export const comfyApiUrl = (path, base) => new URL('api/' + path.replace(/^\//, ''), base);
+
 export async function validateComfyUrl(value, { resolveDns = true, lookupImpl = lookup } = {}) {
   let url; try { url = new URL(value); } catch { throw fail(400, 'Enter a valid ComfyUI HTTP or HTTPS address.'); }
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw fail(400, 'Use an HTTP(S) address without embedded credentials, a query, or a fragment.');
@@ -80,7 +83,7 @@ export function createComfyTransport({ isClosing = () => false, log = () => {}, 
       const base = await Promise.race([validateComfyUrl(item.url, { lookupImpl }), validationAborted]);
       if (closing()) throw fail(503, 'ComfyUI services are shutting down.');
       controller.signal.throwIfAborted();
-      const url = new URL(path.replace(/^\//, ''), base);
+      const url = comfyApiUrl(path, base);
       const response = await fetchImpl(url, { method, redirect: 'manual', signal: controller.signal,
         headers: { ...(item.token ? { Authorization: `Bearer ${item.token}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}), 'Comfy-Usage-Source': 'AWIW-WEB' },
         ...(formData ? { body: formData } : body ? { body: JSON.stringify(body) } : {}) });

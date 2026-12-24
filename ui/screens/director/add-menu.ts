@@ -165,7 +165,7 @@ class CanvasAddMenu extends Floating {
       <p class="drop note">${ICON.upload}<span>${tr('menuDrop')}</span></p></section>`;
   }
   #told() {
-    const row = canvasRecipe(this.told), model = row && (row.from ? tr('recipeEditAuto') : this.desk.boards.recipes.find(item => item.id === row.recipeId)?.name || 'Krea2 Turbo');
+    const row = canvasRecipe(this.told), model = row && (row.from ? tr('recipeEditAuto') : this.desk.boards.models.image?.recipes?.find(item => item.id === row.recipeId)?.name || 'Krea2 Turbo');
     return html`<div class="told note">${row ? html`<b>${said(row.label)}</b> · ${said(row.tip)}<div class="chips">${[model, row.ratio, tr('makeTakes')].filter(Boolean).map(text => html`<span>${text}</span>`)}</div>` : tr('recipeIdle')}</div>`;
   }
   #setMap() {

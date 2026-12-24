@@ -308,7 +308,7 @@ class DirectorCanvas extends LitElement {
     return html`<div class="layer" style="transform:translate(${surface.view.x}px, ${surface.view.y}px) scale(${surface.view.k});--unzoom:${surface.unzoom}">
       <awiw-canvas-groups .desk=${desk}></awiw-canvas-groups>
       <canvas class="threads"></canvas><svg class="wires" aria-hidden="true">${wireLines(desk, this.#shown)}</svg>
-      ${repeat(desk.standing, card => card.id, card => { const { near, away, took, lit } = this.#leaning(card, drag); return html`<awiw-canvas-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px${lit}" ?near=${near} ?away=${away} ?took=${took} .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)}
+      ${repeat(desk.standing, card => card.id, card => { const { near, away, took, lit } = this.#leaning(card, drag); return html`<awiw-canvas-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px${lit}" ?near=${near} ?away=${away} ?took=${took} .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)} .small=${surface.small(card)}
         ?narrow=${card.w < 300} ?busy=${view.working(card) && !['image', 'video'].includes(card.kind) || asked.has(card.id)} ?target=${targets.has(card.id)} ?unused=${unused.has(card.id)}></awiw-canvas-card>`; })}
       <canvas class="threads"></canvas></div>`;
   }

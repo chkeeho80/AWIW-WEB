@@ -4,9 +4,11 @@ import { css, html, nothing } from 'lit';
 import { live } from 'lit/directives/live.js';
 import { angleUrl, assetUrl, voiceUrl } from '../../data/director-board.ts';
 import type { Card, Result, Shown } from '../../data/director-types.ts';
-import { base, emit, motionReduced } from '../../parts/base.ts';
+import { base, motionReduced } from '../../parts/base.ts';
 import { againLine, findingsOf, sentLine } from './findings.ts';
+import { modelChipLabel, modelFace, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
 import { ICON } from './icons.ts';
+import { chooseModel, hasModel, modelOf } from './making-engine.ts';
 import { deskStyles, DeskPart } from './part.ts';
 import { CAST_MODELS, cutNumber, faceBar, REF_VIEWS, TAKES } from './rules.ts';
 import { tr } from './words.ts';
@@ -19,8 +21,12 @@ import type { CanvasWeave } from './weave.ts';
 const EMPTY = { text: '', image: 'emptyImage', video: 'emptyVideo', audio: 'emptyVoice', character: 'emptyCast' };
 
 export class CanvasCard extends DeskPart {
-  static properties = { card: { attribute: false }, picked: { type: Boolean, reflect: true }, naming: { state: true }, heard: { state: true }, unfolding: { state: true } };
+  static properties = { card: { attribute: false }, small: { type: Boolean }, unsmall: { state: true }, picked: { type: Boolean, reflect: true }, naming: { state: true }, heard: { state: true }, unfolding: { state: true } };
   declare card: Card;
+  /** Seen from afar, or off the screen: a small picture will do. */
+  declare small: boolean;
+  /** The address of a small picture that could not be had. */
+  declare unsmall: string;
   declare picked: boolean;
   /** Its name is being typed. */
   declare naming: boolean;
@@ -29,7 +35,7 @@ export class CanvasCard extends DeskPart {
   /** It has just been made: its picture is coming out of the strands it was woven from. */
   declare unfolding: boolean;
   #making = false; #since = '';
-  static styles = [base, deskStyles, css`
+  static styles = [base, deskStyles, modelFaceStyles, css`
     :host { position: absolute; cursor: grab; transition: translate var(--duration-fast), opacity var(--duration-base); }
     /* A line in the hand: what it cannot go into steps back, what it can comes a little nearer. */
     :host([away]) { opacity: .28; }
@@ -102,6 +108,13 @@ export class CanvasCard extends DeskPart {
     .foot { display: flex; align-items: flex-start; gap: 8px; padding: 9px 8px 11px; }
     .foot > div { flex: 1; min-width: 0; }
     .foot .head { padding: 0; }
+    /* The model it is made with: its round picture, which opens to its name over the title when the card is pointed at. */
+    .made-with { position: relative; flex: none; width: 24px; height: 24px; }
+    .made-with button { position: absolute; z-index: var(--layer-canvas-1); right: 0; top: 0; display: flex; flex-direction: row-reverse; align-items: center; gap: 7px; max-width: 24px; height: 24px; padding: 0 1px; overflow: hidden; border: 0; border-radius: var(--radius-pill); background: var(--canvas-panel); color: var(--canvas-ink); font: inherit; font-size: var(--font-size-12); font-weight: var(--weight-regular); white-space: nowrap; cursor: pointer; transition: max-width var(--duration-base) var(--ease-out), background var(--duration-fast); }
+    .made-with .cut { padding-left: 11px; opacity: 0; transition: opacity var(--duration-fast); }
+    :host(:hover) .made-with button, :host([picked]) .made-with button, .made-with button:focus-visible { max-width: 210px; }
+    :host(:hover) .made-with .cut, :host([picked]) .made-with .cut, .made-with button:focus-visible .cut { opacity: 1; }
+    .made-with button:hover { background: var(--canvas-accent-soft); }
     .why { margin-top: 2px; overflow: hidden; color: var(--canvas-soft); font-size: var(--font-size-12); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
     .why b { color: var(--canvas-ink); font-weight: var(--weight-medium); }
     .wrong { display: flex; align-items: center; gap: 7px; margin: 0 2px 8px; padding: 6px 9px; border-radius: var(--radius-9); background: color-mix(in srgb, var(--canvas-warn) 10%, transparent); color: var(--canvas-warn-ink); font-size: var(--font-size-12); line-height: 1.35; font-weight: var(--weight-medium); }
@@ -166,12 +179,11 @@ export class CanvasCard extends DeskPart {
   #sized = (event: Event) => {
     const media = event.target as HTMLImageElement & HTMLVideoElement;
     this.desk.sized(this.card, [media.naturalWidth || media.videoWidth, media.naturalHeight || media.videoHeight]);
-    if (event.type === 'loadedmetadata') emit(this, 'canvas-video-ready', this.card.id);
   };
   /** Its picture (or the first of its video) can be seen: its colours are read, and if it was just made it unfolds. */
   #seen = (event: Event) => {
     const media = event.target as HTMLImageElement | HTMLVideoElement, key = this.desk.media(this.card)?.key;
-    if (key) void this.desk.strands.learn(key, media);
+    if (key) this.desk.strands.learn(key, media);
     if (this.unfolding) void this.renderRoot.querySelector<CanvasWeave>('awiw-canvas-weave')?.unfold(media).then(() => { this.unfolding = false; });
   };
   #listen() {
@@ -199,7 +211,13 @@ export class CanvasCard extends DeskPart {
     const turned = Number.isFinite(face.angle) ? ` ${tr('faceAngle', { a: Math.abs(face.angle!), side: tr(face.angle! < 0 ? 'faceLeft' : 'faceRight') })}.` : '', front = Number.isFinite(face.front) ? ' ' + tr('faceFront', { n: face.front!.toFixed(2) }) : '';
     return html`<span class="face ${level}" title="${tr('face', { n })} — ${tr('faceHint')}${turned}${front}">${tr('face', { n })}</span>`;
   }
-  #head(extra?: unknown) { const { card } = this, size = card.size || this.desk.media(card)?.size; return html`<div class="head">${ICON[card.kind]}${this.#title()}${this.#face()}${size ? html`<span class="size">${size[0]} × ${size[1]}</span>` : ''}${extra}</div>`; }
+  #head(extra?: unknown) { const { card } = this, size = card.size || this.desk.media(card)?.size; return html`<div class="head">${ICON[card.kind]}${this.#title()}${this.#face()}${size ? html`<span class="size">${size[0]} × ${size[1]}</span>` : ''}${extra}${this.#madeWith()}</div>`; }
+  #madeWith() {
+    const { card, desk } = this;
+    if (!hasModel(desk, card)) return '';
+    const { choice, name } = modelOf(desk, card);
+    return html`<span class="made-with"><button type="button" aria-label=${modelChipLabel(name)} @click=${() => chooseModel(desk, card, this)}>${modelFace(choice, name)}</button></span>`;
+  }
   #waiting() {
     const own = this.#own, active = this.desk.board!.state?.active;
     return html`<div class="wait"><span class="spin"></span><span>${active?.nodeId === this.card.id ? html`${tr('running')} · <awiw-canvas-since .from=${active.startedAt}></awiw-canvas-since>` : tr(own?.status || 'queued')}</span></div>`;
@@ -211,8 +229,11 @@ export class CanvasCard extends DeskPart {
   }
   #empty(hint: string) { const own = this.#own; return html`<div class="empty">${ICON[this.card.kind]}<span>${own?.status === 'failed' ? own.error || tr('failed') : tr(hint)}</span></div>`; }
   #media(shown: Shown) {
+    // (A small picture does not tell the card's size, so one whose size is not known yet reads the original.)
+    if (this.small && !this.picked && !this.heard && !this.unfolding && shown.thumb && shown.thumb !== this.unsmall && (this.card.size || shown.size))
+      return html`<img class="media" src=${shown.thumb} alt="" draggable="false" @load=${this.#seen} @error=${() => { this.unsmall = shown.thumb!; }}>`;
     return shown.kind === 'video'
-      ? html`<video class="media" src="${shown.url}#t=0.1" preload="metadata" playsinline ?loop=${!this.heard} .muted=${!this.heard} ?controls=${this.heard} @loadedmetadata=${this.#sized} @loadeddata=${this.#seen}></video>`
+      ? html`<video class="media" src="${shown.url}#t=0.1" poster=${shown.thumb || nothing} preload="metadata" playsinline ?loop=${!this.heard} .muted=${!this.heard} ?controls=${this.heard} @loadedmetadata=${this.#sized} @loadeddata=${this.#seen}></video>`
       : html`<img class="media" src=${shown.url} alt="" draggable="false" @load=${(event: Event) => { this.#sized(event); this.#seen(event); }}>`;
   }
   #peek(shown: Shown | null, label: string, ratio: number) {
@@ -252,7 +273,7 @@ export class CanvasCard extends DeskPart {
         ${done && own.faceLaugh?.length ? line(tr('cardFaceLaugh', { who: own.faceLaugh.join(', ') }), tr('cardFaceLaughHint')) : ''}
         ${done && own.faceUnsure?.length ? line(tr('cardFaceUnsure', { who: own.faceUnsure.join(', ') }), tr('cardFaceUnsureHint')) : ''}
         ${line(sent, `${sent} — ${tr('cardSentHint')}`, 'put')}
-        ${cuts.length ? html`<div class="why put"><b>${tr(view.pendingIn(card) ? 'usedInPending' : 'usedInLabel')}</b> ${cuts.map(cut => 'C' + cut).join(' · ')}</div>` : ''}</div>${this.#face()}</div>
+        ${cuts.length ? html`<div class="why put"><b>${tr(view.pendingIn(card) ? 'usedInPending' : 'usedInLabel')}</b> ${cuts.map(cut => 'C' + cut).join(' · ')}</div>` : ''}</div>${this.#face()}${this.#madeWith()}</div>
       ${wrong.length ? html`<div class="wrong" title=${wrong.join('\n')}><i>!</i><span class="cut">${wrong[0]}</span>${off.length > 1 ? html`<b>+${off.length - 1}</b>` : ''}</div>` : ''}
       ${open && takes.length ? html`<div class="takes">${takes.map(row => this.#take(row))}</div>` : ''}
       ${this.#choose()}`;

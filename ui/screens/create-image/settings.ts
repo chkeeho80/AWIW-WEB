@@ -1,4 +1,6 @@
 import {html, css, nothing} from 'lit';
+import {ModelPicker,modelButtonStyles,type Making} from '../../parts/create/model-picker.ts';
+import {choiceOf} from '../../../shared/model-choice.js';
 import {LoraPicker, type LoraDetails} from '../../parts/create/lora-picker.ts';
 import {loraKey,modelStem,normalizeName as normalized,validName} from '../../../shared/composer-lora-assets.js';
 import {live} from 'lit/directives/live.js';
@@ -16,6 +18,7 @@ type NumberKey<T>={[P in keyof T]:T[P] extends number?P:never}[keyof T];
 export class ImageSettings {
   private undo?:Pick<Draft,'prompt'|'negativePrompt'>;
   private picker=new LoraPicker(()=>this.refresh());
+  private models=new ModelPicker(()=>this.refresh());
   hydrate(s:ImageSession){
     if(!s.loading)this.picker.hydrate(s.loraSource,s.draft.loras);
   }
@@ -45,9 +48,27 @@ export class ImageSettings {
     input.addEventListener('lostpointercapture',()=>stop.abort(),{once:true});
   }
   clear(){this.picker.reset();this.undo=undefined;this.manual=false}
-  modelLabel(s:ImageSession){
+  modelLabel(s:ImageSession){return this.models.title(this.making(s,()=>{}))}
+  private plainLabel(s:ImageSession){
     const r=s.recipe;
     return (r?.modelSelection&&s.draft.modelName&&modelStem(s.draft.modelName))||r?.name||r?.label||st(s.asked?'noModel':'filmChecking');
+  }
+  /** The model it is made with. Only a change of recipe starts from that recipe's own values; another file of the same one keeps the rest. */
+  private making(s:ImageSession,save:()=>void):Making{
+    const d=s.draft,g=d.generation;
+    return {kind:'image',environmentId:s.work.environmentId,signal:s.signal,fetcher:s.fetcher,title:koEn('새 그림','New picture'),ratio:d.width/d.height,name:this.plainLabel(s),values:{steps:g.steps,cfg:g.cfg},
+      now:list=>choiceOf('image',{recipeId:d.recipeId,modelName:d.modelName,steps:g.steps,cfg:g.cfg},[...list.mine,...list.items])||list.items.find(row=>row.standard&&row.recipe===d.recipeId)||null,
+      loras:{source:s.loraSource,files:s.catalog?.options?.loras||[],rows:d.loras},
+      use:({choice,values,loras})=>{
+        if(s.draft!==d||s.busy||!choice.recipe)return;
+        this.controls().invalidate();
+        if(choice.recipe!==d.recipeId)s.choose(choice.recipe);
+        if(choice.file&&(s.recipe?.modelFields?.modelName||s.recipe?.modelSelection))d.modelName=choice.file;
+        g.steps=values.steps??choice.steps??g.steps;g.cfg=values.cfg??choice.cfg??g.cfg;
+        const own=(choice.loras||[]).map(({name,strengthModel=1})=>({name,strengthModel,strengthClip:strengthModel})),kept=choice.preset?d.loras.filter(row=>s.recipe?.requiredLoras?.some(need=>normalized(need.name)===normalized(row.name))):d.loras;
+        d.loras=[...kept,...[...own,...loras.map(name=>({name,strengthModel:1,strengthClip:1}))].filter(row=>!kept.some(have=>normalized(have.name)===normalized(row.name)))];
+        save();
+      }};
   }
   chips(s:ImageSession){
     const d=s.draft,g=d.generation;
@@ -113,10 +134,7 @@ export class ImageSettings {
       <div class="hint">${koEn('숫자를 좌우로 끌어 바꿔요 · 눌러서 직접 입력','Drag a number sideways or click to type')}</div>
       <section class="models" data-section="model">
         <div class="line"><small>${koEn('이미지 모델','Image model')}</small>
-          ${c?.recipes.length?html`<select aria-label=${tr('preset')} data-ci-field="recipeId" @change=${(event:Event)=>{this.controls().invalidate();s.choose((event.target as HTMLSelectElement).value)}}>
-            ${!recipe?html`<option selected disabled>${d.recipeId||st('noModel')}</option>`:nothing}
-            ${c.recipes.map(item=>html`<option .value=${item.id} .selected=${d.recipeId===item.id}>${item.label||item.name||item.title||item.id}${item.available?'':' · '+tr('missing')}</option>`)}
-          </select>`:nothing}
+          ${this.models.view(this.making(s,save))}
           <button aria-label=${tr('refresh')} ?disabled=${s.loading} @click=${()=>s.refresh()}>☷</button>
           <label><input type="checkbox" data-rm-suggest .checked=${live(suggestions.enabled)}
             @change=${(e:Event)=>{try{suggestions.set((e.target as HTMLInputElement).checked)}catch{s.error=tr('storageError')}}}>
@@ -126,8 +144,8 @@ export class ImageSettings {
         ${recipe?.components?.map(item=>html`<small>${item.label} · ${item.name?modelStem(item.name):item.status}</small>`)}
         ${recipe&&imageModelFields(recipe,tr).length?html`<small>${tr('modelCompatibility')}</small>`:nothing}
         ${recipe?.setupRequired?html`<p>${tr('manualModelSetup')}</p>`:nothing}
-        ${imageModelFields(recipe,tr).map((field:{type?:string;key:ModelKey;label?:string;choices?:string[];optional?:boolean})=>
-          field.type==='embedded'?html`<small>${field.label||field.key} · ${tr('embedded')}</small>`:select(field.key,field.label||tr(field.key==='modelName'?'model':field.key==='clipName1'?'textEncoder1':field.key==='clipName2'?'textEncoder2':'vae'),[...(field.optional?['']:[]),...field.choices||[]],d[field.key],v=>{this.controls().invalidate();d[field.key]=v}))}
+        ${imageModelFields(recipe,tr).filter((field:{key:ModelKey})=>field.key!=='modelName').map((field:{type?:string;key:ModelKey;label?:string;choices?:string[];optional?:boolean})=>
+          field.type==='embedded'?html`<small>${field.label||field.key} · ${tr('embedded')}</small>`:select(field.key,field.label||tr(field.key==='clipName1'?'textEncoder1':field.key==='clipName2'?'textEncoder2':'vae'),[...(field.optional?['']:[]),...field.choices||[]],d[field.key],v=>{this.controls().invalidate();d[field.key]=v}))}
         <div data-section="lora" class="line loras"><small>LoRA</small> ${d.loras.length}
           ${this.picker.view(s.loraSource,options?.loras||[],d.loras,add)}
         </div>
@@ -204,7 +222,7 @@ export class ImageSettings {
   }
 }
 
-export const settingsStyles=css`
+export const settingsStyles=[...modelButtonStyles,css`
   .settings-pane label,.settings-pane small,.manual {color:var(--create-muted);font-weight:600;font-size:var(--font-size-11)}
   .parameters,.pair,.shapes,.line {display:flex;align-items:center;justify-content:space-evenly;gap:18px}
   .parameters {min-height:146px;flex-wrap:wrap;padding:10px}
@@ -247,4 +265,4 @@ export const settingsStyles=css`
   [data-ci-output-path] {flex-basis:100%;color:var(--create-muted);overflow-wrap:anywhere}
   details textarea {width:100%;min-height:88px}
   details .line {padding-block:12px}
-`;
+`];

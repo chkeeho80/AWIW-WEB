@@ -21,6 +21,8 @@ export class Threads {
   readonly #moving = new Map<string, Moving>();
   #threads: Thread[] = [];
   #drawn: Thread | null = null;
+  /** Every line of the board, those of cards put away too. */
+  #wires = new Set<string>();
   #board = ''; #picked = ''; 
   /** The cards being made that lines leave from. */
   #making = new Set<string>();
@@ -33,9 +35,12 @@ export class Threads {
     const { board, picked, view } = this.#desk, same = this.#board === board!.id, only = picked.size === 1 ? [...picked][0] : '';
     if (!same) { this.#moving.clear(); this.#making.clear(); this.#picked = only; }
     this.#threads = threads; this.#drawn = drawn; this.#board = board!.id;
-    const now = new Set(threads.map(row => row.id)), known = this.#moving.size > 0;
+    const now = new Set(threads.map(row => row.id)), wires = new Set(board!.wires.map(wire => wire.id)), joined = threads.filter(row => !this.#wires.has(row.id));
+    // Only a line just joined opens. Cards that were put away and come back, or many joined at once, bring hundreds: those are simply there.
+    const opening = new Set(same && joined.length <= 12 ? joined.map(row => row.id) : []);
+    this.#wires = wires;
     for (const id of this.#moving.keys()) if (!now.has(id) && id !== drawn?.id) this.#moving.delete(id);
-    for (const { id } of threads) if (!this.#moving.has(id)) this.#moving.set(id, { ...fresh(), ...(known && same ? { open: .75, pulse: { at: 0, wait: 0, back: false } } : {}) });
+    for (const { id } of threads) if (!this.#moving.has(id)) this.#moving.set(id, { ...fresh(), ...(opening.has(id) ? { open: .75, pulse: { at: 0, wait: 0, back: false } } : {}) });
     if (drawn && !this.#moving.has(drawn.id)) this.#moving.set(drawn.id, fresh());
     for (const { id, from } of threads) if (this.#making.has(from) && view.made(view.card(from))) this.#moving.get(id)!.pulse = { at: 0, wait: 0, back: false };
     this.#making = new Set(threads.filter(row => view.working(view.card(row.from))).map(row => row.from));

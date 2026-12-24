@@ -13,6 +13,7 @@ import { managedFailureNextAction, managedUnknownFailure, managedDefaultNextActi
 import { installAceEditNodes, ACE_EDIT_PROFILE } from './comfy-ace-edit-install.mjs';
 import { fail } from './app-error.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
+import { comfyApiUrl } from './comfy-transport.mjs';
 
 const exec = promisify(execFile);
 const processGuardSource = fileURLToPath(new URL('../resources/comfy-managed-process.ps1', import.meta.url));
@@ -209,10 +210,10 @@ export function createComfyManagedProvision({ pack, fetchImpl = fetch, run = com
       if (child && (child.exitCode !== null || child.signalCode !== null)) throw fail(409, 'ComfyUI stopped before the startup check completed.');
       try {
         const signal = AbortSignal.any([control.signal, AbortSignal.timeout(5000)]);
-        const stats = await fetchImpl(`http://127.0.0.1:${job.port}/system_stats`, { signal });
+        const stats = await fetchImpl(comfyApiUrl('system_stats', `http://127.0.0.1:${job.port}`), { signal });
         if (stats.ok) {
           const data = await stats.json(); if (!data.system || !Array.isArray(data.devices)) throw new Error('Unexpected ComfyUI response.');
-          const response = await fetchImpl(`http://127.0.0.1:${job.port}/object_info`, { signal });
+          const response = await fetchImpl(comfyApiUrl('object_info', `http://127.0.0.1:${job.port}`), { signal });
           if (!response.ok) throw new Error('Node schemas unavailable.');
           const schemas = await response.json(), missing = MANAGED_AWIW_NODES.filter(name => !schemas[name]);
           if (missing.length) throw Object.assign(fail(422, `AWIW nodes did not load: ${missing.join(', ')}.`), { compatibilityFailure: true });

@@ -1,46 +1,50 @@
-// Which model makes a card: the one list a person chooses from, and what the server will really use with it.
+// Which model makes a card: what it is made with now, and the chooser it is changed in (ui/parts/model-chooser).
 import type { Card } from '../../data/director-types.ts';
+import type { ChoiceKind, ModelChoice } from '../../data/model-choices.ts';
+import { choiceFields, choiceKind, choiceOf } from '../../../shared/model-choice.js';
+import { modelTitle, openModelChooser } from '../../parts/model-chooser/chooser.ts';
+import type { ModelAnswer } from '../../parts/model-chooser/chooser.ts';
 import type { Desk } from './desk.ts';
 import { fileStem } from './form.ts';
-import type { Choice } from './form.ts';
 
+export const MOST_LORAS = 8;
 const OMNI = 'fasth3-omni', H3 = 'minimax-h3';
-const WAYS: Record<string, Card['via']> = { [OMNI]: 'reference', [H3]: 'image' };
-const RECIPE_BASES: Record<string, string> = {
-  'krea2-turbo': 'Krea 2', 'qwen-image': 'Qwen Image', 'qwen-image-2.1': 'Qwen Image', 'flux1-dev': 'FLUX.1', 'flux3-image-klein': 'FLUX.3',
-  'anima-base-v1': 'Anima', 'z-image-base': 'Z-Image', 'z-image-turbo': 'Z-Image Turbo',
-};
 export const makesVideo = (card: Card) => card.kind === 'video' && !['join', 'motion'].includes(card.mode || '');
-/** The recipe a picture made from words uses; the first one stands for a list that has not come yet. */
-export const recipeOf = (desk: Desk, card: Card) => desk.boards.recipes.find(row => row.id === (card.recipeId || 'krea2-turbo'));
+/** A card that a model makes: not one that only holds a file, a joined film, a movement taken over, or a spoken line. */
+export const hasModel = (desk: Desk, card: Card) => !desk.view.holds(card) && (card.kind === 'image' || makesVideo(card) || card.kind === 'audio' && ['music', 'sound'].includes(card.mode || ''));
 
-/**
- * FastH3 Omni makes a video from references, MiniMax H3 carries on from a start picture (or from words alone). The person's own
- * models are each in the list once, by name: one saved for both ways is made the way the wiring calls for.
- */
-export function videoEngine(desk: Desk, card: Card) {
-  const { videoModels } = desk.boards, ins = desk.view.inputs(card), seen = (kinds: string[]) => ins.filter(row => kinds.includes(row.kind) && desk.media(row)).length;
+/** The way a video is made in where its card names none, and the one the server will really use. */
+function videoWays(desk: Desk, card: Card) {
+  const ins = desk.view.inputs(card), seen = (kinds: string[]) => ins.filter(row => kinds.includes(row.kind) && desk.media(row)).length;
   const stills = seen(['image', 'video']), pictures = seen(['image', 'character']), spoken = ins.some(row => row.kind === 'audio' && row.mode !== 'music');
   const wired = !stills && !pictures || card.start !== false && (stills === 1 || card.ends && stills === 2) && !spoken ? H3 : OMNI;
-  // What the server will really use with the way written on the card.
   const real = !stills && !pictures ? H3 : card.via === 'reference' ? OMNI : card.via === 'image' ? stills && !spoken ? H3 : OMNI : wired;
-  const now = card.videoModel ? 'own:' + card.videoModel : 'way:' + (card.via === 'reference' ? OMNI : card.via === 'image' ? H3 : wired);
-  const choices: Choice[] = [['way:' + OMNI, 'FastH3 Omni'], ['way:' + H3, 'MiniMax H3'], ...videoModels.map((row): Choice => ['own:' + row.id, row.name])];
-  if (!choices.some(([value]) => value === now)) choices.unshift([now, '—']);
-  const note = card.videoModel && !videoModels.some(row => row.id === card.videoModel) ? 'videoModelGone' : card.via === 'image' && real === OMNI ? 'videoModelNeedsStart' : '';
-  return { now, choices, note };
+  return { named: card.via === 'reference' ? OMNI : card.via === 'image' ? H3 : wired, real };
 }
-/** The chosen video model goes onto every picked video card at once. */
-export function chooseVideoEngine(desk: Desk, value: string) {
-  const [kind, id] = [value.slice(0, 3), value.slice(4)], own = kind === 'own' ? desk.boards.videoModels.find(row => row.id === id) : undefined;
-  if (!own && !WAYS[id]) return desk.paint();
-  const ways = own?.recipes.filter(row => WAYS[row]);
-  for (const card of desk.pickedCards.filter(makesVideo)) desk.set(card, { videoModel: own?.id, via: !own ? WAYS[id] : ways?.length === 1 ? WAYS[ways[0]] : undefined });
+const kindOf = (desk: Desk, card: Card): ChoiceKind => choiceKind(card, desk.view.inputs(card).some(row => ['image', 'character'].includes(row.kind) && desk.media(row)));
+
+/** What a card is made with: its entry in the list, its name, and a word on what is wrong with it. */
+export function modelOf(desk: Desk, card: Card) {
+  const kind = kindOf(desk, card), list = desk.boards.models[kind], ways = kind === 'video' ? videoWays(desk, card) : null;
+  const choice: ModelChoice | null = list ? choiceOf(kind, card, [...list.mine, ...list.items], ways?.named) : null;
+  const note = !list || kind === 'edit' ? '' : !choice ? card.kind === 'image' && !card.modelName ? 'checkpointNeeded' : 'modelGone' : card.via === 'image' && ways?.real === OMNI ? 'videoModelNeedsStart' : '';
+  return { kind, choice, note, name: choice ? modelTitle(choice) : card.modelName ? fileStem(card.modelName) : list ? '—' : '…' };
 }
-/** The model whose LoRAs come first in the picker. */
-export function loraModel(desk: Desk, card: Card) {
-  if (card.kind === 'video') return { name: desk.boards.videoModels.find(row => row.id === card.videoModel)?.name || 'MiniMax H3', base: 'MiniMax H3', files: [] };
-  if (card.modelName) return { name: fileStem(card.modelName), base: '', files: [card.modelName] };
-  const recipe = recipeOf(desk, card);
-  return { name: recipe?.name || 'Krea2 Turbo', base: RECIPE_BASES[recipe?.id || 'krea2-turbo'] || '', files: [] };
+
+/** Opens the chooser over the card; what is chosen goes onto every picked card made the same way. */
+export function chooseModel(desk: Desk, card: Card, element: HTMLElement) {
+  const { boards } = desk, { kind } = modelOf(desk, card), shown = desk.media(card), board = boards.board!, cards = () => desk.picked.has(card.id) ? desk.pickedCards.filter(row => hasModel(desk, row) && kindOf(desk, row) === kind) : [card];
+  const use = ({ choice, values, loras }: ModelAnswer) => {
+    if (boards.board !== board) return;
+    for (const row of cards()) {
+      const fields = choiceFields(kind, choice, values) as Partial<Card>, own = fields.loras || row.loras || [], more = loras.filter(name => !own.some(lora => lora.name === name)).map(name => ({ name, strength: 1 }));
+      desk.set(row, { ...fields, ...(more.length ? { loras: [...own, ...more].slice(0, MOST_LORAS) } : {}) });
+    }
+  };
+  void openModelChooser({
+    choices: boards.modelChoices, list: boards.models[kind], environmentId: board.environmentId, kind, signal: boards.signal, use, kept: () => void boards.readModels(),
+    now: list => choiceOf(kind, card, [...list.mine, ...list.items], kind === 'video' ? videoWays(desk, card).named : ''), values: { steps: card.steps, cfg: card.cfg },
+    ...(kind === 'image' || kind === 'video' ? { loras: { source: choice => boards.loraSource(() => [choice.file], () => card, choice), files: () => boards.loraFiles(kind), rows: card.loras || [] } } : {}),
+    from: { element, title: desk.view.titleOf(card), ratio: card.kind === 'audio' ? 1.5 : 1 / desk.shape(card), picture: shown && shown.kind !== 'audio' ? shown.thumb || shown.url : undefined },
+  });
 }
