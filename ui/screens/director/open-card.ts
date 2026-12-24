@@ -187,7 +187,7 @@ export class OpenCard extends DeskPart {
     const turn = () => desk.setRole(wire, roles[(roles.indexOf(role) + 1) % roles.length]);
     return html`<div class="mat" data-fly=${card.id} style="${put(box)};--tint:${tint}"><button type="button" class="picture ${isSound(card) ? 'heard' : ''}" title=${say('openIt', { name })} aria-label=${say('openIt', { name })} @click=${() => desk.open(card.id)}>${this.#small(card)}</button>${body ? html`<img class="also" src=${body} alt="">` : ''}
         <button type="button" class="round" aria-label=${say('drop', { name })} title=${say('drop', { name })} @click=${() => desk.unwire(wire.from, wire.to)}>×</button></div>
-      <button type="button" class="role" style="left:${x}px;top:${y}px;max-width:calc(${between}px - var(--u) * 1.6);--tint:${tint}" title=${say('roleHint')} ?disabled=${roles.length < 2} @click=${turn}>${say('role.' + role)}</button>`;
+      <button type="button" class="role" style="left:${x}px;top:${y}px;max-width:calc(${between}px - var(--u) * .6);--tint:${tint}" title=${say('roleHint')} ?disabled=${roles.length < 2} @click=${turn}>${say('role.' + role)}</button>`;
   }
   #addTo(at: { x: number; y: number }) {
     const { desk } = this, card = this.#card, join = kindOf(card) === 'join', can = this.choosing ? desk.standing.filter(row => desk.media(row) && desk.view.canWire(row.id, card.id)).slice(0, 24) : [], from = { id: card.id, side: 'in' as const }, kinds = (Object.keys(DIRECT_KINDS) as DirectKind[]).filter(kind => kind !== 'join' && rolesOf(DIRECT_KINDS[kind] as Card, card).length);
