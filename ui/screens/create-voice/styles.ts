@@ -115,8 +115,8 @@ export const voiceStyles=css`
   .sent b {font-weight:600;color:color-mix(in srgb,var(--create-paper) 72%,transparent)}
   .prepare {flex:none;height:30px;padding:0 12px;border-radius:var(--radius-pill);font-size:var(--font-size-create-compact);color:var(--create-warning);border:1px solid var(--create-line)}
   .dock[data-resting] {width:min(720px,100% - 56px);display:flex;align-items:center}
-  .dock[data-resting] .write:first-child {flex:1;min-width:0;margin-top:0;grid-template-columns:minmax(0,1fr)}
-  .dock[data-resting] .hint {flex:1;min-width:0;margin-top:0;flex-wrap:nowrap}
+  .dock[data-resting] .write:first-child {flex:1;min-width:0;margin-top:8px;grid-template-columns:minmax(0,1fr)}
+  .dock[data-resting] .hint {flex:1;min-width:0;margin-top:8px;flex-wrap:nowrap}
   .dock[data-resting] :is(.write>span,.directing,.chips,.sent) {display:none}
   .choices h3 {margin:0;font-size:var(--font-size-13)}
   .choices .row {justify-content:flex-start}
@@ -131,7 +131,7 @@ export const voiceStyles=css`
   .status {flex:1;min-width:0;padding:0 8px;text-align:start;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:var(--create-muted);font-size:var(--font-size-create-compact)}
   .status[data-error],.warn {color:var(--create-warning)}
   .hint {margin:6px 8px 0 20px;min-height:32px;max-width:none;justify-content:flex-end}
-  .hint span {margin-right:auto}
+  .hint span {margin-right:auto;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .hint button {height:28px;padding-block:0}
   .choices {display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding:12px 0 24px}
   .choices label,.reference {display:grid;gap:6px}
