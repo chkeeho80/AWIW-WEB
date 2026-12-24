@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setImmediate as yieldTurn } from 'node:timers/promises';
 import { revisionKey } from './reminique-evidence.mjs';
+import { creatorQuestion } from './reminique-creator-analysis.mjs';
 import { createWemm } from './reminique-wemm.mjs';
 
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
@@ -35,6 +36,7 @@ function validate(body) {
   const {action,asset,text,enabled} = body || {};
   const count = Object.keys(body || {}).length;
   if (validBuildRequest(body,count)) return;
+  if (action==='creator-analyze' && count===3 && validId(asset) && ['claude','codex'].includes(body.provider)) return;
   if (action==='status' && count===1) return;
   if ((action==='configure'||action==='refresh') && count===2 && typeof enabled==='boolean') return;
   if (action==='index' && (count===1 || (count===2 && validId(asset)))) return;
@@ -45,7 +47,7 @@ function validate(body) {
 
 // The writer owns only the rebuildable index and its own preference. The
 // reader joins the live Gallery read-only. No memory log or model prompts.
-export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,creatorCatalog,recording=()=>false,available,encoder=createWemm({busy})}) {
+export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,creatorCatalog,creatorAI,recording=()=>false,available,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
   let writer, reader, build, active, snapshot, closed = false, epoch = 0;
   // Only fixed app examples have stable identities. Never cache a user's
@@ -107,10 +109,59 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     return enabled()?writer:undefined;
   }
   const creatorKnowledge=createCreatorKnowledge({
+    onPending:creatorAI&&scheduleCreator,
     source:creatorSource,catalog:creatorCatalog,busy,allowed,
     store:()=>!writer&&!existsSync(file)&&!creatorCatalog.page('',1).length?undefined:creatorStore(),
     access:id=>allowed(id)?creatorStore():undefined
   });
+  let creatorTimer,creatorRunning=false;
+  function scheduleCreator(delay=5000) {
+    if (!creatorAI||closed||creatorTimer||creatorRunning) return;
+    creatorTimer=setTimeout(async()=>{
+      creatorTimer=null;
+      creatorRunning=true;
+      let next;
+      try {
+        if (!writer||!enabled()||!automatic()||!canRecord()) return;
+        if (pacing.memoryLow()||await busy?.()||active) {next=15000;return;}
+        if (closed) return;
+        const id=creatorKnowledge.next();
+        if (!id) return;
+        const result=await withWorker(null,signal=>creatorAI.discover(signal,async(runtime,options)=>{
+          const ticket=creatorKnowledge.begin(id);
+          if (!ticket) return;
+          const {schema,system,prompt,maxTokens}=creatorQuestion(ticket.text);
+          const data=await runtime.generate({...options,schema,maxTokens,messages:[
+            {role:'system',content:system},{role:'user',content:prompt}
+          ]});
+          options.signal.throwIfAborted();
+          if (closed||!automatic()||await busy?.()||options.signal.aborted) return;
+          return creatorKnowledge.finish(ticket,data,'local');
+        }),true,true);
+        next=result===true?5000:result?.result==='unavailable'?300000:60000;
+      } catch {next=60000;}
+      finally {
+        creatorRunning=false;
+        if (next) scheduleCreator(next);
+      }
+    },delay);
+    creatorTimer.unref?.();
+  }
+  // Explicit workspace request, one asset and one pinned provider. No saved
+  // consent, automatic fallback or retry on a subscription.
+  async function paidCreator({asset,provider},signal) {
+    if (!creatorAI||!creatorKnowledge.waiting(asset)||active||await busy?.()||closed)
+      throw fail(409,'Creator analysis unavailable.');
+    return withWorker(signal,async job=>{
+      const ticket=creatorKnowledge.begin(asset);
+      if (!ticket) throw fail(409,'Creator description unavailable.');
+      const bound=AbortSignal.any([job,AbortSignal.timeout(120000)]);
+      const {data}=await creatorAI.ask({...creatorQuestion(ticket.text),provider,expectedBrain:provider,signal:bound});
+      bound.throwIfAborted();
+      return {saved:creatorKnowledge.finish(ticket,data,provider)};
+    },true,true);
+  }
+
   function remove(id) {
     writer.exec('BEGIN');
     try {
@@ -707,6 +758,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
 
   async function request(body,signal,forScene=false,original,groups) {
     validate(body);
+    if (body.action==='creator-analyze') return paidCreator(body,signal);
     try {
       if (body.action==='progress') {
         signal?.throwIfAborted();
@@ -729,6 +781,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       }
       if (body.action==='refresh') {
         if (!enabled()) throw fail(409,'Asset search disabled.');
+        if (body.enabled) scheduleCreator();
         writer.prepare('INSERT INTO settings(id,enabled,refresh) VALUES(1,1,?) ON CONFLICT(id) DO UPDATE SET refresh=excluded.refresh').run(Number(body.enabled));
         pauseRefresh();
         clearTimeout(timer);timer=null;schedule(10000);
@@ -803,6 +856,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     scene:(text,signal,groups)=>request({action:'search',text},signal,true,undefined,groups),
     close() {
       closed=true;
+      clearTimeout(creatorTimer);
       creatorKnowledge.close();
       clearTimeout(timer);
       active?.controller.abort();

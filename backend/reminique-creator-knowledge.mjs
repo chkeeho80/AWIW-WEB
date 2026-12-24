@@ -1,9 +1,11 @@
 import { createCreatorRefresh } from './reminique-creator-refresh.mjs';
+import { creatorRules, creatorReferences } from './reminique-creator-analysis.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 
 // One replaceable analysis per local model. Neither personal decisions nor
 // copies of the creator's description belong in this index.
 const analysisKey='creator-v1';
+const partialKey=analysisKey+'-rules';
 const fields=new Set(['start','usable','limit','sample','steps','cfg','trigger','prompt','risk','fix','style','pair']);
 const states=new Set(['confirmed','conditional','reference','hold']);
 const providers=new Set(['local','claude','codex','rule']);
@@ -49,7 +51,7 @@ function unpack(text,f) {
 
 // Only trusted server analyzers can submit classified evidence. A ticket is
 // single-use, process-local and superseded by a newer request for this asset.
-export function createCreatorKnowledge({source,access,catalog,store,busy,allowed}) {
+export function createCreatorKnowledge({source,access,catalog,store,busy,allowed,onPending}) {
   const pending=new Map();
   function current(id,db=access(id)) {
     if (!db) return;
@@ -65,12 +67,23 @@ export function createCreatorKnowledge({source,access,catalog,store,busy,allowed
     if (pending.get(id)?.key!==row?.key) cancel(id);
     if (row===undefined) return false;
     const saved=db.prepare('SELECT source_key,analysis_key FROM creator_knowledge WHERE asset=?').get(id);
-    if (!saved) return !!row;
-    if (row && saved.source_key===row.key&&saved.analysis_key===analysisKey) return false;
-    db.prepare('DELETE FROM creator_knowledge WHERE asset=?').run(id);
-    return !!row;
+    if (row && saved?.source_key===row.key) {
+      if (saved.analysis_key===analysisKey) return false;
+      if (saved.analysis_key===partialKey) return true;
+    }
+    if (saved) db.prepare('DELETE FROM creator_knowledge WHERE asset=?').run(id);
+    if (!row||!onPending) return !!row;
+    const {facts,review}=creatorRules(row.item.text);
+    const evidence=facts.map(f=>pack(row.item.text,f)).filter(Boolean);
+    const needsAI=review||evidence.length!==facts.length;
+    write(row,id,evidence,needsAI?partialKey:analysisKey);
+    return needsAI;
   }
-  const updates=catalog&&createCreatorRefresh({catalog,store,check,cancel,busy});
+  function write(row,id,evidence,key) {
+    row.db.prepare('INSERT OR REPLACE INTO creator_knowledge VALUES(?,?,?,?,?)')
+      .run(id,row.key,key,JSON.stringify(evidence),Date.now());
+  }
+  const updates=catalog&&createCreatorRefresh({catalog,store,check,cancel,busy,onPending});
   function begin(id) {
     const row=current(id);
     if (!row) return;
@@ -88,10 +101,25 @@ export function createCreatorKnowledge({source,access,catalog,store,busy,allowed
     if (!row||job.key!==row.key) return false;
     const evidence=facts.map(f=>pack(row.item.text,f)).filter(Boolean);
     if (!evidence.length) return false;
-    row.db.prepare('INSERT OR REPLACE INTO creator_knowledge VALUES(?,?,?,?,?)')
-      .run(id,row.key,analysisKey,JSON.stringify(evidence),Date.now());
+    write(row,id,evidence,analysisKey);
     updates?.complete(id);
     return true;
+  }
+  function finish(ticket,data,provider) {
+    const {text}=ticket;
+    const {facts}=creatorRules(text);
+    const combined=creatorReferences(data,provider,text,facts);
+    if (combined.length===facts.length) {
+      // An empty or ungrounded answer is not a successful analysis. Leave
+      // the partial row for the next scan without spinning on this model.
+      const id=ticket.asset;
+      if (pending.get(id)?.ticket.deref()===ticket) {
+        pending.delete(id);
+        if (provider==='local') updates?.defer(id);
+      }
+      return false;
+    }
+    return save(ticket,combined);
   }
   function read(ids) {
     const result=new Map();
@@ -101,8 +129,8 @@ export function createCreatorKnowledge({source,access,catalog,store,busy,allowed
       const db=access(id);
       if (!db) continue;
       // Misses must not parse model metadata or Civitai's full version document.
-      query??=db.prepare('SELECT facts,updated_at,source_key FROM creator_knowledge WHERE asset=? AND analysis_key=?');
-      const data=query.get(id,analysisKey);
+      query??=db.prepare('SELECT facts,updated_at,source_key FROM creator_knowledge WHERE asset=? AND analysis_key IN (?,?)');
+      const data=query.get(id,analysisKey,partialKey);
       if (!data) continue;
       const row=current(id,db);
       if (!row || data.source_key!==row.key) continue;
@@ -112,7 +140,9 @@ export function createCreatorKnowledge({source,access,catalog,store,busy,allowed
     return result;
   }
   return {
-    begin,save,read,cancel,
+    begin,save,read,cancel,finish,
+    next:()=>updates?.next(),
+    waiting:id=>updates?.waiting(id),
     pending:limit=>updates?.pending(limit)??[],
     refresh(id) {
       if (id) updates?.change(id);

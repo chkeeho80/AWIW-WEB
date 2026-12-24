@@ -49,6 +49,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const works=createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
+    creatorAI:pairHost?.creatorPage && {
+      discover:(signal,run)=>dreams?.discover(signal,run),
+      ask:options=>aiBrain.ask(options)
+    },
     creatorCatalog:pairHost?.creatorPage && {page:pairHost.creatorPage,subscribe:pairHost.library.subscribe},
     creatorSource:pairHost?.creatorSource && (id=>{
       const model=pairHost.library.getModel(id);

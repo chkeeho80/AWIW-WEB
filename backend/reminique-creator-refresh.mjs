@@ -1,6 +1,6 @@
 // The durable queue is the difference between current matches and verified
 // analyses. Only IDs live here. Reconcile after restart without loading WeMM.
-export function createCreatorRefresh({catalog,store,check,cancel,busy}) {
+export function createCreatorRefresh({catalog,store,check,cancel,busy,onPending}) {
   const needed=new Set(),dirty=new Set();
   let timer,closed=false,running=false,cursor=null,restart=false;
   const pageSize=16;
@@ -66,6 +66,7 @@ export function createCreatorRefresh({catalog,store,check,cancel,busy}) {
       dirty.delete(id);
       if (scanning) cursor=id;
     }
+    if (needed.size) onPending?.();
   }
   async function tick() {
     timer=null;
@@ -97,6 +98,16 @@ export function createCreatorRefresh({catalog,store,check,cancel,busy}) {
   return {
     change,discard,reset,
     complete:id=>needed.delete(id),
+    waiting:id=>needed.has(id),
+    defer:id=>needed.delete(id),
+    next() {
+      const [id]=this.pending(1);
+      if (id) {
+        needed.delete(id);
+        needed.add(id);
+      }
+      return id;
+    },
     pending(limit=16) {
       const ids=[];
       if (closed||!Number.isInteger(limit)||limit<1||limit>64||!needed.size) return ids;
