@@ -1,11 +1,24 @@
-import{a as b,b as p}from"./chunk-GJSXV3GU.js";import{c as v}from"./chunk-7U7WDWMA.js";import{c as o,i as f}from"./chunk-O57KXFUW.js";import{a as d,b as a,e as s,j as u}from"./chunk-GWIM5YYE.js";function g(l){l instanceof HTMLDialogElement&&queueMicrotask(()=>{if(!(!l.isConnected||l.open)&&(l.showModal(),l.hasAttribute("data-neutral-focus"))){let e=l.getRootNode().activeElement;e instanceof HTMLElement&&l.contains(e)&&e.blur()}})}function P(l,e,t,r,i=!1,n){return a`<dialog class=${"library-dialog "+l} aria-label=${e} ?data-neutral-focus=${l==="link-search"} ${p(g)}
+import{a as w,b as p}from"./chunk-GJSXV3GU.js";import{c as b}from"./chunk-7U7WDWMA.js";import{a as u,c as o,i as f}from"./chunk-O57KXFUW.js";import{a as d,b as a,e as s,j as v}from"./chunk-GWIM5YYE.js";var P=l=>l.toLocaleString(u()==="ko"?"ko-KR":"en-US");function T(l,e,t,r,i="",n=""){return a`<button type="button" class=${"lib-title "+i} title=${e} @click=${t}>${l}${n?a`<span class="picked"> › ${n}</span>`:s}${r===void 0?s:a`<span>${r}</span>`}</button>`}var L=d`
+  @media(min-width:721px) and (min-height:860px){:host-context(html:not([data-ui-viewport=mobile])){--library-edge:84px;}}
+  .lib-title {
+    display:block; margin:0; padding:0; text-align:left; white-space:nowrap;
+    font-size:var(--font-size-12); font-weight:600; line-height:18px;
+    letter-spacing:.04em; color:var(--color-library-accent);
+  }
+  .picked { color:var(--color-library-title); }
+  .lib-title span:not(.picked) {
+    margin-left:10px; font-weight:400; letter-spacing:.02em;
+    color:var(--color-library-count); font-variant-numeric:tabular-nums;
+  }
+  .lib-title:hover span { color:var(--color-library-title); }
+`;function g(l){l instanceof HTMLDialogElement&&queueMicrotask(()=>{if(!(!l.isConnected||l.open)&&(l.showModal(),l.hasAttribute("data-neutral-focus"))){let e=l.getRootNode().activeElement;e instanceof HTMLElement&&l.contains(e)&&e.blur()}})}function F(l,e,t,r,i=!1,n){return a`<dialog class=${"library-dialog "+l} aria-label=${e} ?data-neutral-focus=${l==="link-search"} ${p(g)}
     @cancel=${c=>{c.preventDefault(),i||t()}}>
     <header><div><h2>${e}</h2>${n?a`<p>${n}</p>`:null}</div><button type="button" ?disabled=${i} @click=${t}>${o("닫기","Close")}</button></header>
     ${r}
   </dialog>`}var h=d`
   min-width:0; width:100%; font-family:inherit; font-size:var(--font-size-13);
   border-radius:var(--radius-7); background:var(--color-curate-picture); color:var(--color-library-dialog-ink);
-`,M=d`
+`,O=d`
   .library-dialog {
     margin:auto; max-width:none; max-height:calc(var(--awiw-viewport-height) - 32px);
     border:1px solid var(--color-letter-image-line); border-radius:var(--radius-12);
@@ -30,7 +43,7 @@ import{a as b,b as p}from"./chunk-GJSXV3GU.js";import{c as v}from"./chunk-7U7WDW
   .library-dialog ul { list-style:none; margin:0; padding:0; max-height:calc(var(--awiw-viewport-height)*.45); overflow:auto; }
   .library-dialog li { display:grid; gap:4px; padding:7px 0; overflow-wrap:anywhere; }
   .library-dialog .main-action { --button-fill:var(--color-accent); --button-weight:600; color:var(--color-on-accent); }
-`;var j=d`
+`;var q=d`
   .file-action {
     margin:auto; font-size:var(--font-size-14); line-height:1.5; max-height:calc(var(--awiw-viewport-height) - 32px); max-width:none; overflow:auto;
     border:none; border-radius:var(--radius-24); color:var(--color-table-ink);
@@ -140,7 +153,7 @@ import{a as b,b as p}from"./chunk-GJSXV3GU.js";import{c as v}from"./chunk-7U7WDW
   .record-confirm:hover:not(:disabled){ background:var(--color-records-10); color:var(--color-table-white); }
   .file-summary{ font-size:var(--font-size-13-5); }
   p.file-count{ margin-bottom:6px; }
-`;function x(l){let e=new Set;return l.filter(t=>{let r=t.kind+":"+t.assetId;return!t.assetId||e.has(r)?!1:(e.add(r),!0)})}async function y(l,e,t){let r=new URLSearchParams({kind:l,...e.sourceId?e:{}});return f("/api/asset-moves/destinations?"+r,{signal:t,cache:"no-store"})}var k=l=>l==="move"?"/api/asset-moves/":"/api/asset-deletions/";async function $(l,e,t,r){let n={items:e.map(({kind:R,assetId:S})=>({kind:R,assetId:S})),...l==="move"?{destination:t}:{deleteMetadata:r}},{review:c}=await f(k(l)+"review",{body:n,cache:"no-store"});if(!c?.id||!c.nonce)throw new Error("Invalid review");return c}async function z(l,e){let t={reviewId:e.id,nonce:e.nonce,...l==="move"?{}:{mode:l}},r=await f(k(l)+"apply",{body:t,cache:"no-store"}),i=(r.assets||[r.asset]).filter(Boolean).map(n=>n.id||n.assetId).filter(Boolean);return{outcome:r.operation,ids:i}}var w="awiw.assetDelete.records";function m(l){try{if(l===void 0)return localStorage.getItem(w)!=="0";localStorage.setItem(w,l?"1":"0")}catch{}return l??!0}var I=class{state;timer=0;toast;cancel=b();signal;update;applied;constructor(e,t,r,i){this.toast=i,this.update=t,this.signal=e,this.applied=r,e.addEventListener("abort",()=>{clearTimeout(this.timer),this.state=void 0},{once:!0})}open(e,t){let r=x(t);!r.length||this.state||this.signal.aborted||(this.state={items:r,move:e,place:{sourceId:"",relativePath:""},sources:[],folders:[],busy:!1,records:m(),sure:!1,error:""},e?this.browse(""):this.update())}close=()=>{clearTimeout(this.timer),this.state=void 0,this.update()};async busy(e){let t=this.state;if(!(!t||t.busy||t.result)){t.busy=!0,t.error="",this.update();try{await e(t)}catch(r){t.error=r.message,t.review=void 0}finally{this.state===t&&(t.busy=!1,t.sure=!1,this.update())}}}browse(e,t=""){return this.busy(async r=>{r.place={sourceId:e,relativePath:t},r.folders=[],r.review=void 0;let i=await y(r.items[0].kind,r.place,this.signal);r.sources=i.sources||r.sources,r.folders=i.folders||[],r.place={sourceId:i.sourceId||e,relativePath:i.relativePath??t}})}act(e){let t=this.state;if(!(!t||t.busy)){if(clearTimeout(this.timer),e==="permanent"&&!t.sure){t.sure=!0,this.update(),this.timer=window.setTimeout(()=>{t.sure=!1,this.update()},4e3);return}this.busy(async r=>{if(e==="move"&&!r.place.sourceId||(r.mode=e,!r.review&&(r.review=await $(e,r.items,r.place,r.records),this.state!==r||r.move||r.review.warnings?.length)))return;let{outcome:i,ids:n}=await z(e,r.review);if(this.state===r){if(this.applied(n,!r.move),i.status==="completed"){if(!r.move&&!u()&&(r.leaving=!0,this.update(),await new Promise(c=>window.setTimeout(c,260)),this.state!==r))return;this.toast(r.move?o("파일을 이동했습니다.","Files moved."):e==="permanent"?o("영구 삭제했어요.","Deleted for good."):r.records?o("기록과 함께 휴지통으로 보냈어요.","Sent to the Recycle Bin with its record."):o("휴지통으로 보냈어요.","Sent to the Recycle Bin.")),this.close();return}r.result=i,r.move&&(r.error=i.error||o("일부 파일을 이동하지 못했습니다.","Some files could not be moved."))}}).then(()=>{e==="move"&&this.state===t&&this.cancel.value?.focus()})}}path(e){let{sourceId:t,relativePath:r}=e.place,i=e.sources?.find(n=>n.id===t)?.path||"";return r?i+"/"+r:i}destination(e){let{sourceId:t,relativePath:r}=e.place,i=r.split(/[\\/]/).slice(0,-1).join("/");return a`<label>${o("등록된 폴더","Registered folder")}
+`;function y(l){let e=new Set;return l.filter(t=>{let r=t.kind+":"+t.assetId;return!t.assetId||e.has(r)?!1:(e.add(r),!0)})}async function k(l,e,t){let r=new URLSearchParams({kind:l,...e.sourceId?e:{}});return f("/api/asset-moves/destinations?"+r,{signal:t,cache:"no-store"})}var $=l=>l==="move"?"/api/asset-moves/":"/api/asset-deletions/";async function z(l,e,t,r){let n={items:e.map(({kind:R,assetId:D})=>({kind:R,assetId:D})),...l==="move"?{destination:t}:{deleteMetadata:r}},{review:c}=await f($(l)+"review",{body:n,cache:"no-store"});if(!c?.id||!c.nonce)throw new Error("Invalid review");return c}async function S(l,e){let t={reviewId:e.id,nonce:e.nonce,...l==="move"?{}:{mode:l}},r=await f($(l)+"apply",{body:t,cache:"no-store"}),i=(r.assets||[r.asset]).filter(Boolean).map(n=>n.id||n.assetId).filter(Boolean);return{outcome:r.operation,ids:i}}var x="awiw.assetDelete.records";function m(l){try{if(l===void 0)return localStorage.getItem(x)!=="0";localStorage.setItem(x,l?"1":"0")}catch{}return l??!0}var I=class{state;timer=0;toast;cancel=w();signal;update;applied;constructor(e,t,r,i){this.toast=i,this.update=t,this.signal=e,this.applied=r,e.addEventListener("abort",()=>{clearTimeout(this.timer),this.state=void 0},{once:!0})}open(e,t){let r=y(t);!r.length||this.state||this.signal.aborted||(this.state={items:r,move:e,place:{sourceId:"",relativePath:""},sources:[],folders:[],busy:!1,records:m(),sure:!1,error:""},e?this.browse(""):this.update())}close=()=>{clearTimeout(this.timer),this.state=void 0,this.update()};async busy(e){let t=this.state;if(!(!t||t.busy||t.result)){t.busy=!0,t.error="",this.update();try{await e(t)}catch(r){t.error=r.message,t.review=void 0}finally{this.state===t&&(t.busy=!1,t.sure=!1,this.update())}}}browse(e,t=""){return this.busy(async r=>{r.place={sourceId:e,relativePath:t},r.folders=[],r.review=void 0;let i=await k(r.items[0].kind,r.place,this.signal);r.sources=i.sources||r.sources,r.folders=i.folders||[],r.place={sourceId:i.sourceId||e,relativePath:i.relativePath??t}})}act(e){let t=this.state;if(!(!t||t.busy)){if(clearTimeout(this.timer),e==="permanent"&&!t.sure){t.sure=!0,this.update(),this.timer=window.setTimeout(()=>{t.sure=!1,this.update()},4e3);return}this.busy(async r=>{if(e==="move"&&!r.place.sourceId||(r.mode=e,!r.review&&(r.review=await z(e,r.items,r.place,r.records),this.state!==r||r.move||r.review.warnings?.length)))return;let{outcome:i,ids:n}=await S(e,r.review);if(this.state===r){if(this.applied(n,!r.move),i.status==="completed"){if(!r.move&&!v()&&(r.leaving=!0,this.update(),await new Promise(c=>window.setTimeout(c,260)),this.state!==r))return;this.toast(r.move?o("파일을 이동했습니다.","Files moved."):e==="permanent"?o("영구 삭제했어요.","Deleted for good."):r.records?o("기록과 함께 휴지통으로 보냈어요.","Sent to the Recycle Bin with its record."):o("휴지통으로 보냈어요.","Sent to the Recycle Bin.")),this.close();return}r.result=i,r.move&&(r.error=i.error||o("일부 파일을 이동하지 못했습니다.","Some files could not be moved."))}}).then(()=>{e==="move"&&this.state===t&&this.cancel.value?.focus()})}}path(e){let{sourceId:t,relativePath:r}=e.place,i=e.sources?.find(n=>n.id===t)?.path||"";return r?i+"/"+r:i}destination(e){let{sourceId:t,relativePath:r}=e.place,i=r.split(/[\\/]/).slice(0,-1).join("/");return a`<label>${o("등록된 폴더","Registered folder")}
       <select ?disabled=${e.busy} @change=${n=>this.browse(n.target.value)}>
         <option value="">${o("폴더 선택","Choose a folder")}</option>
         ${e.sources?.map(n=>a`<option value=${n.id} .selected=${t===n.id}>${n.name&&n.name!==n.path?n.name+" · "+n.path:n.path}</option>`)}
@@ -160,7 +173,7 @@ import{a as b,b as p}from"./chunk-GJSXV3GU.js";import{c as v}from"./chunk-7U7WDW
       <div class="delete-preview" aria-hidden="true">${t.map((i,n)=>a`
         <figure style=${"--offset:"+(n-(t.length-1)/2)+";animation-delay:"+n*45+"ms"}>
           <span>${((i.file||i.name||"").match(/\.([a-z0-9]{1,5})$/i)?.[1]||(i.kind==="model"?"model":"")).toUpperCase()}</span>
-          ${i.kind==="image"?a`<img src=${i.thumbnailUrl||v(i.assetId)} alt="" @error=${c=>c.target.remove()}>`:s}
+          ${i.kind==="image"?a`<img src=${i.thumbnailUrl||b(i.assetId)} alt="" @error=${c=>c.target.remove()}>`:s}
 
         </figure>`)}</div>
       ${e.items.length===1?a`<small>${e.items[0].path}</small>`:a`<ul>${e.items.map(i=>a`<li><strong>${i.name||i.file}</strong><small>${i.path}</small></li>`)}</ul>`}
@@ -184,4 +197,4 @@ import{a as b,b as p}from"./chunk-GJSXV3GU.js";import{c as v}from"./chunk-7U7WDW
         ${e.error||t?.error?a`<p role="alert">${e.error||t?.error}</p>`:s}
       </div>`:s}
       ${t?this.results(e,t):e.move?this.moving(e):this.removing(e)}
-    </dialog>`}};export{g as a,P as b,M as c,j as d,I as e};
+    </dialog>`}};export{P as a,T as b,L as c,g as d,F as e,O as f,q as g,I as h};

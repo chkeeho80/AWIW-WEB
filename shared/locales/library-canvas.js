@@ -14,7 +14,7 @@ registerMessages('libraryFilm', {
     search: 'Find a film', farSay: 'Choose a film and it plays where it stands.', other: 'Made while working outside the films',
     order_created: 'Newest', order_updated: 'Last changed', order_name: 'Name', order_most: 'Most things', used: 'In use now', discarded: 'Past tries', foldBack: 'All cards', foldSay: 'Tries are kept by the card they were made for. To clear them at once, open the film and press Tidy up.',
     kind_film: 'Finished film', kind_person: 'People', kind_place: 'Places', kind_prop: 'Props', kind_cut: 'Cuts', kind_picture: 'Pictures', kind_sound: 'Sound', kind_take: 'Passed-over takes',
-    previous: 'Previous', next: 'Next',
+    previous: 'Previous', next: 'Next', pick: 'Choose', pickSay: 'Click things to choose · Shift-click takes everything between', pickedMany: '{n} chosen', pickDelete: 'Delete', pickAll: 'All shown', pickStop: 'Done',
     section_canvasLeft: 'Left from deleted films', section_setStudio: 'Set studio', section_film: 'Film takes', section_legacy: 'Earlier work', section_test: 'Tests', section_internal: 'Working files'
   },
   ko: {
@@ -30,7 +30,7 @@ registerMessages('libraryFilm', {
     search: '영화 찾기', farSay: '영화를 고르면 그 자리에서 상영됩니다.', other: '영화 밖에서 작업하며 나온 것',
     order_created: '최근 만든 순', order_updated: '최근 수정 순', order_name: '이름순', order_most: '많은 순', used: '지금 쓰는 것', discarded: '지난 시도', foldBack: '카드 전체', foldSay: '카드마다 모아 두었습니다. 한 번에 치우려면 영화를 열고 정리를 누르세요.',
     kind_film: '완성 영화', kind_person: '인물', kind_place: '장소', kind_prop: '소품', kind_cut: '컷', kind_picture: '그림', kind_sound: '소리', kind_take: '채택되지 않은 시도',
-    previous: '이전', next: '다음',
+    previous: '이전', next: '다음', pick: '고르기', pickSay: '눌러 고르세요 · Shift를 누른 채 누르면 사이의 것까지', pickedMany: '{n}개 고름', pickDelete: '지우기', pickAll: '보이는 것 모두', pickStop: '끝내기',
     section_canvasLeft: '지운 영화에서 남은 것', section_setStudio: '세트 스튜디오', section_film: '영화 테이크', section_legacy: '이전 작업', section_test: '시험', section_internal: '작업 파일'
   }
 });

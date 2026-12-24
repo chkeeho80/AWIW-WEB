@@ -41,17 +41,26 @@ export type Locate=(i:FilmItem)=>ReturnType<typeof source>;
 const quiet=(msg:string)=>html`<p class="lc-quiet">${msg}</p>`;
 const caption=(item:FilmItem)=>item.title||item.name||tr('unnamed');
 const alsoIn=(item:FilmItem)=>item.alsoIn?.length?t('directorCanvas.pickerAlsoIn',{names:item.alsoIn.map(one=>one.name||tr('unnamed')).join(', ')}):'';
-function brick(item:FilmItem,locate:Locate,music:string){
+function brick(item:FilmItem,locate:Locate,music:string,picked?:Set<string>){
+  const key=keyOf(item);
   const {thumb,file}=locate(item),video=item.media==='video';
   const still=item.media==='audio'?html`<span class="lc-note-mark">${symbol(music)}</span>`:
     !thumb&&file&&video?html`<video src="${file}#t=0.5" muted preload="metadata" playsinline tabindex="-1"></video>`:
     thumb||file?html`<img src=${thumb||file} alt="" loading="lazy" draggable="false">`:nothing;
-  return html`<button type="button" class="lc-brick is-${item.kind||'picture'}${video?' is-video':''}" data-lc-open=${keyOf(item)} title=${alsoIn(item)||nothing}>${still}${video&&item.seconds?html`<em>${clock(item.seconds)}</em>`:nothing}${item.title?html`<span>${caption(item)}</span>`:nothing}</button>`;
+  return html`<button type="button" class="lc-brick is-${item.kind||'picture'}${video?' is-video':''}" data-lc-open=${key} aria-pressed=${picked?picked.has(key):nothing} title=${alsoIn(item)||nothing}>${still}${video&&item.seconds?html`<em>${clock(item.seconds)}</em>`:nothing}${item.title?html`<span>${caption(item)}</span>`:nothing}</button>`;
 }
-export function bricks(items:FilmItem[]|undefined,error:string,locate:Locate,music:string,total?:number){
+export function bricks(items:FilmItem[]|undefined,error:string,locate:Locate,music:string,total?:number,picked?:Set<string>){
   if(error||!items)return quiet(error||tr('loading'));
-  if(total!==undefined)return html`<div class="lc-bricks">${items.map(row=>brick(row,locate,music))}</div>${items.length<total?html`<p class="lc-more"><button type="button" data-lc-more>${tr('more')} · ${items.length} / ${total}</button></p>`:nothing}`;
+  if(total!==undefined)return html`<div class="lc-bricks${picked?' is-picking':''}">${items.map(row=>brick(row,locate,music,picked))}</div>${items.length<total?html`<p class="lc-more"><button type="button" data-lc-more>${tr('more')} · ${items.length} / ${total}</button></p>`:nothing}`;
   return !items.length?quiet(tr('none')):groups(items).map(({kind,rows},i)=>html`<section class="lc-kind" style="--i:${i}"><h3>${tr('kind_'+kind)} <b>${rows.length}</b></h3><div class="lc-bricks is-${kind}">${rows.map(row=>brick(row,locate,music))}</div></section>`);
+}
+/** Choosing what to delete from a section. */
+export function picking(items:FilmItem[]|undefined,picked?:Set<string>){
+  if(!items?.length)return nothing;
+  const word=(what:string,label:string)=>html`<button type="button" class="lc-word" data-lc-pick=${what}>${label}</button>`;
+  if(!picked)return word('start',tr('pick'));
+  return html`<span class="lc-picked" role="status">${picked.size?tr('pickedMany',{n:picked.size}):tr('pickSay')}</span>
+    ${picked.size?word('delete',tr('pickDelete')):nothing}${word('all',tr('pickAll'))}${word('stop',tr('pickStop'))}`;
 }
 /** The tries of a canvas, folded: one tile for each card, opened where it stands. */
 export function folded(items:FilmItem[]|undefined,error:string,open:string|null,locate:Locate,music:string){

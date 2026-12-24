@@ -2,18 +2,20 @@ import {symbol} from '../../parts/library/icon.ts';
 import {LitElement,html,nothing,render} from 'lit';
 import {base} from '../../parts/base.ts';
 import {libraryTitle,titleStyle} from '../../parts/library/title.ts';
+import {FileActions} from '../../parts/library/file-actions.ts';
+import {fileStyle} from '../../parts/library/file-style.ts';
 import {boards,production,section,source,tr,type Board,type FilmItem,type Take,type Work} from '../../data/library-film.ts';
 import {groups,keyOf,tries,order,ORDERS,SECTIONS,type Order} from './works.ts';
-import {ARROW,PLAY,bricks,folded,facts,large,sortOptions,states,wall} from './views.ts';
+import {ARROW,PLAY,bricks,folded,facts,large,picking,sortOptions,states,wall} from './views.ts';
 import {playback} from './playback.ts';
 import {styles} from './styles.ts';
 
-type FilmContext={iconPath:(name:string)=>string};
+type FilmContext={iconPath:(name:string)=>string;toast:(message:string)=>void};
 type Layer='far'|'all'|'section'|'';
 const failure=(e:unknown)=>e instanceof Error&&e.message||tr('failed');
 
 export class FilmLibrary extends LitElement{
-  static styles=[base,styles,titleStyle];
+  static styles=[base,styles,titleStyle,fileStyle];
   context!:FilmContext;
   private events=new AbortController();
   private stage!:ReturnType<typeof playback>;
@@ -37,6 +39,10 @@ export class FilmLibrary extends LitElement{
   private request=0;
   private view:FilmItem[]=[];
   private pos=-1;
+  /** Things chosen to be deleted from a section; none: a click shows the thing large. */
+  private picked?:Set<string>;
+  private anchor=-1;
+  private files=new FileActions(this.events.signal,()=>this.requestUpdate(),ids=>this.gone(ids),s=>this.context.toast(s));
   private get current(){return this.list[this.at];}
   private from=(item:FilmItem)=>source(item,this.current?.id||'',this.work?.environmentId);
   private get scene(){return this.renderRoot.querySelector<HTMLElement>('.library-canvas')!;}
@@ -45,7 +51,7 @@ export class FilmLibrary extends LitElement{
   protected firstUpdated(){
     const {signal}=this.events,root=this.scene;
     this.stage=playback(this,root,this.from,signal);
-    root.addEventListener('click',e=>this.hit(e.target as Element),{signal});
+    root.addEventListener('click',e=>this.hit(e.target as Element,e.shiftKey),{signal});
     root.addEventListener('error',e=>{
       const img=e.target;
       if(!(img instanceof HTMLImageElement)||img.dataset.lc||img.closest('.lc-mark'))return;
@@ -133,6 +139,7 @@ export class FilmLibrary extends LitElement{
     if(layer==='far')this.node('search').focus({preventScroll:true});
     this.take=take;
     this.fold=null;
+    this.picked=undefined;
     this.requestUpdate();
     if(layer==='all'||layer==='section')void this.read();
   }
@@ -166,7 +173,31 @@ export class FilmLibrary extends LitElement{
     const n=this.view.length;
     if(n>1)this.display(this.view,(this.pos+by+n)%n);
   }
-  private hit(el:Element){
+  private pick(key:string,range:boolean){
+    const list=(this.items||[]).map(keyOf),at=list.indexOf(key),chosen=this.picked!,on=!chosen.has(key);
+    const [a,b]=range&&this.anchor>=0?[Math.min(at,this.anchor),Math.max(at,this.anchor)]:[at,at];
+    for(const one of list.slice(a,b+1))if(on)chosen.add(one);else chosen.delete(one);
+    this.anchor=at;
+    this.requestUpdate();
+  }
+  private choose(what:string){
+    const items=this.items||[],chosen=this.picked;
+    if(what==='delete'&&chosen)return this.files.open(false,items.filter(i=>chosen.has(keyOf(i))).map(i=>({kind:'image',assetId:i.assetId!,name:i.title||'',file:i.title})));
+    this.picked=what==='stop'?undefined:new Set(what==='all'?items.map(keyOf):[]);
+    this.anchor=-1;
+    this.requestUpdate();
+  }
+  /** What was deleted leaves the section at once; a section with nothing left leaves the row of sections. */
+  private gone(ids:string[]){
+    const out=new Set(ids),before=this.items||[];
+    this.items=before.filter(i=>!out.has(i.assetId||''));
+    this.total-=before.length-this.items.length;
+    this.sections={...this.sections,[this.origin]:this.total};
+    this.picked=this.total?new Set():undefined;
+    if(!this.total)this.open('far');else if(!this.items.length)void this.read();
+    this.requestUpdate();
+  }
+  private hit(el:Element,shift=false){
     const b=el.closest<HTMLElement>('button'),d=b?.dataset||{},p=this.stage;
     if(d.lcStep)return this.step(Number(d.lcStep));
     if('lcClose'in d||el.matches('.lc-view-stage,.lc-view'))return this.display();
@@ -191,6 +222,8 @@ export class FilmLibrary extends LitElement{
     if(d.lcState&&d.lcState!==this.take){this.take=d.lcState as Take;this.fold=null;return void this.read();}
     if('lcFold'in d){this.fold=d.lcFold?d.lcFold==='none'?'':d.lcFold:null;return this.requestUpdate();}
     if('lcMore'in d)return void this.read(true);
+    if(d.lcPick)return this.choose(d.lcPick);
+    if(d.lcOpen&&this.picked)return this.pick(d.lcOpen,shift);
     if(d.lcOpen){
       const list=this.layer==='section'?this.items||[]:this.layer&&this.take==='discarded'?tries(this.items||[]).find(row=>row.key===this.fold)?.rows||[]:this.layer?groups(this.items||[]).flatMap(g=>g.rows):p.ingredients();
       return this.display(list,list.findIndex(i=>keyOf(i)===d.lcOpen));
@@ -199,6 +232,7 @@ export class FilmLibrary extends LitElement{
   }
   private key(e:KeyboardEvent){
     const k=e.key;
+    if(e.defaultPrevented||this.renderRoot.querySelector('dialog[open]'))return;
     if((e.composedPath()[0] as Element)?.matches?.('input,textarea,select')&&k!=='Escape')return;
     if(this.pos>=0){
       if(k==='Escape')this.display();
@@ -206,6 +240,7 @@ export class FilmLibrary extends LitElement{
       return;
     }
     if(this.layer==='all'&&this.fold!==null&&k==='Escape'){this.fold=null;return this.requestUpdate();}
+    if(this.picked&&k==='Escape')return this.choose('stop');
     if(this.layer){if(k==='Escape')this.open(this.layer==='section'?'far':'');return;}
     if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();void this.show(this.at+(k==='ArrowDown'?1:-1));}
     else if(k==='ArrowRight'||k==='ArrowLeft')this.stage.move(k==='ArrowRight'?1:-1);
@@ -304,13 +339,14 @@ export class FilmLibrary extends LitElement{
       <h2 data-lc="sectionTitle">${tr(SECTIONS.find(([k])=>k===this.origin)?.[1]||'other')}</h2>
       <span class="lc-grow">
       </span>
+      ${this.layer==='section'?picking(this.items,this.picked):nothing}
       <button type="button" class="lc-word" data-lc-layer="far">${(tr('toCanvases'))}</button>
       <button type="button" class="lc-word" data-lc-back>${(tr('back'))} ${icon('x')}</button>
       </div>
-      <div data-lc="sectionBody">${this.layer==='section'?bricks(this.items,this.error,this.from,music,this.total):nothing}</div>
+      <div data-lc="sectionBody">${this.layer==='section'?bricks(this.items,this.error,this.from,music,this.total,this.picked):nothing}</div>
       </div>
       <div class="lc-view${view?' is-open':''}" data-lc="view" aria-hidden=${view?nothing:'true'}>${large(this.view,this.pos,this.from,icon)}</div>
-      </section>`;
+      </section>${this.files.view()}`;
   }
 }
 customElements.define('awiw-library-film',FilmLibrary);
