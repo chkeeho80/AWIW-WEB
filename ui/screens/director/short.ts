@@ -154,7 +154,7 @@ export class CanvasShort extends DeskPart {
   }
   render() {
     const short = this.#short, writing = this.#writing, { u, ox, oy, cuts, gaps, two } = this.#layout, spot = (x: number, y: number) => styleMap({ left: ox + x * u + 'px', top: oy + y * u + 'px' });
-    if (!short?.cuts.length) return stage(html`<div class="head" style=${spot(130, HEADLINE)}><h1 class="shine">${words('writing')}</h1><p>${writing?.text || this.desk.talk.starting}${writing ? html` <span class="ran"><awiw-canvas-since .from=${writing.at}></awiw-canvas-since></span>` : ''}</p></div>
+    if (!short?.cuts.length) return stage(html`<div class="head" style=${spot(130, HEADLINE)}><h1 class="shine">${words(writing?.status === 'checking' ? 'reading' : 'writing')}</h1><p>${writing?.text || this.desk.talk.starting}${writing ? html` <span class="ran"><awiw-canvas-since .from=${writing.at}></awiw-canvas-since></span>` : ''}</p></div>
       ${[...cuts].map(([, place], at) => html`<div class="cut empty busy" style="${placed(this.#layout, place)};--i:${at}"><div class="pane"></div></div>`)}`);
     const total = planSeconds(short), over = overLong(short);
     return stage(html`<div class="head" style=${spot(130, HEADLINE)}>${this.#field('title', short.title, words('title'), (now, text) => { now.title = text; }, 'title')}${this.#field('story', short.story, words('story'), (now, text) => { now.story = text; }, 'story')}</div>

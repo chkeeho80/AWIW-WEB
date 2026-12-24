@@ -18,6 +18,9 @@ const SHORTEST = 5.2, FPS = 24;
 const PLAN_RULES = [
   'One cut shows ONE thing happening, seen at a glance and over within its seconds. Write "what" as what the viewer sees — who, where, what they do, their face — in one or two short plain sentences. No camera terms, no feelings that cannot be seen, no crossing of distances.',
   'The first cut makes one want to go on watching; something changes on the way; the last cut answers the first. Do not lay the best moment and then hurry the end.',
+  'The viewer knows only what is seen and said in the cuts: the story in your head, "story" and "tell" are not on the screen. Whatever a turn or the end hangs on — who someone is to this person, why a thing matters to them, why now — has been seen or heard before it, in something understood at once or in a few words they would really say. A line answers what the viewer saw or heard.',
+  'Things live in the real world: what was washed, soaked, burnt or left behind looks like it, and is still where it was put. When the request itself asks for what cannot be, keep what it is after, find the way it can be, and say so in "say".',
+  'The viewer always knows where everyone is. Who goes from one place to another is seen leaving or arriving — out of that door — and then goes away from it; say which way.',
   'Vary what is seen: a person near (their face readable), hands or a thing near, the place without anyone. Two cuts in a row are not seen the same way. At most two people in a cut, and near each other.',
   `Seconds: ${CUT.least} to ${CUT.most}, mostly 3 to 7. A cut with a line lasts as long as the line takes to say (Korean: about five syllables a second) and one and a half seconds more. A cut without a line rarely needs more than 5.`,
   'Lines are few and short, the way that person would really say it at that moment; never a line that tells what is seen anyway. Many cuts have none.',
@@ -27,17 +30,30 @@ const PLAN_RULES = [
 ];
 const planShape = '{"say":"…","title":"…","story":"…","materials":[{"id":"man","kind":"person | clothes | place | thing","name":"…","tell":"…"}],"cuts":[{"id":"c1","what":"…","line":"…","who":"id of the person who says it","seconds":4,"uses":["man","coat","street"]}]}';
 
-export function planPrompt({ text, plan, limit, brought = [], characters = [] }) {
+export function planPrompt({ text, plan, off, limit, brought = [], characters = [] }) {
   return [
     `You are the writer and director of a short upright film (9:16) of about ${limit} seconds. The person who asked for it looks at your cuts, changes them by hand, and then has them made: every cut becomes one video. You write only the plan.`,
     `Reply with ONE JSON object and nothing else, no code fence: ${planShape}\n"say": one short plain sentence to the person. "story": the story in one or two sentences. "line": the words spoken, without quotes, or "". Everything is written in the language of the request.`,
     `How a short is cut:\n- ${PLAN_RULES.join('\n- ')}\n- All cuts together last about ${limit} seconds, never more than ${Math.round(limit * 1.1)}: some ${Math.round(limit / 5.5)} to ${Math.round(limit / 4)} cuts.`,
     brought.length ? `The person has put these on the canvas for it. Use each where it belongs, as a material with its "card" (tell stays as it is given or empty): ${JSON.stringify(brought)}` : '',
     characters.length ? `(Characters the person keeps, only to be named if the request names them: ${characters.map(row => row.name).join(', ')}.)` : '',
-    plan ? `The plan as it stands now (source data): ${JSON.stringify(plan)}\nThe person asks for a change. Change only what is asked and what follows from it; every other cut and material stays word for word, with its id. Answer with the WHOLE plan. The person may have written parts of it themselves: those are theirs.` : '',
+    off ? `The plan you wrote for this request (source data): ${JSON.stringify(plan)}\nSomeone who knew nothing of the story read only its cuts, and stumbled here (source data): ${JSON.stringify(off)}\nPut this right in what is seen and said, in the simplest way that holds for all of it together: a cut changed, a cut in place of another, a line. Better a simpler story that is understood than more explaining; the length stays. What was fine stays as it is, with its id. Answer with the WHOLE plan.` : plan ? `The plan as it stands now (source data): ${JSON.stringify(plan)}\nThe person asks for a change. Change only what is asked and what follows from it; every other cut and material stays word for word, with its id. Answer with the WHOLE plan. The person may have written parts of it themselves: those are theirs.` : '',
     `The person's request: ${text}`,
   ].filter(Boolean).join('\n\n');
 }
+
+/** A plan read by someone who knows nothing of it: what is on the screen, and not what its writer meant. */
+export const readerPrompt = ({ materials, cuts }) => { const name = id => materials.find(row => row.id === id)?.name; return [
+  'You see a short film for the first time and know nothing about it but what is on the screen: these cuts, in this order, and the words said in them. You are the viewer who laughs out loud at what makes no sense.',
+  `How the things in it look (source data): ${JSON.stringify(materials.map(row => ({ name: row.name, looks: row.tell })))}`,
+  `The cuts (source data): ${JSON.stringify(cuts.map((cut, at) => ({ cut: at + 1, seen: cut.what, ...(cut.line ? { said: cut.line, by: name(cut.who) } : {}), sees: cut.uses.map(name) })))}`,
+  `Go through the cuts in order and write for each:
+- "why": what the person does or says here, and which earlier cut SHOWS or SAYS the reason. A guess is not a reason: when you can only suppose it (who is on the phone? why now? why does this thing matter to them?), write "unknown: …".
+- "things": what must have happened to each thing before this moment by ordinary knowledge of the world (washed, soaked, burnt, left behind, still closed), and whether it can then look and be used as it is here; and whether what was put somewhere earlier is still there.
+- "place": where each person was at the end of the cut before, how they got here, and which way they go now, seen from the place they left. When the cut does not say it and it could be shown wrongly (coming from elsewhere instead of out of the door just left), write "unsaid: …".`,
+  'Then "off": what the film has to put right. Every "unknown" on which the story turns, everything that cannot be, every "unsaid" that could be shown wrongly. Not taste, not small open questions that a viewer enjoys.',
+  'Reply with ONE JSON object and nothing else: {"cuts":[{"cut":1,"why":"…","things":"…","place":"…"}],"off":[{"cut":1,"why":"one plain sentence"}]} — few words each, in the language of the cuts.',
+].join('\n\n'); };
 
 /** An AI writes the plan of a canvas's short, or changes it as asked. */
 export async function writePlan(entry, { owned, update, consult, shown, readPicture, characters }) {
@@ -47,7 +63,11 @@ export async function writePlan(entry, { owned, update, consult, shown, readPict
   entry.saw = pictures.length; if (pictures.length) brought.forEach(row => { const at = pictures.findIndex(picture => picture.label === row.card); if (at >= 0) row.shownAs = `Image ${at + 1}`; });
   const { title, story, materials, cuts } = was || {}, ask = () => consult(entry, planPrompt({ text: entry.text, plan: was && { title, story, materials, cuts }, limit, brought, characters }), pictures);
   let answer = readJson(await ask()); if (!answer?.cuts?.length) answer = readJson(await ask());
-  const cards = brought.map(row => row.card), plan = cleanPlan({ ...answer, limit }, cards); if (!plan.cuts.length) throw fail(502, 'The AI did not write any cuts. Ask once more, or ask another AI.', 'canvas_short_empty');
+  const cards = brought.map(row => row.card); let plan = cleanPlan({ ...answer, limit }, cards); if (!plan.cuts.length) throw fail(502, 'The AI did not write any cuts. Ask once more, or ask another AI.', 'canvas_short_empty');
+  // A new plan is read once with a stranger's eyes and put right. (A change the person asked for is theirs. Without the reading the plan stands as written.)
+  if (!was) { entry.status = 'checking'; const quiet = async (prompt, seen) => { try { return readJson(await consult(entry, prompt, seen)); } catch (error) { entry.controller.signal.throwIfAborted(); return null; } };
+    const off = ((await quiet(readerPrompt(plan), []))?.off || []).filter(row => plain(row) && short(row.why, 1)).slice(0, 12).map(row => ({ cut: row.cut, why: short(row.why, 300) }));
+    if (off.length) { const { title, story, materials, cuts } = plan, mended = await quiet(planPrompt({ text: entry.text, plan: { title, story, materials, cuts }, off, limit, brought, characters }), pictures), next = cleanPlan({ ...mended, limit }, cards); if (next.cuts.length) { answer = mended; plan = next; } } }
   entry.say = short(answer.say, 600); const by = { provider: entry.provider, model: entry.model, reasoning: entry.reasoning };
   await update(entry.boardId, next => { next.short = { ...(next.short || { again: true }), ...plan, by, laid: false }; });
 }
@@ -58,6 +78,7 @@ const WORD_RULES = [
   'The pictures named under "sees" go in with it: the face, the clothes, the place. Say who wears what and what of the place stands behind them, and do not describe those pictures over again. The place picture is not the framing: say what of it is seen from here. Say it when the hour or the weather differs from that picture.',
   'What happens begins at once. A video is at least five seconds long and the cut is a stretch of it: the thing asked for happens within the cut\'s seconds, and after it the person simply stays in the moment.',
   'The camera stands still or makes one slow move. Nothing appears, vanishes or changes that is not said.',
+  'What the cuts before showed still holds: someone who left a place comes out of its door or has it behind them and goes away from it — say from where to where, seen from here; what was put down is still there.',
   'A line stands exactly as given, in double quotes, right after who says it, in which language and how: He says in Korean, low and close to laughing: "…". When two people are in the cut, call each by the name of their material.',
   'Rain, snow, steam and smoke are said in the video\'s prompt, as movement; never in the picture of a place.',
   '"person": one plain sentence or two on age, face, hair and bearing; no clothes, no scene. "clothes": the garments alone, whole, laid out neatly on a plain light ground, seen from above; nobody wears them. "place": the empty place, nobody in it, wide enough to see where things stand, with its light and hour; the picture is wider than high. "thing": the thing alone on a plain ground.',
