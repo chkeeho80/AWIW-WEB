@@ -78,7 +78,7 @@ export function frame(s:MotionSession,kind:Role,pick:Pick,stage:MotionStage){
   return html`${ref?html`<video data-refvideo muted .muted=${true} playsinline preload="auto" data-aspect="ref"
       src=${src.url} @timeupdate=${stage.loop} @ended=${stage.loop}></video>`:
     html`<img data-aspect="base" src=${src.url} alt=${src.name||tr('base')}>`}
-    ${crop?html`<div class="crop" style=${styleMap({left:crop.x/vw*100+'%',top:crop.y/vh*100+'%',width:crop.w/vw*100+'%',height:crop.h/vh*100+'%'})}>${tr('cropLabel')}</div>`:nothing}
+    ${crop?html`<div class="crop" style=${styleMap({left:crop.x/vw*100+'%',top:crop.y/vh*100+'%',width:crop.w/vw*100+'%',height:crop.h/vh*100+'%'})}><span>${tr('cropLabel')}</span></div>`:nothing}
     <span class="tag">${tr(ref?'ref':swap?'basePerson':'base')} · ${ref?[src.name,p.duration()?Number(p.duration()).toFixed(1)+tr('sec'):'',vw?vw+'×'+vh:''].filter(Boolean).join(' · '):v.look?.framing?tr(v.look.framing):src.name}</span>
     ${result||p.stepNow()==='running'?nothing:controls(s,kind,pick,false)}
     ${result&&ref?html`<small class="caption">${tr('refCaption')}</small>`:nothing}`;

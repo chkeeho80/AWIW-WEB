@@ -172,8 +172,8 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
   private pick=async(purpose:Purpose)=>{
     const s=this.s;
     try{
-      const id=await chooseAudio(s,{assetsTitle:tr('pickerTitle'),search:tr('pickerSearch'),choose:tr(purpose==='reference'?'useReference':'useAudio'),empty:tr('pickerEmpty'),loading:tr('pickerLoading')});
-      if(id&&s===this.s)await s.upload({assetId:id},purpose);
+      const sound=await chooseAudio(s,{assetsTitle:tr('pickerTitle'),search:tr('pickerSearch'),choose:tr(purpose==='reference'?'useReference':'useAudio'),empty:tr('pickerEmpty'),loading:tr('pickerLoading')});
+      if(sound&&s===this.s)await s.upload({assetId:sound.id},purpose);
     }catch(e){s.fail(e)}
   };
   // Speech stands in the rail as it was made: the takes of one press are one entry.

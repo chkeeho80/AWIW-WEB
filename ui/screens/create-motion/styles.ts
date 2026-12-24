@@ -64,7 +64,8 @@ export const motionStyles=css`
   .dim {opacity:.25}
   .failure {position:absolute;inset:0;gap:6px;padding:24px;overflow:auto;overflow-wrap:anywhere}
   .failure b {font-size:var(--font-size-motion-label)}
-  .crop {position:absolute;border:1px dashed var(--color-accent);color:var(--color-accent);pointer-events:none}
+  .crop {position:absolute;display:grid;place-content:end center;padding:8px;border:1px dashed var(--color-accent);color:var(--color-accent);font-size:var(--font-size-12);text-align:center;pointer-events:none}
+  .crop span {padding:4px 10px;background:color-mix(in srgb,var(--color-on-accent) 58%,transparent);border-radius:var(--radius-8)}
   .trim[inert] {opacity:.4}
   .trim,[data-cmw-box=facts] {text-align:start;font-size:var(--font-size-12);max-height:127px;overflow:auto;scrollbar-width:thin}
   .strip {height:44px;position:relative;isolation:isolate;touch-action:none;cursor:ew-resize;border-radius:var(--radius-8);overflow:hidden}

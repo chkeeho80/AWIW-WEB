@@ -31,6 +31,7 @@ export class Notices extends LitElement {
   }
 
   show = (message: unknown, options?: { kind?: string; duration?: number } | null) => this.list.add(message, options, deepFocus());
+  leave() { this.list.leave(); }
   clear() { this.list.clear(); }
 
   protected updated() {

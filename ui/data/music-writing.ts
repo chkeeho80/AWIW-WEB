@@ -7,7 +7,7 @@ import type {MusicSession} from './create-music.ts';
 
 type WritingRecord={direction:string;runIds:string[]|null;selectedRunId:string;uncertain:boolean;requestSource:string;clientRequestId?:string};
 type Candidate={id:string;status:string;style:string;lyrics?:string;materials?:Record<string,string>;approachId?:string;error?:string};
-type Run={id:string;title?:string;completedStages?:number;totalStages?:number;clientRequestId?:string;status:string;input?:object;kind:string;candidates?:Candidate[];error?:string|{message:string}};
+type Run={id:string;title?:string;createdAt?:string;completedStages?:number;totalStages?:number;clientRequestId?:string;status:string;input?:object;kind:string;candidates?:Candidate[];error?:string|{message:string}};
 type Kind='ideas'|'draft'|'refine';
 const valid=(id:string)=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,100}$/.test(id);
 export function writingRecord(value?:Partial<WritingRecord>):WritingRecord{

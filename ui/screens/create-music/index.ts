@@ -283,15 +283,15 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
         art:html`<i class="mark" ?data-busy=${['queued','pending','running'].includes(item.status)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</i>`};
     };
     return html`<aside class="rail" aria-label=${tr('history')}>
-      ${s.jobs.map(item=>railResult(row(item)))}
+      ${s.jobs.length?html`<p class="rail-title">${tr('history')}</p>`:nothing}${s.jobs.map(item=>railResult(row(item)))}
       ${this.recentRail.view(s.others.map(item=>row(item,true)))}
     </aside>`;
   }
   private async pick(){
     const s=this.s;
     try{
-      const id=await chooseAudio(s,{assetsTitle:tr('chooseSource'),search:tr('searchSource'),choose:tr('useSource'),empty:tr('sourceEmpty'),loading:tr('sourceLoading')});
-      if(id&&s===this.s)await s.resolve(id,true);
+      const sound=await chooseAudio(s,{assetsTitle:tr('chooseSource'),search:tr('searchSource'),choose:tr('useSource'),empty:tr('sourceEmpty'),loading:tr('sourceLoading')});
+      if(sound&&s===this.s)await s.resolve(sound.id,true);
     }catch(e){s.fail(e)}
   }
   private async submit(){

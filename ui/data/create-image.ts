@@ -39,7 +39,7 @@ type Snapshot = {
 };
 const validId = (value:unknown):value is string => typeof value==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
 const path = (id:string) => '/api/comfy/environments/'+encodeURIComponent(id);
-const active = (job:Job) => ['pending','queued','running','preparing','canceling'].includes(job.status);
+export const imageActive = (job:Job) => ['pending','queued','running','preparing','canceling'].includes(job.status);
 const message = (e:unknown) => e instanceof Error ? e.message : String(e);
 
 function restore(value:Partial<Snapshot>):Snapshot {
@@ -101,10 +101,10 @@ export class ImageSession {
   get draft(){return this.work.draft}
   get recipe(){return this.catalog?.recipes.find(r=>r.id===this.draft.recipeId)}
   get selected(){return this.jobs.find(j=>j.promptId===this.work.selectedId)}
-  get running(){return this.jobs.find(job=>job.status==='running')||this.jobs.find(active)}
+  get running(){return this.jobs.find(job=>job.status==='running')||this.jobs.find(imageActive)}
   get submissionBlocked(){return this.dispatching || this.canceling || this.work.imageUncertain}
   get busy(){return this.submissionBlocked || !!this.running}
-  get stoppable(){const job=this.selected;return job&&active(job)&&job.status!=='canceling'?job:undefined}
+  get stoppable(){const job=this.selected;return job&&imageActive(job)&&job.status!=='canceling'?job:undefined}
   get ready(){
     const upscale=this.recipe?.processing?.upscale;
     const mode=upscale?.vaeModes?.[this.draft.upscale.tileSize===0?"auto":"manual"]||upscale;
@@ -209,7 +209,7 @@ export class ImageSession {
       const {list,deleted,others}=page;
       // Edits aren't included in the generation list. Reconcile submitted jobs even during list lag.
       const detailIds=new Set<string>([work.selectedId,...work.remixStage.refs.filter((id:string)=>!list.has(id)),
-        ...this.jobs.filter(job=>active(job)&&!list.has(job.promptId)).map(job=>job.promptId)]);
+        ...this.jobs.filter(job=>imageActive(job)&&!list.has(job.promptId)).map(job=>job.promptId)]);
       for(const id of detailIds){
         if(!id||!work.jobIds.includes(id)||deleted.has(id))continue;
         const known=this.jobs.find(job=>job.promptId===id);

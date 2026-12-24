@@ -28,11 +28,11 @@ const level = (value: Amount) => !known(value) || value < 85 ? '' : value < 95 ?
 
 export class Machine extends LitElement {
   static styles = [base, machineStyles];
-  static properties = { narrow: { type: Boolean, reflect: true }, home: { attribute: false }, pc: { state: true }, work: { state: true },
+  static properties = { narrow: { type: Boolean, reflect: true }, quiet: { attribute: false }, pc: { state: true }, work: { state: true },
     open: { state: true }, folded: { state: true }, gpu: { state: true } };
   declare narrow: boolean;
-  /** On Home the island never opens by itself. */
-  declare home: boolean;
+  /** Home, and Edit with its tools at the bottom left: the island opens only when pointed at. */
+  declare quiet: boolean;
   declare private pc: Reading<PcResources>;
   declare private work: Work | null;
   declare private open: boolean;
@@ -44,7 +44,7 @@ export class Machine extends LitElement {
 
   constructor() {
     super();
-    this.narrow = false; this.home = false; this.pc = pcResources.get(); this.work = activeWork.get();
+    this.narrow = false; this.quiet = false; this.pc = pcResources.get(); this.work = activeWork.get();
     this.open = false; this.folded = saved(FOLD_KEY) === '1'; this.gpu = saved(GPU_KEY);
   }
   connectedCallback() {
@@ -61,7 +61,7 @@ export class Machine extends LitElement {
 
   private fold(folded: boolean) { this.folded = folded; save(FOLD_KEY, folded ? '1' : '0'); }
   /** The work line stands open by itself, or its small light beats when folded. */
-  private get lined() { return !this.narrow && !this.home && !!this.work?.primary; }
+  private get lined() { return !this.narrow && !this.quiet && !!this.work?.primary; }
 
   private point = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;

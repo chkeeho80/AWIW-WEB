@@ -24,7 +24,7 @@ export class AddedSound {
   get recording(){return !!this.rec&&!this.rec.done}
   get shown(){return !!(this.value||this.rec)}
   source(sound=this.value){return this.known.get(sound?.sourceId)?.source}
-  name(sound=this.value){return this.source(sound)?.name.replace(/\.[^.]+$/,'')||''}
+  name(sound=this.value){return this.source(sound)?.name.replace(/\.(mp3|wav|flac|m4a|aac|ogg|opus|webm)$/i,'')||''}
   keep(source){
     const entry={source,peaks:[]};
     this.known.set(source.id,entry);
@@ -53,9 +53,9 @@ export class AddedSound {
   async choose(){
     const w=this.w,owner=w.owner,labels={assetsTitle:'soundTitle',search:'soundSearch',choose:'soundUse',empty:'soundEmpty',loading:'loading'};
     // An autosave renews the work's record while the window is open: the open work is told by its owner.
-    const id=await chooseAudio({ctx:w.ctx,signal:owner.signal,get work(){return w.owner},get busy(){return !!w.locked}},
+    const sound=await chooseAudio({ctx:w.ctx,signal:owner.signal,get work(){return w.owner},get busy(){return !!w.locked}},
       Object.fromEntries(Object.entries(labels).map(([key,word])=>[key,say(word)])));
-    if(id&&w.owns(owner))await this.take(id);
+    if(sound&&w.owns(owner))await this.take({assetId:sound.id,name:sound.name});
   }
   /** Say it while the film plays: it lands where it was said. */
   async record(){

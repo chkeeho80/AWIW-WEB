@@ -62,7 +62,8 @@ import{b as Te}from"./chunk-AHUGXKAF.js";import{a as $t}from"./chunk-NLLTAY3Y.js
   .dim {opacity:.25}
   .failure {position:absolute;inset:0;gap:6px;padding:24px;overflow:auto;overflow-wrap:anywhere}
   .failure b {font-size:var(--font-size-motion-label)}
-  .crop {position:absolute;border:1px dashed var(--color-accent);color:var(--color-accent);pointer-events:none}
+  .crop {position:absolute;display:grid;place-content:end center;padding:8px;border:1px dashed var(--color-accent);color:var(--color-accent);font-size:var(--font-size-12);text-align:center;pointer-events:none}
+  .crop span {padding:4px 10px;background:color-mix(in srgb,var(--color-on-accent) 58%,transparent);border-radius:var(--radius-8)}
   .trim[inert] {opacity:.4}
   .trim,[data-cmw-box=facts] {text-align:start;font-size:var(--font-size-12);max-height:127px;overflow:auto;scrollbar-width:thin}
   .strip {height:44px;position:relative;isolation:isolate;touch-action:none;cursor:ew-resize;border-radius:var(--radius-8);overflow:hidden}
@@ -389,7 +390,7 @@ import{b as Te}from"./chunk-AHUGXKAF.js";import{a as $t}from"./chunk-NLLTAY3Y.js
       <small>${s(h?"dropRef":"dropBase")}</small>
     </div>`;let H=p.width||0,R=p.height||0,g=h&&d?.referenceSourceId===p.id&&H&&R?d.crop:null;return v`${h?v`<video data-refvideo muted .muted=${!0} playsinline preload="auto" data-aspect="ref"
       src=${p.url} @timeupdate=${o.loop} @ended=${o.loop}></video>`:v`<img data-aspect="base" src=${p.url} alt=${p.name||s("base")}>`}
-    ${g?v`<div class="crop" style=${ve({left:g.x/H*100+"%",top:g.y/R*100+"%",width:g.w/H*100+"%",height:g.h/R*100+"%"})}>${s("cropLabel")}</div>`:C}
+    ${g?v`<div class="crop" style=${ve({left:g.x/H*100+"%",top:g.y/R*100+"%",width:g.w/H*100+"%",height:g.h/R*100+"%"})}><span>${s("cropLabel")}</span></div>`:C}
     <span class="tag">${s(h?"ref":w?"basePerson":"base")} · ${h?[p.name,i.duration()?Number(i.duration()).toFixed(1)+s("sec"):"",H?H+"×"+R:""].filter(Boolean).join(" · "):n.look?.framing?s(n.look.framing):p.name}</span>
     ${b||i.stepNow()==="running"?C:Gt(r,e,t,!1)}
     ${b&&h?v`<small class="caption">${s("refCaption")}</small>`:C}`}function Vt(r,e){let t=r.state,o=r.project,i=t.ref,n=t.draft,p=t.refLook,h=t.look,w=o.duration(),d=o.usedSeconds(n.seconds),b=Math.min(w||1/0,n.start+d),H=w?Math.max(.02,(b-n.start)/w):1,R=w?n.start/w:0,g=i?.source;return v`<div class="trim" data-cmw-box="trim" ?inert=${o.stepNow()==="running"}>${i?v`

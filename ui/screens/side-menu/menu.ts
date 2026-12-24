@@ -201,7 +201,7 @@ export class SideMenu extends LitElement {
           <nav class="tools" aria-label=${koEn('공통 도구', 'Utilities')}>${repeat(this.tools, item => item.id, item => this.item(item))}</nav>
         </div>
         ${this.narrow ? nothing : html`<i class="light" hidden></i>`}
-        <awiw-machine ?narrow=${this.narrow} .home=${this.sections.some(item => item.id === 'home' && item.current)}><slot name="work" slot="work"></slot></awiw-machine>
+        <awiw-machine ?narrow=${this.narrow} .quiet=${this.sections.some(item => ['home', 'edit'].includes(item.id) && item.current)}><slot name="work" slot="work"></slot></awiw-machine>
       </div>
       ${beside ? html`<nav class="beside glass" popover="manual" aria-label=${beside.name} @pointerenter=${() => clearTimeout(this.hiding)} @pointerleave=${this.hideSoon}>
         <p>${beside.name}${beside.key ? html`<kbd>${beside.key}</kbd>` : nothing}</p>

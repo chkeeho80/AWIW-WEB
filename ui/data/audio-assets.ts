@@ -1,7 +1,8 @@
 import {koEn as k} from '../../shared/i18n.js';
 import {selectedAsset,type ChooseAsset} from './creation-context.ts';
+import {soundLabel} from './library-tracks.ts';
 
-// Both studios use the app's library picker. A result belongs only to the work that opened it.
+// Create and Edit use the app's library picker. A result belongs only to the work that opened it.
 export async function chooseAudio(session:{ctx:{chooseAsset:ChooseAsset};work:object;signal:AbortSignal;busy:boolean},labels:Record<string,string>){
   const {work,signal}=session;
   if(signal.aborted||session.busy)return;
@@ -14,5 +15,6 @@ export async function chooseAudio(session:{ctx:{chooseAsset:ChooseAsset};work:ob
   };
   const choice=await session.ctx.chooseAsset({mediaType:'audio',words:key=>words[key]});
   if(!choice||signal.aborted||session.work!==work||session.busy)return;
-  return selectedAsset(choice,'audio')?.id;
+  const sound=selectedAsset(choice,'audio');
+  return sound&&{id:sound.id,name:soundLabel(sound)};
 }

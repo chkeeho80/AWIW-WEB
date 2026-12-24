@@ -4,6 +4,7 @@
 // On Updates a live job shows its stage, time and an open-ended bar with the command output unfolded (Git, recovery
 // copies and pip report no overall percentage), as the old screen did.
 // Moved from src/comfy-manager.js (historyPanel, jobs, dependencyResult, jobRecovery; 2026-12-20).
+import { getLocale } from '../../../shared/i18n.js';
 import { css, html, nothing } from 'lit';
 import type { ManagementJob } from '../../data/comfy-types.ts';
 import { active, elapsed, jobStage, type JobView, visibleJobs } from './view.ts';
@@ -92,7 +93,7 @@ export function jobBoard(board: Board) {
     ${visible.map(job => card(job, board))}${board.admitting && !visible.some(active) ? progress(null, board.now) : nothing}
     ${previous.length && board.leaf !== 'updates' ? html`<section class="previous" aria-label=${tr('previousOperations')}>${previous.slice(0, 8).map(job => html`
       <button type="button" class="bare" aria-pressed=${String(board.view.selected === job.id)} @click=${() => board.pick(job.id)}>
-        <span title=${job.name}>${job.name}</span><span class="stamp">${status(job.status)}${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString()}</time>` : nothing}</span></button>`)}</section>`
+        <span title=${job.name}>${job.name}</span><span class="stamp">${status(job.status)}${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString(getLocale())}</time>` : nothing}</span></button>`)}</section>`
       : owned.length ? nothing : html`<p class="none">${tr('noJobs')}</p>`}`;
 }
 

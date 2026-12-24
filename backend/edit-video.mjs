@@ -178,14 +178,14 @@ export async function createVideoEditService({ directory, worksDirectory, memory
   /** A film (`video`) or a sound to put into one (`audio`), copied once from its registered asset. */
   async function putSource(body, mediaType = 'video') {
     const sound = mediaType === 'audio', resolve = sound ? resolveAudioFile : resolveAssetFile, register = sound ? registerSound : registerVideo;
-    strict(body, ['assetId']); if (typeof body.assetId !== 'string' || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.assetId) || typeof resolve !== 'function') throw fail(400, `Choose a registered ${mediaType} asset.`);
+    strict(body, sound ? ['assetId', 'name'] : ['assetId']); if (typeof body.assetId !== 'string' || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.assetId) || typeof resolve !== 'function') throw fail(400, `Choose a registered ${mediaType} asset.`);
     return track(() => mutate(async () => {
       const original = await resolve(body.assetId), previous = state.sources.find(item => item.assetId === body.assetId && item.originalRevision === original.revision && item.mediaType === mediaType);
       if (previous) { await resolveSource(previous.id); return { source: publicSource(previous) }; }
       const extension = path.extname(original.filename || original.path).toLowerCase(); if (!Object.hasOwn(KINDS[mediaType], extension)) throw fail(400, `Choose a supported ${mediaType} file.`);
       const sourceId = 'evs_' + randomUUID(), filename = sources.owned(sourceId + extension); await sources.guard();
       try { const copied = await copyAsset(original, filename, UPLOAD_BYTES[mediaType]);
-        return { source: await register(filename, { sourceId, name: cleanName(original.filename, sound ? 'Sound' : 'Video'), assetId: body.assetId, originalRevision: original.revision, ...copied }) };
+        return { source: await register(filename, { sourceId, name: cleanName(body.name ?? original.filename, sound ? 'Sound' : 'Video'), assetId: body.assetId, originalRevision: original.revision, ...copied }) };
       } catch (error) { await sources.guard(); await fs.unlink(filename).catch(() => {}); await fs.unlink(sources.owned(sourceId + '.poster.png')).catch(() => {}); throw error; }
     }));
   }

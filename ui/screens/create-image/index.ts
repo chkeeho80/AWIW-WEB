@@ -10,7 +10,7 @@ import { controls } from '../../parts/controls.ts';
 import {workForResult} from '../../data/creation-jobs.ts';
 import { WorkMenu, workStyles } from '../../parts/create/work-menu.ts';
 import { SettingsDeck, deckStyles, stageText as st } from '../../parts/create/settings-deck.ts';
-import { ImageSession, imageText as tr, type Draft, type MaterialChoice } from '../../data/create-image.ts';
+import { ImageSession, imageActive, imageText as tr, type Draft, type MaterialChoice } from '../../data/create-image.ts';
 import { ImageSettings, settingsStyles } from './settings.ts';
 import {ImageSuggestions, PhotoRemix, type Recommendation} from '../../data/image-assistance.ts';
 import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
@@ -425,10 +425,11 @@ class CreateImage extends LitElement {
     const files=imageOutputFiles(job),file=files[w.file];
     const preview=imageJobPreview(job,env)||imageJobBasePreview(job,env);
     const target=file&&imageFileTarget(env,job,file);
-    const workflow=job.graph||job.prompt;
+    const workflow=job.graph||job.prompt,size=job.settings;
     return html`${file||preview?html`<img class="wash" src=${file?.url||preview.url} alt="">`:nothing}
       <div class="result-frame">
-      ${file||preview?keyed(file?.url,html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`):nothing}
+      ${file||preview?keyed(file?.url,html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`):imageActive(job)&&size?.width&&size.height?
+        html`<div class="paper" style=${styleMap({'--aspect':String(size.width/size.height)})}><div class="lights"><i></i><i></i><i></i></div></div>`:nothing}
       ${ahead?.status==='running'?imageProgress(ahead,tr):nothing}
       ${job.error||imageProgress(job,tr)}
       ${file?html`<span class="review"></span>`:nothing}

@@ -227,7 +227,7 @@ export class VideoWork {
     const {signal}=this.importing=new AbortController(),owner=this.owner;
     this.progress=0;this.paint();
     try{
-      const {source}=typeof input==='string'?await this.api.request('/sounds',{assetId:input},{signal}):
+      const {source}=input.assetId?await this.api.request('/sounds',input,{signal}):
         await this.api.upload(input,this.capabilities.limits||{},signal,p=>{this.progress=p;this.paint()},'audio');
       if(signal.aborted||!this.owns(owner))return;
       if(!valid(source?.id)||!mediaUrl(source.url))throw Error(label('error'));

@@ -295,7 +295,7 @@ class EditImage extends LitElement{
     const w=this.w,a=w.ai,row=w.progress,from=Date.parse(row?.startedAt||row?.createdAt||'');
     const heading=t('imageEditor.'+(a.guideJob?'guideExtracting':a.jobKind==='segment'?'selecting':a.generationMode==='guided'?'guidedGenerating':'generating'));
     return html`<section class="running">${w.error?html`<p role="alert">${w.error}</p>`:
-        generationProgress(heading,{...row?.progress?.node,percent:row?.progress?.percent,elapsedMs:Date.now()-from})}
+        generationProgress(heading,{...row?.progress?.node,elapsedMs:Date.now()-from})}
       ${this.checkAgain?html`<button @click=${()=>w.poll()}>${tr('다시 확인','Check again')}</button>`:nothing}
       <button data-cancel @click=${()=>w.client.cancel(a.guideJob||a.job).catch((e:Error)=>w.report(e))}>${t('imageEditor.cancel')}</button></section>`;
   }

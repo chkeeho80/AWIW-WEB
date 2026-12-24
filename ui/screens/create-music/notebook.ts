@@ -3,7 +3,7 @@ import {openLocalAi} from '../../parts/local-ai/window.ts';
 import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {musicThemeIdeas,musicThemeIdeaValues} from '../../../shared/music-writing-materials.js';
-import {musicText as tr} from '../../../shared/music-authoring.js';
+import {musicText as tr,musicWhen} from '../../../shared/music-authoring.js';
 import {getLocale,koEn as k} from '../../../shared/i18n.js';
 import {stageText as st} from '../../parts/create/settings-deck.ts';
 import type {MusicSession} from '../../data/create-music.ts';
@@ -48,7 +48,7 @@ export class Notebook {
         k('작사 요청의 접수 여부를 확인 중이에요. 내역에 없으면 다시 확인을 눌러 주세요.','Checking the writing request. If it is missing from history, refresh to retry.'):a.progress)}</p>`:nothing}
       ${a.runs.length?html`<label>${tr('aiHistory')} <select @change=${(e:Event)=>a.history((e.target as HTMLSelectElement).value).catch(s.fail)}>
         <option value="">${tr('aiChooseRequest')}</option>
-        ${a.runs.map(job=>html`<option value=${job.id} ?selected=${job.id===r?.id}>${job.title||tr('aiWriting')} · ${tr('aiStatus_'+job.status)} · ${job.id.slice(-8)}</option>`)}
+        ${a.runs.map(job=>html`<option value=${job.id} ?selected=${job.id===r?.id}>${job.title||tr('aiWriting')} · ${tr('aiStatus_'+job.status)} · ${musicWhen(job.createdAt,st)}</option>`)}
       </select></label>`:nothing}
       ${r?.error?html`<p>${typeof r.error==='string'?r.error:r.error.message}</p>`:nothing}
       ${r&&a.changed?html`<p>${tr('aiOlderSource')}</p>`:nothing}
