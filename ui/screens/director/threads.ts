@@ -7,6 +7,8 @@ import { between, STRANDS } from './strands.ts';
 import type { Bend, Point } from './surface.ts';
 import type { Thread } from './wires.ts';
 
+/** Where the lines run: the board, or a card opened over it. */
+type Ground = Pick<Desk, 'board' | 'picked' | 'view' | 'film'> & { surface: Pick<Desk['surface'], 'width' | 'height' | 'view' | 'toCanvas'> };
 /** `open`: 0 a thin line, 1 all its strands. `lag`: how far its middle trails behind cards being moved. */
 type Moving = { open: number; lag: Point; speed: Point; middle: Point; phase: number; pulse?: { at: number; wait: number; back: boolean } };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -14,7 +16,7 @@ const along = ([a, b, c, d]: Point[], t: number): Point => { const u = 1 - t, p 
 const fresh = (): Moving => ({ open: 0, lag: [0, 0], speed: [0, 0], middle: [NaN, NaN], phase: Math.random() });
 
 export class Threads {
-  readonly #desk: Desk;
+  readonly #desk: Ground;
   readonly #under: HTMLCanvasElement;
   /** Above the cards: only the line in the hand. */
   readonly #over: HTMLCanvasElement;
@@ -27,7 +29,7 @@ export class Threads {
   /** The cards being made that lines leave from. */
   #making = new Set<string>();
   #frame = 0; #last = 0; #time = 0; #stale = false; #held = false;
-  constructor(desk: Desk, under: HTMLCanvasElement, over: HTMLCanvasElement) { this.#desk = desk; this.#under = under; this.#over = over; }
+  constructor(desk: Ground, under: HTMLCanvasElement, over: HTMLCanvasElement) { this.#desk = desk; this.#under = under; this.#over = over; }
   stop() { cancelAnimationFrame(this.#frame); this.#frame = 0; }
 
   /** What there is to draw now. New lines, a newly picked card and a card just made set light going. */

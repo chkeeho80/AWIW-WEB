@@ -1130,7 +1130,7 @@
   --canvas-line: rgb(255 255 255 / .12); --canvas-ink: #F2F3F5; --canvas-soft: #9AA0AA; --canvas-hover: rgb(127 127 127 / .16);
   --canvas-bad: #FF8A80; --canvas-stage: #F5A524; --canvas-on-stage: #1D1400; --canvas-stage-ink: #FFD27A;
   --canvas-done: #2F8F5B; --canvas-ok: #4ADE80; --canvas-ok-ink: #5FD38C; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
-  --canvas-talk: #7AA0F5; --canvas-air: #4CC38A; --canvas-music: #B48CFF; --canvas-loud: #FF8A6B; --canvas-cut-in: #8FE3B0; --canvas-cut-out: #FFB27F;
+  --canvas-talk: #7AA0F5; --canvas-air: #4CC38A; --canvas-music: #B48CFF; --canvas-song: var(--canvas-music); --canvas-voice: #9BE7C4; --canvas-sound: #FFD48F; --canvas-loud: #FF8A6B; --canvas-cut-in: #8FE3B0; --canvas-cut-out: #FFB27F;
   --canvas-now: #FF5A4D; --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
   --canvas-shade: rgb(0 0 0 / .58); --canvas-shade-low: rgb(0 0 0 / .4); --canvas-shade-deep: rgb(8 8 10 / .97);
   --canvas-glass: rgb(14 16 20 / .58); --canvas-glass-lit: rgb(14 16 20 / .78); --canvas-glass-line: rgb(255 255 255 / .2);
@@ -1144,6 +1144,7 @@
   --font-size-canvas-title: clamp(26px, 1.8vw, 36px); --font-size-canvas-lead: clamp(14px, .78vw, 16px); --font-size-canvas-hand: clamp(18px, 1.15vw, 22px);
   --shadow-canvas-rise: 0 -12px 30px rgb(0 0 0 / .35);
   --shadow-canvas-line: inset 0 0 0 1px var(--canvas-line); --shadow-canvas-glass: inset 0 0 0 1px var(--canvas-glass-line);
+  --shadow-join-picked: 0 0 0 2px var(--canvas-accent); --shadow-join-held: 0 18px 40px rgb(0 0 0 / .55);
   --shadow-canvas-focus: inset 0 0 0 1px var(--canvas-accent); --shadow-canvas-warm: inset 0 0 0 1px var(--canvas-warm);
   --shadow-canvas-card: 0 0 0 1px var(--canvas-line); --shadow-canvas-card-lit: 0 0 0 1px var(--canvas-soft);
   --shadow-canvas-picked: 0 0 0 2px var(--canvas-accent), 0 8px 28px rgb(0 0 0 / .35); --shadow-canvas-busy: 0 0 0 2px var(--canvas-accent-soft);
@@ -1278,3 +1279,14 @@ awiw-home-sky {
 }
 @property --voice-tint { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
 @property --voice-glow { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
+
+/* Cards made by hand on the canvas (ui/screens/director/direct-card.ts), and one opened over it (open-card.ts): everything in an
+   opened one grows with the screen; --u, set by the canvas, is one part of it. */
+awiw-director-canvas {
+  --u: 16px;
+  --font-size-open-note: max(12px, calc(var(--u) * .86)); --font-size-open-small: max(12.5px, calc(var(--u) * .96)); --font-size-open-text: calc(var(--u) * 1.15); --font-size-open-model: calc(var(--u) * 1.35);
+  --font-size-open-value: calc(var(--u) * 1.6); --font-size-open-ask: calc(var(--u) * 1.7); --font-size-open-title: calc(var(--u) * 1.9); --font-size-open-clock: calc(var(--u) * 4.2);
+  --radius-open: calc(var(--u) * 1.3); --radius-open-field: calc(var(--u) * 1.1); --radius-open-small: calc(var(--u) * .6);
+  --shadow-open-clock: 0 2px 20px rgb(0 0 0 / .9); --shadow-open-menu: 0 20px 60px rgb(0 0 0 / .6);
+  --shadow-deck: 0 0 0 1px rgb(255 255 255 / .12); --shadow-direct: 0 0 0 1px rgb(255 255 255 / .1), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-lit: 0 0 0 1px rgb(255 255 255 / .34), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-clock: 0 2px 16px rgb(0 0 0 / .9); --font-size-direct-clock: 38px;
+}

@@ -8,6 +8,9 @@ import { base, deepFocus, motionReduced } from '../../parts/base.ts';
 import { logicalRect, readUiScale } from '../../../shared/ui-rect.js';
 import { libraryPicker } from './bringing.ts';
 import { CanvasCard } from './card.ts';
+import { unitOf } from './direct.ts';
+import { DirectCard } from './direct-card.ts';
+import { OpenCard } from './open-card.ts';
 import { Desk } from './desk.ts';
 import type { DeskOptions, From } from './desk.ts';
 import type { CanvasFrameStrip } from './frame-strip.ts';
@@ -43,6 +46,8 @@ import './top-bar.ts';
 import './trim-panel.ts';
 import './viewer.ts';
 
+type BoardCard = CanvasCard | DirectCard;
+const isCard = (row: unknown): row is BoardCard => row instanceof CanvasCard || row instanceof DirectCard;
 type Drag = { start: Point; moved: boolean } & (
   | { kind: 'pan'; view: { x: number; y: number } }
   | { kind: 'move'; origin: Map<string, Point>; card?: string; narrow?: boolean }
@@ -54,10 +59,15 @@ const FIELDS = 'textarea, input, select';
 const FILES = 'image/png,image/jpeg,image/webp,video/mp4,video/webm,audio/wav,audio/mpeg,audio/flac';
 
 class DirectorCanvas extends LitElement {
+  static properties = { peeking: { state: true } };
+  /** The board is looked at past the card opened over it. */
+  declare peeking: boolean;
   static styles = [base, deskStyles, css`
     :host { position: relative; display: block; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--canvas-ground); }
     .viewport { position: absolute; inset: 0; overflow: hidden; background: radial-gradient(var(--canvas-dot) 1.2px, transparent 1.3px); outline: none; touch-action: none; user-select: none; }
     .viewport.panning { cursor: grabbing; }
+    .viewport { transition: opacity .45s, filter .45s; }
+    .viewport.behind { opacity: .16; filter: blur(26px); }
     .panning .layer { will-change: transform; }
     .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
     .threads:last-child { z-index: var(--layer-canvas-3); }
@@ -95,13 +105,14 @@ class DirectorCanvas extends LitElement {
     this.#sizes.observe(this); this.#library = libraryPicker(this.desk, this);
   }
   disconnectedCallback() { super.disconnectedCallback(); this.#library?.end(); this.#events?.abort(); this.#leave.forEach(leave => leave()); this.#sizes.disconnect(); this.#watched.clear(); this.#drag = null; this.#threads?.stop(); this.#threads = undefined; }
-  get #cards() { return [...this.renderRoot.querySelectorAll<CanvasCard>('awiw-canvas-card')]; }
+  get #cards() { return [...this.renderRoot.querySelectorAll<BoardCard>('awiw-canvas-card, awiw-canvas-direct-card')]; }
 
   willUpdate() {
     const { desk } = this, { strip } = desk, shows = (id: string) => { const card = desk.board && desk.view.card(id); return card ? desk.media(card)?.kind : ''; };
     if (strip && (desk.only?.id !== strip.id || shows(strip.id) !== 'video')) desk.strip = null;
     if (desk.trimming && !(desk.board && desk.view.card(desk.trimming))) desk.trimming = '';
     if (desk.large && !shows(desk.large)) desk.large = '';
+    if (desk.opened && !(desk.board?.direct && desk.view.card(desk.opened))) desk.opened = '';
   }
   updated() {
     this.#library?.follow();
@@ -110,7 +121,7 @@ class DirectorCanvas extends LitElement {
     for (const card of this.#watched) if (!cards.has(card)) { this.#sizes.unobserve(card); this.#watched.delete(card); }
     for (const card of cards) if (!this.#watched.has(card)) { this.#watched.add(card); this.#sizes.observe(card); }
     const fresh = this.#cards.find(row => row.card.id === this.desk.blank);
-    if (fresh?.card.kind === 'text') { this.desk.blank = ''; void fresh.updateComplete.then(() => fresh.focusWords()); }
+    if (fresh instanceof CanvasCard && fresh.card.kind === 'text') { this.desk.blank = ''; void fresh.updateComplete.then(() => fresh.focusWords()); }
     this.#fitWhenMeasured();
     if (this.desk.uploadTo && !this.#asking) this.#askFiles();
   }
@@ -123,8 +134,8 @@ class DirectorCanvas extends LitElement {
   #measure(found: Element[]) {
     const { surface } = this.desk;
     for (const element of found) {
-      if (element instanceof CanvasCard) surface.heights.set(element.card.id, element.offsetHeight);
-      else { surface.width = this.clientWidth; surface.height = this.clientHeight; }
+      if (isCard(element)) surface.heights.set(element.card.id, element.offsetHeight);
+      else { surface.width = this.clientWidth; surface.height = this.clientHeight; this.style.setProperty('--u', unitOf(surface.width, surface.height) + 'px'); }
     }
     this.desk.shift(); this.desk.keepHeights();
   }
@@ -155,7 +166,7 @@ class DirectorCanvas extends LitElement {
   /** What a press landed on, looking into the pieces. */
   #under(event: Event) {
     const path = event.composedPath().filter((row): row is HTMLElement => row instanceof Element), find = (what: string) => path.find(row => row.matches(what));
-    return { path, find, card: path.find((row): row is CanvasCard => row instanceof CanvasCard), wire: find('[data-wire]')?.dataset.wire, group: find('[data-group]')?.dataset.group };
+    return { path, find, card: path.find(isCard), wire: find('[data-wire]')?.dataset.wire, group: find('[data-group]')?.dataset.group };
   }
   #down(event: PointerEvent) {
     const { desk } = this, start: Point = [event.clientX, event.clientY];
@@ -206,7 +217,7 @@ class DirectorCanvas extends LitElement {
     const drag = this.#drag, { desk } = this, { surface } = desk;
     if (!drag) return;
     this.#drag = null; desk.dragging = false;
-    if (drag.kind === 'move') { if (drag.moved) desk.boards.touch(); else if (drag.narrow) return desk.pick([drag.card!]); }
+    if (drag.kind === 'move') { if (drag.moved) desk.boards.touch(); else if (desk.board?.direct && drag.card) return desk.open(drag.card); else if (drag.narrow) return desk.pick([drag.card!]); }
     else if (drag.kind === 'pan') { if (!drag.moved) { if (desk.talk.box && !desk.talk.box.text.trim()) desk.talk.close(); return desk.pick([]); } }
     else if (drag.kind === 'marquee') {
       if (drag.moved) {
@@ -239,7 +250,7 @@ class DirectorCanvas extends LitElement {
   #wired(drag: Drawing & { moved: boolean }, event: PointerEvent) {
     const { desk } = this, [x, y] = this.#at(event), out = drag.side === 'out', from: From = { id: drag.from, side: drag.side };
     if (!drag.moved) return desk.openMenu([x + (out ? 16 : -196), y - 18], null, from);
-    const other = drag.near || (this.renderRoot as ShadowRoot).elementsFromPoint(event.clientX, event.clientY).find((row): row is CanvasCard => row instanceof CanvasCard)?.card.id;
+    const other = drag.near || (this.renderRoot as ShadowRoot).elementsFromPoint(event.clientX, event.clientY).find(isCard)?.card.id;
     if (!other) return desk.openMenu([x, y], [drag.at[0] - (out ? 0 : WIDTH.image), drag.at[1] - 120], from);
     if (other === drag.from) return desk.paint();
     const [source, target] = out ? [drag.from, other] : [other, drag.from];
@@ -249,6 +260,7 @@ class DirectorCanvas extends LitElement {
   #twice(event: MouseEvent) {
     const { desk } = this, { find, card, wire, group } = this.#under(event);
     if (!desk.board || find(`button, ${FIELDS}`)) return;
+    if (card instanceof DirectCard) return;
     if (card && find('[data-name]')) return card.rename();
     if (group && find('[data-group-name]')) return this.renderRoot.querySelector<CanvasGroups>('awiw-canvas-groups')!.rename(group);
     if (card && find('.frame') && ['image', 'video'].includes(card.card.kind) && desk.view.result(card.card)?.status === 'done' && desk.media(card.card)) { desk.large = card.card.id; return desk.paint(); }
@@ -263,6 +275,8 @@ class DirectorCanvas extends LitElement {
     const { desk } = this, at = event.composedPath()[0], key = event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey, does = (act: () => void) => { event.preventDefault(); act(); };
     if (!desk.board || event.defaultPrevented || !(event.composedPath().includes(this) || at === document.body)) return;
     if (desk.film) { if (!(at instanceof Element && at.matches(FIELDS))) this.renderRoot.querySelector<DirectorFilm>('awiw-director-film')?.key(event); return; }
+    const opened = this.renderRoot.querySelector<OpenCard>('awiw-canvas-open-card');
+    if (opened) return opened.key(event);
     const large = this.renderRoot.querySelector<CanvasViewer>('awiw-canvas-viewer'), look = this.renderRoot.querySelector<CanvasLook>('awiw-canvas-look'), strip = this.renderRoot.querySelector<CanvasFrameStrip>('awiw-canvas-frame-strip') || this.renderRoot.querySelector<CanvasTrimPanel>('awiw-canvas-trim-panel');
     if (large || look) return (large || look)!.key(event);
     if (strip && !(at instanceof Element && at.matches(`textarea, select, input:not([type=range])`)) && strip.key(event)) return;
@@ -308,24 +322,24 @@ class DirectorCanvas extends LitElement {
     return html`<div class="layer" style="transform:translate(${surface.view.x}px, ${surface.view.y}px) scale(${surface.view.k});--unzoom:${surface.unzoom}">
       <awiw-canvas-groups .desk=${desk}></awiw-canvas-groups>
       <canvas class="threads"></canvas><svg class="wires" aria-hidden="true">${wireLines(desk, this.#shown)}</svg>
-      ${repeat(desk.standing, card => card.id, card => { const { near, away, took, lit } = this.#leaning(card, drag); return html`<awiw-canvas-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px${lit}" ?near=${near} ?away=${away} ?took=${took} .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)} .small=${surface.small(card)}
+      ${repeat(desk.standing, card => card.id, card => { const { near, away, took, lit } = this.#leaning(card, drag); return desk.board!.direct ? html`<awiw-canvas-direct-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px${lit}" ?near=${near} ?away=${away} .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)} .small=${surface.small(card)}></awiw-canvas-direct-card>` : html`<awiw-canvas-card data-id=${card.id} style="left:${card.x}px;top:${card.y}px;width:${card.w}px${lit}" ?near=${near} ?away=${away} ?took=${took} .desk=${desk} .card=${card} .picked=${desk.picked.has(card.id)} .small=${surface.small(card)}
         ?narrow=${card.w < 300} ?busy=${view.working(card) && !['image', 'video'].includes(card.kind) || asked.has(card.id)} ?target=${targets.has(card.id)} ?unused=${unused.has(card.id)}></awiw-canvas-card>`; })}
       <canvas class="threads"></canvas></div>`;
   }
   render() {
-    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active;
+    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active, opened = board?.direct && desk.opened;
     if (!board) return html`<div class="viewport"></div><awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`;
-    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
+    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
         @wheel=${this.#wheel} @pointerdown=${this.#down} @dblclick=${this.#twice} @dragover=${this.#over} @drop=${this.#drop}>${this.#board()}${this.#marquee()}</div>
-      <awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar><awiw-canvas-stages .desk=${desk}></awiw-canvas-stages>
+      ${opened ? html`<awiw-canvas-open-card tabindex="-1" .desk=${desk} @peek=${(event: CustomEvent<boolean>) => { this.peeking = event.detail; }}></awiw-canvas-open-card>` : html`<awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`}${board.direct ? '' : html`<awiw-canvas-stages .desk=${desk}></awiw-canvas-stages>`}
       ${song ? html`<awiw-canvas-transport .desk=${desk}></awiw-canvas-transport>` : ''}
-      ${desk.picked.size && still ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
+      ${desk.picked.size && still && !opened ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
       ${desk.boards.outdated ? html`<div class="stale"><span>${tr('staleBuild')}</span><button type="button" class="btn lead" @click=${() => location.reload()}>${tr('staleReload')}</button></div>` : ''}
-      <awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box><awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>
+      ${board.direct ? '' : html`<awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box>`}${opened ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
       <awiw-canvas-talk-box .desk=${desk}></awiw-canvas-talk-box><awiw-canvas-add-menu .desk=${desk}></awiw-canvas-add-menu>
       ${board.nodes.length || desk.film || desk.menu || desk.talk.box || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}
-      ${desk.trimming ? html`<awiw-canvas-trim-panel .desk=${desk}></awiw-canvas-trim-panel>` : html`<awiw-canvas-timeline .desk=${desk}></awiw-canvas-timeline>`}
-      ${desk.strip && still ? html`<awiw-canvas-frame-strip .desk=${desk}></awiw-canvas-frame-strip>` : ''}
+      ${board.direct ? '' : desk.trimming ? html`<awiw-canvas-trim-panel .desk=${desk}></awiw-canvas-trim-panel>` : html`<awiw-canvas-timeline .desk=${desk}></awiw-canvas-timeline>`}
+      ${desk.strip && still && !board.direct ? html`<awiw-canvas-frame-strip .desk=${desk}></awiw-canvas-frame-strip>` : ''}
       ${desk.picking?.what === 'character' ? html`<awiw-canvas-people .desk=${desk}></awiw-canvas-people>` : ''}
       ${desk.look ? html`<awiw-canvas-look .desk=${desk}></awiw-canvas-look>` : ''}${desk.large ? html`<awiw-canvas-viewer .desk=${desk}></awiw-canvas-viewer>` : ''}
       ${desk.film ? keyed(board.id, html`<awiw-director-film .desk=${desk}></awiw-director-film>`) : ''}

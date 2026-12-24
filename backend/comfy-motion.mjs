@@ -539,7 +539,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
 
     step(job, 'generate', { status: 'running', detail: { pieces } });
     const videoRef = await upload(environment, await fs.readFile(prepared), `awiw_motion_ref_${job.id.slice(7)}.mp4`, 'video/mp4');
-    const seed = Math.floor(random() * 2 ** 31);
+    const seed = job.options.seed ?? Math.floor(random() * 2 ** 31);
     const prefix = `video/Motion/${job.title.replace(/[^\p{L}\p{N} _-]+/gu, '').trim().slice(0, 60) || 'Motion'}`;
     const { promptId, outputs } = await run(environment, motionWorkflow({ video: videoRef, image: imageRef, models: cat.models, width: job.width, height: job.height, pieces, frames, people: job.options.neighbors ? '0' : '',
       prompt: job.prompt, quality: job.quality, seed, prefix, audio: job.options.sound }), `Motion · ${job.title}`, job, signal);
@@ -581,7 +581,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       options: { frame: engine === 'swap' ? opts.frame === true : opts.frame !== false, faces: opts.faces !== false, neighbors: opts.neighbors !== false, sound: engine === 'swap' ? opts.sound !== false : opts.sound === true,
         // Engine tuning under trial (swap only): the relay window length.
         ...(engine === 'swap' && [124, 141, 158].includes(opts.windowFrames) ? { tune: { windowFrames: opts.windowFrames } } : {}),
-        ...(engine === 'swap' && Number.isInteger(opts.seed) && opts.seed >= 0 && opts.seed < 2 ** 31 ? { seed: opts.seed } : {}) },
+        ...(Number.isInteger(opts.seed) && opts.seed >= 0 && opts.seed < 2 ** 31 ? { seed: opts.seed } : {}) },
       source: stock.attribution(body.referenceSourceId) || (plain(body.source) ? { site: text(body.source.site, 40), id: text(String(body.source.id ?? ''), 40), author: text(body.source.author, 80), page: text(body.source.page, 300), license: text(body.source.license, 120) } : null),
       warnings: [], steps: engine === 'swap' ? [{ id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }, { id: 'sound', status: 'waiting' }]
         : [{ id: 'analyze', status: 'waiting' }, { id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }] };

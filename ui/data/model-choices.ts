@@ -32,3 +32,9 @@ export class ModelChoices {
   async rename(preset: string, name: string) { await this.#ask('/api/model-presets/' + preset, 'PUT', { name }); }
   async forget(preset: string) { await this.#ask('/api/model-presets/' + preset, 'DELETE'); }
 }
+/** What moves a picture as a video does, or puts a person into one: chosen like a model on a card made by hand. */
+const FOLLOWERS: ModelChoice[] = [['scail-2', 'SCAIL-2'], ['h3-swap', 'H3 Character Swap']].map(([id, name]) => ({ id: 'maker:' + id, name, file: '', recipes: [id], standard: true }));
+/** The same without "chosen for you": what makes a card made by hand always has its name. */
+export class NamedChoices extends ModelChoices {
+  async list(...asked: Parameters<ModelChoices['list']>) { const list = await super.list(...asked); return { ...list, items: [...list.items.filter(row => row.engine !== ''), ...(asked[1] === 'video' ? FOLLOWERS : [])] }; }
+}

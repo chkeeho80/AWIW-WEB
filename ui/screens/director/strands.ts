@@ -1,6 +1,7 @@
 // The colours a card's picture gives its lines: one strand for each of 26 rows of the picture, its liveliest colour, lifted until
 // it shows on the dark board. A sound has the music's colour; what shows nothing yet has a plain one.
 import type { Card } from '../../data/director-types.ts';
+import { kindOf } from '../../../shared/canvas-direct.js';
 import type { Desk } from './desk.ts';
 import { pictureStrands, plainStrands } from '../../parts/strand-colours.ts';
 
@@ -26,7 +27,8 @@ export class Strands {
   readonly #waiting = new Map<string, Media>();
   #reading = false;
   #telling = 0;
-  #plain?: Colours; #song?: Colours;
+  #plain?: Colours;
+  readonly #sounds = new Map<string, Colours>();
   /** Hears that a picture's colours became known; the returned function stops it. */
   follow(heard: () => void) { this.#followers.add(heard); return () => void this.#followers.delete(heard); }
   /** Notes a picture (or a video's frame) that has just been drawn on a card, to be read when there is time. */
@@ -47,7 +49,7 @@ export class Strands {
     this.#reading = false; this.#next();
   }
   of(desk: Desk, card: Card): Colours {
-    if (card.kind === 'audio') return this.#song ||= colours(shades('--canvas-music'));
+    if (card.kind === 'audio') { const kind = desk.board?.direct ? kindOf(card) : 'song', kept = this.#sounds.get(kind) || colours(shades('--canvas-' + kind)); this.#sounds.set(kind, kept); return kept; }
     return this.#kept.get(desk.media(card)?.key || '') || (this.#plain ||= colours(shades('--canvas-thread')));
   }
   /** The strands a card is woven from: its sources' from top to bottom, at most `most` of them. Words give none. */

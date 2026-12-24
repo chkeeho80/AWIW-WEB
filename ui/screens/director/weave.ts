@@ -6,22 +6,28 @@ import { base, motionReduced } from '../../parts/base.ts';
 import { readUiScale } from '../../../shared/ui-rect.js';
 import type { Desk } from './desk.ts';
 import { between } from './strands.ts';
+import { adrift, letters } from './letters.ts';
 
 const UNFOLD = 1.7, ROWS = 90;
 const ease = (t: number) => t < .5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
 type Made = HTMLImageElement | HTMLVideoElement;
 
 export class CanvasWeave extends LitElement {
-  static properties = { desk: { attribute: false }, card: { attribute: false }, since: {}, usual: { type: Number } };
+  static properties = { desk: { attribute: false }, card: { attribute: false }, since: {}, usual: { type: Number }, words: {}, apart: { type: Boolean } };
   declare desk: Desk;
   declare card: Card;
   /** When its making began, as the server wrote it; empty while it is not being made. */
   declare since: string;
   /** How many seconds one like it takes: the weave has covered most of the frame by then. (No share of the work is known, so none is said.) */
   declare usual: number;
+  /** Made of words alone: they are what is woven, in colours that never stop changing. */
+  declare words: string;
+  /** It stands over the board, not on it. */
+  declare apart: boolean;
   static styles = [base, css`:host { position: absolute; inset: 0; pointer-events: none; } canvas { display: block; width: 100%; height: 100%; }`];
   readonly #canvas = document.createElement('canvas');
   readonly #cloth = document.createElement('canvas');
+  readonly #hue = Math.random() * 360;
   #frame = 0; #reached = 0; #time = Math.random() * 60; #last = 0;
   #unfolding: { media: Made; at: number; done: () => void } | null = null;
   #leave?: () => void;
@@ -37,11 +43,11 @@ export class CanvasWeave extends LitElement {
     this.#frame = 0;
     const dt = between((now - this.#last) / 1000, 0, .05), { surface, film } = this.desk, box = surface.boxOf(this.card), [x, y] = surface.toScreen(box.x, box.y), { k } = surface.view;
     this.#last = now;
-    const moving = Boolean(this.since || this.#unfolding), inSight = !film && x < surface.width && y < surface.height && x + box.w * k > 0 && y + box.h * k > 0, still = motionReduced();
+    const moving = Boolean(this.since || this.#unfolding), inSight = this.apart || !film && x < surface.width && y < surface.height && x + box.w * k > 0 && y + box.h * k > 0, still = motionReduced();
     if (inSight || !moving) {
       this.#time += still ? 0 : dt;
       // As sharp as it is seen, in steps, so that zooming does not make it anew all the time.
-      const sharp = [.35, .75, 1.5].find(step => step >= k * devicePixelRatio * readUiScale(window)) || 1.5, width = Math.round(this.offsetWidth * sharp), height = Math.round(this.offsetHeight * sharp), pen = this.#canvas.getContext('2d')!;
+      const sharp = this.apart ? Math.min(1.5, devicePixelRatio * readUiScale(window)) : [.35, .75, 1.5].find(step => step >= k * devicePixelRatio * readUiScale(window)) || 1.5, width = Math.round(this.offsetWidth * sharp), height = Math.round(this.offsetHeight * sharp), pen = this.#canvas.getContext('2d')!;
       if (!width || !height) return;
       if (this.#canvas.width !== width || this.#canvas.height !== height) { this.#canvas.width = width; this.#canvas.height = height; }
       pen.clearRect(0, 0, width, height);
@@ -53,7 +59,7 @@ export class CanvasWeave extends LitElement {
   };
   /** Ever slower towards the end, since nobody knows when that is. */
   get #grown() { const gone = Math.max(0, Date.now() - (Date.parse(this.since) || Date.now())) / 1000; return .96 * (1 - Math.exp(-1.7 * gone / Math.max(5, this.usual || 60))); }
-  #colours(waiting = false) { const rows = this.desk.strands.into(this.desk, this.card); return rows.length || waiting ? rows : this.desk.strands.of(this.desk, this.card).rows; }
+  #colours(waiting = false) { if (this.words && !waiting) return adrift(this.#hue, this.#time); const rows = this.desk.strands.into(this.desk, this.card); return rows.length || waiting ? rows : this.desk.strands.of(this.desk, this.card).rows; }
 
   /** The strands' colours run into each other, up and down: a tiny picture drawn large. */
   #ground(rows: string[], width: number, front: (row: number) => number) {
@@ -84,6 +90,7 @@ export class CanvasWeave extends LitElement {
       pen.strokeStyle = ink; pen.lineWidth = 1.5; pen.globalAlpha = .3 + .28 * Math.sin(row * 2.3) ** 2; pen.stroke();
       pen.setLineDash([width * .16, width * 1.3]); pen.lineDashOffset = -time * (230 + row % 7 * 34) * unit - row * 77; pen.lineWidth = 2.2; pen.globalAlpha = .85; pen.stroke(); pen.setLineDash([]);
     }
+    if (this.words) letters(pen, this.words, rows, { count, unit, waving, time, front });
     pen.globalAlpha = 1; pen.globalCompositeOperation = 'source-over';
   }
   #unfold(pen: CanvasRenderingContext2D, own: { media: Made; at: number; done: () => void }, dt: number) {

@@ -171,6 +171,11 @@ export function soundMix({ info, leads, plays, mutes = [], gains = [], talks = [
     const fade = Math.min(SOUND_BED_CROSS, seconds / 3);
     filters.push(`[${input}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${(first > 0 ? fade : 0.3).toFixed(3)},afade=t=out:st=${Math.max(0, seconds - (last < info.length - 1 ? fade : 1.5)).toFixed(3)}:d=${(last < info.length - 1 ? fade : 1.5).toFixed(3)},adelay=${Math.round(begin * 1000)}:all=1,volume=${duckExpression(speaking, (Number(levels.amb) || -18) + (Number.isFinite(bed.gain) ? bed.gain : 0), ducked * 0.6)}:eval=frame[b${index}]`);
     labels.push(`[b${index}]`); input += 1; }
+  // Sounds placed by the second (a film joined by hand): each from its own `from`, over and over when it is a bed.
+  for (const [index, laid] of (mix.laid || []).entries()) { const seconds = Math.min(laid.seconds, total - laid.at); if (seconds < 0.3) continue;
+    inputs.push(...(laid.loop ? ['-stream_loop', '-1'] : []), '-i', laid.path); const fadeOut = Math.min(laid.fadeOut, seconds / 3);
+    filters.push(`[${input}:a]aresample=48000,aformat=channel_layouts=stereo,atrim=start=${laid.from.toFixed(3)}:duration=${seconds.toFixed(3)},asetpts=PTS-STARTPTS,afade=t=in:d=${Math.min(laid.fadeIn, seconds / 3).toFixed(3)},afade=t=out:st=${(seconds - fadeOut).toFixed(3)}:d=${fadeOut.toFixed(3)},adelay=${Math.round(laid.at * 1000)}:all=1,volume=${duckExpression(speaking, laid.level, ducked)}:eval=frame[l${index}]`);
+    labels.push(`[l${index}]`); input += 1; }
   const music = mix.music;
   if (music?.path && music.from >= 0 && music.to >= music.from && music.to < info.length) {
     const begin = Math.min(total, at[music.from] + (music.fromAt || 0)), end = Math.min(total, Number.isFinite(music.toAt) ? at[music.to] + music.toAt : at[music.to] + plays[music.to]), seconds = end - begin;
@@ -288,4 +293,38 @@ export function dialogueCaptions(clips, { maxChars = 16 } = {}) {
     for (const line of lines) { const length = span * line.length / total, from = clip.offset + at, to = clip.offset + at + length; out.push({ from: Number(from.toFixed(2)), to: Number(Math.max(from + 0.5, to).toFixed(2)), text: line }); at += length; }
   }
   return out;
+}
+
+/** The colours each cut is brought to, so that one follows from the last. `carries`: cuts made to go on from the one before.
+ * `drawns`: cuts drawn from people's pictures. `leads`: frames left out at the start; `keeps`: seconds used. */
+export async function cutTones(ffmpegPath, clips, { leads = [], keeps = [], carries = [], drawns = [], signal } = {}) {
+  const tones = clips.map(() => null); let shown = null, last = null;
+  for (const [index, path] of clips.entries()) { const info = await probeClip(ffmpegPath, path, { signal }), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24, lead = Math.min((Number(leads[index]) || 0) / fps, Math.max(0, info.seconds - 0.2)), kept = Number(keeps[index]), ends = lead + (kept > 0 ? Math.min(info.seconds - lead, kept) : info.seconds - lead);
+    // (A cut not carried on is brought part of the way across the cut: see cutMatch.)
+    if (shown) { const first = await frameTone(ffmpegPath, path, Math.min(lead + 0.45, Math.max(lead, ends - 0.2)), { signal }); // (Not a cut drawn from people's pictures, nor the cut after one: such cuts are other views — a face close, then two people — and
+    // their colours differ because what is in them differs. Brought to each other they changed colour: cuts four to six of a
+    // scene went off though each was right by itself, 2026-12-02. Cuts that begin on pictures of one view are matched as before.)
+    // (A clip also carries on when it begins on the very picture the clip before it ends on though no wire says so — a join
+      // card, or a clip begun on a frame cut from the one before: left as it was after clips brought to the first one's
+      // colours, it stepped back darker at the cut, 2026-12-06. And a clip carried on is eased into its colours over its
+      // first moment: see joinClips.)
+      const carried = carries[index] || await samePicture(ffmpegPath, last.path, last.at, path, lead, { signal });
+      tones[index] = carried ? toneMatch(shown, first) : drawns[index] || drawns[index - 1] ? null : cutMatch(shown, first);
+      // (Eased from what takes its very first frame — the same picture as the last one shown — to that picture's colours:
+      // eased from the correction of the clip before, or from none, the first frame still stepped darker by 1.2 to 1.4.)
+      if (carried && tones[index]) { const begin = toneMatch(shown, await frameTone(ffmpegPath, path, lead, { signal })); if (begin) tones[index].from = begin; } }
+    shown = toned(await frameTone(ffmpegPath, path, Math.max(0, ends - 0.12), { signal }), tones[index]); last = { path, at: Math.max(0, ends - 0.12) }; }
+  return tones;
+}
+/** The lines said in each cut as captions on the film's clock. */
+export async function cutCaptions(ffmpegPath, clips, { leads = [], keeps = [], spoken = [], width, height, seconds: whole, signal } = {}) {
+  const clocks = []; let offset = 0;
+  for (const [index, path] of clips.entries()) { const info = await probeClip(ffmpegPath, path, { signal }), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24, lead = Math.min((Number(leads[index]) || 0) / fps, Math.max(0, info.seconds - 0.2)), kept = Number(keeps[index]), seconds = kept > 0 ? Math.min(info.seconds - lead, kept) : info.seconds - lead, lines = spoken[index] || [];   // a clip of which only its first seconds are used moves every line after it earlier
+    clocks.push({ offset, lines, ...(lines.length ? await speechSpan(ffmpegPath, path, { from: lead, seconds, signal }) : { start: 0, end: seconds }) }); offset += seconds; }
+  return dialogueCaptions(clocks, { maxChars: Math.max(10, Math.floor(width * 0.9 / (Math.min(width, height) / 768 * 46 * 0.6))) }).filter(line => line.from < whole);
+}
+/** Where a clip that speaks is cut close to its line: the frames left out before it, and the seconds used after a start. */
+export async function closeToLine(ffmpegPath, path, { signal } = {}) {
+  const info = await probeClip(ffmpegPath, path, { signal }), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24, span = await speechSpan(ffmpegPath, path, { from: 0, seconds: info.seconds, signal });
+  return { lead: Math.round(Math.max(0, span.start - 0.35) * fps), keepAfter: from => Math.round(Math.max(1, Math.min(info.seconds, span.end + 0.45) - from / fps) * 100) / 100 };
 }
