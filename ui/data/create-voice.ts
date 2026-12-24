@@ -80,7 +80,7 @@ export class VoiceSession {
     this.cast=createVoiceAudition({request:this.request,getDraft:()=>{
       this.draft.character??=restoreCharacterDraft(undefined);return this.draft;
     },onChange:(edited?:boolean)=>edited?this.save(true):this.paint(),toast:(message='',details?:{kind:string})=>ctx.toast(message,details),
-    setLine:(text='')=>{if(!this.draft.text.trim()||exampleLine(this.draft))this.draft.text=text}});
+    setLine:(text='')=>{if(!this.draft.text.trim()||exampleLine(this.draft))Object.assign(this.draft,{text,voiceOffer:''})}});
     this.mic=(ctx.microphoneFactory||createVoiceMicrophone)({getWindow:()=>window,maxSeconds:120,onState:(v?:MicState)=>{
       if(!v||this.signal.aborted)return;
       this.micState=v;
@@ -180,6 +180,7 @@ export class VoiceSession {
       if(!before||typeof words!=='string'||typeof english!=='string'||!words||!english||words.length>1000||english.length>1000)return;
       return ()=>{
         if(this.busy||readerCode(this.work)!==before)return false;
+        this.draft.voiceOffer='voiceOffer' in value&&typeof value.voiceOffer==='string'?value.voiceOffer:'';
         this.draft.english={of:words,english};this.direct(words);return true;
       };
     }
@@ -200,7 +201,7 @@ export class VoiceSession {
   begin(start:number,language:'ko'|'en',event?:Event){
     const from=VOICE_STARTS[start],text=from&&(language==='en'?from.textEn:from.textKo);
     if(!from||!text||this.submitting)return;
-    Object.assign(this.draft,{text,dial:{...from.dial},start,direction:''});
+    Object.assign(this.draft,{text,voiceOffer:'',dial:{...from.dial},start,direction:''});
     if(event)this.ctx.workControls.select(event,'voice',readerCode(this.work));
     this.work.textSource=null;this.clearStage();this.change();
   }
@@ -248,7 +249,10 @@ export class VoiceSession {
     }catch(e){this.fail(e)}
     finally{this.uploading=false;this.paint()}
     if(kept&&!this.signal.aborted){
-      if(body.runId)this.hold(kept);else if(this.work.reference?.id===kept.id){this.work.reference=kept;this.change()}
+      if(body.runId){
+        // Automatic reuse of the just-named take isn't a switch to a competing voice.
+        this.draft.voiceOffer='';this.hold(kept);
+      }else if(this.work.reference?.id===kept.id){this.work.reference=kept;this.change()}
     }
   }
   async letGo(id:string){

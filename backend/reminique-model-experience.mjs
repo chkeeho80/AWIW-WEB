@@ -179,7 +179,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
-  const timedTables=['memory_voice_directions','memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts','memory_canvas_exposures',
+  const timedTables=['memory_voice_applied','memory_voice_trials','memory_voice_directions','memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts','memory_canvas_exposures',
     'memory_use_settings',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
   const allTables=[...timedTables,'memory_pair_outcomes'];
   function prune(db) {
@@ -231,7 +231,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
-    if(written)return controls.propose(body,[written],current.scope);
+    if(written){
+      const proposal=controls.propose(body,[written],current.scope);
+      if(proposal.choices[0]?.confirmed)directions.applied(body,written);
+      return proposal;
+    }
     const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits);
     if(checkVoice&&body.voiceCues)return controls.propose(body,eligible.filter(c=>fitsVoiceDial(body.voiceCues,c)),current.scope);
     return controls.propose(body,eligible,current.scope);
@@ -517,7 +521,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   function forgetTarget(target){
     const db=open();
     const removed=forgetPairUses(db,target);
-    const forgotten=db.prepare('DELETE FROM memory_voice_directions WHERE owner=?').run(target).changes;
+    let forgotten=0;
+    for(const table of ['memory_voice_applied','memory_voice_trials','memory_voice_directions']){
+      forgotten+=db.prepare('DELETE FROM '+table+' WHERE owner=?').run(target).changes;
+    }
     if(results.uses.forgetTarget(db,target)||removed||forgotten)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
   function combinationScope(){

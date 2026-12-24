@@ -1213,7 +1213,7 @@
     },
     {
       "path": "shared/voice-authoring.js",
-      "sha256": "69fabc93d6f1e9d94030933271e8ff53a4a4127a5e2bb3f62a7ecb9167e97f34"
+      "sha256": "6d15a6e3d05c8a4d0fcdda7965bc4c0ef4e97d3e7e91d6fb62c2568af0568c5d"
     },
     {
       "path": "shared/voice-direction.js",
@@ -1549,7 +1549,7 @@
     },
     {
       "path": "ui/data/create-voice.ts",
-      "sha256": "e59f3f23058bb57f3c9bfa972afda63bedc40a29e8ab1fb691cbb40aa880ec9e"
+      "sha256": "d7ee91cb0fdaef8338ebd598510c48bf6d4c65f0eb844fe01260cbd8adff54f7"
     },
     {
       "path": "ui/data/creation-context.ts",
@@ -2577,7 +2577,7 @@
     },
     {
       "path": "ui/screens/create-voice/index.ts",
-      "sha256": "c41c3b7fbb9cc82b6ad2947d34a9beb29556a5c28ffb4b0a6d6edc0cf721624c"
+      "sha256": "92392f7891fb9a3769522feffacb715786e2790e487cfe8e9cb79fb0bfd4b2da"
     },
     {
       "path": "ui/screens/create-voice/pages.ts",
@@ -3448,7 +3448,7 @@
     {
       "path": "public/app/app.js",
       "size": 252127,
-      "sha256": "804b59bac8556cbf52db7e1a959fc7a0ff52bc7ea3cb074b4b609eb5f738a409"
+      "sha256": "16ac0580836ebd95c190a4ac163f0fc8d5e2762eecb98ba9050b7af32ba08481"
     },
     {
       "path": "public/app/chunks/asset-picker-45ENDXKH.js",
@@ -4061,9 +4061,9 @@
       "sha256": "43b1a85d3febb7a0d3346c9e8980b5de64d721005f4fc93a909c2a3abd23c845"
     },
     {
-      "path": "public/app/chunks/create-voice-EJPRSF2T.js",
-      "size": 125850,
-      "sha256": "3bf51c33c44ed96355d6b06f2a26ba13abfd7826841d10c4e6a0db2128de6dba"
+      "path": "public/app/chunks/create-voice-3WNHIOJO.js",
+      "size": 126081,
+      "sha256": "36bf985ae36a52dc634fa82460e9a0a883b4fa1f212fbe5b62d18be6fa318cf0"
     },
     {
       "path": "public/app/chunks/director-722LEPZH.js",
@@ -4268,7 +4268,7 @@
     "/ui/screens/create-motion/index.ts": "/public/app/chunks/create-motion-SW7CYJ65.js",
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-DO7YHC3N.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-QLVWYJ7V.js",
-    "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-EJPRSF2T.js",
+    "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-3WNHIOJO.js",
     "/ui/screens/director/index.ts": "/public/app/chunks/director-722LEPZH.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-AV4MFKXW.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-L5RAXAAP.js",
