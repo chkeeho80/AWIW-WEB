@@ -1,6 +1,6 @@
-import { sceneSimilarityGap } from './reminique-visual-evidence.mjs';
+import { sceneSimilarityGap, visualEvidence } from './reminique-visual-evidence.mjs';
 import { receiptKey } from './reminique-keys.mjs';
-import { modelExample } from './reminique-recovery.mjs';
+import { modelExample, safeWord } from './reminique-recovery.mjs';
 import { currentVisualModel } from './reminique-image-knowledge.mjs';
 import { judgePairing } from './reminique-pair-outcomes.mjs';
 import { wantsImagePair } from '../shared/reminique-pair-intent.js';
@@ -54,18 +54,43 @@ function brief(text) {
     else if (!wanted.has(key)) wanted.set(key,word);
   }
   for (const key of omit) wanted.delete(key);
-  return {wanted,omit};
+  // Single syllables such as 달 or 성 may be significant even if too
+  // short to search for by themselves. Do not drop them from this guard.
+  const compound=parts.filter(word=>!ignore.has(word) && !negative.has(word)).length>1;
+  return {wanted,omit,compound};
 }
 
-function matchModel(model,{wanted,omit}) {
+// Decode only search words, never an instruction or a generation prompt.
+function syncedTerms(version) {
+  const list=values=>Array.isArray(values)?values.slice(0,200):[];
+  const triggers=list(version.triggerWords).map(value=>typeof value==='string' && value.length<=200
+    ? value.replace(/^@([\w-]+)$/,'$1').replace(/^\(([^():]+):(?:\d+\.?\d*|\.\d+)\)$/,'$1') : '');
+  const names=[version.modelName,version.name].map(safeWord).filter(Boolean);
+  return {names,triggers:triggers.map(safeWord).filter(Boolean),tags:list(version.tags).map(safeWord).filter(Boolean)};
+}
+
+function matchModel(model,{wanted,omit,compound},synced,evidence) {
   const meta=model.metadataSummary,version=model.civitai?.version;
   const fields=[model.file.replace(/\.[^.]+$/,''),model.name,model.displayName,meta?.title,version?.modelName,version?.name,
     ...(Array.isArray(meta?.tags)?meta.tags.slice(0,24):[]),...(Array.isArray(model.triggerWords)?model.triggerWords.slice(0,24):[])];
   const words=new Set(fields.filter(s=>typeof s==='string'&&!s.includes('://')).flatMap(s=>tokens(s.slice(0,200))).map(wordKey));
+  const hits=()=>[...wanted].filter(([key])=>words.has(key)).map(([,word])=>word);
+  const local=hits();
+  let extra,identified=false;
+  if (synced) {
+    const {names,triggers,tags}=syncedTerms(synced);
+    extra=[...names,...tags,...triggers];
+    for (const value of extra) for (const token of tokens(value)) words.add(wordKey(token));
+    identified=triggers.some(trigger=>tokens(trigger).some(word=>wanted.has(wordKey(word))));
+  }
   if ([...omit].some(key=>words.has(key))) return;
   if (model.group==='loras' && (['lightning','distill','distilled','lcm','가속','accelerator','acceleration'].some(key=>words.has(key)) ||
       model.roleEvidence?.some(row=>row.role==='auxiliary'))) return;
-  return {model,hits:[...wanted].filter(([key])=>words.has(key)).map(([,word])=>word)};
+  const combined=hits();
+  // One incidental tag cannot establish a multi-part request.
+  if (combined.length===local.length || (!identified && combined.length===1 && compound) ||
+      (evidence && !evidence(extra.join(',')).supported)) return {model,hits:local,local};
+  return {model,hits:combined,local,source:[synced.modelId,synced.id]};
 }
 
 function libraryPool(library) {
@@ -80,12 +105,13 @@ function libraryPool(library) {
   return {models,limited:models.length<total};
 }
 
-export function rankIntent({text,scope,models,rows,matches,lessons}) {
+export function rankIntent({text,scope,models,rows,matches,lessons,synced}) {
   const query=brief(text),pool=new Map(),bases=new Map(),history=new Map();
   if (!query.wanted.size) return [];
+  const evidence=synced?.size ? visualEvidence(text) : null;
   for (const model of models) {
     if (!usable(model) || !['checkpoints','diffusion','loras'].includes(model.group)) continue;
-    const entry=matchModel(model,query);
+    const entry=matchModel(model,query,synced?.get(model.id),evidence);
     if (!entry) continue;
     pool.set(model.id,entry);
     if (model.group==='loras') continue;
@@ -141,27 +167,31 @@ export function rankIntent({text,scope,models,rows,matches,lessons}) {
   // Keep that evidence separate from counts of the two files used together.
   const preferred=new Map();
   for (const [family,entries] of bases) {
-    const [best]=entries.sort((a,b)=>b.hits.length-a.hits.length ||
+    const [best]=entries.sort((a,b)=>b.local.length-a.local.length ||
       (b.uses?.selected||0)-(a.uses?.selected||0) || (b.uses?.references||0)-(a.uses?.references||0) ||
-      (b.uses?.count||0)-(a.uses?.count||0) || a.model.id.localeCompare(b.model.id));
+      (b.uses?.count||0)-(a.uses?.count||0) || b.hits.length-a.hits.length || a.model.id.localeCompare(b.model.id));
     if (entries.length===1 || best.hits.length || best.uses) preferred.set(family,best.model.id);
   }
   const choices=[];
-  for (const {model:lora,hits} of pool.values()) {
+  for (const {model:lora,hits,local,source} of pool.values()) {
     if (lora.group!=='loras') continue;
     const prior=history.get(lora.id),options=new Set(prior?.keys());
     if (hits.length && preferred.has(lora.family)) options.add(preferred.get(lora.family));
     for (const id of options) {
-      const {model:base,hits:baseHits,uses}=pool.get(id);
+      const {model:base,hits:baseHits,local:baseLocal,uses,source:baseSource}=pool.get(id);
       const h=prior?.get(id);
       if (!hits.length && !h?.visual) continue;
       const terms=[...new Set([...hits,...baseHits])];
       const examples=h?.examples.sort((a,b)=>a.index-b.index).slice(0,3)||[];
       const baseCount=h ? 0 : uses?.count||0;
       const proof=[text,scope,terms,h?.count,h?.selected,h?.references,examples,baseCount];
+      if (source || baseSource) proof.push(source,baseSource);
       const pair=pairChoice(proof,'intent',base,lora);
       if (!pair) continue;
-      const score=terms.length*4+hits.length+(h ? 1 : 0)+(h?.visual ? 4+h.visual : 0)+
+      // Synced labels break ties and admit new matches without outweighing
+      // direct local terms or a verified visual example.
+      const localCount=new Set([...local,...baseLocal]).size;
+      const score=localCount*4+local.length+Math.min(1,(terms.length-localCount)*0.25)+(h ? 1 : 0)+(h?.visual ? 4+h.visual : 0)+
         Math.min(2,(h?.selected||0)*0.8+(h?.references||0)*0.5+(h?.count||0)*0.1);
       const item={base:base.file,file:lora.file,family:base.family,terms:terms.slice(0,5),examples:examples.map(m=>m.id),
         count:h?.count||0,selected:h?.selected||0,references:h?.references||0,baseCount,token:pair.token};
@@ -252,7 +282,12 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
       const {models,limited}=libraryPool(pairHost.library);
       const {rows,partial}=gallery.reminiquePairHistory({matches:current.matches,excluded,experience,models});
       const lessons=recipesOnly?undefined:signals.lessons?.(text,experience.tests);
-      const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches,lessons});
+      let synced;
+      if (!recipesOnly) {
+        try { synced=pairHost.cachedModelTerms?.(models); }
+        catch { /* The local library remains usable if the sync cache is offline. */ }
+      }
+      const choices=rankIntent({text:text.trim(),scope:initial,models,rows,matches:current.matches,lessons,synced});
       if (!automatic && !recipesOnly && gallery.reminiqueVisualRecipes && choices.some(c=>c.source)) {
         const lookup=gallery.reminiqueVisualRecipes(excluded,experience.tests);
         for (const choice of choices) {

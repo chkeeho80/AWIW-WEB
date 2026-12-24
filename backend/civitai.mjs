@@ -64,22 +64,57 @@ function commonCachedGenerationBase(reference,versions,hashes,fileFits){
   // never choose a version, file, preview or trigger words on this evidence.
   return {baseModel:base,confidence:'resource',basis:'cached-hash'};
 }
-// Reading examples must not adapt media URLs (that registers new media),
-// contact the provider, or use a provisional/old match for a replaced file.
+// Both readers require the exact current local file and version, without
+// adapting media URLs, registering previews or contacting the provider.
+function verifiedVersion(db,item) {
+  const hash=item?.hashStatus==='ready' && referenceHash('SHA256',item.hash)?.digest;
+  if (!hash || item.availability!=='available' || item.refreshState!=='current') return;
+  const row=db.prepare('SELECT data FROM matches WHERE asset_id=? AND revision=?').get(item.id,revision(item));
+  const match=parse(row?.data), version=match?.version;
+  if (match?.status!=='matched' || match.provisional || match.algorithm!=='SHA256' ||
+      referenceHash(match.algorithm,match.digest)?.digest!==hash || !match.fileId ||
+      !version?.id || (match.versionId!=null && match.versionId!==version.id) ||
+      (match.modelId!=null && match.modelId!==version.modelId) || !kindMatch(version,item) || !Array.isArray(version.files) ||
+      !version.files.some(file=>file?.id===match.fileId && referenceHash('SHA256',file.hashes?.SHA256)?.digest===hash)) return;
+  return version;
+}
+
+// Retain only ranking fields. SQLite data_version covers other connections,
+// total_changes also catches updates made by this Civitai service.
+export function createCachedModelTerms({db,settings}) {
+  const cache=new Map();
+  let generation;
+  return models=>{
+    const terms=new Map();
+    if (!settings().configured) return terms;
+    const stamp=db.prepare("SELECT data_version || ':' || total_changes() AS stamp FROM pragma_data_version").get().stamp;
+    if (stamp!==generation) {cache.clear();generation=stamp;}
+    for (const item of models) {
+      if (!['loras','diffusion','checkpoints'].includes(item.group) || item.availability!=='available' ||
+          item.refreshState!=='current' || item.hashStatus!=='ready') continue;
+      const key=revision(item);
+      let entry=cache.get(item.id);
+      if (!entry || entry.key!==key || entry.kind!==item.kind) {
+        const version=verifiedVersion(db,item);
+        entry={key,kind:item.kind};
+        if (version) {
+          const {id,modelId,modelName,name,tags,triggerWords}=version;
+          entry.value={id,modelId,modelName,name,tags,triggerWords};
+        }
+        cache.set(item.id,entry);
+      }
+      if (entry.value) terms.set(item.id,entry.value);
+    }
+    return terms;
+  };
+}
+
 export function createCachedExampleReader({db,settings,contentRatings}) {
   return item=>{
-    const hash=item?.hashStatus==='ready' && referenceHash('SHA256',item.hash)?.digest;
-    if (!hash || item.availability!=='available' || item.refreshState!=='current') return;
     const config=settings(), prefs=contentRatings();
     if (!config.configured || !config.mediaEnabled || !prefs?.configured) return;
-    const row=db.prepare('SELECT data FROM matches WHERE asset_id=? AND revision=?').get(item.id,revision(item));
-    const match=parse(row?.data), version=match?.version;
-    if (match?.status!=='matched' || match.provisional || match.algorithm!=='SHA256' ||
-        referenceHash(match.algorithm,match.digest)?.digest!==hash || !match.fileId ||
-        !version?.id || (match.versionId!=null && match.versionId!==version.id) ||
-        (match.modelId!=null && match.modelId!==version.modelId) || !kindMatch(version,item) || !Array.isArray(version.files) ||
-        !version.files.some(file=>file?.id===match.fileId && referenceHash('SHA256',file.hashes?.SHA256)?.digest===hash) ||
-        !Array.isArray(version.images)) return;
+    const version=verifiedVersion(db,item);
+    if (!Array.isArray(version?.images)) return;
     const seen=new Set(), samples=[];
     for (const image of version.images) {
       if (image?.type!=='image' || typeof image.url!=='string' || !image.url || seen.has(image.url) ||
@@ -809,5 +844,5 @@ export async function createCivitaiService({dataDir,library,fetchImpl=fetch,base
       db.close();
     })();return closePromise;
   }
-  return {operations,legacyFeeds:()=>db.prepare("SELECT data FROM records WHERE kind='curate' ORDER BY updated_at DESC").all().map(row=>parse(row.data)),savedMedia:()=>savedCivitaiMedia({db,dataDir}),mediaUse:async()=>new Map(db.prepare('SELECT path,used_at FROM media WHERE path IS NOT NULL AND used_at IS NOT NULL').all().map(row=>[row.path,Number(row.used_at)])),activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:(reference,modelId)=>filenameLookup.localAnswer(reference,modelId),localFilenameAnswersFor:reference=>filenameLookup.localAnswersFor(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,cachedExamples:createCachedExampleReader({db,settings,contentRatings}),tokenProvider:token,close};
+  return {operations,legacyFeeds:()=>db.prepare("SELECT data FROM records WHERE kind='curate' ORDER BY updated_at DESC").all().map(row=>parse(row.data)),savedMedia:()=>savedCivitaiMedia({db,dataDir}),mediaUse:async()=>new Map(db.prepare('SELECT path,used_at FROM media WHERE path IS NOT NULL AND used_at IS NOT NULL').all().map(row=>[row.path,Number(row.used_at)])),activityJobs:()=>db.prepare('SELECT data FROM jobs').all().map(r=>parse(r.data,{})),handle,decorate,decorateSummaries,decorateRoleSummaries,decorateSource:sourceSync.decorateSource,sourceSync,videoPrefetch,filenameLookup,requestFilenameLookup:(reference,options)=>filenameLookup.request(reference,options),answerFilenameMatch:(reference,choice,modelId)=>modelId?filenameLookup.chooseLocal(reference,modelId,choice):filenameLookup.choose(reference,choice),localFilenameAnswer:(reference,modelId)=>filenameLookup.localAnswer(reference,modelId),localFilenameAnswersFor:reference=>filenameLookup.localAnswersFor(reference),waitForSourceSync:sourceSync.waitForIdle,relationCatalog,createResourceResolver,subscribeRelations,resolveResources,syncModels,jobs,settings,preferredVisitDomain,contentRatings,setSettingsEffects,closeSettings:settingsService.close,client,mediaURL,storeVersion,getCachedVersion,cachedModelTerms:createCachedModelTerms({db,settings}),cachedExamples:createCachedExampleReader({db,settings,contentRatings}),tokenProvider:token,close};
 }

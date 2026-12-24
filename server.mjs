@@ -726,7 +726,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   }
   let yieldDream;
   const reminique=defer('reminique','reminique','/api/reminique',featureFactory('reminique','./backend/reminique.mjs','createReminique',()=>({
-    pairHost:{library,comfy,cachedExamples:civitai.cachedExamples},
+    pairHost:{library,comfy,cachedModelTerms:civitai.cachedModelTerms,cachedExamples:civitai.cachedExamples},
     dreamHost:{ runtime:promptAi.runtime,onYield:fn=>{yieldDream=fn;},
       busy:()=>creationBusy(1) },
     memoryHistory,aiBrain,dataDir:resolve(dataDir),gallery,conversations:()=>synavique.directorConversationStore(),films:()=>directorCanvas.ready(),

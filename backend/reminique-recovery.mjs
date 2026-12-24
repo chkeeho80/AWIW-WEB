@@ -35,7 +35,7 @@ export function savedGeneration(metadata, filename, annotation, select=()=>comfy
   return {prompt,parameters:branch.parameters.filter(item=>!recorded.has(item.label))};
 }
 
-const safeWord=value=>typeof value==='string' && value.trim().length<=80 &&
+export const safeWord=value=>typeof value==='string' && value.trim().length<=80 &&
   !/[\\/:<>@\p{Cc}\p{Cf}]/u.test(value) ? value.trim() : '';
 const number=value=>['number','string'].includes(typeof value) && /^\d{1,4}(?:\.\d{1,3})?$/.test(String(value)) ? Number(value) : NaN;
 
