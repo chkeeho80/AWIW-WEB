@@ -32,6 +32,8 @@ function straight(a: Box, b: Box) {
 }
 /** The part of a card its picture fills: strands leave from it and arrive at it. */
 function pictureOf(desk: Desk, card: Card, box: Box) {
+  // (A card made by hand is all picture, down to the line with its name.)
+  if (desk.board!.direct) return { y: box.y, h: box.w * desk.shape(card) };
   const shows = ['image', 'video'].includes(card.kind) || card.kind === 'character' && !card.casting;
   return shows ? { y: box.y + 6, h: Math.min(box.h, (box.w - 12) * desk.shape(card)) } : box;
 }

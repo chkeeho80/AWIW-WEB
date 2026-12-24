@@ -51,7 +51,7 @@ export const openStyles = css`
   .role.bad { border-color: var(--canvas-warm); color: var(--canvas-warm); }
   .picture:hover { outline: 2px solid var(--tint); }
   .picture img { width: 100%; height: 100%; object-fit: cover; }
-  .role { position: absolute; z-index: var(--layer-canvas-2); transform: translate(-50%, -50%); padding: calc(var(--u) * .3) calc(var(--u) * .95); border: 1px solid color-mix(in srgb, var(--tint) 55%, transparent); border-radius: var(--radius-pill); background: var(--canvas-card); font-weight: var(--weight-medium); white-space: nowrap; }
+  .role { position: absolute; z-index: var(--layer-canvas-2); transform: translate(-50%, -50%); padding: calc(var(--u) * .45) calc(var(--u) * .95); border: 1px solid color-mix(in srgb, var(--tint) 55%, transparent); border-radius: var(--radius-pill); background: var(--canvas-card); font-weight: var(--weight-medium); width: max-content; line-height: 1.25; text-align: center; text-wrap: balance; }
   .role:hover:not(:disabled) { background: var(--canvas-panel); }
   .role:disabled { cursor: default; }
   .add { position: absolute; z-index: var(--layer-canvas-3); }

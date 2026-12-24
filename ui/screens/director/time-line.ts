@@ -65,6 +65,8 @@ export class CanvasTimeLine extends DeskPart {
     .heard ~ .say .play { min-width: calc(var(--u) * 5); height: calc(var(--u) * 2.3); border-radius: var(--radius-pill); background: var(--canvas-ink); color: var(--canvas-ground); text-align: center; }
     .sound div { height: 100%; }
     .say { display: flex; align-items: center; gap: calc(var(--u) * 1.6); min-height: calc(var(--u) * 1.6); margin-top: calc(var(--u) * .3); color: var(--canvas-soft); white-space: nowrap; }
+    :host(.narrow) .say { gap: var(--u); }
+    :host(.narrow) .range { display: none; }
     .say button { color: var(--canvas-ink); font-weight: var(--weight-medium); }
     .say button:hover { color: var(--canvas-accent); }
     .say b { color: var(--canvas-ink); font-weight: var(--weight-bold); }
@@ -155,7 +157,7 @@ export class CanvasTimeLine extends DeskPart {
     }
     return html`<div class="line"><div class="film" style=${this.film ? `background-image:url(${this.film.strip})` : ''} @pointerdown=${this.#go}>${off}<b class="head"></b></div>${grip(0, a)}${grip(1, b)}</div>
       ${this.own ? html`<div class="sound" style="--tone:var(--canvas-soft)"><div><awiw-canvas-wave .shown=${this.#made} .count=${360}></awiw-canvas-wave></div>${off}</div>` : ''}
-      <div class="say"><button type="button" class="play" @click=${this.play}></button><span class="now"></span><span>${say('used')} <b>${say('seconds', { n: seconds(b - a) })}</b> (${seconds(a)}~${seconds(b)})</span>${b - a < total ? html`<button type="button" @click=${() => this.#save([0, total])}>${say('useAll')}</button>` : ''}<button type="button" title=${say('frameHint')} @click=${() => this.desk.go(this.#out())}>${say('frameOut')}</button></div>`;
+      <div class="say"><button type="button" class="play" @click=${this.play}></button><span class="now"></span><span>${say('used')} <b>${say('seconds', { n: seconds(b - a) })}</b> <span class="range">(${seconds(a)}~${seconds(b)})</span></span>${b - a < total ? html`<button type="button" @click=${() => this.#save([0, total])}>${say('useAll')}</button>` : ''}<button type="button" title=${say('frameHint')} @click=${() => this.desk.go(this.#out())}>${say('frameOut')}</button></div>`;
   }
   #coming() {
     const { desk, card, take } = this, rows = materials(desk.board!, card), settings = take?.settings || card.settings || {}, follow = VIDEO_MAKERS[(take ? take.maker : makerOf(desk, card)) as 'scail-2']?.follow, busy = desk.view.working(card), still = Boolean(busy || take);

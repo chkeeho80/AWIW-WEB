@@ -1,19 +1,23 @@
 // An opened person: the faces to choose from, the characters kept in the app, or the one chosen, with the body made for them. And
 // what stands beside it. Whoever is chosen here is used at once, needs no name and is not kept among the characters.
 import { css, html } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 import type { Card, Take } from '../../data/director-types.ts';
 import { assetUrl, shownTake, takeShown, voiceUrl } from '../../data/director-board.ts';
 import type { Person } from '../../data/director-board.ts';
 import { BUILDS, faceAndBody } from '../../../shared/canvas-direct-person.js';
-import { base, emit } from '../../parts/base.ts';
+import { base, emit, motionReduced } from '../../parts/base.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
-import { modelIn, say, stopping } from './direct.ts';
+import { modelIn, say, stopping, weavesWords } from './direct.ts';
 import type { Desk } from './desk.ts';
 import { sideStyles } from './open-card-styles.ts';
 import { DeskPart, deskStyles } from './part.ts';
+import type { CanvasWeave } from './weave.ts';
+import './weave.ts';
 
 export type Tab = 'new' | 'mine';
 const takesOf = (desk: Desk, card: Card) => desk.board!.takes?.[card.id] || [];
+const bodyKey = (take: Take, build: string) => `${take.id}/${build}/${take.bodies?.[build]?.promptId}`;
 /** The faces just made, still to choose from. */
 export const facesOf = (desk: Desk, card: Card) => takesOf(desk, card).filter(take => take.fresh);
 /** A body is being made for the face shown, not new faces. */
@@ -44,6 +48,8 @@ export class PersonView extends DeskPart {
     .faces:hover img { opacity: .45; }
     .faces button:is(:hover, :focus-visible) img { opacity: 1; scale: 1.05; }
     .faces b { position: absolute; left: var(--u); bottom: calc(var(--u) * .8); font-size: var(--font-size-open-text); font-weight: var(--weight-medium); text-shadow: var(--shadow-open-clock); }
+    .comes > img { visibility: hidden; }
+    .pair > span { position: relative; min-height: 0; overflow: hidden; }
     .pair { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
     .pair.one { grid-template-columns: 1fr; }
     .glow { position: absolute; inset: 0; background: radial-gradient(60% 45% at 50% 100%, color-mix(in srgb, var(--canvas-warm) 26%, transparent), transparent); }
@@ -51,15 +57,27 @@ export class PersonView extends DeskPart {
     @keyframes come { from { opacity: 0; } }
     @container style(--motion:reduced) { .faces img { transition: none; animation: none; } }
   `];
+  /** The pictures seen so far, and those just made that are drawn out of the strands. */
+  #seen: Set<string> | null = null; #of = ''; readonly #comes = new Set<string>();
   constructor() { super(); this.take = null; this.people = null; this.tab = 'new'; }
+  willUpdate() {
+    const { desk, card } = this, made = takesOf(desk, card).flatMap(take => [take.id, ...Object.keys(take.bodies || {}).map(build => bodyKey(take, build))]);
+    if (this.#of !== card.id) { this.#of = card.id; this.#seen = null; this.#comes.clear(); }
+    if (this.#seen && !motionReduced()) for (const key of made) if (!this.#seen.has(key)) this.#comes.add(key);
+    this.#seen = new Set(made);
+  }
+  #picture(key: string, url: string, alt = '') {
+    const comes = this.#comes.has(key), done = () => { this.#comes.delete(key); this.requestUpdate(); };
+    return html`<img src=${url} alt=${alt} draggable="false" @error=${done} @load=${(event: Event) => { const picture = event.target as HTMLImageElement; if (comes) void picture.parentElement!.querySelector<CanvasWeave>('awiw-canvas-weave')?.unfold(picture).then(done); }}>${comes ? html`<awiw-canvas-weave apart .desk=${this.desk} .card=${this.card} .words=${weavesWords(this.desk, this.card)}></awiw-canvas-weave>` : ''}`;
+  }
   protected get live() { return Boolean(this.desk.board && this.desk.view.card(this.card.id)); }
   render() {
     const { desk, card, take } = this, what = take ? 'one' : personShows(desk, card, this.tab);
-    if (what === 'faces') { const faces = facesOf(desk, card); return faces.length ? html`<div class="faces">${faces.map((row, at) => html`<button type="button" aria-label=${say('faceThis', { n: at + 1 })} title=${say('faceThis', { n: at + 1 })} @click=${() => emit(this, 'face', row)}><img src=${takeShown(desk.board!, row).url} alt="" draggable="false"></button>`)}</div>` : ''; }
+    if (what === 'faces') { const faces = facesOf(desk, card); return faces.length ? html`<div class="faces">${repeat(faces, row => row.id, (row, at) => html`<button type="button" class=${this.#comes.has(row.id) ? 'comes' : ''} aria-label=${say('faceThis', { n: at + 1 })} title=${say('faceThis', { n: at + 1 })} @click=${() => emit(this, 'face', row)}>${this.#picture(row.id, takeShown(desk.board!, row).url)}</button>`)}</div>` : ''; }
     if (what === 'mine') return this.people?.length ? html`<div class="faces">${this.people.map(row => { const face = faceAndBody(row.pictures).face || row.pictures[0]; return html`<button type="button" aria-label=${row.name} @click=${() => emit(this, 'character', row)}><img src=${assetUrl(face.assetId)} alt="" loading="lazy" draggable="false"><b>${row.name}</b></button>`; })}</div>` : html`<div class="glow"></div><p class="ask">${this.people ? say('mineNone') : ''}</p>`;
     if (what === 'ask') return html`<div class="glow"></div><p class="ask">${say('ask.person')}</p>`;
-    const { face, body } = picturesOf(desk, card, take || undefined), two = Boolean(body || !take && shaping(desk, card));
-    return html`<div class="pair ${two ? '' : 'one'}"><img src=${face || ''} alt=${card.title} draggable="false">${body ? html`<img src=${body} alt="" draggable="false">` : ''}</div>`;
+    const { face, body } = picturesOf(desk, card, take || undefined), two = Boolean(body || !take && shaping(desk, card)), own = take || shownTake(desk.board!, card.id), key = own?.build ? bodyKey(own, own.build) : 'body';
+    return html`<div class="pair ${two ? '' : 'one'}"><img src=${face || ''} alt=${card.title} draggable="false">${body ? html`<span class=${this.#comes.has(key) ? 'comes' : ''}>${this.#picture(key, body)}</span>` : ''}</div>`;
   }
 }
 customElements.define('awiw-canvas-person-view', PersonView);

@@ -183,11 +183,11 @@ export class OpenCard extends DeskPart {
     return html`<img src=${shown.thumb || shown.url} alt="" draggable="false">`;
   }
   #mat({ row, box, into }: { row: Material; box: Box; into: number }, big: Box) {
-    const { desk } = this, { card, wire, role } = row, name = nameOf(desk, card), roles = rolesOf(card, this.#card), x = box.x + box.w + (big.x - box.x - box.w) * .55, y = box.y + box.h / 2 + (into - box.y - box.h / 2) * .55, tint = desk.strands.of(desk, card).lit, body = kindOf(card) === 'person' ? picturesOf(desk, card).body : '';
+    const { desk } = this, { card, wire, role } = row, name = nameOf(desk, card), roles = rolesOf(card, this.#card), between = big.x - box.x - box.w, x = box.x + box.w + between / 2, y = box.y + box.h / 2 + (into - box.y - box.h / 2) * .55, tint = desk.strands.of(desk, card).lit, body = kindOf(card) === 'person' ? picturesOf(desk, card).body : '';
     const turn = () => desk.setRole(wire, roles[(roles.indexOf(role) + 1) % roles.length]);
     return html`<div class="mat" data-fly=${card.id} style="${put(box)};--tint:${tint}"><button type="button" class="picture ${isSound(card) ? 'heard' : ''}" title=${say('openIt', { name })} aria-label=${say('openIt', { name })} @click=${() => desk.open(card.id)}>${this.#small(card)}</button>${body ? html`<img class="also" src=${body} alt="">` : ''}
         <button type="button" class="round" aria-label=${say('drop', { name })} title=${say('drop', { name })} @click=${() => desk.unwire(wire.from, wire.to)}>×</button></div>
-      <button type="button" class="role" style="left:${x}px;top:${y}px;--tint:${tint}" title=${say('roleHint')} ?disabled=${roles.length < 2} @click=${turn}>${say('role.' + role)}</button>`;
+      <button type="button" class="role" style="left:${x}px;top:${y}px;max-width:calc(${between}px - var(--u) * 1.6);--tint:${tint}" title=${say('roleHint')} ?disabled=${roles.length < 2} @click=${turn}>${say('role.' + role)}</button>`;
   }
   #addTo(at: { x: number; y: number }) {
     const { desk } = this, card = this.#card, join = kindOf(card) === 'join', can = this.choosing ? desk.standing.filter(row => desk.media(row) && desk.view.canWire(row.id, card.id)).slice(0, 24) : [], from = { id: card.id, side: 'in' as const }, kinds = (Object.keys(DIRECT_KINDS) as DirectKind[]).filter(kind => kind !== 'join' && rolesOf(DIRECT_KINDS[kind] as Card, card).length);
@@ -228,7 +228,7 @@ export class OpenCard extends DeskPart {
     if (kind === 'join') return html`<awiw-canvas-join-line class="under" style=${at} .desk=${desk} .card=${card} .clock=${this.#clock} @add=${() => { this.choosing = true; }}></awiw-canvas-join-line>`;
     if (kind !== 'video' && !isSound(card)) return '';
     const recipe = kind === 'video' ? this.catalog?.recipes?.find(row => row.id === makerOf(desk, card)) : undefined, limits = recipe?.limits?.frames ? { frames: recipe.limits.frames, fps: recipe.defaults?.fps || 24 } : null;
-    return html`<awiw-canvas-time-line class="under" style=${at} .desk=${desk} .card=${card} .take=${this.over} .media=${this.media} .limits=${limits} .planning=${this.planning} @planned=${() => { this.planning = false; }} @sing=${(event: CustomEvent<object>) => this.#make({ sing: event.detail })} @little=${this.#little}></awiw-canvas-time-line>`;
+    return html`<awiw-canvas-time-line class="under ${w < 36 * unitOf(this.width, this.height) ? 'narrow' : ''}" style=${at} .desk=${desk} .card=${card} .take=${this.over} .media=${this.media} .limits=${limits} .planning=${this.planning} @planned=${() => { this.planning = false; }} @sing=${(event: CustomEvent<object>) => this.#make({ sing: event.detail })} @little=${this.#little}></awiw-canvas-time-line>`;
   }
   #side() {
     const { desk } = this, card = this.#card, kind = kindOf(card), make = (event: CustomEvent<Record<string, unknown>>) => this.#make(event.detail), model = () => chooseModelFor(desk, card, this.renderRoot.querySelector<HTMLElement>('.big')!), take = shownTake(desk.board!, card.id);
@@ -250,11 +250,11 @@ export class OpenCard extends DeskPart {
   }
   render() {
     if (!this.width) return '';
-    const { desk } = this, { u, big, mats, line, under, side, matsEnd } = this.#layout(), card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = under ? big.y + big.h - top : this.height - 7 * u;
+    const { desk } = this, { u, big, mats, line, under, side, matsEnd } = this.#layout(), card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : this.height - 7 * u;
     return html`<div class="all" role="dialog" aria-label=${nameOf(desk, card)}>
       <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: line.x + line.w - 18 * u, y: line.y - .6 * u } : { x: Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
       ${this.#big(big)}<canvas class="threads"></canvas>
-      <section class="side ${under && !desk.view.holds(card) ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${this.#uses(Math.min(side.x + side.w + 4 * u, this.width - 8.4 * u))}
+      <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${this.#uses(Math.min(side.x + side.w + 4 * u, this.width - 8.4 * u))}
       <button type="button" class="pill peek" title=${say('peekHint')} @pointerdown=${this.#hold}>${say('peek')}</button>
       <button type="button" class="pill shut" @click=${this.shut}>${say('close')}</button></div>`;
   }
