@@ -1,11 +1,23 @@
 export const preference='awiw.composer.image.reminique.pairs';
-const star='awiw.reminique.star';
+export const starPreference='awiw.reminique.star';
 const basename=name=>name.split(/[\\/]/).pop().toLowerCase();
 export function pairEnabled(storage){
-    try {return storage?.getItem(preference)!=='off';} catch {return true;}
+    try {return storage?.getItem(preference)!=='off';} catch {return false;}
 }
 export function pairVisible(storage){
-    try {return !JSON.parse(storage?.getItem(star)||'{}')?.hidden;} catch {return false;}
+    try {return !JSON.parse(storage?.getItem(starPreference)||'{}')?.hidden;} catch {return false;}
+}
+// A storage event only reaches other tabs. Notify this tab on a local change too.
+const changed='awiw-memory-suggestions-changed';
+export function invalidateSuggestions(){globalThis.window?.dispatchEvent?.(new Event(changed))}
+export function watchSuggestions(win,signal,clear,pairs=false){
+    win?.addEventListener?.(changed,clear,{signal});
+    win?.addEventListener?.('storage',event=>{
+        if(event.key===null||event.key===starPreference||(pairs&&event.key===preference))clear();
+    },{signal});
+}
+export function suggestionsVisible(win){
+    try{return pairVisible(win?.localStorage)}catch{return false}
 }
 export function setPairEnabled(storage,value){storage?.setItem(preference,value?'on':'off')}
 export function pairText(prompt){

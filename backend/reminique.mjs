@@ -197,6 +197,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     }
     return { items, next: null };
   }
+  function automaticRelationship(reasons){
+    if(!continuity?.enabled())return null;
+    const relationship=reasons?.relationship;
+    return relationship&&!relationship.quietUntil?relationship:null;
+  }
   async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
     const paused={status:'paused'};
     if (!pairHost || !combinationScope() || !continuity?.enabled() || reference.readPace().pace==='manual') return paused;
@@ -205,11 +210,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     // Recheck the permission and current journal after reading history and
     // after resolving files. A manual search ticket is never interchangeable.
     const scope=()=>{
-      const current=combinationScope(),{pace,paceRevision}=reference.readPace();
-      if (!current || !continuity.enabled() || pace==='manual') return null;
+      const current=combinationScope();
+      const {pace,paceRevision}=reference.readPace();
+      if (!current || pace==='manual') return null;
       if (revision!==undefined && revision!==reference.read().revision) return null;
-      const relationship=reasons.read().relationship;
-      if (!relationship || relationship.quietUntil) return null;
+      const relationship=automaticRelationship(reasons.read());
+      if (!relationship) return null;
       const epoch=assets.promptScope();
       return epoch==null ? null : JSON.stringify(['prompt',current,epoch,paceRevision,relationship.revision]);
     };
@@ -386,7 +392,8 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             const talks=await conversations();
             signal?.throwIfAborted();
             const info={hidden:controls.hidden(),items:[]};
-            const reasons=talks.reasons?.read(info.hidden,false);
+            const reasons=talks.reasons?.read(info.hidden);
+            if(!automaticRelationship(reasons))return null;
             applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
             return info.preferences||{};
           },readGrades);

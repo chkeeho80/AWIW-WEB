@@ -1,3 +1,4 @@
+import { suggestionsVisible, watchSuggestions } from '../shared/image-pair.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { variationPicker } from './reminique-variation.js';
 import { isExpression, expressionLabel, varyExpression, withExpression } from '../shared/reminique-expression-fields.js';
@@ -54,8 +55,9 @@ export function createComposerRecall(surface,remember=()=>{}){
       fresh();clear=revisit=()=>{};
     },{once:true});
 
+    watchSuggestions(doc.defaultView,signal,clear);
     function read(work){
-      if(!matches(work))return;
+      if(!matches(work)||!suggestionsVisible(doc.defaultView))return;
       const snap=inspect(),d=snap?.draft;
       if(!d||snap.pendingImage||snap.editorVisible||snap.workspace==='edit-image'||snap.jobIds?.length)return;
       if(surface==='music'&&(d.taskType==='repaint'||d.sourceAssetId))return;

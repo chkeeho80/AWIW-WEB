@@ -1,3 +1,4 @@
+import { suggestionsVisible, watchSuggestions } from '../shared/image-pair.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { markControl, controlHeaders } from './reminique-control-delivery.js';
 import { variationPicker } from './reminique-variation.js';
@@ -22,6 +23,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
   function cancel(){
     if(!active)return;
     clearTimeout(active.timer);
+    active.controller.abort();
     active.strip?.remove();
     active=undefined;
   }
@@ -69,7 +71,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     markControl(entry,{...owner(node),field,value},{request});
   }
   function current(job){
-    return active===job&&board()===job.board&&selected()===job.node&&
+    return active===job&&suggestionsVisible(job.win)&&board()===job.board&&selected()===job.node&&
       job.node.prompt===job.prompt&&standaloneCard(job.board,job.node);
   }
   function input(event,node){
@@ -81,7 +83,11 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     const draft=drafts.get(node);
     if(!draft||!node.prompt.trim()||node.prompt.length>4000||
         !standaloneCard(board(),node)||!Object.keys(draft).length)return;
-    const job=active={node,board:board(),prompt:node.prompt,draft,target,bar:target.closest('[data-dc-bar]')};
+    const win=target.ownerDocument?.defaultView;
+    if(!suggestionsVisible(win))return;
+    const controller=new AbortController();
+    watchSuggestions(win,controller.signal,cancel);
+    const job=active={win,controller,node,board:board(),prompt:node.prompt,draft,target,bar:target.closest('[data-dc-bar]')};
     job.timer=setTimeout(()=>refresh(job),650);
   }
   async function refresh(job,confirm){

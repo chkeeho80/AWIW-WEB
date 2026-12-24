@@ -199,6 +199,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if(mode==='off'||requestIntent(requestWords(idea))!=='standard')return empty;
     const initial=settings();
     if(!initial.active)return empty;
+    const {pace,paceRevision}=reference.readPace();
+    if(pace==='manual')return empty;
     const project=controls.project(body);
     // Re-read at confirmation: withdrawal, changed settings and expired
     // evidence must invalidate an outstanding offer before a receipt is issued.
@@ -219,6 +221,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     }
     if(!choices.length&&!edits.length)return empty;
     const stated=await readStated();
+    if(stated===null||reference.readPace().paceRevision!==paceRevision)return empty;
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);

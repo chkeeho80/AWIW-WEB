@@ -3,7 +3,7 @@ import { appRequest } from '../../shared/app-request.js';
 import { memoryData } from './reminique.js';
 import { getLocale, koEn } from '../../shared/i18n.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
-import { pairText, pairEnabled, setPairEnabled, pairVisible, otherPairs } from '../../shared/image-pair.js';
+import { watchSuggestions, pairText, pairEnabled, setPairEnabled, pairVisible, otherPairs } from '../../shared/image-pair.js';
 import { CATEGORIES, DEFAULTS, remixModel, ENGINES, imageRemixInstruction, remixDirections, useReference } from '../../shared/image-remix.js';
 import type { Draft, ImageSession } from './create-image.ts';
 import {readEnvironments} from './comfy-environments.ts';
@@ -28,8 +28,12 @@ export class ImageSuggestions {
   private update:()=>void;
   items:Suggestion[]=[];
   enabled:boolean;
-  constructor(storage:Storage|null,fetcher:typeof fetch,update:()=>void){
+  constructor(storage:Storage|null,fetcher:typeof fetch,update:()=>void,signal:AbortSignal){
     this.storage=storage;this.fetcher=fetcher;this.update=update;this.enabled=pairEnabled(storage);
+    watchSuggestions(window,signal,()=>{
+      this.enabled=pairEnabled(storage);
+      this.clear();this.update();
+    },true);
   }
   set(value:boolean){
     this.enabled=value;this.clear();this.update();setPairEnabled(this.storage,value);
