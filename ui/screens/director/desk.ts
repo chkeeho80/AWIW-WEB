@@ -292,8 +292,7 @@ export class Desk {
   openMenu(screen: Point, at: Point | null, from: From | null = null) { this.menu = { screen, at, from }; this.boardsOpen = false; this.paint(); }
   /** A card from a recipe: its model, shape and words filled in, the first [blank] ready to type over. */
   addRecipe(id: string) {
-    const recipe = canvasRecipe(id) as Recipe | null;
-    if (!recipe?.prompt) { this.addHere('image'); return; }
+    const recipe = canvasRecipe(id) as Recipe;
     const card = this.addHere(recipe.kind, this.board!.direct ? { title: said(recipe.label), ...startingCard(recipe.kind as DirectKind, recipe) } : recipeProps(recipe));
     if (card && this.board!.direct) this.open(card.id);
     else if (card) { this.blank = card.id; this.paint(); }

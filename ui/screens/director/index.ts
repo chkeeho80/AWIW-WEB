@@ -68,6 +68,7 @@ class DirectorCanvas extends LitElement {
     .viewport.panning { cursor: grabbing; }
     .viewport { transition: opacity .45s, filter .45s; }
     .viewport.behind { opacity: .16; filter: blur(26px); }
+    .viewport.adding { opacity: .22; filter: blur(5px); }
     .panning .layer { will-change: transform; }
     .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
     .threads:last-child { z-index: var(--layer-canvas-3); }
@@ -239,6 +240,7 @@ class DirectorCanvas extends LitElement {
   /** While a line is in the hand: what it can be joined to leans towards it, what it cannot steps back. */
   #leaning(card: Card, drag: Drag | null) {
     const took = this.#took === card.id;
+    if (this.desk.menu?.from) return { away: this.desk.menu.from.id !== card.id, lit: '' };
     if (drag?.kind !== 'wire' || !drag.moved) return { took, lit: took ? this.#lit(this.#from) : '' };
     if (!drag.takes.has(card.id)) return { away: card.id !== drag.from, lit: '' };
     const { surface } = this.desk, { k } = surface.view, box = surface.boxOf(card), [x, y] = drag.at, dx = x - box.x - box.w / 2, dy = y - box.y - box.h / 2, near = drag.near === card.id;
@@ -249,7 +251,7 @@ class DirectorCanvas extends LitElement {
   /** A press on a card's + asks what to add next to it; a line let go on empty ground asks what to put there. */
   #wired(drag: Drawing & { moved: boolean }, event: PointerEvent) {
     const { desk } = this, [x, y] = this.#at(event), out = drag.side === 'out', from: From = { id: drag.from, side: drag.side };
-    if (!drag.moved) return desk.openMenu([x + (out ? 16 : -196), y - 18], null, from);
+    if (!drag.moved) return desk.openMenu([x, y], null, from);
     const other = drag.near || (this.renderRoot as ShadowRoot).elementsFromPoint(event.clientX, event.clientY).find(isCard)?.card.id;
     if (!other) return desk.openMenu([x, y], [drag.at[0] - (out ? 0 : WIDTH.image), drag.at[1] - 120], from);
     if (other === drag.from) return desk.paint();
@@ -329,7 +331,7 @@ class DirectorCanvas extends LitElement {
   render() {
     const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active, opened = board?.direct && desk.opened;
     if (!board) return html`<div class="viewport"></div><awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`;
-    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
+    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
         @wheel=${this.#wheel} @pointerdown=${this.#down} @dblclick=${this.#twice} @dragover=${this.#over} @drop=${this.#drop}>${this.#board()}${this.#marquee()}</div>
       ${opened ? html`<awiw-canvas-open-card tabindex="-1" .desk=${desk} @peek=${(event: CustomEvent<boolean>) => { this.peeking = event.detail; }}></awiw-canvas-open-card>` : html`<awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`}${board.direct ? '' : html`<awiw-canvas-stages .desk=${desk}></awiw-canvas-stages>`}
       ${song ? html`<awiw-canvas-transport .desk=${desk}></awiw-canvas-transport>` : ''}

@@ -4,7 +4,7 @@ import { css, html } from 'lit';
 import type { Card, Shown } from '../../data/director-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
-import { kindOf } from '../../../shared/canvas-direct.js';
+import { DIRECT_ROLES, kindOf } from '../../../shared/canvas-direct.js';
 import { isSound, materials, modelIn, nameOf, onwards, outOfDate, say, weavesWords } from './direct.ts';
 import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
@@ -108,7 +108,7 @@ export class DirectCard extends DeskPart {
           ${busy ? html`<span class="clock">${this.#since ? html`<awiw-canvas-since .from=${this.#since}></awiw-canvas-since>` : html`<small>${say('waits')}</small>`}</span>` : ''}</div></div>
       <div class="foot">${holds || kindOf(card) === 'join' || !model.choice ? '' : modelDot(model.choice)}<span class="cut" data-name>${nameOf(desk, card)}</span></div>
       ${own?.status === 'failed' ? html`<div class="bad">${own.error}</div>` : !busy && outOfDate(desk, card) ? html`<div class="old">${say('stale')}<button type="button" @click=${this.#again}>${say('staleAgain')}</button></div>` : ''}
-      ${holds ? '' : html`<button type="button" class="port in" data-port="in" aria-label=${tr('addInput')}>+</button>`}<button type="button" class="port" data-port="out" aria-label=${tr('addNext')}>+</button>`;
+      ${holds || !(kindOf(card) in DIRECT_ROLES) ? '' : html`<button type="button" class="port in" data-port="in" aria-label=${tr('addInput')}>+</button>`}<button type="button" class="port" data-port="out" aria-label=${tr('addNext')}>+</button>`;
   }
 }
 customElements.define('awiw-canvas-direct-card', DirectCard);

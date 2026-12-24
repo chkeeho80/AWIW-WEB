@@ -1151,6 +1151,17 @@
 
 awiw-library-models { --font-size-dial-title: 24px; }
 
+/* The canvas's add window (--add-k: its size on this screen), and the small pictures in it. */
+awiw-director-canvas {
+  --add-glow: #FFD9AE; --add-peach: #FFB98A; --add-clay: #B9764A; --add-brown: #3A2620; --add-umber: #2A1D1A; --add-night: #0D1119; --add-sun: #FFF3DC;
+  --add-deep: #1A2740; --add-blue: #2B4A78; --add-steel: #41618F; --add-day: #8FB4E6; --add-plum: #3B2D62; --add-lilac: #B99AF0; --add-mist: #E3D1FF; --add-violet: #8558E0;
+  --add-foam: #E2FFF3; --add-mint: #57B592; --add-ice: #D9FBFF; --add-water: #6FD6E8; --add-way: #262A32;
+  --add-face: linear-gradient(160deg, color-mix(in srgb, currentColor 17%, var(--canvas-card)), var(--canvas-card) 75%); --add-light: radial-gradient(closest-side, color-mix(in srgb, currentColor 24%, transparent), transparent);
+  --font-size-add-line: calc(16px * var(--add-k, 1)); --font-size-add-name: calc(14px * var(--add-k, 1)); --font-size-add-way: calc(13.5px * var(--add-k, 1)); --font-size-add-small: calc(12.5px * var(--add-k, 1)); --radius-add: calc(13px * var(--add-k, 1));
+  --shadow-add-line: 0 18px 50px rgb(0 0 0 / .55), 0 0 calc(60px * var(--add-k, 1)) rgb(127 178 255 / .14); --shadow-add-card: 0 10px 30px rgb(0 0 0 / .45);
+  --shadow-add-lit: 0 16px 44px rgb(0 0 0 / .55), 0 0 calc(44px * var(--add-k, 1)) color-mix(in srgb, currentColor 38%, transparent);
+}
+
 /* These scale with the wave's own viewport, so resolve --k on its host. */
 awiw-library-music {
   --radius-wave: calc(14px * var(--k, 1));

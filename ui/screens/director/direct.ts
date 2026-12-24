@@ -47,8 +47,10 @@ export function takesSize(desk: Desk, card: Card) { const count = materials(desk
 export type Material = { wire: Wire; card: Card; role: Role };
 export const materials = (board: Board, card: Card): Material[] => board.wires.filter(wire => wire.to === card.id).map(wire => ({ wire, card: board.nodes.find(row => row.id === wire.from)!, role: wire.role! })).filter(row => row.card);
 export const rolesOf = (from: Card, to: Card): Role[] => rolesFor(from, to) as Role[];
+/** What one more of these would be there, with what is wired in already; none: it cannot go in. */
+export const roleFor = (board: Board, from: Card, to: Card) => wireRole({ id: '' }, from, to, board.wires) as Role | null;
 /** Whether one more of these can go in. */
-export const goesIn = (board: Board, from: Card, to: Card) => Boolean(wireRole({ id: '' }, from, to, board.wires));
+export const goesIn = (board: Board, from: Card, to: Card) => Boolean(roleFor(board, from, to));
 /** Something is wired in: another model makes it, from what is there. */
 export const fromPictures = (board: Board, card: Card) => card.kind === 'image' && materials(board, card).length > 0;
 

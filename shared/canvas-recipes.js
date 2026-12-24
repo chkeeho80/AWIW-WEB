@@ -1,4 +1,4 @@
-// Starting points for a card made by hand on the canvas (the add window's "Make it yourself"), and the one set that lays
+// Starting points for a card made by hand on the canvas (offered with Picture and Video in the add window), and the one set that lays
 // out the combination that came out best: a face close-up, the upper body and the clothes alone (not worn), all wired
 // into a video card. The words are what the picture model gets; a part in [square brackets] is the blank to fill in.
 // The face and the upper body are made with no clothes on: clothes in a person's picture came out in the video unasked
@@ -21,7 +21,7 @@ export const CANVAS_RECIPES = Object.freeze([
   {
     id: 'outfit', kind: 'image', ratio: '3:4', recipeId: 'krea2-turbo',
     prompt: '[which clothes] alone, laid out flat and straight from the front, no person and no mannequin, the whole garment in view, plain light grey background, soft shadow, product photo.',
-    label: { en: 'Clothes only', ko: '의상만' }, short: { en: 'No one wearing them', ko: '사람 없이 옷만' },
+    label: { en: 'Clothes only', ko: '옷만' }, short: { en: 'No one wearing them', ko: '사람 없이 옷만' },
     tip: { en: 'Clothes given on their own, not worn, came out more natural in a video.', ko: '사람에게 입히지 않고 옷만 참조시키면 더 자연스러웠던 방법이에요.' },
   },
   {
@@ -35,11 +35,6 @@ export const CANVAS_RECIPES = Object.freeze([
     prompt: '[which object] alone, seen from the front, the whole of it in view, plain light grey background, product photo.',
     label: { en: 'Prop', ko: '소품' }, short: { en: 'One object', ko: '물건 하나' },
     tip: { en: 'An object to put into a video, such as something held.', ko: '손에 드는 물건처럼 영상에 넣을 물건이에요.' },
-  },
-  {
-    id: 'free', kind: 'image', recipeId: 'krea2-turbo', prompt: '',
-    label: { en: 'Free', ko: '자유롭게' }, short: { en: 'Start from blank', ko: '빈칸에서 시작' },
-    tip: { en: 'The same as an empty picture card.', ko: '지금의 빈 그림 카드와 같아요.' },
   },
 ]);
 
