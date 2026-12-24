@@ -79,7 +79,8 @@ export function voiceTask(idea,receipt) {
   const gender=pick(direction,genders);
   const conditions={voiceText:line,voicePace:pick(direction,pace),voiceTone:pick(direction,tone)};
   const targets=Object.fromEntries(Object.entries(conditions).filter(([,value])=>value));
-  const context={task:'home-voice',text:idea,defaults:{}};
+  const context={task:'home-voice',text:idea,defaults:{},
+    directed:[genders,pace,tone].some(group=>Object.values(group).some(re=>re.test(direction)))};
   if(receipt?.focus){
     context.writerTopics=()=>Object.keys(targets);
     context.prepareDraft=(brain,system,schema)=>{

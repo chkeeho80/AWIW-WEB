@@ -196,6 +196,14 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     try { onKeptVoice(source,state.runs.find(r=>r.id===source.runId)); }
     catch { /* A memory failure cannot undo a successful voice save. */ }
   }
+  function savedDirections(ids){
+    const wanted=new Set(ids),saved=new Map();
+    for(const run of state.runs){
+      const id=run.saved?.assetId;
+      if(wanted.has(id))saved.set(id,saved.has(id)?null:run);
+    }
+    return saved;
+  }
   function keptDirections(ids){
     const wanted=new Set(ids),sources=new Map(),found=new Map();
     for(const source of state.sources){
@@ -576,6 +584,6 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     throw fail(404, 'Voice action was not found.');
   }
   await persist();
-  return { handle, keptDirections, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), dropVoice: id => track(() => dropVoice(id)), isBusy: () => Boolean(setupTask) || state.runs.some(active),
+  return { handle, savedDirections, keptDirections, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), dropVoice: id => track(() => dropVoice(id)), isBusy: () => Boolean(setupTask) || state.runs.some(active),
     close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([runtime.close?.(), waveforms.close(), ...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
 }

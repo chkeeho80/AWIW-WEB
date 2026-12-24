@@ -157,11 +157,11 @@ function writerId(brain) {
 
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
   const pending = new Map();
-  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope});
+  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope,voiceAllowed});
   const readUses=results.uses.read;
   const works=createWorkResults({open,settings,now,results,resultAsset,workMedia});
   const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,resultAssets,now});
-  const directions=createVoiceDirections({open,now,scope:voiceChoiceScope,workMedia});
+  const directions=createVoiceDirections({open,now,scope:voiceChoiceScope,workMedia,uses:results.uses,settings});
   const controls=createWorkControls({open,settings,now});
   const corrections = createCorrectionChoices({open,settings,now,painters,allowPictureSuggestion});
   const routing = createWriterRouting({open,settings,now,allowPictureSuggestion,writers,selection});
@@ -322,6 +322,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         pending.set(receipt, {scope,blocked,writer,checks,verified,pairs,offer,stage,
           intention:stage==='render'&&imageScope(initial)&&imageChoiceScope()===scope?imageIntent(idea):undefined,
           focus:guidance?.actor===writer ? guidance.topics : null,
+          learnVoice:stage==='voice'&&style!=='off'&&voiceAllowed(blocked)&&requestIntent(requestWords(idea))==='standard',
           manual,direction,hints,hash:fingerprint({...proposal,...patch}),until:now()+30*60000});
         return {...patch,[stage==='render'?'pictureReceipt':stage+'Receipt']:receipt};
       };
@@ -331,6 +332,15 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         compare=proposal=>measureDraftCues(proposal.kind||'image',idea,intent,{prompt,instruction},proposal);
       };
       if (style==='off'||requestIntent(requestWords(idea)) !== 'standard') return finish;
+      finish.voiceSuggestion=async (draft,task=creativeTask)=>{
+        if(draft.model!=='voxcpm2'||task?.task!=='home-voice'||task.directed||!isWorkspaceRequest()||scope!==voiceChoiceScope())return;
+        const pace=reference.readPace();
+        if(pace.pace==='manual')return;
+        try{
+          const choice=await directions.home(draft.prompt);
+          if(choice&&scope===voiceChoiceScope()&&pace.paceRevision===reference.readPace().paceRevision&&choice.english!==draft.instruction)return choice.english;
+        }catch{ /* Keep the original draft if voice evidence is offline. */ }
+      };
       finish.guide=(task,medium)=>{
         creativeTask=task;
         task.selectObservations=(items,topics)=>{
@@ -467,7 +477,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if (!records.length && !pairs.length && !edits.length && !outcomes.length && !observed.length && !cues.length) return;
         const db = open();
         const measured = new Set();
-        const revision=(outcomes.length||observed.length||cues.length)&&results.revision(asset);
+        const spoken=plan.learnVoice&&directions.observation(final);
+        const revision=(spoken||outcomes.length||observed.length||cues.length)&&results.revision(asset);
         let canReview=false;
         db.exec('BEGIN IMMEDIATE');
         try {
@@ -476,6 +487,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
           const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
           let added = storeDraftPairs(db,asset,plan.writer,pairs,now());
+          if(revision&&spoken)added+=results.bind(db,{...spoken,asset,stamp:revision,at:now(),scope},review,blocked);
           added+=storeManualEdits(db,asset,edits,blocked,now());
           added+=storeEditOutcomes(db,asset,outcomes,blocked,now(),row=>{
             if(revision&&results.store(db,asset,row,review,revision))canReview=true;
@@ -549,8 +561,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
   function voiceChoiceScope(){
     const {active,scope,blocked}=settings();
-    return active && !['medium','sound','voiceRequest','voiceSignal','voiceLength','voiceText','voiceLanguage',
-      'voiceSpeaker','voicePace','voiceTone'].some(topic=>blocked.has(topic)) ? scope : null;
+    return active&&voiceAllowed(blocked)?scope:null;
+  }
+  function voiceAllowed(blocked){
+    return allowed('voice','voice',blocked)&&!['medium','sound','voiceRequest','voiceSignal','voiceLength','voiceText','voiceLanguage',
+      'voiceSpeaker','voicePace','voiceTone'].some(topic=>blocked.has(topic));
   }
   function sfxChoiceScope(){
     const {active,scope,blocked}=settings();

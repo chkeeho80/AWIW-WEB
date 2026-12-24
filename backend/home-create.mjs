@@ -168,6 +168,8 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       const task=speech?creativeTask:voiceTask(text);
       data=task.check(data,brain,intent);
       if (!speech) Object.assign(data,receipt?.(data,brain));
+      const instruction=await receipt?.voiceSuggestion?.(data,task);
+      if(instruction)data.editSuggestions={...data.editSuggestions,instruction};
     }
     if (data.kind==='music') {
       const task=song?creativeTask:musicTask(text,undefined,language);

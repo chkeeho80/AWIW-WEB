@@ -130,7 +130,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     db.prepare('DELETE FROM memory_use_pending WHERE target=?').run(target);
     return db.prepare('DELETE FROM memory_use_actions WHERE target=?').run(target).changes;
   }
-  function read(db,blocked,time,kind,scene){
+  function read(db,blocked,time,kind,scene,verifyDirection){
     const {scope}=settings();
     if(!scope)return [];
     const params=[scope,time-90*day,time-30*day,time];
@@ -139,12 +139,13 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
       a.target,a.at AS used FROM memory_use_actions a
       JOIN memory_use_settings s USING(asset,field)
       WHERE s.scope=? AND s.at>? AND a.at>? AND a.at<=? AND a.at>=s.at`+
-      (kind?' AND s.kind=? AND s.scene=?':'')+' ORDER BY a.at').iterate(...params);
+      (verifyDirection?" AND s.field='instruction'":" AND s.field<>'instruction'")+(kind?' AND s.kind=? AND s.scene=?':'')+' ORDER BY a.at').iterate(...params);
     // Keep a single snapshot only for this read. Confirmation after the
     // user's click gets fresh versions even when the scope has not changed.
     const stamps=new Map(),groups=new Map(),ids=new Set(),pendingRows=[],permissions=new Map();
     function include(r){
       if(stamps.get(r.asset)!==r.stamp||r.parent&&stamps.get(r.parent)!==r.parentStamp)return;
+      if(verifyDirection&&!verifyDirection(r.asset,JSON.parse(r.value)))return;
       const key=JSON.stringify([r.kind,r.scene,r.field,r.value]);
       if(!groups.has(key))groups.set(key,{kind:r.kind,scene:r.scene,field:r.field,value:JSON.parse(r.value),
         picks:new Set(),sources:new Set(),works:new Set(),dates:new Set(),firstDays:new Set(),assets:new Set()});
@@ -185,7 +186,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
       const picked=[...picks].some(asset=>assets.has(asset));
       result.push({...g,picked,sources:sources.size,works:works.size,days:dates.size,firstDays:firstDays.size});
     }
-    for(const row of result)if(isExpression(row.field))row.state=useState(result,row);
+    for(const row of result)if(verifyDirection||isExpression(row.field))row.state=useState(result,row);
     return result;
   }
   return {bind,observe,read,forgetTarget,prunePending};

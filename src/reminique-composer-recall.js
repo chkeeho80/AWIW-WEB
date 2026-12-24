@@ -9,7 +9,8 @@ import { resolveVideoDuration } from '../shared/composer-video-duration.js';
 
 const writing=['image','video','music','voice'];
 const korean=()=>getLocale()==='ko';
-function label({field,value,words}){
+function label({field,value,words,reused}){
+  if(reused&&field==='writtenDirection')return (korean()?'다시 쓴 작품의 연출 · ':'Direction from reused works · ')+words;
   if(field==='writtenDirection')return (korean()?'보관한 목소리의 연출 · ':'Kept voice direction · ')+words;
   if(field==='voice')return rememberedDirection(value);
   if(isExpression(field))return expressionLabel({field,value},!korean());

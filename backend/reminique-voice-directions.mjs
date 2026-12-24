@@ -61,7 +61,7 @@ function matches(row,run){
 
 // A committed work binds each take separately. Playback, saving a file and
 // the mutable selectedJobId are never evidence of choosing a voice.
-export function createVoiceDirections({open,now,scope,workMedia}){
+export function createVoiceDirections({open,now,scope,workMedia,uses,settings}){
   // Queue only named, verified takes. A null grade is pending, zero is a
   // finished check with no evidence. Neither affects future suggestions.
   const automatic=automaticReviews(scan);
@@ -166,7 +166,46 @@ export function createVoiceDirections({open,now,scope,workMedia}){
       }
     }
   }
+
+  // Bind a digest to the checked output. Resolve words only from the live
+  // saved run after independent uses have passed the regular evidence gate.
+  function observation({model,prompt,instruction}){
+    if(model!=='voxcpm2'||!instruction?.trim()||instruction.length>1000||
+       requestIntent(requestWords(instruction))!=='standard')return;
+    return {kind:'voice',field:'instruction',scene:contextKey(voiceCues(prompt)),value:receiptKey(instruction)};
+  }
+  async function repeated(cues){
+    const active=scope(),scene=contextKey(cues);
+    if(!active)return;
+    const db=open();
+    const ids=db.prepare("SELECT asset FROM memory_use_settings WHERE field='instruction' AND scope=? AND scene=? AND at>?")
+      .all(active,scene,now()-lifetime).map(r=>r.asset);
+    if(!ids.length)return;
+    const saved=await workMedia().savedDirections(ids);
+    if(active!==scope())return;
+    const words=new Map();
+    const rows=uses.read(db,settings().blocked,now(),'voice',scene,(asset,value)=>{
+      const run=saved.get(asset),d=run?.settings;
+      if(!d||run.saved?.assetId!==asset||run.kind!=='tts'||run.status!=='complete'||run.result?.modelId!=='voxcpm2'||
+          run.referenceSource||run.referenceSourceId||d.referenceSourceId||d.lora)return false;
+      const key=observation({model:d.modelId,prompt:d.text,instruction:d.directionWords||d.direction});
+      if(key?.value!==value||key.scene!==scene||!d.direction||d.direction.length>1000)return false;
+      words.set(value,{english:d.direction,words:d.directionWords||d.direction});
+      return true;
+    });
+    const row=rows.find(r=>r.state==='suggest');
+    if(!row)return;
+    const delivery=words.get(row.value);
+    if(cues.length&&!voiceFit(cues,'',delivery.english))return;
+    return {field:'writtenDirection',value:row.value,...delivery,automatic:false,reused:true};
+  }
   async function recall(work,cues){
+    if(!cues||!workMedia||!scope()||work&&!cues.length)return;
+    const named=await kept(work,cues);
+    if(named)return named;
+    try{return await repeated(cues);}catch{return;}
+  }
+  async function kept(work,cues){
     if(!cues?.length)return;
     const active=scope();
     if(!active||!workMedia)return;
@@ -218,5 +257,5 @@ export function createVoiceDirections({open,now,scope,workMedia}){
       return {field:'writtenDirection',value:row.kept,words:directionWords||direction,english:direction,automatic:false};
     }
   }
-  return {automatic,applied,capture,keep,recall};
+  return {automatic,applied,capture,keep,recall,observation,home:line=>recall(undefined,voiceCues(line))};
 }
