@@ -2,17 +2,20 @@
 // AI, or making a card oneself — from a recipe, blank, or brought in from outside.
 import { css, html, svg } from 'lit';
 import type { TemplateResult } from 'lit';
-import type { Kind, Size } from '../../data/director-types.ts';
+import type { Card, Kind, Size } from '../../data/director-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES, canvasRecipe } from '../../../shared/canvas-recipes.js';
 import { ICON } from './icons.ts';
 import { deskStyles, Floating, panelStyles } from './part.ts';
+import { DIRECT_KINDS, rolesOf, say } from './direct.ts';
+import type { DirectKind } from './direct.ts';
 import { TAKES } from './rules.ts';
 import type { Point } from './surface.ts';
 import { said, tr } from './words.ts';
 
 type Item = { key: string; label: string; icon: TemplateResult; words: string; act: () => void };
 type Way = 'ai' | 'direct';
+const DIRECT_ICONS: Record<DirectKind, TemplateResult> = { image: ICON.image, video: ICON.video, song: ICON.song, voice: ICON.voice, sound: ICON.audio, person: ICON.character, join: ICON.join };
 // Each recipe's mark is drawn as the picture will be cut: the dashed line is the frame.
 const CROP: Record<string, [number, number, number, number]> = { face: [9, 5, 26, 31], upper: [7, 3, 30, 38], outfit: [5, 4, 34, 38], place: [3, 8, 38, 28], prop: [6, 6, 32, 32], free: [5, 7, 34, 30] };
 const MARK: Record<string, ReturnType<typeof svg>> = {
@@ -61,14 +64,15 @@ class CanvasAddMenu extends Floating {
     h4 { display: flex; justify-content: space-between; gap: 8px; margin: 0 4px 9px; color: var(--canvas-soft); font-size: var(--font-size-11); font-weight: var(--weight-bold); }
     h4 span { opacity: .75; font-weight: var(--weight-regular); }
     .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(60px, 1fr)); gap: 8px; }
-    .line { display: flex; gap: 8px; }
+    .line { display: flex; flex-wrap: wrap; gap: 8px; }
     button { min-width: 0; }
     .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; height: 76px; padding: 0 6px; border: 0; border-radius: var(--radius-12); background: var(--canvas-card); box-shadow: var(--shadow-canvas-line); font-size: var(--font-size-12); cursor: pointer; transition: background .2s, box-shadow .2s, transform .2s; }
     .tile svg { width: 20px; height: 20px; color: var(--canvas-soft); }
     .tile span, .bring span { max-width: 100%; }
     .tile:hover, .tile:focus-visible { outline: none; background: color-mix(in srgb, var(--canvas-accent) 10%, var(--canvas-card)); box-shadow: var(--shadow-canvas-focus); transform: translateY(-1px); }
     .tile:hover svg, .tile:focus-visible svg { color: var(--canvas-accent); }
-    .bring { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-10); background: transparent; box-shadow: var(--shadow-canvas-line); color: var(--canvas-soft); font-size: var(--font-size-12); cursor: pointer; transition: color .2s, background .2s; }
+    .bring { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-10); background: transparent; box-shadow: var(--shadow-canvas-line); color: var(--canvas-soft); font-size: var(--font-size-12); cursor: pointer; transition: color .2s, background .2s; }
+    .four .bring { flex-basis: 22%; }
     .bring:hover, .bring:focus-visible { outline: none; background: var(--canvas-hover); color: var(--canvas-ink); }
     .say { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--radius-12); background: transparent; text-align: left; cursor: pointer; transition: background .2s; }
     .say::before { content: '“'; color: var(--canvas-accent); font-size: var(--font-size-18); line-height: 0; transform: translateY(4px); }
@@ -127,10 +131,12 @@ class CanvasAddMenu extends Floating {
   #item(key: string, label: string, icon: TemplateResult, act: () => void, words = ''): Item { return { key, label, icon, act, words: `${key} ${label} ${words}`.toLowerCase() }; }
   /** From a card: only what can take it. Into a card: only what it takes. On empty ground: anything. */
   #kinds() {
-    const { desk } = this, from = desk.menu?.from, source = from && desk.view.card(from.id), out = from?.side === 'out';
-    const kinds = (['text', 'image', 'video', 'audio'] as Kind[]).filter(kind => !source || (out ? TAKES[kind].includes(source.kind) : TAKES[source.kind].includes(kind))), person = !out && (!source || TAKES[source.kind].includes('character'));
+    const { desk } = this, from = desk.menu?.from, source = from && desk.view.card(from.id), out = from?.side === 'out', takes: Record<string, readonly string[]> = TAKES;
+    if (desk.board!.direct) return this.#byHand(source || undefined, out);
+    const goes = (source: Card | null | undefined, kind: Kind) => !source ? Boolean(takes[kind]) : (out ? takes[kind]?.includes(source.kind) : takes[source.kind]?.includes(kind)) || false;
+    const kinds = (['text', 'image', 'video', 'audio'] as Kind[]).filter(kind => goes(source, kind)), person = !out && goes(source, 'character');
     const cast = () => { const card = desk.addHere('character', { casting: true, prompt: '', pictures: [], w: 300 }); if (card) { desk.blank = card.id; desk.paint(); } };
-    const media = !out && (!source || TAKES[source.kind].some(kind => ['image', 'video', 'audio'].includes(kind)));
+    const media = !out && (['image', 'video', 'audio'] as Kind[]).some(kind => goes(source, kind));
     return {
       cards: [...kinds.map(kind => this.#item(kind, tr(kind), ICON[kind], () => desk.addHere(kind))), ...(person ? [this.#item('new-character', tr('characterNewShort'), ICON.personAdd, cast, 'person ' + tr('characterNew'))] : [])],
       brings: [
@@ -139,8 +145,19 @@ class CanvasAddMenu extends Floating {
       ],
     };
   }
-  #recipes() { return CANVAS_RECIPES.map(row => this.#item(row.id, said(row.label), glyph(row.id), () => this.desk.addRecipe(row.id), said(row.short))); }
-  #sets() { return CANVAS_RECIPE_SETS.map(set => this.#item(set.id, said(set.label), html``, () => this.desk.addRecipeSet(set.id), said(set.short))); }
+  /** The same on a canvas whose cards are made by hand. */
+  #byHand(source: Card | undefined, out: boolean) {
+    const { desk } = this, from = desk.menu?.from, all = Object.keys(DIRECT_KINDS) as DirectKind[], fits = all.filter(kind => { const card = DIRECT_KINDS[kind] as Card; return !source || (out ? rolesOf(source, card) : rolesOf(card, source)).length > 0 && !(kind === 'join' && !out); });
+    const media = !out && fits.some(kind => kind !== 'person' && kind !== 'join'), person = !out && fits.includes('person');
+    return {
+      cards: fits.map(kind => this.#item(kind, say('kind.' + kind), DIRECT_ICONS[kind], () => desk.addDirect(kind))),
+      brings: [...(media ? [this.#item('upload', tr('bring_upload'), ICON.upload, () => desk.chooseFiles(desk.placeFor('image'), from)), this.#item('library', tr('bring_library'), ICON.library, () => desk.pickFrom('library'))] : []),
+        ...(person ? [this.#item('pick-character', tr('bring_pick-character'), ICON.character, () => desk.pickFrom('character'))] : [])],
+    };
+  }
+  /** (Where cards are made by hand a person has a card of their own, and a blank picture card stands below.) */
+  #recipes() { return CANVAS_RECIPES.filter(row => !this.desk.board!.direct || !['face', 'upper', 'free'].includes(row.id)).map(row => this.#item(row.id, said(row.label), glyph(row.id), () => this.desk.addRecipe(row.id), said(row.short))); }
+  #sets() { return CANVAS_RECIPE_SETS.map(set => this.#item(set.id, said(set.label), html``, () => this.desk.addRecipeSet(set.id), said(set.short) + said(set.byHand))); }
   #found(items: Item[]) { const words = this.query.trim().toLowerCase(); return items.filter(item => item.words.includes(words)); }
 
   #ask(words: string) { if (words.trim()) this.desk.go(this.desk.talk.askNow(words, this.desk.menu?.at || this.desk.surface.centre())); }
@@ -169,17 +186,17 @@ class CanvasAddMenu extends Floating {
     return html`<div class="told note">${row ? html`<b>${said(row.label)}</b> · ${said(row.tip)}<div class="chips">${[model, row.ratio, tr('makeTakes')].filter(Boolean).map(text => html`<span>${text}</span>`)}</div>` : tr('recipeIdle')}</div>`;
   }
   #setMap() {
-    const at: [number, number, string][] = [[56, 35, 'face'], [176, 17.5, 'upper'], [176, 52.5, 'outfit']];
-    return html`<svg class="map" viewBox="0 0 420 70" aria-hidden="true"><path d="M70 35H352M193 17.5C260 17.5 290 35 348 35M193 52.5C260 52.5 290 35 348 35M73 35C115 35 120 17.5 159 17.5M73 35C115 35 120 52.5 159 52.5"/>
-      ${at.map(([x, y, id]) => svg`<circle cx=${x} cy=${y} r="17"/><text x=${x} y=${y + 3.5}>${said(canvasRecipe(id)!.label).split(' ')[0]}</text>`)}<circle class="video" cx="368" cy="35" r="20"/><text x="368" y="38.5">${tr('video')}</text></svg>`;
+    const { direct } = this.desk.board!, at: [number, number, string][] = direct ? [[176, 17.5, say('kind.person')], [176, 52.5, 'outfit']] : [[56, 35, 'face'], [176, 17.5, 'upper'], [176, 52.5, 'outfit']];
+    return html`<svg class="map" viewBox="0 0 420 70" aria-hidden="true"><path d="M193 17.5C260 17.5 290 35 348 35M193 52.5C260 52.5 290 35 348 35${direct ? '' : 'M70 35H352M73 35C115 35 120 17.5 159 17.5M73 35C115 35 120 52.5 159 52.5'}"/>
+      ${at.map(([x, y, id]) => svg`<circle cx=${x} cy=${y} r="16"/><text x=${x} y=${y + 3.5}>${canvasRecipe(id) ? said(canvasRecipe(id)!.label).split(' ')[0] : id}</text>`)}<circle class="video" cx="368" cy="35" r="20"/><text x="368" y="38.5">${tr('video')}</text></svg>`;
   }
   #directPane() {
     const { cards, brings } = this.#kinds(), recipes = this.#found(this.#recipes()), sets = this.#found(this.#sets()), blank = this.#found(cards), brought = this.#found(brings), all = [...recipes, ...sets, ...blank, ...brought], tell = (id: string) => () => { this.told = id; };
     return html`<section class="pane" ?inert=${this.way !== 'direct'}><label class="find">${ICON.find}<input autocomplete="off" placeholder=${tr('menuFind')} .value=${this.query} @input=${(event: Event) => { this.query = (event.target as HTMLInputElement).value; }} @keydown=${this.#keys(() => { if (this.query.trim() && all.length === 1) all[0].act(); })}></label>
       ${all.length ? '' : html`<p class="none note">${tr('menuNone')}</p>`}
       ${recipes.length ? this.#group('menuRecipes', 'menuRecipesHint', html`<div class="recipes">${recipes.map(item => html`<button type="button" class="recipe" @click=${item.act} @pointerenter=${tell(item.key)} @focus=${tell(item.key)} @pointerleave=${tell('')}>${item.icon}<b>${item.label}</b><small class="cut">${said(canvasRecipe(item.key)!.short)}</small></button>`)}</div>${this.#told()}`) : ''}
-      ${sets.length ? this.#group('menuSets', 'menuSetsHint', sets.map(item => html`<button type="button" class="set" @click=${item.act}><span><b>${item.label}</b><small>${said(CANVAS_RECIPE_SETS.find(set => set.id === item.key)!.short)}</small></span>${this.#setMap()}</button>`)) : ''}
-      ${blank.length ? this.#group('menuBlank', 'menuBlankHint', html`<div class="line">${blank.map(item => this.#button(item, 'bring'))}</div>`) : ''}
+      ${sets.length ? this.#group('menuSets', 'menuSetsHint', sets.map(item => html`<button type="button" class="set" @click=${item.act}><span><b>${item.label}</b><small>${said(CANVAS_RECIPE_SETS.find(set => set.id === item.key)![this.desk.board!.direct ? 'byHand' : 'short'])}</small></span>${this.#setMap()}</button>`)) : ''}
+      ${blank.length ? this.#group('menuBlank', 'menuBlankHint', html`<div class="line ${blank.length > 6 ? 'four' : ''}">${blank.map(item => this.#button(item, 'bring'))}</div>`) : ''}
       ${brought.length ? this.#group('menuResource', '', html`<div class="line">${brought.map(item => this.#button(item, 'bring'))}</div>`) : ''}</section>`;
   }
   render() {

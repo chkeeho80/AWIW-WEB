@@ -6,6 +6,7 @@ import { runFfmpeg, probeClip } from './director-canvas-join.mjs';
 import { fail } from './app-error.mjs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { SAYS, lineLanguage } from '../shared/spoken-lines.js';
 
 // The model renders on its own frame lattice; the shot is trimmed back to its
 // written length when the film is assembled.
@@ -61,6 +62,9 @@ const speechMatches = (text, heard) => speechMatch(text, heard) >= ([...String(t
 // so what is left is the very last one.
 export const lastFrame = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-sseof', '-0.25', '-i', input, '-update', '1', '-frames:v', '60', output], { signal });
 
+// One frame of a video, counted from its first.
+export const frameAt = (ffmpegPath, input, output, at, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vf', `select=eq(n\\,${at})`, '-frames:v', '1', output], { signal });
+
 // Six moments of a video in one picture, in reading order (left to right, top to bottom), evenly spread over a span of
 // it: [0, 1] is the whole video, [0, 0.5] its first half, [0.5, 1] its second. Two across for a wide video, three across
 // for a tall one, so each moment stays large enough to look at. (Three moments showed where a shot begins and ends;
@@ -86,7 +90,6 @@ export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfm
 // The lines a video card asks to be spoken: what stands in quotes right after a word of speaking.
 // ('He says in Korean: "같이 쓰실래요?"' → ['같이 쓰실래요?']; a quoted sign text is not a line. A sound made with the voice in quotes —
 // 'then laughs softly: "하하"' — is said too, so it is a line: the transcript will hear it.)
-const SAYS = /\b(?:says?|said|asks?|asked|answers?|answered|repl(?:y|ies|ied)|whispers?|shouts?|murmurs?|mutters?|calls?(?: out)?|speaks?|tells?|adds?|continues?|repeats?|repeated|goes on|mumbl(?:es?|ed|ing)|blurts?(?: out)?|snaps?|admits?|protests?|insists?|interrupts?|responds?|retorts?|stammers?|pleads?|narrat(?:es?|or)|voice-?over|laugh(?:s|ed|ing)?|chuckl(?:es?|ed|ing)|giggl(?:es?|ed|ing)|sigh(?:s|ed|ing)?|exclaim(?:s|ed|ing)?|cheer(?:s|ed|ing)?|sings?|sang|hums?|hummed)\b[^"“”\n]{0,320}["“]([^"“”\n]{1,400})["”]/gi;
 export function spokenLines(prompt) { const lines = []; for (const match of String(prompt || '').matchAll(SAYS)) lines.push(match[1].trim()); return lines.filter(Boolean); }
 // The same words with each line written the way the video model reads speech: the speaker marked (S1) and the
 // line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
@@ -103,8 +106,6 @@ export function lineSpeakers(prompt, names = []) { const text = String(prompt ||
 // line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
 // `tags` numbers the speaker of each line in turn when more than one person speaks: (S1), (S2).
 export const nativeLines = (prompt, tags = []) => { let at = 0; return String(prompt || '').replace(SAYS, (whole, line) => `(S${tags[at++] || 1}) ${whole.slice(0, whole.search(/["“]/)).trimEnd()} <d>[${lineLanguage(line)}] ${line.trim()}</d>`); };
-// The language a line is spoken in, as the transcriber names it.
-export const lineLanguage = text => /[가-힯ᄀ-ᇿ㄰-㆏]/.test(text) ? 'Korean' : /[぀-ヿ]/.test(text) ? 'Japanese' : /[一-鿿]/.test(text) ? 'Chinese' : /[A-Za-z]/.test(text) ? 'English' : 'Auto';
 const letters = value => String(value || '').replace(/[^\p{L}\p{N}]/gu, '').length;
 // How long a line takes to say, roughly, and how long its video should then be: the model starts speaking a
 // little into the shot, and a video much longer than its line is filled with speech nobody wrote.

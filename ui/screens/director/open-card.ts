@@ -1,0 +1,264 @@
+// A card made by hand, opened: what it shows stands large in the middle, what it is made of flies in from the left, its words and
+// values are on the right, its takes below, and what is made from it at the far right. The board waits behind, out of focus.
+import { html } from 'lit';
+import { keyed } from 'lit/directives/keyed.js';
+import { repeat } from 'lit/directives/repeat.js';
+import type { Card, Take } from '../../data/director-types.ts';
+import type { EngineCatalog, Person } from '../../data/director-board.ts';
+import { shownTake, takeShown } from '../../data/director-board.ts';
+import { DIRECT_ROLES, kindOf } from '../../../shared/canvas-direct.js';
+import { base, deepFocus, emit, motionReduced } from '../../parts/base.ts';
+import { changeALittle, chooseModelFor, DIRECT_KINDS, editorOf, hasVoice, isSound, makerOf, materials, modelIn, nameOf, outOfDate, plannedSize, rolesOf, say, stopping, unitOf, valuesOf, weavesWords } from './direct.ts';
+import type { DirectKind, Material } from './direct.ts';
+import { JoinClock, joinLook, takeLook } from './join-clock.ts';
+import { joinTall } from './join-line.ts';
+import { openStyles, sideStyles } from './open-card-styles.ts';
+import { Painting } from './painting.ts';
+import { DeskPart, deskStyles } from './part.ts';
+import { facesOf, personShows, picturesOf, shaping, twoOf } from './person-view.ts';
+import type { Tab } from './person-view.ts';
+import type { Bend, Box } from './surface.ts';
+import { Threads } from './threads.ts';
+import type { Thread } from './wires.ts';
+import './open-side.ts';
+import './sheet.ts';
+import './since.ts';
+import './time-line.ts';
+import type { CanvasWeave } from './weave.ts';
+import './weave.ts';
+
+/** Room the app's side menu stands in, in parts of the screen. */
+const SIDE = 5;
+const EASE = 'cubic-bezier(.2, .85, .2, 1)', put = (box: Box) => `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`;
+type Words = HTMLElement & { focusWords(): void };
+
+export class OpenCard extends DeskPart {
+  static properties = { over: { state: true }, choosing: { state: true }, peeking: { type: Boolean, reflect: true }, unfolding: { state: true }, width: { state: true }, height: { state: true }, catalog: { state: true }, media: { state: true }, planning: { state: true }, tab: { state: true }, people: { state: true } };
+  /** The take the pointer rests on: the card is read as it was made then. */
+  declare over: Take | null;
+  /** What to put in is being chosen. */
+  declare choosing: boolean;
+  declare peeking: boolean;
+  declare unfolding: boolean;
+  declare width: number;
+  declare height: number;
+  declare catalog: EngineCatalog | null;
+  /** The video or the sound in the big frame, which the line of time plays. */
+  declare media: HTMLMediaElement | null;
+  /** The next length is being set, though something is made already. */
+  declare planning: boolean;
+  /** A joined film is seen as it would be made now, not as it was made. */
+  /** A new face, or one of the characters kept in the app. */
+  declare tab: Tab;
+  declare people: Person[] | null;
+  static styles = [base, deskStyles, sideStyles, openStyles];
+  readonly #painting = new Painting(() => this.requestUpdate());
+  readonly #size = new ResizeObserver(() => { this.width = this.offsetWidth; this.height = this.offsetHeight; });
+  #threads?: Threads; #clock?: JoinClock;
+  #id = ''; #found = ''; #making = false; #since = ''; #before?: string;
+  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; }
+  protected get live() { return Boolean(this.#card); }
+  get #card(): Card { return this.desk.view.card(this.desk.opened)!; }
+  connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true); }
+  disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); this.#threads?.stop(); this.#threads = undefined; this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
+  #outside = (event: Event) => { if (this.choosing && !event.composedPath().some(row => row instanceof Element && row.matches('.add'))) this.choosing = false; };
+
+  willUpdate() {
+    const { desk } = this, card = this.#card, kind = kindOf(card), making = desk.view.working(card), active = desk.board!.state?.active;
+    if (this.#id !== card.id) {
+      this.over = null; this.choosing = this.peeking = this.unfolding = this.planning = false; this.tab = 'new'; this.#painting.stop(); this.#making = making; this.#clock?.stop();
+      this.#clock = kind === 'join' ? new JoinClock(desk, () => desk.view.card(card.id), id => this.renderRoot.querySelector<HTMLVideoElement>(`video[data-cut="${id}"]`), () => { this.requestUpdate(); this.renderRoot.querySelector('awiw-canvas-join-line')?.requestUpdate(); }) : undefined;
+      this.catalog = null; if (kind === 'image' || kind === 'video') void desk.boards.catalog(kind).then(found => { if (this.#id === card.id) this.catalog = found; }).catch(() => {});
+    }
+    if (making && !this.#making) this.#before = desk.board!.shown?.[card.id];
+    // (Stopped: it shows what it held, and nothing is drawn out.)
+    if (this.#making && !making && desk.view.made(card) && this.#before !== desk.board!.shown?.[card.id]) { this.#clock?.roll(false); if (!motionReduced() && !isSound(card) && kind !== 'person') { this.unfolding = true; setTimeout(() => { this.unfolding = false; }, 8000); } }
+    this.#making = making;
+    if (making) { this.#since = active?.nodeId === card.id ? active.startedAt : ''; this.#painting.stop(); }
+    if (this.over && !desk.board!.takes?.[card.id]?.includes(this.over)) this.over = null;
+  }
+  protected updated() {
+    if (!this.width) return;
+    const card = this.#card, fresh = this.#id !== card.id;
+    this.#id = card.id; this.media = this.renderRoot.querySelector<HTMLMediaElement>('.media'); if (this.#clock) this.#clock.film = this.over ? null : this.media as HTMLVideoElement | null;
+    this.#findTake(); this.#drawThreads(); this.#painting.follow(this.renderRoot.querySelector('canvas.brush'));
+    if (!fresh) return;
+    this.#flyIn();
+    void Promise.resolve().then(() => { const words = hasTakes(this) ? null : this.#words; if (words) words.focusWords(); if (!deepFocus()?.matches('textarea')) this.focus({ preventScroll: true }); });
+  }
+  /** Where this card's words are written. */
+  get #words() { return this.renderRoot.querySelector<Words>('awiw-canvas-sheet, awiw-canvas-person-side') || this.renderRoot.querySelector<Words>('awiw-open-side'); }
+  /** Everything comes from where it stands on the board. */
+  #flyIn() {
+    if (motionReduced()) return;
+    const { surface, view } = this.desk;
+    for (const element of this.renderRoot.querySelectorAll<HTMLElement>('[data-fly]')) {
+      const card = view.card(element.dataset.fly!); if (!card) continue;
+      const box = surface.boxOf(card), [x, y] = surface.toScreen(box.x, box.y), w = box.w * surface.view.k, h = w * this.desk.shape(card), to = { left: element.style.left, top: element.style.top, width: element.style.width, height: element.style.height };
+      element.animate([{ left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' }, to], { duration: 500, easing: EASE });
+    }
+    for (const part of this.renderRoot.querySelectorAll('.side, .under')) part.animate([{ opacity: 0, transform: part.matches('.side') ? 'translateX(18px)' : 'translateY(14px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: EASE });
+  }
+
+  // --- where everything stands ---------------------------------------------
+  /** How tall the frame is for its width. */
+  #ratio() {
+    const { desk } = this, card = this.#card, kind = kindOf(card); if (kind === 'person') return !this.over && twoOf(desk, card, this.tab) || this.over?.build && this.over.bodies?.[this.over.build] ? .75 : 1.5;
+    const size = isSound(card) ? plannedSize(desk, card) : this.over?.size || (desk.media(card) && !(kind === 'join' && this.#seesCuts) ? shownTake(desk.board!, card.id)?.size || desk.media(card)?.size || card.size : null) || plannedSize(desk, card); return size ? size[1] / size[0] : kind === 'image' ? 1 : 9 / 16;
+  }
+  /** What stands under the frame, in parts of the screen: a line of time, or a film's cuts. */
+  #under() { const card = this.#card, kind = kindOf(card); return kind === 'video' ? 7.4 : kind === 'join' ? joinTall(this.#clock!.sounds.length) + 1.4 : isSound(card) ? kind === 'voice' && !this.desk.media(card) ? 3.4 : 8.6 : 0; }
+  #layout() {
+    const { width: W, height: H } = this, card = this.#card, join = kindOf(card) === 'join', u = unitOf(W, H), takes = !join && this.#takes.length > 0, r = this.#ratio(), under = this.#under() * u;
+    const room = H - (takes ? 15.5 : 7) * u - under, w = Math.min(44 * u, room / r), h = w * r, sideW = Math.min(31 * u, W * .32), gap = 3.6 * u, all = w + gap + sideW;
+    const rows = join ? [] : materials(this.desk.board!, card), least = rows.length ? 24 * u : join && this.#takes.length ? 18 * u : 12 * u, x = Math.max(least, Math.min((W - all) / 2 + 2 * u, W - all - 12 * u)), y = Math.max(4 * u, (H - (takes ? 9 * u : 0) - under - h) / 2), big: Box = { x, y, w, h };
+    const each = Math.min(13 * u, (H - 12 * u) / Math.max(1, rows.length) - 1.6 * u), total = rows.length * (each + 1.6 * u) - 1.6 * u, top = (H - total) / 2 - (takes ? 3 * u : 0);
+    const mats = rows.map((row, at) => { const shape = this.desk.shape(row.card), mw = Math.min(each / shape, 11 * u), mh = mw * shape; return { row, box: { x: Math.max(SIDE * u, x - 11.5 * u - mw), y: top + at * (each + 1.6 * u) + (each - mh) / 2, w: mw, h: mh }, into: y + h * (at + .5) / rows.length }; });
+    // (A line of time under a narrow frame still has room to be read along.)
+    const wide = Math.min(Math.max(w, 30 * u), join ? all : w + gap - u), line = { x: join ? x : x + Math.min(0, (w - wide) / 2), y: y + h + 1.3 * u, w: join ? all : wide };
+    return { u, big, mats, line, under, side: { x: x + w + gap, w: sideW }, matsEnd: rows.length ? top + total + .8 * u : H / 2 - u };
+  }
+  /** What it made, without the faces still to choose from. */
+  get #takes(): Take[] { return (this.desk.board!.takes?.[this.#card.id] || []).filter(take => !take.fresh); }
+  /** A film is seen as its cuts lie now: nothing is made yet, or something is otherwise than in the one made. */
+  get #seesCuts() { const take = shownTake(this.desk.board!, this.#card.id); return !this.over && (!take || !this.desk.media(this.#card) || this.#changed(take)); }
+  #changed(take: Take) { const { desk } = this, card = this.#card; return joinLook(desk.board!, card) !== takeLook(take) || outOfDate(desk, card); }
+  #drawThreads() {
+    const [under, over] = this.renderRoot.querySelectorAll<HTMLCanvasElement>('.threads'), { desk, width, height } = this, card = this.#card, { big, mats } = this.#layout(), here = desk.board!;
+    const rows: Thread[] = mats.map(({ row, box, into }) => {
+      const a: [number, number] = [box.x + box.w, box.y + box.h / 2], d: [number, number] = [big.x, into], pull = Math.max(40, (d[0] - a[0]) / 2);
+      return { id: row.wire.id, from: row.card.id, to: card.id, run: [a, [a[0] + pull, a[1]], [d[0] - pull, d[1]], d] as Bend, down: false, faint: false, hot: true, picked: false, colours: desk.strands.of(desk, row.card), start: a, end: d, startWide: box.h, endWide: big.h / mats.length, among: mats.length };
+    });
+    this.#threads ||= new Threads({ get board() { return desk.board; }, get view() { return desk.view; }, picked: new Set<string>(), film: false, surface: { get width() { return width; }, get height() { return height; }, view: { x: 0, y: 0, k: 1 }, toCanvas: at => at } }, under, over);
+    if (here) this.#threads.show(rows, null);
+  }
+
+  // --- the hands -----------------------------------------------------------
+  shut = () => { const { desk } = this, card = this.#card, { prompt, lyrics } = card.settings || {}; if (!hasTakes(this) && !desk.media(card) && !prompt?.trim() && !lyrics?.trim() && !materials(desk.board!, card).length && !desk.view.working(card)) { desk.picked = new Set([card.id]); desk.opened = ''; desk.remove(); } else desk.open(''); };
+  key(event: KeyboardEvent) {
+    const at = event.composedPath()[0], field = at instanceof Element && at.matches('textarea, input'), { desk } = this;
+    if (event.key === 'Escape') { event.preventDefault(); if (this.#painting.on) this.#painting.stop(); else if (this.choosing) this.choosing = false; else { deepFocus()?.blur(); this.shut(); } }
+    else if (event.key === ' ' && !field && !(at instanceof Element && at.matches('button'))) { event.preventDefault(); if (!event.repeat) this.#hold(); }
+    else if (!field && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); desk.undo(); }
+    else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); if (!stopping(desk, this.#card)) this.#make(); }
+  }
+  #peek(on: boolean) { this.peeking = on; emit(this, 'peek', on); }
+  #hold = () => { this.#peek(true); for (const name of ['pointerup', 'pointercancel', 'keyup']) addEventListener(name, () => this.peeking && this.#peek(false), { once: true }); };
+  #make(extra: Record<string, unknown> = {}) { this.over = null; this.planning = false; this.media?.pause(); this.#clock?.roll(false); this.desk.go(this.desk.makeByHand(this.#card, extra)); }
+  /** A result is put back; its words and values too, unless something was written since the one before it. A film's cuts lie again as it was joined. */
+  #choose(take: Take) {
+    const { desk } = this, card = this.#card, board = desk.board!, now = shownTake(board, card.id), cares = (row: Pick<Card, 'care' | 'ownCare'>) => JSON.stringify([row.care || [], row.ownCare || []]), plain = (settings: object = {}) => JSON.stringify(Object.entries(settings).filter(([key, value]) => key !== 'seed' && key !== 'generation' && value !== undefined).sort()); this.over = null; this.planning = false;
+    if (take.wires) {
+      const there = take.wires.filter(wire => desk.view.card(wire.from)); this.#clock!.roll(false);
+      desk.edit(() => { board.wires = [...board.wires.filter(wire => wire.to !== card.id), ...there.map(wire => ({ ...structuredClone(wire), id: crypto.randomUUID(), to: card.id }))]; Object.assign(card, valuesOf(take)); });
+    } else if (now && now !== take && plain(now.settings) === plain(card.settings) && cares(now) === cares(card)) desk.set(card, valuesOf(take));
+    desk.go(desk.boards.take(card.id, take.id));
+  }
+  /** The takes run sideways: the wheel moves along them. */
+  #slide = (event: WheelEvent) => { const strip = event.currentTarget as HTMLElement; if (strip.scrollWidth <= strip.clientWidth || !event.deltaY) return; event.preventDefault(); strip.scrollLeft += event.deltaY; };
+  /** The take the card shows is in sight among many. */
+  #findTake() { const strip = this.renderRoot.querySelector<HTMLElement>('.takes:not(.films)'), at = strip?.querySelector<HTMLElement>('.take.at'), now = this.desk.board!.shown?.[this.#card.id] || ''; if (!strip || !at || this.#found === now) return; this.#found = now; strip.scrollLeft = at.offsetLeft + at.offsetWidth / 2 - strip.clientWidth / 2; }
+  #little = () => { changeALittle(this.desk, this.#card); void this.updateComplete.then(() => this.#words?.focusWords()); };
+  async #mend(field: HTMLInputElement) {
+    const text = field.value.trim(), { desk } = this, card = this.#card, size = shownTake(desk.board!, card.id)?.size || desk.media(card)?.size;
+    if (!this.#painting.any || !size) return desk.toast(say('mendEmpty'), { kind: 'error' });
+    if (!text) return field.focus();
+    const { fileId } = await desk.boards.addFile(await this.#painting.file(size));
+    this.#painting.stop(); await desk.makeByHand(card, { mend: { text, fileId } });
+  }
+  #seen = (event: Event) => {
+    if (this.unfolding) void this.renderRoot.querySelector<CanvasWeave>('.big awiw-canvas-weave')?.unfold(event.target as HTMLImageElement | HTMLVideoElement).then(() => { this.unfolding = false; if (this.media instanceof HTMLVideoElement) this.#play(); });
+  };
+  #play = () => { const line = this.renderRoot.querySelector('awiw-canvas-time-line'), { media } = this; if (line) line.play(); else if (media?.paused) void media.play().catch(() => {}); else media?.pause(); };
+  /** One of the faces is chosen: the rest need not be made any more. */
+  #face = (event: CustomEvent<Take>) => { const { desk } = this, card = this.#card, take = event.detail; desk.go((async () => { if (desk.view.working(card)) await desk.boards.stopMaking(card.id); await desk.boards.take(card.id, take.id); })()); };
+  #character = (event: CustomEvent<Person>) => { const { id, name, pictures } = event.detail; this.desk.edit(() => Object.assign(this.#card, { characterId: id, title: name, pictures })); };
+  #tabbed = (event: CustomEvent<Tab>) => { this.tab = event.detail; if (this.tab === 'mine' && !this.people) this.desk.go(this.desk.boards.people().then(rows => { this.people = rows; })); };
+
+  // --- what is seen --------------------------------------------------------
+  /** A card as a small picture: a sound as it is heard, a person with their body. */
+  #small(card: Card) {
+    const shown = this.desk.media(card); if (!shown) return '';
+    if (isSound(card)) return html`<awiw-canvas-wave .shown=${shown} .count=${48}></awiw-canvas-wave>`;
+    return html`<img src=${shown.thumb || shown.url} alt="" draggable="false">`;
+  }
+  #mat({ row, box, into }: { row: Material; box: Box; into: number }, big: Box) {
+    const { desk } = this, { card, wire, role } = row, name = nameOf(desk, card), roles = rolesOf(card, this.#card), between = big.x - box.x - box.w, x = box.x + box.w + between / 2, y = box.y + box.h / 2 + (into - box.y - box.h / 2) * .55, tint = desk.strands.of(desk, card).lit, body = kindOf(card) === 'person' ? picturesOf(desk, card).body : '';
+    const turn = () => desk.setRole(wire, roles[(roles.indexOf(role) + 1) % roles.length]);
+    return html`<div class="mat" data-fly=${card.id} style="${put(box)};--tint:${tint}"><button type="button" class="picture ${isSound(card) ? 'heard' : ''}" title=${say('openIt', { name })} aria-label=${say('openIt', { name })} @click=${() => desk.open(card.id)}>${this.#small(card)}</button>${body ? html`<img class="also" src=${body} alt="">` : ''}
+        <button type="button" class="round" aria-label=${say('drop', { name })} title=${say('drop', { name })} @click=${() => desk.unwire(wire.from, wire.to)}>×</button></div>
+      <button type="button" class="role" style="left:${x}px;top:${y}px;max-width:calc(${between}px - var(--u) * .6);--tint:${tint}" title=${say('roleHint')} ?disabled=${roles.length < 2} @click=${turn}>${say('role.' + role)}</button>`;
+  }
+  #addTo(at: { x: number; y: number }) {
+    const { desk } = this, card = this.#card, join = kindOf(card) === 'join', can = this.choosing ? desk.standing.filter(row => desk.media(row) && desk.view.canWire(row.id, card.id)).slice(0, 24) : [], from = { id: card.id, side: 'in' as const }, kinds = (Object.keys(DIRECT_KINDS) as DirectKind[]).filter(kind => kind !== 'join' && rolesOf(DIRECT_KINDS[kind] as Card, card).length);
+    const bring = (act: () => void) => { this.choosing = false; act(); }, beside = () => desk.beside(card, 'in', kinds[0] === 'video' ? 'video' : 'image');
+    return html`<div class="add" style="left:${at.x}px;top:${at.y}px">${join ? '' : html`<button type="button" class="quiet" aria-expanded=${this.choosing} @click=${() => { this.choosing = !this.choosing; }}>${say('material')}</button>`}
+      ${this.choosing ? html`<div class="chooser">${can.length ? html`<div class="there">${can.map(row => html`<button type="button" style="--tint:${desk.strands.of(desk, row).lit}" title=${nameOf(desk, row)} aria-label=${nameOf(desk, row)} @click=${() => bring(() => desk.wireUp(row.id, card.id))}>${this.#small(row)}</button>`)}</div>` : ''}
+        <button type="button" @click=${() => bring(() => { desk.picking = { what: 'library', from, at: null }; desk.paint(); })}>${say('fromLibrary')}</button><button type="button" @click=${() => bring(() => desk.chooseFiles(beside(), from))}>${say('fromFile')}</button>
+        ${kinds.map(kind => html`<button type="button" @click=${() => bring(() => desk.addDirect(kind, { card, side: 'in' }))}>${say('newIn', { name: say('kind.' + kind) })}</button>`)}</div>` : ''}</div>`;
+  }
+  #acts() {
+    const { desk } = this, card = this.#card;
+    if (this.#painting.on) { const editor = editorOf(card.settings)?.paint ? modelIn(desk, card, card.settings, true).name : modelIn(desk, card, {}, true).name; return html`<div class="acts on"><p class="tells">${say('mendKeeps')}</p><input class="fix" placeholder=${say('mendWords')} aria-label=${say('mendWords')} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter') desk.go(this.#mend(event.target as HTMLInputElement)); }}><button type="button" title=${say('mendWith', { name: editor })} @click=${() => desk.go(this.#mend(this.renderRoot.querySelector<HTMLInputElement>('.fix')!))}>${say('mendGo')}</button><button type="button" aria-pressed=${this.#painting.erases} @click=${() => this.#painting.swap()}>${say('mendErase')}</button><button type="button" @click=${() => this.#painting.stop()}>${say('mendStop')}</button></div>`; }
+    if (kindOf(card) === 'video') return html`<div class="acts"><button type="button" @click=${this.#little}>${say('do.again')}</button><button type="button" title=${say('do.fromHint')} @click=${() => desk.addDirect('video', { card, side: 'out' })}>${say('do.from')}</button></div>`;
+    if (kindOf(card) !== 'image') return '';
+    return html`<div class="acts"><button type="button" @click=${this.#little}>${say('do.again')}</button><button type="button" @click=${() => this.#make({ enlarge: true })}>${say('do.enlarge')}</button><button type="button" @click=${() => this.#painting.start()}>${say('do.mend')}</button></div>`;
+  }
+  /** What the big frame holds, by what the card is. */
+  #inside(card: Card, kind: string) {
+    const { desk, over: take } = this, shown = take ? takeShown(desk.board!, take) : desk.media(card), busy = desk.view.working(card);
+    if (kind === 'person') return html`<awiw-canvas-person-view .desk=${desk} .card=${card} .take=${take} .tab=${this.tab} .people=${this.people} @face=${this.#face} @character=${this.#character}></awiw-canvas-person-view>`;
+    if (isSound(card)) return html`${shown ? keyed(shown.key, html`<audio class="media" src=${shown.url} preload="auto"></audio>`) : ''}${busy && !take ? '' : html`<awiw-canvas-sheet .desk=${desk} .card=${card} .take=${take} .media=${this.media}></awiw-canvas-sheet>`}`;
+    if (kind === 'join' && this.#seesCuts) { const cuts = this.#clock!.cuts.filter(cut => cut.shown); return cuts.length ? repeat(cuts, cut => cut.shown!.key + cut.card.id, cut => html`<video class="cut" data-cut=${cut.card.id} src=${cut.shown!.url} preload="auto" playsinline @loadeddata=${() => this.#clock!.show()} @click=${() => this.#clock!.roll()}></video>`) : busy ? '' : html`<i class="glow"></i><p class="ask">${say('ask.join')}</p>`; }
+    if (shown?.kind === 'video') return keyed(shown.key, html`<video class="media" src=${shown.url} poster=${shown.thumb || ''} preload="auto" playsinline ?loop=${kind === 'join'} .muted=${Boolean(take)} ?autoplay=${Boolean(take)} @loadeddata=${this.#seen} @click=${this.#play}></video>`);
+    if (shown) return html`<img src=${shown.url} alt=${nameOf(desk, card)} draggable="false" @load=${this.#seen}>`;
+    return busy ? '' : html`<i class="glow"></i>${card.settings?.prompt ? '' : html`<p class="ask">${say('ask.' + kind)}</p>`}`;
+  }
+  #big(box: Box) {
+    const { desk } = this, card = this.#card, kind = kindOf(card), busy = desk.view.working(card), take = this.over, own = desk.view.result(card), being = kind === 'person' && Boolean(shaping(desk, card)), weaving = !take && (busy || this.unfolding), faces = kind === 'person' && facesOf(desk, card).length;
+    const weave = weaving ? html`<awiw-canvas-weave class=${being ? 'half' : ''} ?apart=${!faces} .desk=${desk} .card=${card} .since=${this.#since || (this.unfolding ? new Date().toISOString() : '')} .usual=${desk.view.usualSeconds(card)} .words=${weavesWords(desk, card)}></awiw-canvas-weave>` : '';
+    return html`<div class="big ${this.unfolding && !take ? 'unfolding' : ''}" data-fly=${card.id} style=${put(box)}>${kind === 'person' ? html`${weave}${this.#inside(card, kind)}` : html`${this.#inside(card, kind)}${weave}`}
+      ${busy && !take ? html`<div class="clock">${this.#since ? html`<awiw-canvas-since .from=${this.#since}></awiw-canvas-since>` : html`<small>${say('waits')}</small>`}${own?.of ? html`<small>${say('doing', { n: (own as { at?: unknown }).at as number + 1, of: own.of })}</small>` : ''}</div>` : ''}
+      ${this.#painting.on ? html`<canvas class="brush" @pointerdown=${this.#painting.stroke} @pointermove=${this.#painting.stroke} @pointerup=${this.#painting.stroke} @pointercancel=${this.#painting.stroke} @wheel=${this.#painting.wheel}></canvas><i class="ring" style="${box.w > box.h ? 'width' : 'height'}:${this.#painting.wide * 100}%"></i>` : ''}
+      ${shownTake(desk.board!, card.id) && !busy && !take && !this.unfolding ? this.#acts() : ''}</div>`;
+  }
+  /** What stands under the frame. */
+  #line({ x, y, w }: { x: number; y: number; w: number }) {
+    const { desk } = this, card = this.#card, kind = kindOf(card), at = `left:${x}px;top:${y}px;width:${w}px`;
+    if (kind === 'join') return html`<awiw-canvas-join-line class="under" style=${at} .desk=${desk} .card=${card} .clock=${this.#clock} @add=${() => { this.choosing = true; }}></awiw-canvas-join-line>`;
+    if (kind !== 'video' && !isSound(card)) return '';
+    const recipe = kind === 'video' ? this.catalog?.recipes?.find(row => row.id === makerOf(desk, card)) : undefined, limits = recipe?.limits?.frames ? { frames: recipe.limits.frames, fps: recipe.defaults?.fps || 24 } : null;
+    return html`<awiw-canvas-time-line class="under ${w < 36 * unitOf(this.width, this.height) ? 'narrow' : ''}" style=${at} .desk=${desk} .card=${card} .take=${this.over} .media=${this.media} .limits=${limits} .planning=${this.planning} @planned=${() => { this.planning = false; }} @sing=${(event: CustomEvent<object>) => this.#make({ sing: event.detail })} @little=${this.#little}></awiw-canvas-time-line>`;
+  }
+  #side() {
+    const { desk } = this, card = this.#card, kind = kindOf(card), make = (event: CustomEvent<Record<string, unknown>>) => this.#make(event.detail), model = () => chooseModelFor(desk, card, this.renderRoot.querySelector<HTMLElement>('.big')!), take = shownTake(desk.board!, card.id);
+    if (kind === 'person') return html`<awiw-canvas-person-side .desk=${desk} .card=${card} .tab=${this.tab} @make=${make} @model=${model} @tab=${this.#tabbed} @grow=${() => desk.go(desk.growPerson(card))}></awiw-canvas-person-side>`;
+    return html`<awiw-open-side .desk=${desk} .card=${card} .over=${this.over} .catalog=${this.catalog} .planning=${this.planning} .look=${!take ? '' : kind === 'join' && this.#changed(take) ? 'new' : 'same'} @make=${make} @model=${model} @plan=${(event: CustomEvent<boolean>) => { this.planning = event.detail; }}></awiw-open-side>`;
+  }
+  #strip(box: Box, u: number, under: number) {
+    const { desk } = this, card = this.#card, takes = this.#takes, now = desk.board!.shown?.[card.id], join = kindOf(card) === 'join', sound = isSound(card);
+    if (!takes.length || kindOf(card) === 'person' && personShows(desk, card, this.tab) === 'faces') return '';
+    const at = join ? `left:${SIDE * u}px;width:${10 * u}px;top:${5 * u}px;height:${Math.max(6 * u, box.y + box.h - 5 * u)}px` : `left:${box.x - 3 * u}px;width:${box.w + 6 * u}px;top:${box.y + box.h + under + 1.2 * u}px`;
+    return html`<div class="takes ${join ? 'films' : ''}" style=${at} @pointerleave=${() => { this.over = null; }} @wheel=${join ? null : this.#slide}>${repeat(takes, take => take.id, (take, at) => { const shown = takeShown(desk.board!, take); return html`<span class="take ${sound ? 'sound' : ''} ${take.id === now ? 'at' : ''}" style="--tone:var(--canvas-${kindOf(card)})"><button type="button" aria-label=${say('take', { n: at + 1 })} aria-pressed=${take.id === now} style=${sound || join ? '' : `aspect-ratio:${take.size ? take.size.join('/') : '1'}`}
+          @pointerenter=${() => { this.over = take.id === now ? null : take; }} @click=${() => this.#choose(take)}>${sound ? html`<awiw-canvas-wave .shown=${shown} .count=${36}></awiw-canvas-wave>` : html`<img src=${shown.thumb!} alt="" loading="lazy">`}${take.did ? html`<em>${say('did.' + take.did)}</em>` : ''}</button>${takes.length > 1 ? html`<button type="button" class="round" aria-label=${say('drops', { n: at + 1 })} title=${say('drops', { n: at + 1 })} @click=${() => { this.over = null; desk.go(desk.boards.take(card.id, take.id, true)); }}>×</button>` : ''}</span>`; })}
+      ${takes.length > 1 && !join ? html`<button type="button" class="quiet out" @click=${() => desk.go(desk.takeOut(card, shownTake(desk.board!, card.id)!).then(() => desk.toast(say('outSaid'))))}>${say('out')}</button>` : ''}</div>`;
+  }
+  #uses(x: number) {
+    const { desk } = this, card = this.#card, rows = desk.view.outputs(card), person = kindOf(card) === 'person', next = !desk.media(card) ? [] : (Object.keys(DIRECT_KINDS) as DirectKind[]).filter(kind => rolesOf(card, DIRECT_KINDS[kind] as Card).length && (!person || kind === 'voice' && hasVoice(desk, card)));
+    return html`<nav class="uses" style="left:${x}px" aria-label=${say('uses')}>${rows.map(row => { const busy = desk.view.working(row), old = !busy && outOfDate(desk, row); return html`<button type="button" class=${old ? 'old' : ''} @click=${() => desk.open(row.id)}><span class=${isSound(row) ? 'heard' : ''} style="aspect-ratio:${(1 / desk.shape(row)).toFixed(4)};--tint:${desk.strands.of(desk, row).lit}">${this.#small(row)}</span><b class="cut">${nameOf(desk, row)}</b><small>${busy ? say('making') : old ? say('stale') : ''}</small></button>`; })}
+      ${next.length ? html`<div class="next"><small>${say('next')}</small>${next.map(kind => html`<button type="button" class="quiet" @click=${() => desk.addDirect(kind, { card, side: 'out' })}>+ ${say('kind.' + kind)}</button>`)}</div>` : ''}</nav>`;
+  }
+  render() {
+    if (!this.width) return '';
+    const { desk } = this, { u, big, mats, line, under, side, matsEnd } = this.#layout(), card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : this.height - 7 * u;
+    return html`<div class="all" role="dialog" aria-label=${nameOf(desk, card)}>
+      <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: line.x + line.w - 18 * u, y: line.y - .6 * u } : { x: Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
+      ${this.#big(big)}<canvas class="threads"></canvas>
+      <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${this.#uses(Math.min(side.x + side.w + 4 * u, this.width - 8.4 * u))}
+      <button type="button" class="pill peek" title=${say('peekHint')} @pointerdown=${this.#hold}>${say('peek')}</button>
+      <button type="button" class="pill shut" @click=${this.shut}>${say('close')}</button></div>`;
+  }
+}
+const hasTakes = (from: OpenCard) => Boolean(from.desk.board!.takes?.[from.desk.opened]?.length);
+customElements.define('awiw-canvas-open-card', OpenCard);
+declare global { interface HTMLElementTagNameMap { 'awiw-canvas-open-card': OpenCard } }

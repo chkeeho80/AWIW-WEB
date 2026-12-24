@@ -12,7 +12,8 @@ export const PICTURE_RECIPE = 'krea2-turbo', SONG_RECIPE = 'yue2', SOUND_RECIPE 
 export const VIDEO_WAYS = Object.freeze({ 'fasth3-omni': 'reference', 'minimax-h3': 'image' });
 
 const same = (a, b) => String(a || '').replaceAll('\\', '/').toLowerCase() === String(b || '').replaceAll('\\', '/').toLowerCase();
-/** What a list a card is chosen from is called: a picture made from other pictures has its own. */
+/** What a list a card is chosen from is called: a picture made from other pictures has its own.
+ * @returns {'edit'|'image'|'music'|'video'} */
 export const choiceKind = (card, pictures) => card.kind === 'image' ? pictures ? 'edit' : 'image' : card.kind === 'audio' ? 'music' : 'video';
 
 /** One entry of a list by its id, or by its name when only one is called so. */

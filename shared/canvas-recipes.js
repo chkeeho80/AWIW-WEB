@@ -51,6 +51,8 @@ export const CANVAS_RECIPE_SETS = Object.freeze([
     wires: [['face', 'upper'], ['face', 'video'], ['upper', 'video'], ['outfit', 'video']],
     label: { en: 'One person + a video', ko: '인물 한 명 + 영상' },
     short: { en: 'Makes a face close-up, the upper body and the clothes alone, wired into a video card', ko: '얼굴 클로즈업 · 상반신 · 의상만 세 장을 만들고, 영상 카드에 미리 연결해요' },
+    // (On a canvas of cards made by hand a person is one card: their face, and their build when it is asked for.)
+    byHand: { en: 'A person card and the clothes alone, wired into a video card', ko: '인물 카드와 의상 카드를 놓고, 영상 카드에 미리 연결해요' },
   },
 ]);
 

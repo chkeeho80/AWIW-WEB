@@ -156,7 +156,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
   // ---------- Director ----------
   const director = new Page(async () => {
     const [{ createDirectorCanvas }, memory] = await Promise.all([import('../director/index.ts'), guests.memory()]);
-    const canvas = createDirectorCanvas({ toast, iconPath, ...memory.director });
+    const canvas = createDirectorCanvas({ toast, iconPath, growPerson: hand(() => createCharacter, 'composer/character-studio', 'startFrom'), ...memory.director });
     let shown = '';
     // Film and Canvas are two views of the same board: moving between them turns it, and another board draws it afresh.
     return (host, { leaf, params }) => {

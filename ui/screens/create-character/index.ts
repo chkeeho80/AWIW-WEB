@@ -140,6 +140,14 @@ export function mount(host:HTMLElement,ctx:CharacterContext,options:{characterId
   const screen=new CreateCharacter();host.replaceChildren(screen);
   const ready=screen.start(ctx,options);
   return {ready,unmount:()=>screen.remove(),openWork:async(value:unknown)=>{await ready;return screen.session.p.openWork(value)},
+    /** A face made elsewhere begins a new character: it stands among the faces, still to be chosen. */
+    startFrom:async({assetId,name}:{assetId:string;name:string})=>{
+      await ready;const {p,cs}=screen.session,draft=p.addDraft();if(!draft)return false;
+      Object.assign(draft,{name});
+      const taken=await p.chooseAsset('',{assetId,name},()=>true,screen.session.signal);
+      if(taken){cs.candidateLook=assetId;cs.viewStep=1;screen.requestUpdate()}
+      return taken;
+    },
     receiveEditedAsset:async(value:Parameters<CharacterSession['p']['receiveEditedAsset']>[0])=>{
       await ready;return screen.session.p.receiveEditedAsset(value)
     }};

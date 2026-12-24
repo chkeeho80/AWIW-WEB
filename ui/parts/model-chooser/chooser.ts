@@ -43,9 +43,9 @@ export const modelTitle = (choice: ModelChoice) => choice.engine === '' ? tr('au
 const usable = (choice: ModelChoice) => !choice.why || Boolean(choice.open);
 
 /** The round picture and the name of the model in use, as the button that opens the chooser. */
-export const modelFace = (choice: ModelChoice | null, name = choice ? modelTitle(choice) : '') =>
-  html`<i class="model-face" style="--tone:var(${toneOf(choice?.family)});${choice?.picture ? `background:url(${JSON.stringify(choice.picture).replaceAll('"', "'")}) center 22% / cover` : ''}"></i><span class="cut">${name}</span>`;
-export const modelFaceStyles = css`.model-face { flex: none; display: inline-block; width: 22px; height: 22px; border-radius: var(--radius-50pct); background: repeating-conic-gradient(var(--tone) 0 7deg, color-mix(in srgb, var(--tone) 30%, var(--canvas-ground)) 9deg 22deg, var(--tone) 24deg); }`;
+export const modelDot = (choice: ModelChoice | null) => html`<i class="model-face" style="--tone:var(${toneOf(choice?.family)});${choice?.picture ? `background:url(${JSON.stringify(choice.picture).replaceAll('"', "'")}) center 22% / cover` : ''}"></i>`;
+export const modelFace = (choice: ModelChoice | null, name = choice ? modelTitle(choice) : '') => html`${modelDot(choice)}<span class="cut">${name}</span>`;
+export const modelFaceStyles = css`.model-face { flex: none; display: inline-block; width: var(--model-face, 22px); height: var(--model-face, 22px); border-radius: var(--radius-50pct); background: repeating-conic-gradient(var(--tone) 0 7deg, color-mix(in srgb, var(--tone) 30%, var(--canvas-ground)) 9deg 22deg, var(--tone) 24deg); }`;
 export const modelChipLabel = (name: string) => tr('chip', { name });
 
 class ModelChooser extends AskWindow<void> {

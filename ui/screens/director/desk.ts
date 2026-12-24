@@ -3,8 +3,11 @@
 import { DirectorAi } from '../../data/director-ai.ts';
 import { angleUrl, assetUrl, DirectorBoards, fileUrl, opaque, shownBy, takesFile } from '../../data/director-board.ts';
 import { isAbort } from '../../data/live.ts';
-import type { Card, Group, Kind, Shown, Size } from '../../data/director-types.ts';
+import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, Wire } from '../../data/director-types.ts';
 import type { Recall, SavedFile } from '../../data/director-board.ts';
+import { changeRole, wireRole } from '../../../shared/canvas-direct.js';
+import { DIRECT_KINDS, plannedSize, startingCard, valuesOf } from './direct.ts';
+import type { DirectKind } from './direct.ts';
 import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes.js';
 import { BoardView, nearestRatio, RATIOS, WIDTH } from './rules.ts';
 import { FilmClock } from './sound-rules.ts';
@@ -23,13 +26,15 @@ type AddMenu = { screen: Point; at: Point | null; from: From | null };
 export type Look = { what: 'faces' | 'views' | 'angles' | 'takes'; card: string; at: string };
 type Picking = { what: 'library' | 'character'; from: From | null; at: Point | null };
 type Peek = { shown: Shown; label: string; ratio: number; near: DOMRect };
-type AddOptions = { from?: From | null; file?: SavedFile | null; props?: Partial<Card>; keep?: boolean };
+type AddOptions = { from?: From | null; file?: SavedFile | null; props?: Partial<Card>; keep?: boolean; make?: DirectKind };
 type Toast = (text: string, options?: { kind?: 'error' }) => void;
 type RecallHooks = {
   board: () => unknown; selected: () => Card | null; checkpoint: () => void; touch: () => void; paint: () => void;
   request: (path: string, body?: unknown, headers?: Record<string, string>) => Promise<unknown>;
 };
-export type DeskOptions = { toast: Toast; storage?: Storage | null; fetcher?: typeof fetch; pollMs?: number; iconPath?: (name: string) => string; recallFor?: (hooks: RecallHooks) => Recall };
+export type DeskOptions = { toast: Toast; storage?: Storage | null; fetcher?: typeof fetch; pollMs?: number; iconPath?: (name: string) => string; recallFor?: (hooks: RecallHooks) => Recall;
+  /** Opens Create › Character with a new character beginning on this face. */
+  growPerson?: (face: { assetId: string; name: string }) => Promise<unknown> };
 
 type Recipe = { kind: Kind; prompt: string; label: { en: string; ko: string }; ratio?: string; recipeId?: string };
 const recipeProps = ({ label, prompt, ratio, recipeId }: Recipe): Partial<Card> => ({ title: said(label), prompt, ...(ratio ? { ratio } : {}), ...(recipeId ? { recipeId } : {}) });
@@ -58,6 +63,8 @@ export class Desk {
   /** The video card a frame strip is open under: the frame it is held on, its frame rate once read, and the piece marked. */
   strip: { id: string; frame?: number; fps?: number; from?: number; to?: number } | null = null;
   trimming = '';
+  /** The card made by hand that is opened over the board. */
+  opened = '';
   soundOpen = false;
   film = false;
   /** How long the videos seen here really are, by their key. */
@@ -128,7 +135,7 @@ export class Desk {
   songOf(card: Card) { return this.view.songOf(card, Boolean(this.media(card))); }
   groupName(group: Group) { return group.name || tr(group.virtual ? 'stagePicturesName' : 'group'); }
   /** Height over width: what it shows, or what it is to be. */
-  shape(card: Card) { const [w, h] = card.size || this.media(card)?.size || RATIOS[card.ratio || ''] || RATIOS['16:9']; return h / w; }
+  shape(card: Card) { const [w, h] = card.size || this.media(card)?.size || plannedSize(this, card) || RATIOS[card.ratio || ''] || RATIOS['16:9']; return h / w; }
   /** The pictures a made picture's faces were drawn from. */
   facesFrom(card: Card) {
     const own = this.view.result(card);
@@ -156,7 +163,7 @@ export class Desk {
   #boardChanged(fresh: boolean, asks: boolean) {
     if (this.board) {
       if (fresh) {
-        this.picked = new Set(); this.wire = ''; this.menu = null; this.look = null; this.large = ''; this.strip = null; this.trimming = ''; this.stage = ''; this.unused = null;
+        this.picked = new Set(); this.wire = ''; this.menu = null; this.look = null; this.large = ''; this.opened = ''; this.strip = null; this.trimming = ''; this.stage = ''; this.unused = null;
         this.takesOpen.clear(); this.surface.heights.clear(); this.talk.reset(); this.toFit = {};
         // A canvas with cards and nothing of a film yet opens on its cards.
         if (this.film && this.board.nodes.length && this.board.preset?.id !== 'shorts') this.film = new FilmClock(this, this.view.soundJoin()).rows.some(row => row.made);
@@ -193,6 +200,7 @@ export class Desk {
   /** Brings a card (and the one it goes into) into view on the canvas, picked. */
   show(id: string, to = '') {
     const card = this.board && this.view.card(id);
+    if (card && this.board!.direct) this.opened = '';
     if (!card || to && !this.view.outputs(card).some(row => row.id === to)) return false;
     this.film = false; this.picked = new Set(to ? [id, to] : [id]); this.toFit = { ids: [...this.picked] }; this.paint();
     return true;
@@ -235,12 +243,13 @@ export class Desk {
     this.toast(tr('canvasFull', { limit: limit.toLocaleString() }), { kind: 'error' });
     return true;
   }
-  add(kind: Kind, at: Point, { from = null, file = null, props, keep = false }: AddOptions = {}) {
+  add(kind: Kind, at: Point, { from = null, file = null, props, keep = false, make }: AddOptions = {}) {
     if (this.#full()) return null;
     if (!keep) this.boards.checkpoint();
     const board = this.board!, source = from ? this.view.card(from.id) : undefined, seen = source && source.kind !== 'text' ? source : undefined;
     const card: Card = { id: uid(), kind, title: file ? nameOf(file) : '', x: Math.round(at[0]), y: Math.round(at[1]), w: WIDTH[kind] };
-    if (kind === 'text') card.text = '';
+    if (board.direct) Object.assign(card, file ? { fileId: file.fileId, size: file.size } : props ? {} : startingCard(make || kind as DirectKind));
+    else if (kind === 'text') card.text = '';
     else {
       card.prompt = '';
       if (kind === 'audio') Object.assign(card, { lyrics: '', mode: 'voice', seconds: 60 });
@@ -255,12 +264,15 @@ export class Desk {
       if (file) card.fileId = file.fileId;
     }
     Object.assign(card, props);
+    // (A sound brought in is taken for a song until its card says what it is.)
+    if (board.direct && kind === 'audio') card.mode ||= 'music';
     board.nodes.push(card);
     if (!from && !file && !props && !keep) this.boards.recall?.fresh(card);
     this.#view = null;
-    if (from && source) { const [a, b] = from.side === 'out' ? [source.id, card.id] : [card.id, source.id]; if (this.view.canWire(a, b)) board.wires.push({ id: uid(), from: a, to: b }); }
+    if (from && source) { const [a, b] = from.side === 'out' ? [source.id, card.id] : [card.id, source.id]; if (this.view.canWire(a, b)) this.#wire(a, b); }
     if (!file && !props) this.blank = card.id;
-    this.menu = null; this.boards.touch(); this.pick([card.id]);
+    this.menu = null; this.boards.touch(); if (board.direct && !file && !props) this.opened = card.id;
+    this.pick([card.id]);
     return card;
   }
   /** Where a card made from another lands: to its right (or left when it feeds it), in the first empty place. */
@@ -271,22 +283,26 @@ export class Desk {
   /** Where the add window puts something: the spot it was opened at, beside the card it was opened from, or the middle. */
   placeFor(kind: Kind, menu: Pick<AddMenu, 'at' | 'from'> | null = this.menu): Point {
     const source = menu?.from ? this.view.card(menu.from.id) : undefined;
-    return menu?.at || (source ? this.beside(source, menu!.from!.side, kind) : this.surface.centre());
+    return menu?.at || (source ? this.beside(source, menu!.from!.side, kind) : this.surface.freeSpot(...this.surface.centre(), WIDTH[kind], WIDTH[kind] * .6 + 26));
   }
   addHere(kind: Kind, props?: Partial<Card>) { return this.add(kind, this.placeFor(kind), { from: this.menu?.from, props }); }
   addNext(card: Card, kind: Kind) { return this.add(kind, this.beside(card, 'out', kind), { from: { id: card.id, side: 'out' } }); }
+  /** A card of one's own to make something on: where the add window was opened, or beside the card it goes with. */
+  addDirect(make: DirectKind, by?: { card: Card; side: Side }) { const { kind } = DIRECT_KINDS[make]; return this.add(kind, by ? this.beside(by.card, by.side, kind) : this.placeFor(kind), { from: by ? { id: by.card.id, side: by.side } : this.menu?.from, make }); }
   openMenu(screen: Point, at: Point | null, from: From | null = null) { this.menu = { screen, at, from }; this.boardsOpen = false; this.paint(); }
   /** A card from a recipe: its model, shape and words filled in, the first [blank] ready to type over. */
   addRecipe(id: string) {
     const recipe = canvasRecipe(id) as Recipe | null;
     if (!recipe?.prompt) { this.addHere('image'); return; }
-    const card = this.addHere(recipe.kind, recipeProps(recipe));
-    if (card) { this.blank = card.id; this.paint(); }
+    const card = this.addHere(recipe.kind, this.board!.direct ? { title: said(recipe.label), ...startingCard(recipe.kind as DirectKind, recipe) } : recipeProps(recipe));
+    if (card && this.board!.direct) this.open(card.id);
+    else if (card) { this.blank = card.id; this.paint(); }
   }
   /** The recipes' one set, laid out and wired into a video card. */
   addRecipeSet(id: string) {
     const set = CANVAS_RECIPE_SETS.find(row => row.id === id);
     if (!set || this.#full(set.cards.length + 1)) return;
+    if (this.board!.direct) return this.#personSet(set);
     const [x, y] = this.menu?.at || this.surface.centre(), w = WIDTH.image, tall = Math.round(w * 4 / 3) + 86, step = w + 120, made = new Map<string, Card>();
     const spots: Record<string, Point> = { face: [x, y], upper: [x + step, y], outfit: [x + step, y + tall + 80], video: [x + step * 2, y + Math.round(tall / 2)] };
     const put = (key: string, kind: Kind, props: Partial<Card>) => { const card = this.add(kind, this.surface.freeSpot(...spots[key], w, tall), { keep: true, props }); if (card) made.set(key, card); };
@@ -297,9 +313,37 @@ export class Desk {
     const face = made.get('face');
     this.boards.touch(); this.blank = face?.id || ''; this.pick(face ? [face.id] : []);
   }
+  /** The same set where cards are made by hand: the person, what they wear, and the video of them. */
+  #personSet({ label, video }: (typeof CANVAS_RECIPE_SETS)[number]) {
+    const [x, y] = this.menu?.at || this.surface.centre(), step = WIDTH.image + 120, outfit = canvasRecipe('outfit') as Recipe; this.boards.checkpoint();
+    const put = (kind: DirectKind, at: Point, by: Parameters<typeof startingCard>[1] = {}, title = '') => this.add(DIRECT_KINDS[kind].kind, this.surface.freeSpot(...at, WIDTH.image, 420), { keep: true, props: { title, ...startingCard(kind, by) } })!;
+    const person = put('person', [x, y]), clothes = put('image', [x, y + 480], outfit, said(outfit.label)), film = put('video', [x + step, y + 120], { prompt: video.prompt });
+    this.#wire(person.id, film.id); this.#wire(clothes.id, film.id); this.board!.wires.at(-1)!.role = 'ref'; film.title = said(label); this.boards.touch(); this.open(person.id);
+  }
   wireUp(from: string, to: string) {
     if (!this.view.canWire(from, to)) { this.toast(tr('cannotWire'), { kind: 'error' }); return this.paint(); }
-    this.edit(() => this.board!.wires.push({ id: uid(), from, to }));
+    this.edit(() => this.#wire(from, to));
+  }
+  #wire(from: string, to: string) {
+    const wire: Wire = { id: uid(), from, to }, { direct, nodes, wires } = this.board!, card = (id: string) => nodes.find(row => row.id === id)!;
+    if (direct) wire.role = wireRole(wire, card(from), card(to), wires) as Role;
+    wires.push(wire);
+  }
+  // --- cards made by hand --------------------------------------------------
+  open(id: string) { this.opened = id; if (id) this.picked = new Set([id]); this.paint(); }
+  setValues(card: Card, values: Partial<Settings>) { this.set(card, { settings: { ...card.settings, ...values } }); }
+  /** What something is for is changed; where only one can be that, the two change places. */
+  setRole(wire: Wire, role: Role) { const { wires, nodes } = this.board!; this.edit(() => changeRole(wires, wire, role, (id: string) => nodes.find(row => row.id === id)!)); }
+  /** What a sound brought in is: what it goes into takes it as that, and what cannot lets go of it. */
+  setSoundKind(card: Card, mode: string) {
+    const board = this.board!; this.edit(() => { card.mode = mode; for (const wire of board.wires.filter(row => row.from === card.id)) { const role = wireRole({ id: wire.id }, card, board.nodes.find(row => row.id === wire.to)!, board.wires) as Role | null; if (role) wire.role = role; else board.wires = board.wires.filter(row => row !== wire); } });
+  }
+  async makeByHand(card: Card, extra: Record<string, unknown> = {}) { if (!this.view.working(card)) await this.boards.make(card.id, extra); }
+  /** One of its takes put on a card of its own, wired to the same things. */
+  async takeOut(card: Card, take: Take) {
+    const board = this.board!, id = uid(), [x, y] = this.surface.freeSpot(card.x, card.y + this.surface.boxOf(card).h + 60, card.w, this.surface.boxOf(card).h), wires = board.wires.filter(wire => wire.to === card.id);
+    this.edit(() => { board.nodes.push({ ...structuredClone(card), ...valuesOf(take), id, x, y }); for (const wire of wires) board.wires.push({ ...wire, id: uid(), to: id }); this.boards.copyResult(card.id, id); });
+    await this.boards.take(id, take.id);
   }
   unwire(from: string, to: string) { this.edit(() => { this.board!.wires = this.board!.wires.filter(wire => !(wire.from === from && wire.to === to)); }); }
   /** A joining card's clips change places: the order is the order their lines were drawn in. */
@@ -412,8 +456,9 @@ export class Desk {
     for (const card of this.pickedCards.filter(row => row.kind === 'video' && this.media(row)).sort((a, b) => a.y - b.y)) { const line = rows.find(row => Math.abs(row[0].y - card.y) < 120); if (line) line.push(card); else rows.push([card]); }
     const order = rows.flatMap(line => line.sort((a, b) => a.x - b.x));
     if (order.length < 2) return;
-    const last = order.reduce((far, card) => card.x + card.w > far.x + far.w ? card : far), made = this.add('video', this.beside(last, 'out', 'video'), { props: { mode: 'join', title: tr('joinTitle'), ratio: order[0].ratio || '16:9' } });
+    const last = order.reduce((far, card) => card.x + card.w > far.x + far.w ? card : far), made = this.add('video', this.beside(last, 'out', 'video'), this.board!.direct ? { props: { ...startingCard('join'), title: tr('joinTitle') } } : { props: { mode: 'join', title: tr('joinTitle'), ratio: order[0].ratio || '16:9' } });
     if (!made) return;
+    if (this.board!.direct) { for (const card of order) this.#wire(card.id, made.id); this.boards.touch(); return this.open(made.id); }
     for (const card of order) this.board!.wires.push({ id: uid(), from: card.id, to: made.id });
     this.boards.touch(); this.paint();
     await this.make(made);
@@ -455,6 +500,12 @@ export class Desk {
     const { assetId, kind } = await this.boards.assetOf(card.id);
     if (!assetId) return this.toast(tr('assetNotListed'));
     location.hash = `#assets/${kind === 'image' ? 'images' : kind === 'video' ? 'videos' : 'music'}?asset=${encodeURIComponent(assetId)}`;
+  }
+
+  /** The person's face goes on to Create › Character, to be made a character of the app. */
+  async growPerson(card: Card) {
+    const { assetId } = await this.boards.assetOf(card.id); if (!assetId) return this.toast(tr('assetNotListed'));
+    await this.options.growPerson?.({ assetId, name: card.title });
   }
 
   // --- tidying -------------------------------------------------------------

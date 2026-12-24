@@ -1,0 +1,261 @@
+// Cards a person makes by hand on a canvas: what the card shows is what is made. The values are those of the Create screens and go
+// to the same services; nothing is added, changed, chosen or made again that the card does not say.
+import { fail } from './app-error.mjs';
+import { videoPresetSettings } from './model-presets.mjs';
+import { EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, needsEnglish, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent } from '../shared/canvas-direct.js';
+import { planRepaint, planSong, planSound, planSpeech } from './canvas-direct-sound.mjs';
+import { planJoin, makeJoin } from './canvas-direct-join.mjs';
+import { personPictures, planBody, planFace } from './canvas-direct-person.mjs';
+import { FACES } from '../shared/canvas-direct-person.js';
+import { samplingProfileLoras } from '../shared/composer-video-sampling.js';
+import { linesSaid } from '../shared/canvas-direct-sound.js';
+import { spoken } from '../shared/spoken-lines.js';
+
+/** The pictures of a card in the order they are sent: the one to change first, a person as a face and, when there is one, a build. */
+export function pictureParts(inputs) {
+  const parts = inputs.filter(row => ['base', 'ref', 'person'].includes(row.role)).flatMap(({ role, name, item, body }) => role === 'person'
+    ? [{ as: 'person', name, item }, ...(body ? [{ as: 'body', name, item: body }] : [])] : [{ as: role, name, item }]);
+  return [...parts.filter(part => part.as === 'base'), ...parts.filter(part => part.as !== 'base')];
+}
+
+/** What a picture card asks for, or why it cannot be made. Reads nothing and starts nothing. */
+export function planPicture(card, inputs, seed) {
+  const settings = card.settings || {}, parts = pictureParts(inputs), words = wordsSent({ kind: 'image', text: settings.prompt, care: card.care, own: card.ownCare, parts });
+  if (!settings.prompt?.trim()) throw fail(409, 'Write what this card should make.', 'canvas_no_words');
+  const kept = { ...settings, generation: { ...settings.generation, seed: card.lock && Number.isSafeInteger(settings.generation?.seed) ? settings.generation.seed : seed } };
+  if (!parts.length) { const { editEngine: _engine, editSteps: _steps, resize: _resize, ...body } = kept; return { way: 'image', words, settings: kept, body: { ...body, prompt: words } }; }
+  const engine = settings.editEngine || EDITOR, editor = EDITORS[engine];
+  if (!editor) throw fail(409, 'Choose a model that changes pictures.', 'canvas_no_editor');
+  if (parts.filter(part => part.as === 'base').length > 1) throw fail(409, 'Only one picture can be the one to change.', 'canvas_two_bases');
+  if (parts.length > MOST_PICTURES) throw fail(409, `Up to ${MOST_PICTURES} pictures can go in; ${parts.length} are wired.`, 'canvas_many_pictures');
+  // (FLUX.3 takes a size and LoRAs only when it is given one picture alone; with more, the result is as large as the first.)
+  const alone = editor.size && parts.length === 1;
+  if (!alone && settings.loras?.length) throw fail(409, 'LoRAs work only with FLUX.3 and one picture.', 'canvas_no_loras');
+  return { way: 'edit', words, parts, english: needsEnglish(words), settings: { ...kept, editEngine: engine },
+    body: { engine, operation: 'modify', seed: kept.generation.seed, steps: settings.editSteps || editor.steps, replacementPrompt: words, ...(editor.whole ? { generationMode: 'whole-image' } : {}),
+      ...(alone && settings.loras?.length ? { loras: settings.loras } : {}), ...(alone && settings.resize ? { outputSize: { width: settings.width, height: settings.height } } : {}) } };
+}
+
+/** Starts a planned picture. `ports` are the app's own services; returns the job to wait for and what was really sent. */
+export async function startPicture(plan, { generate, edit, english, source, whole }, env, binding = {}) {
+  if (plan.way === 'image') { const job = await generate(env, { settings: plan.body, ...binding }); return { promptId: job?.prompt_id || job?.job?.promptId, sent: plan.words }; }
+  const ids = []; for (const part of plan.parts) ids.push(await source(part.item));
+  const [first, second, ...more] = ids, body = { ...plan.body, ...binding, sourceId: first, ...(second ? { referenceSourceId: second } : {}), ...(more.length ? { moreReferenceSourceIds: more } : {}) };
+  // The editors read English: words with Korean in them are put into English first, and the card shows that English.
+  const said = plan.english ? await english(env, { engine: body.engine, operation: 'modify', replacementPrompt: plan.words }) : null;
+  const sent = said?.prepared?.replacementPrompt || plan.words;
+  if (EDITORS[body.engine].whole) body.replacementPrompt = sent;
+  // (The whole picture, to its very edges: a size and LoRAs are refused beside a softened one.)
+  else { if (plan.mask) body.maskDataUrl = plan.mask; else Object.assign(body, { maskDataUrl: await whole(plan.parts[0].item), maskExpansion: 0, feather: 0 }); if (said) body.preparedId = said.preparedId; }
+  const job = await edit(env, body); return { promptId: job?.job?.promptId, sent };
+}
+
+// --- videos ----------------------------------------------------------------------------------------------------------------
+const NEEDED = { start: 'a picture or a video to begin on', motion: 'a video whose movement is followed', swap: 'a video whose person is replaced', person: 'a person or a picture of one' };
+const REFUSED = { start: 'a first picture', from: 'a video to go on from', end: 'a last picture', person: 'a person', ref: 'pictures to take from', song: 'a song', speech: 'a voice', motion: 'a movement to follow', swap: 'a video to change' };
+/** What a video card goes in with, in the order the words count it: the first picture, what is taken from, the people, and the sounds. */
+function videoParts(inputs, { order, voiced }) {
+  const as = role => inputs.filter(row => row.role === role), people = as('person');
+  const said = people.map((row, who) => ({ ...row, tag: order.indexOf(who) + 1 })).filter(row => row.tag);
+  return { pictures: [...as('start'), ...as('from')].map(row => ({ as: row.role, item: row.item })).concat(as('ref').map(row => ({ as: 'ref', name: row.name, item: row.item })),
+      people.flatMap(row => [{ as: 'person', name: row.name, item: row.item }, ...(row.body ? [{ as: 'body', name: row.name, item: row.body }] : [])])),
+    videos: as('motion').map(row => ({ as: 'motion', item: row.item, use: row.use })),
+    // (A voice wired in is the voice of whoever speaks first, the next one of the next; else each one speaks with the voice kept with them.)
+    sounds: as('speech').length ? as('speech').map((row, at) => ({ as: 'speech', name: people[order[at]]?.name || '', who: at + 1, item: row.item, use: row.use })) : voiced ? said.filter(row => row.voice).slice(0, 3).map(row => ({ as: 'speech', name: row.name, who: row.tag, item: row.voice })) : [] };
+}
+/** What a video card asks for, or why it cannot be made. `recipes` are the engine's ways, `preset` the saved model the card names.
+ * Reads nothing and starts nothing. */
+export function planVideo(card, inputs, seed, { recipes = [], preset = null } = {}) {
+  const settings = card.settings || {}, roles = inputs.map(row => row.role), file = settings.modelName ? recipes.filter(row => row.models?.primary?.includes(settings.modelName)).map(row => row.id) : null;
+  if (settings.videoModel && !preset) throw fail(409, 'The model chosen on this card no longer exists. Choose another.', 'canvas_model_gone');
+  if (file && !file.length) throw fail(409, 'The model file chosen on this card is no longer in ComfyUI. Choose another.', 'canvas_model_gone');
+  const allowed = preset?.recipes || file || (settings.recipeId ? [settings.recipeId] : undefined), maker = fittingMaker(roles, allowed) || (allowed || ['minimax-h3']).find(id => VIDEO_MAKERS[id]);
+  if (!maker) throw fail(409, 'This model cannot be used on a canvas card.', 'canvas_model_gone');
+  const trouble = makerTrouble(maker, roles);
+  if (trouble) throw fail(409, trouble.why === 'many' ? `This model takes up to ${trouble.n} here.` : `This model ${trouble.why === 'refuses' ? 'does not take' : 'needs'} ${trouble.roles.map(role => (trouble.why === 'refuses' ? REFUSED : NEEDED)[role]).join(' and ')}.`, 'canvas_model_unfit');
+  const people = inputs.filter(row => row.role === 'person'), voices = people.filter(row => row.voice).length, said = spoken(settings.prompt?.trim() || '', people.map(row => row.name)), { follow, seconds: span } = VIDEO_MAKERS[maker];
+  const own = card.lock && Number.isSafeInteger(settings.seed) ? settings.seed : seed, parts = videoParts(inputs, { order: said.speakers, voiced: card.care?.includes('voice') });
+  const all = [...parts.pictures, ...parts.videos, ...parts.sounds], omni = maker === 'fasth3-omni', opening = inputs.find(row => ['start', 'from'].includes(row.role)), song = inputs.find(row => row.role === 'song');
+  const words = wordsSent({ kind: 'video', text: settings.prompt, care: card.care, own: card.ownCare, parts: omni ? all : [], roles, voices, maker, people: people.map(row => row.name) });
+  // The shape is that of the picture it begins on unless another was asked for.
+  const shaped = opening || follow && inputs.find(row => row.item.kind === 'image'), shape = !settings.resize && shaped?.size || [settings.width || 16, settings.height || 9], long = Math.max(settings.width || 1344, settings.height || 0);
+  if (follow) {
+    const video = inputs.find(row => ['motion', 'swap'].includes(row.role)), fps = video.fps || 24, [from, to] = video.use || [0, video.frames || 0], seconds = Math.round((to - from) / fps * 100) / 100;
+    if (to && (seconds < span[0] - .05 || seconds > span[1] + .05)) throw fail(409, `This model makes ${span[0]} to ${span[1]} seconds, and ${seconds} of the video go in. Choose the stretch to use on the video's own card.`, 'canvas_length');
+    const [width, height] = videoSize(shape, Math.min(long, 1120));
+    return { way: 'motion', maker, words: maker === 'h3-swap' ? '' : words, settings: { ...settings, seed: own }, picture: inputs.find(row => row !== video), video,
+      body: maker === 'h3-swap' ? { engine: 'swap', start: from / fps, seconds, options: { seed: own } } : { start: from / fps, seconds, width, height, quality: 'fast', prompt: words, options: { seed: own, sound: true } } };
+  }
+  if (!settings.prompt?.trim()) throw fail(409, 'Write what this card should make.', 'canvas_no_words');
+  const recipe = recipes.find(row => row.id === maker); if (!recipe?.available || recipe.setupRequired) throw fail(409, recipe?.reason || recipe?.setupReason || 'The video model is not ready.', 'canvas_model_not_ready');
+  const fps = recipe.defaults?.fps || 24, { frames, seconds } = videoLength(Math.min(settings.seconds || 5, song ? SONG_STRETCH : Infinity), recipe.limits.frames, fps), [width, height] = videoSize(shape, long);
+  if (song && (settings.songAt || 0) + 2 > (song.seconds || Infinity)) throw fail(409, 'This stretch begins at the very end of the song.', 'canvas_song_end');
+  const { min = 1, max = 0 } = recipe.limits?.steps || {}, quick = (recipe.samplingProfiles || []).find(row => row.id === settings.samplingProfileId && row.available !== false), saved = videoPresetSettings(preset || (file && { primary: settings.modelName, recipes: file }), recipe) || {};
+  if (settings.samplingProfileId && !quick) throw fail(409, 'The quick way chosen on this card is not ready with this model.', 'canvas_model_unfit');
+  const loras = (settings.loras || []).map(row => ({ phase: 'both', ...row }));
+  return { way: 'video', maker, words, frames, fps, parts: all, opening, end: inputs.find(row => row.role === 'end'), song: song && { ...song, from: settings.songAt || 0, to: Math.min((settings.songAt || 0) + Math.min(frames / fps, 15), song.seconds || Infinity) }, size: [width, height],
+    settings: { ...settings, seconds, seed: own }, loadedAs: maker + '|' + (saved.models?.primary || ''),
+    body: { ...recipe.defaults, ...saved, recipeId: maker, mode: omni ? 'reference' : opening ? 'image' : 'text', width, height, frames, fps, seed: own, prompt: words, ...(recipe.supportsNegativePrompt && settings.negativePrompt ? { negativePrompt: settings.negativePrompt } : {}),
+      ...(quick ? { samplingProfileId: quick.id, steps: quick.steps } : min < max && settings.steps ? { steps: Math.min(max, Math.max(min, settings.steps)) } : {}), loras: quick ? samplingProfileLoras(recipe, loras, quick.id) : loras, ...(recipe.audio ? { generateAudio: Boolean(song) || settings.generateAudio !== false } : {}) } };
+}
+/** Hands the card's things to the video engine and says the whole of what it is asked. `source` hands over one of them. */
+export async function videoBody(plan, source) {
+  const body = { ...plan.body }, ids = async (rows, kind) => { const out = []; for (const row of rows) out.push(await source(kind, row.item, row)); return out; };
+  if (body.mode === 'reference') {
+    const of = (...as) => plan.parts.filter(part => as.includes(part.as));
+    body.referenceSourceIds = await ids(of('start', 'from', 'ref', 'person', 'body'), 'picture'); body.referenceVideoSourceIds = await ids(of('motion'), 'video'); body.referenceAudioSourceIds = await ids(of('speech'), 'sound');
+    if (plan.opening) body.guideSourceId = body.referenceSourceIds[0];
+  } else if (plan.opening) { body.sourceId = await source('picture', plan.opening.item, { size: plan.size }); if (plan.end) body.lastSourceId = await source('picture', plan.end.item, { size: plan.size }); }
+  if (plan.song) body.guideAudioSourceId = await source('song', plan.song.item, { from: plan.song.from, to: plan.song.to });
+  return body;
+}
+
+// --- what a canvas keeps for such cards -----------------------------------------------------------------------------------
+const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const text = (value, most) => typeof value === 'string' ? value.slice(0, most) : '';
+const ID = /^[A-Za-z0-9_-]{1,160}$/;
+// How softly a mended part runs into the picture around it, in pixels.
+const MEND_EDGE = 16;
+const TAKES = 200;
+export const cleanUse = use => Array.isArray(use) && use.length === 2 && use.every(Number.isSafeInteger) && use[0] >= 0 && use[1] > use[0] ? [...use] : null;
+/** What a join keeps on its wires: the stretch of a cut, how it is joined to the one before, whether it is silent; where a sound lies. */
+export function cleanDirectWire(row) {
+  const put = row.put, number = value => Number.isFinite(value) && value >= 0 && value < 36000;
+  return { ...(cleanUse(row.use) ? { use: cleanUse(row.use) } : {}), ...(['j', 'l'].includes(row.seam) ? { seam: row.seam } : {}), ...(row.mute === true ? { mute: true } : {}),
+    ...(plain(put) && ID.test(put.id || '') && number(put.off) && number(put.len) && number(put.from) ? { put: { id: put.id, off: put.off, len: put.len, from: put.from } } : {}) };
+}
+/** The values of a card as the screen sent them, kept in the shape the Create screens use. */
+export function cleanDirectNode(row, node) {
+  if (plain(row.settings) && JSON.stringify(row.settings).length <= 300000) node.settings = structuredClone(row.settings);
+  if (Array.isArray(row.care)) node.care = [...new Set(row.care.filter(id => ID.test(id)))].slice(0, 40);
+  if (Array.isArray(row.ownCare)) node.ownCare = row.ownCare.map(line => text(line, 400)).filter(line => line.trim()).slice(0, 20);
+  if (row.lock === true) node.lock = true;
+  if (cleanUse(row.use)) node.use = cleanUse(row.use);
+  // (An ordinary card's own fields say nothing here.)
+  delete node.prompt; delete node.ratio;
+  return node;
+}
+/** Everything the cards of a canvas have made: what each shows now and every other take in it. */
+export const madeRows = board => [...Object.values(board.results || {}), ...Object.values(board.takes || {}).flat().flatMap(take => [take, ...Object.values(take.bodies || {})])].filter(Boolean);
+export const chosenTake = (board, id) => (board.takes?.[id] || []).find(take => take.id === board.shown?.[id]) || null;
+const asResult = take => ({ status: 'done', kind: take.kind, ...(take.fileId ? { fileId: take.fileId } : { promptId: take.promptId, index: take.index }), ...(take.size ? { size: take.size } : {}), takeId: take.id, at: take.at });
+/** The stretch of a video or a sound that is used, in frames; undefined: all of it. */
+export const useOf = (board, card) => chosenTake(board, card.id)?.use || (board.takes?.[card.id]?.length ? undefined : card.use);
+
+/** The making of these cards. `on` is the canvas they stand on: its store, its files, its queue marks and the app's services. */
+export function createDirectMaking(on) {
+  /** What the wires bring, each with what is known of it: its size, and a video's frames. */
+  async function inputsOf(board, card) {
+    const rows = [], joins = kindOf(card) === 'join'; for (const wire of board.wires.filter(row => row.to === card.id)) {
+      const from = board.nodes.find(node => node.id === wire.from), take = chosenTake(board, from.id), person = kindOf(from) === 'person' && personPictures(from, take), use = useOf(board, from), own = person && await on.ownVoice(from);
+      const item = wire.role === 'voice' && person ? own : person ? person.item : on.media(board, from), row = { role: wire.role, name: from.title || '', from: from.id, key: item && inputKey(wire.role, item.key + (person?.body ? '+' + person.body.key : ''), joins ? undefined : use), item, ...(person ? { body: person.body, voice: own } : {}) };
+      // (A film is joined of what is there already; a video still to be made keeps its place.)
+      if (!item) { if (joins) continue; if (wire.role === 'voice' && person) throw fail(409, 'This character has no voice of their own yet.', 'canvas_no_voice'); throw fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.', 'canvas_input_empty'); }
+      const facts = card.kind === 'image' ? {} : await on.facts(board, item);
+      rows.push({ ...row, ...facts, ...(use ? { use } : {}), ...(joins ? { wire, made: Boolean(take?.promptId), lines: take?.kind === 'video' ? spoken(take.settings?.prompt || '').lines.map(line => line.line) : [], follows: take?.inputs?.find(input => input.role === 'from')?.from } : {}),
+        ...(wire.role === 'from' ? { item: { kind: 'image', frame: true, of: item, ...(use ? { at: use[1] - 1 } : {}), key: row.key } } : {}) }); }
+    return rows;
+  }
+  const PLAN = {
+    image: async (board, card, inputs, seed) => planPicture(card, inputs, seed),
+    song: async (board, card, inputs, seed) => planSong(card, seed), sound: async (board, card, inputs, seed) => planSound(card, seed), voice: async (board, card, inputs, seed) => planSpeech(card, inputs, seed),
+    join: async (board, card, inputs) => planJoin(card, inputs), person: async (board, card, inputs, seed) => planFace(card, seed),
+    video: async (board, card, inputs, seed) => planVideo(card, inputs, seed, { recipes: await on.videoRecipes(board.environmentId), preset: card.settings?.videoModel ? await on.videoPreset(card.settings.videoModel) : null }),
+  };
+  async function planned(board, id, seed) {
+    const card = board.nodes.find(node => node.id === id), plan = PLAN[kindOf(card)]; if (!plan) throw fail(409, 'This card cannot be made here yet.', 'canvas_not_yet');
+    const inputs = await inputsOf(board, card); return { card, inputs, plan: await plan(board, card, inputs, seed) };
+  }
+  const keep = (board, id, take) => on.update(board.id, next => {
+    if (!next.nodes.some(node => node.id === id)) return;
+    next.takes = { ...next.takes, [id]: [...(next.takes?.[id] || []), take].slice(-TAKES) }; 
+    // (Faces are to choose from: the card goes on showing the one chosen before, if there is one.)
+    if (take.fresh) { if (!backToTake(next, id)) delete next.results[id]; return; } next.shown = { ...next.shown, [id]: take.id }; next.results[id] = asResult(take); });
+
+  /** Says at once why a card cannot be made, before it is put in line. */
+  async function check(board, id, body) {
+    if (body.build) { const take = chosenTake(board, id); if (!take) throw fail(409, 'Choose a face first.', 'canvas_nothing_made'); planBody(take, body.build, null, 0); return; }
+    if (body.sing) { const take = chosenTake(board, id); if (take?.kind !== 'audio') throw fail(409, 'There is no song here yet.', 'canvas_nothing_made'); planRepaint(take, body.sing, 0); return; }
+    if ((body.enlarge || body.mend) && chosenTake(board, id)?.kind !== 'image') throw fail(409, 'There is no picture here yet.', 'canvas_nothing_made');
+    if (body.enlarge) return; if (body.mend) { if (!board.files?.[body.mend.fileId]) throw fail(409, 'Paint the part to change first.', 'canvas_no_paint'); planMend(board, id, body.mend, 0); return; }
+    // (What goes into it may still be in the line before it: it is looked at again when its turn comes.)
+    const before = board.wires.filter(wire => wire.to === id).map(wire => board.nodes.find(node => node.id === wire.from));
+    if (before.some(card => on.making(board.id, card.id) && kindOf(card) !== 'person')) return;
+    await planned(board, id, 0);
+  }
+  /** The painted part of what the card shows, changed by words of its own: a take beside the one it came from. */
+  function planMend(board, id, { text: prompt }, seed) {
+    const card = board.nodes.find(node => node.id === id), take = chosenTake(board, id), engine = EDITORS[card.settings?.editEngine]?.paint ? card.settings.editEngine : EDITOR;
+    const plan = planPicture({ settings: { prompt: `${prompt}\n${MEND_KEEP}`, editEngine: engine } }, [{ role: 'base', name: '', item: on.media(board, card) }], seed);
+    plan.body.feather = MEND_EDGE; return { ...plan, settings: take.settings, of: take.id };
+  }
+  /** Runs a plan to its end and says what came of it. */
+  const RUN = {
+    async picture(board, plan, job, signal) {
+      const env = board.environmentId, { promptId, sent } = await startPicture(plan, { ...on.ports, source: item => on.source(board, item), whole: item => on.whole(board, item) }, env, on.binding(board));
+      if (!ID.test(promptId || '')) throw fail(502, 'The picture could not be started.'); on.mark(job, promptId);
+      const done = await on.finished(plan.way, env, promptId, signal), index = on.fileIndex(done, /\.(png|jpe?g|webp)$/i); if (index < 0) throw fail(409, 'The engine finished without a picture.');
+      return { kind: 'image', promptId, index, size: await on.sizeOf(board, { promptId, index }), sent, way: plan.way };
+    },
+    async video(board, plan, job) {
+      const body = await videoBody(plan, (kind, item, row) => on.videoSource(board, kind, item, row));
+      return { kind: 'video', ...await on.video(board, body, plan, job), size: plan.size, frames: plan.frames, fps: plan.fps, sent: plan.words, maker: plan.maker };
+    },
+    // (A song cut off at the most it may take is the same song with more room, until it ends by itself: only while the card says so.)
+    async song(board, plan, job) {
+      let body = plan.body, made; for (let round = 0; ; round += 1) { made = await on.music(board, body, job, plan.of && chosenTake(board, job.nodeId)); const cut = body.recipeId === 'yue2' && made.seconds >= body.maxDuration - .5;
+        if (!cut) break; if (!plan.longer || round > 1 || body.maxDuration >= 600) { made.note = 'cut'; break; } body = { ...body, maxDuration: Math.min(600, Math.ceil(body.maxDuration * 1.5)) }; }
+      return { kind: 'audio', ...made, sent: plan.words, ...(plan.did ? { did: plan.did, of: plan.of } : {}) };
+    },
+    async join(board, plan, job) {
+      const { fileId, size, seconds } = await on.film(board, job, tools => makeJoin(plan, tools)), fps = plan.cuts[0].fps;
+      return { kind: 'video', fileId, size, seconds, fps, frames: Math.round(seconds * fps), wires: board.wires.filter(wire => wire.to === job.nodeId).map(({ id: _id, to: _to, ...wire }) => wire) };
+    },
+    sound: async (board, plan, job) => ({ kind: 'audio', ...await on.music(board, plan.body, job), sent: plan.words }),
+    speech: async (board, plan, job) => ({ kind: 'audio', ...await on.speech(board, plan, job), sent: plan.words }),
+    motion: async (board, plan, job) => ({ kind: 'video', ...await on.motion(board, plan, job), sent: plan.words, maker: plan.maker }),
+  };
+  async function make(job) {
+    const signal = job.controller.signal, person = kindOf(on.owned(job.boardId).nodes.find(node => node.id === job.nodeId)) === 'person', count = job.enlarge || job.mend || job.sing || job.build ? 1 : person ? FACES : Math.min(Math.max(job.count || 1, 1), 8);
+    if (person && !job.build) await on.update(job.boardId, next => { for (const take of next.takes?.[job.nodeId] || []) delete take.fresh; });
+    for (let at = 0; at < count; at += 1) {
+      signal.throwIfAborted(); const board = on.owned(job.boardId), began = Date.now(), took = () => Math.round((Date.now() - began) / 1000), { kind } = board.nodes.find(node => node.id === job.nodeId);
+      await on.update(board.id, next => { next.results[job.nodeId] = { status: 'running', kind, startedAt: job.startedAt, ...(job.build ? { build: job.build } : {}), ...(count > 1 ? { at, of: count } : {}) }; });
+      if (job.enlarge) { const from = chosenTake(board, job.nodeId), { started, index } = await on.enlarged(board.id, { promptId: from.promptId, fileIndex: from.index }, signal);
+        await keep(board, job.nodeId, { ...from, id: on.newId(), promptId: started, index, size: await on.sizeOf(board, { promptId: started, index }), did: 'enlarge', of: from.id, at: on.now(), took: took() }); return; }
+      if (job.build) { const take = chosenTake(board, job.nodeId), { item } = personPictures({}, take), { way: _way, ...body } = await RUN.picture(board, planBody(take, job.build, item, on.seed()), job, signal);
+        await on.update(board.id, next => { const row = next.takes?.[job.nodeId]?.find(one => one.id === take.id); if (row) { row.bodies = { ...row.bodies, [job.build]: body }; row.build = job.build; } if (!backToTake(next, job.nodeId)) delete next.results[job.nodeId]; }); return; }
+      const mended = (job.mend || job.sing) && chosenTake(board, job.nodeId), { card, inputs, plan } = mended ? { card: mended, inputs: mended.inputs || [], plan: job.sing ? planRepaint(mended, job.sing, on.seed()) : planMend(board, job.nodeId, job.mend, on.seed()) } : await planned(board, job.nodeId, on.seed());
+      if (job.mend) plan.mask = await on.fileData(board, job.mend.fileId);
+      const made = await (RUN[plan.way] || RUN.picture)(board, plan, job, signal);
+      await keep(board, job.nodeId, { id: on.newId(), ...made, ...(person ? { fresh: true } : {}), settings: plan.settings, care: card.care || [], ...(card.ownCare?.length ? { ownCare: card.ownCare } : {}),
+        ...(job.mend ? { did: 'mend', of: plan.of } : {}), inputs: inputs.map(({ role, from, key }) => ({ role, from, key })), at: on.now(), took: took() });
+    }
+  }
+  /** Another take of a card shown again, the stretch of it that is used, or one put away. A take put away stays in the library as everything made does. */
+  const choose = (board, body) => on.update(board.id, next => chooseTake(next, body, on.making));
+  /** When each line of a finished song, or of what is said, is heard: measured once for a take, and kept with it. */
+  async function times(board, id, signal) {
+    const take = chosenTake(board, id), card = board.nodes.find(node => node.id === id); if (take?.kind !== 'audio' || take.lines) return;
+    const song = kindOf(card) === 'song', lines = linesSaid(song ? take.settings.lyrics : take.settings.prompt, song); if (!lines.length) return;
+    const found = await on.linesHeard(board, on.media(board, card), lines, song, signal);
+    await on.update(board.id, next => { const row = next.takes?.[id]?.find(one => one.id === take.id); if (row) row.lines = found; });
+  }
+  return { check, make, choose, times };
+}
+/** Shows another take of a card, or its build; keeps the stretch of it that is used; or puts one away. */
+export function chooseTake(next, body, making) {
+  const rows = next.takes?.[body.nodeId] || [], take = rows.find(row => row.id === body.takeId); if (!take) throw fail(404, 'This take was not found.');
+  if (body.build !== undefined) { if (body.build && !take.bodies?.[body.build]) throw fail(409, 'This build was not made yet.'); if (body.build) take.build = body.build; else delete take.build; return; }
+  if (body.use !== undefined) { const use = cleanUse(body.use); if (use) take.use = use; else delete take.use; return; }
+  if (body.remove !== true) { for (const row of rows) delete row.fresh; next.shown = { ...next.shown }; next.shown[body.nodeId] = take.id; if (!making(next.id, body.nodeId)) next.results[body.nodeId] = asResult(take); return; }
+  const left = rows.filter(row => row !== take); next.takes[body.nodeId] = left; if (next.shown[body.nodeId] !== take.id) return;
+  const now = left.at(-1); if (now) { next.shown[body.nodeId] = now.id; next.results[body.nodeId] = asResult(now); } else { delete next.shown[body.nodeId]; delete next.results[body.nodeId]; }
+}
+/** After a stop or a failure a card shows what it held before. */
+export function backToTake(board, id) { const take = chosenTake(board, id); if (take) board.results[id] = asResult(take); return Boolean(take); }
+/** What belongs to cards that are gone goes with them; a copied card holds what its original made. */
+export function keepTakes(board, kept, copies = {}) {
+  for (const [to, from] of Object.entries(copies)) if (kept.has(to) && board.takes?.[from] && !board.takes[to]) { board.takes[to] = structuredClone(board.takes[from]); board.shown[to] = board.shown[from]; }
+  for (const map of [board.takes, board.shown]) for (const id of Object.keys(map || {})) if (!kept.has(id)) delete map[id];
+}

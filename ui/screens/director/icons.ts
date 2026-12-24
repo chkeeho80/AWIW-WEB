@@ -4,6 +4,8 @@ import { html, svg } from 'lit';
 const draw = (inside: ReturnType<typeof svg>) => html`<svg viewBox="0 0 16 16" aria-hidden="true">${inside}</svg>`;
 export const ICON = {
   cut: draw(svg`<circle cx="4.3" cy="11.7" r="1.9"/><circle cx="11.7" cy="11.7" r="1.9"/><path d="M5.6 10.3L12 2.5M10.4 10.3L4 2.5"/>`),
+  song: draw(svg`<path d="M6 12.3V3.6l7-1.4v8.7"/><circle cx="4.3" cy="12.3" r="1.8"/><circle cx="11.3" cy="10.9" r="1.8"/>`),
+  voice: draw(svg`<rect x="5.8" y="2" width="4.4" height="7.4" rx="2.2"/><path d="M3.4 7.6a4.6 4.6 0 0 0 9.2 0M8 12.2V14"/>`),
   text: draw(svg`<path d="M2.5 4h11M2.5 8h11M2.5 12h7"/>`),
   image: draw(svg`<rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="6" cy="6.3" r="1.2"/><path d="M2.5 11.5l3.2-3 2.6 2.4 2-1.8 3.2 2.9"/>`),
   video: draw(svg`<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6.8 5.8v4.4L10.4 8z"/>`),

@@ -21,7 +21,7 @@ export const base = css`
 export const motionReduced = () => document.documentElement.dataset.motion === 'reduced';
 
 /** Every part event crosses shadow boundaries so the screen around it hears it. */
-export function emit<T>(from: Element, name: string, detail: T) {
+export function emit<T>(from: Element, name: string, detail?: T) {
   from.dispatchEvent(new CustomEvent<T>(name, { detail, bubbles: true, composed: true }));
 }
 

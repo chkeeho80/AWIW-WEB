@@ -1,5 +1,6 @@
 // What the board says about itself, worked out from its cards, wires, groups and results. Nothing here draws or asks the server.
 // A BoardView is made anew whenever the board changed, so what it looks up by id is looked up once.
+import { goesIn } from './direct.ts';
 import type { Ask, Board, Card, Group, Kind, Result, Size, Song } from '../../data/director-types.ts';
 
 export const RATIOS: Record<string, Size> = { '16:9': [16, 9], '9:16': [9, 16], '1:1': [1, 1], '4:3': [4, 3], '3:4': [3, 4], '2:3': [2, 3], '3:2': [3, 2] };
@@ -76,7 +77,7 @@ export class BoardView {
   outputs(card: Card) { return this.#from.get(card.id) || []; }
   titleOf(card: Card) { return card.title || this.#kindName(card.kind); }
   /** A card that only holds something (a file, a library item, a character) is not made and has no making box. */
-  holds(card: Card) { return card.kind === 'character' && !card.casting || Boolean(card.fileId || card.assetId) && !this.result(card); }
+  holds(card: Card) { return card.kind === 'character' && (this.board.direct ? Boolean(card.characterId) : !card.casting) || Boolean(card.fileId || card.assetId) && !this.result(card); }
 
   // --- takes: the earlier takes of a card are shown in the card, not as cards of their own ---
   /** An earlier take is named "<card> · 이전 N": its name and its number apart. */
@@ -145,7 +146,7 @@ export class BoardView {
 
   canWire(fromId: string, toId: string) {
     const from = this.card(fromId), to = this.card(toId);
-    if (!from || !to || from === to || !TAKES[to.kind].includes(from.kind) || this.holds(to) || this.inputs(to).includes(from)) return false;
+    if (!from || !to || from === to || !(this.board.direct ? goesIn(this.board, from, to) : TAKES[to.kind].includes(from.kind)) || this.holds(to) || this.inputs(to).includes(from)) return false;
     const seen = new Set<string>(), open = [toId];
     for (const id of open) { if (id === fromId) return false; if (seen.has(id)) continue; seen.add(id); for (const next of this.#from.get(id) || []) open.push(next.id); }
     return true;

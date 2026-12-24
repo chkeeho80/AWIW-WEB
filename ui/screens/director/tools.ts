@@ -29,13 +29,13 @@ export class CanvasTools extends Floating {
     return [hold(x, half + 12, surface.width - half - 12) - half, Math.max(y - 10, 58 + h) - h];
   }
   render() {
-    const { desk } = this, cards = desk.pickedCards, one = cards.length === 1 ? cards[0] : null, shown = one && one.kind !== 'text' ? desk.media(one) : null, line = html`<i></i>`;
+    const { desk } = this, cards = desk.pickedCards, { direct } = desk.board!, one = cards.length === 1 ? cards[0] : null, shown = one && one.kind !== 'text' ? desk.media(one) : null, line = html`<i></i>`;
     const tool = (icon: unknown, label: string, does: () => unknown, hint = '', cls = '') => html`<button type="button" class="btn ${cls}" aria-label=${tr(label)} title=${hint ? tr(hint) : tr(label)} @click=${does}>${icon}<span>${tr(label)}</span></button>`;
-    const whole = one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at), group = desk.board!.groups.find(row => row.nodeIds.length === cards.length && row.nodeIds.every(id => desk.picked.has(id)));
+    const whole = !direct && one?.kind === 'video' && one.mode === 'join' && !Number.isFinite(one.at), group = desk.board!.groups.find(row => row.nodeIds.length === cards.length && row.nodeIds.every(id => desk.picked.has(id)));
     const open = (change: () => void) => () => { change(); desk.paint(); };
     return html`${whole ? tool(ICON.cut, 'trimOpen', open(() => { desk.trimming = one.id; desk.soundOpen = false; }), 'trimOpenHint') : ''}
-      ${one?.kind === 'video' && shown?.kind === 'video' ? html`${tool(ICON.image, 'grabOpen', open(() => { desk.strip = { id: one.id }; }), 'grabOpenHint')}${line}` : ''}
-      ${one && shown?.kind === 'image' ? html`${tool(ICON.image, one.kind === 'character' ? 'personPicture' : 'changePicture', () => desk.addNext(one, 'image'))}${tool(ICON.video, 'toVideo', () => desk.addNext(one, 'video'))}${one.kind === 'image' ? tool(ICON.image, 'larger', () => desk.go(desk.enlarge(one)), 'largerHint') : ''}${line}` : ''}
+      ${!direct && one?.kind === 'video' && shown?.kind === 'video' ? html`${tool(ICON.image, 'grabOpen', open(() => { desk.strip = { id: one.id }; }), 'grabOpenHint')}${line}` : ''}
+      ${one && shown?.kind === 'image' && direct ? html`${tool(ICON.image, 'changePicture', () => desk.addNext(one, 'image'))}${line}` : one && shown?.kind === 'image' ? html`${tool(ICON.image, one.kind === 'character' ? 'personPicture' : 'changePicture', () => desk.addNext(one, 'image'))}${tool(ICON.video, 'toVideo', () => desk.addNext(one, 'video'))}${one.kind === 'image' ? tool(ICON.image, 'larger', () => desk.go(desk.enlarge(one)), 'largerHint') : ''}${line}` : ''}
       ${cards.length > 1 && cards.every(card => card.kind === 'video' && desk.media(card)) ? html`${tool(ICON.video, 'joinTool', () => desk.go(desk.join()))}${line}` : ''}
       ${whole ? html`${tool(ICON.audio, 'soundOpen', open(() => { desk.soundOpen = true; desk.trimming = ''; }))}${line}` : ''}
       ${tool(ICON.ai, 'askAi', () => desk.talk.open(cards.map(card => card.id)))}${tool(ICON.copy, 'duplicate', () => desk.duplicate())}
