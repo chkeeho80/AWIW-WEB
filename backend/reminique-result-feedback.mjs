@@ -73,6 +73,8 @@ export function setupResultFeedback(db){
       DELETE FROM memory_result_links WHERE asset=NEW.asset OR parent=NEW.asset;
     END;`);
   upgradeRunSettings(db);
+  if(!db.prepare("SELECT 1 FROM pragma_table_info('memory_result_runs') WHERE name='conditions'").get())
+    db.exec('ALTER TABLE memory_result_runs ADD COLUMN conditions TEXT');
   // A direct run has no edit outcome to cascade when its source disappears.
   db.exec(`CREATE TRIGGER IF NOT EXISTS memory_drop_direct_run AFTER DELETE ON memory_result_runs
     WHEN OLD.outcome='direct' BEGIN
@@ -163,7 +165,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   function observations(db,asset,blocked,time){
     const stamp=revision(asset);
     if(!stamp)return [];
-    return db.prepare(`SELECT f.field,choice,version,stamp,l.owner,l.parent,f.actual,f.delivery,f.checked,r.scope,r.source,
+    return db.prepare(`SELECT f.field,choice,version,stamp,l.owner,l.parent,f.actual,f.delivery,f.checked,r.scope,r.source,r.conditions,
       coalesce(r.kind,o.kind) AS kind,coalesce(r.scene,o.scene) AS scene,coalesce(r.proposed,o.proposed) AS proposed,
       coalesce(r.outcome,o.outcome) AS outcome,coalesce(r.accepted,o.at) AS at
       FROM memory_result_feedback f LEFT JOIN memory_result_links l USING(asset,field)

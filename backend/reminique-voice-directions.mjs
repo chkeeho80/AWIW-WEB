@@ -174,7 +174,7 @@ export function createVoiceDirections({open,now,scope,workMedia,uses,settings}){
        requestIntent(requestWords(instruction))!=='standard')return;
     return {kind:'voice',field:'instruction',scene:contextKey(voiceCues(prompt)),value:receiptKey(instruction)};
   }
-  async function repeated(cues){
+  async function repeated(cues,conditions='{}'){
     const active=scope(),scene=contextKey(cues);
     if(!active)return;
     const db=open();
@@ -192,18 +192,18 @@ export function createVoiceDirections({open,now,scope,workMedia,uses,settings}){
       if(key?.value!==value||key.scene!==scene||!d.direction||d.direction.length>1000)return false;
       words.set(value,{english:d.direction,words:d.directionWords||d.direction});
       return true;
-    });
+    },conditions);
     const row=rows.find(r=>r.state==='suggest');
     if(!row)return;
     const delivery=words.get(row.value);
     if(cues.length&&!voiceFit(cues,'',delivery.english))return;
     return {field:'writtenDirection',value:row.value,...delivery,automatic:false,reused:true};
   }
-  async function recall(work,cues){
+  async function recall(work,cues,conditions){
     if(!cues||!workMedia||!scope()||work&&!cues.length)return;
     const named=await kept(work,cues);
     if(named)return named;
-    try{return await repeated(cues);}catch{return;}
+    try{return await repeated(cues,conditions);}catch{return;}
   }
   async function kept(work,cues){
     if(!cues?.length)return;
@@ -257,8 +257,8 @@ export function createVoiceDirections({open,now,scope,workMedia,uses,settings}){
       return {field:'writtenDirection',value:row.kept,words:directionWords||direction,english:direction,automatic:false};
     }
   }
-  return {contextKey,repeated,automatic,applied,capture,keep,recall,observation,home:line=>{
+  return {contextKey,repeated,automatic,applied,capture,keep,recall,observation,home:(line,conditions)=>{
     const cues=voiceCues(line);
-    if(cues.length)return recall(undefined,cues);
+    if(cues.length)return recall(undefined,cues,conditions);
   }};
 }

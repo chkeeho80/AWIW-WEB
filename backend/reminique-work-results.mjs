@@ -1,3 +1,4 @@
+import { useContext } from './reminique-use-context.mjs';
 import { rememberedDial, directionEnglish } from '../shared/voice-direction.js';
 import { savedVideoFile } from './comfy-video-project-records.mjs';
 import { creationRoots } from './reminique-creation-groups.mjs';
@@ -143,13 +144,14 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     // Genre describes the original suggestion, not the identity of the job.
     const outcomes=db.prepare('SELECT * FROM memory_edit_outcomes WHERE asset=? AND kind=? AND at>? AND at<=?');
     const insert=db.prepare(`INSERT OR IGNORE INTO memory_result_runs
-      (run,slot,owner,field,scope,source,at,kind,scene,proposed,outcome,accepted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+      (run,slot,owner,field,scope,source,at,kind,scene,proposed,outcome,accepted,conditions) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
     let changes=0;
     const queued=db.prepare("SELECT 1 FROM memory_result_runs WHERE run=? AND scope=? AND outcome='direct'");
     for(const {work,kind,source,scene,item,draft,run,slot,created} of added){
       if(!run||!Number.isSafeInteger(slot)||slot<(source==='composer'?-1:0))continue;
       const text=String(kind==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||requestIntent(requestWords(text))!=='standard')continue;
+      const conditions=useContext(kind,text,blocked);
       const owner=feedbackKey(work,scene,scope);
       if(queued.get(run,scope))continue;
       const prior=outcomes.all(owner,kind,time-age,time);
@@ -168,14 +170,14 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
         }
         for(const r of values){
           if(!results.permitted(kind,r.field,blocked))continue;
-          changes+=insert.run(run,slot,owner+':direct',r.field,scope,source,time,kind,r.scene||context,JSON.stringify(r.value),'direct',time).changes;
+          changes+=insert.run(run,slot,owner+':direct',r.field,scope,source,time,kind,r.scene||context,JSON.stringify(r.value),'direct',time,conditions).changes;
         }
       }
       if(kind==='video'&&slot<0)continue;
       for(const r of prior){
         if(!applied(r)||!usable(r,blocked)||source==='editor'&&!(created>=r.at&&created<=time))continue;
         if(matches({surface,canvas:surface==='canvas',scene,field:r.field},JSON.parse(r.proposed),item))
-          changes+=insert.run(run,slot,owner,r.field,scope,source,time,r.kind,r.scene,r.proposed,r.outcome,r.at).changes;
+          changes+=insert.run(run,slot,owner,r.field,scope,source,time,r.kind,r.scene,r.proposed,r.outcome,r.at,conditions).changes;
       }
     }
     if(changes)automatic.wake();
@@ -225,7 +227,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     const {scope,blocked}=settings(direct),time=now(),db=open();
     if(!scope||!workMedia)return {rows:[]};
     const runs=new Map();
-    for(const r of db.prepare(`SELECT run,slot,owner,source,at AS attached,kind,scene,field,proposed,outcome,accepted AS at
+    for(const r of db.prepare(`SELECT run,slot,owner,source,conditions,at AS attached,kind,scene,field,proposed,outcome,accepted AS at
       FROM memory_result_runs WHERE scope=? AND accepted>? AND accepted<=at AND at<=? ORDER BY at DESC`)
       .iterate(scope,time-age,time)){
       if(!(direct?comparable(r):applied(r))||!usable(r,blocked))continue;

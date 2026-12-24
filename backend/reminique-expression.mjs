@@ -50,7 +50,8 @@ const cold=/차가운\s*(?:색|톤)|쿨톤|한색|푸른|파란|파랑|청색|\b
 const removeQuotes=text=>requestWords(String(text||'').replace(quoted,' '));
 const personal=/(?:내|제|저의|나의|오늘|지금)\s*(?:기분|감정|마음)|(?:나는|내가|난|저는|제가|오늘은|지금은).{0,12}(?:차분|평온|경쾌|명랑|긴장|몽환|아련)|\b(?:i feel|i'm feeling|my mood|my emotions?)\b/i;
 const content=/(?:가사|대사|문구|자막|노랫말|제목|lyrics?|subtitles?|title|dialogue)\s*[:：]/i;
-function directive(kind,idea){
+export const distances=text=>values('distance',text);
+export function directive(kind,idea){
   if(kind==='voice'){
     const {line,direction}=parseLine(idea);
     return line?removeQuotes(direction):'';

@@ -1,3 +1,4 @@
+import { useContext } from './reminique-use-context.mjs';
 import { audioMeaningPlan, meaningPlan, verifyMeaning } from './reminique-creation-meaning.mjs';
 import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
 import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
@@ -160,6 +161,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   const pending = new Map();
   const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope,voiceAllowed});
   const readUses=results.uses.read;
+  const contextualUses=(idea,fixed)=>(db,blocked,time,kind,scene)=>
+    readUses(db,blocked,time,kind,scene,undefined,useContext(kind,idea,blocked,fixed));
   const renders=createRenderMemory({open,scope:imageChoiceScope,workMedia,resultAsset,resultAssets,now});
   const directions=createVoiceDirections({open,now,scope:voiceChoiceScope,workMedia,uses:results.uses,settings});
   const works=createWorkResults({open,settings,now,results,resultAsset,workMedia,directions});
@@ -208,10 +211,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const project=controls.project(body);
     // Re-read at confirmation: withdrawal, changed settings and expired
     // evidence must invalidate an outstanding offer before a receipt is issued.
+    const scoped=contextualUses(idea,body.fixed);
     const uses=body.canvas?(db,blocked,time,kind,scene)=>[
-      ...readUses(db,blocked,time,kind,scene),
+      ...scoped(db,blocked,time,kind,scene),
       ...canvasAdoptions(db,blocked,time,kind,scene,project,work=>feedbackKey(work,undefined,initial.scope),results.permitted)
-    ]:readUses;
+    ]:scoped;
     const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},mode??initial.style,project,body.fixed,uses,!!body.work);
     const scene=readGrades&&surface==='image'&&body.work&&!body.canvas&&
       openPhotoEdits(idea,initial.blocked)&&preferenceContext(surface,idea);
@@ -249,7 +253,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       if(!available.includes(meaning)||signal?.aborted||reference.readPace().paceRevision!==paceRevision||
          permitted()!==initial.scope)return empty;
     }
-    const written=checkVoice?await directions.recall(body.work,body.voiceCues):undefined;
+    const written=checkVoice?await directions.recall(body.work,body.voiceCues,useContext('voice',idea,initial.blocked)):undefined;
     if(checkVoice&&reference.readPace().paceRevision!==paceRevision)return empty;
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
@@ -309,9 +313,10 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return scope===record.scope&&pace.pace!=='manual'&&pace.paceRevision===record.paceRevision&&
       scope===(kind==='voice'?voiceChoiceScope():allowed(kind,'seconds',blocked)&&sfxChoiceScope());
   }
-  async function audioValue(kind,scene){
-    if(kind==='voice')return (await directions.repeated([scene]))?.english;
-    const history=editHistory(open(),settings().blocked,now(),kind,scene,undefined,{},readUses);
+  async function audioValue(kind,scene,conditions){
+    if(kind==='voice')return (await directions.repeated([scene],conditions))?.english;
+    const history=editHistory(open(),settings().blocked,now(),kind,scene,undefined,{},
+      (db,blocked,time,k,s)=>readUses(db,blocked,time,k,s,undefined,conditions));
     return history.manualEdits.find(r=>r.field==='seconds'&&r.state==='observed')?.value;
   }
   const audioField=kind=>kind==='voice'?'instruction':'seconds';
@@ -326,7 +331,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       if(!audioAllowed(draft.kind,record)||record.request!==receiptKey([idea])||record.accepted!==fingerprint(draft))return false;
       const source=await workMedia().audioSource();
       if(!source?.current())return false;
-      const value=await audioValue(draft.kind,record.scene);
+      const value=await audioValue(draft.kind,record.scene,record.conditions);
       return value===draft[field]&&source.current()&&audioAllowed(draft.kind,record)&&pending.get(receipt)===record;
     }catch{return false;}
   }
@@ -352,7 +357,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             const current=settings();
             if(current.scope===scope){
               const omitted=new Set([...blocked,...current.blocked]);
-              const info=manualPlan(open(),omitted,now(),idea,proposal,checks,creativeTask,style,readUses,original);
+              const info=manualPlan(open(),omitted,now(),idea,proposal,checks,creativeTask,style,contextualUses(idea),original);
               if(info){
                 patch=info.patch;
                 hints=info.hints;
@@ -372,6 +377,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         // Bind interventions on the server. The client can edit the proposal
         // or pick a different model, but cannot declare what was advised.
         pending.set(receipt, {scope,blocked,writer,checks,verified,pairs,offer,stage,
+          conditions:useContext(proposal.kind||'image',idea,blocked),
           intention:stage==='render'&&imageScope(initial)&&imageChoiceScope()===scope?imageIntent(idea):undefined,
           focus:guidance?.actor===writer ? guidance.topics : null,
           learnVoice:stage==='voice'&&style!=='off'&&voiceAllowed(blocked)&&requestIntent(requestWords(idea))==='standard',
@@ -389,7 +395,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         const pace=reference.readPace();
         if(pace.pace==='manual')return;
         try{
-          const choice=await directions.home(draft.prompt);
+          const choice=await directions.home(draft.prompt,useContext('voice',idea,blocked));
           if(choice&&scope===voiceChoiceScope()&&pace.paceRevision===reference.readPace().paceRevision&&choice.english!==draft.instruction)return choice.english;
         }catch{ /* Keep the original draft if voice evidence is offline. */ }
       };
@@ -409,7 +415,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if(!source||!audioAllowed(kind,record))return;
           const scene=await verifyMeaning(plan,source,AbortSignal.timeout(15000));
           if(!available.includes(scene)||!audioAllowed(kind,record))return;
-          const value=await audioValue(kind,scene);
+          const value=await audioValue(kind,scene,record.conditions);
           if(value==null||value===draft[field]||!source.current()||!audioAllowed(kind,record)||pending.get(id)!==record)return;
           pending.delete(id);
           draft[key]='meaning:'+id;
@@ -424,7 +430,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           if(!isWorkspaceRequest())return [];
           const current=settings();
           if(current.scope!==scope)return [];
-          return preferManualEdits(open(),new Set([...blocked,...current.blocked]),now(),idea,medium,items,topics,readUses);
+          return preferManualEdits(open(),new Set([...blocked,...current.blocked]),now(),idea,medium,items,topics,contextualUses(idea));
         };
         const prepare=task.prepareDraft;
         task.prepareDraft=(brain,system,schema)=>{
@@ -564,19 +570,19 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
           const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
           let added = storeDraftPairs(db,asset,plan.writer,pairs,now());
-          if(revision&&spoken)added+=results.bind(db,{...spoken,asset,stamp:revision,at:now(),scope},review,blocked);
+          if(revision&&spoken)added+=results.bind(db,{...spoken,conditions:plan.conditions,asset,stamp:revision,at:now(),scope},review,blocked);
           added+=storeManualEdits(db,asset,edits,blocked,now());
           added+=storeEditOutcomes(db,asset,outcomes,blocked,now(),row=>{
             if(revision&&results.store(db,asset,row,review,revision))canReview=true;
           });
           if(revision&&observed.length){
             const omitted=new Set([...plan.blocked,...blocked]);
-            for(const r of observed)added+=results.bind(db,{...r,asset,stamp:revision,at:now(),scope},review,omitted);
+            for(const r of observed)added+=results.bind(db,{...r,conditions:plan.conditions,asset,stamp:revision,at:now(),scope},review,omitted);
           }
           if(revision)for(const {field,value} of cues){
             const {kind,scene}=direction;
             if(expressionAllowed(kind,field,blocked)){
-              added+=results.uses.bind(db,{asset,stamp:revision,at:now(),scope,kind,scene,field,value});
+              added+=results.uses.bind(db,{conditions:plan.conditions,asset,stamp:revision,at:now(),scope,kind,scene,field,value});
             }
           }
           for (const {values,action} of records) {
