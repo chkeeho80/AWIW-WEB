@@ -4,6 +4,7 @@ import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { videoEvidence, videoExperience } from './reminique-video-experience.mjs';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
 import { evidenceSources, verifiedTests } from './reminique-evidence.mjs';
@@ -539,9 +540,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           sync([...talks.reminiqueReferences(), ...filmLinks]);
           return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
         }
-        gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
+        const focus=isWorkspaceRequest() && memoryHistory && !patterns && !flashback &&
+          (picture?.media==='video' ? id : history && query.get('point')?.match(/^a:([\w-]+)$/)?.[1]);
+        const videos=focus ? new Map() : null;
+        gallery.reminiqueReceipts(patterns || videos ? (kind,id,info,modified)=>{
           collector.receipt(kind,id,info,modified);
-          patterns.receipt(kind,id,info);
+          patterns?.receipt(kind,id,info);
+          if (videos && info && ['video','film','musicVideo'].includes(kind)) videos.set(id,info);
         } : collector.receipt,evidence,{tests,earlier:history ? undefined : collector.earlier,includeFilmArchive:!history});
         const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
         const incomplete = reads.some(row => row.status === 'rejected');
@@ -567,6 +572,16 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           : space ? memorySpace(graph, sources, talks)
           : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
         if (stale || incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
+        if (videos && !data.partial && graph.assets.get(focus)?.media==='video') {
+          const state=history?data:memoryHistory.status();
+          if (state.recording && !state.incomplete) {
+            const blocked=new Set([...reference.read().excluded,...controls.hidden()]);
+            const lookup=id=>gallery.getDeletionAsset(id);
+            const evidence=videoEvidence(db,videos,sources,lookup,history && state.started);
+            const experience=videoExperience(focus,graph,videos,lookup,blocked,evidence);
+            if (experience) data.experience=experience;
+          }
+        }
         if (patterns && (data.incomplete || data.partial)) {
           data.items=[];
           delete data.styleCombinations;

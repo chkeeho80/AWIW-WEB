@@ -7,6 +7,10 @@ import { VIDEO_MIME } from './media-types.mjs';
 
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
 
+export function registeredMediaRevision(asset) {
+  return createHash('sha256').update(JSON.stringify([asset.id, key(asset.path), asset.signature])).digest('hex');
+}
+
 // getDeletionAsset is Gallery's read-only registered-original snapshot. Opening
 // through Gallery retains its source identity, link and indexed-revision checks.
 export function createRegisteredGalleryMediaResolver({ gallery, mediaTypes = VIDEO_MIME, mediaLabel = 'video', maxBytes = 32 * 1024 ** 3 } = {}) {
@@ -20,7 +24,7 @@ export function createRegisteredGalleryMediaResolver({ gallery, mediaTypes = VID
     if (!mimeType || path.extname(asset.path).toLowerCase() !== path.extname(filename).toLowerCase()) throw fail(400, `Choose a registered ${mediaLabel} file from Gallery.`);
     const relative = path.relative(key(asset.root), key(asset.path));
     if (!relative || relative === '..' || relative.startsWith('..' + path.sep) || path.isAbsolute(relative)) throw fail(403, `The ${mediaLabel} is outside its registered Gallery folder.`);
-    const revision = createHash('sha256').update(JSON.stringify([asset.id, key(asset.path), asset.signature])).digest('hex');
+    const revision = registeredMediaRevision(asset);
     async function assertCurrent() {
       const current = await gallery.getDeletionAsset(assetId);
       if (current.availability !== 'available' || current.signature !== asset.signature || key(current.path) !== key(asset.path)
