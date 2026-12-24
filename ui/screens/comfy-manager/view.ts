@@ -152,12 +152,13 @@ export const canStopForUpdate = (op: ManagementOperation, plan: ManagementPlan |
   op.canStopForUpdate === true && classifyComfyJobWorkspace(plan) === 'updates' && !canApply(op);
 type Notice = { ready: boolean; message: string; messageKey: string; go: '' | 'launcher' | 'console' } | null;
 /** The line that says why applying waits (null: nothing to say). In a review, "ready to apply" when nothing blocks. */
+const WAITS: Record<string, string> = { runtime_transition: 'runtimeMoving', runtime_changed: 'runtimeChanged', update_readiness_unavailable: 'runtimeUnchecked' };
 export function operationNotice(op: ManagementOperation, plan: ManagementPlan | null, leaf: Leaf, inReview = false): Notice {
   const blocker = op.blocker;
   if (!blocker && op.canApply !== false) return inReview ? { ready: true, message: '', messageKey: 'readyToApply', go: '' } : null;
   const kind = blocker?.kind, stopHere = op.canStopForUpdate === true && (classifyComfyJobWorkspace(plan) === 'updates' || !plan && leaf === 'updates');
   const runtimeKey = blocker?.code === 'generation_busy' ? 'generationBeforeUpdate' : canStopForUpdate(op, plan) ? 'stopAndUpdateHelp' : stopHere ? 'runtimeCanStopForUpdate'
-    : op.runtime?.owned === false ? 'externalRuntimeBeforeUpdate' : blocker?.code && blocker.code !== 'runtime_running' && blocker.message ? '' : 'runtimePrerequisite';
+    : op.runtime?.owned === false ? 'externalRuntimeBeforeUpdate' : WAITS[blocker?.code ?? ''] ? WAITS[blocker?.code ?? ''] : blocker?.code && blocker.code !== 'runtime_running' && blocker.message ? '' : 'runtimePrerequisite';
   const runtimeText = runtimeKey ? '' : blocker?.message ?? '';
   const [messageKey, message] = blocker?.code === 'generation_busy' ? ['generationBeforeUpdate', ''] : kind === 'runtime' ? [runtimeKey, runtimeText]
     : kind === 'console' ? ['consolePrerequisite', ''] : kind === 'management' ? ['managementPrerequisite', ''] : blocker?.message ? ['', blocker.message] : ['applyUnavailable', ''];

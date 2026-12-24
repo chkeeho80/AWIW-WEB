@@ -157,8 +157,10 @@ registerMessages('comfyManager',{
 });
 
 registerMessages('comfyManager', {
-  en: { jobCore: 'Update ComfyUI to {name}', jobPackages: 'Update custom nodes · {name}', jobRequirements: 'Install the requirements of {name}', jobInstall: 'Install {name}' },
-  ko: { jobCore: 'ComfyUI {name} 업데이트', jobPackages: '커스텀 노드 {name}개 업데이트', jobRequirements: '{name}의 필요한 패키지 설치', jobInstall: '{name} 설치' },
+  en: { jobCore: 'Update ComfyUI to {name}', jobPackages: 'Update custom nodes · {name}', jobRequirements: 'Install the requirements of {name}', jobInstall: 'Install {name}',
+    runtimeMoving: 'ComfyUI is starting or stopping. Updates can be applied when it is done.', runtimeChanged: 'The ComfyUI session has changed. Check again before updating.', runtimeUnchecked: 'What ComfyUI is working on could not be checked, so nothing will be stopped. Try again in a moment.' },
+  ko: { jobCore: 'ComfyUI {name} 업데이트', jobPackages: '커스텀 노드 {name}개 업데이트', jobRequirements: '{name}의 필요한 패키지 설치', jobInstall: '{name} 설치',
+    runtimeMoving: 'ComfyUI가 켜지거나 꺼지는 중이에요. 끝나면 업데이트할 수 있어요.', runtimeChanged: 'ComfyUI 실행이 바뀌었어요. 업데이트하기 전에 다시 확인해 주세요.', runtimeUnchecked: 'ComfyUI가 하던 일을 확인하지 못해서 아무것도 끄지 않았어요. 잠시 뒤 다시 해 주세요.' },
 });
 
 export const tr = (key: string, values?: Record<string, string | number>) => t(`comfyManager.${key}`, values);
