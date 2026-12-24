@@ -1589,7 +1589,7 @@
     },
     {
       "path": "ui/data/image-assistance.ts",
-      "sha256": "1e87c4d240c34f1382e446818c89aba8d5d6cb4655830b20aadfa92c0041fd4e"
+      "sha256": "71048e21942a8179584a91a7195d57cb4a0c1d229e9476b04ac7e6d3a684b082"
     },
     {
       "path": "ui/data/image-reader.ts",
@@ -2501,7 +2501,7 @@
     },
     {
       "path": "ui/screens/create-image/suggestions.ts",
-      "sha256": "3265d08b1997fdae1029f9b58ee0321525211eae6a40930066c5bb795016bff8"
+      "sha256": "721f65810e97ffaa82a31a37ab398910842573fdd1f0fc2517d449f9f3966d03"
     },
     {
       "path": "ui/screens/create-motion/index.ts",
@@ -3432,7 +3432,7 @@
     {
       "path": "public/app/app.js",
       "size": 252880,
-      "sha256": "b297af39d175fd327df2000e760001f1d24f312a6fd309bab8a662b291213173"
+      "sha256": "7c66b2d90f3b93e4574825a4ad7b4db06f8e930445fd35721e33328184da0abe"
     },
     {
       "path": "public/app/chunks/asset-picker-DLYDRLW4.js",
@@ -4020,9 +4020,9 @@
       "sha256": "f3481c02198da5aa9d6d13cd7ee5e3c6258088f8252a692b5f3a75eb294582a3"
     },
     {
-      "path": "public/app/chunks/create-image-LJ4M4325.js",
-      "size": 141339,
-      "sha256": "34bab9902c1bd59b34ace42e53be6c5670e5341fdb1893b8a38eccdafcff99f3"
+      "path": "public/app/chunks/create-image-3NMO5ZGT.js",
+      "size": 142066,
+      "sha256": "2442cf19919d27b1079c1e0ac0bb965ebd1ba04b45555c183fa0fb8954c88c93"
     },
     {
       "path": "public/app/chunks/create-motion-FVWHAB62.js",
@@ -4242,7 +4242,7 @@
     "/ui/screens/comfy-workspace/index.ts": "/public/app/chunks/comfy-workspace-5C7C4IUG.js",
     "/ui/screens/comfy/index.ts": "/public/app/chunks/comfy-IGTM4ORF.js",
     "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-KJZOT42I.js",
-    "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-LJ4M4325.js",
+    "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-3NMO5ZGT.js",
     "/ui/screens/create-motion/index.ts": "/public/app/chunks/create-motion-FVWHAB62.js",
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-TAJN255S.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-FNDOGNMO.js",

@@ -1,3 +1,4 @@
+import { creatorValue } from './reminique-creator-analysis.mjs';
 import { sceneSimilarityGap, visualEvidence } from './reminique-visual-evidence.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { modelExample, safeWord } from './reminique-recovery.mjs';
@@ -239,6 +240,37 @@ function comparison(choices,text) {
   return {groups,key:receiptKey(peers.map(c=>[c.pair.token,c.samples]))};
 }
 
+// Enrich only the displayed shortlist. Creator text never supplies settings,
+// ranking votes or prompt text. Bind the displayed guidance to the same
+// recheck as the files, including when a sync finishes during draft creation.
+function creatorGuidance(choices,knowledge,prompt) {
+  if (!choices.length || !knowledge) return;
+  const ids=new Set(choices.flatMap(({pair})=>[pair.base.id,pair.lora.id]));
+  let records;
+  try { records=knowledge.read([...ids]); }
+  catch { return; } // Missing optional knowledge must not suppress local matches.
+  if (!records.size) return;
+  const words=new Set(prompt.normalize('NFKC').toLowerCase().split(/[^\p{L}\p{N}_-]+/u));
+  const {omit}=brief(prompt);
+  for (const {pair,item} of choices) {
+    const base=records.get(pair.base.id),lora=records.get(pair.lora.id);
+    if (!base&&!lora) continue;
+    const guide={};
+    for (const [record,field,name] of [[base,'steps','steps'],[base,'cfg','cfg'],[lora,'start','weight']]) {
+      const value=creatorValue(record,field);
+      if (value!==undefined) guide[name]=value;
+    }
+    const trigger=creatorValue(lora,'trigger')?.normalize('NFKC').toLowerCase();
+    if (trigger&&words.has(trigger)&&!omit.has(wordKey(trigger))) guide.trigger=true;
+    // References identify a topic to check, not a claim that this specific
+    // combination will fail. Conditional and withheld values stay private.
+    if ([base,lora].some(r=>r?.facts.some(f=>f.state==='reference'&&!f.condition&&['risk','limit'].includes(f.field)))) guide.caution=true;
+    if (!Object.keys(guide).length) continue;
+    item.creator=guide;
+    item.token=pair.token=receiptKey([pair.token,base?.sourceKey,lora?.sourceKey,guide]);
+  }
+}
+
 export async function intentPairs({body,signal,scope,assets,gallery,pairHost,excluded,signals,automatic=false,recipesOnly=false,onVerified}) {
   const {text,token}=body||{};
   const draft=token!==undefined;
@@ -329,7 +361,12 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
     latest.choices.unshift(winner);
     return latest;
   };
-  const data=await read();
+  const recommendations=async()=>{
+    const data=await read();
+    if (automatic&&!recipesOnly&&data) creatorGuidance(data.choices,assets?.creatorKnowledge,prompt);
+    return data;
+  };
+  const data=await recommendations();
   if (!data) return paused;
   if (recipesOnly) return {recipes:data.choices.map(({pair})=>({recipeId:pair.recipeId}))};
   if (!draft) {
@@ -353,7 +390,7 @@ export async function intentPairs({body,signal,scope,assets,gallery,pairHost,exc
   if (!choice) return changed;
   const result=await preparePairDraft(pairHost,choice.pair,signal);
   if (result.status!=='ready') return result;
-  const latest=await read();
+  const latest=await recommendations();
   if (!latest) return paused;
   const verified=resolve(latest.choices);
   if(!verified)return changed;

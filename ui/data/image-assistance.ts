@@ -12,7 +12,10 @@ export type Recommendation = {
   settings:Draft;environment:{environmentId:string;executionBinding?:object};title?:string;
   promptAtClick?:string;signal?:AbortSignal;approval?:unknown;
 };
-export type Suggestion={terms?:string[];base:string;file:string;token:string;count?:number};
+export type Suggestion={
+  terms?:string[];base:string;file:string;token:string;count?:number;examples?:string[];byPictureChoice?:boolean;
+  creator?:{trigger?:boolean;weight?:number|string;steps?:number|string;cfg?:number|string;caution?:boolean};
+};
 import {imageReader,stopReading,type Candidate,type Run} from './image-reader.ts';
 
 export class ImageSuggestions {

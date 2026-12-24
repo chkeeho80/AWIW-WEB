@@ -80,6 +80,25 @@ const guidance=/recommend|use with|works best|trigger|weight|strength|steps?\b|\
 const complex=/\b(?:if|when|unless|except|only|not|but|without|instead|for|example|sample|preview|avoid|above|below)\b|경우|예시|제외/i;
 // Numeric ranges in flattened tables are evidence, not safe defaults.
 const numeric=/\b(cfg(?: scale)?|steps|(?:lora )?(?:weight|strength))(?: settings?| range)?\s*[:=：]\s*(~?\d{1,3}(?:\.\d{1,4})?(?:\s*(?:-|~|–|—|→|to)\s*~?\d{1,3}(?:\.\d{1,4})?)?\+?)(?![\d.%]|\s*(?:-|~|–|—|→|to\b))/gi;
+function validValue(field,value) {
+  return field==='trigger'?/^[\p{L}\p{N}_-]{1,80}$/u.test(value):
+    /^\d{1,3}(?:\.\d{1,4})?$/.test(value)&&Number(value)>0&&
+    (field==='steps'?Number.isInteger(Number(value))&&Number(value)<=200:Number(value)<=(field==='cfg'?30:2));
+}
+
+// Return numbers for confirmed instructions, display-only strings for
+// unqualified mentions. Never forward free text, guesses or conditions.
+export function creatorValue(record,field) {
+  const facts=record?.facts.filter(f=>f.field===field);
+  if (!facts?.length) return;
+  const fact=facts.find(f=>f.provider==='rule');
+  if (!fact?.value || facts.some(f=>f.condition||f.state==='hold'||f.state==='conditional'||f.quote!==fact.quote)) return;
+  if (fact.state==='confirmed'&&validValue(field,fact.value)) return field==='trigger'?fact.value:Number(fact.value);
+  if (field==='trigger'||fact.state!=='reference') return;
+  const parts=fact.value.split(/\s*(?:-|~|–|—|→|to)\s*/i);
+  if (parts.length>2||!parts.every(v=>validValue(field,v))||Number(parts[0])>Number(parts[1])) return;
+  return parts.join('–');
+}
 export function creatorRules(text) {
   const facts=[],seen=new Set();
   let review=false,extra=false;
@@ -93,10 +112,7 @@ export function creatorRules(text) {
     const match=quote.match(instruction);
     if (match) {
       const field=labels[match[1].toLowerCase()],value=match[2];
-      const valid=field==='trigger'?/^[\p{L}\p{N}_-]{1,80}$/u.test(value):
-        /^\d{1,3}(?:\.\d{1,4})?$/.test(value)&&Number(value)>0&&
-        (field==='steps'?Number.isInteger(Number(value))&&Number(value)<=200:Number(value)<=(field==='cfg'?30:2));
-      if (valid) {
+      if (validValue(field,value)) {
         if (seen.has(field)) review=true;
         seen.add(field);
         const fact={field,value,quote,state:'confirmed',provider:'rule'};
