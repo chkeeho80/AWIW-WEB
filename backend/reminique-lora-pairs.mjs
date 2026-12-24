@@ -57,8 +57,8 @@ const testOutput=(row,experience)=>experience.tests?.size&&experience.tests.has(
 
 // History, visual examples and shared counts must all use the same current
 // relationship documents. Bind the library parameters before the exclusions.
-export function pairingScope(excluded) {
-  const scope=libraryPictures();
+export function pairingScope(excluded,options) {
+  const scope=libraryPictures('image',options);
   return {sql:`${scope.sql}
     AND i.metadata_signature=i.signature AND i.metadata_revision=${galleryMetadataRevisionSql('i.')}
     AND d.revision=${GALLERY_RELATIONS_REVISION} AND d.signature=i.signature AND d.metadata_revision=i.metadata_revision

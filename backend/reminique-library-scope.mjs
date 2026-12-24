@@ -4,13 +4,15 @@ import { galleryLibraryScope } from './gallery-library-scope.mjs';
 import { galleryAudioClassification } from './gallery-audio-kind.mjs';
 import { revisionKey } from './reminique-evidence.mjs';
 
-// Direct registration of a generated audio file can leave a new source idle
-// until its first scan. Only a matching generation receipt can qualify it.
-// Never compare scanning, paused or failed sources.
-export function libraryPictures(media='image'){
+// A saved edit can predate the folder's first scan. Admit that version
+// only for edit evidence, never general model pairing or inferred parents.
+export const recordedEditSource=`(s.status='ready' OR (s.status='idle' AND EXISTS(
+  SELECT 1 FROM gallery_image_postprocessing e WHERE e.image_id=i.id AND e.signature=i.signature AND e.provenance<>'')))`;
+
+export function libraryPictures(media='image',{edits=false}={}){
   if(!['image','video','audio'].includes(media))throw new TypeError('Unknown medium');
   const scope=galleryLibraryScope({},'i.');
-  const status=media==='audio'?"s.status IN ('ready','idle')":"s.status='ready'";
+  const status=edits&&media==='image'?recordedEditSource:media==='audio'?"s.status IN ('ready','idle')":"s.status='ready'";
   return {sql:`i.availability='available' AND ${status} AND ${galleryMediaTypeSql('i.')}='${media}'
     AND ${scope.sql}`,args:scope.args};
 }
@@ -89,7 +91,7 @@ export function takeSignalVersions(allowed,ids,tests,domain){
 export function pairingSignalIds(db,ids,tests,domain='image'){
   const grouped=domain==='voice'||domain==='sfx',audio=grouped||domain==='music';
   if(!audio&&domain!=='image'&&domain!=='video')throw new TypeError('Unknown choice domain');
-  const scope=libraryPictures(audio?'audio':domain),allowed=grouped?new Map():new Set();
+  const scope=libraryPictures(audio?'audio':domain,{edits:domain==='image'}),allowed=grouped?new Map():new Set();
   const {where,line}=audio?audioScope(db,domain):{where:'',line:''};
   const rows=db.prepare(`SELECT i.id,i.signature${line} FROM images i JOIN sources s ON s.id=i.source_id
     WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${where}`).iterate(JSON.stringify(ids),...scope.args);

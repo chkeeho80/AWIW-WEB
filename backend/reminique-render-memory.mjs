@@ -1,4 +1,5 @@
 import { receiptKey } from './reminique-keys.mjs';
+import { imageEditPath } from './reminique-edit-memory.mjs';
 import { renderFocus } from './reminique-improvement.mjs';
 import { renderProcesses } from './reminique-render-process.mjs';
 import { historyTransaction } from './reminique-history-recovery.mjs';
@@ -195,13 +196,20 @@ export function createRenderMemory({open,scope,workMedia,resultAsset,resultAsset
     const filter=asset?' AND asset=?':model?" AND json_extract(data,'$.model')=?":'';
     const query=db.prepare('SELECT asset,stamp,run,data FROM memory_render_samples WHERE at>?'+filter+' ORDER BY at DESC,asset LIMIT 257');
     const args=asset||model?[start,asset||model]:[start];
-    if(!query.get(...args))return {items:[],processes:[]};
+    if(!asset&&!query.get(...args))return {items:[],processes:[]};
     const process=renderProcesses();
     const state=await experience(process.collect);
     signal?.throwIfAborted();
     if(closed||scope()!==initial)return {items:[],processes:[]};
     const tree=state.decisions(),roots=state.groups;
     if(!roots)return {items:[],processes:[],partial:true};
+    // Measurements belong to the original. A focused edit lookup may
+    // follow verified editor receipts, never an inferred sibling.
+    if(asset&&roots.has(asset)){
+      const trail=imageEditPath(tree,asset);
+      if(!trail||trail.root!==roots.get(asset))return {items:[],processes:[],partial:!!state.partial};
+      args[1]=trail.root;
+    }
     const rows=query.all(...args);
     const parse=row=>({...row,info:JSON.parse(row.data)});
     const page=rows.slice(0,256).map(parse);

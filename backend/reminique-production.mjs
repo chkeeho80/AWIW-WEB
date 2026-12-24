@@ -176,7 +176,7 @@ function editSteps(p) {
 
 export async function recordedEdits({db,id,signature,receipts,readImageForEdit,openFile,row,signal,excluded,tests,digests=new Map(),verifyOutput=false}) {
   const lookup=key=>{
-    const scope=pairingScope(excluded);
+    const scope=pairingScope(excluded,{edits:true});
     const item=db.prepare(`SELECT i.id,i.width,i.height,i.signature FROM images i JOIN sources s ON s.id=i.source_id
       JOIN gallery_relation_documents d ON d.image_id=i.id WHERE i.id=? AND ${scope.sql}`).get(key,...scope.args);
     if (item?.width>0 && item.height>0 && !tests.has(revisionKey(key,item.signature))) return item;
