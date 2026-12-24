@@ -1,3 +1,4 @@
+import { voiceCues } from '../shared/reminique-voice-line.js';
 import { readerCode, rememberedDirection } from '../shared/voice-direction.js';
 import { suggestionsVisible, watchSuggestions } from '../shared/image-pair.js';
 import { memoryData } from '../ui/data/reminique.js';
@@ -69,7 +70,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       // Voice lines and lyrics are content, never instructions.
       const idea=surface==='voice'?'':surface==='music'?d.style||'':d.prompt||'';
       if(idea.length>4000||(!idea.trim()&&['image','video'].includes(surface)))return;
-      return {snap,d,idea,key:JSON.stringify([idea,d.recipeId,d.model,d.mode,d.fps,d.taskType,surface==='voice'?readerCode(snap):null])};
+      return {snap,d,idea,key:JSON.stringify([idea,d.recipeId,d.model,d.mode,d.fps,d.taskType,surface==='voice'?[readerCode(snap),d.text]:null])};
     }
 
     function changes(context,choices,work){
@@ -150,7 +151,7 @@ export function createComposerRecall(surface,remember=()=>{}){
         return;
       }
       const requested=owner();
-      const data=await memoryData.model({action:'compose',surface,idea:before.idea,...requested,confirm,variation:confirm?selection?.find(c=>c.varied)?.field:undefined,fixed:Object.keys(work.fixed).length?work.fixed:undefined},{signal});
+      const data=await memoryData.model({action:'compose',surface,idea:before.idea,...(surface==='voice'?{voiceCues:voiceCues(before.d.text)}:{}),...requested,confirm,variation:confirm?selection?.find(c=>c.varied)?.field:undefined,fixed:Object.keys(work.fixed).length?work.fixed:undefined},{signal});
       if(serial!==version)return;
       const context=read(work);
       if(!data?.choices?.length||context?.key!==before.key){clear();return;}
@@ -201,8 +202,9 @@ export function createComposerRecall(surface,remember=()=>{}){
       if(event.isComposing)clear();
       else revisit(active);
     }
-    root.addEventListener('input',input,{signal,capture:true});
-    root.addEventListener('compositionend',input,{signal,capture:true});
+    // Let the field commit its value before dismissing an offer repaints the draft.
+    root.addEventListener('input',input,{signal});
+    root.addEventListener('compositionend',input,{signal});
   }
   // A link can supply writing before the screen has loaded its catalog.
   // Any real input, invalidation or work switch cancels that initial lookup.

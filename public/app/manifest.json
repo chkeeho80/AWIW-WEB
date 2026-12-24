@@ -1116,6 +1116,10 @@
       "sha256": "3e37dcce6ffb01500061420cd44049b2d074df6e7772cf6248d1b9feeebbede7"
     },
     {
+      "path": "shared/reminique-voice-line.js",
+      "sha256": "0e671c3ecb965bb37d3f2aee6b0942ffaf141524da7d542aba01350963032960"
+    },
+    {
       "path": "shared/reminique-work-activity.js",
       "sha256": "0940f38b4d8957813d75802250762c480815841b9c3532bae5f07cae6195ea86"
     },
@@ -1277,7 +1281,7 @@
     },
     {
       "path": "src/reminique-composer-recall.js",
-      "sha256": "90abef37aba7ec7d052511e92869cb50f27fc6d439ecf918cd09c64c71b0ae34"
+      "sha256": "d3cbae059c4a9321e58ab72ac6aa097fed4e6c4d4e14ee70a083b491e9f03164"
     },
     {
       "path": "src/reminique-connections.js",
@@ -3444,7 +3448,7 @@
     {
       "path": "public/app/app.js",
       "size": 252127,
-      "sha256": "90f3aef84e0fdf6aa9c1140957c54d5d830eb119c253871a9509a09fb536b480"
+      "sha256": "804b59bac8556cbf52db7e1a959fc7a0ff52bc7ea3cb074b4b609eb5f738a409"
     },
     {
       "path": "public/app/chunks/asset-picker-45ENDXKH.js",
@@ -4132,9 +4136,9 @@
       "sha256": "2cfc8a609adf4a02cf74a2e85d4df7acedc620e4c7b1372a178716c4303d9b23"
     },
     {
-      "path": "public/app/chunks/reminique-beside-5UTAMDDE.js",
-      "size": 24323,
-      "sha256": "01a43b85d15680f7fb9049283e262da66cd29c00cb9458c5ae7aaa04f7d2cd20"
+      "path": "public/app/chunks/reminique-beside-ZO46O4Z4.js",
+      "size": 27413,
+      "sha256": "67c3a57cb4fe43de9c53b55a7b5f0aeb94604141696fa87db7a11b9b2130a84b"
     },
     {
       "path": "public/app/chunks/reminique-space-NQVZMLHH.js",
@@ -4242,7 +4246,7 @@
   "entries": {
     "/src/app.js": "/public/app/app.js",
     "/src/director-stories.js": "/public/app/chunks/director-stories-JKPUGGCY.js",
-    "/src/reminique-beside.js": "/public/app/chunks/reminique-beside-5UTAMDDE.js",
+    "/src/reminique-beside.js": "/public/app/chunks/reminique-beside-ZO46O4Z4.js",
     "/src/reminique-space.js": "/public/app/chunks/reminique-space-NQVZMLHH.js",
     "/ui/main.ts": "/public/app/ui.js",
     "/ui/parts/asset-picker/index.ts": "/public/app/chunks/asset-picker-45ENDXKH.js",

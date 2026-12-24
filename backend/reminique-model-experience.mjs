@@ -1,4 +1,4 @@
-import { setupVoiceDirections, createVoiceDirections } from './reminique-voice-directions.mjs';
+import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
 import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
@@ -226,13 +226,14 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     if(!checkVoice&&!choices.length&&!edits.length)return empty;
     const stated=await readStated();
     if(stated===null||reference.readPace().paceRevision!==paceRevision)return empty;
-    const written=checkVoice?await directions.recall(body.work):undefined;
+    const written=checkVoice?await directions.recall(body.work,body.voiceCues):undefined;
     if(checkVoice&&reference.readPace().paceRevision!==paceRevision)return empty;
     const current=settings();
     if(!isWorkspaceRequest()||initial.scope!==current.scope||!current.active)return empty;
     const blocked=new Set([...initial.blocked,...current.blocked]);
     if(written)return controls.propose(body,[written],current.scope);
     const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits);
+    if(checkVoice&&body.voiceCues)return controls.propose(body,eligible.filter(c=>fitsVoiceDial(body.voiceCues,c)),current.scope);
     return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal,readEdits) {

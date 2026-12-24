@@ -1,3 +1,4 @@
+import { validVoiceCues } from '../shared/reminique-voice-line.js';
 import { readerCode } from '../shared/voice-direction.js';
 import { continuesWork, liveWork, videoProjects } from './reminique-references.mjs';
 import { receiptKey } from './reminique-keys.mjs';
@@ -172,7 +173,8 @@ export function createWorkControls({open,settings,now}){
     (surface==='video'?identifier(scene):scene===undefined):
     identifier(canvas)&&scene===undefined&&['video','image'].includes(surface));
   function validRecall(body){
-    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm','fixed','variation'].includes(key)))return false;
+    if(body.voiceCues!==undefined&&(body.surface!=='voice'||!body.work||!validVoiceCues(body.voiceCues)))return false;
+    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm','fixed','variation','voiceCues'].includes(key)))return false;
     if(body.variation!==undefined&&(!body.confirm||typeof body.variation!=='string'||!isExpression(body.variation)))return false;
     if(body.fixed!==undefined){
       const {fixed,surface,work,canvas}=body;
@@ -183,11 +185,11 @@ export function createWorkControls({open,settings,now}){
     if(body.work===undefined)return body.canvas===undefined&&body.scene===undefined&&body.confirm===undefined;
     return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
   }
-  function propose({surface,idea,work,scene,canvas,confirm,fixed,variation},choices,scope){
+  function propose({surface,idea,work,scene,canvas,confirm,fixed,variation,voiceCues},choices,scope){
     if(canvas)choices=choices.filter(c=>isExpression(c.field)||cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
-    const query=receiptKey([idea,fixed]);
+    const query=receiptKey([idea,fixed,voiceCues]);
     if(confirm){
       const offer=offers.get(confirm);
       offers.delete(confirm);

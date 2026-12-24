@@ -196,15 +196,22 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     try { onKeptVoice(source,state.runs.find(r=>r.id===source.runId)); }
     catch { /* A memory failure cannot undo a successful voice save. */ }
   }
-  async function keptDirection(id){
-    const source=findSource(id);
-    if(!source.voice||!source.runId)return;
-    const file=await sourceFile(source);
-    await file.assertCurrent();
-    if(!source.voice||!state.sources.includes(source))return;
-    const run=findRun(source.runId);
-    return {source:{runId:source.runId,revision:source.revision,voice:{keptAt:source.voice.keptAt}},
-      run:{id:run.id,kind:run.kind,status:run.status,result:{modelId:run.result?.modelId},settings:run.settings,referenceSourceId:run.referenceSourceId}};
+  function keptDirections(ids){
+    const wanted=new Set(ids),sources=new Map(),found=new Map();
+    for(const source of state.sources){
+      if(source.voice&&source.runId&&wanted.has(source.id))sources.set(source.runId,source);
+    }
+    for(const run of state.runs){
+      const source=sources.get(run.id);
+      if(!source)continue;
+      const keptAt=source.voice.keptAt;
+      found.set(source.id,{source,run,available:async()=>{
+        const file=await sourceFile(source);
+        await file.assertCurrent();
+        return source.voice?.keptAt===keptAt&&state.sources.includes(source)&&state.runs.includes(run);
+      }});
+    }
+    return found;
   }
   async function keepVoice(body) {
     if (!plain(body) || Object.keys(body).some(key => !['runId', 'sourceId', 'name', 'referenceText'].includes(key)) || (body.runId === undefined) === (body.sourceId === undefined)) throw fail(400, 'Choose one finished speech or recording to keep as a voice.');
@@ -569,6 +576,6 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     throw fail(404, 'Voice action was not found.');
   }
   await persist();
-  return { handle, keptDirection:id=>track(()=>keptDirection(id)), catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), dropVoice: id => track(() => dropVoice(id)), isBusy: () => Boolean(setupTask) || state.runs.some(active),
+  return { handle, keptDirections, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), dropVoice: id => track(() => dropVoice(id)), isBusy: () => Boolean(setupTask) || state.runs.some(active),
     close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([runtime.close?.(), waveforms.close(), ...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
 }

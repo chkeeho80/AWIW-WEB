@@ -1,7 +1,14 @@
+import { voiceFit } from '../shared/reminique-voice-line.js';
+import { directionEnglish, rememberedDial } from '../shared/voice-direction.js';
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { newWorkRuns, runKey } from './reminique-evidence.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { requestIntent, requestWords } from './reminique-intent.mjs';
+
+export function fitsVoiceDial(cues,choice){
+  const dial=choice.field==='voice'&&rememberedDial(choice.value);
+  return !!dial&&voiceFit(cues,'',directionEnglish(dial))>0;
+}
 
 const lifetime=90*86400000;
 export function setupVoiceDirections(db){
@@ -54,16 +61,27 @@ export function createVoiceDirections({open,now,scope,workMedia}){
     db.prepare('UPDATE memory_voice_directions SET source=?, kept=?, at=? WHERE run=?')
       .run(source.id,identity(source),now(),row.run);
   }
-  async function recall(work){
+  async function recall(work,cues){
+    if(!cues?.length)return;
     const active=scope();
     if(!active||!workMedia)return;
     const db=open();
-    const rows=db.prepare('SELECT * FROM memory_voice_directions WHERE scope=? AND source IS NOT NULL AND at>? AND owner<>? ORDER BY at DESC LIMIT 8')
+    const rows=db.prepare('SELECT * FROM memory_voice_directions WHERE scope=? AND source IS NOT NULL AND at>? AND owner<>? ORDER BY at DESC, run')
       .all(active,now()-lifetime,'w:'+keyOf('voice',work));
+    if(!rows.length)return;
+    let sources;
+    try{sources=await workMedia().keptDirections(rows.map(row=>row.source));}catch{return;}
+    const ranked=[];
     for(const row of rows){
-      let evidence;
-      try{evidence=await workMedia().keptDirection(row.source);}catch{continue;}
+      const evidence=sources.get(row.source);
       if(!evidence||!matches(row,evidence.run)||!evidence.source.voice||identity(evidence.source)!==row.kept)continue;
+      const {text,direction,directionWords}=evidence.run.settings;
+      const score=voiceFit(cues,text,[directionWords,direction].filter(Boolean).join(' '));
+      if(score)ranked.push({row,evidence,score});
+    }
+    // Ties keep the original recency order. Only probe files that could win.
+    for(const {row,evidence} of ranked.sort((a,b)=>b.score-a.score)){
+      try{if(!await evidence.available())continue;}catch{continue;}
       if(active!==scope()||!db.prepare('SELECT 1 FROM memory_voice_directions WHERE run=? AND kept=?').get(row.run,row.kept))return;
       const {direction,directionWords}=evidence.run.settings;
       return {field:'writtenDirection',value:row.kept,words:directionWords||direction,english:direction,automatic:false};
