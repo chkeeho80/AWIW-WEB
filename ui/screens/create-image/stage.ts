@@ -49,7 +49,7 @@ export const stageStyles=css`
   .large::backdrop {background:color-mix(in srgb,var(--color-on-accent) 68%,transparent)}
   .large img {max-width:90vw;max-height:86vh;cursor:zoom-out}
   /* While a list or the settings unfold in the composer, a low stage keeps only the sheet. */
-  @container (max-height:330px) {
+  @container (max-height:430px) {
     .copy,.paper footer,.ideas {display:none}
     .paper {--height:min(calc(56cqw / var(--aspect)),max(60px,100cqh - 90px))}
   }

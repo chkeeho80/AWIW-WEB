@@ -19,9 +19,9 @@ export const boxStyles=css`
   .fold {display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0}
   .fold>div {overflow:hidden;min-height:0}
   .fold[data-open] {grid-template-rows:1fr;visibility:visible;opacity:1}
-  .settings-pane {max-height:calc(100cqh - 330px);overflow:auto;scrollbar-width:thin;padding:8px 20px 0}
+  .settings-pane {margin:1px 1px 0;border-radius:var(--radius-create-box) var(--radius-create-box) 0 0;max-height:calc(100cqh - 330px);overflow:auto;scrollbar-width:none;padding:8px 20px 24px;mask:linear-gradient(var(--create-paper) calc(100% - 32px),transparent)}
   .settings-pane:focus {outline:none}
-  .settings-pane>header {display:flex;height:44px;align-items:center;justify-content:space-between;margin:0 8px}
+  .settings-pane>header {position:sticky;top:-8px;z-index:var(--layer-create-settings);display:flex;height:44px;align-items:center;justify-content:space-between;margin:-8px 0 0;padding:0 8px;background:var(--create-panel)}
   .settings-pane>header button {font-size:var(--font-size-20);color:var(--create-muted)}
   .how {position:absolute;top:100%;left:0;right:0;display:flex;justify-content:center;gap:20px;height:44px;font-size:var(--font-size-create-how);color:var(--create-muted)}
   .how .chips {display:flex;align-items:center;gap:inherit;min-width:0;padding-inline:8px;margin-inline:-8px;overflow-x:auto;scrollbar-width:none}
