@@ -3,7 +3,7 @@ import {html,nothing,svg,type TemplateResult} from 'lit';
 import {getLocale,t} from '../../../shared/i18n.js';
 import '../../../shared/locales/director-canvas.js';
 import {tr,source,type FilmItem,type Board,type Take} from '../../data/library-film.ts';
-import {groups,keyOf,tries,SECTIONS,ORDERS,type Order} from './works.ts';
+import {groups,keyOf,tries,ORDERS,type Order} from './works.ts';
 
 const SVG = (d:TemplateResult) => html`<svg viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ARROW = SVG(svg`<path d="M7 17 17 7M8 7h9v9"/>`), PLAY = SVG(svg`<path d="M8 5.5v13l11-6.5z" fill="currentColor" stroke="none"/>`);
@@ -26,41 +26,30 @@ export function facts(board:Board){
 }
 export const sortOptions=(order:Order)=>Object.keys(ORDERS).map(k=>html`<button type="button" data-lc-order=${k} aria-pressed=${k===order}>${tr('order_'+k)}</button>`);
 export const states=(b:Board,take:Take)=>(['used','discarded'] as const).map(k=>html`<button type="button" data-lc-state=${k} aria-pressed=${k===take}>${tr(k)} <b>${b[k]}</b></button>`);
-export function wall(boards:Board[],current:Board|undefined,q:string,sections:Record<string,number>,fallback:string){
+export function wall(boards:Board[],current:Board|undefined,q:string,fallback:string){
   const rows=boards.filter(b=>(b.name||'').toLowerCase().includes(q.trim().toLowerCase()));
-  const others=SECTIONS.filter(([key])=>sections[key]>0);
   return html`<div class="lc-wall">${rows.length?rows.map((row,index)=>{
     const pic=row.cover&&source(row.cover,row.id).thumb,k=row.kinds||{};
     const what=k.film?html`<em>${tr('poster_film')}</em>`:k.cut?tr(many('fact_cut',k.cut),{n:k.cut}):k.picture?tr(many('fact_picture',k.picture),{n:k.picture}):k.person?tr(many('fact_person',k.person),{n:k.person}):tr(many('things',row.used),{n:row.used});
     return html`<button type="button" class="lc-poster${row===current?' is-current':''}" data-lc-canvas=${row.id} style="--i:${Math.min(index,40)}">
       <span class="lc-poster-pic">${pic?html`<img src=${pic} alt="" loading="lazy" draggable="false">`:html`<i class="lc-mark">${symbol(fallback)}</i>`}</span>
       <strong>${row.name||tr('untitled')}</strong><small>${day(row.createdAt)}<i>·</i>${what}</small></button>`;
-  }):quiet(tr('none'))}</div>${others.length?html`<div class="lc-other"><span>${tr('other')}</span>${others.map(([k,v])=>html`<button type="button" data-lc-section=${k}>${tr(v)} <b>${sections[k]}</b></button>`)}</div>`:nothing}`;
+  }):quiet(tr('none'))}</div>`;
 }
 export type Locate=(i:FilmItem)=>ReturnType<typeof source>;
 const quiet=(msg:string)=>html`<p class="lc-quiet">${msg}</p>`;
 const caption=(item:FilmItem)=>item.title||item.name||tr('unnamed');
 const alsoIn=(item:FilmItem)=>item.alsoIn?.length?t('directorCanvas.pickerAlsoIn',{names:item.alsoIn.map(one=>one.name||tr('unnamed')).join(', ')}):'';
-function brick(item:FilmItem,locate:Locate,music:string,picked?:Set<string>){
-  const key=keyOf(item);
+function brick(item:FilmItem,locate:Locate,music:string){
   const {thumb,file}=locate(item),video=item.media==='video';
   const still=item.media==='audio'?html`<span class="lc-note-mark">${symbol(music)}</span>`:
     !thumb&&file&&video?html`<video src="${file}#t=0.5" muted preload="metadata" playsinline tabindex="-1"></video>`:
     thumb||file?html`<img src=${thumb||file} alt="" loading="lazy" draggable="false">`:nothing;
-  return html`<button type="button" class="lc-brick is-${item.kind||'picture'}${video?' is-video':''}" data-lc-open=${key} aria-pressed=${picked?picked.has(key):nothing} title=${alsoIn(item)||nothing}>${still}${video&&item.seconds?html`<em>${clock(item.seconds)}</em>`:nothing}${item.title?html`<span>${caption(item)}</span>`:nothing}</button>`;
+  return html`<button type="button" class="lc-brick is-${item.kind||'picture'}${video?' is-video':''}" data-lc-open=${keyOf(item)} title=${alsoIn(item)||nothing}>${still}${video&&item.seconds?html`<em>${clock(item.seconds)}</em>`:nothing}${item.title?html`<span>${caption(item)}</span>`:nothing}</button>`;
 }
-export function bricks(items:FilmItem[]|undefined,error:string,locate:Locate,music:string,total?:number,picked?:Set<string>){
+export function bricks(items:FilmItem[]|undefined,error:string,locate:Locate,music:string){
   if(error||!items)return quiet(error||tr('loading'));
-  if(total!==undefined)return html`<div class="lc-bricks${picked?' is-picking':''}">${items.map(row=>brick(row,locate,music,picked))}</div>${items.length<total?html`<p class="lc-more"><button type="button" data-lc-more>${tr('more')} · ${items.length} / ${total}</button></p>`:nothing}`;
   return !items.length?quiet(tr('none')):groups(items).map(({kind,rows},i)=>html`<section class="lc-kind" style="--i:${i}"><h3>${tr('kind_'+kind)} <b>${rows.length}</b></h3><div class="lc-bricks is-${kind}">${rows.map(row=>brick(row,locate,music))}</div></section>`);
-}
-/** Choosing what to delete from a section. */
-export function picking(items:FilmItem[]|undefined,picked?:Set<string>){
-  if(!items?.length)return nothing;
-  const word=(what:string,label:string)=>html`<button type="button" class="lc-word" data-lc-pick=${what}>${label}</button>`;
-  if(!picked)return word('start',tr('pick'));
-  return html`<span class="lc-picked" role="status">${picked.size?tr('pickedMany',{n:picked.size}):tr('pickSay')}</span>
-    ${picked.size?word('delete',tr('pickDelete')):nothing}${word('all',tr('pickAll'))}${word('stop',tr('pickStop'))}`;
 }
 /** The tries of a canvas, folded: one tile for each card, opened where it stands. */
 export function folded(items:FilmItem[]|undefined,error:string,open:string|null,locate:Locate,music:string){

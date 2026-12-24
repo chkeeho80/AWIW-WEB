@@ -88,7 +88,6 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     memo = { stamp, at: now(), rows }; return rows;
   }
   // The canvases by name, for the library's canvas section.
-  async function works() { return (await boards()).list.map(board => ({ id: board.id, name: board.name, trashed: board.trashed })); }
   // The library item that one made thing is, if the library lists it.
   async function find(environmentId, promptId, index) {
     if (!PROMPT.test(promptId || '') || !Number.isInteger(index)) return null;
@@ -140,5 +139,5 @@ export function createCanvasAssets({ directory, outputDirectory, outputFilesOf, 
     })]));
     return ids.map(id => items.get(id) || []);
   }
-  return { links, works, find, findMany, assetsOf, leftIn, dropFolder, recordedAssets, relocate, forget() { memo = null; } };
+  return { links, find, findMany, assetsOf, leftIn, dropFolder, recordedAssets, relocate, forget() { memo = null; } };
 }

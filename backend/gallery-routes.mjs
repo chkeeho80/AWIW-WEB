@@ -12,7 +12,7 @@ import { registerSourceBatch } from './source-registration.mjs';
 import { waveformBins } from './gallery-waveform.mjs';
 import { failure, finite, json, now } from './gallery-common.mjs';
 
-export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,originCounts,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row:imageRow,scanSource,scans,scheduleRelations,scheduleSearch,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live}){
+export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform,cacheDir,cacheFile,clearProgressTimer,db,deletionSources,detail,facetReader,listCollections,listImages,listSources,modelLinks,onActivity,openFile,pauseSource,preparationIssues,preparationProgress,productionStatus,progressTimes,queries,refreshCharacterLinks,refreshProductionLinks,removeImageRecord,removingSources,requestFilenameLookup,resumeSource,row:imageRow,scanSource,scans,scheduleRelations,scheduleSearch,searchIndex,source,startWatch,stopWatch,table,thumbName,thumbnail,thumbnailJobSources,thumbnailJobs,live}){
   const galleryTableMedia=value=>{if(value!==undefined&&!['image','video'].includes(value))throw failure(400,'The library table shows pictures or videos.');};
   async function handle({method,path:route,query={},body={},signal}){
     if(!/^\/api\/gallery(?:\/|$)/.test(route))return null;if(live.closed)throw failure(503,'Gallery is closed.');
@@ -21,8 +21,8 @@ export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform
     // A later page of the same list keeps the links its first page just read:
     // re-reading them for every page made scrolling through the library wait.
     const laterPage=route==='/api/gallery/images'&&Number(q.offset)>0;
-    const productionState=laterPage?{...live.productionLinksState}:method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins','/api/gallery/table'].includes(route)?await refreshProductionLinks():null;
-    if(!laterPage&&method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets','/api/gallery/origins','/api/gallery/table'].includes(route))await refreshCharacterLinks();
+    const productionState=laterPage?{...live.productionLinksState}:method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets','/api/gallery/table'].includes(route)?await refreshProductionLinks():null;
+    if(!laterPage&&method==='GET'&&['/api/gallery/sources','/api/gallery/images','/api/gallery/collections','/api/gallery/facets','/api/gallery/table'].includes(route))await refreshCharacterLinks();
     if(route==='/api/gallery/preparation/issues'){
       if(method!=='GET')throw failure(405,'Method not allowed');
       if(q.sourceId)source(q.sourceId);
@@ -45,7 +45,6 @@ export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform
       if(method==='DELETE'&&!match[2]){if(deletionSources.has(id))throw failure(409,'Wait for this folder file operation before removing it.');removingSources.add(id);clearProgressTimer(id);progressTimes.delete(id);try{stopWatch(id);const scan=scans.get(id);if(scan){scan.cancel=true;await scan.promise;}await live.preparing;await Promise.allSettled([...thumbnailJobs].filter(([name])=>thumbnailJobSources.get(name)===id).map(([,job])=>job));if(live.closed)throw failure(503,'Gallery is closed.');const old=db.prepare("SELECT id,signature,thumbnail_signature FROM images WHERE source_id=?").all(id);const removedSource=source(id);db.prepare('DELETE FROM sources WHERE id=?').run(id);onActivity({kind:'source',sourceKind:'gallery',action:'removed',data:removedSource});queries.invalidateFolders();for(const r of old)for(const sig of new Set([r.signature,r.thumbnail_signature].filter(Boolean))){const cached=await cacheFile(thumbName(r,sig));if(cached){await cached.handle.close();await fs.unlink(path.join(cacheDir,thumbName(r,sig))).catch(()=>{});}}return{data:{removed:true}};}finally{removingSources.delete(id);}}
     }
     if(route==='/api/gallery/facets'&&method==='GET')return{data:await facetReader.read({query:q,characterIds:db.prepare('SELECT awiw_gallery_character_ids() AS ids').get().ids})};
-    if(route==='/api/gallery/origins'&&method==='GET')return{data:await originCounts(q)};
     if(route==='/api/gallery/table'||route==='/api/gallery/table/status'){
       if(method!=='GET')throw failure(405,'The library table is read-only.');
       galleryTableMedia(q.mediaType);

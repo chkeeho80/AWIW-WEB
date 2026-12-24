@@ -20,7 +20,6 @@ registerMessages('imageEditSource', {
     where: 'Current location', keysHelp: 'Arrow keys to move · Enter or double-click to use', unnamed: 'Untitled',
     media: 'Kind', media_image: 'Pictures', media_video: 'Videos', media_audio: 'Sounds', sounds: 'Sounds', sound_music: 'Music', sound_voice: 'Voice', sound_radio: 'Radio', sound_other: 'Other',
     films: 'Films', filmsAll: 'All films', filmHere: 'This film', filmAlso: 'Also in {names}', filmKind_film: 'Finished', filmKind_person: 'Person', filmKind_place: 'Place', filmKind_prop: 'Prop', filmKind_cut: 'Cut', filmKind_picture: 'Picture', filmKind_sound: 'Sound', filmKind_take: 'Take',
-    origins: 'Other work', 'origin_set-studio': 'Set studio', origin_legacy: 'Earlier work',
   },
   ko: {
     title: '편집할 이미지를 선택하세요', help: '자산에 있는 이미지나 컴퓨터에 저장된 파일을 불러와 편집할 수 있어요.',
@@ -41,6 +40,5 @@ registerMessages('imageEditSource', {
     where: '현재 위치', keysHelp: '방향키로 이동 · Enter나 더블클릭으로 쓰기', unnamed: '이름 없음',
     media: '종류', media_image: '그림', media_video: '영상', media_audio: '소리', sounds: '소리 종류', sound_music: '음악', sound_voice: '음성', sound_radio: '라디오', sound_other: '기타',
     films: '영화', filmsAll: '전체 영화', filmHere: '이 영화', filmAlso: '다른 영화에도: {names}', filmKind_film: '완성', filmKind_person: '인물', filmKind_place: '장소', filmKind_prop: '소품', filmKind_cut: '컷', filmKind_picture: '그림', filmKind_sound: '소리', filmKind_take: '시도',
-    origins: '다른 작업', 'origin_set-studio': '세트 스튜디오', origin_legacy: '이전 작업물',
   },
 });

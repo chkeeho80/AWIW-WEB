@@ -52,7 +52,6 @@ import { managedComfyPaths } from './backend/comfy-managed-paths.mjs';
 import {createCanvasAssets} from './backend/director-canvas-assets.mjs';
 import { createComfyService, asMadeBy } from './backend/comfy.mjs';
 import { createAssetMentions } from './backend/asset-mentions.mjs';
-import { originOfJob } from './backend/gallery-origins.mjs';
 import { createComfyPreviewResponder } from './backend/comfy-preview-http.mjs';
 import { createComfyVideoAssetResolver, createRegisteredGalleryMediaResolver } from './backend/comfy-video-asset-resolver.mjs';
 import { AUDIO_MIME, mimeTypesFor } from './backend/media-types.mjs';
@@ -330,22 +329,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     outputFilesOf:async(environmentId,promptIds)=>comfy.recordedOutputFiles?.(environmentId,promptIds)||[],assetsAtFiles:async files=>gallery.assetsAtFiles(files),
     signaturesOf:async ids=>new Map((gallery.productionCatalog({assetIds:ids}).items||[]).map(item=>[item.id,item.signature]))});
   memoryHistory.modelExperience.renders.wake();
-  // What the other features made stands in their own sections of the library: written there from the jobs that say so, while
-  // the job history still holds them (it is cut after about 2000 jobs). A canvas's own results are told by the canvas.
-  const originsSeen=new Set(),recordJobOrigins=async()=>{const output=resolve(managedComfyPaths(resolve(appRoot)).outputDirectory),fresh=(comfy.jobOrigins?.()||[]).filter(row=>!originsSeen.has(row.promptId));if(!fresh.length){gallery.recordOrigins?.([]);return;}
-    const paths=fresh.flatMap(row=>row.files.map(file=>({feature:row.feature,path:resolve(output,file)}))),found=paths.length?await gallery.assetsAtFiles(paths.map(row=>row.path)):[];
-    gallery.recordOrigins?.(paths.flatMap((row,at)=>found[at]?[{assetId:found[at].assetId,feature:row.feature}]:[]));
-    // (A job whose files the library has not read yet is looked at again next time.)
-    const missing=new Set(paths.flatMap((row,at)=>found[at]?[]:[row.path]));for(const row of fresh)if(!row.files.some(file=>missing.has(resolve(output,file))))originsSeen.add(row.promptId);};
-  gallery.setOriginWorksProvider?.(()=>canvasAssets.works());
-  // Reading the job origins again on the first page of every list cost time while nothing had changed: they are read again
-  // when the pictures in the library or the jobs that say where they came from change, or after a minute. A canvas's own
-  // list is cheap and read every time.
-  let originsMemo=null;
-  gallery.setProductionLinksProvider?.(async options=>{
-    const fingerprint=JSON.stringify([gallery.catalogRevision?.()??randomUUID(),(comfy.jobOrigins?.()||[]).length]);
-    if(options?.force||originsMemo?.fingerprint!==fingerprint||Date.now()-originsMemo.at>=60000){await recordJobOrigins();originsMemo={fingerprint,at:Date.now()};}
-    return canvasAssets.links();});
+  // Asked before a list is shown: tests are noted by their folders (read again only when the library's pictures changed), and
+  // the canvases say what is theirs.
+  gallery.setProductionLinksProvider?.(async()=>{gallery.recordOrigins?.();return canvasAssets.links();});
   const imagePostprocessingHdr=await start('imagePostprocessingHdr',createImagePostprocessingHdr,{postprocessing:imagePostprocessing,hdr:comfy.imageHdr,outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.edit),managedOutputRoot:managedComfyPaths(resolve(appRoot)).outputDirectory,indexImageAsset:(filename,options)=>gallery.indexImageAsset(filename,options)});
   executionEnvironments=await start('executionEnvironments',createExecutionEnvironmentManager,{dataDir:resolve(dataDir),adapters:{comfy:createComfyExecutionAdapter({comfy,migration:()=>environmentMigration})}});
   comfy.attachExecutionManager?.(executionEnvironments,{excludedOperations:()=>executionAdmissionContext.getStore()||[]});
@@ -560,7 +546,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     readSpeech:async id=>{const result=await voice.handle({method:'GET',path:'/api/voice/runs/'+id+'/file',query:{},body:{}});if(!result?.file?.handle)throw failure(409,'What the voice said is no longer available.');try{return await result.file.handle.readFile();}finally{await result.file.handle.close();}},
     // A video on a canvas is kept in the library as a copy in the Director output folder, indexed like a saved film.
     assetOf:(environmentId,promptId,index)=>canvasAssets.find(environmentId,promptId,index),forgetAssets:()=>canvasAssets.forget(),
-    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),leftIn:board=>canvasAssets.leftIn(board),dropFolder:board=>canvasAssets.dropFolder(board),assetsAt:(environmentId,rows)=>canvasAssets.findMany(environmentId,rows),usedAssets:async options=>{const outside=await outsideAssetUsage(),mentioned=await assetMentions.referenceUsage(options);
+    assetsOf:(environmentId,promptIds)=>canvasAssets.assetsOf(environmentId,promptIds),leftIn:board=>canvasAssets.leftIn(board),dropFolder:board=>canvasAssets.dropFolder(board),ownerless:ids=>gallery.recordOrigins(ids.map(assetId=>({assetId,feature:'library'}))),assetsAt:(environmentId,rows)=>canvasAssets.findMany(environmentId,rows),usedAssets:async options=>{const outside=await outsideAssetUsage(),mentioned=await assetMentions.referenceUsage(options);
       // (Deleting is only right when everything that could use an asset was read: otherwise nothing is recycled, and the person is told.)
       if(outside.complete===false||mentioned.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so nothing was removed. Try again in a moment.'),{status:409,code:'asset_usage_incomplete'});
       return new Set([...outside.assetIds,...mentioned.assetIds]);},

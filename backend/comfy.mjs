@@ -3,7 +3,6 @@ import { resolve, join, extname } from 'node:path';
 import { managedComfyOutputDirectory } from './comfy-managed-paths.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { originOfJob } from './gallery-origins.mjs';
 import { moveCanvasOutputs, isCanvasWork, isTestOutput } from './canvas-output-folder.mjs';
 import { canvasScope, madeByScope } from './made-by-scope.mjs';
 import { jobEvidence } from './reminique-evidence.mjs';
@@ -1363,7 +1362,6 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         if(!builtIn(item)||runtime?.hasCustomOutputDirectory?.(item.id)!==false)continue;const root=managedComfyOutputDirectory(item,{appRoot});if(!root)continue;
         for(const file of job.files||[]){const at=outputPlace(root,file),to=at&&wanted.get(at.toLowerCase());if(to){moveOutput(root,file,to);count++;}}}
       if(count)await save();return count;},
-    jobOrigins:()=>state.jobs.flatMap(job=>{if(job.status!=='complete')return[];const feature=originOfJob(job),files=feature?(job.files||[]).flatMap(file=>file?.type==='output'&&typeof file.filename==='string'?[(file.subfolder?String(file.subfolder).replace(/\\/g,'/')+'/':'')+file.filename]:[]):[];return files.length?[{promptId:job.promptId,feature,files}]:[];}),
     recordedOutputFiles:(environmentId,promptIds)=>{const wanted=new Set(promptIds),found=new Map();
       for(const job of state.jobs)if(job.environmentId===environmentId&&wanted.has(job.promptId)&&job.status==='complete')found.set(job.promptId,(job.files||[]).flatMap((file,index)=>file?.type==='output'&&typeof file.filename==='string'?[{index,filename:file.filename,subfolder:String(file.subfolder||'')}]:[]));
       return promptIds.map(id=>found.get(id)||null);},

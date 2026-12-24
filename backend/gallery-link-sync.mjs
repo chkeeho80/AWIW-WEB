@@ -10,7 +10,6 @@ import path from 'node:path';
 import { failure, json } from './gallery-common.mjs';
 
 export function createGalleryLinkSync({db,listSources,managedSourceIds,origins,productionLinks,queries,live}){
-  let legacyPlaced=false;
   const characterLinks=createGalleryCharacterLinks(db);
   let characterLinksProvider=null,characterRefreshing=null;
   function syncCharacterLinks(rows){const result=characterLinks.replace(rows);if(result.changed)queries.invalidateFolders();return result;}
@@ -28,8 +27,6 @@ export function createGalleryLinkSync({db,listSources,managedSourceIds,origins,p
   function syncProductionLinks(rows){
     if(live.closed)throw failure(503,'Gallery is closed.');
     const result=productionLinks.replace(rows);if(result.changed)queries.invalidateFolders();
-    // (Earlier work is set aside once per start, after the canvases have said what is theirs.)
-    if(rows.length&&!legacyPlaced){legacyPlaced=true;try{if(origins.recordLegacy(managedSourceIds()).added)queries.invalidateFolders();}catch{legacyPlaced=false;}}
     productionLinksState={status:'ready',count:result.count};return{...productionLinksState,...result};
   }
   function setProductionLinksProvider(provider){

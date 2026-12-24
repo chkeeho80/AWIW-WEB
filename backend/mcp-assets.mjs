@@ -121,7 +121,7 @@ export function createMcpAssets({ gallery, readRecordedComposerAsset, loadSharp 
       }
       if (path === '/api/mcp/assets/search') {
         allowed(q, ['query', 'mediaType', 'sourceId', 'offset', 'limit', 'availability', 'productionScope', 'origin', 'workId', 'originState']);
-        if (q.origin !== undefined && !['library', 'canvas', 'set-studio', 'film', 'internal', 'test', 'legacy'].includes(q.origin)) throw fail(400, 'Choose a section of the library.');
+        if (q.origin !== undefined && !['library', 'canvas', 'test'].includes(q.origin)) throw fail(400, 'Choose a section of the library.');
         if (q.originState !== undefined && !['used', 'discarded', 'all'].includes(q.originState)) throw fail(400, 'Choose used, discarded or all.');
         if (q.workId !== undefined && !identifier(q.workId)) throw fail(400, 'Choose a canvas.');
         if (q.query !== undefined && (typeof q.query !== 'string' || q.query.length > 1000 || q.query.includes('\0'))) throw fail(400, 'Use a bounded asset search.');

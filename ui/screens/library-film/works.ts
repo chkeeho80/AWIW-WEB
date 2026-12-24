@@ -1,7 +1,6 @@
 import type {Board,Work,FilmItem} from '../../data/library-film.ts';
 
 const KINDS = ['film', 'cut', 'person', 'place', 'prop', 'picture', 'sound', 'take'];
-export const SECTIONS = [['canvas-left', 'section_canvasLeft'], ['set-studio', 'section_setStudio'], ['film', 'section_film'], ['legacy', 'section_legacy'], ['test', 'section_test'], ['internal', 'section_internal']];
 export const ORDERS = { created: (a:Board, b:Board) => String(b.createdAt).localeCompare(String(a.createdAt)), updated: (a:Board, b:Board) => String(b.updatedAt).localeCompare(String(a.updatedAt)),
   name: (a:Board, b:Board) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: 'base' }), most: (a:Board, b:Board) => b.used - a.used || String(b.createdAt).localeCompare(String(a.createdAt)) };
 const ORDER_KEY = 'awiw.library-canvas.order';

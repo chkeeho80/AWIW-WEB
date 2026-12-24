@@ -14,7 +14,7 @@ export type Asset={
   /** A thing of a Director film: the library's own when it has an asset, else a file only that film keeps. */
   film?:{id:string;fileId?:string;assetId?:string;title:string;mode?:string;kind:string;also:string[]};
 };
-export type Scope={kind:'all'|'favorite'|'recent'|'character'|'model'|'folder'|'sound'|'origin'|'film';label?:string;sourceId?:string;folder?:string;family?:string;characterId?:string;value?:string};
+export type Scope={kind:'all'|'favorite'|'recent'|'character'|'model'|'folder'|'sound'|'film';label?:string;sourceId?:string;folder?:string;family?:string;characterId?:string;value?:string};
 type Source={id:string;name?:string;path:string;count:number};
 type Folder={sourceId:string;folder:string;count:number};
 export type Branch={sourceId:string;name:string;path:string;count:number;children:Branch[]};
@@ -22,7 +22,7 @@ type Family={label:string;value:string;count:number};
 type Photo={assetId?:string}|null;
 type Person={id:string;name?:string;canonicalId?:string;canvasId?:string;deletedAt?:string;covers?:Photo[];references?:Record<string,Photo>;referenceHistory?:Record<string,Photo[]>;candidates?:Photo[]};
 export type Rail={sources?:Source[];folders?:Folder[];characters?:{id:string;name:string;ids:string[]}[];families?:Family[];total?:number;favorites?:number;
-  sounds?:{value:string;count:number}[];origins?:{value:string;count:number}[];films?:{id:string;name:string;used:number}[]};
+  sounds?:{value:string;count:number}[];films?:{id:string;name:string;used:number}[]};
 export type Fetcher=typeof fetch;
 type FilmPage={total:number;canvases?:Rail['films'];items?:{canvasId:string;title?:string;kind:string;fileId?:string;assetId?:string;size?:[number,number];seconds?:number;mode?:string;alsoIn?:{id:string;name:string}[]}[]};
 type Page={items:Asset[];total:number;favorites?:number;folders?:Folder[]};
@@ -118,13 +118,12 @@ export function catalogue(media:Media,fetcher?:Fetcher,films=false){
     return {items,total:data.total||0,next:rows.length&&next<data.total?next:0,counts:data.canvases?{films:data.canvases}:{} as Rail};
   }
   async function rail(signal:AbortSignal,unnamed:string):Promise<Rail>{
-    const [sources,facets,people,counts,made,sections]=await Promise.all([
+    const [sources,facets,people,counts,made]=await Promise.all([
       optional<{items:Source[]}>('/api/gallery/sources',signal),
       optional<{families:Family[];audioKinds?:Rail['sounds']}>('/api/gallery/facets?mediaType='+media,signal),
       media==='image'?optional<{state:{items:Person[]}}>('/api/character-studio/collection',signal):null,
       optional<Page>('/api/gallery/images?mediaType='+media+'&limit=1&offset=0&characterScope=all',signal),
-      films?optional<FilmPage>(filmUrl({limit:'0'}),signal):null,
-      films&&media!=='audio'?optional<{sections?:Record<string,number>}>('/api/gallery/origins?mediaType='+media,signal):null
+      films?optional<FilmPage>(filmUrl({limit:'0'}),signal):null
     ]);
     const characters=(people?.state?.items||[]).filter(p=>p&&!p.deletedAt&&characterStandsInLibrary(p)).map(p=>{
       const photos=[...p.covers||[],...Object.values(p.references||{}),...Object.values(p.referenceHistory||{}).flat(),...p.candidates||[]];
@@ -132,7 +131,6 @@ export function catalogue(media:Media,fetcher?:Fetcher,films=false){
       return {id:p.id,name:p.name||unnamed,ids:[...new Set(ids)]};
     }).filter(p=>p.ids.length);
     return {characters,sources:sources?.items?.filter(s=>s.count>0)||[],families:facets?.families||[],sounds:media==='audio'?facets?.audioKinds:undefined,films:made?.canvases,
-      origins:['set-studio','legacy'].map(value=>({value,count:Number(sections?.sections?.[value])||0})).filter(row=>row.count),
       ...(counts&&Number.isSafeInteger(counts.total)?{total:counts.total,favorites:counts.favorites}:{}),
       ...(Array.isArray(counts?.folders)?{folders:counts.folders}:{})};
   }
@@ -158,7 +156,6 @@ export function catalogue(media:Media,fetcher?:Fetcher,films=false){
     }
     if(scope.kind==='model')params.set('modelFamily',scope.family||'');
     if(scope.kind==='sound')params.set('audioKind',scope.value||'');
-    if(scope.kind==='origin')params.set('origin',scope.value||'');
     if(flow!=='all')params.set('workflow',flow==='present'?'any':flow);
     const data=await get<Page>('/api/gallery/images?'+params,signal,failure);
     if(!Array.isArray(data?.items)||!Number.isSafeInteger(data.total)||data.total<0)throw new Error(failure);

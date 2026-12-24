@@ -44,8 +44,6 @@ export function navigation(tr:Text,scope:Scope,rail:Rail,tree:Branch[],expanded:
       row({kind:'sound',value:s.value,label:tr('sound_'+s.value)},tr('sound_'+s.value),s.count,'all'))}</section>`:nothing}
     ${films.length?html`<section><h4>${tr('films')}</h4>${row({kind:'film',label:tr('filmsAll')},tr('filmsAll'),undefined,'all')}${films.map(f=>{
       const label=f.id===here?tr('filmHere'):f.name||f.id;return row({kind:'film',value:f.id,label},label,f.used,'folder');})}</section>`:nothing}
-    ${rail.origins?.length?html`<section><h4>${tr('origins')}</h4>${rail.origins.map(o=>
-      row({kind:'origin',value:o.value,label:tr('origin_'+o.value)},tr('origin_'+o.value),o.count,'folder'))}</section>`:nothing}
     ${rail.characters?.length?html`<section><h4>${tr('characters')}</h4>${rail.characters.map(p=>
       row({kind:'character',characterId:p.id,label:p.name},p.name,p.ids.length,'person'))}</section>`:nothing}
     ${tree.length?html`<section><h4>${tr('folders')}</h4>${tree.map(n=>branch(n,0))}</section>`:nothing}
