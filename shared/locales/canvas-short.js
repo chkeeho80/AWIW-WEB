@@ -1,7 +1,7 @@
 import { registerMessages } from '../i18n.js';
 registerMessages('canvasShort', {
   en: {
-    askTitle: 'What shall we make?', askText: 'A line or two is enough. You choose one of three stories, and see it cut by cut before anything is made.', askHint: 'A man alone in a café on a rainy day, thinking of someone he let go', askGo: 'Show me stories', long: '{n}s',
+    askTitle: 'What shall we make?', askText: 'A line or two is enough. Choose one of three stories, then see its cuts.', askHint: 'A man alone in a café on a rainy day, thinking of someone he let go', askGo: 'Show me stories', long: '{n}s',
     thinking: 'Thinking up stories', whichStory: 'Which story shall it be?', others: 'Three others', back: 'Other stories', sayStory: 'Press one, or say it — the third, but end with a hug',
     writing: 'Cutting it up', reading: 'Reading it as someone who knows nothing of it', rewriting: 'Changing the cuts', stop: 'Stop', close: 'Close', looks: 'Thinking of other looks', of: '{n} / {of}s', over: 'Longer than you asked for. It can be made like this too.',
     title: 'Title', story: 'What it is about', what: 'What happens in this cut', line: 'What is said', lineNone: '+ a line', second: 's', edge: 'Drag to change its length', drop: 'Take this cut out', add: 'Put a cut in here', fresh: 'What happens here?', name: 'Name', tell: 'What it is like', cut: 'Cut {n}',
