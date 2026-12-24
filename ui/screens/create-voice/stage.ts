@@ -87,7 +87,7 @@ export class VoiceStage{
     if(s.peek){
       const v=s.peek.settings||{},who=s.peek.referenceSource?.name;
       return html`${who?html`<div class="turn"><b>${who}</b></div>`:nothing}
-        <div class="own">${v.directionWords||v.direction||k('처음 말투 그대로','Just as recorded')}</div>`;
+        <div class="own">${v.directionWords||v.direction||v.instruction||(v.referenceSourceId?k('처음 말투 그대로','Just as recorded'):`${(v.voice||'').replaceAll('_',' ').replace(/\b[a-z]/g,c=>c.toUpperCase())} · ${resultModel(s.peek)}`)}</div>`;
     }
     const voice=s.work.reference,own=s.draft.direction.trim(),dial=(key:Key)=>this.dial(s,key),ko=getLocale()==='ko';
     const how=html`${dial('heart')} ${dial('scene')} ${dial('pace')} ${ko?html`<span>말해요</span>`:nothing}`;

@@ -21,7 +21,8 @@ type Receipt={assetId?:string;workId?:string;route?:string;text?:string;savedAt?
 export type VoiceRun={
   id:string;kind:Mode;status:string;purpose?:string;batchId?:string;take?:number;phase?:string;progress?:number|{value:number;max:number};createdAt?:string;completedAt?:string;updatedAt?:string;
   error?:string|{message:string};result?:{text?:string;url?:string;duration?:number;audioProcessing?:{type:string;status:string}};
-  settings?:{modelId?:string;lora?:string;text?:string;direction?:string;directionWords?:string;seed?:number;language?:string;referenceSourceId?:string;referenceText?:string};
+  settings?:{modelId?:string;lora?:string;text?:string;direction?:string;directionWords?:string;seed?:number;language?:string;referenceSourceId?:string;referenceText?:string;
+    /** Only in results of the earlier models: a ready-made speaker, and how they were told to speak. */ voice?:string;instruction?:string};
   source?:Source;referenceSource?:Source;saved?:Receipt;
 };
 export type VoiceWork={
