@@ -116,7 +116,6 @@ export const voiceStyles=css`
   .prepare {flex:none;height:30px;padding:0 12px;border-radius:var(--radius-pill);font-size:var(--font-size-create-compact);color:var(--create-warning);border:1px solid var(--create-line)}
   .dock[data-resting] {width:min(720px,100% - 56px);display:flex;align-items:center}
   .dock[data-resting] .write:first-child {flex:1;min-width:0;margin-top:8px;grid-template-columns:minmax(0,1fr)}
-  .dock[data-resting] .hint {flex:1;min-width:0;margin-top:8px;flex-wrap:nowrap}
   .dock[data-resting] :is(.write>span,.directing,.chips,.sent) {display:none}
   .choices h3 {margin:0;font-size:var(--font-size-13)}
   .choices .row {justify-content:flex-start}

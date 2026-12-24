@@ -231,7 +231,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       const v=this.stageView;v.examples=v.examples==='ko'?'en':'ko';this.pause();
       s.begin(s.draft.start>=0&&(v.examples==='ko'||VOICE_STARTS[s.draft.start].textEn)?s.draft.start:10,v.examples);this.requestUpdate();
     }}>${this.stageView.examples==='ko'?k('영어 예시','English examples'):k('한국어 예시','Korean examples')}</button>`;
-    return html`<div class="dock" ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(!!(s.playingJob||s.running||s.work.jobIds?.length))}>
+    return html`<div class="dock" ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(s.tts&&!!(s.playingJob||s.running||s.work.jobIds?.length))}>
       ${s.tts?this.boxes():html`<div class="hint"><span role="status">${s.work.source||s.busy?s.reason||vs('listenReadyHint'):vs('listenLineHint')}</span>
           <button ?disabled=${s.busy||!s.micState.supported||!s.model?.ready} @click=${()=>s.record()}>${vs('listenLineRecord')}</button>
           <button ?disabled=${s.busy} @click=${()=>this.root.querySelector<HTMLInputElement>('[data-voice-file]')?.click()}>${vs('listenLineFile')}</button>
