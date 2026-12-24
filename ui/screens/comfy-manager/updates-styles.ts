@@ -44,7 +44,7 @@ export const updatesStyles = css`
   @media (max-width: 1700px) { .stack { column-gap: 48px; padding-right: 48px; } }
   @media (max-width: 1400px) { .stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; padding-right: 36px; } }
   .cola, .colb { min-width: 0; }
-  .colb { align-self: start; position: sticky; top: var(--pt); display: flex; flex-direction: column; max-height: calc(100cqh - var(--pt) - 130px); margin: 0 -6px; padding: 0 6px; overflow: hidden; }
+  .colb { align-self: start; position: sticky; top: var(--pt); display: flex; flex-direction: column; max-height: calc(100cqh - var(--pt) - 130px); margin: -6px -6px 0; padding: 6px 6px 0; overflow: hidden; }
 
   /* the core: its kind, the version in big numbers, the runtime facts, what to do */
   .core { padding: 0 0 8px; }

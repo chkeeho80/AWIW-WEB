@@ -65,7 +65,7 @@ export const deckStyles=css`
   .chips strong,.chips button:last-child {font-weight:600;max-width:190px;overflow:hidden;text-overflow:ellipsis}
   .chips button:last-child {margin-left:auto;flex-shrink:0}
   .chips [aria-expanded=true] {background:var(--create-paper);color:var(--color-on-accent)}
-  .settings-pane {position:absolute;bottom:calc(100% + 13px);left:-1px;right:-1px;max-height:calc(var(--stage-height) - 110px);overflow:auto;scrollbar-width:thin;padding:0 16px;z-index:var(--layer-create-settings);background:var(--create-panel);animation:reveal var(--duration-base) both}
+  .settings-pane {position:absolute;bottom:calc(100% + 13px);left:-1px;right:-1px;max-height:calc(var(--stage-height) - 110px);overflow:auto;scrollbar-width:thin;padding:0 16px 6px;z-index:var(--layer-create-settings);background:var(--create-panel);animation:reveal var(--duration-base) both}
   .settings-pane:focus {outline:none}
   .settings-pane>header {display:flex;height:52px;align-items:center;justify-content:space-between;margin:0 6px}
   .settings-pane>header button:last-child {font-size:var(--font-size-20);color:var(--create-muted)}

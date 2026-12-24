@@ -95,7 +95,7 @@ export const styles=css`
   @keyframes hear {from {opacity:0;translate:-24px 0}}
 
   .pick-note,.cr-walk {position:absolute;top:50%;transform:translateY(-50%);right:4.5%;width:min(380px,25%);max-height:calc(100% - 120px);overflow:auto;scrollbar-width:thin;overflow-wrap:anywhere}
-  .pick-note {width:min(420px,27%)}
+  .pick-note {width:calc(min(420px,27%) + 12px);margin-right:-6px;padding:6px}
   .pick-note h2 {font-size:var(--font-size-character-pick)}
   .notes {margin-top:10px;gap:5px 12px;font-size:var(--font-size-12)}
   .notes button {color:var(--create-muted);padding-block:3px}

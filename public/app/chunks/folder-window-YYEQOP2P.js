@@ -9,7 +9,7 @@ import{a as b,b as v}from"./chunk-DSTV67L3.js";import{a as m}from"./chunk-6EQTXR
     .folders { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 0; border-top: 1px solid var(--color-line); border-bottom: 1px solid var(--color-line); }
     .folders:not(:has(aside)) { grid-template-columns: minmax(0, 1fr); }
     aside { border-right: 1px solid var(--color-line); }
-    aside, .list { min-height: 0; padding: var(--spacing-8) 0; overflow: auto; scrollbar-width: thin; outline: 0; }
+    aside, .list { --focus-gap: -2px; min-height: 0; padding: var(--spacing-8) 0; overflow: auto; scrollbar-width: thin; outline: 0; }
     aside { padding-right: var(--spacing-8); }
     .list { padding-left: var(--spacing-8); }
     .row { display: flex; align-items: center; gap: var(--spacing-12); width: 100%; min-height: 42px; padding: 0 var(--spacing-12); border-radius: var(--radius-10); text-align: left; transition: background var(--duration-fast); }

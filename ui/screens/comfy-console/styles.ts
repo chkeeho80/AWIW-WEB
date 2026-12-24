@@ -46,7 +46,7 @@ export const consoleStyles = css`
   /* the column: what was said above, the line below */
   .column { position: absolute; left: 50%; top: 0; bottom: 0; width: min(1120px, calc(100% - 128px)); transform: translateX(-50%); }
   .flow {
-    position: absolute; left: -24px; right: -6px; top: 84px; bottom: 252px; padding: 0 6px 0 24px; scroll-padding-block: 8px; overflow: hidden auto; scrollbar-width: none;
+    position: absolute; left: -24px; right: -6px; top: 84px; bottom: 252px; padding: 0 6px 6px 24px; scroll-padding-block: 8px; overflow: hidden auto; scrollbar-width: none;
     display: flex; flex-direction: column; mask: linear-gradient(transparent, var(--color-ink) 22%); transition: opacity .5s;
   }
   .flow::-webkit-scrollbar { display: none; }

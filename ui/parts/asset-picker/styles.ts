@@ -69,7 +69,7 @@ export const styles = css`
   .ies-tools{ display:flex; align-items:center; gap:8px; flex-shrink:0; }
 
   .ies-tools select{ flex:none; min-width:0; width:auto; padding:9px 10px; background:var(--color-postcard-blank); color:var(--color-library-dialog-ink); border:1px solid var(--color-letter-image-line); border-radius:var(--radius-7); font:inherit; font-size:var(--font-size-13); }
-  .ies-sizes{ display:flex; border:1px solid var(--color-letter-image-line); border-radius:var(--radius-7); overflow:hidden; flex-shrink:0; }
+  .ies-sizes{ --focus-gap:-2px; display:flex; border:1px solid var(--color-letter-image-line); border-radius:var(--radius-7); overflow:hidden; flex-shrink:0; }
   .ies-sizes button{ padding:8px 11px; border:0; background:var(--color-base); color:var(--color-library-muted); font:inherit; font-size:var(--font-size-12); cursor:pointer; }
   .ies-sizes button+button{ border-left:1px solid var(--color-letter-image-line); }
   .ies-sizes button[aria-pressed=true]{ background:var(--color-postcard-blank); color:var(--color-library-dialog-ink); font-weight:600; }
