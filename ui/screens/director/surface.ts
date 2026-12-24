@@ -6,7 +6,7 @@ export type Box = { x: number; y: number; w: number; h: number };
 /** The name line above a sound or text card: a wire leaves from the middle of what is under it. */
 const HEAD = 26, GAP = 28;
 /** Kept free at the top for the canvas's own line, and at the edges. */
-const TOP = 58, EDGE = 12;
+const TOP = 58, EDGE = 12, SIDES = 184;
 export const hold = (value: number, low: number, high: number) => Math.max(low, Math.min(Math.max(low, high), value));
 
 export const around = (boxes: Box[]) => ({
@@ -70,7 +70,7 @@ export class Surface {
     const boxes = [...this.boxes(ids).values()];
     if (!boxes.length) return ids ? undefined : this.look(80, 80, 1);
     const { left, top, right, bottom } = around(boxes), { width, height } = this;
-    const k = hold(Math.min((width - aside - 120) / (right - left), (height - 220) / (bottom - top)), .1, 1);
+    const k = hold(Math.min((width - aside - SIDES) / (right - left), (height - 220) / (bottom - top)), .1, 1);
     this.look(aside + (width - aside - (right - left) * k) / 2 - left * k, Math.max(70, (height - (bottom - top) * k) / 2) - top * k, k);
   }
   /** One card with room around it, clear of the menu at the left and the stages at the top. */

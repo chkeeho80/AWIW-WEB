@@ -38,6 +38,12 @@ import './people.ts';
 import './song.ts';
 import './pulse.ts';
 import './stages.ts';
+import type { CanvasShort } from './short.ts';
+import './short.ts';
+import './short-bar.ts';
+import './short-choose.ts';
+import type { ShortPlay } from './short-play.ts';
+import './short-play.ts';
 import './start.ts';
 import './talk-box.ts';
 import './timeline.ts';
@@ -68,6 +74,7 @@ class DirectorCanvas extends LitElement {
     .viewport.panning { cursor: grabbing; }
     .viewport { transition: opacity .45s, filter .45s; }
     .viewport.behind { opacity: .16; filter: blur(26px); }
+    .viewport.laying { opacity: 0; transition: none; }
     .viewport.adding { opacity: .22; filter: blur(5px); }
     .panning .layer { will-change: transform; }
     .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
@@ -136,7 +143,7 @@ class DirectorCanvas extends LitElement {
     const { surface } = this.desk;
     for (const element of found) {
       if (isCard(element)) surface.heights.set(element.card.id, element.offsetHeight);
-      else { surface.width = this.clientWidth; surface.height = this.clientHeight; this.style.setProperty('--u', unitOf(surface.width, surface.height) + 'px'); }
+      else { surface.width = this.clientWidth; surface.height = this.clientHeight; this.style.setProperty('--u', unitOf(surface.width, surface.height) + 'px'); this.style.setProperty('--short', Math.min(surface.width / 1920, surface.height / 1080) + 'px'); }
     }
     this.desk.shift(); this.desk.keepHeights();
   }
@@ -276,7 +283,10 @@ class DirectorCanvas extends LitElement {
   #keys = (event: KeyboardEvent) => {
     const { desk } = this, at = event.composedPath()[0], key = event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey, does = (act: () => void) => { event.preventDefault(); act(); };
     if (!desk.board || event.defaultPrevented || !(event.composedPath().includes(this) || at === document.body)) return;
-    if (desk.film) { if (!(at instanceof Element && at.matches(FIELDS))) this.renderRoot.querySelector<DirectorFilm>('awiw-director-film')?.key(event); return; }
+    const playing = this.renderRoot.querySelector<ShortPlay>('awiw-canvas-short-play'), plan = this.renderRoot.querySelector<CanvasShort>('awiw-canvas-short');
+    if (playing) return playing.key(event);
+    if (plan) return at instanceof Element && at.matches(FIELDS) ? undefined : plan.key(event);
+    if (desk.film && desk.board.nodes.length) { if (!(at instanceof Element && at.matches(FIELDS))) this.renderRoot.querySelector<DirectorFilm>('awiw-director-film')?.key(event); return; }
     const opened = this.renderRoot.querySelector<OpenCard>('awiw-canvas-open-card');
     if (opened) return opened.key(event);
     const large = this.renderRoot.querySelector<CanvasViewer>('awiw-canvas-viewer'), look = this.renderRoot.querySelector<CanvasLook>('awiw-canvas-look'), strip = this.renderRoot.querySelector<CanvasFrameStrip>('awiw-canvas-frame-strip') || this.renderRoot.querySelector<CanvasTrimPanel>('awiw-canvas-trim-panel');
@@ -329,22 +339,23 @@ class DirectorCanvas extends LitElement {
       <canvas class="threads"></canvas></div>`;
   }
   render() {
-    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active, opened = board?.direct && desk.opened;
+    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active, opened = board?.direct && desk.opened, planning = desk.planning, short = board?.short;
     if (!board) return html`<div class="viewport"></div><awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`;
-    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
+    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''} ${desk.laying ? 'laying' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
         @wheel=${this.#wheel} @pointerdown=${this.#down} @dblclick=${this.#twice} @dragover=${this.#over} @drop=${this.#drop}>${this.#board()}${this.#marquee()}</div>
       ${opened ? html`<awiw-canvas-open-card tabindex="-1" .desk=${desk} @peek=${(event: CustomEvent<boolean>) => { this.peeking = event.detail; }}></awiw-canvas-open-card>` : html`<awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`}${board.direct ? '' : html`<awiw-canvas-stages .desk=${desk}></awiw-canvas-stages>`}
       ${song ? html`<awiw-canvas-transport .desk=${desk}></awiw-canvas-transport>` : ''}
       ${desk.picked.size && still && !opened ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
       ${desk.boards.outdated ? html`<div class="stale"><span>${tr('staleBuild')}</span><button type="button" class="btn lead" @click=${() => location.reload()}>${tr('staleReload')}</button></div>` : ''}
-      ${board.direct ? '' : html`<awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box>`}${opened ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
+      ${board.direct ? '' : html`<awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box>`}${opened || planning || short ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
       <awiw-canvas-talk-box .desk=${desk}></awiw-canvas-talk-box><awiw-canvas-add-menu .desk=${desk}></awiw-canvas-add-menu>
-      ${board.nodes.length || desk.film || desk.menu || desk.talk.box || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}
+      ${planning ? keyed(board.id, html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
+      ${board.nodes.length || planning || short || desk.menu || desk.talk.box || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}
       ${board.direct ? '' : desk.trimming ? html`<awiw-canvas-trim-panel .desk=${desk}></awiw-canvas-trim-panel>` : html`<awiw-canvas-timeline .desk=${desk}></awiw-canvas-timeline>`}
       ${desk.strip && still && !board.direct ? html`<awiw-canvas-frame-strip .desk=${desk}></awiw-canvas-frame-strip>` : ''}
       ${desk.picking?.what === 'character' ? html`<awiw-canvas-people .desk=${desk}></awiw-canvas-people>` : ''}
       ${desk.look ? html`<awiw-canvas-look .desk=${desk}></awiw-canvas-look>` : ''}${desk.large ? html`<awiw-canvas-viewer .desk=${desk}></awiw-canvas-viewer>` : ''}
-      ${desk.film ? keyed(board.id, html`<awiw-director-film .desk=${desk}></awiw-director-film>`) : ''}
+      ${desk.film && board.nodes.length ? keyed(board.id, html`<awiw-director-film .desk=${desk}></awiw-director-film>`) : ''}
       <awiw-canvas-peek .desk=${desk}></awiw-canvas-peek>
       <input type="file" hidden multiple accept=${FILES} @change=${this.#filesChosen} @cancel=${this.#filesChosen}>`;
   }

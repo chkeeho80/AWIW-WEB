@@ -13,6 +13,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { referenceFor } from './reminique-assist.mjs';
 import { CANVAS_GUIDE } from '../mcp/app-canvas-tools.mjs';
 import { directWork } from './canvas-direct-ai.mjs';
+import { writePlan } from './canvas-short.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 import { CANVAS_PRESETS, canvasSceneLike, canvasOnce } from './director-canvas-presets.mjs';
 import { COMMON_ALWAYS } from './director-canvas-rulebook.mjs';
@@ -470,7 +471,10 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     for (const item of listed) found.set(thingKey(item), item); entry.looks = (entry.looks || 0) + 1; entry.found += listed.length; entry.searched = [...new Set([...entry.searched, ...wants.map(want => want.q).filter(Boolean)])].slice(0, 8);
     return { pictures, listed };
   }
+  /** Until its cards are laid out, what is asked on a short's canvas is asked of its plan. */
+  const planning = (board, preset) => Boolean(board.direct && (board.short ? !board.short.laid : preset === 'shorts'));
   async function work(entry,requestText) {
+    if (planning(owned(entry.boardId), entry.preset)) return writePlan(entry, { owned, update, consult, shown, readPicture, characters: await Promise.resolve().then(() => ai.characters?.()).then(rows => (rows || []).filter(row => !row.canvasId).slice(0, 40), () => []) });
     if (owned(entry.boardId).direct) return directWork(entry, { ai, owned, apply, run, outline, settle, shown, leave, lookThrough, readPicture, readStrip, readTake, past, keyOf: thingKey, lessons: () => typeof lessons === 'function' ? lessons() : [],
       consult: async (entry, prompt, pictures, first) => consult(entry, first ? await referenceFor(prompt, { task: 'film', text: requestText, preset: false, cards: owned(entry.boardId).nodes.filter(node => entry.cardIds.includes(node.id)).map(node => node.kind === 'audio' && node.mode === 'music' ? 'music' : node.kind) }, entry.controller.signal) : prompt, pictures) });
     const id = entry.boardId, board = owned(id), seen = [], found = new Map(), mine = new Set(entry.cardIds);
@@ -699,7 +703,8 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     // before the layout) is still at the preset's beginning: whoever goes on is handed the whole method again, not only its rules.
     if (!preset && board.preset && Object.hasOwn(CANVAS_PRESETS, board.preset.id) && !board.nodes.some(node => node.kind === 'video')) { preset = board.preset.id; kept = board.preset.options; }
     // A preset lays out its own cards: it begins on a canvas that holds at most what was brought to it (a character, a library picture).
-    const byHand = Boolean(preset && board.direct); if (byHand && !board.nodes.every(node => node.characterId || node.fileId || node.assetId)) throw fail(409, 'A preset begins on an empty canvas. Make a new canvas for it.', 'canvas_preset_not_empty');
+    const plans = planning(board, preset); if (plans && [...live.values()].some(entry => entry.boardId === id && THINKING.includes(entry.status))) throw fail(409, 'The cuts are being written. Wait for it, or stop it.', 'canvas_short_writing');
+    const byHand = Boolean(preset && board.direct); if (byHand && !board.short && !board.nodes.every(node => node.characterId || node.fileId || node.assetId)) throw fail(409, 'A preset begins on an empty canvas. Make a new canvas for it.', 'canvas_preset_not_empty');
     if (!['claude', 'codex', 'grok', 'gemini'].includes(body.provider)) throw fail(400, 'Choose which AI to ask.');
     if (body.model != null && (typeof body.model !== 'string' || !MODEL.test(body.model)) || body.reasoning != null && body.reasoning !== '' && (typeof body.reasoning !== 'string' || !EFFORT.test(body.reasoning))) throw fail(400, 'Choose a model and a thinking depth from the list.');
     // Each AI runs its own program per request: at most two at a time for each of them, so that Codex, Claude, Grok and Gemini
@@ -713,7 +718,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     const staged = typeof body.group === 'string' && /^stage:[a-z]+$/.test(body.group) ? { id: body.group, name: short(body.groupName, 120) || body.group.slice(6), nodeIds: (Array.isArray(body.nodeIds) ? body.nodeIds : []).filter(key => board.nodes.some(node => node.id === key)).slice(0, 40) } : null;
     const scope = staged?.nodeIds.length ? staged : typeof body.group === 'string' ? (board.groups || []).find(row => row.id === body.group) : null; if (body.group && !scope) throw fail(404, 'That group is not on this canvas.');
     const entry = { id: randomUUID(), boardId: id, at: now(), text: scope ? `[Only the group "${scope.name}" is to change — its cards: ${scope.nodeIds.join(', ')}. Change and make again only these; nothing outside it.] ${text}` : text, ...(scope ? { only: [...scope.nodeIds] } : {}), ...(body.chosen === true ? { chosen: true } : {}), cardIds: scope ? [...new Set([...cardIds, ...scope.nodeIds])].slice(0, 40) : cardIds, use, symptoms, preset, optionsAsked: Boolean(preset && !kept && plain(body.options) && Object.keys(body.options).length), options: preset ? CANVAS_PRESETS[preset].options(kept || (plain(body.options) ? body.options : {})) : {}, provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], redone: {}, reviewed: false, decide: null, controller: new AbortController() };
-    if (byHand) await update(id, next => { delete next.direct; delete next.takes; delete next.shown; next.wires = []; for (const node of next.nodes) for (const key of ['settings', 'care', 'ownCare', 'lock', 'use']) delete node[key]; next.layoutRevision += 1; });
+    if (byHand && !plans) await update(id, next => { delete next.direct; delete next.takes; delete next.shown; next.wires = []; for (const node of next.nodes) for (const key of ['settings', 'care', 'ownCare', 'lock', 'use']) delete node[key]; next.layoutRevision += 1; });
     live.set(entry.id, entry);
     entry.promise = work(entry,text).then(() => { entry.status = 'done';
       // A card the request could not make is said first: the answer's own words were written before it was refused.
@@ -741,6 +746,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     go(id, body) { const entry = mine(id, body); if (!entry?.decide) throw fail(409, 'This question is no longer open.', 'canvas_ai_decided'); entry.decide(true); return { going: true }; },
     list: id => ({ items: past(owned(id)), running: running(id) }),
     brief: id => ({ running: running(id).map(item => ({ id: item.id, status: item.status, cardIds: item.cardIds, at: item.at })), last: past(owned(id)).at(-1)?.id || '' }),
+    /** One answer of an AI outside any request, shown these pictures. */
+    think: async (who, prompt, pictures, signal) => { const controller = new AbortController(), stop = () => controller.abort(); signal.addEventListener('abort', stop, { once: true });
+      try { const entry = { ...who, controller }; return await consult(entry, prompt, (await Promise.all(pictures.map(bytes => shown(bytes, entry)))).filter(Boolean)); } finally { signal.removeEventListener('abort', stop); } },
     busy: () => [...live.values()].some(entry => THINKING.includes(entry.status)), count: () => live.size,
     close() { for (const entry of live.values()) entry.controller.abort(); return Promise.allSettled([...live.values()].map(entry => entry.promise)); } };
 }

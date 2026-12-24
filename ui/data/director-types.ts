@@ -90,10 +90,19 @@ export type Song = {
   lines?: SongLine[]; timing?: string; notSung?: string[]; unheard?: boolean;
 };
 export type BoardFile = { mime: string; name?: string; size?: Size };
-export type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[] };
+/** What a short is made of besides its cuts; `card`: one the person brought is it. */
+export type ShortMaterial = { id: string; kind: 'person' | 'clothes' | 'place' | 'thing'; name: string; tell: string; card?: string };
+export type ShortCut = { id: string; what: string; line: string; seconds: number; uses: string[]; who?: string };
+/** A short planned on this board (shared/canvas-short.js): its plan until its cards are laid out, and then which card is what. */
+export type Short = {
+  title: string; story: string; limit: number; materials: ShortMaterial[]; cuts: ShortCut[]; laid?: boolean; again?: boolean; going?: boolean; trouble?: string;
+  cards?: Record<string, string>; film?: string; written?: Record<string, string>; choosing?: string[]; notes?: Record<string, { why: string; takeId?: string }>;
+};
+export type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[]; short?: { step: 'words' | 'make' | 'again'; nodeId: string } | null };
 export type Board = {
   id: string; name: string; environmentId: string; revision: number; layoutRevision: number;
   /** Its cards are made by hand (open-card.ts): every take stays in its card; `shown` says which one it shows. */
+  short?: Short;
   direct?: boolean; takes?: Record<string, Take[]>; shown?: Record<string, string>;
   preset?: { id: string; gated?: boolean; options?: { way?: string; ratio?: string; seconds?: number } } | null;
   story?: { storyId: string; sceneId: string } | null; limits?: { cards?: number }; stages?: { pictures?: Approval | null };

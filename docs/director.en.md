@@ -50,11 +50,11 @@ Select cards and press **AI**, or open it at an empty spot, and say what should 
 
 Presets lay out a whole piece from one line:
 
-- **Make a short** (30, 45 or 60 s): any idea — something impossible, a moment of a day, a vlog. The AI writes a cut list and a table of the things in the story, then places, clothes and every cut are made and joined.
+- **Shorts** (30, 45 or 60 s): press **Shorts** on the start screen of a new canvas, write a line or two and split it into cuts. The cuts are shown before anything is made: edit the words in place, drag the right edge of a cut for its length, drag a cut to move it, or say what to change in the line below. **Lay out as cards** turns the cuts into the same cards you make by hand. Making them all stops only for you to choose the face and the place. With **Once more if it is off** on, a cut that differs from what was asked is made once more, with the reason under its card.
 - **Make a drama** (90 s): a scene told in talk. The AI writes a script timed to the length, decides who is seen while each line is spoken, makes faces and the place first, then each cut in the speaker's own voice.
 - **Make a music video**: uses a song card you picked, or writes and makes a song first. It measures the song, writes cuts on the song's clock, and the singer's mouth follows the real song.
 
-A preset works in stages (direction, faces, voices, places, props, pictures, videos, joined). Cards waiting for you have a green frame. Look at them and press **Approve and go on**, or **Say what to change**. Laying out a preset the first time usually takes a few minutes, and it keeps going if you close the page.
+Dramas and music videos work in stages (direction, faces, voices, places, props, pictures, videos, joined). Cards waiting for you have a green frame. Look at them and press **Approve and go on**, or **Say what to change**. Laying out a preset the first time usually takes a few minutes, and it keeps going if you close the page.
 
 ### Keep what you made
 

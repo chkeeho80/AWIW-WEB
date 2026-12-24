@@ -6,9 +6,10 @@ import { createLoraSource, forModel } from './create-loras.ts';
 import { appRequest } from '../../shared/app-request.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { selectBoard } from '../../shared/board-selection.js';
+import { cleanPlan } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
-import type { AngleSet, Approval, Ask, Board, BoardFile, BoardRow, Card, Facts, Group, Kind, Shown, Song, Step, Take, Use } from './director-types.ts';
+import type { AngleSet, Approval, Ask, Board, BoardFile, BoardRow, Card, Facts, Group, Kind, Short, Shown, Song, Step, Take, Use } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash';
@@ -104,6 +105,9 @@ export class DirectorBoards {
   #controller: AbortController | null = null;
   #dirty = false;
   #modelsAt = 0;
+  /** The plan of a short was changed here and is not saved yet. */
+  #planned = false;
+  #planTimer: ReturnType<typeof setTimeout> | undefined;
   #saveTimer: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<void> | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,7 +142,7 @@ export class DirectorBoards {
   start() { this.#controller = new AbortController(); }
   /** Leaving: what is unsaved is sent first, and only then are the requests let go. */
   stop() {
-    const ending = this.#controller, last = this.#dirty && this.board ? this.flush().catch(() => {}) : Promise.resolve();
+    const ending = this.#controller, last = (this.#dirty || this.#planned) && this.board ? this.flush().catch(() => {}) : Promise.resolve();
     clearTimeout(this.#timer); this.#round += 1; this.recall?.cancel();
     void last.finally(() => ending?.abort());
     this.#controller = null;
@@ -182,7 +186,7 @@ export class DirectorBoards {
   #show(board: Board, linked: boolean) {
     if (!this.open) return;
     this.recall?.reset();
-    this.linked = linked; this.board = board; this.#dirty = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
+    this.linked = linked; this.board = board; this.#dirty = this.#planned = false; this.saveError = ''; this.#copies = {}; this.#history = []; this.#undoTo = undefined; this.#asksSeen = '';
     this.asks = { items: board.asks || [], running: [], known: false };
     try { selectBoard(board.id); } catch { /* the first board opens next time */ }
     this.#changed('board');
@@ -218,6 +222,7 @@ export class DirectorBoards {
   }
   async flush(): Promise<void> {
     clearTimeout(this.#saveTimer);
+    if (this.#planned) await this.#savePlan();
     if (this.#saving) await this.#saving.catch(() => {});
     const board = this.board;
     if (!board || !this.#dirty) return;
@@ -243,6 +248,11 @@ export class DirectorBoards {
   #absorb(data: Partial<Board>) {
     if (!this.board || data.id && data.id !== this.board.id) return;
     for (const key of ['results', 'state', 'files', 'revision', 'takes', 'shown'] as const) if (data[key] !== undefined) Object.assign(this.board, { [key]: data[key] });
+    if (data.short && !this.#planned) {
+      // (A plan still being written in keeps the words exactly as they are typed.)
+      const { short: now } = this.board, plan = (short: Short) => JSON.stringify(cleanPlan(short, this.board!.nodes.map(card => card.id)));
+      this.board.short = now && !data.short.laid && plan(now) === plan(data.short) ? { ...data.short, title: now.title, story: now.story, materials: now.materials, cuts: now.cuts } : data.short;
+    }
   }
   /** The board as the server has it now: changed in another window, or by something other than this screen. */
   async reread() {
@@ -279,6 +289,20 @@ export class DirectorBoards {
     if (this.board!.takes?.[fromId]) { this.board!.takes[toId] = structuredClone(this.board!.takes[fromId]); this.board!.shown![toId] = this.board!.shown![fromId]; }
     this.#copies[toId] = fromId;
   }
+
+  // --- a short -------------------------------------------------------------
+  /** The person changed the plan: saved a moment later. */
+  touchPlan() { this.#planned = true; clearTimeout(this.#planTimer); this.#planTimer = setTimeout(() => void this.#savePlan().catch(this.#options.report), 600); }
+  async #savePlan() {
+    clearTimeout(this.#planTimer);
+    const board = this.board; if (!board?.short || !this.#planned) return;
+    this.#planned = false;
+    const { title, story, limit, materials, cuts } = board.short;
+    try { await this.request(this.#base(board) + '/short', { do: 'set', plan: { title, story, limit, materials, cuts } }); }
+    catch (error) { if (this.board === board && !isAbort(error)) this.#planned = true; throw error; }
+  }
+  /** Lays the cards of a short out, makes them, stops, or answers a choice. */
+  async short(body: { do: 'set' | 'lay' | 'make' | 'stop' | 'choose'; again?: boolean; nodeId?: string; takeId?: string }) { await this.flush(); this.#take(await this.request(this.#base() + '/short', body), true); }
 
   // --- changing it through the server --------------------------------------
   /** Does these steps on the saved board and shows it as it is afterwards. */
@@ -390,11 +414,11 @@ export class DirectorBoards {
   #schedule(soon = false) {
     clearTimeout(this.#timer);
     if (!this.open || !this.board) return;
-    const pollMs = this.#options.pollMs || 1500, busy = this.board.state?.active || this.board.state?.queued?.length || this.asks.running.length;
+    const pollMs = this.#options.pollMs || 1500, busy = this.board.state?.active || this.board.state?.queued?.length || this.board.state?.short || this.asks.running.length;
     this.#timer = setTimeout(() => void this.#poll().catch(() => {}).then(() => this.#schedule()), soon ? 400 : busy ? pollMs : pollMs * 4);
   }
   async #poll() {
-    const id = this.board!.id, stands = () => JSON.stringify([this.board!.results, this.board!.state]), before = stands(), data = await this.request(this.#base() + '/state');
+    const id = this.board!.id, stands = () => JSON.stringify([this.board!.results, this.board!.state, this.board!.shown, this.board!.short]), before = stands(), data = await this.request(this.#base() + '/state');
     if (!this.#is(id)) return;
     this.#absorb(data);
     const asks = JSON.stringify(data.asks || null);

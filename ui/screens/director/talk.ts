@@ -10,7 +10,6 @@ import { tr } from './words.ts';
 type Preset = { name: string; menu: string; note: string; ask: string; lengths: [number, string][]; seconds: number; ratio: string };
 /** A way of working the AI is handed with the first request made in the box. */
 export const PRESETS: Record<string, Preset> = {
-  shorts: { name: 'presetShorts', menu: 'presetShortsMenu', note: 'presetShortsNote', ask: 'aiAskShorts', lengths: [[30, 'shortsLength30'], [45, 'shortsLength45'], [60, 'shortsLength60']], seconds: 45, ratio: '9:16' },
   drama: { name: 'presetDrama', menu: 'presetDramaMenu', note: 'presetDramaNote', ask: 'aiAskDrama', lengths: [[30, 'shortsLength30'], [60, 'shortsLength60'], [90, 'dramaLength90']], seconds: 60, ratio: '9:16' },
 };
 /** How wide the box is: what was laid out at its spot is fitted beside it. */
@@ -30,6 +29,8 @@ export class Talk {
   /** The videos chosen as their characters' voices in this visit: character → card. */
   voiceKept: Record<string, string> = {};
   voicePicking = '';
+  /** The words of a short just asked for, until its request stands among the others. */
+  starting = '';
   readonly #desk: Desk;
   /** The preset request whose cards are brought into view as soon as they are there. */
   #laying = '';
@@ -47,7 +48,7 @@ export class Talk {
     void desk.ai.load().then(() => desk.paint());
   }
   close() { this.box = null; }
-  reset() { this.box = null; this.#laying = ''; }
+  reset() { this.box = null; this.starting = ''; this.#laying = ''; }
   /** The requests this box is about: those of its cards, or (with none) those asked of the whole board. */
   turns() {
     const box = this.box, { items, running } = this.#boards.asks;
@@ -81,8 +82,11 @@ export class Talk {
   #aboutGroup(group: Group) { return { group: group.id, ...(group.virtual ? { nodeIds: group.nodeIds, groupName: this.#desk.groupName(group) } : {}) }; }
   /** Something asked from elsewhere on the screen: of these cards, or of the whole board. */
   async ask(text: string, cardIds: string[] = []) { await this.#desk.ai.load(); await this.#tell(text, this.#who, { cardIds }); }
-  /** A short asked for from the film's first page. */
-  async startShort(text: string, seconds: number) { await this.#desk.ai.load(); await this.#tell(text, this.#desk.ai.who() || { provider: 'claude' }, { preset: 'shorts', options: { seconds, ratio: '9:16' } }); }
+  /** A short asked for: the AI writes its cuts (short.ts shows them). */
+  async startShort(text: string, seconds: number) {
+    this.starting = text; this.#desk.paint();
+    try { await this.#desk.ai.load(); await this.#tell(text, this.#desk.ai.who() || { provider: 'claude' }, { preset: 'shorts', options: { seconds, ratio: '9:16' } }); } finally { this.starting = ''; this.#desk.paint(); }
+  }
   async #tell(text: string, who: Who = this.#who, more: object = {}) { await this.#boards.ask({ text, cardIds: [], ...who, ...more }); }
 
   // --- where the work stands ------------------------------------------------

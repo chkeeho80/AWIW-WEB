@@ -105,14 +105,14 @@ export class CanvasTopBar extends DeskPart {
   }
   #tools() {
     const { desk } = this, { board, surface } = desk, tool = (label: string, does: () => unknown, { title = '', cls = '', icon = '' as unknown } = {}) => html`<button type="button" class="btn ${cls}" aria-label=${title || label} title=${title} @click=${does}>${icon}${label}</button>`;
-    if (!board) return '';
+    if (!board || desk.planning) return ''; // (A plan has its own line below: short-bar.ts.)
     const count = desk.view.earlierTakes().length, shown = desk.takesShown, takes = desk.isArmed('takes'), files = desk.isArmed('files');
     return html`<span class="soft hint">${tr('hint')}</span>
       ${count ? tool(tr(shown ? 'takesHide' : 'takesShow', { count }), () => desk.go(desk.showTakes(!shown)), { title: tr('takesHint') }) : ''}
       ${count && shown ? tool(tr(takes ? 'takesClearSure' : 'takesClear', { count }), () => desk.go(desk.clearTakes()), { cls: takes ? 'warn' : '' }) : ''}
       ${tool(tr(files ? 'sweepSure' : 'sweepFiles'), () => desk.go(desk.sweepFiles()), { title: tr('sweepHint'), cls: files ? 'warn' : '' })}
       ${tool(desk.unused ? tr('tidyGo', desk.unused) : tr('tidy'), () => desk.go(desk.tidy()), { title: tr('tidyHint'), cls: desk.unused ? 'on' : '' })}
-      ${tool(tr('filmOpen'), () => { desk.film = true; desk.paint(); }, { cls: 'on' })}
+      ${desk.hasFilm() ? tool(tr('filmOpen'), () => { desk.film = true; desk.paint(); }, { cls: 'on' }) : ''}
       ${tool('↶', () => desk.undo(), { title: tr('undo') })}${tool(tr('fit'), () => desk.fit())}
       ${tool('−', () => surface.zoomAt(.8), { title: tr('zoomOut') })}<span class="zoom">${Math.round(surface.view.k * 100)}%</span>${tool('+', () => surface.zoomAt(1.25), { title: tr('zoomIn') })}
       ${tool(tr('assistant'), () => { if (desk.talk.box && !desk.talk.box.cardIds.length) { desk.talk.close(); desk.paint(); } else desk.talk.open([], board.nodes.length ? surface.centre() : [0, 0]); }, { icon: ICON.ai, cls: desk.talk.box ? 'on' : '' })}`;

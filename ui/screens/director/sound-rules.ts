@@ -2,6 +2,8 @@
 // and not by second, so that it stays where it belongs when a cut's length changes.
 import type { Bed, Card, JoinSound } from '../../data/director-types.ts';
 import type { Desk } from './desk.ts';
+import { useOf } from './direct.ts';
+import { shownTake } from '../../data/director-board.ts';
 import { cutNumber } from './rules.ts';
 import { tr } from './words.ts';
 
@@ -18,6 +20,8 @@ export const speaks = (card: Card) => /["“”「『][^"“”」』]{2,}["”�
 export const cutNo = (card: Card) => /^C(\d{1,3})\b/.test(card.title) ? parseInt(cutNumber(card.title), 10) : 0;
 const inside = (value: number) => Math.max(0, Math.min(1, value));
 
+/** The frames of a made cut the film uses: as it was trimmed in the film, or else on its own card. */
+const joinUse = (desk: Desk, join: Card | null, card: Card) => desk.board!.wires.find(wire => wire.from === card.id && wire.to === join?.id)?.use || useOf(desk.board!, card);
 export class FilmClock {
   readonly rows: Row[];
   /** `held` is the cut whose end is being dragged, and how much of it is used now. */
@@ -36,8 +40,8 @@ export class FilmClock {
     this.rows = cards.map(card => {
       const own = view.result(card), read = desk.lengths.get(desk.media(card)?.key || ''), old = laid.find(row => row.id === card.id), plan = card.seconds || 5, start = at;
       if (!desk.media(card)) { at += plan; return { id: card.id, card, at: start, seconds: plan, before: 0, after: 0, made: false, guess: true }; }
-      const length = read || (old ? old.before + old.seconds + old.after : Math.max(own?.seconds || plan, 5.2)), before = (card.skip ?? own?.lead ?? 0) / 24, room = Math.max(LEAST, length - before);
-      const keep = held?.id === card.id ? held.seconds : card.keep || 0, seconds = keep > 0 ? Math.min(keep, room) : room;
+      const length = read || (old ? old.before + old.seconds + old.after : Math.max(own?.seconds || plan, 5.2)), fps = shownTake(desk.board!, card.id)?.fps || 24, use = desk.board!.direct ? joinUse(desk, join, card) : undefined, before = use ? use[0] / fps : (card.skip ?? own?.lead ?? 0) / 24, room = Math.max(LEAST, length - before);
+      const keep = held?.id === card.id ? held.seconds : use ? (use[1] - use[0]) / fps : card.keep || 0, seconds = keep > 0 ? Math.min(keep, room) : room;
       at += seconds;
       return { id: card.id, card, at: start, seconds, before, after: Math.max(0, length - before - seconds), made: true, guess: !old && !read };
     });

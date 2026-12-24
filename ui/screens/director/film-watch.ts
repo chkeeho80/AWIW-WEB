@@ -3,11 +3,9 @@
 // them, and only that cut is made again. An earlier take can be held against the new one, and brought back.
 import { css, html } from 'lit';
 import type { Card, Shown } from '../../data/director-types.ts';
-import { base, emit, motionReduced } from '../../parts/base.ts';
-import { readUiScale } from '../../../shared/ui-rect.js';
+import { base, emit } from '../../parts/base.ts';
 import { cutName, filmTimeLeft, lookCards, storyOf } from './film-rules.ts';
 import { FilmPage, filmStyles, sayLine, since } from './film-parts.ts';
-import type { Chosen } from './film-steps.ts';
 import { clock } from './rules.ts';
 import { cutNo, FilmClock } from './sound-rules.ts';
 import type { Row } from './sound-rules.ts';
@@ -20,9 +18,6 @@ const STEP = 1 / 12, LONG = 110;
 type Pin = { id: string; at: number; text: string; tone?: 'warn' | 'soft'; ai?: boolean; x?: number; y?: number; sent?: boolean; key?: string };
 
 export class FilmWatch extends FilmPage {
-  static properties = { chosen: { attribute: false } };
-  /** The look that was just chosen: the frame grows out of it. */
-  declare chosen: Chosen | null;
   #clock!: FilmClock;
   #marks: Pin[] = [];
   #pins: Pin[] = [];
@@ -87,7 +82,6 @@ export class FilmWatch extends FilmPage {
     @media (max-height: 800px) { .cuts { margin-top: 16px; } .cuts button { padding: 6px 14px; } .cuts b { font-size: var(--font-size-film-text); } .how { display: none; } }
     @keyframes ping { to { transform: scale(1.7); opacity: 0; } }
   `];
-  constructor() { super(); this.chosen = null; }
   disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); this.#playing = false; }
 
   // --- what there is to watch ----------------------------------------------
@@ -111,10 +105,6 @@ export class FilmWatch extends FilmPage {
   }
   protected firstUpdated() {
     this.#videos = [...this.renderRoot.querySelectorAll('video')] as [HTMLVideoElement, HTMLVideoElement];
-    const from = this.chosen, frame = this.renderRoot.querySelector('.screen')!;
-    if (!from || motionReduced()) return;
-    const to = frame.getBoundingClientRect(), scale = readUiScale(window);
-    frame.animate([{ transformOrigin: '0 0', transform: `translate(${(from.left - to.left) / scale}px, ${(from.top - to.top) / scale}px) scale(${from.width / to.width}, ${from.height / to.height})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.2,.7,.2,1)' });
   }
   protected updated() {
     const row = this.#clock.rows[this.#cut], note = this.renderRoot.querySelector<HTMLElement>('.note');
@@ -217,9 +207,9 @@ export class FilmWatch extends FilmPage {
     const left = active ? filmTimeLeft(rows.map(row => ({ made: row.made && !desk.view.working(row.card), took: desk.view.result(row.card)?.took, since: active.nodeId === row.id ? active.startedAt : '' }))) : null;
     const where = busy ? tr('filmMaking', { made: made.length, all: rows.length }) + (left ? ' · ' + tr('filmLeft', { n: Math.max(1, Math.ceil(left / 60)) }) : '') : tr('filmMeta', { seconds: Math.round(made.reduce((sum, row) => sum + row.seconds, 0)), made: made.length, all: rows.length });
     const last = [...desk.boards.asks.items].sort((a, b) => a.at.localeCompare(b.at)).at(-1)?.say || '';
-    return html`<aside><button type="button" class="title" title=${tr('filmBoards')} @click=${() => { this.#play(false); emit(this, 'film-shelf', true); }}>${unnamed && story.title?.title || board.name || tr('canvas')}</button>
+    return html`<aside><button type="button" class="title" title=${tr('filmBoards')} @click=${() => { this.#play(false); emit(this, 'film-shelf', true); }}>${unnamed && story.title || board.name || tr('canvas')}</button>
       <p class="where ${busy ? 'busy' : ''}">${where}</p>${now?.text ? html`<p class="where busy">${now.text}${since(now.since)}</p>` : ''}
-      <div class="cuts">${rows.map((row, index) => this.#cutLine(row, index, now?.cut === row.id ? now.since : undefined, story.cuts.find(cut => cut.number === cutNo(row.card))?.text))}</div>
+      <div class="cuts">${rows.map((row, index) => this.#cutLine(row, index, now?.cut === row.id ? now.since : undefined, story.of(row.card)))}</div>
       ${!busy && made.length ? html`<p class="how">${tr('filmHint')}</p>` : ''}
       <div class="talk">${this.#told ? html`<p class="told">${this.#told.words}</p>` : busy ? '' : html`${last ? this.#said(last, 'answer') : ''}${sayLine(tr('filmTell'), words => this.#tell(words))}<awiw-film-ai .desk=${desk}></awiw-film-ai>`}</div></aside>`;
   }
@@ -240,7 +230,7 @@ export class FilmWatch extends FilmPage {
   }
   /** The cut under the pointer: its line from the cut list and the picture it starts from. Nothing is made for it; it says what is coming. */
   #tip(row: Row) {
-    const { view } = this.desk, number = cutNo(row.card), from = this.#sources(row.card), start = from.find(card => cutNo(card) === number) || from.find(card => /부분|part|장소|place/i.test(card.title)) || from[0], shown = start && this.desk.media(start), text = storyOf(this.desk).cuts.find(cut => cut.number === number)?.text;
+    const { view } = this.desk, number = cutNo(row.card), from = this.#sources(row.card), start = from.find(card => cutNo(card) === number) || from.find(card => /부분|part|장소|place/i.test(card.title)) || from[0], shown = start && this.desk.media(start), text = storyOf(this.desk).of(row.card);
     return html`<div class="tip" style="--mid:${(row.at + row.seconds / 2) / this.#clock.total * 100}%;--share:${Math.min(1100, this.clientWidth - 340) / this.clientWidth}">${shown ? html`<img src=${shown.thumb || shown.url} alt="">` : ''}<div><b>${row.card.title}</b>${row.made ? '' : html`<em>${tr(view.working(row.card) ? 'filmCutMaking' : 'filmCutWaiting')}</em>`}${text ? html`<p>${text}</p>` : ''}</div></div>`;
   }
   /** The pictures a cut is made from (not the things and clothes in it). */
@@ -249,7 +239,7 @@ export class FilmWatch extends FilmPage {
   render() {
     const { desk } = this, { rows, total } = this.#clock, part = (seconds: number) => seconds / (total || 1) * 100 + '%', pins = [...this.#marks, ...this.#pins], open = this.#open, empty = !rows.some(row => row.made);
     const placed = desk.board!.nodes.find(card => card.kind === 'image' && desk.view.live(card) && /^(장소|Place)/i.test(card.title || '') && desk.media(card)) || lookCards(desk).find(card => desk.media(card)) || rows.flatMap(row => this.#sources(row.card))[0], place = placed ? desk.media(placed) : null;
-    const behind = empty ? this.chosen?.url || place?.url : '', url = (from?: string) => from ? `background-image:url("${from}")` : '';
+    const behind = empty ? place?.url : '', url = (from?: string) => from ? `background-image:url("${from}")` : '';
     return html`<div class="light" style=${url(place?.thumb || place?.url)} @click=${this.#close}></div>${this.#left()}
       <div class="screen ${empty ? 'empty' : ''}" style=${url(behind)} @click=${this.#point} @wheel=${(event: WheelEvent) => { event.preventDefault(); this.#nudge(Math.sign(event.deltaY)); }}>
         <video playsinline preload="auto" @loadedmetadata=${this.#measured}></video><video playsinline preload="auto" @loadedmetadata=${this.#measured}></video>${open?.x !== undefined ? html`<div class="ring" style="left:${open.x * 100}%;top:${open.y! * 100}%"></div>` : ''}</div>

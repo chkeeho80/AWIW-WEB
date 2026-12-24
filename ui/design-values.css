@@ -1281,6 +1281,15 @@ awiw-home-sky {
 @property --voice-tint { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
 @property --voice-glow { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
 
+/* A short planned as its cuts (ui/screens/director/short.ts): drawn on a 1920 by 1080 screen, --short is one point of it here. */
+awiw-director-canvas {
+  --short: 1px; --ease-short: cubic-bezier(.22, 1, .36, 1); --radius-short: calc(var(--short) * 18); --radius-short-small: calc(var(--short) * 14);
+  --font-size-short-title: max(24px, calc(var(--short) * 36)); --font-size-short-lead: max(14px, calc(var(--short) * 19)); --font-size-short-text: max(13px, calc(var(--short) * 16.5)); --font-size-short-small: max(12px, calc(var(--short) * 14.5));
+  --font-size-short-1: max(12px, calc(var(--short) * 12.5)); --font-size-short-2: max(12px, calc(var(--short) * 14.5)); --font-size-short-3: max(12px, calc(var(--short) * 16.5)); --font-size-short-4: max(12px, calc(var(--short) * 19));
+  --font-size-short-5: max(12px, calc(var(--short) * 22)); --font-size-short-6: max(12px, calc(var(--short) * 25)); --font-size-short-7: max(12px, calc(var(--short) * 28)); --font-size-short-seconds: calc(var(--short) * 30);
+  --shadow-short-held: 0 0 0 1px rgb(255 255 255 / .3), 0 40px 90px rgb(0 0 0 / .6); --shadow-short-lit: inset 0 0 0 1px currentColor, 0 8px 24px rgb(0 0 0 / .4); --shadow-canvas-askew: 0 0 0 2px var(--canvas-warm), 0 18px 40px rgb(0 0 0 / .4);
+}
+
 /* Cards made by hand on the canvas (ui/screens/director/direct-card.ts), and one opened over it (open-card.ts): everything in an
    opened one grows with the screen; --u, set by the canvas, is one part of it. */
 awiw-director-canvas {
@@ -1289,5 +1298,5 @@ awiw-director-canvas {
   --font-size-open-value: calc(var(--u) * 1.6); --font-size-open-ask: calc(var(--u) * 1.7); --font-size-open-title: calc(var(--u) * 1.9); --font-size-open-clock: calc(var(--u) * 4.2);
   --radius-open: calc(var(--u) * 1.3); --radius-open-field: calc(var(--u) * 1.1); --radius-open-small: calc(var(--u) * .6);
   --shadow-open-clock: 0 2px 20px rgb(0 0 0 / .9); --shadow-open-menu: 0 20px 60px rgb(0 0 0 / .6);
-  --shadow-deck: 0 0 0 1px rgb(255 255 255 / .12); --shadow-direct: 0 0 0 1px rgb(255 255 255 / .1), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-lit: 0 0 0 1px rgb(255 255 255 / .34), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-clock: 0 2px 16px rgb(0 0 0 / .9); --font-size-direct-clock: 38px;
+  --shadow-deck: 0 0 0 1px rgb(255 255 255 / .12); --shadow-direct: 0 0 0 1px rgb(255 255 255 / .1), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-lit: 0 0 0 1px rgb(255 255 255 / .34), 0 18px 40px rgb(0 0 0 / .35); --shadow-direct-clock: 0 2px 16px rgb(0 0 0 / .9); --font-size-direct-clock: 38px; --font-size-direct-words: 23px;
 }

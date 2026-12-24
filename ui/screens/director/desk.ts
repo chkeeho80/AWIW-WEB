@@ -67,6 +67,10 @@ export class Desk {
   opened = '';
   soundOpen = false;
   film = false;
+  /** The frames of a short's plan are on the way to their cards. */
+  laying = false;
+  /** The joining card whose film plays over the cards of its cuts. */
+  playing = '';
   /** How long the videos seen here really are, by their key. */
   readonly lengths = new Map<string, number>();
   /** A press is moving cards, the board or a wire: what floats waits. */
@@ -163,11 +167,11 @@ export class Desk {
   #boardChanged(fresh: boolean, asks: boolean) {
     if (this.board) {
       if (fresh) {
-        this.picked = new Set(); this.wire = ''; this.menu = null; this.look = null; this.large = ''; this.opened = ''; this.strip = null; this.trimming = ''; this.stage = ''; this.unused = null;
+        this.picked = new Set(); this.wire = ''; this.menu = null; this.look = null; this.large = ''; this.opened = ''; this.strip = null; this.trimming = ''; this.stage = ''; this.unused = null; this.laying = false; this.playing = '';
         this.takesOpen.clear(); this.surface.heights.clear(); this.talk.reset(); this.toFit = {};
-        // A canvas with cards and nothing of a film yet opens on its cards.
-        if (this.film && this.board.nodes.length && this.board.preset?.id !== 'shorts') this.film = new FilmClock(this, this.view.soundJoin()).rows.some(row => row.made);
       }
+      // A canvas with cards and nothing of a film yet is shown by its cards.
+      if (this.film && this.board.nodes.length) this.film = this.hasFilm(fresh);
       const known = new Set(this.board.nodes.map(card => card.id));
       this.picked = new Set([...this.picked].filter(id => known.has(id)));
       this.songs.keep(known);
@@ -175,6 +179,15 @@ export class Desk {
     }
     this.paint();
     if (fresh && this.board) this.#arrangeLateSong();
+  }
+  /** There are cuts to watch, made or on the way (`made`: at least one is there already). */
+  hasFilm(made = false) { const { rows } = new FilmClock(this, this.view.soundJoin()); return made ? rows.some(row => row.made) : rows.length > 0; }
+  /** A short is being planned here: its cuts stand where the cards will, or are still being written. */
+  get planning() { const { board } = this; return Boolean(board && (this.laying || (board.short ? !board.short.laid : board.direct && (this.talk.starting || this.boards.asks.running.some(item => item.preset === 'shorts'))))); }
+  /** The plan becomes cards: its frames go to where they stand (short.ts), and the canvas is there. */
+  async layShort() {
+    if (this.laying) return; this.laying = true; this.film = false;
+    try { await this.boards.short({ do: 'lay' }); this.toFit = {}; } catch (error) { this.laying = false; throw error; } finally { this.paint(); }
   }
   /** A song never measured, with cuts: laid along the board now, once. */
   #arrangeLateSong() {

@@ -18,6 +18,7 @@ import { canvasScope } from './made-by-scope.mjs';
 import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
 import { wireRole } from '../shared/canvas-direct.js';
 import { lineLanguage } from '../shared/spoken-lines.js';
+import { createCanvasShorts } from './canvas-short.mjs';
 import { cleanDirectNode, cleanDirectWire, createDirectMaking, madeRows, takesInUse, takesPassed, dropTakes, chooseTake, chosenTake, backToTake, keepTakes } from './canvas-direct.mjs';
 import { describeDirect, putSteps, readSteps } from './canvas-direct-steps.mjs';
 import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES, CANVAS_PRESET_PICTURE_TAKES, CANVAS_PRESET_FACE_TRIES } from './director-canvas-presets.mjs';
@@ -937,14 +938,14 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
       memoryHistory?.commit('canvas',before,next,canvasMedia,madeFrom);
       if (next.story) sceneJoined(next); return next; });
     locks.set(id, run); return run; };
-  const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId) });
+  const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId), ...(board.short ? { short: shorts.state(board.id) } : {}) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
   const view = board => ({ ...clone(board), state: state(board), limits: { cards: LIMITS.nodes, files: LIMITS.files } });
   const summary = board => { const shown = board.nodes.map(node => board.results[node.id]?.status === 'done' && board.results[node.id].kind === 'image' ? board.results[node.id] : null).find(Boolean);
     // Works library: which preset laid the board out, and its joined film once one is done.
     const joined = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join').map(node => board.results[node.id]).find(result => result?.status === 'done' && result.fileId);
     return { id: board.id, name: board.name, environmentId: board.environmentId, cards: board.nodes.length, createdAt: board.createdAt, updatedAt: board.updatedAt, cover: shown ? { promptId: shown.promptId, index: shown.index } : null,
-      preset: board.preset?.id || null, film: joined ? { fileId: joined.fileId } : null }; };
+      preset: board.preset?.id || (board.short ? 'shorts' : null), film: joined ? { fileId: joined.fileId } : null }; };
 
   async function create(body) {
     if (!plain(body) || !ID.test(body.environmentId || '')) throw fail(400, 'Choose where the canvas makes pictures and videos.');
@@ -1254,7 +1255,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     }
   }
   // A canvas is put away, not destroyed: its file moves to the trash folder.
-  async function remove(id) { const board = owned(id); if (active?.boardId === id || queue.some(job => job.boardId === id)) throw fail(409, 'This canvas is still making something. Stop it first.');
+  async function remove(id) { const board = owned(id); if (active?.boardId === id || shorts.state(id) || queue.some(job => job.boardId === id)) throw fail(409, 'This canvas is still making something. Stop it first.');
     await mkdir(trashRoot, { recursive: true }); await rename(join(boardRoot, id + '.json'), join(trashRoot, `${id}-${Date.now()}.json`)); boards.delete(id);
     memoryHistory?.commit('canvas', board, null, canvasMedia);
     return { removed: board.id }; }
@@ -3125,7 +3126,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     await stories.change(story.id, { episodes }, 'ai', 'a cut\'s shot changed while making the scene');
     return wrote;
   }
-  const outlineOf = board => { if (board.direct) { const { active: now, queued } = state(board); return describeDirect(board, { now: now?.nodeId || null, waiting: queued }); } const outline = describeCanvas(board, state(board)); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
+  const outlineOf = board => { if (board.direct) { const { active: now, queued } = state(board); return { ...describeDirect(board, { now: now?.nodeId || null, waiting: queued }), ...(board.short ? { short: shorts.outline(board) } : {}) }; } const outline = describeCanvas(board, state(board)); if (board.story) { try { outline.story = stories.sceneBrief(board.story.storyId, board.story.sceneId); } catch { /* the story or scene is gone */ } } return outline; };
   // A scene's canvas that has joined its film: the scene is made, and what was joined is kept as its continuity (once a film).
   function sceneJoined(board) { const joins = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join' && board.results[node.id]?.status === 'done' && !board.results[node.id].earlier && board.results[node.id].fileId);
     const result = joins.map(node => board.results[node.id]).sort((a, b) => String(b.fileId).localeCompare(String(a.fileId)))[0]; if (!result || board.story.made === result.fileId) return;
@@ -3149,6 +3150,13 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     // A video looked at closely: the faces at four moments at full size, and the hands and things of its middle moment. (Shown six small
     // moments, an AI took a smile with closed lips for a laugh with teeth, and a thin umbrella shaft in a hand for no hand at all.)
     readCloseVideo: (board, node) => videoCloseSheet(board, node) });
+  // A short planned and made on a canvas of cards made by hand (canvas-short.mjs).
+  const shorts = createCanvasShorts({ owned, update, apply, run, stop, making: (id, nodeId) => making(id, nodeId), pollMs, lessons: () => lessonList, consult: (who, prompt, pictures, signal) => asks.think(who, prompt, pictures, signal), writing: id => asks.brief(id).running.length > 0, choose: (board, body) => direct.choose(board, body),
+    hear: async (board, nodeId, lines, signal) => { const item = canvasMedia(board, board.nodes.find(row => row.id === nodeId)); return item ? hear(board, item, lines, signal) : null; },
+    lineTimes: (board, nodeId, lines, signal) => linesHeard(board, canvasMedia(board, board.nodes.find(row => row.id === nodeId)), lines, false, signal),
+    // (The stretch that is used is what is looked at.)
+    strip: async (board, nodeId) => { const item = canvasMedia(board, board.nodes.find(row => row.id === nodeId)), take = chosenTake(board, nodeId); return item?.kind === 'video' ? Promise.resolve(stripOf(board, item, take?.use && take.frames ? take.use.map(value => value / take.frames) : undefined)).catch(() => null) : null; },
+    picture: async (board, nodeId) => { const node = board.nodes.find(row => row.id === nodeId), held = node?.pictures?.[0], item = held ? { assetId: held.assetId } : node && canvasMedia(board, node); return !item ? null : Promise.resolve(item.assetId ? readAsset?.(item.assetId) : bytesOf(board, item)).catch(() => null); } });
   async function videoCloseSheet(board, node) { try {
       const item = canvasMedia(board, node); if (item?.kind !== 'video') return null; const sharp = (await import('sharp')).default;
       const person = board.wires.filter(wire => wire.to === node.id).map(wire => board.nodes.find(row => row.id === wire.from)).find(row => row?.kind === 'character' && row.characterId); if (!person || typeof faceScoreImages !== 'function') return null;
@@ -3236,13 +3244,13 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (outputThumbOf && ['GET', 'HEAD'].includes(method)) return { file: await openOutputThumb(outputThumbOf[1], outputThumbOf[2], Number(outputThumbOf[3])) };
     const file = path.match(/^\/api\/canvas\/boards\/([A-Za-z0-9_-]+)\/files\/([A-Za-z0-9_-]+)$/);
     if (file && ['GET', 'HEAD'].includes(method)) return { file: await openFile(file[1], file[2]) };
-    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|files|keep|own|angles|asset|clear|line|remove|apply|clips|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|cast|place-shape|sweep|drama|source))?$/); if (!match) return null;
+    const match = path.match(/^\/api\/canvas\/boards(?:\/([A-Za-z0-9_-]+))?(?:\/(state|run|stop|take|times|files|keep|own|angles|asset|clear|line|remove|apply|clips|measure|speakers|approve|outline|asks|ask-stop|ask-go|ask|short|cast|place-shape|sweep|drama|source))?$/); if (!match) return null;
     const [, id, action] = match;
     if (!id && !action && method === 'GET') return { data: { items: [...boards.values()].map(summary).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) } };
     if (!id && !action && method === 'POST') return { status: 201, data: await create(body) };
     if (id && !action && method === 'GET') return { data: view(owned(id)) };
     if (id && !action && method === 'POST') return { data: await save(id, body) };
-    if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), ...(board.direct ? { takes: clone(board.takes), shown: clone(board.shown) } : {}), state: state(board), asks: asks.brief(id) } }; }
+    if (id && action === 'state' && method === 'GET') { const board = owned(id); return { data: { revision: board.revision, layoutRevision: board.layoutRevision, results: clone(board.results), ...(board.direct ? { takes: clone(board.takes), shown: clone(board.shown) } : {}), ...(board.short ? { short: clone(board.short) } : {}), state: state(board), asks: asks.brief(id) } }; }
     if (id && action === 'outline' && method === 'GET') return { data: outlineOf(owned(id)) };
     // A song is put on the clock anew when asked: what was measured before is dropped first.
     if (id && action === 'measure' && method === 'POST') { const nodeId = body?.nodeId, node = owned(id).nodes.find(row => row.id === nodeId); if (!(node?.kind === 'audio' && node.mode === 'music')) throw fail(400, 'Choose a song card.'); if (body.again === true) await update(id, next => { if (next.songs) delete next.songs[nodeId]; });
@@ -3256,9 +3264,10 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (id && action === 'ask-stop' && method === 'POST') return { data: asks.stop(id, body) };
     if (id && action === 'ask-go' && method === 'POST') return { data: asks.go(id, body) };
     if (id && action === 'run' && method === 'POST') return { status: 202, data: await run(id, body) };
-    if (id && action === 'take' && method === 'POST') { if (!plain(body) || !owned(id).direct) throw fail(400, 'Say which take of which card.'); return { data: view(await direct.choose(owned(id), body)) }; }
+    if (id && action === 'take' && method === 'POST') { if (!plain(body) || !owned(id).direct) throw fail(400, 'Say which take of which card.'); await direct.choose(owned(id), body); if (body.takeId && body.remove !== true && body.use === undefined && body.build === undefined) await shorts.chosen(id, body.nodeId); return { data: view(owned(id)) }; }
     if (id && action === 'times' && method === 'POST') { if (!owned(id).direct) throw fail(400, 'Choose a card made by hand.'); await direct.times(owned(id), String(body?.nodeId || '')); return { data: view(owned(id)) }; }
-    if (id && action === 'stop' && method === 'POST') return { data: await stop(id, body) };
+    if (id && action === 'short' && method === 'POST') { await shorts.act(id, body); return { data: view(owned(id)) }; }
+    if (id && action === 'stop' && method === 'POST') { if (!body?.nodeId) await shorts.stop(id); return { data: await stop(id, body) }; }
     if (id && action === 'sweep' && method === 'POST') return { data: await sweep(id) };
     // The person approves a group as it is now (or takes the approval back): it is noted with what the group held, and holds
     // while that stays the same.
@@ -3301,6 +3310,6 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
       if (observe) for (const board of boards.values()) observe(board);
       return filmImageReferences(boards.values(), canvasMedia, pending);
     },
-    busy: () => Boolean(active) || queue.length > 0 || asks.busy(), activeCount: () => (active ? 1 : 0) + queue.length + asks.count(), activityJobs: () => [],
-    async close() { closed = true; queue.length = 0; active?.controller.abort(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
+    busy: () => Boolean(active) || queue.length > 0 || asks.busy() || shorts.busy(), activeCount: () => Math.max((active ? 1 : 0) + queue.length, shorts.count()) + asks.count(), activityJobs: () => [],
+    async close() { closed = true; queue.length = 0; active?.controller.abort(); await shorts.close(); await asks.close(); return Promise.allSettled([pump, ...locks.values()].filter(Boolean)); } };
 }

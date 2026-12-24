@@ -65,7 +65,7 @@ export class CanvasTimeLine extends DeskPart {
     .heard ~ .say .play { min-width: calc(var(--u) * 5); height: calc(var(--u) * 2.3); border-radius: var(--radius-pill); background: var(--canvas-ink); color: var(--canvas-ground); text-align: center; }
     .sound div { height: 100%; }
     .say { display: flex; align-items: center; gap: calc(var(--u) * 1.6); min-height: calc(var(--u) * 1.6); margin-top: calc(var(--u) * .3); color: var(--canvas-soft); white-space: nowrap; }
-    :host(.narrow) .say { gap: var(--u); }
+    :host(.narrow) .say { flex-wrap: wrap; gap: calc(var(--u) * .1) var(--u); } :host(.narrow) .now { min-width: calc(var(--u) * 9.5); }
     :host(.narrow) .range { display: none; }
     .say button { color: var(--canvas-ink); font-weight: var(--weight-medium); }
     .say button:hover { color: var(--canvas-accent); }

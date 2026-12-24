@@ -1,15 +1,22 @@
-// How an empty canvas begins: the one line most people start with, said to the AI, with the presets under it — or, the other way in,
+// How an empty canvas begins: the one line most people start with, said to the AI, with the presets under it (a short is asked for in
+// the same line, and its cuts are then shown before anything is made: short.ts) — or, the other way in,
 // an empty board that says where to double-click. The way chosen last is remembered for each board.
 import { css, html } from 'lit';
 import { base } from '../../parts/base.ts';
 import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
-import { PRESETS } from './talk.ts';
+import { SHORT_LENGTHS } from '../../../shared/canvas-short.js';
+import { words } from './short.ts';
+import './film-parts.ts';
 import { tr } from './words.ts';
 
 const KEY = 'awiw.canvas.addMode', KEPT = 200;
 
 class CanvasStart extends DeskPart {
+  static properties = { short: { state: true }, seconds: { state: true } };
+  /** A short is what is asked for. */
+  declare short: boolean;
+  declare seconds: number;
   static styles = [base, deskStyles, css`
     :host { position: absolute; z-index: var(--layer-canvas-3); inset: 0; display: grid; place-items: center; pointer-events: none; }
     .in { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; animation: in .6s var(--ease-out) both; }
@@ -29,6 +36,11 @@ class CanvasStart extends DeskPart {
     .presets button { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--canvas-ink) 6%, transparent); color: var(--canvas-ink); font-weight: var(--weight-bold); cursor: pointer; transition: background .18s, transform .18s; }
     .presets button:hover { background: color-mix(in srgb, var(--canvas-accent) 18%, transparent); transform: translateY(-1px); }
     .presets svg { color: var(--canvas-accent); }
+    .presets button[aria-pressed=true] { background: var(--canvas-accent); color: var(--canvas-on-accent); } .presets button[aria-pressed=true] svg { color: inherit; }
+    .lengths { display: flex; gap: 6px; animation: in .4s var(--ease-out) both; } .lengths::before { content: ''; width: 1px; margin: 6px 6px; background: var(--canvas-line); }
+    .bad { margin-top: 14px; color: var(--canvas-bad); font-size: var(--font-size-14); }
+    .go.words { width: auto; padding: 0 18px; font-size: var(--font-size-14); font-weight: var(--weight-bold); }
+    awiw-film-ai { margin-top: 14px; }
     .other { display: inline-flex; align-items: center; gap: 8px; margin-top: 44px; padding: 10px 16px; border: 0; border-radius: var(--radius-12); background: transparent; color: var(--canvas-soft); font-size: var(--font-size-14); cursor: pointer; pointer-events: auto; transition: background .2s; }
     .other b { color: var(--canvas-ink); font-weight: var(--weight-bold); }
     .other:hover { background: color-mix(in srgb, var(--canvas-ink) 6%, transparent); }
@@ -44,6 +56,10 @@ class CanvasStart extends DeskPart {
     @keyframes tap { 0% { opacity: 0; transform: scale(.35); } 15% { opacity: .9; } 70%, 100% { opacity: 0; transform: scale(1); } }
     :host-context([data-motion=reduced]) * { animation: none; transition: none; }
   `];
+  constructor() { super(); this.short = false; this.seconds = SHORT_LENGTHS[0]; }
+  /** The last short asked for here that did not come to be: its words stand in the line again. */
+  get #failed() { const last = this.desk.boards.asks.items.at(-1); return last?.preset === 'shorts' && ['failed', 'stopped'].includes(last.status) ? last : undefined; }
+  protected firstUpdated() { const failed = this.#failed; if (this.desk.film || failed) this.short = true; if (failed) this.renderRoot.querySelector('textarea')!.value = failed.text; }
   #kept(): Record<string, string> { try { return JSON.parse(this.desk.storage?.getItem(KEY) || '{}') || {}; } catch { return {}; } }
   #choose(way: 'ai' | 'direct') {
     const { board, storage } = this.desk, { [board!.id]: _, ...others } = this.#kept(), rows = [...Object.entries(others), [board!.id, way]].slice(-KEPT);
@@ -54,16 +70,18 @@ class CanvasStart extends DeskPart {
   #focused = false;
   #send = () => {
     const field = this.renderRoot.querySelector('textarea')!, { desk } = this;
-    if (field.value.trim()) desk.go(desk.talk.askNow(field.value, desk.surface.centre())); else field.focus();
+    if (!field.value.trim()) field.focus(); else desk.go(this.short ? desk.talk.startShort(field.value.trim(), this.seconds) : desk.talk.askNow(field.value, desk.surface.centre()));
   };
   #keys = (event: KeyboardEvent) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); this.#send(); } };
   render() {
-    const { board, talk } = this.desk;
+    const { short } = this, { board, talk } = this.desk, failed = short && this.#failed;
     if (this.#kept()[board!.id] === 'direct') return html`<div class="in hand"><span class="ring" aria-hidden="true"><i></i><i></i></span><p>${tr('startHand')}</p><small>${tr('startHandMore')}</small>
       <button type="button" class="other" @click=${() => this.#choose('ai')}>${ICON.ai}<b>${tr('startBackAi')}</b></button></div>`;
-    return html`<div class="in ai"><span class="glow"></span><h2>${tr('startTitle')}</h2><p class="lead">${tr('startText')}</p>
-      <div class="field">${ICON.ai}<textarea rows="2" maxlength="4000" placeholder=${tr('startPlaceholder')} @keydown=${this.#keys}></textarea><button type="button" class="go" aria-label=${tr('startSend')} @click=${this.#send}>${ICON.run}</button></div>
-      <div class="row presets"><span>${tr('startPresets')}</span>${Object.keys(PRESETS).map(id => html`<button type="button" title=${tr('presetShort_' + id)} @click=${() => talk.open([], [0, 0], id)}>${ICON.video}${tr('presetTitle_' + id)}</button>`)}</div>
+    return html`<div class="in ai"><span class="glow"></span><h2>${short ? words('askTitle') : tr('startTitle')}</h2><p class="lead">${short ? words('askText') : tr('startText')}</p>
+      <div class="field">${ICON.ai}<textarea rows="2" maxlength="4000" placeholder=${short ? words('askHint') : tr('startPlaceholder')} @keydown=${this.#keys}></textarea><button type="button" class="go ${short ? 'words' : ''}" aria-label=${short ? words('askGo') : tr('startSend')} @click=${this.#send}>${short ? words('askGo') : ICON.run}</button></div>
+      <div class="row presets"><span>${tr('startPresets')}</span><button type="button" aria-pressed=${short} title=${tr('presetShort_shorts')} @click=${() => { this.short = !short; this.renderRoot.querySelector('textarea')!.focus(); }}>${ICON.video}${tr('presetTitle_shorts')}</button>${short ? html`<span class="lengths">${SHORT_LENGTHS.map(n => html`<button type="button" aria-pressed=${n === this.seconds} @click=${() => { this.seconds = n; }}>${words('long', { n })}</button>`)}</span>`
+        : html`<button type="button" title=${tr('presetShort_drama')} @click=${() => talk.open([], [0, 0], 'drama')}>${ICON.video}${tr('presetTitle_drama')}</button>`}</div>
+      ${short ? html`<awiw-film-ai below .desk=${this.desk}></awiw-film-ai>` : ''}${failed && failed.error ? html`<p class="bad">${failed.error}</p>` : ''}
       <button type="button" class="other" @click=${() => this.#choose('direct')}><span>${tr('startOr')}</span>${ICON.pen}<b>${tr('startDirect')}</b></button></div>`;
   }
 }
