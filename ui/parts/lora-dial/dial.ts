@@ -147,7 +147,7 @@ class LoraDial extends AskWindow<void> {
     const scope = (all: boolean, text: string) => html`<button type="button" class="scope" aria-pressed=${this.all === all} @click=${() => { if (this.all !== all) { this.all = all; void this.#load(); } }}>${text}</button>`;
     const side = (by: number, text: string) => html`<button type="button" class=${by < 0 ? 'side' : 'side next'} style="top:${top + tall / 2 - 27}px" aria-label=${text} @click=${() => this.#go(at + by)}></button>`;
     return html`<dialog aria-label=${koEn('LoRA 추가', 'Add LoRAs')} @wheel=${(event: WheelEvent) => { event.preventDefault(); this.#go(at + (event.deltaY + event.deltaX > 0 ? 1 : -1)); }}
-        @focusin=${(event: Event) => { this.#onCards = (event.target as Element).matches('.card'); }} @keydown=${this.#key} @click=${(event: Event) => { if (event.target === event.currentTarget) this.leave(); }}>
+        @focusin=${(event: Event) => { this.#onCards = (event.target as Element).matches('.card'); }} @keydown=${this.#key}>
       <header><input type="search" autofocus autocomplete="off" placeholder=${koEn('이름으로 찾기', 'Find by name')} aria-label=${koEn('이름으로 찾기', 'Find by name')} @input=${this.#type}>
         ${family ? html`${scope(false, koEn(`${family}에 맞는 것`, `Made for ${family}`) + (this.fits === null ? '' : ' ' + this.fits))}${scope(true, koEn('전체', 'All'))}` : nothing}
         <button type="button" class="done" @click=${this.leave}>${koEn('완료', 'Done')}</button></header>

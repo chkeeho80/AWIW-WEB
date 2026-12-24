@@ -2,6 +2,7 @@
 // what is next to it: the made ones of the group it stands in.
 import { css, html } from 'lit';
 import { base } from '../../parts/base.ts';
+import { besidePicture, closeBeside } from '../../parts/press-beside.ts';
 import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { tr } from './words.ts';
@@ -28,6 +29,7 @@ export class CanvasViewer extends DeskPart {
     .note.ok { color: var(--canvas-ink); }
     @media (max-width: 760px) { :host { flex-direction: column; } aside { width: 100%; max-height: 40%; border-left: 0; border-top: 1px solid var(--canvas-line); } }
   `];
+  constructor() { super(); closeBeside(this, () => this.#show(''), event => { const at = event.composedPath()[0]; return at instanceof HTMLImageElement ? besidePicture(event, at) : at instanceof Element && at.matches('.stage'); }); }
   protected get live() { return !!this.desk.view.card(this.desk.large); }
   get #card() { return this.desk.view.card(this.desk.large)!; }
   get #near() { return this.desk.view.neighbours(this.#card, card => !!this.desk.media(card)); }
@@ -44,7 +46,7 @@ export class CanvasViewer extends DeskPart {
     const waits = group && view.currentStep()?.group?.id === group.id && talk.paused()?.kind === 'approve', sees = check?.sees?.trim() || '', stage = group ? desk.groupName(group) : '';
     const part = (label: string, text = '') => text ? html`<section><h4>${tr(label)}</h4><p>${text}</p></section>` : '';
     const arrow = (side: 'previous' | 'next', label: string, by: number) => html`<button type="button" class="round ${side}" title=${tr(label)} aria-label=${tr(label)} @click=${() => this.#step(by)}>${ICON[side]}</button>`;
-    return html`<div class="stage" @click=${(event: Event) => { if (event.target === event.currentTarget) this.#show(''); }}>
+    return html`<div class="stage">
         ${shown.kind === 'video' ? html`<video src=${shown.url} controls autoplay playsinline></video>` : html`<img src=${shown.url} alt=${name} draggable="false">`}
         ${several ? html`${arrow('previous', 'viewPrev', -1)}${arrow('next', 'viewNext', 1)}` : ''}</div>
       <aside role="dialog" aria-modal="true" aria-label=${name}>

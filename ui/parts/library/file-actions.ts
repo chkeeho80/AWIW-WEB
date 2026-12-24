@@ -161,7 +161,6 @@ export class FileActions {
     const title=s.move?r?L('이동 결과','Move results'):s.review?L('이 파일들을 이동할까요?','Move these files?'):L('폴더로 이동','Move to folder'):
       r?L('일부 파일을 지우지 못했어요','Some files were not deleted'):n===1?L(`‘${s.items[0].name||s.items[0].file}’ 지울까요?`,`Delete ‘${s.items[0].name}’?`):L(n+'개를 지울까요?','Delete '+n+' files?');
     return html`<dialog class="file-action" aria-label=${title} ?data-move=${s.move} ?data-leaving=${s.leaving} ?data-neutral-focus=${s.move} ${ref(show)}
-      @click=${(e:Event)=>{if(!s.move&&!s.busy&&e.target===e.currentTarget)this.close();}}
       @cancel=${(e:Event)=>{e.preventDefault();if(!s.busy)this.close();}}>
       <header><div>${s.move?nothing:html`<span>${L('삭제','Delete')}</span>`}<h2>${title}</h2></div>
         ${s.move?html`<button ${ref(this.cancel)} ?disabled=${s.busy} @click=${this.close}>${L('취소','Cancel')}</button>`:nothing}

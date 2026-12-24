@@ -8,6 +8,7 @@ import type { EngineCatalog, Person } from '../../data/director-board.ts';
 import { shownTake, takeShown } from '../../data/director-board.ts';
 import { DIRECT_ROLES, kindOf } from '../../../shared/canvas-direct.js';
 import { base, deepFocus, emit, motionReduced } from '../../parts/base.ts';
+import { closeBeside } from '../../parts/press-beside.ts';
 import { changeALittle, chooseModelFor, DIRECT_KINDS, editorOf, hasVoice, isSound, makerOf, materials, modelIn, nameOf, outOfDate, plannedSize, rolesOf, say, stopping, unitOf, valuesOf, weavesWords } from './direct.ts';
 import type { DirectKind, Material } from './direct.ts';
 import { JoinClock, joinLook, takeLook } from './join-clock.ts';
@@ -56,7 +57,7 @@ export class OpenCard extends DeskPart {
   readonly #size = new ResizeObserver(() => { this.width = this.offsetWidth; this.height = this.offsetHeight; });
   #threads?: Threads; #clock?: JoinClock;
   #id = ''; #found = ''; #making = false; #since = ''; #before?: string;
-  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; }
+  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all'); }, () => this.choosing || this.#painting.on); }
   protected get live() { return Boolean(this.#card); }
   get #card(): Card { return this.desk.view.card(this.desk.opened)!; }
   connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true); }

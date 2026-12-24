@@ -597,7 +597,7 @@ export class CivitaiStudio extends LitElement {
     const a = this.ask;
     if (!a) return nothing;
     const cards = (a.cards || []).slice(0, 3);
-    return html`<dialog class="sd-ask-veil" aria-label=${a.title} @cancel=${(event: Event) => { event.preventDefault(); a.answer(false); }} @click=${(event: Event) => { if (event.target === event.currentTarget) a.answer(false); }}>
+    return html`<dialog class="sd-ask-veil" aria-label=${a.title} @cancel=${(event: Event) => { event.preventDefault(); a.answer(false); }}>
       <div class="sd-ask ${a.danger ? 'is-danger' : ''}" role="alertdialog" aria-label=${a.title}>
         ${cards.length ? html`<div class="sd-ask-fan" style="--n:${cards.length}">${cards.map((image, i) => html`<span style="--i:${i}"><img src=${thumbUrl(image.galleryId)} alt="">${image.mediaType === 'video' ? html`<b>▶</b>` : nothing}</span>`)}</div>` : nothing}
         <h2>${a.title}</h2>${a.text ? html`<p>${a.text}</p>` : nothing}

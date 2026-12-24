@@ -67,10 +67,6 @@ export class AppSearch extends LitElement {
     else (event.key === 'ArrowDown' ? lines[Math.min(at + 1, lines.length - 1)] : at > 0 ? lines[at - 1] : input)?.focus();
     event.preventDefault();
   }
-  private outside(event: MouseEvent) {
-    const box = this.dialog.getBoundingClientRect();
-    if (event.target === this.dialog && (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom)) this.dialog.close();
-  }
   private go(event: Event, place: Place) { event.preventDefault(); this.dialog.close(); this.shell.go(place.route); }
   private open(item: FoundMedia) { this.dialog.close(); this.shell.openMedia(item.id, { mediaType: item.mediaType }); }
 
@@ -84,7 +80,7 @@ export class AppSearch extends LitElement {
 
   protected render() {
     const places = placesFor(this.shell?.places() ?? [], this.words), hint = koEn('자산·작업 공간·설정 찾기', 'Find assets, workspaces and settings');
-    return html`<dialog aria-label=${koEn('검색 · 이동', 'Search and navigate')} @click=${this.outside} @keydown=${this.keys} @close=${this.stop}>
+    return html`<dialog aria-label=${koEn('검색 · 이동', 'Search and navigate')} @keydown=${this.keys} @close=${this.stop}>
       <div class="ask">
         <label>${this.icon('search')}<input type="search" autocomplete="off" aria-label=${hint} placeholder=${hint}
           .value=${this.words} @input=${(event: InputEvent) => this.look((event.target as HTMLInputElement).value)}></label>

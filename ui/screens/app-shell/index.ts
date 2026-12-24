@@ -6,6 +6,7 @@ import { aiRequests, recordsBroken } from '../../data/ai-requests.ts';
 import { followServerLanguage } from '../../data/app-language.ts';
 import { contentRatings } from '../../data/civitai-settings.ts';
 import { closeRatings, promptRatingsOnce } from '../../parts/civitai/ratings.ts';
+import { closeWindowsBeside } from '../../parts/press-beside.ts';
 import type { AppSearch } from '../app-search/search.ts';
 import '../app-search/index.ts';
 import type { Notices } from '../notices/notices.ts';
@@ -28,6 +29,7 @@ const TAKES_LINKS = ['composer/image', 'edit/image', 'edit/video'];
 
 export function startApp(guests: Guests) {
   startMotion();
+  closeWindowsBeside();
   const find = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
   const menu = find<SideMenu>('#sidebar'), search = find<AppSearch>('#app-search'), notices = find<Notices>('#notices');
   const main = find('#main'), heading = find('#page-heading'), menuButton = find<HTMLButtonElement>('.menu-button'), skip = find<HTMLAnchorElement>('.skip-link');

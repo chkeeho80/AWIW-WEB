@@ -212,7 +212,7 @@ export class Letter {
       if (!/^https?:\/\//i.test(url.trim())) { link.error = tr('badLink'); this.host.redraw(); return; }
       this.format('link', { url: url.trim(), label: label.trim() });
     };
-    return html`<dialog class="sd-ask-veil" aria-label=${tr(link.model ? 'modelLinkTitle' : 'linkTitle')} @cancel=${(event: Event) => { event.preventDefault(); close(); }} @click=${(event: Event) => { if (event.target === event.currentTarget) close(); }}>
+    return html`<dialog class="sd-ask-veil" aria-label=${tr(link.model ? 'modelLinkTitle' : 'linkTitle')} @cancel=${(event: Event) => { event.preventDefault(); close(); }}>
       <form class="sd-ask sd-linkform" @submit=${submit}><h2>${tr(link.model ? 'modelLinkTitle' : 'linkTitle')}</h2>
         <input class="sd-field" name="url" type="url" required aria-label=${tr('address')} placeholder=${link.model ? 'https://civitai.com/models/…' : 'https://'} .value=${link.url}>
         ${link.model ? html`<input class="sd-field" name="label" maxlength="200" aria-label=${tr('linkWords')} placeholder=${tr('modelAndVersion')}>` : nothing}

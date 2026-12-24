@@ -5,6 +5,7 @@ import { angleUrl, assetUrl } from '../../data/director-board.ts';
 import type { Shown } from '../../data/director-types.ts';
 import { base } from '../../parts/base.ts';
 import type { Look } from './desk.ts';
+import { closeBeside } from '../../parts/press-beside.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { CAST_MODELS, REF_VIEWS } from './rules.ts';
 import { tr } from './words.ts';
@@ -74,6 +75,6 @@ export class CanvasLook extends DeskPart {
       <div class="stage">${arrow('‹', 'castLookPrev', -1)}${!shown ? '' : shown.kind === 'video' ? html`<video src=${shown.url} controls autoplay loop playsinline .muted=${true}></video>` : shown.kind === 'audio' ? html`<audio src=${shown.url} controls></audio>` : html`<img src=${shown.url} alt="" draggable="false">`}${arrow('›', 'castLookNext', 1)}</div>
       ${this.#foot(look)}</div>`;
   }
-  constructor() { super(); this.addEventListener('click', event => { if (event.composedPath()[0] === this) this.#close(); }); }
+  constructor() { super(); closeBeside(this, () => this.#close()); }
 }
 customElements.define('awiw-canvas-look', CanvasLook);

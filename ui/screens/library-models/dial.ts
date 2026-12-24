@@ -6,6 +6,7 @@ import {readVersion} from '../../data/civitai-download.ts';
 import {openModelDownload,closeModelDownload} from '../../parts/civitai/download-window.ts';
 import type {ChooseFolder} from '../../parts/folder-field/folder-field.ts';
 import {base} from '../../parts/base.ts';
+import {closeBeside} from '../../parts/press-beside.ts';
 import {FileActions} from '../../parts/library/file-actions.ts';
 import {Records} from '../../parts/library/records.ts';
 import {fileStyle} from '../../parts/library/file-style.ts';
@@ -72,6 +73,7 @@ export class ModelLibrary extends LitElement {
     door.open=id=>{if(this.loaded)this.open(id);else door.want=id;};
     door.close=()=>{this.dismissRemote(true);this.leave();};
     window.addEventListener('keydown',this.keys,{signal:this.signal});
+    closeBeside(this,()=>this.leave(),e=>(e.composedPath()[0] as Element).matches('.ld-ring,.ld-stage'),()=>!this.detail||this.menu||this.sheet||!!this.folders.shown||!!this.remote);
     void this.reload();
   }
   disconnectedCallback(){

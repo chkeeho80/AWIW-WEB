@@ -3,6 +3,7 @@ import {enKo as L} from '../../../shared/i18n.js';
 import {word,VIEWS,cutout,deletePerson,renamePerson,people,voiceUrl,type Person} from '../../data/library-characters.ts';
 import {base} from '../../parts/base.ts';
 import {askCharacterDelete} from '../../parts/character-delete/window.ts';
+import {closeBeside} from '../../parts/press-beside.ts';
 import {FileActions} from '../../parts/library/file-actions.ts';
 import {fileStyle} from '../../parts/library/file-style.ts';
 import {libraryTitle,titleStyle} from '../../parts/library/title.ts';
@@ -51,6 +52,7 @@ export class CharacterLibrary extends LitElement{
       this.go(this.i+(e.deltaY+e.deltaX>0?1:-1));
     },{signal,passive:false});
     this.slotOf('stage').addEventListener('pointerdown',e=>{this.drag={x:e.clientX,from:s.target,moved:0,still:s.mode!=='line'};},{signal});
+    closeBeside(this,()=>this.closeNear(),e=>(e.composedPath()[0] as Element).matches('.lu-stage,.lu-top'),()=>s.mode!=='near'||this.naming);
     window.addEventListener('pointermove',e=>{
       const d=this.drag;if(!d||d.still)return;
       d.moved=e.clientX-d.x;

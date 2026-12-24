@@ -3,6 +3,7 @@ import { css, html } from 'lit';
 import { assetUrl } from '../../data/director-board.ts';
 import type { Person } from '../../data/director-board.ts';
 import { base } from '../../parts/base.ts';
+import { closeBeside } from '../../parts/press-beside.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { tr } from './words.ts';
 
@@ -19,7 +20,7 @@ class CanvasPeople extends DeskPart {
     img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 20%; }
     .grid span { position: absolute; inset: auto 0 0; padding: 4px 8px; background: var(--canvas-shade); color: var(--canvas-white); font-size: var(--font-size-12); text-align: left; }
   `];
-  constructor() { super(); this.people = null; this.addEventListener('click', event => { if (event.composedPath()[0] === this) this.#close(); }); }
+  constructor() { super(); this.people = null; closeBeside(this, () => this.#close()); }
   connectedCallback() { super.connectedCallback(); void this.desk.boards.people().then(rows => { this.people = rows; }, error => { this.desk.report(error); this.people = []; }); }
   #close() { this.desk.picking = null; this.desk.paint(); }
   #bring({ id, name, wear, pictures }: Person) { this.desk.go(this.desk.bring('character', { characterId: id, pictures, title: name.slice(0, 80), ...(wear ? { wear: wear.slice(0, 300) } : {}) })); }

@@ -64,8 +64,7 @@ export class FilmSearch{
       @keydown=${(event:KeyboardEvent)=>{
         if(event.key!=='Escape'||event.isComposing)return;
         event.preventDefault();event.stopPropagation();project.closePicker();
-      }}
-      @click=${(e:MouseEvent)=>{if(e.target===e.currentTarget)project.closePicker()}}>
+      }}>
       <section class="stock-layout">
         <nav>
           <input data-stock-query type="search" enterkeyhint="search" .value=${p.query} placeholder=${tr('query')} aria-label=${tr('search')}
