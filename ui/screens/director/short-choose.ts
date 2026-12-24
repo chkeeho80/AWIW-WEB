@@ -12,7 +12,7 @@ import { words } from './short.ts';
 import { hold } from './surface.ts';
 import type { Point } from './surface.ts';
 
-const LOOKS = 3, EDGE = 24, TOP = 70, GAP = 18;
+const LOOKS = 3, EDGE = 24, TOP = 70, MENU = 76, GAP = 18;
 class ShortChoose extends Floating {
   static styles = [base, deskStyles, css`
     :host { position: absolute; z-index: var(--layer-canvas-tool); isolation: isolate; display: flex; flex-direction: column; align-items: center; gap: calc(var(--short) * 14); }
@@ -32,14 +32,14 @@ class ShortChoose extends Floating {
   protected spot([w, h]: Size): Point | null {
     const card = this.#card, { surface } = this.desk; if (!card) return null;
     const { k } = surface.view, [x, y] = surface.toScreen(card.x + card.w / 2, card.y), under = y + card.w * this.desk.shape(card) * k, above = y - h - GAP;
-    return [hold(x - w / 2, EDGE, surface.width - w - EDGE), above >= TOP ? above : hold(under + GAP, TOP, surface.height - h - EDGE)];
+    return [hold(x - w / 2, MENU, surface.width - w - EDGE), above >= TOP ? above : hold(under + GAP, TOP, surface.height - h - EDGE)];
   }
   render() {
-    const { desk } = this, card = this.#card, face = card?.kind === 'character', all: Take[] = card ? face ? facesOf(desk, card) : (desk.board!.takes?.[card.id] || []).slice(-LOOKS) : []; this.hidden = !card || desk.view.working(card);
+    const { desk } = this, card = this.#card, face = card?.kind === 'character', all: Take[] = card ? face ? facesOf(desk, card) : (desk.board!.takes?.[card.id] || []).slice(-LOOKS) : []; this.hidden = !card || desk.view.working(card) || desk.board!.state?.short?.nodeId === card.id;
     if (!card || this.hidden) return '';
     return html`<p>${words(face ? 'chooseFace' : 'choosePlace', { name: nameOf(desk, card) })}</p>
       <div class="fan ${face ? '' : 'places'}">${repeat(all, take => take.id, (take, at) => { const shown = takeShown(desk.board!, take); return html`<button type="button" style="--i:${at}" aria-label=${String(at + 1)} @click=${() => desk.go(desk.boards.short({ do: 'choose', nodeId: card.id, takeId: take.id }))}><img src=${shown.thumb || shown.url} alt=""></button>`; })}</div>
-      <button type="button" class="none" @click=${() => desk.go(desk.makeByHand(card, { count: face ? 4 : LOOKS }))}>${words('none')}</button>`;
+      <button type="button" class="none" @click=${() => desk.go(desk.boards.short({ do: 'other', nodeId: card.id }))}>${words('none')}</button>`;
   }
 }
 customElements.define('awiw-canvas-short-choose', ShortChoose);

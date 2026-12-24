@@ -44,13 +44,13 @@ class ShortBar extends DeskPart {
     const text = short.trouble || last && Date.parse(last.at) + (last.took || 0) * 1000 > this.#since - 5000 && (last.error || last.say) || '';
     if (!text || key === this.#heard || desk.boards.asks.running.length) return '';
     const more = !short.trouble && short.laid && last?.wants?.length;
-    return html`<div class="said ${short.trouble || last?.error ? 'bad' : ''}"><span>${text}</span>${more ? html`<button type="button" aria-label=${words('send')} @click=${() => desk.talk.open([], desk.surface.centre())}>${ICON.go}</button>` : ''}<button type="button" aria-label=${words('stop')} @click=${() => { this.#heard = key; this.requestUpdate(); }}>×</button></div>`;
+    return html`<div class="said ${short.trouble || last?.error ? 'bad' : ''}"><span>${text}</span>${more ? html`<button type="button" aria-label=${words('send')} @click=${() => desk.talk.open([], desk.surface.centre())}>${ICON.go}</button>` : ''}<button type="button" aria-label=${words('close')} @click=${() => { this.#heard = key; this.requestUpdate(); }}>×</button></div>`;
   }
   #button(label: unknown, act: (() => unknown) | null, cls = '', done = 0) { return html`<button type="button" class="next ${cls}" style="--done:${done}" ?disabled=${!act} @click=${act}>${done ? html`<i></i>` : ''}<span>${label}</span>${cls === 'busy' ? ICON.stop : ''}</button>`; }
   #next() {
     const { desk } = this, board = desk.board!, short = board.short!, { asks } = desk.boards, writing = asks.running.find(isBusy), now = board.state?.short, stop = () => desk.go(desk.boards.short({ do: 'stop' }));
-    if (!short.laid) return writing ? this.#button(words('rewriting'), () => desk.go(desk.boards.answerAsk(writing.id, false)), 'busy') : this.#button(words('lay'), short.cuts.length && !desk.laying ? () => desk.go(desk.layShort()) : null);
-    if (now?.step === 'words') return this.#button(words('words'), stop, 'busy');
+    if (!short.laid) return writing ? this.#button(words('rewriting'), () => desk.go(desk.boards.answerAsk(writing.id, false)), 'busy') : this.#button(words('lay'), short.cuts.length && !desk.laying ? () => { this.#heard = desk.boards.asks.items.at(-1)?.id || ''; desk.go(desk.layShort()); } : null);
+    if (now?.step === 'words' || now?.step === 'looks') return this.#button(words(now.step), stop, 'busy');
     const next = nextOfShort(board), { all, made } = shortProgress(board), card = desk.view.card(now?.nodeId);
     if (now) return this.#button(now.step === 'again' ? words('again') : card?.id === short.film ? words('film') : card?.kind === 'video' ? words('cuts', { n: Math.min(all, made + 1), of: all }) : words('materials'), stop, 'busy', (made + .02) / (all + 1));
     if (next?.wait) return this.#button(words(desk.view.card(next.wait[0])?.kind === 'character' ? 'face' : 'place'), null, 'waits');
