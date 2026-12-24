@@ -12,7 +12,8 @@ const model = value => typeof value === 'string' && value.length <= 1024 && !/^[
 const voicePresets = new Set(['ko-male', 'ko-female', 'en-male', 'en-female']);
 const voiceSourceId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) ? value : undefined;
 
-export const voiceReferenceRequired = settings => [settings?.modelId, settings?.model]
+// Speech that was made after a recording cannot be made again without it.
+export const voiceReferenceRequired = settings => settings?.referenceSourceId !== undefined || [settings?.modelId, settings?.model]
   .some(value => ['cosyvoice3-0.5b', 'Fun-CosyVoice3-0.5B-2512'].includes(value));
 
 // Only these opaque inputs may cross the asset boundary. Recorded cache names,
@@ -68,8 +69,10 @@ export function assetSettings(value, kind) {
       .filter(key => model(value.models[key]) !== undefined).map(key => [key, value.models[key]])) } : {}) };
   if (kind === 'music') return { ...strings(['recipeId', 'style', 'lyrics', 'keyscale', 'timesignature', 'language', 'planning', 'format']),
     ...models(['checkpoint']), ...fields(value, [], ['seed', 'steps', 'maxDuration', 'bpm']) };
-  if (kind === 'voice') return { ...strings(['modelId', 'model', 'text', 'language', 'speaker', 'voice', 'instruct', 'instruction', 'format', 'referenceText', 'referencePresetId']),
-    ...fields(value, [], ['seed']) };
+  // Speech from the models the app had before is given back as what the present one can be asked for: its words and its manner.
+  if (kind === 'voice') { const present = /^voxcpm2(:|$)/.test(value.modelId || ''), direction = value.direction || value.instruction || value.instruct;
+    return { ...strings(present ? ['modelId', 'lora', 'text', 'directionWords', 'format', 'referenceText'] : ['text', 'referenceText']),
+      ...(typeof direction === 'string' && direction ? { direction: text(direction, 1000) } : {}), ...(present ? fields(value, [], ['seed']) : {}) }; }
   if (kind === 'image-edit') return recordedImageEditSettings(value);
   return null;
 }
@@ -119,8 +122,10 @@ export function assetReuse(value) {
   const asset = assetSummary(value), kind = ['image', 'video', 'music', 'voice', 'image-edit'].includes(value?.kind) ? value.kind : null;
   if (!asset) return {};
   const settings = kind && value.reusable === true ? assetSettings(value.settings, kind) : null;
-  const referenceInput = kind === 'voice' && voiceReferenceRequired(settings) ? voiceReferenceInput(value.referenceInput) : undefined;
-  const missingVoiceReference = kind === 'voice' && voiceReferenceRequired(settings) && !referenceInput;
+  // A second reading finds the settings already without the recording they named: the input beside them still says so.
+  const referenced = kind === 'voice' && (value.referenceInput !== undefined || voiceReferenceRequired(value.settings));
+  const referenceInput = referenced ? voiceReferenceInput(value.referenceInput) : undefined;
+  const missingVoiceReference = referenced && !referenceInput;
   const reusable = value.reusable === true && Boolean(settings) && !missingVoiceReference;
   return { ...asset, fileVerified: value.fileVerified === true, kind, reusable,
     ...(reusable ? { settings, ...(referenceInput ? { referenceInput } : {}) } : {}),

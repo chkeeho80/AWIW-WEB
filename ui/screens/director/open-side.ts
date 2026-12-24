@@ -6,11 +6,11 @@ import type { EngineCatalog } from '../../data/director-board.ts';
 import { shownTake } from '../../data/director-board.ts';
 import { kindOf, needsEnglish, VIDEO_MAKERS } from '../../../shared/canvas-direct.js';
 import { CAPTIONS, LEVELS } from '../../../shared/canvas-direct-join.js';
-import { KEYS, METERS, RECORDED, SONG_MODELS, SOUND_MODEL, SPEAKERS, SPEECH, SPOKEN, SUNG } from '../../../shared/canvas-direct-sound.js';
+import { KEYS, METERS, SONG_MODELS, SOUND_MODEL, SPEECH, SUNG } from '../../../shared/canvas-direct-sound.js';
 import { base, emit } from '../../parts/base.ts';
 import { openLoraDial } from '../../parts/lora-dial/dial.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
-import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, speaksWith, stopping, takesSize, unfit, wordsOf, unsaid } from './direct.ts';
+import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, stopping, takesSize, unfit, wordsOf, unsaid } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { fileStem } from './form.ts';
 import { DeskPart, deskStyles } from './part.ts';
@@ -120,10 +120,9 @@ export class OpenSide extends DeskPart {
     }
     if (kind === 'sound') return { main: seed, names: [say('steps')], fine: html`<div class="vals">${this.#value(say('steps'), 'steps', seen.steps ?? SOUND_MODEL.steps, { small: true, range: { min: 1, max: 50, by: 1 } })}</div>` };
     if (kind === 'voice') {
-      const id = over ? over.settings.modelId as keyof typeof SPEECH.all : speaksWith(desk, card), model = SPEECH.all[id] || SPEECH.all[SPEECH.usual as keyof typeof SPEECH.all], wired = (over ? over.inputs?.length : materials(board, card).length) || 0, copies = 'copies' in model;
-      return { main: html`${wired ? '' : this.#value(say('model'), 'modelId', id, { choices: Object.entries(SPEECH.all).map(([value, row]) => ({ value, label: row.name })) })}
-        ${wired ? '' : copies ? this.#value(say('voice'), 'voiceId', seen.voiceId || SPEECH.recorded, { choices: list(RECORDED, voice => say('recorded.' + voice)) }) : this.#value(say('voice'), 'speaker', seen.speaker || SPEECH.speaker, { choices: list(Object.keys(SPEAKERS), who => { const [sex, from] = SPEAKERS[who as 'sohee']; return `${who.split('_').map(part => part[0].toUpperCase() + part.slice(1)).join(' ')} · ${say(sex)} · ${say('lang.' + from)}`; }) })}
-        ${this.#value(say('language'), 'language', seen.language || 'Auto', { choices: list(SPOKEN, name => say('lang.' + name)) })}${seed}` };
+      const { speech } = desk.boards, wired = over ? over.inputs?.length : materials(board, card).length, kept = seen.voiceId || '', here = (rows: { id: string; name: string }[], id: string) => !id || rows.some(row => row.id === id) ? rows : [...rows, { id, name: say('voiceGone') }];
+      const pick = (label: string, key: 'voiceId' | 'modelId' | 'lora', rows: { id: string; name: string }[], none?: string) => rows.length + (none ? 1 : 0) > 1 ? this.#value(label, key, seen[key] || (none ? '' : SPEECH.id), { choices: [...none ? [{ value: '', label: none }] : [], ...rows.map(row => ({ value: row.id, label: row.name }))] }) : '';
+      return { main: html`${wired ? '' : pick(say('voice'), 'voiceId', here(speech.kept, kept), say('voiceNew'))}${pick(say('model'), 'modelId', speech.models)}${pick(say('lora'), 'lora', speech.loras, say('caption.none'))}${seed}` };
     }
     const sounds = materials(board, card).filter(row => row.role !== 'clip'), levels = seen.levels || {}, percent = { min: 0, max: 100, by: 5 }, loud = (id: string, name: string, usual: number) => this.#value(name, 'levels', levels[id] ?? usual, { range: percent, shown: `${levels[id] ?? usual}%`, keep: value => ({ levels: { ...card.settings?.levels, [id]: Number(value) } }) });
     return { main: html`${loud('own', say('loudOwn'), LEVELS.own)}${sounds.map(row => loud(row.card.id, nameOf(desk, row.card), LEVELS[row.role as 'song' | 'bed']))}${this.#value(say('captions'), 'captions', seen.captions || 'none', { choices: list(CAPTIONS, at => say('caption.' + at)) })}
@@ -160,10 +159,10 @@ export class OpenSide extends DeskPart {
     const { desk, over, card } = this, board = desk.board!, kind = kindOf(card); if (desk.view.holds(card)) return this.#held();
     const own = card.settings || {}, seen = over?.settings || own, busy = desk.view.working(card), made = shownTake(board, card.id), result = desk.view.result(card), why = busy ? '' : stopping(desk, card), odd = busy ? null : unfit(desk, card), edits = kind === 'image' && (over ? Boolean(over.inputs?.length) : fromPictures(board, card)), as = JSON.stringify;
     const words = over?.sent || (made && !made.did && !over && as([made.settings.prompt, made.care || [], made.ownCare || []]) === as([own.prompt, card.care || [], card.ownCare || []]) ? made.sent : '') || wordsOf(desk, card), silent = kind === 'video' && (over?.maker || makerOf(desk, card)) === 'h3-swap', { main, fine, names = [] } = this.#values(kind, seen, made);
-    const typed = (key: 'prompt' | 'instruction') => (event: Event) => this.#set({ [key]: (event.target as HTMLTextAreaElement).value }), written = ['image', 'video', 'song'].includes(kind) && !silent, note = (over || made)?.note, moody = kind === 'voice' && 'mood' in (SPEECH.all[speaksWith(desk, card, seen)] || {});
+    const typed = (key: 'prompt' | 'direction') => (event: Event) => this.#set({ [key]: (event.target as HTMLTextAreaElement).value }), written = ['image', 'video', 'song'].includes(kind) && !silent, note = (over || made)?.note, spoken = kind === 'voice', english = (over || (made?.settings.direction === own.direction ? made : null))?.english;
     return html`<div class="told">${this.#title()}
       ${written ? html`<textarea class="words ${kind === 'song' ? 'short' : ''}" aria-label=${say('words.' + kind)} placeholder=${say('words.' + kind)} spellcheck="false" .value=${seen.prompt || ''} ?readonly=${Boolean(over)} @input=${typed('prompt')}></textarea>` : silent ? html`<p class="calm">${say('noWords')}</p>` : ''}
-      ${moody ? html`<textarea class="short" aria-label=${say('mood')} placeholder=${say('mood')} spellcheck="false" .value=${seen.instruction || ''} ?readonly=${Boolean(over)} @input=${typed('instruction')}></textarea>` : ''}
+      ${spoken ? html`<textarea class="short" aria-label=${say('mood')} placeholder=${say(seen.voiceId || (over ? over.inputs?.length : materials(board, card).length) ? 'moodKept' : 'mood')} maxlength=${SPEECH.directed} spellcheck="false" .value=${seen.direction || ''} ?readonly=${Boolean(over)} @input=${typed('direction')}></textarea>${english ? html`<p class="sent note">${say('moodSent', { english })}</p>` : ''}` : ''}
       ${silent ? '' : this.#care(kind, words, edits)}
       ${['voice', 'join'].includes(kind) ? '' : this.#model(seen, edits)}
       <div class="vals">${main}</div>

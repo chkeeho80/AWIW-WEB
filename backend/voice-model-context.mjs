@@ -4,8 +4,8 @@ import { containsPath as contains } from './file-paths.mjs';
 // Match the same registered model folders used by Voice, including folders
 // declared outside a Comfy checkout through extra_model_paths.
 export function attachVoiceModelContexts(catalog,contexts){
-  const entries=['tts','tts06','cosy','asr','stt','whisper','aligner'].flatMap(kind=>{
-    const group=catalog[kind];return group?[group,...(Array.isArray(group.models)?group.models:[])].map(model=>({model,role:['tts','tts06','cosy'].includes(kind)?'tts':'asr'})):[];
+  const entries=['tts','asr','stt','whisper','aligner'].flatMap(kind=>{
+    const group=catalog[kind];return group?[group,...(Array.isArray(group.models)?group.models:[])].map(model=>({model,role:kind==='tts'?'tts':'asr'})):[];
   });
   entries.push(...(catalog.ttsModels||[]).map(model=>({model,role:'tts'})));
   for(const {model,role} of entries){

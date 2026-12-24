@@ -25,12 +25,12 @@ export function createVoiceAudition({request,getDraft,onChange,setLine=()=>{},to
   const who = () => state.characters?.find(item => item.id === draft().characterId) || null;
   const auditioning = () => ACTIVE.has(state.audition?.status);
   const fresh = () => draft().directions.length === 3 && draft().directionsLine === plain(getDraft().text);
-  async function load() {
+  async function load(withLatest = true) {
     if (state.loading) return; state.loading = true; onChange();
     try { state.characters = (await request(base + '/characters')).items || []; state.error = ''; }
     catch (error) { if (error.name !== 'AbortError') state.error = error.message; }
     finally { state.loading = false; onChange(); }
-    if (draft().characterId && !draft().auditionId && who()) await latest(draft().characterId);
+    if (withLatest && draft().characterId && !draft().auditionId && who()) await latest(draft().characterId);
   }
   async function poll() {
     const id = draft().auditionId, own = selection; if (!id) { state.audition = null; return; }

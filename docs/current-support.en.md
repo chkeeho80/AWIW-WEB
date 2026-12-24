@@ -39,7 +39,7 @@ Some files need approval or licence acceptance at their provider; that is up to 
 | Motion | **Move my picture** (SCAIL-2) and **Swap the person** (MiniMax H3 with a character swap LoRA and the H3 Relay nodes) | Swap needs a lot of graphics memory (about 32 GB recommended). |
 | Music | YuE2, ACE-Step 1.5 Turbo; Repaint with ACE-Step | Lyrics placement and endings are not guaranteed; listen before keeping. |
 | Sound effects | Stable Audio 3 small, from Home | Short effects; quality varies. |
-| Speech | Qwen3-TTS 1.7B or 0.6B, CosyVoice3; transcription with Qwen3-ASR and Whisper large-v3-turbo | Runs in its own Python environment. Live transcription and translation are not offered. |
+| Speech | VoxCPM2, with models and LoRAs of your own made from it; transcription with Qwen3-ASR and Whisper large-v3-turbo | Runs in its own Python environment. Live transcription and translation are not offered. |
 | Characters | Face candidates, reference views by distance and side, voice, walk | Likeness is not guaranteed; check the views. |
 | Image editing | Basic tools (crop, colour, filters, LUT, resize, signature) and AI methods (FLUX.3 reference, Qwen reference, Fun Union, MOSS) | AI edits can change areas you did not ask for. Keeping HDR while editing is not offered; edits save as SDR. |
 | Video editing | Trim, frame, captions, sound, colour, signature, upscale | Basic editing does not need ComfyUI. Captions are manual or SRT. |

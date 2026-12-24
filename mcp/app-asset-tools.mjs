@@ -158,14 +158,14 @@ export function createAppAssetTools(http) {
     {}, () => ({ method: 'POST', path: '/api/first-picture/stop', body: {} }), write('assets', 'first-picture-stop', 'Stop making the first picture.'), changed(false, true));
   add('home_sky', 'Read the results made on Home, newest first: asset id, kind, the idea of the user, model and time. Home shows them as its sky of stars.',
     {}, () => ({ path: '/api/home/sky' }), read('assets', 'home-sky', 'Read the results made on Home.'));
-  add('home_suggest', 'Turn one sentence of the user into a Home one-shot result plan: which kind (image, video, music, sfx sound effect or voice; auto lets the AI decide), which model, the prompt (English description; for music the style tags plus lyrics; for voice the exact words to say plus voice, language and delivery instruction), shape, seconds and a short reason. Uses the app AI picker; without any AI the sentence becomes the prompt of the first model of the kind (image when auto).',
+  add('home_suggest', 'Turn one sentence of the user into a Home one-shot result plan: which kind (image, video, music, sfx sound effect or voice; auto lets the AI decide), which model, the prompt (English description; for music the style tags plus lyrics; for voice the exact words to say plus an English direction in instruction: who speaks and how), shape, seconds and a short reason. Uses the app AI picker; without any AI the sentence becomes the prompt of the first model of the kind (image when auto).',
     { idea: z.string().min(1).max(600), kind: z.enum(['auto', 'image', 'video', 'music', 'sfx', 'voice']).optional(), language: z.enum(['ko', 'en']).optional() }, input => ({ method: 'POST', path: '/api/home/suggest', body: input }), read('assets', 'home-suggest', 'Ask the app AI how Home should make a sentence.'));
   add('home_create', 'Make one Home result (image, video, music, sfx or voice) in the background from a home_suggest plan: download missing model files from the official catalog when needed, generate, save it as an asset and add it to the Home sky. Poll home_job. Downloads can be many gigabytes; start only when the user chose it.',
     { kind: z.enum(['image', 'video', 'music', 'sfx', 'voice']).optional(), idea: z.string().max(600).optional(),
-      model: z.enum(['z-image-turbo', 'krea2', 'moss-image', 'minimax-h3', 'ltx23', 'yue2', 'ace-step-1.5', 'stable-audio-3-sfx', 'qwen3-tts-custom-voice']),
+      model: z.enum(['z-image-turbo', 'krea2', 'moss-image', 'minimax-h3', 'ltx23', 'yue2', 'ace-step-1.5', 'stable-audio-3-sfx', 'voxcpm2']),
       prompt: z.string().min(1).max(4000), shape: z.enum(['square', 'portrait', 'landscape']).optional(), lyrics: z.string().max(8000).optional(),
-      seconds: z.number().min(1).max(240).optional(), voice: z.enum(['sohee', 'ryan', 'aiden', 'ono_anna', 'vivian', 'serena', 'eric', 'dylan', 'uncle_fu']).optional(),
-      language: z.string().max(40).optional(), instruction: z.string().max(500).optional() },
+      seconds: z.number().min(1).max(240).optional(),
+      instruction: z.string().max(500).optional().describe('For voice: who speaks and how, in English (or any language: it is put into English)') },
     input => ({ method: 'POST', path: '/api/home/create', body: input }), write('assets', 'home-create', 'Make one result on Home and save it as an asset.', true), changed(false, false, true));
   add('home_job', 'Read the running Home job: status downloading, preparing, generating, saving, complete, failed or stopped, progress and the saved result.',
     {}, () => ({ path: '/api/home/job' }), read('assets', 'home-job', 'Read the Home making progress.'));

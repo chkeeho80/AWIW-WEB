@@ -87,6 +87,8 @@ export class DirectorBoards {
   /** What a card can be made with, by kind (backend/model-choices.mjs). */
   models: Partial<Record<ChoiceKind, ModelList>> = {};
   voices: { id: string; label: string }[] = [];
+  /** What a voice card made by hand can choose: the speech models with their LoRAs, and the voices kept under a name. */
+  speech: Record<'models' | 'loras' | 'kept', { id: string; name: string }[]> = { models: [], loras: [], kept: [] };
   asks: { items: Ask[]; running: Ask[]; known: boolean } = { items: [], running: [], known: false };
   loading = true;
   error = '';
@@ -415,7 +417,8 @@ export class DirectorBoards {
   }
   async #loadVoices() {
     try {
-      const data = await this.request('/api/voice/catalog');
+      const [data, kept] = await Promise.all([this.request('/api/voice/catalog'), this.request('/api/voice/voices')]), row = (item: { id: string; label?: string; name?: string }) => ({ id: item.id, name: item.label || item.name || item.id });
+      this.speech = { models: (data.ttsModels || []).map(row), loras: (data.tts?.loras || []).map(row), kept: ((kept.items || []) as { id: string; name: string; referenceText?: string }[]).map((voice, _, all) => ({ id: voice.id, name: all.some(other => other.id !== voice.id && other.name === voice.name) && voice.referenceText ? `${voice.name} · “${voice.referenceText.slice(0, 12).replace(/[\s.,]+$/, '')}…”` : voice.name })) };
       this.voices = (data.voicePresets || []).filter((row: { ready?: boolean; id?: string }) => row.ready && opaque(row.id)).map((row: { id: string; label?: string; name?: string; title?: string }) => ({ id: row.id, label: row.label || row.name || row.title || row.id }));
       this.#changed('setup');
     } catch { /* a voice card then offers only the default voice */ }

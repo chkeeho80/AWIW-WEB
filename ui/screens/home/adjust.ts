@@ -7,13 +7,12 @@ import type {HomeContext} from './context.ts';
 import {L,modelName} from './text.ts';
 
 export type Adjusted={changes:Record<string,EditValue>;picked:string[]};
-const FIELDS:Record<Plan['kind'],EditField[]>={image:['shape'],video:['shape','seconds','generateAudio'],music:['seconds','bpm'],sfx:['seconds'],voice:['voice']};
-const TITLES:Record<EditField,[string,string]>={shape:['화면 비율','Framing'],seconds:['길이','Duration'],generateAudio:['소리','Sound'],bpm:['빠르기','Tempo'],voice:['목소리','Speaker']};
+const FIELDS:Record<Plan['kind'],EditField[]>={image:['shape'],video:['shape','seconds','generateAudio'],music:['seconds','bpm'],sfx:['seconds'],voice:['instruction']};
+const TITLES:Record<EditField,[string,string]>={shape:['화면 비율','Framing'],seconds:['길이','Duration'],generateAudio:['소리','Sound'],bpm:['빠르기','Tempo'],instruction:['누가 어떻게 말하는지','Who speaks and how']};
 const SHAPES:Record<string,[string,string]>={landscape:['가로','Landscape'],portrait:['세로','Portrait'],square:['정사각','Square']};
-const SPEAKERS:Record<string,string>={sohee:'Sohee',ryan:'Ryan',aiden:'Aiden',ono_anna:'Ono Anna',vivian:'Vivian',serena:'Serena',eric:'Eric',dylan:'Dylan',uncle_fu:'Uncle Fu'};
 function valueLabel(field:EditField,value:EditValue){
   if(field==='shape')return L(...SHAPES[value as string]!);
-  if(field==='voice')return SPEAKERS[value as string];
+  if(field==='instruction')return String(value);
   if(field==='generateAudio')return value?L('소리 포함','Sound on'):L('무음','Silent');
   return value+(field==='bpm'?' BPM':L('초',' s'));
 }
@@ -43,7 +42,7 @@ class HomeAdjust extends LitElement {
     if(this.hints.length)this.variation=this.picker(document,this.hints,getLocale()==='en',()=>{this.varied=this.variation!.value});
   }
   protected override firstUpdated(){
-    this.renderRoot.querySelector<HTMLElement>('input:checked,input[type=number],select')?.focus({preventScroll:true});
+    this.renderRoot.querySelector<HTMLElement>('input:checked,input[type=number],textarea')?.focus({preventScroll:true});
   }
   private get hints(){return this.plan.expressionSuggestions||[]}
   private put(field:EditField,value:EditValue){this.values={...this.values,[field]:value}}
@@ -54,7 +53,7 @@ class HomeAdjust extends LitElement {
     const changes:Adjusted['changes']=Object.fromEntries(Object.entries(values).filter(([field,value])=>value!==plan[field as EditField]));
     if(chosen.length||varied){
       const field=plan.kind==='voice'?'instruction':'prompt';
-      changes[field]=withExpression(plan.kind,plan[field]||'',this.cues.filter(cue=>cue.varied||chosen.includes(cue.field)));
+      changes[field]=withExpression(plan.kind,String(changes[field]??plan[field]??''),this.cues.filter(cue=>cue.varied||chosen.includes(cue.field)));
     }
     this.finish({changes,picked:this.picked});
   }
@@ -75,8 +74,8 @@ class HomeAdjust extends LitElement {
         ?required=${this.plan[field]!=null} .value=${String(value??'')}
         @input=${({target}:{target:HTMLInputElement})=>this.put(field,target.value===''?undefined:target.valueAsNumber)}><span>${field==='bpm'?'BPM':L('초','s')}</span>`;
     }
-    if(field==='voice')return html`<select aria-label=${title} @change=${({target}:{target:HTMLSelectElement})=>this.put(field,target.value)}>
-      ${Object.entries(SPEAKERS).map(([id,name])=>html`<option value=${id} ?selected=${id===value}>${name}</option>`)}</select>`;
+    if(field==='instruction')return html`<textarea aria-label=${title} rows="3" maxlength="1000" placeholder=${L('비워 두면 목소리도 말투도 알아서 정해요','Left empty, the voice and the manner are up to the model')}
+      .value=${String(value??'')} @input=${({target}:{target:HTMLTextAreaElement})=>this.put(field,target.value)}></textarea>`;
     return (field==='shape'?Object.keys(SHAPES):[true,false]).map(option=>html`<label>
       <input type="radio" name=${field} .checked=${option===value} @change=${()=>this.put(field,option)}><span>${valueLabel(field,option)}</span></label>`);
   }
@@ -126,6 +125,8 @@ class HomeAdjust extends LitElement {
     input[type=number],select{max-width:156px;font:inherit;font-variant-numeric:tabular-nums;border:1px solid var(--color-home-adjust-field-edge);border-radius:var(--radius-8);
       background:var(--color-home-adjust-field);color:inherit;padding:8px;color-scheme:dark}
     input[type=number]{width:95px;text-align:right}
+    .inputs:has(textarea){flex:1 1 100%}
+    textarea{width:100%;field-sizing:content;min-height:4lh;max-height:12lh;resize:none;scrollbar-width:thin;font:inherit;border:1px solid var(--color-home-adjust-field-edge);border-radius:var(--radius-8);background:var(--color-home-adjust-field);color:inherit;padding:10px 12px}
     input+span{margin-left:4px}
     label input+span{margin-left:0}
     footer{padding-top:16px;border-top:1px solid var(--color-home-adjust-line)}

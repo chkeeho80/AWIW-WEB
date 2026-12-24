@@ -64,7 +64,7 @@ const canvasModelFile = value => typeof value === 'string' && value.length > 0 &
   && !/^(?:[a-z]:|[\\/])/i.test(value) && !value.replaceAll('\\', '/').split('/').some(part => !part || part === '.' || part === '..');
 // The card's own model file, LoRAs, steps and guidance, as the picture engine takes them, with the picture's seed.
 const canvasOwnImage = (node, seed) => ({ generation: { seed, ...(node.steps ? { steps: node.steps } : {}), ...(Number.isFinite(node.cfg) ? { cfg: node.cfg } : {}) }, ...(node.modelName ? { modelName: node.modelName } : {}), ...(node.loras?.length ? { loras: node.loras.map(row => ({ name: row.name, strengthModel: row.strength, strengthClip: row.strength })) } : {}) });
-const SPEECH_MODEL = 'qwen3-tts-custom-voice', CLONE_SPEECH_MODEL = 'cosyvoice3-0.5b', WIDTHS = { text: 300, audio: 300, character: 240 };
+const WIDTHS = { text: 300, audio: 300, character: 240 };
 // What may be wired into what: a text or character takes nothing in; a sound takes words; a picture takes words, pictures, people and
 // videos (a video hands over its last moment as a picture); a video takes everything.
 // (A picture wired into a character card is what that person wears: clothes as a thing, see wireUp and makeVideo.)
@@ -2633,11 +2633,11 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
     }
     // A voice card says its words. A recorded voice is copied; without one the speech model's own voice speaks.
     if (prompt.length > 3000) throw fail(400, 'A voice card says at most 3,000 characters at a time.');
-    let settings = { text: prompt, language: 'Auto', modelId: SPEECH_MODEL };
+    let settings = { text: prompt };
     if (node.voiceId) { const preset = ((await voice.catalog())?.voicePresets || []).find(item => item.id === node.voiceId);
       if (!preset?.ready || !preset.referenceText) throw fail(409, 'The chosen recorded voice is not available. Choose another voice.');
       const source = await once(`voice:${node.voiceId}`, async () => sourceId(await voice.putSource({ presetId: node.voiceId })));
-      settings = { text: prompt, language: preset.language || 'Auto', modelId: CLONE_SPEECH_MODEL, referenceSourceId: source, referenceText: preset.referenceText }; }
+      settings = { text: prompt, referenceSourceId: source, referenceText: preset.referenceText }; }
     let run = await voice.submit({ kind: 'tts', settings: { ...settings, seed: seed() } }); if (!ID.test(run?.id || '')) throw fail(502, 'The voice could not be started.');
     run = await wait(() => voice.get(run.id), run, job.controller.signal, 15 * 60000, () => Promise.resolve(voice.cancel?.(run.id)).catch(() => {}), voiceRunMoved);
     const saved = await keepFile(board.id, await readSpeech(run.id), 'audio/wav', (node.title || 'Voice') + '.wav');
@@ -2741,19 +2741,20 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, memory
     const item = { kind: 'audio', promptId, index, key: `${promptId}:${index}` }, seconds = await lengthOfSong(board, item, job.controller.signal), effect = settings.recipeId === 'stable-audio-3-sfx';
     const flat = effect ? await flatnessOf(board, item, job.controller.signal) : null; return { promptId, index, ...(seconds ? { seconds } : {}), ...(Number.isFinite(flat) && flat < SOUND_MUSIC_BELOW ? { note: 'music' } : {}) };
   }
-  /** Says a planned text. What it is to sound like goes in with the words heard in it: those it was made with, or as the app's transcriber hears them. */
+  /** Says a planned text. Without a direction, what it is to sound like goes in with the words heard in it: those it was made with, or as the app's transcriber hears them. */
   async function speechByHand(board, plan, job) {
     const { signal } = job.controller; let settings = plan.body;
-    if (plan.preset) { const preset = ((await voice.catalog())?.voicePresets || []).find(item => item.id === plan.preset); if (!preset?.ready || !preset.referenceText) throw fail(409, 'The chosen recorded voice is not available. Choose another voice.');
-      settings = { ...settings, referenceSourceId: await once(`voice:${plan.preset}`, async () => sourceId(await voice.putSource({ presetId: plan.preset }))), referenceText: preset.referenceText }; }
-    else if (plan.heard) { const item = plan.heard.voice || plan.heard.item, source = await once(`heard:${item.key}`, async () => { const bytes = item.ownVoice ? await readFile(item.ownVoice.path) : item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), kind = AUDIO_EXT(bytes);
-        const id = sourceId(await voice.putSource({ name: 'voice.' + kind, dataUrl: `data:${AUDIO_MIME[kind]};base64,${bytes.toString('base64')}` })), run = plan.heard.said ? null : await transcribed(await voice.submit({ kind: 'stt', settings: { language: 'Auto' }, sourceId: id }), signal), text = plan.heard.said || run?.result?.text;
+    if (plan.kept) { const kept = (await voice.voices()).find(item => item.id === plan.kept); if (!kept) throw fail(409, 'The voice chosen on this card is no longer kept. Choose another.', 'canvas_voice_gone');
+      settings = { ...settings, referenceSourceId: kept.id, ...(settings.direction ? {} : { referenceText: kept.referenceText }) }; }
+    else if (plan.heard) { const item = plan.heard.voice || plan.heard.item, manner = Boolean(settings.direction), source = await once(`heard:${manner ? 'voice:' : ''}${item.key}`, async () => { const bytes = item.ownVoice ? await readFile(item.ownVoice.path) : item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), kind = AUDIO_EXT(bytes);
+        const id = sourceId(await voice.putSource({ name: 'voice.' + kind, dataUrl: `data:${AUDIO_MIME[kind]};base64,${bytes.toString('base64')}` })); if (manner) return { id };
+        const run = plan.heard.said ? null : await transcribed(await voice.submit({ kind: 'stt', settings: { language: 'Auto' }, sourceId: id }), signal), text = plan.heard.said || run?.result?.text;
         if (!text?.trim()) throw fail(409, 'What is said in the voice to sound like could not be heard.'); return { id, text: text.trim() }; });
-      settings = { ...settings, referenceSourceId: source.id, referenceText: source.text }; }
+      settings = { ...settings, referenceSourceId: source.id, ...(source.text ? { referenceText: source.text } : {}) }; }
     let run = await voice.submit({ kind: 'tts', settings }); if (!ID.test(run?.id || '')) throw fail(502, 'The voice could not be started.');
     run = await wait(() => voice.get(run.id), run, signal, 15 * 60000, () => Promise.resolve(voice.cancel?.(run.id)).catch(() => {}), voiceRunMoved);
     const saved = await keepFile(board.id, await readSpeech(run.id), 'audio/wav', (board.nodes.find(node => node.id === job.nodeId)?.title || 'Voice') + '.wav'), seconds = await lengthOfSong(owned(board.id), { kind: 'audio', fileId: saved.fileId, key: saved.fileId }, signal);
-    return { fileId: saved.fileId, ...(seconds ? { seconds } : {}) };
+    const english = run.settings?.direction; return { fileId: saved.fileId, ...(seconds ? { seconds } : {}), ...(english && english !== settings.direction ? { english } : {}) };
   }
   /** When each line is heard, in seconds; null for one that could not be placed, and none at all where nothing could be timed. */
   async function linesHeard(board, item, lines, song, signal) {

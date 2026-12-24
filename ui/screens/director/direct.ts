@@ -4,7 +4,7 @@ import { shownTake } from '../../data/director-board.ts';
 import type { ModelChoice } from '../../data/model-choices.ts';
 import { careFor, EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent } from '../../../shared/canvas-direct.js';
 import { faceAndBody, FACE_SIZE } from '../../../shared/canvas-direct-person.js';
-import { SONG_MODELS, SOUND_MODEL, SPEECH, SPEECH_MOST, VOICE_COPIER } from '../../../shared/canvas-direct-sound.js';
+import { SONG_MODELS, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
 import { spoken } from '../../../shared/spoken-lines.js';
 import { choiceKind, choiceOf } from '../../../shared/model-choice.js';
 import * as start from '../../../shared/canvas-direct-start.js';
@@ -64,14 +64,14 @@ export function makerOf(desk: Desk, card: Card, settings = card.settings || {}):
 /** The model these values stand for, in the list for how the card is made. */
 export function modelIn(desk: Desk, card: Card, settings = card.settings || {}, edits = fromPictures(desk.board!, card)) {
   const kind = card.kind === 'character' ? 'image' : choiceKind(card, edits);
-  if (kindOf(card) === 'voice') return { kind, list: undefined, choice: null, name: SPEECH.all[speaksWith(desk, card, settings)]?.name || '' };
+  if (kindOf(card) === 'voice') return { kind, list: undefined, choice: null, name: speechName(settings.modelId) };
   const whole = desk.boards.models[kind], able = (row: ModelChoice) => kindOf(card) === 'sound' ? row.recipe === SOUND_MODEL.id : Boolean(row.recipe && row.recipe in SONG_MODELS.all), list = kind === 'music' && whole ? { ...whole, items: whole.items.filter(able), mine: whole.mine.filter(able) } : whole;
   const way = kind === 'video' && !settings.videoModel && !settings.modelName ? makerOf(desk, card, settings) : '';
   const own = kind === 'music' ? { ...card, recipeId: settings.recipeId, steps: settings.steps } : kind === 'video' ? { ...card, videoModel: settings.videoModel, modelName: settings.modelName } : flat(card, settings), choice: ModelChoice | null = list ? choiceOf(kind, own, [...list.mine, ...list.items], way) : null;
   return { kind, list, choice, name: choice ? modelTitle(choice) : '' };
 }
-/** The model a voice card speaks with: one that copies a recording, when a voice is wired in. */
-export const speaksWith = (desk: Desk, card: Card, settings = card.settings || {}) => (materials(desk.board!, card).length ? VOICE_COPIER : settings.modelId || SPEECH.usual) as keyof typeof SPEECH.all;
+/** The model a voice card speaks with: the app's own, or one the person brought, named by its folder. */
+const speechName = (id = '') => id.split(':')[1] || SPEECH.name;
 /** Why the card's model cannot take what is wired in, in words, and the model that can. */
 export function unfit(desk: Desk, card: Card): { why: string; fit: string; name: string } | null {
   if (card.kind !== 'video') return null;
@@ -111,7 +111,7 @@ export function stopping(desk: Desk, card: Card) {
   const kind = kindOf(card), words = settings.prompt?.trim();
   if (kind === 'join') return rows.filter(row => row.role === 'clip' && desk.media(row.card)).length < 2 ? say('needClips') : '';
   if (kind === 'person') return words ? '' : say('needWho');
-  if (kind === 'voice') { const from = rows[0]?.card; if (from?.kind === 'character' && !hasVoice(desk, from)) return say('noVoice', { name: nameOf(desk, from) }); if (from && from.kind !== 'character' && !desk.media(from)) return say('needInput', { name: nameOf(desk, from) }); return !words ? say('needSaid') : words.length > SPEECH_MOST ? say('saidMost', { n: SPEECH_MOST }) : ''; }
+  if (kind === 'voice') { const from = rows[0]?.card; if (from?.kind === 'character' && !hasVoice(desk, from)) return say('noVoice', { name: nameOf(desk, from) }); if (from && from.kind !== 'character' && !desk.media(from)) return say('needInput', { name: nameOf(desk, from) }); return !words ? say('needSaid') : words.length > SPEECH.most ? say('saidMost', { n: SPEECH.most }) : ''; }
   if (empty) return say('needInput', { name: nameOf(desk, empty.card) });
   if (model.list && !model.choice) return say(settings.modelName || settings.videoModel ? 'gone' : 'noModel');
   if (kind === 'song' || kind === 'sound') return words ? '' : say(kind === 'song' ? 'needStyle' : 'needSound');

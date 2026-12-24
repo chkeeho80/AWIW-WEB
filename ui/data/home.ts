@@ -9,12 +9,12 @@ export type SkyEntry={assetId:string;kind:HomeKind|'audio';idea:string;model:str
 export type Writer={kind?:string;name?:string};
 export type WriterOffer={token:string;medium?:string;reason?:string;recommended?:string;options:{id:string;kind:string;name?:string}[]};
 export type HomeModel={id:string;name?:string;owned?:boolean;missingBytes?:number;license?:string};
-export type EditField='shape'|'seconds'|'generateAudio'|'bpm'|'voice';
+export type EditField='shape'|'seconds'|'generateAudio'|'bpm'|'instruction';
 export type EditValue=string|number|boolean|undefined;
 export type Expression={field:string;value:string;alternative?:string;varied?:boolean};
 /** What the server drafted from one sentence. Everything here goes back with the request to make it. */
 export type Plan=Partial<Record<EditField,EditValue>>&{
-  kind:HomeKind;model:string;prompt:string;instruction?:string;language?:string;lyrics?:string;environment?:object|null;
+  kind:HomeKind;model:string;prompt:string;instruction?:string;lyrics?:string;environment?:object|null;
   brain?:Writer;models?:HomeModel[];writerOffer?:WriterOffer;editedFields?:string[];editDefaults?:string[];
   editSuggestions?:Partial<Record<EditField,EditValue>>;expressionSuggestions?:Expression[];
   [receipt:`${string}Receipt`]:unknown;

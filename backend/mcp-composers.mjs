@@ -173,10 +173,15 @@ export async function createMcpComposers({ directory, video, music, imageEdit, v
       if (!input.sourceAssetId || input.referenceAssetId || input.presetId) throw fail(400, 'Choose one registered audio asset for transcription.');
       body.sourceId = (await voice.putSource({ assetId: input.sourceAssetId })).id;
     } else {
-      if (input.sourceAssetId || input.referenceAssetId && input.presetId) throw fail(400, 'Choose one reference recording or one bundled preset.');
+      if (input.sourceAssetId || [input.referenceAssetId, input.presetId, input.voiceId].filter(Boolean).length > 1) throw fail(400, 'Choose one reference recording, one kept voice or one bundled preset.');
       if (input.referenceAssetId || input.presetId) {
         const source = await voice.putSource(input.presetId ? { presetId: input.presetId } : { assetId: input.referenceAssetId });
-        body.referenceSourceId = source.id; settings.referenceText ||= source.referenceText;
+        body.referenceSourceId = source.id; settings.referenceText ||= source.referenceText || '';
+      }
+      if (input.voiceId) {
+        const kept = (await voice.voices()).find(item => item.id === input.voiceId);
+        if (!kept) throw fail(404, 'This voice is not kept.');
+        body.referenceSourceId = kept.id; settings.referenceText ||= kept.referenceText || '';
       }
     }
     record.kindOfVoice = input.kind; return body;

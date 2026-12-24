@@ -28,8 +28,8 @@ export type Settings = {
   seconds?: number; seed?: number; steps?: number; videoModel?: string; samplingProfileId?: string; generateAudio?: boolean; songAt?: number;
   /** A song's: its lyrics, tempo, key and meter, and whether one cut off at its most is sung again with more room. */
   lyrics?: string; bpm?: number; keyscale?: string; timesignature?: string; whenCut?: 'keep';
-  /** What is said or sung: its language, the voice model, its speaker or a recorded voice, and how it is said. */
-  language?: string; modelId?: string; speaker?: string; voiceId?: string; instruction?: string;
+  /** What is sung: its language. What is said: who speaks and how, the voice model with a LoRA of its own, and a kept voice to speak with. */
+  language?: string; direction?: string; modelId?: string; lora?: string; voiceId?: string;
   /** A joined film's: how loud its videos (`own`) and each sound are, where its lines are written, and whether it opens on the song's title. */
   levels?: Record<string, number>; captions?: string; titled?: boolean;
   generation?: { seed?: number; steps?: number; cfg?: number; sampler?: string; scheduler?: string }; loras?: { name: string; strengthModel: number; strengthClip: number }[];
@@ -42,6 +42,8 @@ export type Take = {
   id: string; kind: Kind; promptId: string; index: number; fileId?: string; size?: Size; frames?: number; fps?: number; seconds?: number; use?: Use; settings: Settings; care?: string[]; ownCare?: string[]; sent?: string; did?: string; of?: string;
   inputs?: { role: Role; from: string; key: string }[]; at?: string; took?: number;
   /** What made a video, what was noticed of a sound, and when each of its lines is heard (null: not found). */
+  /** The direction as it was put into English for the model. */
+  english?: string;
   maker?: string; note?: 'cut' | 'music'; lines?: ([number, number] | null)[];
   /** A face still to choose from; the bodies made for a face, and the one that goes with it. */
   fresh?: boolean; bodies?: Record<string, { promptId: string; index: number; size?: Size }>; build?: string;

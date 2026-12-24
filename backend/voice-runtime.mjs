@@ -1,17 +1,18 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createVoiceSpeaker } from './voice-speaker.mjs';
 import ffmpegPath from 'ffmpeg-static';
 import { normalizeVoiceAudio, publishVoiceAudio } from './voice-audio-level.mjs';
 
-import { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
+import { VOICE_TTS_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
 import { fail as appFail } from './app-error.mjs';
 import { pathKey } from './file-paths.mjs';
-export { VOICE_TTS_MODEL, VOICE_TTS_SMALL_MODEL, VOICE_COSY_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
+export { VOICE_TTS_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
+// Reminique's own voice choices still read these two; nothing else in the app does.
 export const VOICE_TTS_LANGUAGES = ['Auto','Korean','English','Chinese','Japanese','German','French','Russian','Portuguese','Spanish','Italian'];
 export const VOICE_ASR_LANGUAGES = ['Auto','Chinese','English','Cantonese','Arabic','German','French','Spanish','Portuguese','Indonesian','Italian','Korean','Russian','Thai','Vietnamese','Japanese','Turkish','Hindi','Malay','Dutch','Swedish','Danish','Finnish','Polish','Czech','Filipino','Persian','Greek','Hungarian','Macedonian','Romanian'];
 export const VOICE_ALIGNER_LANGUAGES = ['Chinese','English','Cantonese','French','German','Italian','Japanese','Korean','Portuguese','Russian','Spanish'];
-export const VOICE_SPEAKERS = ['vivian','serena','uncle_fu','dylan','eric','ryan','aiden','ono_anna','sohee'];
 // Official CustomVoice speaker table; these describe the preset, not a
 // restriction on output language. Every preset supports the model's languages.
 // https://github.com/QwenLM/Qwen3-TTS#custom-voice-generate
@@ -26,15 +27,14 @@ export const VOICE_SPEAKER_METADATA = Object.freeze([
   {id:'ono_anna',label:'Ono Anna',gender:'female',nativeLanguage:'Japanese'},
   {id:'sohee',label:'Sohee',gender:'female',nativeLanguage:'Korean'},
 ].map(item=>Object.freeze(item)));
-export const VOICE_COSY_LANGUAGES = ['Auto','Korean','English','Chinese','Japanese','German','French','Russian','Spanish','Italian'];
 const modelNames = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.directory]));
 const modelIds = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.modelId]));
 const bundleIds = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.bundleId]));
 const labels = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.label]));
-const speechKind = kind => ['tts','tts06','cosy'].includes(kind);
-const runtimeKind = kind => kind==='cosy'?'cosyvoice3':kind==='tts06'?'tts':['whisper','aligner'].includes(kind)?'asr':kind;
-export const COSY_SOURCE_COMMIT = '074ca6dc9e80a2f424f1f74b48bdd7d3fea531cc';
-export const COSY_MATCHA_COMMIT = 'dd9105b34bf2be2230f4aa1e4769fb586a3c824e';
+// How long a recording a voice may be taken from.
+export const VOICE_REFERENCE_SECONDS = Object.freeze([1,60]);
+const speechKind = kind => kind==='tts';
+const runtimeKind = kind => kind==='tts'?'voxcpm':['whisper','aligner'].includes(kind)?'asr':kind;
 const fail = (message,statusCode=400) => appFail(statusCode, message);
 const prerequisiteCode = 'voice-comfy-python-required';
 const comfyPreparationStatuses = new Set(['not-prepared','queued','running','complete','failed','canceled','interrupted','registration-missing','unsupported']);
@@ -72,26 +72,23 @@ async function completeWeight(filename) {
 
 export async function inspectVoiceModel(directory,kind) {
   if(!Object.hasOwn(modelIds,kind))return false;
-  if(kind==='cosy'){
-    // Cosy ships PyTorch/ONNX files, not a self-describing HF model. Require
-    // its pinned, tested inference layout; this is not a claim of SHA verification.
-    const manifest=await readJson(new URL('../resources/awiw-voice-runtime/cosy-model.json',import.meta.url));
-    if(!manifest?.files?.length)return false;
-    for(const file of manifest.files){try{if((await fs.stat(path.join(directory,file.path))).size!==file.sizeBytes)return false;}catch{return false;}}
-    return await completeWeight(path.join(directory,'CosyVoice-BlankEN/model.safetensors'));
-  }
   const config=await readJson(path.join(directory,'config.json'));
-  const qwenTts=['tts','tts06'].includes(kind);
-  if (qwenTts && (config?.model_type!=='qwen3_tts'||config.tts_model_type!=='custom_voice'||config.tts_model_size!==(kind==='tts06'?'0b6':'1b7'))) return false;
+  if(kind==='tts'){
+    if(String(config?.architecture||'').toLowerCase()!=='voxcpm2')return false;
+    for(const name of ['tokenizer.json','tokenizer_config.json','special_tokens_map.json'])if(!await readJson(path.join(directory,name)))return false;
+    const decoder=await fs.stat(path.join(directory,'audiovae.pth')).catch(()=>null);
+    return !!decoder?.isFile()&&decoder.size>0&&await completeWeight(path.join(directory,'model.safetensors'));
+  }
   if (kind==='asr' && (config?.model_type!=='qwen3_asr'||config.thinker_config?.text_config?.hidden_size!==1024||config.thinker_config?.model_type==='qwen3_forced_aligner')) return false;
   if (kind==='aligner' && (config?.model_type!=='qwen3_asr'||config.timestamp_token_id!==151705||config.timestamp_segment_time!==80||config.thinker_config?.model_type!=='qwen3_forced_aligner'||config.thinker_config?.classify_num!==5000)) return false;
   if (kind==='whisper' && (config?.model_type!=='whisper'||config.decoder_layers!==4||config.d_model!==1280)) return false;
-  const required=['generation_config.json','preprocessor_config.json','tokenizer_config.json','vocab.json',...(qwenTts?['speech_tokenizer/config.json','speech_tokenizer/configuration.json','speech_tokenizer/preprocessor_config.json']:kind==='whisper'?['tokenizer.json','special_tokens_map.json','normalizer.json','added_tokens.json']:['chat_template.json'])];
+  const required=['generation_config.json','preprocessor_config.json','tokenizer_config.json','vocab.json',...(kind==='whisper'?['tokenizer.json','special_tokens_map.json','normalizer.json','added_tokens.json']:['chat_template.json'])];
   if (!(await Promise.all(required.map(name=>readJson(path.join(directory,name))))).every(item=>item&&typeof item==='object'&&!Array.isArray(item))) return false;
   if (!await exists(path.join(directory,'merges.txt')) || !(await fs.stat(path.join(directory,'merges.txt'))).size) return false;
-  return await completeWeight(path.join(directory,'model.safetensors')) && (!qwenTts||await completeWeight(path.join(directory,'speech_tokenizer/model.safetensors')));
+  return completeWeight(path.join(directory,'model.safetensors'));
 }
 
+const VOXCPM = '2.0.3';
 async function runtimeReady(python,kind) {
   if (!await exists(python)) return false;
   const site=await siteAt(path.dirname(path.dirname(python)));
@@ -99,7 +96,7 @@ async function runtimeReady(python,kind) {
   for(const link of ['awiw_gpu_runtime.pth','awiw_comfy_runtime.pth']){
     try { for(const value of (await fs.readFile(path.join(site,link),'utf8')).replace(/^\uFEFF/,'').split(/\r?\n/).map(value=>value.trim()).filter(Boolean))if(path.isAbsolute(value))search.push(value); } catch {}
   }
-  const versions=kind==='cosy'?{'hyperpyyaml':'1.2.3','transformers':'4.51.3','onnxruntime':'1.31.0','diffusers':'0.29.0','openai_whisper':'20250625','conformer':'0.3.2','x_transformers':'2.11.24','inflect':'7.3.1','modelscope':'1.20.0','lightning':'2.2.4','pytorch_lightning':'2.2.4','hydra_core':'1.3.2','omegaconf':'2.3.0','numpy':'2.5.2','librosa':'1.0.0','soundfile':'0.14.0'}:['tts','tts06'].includes(kind)?{'qwen_tts':'0.1.1','transformers':'4.57.3','accelerate':'1.12.0'}:{'qwen_asr':'0.0.6','transformers':'4.57.6','accelerate':'1.12.0'};
+  const versions=kind==='tts'?{'voxcpm':VOXCPM,'transformers':'4.57.6','librosa':'0.11.0','soundfile':'0.14.0'}:{'qwen_asr':'0.0.6','transformers':'4.57.6','accelerate':'1.12.0'};
   const inventories=await Promise.all(search.map(async folder=>{try{return await fs.readdir(folder);}catch{return [];}}));
   for (const [name,version] of Object.entries(versions)) {
     let found=false;
@@ -131,11 +128,13 @@ async function runtimeReady(python,kind) {
   return false;
 }
 
+const pythonEnv = {PYTHONNOUSERSITE:'1',PYTHONUTF8:'1',PYTHONUNBUFFERED:'1'};
+const offlineEnv = {HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',MODELSCOPE_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1'};
 // Only direct child processes, never a shell. Each model is released on exit.
 function childRun(executable,args,{signal,onLine,timeoutMs=30*60*1000,env={}}={}) {
   return new Promise((resolve,reject)=>{
     if (signal?.aborted) return reject(Object.assign(new Error('Voice request cancelled.'),{name:'AbortError'}));
-    const child=spawn(executable,args,{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,PYTHONNOUSERSITE:'1',PYTHONUTF8:'1',PYTHONUNBUFFERED:'1',...env}});
+    const child=spawn(executable,args,{windowsHide:true,stdio:['ignore','pipe','pipe'],env:{...process.env,...pythonEnv,...env}});
     child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');
     let buffer='',stderr='',settled=false,stopped=null;
     const stop=reason=>{ stopped=reason; child.kill(); };
@@ -155,9 +154,10 @@ function childRun(executable,args,{signal,onLine,timeoutMs=30*60*1000,env={}}={}
   });
 }
 
-export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComfySetupStatus=()=>null,runProcess=childRun}={}) {
+export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComfySetupStatus=()=>null,runProcess=childRun,speaker=null}={}) {
   if (!appRoot || !dataDir) throw new TypeError('Voice runtime requires appRoot and dataDir.');
   const app=path.resolve(appRoot),data=path.resolve(dataDir),source=path.join(app,'resources/awiw-voice-runtime'),runtimeRoot=path.join(app,'runtimes/voice');
+  speaker??=createVoiceSpeaker({worker:path.join(source,'worker.py'),env:{...pythonEnv,...offlineEnv}});
   let settingUp=false;
   async function roots() {
     const provided=await getModelRoots();
@@ -211,48 +211,48 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
   async function runtimeCandidates(kind) {
     return [pythonAt(path.join(runtimeRoot,runtimeKind(kind)))];
   }
-  const cosySource=path.join(runtimeRoot,'cosyvoice3-source');
-  async function gitHead(directory) {
-    try{
-      let git=path.join(directory,'.git');
-      if((await fs.stat(git)).isFile()){
-        const pointer=(await fs.readFile(git,'utf8')).trim();if(!pointer.startsWith('gitdir: '))return '';
-        git=path.resolve(directory,pointer.slice(8));
-        // A submodule's metadata must remain inside its app-managed source.
-        if(!git.startsWith(cosySource+path.sep))return '';
+  // Voice LoRAs made from the speech model: folders beside it holding lora_weights.
+  async function findLoras(registered) {
+    const found=new Map();
+    for(const root of registered){
+      const folder=path.basename(root).toLowerCase()==='tts'?root:path.join(root,'tts');
+      let entries=[];try{entries=await fs.readdir(folder,{withFileTypes:true});}catch{}
+      for(const entry of entries){
+        const lora=path.join(folder,entry.name);
+        if(!entry.isDirectory()||found.has(entry.name))continue;
+        for(const name of ['lora_weights.safetensors','lora_weights.ckpt'])if(await exists(path.join(lora,name))){found.set(entry.name,{id:entry.name,label:entry.name,path:lora});break;}
       }
-      return (await fs.readFile(path.join(git,'HEAD'),'utf8')).trim();
-    }catch{return '';}
-  }
-  async function cosySourceReady() {
-    const stamp=await readJson(path.join(runtimeRoot,'cosyvoice3/setup.json'));
-    if(stamp?.version!==1||stamp.sourceCommit!==COSY_SOURCE_COMMIT||stamp.matchaCommit!==COSY_MATCHA_COMMIT)return false;
-    if(await gitHead(cosySource)!==COSY_SOURCE_COMMIT||await gitHead(path.join(cosySource,'third_party/Matcha-TTS'))!==COSY_MATCHA_COMMIT)return false;
-    for(const name of ['cosyvoice/cli/cosyvoice.py','cosyvoice/cli/frontend.py','cosyvoice/cli/model.py','cosyvoice/llm/llm.py','cosyvoice/flow/flow.py','third_party/Matcha-TTS/matcha/models/components/decoder.py'])if(!await exists(path.join(cosySource,name)))return false;
-    return true;
+    }
+    return [...found.values()];
   }
   async function inspect() {
     const registered=await roots(), prerequisite=await preparationPrerequisite(await comfyPython(registered)),result={};
     for (const kind of Object.keys(modelIds)) {
       const candidates=await runtimeCandidates(kind);
-      let pythonPath=''; for (const candidate of candidates) if(await runtimeReady(candidate,kind)&&(kind!=='cosy'||await cosySourceReady())){pythonPath=candidate;break;}
+      let pythonPath=''; for (const candidate of candidates) if(await runtimeReady(candidate,kind)){pythonPath=candidate;break;}
       const locations=await findModels(kind,registered),selected=locations[0],modelPath=selected?.modelPath||'',ready=!!pythonPath&&!!modelPath;
-      const languages=kind==='cosy'?VOICE_COSY_LANGUAGES:kind==='aligner'?VOICE_ALIGNER_LANGUAGES:speechKind(kind)?VOICE_TTS_LANGUAGES:VOICE_ASR_LANGUAGES;
-      result[kind]={id:modelIds[kind],label:labels[kind],ready,modelId:modelIds[kind],modelPath,pythonPath,runtimeReady:!!pythonPath,modelReady:!!modelPath,hardware:{selection:'auto',cpuSupported:true,cudaSupported:true},languages:[...languages],models:[{id:modelIds[kind],label:labels[kind],ready,modelReady:!!modelPath,runtimeReady:!!pythonPath}],...(speechKind(kind)?{voices:kind==='cosy'?[]:VOICE_SPEAKER_METADATA.map(item=>({...item})),supportsInstruction:kind==='tts',requiresReference:kind==='cosy',...(kind==='cosy'?{reference:{minSeconds:3,maxSeconds:30,maxBytes:32*1024*1024,requiresTranscript:true},sourcePath:cosySource}:{})}:{}),reason:!pythonPath?'Set up the local Voice runtime.':!modelPath?'Download the complete model in Model Hub.':''};
+      const languages=kind==='aligner'?VOICE_ALIGNER_LANGUAGES:kind==='tts'?null:VOICE_ASR_LANGUAGES;
+      result[kind]={id:modelIds[kind],label:labels[kind],ready,modelId:modelIds[kind],modelPath,pythonPath,runtimeReady:!!pythonPath,modelReady:!!modelPath,hardware:{selection:'auto',cpuSupported:true,cudaSupported:true},...(languages?{languages:[...languages]}:{}),models:[{id:modelIds[kind],label:labels[kind],ready,modelReady:!!modelPath,runtimeReady:!!pythonPath}],...(speechKind(kind)?{supportsDirection:true,supportsReference:true,reference:{minSeconds:VOICE_REFERENCE_SECONDS[0],maxSeconds:VOICE_REFERENCE_SECONDS[1],maxBytes:32*1024*1024},loras:await findLoras(registered)}:{}),reason:!pythonPath?'Set up the local Voice runtime.':!modelPath?'Download the complete model in Model Hub.':''};
       const canPrepareRuntime=!pythonPath&&prerequisite.ready;
-      Object.assign(result[kind],{bundleId:bundleIds[kind],modelRoot:selected?.modelRoot||'',modelFiles:selected?.files||[],locations,modelScope:{type:'registered-voice-models',roots:[...registered]},compatibility:!!modelPath?kind==='cosy'?'pinned-layout':'local-structure':'missing',
+      Object.assign(result[kind],{bundleId:bundleIds[kind],modelRoot:selected?.modelRoot||'',modelFiles:selected?.files||[],locations,modelScope:{type:'registered-voice-models',roots:[...registered]},compatibility:modelPath?'local-structure':'missing',
         canPrepareRuntime,...(!pythonPath?{runtimePrerequisite:{...prerequisite}}:{}),nextAction:ready?null:pythonPath?{action:'openModelHub',bundleId:bundleIds[kind]}:canPrepareRuntime?{action:'prepareVoiceRuntime'}:{action:'openLauncher'}});
       if(!pythonPath&&!prerequisite.ready)result[kind].reason=prerequisite.message;
     }
     result.stt=result.asr;
-    result.ttsModels=['tts','tts06','cosy'].map(kind=>({...result[kind]}));
-    result.tts.models=result.ttsModels.map(({id,label,ready,modelReady,runtimeReady,supportsInstruction,requiresReference})=>({id,label,ready,modelReady,runtimeReady,supportsInstruction,requiresReference}));
+    // The first is the app's own; every other folder made from the same model is a choice under its folder name.
+    const own=path.basename(result.tts.modelPath).toLowerCase(),named=new Set([own]);
+    result.ttsModels=[{...result.tts}];
+    for(const location of result.tts.locations){
+      const name=path.basename(location.modelPath);if(named.has(name.toLowerCase()))continue;named.add(name.toLowerCase());
+      result.ttsModels.push({...result.tts,id:`${VOICE_TTS_MODEL}:${name}`,modelId:`${VOICE_TTS_MODEL}:${name}`,label:name,modelPath:location.modelPath,modelRoot:location.modelRoot,modelFiles:location.files,locations:[location]});
+    }
+    result.tts.models=result.ttsModels.map(({modelId,label,ready,modelReady,runtimeReady})=>({id:modelId,label,ready,modelReady,runtimeReady}));
     return result;
   }
   async function setup(kind,{modelId,signal,onProgress}={}) {
     kind=kind==='stt'?'asr':kind;
-    if(kind==='tts'&&modelId){kind=Object.keys(modelIds).find(key=>speechKind(key)&&modelIds[key]===modelId);if(!kind)throw fail('Choose a supported speech model.');}
-    if(!['tts','tts06','cosy','asr','aligner'].includes(kind))throw fail('Choose speech, transcription or lyric alignment runtime setup.');
+    if(kind==='tts'&&modelId&&!String(modelId).startsWith(VOICE_TTS_MODEL))throw fail('Choose a supported speech model.');
+    if(!['tts','asr','aligner'].includes(kind))throw fail('Choose speech, transcription or lyric alignment runtime setup.');
     if(settingUp)throw fail('A Voice runtime setup is already running.',409);
     settingUp=true;
     try {
@@ -266,19 +266,9 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
       const site=await siteAt(target);await fs.mkdir(site,{recursive:true});
       await fs.writeFile(path.join(site,'awiw_gpu_runtime.pth'),await siteAt(path.dirname(path.dirname(basePython)))+'\n','utf8');
       onProgress?.({phase:'installing',message:'Installing Voice dependencies'});
-      await runProcess(pythonAt(target),['-m','pip','install','--disable-pip-version-check','-r',path.join(source,`requirements-${kind==='cosy'?'cosy':runtimeKind(kind)}.txt`)],{signal,timeoutMs:15*60*1000,onLine:line=>{if(line.trim())onProgress?.({phase:'installing',message:line.slice(0,500)});}});
-      if(kind==='cosy'){
-        onProgress?.({phase:'source',message:'Preparing the pinned official CosyVoice source'});
-        // The source is app-managed and used only by the isolated child. Never
-        // edit an existing Comfy/Qwen environment or load experimental code.
-        const git=async(args)=>runProcess('git',args,{signal,timeoutMs:5*60*1000});
-        if(!await exists(path.join(cosySource,'.git/HEAD')))await git(['clone','--no-checkout','https://github.com/QwenAudio/CosyVoice.git',cosySource]);
-        await git(['-C',cosySource,'checkout','--detach',COSY_SOURCE_COMMIT]);
-        await git(['-C',cosySource,'submodule','update','--init','third_party/Matcha-TTS']);
-        const matcha=path.join(cosySource,'third_party/Matcha-TTS');
-        await git(['-C',matcha,'checkout','--detach',COSY_MATCHA_COMMIT]);
-        await fs.writeFile(path.join(target,'setup.json'),JSON.stringify({version:1,sourceCommit:COSY_SOURCE_COMMIT,matchaCommit:COSY_MATCHA_COMMIT,createdAt:new Date().toISOString()}),'utf8');
-      }
+      await runProcess(pythonAt(target),['-m','pip','install','--disable-pip-version-check','-r',path.join(source,`requirements-${kind==='tts'?'vox':runtimeKind(kind)}.txt`)],{signal,timeoutMs:15*60*1000,onLine:line=>{if(line.trim())onProgress?.({phase:'installing',message:line.slice(0,500)});}});
+      // Its own list also asks for a web demo, training and a denoiser, none of which the app uses.
+      if(kind==='tts')await runProcess(pythonAt(target),['-m','pip','install','--disable-pip-version-check','--no-deps',`voxcpm==${VOXCPM}`],{signal,timeoutMs:5*60*1000});
       const after=(await inspect())[kind];if(!after.runtimeReady)throw fail('Voice runtime setup did not complete.',502);
       onProgress?.({phase:'complete',message:'Voice runtime ready',progress:1});return after;
     } finally {settingUp=false;}
@@ -290,17 +280,13 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
       if(!VOICE_ALIGNER_LANGUAGES.includes(payload.language))throw fail('Choose an explicit language supported by lyric alignment.');
       if(!['auto','cpu'].includes(payload.device??'auto'))throw fail('Choose automatic hardware selection or CPU.');
     }
-    if(speechKind(kind)){
-      if(typeof payload.outputPath!=='string'||!path.isAbsolute(payload.outputPath)||path.extname(payload.outputPath).toLowerCase()!=='.wav'||await exists(payload.outputPath))throw fail('Provide a new absolute WAV output path.');
-      const languages=kind==='cosy'?VOICE_COSY_LANGUAGES:VOICE_TTS_LANGUAGES;
-      if(!languages.includes(payload.language))throw fail('Choose a language supported by this speech model.');
-      if(kind!=='tts'&&payload.instruction?.trim())throw fail('This speech model does not support voice directions.');
-      if(kind==='cosy'&&payload.voice)throw fail('CosyVoice uses your reference recording rather than a preset voice.');
-      if(kind!=='cosy'&&(payload.referencePath||payload.referenceText))throw fail('Qwen CustomVoice uses preset voices rather than a reference recording.');
-      if(kind==='cosy'&&(typeof payload.referenceText!=='string'||!payload.referenceText.trim()||payload.referenceText.length>3000))throw fail('Provide the exact reference transcript within 3000 characters.');
-    }
-    const inventory=await inspect(),status=inventory[kind];if(!status.ready)throw fail(status.reason,409);
-    if(payload.modelId && payload.modelId!==modelIds[kind] || payload.model && payload.model!==modelIds[kind])throw fail('Choose the supported Voice model.');
+    if(speechKind(kind)&&(typeof payload.outputPath!=='string'||!path.isAbsolute(payload.outputPath)||path.extname(payload.outputPath).toLowerCase()!=='.wav'||await exists(payload.outputPath)))throw fail('Provide a new absolute WAV output path.');
+    const inventory=await inspect(),status=speechKind(kind)?inventory.ttsModels.find(item=>item.modelId===payload.modelId):inventory[kind];
+    if(!status)throw fail('The chosen speech model is no longer in the models folder. Choose another.',409);
+    if(!status.ready)throw fail(status.reason,409);
+    if(payload.modelId && payload.modelId!==status.modelId || payload.model && payload.model!==status.modelId)throw fail('Choose the supported Voice model.');
+    const lora=payload.lora&&status.loras?.find(item=>item.id===payload.lora);
+    if(payload.lora&&!lora)throw fail('The chosen voice LoRA is no longer in the models folder. Choose another or go without one.',409);
     await fs.mkdir(data,{recursive:true});const temporary=await fs.mkdtemp(path.join(data,'voice-runtime-'));
     try {
       let inputPath=payload.inputPath,referencePath=payload.referencePath;
@@ -309,31 +295,36 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
         if((await fs.stat(inputPath)).size>128*1024*1024)throw fail('Use an audio file within 128 MiB.');
         const decoded=path.join(temporary,'input.wav');onProgress?.({phase:'decoding',message:'Preparing audio',progress:0.03});
         // Ordinary STT supports 600s. Automatic reference transcription uses
-        // the same 3–30s reference contract as speech, before any model load.
+        // the same reference contract as speech, before any model load.
         // The extra 0.1s makes the worker reject overlong sources instead of
         // accepting a silently truncated recording.
-        const decodeLimit=kind==='aligner'?'180.1':payload.purpose==='reference'?'30.1':'600.1';
+        const decodeLimit=kind==='aligner'?'180.1':payload.purpose==='reference'?String(VOICE_REFERENCE_SECONDS[1]+.1):'600.1';
         if(kind==='aligner'&&(await fs.lstat(inputPath)).isSymbolicLink())throw fail('Choose a regular local audio file for lyric alignment.');
         await runProcess(ffmpegPath,['-nostdin','-hide_banner','-loglevel','error',...(kind==='aligner'?['-n','-protocol_whitelist','file,pipe']:[]),'-i',inputPath,'-vn','-ac','1','-ar','16000','-t',decodeLimit,'-c:a','pcm_s16le',decoded],{signal,timeoutMs:120000});inputPath=decoded;
       }
-      if(kind==='cosy'){
+      if(speechKind(kind)&&referencePath){
         if(typeof referencePath!=='string'||!path.isAbsolute(referencePath)||!await exists(referencePath))throw fail('Choose a local reference recording.');
         if((await fs.stat(referencePath)).size>32*1024*1024)throw fail('Use a reference recording within 32 MiB.');
         const decoded=path.join(temporary,'reference.wav');onProgress?.({phase:'decoding',message:'Preparing reference recording',progress:0.03});
-        // The worker validates 3–30 seconds before importing the models. A
-        // 30.1s decode cap bounds memory while rejecting overlong references.
-        await runProcess(ffmpegPath,['-nostdin','-hide_banner','-loglevel','error','-i',referencePath,'-vn','-ac','1','-ar','24000','-t','30.1','-c:a','pcm_s16le',decoded],{signal,timeoutMs:120000});referencePath=decoded;
+        // Cut just past the longest allowed, so the worker refuses a longer one instead of quietly taking its beginning.
+        await runProcess(ffmpegPath,['-nostdin','-hide_banner','-loglevel','error','-i',referencePath,'-vn','-ac','1','-ar','24000','-t',String(VOICE_REFERENCE_SECONDS[1]+.1),'-c:a','pcm_s16le',decoded],{signal,timeoutMs:120000});referencePath=decoded;
       }
-      const outputPath=path.join(temporary,'speech.wav'),requestPath=path.join(temporary,'request.json');
-      await fs.writeFile(requestPath,JSON.stringify({...payload,operation:kind,model_path:status.modelPath,input_path:inputPath,reference_path:referencePath,source_path:kind==='cosy'?cosySource:undefined,output_path:outputPath,
-        // Only the runtime's discovered, structurally verified installation
-        // can be used for optional repair. Ignore any caller-supplied path.
-        repair_model_path:kind==='aligner'&&inventory.whisper?.ready?inventory.whisper.modelPath:undefined}),'utf8');
+      const outputPath=path.join(temporary,'speech.wav');
       let result;
-      await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env:{HF_HUB_OFFLINE:'1',TRANSFORMERS_OFFLINE:'1',MODELSCOPE_OFFLINE:'1',HF_HUB_DISABLE_TELEMETRY:'1',...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{})},onLine:line=>{
-        if(!line.trim())return;let event;try{event=JSON.parse(line);}catch{throw fail('Voice worker returned invalid progress.',502);}if(event.phase==='complete')result=event.result;else onProgress?.(event);
-      }});
-      if(!result||result.modelId!==modelIds[kind])throw fail('Voice worker did not return a complete result.',502);
+      if(speechKind(kind)){
+        result=await speaker.speak({python:status.pythonPath,modelPath:status.modelPath,loraPath:lora?.path||'',device:payload.device||'auto'},
+          {modelId:status.modelId,text:payload.text,direction:payload.direction||'',seed:payload.seed,referenceText:payload.referenceText||'',reference_path:referencePath||'',output_path:outputPath},{signal,onProgress});
+      }else{
+        const requestPath=path.join(temporary,'request.json');
+        await fs.writeFile(requestPath,JSON.stringify({...payload,operation:kind,model_path:status.modelPath,input_path:inputPath,
+          // Only the runtime's discovered, structurally verified installation
+          // can be used for optional repair. Ignore any caller-supplied path.
+          repair_model_path:kind==='aligner'&&inventory.whisper?.ready?inventory.whisper.modelPath:undefined}),'utf8');
+        await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env:{...offlineEnv,...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{})},onLine:line=>{
+          if(!line.trim())return;let event;try{event=JSON.parse(line);}catch{throw fail('Voice worker returned invalid progress.',502);}if(event.phase==='complete')result=event.result;else onProgress?.(event);
+        }});
+      }
+      if(!result||result.modelId!==status.modelId)throw fail('Voice worker did not return a complete result.',502);
       if(kind==='aligner'){
         signal?.throwIfAborted();
         if(result.timingBasis!=='forced-alignment'||result.alignmentVersion!=='qwen3-forced-aligner-v1'||!Number.isFinite(result.duration)||result.duration<=0||result.duration>180
@@ -353,7 +344,8 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
   }
   const options=(payload,config)=>({...config,signal:config?.signal??payload.signal,onProgress:config?.onProgress??payload.onProgress});
   return {inspect,setup,
-    synthesize(payload,config){const settings={...(payload.settings??{}),...payload};const id=settings.modelId??settings.model??VOICE_TTS_MODEL,kind=Object.keys(modelIds).find(key=>speechKind(key)&&modelIds[key]===id);if(!kind)return Promise.reject(fail('Choose a supported speech model.'));return execute(kind,{...settings,modelId:id,voice:settings.voice??settings.speaker??(kind==='cosy'?'':'sohee'),instruction:settings.instruction??settings.instruct??'',language:settings.language??'Korean',seed:settings.seed??0},options(payload,config));},
+    synthesize(payload,config){const settings={...(payload.settings??{}),...payload};return execute('tts',{...settings,modelId:settings.modelId??VOICE_TTS_MODEL,seed:settings.seed??0},options(payload,config));},
+    close:()=>speaker.close(),
     transcribe(payload,config){const settings={...(payload.settings??{}),...payload};return execute(settings.modelId===VOICE_WHISPER_MODEL||settings.model===VOICE_WHISPER_MODEL?'whisper':'asr',{...settings,language:settings.language??'Auto'},options(payload,config));},
     alignLyrics(payload,config){const settings={...(payload.settings??{}),...payload};return execute('aligner',{...settings,modelId:settings.modelId??VOICE_ALIGNER_MODEL,language:settings.language??'Korean'},options(payload,config));},
   };

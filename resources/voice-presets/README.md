@@ -1,6 +1,6 @@
 # Bundled reference voices
 
-These four short recordings let CosyVoice3 speak without requiring the user to
+These four short recordings let canvas voice cards speak without requiring the user to
 prepare a reference. They are reference recordings, not new model weights.
 They work offline and the exact reference words are included in `manifest.json`.
 Users can still replace them with their own recording.

@@ -150,7 +150,7 @@ export class Making {
 /** What the server takes to make each kind, out of everything it drafted. */
 function asked(plan:Plan){
   const names=['kind','model','prompt','shape','editedFields',...(plan.kind==='image'?['pictureReceipt']:['sfxReceipt','voiceReceipt','musicReceipt','videoReceipt',
-    'bpm','generateAudio','lyrics','seconds','voice','language','instruction'])];
+    'bpm','generateAudio','lyrics','seconds','instruction'])];
   return Object.fromEntries(names.map(name=>[name,plan[name as 'prompt']]));
 }
 function progress({status,download,progress}:HomeJob){

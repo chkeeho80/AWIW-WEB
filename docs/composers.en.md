@@ -55,7 +55,7 @@ With a compatible ACE-Step setup, **Edit audio · Repaint** makes a section agai
 
 ## Voice
 
-**Speak.** Choose a speech model (Qwen3-TTS 1.7B or 0.6B, or CosyVoice3 for a reference voice), the language and the voice, type the script and press **Generate speech**. A reference voice needs a clean recording and its transcript.
+**Speak.** Type the line, set who speaks and how on the stage or write the direction yourself, and make up to four voices to choose from. Keep the one you like and it says your next lines. You can also begin from a recording or from one of your characters. The speech model is VoxCPM2; models of your own made from it, and LoRAs, appear in the list when they are in `models/tts`. A direction in Korean is put into English by the connected AI before it is sent.
 
 **Transcribe.** Press **Record now** (up to 2 minutes), **Choose a file** (WAV, MP3, FLAC, M4A, OGG) or **From assets**, then take it down with Qwen3-ASR or Whisper large-v3-turbo. Edit the text and save it as a Voice work. Timing covers only the whole recording, not each word; see [Voice transcription timing](voice-transcription-timing.md) (Korean).
 

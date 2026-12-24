@@ -25,7 +25,7 @@ export const tr=(key:string,values?:Record<string,string|number>):string=>t('hom
 export const L=koEn as (ko:string,en:string)=>string;
 
 const MODEL_NAMES:Record<string,string>={'z-image-turbo':'Z-Image Turbo',krea2:'Krea 2','moss-image':'MOSS-Image','minimax-h3':'MiniMax H3',ltx23:'LTX 2.3',yue2:'YuE2',
-  'ace-step-1.5':'ACE-Step 1.5','stable-audio-3-sfx':'Stable Audio 3','qwen3-tts-custom-voice':'Qwen3-TTS'};
+  'ace-step-1.5':'ACE-Step 1.5','stable-audio-3-sfx':'Stable Audio 3','voxcpm2':'VoxCPM2'};
 export const modelName=(id:HomeModel['id'])=>MODEL_NAMES[id]||id;
 
 const midnight=(date:Date)=>new Date(date).setHours(0,0,0,0);

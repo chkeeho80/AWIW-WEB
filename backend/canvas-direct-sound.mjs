@@ -1,7 +1,7 @@
 // Songs, voices and sounds a person makes by hand on a canvas: what each card asks for, or why it cannot be made. The rules only;
 // nothing is read or started here. (What is made of it: canvas-direct.mjs.)
 import { fail } from './app-error.mjs';
-import { REPAINT, SONG_MODELS, SOUND_MODEL, songLanguage, SPEECH, SPEECH_MOST, VOICE_COPIER } from '../shared/canvas-direct-sound.js';
+import { REPAINT, SONG_MODELS, SOUND_MODEL, songLanguage, SPEECH } from '../shared/canvas-direct-sound.js';
 
 const seeded = (card, seed) => card.lock && Number.isSafeInteger(card.settings?.seed) ? card.settings.seed : seed;
 const noWords = () => fail(409, 'Write what this card should make.', 'canvas_no_words');
@@ -28,12 +28,11 @@ export function planSound(card, seed) {
   const own = { ...settings, seconds: Math.min(most, Math.max(least, settings.seconds || 10)), seed: seeded(card, seed) };
   return { way: 'sound', settings: own, words: own.prompt.trim(), body: { recipeId: SOUND_MODEL.id, style: own.prompt.trim(), maxDuration: own.seconds, seed: own.seed, ...(own.steps ? { steps: own.steps } : {}) } };
 }
-/** Words said aloud: by one of a model's own speakers, or as a recording sounds — one wired in, or one the app brings. */
+/** Words said aloud as the direction tells: in the voice of what is wired in, in a kept one, or in a new one. */
 export function planSpeech(card, inputs, seed) {
-  const settings = card.settings || {}, text = settings.prompt?.trim(), heard = inputs.find(row => row.role === 'voice'), modelId = heard ? VOICE_COPIER : settings.modelId || SPEECH.usual, model = SPEECH.all[modelId];
-  if (!text) throw noWords(); if (!model) throw fail(409, 'The voice model chosen on this card no longer exists. Choose another.', 'canvas_model_gone');
-  if (text.length > SPEECH_MOST) throw fail(409, `A voice card says at most ${SPEECH_MOST} characters at a time.`, 'canvas_length');
-  const own = { ...settings, modelId, seed: seeded(card, seed) };
-  return { way: 'speech', settings: own, words: text, heard, preset: model.copies && !heard ? settings.voiceId || SPEECH.recorded : '',
-    body: { modelId, text, language: settings.language || 'Auto', seed: own.seed, ...(model.copies ? {} : { voice: settings.speaker || SPEECH.speaker, ...(model.mood && settings.instruction?.trim() ? { instruction: settings.instruction.trim().slice(0, 500) } : {}) }) } };
+  const settings = card.settings || {}, text = settings.prompt?.trim(), direction = settings.direction?.trim() || '', heard = inputs.find(row => row.role === 'voice');
+  if (!text) throw noWords(); if (text.length > SPEECH.most) throw fail(409, `A voice card says at most ${SPEECH.most} characters at a time.`, 'canvas_length');
+  const own = { ...settings, modelId: settings.modelId || SPEECH.id, seed: seeded(card, seed) };
+  return { way: 'speech', settings: own, words: text, heard, kept: heard ? '' : settings.voiceId || '',
+    body: { modelId: own.modelId, ...(settings.lora ? { lora: settings.lora } : {}), text, direction, seed: own.seed } };
 }

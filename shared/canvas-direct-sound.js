@@ -6,13 +6,8 @@ export const SONG_MODELS = Object.freeze({ usual: 'yue2', all: { yue2: { seconds
 export const SOUND_MODEL = Object.freeze({ id: 'stable-audio-3-sfx', seconds: [1, 120], by: 1, steps: 8 });
 /** A stretch of a song sung again, or more of it: this long at a time, and `lead` seconds of what is there are sung over so that it goes on. */
 export const REPAINT = Object.freeze({ recipe: 'ace-step-1.5', seconds: [3, 90], lead: 4, more: 30 });
-export const VOICE_COPIER = 'cosyvoice3-0.5b', SPEECH_MOST = 3000;
-/** `mood`: how it is said can be asked for in words. `copies`: it sounds like a recording. */
-export const SPEECH = Object.freeze({ usual: 'qwen3-tts-custom-voice', speaker: 'sohee', recorded: 'ko-male',
-  all: { 'qwen3-tts-custom-voice': { name: 'Qwen3 TTS 1.7B', mood: true }, 'qwen3-tts-0.6b-custom-voice': { name: 'Qwen3 TTS 0.6B' }, [VOICE_COPIER]: { name: 'CosyVoice3', copies: true } } });
-export const SPEAKERS = Object.freeze({ sohee: ['female', 'Korean'], vivian: ['female', 'Chinese'], serena: ['female', 'Chinese'], ono_anna: ['female', 'Japanese'], ryan: ['male', 'English'], aiden: ['male', 'English'], uncle_fu: ['male', 'Chinese'], dylan: ['male', 'Chinese'], eric: ['male', 'Chinese'] });
-export const RECORDED = Object.freeze(['ko-male', 'ko-female', 'en-male', 'en-female']);
-export const SPOKEN = Object.freeze(['Auto', 'Korean', 'English', 'Japanese', 'Chinese', 'German', 'French', 'Spanish', 'Italian', 'Portuguese', 'Russian']);
+/** What speaks. A voice wired in, or one kept under a name, is what it sounds like; with neither, the direction alone makes a new voice. */
+export const SPEECH = Object.freeze({ id: 'voxcpm2', name: 'VoxCPM2', most: 3000, directed: 1000 });
 export const SUNG = Object.freeze({ ko: 'Korean', en: 'English', ja: 'Japanese', zh: 'Chinese', es: 'Spanish', fr: 'French', de: 'German' });
 export const METERS = Object.freeze({ 4: '4/4', 3: '3/4', 6: '6/8', 2: '2/4' });
 export const KEYS = Object.freeze(['C', 'D', 'E', 'F', 'G', 'A', 'B'].flatMap(note => [note + ' major', note + ' minor']));

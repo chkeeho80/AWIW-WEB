@@ -1,0 +1,5 @@
+# What VoxCPM2 needs beside ComfyUI's own Torch. The voxcpm package itself is installed without its optional demo, training and denoiser packages.
+transformers==4.57.6
+huggingface-hub==0.36.2
+librosa==0.11.0
+soundfile==0.14.0

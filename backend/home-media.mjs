@@ -4,7 +4,6 @@ import { reviewVideo } from './reminique-video.mjs';
 import { reviewMusic } from './reminique-music-review.mjs';
 import { reviewVoice } from './reminique-voice.mjs';
 import { reviewSfx } from './reminique-sfx.mjs';
-import { VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
 import { normalizeVoiceRequest } from './voice-request.mjs';
 import { fail } from './app-error.mjs';
 import { plainLyricLines, timeSongLyrics } from './song-lyrics.mjs';
@@ -30,10 +29,11 @@ export const HOME_MEDIA_MODELS = Object.freeze({
     Object.freeze({ id: 'stable-audio-3-sfx', bundleId: 'stable-audio-3-small-sfx', name: 'Stable Audio 3', strengths: 'Sound effects: foley, ambience, impacts, nature, machines, UI sounds.' }),
   ]),
   voice: Object.freeze([
-    Object.freeze({ id: 'qwen3-tts-custom-voice', bundleId: 'qwen3-tts-custom-voice', name: 'Qwen3-TTS', strengths: 'Natural speech in Korean, English, Japanese, Chinese and more, with a chosen voice and delivery.' }),
+    Object.freeze({ id: 'voxcpm2', bundleId: 'voxcpm2', name: 'VoxCPM2', strengths: 'Natural speech in 30 languages, in a new voice made from a description of who speaks and how.' }),
   ]),
 });
 export const HOME_MEDIA_KINDS = Object.freeze(Object.keys(HOME_MEDIA_MODELS));
+// (Only Reminique still reads these: speech is asked for with a direction, not a speaker.)
 export const HOME_VOICES = Object.freeze([
   { id: 'sohee', gender: 'female', language: 'Korean' }, { id: 'ryan', gender: 'male', language: 'English' }, { id: 'aiden', gender: 'male', language: 'English' },
   { id: 'ono_anna', gender: 'female', language: 'Japanese' }, { id: 'vivian', gender: 'female', language: 'Chinese' }, { id: 'serena', gender: 'female', language: 'Chinese' },
@@ -181,8 +181,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
 
   async function makeVoice(current,record) {
     current.status = 'generating';
-    const settings = { modelId: current.model, text: current.prompt, language: current.language || 'Auto', voice: current.voice || 'sohee', seed: seed(),
-      ...(current.instruction ? { instruction: current.instruction } : {}) };
+    const settings = { modelId: current.model, text: current.prompt, direction: current.instruction, seed: seed() };
     let run = (await voiceRequest('POST', '/api/voice/runs', { kind: 'tts', settings })).run;
     current.runId = run.id;
     const runId = run.id;
@@ -199,7 +198,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
     const assetId = saved?.asset?.assetId;
     if (!assetId) throw fail(502, 'The voice was made but not saved to Assets.', 'save-failed');
     if (resolveAudio) {
-      current.review=await reviewVoice(resolveAudio,assetId,current,run);
+      current.review=await reviewVoice(resolveAudio,assetId,current,{...run,settings:{...run.settings,instruction:run.settings.directionWords||run.settings.direction}});
       if (!current.controller.signal.aborted) record?.(assetId,current.review);
     }
     return { assetId, url: fileUrl(assetId) };
@@ -236,7 +235,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
   }
   const makeSfx = current => makeComfy(current, 'music', { recipeId: current.model, style: current.prompt, maxDuration: current.seconds, seed: seed() });
 
-  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, voice, language, instruction, name = 'Home' } = {}, claimMedia) {
+  async function create({ kind, model: id, prompt, lyrics = '', shape = 'landscape', seconds, bpm, generateAudio=true, instruction, name = 'Home' } = {}, claimMedia) {
     if (!HOME_MEDIA_KINDS.includes(kind)) throw fail(400, 'Choose video, music, sfx or voice.', 'invalid-kind');
     const chosen = model(kind, id) || HOME_MEDIA_MODELS[kind][0];
     if(kind==='sfx'){
@@ -246,10 +245,8 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
       if (typeof prompt==='string' && prompt.includes('\0')) throw fail(400,'Check the sound description.','invalid-prompt');
     }
     if(kind==='voice'){
-      if (voice!==undefined && !HOME_VOICES.some(item=>item.id===voice)) throw fail(400,'Choose a Home speaker.','invalid-voice');
-      if (language!==undefined && !VOICE_TTS_LANGUAGES.includes(language)) throw fail(400,'Choose a supported speech language.','invalid-language');
       // Validate final user edits before any setup or download can start.
-      normalizeVoiceRequest({kind:'tts',settings:{modelId:chosen.id,text:prompt,voice,language,instruction}});
+      normalizeVoiceRequest({kind:'tts',settings:{modelId:chosen.id,text:prompt,direction:instruction}});
     }
     if (kind==='music') {
       if (bpm!==undefined && (!Number.isInteger(bpm) || bpm<10 || bpm>300))
@@ -275,8 +272,7 @@ export function createHomeMedia({ environment, modelHub, comfyRequest, voiceRequ
       ...(kind==='video'?{generateAudio}:{}),
       ...(kind==='music'?{bpm}:{}),
       shape: ['landscape', 'portrait', 'square'].includes(shape) ? shape : 'landscape', seconds: clamp(Number(seconds) || range[2], range[0], range[1]),
-      voice: HOME_VOICES.some(item => item.id === voice) ? voice : 'sohee', language: typeof language === 'string' ? language.slice(0, 40) : 'Auto',
-      instruction: typeof instruction === 'string' ? instruction.trim().slice(0, 500) : '', name: String(name).slice(0, 80) || 'Home',
+      instruction: typeof instruction === 'string' ? instruction.trim() : '', name: String(name).slice(0, 80) || 'Home',
       status: 'downloading', startedAt: new Date().toISOString(), controller: new AbortController() };
     const record=claimMedia?.(current);
     (async () => {

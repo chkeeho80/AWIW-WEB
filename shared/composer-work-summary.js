@@ -24,8 +24,8 @@ export function describeSavedWork(kind,value={}) {
   const workspace=snapshot.editor||{},editor=workspace.workspaceVersion===1?(workspace.mode==='ai'?workspace.ai:workspace.basic)||{}:workspace,editing=kind==='image'&&snapshot.editorVisible;
   const basic=editing&&workspace.workspaceVersion===1&&workspace.mode!=='ai';
   const mode=kind==='image'?workText(basic?'basicImage':editing?'editImage':'createImage'):workText(kind);
-  const recipe=text(kind==='voice'?(snapshot.mode==='stt'?draft.sttModel||'qwen3-asr-0.6b':draft.model||'qwen3-tts-custom-voice'):editing?editor.engine:draft.recipeId||draft.engine);
-  const model=kind==='voice'?({'qwen3-tts-custom-voice':'Qwen3-TTS 1.7B','qwen3-tts-0.6b-custom-voice':'Qwen3-TTS 0.6B','cosyvoice3-0.5b':'CosyVoice3','qwen3-asr-0.6b':'Qwen3-ASR 0.6B','whisper-large-v3-turbo':'Whisper large-v3-turbo'}[recipe]||file(recipe)):editing?(engines[recipe]||file(recipe)):engines[recipe]||file(draft.checkpoint||draft.model||draft.models?.primary||draft.models?.diffusion||draft.models?.unet||recipe);
+  const recipe=text(kind==='voice'?(snapshot.mode==='stt'?draft.sttModel||'qwen3-asr-0.6b':draft.model||'voxcpm2'):editing?editor.engine:draft.recipeId||draft.engine);
+  const model=kind==='voice'?({'voxcpm2':'VoxCPM2','qwen3-tts-custom-voice':'Qwen3-TTS 1.7B','qwen3-tts-0.6b-custom-voice':'Qwen3-TTS 0.6B','cosyvoice3-0.5b':'CosyVoice3','qwen3-asr-0.6b':'Qwen3-ASR 0.6B','whisper-large-v3-turbo':'Whisper large-v3-turbo'}[recipe]||file(recipe)):editing?(engines[recipe]||file(recipe)):engines[recipe]||file(draft.checkpoint||draft.model||draft.models?.primary||draft.models?.diffusion||draft.models?.unet||recipe);
   const summary=contentText(kind,snapshot,{draft,editor,editing});
   const dimensionsSource=editing?editor.source||{}:draft;
   const dimensions=Number(dimensionsSource.width)>0&&Number(dimensionsSource.height)>0?`${dimensionsSource.width} × ${dimensionsSource.height}`:'';

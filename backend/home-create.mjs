@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
-import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS, HOME_VOICES } from './home-media.mjs';
+import { HOME_MEDIA_KINDS, HOME_MEDIA_MODELS } from './home-media.mjs';
 import { FIRST_PICTURE_MODELS } from './first-picture.mjs';
 import { waitForJob } from './job-wait.mjs';
 import { checkPictureProposal, pictureTask } from './reminique-picture.mjs';
@@ -25,17 +25,23 @@ export const HOME_SUGGESTION_SCHEMA = Object.freeze({ type: 'object', additional
   properties: { kind: { type: 'string', enum: HOME_KINDS }, model: { type: 'string', enum: MODEL_IDS }, prompt: { type: 'string', minLength: 1, maxLength: 3000 },
     lyrics: { type: 'string', maxLength: 6000 }, shape: { type: 'string', enum: ['square', 'portrait', 'landscape'] }, seconds: { type: 'number', minimum: 1, maximum: 240 },
     generateAudio: { type: 'boolean' },
-    voice: { type: 'string', enum: HOME_VOICES.map(item => item.id) }, language: { type: 'string', maxLength: 40 }, instruction: { type: 'string', maxLength: 400 },
+    instruction: { type: 'string', maxLength: 400 },
     reason: { type: 'string', maxLength: 300 }, intentHints: hintSchema } });
 const KIND_RULES = {
   image: 'image: a still picture. prompt = one rich English paragraph (subject, setting, light, framing, style), no negative prompt, no model names. shape = what the picture wants.',
   video: 'video: one continuous shot. prompt = one English paragraph describing subject, action, setting, light, camera framing and movement. Set shape, seconds (3-15) and generateAudio. Respect requested framing, duration and audio. Without audio, describe only visible details. No music alone does not exclude other sounds. Default to landscape, 5-8 seconds and audio on. Use ltx23 under 5 seconds.',
   music: 'music: a song or instrumental. prompt = English style tags: genre, mood, instruments, tempo, vocal type (e.g. "lo-fi hip hop, mellow, rhodes piano, vinyl crackle, 80 bpm, instrumental"). lyrics = full lyrics with [Verse]/[Chorus]/[Bridge] section titles in the language of the idea for a song, or empty for an instrumental. yue2 for sung songs, ace-step-1.5 for instrumentals/background music. Include integer bpm (10-300) matching the style tags. Respect the requested seconds (10-240), genre and vocal choice. Default to 60-150 seconds. YuE2 needs about 9 seconds per lyric line after a 20 second intro. Fit the lyrics into the requested time, with at most 16 lines. Do not lengthen a requested song.',
   sfx: 'sfx: one sound effect or ambience. Write only the requested sound sources, actions, distance, intensity and environment in English. No soundtrack, lyrics or speech. Set seconds to the requested total duration (1-30 including fractions), default 6. Put the duration only in seconds.',
-  voice: 'voice: one spoken line. prompt = EXACTLY the words to say, in the language they should be spoken (keep quoted words verbatim; otherwise write the natural line the idea asks for). voice = a fitting speaker: sohee (Korean woman), ryan or aiden (English men), ono_anna (Japanese woman), vivian/serena (Chinese women), eric/dylan/uncle_fu (Chinese men); any speaker can speak any language. language = Korean, English, Japanese, Chinese, French, Italian, Russian, Spanish, German, Portuguese or Auto. Keep instructions and speaker names outside the spoken text. instruction = how to say it in English (emotion, pace, tone).',
+  voice: 'voice: one spoken line. prompt = EXACTLY the words to say, in the language they should be spoken (keep quoted words verbatim; otherwise write the natural line the idea asks for). instruction = the direction, written in {language}: who speaks (age, man or woman, what the voice is like) and how they say it (feeling, situation, pace), such as a man around thirty with a warm, low voice, gently teasing, unhurried. Follow every voice, feeling and pace the idea asks for. Keep the direction outside the spoken text.',
 };
 const LIMIT = 200;
 
+// Reminique also answers with one of the speakers of the models before VoxCPM2 and a language: speech is asked for with a direction alone.
+const spoken = ({voice:_speaker,language:_language,...plan}) => plan, asked = topic => !['voiceSpeaker','voiceLanguage'].includes(topic);
+function speechTask(text,receipt) {
+  const task = voiceTask(text,receipt&&Object.assign((plan,writer,...checks)=>receipt(spoken(plan),writer,...checks.map(list=>list.filter(row=>asked(row.topic)))),receipt)), topics = task.writerTopics;
+  return {...task,...(topics?{writerTopics:()=>topics().filter(asked)}:{}),check:(...drafted)=>spoken(task.check(...drafted))};
+}
 export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, readPairAdvice, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');
   let creations = null, current = null, writing = Promise.resolve();
@@ -101,7 +107,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       namesMusic(text)?'music':namesVideo(text)?'video':'auto';
     const clip=medium==='video',song=medium==='music',speech=medium==='voice',effect=medium==='sfx';
     const receipt = modelExperience?.begin(text);
-    const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? voiceTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
+    const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? speechTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
       pictureTask(({auto:'home',image:'picture'})[kind],text,receipt);
     receipt?.guide?.(creativeTask,medium);
     if (clip && (creativeTask.seconds<3 || creativeTask.seconds>15))
@@ -124,7 +130,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       schema.required=[...schema.required,'lyrics'];
       properties.lyrics={...properties.lyrics,minLength:1};
     }
-    const list = kinds.map(name => KIND_RULES[name] + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
+    const list = kinds.map(name => KIND_RULES[name].replace('{language}', language==='ko'?'Korean, the language the person reads (it is put into English before it is used)':'English') + '\n  models: ' + models[name].map(item => `${item.id} (${item.name}: ${item.strengths}${item.owned ? ' On this PC.' : item.owned === false ? ' Needs a download first.' : ''})`).join('; ')).join('\n- ');
     let data, brain;
     const writer = modelExperience?.writer?.({
       source:'home',kind,text,language,choice:writerChoice,task:creativeTask,
@@ -165,7 +171,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       if (!effect) Object.assign(data,receipt?.(data,brain));
     }
     if (data.kind==='voice') {
-      const task=speech?creativeTask:voiceTask(text);
+      const task=speech?creativeTask:speechTask(text);
       data=task.check(data,brain,intent);
       if (!speech) Object.assign(data,receipt?.(data,brain));
     }
@@ -195,22 +201,22 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     return { ...data, intent, shape: data.shape || (data.kind === 'image' ? 'square' : 'landscape'), brain, models: models[data.kind], environment: pictures.environment };
   }
 
-  async function create({ kind = 'image', idea = '', model, prompt, shape, editedFields, reviewedPicks, pictureReceipt, videoReceipt, musicReceipt, voiceReceipt, sfxReceipt, generateAudio=true, lyrics, seconds, bpm, voice, language, instruction } = {}) {
+  async function create({ kind = 'image', idea = '', model, prompt, shape, editedFields, reviewedPicks, pictureReceipt, videoReceipt, musicReceipt, voiceReceipt, sfxReceipt, generateAudio=true, lyrics, seconds, bpm, instruction } = {}) {
     if (!HOME_KINDS.includes(kind)) throw fail(400, 'Choose one of the kinds Home can make.', 'invalid-kind');
     const running = await job();
     if (running && ACTIVE.includes(running.status)) throw fail(409, 'Home is already making something.', 'busy');
     const text = typeof idea === 'string' ? idea.trim().slice(0, 600) : '';
     const name = 'Home ' + (text.slice(0, 40) || kind);
     const started = kind === 'image' ? await picture.create({ model, prompt, shape, name, pictureReceipt, editedFields, reviewedPicks })
-      : await media.create({ kind, model, prompt, shape, lyrics, seconds, bpm, generateAudio, voice, language, instruction, name },
+      : await media.create({ kind, model, prompt, shape, lyrics, seconds, bpm, generateAudio, instruction, name },
         final=>modelExperience?.claim(({video:videoReceipt,music:musicReceipt,voice:voiceReceipt,sfx:sfxReceipt})[kind],final,editedFields,reviewedPicks));
     current = { id: started.id, innerId: started.id, kind, idea: text, model: started.model || model, prompt: started.prompt, shape: started.shape,
-      ...(kind === 'image' ? {} : { seconds: started.seconds, lyrics: started.lyrics || '', voice: kind === 'voice' ? started.voice : undefined }),
+      ...(kind === 'image' ? {} : { seconds: started.seconds, lyrics: started.lyrics || '' }),
       startedAt: started.startedAt, status: started.status };
     // Remember the result even when nobody is watching Home when it lands.
     if (kind==='video') current.generateAudio=started.generateAudio;
     if (kind==='music') current.bpm=started.bpm;
-    if (kind==='voice') { current.language=started.language;current.instruction=started.instruction; }
+    if (kind==='voice') current.instruction=started.instruction;
     const mine = current;
     // (Reading it is what records it; the picture or media service does the waiting on the engine itself.)
     void waitForJob({ read: job, intervalMs: 1500, sleep: ms => sleep(ms), done: view => current !== mine || !view || !ACTIVE.includes(view.status) }).catch(() => {});

@@ -450,10 +450,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // Reconcile runtime-verified package locations before the first visual
   // browse, including compatible snapshots whose folder was renamed.
   await voiceModelAssets.list();
-  const voice=defer('voice','voice','/api/voice',async()=>{await composerWorks.ready();return featureFactory('voice','./backend/voice-service.mjs','createVoiceService',()=>({works:composerWorks,directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.voice),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),beforePreview:async()=>{
-    const environments=comfy.listEnvironments().map(row=>({adapterId:'comfy',environmentId:row.id}));
-    return environments.length?executionEnvironments.acquireMany({environments,consumer:'voice-preview',kind:'generation'}):null;
-  },onActivity}))();});
+  const voice=defer('voice','voice','/api/voice',async()=>{await composerWorks.ready();return featureFactory('voice','./backend/voice-service.mjs','createVoiceService',()=>({works:composerWorks,directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.voice),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),askAi:input=>aiBrain.ask(input),onActivity}))();});
   let mcpComposers;
   const mcpAssets=await start('mcpAssets',createMcpAssets,{gallery,readRecordedComposerAsset:assetId=>mcpComposers?.recordedAssetSettings(assetId)});
   const assetMediaAnalysis=defer('assetMediaAnalysis','media-analysis','/api/mcp/media-analysis',featureFactory('assetMediaAnalysis','./backend/asset-media-analysis.mjs','createAssetMediaAnalysis',()=>({
@@ -474,7 +471,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     video:{catalog:comfy.videos.catalog,generate:(...args)=>asMadeBy({feature:'mcp'},()=>comfy.videos.generate(...args)),getJob:comfy.videos.getJob,source:comfy.videoSources.source,save:saveComposerAsset('video')},
     music:{catalog:comfy.music.catalog,generate:(...args)=>asMadeBy({feature:'mcp'},()=>comfy.music.generate(...args)),getJob:comfy.music.getJob,source:comfy.music.source,save:saveComposerAsset('music')},
     imageEdit:{catalog:comfy.imageEdits.catalog,source:comfy.imageEdits.source,readSourceImage:comfy.imageEdits.readSourceImage,generate:(...args)=>asMadeBy({feature:'mcp'},()=>comfy.imageEdits.generate(...args)),getJob:comfy.imageEdits.getJob,save:mcpImageEditSave.save},
-    voice:{catalog:voice.catalog,submit:voice.submit,get:voice.get,save:voice.save,putSource:voice.putSource}});
+    voice:{catalog:voice.catalog,submit:voice.submit,get:voice.get,save:voice.save,putSource:voice.putSource,voices:voice.voices}});
   const characterAssets=defer('characterAssets','character-assets','/api/character-assets',featureFactory('characterAssets','./backend/character-assets.mjs','createCharacterAssetsService',()=>({dataDir:resolve(dataDir),characterStudio,gallery,
     verifyGeneratedAsset:createCharacterAssetGenerationVerifier({peekImageAsset:assetId=>comfy.peekCharacterImageAsset(assetId),
       peekComposerRequest:input=>mcpComposers.peek(input),peekSavedEditAsset:assetId=>mcpComposers.peekSavedImageEditAsset(assetId),
@@ -530,7 +527,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     motion:{start:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.motion.start(id,body)),job:(id,jobId)=>comfy.motion.get(id,jobId),stop:(id,jobId)=>comfy.motion.stop(id,jobId),file:(id,jobId)=>comfy.motion.file(id,jobId)},
     // The optional lip-sync component (LatentSync + Demucs in runtimes/lipsync): prepared only when someone asks for it.
     lipsync:(()=>{let runtime;const load=async()=>runtime||=(await import('./backend/lipsync-runtime.mjs')).createLipsyncRuntime({appRoot:resolve(appRoot),ffmpegPath:(await import('ffmpeg-static')).default,getBasePython:async()=>resolve(managedComfyPaths(resolve(appRoot)).root,'venv',process.platform==='win32'?'Scripts':'bin',process.platform==='win32'?'python.exe':'python')});return{status:async()=>(await load()).status(),prepare:async()=>(await load()).prepare(),separate:async value=>(await load()).separate(value),lipsync:async value=>(await load()).lipsync(value)};})(),
-    voice:{catalog:()=>voice.catalog(),putSource:body=>voice.putSource(body),submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id)},musicGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.music.generate(id,body)),musicJob:(id,promptId)=>comfy.music.getJob(id,promptId),editAssist:(id,body)=>imageEditPromptAssist.prepare(id,body),
+    voice:{catalog:()=>voice.catalog(),voices:()=>voice.voices(),putSource:body=>voice.putSource(body),submit:body=>voice.submit(body),get:id=>voice.get(id),cancel:id=>voice.cancel(id)},musicGenerate:(id,body)=>asMadeBy({feature:'canvas'},()=>comfy.music.generate(id,body)),musicJob:(id,promptId)=>comfy.music.getJob(id,promptId),editAssist:(id,body)=>imageEditPromptAssist.prepare(id,body),
     // Asked in place on a canvas, an AI answers once and touches nothing itself: the signed-in AI, model and thinking depth the person chose.
     ai:{think:async({provider,model,reasoning,prompt,attachments,signal,onEvent})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
         const defaults=store.getDefaults(),cwd=resolve(dataDir,'director-canvas','ai');await mkdir(cwd,{recursive:true});
@@ -538,6 +535,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
           reasoning:{[provider]:reasoning||defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
       characters:async()=>(await import('./mcp/app-canvas-tools.mjs')).canvasCharacterList((await characterStudio.handle({method:'GET',path:'/api/character-studio/collection',query:new URLSearchParams(),body:{}}))?.data),
       voices:async()=>((await voice.catalog())?.voicePresets||[]).filter(row=>row?.ready&&typeof row.id==='string').map(row=>row.id),
+      keptVoices:async()=>(await voice.voices()).map(({id,name})=>({voiceId:id,name})),
       // The person's library, as the AI may look through it: a search by words, or items by id; and a small picture of one item.
       library:async({q='',kind='image',ids}={})=>{const row=item=>({assetId:item.id,name:item.name||'',kind:item.mediaType,...(item.width&&item.height?{size:[item.width,item.height]}:{}),...(item.duration?{seconds:Math.round(item.duration)}:{}),...(item.audioKind?{audioKind:item.audioKind}:{}),made:String(item.modified||'').slice(0,10)});
         const usable=item=>item&&typeof item.id==='string'&&['image','video','audio'].includes(item.mediaType)&&item.availability!=='missing';

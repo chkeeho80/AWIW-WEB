@@ -2,35 +2,28 @@ import {getLocale,t} from './i18n.js';
 import './locales/composer-voice.js';
 import './locales/voice-stage.js';
 import {restoreCharacterDraft} from './voice-audition.js';
+import {dialOf,directionEnglish,directionWords,restoreDial,VOICE_STARTS} from './voice-direction.js';
 const STORAGE = 'awiw.composer.voice.v1';
-const TTS_MODEL = 'qwen3-tts-custom-voice';
-const TTS_SMALL_MODEL = 'qwen3-tts-0.6b-custom-voice';
-const COSY_MODEL = 'cosyvoice3-0.5b';
-const COSY_PRESETS = ['ko-male','ko-female','en-male','en-female'];
+const TTS_MODEL = 'voxcpm2';
 const ASR_MODEL = 'qwen3-asr-0.6b';
 const WHISPER_MODEL = 'whisper-large-v3-turbo';
 const WRITING_LIMIT = 262144;
-const VOICES = ['sohee','ryan','aiden','vivian','serena','uncle_fu','dylan','eric','ono_anna'];
-const VOICE_META = {sohee:['female','Korean'],ryan:['male','English'],aiden:['male','English'],vivian:['female','Chinese'],serena:['female','Chinese'],uncle_fu:['male','Chinese'],dylan:['male','Chinese'],eric:['male','Chinese'],ono_anna:['female','Japanese']};
 const LANGUAGES = ['Korean','English','Chinese','Japanese','German','French','Russian','Portuguese','Spanish','Italian'];
 const tr = (key, values) => t('composerVoice.' + key, values);
 const copy = value => JSON.parse(JSON.stringify(value));
 const bounded = (value, max, fallback = '') => typeof value === 'string' ? value.slice(0,max) : fallback;
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value);
-const resultModel = job => ({'qwen3-tts-custom-voice':'Qwen3-TTS 1.7B','qwen3-tts-0.6b-custom-voice':'Qwen3-TTS 0.6B','cosyvoice3-0.5b':'CosyVoice3 0.5B','qwen3-asr-0.6b':'Qwen3-ASR 0.6B','whisper-large-v3-turbo':'Whisper large-v3-turbo'}[job?.settings?.modelId] || job?.settings?.modelId || (job?.kind==='tts'?'Qwen3-TTS 1.7B':'Qwen3-ASR 0.6B'));
+const modelNames = {'qwen3-tts-custom-voice':'Qwen3-TTS 1.7B','qwen3-tts-0.6b-custom-voice':'Qwen3-TTS 0.6B','cosyvoice3-0.5b':'CosyVoice3 0.5B','qwen3-asr-0.6b':'Qwen3-ASR 0.6B','whisper-large-v3-turbo':'Whisper large-v3-turbo'};
+// A model of the person's own goes by the name of its folder: voxcpm2:<folder>.
+const speechName = id => id === TTS_MODEL ? 'VoxCPM2' : String(id||'').replace(/^voxcpm2:/,'');
+const resultModel = job => modelNames[job?.settings?.modelId] || speechName(job?.settings?.modelId);
 const active = value => ['queued','running'].includes(value?.status);
 const hasSavedResult = job => Boolean(job?.saved?.workId || job?.saved?.assetId);
 const sttModel = value => value === WHISPER_MODEL ? WHISPER_MODEL : ASR_MODEL;
-const ttsModel = value => [TTS_SMALL_MODEL,'Qwen3-TTS-12Hz-0.6B-CustomVoice'].includes(value)?TTS_SMALL_MODEL:value===COSY_MODEL?COSY_MODEL:TTS_MODEL;
-const ttsLabel = value => tr(value===TTS_SMALL_MODEL?'smallTtsModel':value===COSY_MODEL?'cosyTtsModel':'defaultTtsModel');
+const ttsModel = value => typeof value === 'string' && value.startsWith(TTS_MODEL+':') ? bounded(value,140) : TTS_MODEL;
 const vs = (key, values) => t('voiceStage.' + key, values);
-const STARTERS = ['ad','docu','game','intro','book'];
-// Two ways to make a voice: the audio model reads the words at once; the video model finds a character's own voice.
-const WAYS = ['reader','character'];
 const clock = seconds => { const value = Math.max(0, Math.round(Number(seconds) || 0)); return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0'); };
-// Subtitles follow the written script. Without word timings the current line is
-// estimated from each sentence's share of the characters; the stage says so.
 export function whenLabel(made){
     if(!Number.isFinite(made))return '';
     const now=Date.now(),day=new Date();day.setHours(0,0,0,0);const locale=getLocale()==='ko'?'ko-KR':'en-US';
@@ -40,28 +33,10 @@ export function whenLabel(made){
     return new Date(made).toLocaleDateString(locale,{month:'numeric',day:'numeric'});
   }
 
-// Each voice gets its own bar signature (heights from its id), drawn in its own colours.
-export function voiceBars(id,count=5){
-  let hash=2166136261;for(const char of String(id||'voice'))hash=Math.imul(hash^char.charCodeAt(0),16777619);
-  const out=[];for(let index=0;index<count;index++){hash=Math.imul(hash^(hash>>>13),2654435761);out.push(.3+((hash>>>0)%71)/100);}
-  const top=Math.max(...out);return out.map(value=>Math.round(value/top*100)/100);
-}
-export function takeIdentity(job){
-    const speaker=job.settings?.voice||job.settings?.speaker||'',cosy=ttsModel(job.settings?.modelId||job.settings?.model)===COSY_MODEL;
-    return cosy?{id:'',name:job.referenceSource?.presetLabel||job.referenceSource?.name||tr('referenceAudio'),meta:[]}:{id:speaker,name:speakerName(speaker),meta:VOICE_META[speaker]||[]};
-  }
-
-export function voiceSentences(text) {
-  return String(text || '').split(/(?<=[.!?。！？…])\s+|\n+/).map(value => value.trim()).filter(Boolean);
-}
-export function voiceSentenceAt(sentences, fraction) {
-  const total = sentences.reduce((sum, value) => sum + value.length, 0);
-  if (!total) return 0;
-  let at = Math.max(0, Math.min(1, Number(fraction) || 0)) * total;
-  for (let index = 0; index < sentences.length; index++) { at -= sentences[index].length; if (at < 0) return index; }
-  return sentences.length - 1;
-}
-const defaults = () => ({text:'',language:getLocale() === 'ko' ? 'Korean' : 'English',speaker:getLocale() === 'ko' ? 'sohee' : 'ryan',instruct:'',seed:0,format:'wav',folder:'',model:TTS_MODEL,referenceText:'',sttLanguage:'Auto',sttModel:ASR_MODEL,way:'reader',character:restoreCharacterDraft()});
+const FIRST = 10;
+const defaults = () => ({text:VOICE_STARTS[FIRST][getLocale() === 'ko' ? 'textKo' : 'textEn'],dial:{...VOICE_STARTS[FIRST].dial},start:FIRST,direction:'',english:null,asRecorded:true,seed:0,takes:0,format:'wav',folder:'',model:TTS_MODEL,lora:'',referenceText:'',sttLanguage:'Auto',sttModel:ASR_MODEL,way:'reader',character:restoreCharacterDraft()});
+/** The line still is the example it came with, so nothing has been written yet. */
+export const exampleLine = draft => draft.start >= 0 && [VOICE_STARTS[draft.start]?.textKo,VOICE_STARTS[draft.start]?.textEn].includes(draft.text);
 
 export function safeVoiceMediaUrl(value) {
   if(typeof value !== 'string' || /[\\\u0000-\u001f]/.test(value))return '';
@@ -78,10 +53,25 @@ export function restoreVoiceDraft(value) {
   // Readiness explains the request limit instead of silently cutting the text.
   next.text = bounded(value.text,WRITING_LIMIT);
   next.model = ttsModel(value.modelId||value.model);
+  next.lora = bounded(value.lora,160);
   next.referenceText = bounded(value.referenceText,3000);
-  next.language = bounded(value.language,60,next.language);
-  next.speaker = bounded(value.speaker || value.voice,100,next.speaker);
-  next.instruct = bounded(value.instruct || value.instruction,500);
+  next.takes = Number.isInteger(value.takes) && value.takes > 0 && value.takes <= 4 ? value.takes : 0;
+  next.dial = restoreDial(value.dial);
+  next.start = object(value.dial) && VOICE_STARTS[value.start] ? value.start : -1;
+  if(object(value.dial)){
+    next.direction = bounded(value.direction,1000);
+    next.asRecorded = value.asRecorded !== false;
+    if(object(value.english) && value.english.of === next.direction.trim())next.english = {of:value.english.of,english:bounded(value.english.english,1000),...(object(value.english.look) ? {look:value.english.look} : {})};
+  }else{
+    // The settings of finished speech: what was sent goes back to the turned words it came from, or stays as written.
+    const sent = bounded(value.direction,1000),chosen = validId(value.referenceSourceId),dial = sent && dialOf(sent,chosen);
+    if(dial)next.dial = dial;
+    else{
+      next.direction = bounded(value.directionWords,1000) || sent || bounded(value.instruct || value.instruction,500);
+      if(sent)next.english = {of:next.direction.trim(),english:sent};
+    }
+    next.asRecorded = !sent && !next.direction;
+  }
   // Older saved work represents the automatic output folder by omitting this
   // field. Keep that representation so merely opening it preserves its manual
   // save receipt; choosing a folder creates the field through the usual input.
@@ -98,8 +88,7 @@ export function restoreVoiceDraft(value) {
 
 function restoreSource(value) {
   if(!object(value) || !validId(value.id))return null;
-  const attribution=object(value.attribution)?Object.fromEntries(Object.entries(value.attribution).filter(([key,item])=>/^[A-Za-z]{1,40}$/.test(key)&&typeof item==='string').map(([key,item])=>[key,bounded(item,2000)])):null;
-  return {id:value.id,name:bounded(value.name,300),url:safeVoiceMediaUrl(value.url),...(validId(value.assetId) ? {assetId:value.assetId} : {}),...(typeof value.revision === 'string' ? {revision:bounded(value.revision,100)} : {}),...(COSY_PRESETS.includes(value.presetId)?{presetId:value.presetId,presetLabel:bounded(value.presetLabel,300),referenceText:bounded(value.referenceText,3000),...(attribution?{attribution}:{})}:{})};
+  return {id:value.id,name:bounded(value.voice?.name||value.name,300),url:safeVoiceMediaUrl(value.url),...(validId(value.assetId) ? {assetId:value.assetId} : {}),...(typeof value.revision === 'string' ? {revision:bounded(value.revision,100)} : {}),...(value.referenceText ? {referenceText:bounded(value.referenceText,3000)} : {})};
 }
 function restoreReference(value,settings) {
   const restored=restoreSource(value);if(restored)return restored;
@@ -128,72 +117,65 @@ const folderInvalid=value=>/^(?:[A-Za-z]:|[\\/])|(?:^|[\\/])\.{1,2}(?:[\\/]|$)|[
 function microphoneError(code) {
   return tr(({UNSUPPORTED:'microphoneUnsupported',INSECURE_CONTEXT:'microphoneUnsupported',PERMISSION_DENIED:'microphoneDenied',DEVICE_NOT_FOUND:'microphoneMissing',DEVICE_UNAVAILABLE:'microphoneBusy',EMPTY_AUDIO:'microphoneEmpty'}[code])||'microphoneFailed');
 }
-export function safeVoiceSpeakerPreviewUrl(value){
-  return typeof value==='string'&&/^\/api\/voice\/(?:previews|presets)\/[A-Za-z0-9_-]{1,100}\/file$/.test(value)?value:'';
-}
-export function checkedVoicePreview(value,modelId,voice){
-    if(!value||!validId(value.id)||value.modelId!==modelId||value.voice!==voice||!['queued','running','complete','failed','cancelled'].includes(value.status))throw Error(tr('speakerPreviewFailed'));
-    return {...value,url:safeVoiceSpeakerPreviewUrl(value.url)};
-  }
-export function voicePreviewDelay(signal,pollMs=1000){
-    return new Promise(resolve=>{const done=()=>{clearTimeout(timer);signal.removeEventListener('abort',done);resolve(!signal.aborted);},timer=setTimeout(done,Math.max(100,pollMs));signal.addEventListener('abort',done,{once:true});if(signal.aborted)done();});
-  }
-export function voiceSpeakers(state){
-  const result=[],seen=new Set();
-  for(const value of state.speakers||[]){
-    const item=typeof value==='string'?{id:value}:value;if(!item||!validId(item.id)||seen.has(item.id))continue;
-    seen.add(item.id);const fallback=VOICE_META[item.id]||[],preview=item.preview&&typeof item.preview==='object'?item.preview:{};
-    const name=tr('speaker_'+item.id);result.push({id:item.id,label:typeof item.label==='string'&&item.label?item.label:name.startsWith('composerVoice.')?item.id:name.split(' · ')[0],gender:['male','female'].includes(item.gender)?item.gender:fallback[0]||'',nativeLanguage:item.nativeLanguage||fallback[1]||'',preview:{...preview,url:safeVoiceSpeakerPreviewUrl(preview.url),canGenerate:preview.canGenerate===undefined?state.ready:preview.canGenerate===true}});
-  }
-  if(validId(state.selected)&&!seen.has(state.selected))result.push({id:state.selected,label:state.selected,gender:'',nativeLanguage:'',unavailable:true,preview:{status:'missing',canGenerate:false,url:''}});
-  return result;
-}
-const speakerName=id=>{const value=tr('speaker_'+id);return value.startsWith('composerVoice.')?id:value.split(' · ')[0];};
 const asrName=id=>id===WHISPER_MODEL?'Whisper large-v3-turbo':'Qwen3-ASR 0.6B';
 export function voiceRuntime(catalog,id){
   if(id===WHISPER_MODEL)return catalog?.whisper;
   if(id===ASR_MODEL)return catalog?.stt||catalog?.asr;
-  const rows=Object.values(catalog?.ttsModels||{});
-  return rows.find(item=>item.modelId===id||item.id===id)||(id===TTS_MODEL?catalog?.tts:id===TTS_SMALL_MODEL?catalog?.tts06:catalog?.cosy);
+  return catalog?.ttsModels?.find(item=>item.modelId===id)||(id===TTS_MODEL?catalog?.tts:undefined);
 }
+/** What is said about the voice: in the person's own words, and the English that is sent (null while it is still to be put into English). */
+export function voiceDirection({draft,reference}){
+  const own=draft.direction.trim();
+  if(own)return {words:own,english:draft.english?.of===own?draft.english.english:/[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(own)?null:own};
+  if(reference&&draft.asRecorded)return {words:'',english:''};
+  return {words:directionWords(draft.dial,!!reference),english:directionEnglish(draft.dial,!!reference)};
+}
+export const voiceTakes=state=>state.draft.takes||(state.reference?2:4);
 export function voicePayload(state){
-    const kind=state.mode,cosy=state.draft.model===COSY_MODEL,settings=kind==='tts'?{modelId:state.draft.model,text:state.draft.text,language:state.draft.language,instruct:state.draft.model===TTS_MODEL?state.draft.instruct:'',seed:state.draft.seed,format:'wav',...(cosy?{referenceText:state.draft.referenceText}:{speaker:state.draft.speaker})}:{modelId:state.draft.sttModel,language:state.draft.sttLanguage};
-  return {kind,settings,...(kind==='stt'?{sourceId:state.source.id}:cosy?{referenceSourceId:state.reference.id}:{})};
+  if(state.mode==='stt')return {kind:'stt',settings:{modelId:state.draft.sttModel,language:state.draft.sttLanguage},sourceId:state.source.id};
+  const {draft,reference}=state,{words,english}=voiceDirection(state);
+  return {kind:'tts',takes:voiceTakes(state),settings:{modelId:draft.model,...(draft.lora?{lora:draft.lora}:{}),text:draft.text.trim(),direction:english||'',...(words&&words!==english?{directionWords:words}:{}),seed:draft.seed,format:'wav',...(reference?{referenceText:draft.referenceText}:{})},...(reference?{referenceSourceId:reference.id}:{})};
 }
 export function voiceInputIssue(state,runtime){
-    if(!runtime?.ready)return preparationReason(runtime);
-    const supportedLanguages=Array.isArray(runtime?.languages)?runtime.languages.map(value=>typeof value==='string'?value:value.id):[];
-    if(supportedLanguages.length&&!supportedLanguages.includes(state.mode==='tts'?state.draft.language:state.draft.sttLanguage)&&(state.mode!=='stt'||state.draft.sttLanguage!=='Auto'))return tr('unsupportedLanguage');
-    if(state.mode==='tts') {
-      if(!state.draft.text.trim())return tr('inputNeeded');
-      if(state.draft.text.length>(Number(runtime?.maxTextLength)||3000))return tr('textLimit',{count:(Number(runtime?.maxTextLength)||3000)});
-      if(!Number.isSafeInteger(state.draft.seed)||state.draft.seed<0||state.draft.seed>2147483647)return tr('seed');
-      if(state.draft.model===COSY_MODEL&&!state.reference)return tr('referenceNeeded');
-      if(state.draft.model===COSY_MODEL&&!state.draft.referenceText.trim())return tr((active(state.referenceAsr)||state.referenceAsr?.status==='submitting')?'referenceAsrRunning':'referenceTextNeeded');
-    } else if(!state.source)return tr('sourceNeeded');
-    return '';
+  if(!runtime)return tr(state.mode==='tts'&&state.draft.model!==TTS_MODEL?'modelGone':'setup');
+  if(!runtime.ready)return preparationReason(runtime);
+  if(state.mode==='stt'){
+    const languages=(runtime.languages||[]).map(value=>typeof value==='string'?value:value.id);
+    if(languages.length&&state.draft.sttLanguage!=='Auto'&&!languages.includes(state.draft.sttLanguage))return tr('unsupportedLanguage');
+    return state.source?'':tr('sourceNeeded');
+  }
+  const {draft}=state;
+  if(!draft.text.trim())return tr('inputNeeded');
+  if(draft.text.length>3000)return tr('textLimit',{count:3000});
+  if(!Number.isSafeInteger(draft.seed)||draft.seed<0||draft.seed>2147483647)return tr('seed');
+  if(draft.lora&&!runtime.loras?.some(item=>item.id===draft.lora))return tr('loraGone',{name:draft.lora});
+  if(state.reference&&!draft.referenceText.trim()&&draft.asRecorded&&!draft.direction.trim())
+    return tr(active(state.referenceAsr)||state.referenceAsr?.status==='submitting'?'referenceAsrRunning':'referenceTextNeeded');
+  return '';
 }
 export function voiceAsset(value,state){
-    const mode=value.kind==='stt'||value.mode==='stt'?'stt':'tts',next=freshVoice(state,mode),settings=value.settings||value.recipe?.settings||{},textImport=mode==='tts'&&typeof value.text==='string'&&!value.settings&&!value.recipe?.settings;
-    next.draft=restoreVoiceDraft(mode==='tts'?(textImport?{...state.draft,text:value.text}:settings):{...state.draft,sttLanguage:settings.language||'Auto',sttModel:sttModel(settings.modelId||settings.model)});
-    next.textSource=mode==='tts'?restoreTextSource(value.textSource,next.draft.text):null;
-    next.source=mode==='stt'?restoreSource(value.source||settings.source):null;
-    const reference=value.referenceSource||value.reference||settings.referenceSource||(mode==='tts'&&next.draft.model===COSY_MODEL?value.source:null);
-    next.reference=textImport?restoreReference(state.reference,state.draft):restoreReference(reference,settings);if(textImport)next.referenceChoice=state.referenceChoice;
-    if(mode==='stt'){next.transcript=bounded(value.text||value.transcript,64000);next.transcriptEdited=!!next.transcript;}
-    else if(typeof value.text==='string'&&!next.draft.text)next.draft.text=bounded(value.text,WRITING_LIMIT);
-    return {snapshot:next,title:bounded(value.title||value.name,160),sourceAssetId:mode==='stt'?bounded(value.assetId||value.source?.assetId,160):'',referenceAssetId:mode==='tts'&&next.draft.model===COSY_MODEL&&!next.reference?bounded(reference?.assetId,160):''};
+  const mode=value.kind==='stt'||value.mode==='stt'?'stt':'tts',next=freshVoice(state,mode),settings=value.settings||value.recipe?.settings,textImport=mode==='tts'&&typeof value.text==='string'&&!settings;
+  // Words brought in from elsewhere are said by the voice that is already here.
+  if(mode==='stt')Object.assign(next.draft,{sttLanguage:settings?.language||'Auto',sttModel:sttModel(settings?.modelId||settings?.model)});
+  else next.draft=restoreVoiceDraft(textImport?{...state.draft,text:value.text,start:-1}:settings||{});
+  if(mode==='tts'&&typeof value.text==='string'&&!next.draft.text)next.draft.text=bounded(value.text,WRITING_LIMIT);
+  next.textSource=mode==='tts'?restoreTextSource(value.textSource,next.draft.text):null;
+  next.source=mode==='stt'?restoreSource(value.source||settings?.source):null;
+  const reference=value.referenceSource||value.reference||settings?.referenceSource;
+  if(mode==='tts')next.reference=textImport?restoreReference(state.reference,state.draft):restoreReference(reference,settings);
+  if(mode==='stt'){next.transcript=bounded(value.text||value.transcript,64000);next.transcriptEdited=!!next.transcript;}
+  return {snapshot:next,title:bounded(value.title||value.name,160),sourceAssetId:mode==='stt'?bounded(value.assetId||value.source?.assetId,160):'',referenceAssetId:mode==='tts'&&!next.reference?bounded(reference?.assetId,160):''};
 }
 export function freshVoice(state,mode='tts'){
-  return ({mode:mode||state.mode,draft:{...defaults(),model:state.draft.model,language:state.draft.language,speaker:state.draft.speaker,instruct:state.draft.instruct,seed:state.draft.seed,sttLanguage:state.draft.sttLanguage,sttModel:state.draft.sttModel,way:state.draft.way||'reader',character:{...restoreCharacterDraft(),characterId:state.draft.character?.characterId||''}},textSource:null,source:null,reference:null,referenceChoice:'auto',transcript:'',transcriptEdited:false,transcripts:{},jobIds:[],selectedJobId:'',resultName:''});
+  const {model,lora,takes,sttLanguage,sttModel,way,character}=state.draft;
+  return {mode:mode||state.mode,draft:{...defaults(),model,lora,takes,sttLanguage,sttModel,way:way||'reader',character:{...restoreCharacterDraft(),characterId:character?.characterId||''}},textSource:null,source:null,reference:null,transcript:'',transcriptEdited:false,transcripts:{},jobIds:[],selectedJobId:'',resultName:''};
 }
-export function voiceWork(value){
-  const saved=value;
-  const state={mode:saved?.mode==='stt'?'stt':'tts',draft:restoreVoiceDraft(saved?.draft),source:restoreSource(saved?.source),reference:restoreReference(saved?.reference,saved?.draft),transcript:bounded(saved?.transcript,64000),transcriptEdited:saved?.transcriptEdited===true,transcripts:object(saved?.transcripts)?copy(saved.transcripts):{},jobIds:Array.isArray(saved?.jobIds)?saved.jobIds.filter(validId).slice(0,256):[],selectedJobId:validId(saved?.selectedJobId)?saved.selectedJobId:'',resultName:bounded(saved?.resultName,160)};
-  state.referenceAsr=restoreReferenceAsr(saved?.referenceAsr);state.referenceTextVersion=Number.isSafeInteger(saved?.referenceTextVersion)?saved.referenceTextVersion:0;state.referenceChoice=COSY_PRESETS.includes(saved?.referenceChoice)?saved.referenceChoice:saved?.referenceChoice==='custom'?'custom':state.reference?.presetId||(state.reference?'custom':'auto');
-  state.textSource=restoreTextSource(saved?.textSource);
-  return state;
+export function voiceWork(saved){
+  return {mode:saved?.mode==='stt'?'stt':'tts',draft:restoreVoiceDraft(saved?.draft),source:restoreSource(saved?.source),reference:restoreReference(saved?.reference,saved?.draft),
+    transcript:bounded(saved?.transcript,64000),transcriptEdited:saved?.transcriptEdited===true,transcripts:object(saved?.transcripts)?copy(saved.transcripts):{},
+    jobIds:Array.isArray(saved?.jobIds)?saved.jobIds.filter(validId).slice(0,256):[],selectedJobId:validId(saved?.selectedJobId)?saved.selectedJobId:'',resultName:bounded(saved?.resultName,160),
+    referenceAsr:restoreReferenceAsr(saved?.referenceAsr),referenceTextVersion:Number.isSafeInteger(saved?.referenceTextVersion)?saved.referenceTextVersion:0,textSource:restoreTextSource(saved?.textSource)};
 }
 
-export {STORAGE,TTS_MODEL,TTS_SMALL_MODEL,COSY_MODEL,COSY_PRESETS,ASR_MODEL,WHISPER_MODEL,WRITING_LIMIT,VOICES,VOICE_META,LANGUAGES,tr,copy,bounded,object,validId,resultModel,active,hasSavedResult,sttModel,ttsModel,ttsLabel,vs,STARTERS,WAYS,clock,restoreSource,restoreReference,restoreReferenceAsr,restoreTextSource,textSourceKey,prerequisiteStates,runtimePrerequisite,canPrepareRuntime,preparationReason,folderInvalid,microphoneError,speakerName,asrName};
+export {restoreReferenceAsr,restoreTextSource,STORAGE,TTS_MODEL,ASR_MODEL,WHISPER_MODEL,WRITING_LIMIT,LANGUAGES,tr,bounded,validId,resultModel,speechName,active,hasSavedResult,sttModel,vs,clock,restoreSource,restoreReference,textSourceKey,prerequisiteStates,runtimePrerequisite,canPrepareRuntime,preparationReason,folderInvalid,microphoneError,asrName};
 export const phase=job=>tr(({loading:'loading_model',decoding:'preparing'}[job?.phase]) || (job?.phase && ['loading_model','generating','transcribing','preparing','saving','normalizing'].includes(job.phase) ? job.phase : job?.status || 'ready'));

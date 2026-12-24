@@ -20,7 +20,7 @@ export function voiceTranscriptWork(value) {
 }
 const limits = value => Object.fromEntries(Object.entries(value || {}).slice(0, 40).filter(([key]) => /^[A-Za-z][A-Za-z0-9]*$/.test(key))
   .map(([key, val]) => [key, Number.isFinite(val) ? val : select(val, [], ['min', 'max', 'step', 'offset'])]));
-const strings = ['recipeId', 'mode', 'memoryMode', 'samplingProfileId', 'decodingProfileId', 'refImageSize', 'planning', 'format', 'language', 'keyscale', 'timesignature', 'engine', 'operation', 'modelId', 'voice', 'taskType', 'sourceAssetId', 'sourceRevision'];
+const strings = ['recipeId', 'mode', 'memoryMode', 'samplingProfileId', 'decodingProfileId', 'refImageSize', 'planning', 'format', 'language', 'keyscale', 'timesignature', 'engine', 'operation', 'modelId', 'lora', 'voice', 'taskType', 'sourceAssetId', 'sourceRevision'];
 const numbers = ['width', 'height', 'frames', 'fps', 'seed', 'steps', 'cfg', 'maxDuration', 'bpm', 'maskExpansion', 'feather', 'contextPadding', 'controlStrength', 'repaintingStart', 'repaintingEnd'];
 const contextFuseMethods = ['pyramid', 'relative', 'flat', 'overlap-linear'];
 function contextWindowsSettings(value) {
@@ -47,7 +47,7 @@ function contextWindowsSupport(value) {
 }
 export function composerSettings(value) {
   const result = { ...select(value, strings, numbers, ['generateAudio']) };
-  for (const key of ['prompt', 'negativePrompt', 'style', 'lyrics', 'text', 'instruction', 'replacementPrompt', 'scenePrompt', 'referenceText']) if (typeof value?.[key] === 'string') result[key] = text(value[key], key === 'lyrics' ? 50000 : 16000);
+  for (const key of ['prompt', 'negativePrompt', 'style', 'lyrics', 'text', 'instruction', 'direction', 'directionWords', 'replacementPrompt', 'scenePrompt', 'referenceText']) if (typeof value?.[key] === 'string') result[key] = text(value[key], key === 'lyrics' ? 50000 : 16000);
   for (const field of ['referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds']) if (Array.isArray(value?.[field])) result[field] = value[field].filter(id).slice(0, field === 'referenceSourceIds' ? 9 : 3);
   if (choice(value?.checkpoint)) result.checkpoint = value.checkpoint;
   if (value?.models) result.models = Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder'].filter(key => choice(value.models[key])).map(key => [key, value.models[key]]));
@@ -80,7 +80,7 @@ export function composerCatalog(value, input) {
     const profile = row => ({ ...select(row, ['id', 'modelId', 'name'], [], ['ready', 'available']), languages: safeChoices(row?.languages),
       voices: many(row?.voices, item => typeof item === 'string' ? item : select(item, ['id', 'name', 'gender', 'language']), 40) });
     result.ttsModels = many(value?.ttsModels, profile, 16);
-    for (const key of ['tts', 'tts06', 'cosy', 'stt', 'asr', 'whisper']) if (value?.[key]) result[key] = profile(value[key]);
+    for (const key of ['tts', 'stt', 'asr', 'whisper']) if (value?.[key]) result[key] = profile(value[key]);
     result.voicePresets = many(value?.voicePresets?.items || value?.voicePresets, row => select(row, ['id', 'name', 'language', 'gender'], ['duration']), 40);
     Object.assign(result, select(value, [], ['maxTranscriptionSeconds', 'maxSpeechCharacters', 'referenceMinSeconds', 'referenceMaxSeconds', 'activeRunCount']));
   }

@@ -6,11 +6,12 @@ import { createAtomicStateStore } from './atomic-state-store.mjs';
 import { createVideoAudioSources, VOICE_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
 import { voiceAudioGeneration } from './voice-assets.mjs';
 import { createVoicePresets } from './voice-presets.mjs';
-import { normalizeVoiceRequest, ttsModelId, TTS_DEFAULT, TTS_SMALL, TTS_REFERENCE } from './voice-request.mjs';
+import { normalizeVoiceRequest, speechModelId, SPEECH_TAKES, SPEECH_TEXT_LIMIT, DIRECTION_LIMIT } from './voice-request.mjs';
+import { createVoiceDirection } from './voice-direction.mjs';
+import { VOICE_REFERENCE_SECONDS } from './voice-runtime.mjs';
 import { voiceTranscriptionTiming } from './voice-transcription-timing.mjs';
 import { VOICE_ALIGNER_MODEL } from './voice-model-catalog.mjs';
 import { withStartupState } from './saved-work-startup.mjs';
-import { createVoicePreviews } from './voice-previews.mjs';
 import { createGalleryWaveforms, waveformBins } from './gallery-waveform.mjs';
 import { fail } from './app-error.mjs';
 import { caseKey as fold } from './file-paths.mjs';
@@ -72,14 +73,7 @@ async function copyResultBytes(input, output, existing = false) {
   if (!existing) await output.sync();
 }
 const active = run => ['queued', 'running'].includes(run.status);
-function ttsProfile(catalog, modelId) {
-  const profiles = Array.isArray(catalog.ttsModels) ? catalog.ttsModels : [];
-  const found = profiles.find(item => item?.modelId === modelId || item?.id === modelId);
-  if (found) return found;
-  if (modelId === TTS_DEFAULT) return catalog.tts?.modelId === undefined || catalog.tts.modelId === modelId ? catalog.tts : null;
-  const item = modelId === TTS_SMALL ? catalog.tts06 : modelId === TTS_REFERENCE ? catalog.cosy : null;
-  return item?.modelId === modelId ? item : null;
-}
+const speechProfile = (catalog, modelId) => (Array.isArray(catalog.ttsModels) ? catalog.ttsModels : [catalog.tts]).find(item => item?.modelId === modelId) || (modelId === speechModelId() ? catalog.tts : null);
 
 async function directoryAnchor(directory, create = true) {
   if (typeof directory !== 'string' || !path.isAbsolute(directory)) throw fail(500, 'Voice storage must use an absolute application directory.');
@@ -107,7 +101,7 @@ const VOICE_STATE_LIMIT_BYTES = 16 * 1024 * 1024, VOICE_STATE_HEADROOM_BYTES = 1
 
 // Voice is intentionally independent of Radio's cast/script contract. Its
 // immutable runs contain one utterance or one transcription and its source.
-export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, beforePreview = async () => {}, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {}, works = null } = {}) {
+export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, askAi = null, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {}, works = null } = {}) {
   if (typeof runtime?.inspect !== 'function' || typeof runtime?.synthesize !== 'function' || typeof runtime?.transcribe !== 'function') throw new TypeError('Voice requires speech synthesis and transcription runtime adapters.');
   const storage = await directoryAnchor(directory), outputs = await directoryAnchor(outputDirectory), results = await directoryAnchor(path.join(storage.root, 'results'));
   const uploads = await createVideoAudioSources({ directory: path.join(storage.root, 'sources'), maxBytes: VOICE_AUDIO_UPLOAD_LIMIT });
@@ -135,8 +129,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   const store = createAtomicStateStore({ path: statePath, initialState: state });
   let closed = false, draining = null, setupTask = null, setupController = null, setupState = { status: 'idle' };
   const controllers = new Map(), saves = new Map(), pending = new Set(), admittedSubmissions = new Map();
-  const previews = await createVoicePreviews({ directory: await directoryAnchor(path.join(storage.root, 'previews')), runtime, beforePreview,
-    isVoiceBusy: () => Boolean(setupTask) || state.runs.some(active), clock });
+  const inEnglish = createVoiceDirection({ ask: askAi });
   const waveformScratch = await directoryAnchor(path.join(storage.root, 'waveforms'));
   const waveforms = createGalleryWaveforms({ ...waveformOptions, scratchDir: waveformScratch.root, validateScratch: waveformScratch.guard });
   const stamp = () => new Date(clock()).toISOString();
@@ -145,7 +138,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   const track = work => { if (closed) return Promise.reject(fail(503, 'Voice is shutting down.')); const promise = Promise.resolve().then(work); pending.add(promise); promise.then(() => pending.delete(promise), () => pending.delete(promise)); return promise; };
   function findRun(id) { const run = uuid(id) && (state.runs.find(item => item.id === id) || (setupState.id === id ? setupState : null)); if (!run) throw fail(404, 'Voice run was not found.'); return run; }
   function findSource(id) { const source = uuid(id) && state.sources.find(item => item.id === id); if (!source) throw fail(404, 'Voice audio source was not found.'); return source; }
-  function publicSource(source) { const { uploadId, ...value } = source; return { ...structuredClone(value), url: `/api/voice/sources/${source.id}/file` }; }
+  function publicSource(source) { const { uploadId, ...value } = source; return { ...structuredClone(value), ...(source.voice ? { name: source.voice.name } : {}), url: `/api/voice/sources/${source.id}/file` }; }
   function publicRun(run) {
     const { copy, ...value } = run;
     delete value.saveTarget;
@@ -161,12 +154,20 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     try { await file.assertCurrent(); return { handle, mime: file.mimeType, cacheKey: source.revision }; } catch (error) { await handle.close(); throw error; }
   }
   async function putSource(body) {
-    if (!plain(body) || Object.keys(body).some(key => !['name', 'dataUrl', 'assetId', 'presetId'].includes(key))) throw fail(400, 'Choose an audio file, registered audio asset or bundled voice preset.');
-    let uploadBody = body, assetId, preset;
+    if (!plain(body) || Object.keys(body).some(key => !['name', 'dataUrl', 'assetId', 'presetId', 'runId'].includes(key))) throw fail(400, 'Choose an audio file, registered audio asset, finished speech or bundled voice preset.');
+    let uploadBody = body, assetId, preset, spoken;
     if (body.presetId !== undefined) {
       if (Object.keys(body).some(key => key !== 'presetId')) throw fail(400, 'Choose a bundled voice preset without another audio source or file path.');
       const bundled = await presets.load(body.presetId); preset = bundled.preset;
       uploadBody = { name: bundled.name, dataUrl: bundled.dataUrl };
+    }
+    if (body.runId !== undefined) {
+      if (Object.keys(body).some(key => key !== 'runId')) throw fail(400, 'Choose finished speech without another audio source.');
+      const run = findRun(body.runId), before = state.sources.find(source => source.runId === run.id);
+      if (before) return publicSource(before);
+      const opened = await openResult(run);
+      try { uploadBody = { name: filename(run.settings.text.slice(0, 40)) + '.wav', dataUrl: 'data:audio/wav;base64,' + (await opened.handle.readFile()).toString('base64') }; } finally { await opened.handle.close(); }
+      spoken = run;
     }
     if (body.assetId !== undefined) {
       if (typeof resolveAudioAsset !== 'function' || typeof body.assetId !== 'string' || !/^[a-zA-Z0-9_-]{1,160}$/.test(body.assetId) || body.dataUrl !== undefined) throw fail(400, 'Choose a registered audio asset without a file path.');
@@ -182,11 +183,28 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
       } finally { await handle.close(); }
       uploadBody = { name: resolved.filename, dataUrl: `data:${resolved.mimeType};base64,${bytes.toString('base64')}` }; assetId = body.assetId;
     }
-    const uploaded = await uploads.put('voice', uploadBody), source = { id: randomUUID(), uploadId: uploaded.source.uploadId, name: uploaded.filename, mimeType: uploaded.mimeType, size: uploaded.size, revision: uploaded.revision, createdAt: stamp(), ...(assetId ? { assetId } : {}),
+    const uploaded = await uploads.put('voice', uploadBody), source = { id: randomUUID(), uploadId: uploaded.source.uploadId, name: uploaded.filename, mimeType: uploaded.mimeType, size: uploaded.size, revision: uploaded.revision, createdAt: stamp(), ...(assetId ? { assetId } : {}), ...(spoken ? { runId: spoken.id, referenceText: spoken.settings.text, duration: spoken.result.duration } : {}),
       ...(preset ? { presetId: preset.id, presetLabel: preset.name, referenceText: preset.referenceText, language: preset.language, gender: preset.gender, duration: preset.duration, sha256: preset.sha256, attribution: structuredClone(preset.attribution) } : {}) };
     state.sources.push(source);
     try { await persist(); } catch (error) { state.sources.splice(state.sources.indexOf(source), 1); await uploads.discard('voice', source.uploadId).catch(() => {}); throw error; }
     return publicSource(source);
+  }
+  // A voice kept under a name, to go on speaking with: a finished voice, or a recording with the words said in it.
+  const voices = () => state.sources.filter(source => source.voice).sort((a, b) => b.voice.keptAt.localeCompare(a.voice.keptAt)).map(publicSource);
+  async function keepVoice(body) {
+    if (!plain(body) || Object.keys(body).some(key => !['runId', 'sourceId', 'name', 'referenceText'].includes(key)) || (body.runId === undefined) === (body.sourceId === undefined)) throw fail(400, 'Choose one finished speech or recording to keep as a voice.');
+    const name = text(body.name, 80, 'voice name').trim(), words = text(body.referenceText, 3000, 'reference transcript').trim();
+    if (!name) throw fail(400, 'Give the voice a name.');
+    const source = findSource(body.sourceId ?? (await putSource({ runId: body.runId })).id), before = structuredClone(source);
+    if (!words && !source.referenceText) throw fail(400, 'Enter the exact words spoken in the reference recording.');
+    source.voice = { name, keptAt: source.voice?.keptAt || stamp() }; if (words) source.referenceText = words;
+    try { await persist(); } catch (error) { delete source.voice; Object.assign(source, before); throw error; }
+    return publicSource(source);
+  }
+  // Only the name goes: works that spoke with it keep the recording they used.
+  async function dropVoice(id) {
+    const source = findSource(id); if (!source.voice) throw fail(404, 'This voice is not kept.');
+    delete source.voice; await persist(); await dropUnused([source]); return { id };
   }
   async function openResult(run) {
     if (run.kind !== 'tts' || run.status !== 'complete' || !run.result?.signature) throw fail(409, 'Complete speech generation before opening its audio.');
@@ -216,6 +234,8 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
         const outputPath = results.owned(run.id + '.wav');
         const reference = run.referenceSource ? await sourceFile(run.referenceSource) : null;
         await reference?.assertCurrent();
+        const { direction } = run.settings, said = direction ? (await inEnglish(direction, { signal: controller.signal })).english : '';
+        if (said !== direction) run.settings = { ...run.settings, direction: said, directionWords: run.settings.directionWords || direction };
         const generated = await runtime.synthesize({ ...structuredClone(run.settings), outputPath, ...(reference ? { referencePath: reference.path } : {}) }, { signal: controller.signal, onProgress });
         controller.signal.throwIfAborted();
         await reference?.assertCurrent();
@@ -226,7 +246,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
         run.result = { duration: generated.duration, sampleRate: generated.sampleRate, samples: generated.samples, modelId: generated.modelId || run.settings.modelId, signature: signature(info), ...(plain(generated.reference) ? { reference: structuredClone(generated.reference) } : {}), ...(plain(generated.audioProcessing) ? { audioProcessing: structuredClone(generated.audioProcessing) } : {}) };
       } else {
         const input = await sourceFile(run.source); await input.assertCurrent();
-        const generated = await runtime.transcribe({ ...structuredClone(run.settings), inputPath: input.path, maxDuration: run.purpose === 'reference' ? 30 : 600, ...(run.purpose === 'reference' ? { purpose: 'reference' } : {}) }, { signal: controller.signal, onProgress });
+        const generated = await runtime.transcribe({ ...structuredClone(run.settings), inputPath: input.path, maxDuration: run.purpose === 'reference' ? VOICE_REFERENCE_SECONDS[1] : 600, ...(run.purpose === 'reference' ? { purpose: 'reference' } : {}) }, { signal: controller.signal, onProgress });
         controller.signal.throwIfAborted(); await input.assertCurrent();
         if (generated.modelId !== run.settings.modelId) throw fail(502, 'The transcription runtime returned a different model. The requested model was preserved; choose it again after checking its setup.');
         run.result = { text: text(generated.text, 64000, 'transcription text'), language: text(generated.language, 40, 'detected language', run.settings.language), modelId: generated.modelId || run.settings.modelId, ...(Number.isFinite(generated.duration) ? { duration: generated.duration } : {}), timing: voiceTranscriptionTiming(run.settings.modelId) };
@@ -255,33 +275,32 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
         return publicRun(existing);
       }
     }
-    if (setupTask || previews.busy()) throw fail(409, 'Wait for Voice runtime or speaker preview preparation to finish before generating.');
-    const input = normalizeVoiceRequest(body), catalog = await runtime.inspect();
-    if (setupTask || previews.busy()) throw fail(409, 'Wait for Voice runtime or speaker preview preparation to finish before generating.');
-    const selected = input.kind === 'tts' ? ttsProfile(catalog, input.settings.modelId) : input.settings.modelId === 'whisper-large-v3-turbo' ? catalog.whisper : catalog.stt || catalog.asr;
+    if (setupTask) throw fail(409, 'Wait for Voice runtime preparation to finish before generating.');
+    const input = normalizeVoiceRequest(body), catalog = await runtime.inspect(), takes = input.kind === 'tts' && admission.takes || 1;
+    if (setupTask) throw fail(409, 'Wait for Voice runtime preparation to finish before generating.');
+    const selected = input.kind === 'tts' ? speechProfile(catalog, input.settings.modelId) : input.settings.modelId === 'whisper-large-v3-turbo' ? catalog.whisper : catalog.stt || catalog.asr;
     if (!selected?.ready) throw fail(409, selected?.reason || 'Install the selected Voice model from Model Hub before generating.');
-    if (input.kind === 'tts') {
-      if (Array.isArray(selected.languages) && !selected.languages.includes(input.settings.language)) throw fail(400, 'Choose a language supported by the selected speech model.');
-      const voices = Array.isArray(selected.voices) ? selected.voices.map(item => typeof item === 'string' ? item : item.id) : [];
-      if (input.settings.voice && voices.length && !voices.includes(input.settings.voice)) throw fail(400, 'Choose a preset voice supported by the selected speech model.');
-    }
-    if (state.runs.filter(active).length >= 8) throw fail(409, 'Wait for the queued Voice runs to finish before adding more.');
+    if (input.settings.lora && !selected.loras?.some(item => item.id === input.settings.lora)) throw fail(409, 'The chosen voice LoRA is no longer in the models folder. Choose another or go without one.');
+    if (state.runs.filter(active).length + takes > 8) throw fail(409, 'Wait for the queued Voice runs to finish before adding more.');
     // The history file must stay readable at the next start: keep room for the runs already queued to finish.
     if (Buffer.byteLength(JSON.stringify(state, null, 2)) > VOICE_STATE_LIMIT_BYTES - VOICE_STATE_HEADROOM_BYTES) throw fail(409, 'Voice history is full. No new Voice run was added; the existing history was kept.');
-    const run = { id: admission.requestId || randomUUID(), ...input, status: 'queued', phase: 'queued', createdAt: stamp(), updatedAt: stamp(),
-      ...(admission.requestId ? { mcpRequestFingerprint: admission.fingerprint } : {}) };
-    if (input.sourceId) { run.source = structuredClone(findSource(input.sourceId)); await sourceFile(run.source); }
+    const source = input.sourceId ? structuredClone(findSource(input.sourceId)) : null; let referenceSource = null;
+    if (source) await sourceFile(source);
     if (input.referenceSourceId) {
-      try { run.referenceSource = structuredClone(findSource(input.referenceSourceId)); await sourceFile(run.referenceSource); }
-      catch (error) { throw fail(error.statusCode || 409, 'The reference voice recording is missing or changed. Select its original audio again; no preset voice was substituted.'); }
+      try { referenceSource = structuredClone(findSource(input.referenceSourceId)); await sourceFile(referenceSource); }
+      catch (error) { throw fail(error.statusCode || 409, 'The reference voice recording is missing or changed. Select its original audio again; no other voice was substituted.'); }
     }
     if (closed) throw fail(503, 'Voice is shutting down.');
     await admission.assertExecutionAdmission?.();
     if (closed) throw fail(503, 'Voice is shutting down.');
-    if (previews.busy()) throw fail(409, 'Wait for speaker preview preparation to finish before generating.');
-    state.runs.push(run);
-    try { await persist(); } catch (error) { state.runs.splice(state.runs.indexOf(run), 1); throw error; }
-    observe(run); drain(); return publicRun(run);
+    const batchId = takes > 1 ? randomUUID() : '';
+    const runs = Array.from({ length: takes }, (_, index) => ({ id: admission.requestId || randomUUID(), ...structuredClone(input), ...(batchId ? { batchId, take: index + 1 } : {}), status: 'queued', phase: 'queued', createdAt: stamp(), updatedAt: stamp(),
+      ...(admission.requestId ? { mcpRequestFingerprint: admission.fingerprint } : {}), ...(source ? { source } : {}), ...(referenceSource ? { referenceSource } : {}) }));
+    // Another number, another person: the takes of one direction differ only in this.
+    if (batchId) runs.forEach((run, index) => { run.settings.seed = (run.settings.seed + index) % 2147483648; });
+    state.runs.push(...runs);
+    try { await persist(); } catch (error) { state.runs = state.runs.filter(run => !runs.includes(run)); throw error; }
+    runs.forEach(observe); drain(); return admission.takes ? runs.map(publicRun) : publicRun(runs[0]);
   }
   function submitAdmitted(body, admission) {
     if (!admission?.requestId) return submit(body, admission);
@@ -388,14 +407,16 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     for (const run of gone) await fs.unlink(results.owned(run.id + '.wav')).catch(error => { if (error.code !== 'ENOENT') throw error; });
     // The voice samples only those runs used go with them, unless a remaining run or a Voice work (kept or in the
     // trash) still names them. A sample that was never run stays in the list.
-    let kept = JSON.stringify(state.runs); if (works?.reminiqueWorks) await works.reminiqueWorks(collections => { kept += JSON.stringify(collections?.voice || null); });
     const used = new Set(gone.flatMap(run => [run.sourceId, run.referenceSourceId, run.source?.id]).filter(Boolean));
-    const samples = state.sources.filter(source => used.has(source.id) && !kept.includes(source.id));
-    if (samples.length) {
-      state.sources = state.sources.filter(source => !samples.includes(source)); await persist();
-      for (const source of samples) await uploads.discard('voice', source.uploadId).catch(error => { if (error.statusCode !== 404) console.error('AWIW could not remove a voice sample of a deleted work:', error.message); });
-    }
+    await dropUnused(state.sources.filter(source => used.has(source.id)));
     return gone.map(run => run.id);
+  }
+  async function dropUnused(sources) {
+    let kept = JSON.stringify(state.runs); if (works?.reminiqueWorks) await works.reminiqueWorks(collections => { kept += JSON.stringify(collections?.voice || null); });
+    const samples = sources.filter(source => !source.voice && !kept.includes(source.id));
+    if (!samples.length) return;
+    state.sources = state.sources.filter(source => !samples.includes(source)); await persist();
+    for (const source of samples) await uploads.discard('voice', source.uploadId).catch(error => { if (error.statusCode !== 404) console.error('AWIW could not remove a voice sample of a deleted work:', error.message); });
   }
   works?.followDeletedWorkRuns('voice', ids => track(() => forgetRuns(ids)));
   function saveOnce(id, body) {
@@ -404,20 +425,20 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   }
   async function setup(body) {
     if (!plain(body) || Object.keys(body).some(key => !['kind', 'modelId'].includes(key)) || !['tts', 'stt', 'aligner'].includes(body.kind)) throw fail(400, 'Choose the speech, transcription or lyric alignment runtime to prepare.');
-    const modelId = body.kind === 'tts' ? ttsModelId({ modelId: body.modelId }) : body.modelId || (body.kind === 'aligner' ? VOICE_ALIGNER_MODEL : 'qwen3-asr-0.6b');
+    const modelId = body.kind === 'tts' ? speechModelId({ modelId: body.modelId }) : body.modelId || (body.kind === 'aligner' ? VOICE_ALIGNER_MODEL : 'qwen3-asr-0.6b');
     if (body.kind === 'stt' && !['qwen3-asr-0.6b', 'whisper-large-v3-turbo'].includes(modelId)) throw fail(400, 'Choose a supported transcription runtime.');
     if (body.kind === 'aligner' && modelId !== VOICE_ALIGNER_MODEL) throw fail(400, 'Choose the supported lyric alignment runtime.');
     if (typeof runtime.setup !== 'function') throw fail(503, 'Voice runtime installation is unavailable.');
     if (setupTask) { if (setupState.kind !== body.kind || setupState.settings.modelId !== modelId) throw fail(409, 'Wait for the current Voice runtime setup to finish.'); return structuredClone(setupState); }
-    if (state.runs.some(active) || previews.busy()) throw fail(409, 'Wait for Voice generation or speaker preview preparation to finish before preparing its runtime.');
+    if (state.runs.some(active)) throw fail(409, 'Wait for Voice generation to finish before preparing its runtime.');
     const inventory=await runtime.inspect(),profile=body.kind==='tts'
-      ? (Array.isArray(inventory.ttsModels)?inventory.ttsModels.find(item=>item.modelId===modelId||item.id===modelId):null)||inventory[modelId==='cosyvoice3-0.5b'?'cosy':modelId==='qwen3-tts-0.6b-custom-voice'?'tts06':'tts']
+      ? speechProfile(inventory,modelId)
       : body.kind==='aligner' ? inventory.aligner : inventory[modelId==='whisper-large-v3-turbo'?'whisper':'stt']||inventory.asr;
     // Recheck admission after the read: two simultaneous preparation requests
     // must still share one operation, and new generation cannot be overlooked.
     if(closed)throw fail(503,'Voice is shutting down.');
     if(setupTask){if(setupState.kind!==body.kind||setupState.settings.modelId!==modelId)throw fail(409,'Wait for the current Voice runtime setup to finish.');return structuredClone(setupState);}
-    if(state.runs.some(active)||previews.busy())throw fail(409,'Wait for Voice generation or speaker preview preparation to finish before preparing its runtime.');
+    if(state.runs.some(active))throw fail(409,'Wait for Voice generation to finish before preparing its runtime.');
     const prerequisite=profile?.runtimePrerequisite;
     if(profile?.runtimeReady!==true&&prerequisite?.ready===false&&prerequisite.code===prerequisiteCode&&prerequisite.action==='openLauncher')
       throw Object.assign(fail(409,'Voice preparation needs a local ComfyUI Python runtime. Open Launcher to check ComfyUI preparation.'),{code:prerequisiteCode,action:'openLauncher',prerequisite});
@@ -450,7 +471,7 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     });
     return structuredClone(setupState);
   }
-  async function catalog() { const value = await previews.decorate(await runtime.inspect()); return { ...value, voicePresets: (await presets.list()).map(preset => ({ ...preset, ...(preset.ready ? { sampleUrl: `/api/voice/presets/${preset.id}/file` } : {}) })), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VOICE_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: 3000, referenceMinSeconds: 3, referenceMaxSeconds: 30, activeRunCount: state.runs.filter(active).length }; }
+  async function catalog() { const value = await runtime.inspect(); return { ...value, voicePresets: (await presets.list()).map(preset => ({ ...preset, ...(preset.ready ? { sampleUrl: `/api/voice/presets/${preset.id}/file` } : {}) })), setup: structuredClone(setupState), setupStatus: structuredClone(setupState), outputDirectory: outputs.root, output: { root: outputs.root, browseable: true, maxSubfolderLength: 180, formats: ['wav'] }, inputLimitBytes: VOICE_AUDIO_UPLOAD_LIMIT, maxTranscriptionSeconds: 600, maxSpeechCharacters: SPEECH_TEXT_LIMIT, maxDirectionCharacters: DIRECTION_LIMIT, maxTakes: SPEECH_TAKES, referenceMinSeconds: VOICE_REFERENCE_SECONDS[0], referenceMaxSeconds: VOICE_REFERENCE_SECONDS[1], voices: voices(), activeRunCount: state.runs.filter(active).length }; }
   async function measuredWaveform(kind, id, query, signal) {
     const entries = query instanceof URLSearchParams ? [...query] : Object.entries(query);
     if (entries.some(([key]) => key !== 'bins') || entries.length > 1) throw fail(400, 'Choose waveform bins only.');
@@ -469,17 +490,14 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   async function handle({ method, path: route, body = {},query = {}, signal }) {
     if (!route.startsWith('/api/voice/')) return null;
     if (route === '/api/voice/catalog' && method === 'GET') return { data: await track(catalog) };
-    if (route === '/api/voice/previews') {
-      if (method !== 'POST') throw fail(405, 'Use POST to prepare a speaker preview.');
-      return { status: 202, data: { preview: await track(() => previews.request(structuredClone(body))) } };
+    if (route === '/api/voice/direction' && method === 'POST') {
+      if (!plain(body) || Object.keys(body).some(key => key !== 'text')) throw fail(400, 'Send the voice direction as text.');
+      return { data: await track(() => inEnglish(body.text, { signal })) };
     }
-    const preview = /^\/api\/voice\/previews\/([a-f0-9]{64})(?:\/(file))?$/.exec(route);
-    if (preview) {
-      if (preview[2] && ['GET', 'HEAD'].includes(method)) return { file: await track(() => previews.open(preview[1])) };
-      if (!preview[2] && method === 'GET') return { data: { preview: previews.get(preview[1]) } };
-      if (!preview[2] && method === 'DELETE') return { data: { preview: previews.cancel(preview[1]) } };
-      throw fail(405, 'Use a supported speaker preview action.');
-    }
+    if (route === '/api/voice/voices' && method === 'GET') return { data: { items: voices() } };
+    if (route === '/api/voice/voices' && method === 'POST') return { status: 201, data: { voice: await track(() => keepVoice(structuredClone(body))) } };
+    const kept = /^\/api\/voice\/voices\/([^/]+)$/.exec(route);
+    if (kept && method === 'DELETE') return { data: await track(() => dropVoice(kept[1])) };
     const preset = /^\/api\/voice\/presets\/([a-z-]+)\/file$/.exec(route);
     if (preset && ['GET', 'HEAD'].includes(method)) return { file: await track(() => presets.open(preset[1])) };
     const waveform = /^\/api\/voice\/(runs|sources)\/([^/]+)\/waveform$/.exec(route);
@@ -520,7 +538,11 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
         }
         return { data: { items: [...state.runs].reverse().map(publicRun) } };
       }
-      if (method === 'POST' && !id) return { status: 202, data: { run: await track(() => submit(structuredClone(body))) } };
+      if (method === 'POST' && !id) {
+        const { takes = 1, ...request } = plain(body) ? body : {};
+        if (!Number.isInteger(takes) || takes < 1 || takes > SPEECH_TAKES) throw fail(400, `Ask for 1 to ${SPEECH_TAKES} takes.`);
+        const runs = await track(() => submit(structuredClone(request), { takes })); return { status: 202, data: { run: runs[0], runs } };
+      }
       if (method === 'GET' && id && !action) return { data: { run: publicRun(findRun(id)) } };
       if (method === 'DELETE' && id && !action) return { data: { run: await track(() => cancel(id)) } };
       if (method === 'POST' && action === 'cancel') return { data: { run: await track(() => cancel(id)) } };
@@ -531,6 +553,6 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     throw fail(404, 'Voice action was not found.');
   }
   await persist();
-  return { handle, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun).concat(previews.active()), activePreviews: previews.active, isBusy: () => Boolean(setupTask) || state.runs.some(active) || previews.busy(),
-    close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([previews.close(), waveforms.close(), ...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
+  return { handle, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), dropVoice: id => track(() => dropVoice(id)), isBusy: () => Boolean(setupTask) || state.runs.some(active),
+    close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([runtime.close?.(), waveforms.close(), ...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
 }

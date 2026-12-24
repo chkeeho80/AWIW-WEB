@@ -17,11 +17,13 @@ import {describeSavedWork} from '../../../shared/composer-work-summary.js';
 import {mountVoiceLightLine} from '../../../shared/voice-light-line.js';
 import {voiceMeter} from '../../../shared/voice-wave.js';
 import {koEn as k} from '../../../shared/i18n.js';
-import {tr,vs,voiceAsset,voiceSentences,voiceSentenceAt,phase,STORAGE,WRITING_LIMIT,freshVoice,textSourceKey,
-  takeIdentity,whenLabel,clock} from '../../../shared/voice-authoring.js';
+import {tr,vs,voiceAsset,phase,STORAGE,WRITING_LIMIT,freshVoice,textSourceKey,exampleLine,voiceDirection,active,
+  whenLabel,clock} from '../../../shared/voice-authoring.js';
+import {VOICE_STARTS} from '../../../shared/voice-direction.js';
 import {VoiceSession,type VoiceRun,type VoiceContext,type VoiceWork,type Purpose} from '../../data/create-voice.ts';
-import {VoiceSettings} from './settings.ts';
-import {casting,listen,playback,resultTools,welcome} from './stage.ts';
+import {chooseAudio as takeFile,voiceSettings} from './settings.ts';
+import {casting,listen,transcriptTools} from './pages.ts';
+import {VoiceStage,voiceName} from './stage.ts';
 import {voiceStyles} from './styles.ts';
 
 // The side an empty work was left on. Nothing is saved for a work with nothing in it, so this lasts as long as the page.
@@ -30,7 +32,6 @@ let left:VoiceWork['mode']|undefined;
 class CreateVoice extends AudioCreationScreen<VoiceSession> {
   protected readonly storageKey=STORAGE;
   static styles=[base,controls,createStyles,deckStyles,workStyles,waveStyles,railStyles,voiceStyles,restStyles];
-  private settings=new VoiceSettings();
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('voice',row));
   private opening=false;
@@ -38,7 +39,10 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
   private meter=voiceMeter();
   private waveform?:ReturnType<typeof audioWaveform>;
   private currentAudio?:HTMLAudioElement;
-  private caption=0;
+  private stageView=new VoiceStage(()=>this.root,()=>this.requestUpdate(),()=>this.write());
+  /** What stands in the direction box while the person is in it; the turned words are never put back under their hands. */
+  private typed?:string;
+  private waiting?:number;
   private get field(){return this.root.querySelector<HTMLTextAreaElement>('.prompt')}
   async start(ctx:VoiceContext,restoreCurrent=false){
     const initial:Partial<VoiceWork>=this.startAudio(ctx.storage);
@@ -49,12 +53,12 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       ...workGestures(ctx,()=>this.s.work,{show:this.menu.showOffer,prepare:(field,value)=>this.s.prepareSetting(field,value)}),
       hasLegacyWork:!!initial.draft,
       deferEmptyWork:true,saveSettingsOnlyDraft:false,
-      hasAuthoredContent:(v:VoiceWork)=>!!(v.draft?.text?.trim()||v.source||v.reference&&!v.reference.presetId||
+      hasAuthoredContent:(v:VoiceWork)=>!!(v.draft?.text?.trim()&&!exampleLine(v.draft)||v.draft?.direction?.trim()||v.source||v.reference||
         v.transcript?.trim()||v.jobIds?.length||v.draft?.character?.auditionId),
       getSnapshot:()=>this.s.work,createSnapshot:()=>freshVoice(this.s.work,this.s.work.mode),
       duplicateSnapshot:(v:VoiceWork)=>({...v,referenceAsr:null,jobIds:[],selectedJobId:'',transcripts:{},transcriptEdited:!!v.transcript}),
       applySnapshot:(v:VoiceWork)=>{
-        this.clear();this.s.dispose();this.recentRail.fold();this.rest.settle(this.root);this.deck.open=false;this.settings=new VoiceSettings();
+        this.clear();this.s.dispose();this.recentRail.fold();this.rest.settle(this.root);this.deck.open=false;
         this.s=new VoiceSession(ctx,v,paint,this.save);this.s.importing=this.opening;
         if(this.started)return this.s.start();
       },
@@ -72,66 +76,54 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       if(e.key==='Escape'){
         if(this.deck.open)this.deck.close();
         else if(this.s.peek){this.s.peek=undefined;paint()}
-      }else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&e.target===this.field){
-        e.preventDefault();this.submit();
-      }
+      }else if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&(e.target as Element).matches('.prompt,.how')){
+        e.preventDefault();void this.submit();
+      }else if(this.speaking&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!(e.target as Element).matches('input,textarea,select')&&this.stageView.key(this.s,e.key))e.preventDefault();
     },{signal});
+    window.addEventListener('resize',paint,{signal}); // The turned words are measured, so they are measured again.
     await mountCreationScreen(this.session,this.root,restoreCurrent,this.lifetime.signal);
     if(!this.isConnected)return;
     this.started=true;ctx.watch?.(()=>{if(!this.s.busy)void this.s.refresh()},signal);
     await this.s.start();await this.updateComplete;
   }
+  /** The page where a line is written and said (not the character's audition, not transcribing). */
+  private get speaking(){return this.s.tts&&!this.s.character}
+  private write(over=exampleLine(this.s.draft)){
+    const field=this.field;this.rest.wake();field?.focus();
+    if(over)field?.select();
+  }
   private pause(except?:HTMLMediaElement){
     for(const el of this.root.querySelectorAll<HTMLMediaElement>('audio,video'))if(el!==except)el.pause();
+    if(!except?.matches('[data-take]'))this.stageView.stop();
   }
   disconnectedCallback(){
     if(this.started)left=this.session.isTransient()?this.s.work.mode:undefined;
     super.disconnectedCallback();
   }
   protected clear(){
-    this.pause();this.meter.quiet();this.line?.dispose();this.line=undefined;
-    this.currentAudio?.removeEventListener('timeupdate',this.updateCaption);
-    this.waveform?.dispose();this.waveform=undefined;this.currentAudio=undefined;this.caption=0;
+    clearTimeout(this.waiting);this.typed=undefined;
+    this.pause();this.stageView.clear();this.meter.quiet();this.line?.dispose();this.line=undefined;
+    this.waveform?.dispose();this.waveform=undefined;this.currentAudio=undefined;
   }
-  private updateCaption=()=>{
-    const audio=this.currentAudio;if(!audio?.duration||!audio.hasAttribute('data-take'))return;
-    const next=voiceSentenceAt(voiceSentences(this.s.playingJob?.settings?.text),audio.currentTime/audio.duration);
-    if(next!==this.caption){this.caption=next;this.requestUpdate()}
-  };
   protected updated(){
-    const s=this.s,canvas=this.root.querySelector<HTMLCanvasElement>('canvas[data-voice-line]');
-    if(!this.started||!canvas||s.signal.aborted)return;
-    if(!this.deck.open){
-      for(const el of this.root.querySelectorAll<HTMLAudioElement>('.settings-pane audio'))if(!el.paused)el.pause();
-      if(s.previewId)s.clearPreview();
-    }
-    if(canvas.hidden||this.deck.open){
-      this.line?.dispose();this.line=undefined;
-    }else{
+    const s=this.s;if(!this.started||s.signal.aborted)return;
+    const main=this.root.querySelector<HTMLElement>('main');
+    if(this.speaking)this.stageView.updated(s,main);else main?.style.removeProperty('--voice-tint');
+    const canvas=this.root.querySelector<HTMLCanvasElement>('canvas[data-voice-line]');
+    if(!canvas||this.deck.open){this.line?.dispose();this.line=undefined}
+    else{
       this.line??=mountVoiceLightLine(canvas,{isMotionReduced:motionReduced});
-      const color=getComputedStyle(canvas).getPropertyValue('--voice-tint').trim();
       const playing=Array.from(this.root.querySelectorAll<HTMLMediaElement>('audio,video')).some(x=>!x.paused);
-      this.line.set({level:playing ? .85 : s.busy ? .45 : this.field?.value?.trim() ? .22 : .1,color});
+      this.line.set({level:playing ? .85 : s.busy ? .45 : .1,color:getComputedStyle(canvas).getPropertyValue('--voice-tint').trim()});
     }
     this.meter.follow(s.mic.getStream(),window,(level:number)=>this.line?.set({level}));
-    const audio=this.root.querySelector<HTMLAudioElement>('[data-take],[data-source]')||undefined;
-    if(this.currentAudio!==audio){
-      this.currentAudio?.pause();this.currentAudio?.removeEventListener('timeupdate',this.updateCaption);
-      this.currentAudio=audio;this.caption=0;this.requestUpdate();this.waveform?.dispose();this.waveform=undefined;
-      audio?.addEventListener('timeupdate',this.updateCaption);
-    }
-    if(!audio)return;
-    const src=s.work.source,job=s.playingJob;
-    if(s.tts&&job){
-      this.waveform??=audioWaveform(this.root,'voice',s.request,tr,undefined,
-        id=>'/api/voice/runs/'+encodeURIComponent(id)+'/waveform?bins=192');
-      this.waveform.update({assetId:job.id,revision:audio.src,sourceDuration:job.result?.duration,audio});
-    }else if(src){
-      this.waveform??=audioWaveform(this.root,'source',async url=>{
-        const shape=await s.peaks(url);return {peaks:shape?.values,duration:shape?.duration};
-      },tr,undefined,()=>src.url);
-      this.waveform.update({assetId:src.id,revision:src.revision||src.url,audio});
-    }
+    const audio=this.root.querySelector<HTMLAudioElement>('[data-source]')||undefined,src=s.work.source;
+    if(this.currentAudio!==audio){this.currentAudio?.pause();this.currentAudio=audio;this.waveform?.dispose();this.waveform=undefined}
+    if(!audio||!src)return;
+    this.waveform??=audioWaveform(this.root,'source',async url=>{
+      const shape=await s.peaks(url);return {peaks:shape?.values,duration:shape?.duration};
+    },tr,undefined,()=>src.url);
+    this.waveform.update({assetId:src.id,revision:src.revision||src.url,audio});
   }
   async openAsset(value:Record<string,unknown>){
     if(!this.started||!this.isConnected||this.opening||!value||typeof value!=='object')return false;
@@ -146,7 +138,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       const source=!existing&&assetId?await owner.importSource(assetId):null;
       if(owner.signal.aborted||this.s!==owner||!this.isConnected)return false;
       const prepared=!source?snapshot:sourceAssetId?{...snapshot,source}:
-        {...snapshot,reference:source,referenceChoice:source.presetId||'custom'};
+        {...snapshot,reference:source};
       const ok=existing?await this.session.openWork(existing.id):
         await this.session.createWork({snapshot:prepared,...(incoming.title?{title:incoming.title}:{})});
       if(!ok||this.s.signal.aborted)return false;
@@ -184,39 +176,71 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
       if(id&&s===this.s)await s.upload({assetId:id},purpose);
     }catch(e){s.fail(e)}
   };
+  // Speech stands in the rail as it was made: the takes of one press are one entry.
   private history(){
-    const s=this.s,own=s.tts?s.takes:s.jobs,others=s.tts?s.others:[];
+    const s=this.s;
+    const entry=(set:VoiceRun[],open:()=>void)=>{
+      const row=set[0],text=row.kind==='stt'?row.source?.name||tr('stt'):row.settings?.text?.trim()||row.id,done=set.filter(one=>one.status==='complete').length;
+      const detail=set.some(active)?phase(set.find(active)!):!done?phase(row):
+        [set.length>1?k(`${done}개`,`${done} takes`):row.result?.duration?clock(row.result.duration):'',whenLabel(Date.parse(row.createdAt||''))].filter(Boolean).join(' · ');
+      return {id:row.id,title:text,name:text,detail,pressed:set.some(one=>one.id===s.playingJob?.id),disabled:s.busy,open:()=>{this.pause();open()}};
+    };
+    const own=s.tts?s.batches:s.jobs.filter(job=>job.kind==='stt').map(job=>[job]),others=s.tts?s.otherBatches:[];
     if(s.character||!own.length&&!others.length)return nothing;
-    const list=(rows:VoiceRun[],other=false)=>rows.map((row,i)=>{
-        const voice=takeIdentity(row),take=tr('takeTitle',{number:rows.length-i});
-        const text=row.kind==='stt'?row.source?.name||tr('stt'):other?row.settings?.text?.trim()||voice.name:take+' · '+voice.name;
-        const sub=row.status==='complete'?[other?voice.name:'',row.result?.duration?clock(row.result.duration):'',whenLabel(Date.parse(row.createdAt||''))].filter(Boolean).join(' · '):phase(row);
-        return {id:row.id,title:row.settings?.text||row.source?.name||row.createdAt||'',name:text,detail:sub,pressed:s.playingJob?.id===row.id,disabled:s.busy,
-          open:()=>{this.pause();if(other){s.peek=row;s.paint()}else s.select(row)}};
-      });
-    return html`<aside class="history">${own.length?html`<p class="rail-title">${tr(s.tts?'takes':'history')}</p>${list(own).map(railResult)}`:nothing}
-      ${this.recentRail.view(list(others,true))}</aside>`;
+    return html`<aside class="history">${own.length?html`<p class="rail-title">${tr(s.tts?'takes':'history')}</p>${own.map(set=>railResult(entry(set,()=>s.select(set[0]))))}`:nothing}
+      ${this.recentRail.view(others.map(set=>entry(set,()=>{s.peek=set[0];s.paint()})))}</aside>`;
   }
-  private submit=()=>{
-    if(this.session.transitioning()||this.opening||this.s.busy||this.s.reason)return;
-    this.pause();this.rest.settle(this.root);this.s.clearPreview();void this.s.generate();
+  private submit=async()=>{
+    if(this.session.transitioning()||this.opening||this.s.busy||this.s.reason||this.s.peek)return;
+    this.pause();this.settleDirection();this.rest.settle(this.root);await this.s.generate();
   };
-  private dock(){
-    const s=this.s,d=s.draft,person=s.character&&s.cast.who(),source=s.work.textSource;
-    const hint=s.character?vs(person?'castLinePlaceholder':'castLinePlaceholderNone',{name:person?.name}):tr('textPlaceholder');
-    const error=s.error||s.historyError||(s.character&&s.cast.state.error)||(s.storageError&&tr('storageError'));
-    const status=error||(s.installing&&s.setupState?.message)||s.reason||(source&&s.tts?tr(source.type==='prompt'?'fromPrompt':'fromTranscript',{name:source.title}):'');
-    return html`<div class="dock" ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(!!(s.playingJob||s.running||s.work.jobIds?.length))}>
-      ${this.settings.view(s,this.deck,this.pick)}
-      ${s.tts?html`<textarea data-work-writing data-voice-field="text" class="prompt" rows="1" @focus=${this.rest.wake} aria-label=${tr('writing')}
+  // ---- the direction, in the person's own words or the turned ones
+  private directing=(e:Event)=>{
+    const s=this.s;this.typed=(e.currentTarget as HTMLTextAreaElement).value;s.direct(this.typed);
+    clearTimeout(this.waiting);this.waiting=window.setTimeout(()=>void s.translate(),1400);
+  };
+  private settleDirection=()=>{
+    clearTimeout(this.waiting);if(this.typed===undefined)return;
+    this.typed=undefined;this.requestUpdate();
+    if(this.s.draft.direction.trim())void this.s.translate();
+  };
+  private boxes(){
+    const s=this.s,d=s.draft,own=d.direction,{words}=voiceDirection(s.work),person=s.character&&s.cast.who();
+    const hint=s.character?vs(person?'castLinePlaceholder':'castLinePlaceholderNone',{name:person?.name}):k('무슨 말을 할까요?','What shall they say?');
+    return html`<label class="write"><span>${k('대사','Line')}</span><textarea data-work-writing data-voice-field="text" class="prompt" rows="1" @focus=${this.rest.wake} aria-label=${tr('writing')}
         .value=${live(d.text)} maxlength=${WRITING_LIMIT} placeholder=${hint} ?disabled=${s.casting}
-        @input=${(e:Event)=>{d.text=(e.currentTarget as HTMLTextAreaElement).value;s.change();this.line?.pulse(.13)}}></textarea>`:
-        html`<div class="hint"><span>${vs(s.work.source?'listenReadyHint':'listenLineHint')}</span>
+        @input=${(e:Event)=>{d.text=(e.currentTarget as HTMLTextAreaElement).value;this.stageView.stop();s.change();this.line?.pulse(.13)}}></textarea></label>
+      ${s.character?nothing:html`<label class="write directing"><span>${k('디렉션','Direction')}</span><textarea class="how" data-voice-field="direction" rows="1" maxlength="1000"
+        ?data-own=${!!own.trim()} aria-label=${k('누가 어떻게 말하는지','Who speaks and how')} ?disabled=${s.submitting}
+        placeholder=${s.work.reference?k('비워 두면 처음 말투 그대로예요','Left empty, it speaks just as recorded'):k('어떤 사람이 어떤 마음으로 말하나요?','Who is speaking, and in what mood?')}
+        .value=${live(this.typed??(own.trim()?own:words))} @focus=${(e:Event)=>{this.rest.wake();this.typed=(e.currentTarget as HTMLTextAreaElement).value}}
+        @input=${this.directing} @blur=${this.settleDirection}></textarea></label>`}`;
+  }
+  /** What goes to the model besides the line, word for word. */
+  private sent(){
+    const s=this.s,{english}=voiceDirection(s.work);
+    const text=english===null?s.asking?k('영어로 바꾸는 중','Putting it into English'):k('적은 디렉션을 영어로 바꿔서 보내요','Your direction is put into English first'):
+      english||k('없음. 고른 목소리의 녹음을 그대로 따라 해요','None. The recording is followed just as it is');
+    return html`<div class="sent" title=${english||''}><b>${k('보내는 디렉션','Direction sent')}</b> ${text}</div>`;
+  }
+  private dock(){
+    const s=this.s,source=s.work.textSource;
+    const error=s.error||s.historyError||(s.character&&s.cast.state.error)||(s.storageError&&tr('storageError'));
+    const status=error||(s.installing&&s.setupState?.message)||(s.asked||!this.speaking?s.reason:'')||(source&&s.tts?tr(source.type==='prompt'?'fromPrompt':'fromTranscript',{name:source.title}):'');
+    const example=!this.speaking||s.work.reference?nothing:html`<button type="button" ?disabled=${s.submitting} @click=${()=>{
+      const v=this.stageView;v.examples=v.examples==='ko'?'en':'ko';this.pause();
+      s.begin(s.draft.start>=0&&(v.examples==='ko'||VOICE_STARTS[s.draft.start].textEn)?s.draft.start:10,v.examples);this.requestUpdate();
+    }}>${this.stageView.examples==='ko'?k('영어 예시','English examples'):k('한국어 예시','Korean examples')}</button>`;
+    return html`<div class="dock" ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(!!(s.playingJob||s.running||s.work.jobIds?.length))}>
+      ${s.tts?this.boxes():html`<div class="hint"><span>${vs(s.work.source?'listenReadyHint':'listenLineHint')}</span>
           <button ?disabled=${s.busy||!s.micState.supported||!s.model?.ready} @click=${()=>s.record()}>${vs('listenLineRecord')}</button>
           <button ?disabled=${s.busy} @click=${()=>this.root.querySelector<HTMLInputElement>('[data-voice-file]')?.click()}>${vs('listenLineFile')}</button>
           <button ?disabled=${s.busy} @click=${()=>this.pick('source')}>${vs('listenLineAsset')}</button></div>`}
-      <footer>${s.installing&&typeof s.setupState?.progress==='number'?html`<progress max="1" value=${s.setupState.progress} aria-label=${tr('installing')}></progress>`:nothing}
-        <span role="status" class="status" title=${status} ?data-error=${!!error}>${status}</span>
+      <input type="file" accept="audio/*" hidden data-voice-reference-file @change=${(e:Event)=>takeFile(s,e,'reference')}>
+      <footer>${voiceSettings(s,this.deck,()=>this.root.querySelector<HTMLInputElement>('[data-voice-reference-file]')?.click(),this.pick,example)}
+        ${s.installing&&typeof s.setupState?.progress==='number'?html`<progress max="1" value=${s.setupState.progress} aria-label=${tr('installing')}></progress>`:nothing}
+        ${status||!this.speaking?html`<span role="status" class="status" title=${status} ?data-error=${!!error}>${status}</span>`:this.sent()}
+        ${s.asked&&this.speaking&&!s.model?.ready&&!s.busy?html`<button type="button" class="prepare" @click=${(e:Event)=>this.deck.show('',e.currentTarget as HTMLElement)}>${k('준비하기','Set up')}</button>`:nothing}
         <button class="save" data-save-work title=${k('작업 저장','Save work')} aria-label=${k('작업 저장','Save work')}
           ?disabled=${this.session.blocked()} @click=${()=>this.session.action('save','')}>
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linejoin="round"><path d="M4 3h12l5 5v13H4zM8 3v6h8V3M8 21v-8h9v8"/></svg>
@@ -225,28 +249,27 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
             @click=${()=>s.cancel()}>${tr('cancel')}</button>`:
           html`<button class="run" data-voice-action="generate" title=${s.reason}
             ?disabled=${!!s.peek||!!s.reason||s.busy||this.opening||this.session.transitioning()}
-            @click=${this.submit}>${s.character?s.cast.buttonLabel():tr(s.tts?'generate':'transcribe')}</button>`}
+            @click=${this.submit}>${s.character?s.cast.buttonLabel():s.tts?s.lanes.length?k('다시 만들기','Make again'):k('만들기','Make'):tr('transcribe')}</button>`}
       </footer>
     </div>`;
   }
   private stage(){
     const s=this.s,job=s.playingJob;
     const file=()=>this.root.querySelector<HTMLInputElement>('[data-voice-file]')?.click();
-    return html`<section class="studio"
-      @dragover=${(e:DragEvent)=>{if(!s.tts)e.preventDefault()}}
+    return html`<section class="studio" @click=${(e:Event)=>{if(!(e.target as Element).closest('button,.line,.own,a,input,textarea'))this.rest.settle(this.root)}}
+      @dragover=${(e:DragEvent)=>{if(!s.character)e.preventDefault()}}
       @drop=${(e:DragEvent)=>{
         e.preventDefault();const item=e.dataTransfer?.files[0];
-        if(!s.tts&&item&&!s.busy&&!this.deck.open)void s.upload(item,'source');
+        if(!s.character&&item&&!s.busy&&!this.deck.open)void s.upload(item,s.tts?'reference':'source');
       }}>
       <nav class="modes" aria-label=${tr('title')}>${(['tts','stt'] as const).map(id=>html`<button data-voice-action="mode"
         data-value=${id} aria-pressed=${s.work.mode===id} ?disabled=${s.busy}
         @click=${()=>{this.pause();this.deck.open=false;s.mode(id)}}>${tr(id)}</button>`)}</nav>
-      <div class="scroll" ?inert=${this.deck.open}><div class="scene">
-        <canvas data-voice-line ?hidden=${s.character?!!s.cast.who():s.tts?!!job&&job!==s.running:!!(job||s.work.source)} aria-hidden="true"></canvas>
-        ${s.character?casting(s):!s.tts?keyed(s.work.source?.id,listen(s,file,()=>this.pick('source'),this.read,this.copy)):
-          job?keyed(job.id,playback(s,job,this.caption,this.currentAudio)):welcome(s,()=>this.field?.focus())}
-        ${!s.character&&job?resultTools(s,job,()=>this.show(job)):nothing}
-      </div></div>
+      <div class="scroll" ?inert=${this.deck.open}>${this.speaking?this.stageView.view(s,one=>{this.pause();void s.goOn(one,voiceName(s,one)).then(()=>this.write(true))},one=>void this.show(one)):html`<div class="scene">
+        ${(s.character?s.cast.who():job||s.work.source)?nothing:html`<canvas data-voice-line aria-hidden="true"></canvas>`}
+        ${s.character?casting(s):keyed(s.work.source?.id,listen(s,file,()=>this.pick('source'),this.read,this.copy))}
+        ${!s.tts&&job?transcriptTools(s,job,()=>this.show(job)):nothing}
+      </div>`}</div>
       ${this.history()}
     </section>`;
   }
@@ -254,8 +277,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
     const s=this.s;
     if(!s||!this.session)return nothing;
     if(!this.started)return html`<p role="status">${k('음성 작업을 불러오는 중…','Loading voice work…')}</p>`;
-    const tint=s.character?'character':!s.tts?'listen':s.playingJob?(takeIdentity(s.playingJob).id||'clone'):s.cosy?'clone':s.draft.speaker;
-    return html`<main data-color=${tint}>
+    return html`<main data-color=${s.character?'character':s.tts?'':'listen'}>
       ${this.menu.view(this.session,true,false,'voice')}
       ${keyed(s,this.stage())}${this.dock()}
     </main>`;

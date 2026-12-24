@@ -3,33 +3,25 @@ import { caseKey } from './file-paths.mjs';
 
 // This is the shared model layout, not an inference runtime. The Hub, indexed
 // asset library and Voice runtime must agree on what constitutes one model.
-export const VOICE_TTS_MODEL = 'qwen3-tts-custom-voice';
-export const VOICE_TTS_SMALL_MODEL = 'qwen3-tts-0.6b-custom-voice';
-export const VOICE_COSY_MODEL = 'cosyvoice3-0.5b';
+export const VOICE_TTS_MODEL = 'voxcpm2';
 export const VOICE_ASR_MODEL = 'qwen3-asr-0.6b';
 export const VOICE_ALIGNER_MODEL = 'qwen3-forced-aligner-0.6b';
 export const VOICE_WHISPER_MODEL = 'whisper-large-v3-turbo';
 const definitions = [
-  ['tts', VOICE_TTS_MODEL, VOICE_TTS_MODEL, 'tts', 'Qwen3-TTS-12Hz-1.7B-CustomVoice', 'Qwen3-TTS · 1.7B CustomVoice'],
-  ['tts06', VOICE_TTS_SMALL_MODEL, VOICE_TTS_SMALL_MODEL, 'tts', 'Qwen3-TTS-12Hz-0.6B-CustomVoice', 'Qwen3-TTS · 0.6B CustomVoice'],
-  ['cosy', VOICE_COSY_MODEL, VOICE_COSY_MODEL, 'tts', 'Fun-CosyVoice3-0.5B-2512', 'CosyVoice3 · 0.5B Reference Voice'],
+  ['tts', VOICE_TTS_MODEL, VOICE_TTS_MODEL, 'tts', 'VoxCPM2', 'VoxCPM2'],
   ['asr', VOICE_ASR_MODEL, 'qwen3-asr-06b', 'asr', 'Qwen3-ASR-0.6B', 'Qwen3-ASR · 0.6B'],
   ['aligner', VOICE_ALIGNER_MODEL, VOICE_ALIGNER_MODEL, 'asr', 'Qwen3-ForcedAligner-0.6B', 'Qwen3 ForcedAligner · 0.6B'],
   ['whisper', VOICE_WHISPER_MODEL, VOICE_WHISPER_MODEL, 'asr', 'whisper-large-v3-turbo', 'Whisper · large-v3-turbo'],
 ];
 export const VOICE_MODEL_DEFINITIONS = Object.freeze(definitions.map(([kind, modelId, bundleId, role, directory, label]) => Object.freeze({ kind, modelId, bundleId, role, directory, label })));
-const cosyFiles = ['CosyVoice-BlankEN/config.json','CosyVoice-BlankEN/generation_config.json','CosyVoice-BlankEN/merges.txt','CosyVoice-BlankEN/model.safetensors','CosyVoice-BlankEN/tokenizer_config.json','CosyVoice-BlankEN/vocab.json','campplus.onnx','config.json','configuration.json','cosyvoice3.yaml','flow.pt','hift.pt','llm.pt','speech_tokenizer_v3.onnx'];
 export function voiceModelFiles(kind) {
   if (!VOICE_MODEL_DEFINITIONS.some(item => item.kind === kind)) return [];
-  if (kind === 'cosy') return [...cosyFiles];
-  return ['config.json','generation_config.json','preprocessor_config.json','tokenizer_config.json','vocab.json','merges.txt','model.safetensors',...(['tts','tts06'].includes(kind)?['speech_tokenizer/config.json','speech_tokenizer/configuration.json','speech_tokenizer/preprocessor_config.json','speech_tokenizer/model.safetensors']:kind==='whisper'?['tokenizer.json','special_tokens_map.json','normalizer.json','added_tokens.json']:['chat_template.json'])];
+  if (kind === 'tts') return ['config.json','tokenizer.json','tokenizer_config.json','special_tokens_map.json','model.safetensors','audiovae.pth'];
+  return ['config.json','generation_config.json','preprocessor_config.json','tokenizer_config.json','vocab.json','merges.txt','model.safetensors',...(kind==='whisper'?['tokenizer.json','special_tokens_map.json','normalizer.json','added_tokens.json']:['chat_template.json'])];
 }
 export function voiceModelFileRole(relativePath) {
-  if (relativePath.startsWith('speech_tokenizer/') || relativePath === 'speech_tokenizer_v3.onnx') return 'tokenizer';
-  if (relativePath === 'campplus.onnx') return 'encoder';
-  if (relativePath === 'hift.pt') return 'vocoder';
-  if (['model.safetensors','flow.pt','llm.pt','CosyVoice-BlankEN/model.safetensors'].includes(relativePath)) return 'model';
-  return 'config';
+  if (relativePath === 'audiovae.pth') return 'vocoder';
+  return relativePath === 'model.safetensors' ? 'model' : 'config';
 }
 
 // A .pt filename, a generic model.safetensors name, or a broad tts folder is

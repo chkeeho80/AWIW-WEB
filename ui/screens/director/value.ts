@@ -29,14 +29,13 @@ export class CardValue extends LitElement {
     button:hover b { color: var(--canvas-accent); }
     :host([differs]) b { color: var(--canvas-warm); }
     input { width: 5em; padding: 0; border: 0; border-radius: var(--radius-4); outline: none; background: var(--canvas-hover); color: var(--canvas-ink); line-height: 1.15; }
-    .menu { position: absolute; z-index: var(--layer-canvas-menu); left: calc(var(--u) * -.8); top: 100%; min-width: 100%; max-height: calc(var(--u) * 20); margin-top: calc(var(--u) * .3); padding: calc(var(--u) * .4); overflow: auto; scrollbar-width: thin; border-radius: var(--radius-open-field); background: var(--canvas-panel); box-shadow: var(--shadow-open-menu); }
+    button[popovertarget] { anchor-name: --value; }
+    /* (A native popover: the card's own scrolling column would cut it off.) */
+    .menu { position-anchor: --value; position-try-fallbacks: flip-block; inset: auto; top: anchor(bottom); left: anchor(left); min-width: anchor-size(width); max-height: calc(var(--u) * 20); margin: calc(var(--u) * .3) 0 calc(var(--u) * .3) calc(var(--u) * -.8); border: 0; color: inherit; padding: calc(var(--u) * .4); overflow: auto; scrollbar-width: thin; border-radius: var(--radius-open-field); background: var(--canvas-panel); box-shadow: var(--shadow-open-menu); }
     .menu button { width: 100%; padding: calc(var(--u) * .45) var(--u); border-radius: var(--radius-open-small); font-size: var(--font-size-open-small); font-weight: var(--weight-medium); white-space: nowrap; }
     .menu button:hover, .menu [aria-selected=true] { background: var(--canvas-hover); }
   `];
-  constructor() { super(); this.held = null; }
-  connectedCallback() { super.connectedCallback(); addEventListener('pointerdown', this.#outside, true); }
-  disconnectedCallback() { super.disconnectedCallback(); removeEventListener('pointerdown', this.#outside, true); }
-  #outside = (event: Event) => { if (this.open && !event.composedPath().includes(this)) this.open = false; };
+  constructor() { super(); this.held = null; this.addEventListener('keydown', event => { if (this.open && event.key === 'Escape') event.stopPropagation(); }); }
   #give(value: string | number) { this.held = null; if (String(value) !== String(this.value)) emit(this, 'value', value); }
   #fit(value: number) { const { min, max, by } = this.range!, places = String(by).split('.')[1]?.length || 0; return Number(Math.min(max, Math.max(min, min + Math.round((value - min) / by) * by)).toFixed(places)); }
   #down = (event: PointerEvent) => {
@@ -56,12 +55,13 @@ export class CardValue extends LitElement {
     else if (this.range && event.key === 'Enter') { event.preventDefault(); this.#type(); }
   };
   #typeKeys = (event: KeyboardEvent) => { event.stopPropagation(); if (event.key === 'Escape') { this.typing = false; } else if (event.key === 'Enter') (event.target as HTMLElement).blur(); };
+  #pick = (value: string) => () => { this.renderRoot.querySelector<HTMLElement>('.menu')!.hidePopover(); this.#give(value); };
   render() {
     const said = this.held !== null ? String(this.held) : this.shown || String(this.value ?? '');
     if (this.typing) return html`<small>${this.label}</small><input inputmode="decimal" aria-label=${this.label} .value=${String(this.value ?? '')} @blur=${this.#typed} @keydown=${this.#typeKeys}>`;
     if (this.range) return html`<button type="button" class="number" role="slider" aria-label=${this.label} aria-valuemin=${this.range.min} aria-valuemax=${this.range.max} aria-valuenow=${Number(this.value) || this.range.min} aria-valuetext=${said} title=${say('dragHint')} @pointerdown=${this.#down} @keydown=${this.#keys}><small>${this.label}</small><b>${said}</b></button>`;
-    return html`<button type="button" aria-haspopup="listbox" aria-expanded=${Boolean(this.open)} title=${say('pickHint')} @click=${() => { this.open = !this.open; }}><small>${this.label}</small><b>${said}</b></button>
-      ${this.open ? html`<div class="menu" role="listbox">${this.choices!.map(row => html`<button type="button" role="option" aria-selected=${row.value === String(this.value)} @click=${() => { this.open = false; this.#give(row.value); }}>${row.label}</button>`)}</div>` : ''}`;
+    return html`<button type="button" popovertarget="menu" aria-haspopup="listbox" aria-expanded=${Boolean(this.open)} title=${say('pickHint')}><small>${this.label}</small><b>${said}</b></button>
+      <div id="menu" class="menu" popover @toggle=${(event: ToggleEvent) => { this.open = event.newState === 'open'; }}><div role="listbox" aria-label=${this.label}>${this.choices!.map(row => html`<button type="button" role="option" aria-selected=${row.value === String(this.value)} @click=${this.#pick(row.value)}>${row.label}</button>`)}</div></div>`;
   }
 }
 customElements.define('awiw-card-value', CardValue);

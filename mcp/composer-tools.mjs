@@ -67,8 +67,9 @@ const editSettings = z.strictObject({
     context.addIssue({ code: 'custom', path: ['controlStrength'], message: 'Only Union supports a custom positive control strength. Omit this setting for FLUX.3 or Qwen reference editing.' });
   }
 });
-const voiceSettings = z.strictObject({ modelId: text(100).optional(), text: text(3000).optional(), language: text(40).optional(), voice: text(40).optional(),
-  instruction: text(500).optional(), seed: integer.optional(), referenceText: text(3000).optional() });
+const voiceSettings = z.strictObject({ modelId: text(130).optional(), lora: text(160).optional(), text: text(3000).optional(),
+  direction: text(1000).describe('For speech: who speaks and how, in English, e.g. "A woman in her sixties with a small, hoarse voice, tired but smiling, very slowly". Without a reference it makes a new voice; with one it keeps that voice and changes only the manner. Other languages are put into English by the app AI.').optional(),
+  language: text(40).describe('For transcription only.').optional(), seed: integer.max(2147483647).optional(), referenceText: text(3000).optional() });
 export const composerSchemas = Object.freeze({
   video: z.strictObject({ ...environmentFields, requestId, settings: videoSettings, name: name.optional(),
     sourceAssetId: identifier.optional(), lastAssetId: identifier.optional(), referenceAssetIds: z.array(identifier).min(1).max(9).optional(), guideAssetId: identifier.optional() }),
@@ -76,7 +77,7 @@ export const composerSchemas = Object.freeze({
   'image-edit': z.strictObject({ ...environmentFields, requestId, settings: editSettings, name: name.optional(), assetId: identifier,
     selection: box, referenceAssetId: identifier.optional() }),
   voice: z.strictObject({ requestId, kind: z.enum(['tts', 'stt']), settings: voiceSettings, name: name.optional(),
-    sourceAssetId: identifier.optional(), referenceAssetId: identifier.optional(), presetId: identifier.optional() }),
+    sourceAssetId: identifier.optional(), referenceAssetId: identifier.optional(), presetId: identifier.optional(), voiceId: identifier.optional() }),
 });
 // Sound effects run on the Music Composer's Stable Audio 3 recipe; the sfx tools
 // fix that recipe so a sound request can never start a song.
@@ -91,7 +92,7 @@ const descriptions = {
   video: 'Video Composer, including recipe-supported registered image, video and audio references. This creates one video, not a Music Video work, Director project or automatic continuation.',
   music: 'Music Composer with its installed YuE2 or ACE-Step engine. ACE Repaint edits a registered sourceAssetId over repaintingStart/repaintingEnd seconds; maxDuration is the final total duration, including an extension when the live recipe.repaint.extend capability allows it. Read recipe.repaint.ready before editing. Keep original audio outside the edit range; never substitute a fresh song or a same-seed longer rerun for a source-preserving repair. Existing source audio and prior results remain unchanged.',
   'image-edit': 'Image Composer editing of an existing image asset and an explicit pixel rectangle. The existing crop, mask and compositing path preserves the original image. Normally omit optional region/control fields to use the editor defaults; custom controlStrength is Union-only, and explicit contextPadding is 32–512 px, never zero.',
-  voice: 'Voice Composer for one speech utterance or one transcription. Use bundled voice preset IDs or registered audio assets; no microphone access or automatic translation.',
+  voice: 'Voice Composer for one speech utterance or one transcription. Speech (VoxCPM2) takes the exact words in settings.text and an English settings.direction saying who speaks and how. To keep one voice over several lines give one reference: voiceId (a kept voice from voice_voices_list), a registered audio asset or a bundled preset. With a reference and no direction it speaks just as the recording does and needs settings.referenceText, the exact words said in it. Each new seed without a reference is a different voice, so make several requests to let the user choose. No microphone access.',
 };
 
 // Capability selection happens centrally. These definitions never grant their

@@ -52,7 +52,7 @@ export function createMcpAssets({ gallery, readRecordedComposerAsset, loadSharp 
           : source.id !== undefined ? { kind: 'cached-source', sourceId: source.id, revision: source.revision }
           : { kind: 'asset', assetId: source.assetId, revision: source.revision });
       }
-      return { kind: 'voice', settings, ...(referenceInput ? { referenceInput } : {}) };
+      return { kind: 'voice', settings, ...(voiceReferenceRequired(settings) ? { referenceInput: referenceInput || null } : {}) };
     }
     if (detail.mediaType === 'audio' && detail.musicGeneration?.settings) return { kind: 'music', settings: detail.musicGeneration.settings };
     if (detail.mediaType === 'audio' && metadata.music?.settings) return { kind: 'music', settings: metadata.music.settings };

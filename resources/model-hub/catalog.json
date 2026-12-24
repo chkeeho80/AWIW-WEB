@@ -4420,29 +4420,29 @@
       ]
     },
     {
-      "id": "qwen3-tts-custom-voice",
-      "name": "Qwen3-TTS · 1.7B CustomVoice",
-      "family": "Qwen3-TTS",
+      "id": "voxcpm2",
+      "name": "VoxCPM2",
+      "family": "VoxCPM",
       "role": "speechGeneration",
-      "summary": "Complete official Qwen3-TTS 1.7B CustomVoice snapshot, including the speech tokenizer. Voice composer uses an isolated local Python runtime; Radio also requires its optional Comfy speech nodes. Apache-2.0.",
+      "summary": "Official VoxCPM2 speech model: makes a new voice from a written direction, or speaks with the voice of a recording, in 30 languages. Voice, Home and Canvas use it through the app's own isolated Python runtime. Apache-2.0.",
       "translations": {
         "ko": {
-          "summary": "공식 Qwen3-TTS 1.7B CustomVoice 전체 묶음입니다. 음성 컴포저에서는 별도 로컬 Python 실행 환경을 사용하고, 라디오에서는 선택 음성 노드도 필요합니다. Apache-2.0."
+          "summary": "공식 VoxCPM2 음성 모델입니다. 글로 적은 디렉션으로 새 목소리를 만들거나 녹음 속 목소리로 말하며, 30개 언어를 씁니다. 음성 만들기, 홈, 캔버스가 앱의 별도 Python 실행 환경에서 함께 사용합니다. Apache-2.0."
         }
       },
       "sources": [
         {
           "id": "official",
-          "label": "Qwen · Qwen3-TTS 1.7B CustomVoice",
-          "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/tree/0c0e3051f131929182e2c023b9537f8b1c68adfe"
+          "label": "OpenBMB · VoxCPM2",
+          "url": "https://huggingface.co/openbmb/VoxCPM2/tree/7936080b41163874f38610f46f438e2c0757f9fd"
         }
       ],
       "dependencies": [
         {
-          "label": "Prepare the isolated speech runtime in Voice composer. Models already installed in registered folders are reused.",
+          "label": "Prepare the speech runtime in Create › Voice. Models already installed in registered folders are reused.",
           "translations": {
             "ko": {
-              "label": "음성 컴포저에서 별도 음성 실행 환경을 준비하세요. 등록된 폴더의 기존 모델은 재사용합니다."
+              "label": "만들기 › 음성에서 음성 실행 환경을 준비하세요. 등록된 폴더의 기존 모델은 재사용합니다."
             }
           }
         }
@@ -4457,7 +4457,7 @@
             }
           },
           "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "directory": "VoxCPM2",
           "required": true,
           "defaultVariantId": "official",
           "variants": [
@@ -4470,13 +4470,13 @@
                 }
               },
               "filename": "config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "repo": "openbmb/VoxCPM2",
               "path": "config.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "17a07f527a1c25ea30b4e023a184482a23d3e279d697b1dc81b1bde498d29cf9",
-              "sizeBytes": 4908,
-              "gitBlobSha1": "95d74b20b7485f5dfa09d05988d6c606ec226811",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/config.json",
+              "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+              "sha256": "405f0dcd92f7feba6011ed4eac5c8d4f74cba9712f07fd5cfa3063bbdd95402c",
+              "sizeBytes": 4336,
+              "gitBlobSha1": "792f1c223ed607f9e508c0a0deb15dd9532483be",
+              "sourceUrl": "https://huggingface.co/openbmb/VoxCPM2/blob/7936080b41163874f38610f46f438e2c0757f9fd/config.json",
               "gated": false,
               "license": "apache-2.0",
               "presetCompatible": true
@@ -4487,14 +4487,14 @@
         },
         {
           "id": "file-1",
-          "label": "generation_config.json",
+          "label": "tokenizer.json",
           "translations": {
             "ko": {
-              "label": "generation_config.json"
+              "label": "tokenizer.json"
             }
           },
           "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "directory": "VoxCPM2",
           "required": true,
           "defaultVariantId": "official",
           "variants": [
@@ -4506,14 +4506,14 @@
                   "label": "공식 고정 버전 파일"
                 }
               },
-              "filename": "generation_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "generation_config.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa",
-              "sizeBytes": 245,
-              "gitBlobSha1": "1872b16d4535564abf2db5d6debe6cddd82b7f2e",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/generation_config.json",
+              "filename": "tokenizer.json",
+              "repo": "openbmb/VoxCPM2",
+              "path": "tokenizer.json",
+              "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+              "sha256": "f8984687e4a92a3503d521396d454b7d68e9fdaab2a0288eb3536c7c1aa4bc20",
+              "sizeBytes": 3676772,
+              "gitBlobSha1": "41a5c2a8dba4058dd1ad73fb898abf5e4f64f0f9",
+              "sourceUrl": "https://huggingface.co/openbmb/VoxCPM2/blob/7936080b41163874f38610f46f438e2c0757f9fd/tokenizer.json",
               "gated": false,
               "license": "apache-2.0",
               "presetCompatible": true
@@ -4524,116 +4524,6 @@
         },
         {
           "id": "file-2",
-          "label": "merges.txt",
-          "translations": {
-            "ko": {
-              "label": "merges.txt"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "merges.txt",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "merges.txt",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
-              "sizeBytes": 1671839,
-              "gitBlobSha1": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/merges.txt",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-3",
-          "label": "model.safetensors",
-          "translations": {
-            "ko": {
-              "label": "model.safetensors"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "model.safetensors",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "model.safetensors",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "38b1d5971bdbd982b561cccec982669a53b0537c3cf5e9bd4778ed07bb2f5137",
-              "sizeBytes": 3833402552,
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/model.safetensors",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "creative",
-          "modelUsage": "generation-core"
-        },
-        {
-          "id": "file-4",
-          "label": "preprocessor_config.json",
-          "translations": {
-            "ko": {
-              "label": "preprocessor_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "preprocessor_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "preprocessor_config.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119",
-              "sizeBytes": 127,
-              "gitBlobSha1": "0525dd953bb9241912f7147666f0d535165d5d4f",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/preprocessor_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-5",
           "label": "tokenizer_config.json",
           "translations": {
             "ko": {
@@ -4641,7 +4531,7 @@
             }
           },
           "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
+          "directory": "VoxCPM2",
           "required": true,
           "defaultVariantId": "official",
           "variants": [
@@ -4654,339 +4544,13 @@
                 }
               },
               "filename": "tokenizer_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+              "repo": "openbmb/VoxCPM2",
               "path": "tokenizer_config.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670",
-              "sizeBytes": 7344,
-              "gitBlobSha1": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/tokenizer_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-6",
-          "label": "vocab.json",
-          "translations": {
-            "ko": {
-              "label": "vocab.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "vocab.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "vocab.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
-              "sizeBytes": 2776833,
-              "gitBlobSha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/vocab.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-7",
-          "label": "speech_tokenizer/config.json",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer/config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "speech_tokenizer/config.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167",
-              "sizeBytes": 2336,
-              "gitBlobSha1": "06cc8dc4c5ec8a1929086b71b98c313020d9268b",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-8",
-          "label": "speech_tokenizer/configuration.json",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer/configuration.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "configuration.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "speech_tokenizer/configuration.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd",
-              "sizeBytes": 76,
-              "gitBlobSha1": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/configuration.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-9",
-          "label": "speech_tokenizer/model.safetensors",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer/model.safetensors"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "model.safetensors",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "speech_tokenizer/model.safetensors",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
-              "sizeBytes": 682293092,
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/model.safetensors",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-10",
-          "label": "speech_tokenizer/preprocessor_config.json",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer/preprocessor_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-1.7B-CustomVoice/speech_tokenizer",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "preprocessor_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
-              "path": "speech_tokenizer/preprocessor_config.json",
-              "revision": "0c0e3051f131929182e2c023b9537f8b1c68adfe",
-              "sha256": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb",
-              "sizeBytes": 234,
-              "gitBlobSha1": "ba40914f4f49ab98a8ca545d4892ef7291a39592",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice/blob/0c0e3051f131929182e2c023b9537f8b1c68adfe/speech_tokenizer/preprocessor_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        }
-      ]
-    },
-    {
-      "id": "qwen3-tts-0.6b-custom-voice",
-      "name": "Qwen3-TTS · 0.6B CustomVoice",
-      "family": "Qwen3-TTS",
-      "role": "speechGeneration",
-      "summary": "Official 0.6B CustomVoice snapshot for lower memory use. Shares the Qwen Voice runtime and preset speakers with 1.7B. Natural-language delivery instructions are not supported. Apache-2.0.",
-      "translations": {
-        "ko": {
-          "summary": "메모리 부담을 줄이는 공식 0.6B CustomVoice 묶음입니다. 1.7B와 Qwen 음성 실행 환경·기본 목소리를 공유합니다. 자연어 말투 지시는 지원하지 않습니다. Apache-2.0."
-        }
-      },
-      "sources": [
-        {
-          "id": "official",
-          "label": "Qwen3-TTS · 0.6B CustomVoice",
-          "url": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/tree/85e237c12c027371202489a0ec509ded67b5e4b5"
-        }
-      ],
-      "dependencies": [
-        {
-          "label": "Prepare the shared Qwen speech runtime in Voice. Downloading these model files does not install the runtime.",
-          "translations": {
-            "ko": {
-              "label": "Voice에서 공통 Qwen 음성 실행 환경을 준비하세요. 모델 파일 다운로드와 실행 환경 설치는 별도입니다."
-            }
-          }
-        }
-      ],
-      "components": [
-        {
-          "id": "file-0",
-          "label": "config.json",
-          "translations": {
-            "ko": {
-              "label": "config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "config.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "81aca2b6fac304944d8acf345272d8a9a727d5fc2e2e66b222ab4729340c7455",
-              "sizeBytes": 4908,
-              "gitBlobSha1": "5e8d5fc100536984e3a89bd87ef08e59e322b29b",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-1",
-          "label": "generation_config.json",
-          "translations": {
-            "ko": {
-              "label": "generation_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "generation_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "generation_config.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "f1b90b4513f3b34c62851049e2492d7b4c5940daf1276f89c82b8ef04127f3aa",
-              "sizeBytes": 245,
-              "gitBlobSha1": "1872b16d4535564abf2db5d6debe6cddd82b7f2e",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/generation_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-2",
-          "label": "merges.txt",
-          "translations": {
-            "ko": {
-              "label": "merges.txt"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "merges.txt",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "merges.txt",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
-              "sizeBytes": 1671839,
-              "gitBlobSha1": "20024bfe7c83998e9aeaf98a0cd6a2ce6306c2f0",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/merges.txt",
+              "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+              "sha256": "e78a3ebb48a0b9437efd1823b6b726c823da89e49dd8bcc90c02419d9baa772b",
+              "sizeBytes": 5059,
+              "gitBlobSha1": "fecf4cdae73b57053cac2ad34c67febbe4e4f08b",
+              "sourceUrl": "https://huggingface.co/openbmb/VoxCPM2/blob/7936080b41163874f38610f46f438e2c0757f9fd/tokenizer_config.json",
               "gated": false,
               "license": "apache-2.0",
               "presetCompatible": true
@@ -4997,6 +4561,43 @@
         },
         {
           "id": "file-3",
+          "label": "special_tokens_map.json",
+          "translations": {
+            "ko": {
+              "label": "special_tokens_map.json"
+            }
+          },
+          "role": "tts",
+          "directory": "VoxCPM2",
+          "required": true,
+          "defaultVariantId": "official",
+          "variants": [
+            {
+              "id": "official",
+              "label": "Official pinned file",
+              "translations": {
+                "ko": {
+                  "label": "공식 고정 버전 파일"
+                }
+              },
+              "filename": "special_tokens_map.json",
+              "repo": "openbmb/VoxCPM2",
+              "path": "special_tokens_map.json",
+              "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+              "sha256": "068594063e37662c02b21acf42ebb334ef6a74fb810e68a2368f88f08351de76",
+              "sizeBytes": 1632,
+              "gitBlobSha1": "8619dda6f3eb6d60d0a1bb274820054e46f41699",
+              "sourceUrl": "https://huggingface.co/openbmb/VoxCPM2/blob/7936080b41163874f38610f46f438e2c0757f9fd/special_tokens_map.json",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "runtime-component"
+        },
+        {
+          "id": "file-4",
           "label": "model.safetensors",
           "translations": {
             "ko": {
@@ -5004,7 +4605,7 @@
             }
           },
           "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
+          "directory": "VoxCPM2",
           "required": true,
           "defaultVariantId": "official",
           "variants": [
@@ -5017,12 +4618,12 @@
                 }
               },
               "filename": "model.safetensors",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
+              "repo": "openbmb/VoxCPM2",
               "path": "model.safetensors",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "bc3c7e785eb961179c25450d1acff03f839e0002f2f3a5aeb67b5735c0fa2adb",
-              "sizeBytes": 1811626576,
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/model.safetensors",
+              "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+              "sha256": "f7f964cfa9da23653baec6e6f7750719977ad944ed9f95fe52fe3a620506891d",
+              "sizeBytes": 4580080592,
+              "sourceUrl": "https://huggingface.co/openbmb/VoxCPM2/blob/7936080b41163874f38610f46f438e2c0757f9fd/model.safetensors",
               "gated": false,
               "license": "apache-2.0",
               "presetCompatible": true
@@ -5032,52 +4633,15 @@
           "modelUsage": "generation-core"
         },
         {
-          "id": "file-4",
-          "label": "preprocessor_config.json",
-          "translations": {
-            "ko": {
-              "label": "preprocessor_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "preprocessor_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "preprocessor_config.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "efdde1022ea9d76928bf7a9cd53139138f5ba2e466e837f08f6105ab1af1c119",
-              "sizeBytes": 127,
-              "gitBlobSha1": "0525dd953bb9241912f7147666f0d535165d5d4f",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/preprocessor_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
           "id": "file-5",
-          "label": "speech_tokenizer/config.json",
+          "label": "audiovae.pth",
           "translations": {
             "ko": {
-              "label": "speech_tokenizer/config.json"
+              "label": "audiovae.pth"
             }
           },
           "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
+          "directory": "VoxCPM2",
           "required": true,
           "defaultVariantId": "official",
           "variants": [
@@ -5089,741 +4653,13 @@
                   "label": "공식 고정 버전 파일"
                 }
               },
-              "filename": "config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "speech_tokenizer/config.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "ee65bb901c876664ab8707c487157aa1a6ee57c65969b28fb5ec9dc211e68167",
-              "sizeBytes": 2336,
-              "gitBlobSha1": "06cc8dc4c5ec8a1929086b71b98c313020d9268b",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-6",
-          "label": "speech_tokenizer/configuration.json",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer/configuration.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "configuration.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "speech_tokenizer/configuration.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "6bc26d64eb5024b4d1dab5a52371958b429256d6c9d59787f1f5294a54e0cebd",
-              "sizeBytes": 76,
-              "gitBlobSha1": "ab58e2eaf53cd14a1a2a7527d9261ceea93a24cd",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/configuration.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-7",
-          "label": "speech_tokenizer/model.safetensors",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer/model.safetensors"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "model.safetensors",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "speech_tokenizer/model.safetensors",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "836b7b357f5ea43e889936a3709af68dfe3751881acefe4ecf0dbd30ba571258",
-              "sizeBytes": 682293092,
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/model.safetensors",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-8",
-          "label": "speech_tokenizer/preprocessor_config.json",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer/preprocessor_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice/speech_tokenizer",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "preprocessor_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "speech_tokenizer/preprocessor_config.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "fcb3805e597e786d4067706e602f6688524640f8d3396790e2e09b5942fcbdfb",
-              "sizeBytes": 234,
-              "gitBlobSha1": "ba40914f4f49ab98a8ca545d4892ef7291a39592",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/speech_tokenizer/preprocessor_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-9",
-          "label": "tokenizer_config.json",
-          "translations": {
-            "ko": {
-              "label": "tokenizer_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "tokenizer_config.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "tokenizer_config.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "dc3c31c3bdaedd5016382bb3cbe07323026775ad51f5a4fb564505992ae4a670",
-              "sizeBytes": 7344,
-              "gitBlobSha1": "6ff9fd60cc623bb54bbd603cbd418c97a11528d7",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/tokenizer_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-10",
-          "label": "vocab.json",
-          "translations": {
-            "ko": {
-              "label": "vocab.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Qwen3-TTS-12Hz-0.6B-CustomVoice",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "vocab.json",
-              "repo": "Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice",
-              "path": "vocab.json",
-              "revision": "85e237c12c027371202489a0ec509ded67b5e4b5",
-              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
-              "sizeBytes": 2776833,
-              "gitBlobSha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
-              "sourceUrl": "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice/blob/85e237c12c027371202489a0ec509ded67b5e4b5/vocab.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        }
-      ]
-    },
-    {
-      "id": "cosyvoice3-0.5b",
-      "name": "CosyVoice3 · 0.5B Reference voice",
-      "family": "CosyVoice3",
-      "role": "speechGeneration",
-      "summary": "Official CosyVoice3 base inference files for reference-conditioned speech, including the text model, speaker encoder and speech tokenizer. Requires a short reference recording, its exact transcript, and the separate CosyVoice runtime. Optional RL, training and acceleration weights are excluded. Apache-2.0.",
-      "translations": {
-        "ko": {
-          "summary": "참조 음성으로 생성하는 공식 CosyVoice3 기본 추론 묶음입니다. 짧은 참조 녹음·정확한 녹음 대사와 별도 CosyVoice 실행 환경이 필요합니다. 문장 모델·화자 인코더·음성 토크나이저를 포함하며 선택 RL·학습·가속 가중치는 제외합니다. Apache-2.0."
-        }
-      },
-      "sources": [
-        {
-          "id": "official",
-          "label": "CosyVoice3 · 0.5B Reference voice",
-          "url": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/tree/29e01c4e8d000f4bcd70751be16fa94bf3d85a18"
-        }
-      ],
-      "dependencies": [
-        {
-          "label": "Prepare the separate CosyVoice runtime in Voice and provide a 3–30 second reference recording with its exact transcript. Downloading weights alone does not make the runtime ready.",
-          "translations": {
-            "ko": {
-              "label": "Voice에서 별도 CosyVoice 실행 환경을 준비하고 3~30초 참조 음성과 정확한 녹음 대사를 입력하세요. 가중치 다운로드만으로 실행 환경이 준비되지는 않습니다."
-            }
-          }
-        }
-      ],
-      "components": [
-        {
-          "id": "file-0",
-          "label": "CosyVoice-BlankEN/config.json",
-          "translations": {
-            "ko": {
-              "label": "CosyVoice-BlankEN/config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "config.json",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "CosyVoice-BlankEN/config.json",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "168aa1bd401abc3bc262ba15ba4e499627a8b4e006e9d050b47c22de20660185",
-              "sizeBytes": 659,
-              "gitBlobSha1": "463b055262b6c66c4629a74a4b300bfe2ed31d3c",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-1",
-          "label": "CosyVoice-BlankEN/generation_config.json",
-          "translations": {
-            "ko": {
-              "label": "CosyVoice-BlankEN/generation_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "generation_config.json",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "CosyVoice-BlankEN/generation_config.json",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6",
-              "sizeBytes": 242,
-              "gitBlobSha1": "dfc11073787daf1b0f9c0f1499487ab5f4c93738",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/generation_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-2",
-          "label": "CosyVoice-BlankEN/merges.txt",
-          "translations": {
-            "ko": {
-              "label": "CosyVoice-BlankEN/merges.txt"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "merges.txt",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "CosyVoice-BlankEN/merges.txt",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "ac8ff86a72bee70828fbc1119bc4398c6f3a9a6e490d7b0dbe917be025478bd0",
-              "sizeBytes": 1402109,
-              "gitBlobSha1": "90d3d82d027eadcc6a5e77c38eb82d43fc51b53b",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/merges.txt",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-3",
-          "label": "CosyVoice-BlankEN/model.safetensors",
-          "translations": {
-            "ko": {
-              "label": "CosyVoice-BlankEN/model.safetensors"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "model.safetensors",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "CosyVoice-BlankEN/model.safetensors",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "130282af0dfa9fe5840737cc49a0d339d06075f83c5a315c3372c9a0740d0b96",
-              "sizeBytes": 988097824,
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/model.safetensors",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "creative",
-          "modelUsage": "generation-core"
-        },
-        {
-          "id": "file-4",
-          "label": "CosyVoice-BlankEN/tokenizer_config.json",
-          "translations": {
-            "ko": {
-              "label": "CosyVoice-BlankEN/tokenizer_config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "tokenizer_config.json",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "CosyVoice-BlankEN/tokenizer_config.json",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "482bd979881423375ca5414e4e0d94cd7c5349dbb17fffd46b4d36d71e62a1bc",
-              "sizeBytes": 1287,
-              "gitBlobSha1": "ff55d7b9eb1384e5d4d7e75dc0f564c1a8833d6e",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/tokenizer_config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-5",
-          "label": "CosyVoice-BlankEN/vocab.json",
-          "translations": {
-            "ko": {
-              "label": "CosyVoice-BlankEN/vocab.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512/CosyVoice-BlankEN",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "vocab.json",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "CosyVoice-BlankEN/vocab.json",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
-              "sizeBytes": 2776833,
-              "gitBlobSha1": "4783fe10ac3adce15ac8f358ef5462739852c569",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/CosyVoice-BlankEN/vocab.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-6",
-          "label": "campplus.onnx",
-          "translations": {
-            "ko": {
-              "label": "campplus.onnx"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "campplus.onnx",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "campplus.onnx",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73",
-              "sizeBytes": 28303423,
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/campplus.onnx",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-7",
-          "label": "config.json",
-          "translations": {
-            "ko": {
-              "label": "config.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "config.json",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "config.json",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
-              "sizeBytes": 2,
-              "gitBlobSha1": "9e26dfeeb6e641a33dae4961196235bdb965b21b",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/config.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-8",
-          "label": "configuration.json",
-          "translations": {
-            "ko": {
-              "label": "configuration.json"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "configuration.json",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "configuration.json",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "c502b6328c67638b401df8dd05de89e9e8d1cff9cd0ada10dfbdbe13556c20de",
-              "sizeBytes": 47,
-              "gitBlobSha1": "5e812fae901c12933ac69ebf3eb79d0eb49bbab4",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/configuration.json",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-9",
-          "label": "cosyvoice3.yaml",
-          "translations": {
-            "ko": {
-              "label": "cosyvoice3.yaml"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "cosyvoice3.yaml",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "cosyvoice3.yaml",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "f5a6b2c6f05139d0f18861a1fe506f751e787026b77c05f7e8fef9f8a4405965",
-              "sizeBytes": 6934,
-              "gitBlobSha1": "2eda7e5007d99f6b17fbe7bd751cf54e3cde29ea",
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/cosyvoice3.yaml",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-10",
-          "label": "flow.pt",
-          "translations": {
-            "ko": {
-              "label": "flow.pt"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "flow.pt",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "flow.pt",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "a6fab32a7825e5b0bc855ddd948f8db9370b0a786fbc249caa4595e95b608e4b",
-              "sizeBytes": 1329116148,
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/flow.pt",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-11",
-          "label": "hift.pt",
-          "translations": {
-            "ko": {
-              "label": "hift.pt"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "hift.pt",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "hift.pt",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "b279d7641eb97ae55b3b540cfba4f953c26492a2df758328a89a4d007ab87a65",
-              "sizeBytes": 83202622,
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/hift.pt",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-12",
-          "label": "llm.pt",
-          "translations": {
-            "ko": {
-              "label": "llm.pt"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "llm.pt",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "llm.pt",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "69f43bd545131c30e98947fb360ea8b4dc9916d8e83dded7757c7ea4f5a24970",
-              "sizeBytes": 2024669519,
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/llm.pt",
-              "gated": false,
-              "license": "apache-2.0",
-              "presetCompatible": true
-            }
-          ],
-          "modelRole": "auxiliary",
-          "modelUsage": "runtime-component"
-        },
-        {
-          "id": "file-13",
-          "label": "speech_tokenizer_v3.onnx",
-          "translations": {
-            "ko": {
-              "label": "speech_tokenizer_v3.onnx"
-            }
-          },
-          "role": "tts",
-          "directory": "Fun-CosyVoice3-0.5B-2512",
-          "required": true,
-          "defaultVariantId": "official",
-          "variants": [
-            {
-              "id": "official",
-              "label": "Official pinned file",
-              "translations": {
-                "ko": {
-                  "label": "공식 고정 버전 파일"
-                }
-              },
-              "filename": "speech_tokenizer_v3.onnx",
-              "repo": "FunAudioLLM/Fun-CosyVoice3-0.5B-2512",
-              "path": "speech_tokenizer_v3.onnx",
-              "revision": "29e01c4e8d000f4bcd70751be16fa94bf3d85a18",
-              "sha256": "23236a74175dbdda47afc66dbadd5bcb41303c467a57c261cb8539ad9db9208d",
-              "sizeBytes": 969451503,
-              "sourceUrl": "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512/blob/29e01c4e8d000f4bcd70751be16fa94bf3d85a18/speech_tokenizer_v3.onnx",
+              "filename": "audiovae.pth",
+              "repo": "openbmb/VoxCPM2",
+              "path": "audiovae.pth",
+              "revision": "7936080b41163874f38610f46f438e2c0757f9fd",
+              "sha256": "94b5d51e107e0507d4acc976cfdadb64edd6fd06d1f751dadbf2fd1594274bf1",
+              "sizeBytes": 376951122,
+              "sourceUrl": "https://huggingface.co/openbmb/VoxCPM2/blob/7936080b41163874f38610f46f438e2c0757f9fd/audiovae.pth",
               "gated": false,
               "license": "apache-2.0",
               "presetCompatible": true

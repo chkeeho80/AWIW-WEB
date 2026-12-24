@@ -39,7 +39,7 @@ AWIW v0.2.0이 무엇을 지원하고, 무엇이 필요하고, 어디까지 되�
 | 동작 따라하기 | **내 사진 움직이기**(SCAIL-2), **사람만 바꾸기**(MiniMax H3 + 캐릭터 교체 LoRA + H3 Relay 노드) | 사람만 바꾸기는 그래픽 메모리가 많이 들어요(32GB쯤 권장). |
 | 음악 | YuE2, ACE-Step 1.5 Turbo, ACE-Step의 Repaint | 가사 위치와 끝맺음은 보장하지 않아요. 들어 보고 남겨요. |
 | 효과음 | 홈의 Stable Audio 3 small | 짧은 효과음이고 품질은 들쑥날쑥해요. |
-| 음성 | Qwen3-TTS 1.7B·0.6B, CosyVoice3. 받아쓰기는 Qwen3-ASR, Whisper large-v3-turbo | 따로 둔 Python 환경에서 돌아요. 실시간 받아쓰기와 번역은 없어요. |
+| 음성 | VoxCPM2와 그걸로 만든 내 모델·LoRA. 받아쓰기는 Qwen3-ASR, Whisper large-v3-turbo | 따로 둔 Python 환경에서 돌아요. 실시간 받아쓰기와 번역은 없어요. |
 | 캐릭터 | 얼굴 후보, 거리·방향별 참조 사진, 목소리, 워킹 | 닮음은 보장하지 않아요. 참조 사진을 확인해요. |
 | 이미지 편집 | 기본 도구(크롭, 색보정, 필터, LUT, 크기 조절, 서명)와 AI 방식(FLUX.3 참조, Qwen 참조, Fun Union, MOSS) | AI 편집은 요청하지 않은 곳도 바꿀 수 있어요. HDR을 유지한 편집은 없고 SDR로 저장해요. |
 | 영상 편집 | 자르기, 화면, 자막, 소리, 색, 서명, 업스케일 | 기본 편집은 ComfyUI가 필요 없어요. 자막은 직접 쓰거나 SRT를 써요. |

@@ -15,8 +15,6 @@ export function attachVoiceHubAvailability(bundle, inventory, context = {}, chec
   const mapping = voiceBundles[bundle.id];
   if (!mapping) return bundle;
   const {kind, modelId} = mapping, group = inventory?.[kind] || (kind === 'asr' ? inventory?.stt : null);
-  // TTS exposes one independently inspected entry per selectable model. The
-  // legacy group still describes the default 1.7B for older clients.
   const observed = inventory?.ttsModels?.find(item => item.modelId === modelId) || (group?.modelId === modelId ? group : null) || group?.models?.find(item => item.modelId === modelId && typeof item.modelReady === 'boolean');
   if (!plain(observed) || observed.modelId !== modelId) return { ...bundle, runtimeAvailability: { scope: 'application', modelId, status: 'unknown', ready: false, modelReady: false, runtimeReady: false, checkedAt, files: [], reason: 'Voice model inspection is unavailable.' } };
   const modelPath = localPath(observed.modelPath) ? path.resolve(observed.modelPath) : '';
