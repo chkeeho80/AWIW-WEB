@@ -13,7 +13,7 @@ import { setupMusicChoices } from './reminique-music-choices.mjs';
 import { setupVoiceChoices } from './reminique-voice-choices.mjs';
 import { setupSfxChoices } from './reminique-sfx-choices.mjs';
 import { setupImageChoices } from './reminique-image-choices.mjs';
-import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent, openPhotoEdits } from './reminique-expression.mjs';
+import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent, openGradeEdits } from './reminique-expression.mjs';
 import { randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
 import { BRAIN_ORDER } from './ai-brain.mjs';
@@ -29,7 +29,7 @@ import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { setupDraftPairs, draftAttribution, extraDraftPairs, storeDraftPairs } from './reminique-draft-attribution.mjs';
 import { cueReminders, planDraftReminder } from './reminique-draft-reminders.mjs';
-import { createResultFeedback } from './reminique-result-feedback.mjs';
+import { createResultFeedback, linkedRunSql } from './reminique-result-feedback.mjs';
 import { allowed, setupManualEdits, editHistory, preferManualEdits, composerChoices, manualPlan, verifiedEdits, storeManualEdits, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
@@ -197,7 +197,22 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     db.prepare('DELETE FROM memory_result_runs WHERE accepted<=?').run(cutoff);
     for(const table of timedTables)db.prepare(`DELETE FROM ${table} WHERE at<=?`).run(cutoff);
   }
-  async function recall(body,readStated,readGrades,choiceSource,signal){
+  function videoOriginals(scene,conditions,{scope,blocked},time) {
+    const roots=new Map();
+    if (conditions==='!' || blocked.has('legacyEdits')) return roots;
+    const db=open();
+    const rows=db.prepare(`SELECT l.asset,r.accepted FROM memory_result_links l ${linkedRunSql}
+      JOIN memory_result_feedback f ON f.asset=l.asset AND f.field=l.field
+      WHERE r.kind='video' AND r.source='composer' AND r.scope=? AND r.scene=? AND r.conditions=?
+        AND r.outcome='direct' AND l.field='shape' AND l.parent='' AND f.delivery='match'
+        AND r.accepted>? AND r.accepted<=?`).all(scope,scene,conditions,time-90*day,time);
+    if (rows.length>=3) for (const {asset,accepted} of rows) {
+      if (results.observations(db,asset,blocked,time).some(r=>r.field==='shape'&&r.choice!=='ask'))
+        roots.set(asset,accepted);
+    }
+    return roots;
+  }
+  async function recall(body,readStated,readGrades,choiceSource,signal,readVideoGrades){
     if(!isWorkspaceRequest())throw failure(403);
     const {surface,idea}=body;
     if(!['image','video','music','voice'].includes(surface)||typeof idea!=='string'||idea.length>4000||
@@ -218,13 +233,16 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       ...canvasAdoptions(db,blocked,time,kind,scene,project,work=>feedbackKey(work,undefined,initial.scope),results.permitted)
     ]:scoped;
     const choices=composerChoices(open(),initial.blocked,now(),surface,idea,{},mode??initial.style,project,body.fixed,uses,!!body.work);
-    const scene=readGrades&&surface==='image'&&body.work&&!body.canvas&&
-      openPhotoEdits(idea,initial.blocked)&&preferenceContext(surface,idea);
+    const scene=(surface==='image'?readGrades:surface==='video'&&readVideoGrades)&&body.work&&!body.canvas&&
+      openGradeEdits(surface,idea,initial.blocked)&&preferenceContext(surface,idea);
     let edits=[];
     if(scene&&scene!=='general'){
       try{
-        const conditions=useContext('image',idea,initial.blocked);
-        edits=await readGrades(scene,now(),(memory,id)=>works.selectedEdit(memory,id,scene,conditions));
+        const conditions=useContext(surface,idea,initial.blocked,body.fixed);
+        if (surface==='video') {
+          const time=now(),roots=videoOriginals(scene,conditions,initial,time);
+          if (roots.size>=3) edits=await readVideoGrades(roots,initial.blocked,time);
+        } else edits=await readGrades(scene,now(),(memory,id)=>works.selectedEdit(memory,id,scene,conditions));
       }
       catch(error){
         if(error.name==='AbortError')throw error;

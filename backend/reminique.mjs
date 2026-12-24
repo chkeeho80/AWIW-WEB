@@ -4,7 +4,7 @@ import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { videoEvidence, videoExperience } from './reminique-video-experience.mjs';
+import { videoEditDirections, videoEvidence, videoExperience } from './reminique-video-experience.mjs';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
 import { evidenceSources, verifiedTests } from './reminique-evidence.mjs';
@@ -400,6 +400,22 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             }
             return [];
           };
+          const readVideoGrades=async(roots,blocked,time)=>{
+            const version=memoryHistory.workVersion();
+            const [talks,tests]=await Promise.all([conversations(),verifiedTests(dataDir)]);
+            signal?.throwIfAborted();
+            if (version!==memoryHistory.workVersion()) return [];
+            const collector=creationGraph(),records=new Map();
+            gallery.reminiqueReceipts((kind,id,info)=>{
+              if (!info || !['video','musicVideo'].includes(kind)) return;
+              records.set(id,info);
+              collector.receipt(kind,id,info);
+            },undefined,{tests});
+            const graph=collector.finish({resolve:ids=>gallery.reminiqueAssets(ids,tests),excluded,other:[]});
+            const lookup=id=>gallery.getDeletionAsset(id);
+            const evidence=videoEvidence(db,records,talks.reminiqueReferences(),lookup);
+            return videoEditDirections(graph,records,lookup,blocked,evidence,roots,time);
+          };
           const data=await memoryHistory.modelExperience.recall(body,async()=>{
             const talks=await conversations();
             signal?.throwIfAborted();
@@ -408,7 +424,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             if(!automaticRelationship(reasons))return null;
             applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
             return info.preferences||{};
-          },readGrades,assets.choiceSource,signal);
+          },readGrades,assets.choiceSource,signal,readVideoGrades);
           return {data};
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));

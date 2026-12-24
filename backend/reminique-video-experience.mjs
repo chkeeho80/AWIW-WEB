@@ -4,7 +4,7 @@ import { registeredMediaRevision } from './comfy-video-asset-resolver.mjs';
 import { creationRoots } from './reminique-creation-groups.mjs';
 import { inputUse } from './reminique-references.mjs';
 import { savedGrade } from './reminique-style.mjs';
-import { direction } from './reminique-patterns.mjs';
+import { direction, editDirections } from './reminique-patterns.mjs';
 
 function changes(info,blocked) {
   const {canvas,trim,audio,upscale}=info.settings||{};
@@ -50,9 +50,8 @@ export function videoEvidence(db,records,sources,lookup,started) {
 
 // A family shares an original. A montage or a new render using that family
 // is a separate output, even when the same clip appears in every cut.
-export function videoExperience(id,graph,records,lookup,blocked,evidence) {
+function videoFamilies(graph,records,lookup,blocked,evidence) {
   const visible=asset=>graph.assets.get(asset)?.media==='video' && (!evidence || evidence.allowed(asset));
-  if (!visible(id) || blocked.has('medium')) return;
   const edits=new Map([...records].filter(([,info])=>info.kind==='video-edit'));
   const parents=new Map(),children=new Map();
   for (const [child,info] of edits) {
@@ -93,13 +92,19 @@ export function videoExperience(id,graph,records,lookup,blocked,evidence) {
     }
     return verified.has(asset);
   }
-  if (!verify(id)) return;
+  return {root,visible,verify,verified,steps};
+}
+
+function append(index,key,edge) {
+  if (!index.has(key)) index.set(key,[]);
+  index.get(key).push(edge);
+}
+
+export function videoExperience(id,graph,records,lookup,blocked,evidence) {
+  const {root,visible,verify,verified,steps}=videoFamilies(graph,records,lookup,blocked,evidence);
+  if (blocked.has('medium') || !visible(id) || !verify(id)) return;
   const original=root(id);
   const incoming=new Map(),outgoing=new Map(),uses=[],finals=[];
-  function append(index,key,edge) {
-    if (!index.has(key)) index.set(key,[]);
-    index.get(key).push(edge);
-  }
   for (const {asset,owner,anchor,at} of graph.links) {
     if (!visible(asset)) continue;
     const work=graph.summaries.get(owner);
@@ -150,4 +155,60 @@ export function videoExperience(id,graph,records,lookup,blocked,evidence) {
   }
   const trail={original,selections,edits:steps.filter(related),uses:uses.filter(related),outputs:[...outputs],finals:finals.filter(related)};
   if (selections.length||trail.edits.length||trail.uses.length||trail.outputs.length||trail.finals.length) return trail;
+}
+
+// Only a saved cut or a still-visible explicit pick can endorse an edit.
+// Draft placement, audio-only reuse and unsigned film archives never vote.
+export function videoEditDirections(graph,records,lookup,blocked,evidence,originals,now) {
+  const {root,visible,verify,steps}=videoFamilies(graph,records,lookup,blocked,evidence);
+  const manual=id=>!['automatic','test'].includes(records.get(id)?.creationSource);
+  for (const id of originals.keys()) {
+    if (visible(id)&&manual(id)&&root(id)===id) verify(id);
+  }
+  const exports=new Map();
+  for (const [key,clips] of graph.order) {
+    const work=graph.summaries.get(key);
+    if (!['musicVideo','assembly'].includes(work?.kind)) continue;
+    const output=work.cover.id;
+    if (!visible(output)||!manual(output)) continue;
+    const at=Date.parse(evidence.savedAt(output));
+    if (!(at<=now)) continue;
+    for (const [id,places] of clips) {
+      if (places.some(p=>p.role==='clip')) exports.set(id,Math.max(exports.get(id)||0,at));
+    }
+  }
+  // Parents precede children. Never add a crop as a second colour vote,
+  // or guess a net adjustment from opposing directions.
+  const paths=new Map(),votes=new Map(),picked=new Map();
+  for (const {asset,parent,changes,savedAt} of steps) {
+    const original=root(asset),at=Date.parse(savedAt);
+    const previous=paths.get(parent);
+    if (!manual(asset)||!(at<=now && at>now-30*86400000 &&
+        at>=(parent===original?originals.get(original):previous?.at))) continue;
+    const fields={...previous?.fields};
+    for (const [topic,value] of Object.entries(changes)) {
+      if (!['videoBrightness','videoContrast','videoSaturation'].includes(topic)) continue;
+      if (!(topic in fields)) fields[topic]={topic,value,at};
+      else if (fields[topic]?.value!==value) fields[topic]=null;
+    }
+    paths.set(asset,{fields,at});
+    const selected=Date.parse(evidence.picked(asset));
+    if (selected>=at && selected<=now) {
+      const prior=picked.get(original);
+      if (!prior||selected>prior.selected) picked.set(original,{selected,fields});
+      else if (selected===prior.selected) prior.fields={};
+    }
+    if (exports.get(asset)>=at) append(votes,original,fields);
+  }
+  const observations=[];
+  for (const original of new Set([...picked.keys(),...votes.keys()])) {
+    const pick=picked.get(original);
+    const restored=Date.parse(evidence.picked(original));
+    if (restored<=now && (!pick||restored>=pick.selected)) continue;
+    const choices=pick?[pick.fields]:votes.get(original);
+    for (const row of Object.values(choices[0])) {
+      if (row && choices.every(c=>c[row.topic]?.value===row.value)) observations.push(row);
+    }
+  }
+  return editDirections(observations,now);
 }

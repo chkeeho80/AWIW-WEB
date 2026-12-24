@@ -16,7 +16,7 @@ const codes=(group,text)=>Object.keys(group).filter(k=>group[k].test(text));
 export function useContext(kind,idea,blocked,fixed){
   const text=directive(kind,idea);
   const tags=codes(purposes[kind]||{},text);
-  const light=kind==='image'?codes(daylight,text):[];
+  const light=kind==='image'||kind==='video'?codes(daylight,text):[];
   const distance=kind==='sfx'?distances(text):[];
   const {seconds,generateAudio}=knownSettings(kind,text,fixed);
   const sound=generateAudio??(/대사\s*(?:가\s*)?있는/.test(text)?true:undefined);

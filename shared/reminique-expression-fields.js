@@ -1,5 +1,20 @@
 import { styleValues } from './reminique-style-fields.js';
 
+const grades=(kind,prefix)=>({
+  [prefix+'Brightness']:{kinds:[kind],title:['노출과 밝기','Exposure and brightness'],values:{
+    brighter:[...styleValues.brighter,'brighter overall exposure'],dimmer:[...styleValues.dimmer,'darker overall exposure'],
+  }},
+  ...(kind==='image'?{photoTemperature:{kinds:[kind],title:['색온도','Temperature'],values:{
+    warmer:[...styleValues.warmer,'warmer color tones'],cooler:[...styleValues.cooler,'cooler color tones'],
+  }}}:{}),
+  [prefix+'Contrast']:{kinds:[kind],title:['대비','Contrast'],values:{
+    strongerContrast:[...styleValues.strongerContrast,'stronger contrast'],softerContrast:[...styleValues.softerContrast,'softer contrast'],
+  }},
+  [prefix+'Saturation']:{kinds:[kind],title:['채도','Saturation'],values:{
+    richerColor:[...styleValues.richerColor,'higher saturation'],mutedColor:[...styleValues.mutedColor,'lower saturation'],
+  }},
+});
+
 // Coded phrases only. No saved prompt, voice line or file name becomes
 // part of another work. The UI and receipt verifier use the same suffix.
 export const expressionFields={
@@ -7,18 +22,8 @@ export const expressionFields={
     warmPalette:['따뜻한 색감','Warm palette','warm color palette'],
     coolPalette:['차가운 색감','Cool palette','cool color palette'],
   }},
-  photoBrightness:{kinds:['image'],title:['노출과 밝기','Exposure and brightness'],values:{
-    brighter:[...styleValues.brighter,'brighter overall exposure'],dimmer:[...styleValues.dimmer,'darker overall exposure'],
-  }},
-  photoTemperature:{kinds:['image'],title:['색온도','Temperature'],values:{
-    warmer:[...styleValues.warmer,'warmer color tones'],cooler:[...styleValues.cooler,'cooler color tones'],
-  }},
-  photoContrast:{kinds:['image'],title:['대비','Contrast'],values:{
-    strongerContrast:[...styleValues.strongerContrast,'stronger contrast'],softerContrast:[...styleValues.softerContrast,'softer contrast'],
-  }},
-  photoSaturation:{kinds:['image'],title:['채도','Saturation'],values:{
-    richerColor:[...styleValues.richerColor,'higher saturation'],mutedColor:[...styleValues.mutedColor,'lower saturation'],
-  }},
+  ...grades('image','photo'),
+  ...grades('video','video'),
   atmosphere:{kinds:['image','video','music'],title:['분위기','Mood'],values:{
     serene:['차분한 분위기','Serene mood','a serene mood'],
     dreamlike:['몽환적인 분위기','Dreamlike mood','a dreamlike atmosphere'],
