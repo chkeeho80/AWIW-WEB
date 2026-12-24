@@ -2,7 +2,7 @@ import { expressionFields,isExpression,varyExpression,withExpression } from '../
 import { requestIntent,requestWords } from './reminique-intent.mjs';
 import { parseLine } from './reminique-voice.mjs';
 import { styleFields } from '../shared/reminique-style-fields.js';
-import { openStyleTopics,styleCues } from './reminique-style.mjs';
+import { openStyleTopics,photoEdits,styleCues } from './reminique-style.mjs';
 import { preferenceContext } from './reminique-preference-scope.mjs';
 import { paletteOf } from './reminique-palette.mjs';
 
@@ -35,7 +35,6 @@ const occupied={
   distance:/거리|근접|원거리|\b(?:distance|foreground|background|close|near|far)\b/i,
 };
 const styleKeys=Object.keys(expressionFields);
-const photoEdits=styleKeys.filter(field=>styleFields[field]?.source==='edit');
 const styleTopic={palette:'pickedImagePalette',light:'pickedLighting',shot:'pickedShot',camera:'pickedMotion',dynamics:'pickedMusicArc',
   ...Object.fromEntries(photoEdits.map(field=>[field,field]))};
 export function openPhotoEdits(idea,blocked){

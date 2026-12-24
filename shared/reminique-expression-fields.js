@@ -7,6 +7,9 @@ export const expressionFields={
     warmPalette:['따뜻한 색감','Warm palette','warm color palette'],
     coolPalette:['차가운 색감','Cool palette','cool color palette'],
   }},
+  photoBrightness:{kinds:['image'],title:['노출과 밝기','Exposure and brightness'],values:{
+    brighter:[...styleValues.brighter,'brighter overall exposure'],dimmer:[...styleValues.dimmer,'darker overall exposure'],
+  }},
   photoTemperature:{kinds:['image'],title:['색온도','Temperature'],values:{
     warmer:[...styleValues.warmer,'warmer color tones'],cooler:[...styleValues.cooler,'cooler color tones'],
   }},

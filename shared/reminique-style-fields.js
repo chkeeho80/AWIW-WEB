@@ -13,6 +13,7 @@ export const styleValues={
 };
 const field=(domain,control,source,ko,en,...values)=>({domain,control,source,ko,en,values});
 export const styleFields={
+  photoBrightness:field('image','brightness','edit','사진 보정 · 노출과 밝기','Photo edits · exposure and brightness','brighter','dimmer'),
   photoTemperature:field('image','temperature','edit','사진 보정 · 색온도','Photo edits · temperature','warmer','cooler'),
   photoContrast:field('image','contrast','edit','사진 보정 · 대비','Photo edits · contrast','strongerContrast','softerContrast'),
   photoSaturation:field('image','saturation','edit','사진 보정 · 채도','Photo edits · saturation','richerColor','mutedColor'),

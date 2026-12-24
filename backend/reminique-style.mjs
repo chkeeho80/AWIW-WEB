@@ -46,18 +46,21 @@ export function imageAdjustments(info) {
   return changes;
 }
 
+export const photoEdits=Object.keys(styleFields).filter(key=>styleFields[key].domain==='image'&&styleFields[key].source==='edit');
+
 export function adjustmentGrade(changes) {
   if (!changes.length) return;
-  function direction(key,up,down) {
-    const values=changes.filter(c=>c.key===key).map(c=>c.delta);
+  function direction(topic) {
+    const {control,values:[up,down]}=styleFields[topic];
+    // Exposure gain and brightness offset share a direction, not a scale.
+    const values=changes.filter(c=>c.key===control||(control==='brightness'&&c.key==='exposure')).map(c=>c.delta);
     if (values.some(v=>v>0) && values.some(v=>v<0)) return;
     return change(values.find(v=>Math.abs(v)>=10),-100,0,100,10,up,down);
   }
-  return {
-    photoTemperature:direction('temperature','warmer','cooler'),
-    photoContrast:direction('contrast','strongerContrast','softerContrast'),
-    photoSaturation:direction('saturation','richerColor','mutedColor'),
-  };
+  return Object.fromEntries(photoEdits.flatMap(topic=>{
+    const value=direction(topic);
+    return value?[[topic,value]]:[];
+  }));
 }
 
 export function savedGrade(type,info) {
@@ -145,7 +148,7 @@ export const vividColors=/높은\s*채도|채도[를는만]?\s*(?:더\s*)?(?:높
 const explicit={
   temperature:/색감|색조|색온도|따뜻|차갑|차가운|웜톤|쿨톤|한색|난색|푸른|붉은|파란|파랑|주황|빨간|청색|노란|황금색|흑백|모노톤|\b(?:palette|colou?r|cool(?:er)?|warm(?:er)?|cold|blue|orange|red|monochrome|grayscale|black and white)\b/i,
   contrast:/대비|명암|흑백|\bcontrast\b/i,
-  brightness:/밝[기은게아]|어둡|어두운|노출|명도|하이키|로우키|\b(?:bright|dark|brightness|exposure|high[- ]key|low[- ]key)\b/i,
+  brightness:/밝[기은게아고]|어둡|어두운|노출|명도|하이키|로우키|\b(?:bright(?:er|est)?|dark(?:er|est)?|brightness|(?:under|over)?expos(?:ure|ed)|high[- ]key|low[- ]key)\b/i,
   saturation:/채도|색감|저채|고채|선명|쨍하게|파스텔|흑백|무채색|모노톤|\b(?:saturat\w*|desaturat\w*|vivid|muted|pastel|monochrome|grayscale|black and white)\b/i,
   lighting:/조명|역광|순광|측광|정면광|직사광|광원|빛|라이팅|\b(?:light|lighting|backlit|frontlit|back[- ]?lighting|lit)\b/i,
   shot:/구도|전신|상반신|얼굴|클로즈|근접|원경|샷|숏(?!폼)|화각|앵글|\b(?:framing|composition|shot|close[- ]?up|full[- ]body|angle|portrait|waist[- ]up)\b/i,
