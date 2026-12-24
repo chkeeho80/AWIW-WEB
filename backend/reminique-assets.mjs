@@ -1,3 +1,4 @@
+import { createCreatorKnowledge, setupCreatorKnowledge } from './reminique-creator-knowledge.mjs';
 import { visualEvidence, sceneSimilarityGap } from './reminique-visual-evidence.mjs';
 import { validBuildRequest, visualBuild } from './reminique-visual-build.mjs';
 import { wemmMemoryLow } from './reminique-wemm-session.mjs';
@@ -44,16 +45,16 @@ function validate(body) {
 
 // The writer owns only the rebuildable index and its own preference. The
 // reader joins the live Gallery read-only. No memory log or model prompts.
-export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()=>false,available,encoder=createWemm({busy})}) {
+export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSource,recording=()=>false,available,encoder=createWemm({busy})}) {
   const file = join(dataDir,'reminique-assets.sqlite');
   let writer, reader, build, active, snapshot, closed = false, epoch = 0;
   // Only fixed app examples have stable identities. Never cache a user's
   // question or the request fragments used to compare personal choices.
   const exampleVectors=new WeakMap();
   const allowed = id => validId(id) && !excluded.has(id);
-  function open() {
+  function openStore() {
     if (closed) throw fail(503,'Asset search closed.');
-    if (reader) return;
+    if (writer) return;
     try {
       writer = new DatabaseSync(file);
       writer.exec(`PRAGMA journal_mode=WAL;
@@ -66,6 +67,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
         writer.exec('ALTER TABLE embedding ADD COLUMN preview INTEGER NOT NULL DEFAULT 0');
       if (!writer.prepare('PRAGMA table_info(embedding)').all().some(c=>c.name==='managed'))
         writer.exec('ALTER TABLE embedding ADD COLUMN managed INTEGER NOT NULL DEFAULT 0');
+      setupCreatorKnowledge(writer);
+      for (const id of excluded) forgetCreator(id);
+    } catch {
+      writer?.close(); writer=null;
+      throw fail(503,'Asset store unavailable.');
+    }
+  }
+  function forgetCreator(id) {
+    writer.prepare('DELETE FROM creator_knowledge WHERE asset=?').run(id);
+  }
+  function open() {
+    openStore();
+    if (reader) return;
+    try {
       reader = new DatabaseSync(file,{readOnly:true});
       reader.prepare('ATTACH DATABASE ? AS catalog').run(join(dataDir,'gallery.sqlite3'));
       reader.function('allowed',id=>Number(allowed(id)));
@@ -73,7 +88,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
       // Recover a missed invalidation (e.g. an exclusion while the index was offline).
       for (const id of excluded) remove(id);
     } catch {
-      reader?.close(); writer?.close(); reader=writer=null;
+      reader?.close(); reader=null;
       throw fail(503,'Asset index unavailable.');
     }
   }
@@ -86,6 +101,14 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
   function automatic() {
     return writer.prepare('SELECT refresh FROM settings WHERE id=1').get()?.refresh===1;
   }
+  const creatorKnowledge=createCreatorKnowledge({
+    source:creatorSource,
+    access(id) {
+      if (closed||!creatorSource||!allowed(id)||!canRecord()) return;
+      openStore();
+      return enabled()?writer:undefined;
+    }
+  });
   function remove(id) {
     writer.exec('BEGIN');
     try {
@@ -95,12 +118,15 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     } catch (error) {writer.exec('ROLLBACK');throw error;}
   }
   function forget(id) {
+    creatorKnowledge.cancel(id);
     snapshot=undefined;
     pauseRefresh();
     retryAt.delete(id);
     epoch++;
     if (!writer && !existsSync(file)) return;
     try {
+      openStore();
+      forgetCreator(id);
       open();
       remove(id);
     } catch {
@@ -710,6 +736,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
         writer.prepare('INSERT INTO settings(id,enabled) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET enabled=excluded.enabled').run(Number(body.enabled));
         pauseRefresh();
         epoch++;
+        creatorKnowledge.cancel();
         snapshot=undefined;
         if (!body.enabled) {
           active?.controller.abort();
@@ -751,6 +778,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
 
   return {
     forget,
+    creatorKnowledge,
     nearby,
     choiceSource,
     maintain,
@@ -773,6 +801,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,recording=()
     scene:(text,signal,groups)=>request({action:'search',text},signal,true,undefined,groups),
     close() {
       closed=true;
+      creatorKnowledge.cancel();
       clearTimeout(timer);
       active?.controller.abort();
       reader?.close(); writer?.close();

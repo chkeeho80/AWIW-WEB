@@ -49,6 +49,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const works=createWorkReader({films,creations,jobAssets,memoryHistory,resolveAssets:ids=>gallery.reminiqueAssets(ids)});
   const excluded = new Set(db.prepare('SELECT asset FROM excluded').all().map(row => row.asset));
   const assets = createAssetKnowledge({dataDir,gallery,excluded,busy:dreamHost?.busy,
+    creatorSource:pairHost?.creatorSource && (id=>pairHost.creatorSource(pairHost.library.getModel(id))),
     recording:memoryHistory?.recording});
   const editMemory=createEditMemory(db);
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource,
@@ -220,6 +221,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       return result.recipes||[];
     },
     // Internal only. The general MCP observation API remains aggregate-only.
+    creatorKnowledge:assets.creatorKnowledge,
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
       if (path==='/api/reminique/asset-knowledge') {
@@ -469,7 +471,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (history && !flashback && !brief && method==='PUT') {
         if (trends) return {data:controls.update(body||{})};
         const data=memoryHistory.setRecording(body?.recording);
-        if (!data.recording) assets.activity();
+        if (!data.recording) {assets.creatorKnowledge.cancel();assets.activity();}
         return {data};
       }
       const match = imageRoute.exec(path);
