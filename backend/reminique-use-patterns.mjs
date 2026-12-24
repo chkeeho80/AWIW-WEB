@@ -10,6 +10,9 @@ const pickRoom=owner=>owner?.startsWith('t:')?keyOf('pick',owner):undefined;
 const destination=id=>id.startsWith('work:')?'w:'+id.split(':').at(-1):null;
 
 export function setupUsePatterns(db){
+  // A confirmed film use survives a later change to a draft timeline.
+  if(!db.prepare("SELECT 1 FROM pragma_table_info('memory_result_feedback') WHERE name='film'").get())
+    db.exec('ALTER TABLE memory_result_feedback ADD COLUMN film INTEGER NOT NULL DEFAULT 0');
   db.exec(`CREATE TABLE IF NOT EXISTS memory_use_settings(
     asset TEXT NOT NULL,field TEXT NOT NULL,stamp TEXT NOT NULL,kind TEXT NOT NULL,
     scene TEXT NOT NULL,value TEXT NOT NULL,at INTEGER NOT NULL,scope TEXT NOT NULL,
@@ -39,6 +42,12 @@ export function setupUsePatterns(db){
       asset TEXT NOT NULL,field TEXT NOT NULL,room TEXT NOT NULL,
       PRIMARY KEY(asset,field,room)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_use_pick_room ON memory_use_pick_rooms(room);
+    CREATE TRIGGER IF NOT EXISTS memory_drop_last_input AFTER DELETE ON memory_use_actions
+      WHEN OLD.target<>'picked' AND NOT EXISTS(
+        SELECT 1 FROM memory_use_actions WHERE asset=OLD.asset AND field=OLD.field AND target<>'picked')
+      BEGIN
+        UPDATE memory_result_feedback SET reused=film WHERE asset=OLD.asset AND field=OLD.field;
+      END;
     CREATE TRIGGER IF NOT EXISTS memory_drop_pick_links AFTER DELETE ON memory_use_actions
       WHEN OLD.target='picked' BEGIN
       DELETE FROM memory_use_pick_rooms WHERE asset=OLD.asset AND field=OLD.field;
@@ -129,6 +138,10 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     const event={target,stamp,time,scope,blocked,room};
     return rows.reduce((n,r)=>n+insert(db,r,event),0);
   }
+  function withdraw(db,asset,target){
+    const pending=db.prepare('DELETE FROM memory_use_pending WHERE asset=? AND target=?').run(asset,target);
+    return pending.changes+db.prepare('DELETE FROM memory_use_actions WHERE asset=? AND target=?').run(asset,target).changes;
+  }
   function forgetTarget(db,target){
     const room=pickRoom(target);
     if(room){
@@ -216,7 +229,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
       .all(time-30*day,time,scope,kind,time-90*day);
     return new Set(rows.map(r=>r.scene));
   }
-  return {bind,observe,read,recentScenes,forgetTarget,prunePending};
+  return {bind,observe,withdraw,read,recentScenes,forgetTarget,prunePending};
 }
 
 function useState(rows,{kind,scene,field,value,firstDays,works,picked}){

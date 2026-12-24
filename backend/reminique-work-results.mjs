@@ -482,7 +482,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
         }
         if(!match)continue;
         results.bind(db,{...r,asset,stamp,scope,at:row.at,parent,parentStamp:row.parentStamp},review,blocked);
-        if(row.film&&db.prepare("UPDATE memory_result_feedback SET reused=1 WHERE asset=? AND field=? AND delivery='match' AND reused=0")
+        if(row.film&&db.prepare("UPDATE memory_result_feedback SET reused=1,film=1 WHERE asset=? AND field=? AND delivery='match' AND film=0")
           .run(asset,r.field).changes)changed=true;
         matched=true;
       }

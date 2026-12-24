@@ -160,10 +160,27 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       `);
       connection.prepare('INSERT OR IGNORE INTO memory_control VALUES(1,?,1)').run(started);
       setupContextualPicks(connection);
-      setupModelExperience(connection);
+      const upgrade=connection.prepare(`SELECT count(*) FROM pragma_table_info('memory_result_feedback')
+        HAVING count(*)>0 AND sum(name='film')=0`).get();
       db=connection;
+      if(upgrade)historyTransaction(connection,()=>{
+        setupModelExperience(connection);
+        // Reconcile previously recorded targets once. Never create evidence
+        // from historical events, or infer a removal from a missing file.
+        const stale=connection.prepare(`WITH targets AS (
+          SELECT asset,target FROM memory_use_actions WHERE target<>'picked'
+          UNION SELECT asset,target FROM memory_use_pending WHERE target<>'picked'
+          UNION SELECT e.asset,e.owner FROM memory_pair_uses u JOIN memory_events e USING(seq)
+            WHERE e.action IN ('added','role'))
+          SELECT e.* FROM targets t JOIN memory_events e ON e.seq=(
+            SELECT seq FROM memory_events WHERE owner=t.target AND asset=t.asset
+              AND action IN ('added','role','removed') ORDER BY seq DESC LIMIT 1)
+          WHERE e.action IN ('removed','role')`).all();
+        for(const e of stale)modelExperience.reuse(undefined,e.action,e.asset,e.was,e.now,e.owner,e.seq);
+      });
+      else setupModelExperience(connection);
       return db;
-    } catch (error) { connection.close(); throw error; }
+    } catch (error) { db=undefined;connection.close(); throw error; }
   }
   // Background eligibility checks must not initiate recovery of activity logs.
   const control=()=>open().prepare('SELECT * FROM memory_control WHERE id=1').get();
@@ -207,9 +224,14 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         catch { /* Optional predictions never block the real choice. */ }
       }
       saved.push({owner,action,asset,was,now,seq:added.lastInsertRowid});
-      if(live && !contextual && (kind||action==='picked') && asset && !restored.has(owner)){
-        try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
-        catch { /* Optional comparison history must not interrupt the journal. */ }
+      // Replay may revoke obsolete evidence, never grant a new use.
+      if(!asset||contextual||restored.has(owner))continue;
+      if(!live&&action!=='removed'&&action!=='role')continue;
+      if(live&&!kind&&action!=='picked')continue;
+      try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
+      catch(error){
+        // Keep a failed withdrawal in the recovery queue with its journal entry.
+        if(action==='removed'||action==='role')throw error;
       }
     }
     return saved;

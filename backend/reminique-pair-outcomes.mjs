@@ -32,9 +32,11 @@ export function observePairUse(db,{asset,key,seq,scope,was,resultAsset}) {
     .run(seq,asset,current,revisionKey(asset,item.signature)).changes;
 }
 
-export function forgetPairUses(db,owner) {
+export function forgetPairUses(db,owner,asset) {
   // A standalone model store can operate without a workspace journal.
   if(!db.prepare('SELECT 1 FROM memory_pair_uses LIMIT 1').get())return 0;
+  if(asset)return db.prepare(`DELETE FROM memory_pair_uses WHERE seq IN
+    (SELECT seq FROM memory_events WHERE owner=? AND asset=? AND action IN ('added','role'))`).run(owner,asset).changes;
   return db.prepare('DELETE FROM memory_pair_uses WHERE seq IN (SELECT seq FROM memory_events WHERE owner=?)')
     .run(owner).changes;
 }

@@ -5,6 +5,7 @@ import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { createRenderMemory, imageIntent, setupRenderMemory } from './reminique-render-memory.mjs';
+import { inputWithdrawn } from './reminique-references.mjs';
 import { forgetPairUses } from './reminique-pair-outcomes.mjs';
 import { choiceDomains } from './reminique-choice-domains.mjs';
 import { setupVideoChoices } from './reminique-video-choices.mjs';
@@ -609,6 +610,18 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return record;
   }
   function reuse(...args){
+    const [kind,action,asset,was,added,owner,seq]=args;
+    if(inputWithdrawn(kind,action,was,added)){
+      if(!asset||!/^w:[a-f0-9]{64}$/.test(owner))return;
+      const db=open();
+      // An exported edit is still evidence of using its source, even
+      // after the editor switches to another input.
+      if(seq&&(kind==='edit'||!kind)&&db.prepare(`SELECT 1 FROM memory_events
+        WHERE action='refined' AND owner=? AND asset=? AND seq<? LIMIT 1`).get(owner,asset,seq))return;
+      const removed=results.uses.withdraw(db,asset,owner);
+      if(forgetPairUses(db,owner,asset)||removed)db.exec('UPDATE memory_model_control SET revision=revision+1');
+      return;
+    }
     corrections.reuse(...args);
     results.observe(...args);
   }
