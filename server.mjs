@@ -243,6 +243,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     sfxLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'sfx'),
     workMedia:()=>({
       tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
+      keptDirection:id=>voice.keptDirection(id),
       jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
       receipts:(collect,evidence)=>gallery.reminiqueReceipts(collect,evidence),
       imageLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'image'),
@@ -450,7 +451,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // Reconcile runtime-verified package locations before the first visual
   // browse, including compatible snapshots whose folder was renamed.
   await voiceModelAssets.list();
-  const voice=defer('voice','voice','/api/voice',async()=>{await composerWorks.ready();return featureFactory('voice','./backend/voice-service.mjs','createVoiceService',()=>({works:composerWorks,directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.voice),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),askAi:input=>aiBrain.ask(input),onActivity}))();});
+  const voice=defer('voice','voice','/api/voice',async()=>{await composerWorks.ready();return featureFactory('voice','./backend/voice-service.mjs','createVoiceService',()=>({works:composerWorks,onKeptVoice:memoryHistory.modelExperience.keepVoiceDirection,directory:resolve(dataDir,'voice'),outputDirectory:resolve(managedComfyPaths(resolve(appRoot)).outputDirectory,GENERATION_OUTPUT_FOLDERS.voice),runtime:voiceRuntime,resolveAudioAsset:audioAssets.resolve,indexMusicAsset:(filename,options)=>gallery.indexGeneratedMusic(filename,options),saveTranscript:createVoiceTranscriptSaver({composerWorks}),askAi:input=>aiBrain.ask(input),onActivity}))();});
   let mcpComposers;
   const mcpAssets=await start('mcpAssets',createMcpAssets,{gallery,readRecordedComposerAsset:assetId=>mcpComposers?.recordedAssetSettings(assetId)});
   const assetMediaAnalysis=defer('assetMediaAnalysis','media-analysis','/api/mcp/media-analysis',featureFactory('assetMediaAnalysis','./backend/asset-media-analysis.mjs','createAssetMediaAnalysis',()=>({

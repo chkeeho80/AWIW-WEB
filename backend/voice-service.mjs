@@ -101,7 +101,7 @@ const VOICE_STATE_LIMIT_BYTES = 16 * 1024 * 1024, VOICE_STATE_HEADROOM_BYTES = 1
 
 // Voice is intentionally independent of Radio's cast/script contract. Its
 // immutable runs contain one utterance or one transcription and its source.
-export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, askAi = null, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {}, works = null } = {}) {
+export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, askAi = null, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {}, onKeptVoice, works = null } = {}) {
   if (typeof runtime?.inspect !== 'function' || typeof runtime?.synthesize !== 'function' || typeof runtime?.transcribe !== 'function') throw new TypeError('Voice requires speech synthesis and transcription runtime adapters.');
   const storage = await directoryAnchor(directory), outputs = await directoryAnchor(outputDirectory), results = await directoryAnchor(path.join(storage.root, 'results'));
   const uploads = await createVideoAudioSources({ directory: path.join(storage.root, 'sources'), maxBytes: VOICE_AUDIO_UPLOAD_LIMIT });
@@ -191,6 +191,21 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
   }
   // A voice kept under a name, to go on speaking with: a finished voice, or a recording with the words said in it.
   const voices = () => state.sources.filter(source => source.voice).sort((a, b) => b.voice.keptAt.localeCompare(a.voice.keptAt)).map(publicSource);
+  function notifyKept(source){
+    if(!source.runId||!onKeptVoice)return;
+    try { onKeptVoice(source,state.runs.find(r=>r.id===source.runId)); }
+    catch { /* A memory failure cannot undo a successful voice save. */ }
+  }
+  async function keptDirection(id){
+    const source=findSource(id);
+    if(!source.voice||!source.runId)return;
+    const file=await sourceFile(source);
+    await file.assertCurrent();
+    if(!source.voice||!state.sources.includes(source))return;
+    const run=findRun(source.runId);
+    return {source:{runId:source.runId,revision:source.revision,voice:{keptAt:source.voice.keptAt}},
+      run:{id:run.id,kind:run.kind,status:run.status,result:{modelId:run.result?.modelId},settings:run.settings,referenceSourceId:run.referenceSourceId}};
+  }
   async function keepVoice(body) {
     if (!plain(body) || Object.keys(body).some(key => !['runId', 'sourceId', 'name', 'referenceText'].includes(key)) || (body.runId === undefined) === (body.sourceId === undefined)) throw fail(400, 'Choose one finished speech or recording to keep as a voice.');
     const name = text(body.name, 80, 'voice name').trim(), words = text(body.referenceText, 3000, 'reference transcript').trim();
@@ -199,12 +214,13 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     if (!words && !source.referenceText) throw fail(400, 'Enter the exact words spoken in the reference recording.');
     source.voice = { name, keptAt: source.voice?.keptAt || stamp() }; if (words) source.referenceText = words;
     try { await persist(); } catch (error) { delete source.voice; Object.assign(source, before); throw error; }
+    if(!before.voice)notifyKept(source);
     return publicSource(source);
   }
   // Only the name goes: works that spoke with it keep the recording they used.
   async function dropVoice(id) {
     const source = findSource(id); if (!source.voice) throw fail(404, 'This voice is not kept.');
-    delete source.voice; await persist(); await dropUnused([source]); return { id };
+    delete source.voice; await persist(); notifyKept(source); await dropUnused([source]); return { id };
   }
   async function openResult(run) {
     if (run.kind !== 'tts' || run.status !== 'complete' || !run.result?.signature) throw fail(409, 'Complete speech generation before opening its audio.');
@@ -553,6 +569,6 @@ export async function createVoiceService({ directory, outputDirectory, runtime, 
     throw fail(404, 'Voice action was not found.');
   }
   await persist();
-  return { handle, catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), dropVoice: id => track(() => dropVoice(id)), isBusy: () => Boolean(setupTask) || state.runs.some(active),
+  return { handle, keptDirection:id=>track(()=>keptDirection(id)), catalog: () => track(catalog), submit: (body, admission) => track(() => submitAdmitted(structuredClone(body), admission)), get: id => publicRun(findRun(id)), list: () => ({ items: [...state.runs].reverse().map(publicRun) }), cancel: id => track(() => cancel(id)), save: (id, body = {}) => track(() => saveOnce(id, body)), putSource: body => track(() => putSource(body)), activityJobs: () => [...state.runs, ...(setupState.id ? [setupState] : [])].map(publicRun), voices, keepVoice: body => track(() => keepVoice(structuredClone(body))), dropVoice: id => track(() => dropVoice(id)), isBusy: () => Boolean(setupTask) || state.runs.some(active),
     close() { if (closed) return Promise.resolve(); closed = true; setupController?.abort(); for (const controller of controllers.values()) controller.abort(); return Promise.allSettled([runtime.close?.(), waveforms.close(), ...pending, ...(draining ? [draining] : []), ...(setupTask ? [setupTask] : [])]).then(async () => { for (const run of state.runs) if (run.status === 'queued') { run.status = 'cancelled'; run.phase = 'cancelled'; run.updatedAt = stamp(); } await persist(); await store.flush(); await uploads.close(); }); } };
 }

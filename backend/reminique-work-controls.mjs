@@ -205,10 +205,10 @@ export function createWorkControls({open,settings,now}){
       const key=cardKey({id:canvas},{id:work});
       for(const {field,value} of choices)recordCanvasExposure(open(),key,field,surface,context,scope,now(),value);
     }
-    const items=choices.filter(c=>!c.automatic);
+    const items=choices.filter(c=>!c.automatic).map(({field,value,alternative})=>({field,value,alternative}));
     const result=choices.map(c=>{
       if(!confirm&&!c.automatic)return c;
-      if(isExpression(c.field))return {...c,confirmed:true};
+      if(c.field==='writtenDirection'||isExpression(c.field))return {...c,confirmed:true};
       const receipt=remember(pending,{...base,field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
       return {...c,receipt};
     });

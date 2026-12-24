@@ -173,7 +173,17 @@ export class VoiceSession {
   }
   change(){this.error='';this.save(true)}
   prepareSetting(field:string,value:unknown){
-    if(this.busy||typeof value!=='string')return;
+    if(this.busy)return;
+    if(field==='writtenDirection'){
+      if(!value||typeof value!=='object'||!('words' in value)||!('english' in value))return;
+      const {words,english}=value,before=readerCode(this.work);
+      if(!before||typeof words!=='string'||typeof english!=='string'||!words||!english||words.length>1000||english.length>1000)return;
+      return ()=>{
+        if(this.busy||readerCode(this.work)!==before)return false;
+        this.draft.english={of:words,english};this.direct(words);return true;
+      };
+    }
+    if(typeof value!=='string')return;
     if(field==='voice'){
       const before=readerCode(this.work),dial=rememberedDial(value);
       if(!before||!dial||before===value)return;
@@ -196,8 +206,8 @@ export class VoiceSession {
   }
   mix(){Object.assign(this.draft,{dial:mixedDial(),start:-1,direction:''});this.clearStage();this.change()}
   private clearStage(){this.peek=undefined;this.work.selectedJobId='';this.work.resultName=''}
-  direct(words:string){
-    const d=this.draft;d.direction=words;d.start=-1;
+  direct(words:string,authored=false){
+    const d=this.draft;d.direction=words;d.directionAuthored=authored&&!!words.trim();d.start=-1;
     if(words.trim())d.asRecorded=false;else if(this.work.reference)d.asRecorded=true;
     if(d.english?.of!==words.trim())d.english=null;
     this.change();

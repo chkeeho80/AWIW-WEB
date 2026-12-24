@@ -8,7 +8,8 @@ import { resolveVideoDuration } from '../shared/composer-video-duration.js';
 
 const writing=['image','video','music','voice'];
 const korean=()=>getLocale()==='ko';
-function label({field,value}){
+function label({field,value,words}){
+  if(field==='writtenDirection')return (korean()?'보관한 목소리의 연출 · ':'Kept voice direction · ')+words;
   if(field==='voice')return rememberedDirection(value);
   if(isExpression(field))return expressionLabel({field,value},!korean());
   if(field==='shape')return korean()?{landscape:'가로',portrait:'세로',square:'정사각형'}[value]:{landscape:'Landscape',portrait:'Portrait',square:'Square'}[value];
@@ -78,7 +79,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       // was edited more recently and comes first in the history.
       for(const choice of [...choices].sort((a,b)=>Number(a.field==='generateAudio')-Number(b.field==='generateAudio'))){
         const {field,value}=choice;
-        if(work.touched.has(field))continue;
+        if(work.touched.has(field)||field==='writtenDirection'&&work.touched.has('voice'))continue;
         if(isExpression(field))continue;
         if(field==='seconds'&&surface==='music'&&(d.lyrics?.trim()||!snap.durationAuto||d.maxDuration===value))continue;
         if(field==='bpm'&&(!snap.aceTempoAuto||d.bpm===value))continue;
@@ -86,7 +87,7 @@ export function createComposerRecall(surface,remember=()=>{}){
           const seconds=result.find(r=>r.field==='seconds'&&(!choice.automatic||r.automatic))?.value??d.frames/d.fps;
           if(!resolveVideoDuration(snap.recipe,seconds,d.fps,{generateAudio:value}).valid)continue;
         }
-        const apply=editor.prepare(field,value);
+        const apply=editor.prepare(field,field==='writtenDirection'?choice:value);
         if(apply)result.push({...choice,apply});
       }
       const key=surface==='music'?'style':surface==='voice'?'direction':'prompt';
@@ -113,7 +114,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       apply.append(star,summary,verb);
       const variation=variationPicker(doc,items,!korean(),()=>work.updateOffer());
       work.updateOffer=()=>{
-        items=items.filter(item=>!work.touched.has(item.field));
+        items=items.filter(item=>!work.touched.has(item.field==='writtenDirection'?'voice':item.field));
         if(!items.length){clear();return;}
         const preview=varyExpression(items,variation?.value);
         summary.textContent=preview.map(label).join(' · ');

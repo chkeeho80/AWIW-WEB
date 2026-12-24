@@ -34,7 +34,7 @@ export function whenLabel(made){
   }
 
 const FIRST = 10;
-const defaults = () => ({text:VOICE_STARTS[FIRST][getLocale() === 'ko' ? 'textKo' : 'textEn'],dial:{...VOICE_STARTS[FIRST].dial},start:FIRST,direction:'',english:null,asRecorded:true,seed:0,takes:0,format:'wav',folder:'',model:TTS_MODEL,lora:'',referenceText:'',sttLanguage:'Auto',sttModel:ASR_MODEL,way:'reader',character:restoreCharacterDraft()});
+const defaults = () => ({text:VOICE_STARTS[FIRST][getLocale() === 'ko' ? 'textKo' : 'textEn'],dial:{...VOICE_STARTS[FIRST].dial},start:FIRST,direction:'',directionAuthored:false,english:null,asRecorded:true,seed:0,takes:0,format:'wav',folder:'',model:TTS_MODEL,lora:'',referenceText:'',sttLanguage:'Auto',sttModel:ASR_MODEL,way:'reader',character:restoreCharacterDraft()});
 /** The line still is the example it came with, so nothing has been written yet. */
 export const exampleLine = draft => draft.start >= 0 && [VOICE_STARTS[draft.start]?.textKo,VOICE_STARTS[draft.start]?.textEn].includes(draft.text);
 
@@ -60,6 +60,7 @@ export function restoreVoiceDraft(value) {
   next.start = object(value.dial) && VOICE_STARTS[value.start] ? value.start : -1;
   if(object(value.dial)){
     next.direction = bounded(value.direction,1000);
+    next.directionAuthored = !!next.direction && value.directionAuthored===true;
     next.asRecorded = value.asRecorded !== false;
     if(object(value.english) && value.english.of === next.direction.trim())next.english = {of:value.english.of,english:bounded(value.english.english,1000),...(object(value.english.look) ? {look:value.english.look} : {})};
   }else{
