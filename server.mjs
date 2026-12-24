@@ -242,6 +242,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
     voiceLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'voice'),
     sfxLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'sfx'),
     workMedia:()=>({
+      audioSource:async()=>(await reminique.ready()).audioSource(),
       tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
       keptDirections:ids=>voice.keptDirections(ids),
       savedDirections:ids=>voice.savedDirections(ids),

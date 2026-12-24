@@ -1,5 +1,8 @@
 import { contextOf, preferenceContext } from './reminique-preference-scope.mjs';
-import { requestWords, skipsSuggestions } from './reminique-intent.mjs';
+import { parseLine } from './reminique-voice.mjs';
+import { voiceCues } from '../shared/reminique-voice-line.js';
+import { effectSources } from './reminique-sfx.mjs';
+import { automaticTopics, requestWords, skipsSuggestions } from './reminique-intent.mjs';
 
 // Only the current short prompt and fixed examples go to the local worker.
 // The last two examples are competitors, never destinations. An unavailable
@@ -35,6 +38,26 @@ export function meaningPlan({surface,idea,work,canvas}){
   if(!context||context.includes(':')||surface!=='video'&&context!=='general')return;
   const scenes=bank.keys.map(key=>surface==='image'?key:contextOf(context,surface==='video'?'+'+key:key));
   return {text,scenes,examples:bank.examples};
+}
+
+const voice=Object.freeze(['힘들었지 괜찮아 위로해 줄게','축하해 드디어 해냈구나','내가 잘못했어 미안해',
+  '당장 도망쳐 위험해','오늘은 수요일이야']);
+const effects=Object.freeze(['지붕을 두드리는 비와 빗방울','버튼을 누르는 짧은 딸깍 소리','복도를 걷는 발걸음',
+  '문이 열리고 자물쇠가 잠기는 소리','키보드로 글자를 입력하는 소리']);
+export function audioMeaningPlan(idea,{kind,prompt,model},task){
+  if(task?.task!=='home-'+kind||skipsSuggestions(idea))return;
+  const speech=kind==='voice';
+  if(speech){
+    if(model!=='voxcpm2'||task.directed||parseLine(idea).line!==prompt||voiceCues(prompt).length)return;
+  }else if(kind!=='sfx'||effectSources(idea).length||!automaticTopics(['duration'],idea).has('duration')||
+    /루프|반복|단발|원샷|한\s*번만|동시에|함께|그리고|\b(?:loop|one[- ]shot|together|and|shorter|longer)\b/i.test(idea))return;
+  const text=(speech?prompt:requestWords(idea).replace(/효과음|\bsfx\b/gi,' ')).trim().replace(/[.!。]+$/,'');
+  if(text.length<5||text.length>120||!/^[\p{L} ]+$/u.test(text)||unclear.test(text)||/없|절대|안 돼|못해|못하/.test(text))return;
+  if(speech)return {text,scenes:['comfort','celebrate','apology'],examples:voice};
+  const named=effectSources(prompt);
+  if(named.length>1||/자물쇠|타자기|\b(?:padlock|typewriter)\b/i.test(text))return;
+  const scenes=['rain','click','footsteps'].map(key=>!named.length||named[0]===key?contextOf('general',key):undefined);
+  return {text,scenes,examples:effects};
 }
 
 export async function verifyMeaning(plan,source,signal){

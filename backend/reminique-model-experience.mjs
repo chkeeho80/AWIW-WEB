@@ -1,4 +1,4 @@
-import { meaningPlan, verifyMeaning } from './reminique-creation-meaning.mjs';
+import { audioMeaningPlan, meaningPlan, verifyMeaning } from './reminique-creation-meaning.mjs';
 import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
 import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
 import { receiptKey } from './reminique-keys.mjs';
@@ -303,6 +303,34 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
+  function audioAllowed(kind,record){
+    if(!isWorkspaceRequest()||record.until<=now())return false;
+    const {blocked,scope}=settings(),pace=reference.readPace();
+    return scope===record.scope&&pace.pace!=='manual'&&pace.paceRevision===record.paceRevision&&
+      scope===(kind==='voice'?voiceChoiceScope():allowed(kind,'seconds',blocked)&&sfxChoiceScope());
+  }
+  async function audioValue(kind,scene){
+    if(kind==='voice')return (await directions.repeated([scene]))?.english;
+    const history=editHistory(open(),settings().blocked,now(),kind,scene,undefined,{},readUses);
+    return history.manualEdits.find(r=>r.field==='seconds'&&r.state==='observed')?.value;
+  }
+  const audioField=kind=>kind==='voice'?'instruction':'seconds';
+  async function validateAudio(receipt,idea,draft,picks){
+    const field=audioField(draft.kind);
+    if(typeof receipt!=='string'||!receipt.startsWith('meaning:')||!Array.isArray(picks)||!picks.includes(field))return true;
+    const record=pending.get(receipt);
+    if(!record||record.stage!==draft.kind)return false;
+    // A hand-edited replacement belongs to the user.
+    if(receiptKey([draft[field]])!==record.value)return true;
+    try{
+      if(!audioAllowed(draft.kind,record)||record.request!==receiptKey([idea])||record.accepted!==fingerprint(draft))return false;
+      const source=await workMedia().audioSource();
+      if(!source?.current())return false;
+      const value=await audioValue(draft.kind,record.scene);
+      return value===draft[field]&&source.current()&&audioAllowed(draft.kind,record)&&pending.get(receipt)===record;
+    }catch{return false;}
+  }
+
   // Only a server-issued, one-use receipt can join these two requests.
   // Nothing about an abandoned suggestion is persisted, even on shutdown.
   function begin(idea) {
@@ -364,6 +392,31 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           const choice=await directions.home(draft.prompt);
           if(choice&&scope===voiceChoiceScope()&&pace.paceRevision===reference.readPace().paceRevision&&choice.english!==draft.instruction)return choice.english;
         }catch{ /* Keep the original draft if voice evidence is offline. */ }
+      };
+      finish.audioSuggestion=async (draft,task)=>{
+        const {kind}=draft,field=audioField(kind),key=kind+'Receipt',id=draft[key];
+        const record=pending.get(id);
+        if(!record||!workMedia||draft.editSuggestions?.[field]!=null)return;
+        try{
+          const plan=audioMeaningPlan(idea,draft,task);
+          if(!plan)return;
+          record.paceRevision=reference.readPace().paceRevision;
+          if(!audioAllowed(kind,record))return;
+          const recent=results.uses.recentScenes(open(),scope,kind,now());
+          const available=plan.scenes.filter(s=>s&&recent.has(kind==='voice'?directions.contextKey([s]):s));
+          if(!available.length)return;
+          const source=await workMedia().audioSource?.();
+          if(!source||!audioAllowed(kind,record))return;
+          const scene=await verifyMeaning(plan,source,AbortSignal.timeout(15000));
+          if(!available.includes(scene)||!audioAllowed(kind,record))return;
+          const value=await audioValue(kind,scene);
+          if(value==null||value===draft[field]||!source.current()||!audioAllowed(kind,record)||pending.get(id)!==record)return;
+          pending.delete(id);
+          draft[key]='meaning:'+id;
+          pending.set(draft[key],{...record,scene,request:receiptKey([idea]),value:receiptKey([value]),
+            accepted:fingerprint({...draft,[field]:value})});
+          draft.editSuggestions={...draft.editSuggestions,[field]:value};
+        }catch{ /* Optional local comparison leaves the original draft available. */ }
       };
       finish.guide=(task,medium)=>{
         creativeTask=task;
@@ -501,7 +554,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if (!records.length && !pairs.length && !edits.length && !outcomes.length && !observed.length && !cues.length) return;
         const db = open();
         const measured = new Set();
-        const spoken=plan.learnVoice&&directions.observation(final);
+        const spoken=plan.learnVoice&&(!plan.accepted||plan.accepted!==fingerprint(final))&&directions.observation(final);
         const revision=(spoken||outcomes.length||observed.length||cues.length)&&results.revision(asset);
         let canReview=false;
         db.exec('BEGIN IMMEDIATE');
@@ -596,5 +649,5 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return active && !['medium','sound','sfxSignal','sfxLength','sfxSource','sfxDistance','sfxIntensity','sfxIsolation']
       .some(topic=>blocked.has(topic)) ? scope : null;
   }
-  return {voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
+  return {validateAudio,voiceReviews:directions.automatic,keepVoiceDirection:directions.keep,renders,imageExperience:works.imageExperience,resultReviews:works.automatic,discardControls:controls.clear,begin,claim,report,recall,combinationScope,imageChoiceScope,videoChoiceScope,musicChoiceScope,voiceChoiceScope,sfxChoiceScope,commitControls,reuse,forgetTarget,writer:routing.prepare};
 }

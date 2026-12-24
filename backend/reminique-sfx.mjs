@@ -36,8 +36,9 @@ function cues(text,patterns){
   return found;
 }
 // A mixed soundscape cannot teach the length of one of its layers.
+export const effectSources=idea=>cues(words(idea).replace(noSoundtrack,' '),sources);
 export function effectSource(idea){
-  const hits=cues(words(idea).replace(noSoundtrack,' '),sources);
+  const hits=effectSources(idea);
   if(hits.length===1)return hits[0];
 }
 export const knownEffectSource=value=>sources.some(([name])=>name===value);

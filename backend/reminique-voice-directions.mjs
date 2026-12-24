@@ -257,5 +257,8 @@ export function createVoiceDirections({open,now,scope,workMedia,uses,settings}){
       return {field:'writtenDirection',value:row.kept,words:directionWords||direction,english:direction,automatic:false};
     }
   }
-  return {automatic,applied,capture,keep,recall,observation,home:line=>recall(undefined,voiceCues(line))};
+  return {contextKey,repeated,automatic,applied,capture,keep,recall,observation,home:line=>{
+    const cues=voiceCues(line);
+    if(cues.length)return recall(undefined,cues);
+  }};
 }
