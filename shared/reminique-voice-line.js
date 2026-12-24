@@ -1,5 +1,8 @@
 // The composer sends only these closed categories, never the spoken line.
 // A line describes the scene and delivery, not the user's own state.
+// Recognize relief from a burden and acknowledgment of effort as speech
+// acts. Being alone, effort or fatigue by itself is not reassurance.
+const support=/(?:혼자(?:서)?\s*(?:다\s*)?(?:감당|부담|해결|견뎌|견디|버티|짊어지|떠안)(?:하|해|할|을)?\s*(?:필요(?:가|는)?\s*없|지\s*않아도\s*(?:돼|괜찮))|(?:정말|참|많이|무척|오래|잘)\s*(?:버텼|견뎠|애썼|고생했)(?:구나|네|어|어요)|(?:수고|고생)\s*많았(?:어|네|구나))/;
 const scenes={
   comfort:/괜찮[아다을]|곁에|옆에\s*있|힘내|걱정\s*(?:마|하지)|무서워하지|울지\s*마|토닥|달래|위로해|\b(?:comfort\w*|reassur\w*|don't worry|it(?:'s| is) okay|i'm here for you|not alone)\b/,
   celebrate:/축하|합격했|해냈|우승했|이겼|경사야|좋은\s*소식|\b(?:congrats|congratulation\w*|celebrat\w*|good news|we won|you did it|i passed)\b/,
@@ -32,7 +35,7 @@ export function voiceCues(value){
   const text=String(value||'').normalize('NFKC').toLowerCase().replaceAll('’',"'")
     .replace(/무서워하지\s*마/g,'걱정 마');
   return keys.filter(k=>{
-    const hit=(scenes[k]||moods[k]).exec(text);
+    const hit=(scenes[k]||moods[k]).exec(text) || (k==='comfort'&&support.exec(text));
     if(!hit)return false;
     const before=text.slice(0,hit.index),after=text.slice(hit.index+hit[0].length);
     return !/(?:\b(?:not|never|without|avoid|no|isn't|don't|wasn't)(?: a| too| so| very)?|안)\s*$/.test(before)&&

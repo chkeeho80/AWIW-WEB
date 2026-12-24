@@ -61,7 +61,7 @@ function directive(kind,idea){
 export const expressionText=plan=>plan.kind==='voice'?plan.instruction||'':plan.prompt||'';
 export function expressionAllowed(kind,field,blocked){
   if(!isExpression(field)||!expressionFields[field].kinds.includes(kind)||blocked.has('medium')||blocked.has('expression'))return false;
-  const privacy={image:['pickedImage','imageShape'],video:['pickedVideo','direction'],music:['tempo','sound'],voice:['voiceRequest','voiceSpeaker','voiceTone','voiceSignal','sound'],sfx:['sound','sfxSignal']};
+  const privacy={image:['pickedImage','imageShape'],video:['pickedVideo','direction'],music:['tempo','sound'],voice:['voiceRequest','voiceSpeaker','voiceTone','voiceSignal','sound'],sfx:['sound','sfxSignal','sfxSource']};
   if(privacy[kind].some(t=>blocked.has(t))||blocked.has(field))return false;
   if(field==='palette')return !(kind==='image'?['photoTemperature','pickedImagePalette']:['pickedVideoPalette','videoSaturation']).some(t=>blocked.has(t));
   return !blocked.has(styleTopic[field]);

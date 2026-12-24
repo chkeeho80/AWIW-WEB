@@ -43,6 +43,7 @@ export function valid(kind,key,value){
 export function allowed(kind,key,blocked){
   // One setting belongs to one medium. "duration" describes video only.
   if(!Object.hasOwn(controls,kind)||!Object.hasOwn(controls[kind],key))return false;
+  if(kind==='sfx'&&blocked.has('sfxSource'))return false;
   if(kind==='voice'&&['voiceRequest','voiceTone','voicePace','sound','voiceSignal'].some(t=>blocked.has(t)))return false;
   if(blocked.has('legacyEdits')||blocked.has(controls[kind][key]))return false;
   if(key==='seconds'&&blocked.has('legacySeconds'))return false;
