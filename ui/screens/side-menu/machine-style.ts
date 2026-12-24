@@ -5,7 +5,8 @@ export const machineStyles = [glass, css`
   :host { line-height: 1.5; }
   a, button { font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
   b { font-weight: var(--weight-regular); }
-  :focus-visible { outline-offset: -5px; border-radius: var(--radius-14); }
+  :host { --focus-gap: -5px; }
+  :focus-visible { border-radius: var(--radius-14); }
   .ring { position: relative; display: block; flex: none; width: 36px; height: 36px; }
   .ring svg { display: block; rotate: -90deg; }
   circle { fill: none; stroke-width: 2; stroke: var(--color-menu-track); }
@@ -43,16 +44,18 @@ export const machineStyles = [glass, css`
     & .ring { position: absolute; left: 8px; top: 8px; pointer-events: none; }
     & .summary { position: absolute; left: 60px; top: 0; height: 52px; pointer-events: none; }
     & .details { position: absolute; left: 60px; top: 92px; width: 180px; }
-    & .comfy { position: absolute; left: 0; top: 52px; width: 256px; height: 34px; padding: 0 16px 0 60px; }
+    & .comfy { position: absolute; left: 0; right: 0; top: 52px; height: 34px; }
+    & .copy { margin: 0 16px 0 60px; }
     & .plug { position: absolute; left: 17px; top: 8px; }
     & .summary, & .details, & .copy { opacity: 0; transition: opacity .16s; }
     & .is-open :is(.summary, .details, .copy), & .is-lined .copy { opacity: 1; transition-delay: .08s; }
     & .pc:focus-visible { outline: none; }
-    & .pc:focus-visible .ring { outline: 2px solid var(--color-accent); border-radius: 50%; }
+    & .pc:focus-visible .ring { outline: var(--focus-outline); border-radius: 50%; }
   }
   .fold { position: absolute; left: 216px; top: 12px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: none; color: var(--color-menu-fold); transition: color .16s, background .16s; }
   .fold:hover { color: var(--color-ink); background: var(--color-menu-line); }
-  .fold:focus-visible { outline-offset: -2px; border-radius: 50%; }
+  .fold { --focus-gap: -2px; }
+  .fold:focus-visible { border-radius: 50%; }
   .fold svg { width: 14px; height: 14px; fill: none; stroke: currentcolor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; transition: rotate .28s cubic-bezier(.2, .8, .2, 1); }
   .is-folded svg { rotate: 180deg; }
   .beat { position: absolute; left: 38px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); box-shadow: var(--shadow-menu-dot); pointer-events: none; animation: beat 1.6s ease-in-out infinite; }

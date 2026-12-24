@@ -72,7 +72,7 @@ export const curateStyles = css`
   .cg-head { position: absolute; top: 36px; max-width: min(46%, 760px); pointer-events: none; }
   .cg-head > * { pointer-events: auto; }
   .cg-head > small { display: block; margin-bottom: 6px; font-size: var(--font-size-13); color: var(--color-ink-muted); letter-spacing: .02em; }
-  .cg-title { margin: 0; font-size: var(--font-size-44); font-weight: var(--weight-bold); letter-spacing: -.02em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cg-title { margin: -6px; padding: 6px; font-size: var(--font-size-44); font-weight: var(--weight-bold); letter-spacing: -.02em; line-height: 1.1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .cg-title > button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; transition: color .15s; }
   .cg-title > button:hover { color: var(--color-accent); }
   .cg[data-level=street] .cg-title { font-size: var(--font-size-28); color: var(--color-ink-muted); }
@@ -90,8 +90,6 @@ export const curateStyles = css`
   .cg-place-actions .cg-tool.is-on { color: var(--color-ink); font-weight: var(--weight-medium); }
   .cg-place-actions .cg-tool.is-on:hover { color: var(--color-accent); }
   .cg-ratings { position: absolute; right: 56px; top: 74px; font-size: var(--font-size-13); }
-  .cg :is(.cg-tool, .cg-pic, .cg-hall, .cg-title > button):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-4); }
-  .cg-pic:focus:not(:focus-visible), .cg-hall:focus:not(:focus-visible) { outline: 0; }
 
 
   /* The query's state, the warnings and the notes under the title (old studio-civitai-curate.css:166-170). */

@@ -101,7 +101,8 @@ class ModelChooser extends AskWindow<void> {
     .model b { position: absolute; left: 14px; right: 12px; bottom: 12px; color: color-mix(in srgb, var(--tone) 45%, var(--color-ink)); font-size: var(--font-size-16); font-weight: var(--weight-medium); line-height: 1.25; text-align: left; overflow-wrap: anywhere; }
     .model.off img { filter: grayscale(1); }
     .model.mine { box-shadow: var(--shadow-model-mine); }
-    .model:focus-visible { outline-color: color-mix(in srgb, var(--color-ink) 60%, transparent); }
+    /* Lime means chosen here. */
+    .model { --focus-outline: 1.5px solid color-mix(in srgb, var(--color-ink) 60%, transparent); }
 
     .side, input.find, .out, .hint { z-index: var(--layer-model-words); transition: opacity var(--duration-base), translate var(--duration-slow) var(--ease-out); }
     .side { position: absolute; }

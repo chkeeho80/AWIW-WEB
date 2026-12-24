@@ -79,7 +79,7 @@ export class LogView extends LitElement {
       mask-image: linear-gradient(var(--color-ink) 0, var(--color-ink) calc(100% - 36px), transparent);
       transition: opacity var(--duration-slow);
     }
-    .scroll:focus-visible { outline: 0; }
+    .scroll { --focus-gap: -2px; }
     :host([dim]) .scroll { opacity: .4; }
     .inner { position: relative; display: grid; grid-template-columns: 56px 40px max-content minmax(0, 1fr) auto; align-content: start; padding: 6px 0 56px; }
     .thread { position: absolute; left: 75px; top: calc(6px + var(--row) / 2); width: 1px; height: var(--thread, 0px); background: linear-gradient(var(--color-line-strong), var(--color-line)); }

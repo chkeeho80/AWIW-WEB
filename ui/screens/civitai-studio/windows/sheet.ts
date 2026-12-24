@@ -19,7 +19,6 @@ export const studioSheet = [base, civitaiSheet, css`
   .primary { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 28px; border-radius: var(--radius-pill);
     background: var(--color-accent); color: var(--color-on-accent); font-size: var(--font-size-studio-text); font-weight: var(--weight-medium); }
   .primary:hover { filter: brightness(1.08); }
-  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
   footer { position: sticky; bottom: -56px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin-top: 18px; padding: 14px 0 70px;
     background: linear-gradient(transparent, var(--color-stage) 26%); }
   footer [role=status] { margin: 0 auto 0 0; font-size: var(--font-size-studio-text); line-height: 1.65; color: var(--color-ink-muted); }

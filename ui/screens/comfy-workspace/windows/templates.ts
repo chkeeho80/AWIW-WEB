@@ -74,7 +74,6 @@ export class ComfyTemplates extends LitElement {
     :is(p, h3, dl, dd) { margin: 0; }
     button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
     button:disabled { opacity: .4; cursor: default; }
-    :is(button, input, textarea, summary):focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
     .round { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 7px 14px; border-radius: var(--radius-pill); background: var(--color-line);
       font-size: var(--font-size-13); white-space: nowrap; transition: background .18s, translate .3s var(--ease-out); }
     .round:hover:not(:disabled) { background: var(--color-line-strong); }

@@ -106,7 +106,7 @@ export const fileStyle=css`
   .rr-tick svg{ width:12px; height:12px; fill:none; stroke:var(--color-table-dark); stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; opacity:0; transition:opacity .16s; }
   :is(.rr-row,.rr-folder).is-on .rr-tick{ background:var(--color-records-7); box-shadow:none; }:is(.rr-row,.rr-folder).is-on .rr-tick svg{ opacity:1; }
   .rr-folder.is-some .rr-tick{ box-shadow:var(--shadow-records-8); background:radial-gradient(circle,var(--color-records-7) 0 3px,transparent 3.5px); }
-  :is(.rr-row,.rr-folder,.rr-all,.file-child):focus-visible{ outline:2px solid var(--color-library-accent); outline-offset:-2px; }
+  :is(.rr-row,.rr-folder,.rr-all,.file-child){ --focus-gap:-2px; }
   .record-confirm{ background:var(--color-table-risk); color:var(--color-records-9); font-weight:600; }
   .record-confirm:hover:not(:disabled){ background:var(--color-records-10); color:var(--color-table-white); }
   .file-summary{ font-size:var(--font-size-13-5); }

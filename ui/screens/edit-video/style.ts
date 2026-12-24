@@ -17,7 +17,7 @@ em {font-style:normal}
 .line,.strip {display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .recent {position:absolute;bottom:calc(54 * var(--unit));width:var(--reel)}
 .recent h2 {margin-bottom:calc(10 * var(--unit));font-weight:var(--weight-medium);color:var(--color-ink-muted)}
-.strip {gap:2px;height:calc(120 * var(--unit));flex-wrap:nowrap;border-radius:var(--radius-8);overflow:hidden}
+.strip {--focus-gap:-2px;gap:2px;height:calc(120 * var(--unit));flex-wrap:nowrap;border-radius:var(--radius-8);overflow:hidden}
 .strip button {position:relative;flex:1;min-width:0;height:100%;overflow:hidden;transition:flex var(--duration-slow) var(--ease-out)}
 .strip button:is(:hover,:focus-visible) {flex:2.2;--thumb-opacity:1}
 .strip small {position:absolute;left:8px;bottom:6px;font-variant-numeric:tabular-nums;line-height:1.2;padding:2px 5px;background:var(--color-stage);color:var(--color-ink);border-radius:var(--radius-8)}

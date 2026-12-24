@@ -25,7 +25,7 @@ export const consoleStyles = css`
   .tabs { position: absolute; left: 64px; right: 64px; top: 30px; display: flex; align-items: baseline; gap: 26px; font-size: var(--font-size-14); color: var(--color-ink-subtle); white-space: nowrap; }
   /* The app's floating side menu: the top line stands clear of it. */
   @media (min-width: 721px) and (min-height: 860px) { .tabs { left: 84px; } }
-  .tab-list { display: flex; align-items: baseline; gap: 26px; min-width: 0; overflow: hidden; }
+  .tab-list { display: flex; align-items: baseline; gap: 26px; min-width: 0; margin: -4px; padding: 4px; overflow: hidden; }
   .tab { display: inline-flex; align-items: baseline; gap: var(--spacing-8); color: var(--color-ink-subtle); transition: color .2s; }
   .tab:hover, .tab[aria-pressed=true] { color: var(--color-ink); }
   .tab[aria-pressed=true] { font-weight: var(--weight-medium); }
@@ -46,7 +46,7 @@ export const consoleStyles = css`
   /* the column: what was said above, the line below */
   .column { position: absolute; left: 50%; top: 0; bottom: 0; width: min(1120px, calc(100% - 128px)); transform: translateX(-50%); }
   .flow {
-    position: absolute; left: -24px; right: 0; top: 84px; bottom: 252px; padding-left: 24px; overflow: hidden auto; scrollbar-width: none;
+    position: absolute; left: -24px; right: -6px; top: 84px; bottom: 252px; padding: 0 6px 0 24px; scroll-padding-block: 8px; overflow: hidden auto; scrollbar-width: none;
     display: flex; flex-direction: column; mask: linear-gradient(transparent, var(--color-ink) 22%); transition: opacity .5s;
   }
   .flow::-webkit-scrollbar { display: none; }
@@ -61,7 +61,7 @@ export const consoleStyles = css`
   .legacy > summary:hover, .transcript > summary:hover { color: var(--color-ink); }
   .transcript > summary { display: inline-block; padding: 10px 0 4px; }
   pre { font-family: var(--font-family-mono); font-size: var(--font-size-13); line-height: 1.75; color: var(--color-ink-muted); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
-  pre:focus-visible { outline: 0; }
+  pre { --focus-gap: -2px; }
 
   .record { display: grid; grid-template-columns: minmax(0, auto) 1fr; column-gap: 14px; align-items: baseline; padding: 12px 0 6px 22px; margin-left: -24px; border-left: 2px solid transparent; transition: border-color .4s; }
   .record > header { grid-column: 1; grid-row: 1; display: flex; align-items: baseline; gap: 12px; min-width: 0; cursor: pointer; }

@@ -135,7 +135,7 @@ class HomeAdjust extends LitElement {
     .suggested{flex-basis:100%;text-align:right;padding:0;color:var(--color-home-adjust-note);font-size:var(--font-size-13)}
     .make{font-weight:600;padding:10px 20px;border-radius:var(--radius-24);background:var(--color-accent);color:var(--color-on-accent)}
     .make:hover{color:var(--color-on-accent);filter:brightness(1.08)}
-    button:focus-visible,select:focus-visible,input[type=number]:focus-visible,label :focus-visible+span{outline:2px solid var(--color-home-adjust-focus);outline-offset:2px}
+    label :focus-visible+span{outline:var(--focus-outline);outline-offset:var(--focus-gap)}
     @container adjust (max-width:420px){form{padding:16px}label span{padding:8px}.row{padding:9px 0}}
     :host-context([data-motion=reduced]){animation:none}
   `];

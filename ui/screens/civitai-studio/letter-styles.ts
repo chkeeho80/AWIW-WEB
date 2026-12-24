@@ -19,7 +19,9 @@ export const letterStyles = css`
   .sd-cover.is-empty span { font-size: var(--font-size-13); color: var(--color-paper-faint); }
   .sd-cover.is-empty:hover:not(:disabled) strong { color: var(--color-letter-link); }
   .sd-cover:disabled { cursor: default; }
-  .sd-cover:focus-visible, .sd-outline button:focus-visible { outline: 2px solid var(--color-letter-link); outline-offset: 4px; border-radius: var(--radius-8); }
+  /* On paper the line is the paper's own link colour; the cover fills its sheet from edge to edge. */
+  .sd-sheet { --focus-outline: 1.5px solid var(--color-letter-link); }
+  .sd-cover { --focus-gap: -4px; }
   .sd-margin { position: sticky; top: 34px; z-index: var(--layer-letter-margin); display: block; width: 132px; height: 0; margin: 26px 0 0 -176px; font-size: var(--font-size-12); overflow: visible; }
   .sd-margin small { display: block; margin-bottom: 6px; font-size: var(--font-size-studio-hint); color: var(--color-paper-faint); }
   .sd-outline { display: flex; flex-direction: column; max-height: 60cqh; overflow: hidden auto; scrollbar-width: none; }

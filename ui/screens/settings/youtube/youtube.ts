@@ -39,7 +39,7 @@ export class YoutubePage extends Leaf {
     .tick:has(input:disabled) { cursor: default; }
     .tick::before { content: ''; width: 7px; height: 7px; margin-right: var(--spacing-12); border-radius: 50%; background: currentcolor; }
     .tick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-    .tick:has(input:focus-visible) { outline: 1.5px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-4); }
+    .tick:has(input:focus-visible) { outline: var(--focus-outline); outline-offset: var(--focus-gap); border-radius: var(--radius-6); }
     code.callback { font: var(--font-size-13) var(--font-family-mono); color: var(--color-ink-muted); }
     details.more { margin-top: 30px; }
     nav.tabs { display: flex; flex-wrap: wrap; gap: var(--spacing-4) var(--spacing-24); margin: 16px 0; }

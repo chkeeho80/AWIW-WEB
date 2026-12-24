@@ -119,11 +119,11 @@ export const motionStyles=css`
   .transport [data-act=play] {background:var(--create-paper);color:var(--color-on-accent);width:30px;height:30px}
   .transport input {accent-color:var(--create-paper);min-width:44px;flex:1;padding:0;cursor:pointer}
   .transport button {padding-inline:9px;height:28px}
-  .notice {position:relative;gap:8px;width:min(850px,90%);margin:auto;padding:62px 0 8px;justify-content:center;max-height:180px;overflow:auto}
+  .notice {--focus-gap:-2px;position:relative;gap:8px;width:min(850px,90%);margin:auto;padding:62px 0 8px;justify-content:center;max-height:180px;overflow:auto}
   .notice>div {min-width:0;max-height:96px;overflow:auto}
   .notice small {overflow-wrap:anywhere}
   .dock {--stage-height:calc(100cqh - 16px);padding-bottom:6px}
-  .pair {height:38px;gap:8px;padding-top:6px;margin:0 16px;color:var(--create-muted);overflow:auto;scrollbar-width:thin}
+  .pair {--focus-gap:-2px;height:38px;gap:8px;padding-top:6px;margin:0 16px;color:var(--create-muted);overflow:auto;scrollbar-width:thin}
   .pair button,.pair span {height:30px;flex-shrink:0;border-radius:var(--radius-8);font-size:var(--font-size-create-compact);white-space:nowrap}
   .pair button {padding-inline:10px;border:1px solid transparent}
   .pair>button {padding-inline:12px}

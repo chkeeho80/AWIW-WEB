@@ -7,7 +7,7 @@ export const styles=css`
   .scene {mask-image:linear-gradient(to bottom,currentColor 88%,transparent)}
   .cs-stage-spot {position:absolute;left:50%;transform:translateX(-50%);top:12%;bottom:8%;width:120px;pointer-events:none}
   .who .cs-stage-spot {left:33%;bottom:max(55px,8.4%);top:max(64px,calc(91.6% - max(620px,67%)))}
-  .words {position:absolute;left:52%;width:min(640px,44%);top:calc(50% + 11px);transform:translateY(-50%);max-height:calc(100% - 132px);overflow:auto;scrollbar-width:thin}
+  .words {--focus-gap:-2px;position:absolute;left:52%;width:min(640px,44%);top:calc(50% + 11px);transform:translateY(-50%);max-height:calc(100% - 132px);overflow:auto;scrollbar-width:thin}
   small,.settings b {color:var(--character-warm);font-size:var(--font-size-12);font-weight:600;letter-spacing:.04em}
   h2 {font-weight:700;letter-spacing:-.01em;font-size:var(--font-size-create-sheet);line-height:1.24;margin:6px 0;overflow-wrap:anywhere}
   p {color:var(--create-muted);font-size:var(--font-size-13);line-height:1.6;margin:8px 0}
@@ -21,7 +21,7 @@ export const styles=css`
   .pair {display:flex;align-items:center;padding:0;gap:0}
   .pair button[aria-pressed=false] {background:transparent;color:var(--create-muted)}
   .chips button[aria-pressed=true],.tray button[aria-pressed=true],.notes button[aria-pressed=true],.archive button[aria-pressed=true] {outline:1px solid var(--character-warm)}
-  .chips {display:flex;align-items:center;overflow-x:auto;scrollbar-width:thin;white-space:nowrap;padding:2px;gap:5px}
+  .chips {--focus-gap:-2px;display:flex;align-items:center;overflow-x:auto;scrollbar-width:thin;white-space:nowrap;padding:2px;gap:5px}
   .chips select {border:0;min-width:88px;max-width:160px}
   .chips button {flex:none}
   option{background:var(--create-panel)}

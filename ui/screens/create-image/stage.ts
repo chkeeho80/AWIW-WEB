@@ -28,7 +28,7 @@ export const stageStyles=css`
   .ideas button:hover,.materials-line button:hover {color:var(--create-paper);border-color:var(--create-muted)}
   .actions,.materials-line {display:flex;align-items:center;gap:4px}
   .actions {min-height:40px;padding:0 8px 0 18px}
-  .materials-line {flex:1;min-width:0;gap:18px;margin-right:26px;overflow:auto;scrollbar-width:none}
+  .materials-line {flex:1;min-width:0;gap:18px;margin:-4px 22px -4px -4px;padding:4px;overflow:auto;scrollbar-width:none}
   .materials-line button {height:26px;white-space:nowrap;font-size:var(--font-size-13);color:color-mix(in srgb,var(--create-muted) 68%,transparent)}
   .materials-line button[aria-pressed=true] {color:var(--color-accent)}
   .materials-line .shuffle {margin-left:auto}
@@ -67,7 +67,7 @@ export const stageStyles=css`
   .tiles button:hover {border-color:var(--color-accent)}
   @container (max-width:800px) {
     .actions {flex-wrap:wrap;justify-content:flex-end}
-    .materials-line {flex-basis:100%;margin:0;gap:12px}
+    .materials-line {flex-basis:100%;margin:-4px;gap:12px}
     .copy {padding:0 12px}
     h3 {font-size:var(--font-size-20)}
   }

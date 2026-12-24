@@ -44,7 +44,7 @@ export const updatesStyles = css`
   @media (max-width: 1700px) { .stack { column-gap: 48px; padding-right: 48px; } }
   @media (max-width: 1400px) { .stack { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; padding-right: 36px; } }
   .cola, .colb { min-width: 0; }
-  .colb { align-self: start; position: sticky; top: var(--pt); display: flex; flex-direction: column; max-height: calc(100cqh - var(--pt) - 130px); overflow: hidden; }
+  .colb { align-self: start; position: sticky; top: var(--pt); display: flex; flex-direction: column; max-height: calc(100cqh - var(--pt) - 130px); margin: 0 -6px; padding: 0 6px; overflow: hidden; }
 
   /* the core: its kind, the version in big numbers, the runtime facts, what to do */
   .core { padding: 0 0 8px; }
@@ -126,7 +126,7 @@ export const updatesStyles = css`
   .keep-go:disabled { background: var(--color-line); color: var(--color-ink-subtle); cursor: default; }
 
   /* the custom nodes: a heading, the offered and speaking ones as rows, the quiet and left-out ones folded */
-  .nodes { flex: 0 1 auto; min-height: 110px; overflow: hidden auto; scrollbar-width: none; padding-bottom: 26px; mask: linear-gradient(var(--color-stage) calc(100% - 30px), transparent); }
+  .nodes { flex: 0 1 auto; min-height: 110px; overflow: hidden auto; scrollbar-width: none; margin: -6px -6px 0; padding: 6px 6px 26px; scroll-padding-block: 8px 30px; mask: linear-gradient(var(--color-stage) calc(100% - 30px), transparent); }
   .zone { display: flex; align-items: baseline; gap: 14px; height: 38px; }
   .zone h3 { font-size: var(--font-size-13); font-weight: 500; letter-spacing: .12em; color: var(--color-node-git); }
   .zone small { font-size: var(--font-size-13); color: var(--color-ink-subtle); }
@@ -142,7 +142,6 @@ export const updatesStyles = css`
   .pick input { appearance: none; flex: none; width: 16px; height: 16px; margin: 0; border-radius: var(--radius-pill); box-shadow: var(--shadow-ring-faint); cursor: pointer; transition: background .3s, box-shadow .3s; }
   .pick input:checked { background: var(--color-attention); box-shadow: var(--shadow-updates-pick); }
   .pick input:disabled { visibility: hidden; width: 0; margin-right: -12px; }
-  .pick input:focus-visible { outline: 2px solid var(--color-ink-faint); outline-offset: 3px; }
   .main { display: flex; align-items: baseline; gap: 12px; min-width: 0; max-width: 100%; }
   .main strong { flex: 0 1 auto; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-18); font-weight: var(--weight-medium); letter-spacing: -.01em; }
   .main small, .origin { display: none; }
@@ -170,11 +169,11 @@ export const updatesStyles = css`
   .omitted > summary small { font-size: var(--font-size-13); color: var(--color-ink-subtle); }
   :is(.calm, .omitted) > summary::after { content: '+'; color: var(--color-ink-subtle); }
   :is(.calm, .omitted)[open] > summary::after { content: '−'; }
-  .lines { display: grid; min-width: 0; overflow: hidden; padding: 2px 0 12px; }
+  .lines { display: grid; min-width: 0; overflow: hidden; margin-inline: -6px; padding: 2px 6px 12px; }
   .empty { padding: 10px 0; font-size: var(--font-size-13); color: var(--color-ink-subtle); }
 
   /* the last operation, with a fixed place under the node list */
-  .side { flex: 0 0 auto; max-height: 58%; overflow-y: auto; scrollbar-width: none; margin-top: 14px; }
+  .side { flex: 0 0 auto; max-height: 58%; overflow-y: auto; scrollbar-width: none; margin: 8px -6px 0; padding: 6px; scroll-padding-block: 8px; }
   .history-head h3 { margin-bottom: 18px; font-size: var(--font-size-13); font-weight: 500; letter-spacing: .12em; color: var(--color-ink-muted); }
 
   /* the top line: the screen's name, the environment, when it was checked, what the check found */
@@ -206,7 +205,7 @@ export const updatesStyles = css`
   .script i::after { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--color-updates-soft); transition: transform .25s var(--e), background .25s; }
   .script input:checked + i { background: color-mix(in srgb, var(--color-accent) 33%, transparent); }
   .script input:checked + i::after { transform: translateX(14px); background: var(--color-accent); }
-  .script input:focus-visible + i { box-shadow: var(--shadow-ring-faint); }
+  .script input:focus-visible + i { outline: var(--focus-outline); outline-offset: var(--focus-gap); }
 
   /* while the installation is read: one quiet line where the version will stand */
   .reading { margin: 14px 0 0; font-size: var(--font-size-28); font-weight: var(--weight-light); letter-spacing: -.01em; line-height: 1.25; color: var(--color-updates-core-light); animation: reading 2.6s ease-in-out infinite; }

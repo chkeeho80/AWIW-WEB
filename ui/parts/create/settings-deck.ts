@@ -55,7 +55,7 @@ export const deckStyles=css`
   .dock,.settings-pane {border:1px solid var(--create-line);background:color-mix(in srgb,var(--create-panel) 84%,transparent);border-radius:var(--radius-create-dock);box-shadow:var(--shadow-create-dock);backdrop-filter:blur(24px) saturate(1.2)}
   .dock {position:relative;width:min(920px,calc(100% - 56px));margin:0 auto 22px;container-type:inline-size}
   .dock:focus-within,.dock[data-expanded] {outline:1px solid color-mix(in srgb,var(--color-accent) 60%,transparent)}
-  .chips {display:flex;gap:6px;align-items:center;padding:10px 12px 0;overflow-x:auto;scrollbar-width:none}
+  .chips {--focus-gap:-2px;display:flex;gap:6px;align-items:center;padding:10px 12px 0;overflow-x:auto;scrollbar-width:none}
   .chips button {display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:var(--font-size-create-compact);height:30px;border-radius:var(--radius-pill);padding:0 11px;color:var(--create-muted);background:color-mix(in srgb,var(--create-paper) 4%,transparent);border:1px solid color-mix(in srgb,var(--create-paper) 8%,transparent)}
   .model-ready {width:8px;height:8px;flex:none;border-radius:var(--radius-pill);color:var(--create-warning);background:currentColor;box-shadow:var(--shadow-create-dot)}
   .model-ready[data-ready=true] {color:var(--create-mint)}

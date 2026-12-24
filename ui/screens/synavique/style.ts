@@ -7,9 +7,9 @@ export const style=css`
 .syt-talk [data-latest]{position:sticky;top:0;z-index:var(--syn-layer-2);display:block;margin:0 auto 14px;padding:8px 15px;border-radius:var(--radius-24);background:var(--syn-color-191d25);color:var(--syn-color-88e6dc)}
 .syt{--ink:var(--syn-color-ink);--soft:var(--syn-color-soft);--dim:var(--syn-color-dim);--faint:var(--syn-color-faint);--lime:var(--syn-color-lime);--ok:var(--syn-color-ok);--bad:var(--syn-color-bad);--bg:var(--syn-color-bg);--field:var(--syn-color-field);--ease:cubic-bezier(.22,.8,.2,1);--composer-edge:56px;--pad:72px;--col:clamp(340px,29vw,500px);
  position:relative;width:100%;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-size:var(--font-size-search-text);line-height:1.6;word-break:keep-all;-webkit-font-smoothing:antialiased}
-:where(button){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;min-height:0;box-shadow:none;border-radius:0;text-align:inherit}
-:where(button,textarea){--focus-outline:none}
-button:focus-visible{text-decoration:underline;text-underline-offset:4px}
+:where(button){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;min-height:0;box-shadow:none;text-align:inherit}
+:host{--focus-outline:1.5px solid var(--syn-color-a7f3e8)}
+:where(textarea){--focus-outline:none}
 :where(h1,h2,h3,p){margin:0}
 :where(h1,h2,h3){display:block;padding:0;border:0;min-height:0;text-transform:none}
 @media (min-width:2200px) and (min-height:1300px){.syt{zoom:1.25}}
@@ -64,7 +64,6 @@ button:focus-visible{text-decoration:underline;text-underline-offset:4px}
 .syt-why button{font-size:var(--font-size-13);color:var(--syn-color-adf2e9);min-height:34px;text-align:left}
 .syt-why footer button{font-size:var(--font-size-12);color:var(--syn-color-c1c1ca)}
 .syt-why button:hover{color:var(--color-updates-tail);text-decoration:underline;text-underline-offset:4px}
-.syt-why button:focus-visible{outline:2px solid var(--syn-color-a7f3e8);outline-offset:2px}
 .syt-atts{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}
 .syt-att{display:inline-flex;align-items:center;gap:8px;font-size:var(--font-size-search-file);font-weight:400;color:var(--dim)}
 .syt-att img{width:44px;height:44px;border-radius:var(--radius-8);object-fit:cover}
@@ -307,7 +306,6 @@ button.syt-title[data-plain]{cursor:default}
 .syt-reminder{display:flex;align-items:center;gap:11px;font-size:var(--font-size-13);line-height:1.55;color:var(--syn-color-bec3cd);padding:10px 0 0}
 .syt-reminder button{color:var(--syn-color-a7f3e8);flex:none;padding:4px 0}
 .syt-reminder [data-dismiss]{color:var(--syn-color-bec3cd);font-size:var(--font-size-20);line-height:1;padding:4px}
-.syt-reminder button:focus-visible{outline:2px solid var(--syn-color-a7f3e8);outline-offset:2px}
 .syt[data-view=empty] .syt-reminder{position:absolute;top:100%;width:100%;justify-content:center}
 .syt:not([data-view=empty]):has(.syt-reminder:not([hidden])) .syt-talk{--talk-edge:244px}
 @media(max-width:1100px){
@@ -358,7 +356,6 @@ button.syt-title[data-plain]{cursor:default}
 .sym-modes{display:flex;border:1px solid var(--syn-color-ffffff1a);border-radius:var(--syn-radius-14);padding:4px;gap:4px;background:var(--syn-color-05091280)}
 .sym-modes button{flex:1;color:var(--syn-color-b0b4be);font-size:var(--font-size-14);text-align:center;padding:8px 3px;border-radius:var(--syn-radius-10);transition:background-color var(--syn-time-180)}
 .sym-modes button[aria-pressed=true]{background:var(--syn-color-334448);color:var(--syn-color-c5fff5);font-weight:600}
-.sy-memory :is(button,input):focus-visible{outline:2px solid var(--syn-color-a7f3e8);outline-offset:1px}
 .sy-memory button:hover{background-color:var(--syn-color-ffffff15)}
 .sy-memory p{color:var(--syn-color-b5b9c4);font-size:var(--font-size-13);margin:10px 2px;line-height:1.55}
 .sym-select{padding:12px 2px 8px;border-bottom:1px solid var(--syn-color-ffffff20);font-size:var(--font-size-14);flex-wrap:wrap}
@@ -398,7 +395,6 @@ button.syt-title[data-plain]{cursor:default}
 .sy-work small,.sy-work [data-back]{font-size:var(--font-size-12);color:var(--syn-color-b0b9c7);line-height:1.7;display:block}
 .sy-work [data-back]:hover{color:var(--syn-color-b0fff1)}
 .sy-work .syw-search{width:100%;border:0;border-bottom:1px solid var(--syn-color-77979a);background:transparent;color:var(--ink);font:inherit;font-size:var(--font-size-13);padding:9px 4px;margin:2px 0 10px}
-.sy-work :focus-visible,.syt-work:focus-visible{outline:2px solid var(--syn-color-9bece1);outline-offset:1px}
 .sy-work .syw-list button{display:block;text-align:left;width:100%;padding:12px 7px;border-bottom:1px solid var(--syn-color-ffffff12);line-height:1.55;white-space:normal}
 .sy-work .syw-list button:hover,.sy-work .syw-list button:focus-visible{color:var(--syn-color-b0fff1);background:var(--syn-color-a0ead90b)}
 .sy-work header{margin:18px 0}
@@ -435,7 +431,6 @@ button.syt-title[data-plain]{cursor:default}
 .syt-review button small{display:block;font-size:var(--font-size-11);color:var(--syn-color-bbc7df);margin-top:3px;overflow-wrap:anywhere}
 .syt-review>button{display:block;margin:8px auto -10px;color:var(--syn-color-c3ccdc)}
 .syt-review button:hover:not(:disabled){background:var(--syn-color-334054)}
-.syt-review button:focus-visible,.syt-review-trigger:focus-visible{outline:2px solid var(--syn-color-9deaff);outline-offset:2px}
 .syt-review button:disabled{opacity:.58;cursor:wait}
 @container style(--motion:full){
  .syt-review dl:not(:empty)::before{transform-origin:top;animation:syt-review-link var(--syn-time-320) ease-out}

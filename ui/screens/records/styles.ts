@@ -9,7 +9,7 @@ export const styles=css`
     --gutter:210px; --sticky:96px;
   }
   .flow {
-    position:absolute; inset:0; overflow-y:auto; scrollbar-width:none; scroll-padding-top:var(--sticky);
+    position:absolute; inset:0; overflow-y:auto; scrollbar-width:none; scroll-padding-block:var(--sticky) 12px;
     background:var(--color-records-stage); line-height:1.5; overflow-wrap:anywhere;
   }
   button {text-align:start;}

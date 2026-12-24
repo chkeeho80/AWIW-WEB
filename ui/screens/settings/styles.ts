@@ -57,7 +57,7 @@ export const frameStyles = css`
     width: clamp(520px, 52%, 1040px); max-width: calc(100% - 320px); opacity: 1; transform: none; pointer-events: auto; transition-delay: .2s;
     background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-stage) 78%, transparent) 22%);
   }
-  .in { position: absolute; inset: 0; overflow: auto; scrollbar-width: none; display: flex; align-items: safe center; padding-left: clamp(40px, 7%, 110px); }
+  .in { position: absolute; inset: 0; overflow: auto; scroll-padding-block: 12px; scrollbar-width: none; display: flex; align-items: safe center; padding-left: clamp(40px, 7%, 110px); }
   .in::-webkit-scrollbar { display: none; }
   /* The old page doubled its size on very wide screens on top of the app's own scale; kept so 4K looks the same. */
   @media (min-width: 2600px) { .in { zoom: 1.5; } }

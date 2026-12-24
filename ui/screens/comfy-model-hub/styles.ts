@@ -16,7 +16,6 @@ export const hubStyles = css`
   * { box-sizing: border-box; }
   button, a, summary { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-decoration: none; }
   button:disabled { cursor: default; opacity: .45; }
-  :is(button, a, summary, input):focus-visible { outline: 2px solid var(--color-ink-muted); outline-offset: 3px; border-radius: var(--radius-4); }
   p, h2, h3, h4 { margin: 0; }
   code { font-size: var(--font-size-11); font-family: var(--font-family-mono); color: var(--color-ink-muted); }
   details > summary { list-style: none; }
@@ -97,9 +96,9 @@ export const hubStyles = css`
   .links a { color: var(--color-ink-muted); transition: color .2s; }
   .links a:hover { color: var(--color-ink); }
   .clip:not([data-open]) .summary { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .clip:not([data-open]) .links { flex-wrap: nowrap; overflow: hidden; max-height: 1.8em; }
+  .clip:not([data-open]) .links { flex-wrap: nowrap; overflow: hidden; max-height: calc(1.8em + 8px); margin: 0 -4px -4px; padding: 4px; }
   .clip:not([data-open]) .links > * { flex: none; white-space: nowrap; }
-  .clip:not([data-open]) .links > .dependency { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .clip:not([data-open]) .links > .dependency { flex: 0 1 auto; min-width: 0; margin: -4px; padding: 4px; overflow: hidden; text-overflow: ellipsis; }
   .more-words { font-size: var(--font-size-12); margin-top: 2px; }
 
   /* the line: every file is a stretch of it; light = already here */
@@ -170,7 +169,7 @@ export const hubStyles = css`
   .variant:hover { color: var(--color-ink); transform: translateX(4px); }
   .variant.chosen { color: var(--color-ink); }
   .variant.chosen .variant-name strong::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); margin-right: 8px; vertical-align: 2px; }
-  .variant:has(input:focus-visible) { outline: 2px solid var(--color-ink-muted); outline-offset: 2px; border-radius: var(--radius-4); }
+  .variant:has(input:focus-visible) { outline: var(--focus-outline); outline-offset: var(--focus-gap); border-radius: var(--radius-6); }
   .variant-name { display: grid; min-width: 0; }
   .variant-name strong { font-size: var(--font-size-12); font-family: var(--font-family-mono); font-weight: var(--weight-regular); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .variant-name small { font-size: var(--font-size-11); color: var(--color-ink-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

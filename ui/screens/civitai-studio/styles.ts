@@ -27,7 +27,6 @@ export const studioStyles = css`
   .sd-t:disabled { opacity: .38; cursor: default; }
   .sd-t.sd-link { color: var(--color-accent); }
   .sd-t[aria-pressed=true] { color: var(--color-ink); font-weight: var(--weight-medium); }
-  .sd :is(.sd-t, .sd-lot):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-8); }
 
   .sd-tools { position: absolute; right: var(--pad); bottom: 26px; z-index: var(--layer-studio-words); display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 26px; max-width: 62%; }
   .sd-hint { position: absolute; left: var(--clear); bottom: 32px; z-index: var(--layer-studio-words); max-width: 36%; font-size: var(--font-size-studio-hint); text-align: center; color: var(--color-ink-muted); }
@@ -44,7 +43,7 @@ export const studioStyles = css`
   .sd-kinds .sd-t { font-size: var(--font-size-studio-kind); color: color-mix(in srgb, var(--color-ink) 46%, transparent); }
   .sd-kinds .sd-t[aria-pressed=true] { color: var(--color-ink); }
   .sd-kinds .sd-t small { margin-left: 8px; font-size: var(--font-size-13); font-weight: var(--weight-regular); color: var(--color-ink-muted); }
-  .sd-deskin { position: absolute; left: 0; right: 0; top: 186px; bottom: 78px; padding: 0 var(--pad) 0 var(--clear); overflow: hidden auto;
+  .sd-deskin { position: absolute; left: 0; right: 0; top: 186px; bottom: 78px; margin-top: -6px; padding: 6px var(--pad) 0 var(--clear); scroll-padding-block: 8px; overflow: hidden auto;
     scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent; }
   .sd-piles { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 30px 40px; margin-bottom: 40px; }
   .sd-none { font-size: var(--font-size-studio-text); color: color-mix(in srgb, var(--color-ink-muted) 80%, transparent); }
@@ -134,7 +133,6 @@ export const studioStyles = css`
   .sd-card em { position: absolute; left: 9px; bottom: 7px; font-style: normal; font-size: var(--font-size-12); line-height: 1.5; color: var(--color-ink); text-shadow: var(--shadow-postcard-words); white-space: nowrap; }
   .sd-card[data-ready]:not([data-ready=ready]) em { color: var(--color-progress); }
   .sd-table .sd-card:hover { transform: translateY(-6px) scale(1.015); rotate: 0deg; }
-  .sd-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; }
   .sd-blank { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: min(360px, 46cqh); aspect-ratio: 3 / 4; margin: 0 auto;
     background: var(--color-paper); color: var(--color-letter-ink); rotate: -2deg; text-align: center; }
   .sd-blank b { font-family: var(--font-family-serif); font-size: var(--font-size-22); font-weight: var(--weight-bold); }
@@ -245,7 +243,7 @@ export const studioStyles = css`
   .sd-sendit input:checked ~ i { background: var(--color-paper-ok); border-color: var(--color-paper-ok); }
   .sd-sendit input:checked ~ span, .sd-sendit:hover span { color: var(--color-letter-ink); }
   .sd-sendit input:not(:checked) ~ span:nth-of-type(1), .sd-sendit input:checked ~ span:last-child { display: none; }
-  .sd-sendit input:focus-visible ~ i { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+  .sd-sendit input:focus-visible ~ i { outline: var(--focus-outline); outline-offset: var(--focus-gap); }
   .sd-t.sd-x { position: absolute; right: -7px; top: -9px; z-index: var(--layer-envelope-2); justify-content: center; width: 22px; height: 22px; min-height: 0; border-radius: var(--radius-pill);
     background: var(--color-letter-ink); color: var(--color-ink); font-size: var(--font-size-14); line-height: 1; opacity: 0; transition: opacity .15s; }
   .sd-stamp:is(:hover, :focus-within) .sd-x { opacity: 1; }
@@ -313,7 +311,6 @@ export const studioStyles = css`
   .sd-ask-bar button { height: 42px; padding: 0 20px; border: 0; border-radius: var(--radius-pill); font: inherit; font-size: var(--font-size-14); font-weight: var(--weight-medium); cursor: pointer;
     transition: background .18s ease, color .18s ease, transform .12s ease; }
   .sd-ask-bar button:active { transform: scale(.97); }
-  .sd-ask-bar button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
   .sd-ask-no { background: transparent; color: var(--color-ink-muted); }
   .sd-ask-no:hover { background: color-mix(in srgb, var(--color-ink) 7%, transparent); color: var(--color-ink); }
   .sd-ask-yes { background: var(--color-accent); color: var(--color-on-accent); }

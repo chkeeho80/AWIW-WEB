@@ -43,7 +43,6 @@ export const workspaceStyles = css`
   .ways { display: flex; align-items: center; gap: 28px; margin-top: 26px; }
   .ways button { box-sizing: border-box; font-size: var(--font-size-14); color: var(--color-ink-muted); white-space: nowrap; transition: color .2s, transform .35s var(--ease-out), filter .2s; }
   .ways button:hover { color: var(--color-ink); }
-  .ways button:focus-visible { outline: 2px solid var(--color-ink-subtle); outline-offset: 4px; border-radius: var(--radius-pill); }
   .launcher::after { content: ' →'; }
   .ways .start { display: inline-flex; align-items: center; height: 58px; padding: 0 34px; border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-on-accent); font-size: var(--font-size-16); font-weight: var(--weight-bold); }
   .ways .start:hover { color: var(--color-on-accent); transform: scale(1.04); filter: brightness(1.06); }
@@ -71,7 +70,6 @@ export const workspaceStyles = css`
     color: inherit; font-size: var(--font-size-14); line-height: 1.3; cursor: pointer; transition: background .18s, color .18s, transform .3s var(--ease-out);
   }
   .dock :is(button, summary):hover { background: var(--color-line); color: var(--color-ink); transform: translateY(-2px); }
-  .dock :is(button, summary):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
   .dock button:disabled { cursor: default; }
   .icon { display: block; width: 14px; height: 14px; flex: none; opacity: .7; background: currentColor; -webkit-mask: var(--icon) center / contain no-repeat; mask: var(--icon) center / contain no-repeat; }
   .env { padding-left: 14px; }

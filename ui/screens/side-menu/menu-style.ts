@@ -7,7 +7,8 @@ export const menuStyles = [glass, css`
   @media (max-height: 859.98px) { :host { z-index: var(--layer-menu-column); } }
   a, button { font: inherit; color: inherit; text-decoration: none; cursor: pointer; }
   button { padding: 0; border: 0; background: none; text-align: start; }
-  :focus-visible { outline-offset: -5px; border-radius: var(--radius-14); }
+  :host { --focus-gap: -5px; }
+  :focus-visible { border-radius: var(--radius-14); }
   .icon { display: block; flex: none; width: 18px; height: 18px; opacity: .62; background: currentcolor; mask: var(--icon) center / contain no-repeat; transition: opacity .14s; }
   .item { position: relative; display: flex; align-items: center; color: var(--color-menu-word); transition: color .14s; }
   .item .icon { background: var(--color-menu-icon); }

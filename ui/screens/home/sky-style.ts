@@ -12,7 +12,6 @@ export const skyStyle=css`
 
   .items{position:absolute;inset:0;z-index:var(--layer-home-items)}
   .item{position:absolute;left:0;top:0;opacity:0;will-change:transform,opacity}
-  .item:focus-visible{outline-offset:6px;border-radius:var(--radius-12)}
   .item img{display:block;width:calc(190px*var(--unit));border-radius:var(--radius-10);background:var(--color-home-picture);box-shadow:var(--shadow-home-item)}
   .item.video img{box-shadow:var(--shadow-home-video)}
   .item.video::after{content:'';position:absolute;top:calc(10px*var(--unit));right:calc(10px*var(--unit));width:calc(22px*var(--unit));height:calc(22px*var(--unit));
