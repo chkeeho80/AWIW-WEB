@@ -5,7 +5,6 @@ const titles = {
   execution: ['ComfyUI generation', 'ComfyUI 생성'], 'model-download': ['Model download', '모델 다운로드'],
   download: ['Civitai download', 'Civitai 다운로드'], sync: ['Model metadata sync', '모델 메타데이터 동기화'],
   'core-update': ['ComfyUI update', 'ComfyUI 업데이트'], 'nodes-update': ['Custom node update', '커스텀 노드 업데이트'],
-  'video-export': ['Video export', '영상 내보내기'],
   'asset-move': ['Asset file move', '자산 파일 이동'], 'asset-deletion': ['Asset file deletion', '자산 파일 삭제'],
   'model-operation': ['Model file operation', '모델 파일 변경'],
   ai: ['Prompt generation', '프롬프트 생성'],
@@ -71,9 +70,6 @@ export function createAppRuntimeSources({ civitai, comfy, modelHub, modelActions
     for (const [owner, service, action] of [['model-files', modelActions, 'model-operation'],
       ['asset-moves', assetMoves, 'asset-move'], ['asset-deletions', assetDeletions, 'asset-deletion']]) {
       for (const item of service?.activityOperations?.() || []) tasks.push(task(owner, item, action));
-    }
-    for (const event of comfy?.videos?.exports?.activityEvents?.() || []) {
-      tasks.push(task('video-export', event.data || {}, 'video-export'));
     }
     for (const draft of studio?.activityDrafts?.() || []) tasks.push(task('studio', draft, 'studio-submit'));
     const verifiedQueues = new Map(states.filter(item => Array.isArray(item.queue)).map(item => [item.environment.id, item.queue]));

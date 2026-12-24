@@ -52,7 +52,7 @@ export const videoStyles=css`
   .corner:nth-child(5){left:var(--in);bottom:var(--in);transform:rotate(270deg)}
   .film[data-focused] .corner{border-color:var(--color-accent);opacity:1}
   .film[data-rolling] .corner{border-color:var(--video-record);opacity:1}
-  .ideas button:hover,.source:hover,.exports button:hover,summary:hover,.film-tools button:hover{color:var(--color-accent)}
+  .ideas button:hover,.source:hover,summary:hover{color:var(--color-accent)}
   .pile{position:absolute;bottom:14px;display:flex;align-items:center;gap:18px;white-space:nowrap}
   .pile>button:first-child{display:flex;align-items:center;gap:16px;color:var(--create-paper)}
   .pile>button:last-of-type{color:var(--create-dim);font-size:var(--font-size-13)}
@@ -79,8 +79,9 @@ export const videoStyles=css`
   .studio:has(.picture-strip) .ideas{display:none}
   .studio:has(.picture-strip) .film{--most:min(44vh,520px,calc(var(--stage-height) - 270px))}
   .pile>button:hover,.picture-strip nav button:hover,.picture-strip [aria-pressed=true],.transport [aria-pressed=true]{color:var(--color-accent)}
-  .studio:has(.screening) {--under:190px;padding-top:56px}
-  .studio:has(.screening):has(:is(.exports,awiw-progress)) {--under:240px}
+  .studio:has(.screening) {--under:198px;padding-top:56px}
+  main:has(>awiw-comfy-off[data-on]) .studio:has(.screening) {--under:240px;padding-bottom:50px}
+  .studio:has(.screening):has(awiw-progress) {--under:248px}
   .screening {width:100%;display:grid;justify-items:center;gap:12px}
   .screening:fullscreen {background:var(--color-on-accent);padding-bottom:18px}
   .screening video {height:max(80px,calc(var(--stage-height) - var(--under)));max-width:min(72cqw,calc(100cqw - 2 * min(258px,14cqw)));object-fit:contain;cursor:pointer;border-radius:var(--radius-8)}
@@ -92,6 +93,10 @@ export const videoStyles=css`
   .transport button:hover {color:var(--color-accent)}
   .transport input {min-width:0;width:72px;padding:0}
   .transport [data-seek] {flex:1}
+  .finish {display:flex;align-items:baseline;gap:12px;padding:4px 0;font-size:var(--font-size-16);font-weight:var(--weight-bold);letter-spacing:-.03em;color:var(--color-accent)}
+  .finish b {transition:transform var(--duration-base) var(--ease-motion)}
+  .finish:hover b {transform:translateX(6px)}
+  .finish small {font-size:var(--font-size-12);font-weight:500;letter-spacing:0;color:var(--create-muted)}
   .line{display:flex;align-items:flex-start;padding-left:16px}
   .line .prompt{flex:1;min-width:0;width:auto;margin-left:0}
   /* A small hand of picture cards. It opens like the pile of pictures on the empty stage. */
@@ -129,14 +134,12 @@ export const videoStyles=css`
   .references .words input{flex:1;min-width:0}
   .results{display:flex;flex-direction:column;gap:2px;position:absolute;left:calc(var(--work-inset) - var(--stage-offset,0px));top:70px;max-width:14%;max-height:calc(100% - 84px);overflow:auto;font-size:var(--font-size-12);scrollbar-width:thin}
   .results>.rail-result:not(.rail-title~*){width:104px}
-  .exports{display:flex;gap:18px;max-width:80%;overflow-x:auto;white-space:nowrap;scrollbar-width:none;font-size:var(--font-size-12);color:var(--create-muted)}
-  .exports :is(a,button){margin-left:8px}
-  .exports a,dialog a{color:var(--create-mint)}
-  .film-tools,.motion,.source,.lora-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:var(--font-size-12)}
+  dialog a{color:var(--create-mint)}
+  .motion,.source,.lora-row{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;font-size:var(--font-size-12)}
   .motion-source{display:flex;gap:8px;align-items:center;padding:6px 16px;font-size:var(--font-size-12)}
   .motion-source input{flex:1;min-width:0}
   .motion{max-height:12vh;overflow:auto}
-  .source,.film-tools button{padding:6px 9px;background:var(--create-line);border-radius:var(--radius-8)}
+  .source{padding:6px 9px;background:var(--create-line);border-radius:var(--radius-8)}
   .source button{cursor:pointer}
   .actions{display:flex;align-items:center;padding:6px 8px 12px 16px;gap:6px;font-size:var(--font-size-13)}
   .actions label{color:var(--create-muted);margin-left:10px}

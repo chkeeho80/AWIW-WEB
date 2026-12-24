@@ -24,6 +24,7 @@ import {openLocalAi,localAiLabel} from '../../parts/local-ai/window.ts';
 import {generationProgress,jobLabel} from '../../parts/create/generation-progress.ts';
 import {VideoSettings} from './settings.ts';
 import {VideoMedia} from './media.ts';
+import {carryPicture} from '../../parts/carried-picture.ts';
 import {videoStyles} from './styles.ts';
 
 const note=(key:string)=>t('videoModelNotice.'+key);
@@ -156,7 +157,7 @@ class CreateVideo extends LitElement {
         <button ?disabled=${s.locked} aria-pressed=${d.mode!=='text'} @click=${()=>this.startMode(true)}>${k('그림에서 시작','Start from a picture')} <small>${k('추천','Recommended')}</small></button>
         <button ?disabled=${s.locked} aria-pressed=${d.mode==='text'} @click=${()=>this.startMode(false)}>${k('글로 시작','Start with text')}</button>
       </div>
-      ${url?html`${keyed(s.selected?.id+url,this.view.preview(url,this.actions()))}${this.view.tools()}${this.exports()}`:waiting?nothing:html`
+      ${url?html`${keyed(s.selected?.id+url,this.view.preview(url,this.actions()))}${this.finish()}`:waiting?nothing:html`
         ${frame?html`<img class="start-image" src=${frame} alt=${picture?.name||''}>`:html`
         <div class="film" data-lean ?data-rolling=${progress.active} ?data-focused=${focus===1&&!progress.active}
           style=${styleMap({'--ratio':String(d.width/d.height),'--focus':String(progress.active?1:focus)})}>
@@ -194,18 +195,17 @@ class CreateVideo extends LitElement {
         ${s.canEdit()?button('rotate-ccw',k('재사용','Reuse'),()=>void s.handoff('settings',{name:c.name,settings:j.settings,environmentId:j.environmentId}).catch(s.fail)):nothing}`:nothing}
       ${(j?.files||(c.sourceInfo?[c.sourceInfo]:[])).filter(f=>safeVideoMediaUrl(f.url)).map(f=>{const label=tr('download')+' · '+(f.filename||c.name);
         return html`<a href=${f.url} download=${f.filename||c.name} title=${label} aria-label=${label}>${stageIcon('download')}</a>`})}
+      ${button('library-big',k('라이브러리에서 보기','See it in the Library'),()=>void s.showInLibrary().catch(s.fail))}
+      ${j?.graph||j?.prompt?button('workflow',k('워크플로 열기','Open the workflow'),()=>s.ctx.openWorkflow?.({name:j.name,environmentId:j.environmentId||s.owner,workflow:j.graph||j.prompt,format:j.graph?'comfy-ui':'comfy-api'})):nothing}
       ${own?html`${button('feather',tr('renameClip'),()=>this.rename(c))}
         ${button('x',tr('removeTake'),()=>{if(confirm(tr('removeTakeHelp')))s.remove(c)})}`:nothing}
     </div>`;
   }
-  private exports(){
+  /** Cutting, sound, captions and a larger size are made in one place, Edit › Video. The picture on the stage goes along. */
+  private finish(){
     const s=this.s;
-    return s.exports.length?html`<div class="exports">${s.exports.map(x=>html`<span>${jobLabel(x.status,tr)} · ${x.format}
-      ${safeVideoMediaUrl(x.url)?html`<a href=${x.url} download>${tr('downloadSequence')}</a>`:nothing}
-      ${x.status==='complete'&&x.saveStatus==='failed'&&x.outputAvailable!==false?html`<button @click=${()=>void s.exportCommand(x,'save').catch(s.fail)}>${tr('retrySave')}</button>`:nothing}
-      ${x.status==='complete'&&x.saveStatus==='saved'&&x.outputAvailable!==false?this.view.editButton(x.assetId):nothing}
-      ${['exporting','queued','running'].includes(x.status)?html`<button @click=${()=>void s.exportCommand(x,'cancel').catch(s.fail)}>${tr('cancel')}</button>`:nothing}
-    </span>`)}</div>`:nothing;
+    return html`<button class="finish" @click=${()=>void s.finish(()=>carryPicture(this.view.player)).catch(s.fail)}>${k('편집에서 마무리','Finish in Edit')} <b>→</b>
+      <small>${k('자르기, 소리 넣기, 자막, 업스케일','Trim, add sound, captions, upscale')}</small></button>`;
   }
   private results(){
     const s=this.s,list=s.candidates,others=s.others,chosen=s.selected?.id;

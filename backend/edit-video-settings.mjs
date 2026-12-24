@@ -35,7 +35,7 @@ export const VIDEO_EDIT_DEFAULTS = Object.freeze({
   title: { enabled: false, text: '', font: 'default', fontSize: 48, color: '#FFFFFF', x: 0.5, y: 0.1, backgroundOpacity: 0.5 },
   watermark: { enabled: false, type: 'text', text: '', imageSourceId: null, signature: null, width: 0.18, x: 0.95, y: 0.95, opacity: 0.75, font: 'default', fontSize: 28, color: '#FFFFFF' },
   subtitles: { enabled: false, srt: '', font: 'default', fontSize: 36, color: '#FFFFFF', margin: 0.06, outline: 2, position: null },
-  audio: { muted: false, gainDb: 0, fadeIn: 0, fadeOut: 0 }, output: { format: 'mp4', quality: 'balanced', fps: null },
+  audio: { muted: false, gainDb: 0, fadeIn: 0, fadeOut: 0 }, sound: null, output: { format: 'mp4', quality: 'balanced', fps: null },
   upscale: VIDEO_EDIT_UPSCALE_DEFAULTS,
 });
 
@@ -54,6 +54,9 @@ export function normalizeVideoEditSettings(value = {}) {
   const position = subs.position === undefined || subs.position === null ? null : exact(subs.position, ['x', 'y'], 'subtitle position');
   if (position && (position.x === undefined || position.y === undefined)) throw fail('Choose both subtitle position coordinates.');
   const audio = section(value.audio, ['muted', 'gainDb', 'fadeIn', 'fadeOut'], 'audio'), output = section(value.output, ['format', 'quality', 'fps'], 'output');
+  // One more sound over the film. `at` is a place on the ORIGINAL film (like subtitle times); start and end choose a part of the sound.
+  const sound = value.sound === undefined || value.sound === null ? null : exact(value.sound, ['sourceId', 'at', 'start', 'end', 'gainDb', 'fadeIn', 'fadeOut'], 'added sound');
+  if (sound && !/^evs_[a-f0-9-]{36}$/.test(sound.sourceId)) throw fail('Choose an imported sound.');
   const dimension = item => item === undefined || item === null ? null : number(item, null, 64, 4096, 'even output size', true);
   const result = {
     trim: { start: number(trim.start, 0, 0, 3599.99, 'trim start'), end: trim.end === undefined || trim.end === null ? null : number(trim.end, null, 0.01, 3600, 'trim end') },
@@ -66,10 +69,13 @@ export function normalizeVideoEditSettings(value = {}) {
     watermark: { enabled: bool(mark.enabled), type: choice(mark.type, 'text', ['text', 'image', 'signature'], 'watermark type'), signature: watermarkSignature(mark), text: text(mark.text, '', 400, 'watermark'), imageSourceId: mark.imageSourceId === undefined || mark.imageSourceId === null ? null : text(mark.imageSourceId, '', 100, 'watermark image identifier'), width: number(mark.width, 0.18, 0.02, 1, 'watermark width'), x: number(mark.x, 0.95, 0, 1, 'watermark x'), y: number(mark.y, 0.95, 0, 1, 'watermark y'), opacity: number(mark.opacity, 0.75, 0, 1, 'watermark opacity'), font: font(mark.font), fontSize: number(mark.fontSize, 28, 8, 256, 'watermark size', true), color: color(mark.color, '#FFFFFF') },
     subtitles: { enabled: bool(subs.enabled), srt: text(subs.srt, '', VIDEO_EDIT_LIMITS.srtCharacters, 'SRT subtitles'), font: font(subs.font), fontSize: number(subs.fontSize, 36, 8, 256, 'subtitle size', true), color: color(subs.color, '#FFFFFF'), margin: number(subs.margin, 0.06, 0, 0.4, 'subtitle margin'), outline: number(subs.outline, 2, 0, 8, 'subtitle outline', true), position: position ? { x: number(position.x, 0.5, 0, 1, 'subtitle x'), y: number(position.y, 0.94, 0, 1, 'subtitle y') } : null },
     audio: { muted: bool(audio.muted), gainDb: number(audio.gainDb, 0, -60, 24, 'audio gain'), fadeIn: number(audio.fadeIn, 0, 0, 30, 'audio fade in'), fadeOut: number(audio.fadeOut, 0, 0, 30, 'audio fade out') },
+    sound: sound && { sourceId: sound.sourceId, at: number(sound.at, 0, 0, 3600, 'the place of the sound'), start: number(sound.start, 0, 0, 3600, 'the start of the sound'), end: sound.end === undefined || sound.end === null ? null : number(sound.end, null, 0.01, 3600, 'the end of the sound'),
+      gainDb: number(sound.gainDb, 0, -60, 24, 'sound volume'), fadeIn: number(sound.fadeIn, 0, 0, 30, 'sound fade in'), fadeOut: number(sound.fadeOut, 0, 0, 30, 'sound fade out') },
     output: { format: choice(output.format, 'mp4', ['mp4', 'webm'], 'output format'), quality: choice(output.quality, 'balanced', ['balanced', 'high'], 'output quality'), fps: output.fps === undefined || output.fps === null ? null : number(output.fps, null, 1, 60, 'output FPS') },
     upscale: normalizeVideoEditUpscale(value.upscale),
   };
   if (result.trim.end !== null && result.trim.end <= result.trim.start) throw fail('The trim end must follow its start.');
+  if (result.sound?.end != null && result.sound.end <= result.sound.start) throw fail('The end of the sound must follow its start.');
   if ((result.canvas.width === null) !== (result.canvas.height === null) || result.canvas.width % 2 || result.canvas.height % 2) throw fail('Set both output dimensions to even numbers, or preserve the original size.');
   if (result.crop.x + result.crop.width > 1.000001 || result.crop.y + result.crop.height > 1.000001) throw fail('The crop must remain inside the input image.');
   parseVideoEditSrt(result.subtitles.srt);

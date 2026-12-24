@@ -135,7 +135,7 @@ With full app use, the AI can do what you do on the screens. Some examples:
 
 - **Create:** pictures, videos, motion, music, sound effects, voice and characters, then save them to the Library.
 - **Director canvas** (`awiw_canvas_*`): list, make and read films, make cards, apply edits (cut part of a video, sharpen a picture, go back to an earlier result, tidy, clear unused cards), lip sync, find library items and characters, and manage the trash. Approving preset stages and accepting results stay with you. Deleting for good first counts what will go and needs `confirm: true`.
-- **Edit:** colour adjustments, LUT, resize, signature, video edits and upscaling.
+- **Edit:** colour adjustments, LUT, resize, signature, video edits (trim, added sound, subtitles) and upscaling.
 - **Characters:** reading, new versions, face candidates, reference views and likeness scores. Delete for good needs your approval.
 - **ComfyUI:** start with AWIW, release model memory, read node changes, retry failed Model Hub downloads.
 - **Civitai:** browse Featured Images, your feeds and collections; reorder collections. Use `awiw_civitai_image_results_get` to look at the actual pictures.

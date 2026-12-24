@@ -1,4 +1,4 @@
-export const VIDEO_EDIT_LIMITS = Object.freeze({ uploadBytes: 2 * 1024 ** 3, chunkBytes: 1024 ** 2, imageBytes: 10 * 1024 ** 2, duration: 3600, maxSide: 4096, maxPixels: 4096 * 4096, srtCharacters: 64000, subtitleCues: 800, pendingJobs: 8 });
+export const VIDEO_EDIT_LIMITS = Object.freeze({ uploadBytes: 2 * 1024 ** 3, chunkBytes: 1024 ** 2, imageBytes: 10 * 1024 ** 2, soundBytes: 512 * 1024 ** 2, duration: 3600, maxSide: 4096, maxPixels: 4096 * 4096, srtCharacters: 64000, subtitleCues: 800, pendingJobs: 8 });
 
 export function readVideoCaptions(value, fail = message => Error(message)) {
   const source = String(value || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();

@@ -15,12 +15,17 @@ export class EditVideos {
   request(path,body,options={}){
     return appRequest(root+path,{body,signal:this.signal,fetcher:this.ctx.fetcher,fallback:label('error'),...options});
   }
+  /** NVIDIA's RTX parts for one ComfyUI: what is there, or (prepare) fetching them. */
+  rtxSetup(environmentId,prepare){
+    return appRequest('/api/comfy/environments/'+encodeURIComponent(environmentId)+'/video/upscale/rtx-setup'+(prepare?'/prepare':''),
+      {body:prepare?{}:undefined,signal:this.signal,fetcher:this.ctx.fetcher,fallback:label('error')});
+  }
   async recent(){
     const {items}=await appRequest('/api/gallery/images?mediaType=video&limit=8',{fetcher:this.ctx.fetcher,signal:this.signal});
     return items.filter(row=>valid(row.id)&&row.availability!=='missing'&&(!row.mediaType||row.mediaType==='video')).slice(0,8);
   }
-  async waveform(source,signal){
-    const row=await this.request('/sources/'+source.id+'/waveform?bins=160',undefined,{signal});
+  async waveform(source,signal,bins=160){
+    const row=await this.request('/sources/'+source.id+'/waveform?bins='+bins,undefined,{signal});
     if(row.sourceId!==source.id||row.sourceRevision!==source.revision||!Number.isFinite(row.duration)||row.duration<=0||
       !Array.isArray(row.peaks)||!row.peaks.length||row.peaks.length>512||row.peaks.some(n=>!Number.isFinite(n)||n<0||n>1))return [];
     return row.peaks;
@@ -37,10 +42,10 @@ export class EditVideos {
   update(work,patch){
     return this.request('/works/'+work.id,{expectedRevision:work.revision,...patch},{method:'PUT'});
   }
-  async upload(file,limits,signal,progress){
-    const max=limits.uploadBytes||2**31;
+  async upload(file,limits,signal,progress,mediaType='video'){
+    const max=(mediaType==='audio'?limits.soundBytes:limits.uploadBytes)||2**31;
     if(!file.size||file.size>max)throw Error(label('uploadLimit',{size:Math.round(max/2**20)}));
-    const result=await this.request('/uploads',{name:file.name,size:file.size},{signal});
+    const result=await this.request('/uploads',{name:file.name,size:file.size,mediaType},{signal});
     const id=result.upload?.id||result.id;
     if(!valid(id))throw Error(label('error'));
     const path='/uploads/'+id,chunk=Math.min(limits.chunkBytes||2**20,2**20);

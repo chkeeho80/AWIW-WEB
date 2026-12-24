@@ -13,7 +13,7 @@ import {isH3VideoRecipe} from '../../shared/composer-video-recipe-family.js';
 import {matchingVideoPreset,videoPresetDraft,videoPresetRecipe,fetchVideoPresets,sendVideoPreset} from '../../shared/video-presets.js';
 import {valid,path} from '../../shared/video-notice.js';
 import {VIDEO_REFERENCE_FIELDS,canAddVideoReference} from '../../shared/video-references.js';
-import {videoFile,videoFileIndex,safeVideoAudioUrl} from '../../shared/video-media.js';
+import {videoFile,videoFileIndex,videoEditorAssetLeaf} from '../../shared/video-media.js';
 import {libraryHasResult} from '../../shared/create-library-check.js';
 import {videoProgress} from '../../shared/composer-video-execution.js';
 import {imageReader,stopReading} from './image-reader.ts';
@@ -30,15 +30,14 @@ export type Take={promptId:string;status:string;finishedAt?:string;createdAt?:st
   assetRegistrations?:Record<number,{status:string;assetId?:string}>;settings?:Draft;graph?:object;prompt?:object;error?:string};
 type Source={kind:string;assetId?:string;promptId?:string;fileIndex?:number;environmentId?:string};
 /** One video as the screen shows it: a take, a clip that was brought in, or a result of another work being looked at. */
-export type Clip={id:string;name:string;source:Source;sourceInfo?:Media;trimStart:number;trimEnd:number|null};
-type Track={source:{kind:string;assetId?:string;uploadId?:string};sourceInfo?:Media;[key:string]:unknown};
-type Export={id:string;environmentId:string;status:string;format:string;url?:string;assetId?:string;saveStatus?:string;outputAvailable?:boolean};
+export type Clip={id:string;name:string;source:Source;sourceInfo?:Media};
 type Env={id:string;name:string;executionBinding?:object};
-/** One saved work is one video: how it is made, the runs made for it (by number only) and how the chosen one is finished.
-    environmentId is the ComfyUI the next run uses; sourceEnvironmentId keeps the pictures, clips and sounds put into it. */
+/** One saved work is one video: how it is made, the runs made for it (by number only) and the chosen one.
+    environmentId is the ComfyUI the next run uses; sourceEnvironmentId keeps the pictures, clips and sounds put into it.
+    trim and audioTrack belong to older works, finished here before Edit did that: they are kept as they were. */
 export type VideoWork={environmentId:string;executionBinding:object|null;sourceEnvironmentId:string;draft:Draft;random:boolean;moves:object|null;
   jobIds:string[];jobEnvironments:Record<string,string>;selectedJobId:string;generationUncertain:boolean;submittedAt:string;
-  takeNames:Record<string,string>;hiddenJobIds:string[];clip:{source:Source;name:string}|null;trim:{start:number;end:number|null}|null;audioTrack:Track|null};
+  takeNames:Record<string,string>;hiddenJobIds:string[];clip:{source:Source;name:string}|null;trim:object|null;audioTrack:object|null};
 export type VideoContext=CreationContext<{draft:Draft;recipe:VideoSession['recipe']}|undefined>&{
   chooseAsset?:ChooseAsset;launcher?:()=>void;openWorkflow?:(value:object)=>void;
   preparation?:(info:unknown)=>{title:string;detail:string}|null;
@@ -86,7 +85,7 @@ export class VideoSession {
   environments:Env[]=[];builtin?:unknown;
   recipes:Recipe[]=[];presets:Preset[]=[];samplers:string[]=[];loras:string[]=[];outputRoot='';
   sources=new Map<string,Material>();
-  jobs:Take[]=[];others:Clip[]=[];exports:Export[]=[];
+  jobs:Take[]=[];others:Clip[]=[];
   private recent:Take[]=[];
   private peek?:Clip;
   private clipInfo?:Media;private clipJob?:Take;
@@ -111,8 +110,7 @@ export class VideoSession {
   get recipe(){return this.recipes.find(r=>r.id===this.draft.recipeId)}
   get loraSource(){return createLoraSource(()=>this.draft,()=>this.execution,()=>[this.draft.models.primary,this.draft.models.secondary].filter(Boolean),this.signal,this.ctx.fetcher)}
   get running(){return this.jobs.find(active)}
-  get exporting(){return this.exports.some(x=>['queued','running','exporting'].includes(x.status))}
-  get busy(){return this.submitting||this.canceling||this.transition||!!this.running||this.exporting}
+  get busy(){return this.submitting||this.canceling||this.transition||!!this.running}
   get locked(){return this.loading||this.busy||this.uncertain||this.signal.aborted}
   canEdit(){return !this.locked&&!this.approvalNeeded()}
   private repaint=()=>this.host.repaint();
@@ -135,12 +133,12 @@ export class VideoSession {
   }
   fresh(){return restoreVideoWork({...newComposerEnvironment(this.environments,this.execution),...this.settings})}
   duplicate(value:VideoWork){
-    return restoreVideoWork({...value,jobIds:[],jobEnvironments:{},selectedJobId:'',generationUncertain:false,submittedAt:'',takeNames:{},hiddenJobIds:[],trim:value.clip?value.trim:null});
+    return restoreVideoWork({...value,jobIds:[],jobEnvironments:{},selectedJobId:'',generationUncertain:false,submittedAt:'',takeNames:{},hiddenJobIds:[]});
   }
   install(value:VideoWork){
     this.dispose();this.lifetime=new AbortController();this.work=restoreVideoWork(value);
     this.sources.clear();this.choices.clear();
-    this.jobs=[];this.others=[];this.exports=[];this.recent=[];this.railKey='';
+    this.jobs=[];this.others=[];this.recent=[];this.railKey='';
     this.peek=this.clipInfo=this.clipJob=undefined;this.approved=this.restored=this.settled=this.consulted=undefined;
     this.asked=this.transition=this.submitting=this.canceling=false;this.loading=true;this.error='';
   }
@@ -178,7 +176,7 @@ export class VideoSession {
       if(!now())return false;
       this.environments=list.items;this.builtin=list.builtin;
       const target={environmentId:w.environmentId,executionBinding:w.executionBinding,environments:this.environments};
-      retainComposerEnvironment(target,{busy:!!this.running||this.submitting||this.exporting||this.uncertain});
+      retainComposerEnvironment(target,{busy:!!this.running||this.submitting||this.uncertain});
       this.host.fill(()=>{
         w.environmentId=target.environmentId;w.executionBinding=target.executionBinding;
         // An empty work has nothing kept anywhere yet, so what is put into it goes where it will be made.
@@ -205,10 +203,9 @@ export class VideoSession {
   private async restore(w:VideoWork){
     if(this.restored===w)return;
     this.restored=w;
-    const track=w.audioTrack,clip=w.clip;
+    const clip=w.clip;
     if(!this.environments.some(e=>e.id===this.owner)&&(materials(w.draft).length||clip))throw Error(tr('savedWorkEnvironmentUnavailable'));
-    await Promise.all([this.restoreSources(w.draft,this.owner,this.sources),
-      track&&!track.sourceInfo?.duration?this.audio(track.source,track.sourceInfo?.revision):null,clip?this.readClip(clip.source):null]);
+    await Promise.all([this.restoreSources(w.draft,this.owner,this.sources),clip?this.readClip(clip.source):null]);
   }
   private async readClip(source:Source){
     const info:Media=await this.request(route(this.owner)+'/probe',{source});
@@ -364,17 +361,6 @@ export class VideoSession {
     if(next.picture)await this.describePicture(next.picture);
     return true;
   }
-  async audio(source:{kind:string;assetId?:string;uploadId?:string},revision?:string){
-    this.useAudio(source,await this.request(route(this.owner)+'/audio/probe',{source,...(revision?{sourceRevision:revision}:{})}),revision);
-  }
-  async uploadAudio(body:object){
-    const info=await this.request(route(this.owner)+'/audio/sources',body);
-    this.useAudio(info.source,info);
-  }
-  private useAudio(source:Track['source'],info:Track['sourceInfo'],revision?:string){
-    if(!safeVideoAudioUrl(info?.url)||revision&&info?.revision!==revision)throw Error(tr('unavailable'));
-    this.work.audioTrack={...(revision?this.work.audioTrack:{}),source,sourceInfo:info};
-  }
   get reason(){
     if(this.uncertain)return tr('networkHelp');
     if(!this.online||this.locked||this.approvalNeeded())return tr(this.busy?'projectBusy':this.loading?'checking':'unavailable');
@@ -393,18 +379,18 @@ export class VideoSession {
   private take(job:Take):Clip{
     const file=videoFile(job),env=job.environmentId||this.owner;
     const source={kind:'job',promptId:job.promptId,fileIndex:Math.max(0,videoFileIndex(job,file)),...(env===this.owner?{}:{environmentId:env})};
-    return {id:env+':'+job.promptId,name:this.work.takeNames[job.promptId]||job.name||file?.filename||job.promptId,source,sourceInfo:file,trimStart:0,trimEnd:null};
+    return {id:env+':'+job.promptId,name:this.work.takeNames[job.promptId]||job.name||file?.filename||job.promptId,source,sourceInfo:file};
   }
   /** The clip brought in from the Library or from another work. */
   private get brought():Clip|undefined{
     const clip=this.work.clip;
-    return clip?{id:'clip:'+(clip.source.assetId||clip.source.promptId),name:clip.name,source:clip.source,sourceInfo:this.clipInfo,trimStart:0,trimEnd:null}:undefined;
+    return clip?{id:'clip:'+(clip.source.assetId||clip.source.promptId),name:clip.name,source:clip.source,sourceInfo:this.clipInfo}:undefined;
   }
   get candidates(){return [...this.jobs.map(j=>this.take(j)),...(this.brought?[this.brought]:[])]}
   get selected():Clip|undefined{
     if(this.peek)return this.peek;
-    const job=this.jobs.find(j=>j.promptId===this.work.selectedJobId),clip=job?this.take(job):this.brought,trim=this.work.trim;
-    return clip&&trim?{...clip,trimStart:trim.start,trimEnd:trim.end}:clip;
+    const job=this.jobs.find(j=>j.promptId===this.work.selectedJobId);
+    return job?this.take(job):this.brought;
   }
   jobFor(clip?:Clip){
     const id=clip?.source.promptId;
@@ -417,18 +403,8 @@ export class VideoSession {
     if(this.others.some(row=>row.id===c.id)){this.peek=c;this.repaint();return}
     this.peek=undefined;
     const next=c.id===this.brought?.id?'':id;
-    if(next!==w.selectedJobId&&this.canEdit()){w.selectedJobId=next;w.trim=null;this.changed()}
+    if(next!==w.selectedJobId&&this.canEdit()){w.selectedJobId=next;this.changed()}
     this.repaint();
-  }
-  // Finishing a result of another work here brings it into this one. The other work keeps it too.
-  private bring(){
-    const c=this.peek;if(!c)return;
-    this.clipInfo=c.sourceInfo;this.clipJob=this.jobFor(c);
-    Object.assign(this.work,{clip:{source:c.source,name:c.name},selectedJobId:'',trim:null});this.peek=undefined;
-  }
-  trim(start:number,end:number|null){
-    if(!this.canEdit()||!this.selected)return;
-    this.bring();this.work.trim=start||end!==null?{start,end}:null;this.changed();
   }
   rename(c:Clip,name:string){
     if(!this.canEdit())return;
@@ -440,7 +416,7 @@ export class VideoSession {
     const w=this.work,id=c.source.promptId||'';
     if(c.id===this.brought?.id){w.clip=null;this.clipInfo=this.clipJob=undefined}
     else{w.hiddenJobIds=[...w.hiddenJobIds,id];this.jobs=this.jobs.filter(j=>j.promptId!==id)}
-    if(w.selectedJobId===id||!w.selectedJobId){w.trim=null;w.selectedJobId=w.clip?'':this.jobs[0]?.promptId||''}
+    if(w.selectedJobId===id||!w.selectedJobId)w.selectedJobId=w.clip?'':this.jobs[0]?.promptId||'';
     this.changed();
   }
   // What the last read of the results failed with. It goes away by itself once they can be read again.
@@ -469,8 +445,6 @@ export class VideoSession {
         if(deleted.size)w.jobIds=w.jobIds.filter(id=>!deleted.has(id));
         if(!w.clip&&!this.jobs.some(j=>j.promptId===w.selectedJobId))w.selectedJobId=this.jobs[0]?.promptId||'';
       });
-      if(w.jobIds.length||w.clip)await this.readExports();
-      if(!current())return false;
       if(deleted.size)this.host.save();
       this.refreshOthers();
       if(this.error===this.historyError)this.error='';
@@ -478,12 +452,6 @@ export class VideoSession {
       return !this.jobs.some(j=>j.connectionError);
     }catch(e){if(current()){this.fail(e);this.historyError=this.error}return false}
     finally{if(current()){this.repaint();this.schedule()}}
-  }
-  private exportsRead?:VideoWork;
-  private async readExports(again=false){
-    if(this.exportsRead===this.work&&!this.exporting&&!again)return;
-    const w=this.work,data=await this.request('/api/comfy/video/exports?work='+encodeURIComponent(this.id));
-    if(w===this.work){this.exports=data.items||[];this.exportsRead=w}
   }
   private refreshOthers(){
     const clips=this.recent.map(j=>this.take(j)),key=JSON.stringify(clips.map(c=>[c.id,c.sourceInfo?.url]));
@@ -500,7 +468,7 @@ export class VideoSession {
   private accept(w:VideoWork,job:Take,env:string){
     rememberComposerJobEnvironment(w,job.promptId,env);
     if(!w.jobIds.includes(job.promptId))w.jobIds=[...w.jobIds,job.promptId];
-    Object.assign(w,{generationUncertain:false,selectedJobId:job.promptId,trim:null});
+    Object.assign(w,{generationUncertain:false,selectedJobId:job.promptId});
     this.peek=undefined;this.changed();
   }
   async run(){
@@ -538,36 +506,20 @@ export class VideoSession {
     finally{this.canceling=false;this.repaint()}
   }
   async release(){await this.exclusive(()=>this.request(route(this.execution)+'/memory/release',{}))}
-  async exportCommand(x:Export,action:'cancel'|'save'){
-    await this.request(route(x.environmentId)+'/exports/'+encodeURIComponent(x.id)+'/'+action,{});
-    await this.readExports(true);this.repaint();
-  }
-  get selectedAssetId(){
-    const source=this.selected?.source,job=this.job;
-    if(source?.kind==='asset')return source.assetId;
-    if(!source||job?.status!=='complete'||source.fileIndex==null)return;
-    const registration=job.assetRegistrations?.[source.fileIndex];
-    if(registration?.status==='complete')return registration.assetId;
-  }
-  async asset(){
+  /** The Library's number of the video on the stage; one that is not there yet is put there. */
+  private async asset(){
     const c=this.selected,src=c?.source;if(!c||!src)return;
-    const data=src.assetId?src:await this.request(route(src.environmentId||this.owner)+'/jobs/'+encodeURIComponent(src.promptId!)+'/asset',{fileIndex:src.fileIndex});
-    if(data.assetId&&this.selected?.id===c.id)this.ctx.navigate?.('assets','videos?asset='+encodeURIComponent(data.assetId));
+    const {assetId}=src.assetId?src:await this.request(route(src.environmentId||this.owner)+'/jobs/'+encodeURIComponent(src.promptId!)+'/asset',{fileIndex:src.fileIndex});
+    return this.selected?.id===c.id?assetId as string|undefined:undefined;
   }
-  async exportVideo(c:Clip,settings:object,upscale?:object){
-    if(this.locked||this.selected?.id!==c.id)throw Error(tr('upscaleSourceChanged'));
-    await this.exclusive(async()=>{
-      const w=this.work;
-      if(this.peek){this.bring();this.changed()}
-      const body={workId:this.id,name:this.host.title(),source:c.source,...(c.sourceInfo?.revision?{sourceRevision:c.sourceInfo.revision}:{}),trimStart:c.trimStart,trimEnd:c.trimEnd,
-        ...(w.audioTrack?{audioTrack:w.audioTrack}:{}),...(upscale?{format:'mp4',upscale,executionEnvironmentId:this.execution}:settings)};
-      const made:Export=await this.request(route(this.owner)+'/exports',upscale?composerExecutionRequest(w,body):body);
-      if(w===this.work)this.exports=[...this.exports,made];
-    });
-    this.schedule();
+  async showInLibrary(){
+    const id=await this.asset();
+    if(id)this.ctx.navigate?.('assets','videos?asset='+encodeURIComponent(id));
   }
-  async upscale(prepare?:boolean){
-    return this.request(route(this.execution)+'/upscale/'+(prepare===undefined?'catalog':'rtx-setup'+(prepare?'/prepare':'')),prepare?{}:undefined);
+  async finish(leaving:()=>void){
+    const leaf=videoEditorAssetLeaf(await this.asset());
+    if(!leaf)return;
+    leaving();this.ctx.navigate?.('edit',leaf);
   }
   private storageRead=0;
   async disks(){

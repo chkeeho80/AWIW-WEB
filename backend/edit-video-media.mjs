@@ -3,6 +3,7 @@ import path from 'node:path';
 import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
 import { parseVideoEditSrt, videoEditRange } from './edit-video-settings.mjs';
+import { videoEditSoundSpan } from '../shared/edit-video-state.js';
 import { videoColorTransformFilter } from './comfy-video-color-transform.mjs';
 import { fail } from './app-error.mjs';
 import { FFMPEG_TIME_PER_SECOND_MS, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
@@ -62,6 +63,14 @@ export async function readVideoEditFontInfo(filename) {
   return { assScale, ...(family ? { family } : {}) };
 }
 
+const SOUND_RATE = 48000;
+/** The filters of one voice of the film, from `shift` seconds into the stretch [0, length] its fades belong to: fades are
+ *  read on the whole stretch, so a preview that begins later does not start them again. */
+function soundLevel({ gainDb, fadeIn, fadeOut }, shift, length) {
+  const up = fadeIn ? `min(1,max(0,(t+${shift})/${fadeIn}))` : '1', down = fadeOut ? `min(1,max(0,(${length}-t-${shift})/${fadeOut}))` : '1';
+  return ['asetpts=PTS-STARTPTS', ...(gainDb ? [`volume=${gainDb}dB`] : []), ...(fadeIn || fadeOut ? [`volume='if(isnan(t),0,${up}*${down})':eval=frame`] : [])];
+}
+
 export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'), spawnProcess = spawn, processTimeoutMs = 1800000 } = {}) {
   const processes = new Set();
   let closed = false;
@@ -118,10 +127,18 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
       colorSpace: video.color_space, colorRange: video.color_range, colorTransfer: video.color_transfer, colorPrimaries: video.color_primaries,
       hdr: ['smpte2084', 'arib-std-b67'].includes(video.color_transfer) };
   }
+  /** A sound to lay over a film: how long it is and what it holds. */
+  async function probeSound(filename, signal) {
+    const buffer = await execute(ffprobePath, ['-v', 'error', '-max_alloc', '67108864', '-protocol_whitelist', 'file,pipe', '-format_whitelist', 'flac,mp3,wav,ogg,mov,aac,matroska,webm', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name,sample_rate,channels,duration:format=duration', '-of', 'json', filename], { signal });
+    let info; try { info = JSON.parse(buffer.toString('utf8')); } catch { throw fail(422, 'The sound could not be read.'); }
+    const audio = info.streams?.[0], duration = Number(audio?.duration) || Number(info.format?.duration);
+    if (!audio || !Number.isFinite(duration) || duration < 0.05) throw fail(422, 'Choose a sound file that can be played.');
+    return { duration, audioCodec: String(audio.codec_name || '').slice(0, 80), audioSampleRate: Number(audio.sample_rate) || 0, audioChannels: Number(audio.channels) || 0 };
+  }
   async function poster(filename, signal, at = 0) {
     return execute(ffmpegPath, ['-v', 'error', '-nostdin', '-threads', '1', '-protocol_whitelist', 'file,pipe', '-ss', String(at), '-i', filename, '-map', '0:v:0', '-frames:v', '1', '-an', '-sn', '-dn', '-vf', "scale=w='min(640,iw)':h='min(640,ih)':force_original_aspect_ratio=decrease", '-c:v', 'png', '-threads', '1', '-f', 'image2pipe', 'pipe:1'], { signal, limit: 8 * 1024 ** 2 });
   }
-  async function render({ source, settings, outputFile, scratchDirectory, fonts, watermark, signatureLayer, mode, start, duration, signal, onProgress = () => {} }) {
+  async function render({ source, settings, outputFile, scratchDirectory, fonts, watermark, sound, signatureLayer, mode, start, duration, signal, onProgress = () => {} }) {
     const selection = videoEditRange(settings, source), preview = mode === 'preview';
     const offset = preview ? Math.max(0, Math.min(start ?? 0, selection.duration - 0.01)) : 0;
     const seconds = preview ? Math.min(duration ?? 5, 30, selection.duration - offset) : selection.duration;
@@ -141,7 +158,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
       && !crop.x && !crop.y && crop.width === 1 && crop.height === 1
       && !c.brightness && c.contrast === 1 && c.saturation === 1 && c.gamma === 1 && !settings.colorTransform
       && !settings.letterbox.enabled && !settings.title.enabled && !settings.watermark.enabled && !settings.subtitles.enabled
-      && !audio.muted && !audio.gainDb && !audio.fadeIn && !audio.fadeOut;
+      && !settings.sound && !audio.muted && !audio.gainDb && !audio.fadeIn && !audio.fadeOut;
     if (unchanged) {
       const current = await probe(source.path, signal);
       if (current.codec === 'h264' && (!current.hasAudio || current.audioCodec === 'aac') && current.rotation === 0 && current.squarePixels && current.constantRate
@@ -213,19 +230,24 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
       filterGraph.push(`[1:v:0]format=rgba,scale=${width}:${size.height}:force_original_aspect_ratio=decrease,colorchannelmixer=aa=${mark.opacity}[mark]`);
       filterGraph.push(`[base][mark]overlay=x=(main_w-overlay_w)*${mark.x}:y=(main_h-overlay_h)*${mark.y}:eof_action=repeat:shortest=1,format=yuv420p[outv]`);
     } else filterGraph.push(`[0:v:0]${filters.join(',')},format=yuv420p[outv]`);
-    args.push('-filter_complex', filterGraph.join(';'), '-map', '[outv]');
-    if (source.hasAudio && !settings.audio.muted) {
-      args.push('-map', '0:a:0'); const audio = settings.audio, audioFilters = ['asetpts=PTS-STARTPTS'];
-      if (audio.gainDb) audioFilters.push(`volume=${audio.gainDb}dB`);
-      // Evaluate fades on the complete edited timeline even when rendering a
-      // later preview. Starting a preview must not restart the audio fade.
-      if (audio.fadeIn || audio.fadeOut) {
-        const fadeIn = audio.fadeIn ? `min(1,max(0,(t+${offset})/${audio.fadeIn}))` : '1';
-        const fadeOut = audio.fadeOut ? `min(1,max(0,(${selection.duration}-t-${offset})/${audio.fadeOut}))` : '1';
-        audioFilters.push(`volume='if(isnan(t),0,${fadeIn}*${fadeOut})':eval=frame`);
-      }
-      args.push('-af', audioFilters.join(','), '-c:a', settings.output.format === 'webm' ? 'libopus' : 'aac', '-b:a', '192k');
-    } else args.push('-an');
+    const own = source.hasAudio && !audio.muted ? soundLevel(audio, offset, selection.duration) : null;
+    // The added sound, if any of it falls into the part being rendered.
+    const span = sound && videoEditSoundSpan(settings.sound, sound.duration, selection.start, selection.end), first = selection.start + offset;
+    const from = span ? Math.max(span.from, first) : 0, to = span ? Math.min(span.to, first + seconds) : 0;
+    if (to - from > 1 / SOUND_RATE) {
+      const file = span.file + from - span.from, samples = Math.round(seconds * SOUND_RATE);
+      const shape = `aresample=${SOUND_RATE}:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo`, whole = `apad=whole_len=${samples},atrim=end_sample=${samples}`;
+      const added = [`atrim=start=${file}:end=${file + to - from}`, ...soundLevel({ ...settings.sound, fadeIn: span.fadeIn, fadeOut: span.fadeOut }, from - span.from, span.to - span.from), shape, `adelay=${Math.round((from - first) * SOUND_RATE)}S:all=1`, whole];
+      const input = args.filter(item => item === '-i').length;
+      args.push('-protocol_whitelist', 'file,pipe', '-i', sound.path);
+      filterGraph.push(`[${input}:a:0]${added.join(',')}[${own ? 'added' : 'outa'}]`);
+      if (own) filterGraph.push(`[0:a:0]${[...own, shape, whole].join(',')}[own]`, '[own][added]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[outa]');
+      args.push('-filter_complex', filterGraph.join(';'), '-map', '[outv]', '-map', '[outa]');
+    } else {
+      args.push('-filter_complex', filterGraph.join(';'), '-map', '[outv]');
+      if (own) args.push('-map', '0:a:0', '-af', own.join(',')); else args.push('-an');
+    }
+    if (!args.includes('-an')) args.push('-c:a', settings.output.format === 'webm' ? 'libopus' : 'aac', '-b:a', '192k');
     args.push('-sn', '-dn', '-t', String(seconds), '-r', String(fps));
     if (settings.output.format === 'webm') args.push('-c:v', 'libvpx-vp9', '-crf', settings.output.quality === 'high' ? '20' : '30', '-b:v', '0', '-row-mt', '1');
     else args.push('-c:v', 'libx264', '-preset', preview ? 'veryfast' : 'medium', '-crf', settings.output.quality === 'high' ? '17' : '21', '-movflags', '+faststart');
@@ -248,5 +270,5 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     return result;
   }
   const close = () => { closed = true; for (const stop of processes) stop(fail(499, 'Video editing was stopped.')); };
-  return { probe, poster, render, finishUpscale, execute, close, ffmpegPath };
+  return { probe, probeSound, poster, render, finishUpscale, execute, close, ffmpegPath };
 }

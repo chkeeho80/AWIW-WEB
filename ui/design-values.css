@@ -11,6 +11,7 @@
   --layer-edit-print:1;
   --layer-edit-modes:2;
   --layer-edit-notice:3;
+  --layer-carried:80;
   --font-size-edit-intro:clamp(var(--font-size-22),2.35cqh,var(--font-size-28));
   --font-size-edit-ask:clamp(var(--font-size-18),2.05cqh,var(--font-size-28));
   --font-size-edit-field:clamp(var(--font-size-16),1.62cqh,var(--font-size-28));

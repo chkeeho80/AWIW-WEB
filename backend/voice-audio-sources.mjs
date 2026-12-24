@@ -7,8 +7,6 @@ import { fileSignatureMs as signature } from './file-paths.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 import { isObject as plain } from './plain-values.mjs';
 
-export const VIDEO_AUDIO_UPLOAD_LIMIT = 32 * 1024 ** 2;
-export const VIDEO_AUDIO_UPLOAD_JSON_LIMIT = Math.ceil(VIDEO_AUDIO_UPLOAD_LIMIT / 3) * 4 + 8192;
 // Voice (transcription, a voice to copy) takes a whole song or a long talk: 128 MiB is about thirteen minutes of CD-quality
 // WAV or two hours of MP3. The file arrives and is checked as base64 in memory, so the size stays bounded (32 MiB stopped a
 // four-minute WAV).
@@ -18,9 +16,9 @@ const mib = bytes => Math.round(bytes / 1024 ** 2);
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const identity = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(value);
 
-// External soundtracks are copied into private AWIW storage. Neither the saved
+// Recordings and songs given to Voice are copied into private AWIW storage. Neither the saved
 // source reference nor a user filename can become an arbitrary filesystem path.
-export async function createVideoAudioSources({ directory, maxBytes = VIDEO_AUDIO_UPLOAD_LIMIT } = {}) {
+export async function createVoiceAudioSources({ directory, maxBytes = VOICE_AUDIO_UPLOAD_LIMIT } = {}) {
   const maxJson = Math.ceil(maxBytes / 3) * 4 + 8192;
   await fs.mkdir(directory, { recursive: true });
   const initial = await fs.lstat(directory);
@@ -117,7 +115,7 @@ export async function createVideoAudioSources({ directory, maxBytes = VIDEO_AUDI
     });
   }
   // Discarded: a failed, newly accepted upload, or a Voice sample no run or work names any more (its work was deleted
-  // for good). Clearing a project soundtrack never deletes a library asset or an existing uploaded source.
+  // for good).
   function discard(environmentId, uploadId) {
     return run(async () => {
       await check(); const record = get(environmentId, uploadId);

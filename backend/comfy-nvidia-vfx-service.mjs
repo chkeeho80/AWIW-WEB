@@ -113,7 +113,7 @@ export function createComfyNvidiaVfxService({ getEnvironment, getEnvironments, r
         try { onActivity({ kind: 'comfy-job', data: { ...record, environmentName: environment.name } }); } catch { /* Observer only. */ }
         try { onActivity({ kind: record.status === 'complete' ? 'change' : 'error', data: { domain: 'comfy', action: 'rtx-vsr-setup',
           titleEn: 'NVIDIA RTX VSR preparation', titleKo: 'NVIDIA RTX VSR 준비', target: 'RTX VSR', environmentId: environment.id,
-          route: '#composer/video', detail: { facts: [], errors: record.error ? [record.error] : [] } } }); } catch { /* Observer only. */ }
+          route: '#edit/video', detail: { facts: [], errors: record.error ? [record.error] : [] } } }); } catch { /* Observer only. */ }
       }
     })();
     pending.add(work); work.finally(() => pending.delete(work)); return dto(record);

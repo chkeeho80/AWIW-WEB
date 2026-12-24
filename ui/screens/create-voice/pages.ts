@@ -1,6 +1,7 @@
 import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {tr,vs,clock,hasSavedResult,phase,active} from '../../../shared/voice-authoring.js';
+import {microphoneProblem} from '../../../shared/voice-microphone.js';
 import {base} from '../../../shared/voice-audition.js';
 import type {VoiceSession,VoiceRun} from '../../data/create-voice.ts';
 import {chooseAudio} from './settings.ts';
@@ -56,7 +57,7 @@ export function listen(s:VoiceSession,choose:()=>void,pick:()=>void,read:()=>voi
   const actions={mic:()=>s.record(),file:choose,asset:pick};
   const keys=Object.keys(actions) as (keyof typeof actions)[];
   const control=(id:keyof typeof actions,short=false)=>html`<button data-listen=${id}
-    title=${id==='mic'&&!m.supported?tr('microphoneUnsupported'):vs('listenWay_'+id+'_help')}
+    title=${id==='mic'&&!m.supported?microphoneProblem({code:'UNSUPPORTED'}):vs('listenWay_'+id+'_help')}
     ?disabled=${s.busy||id==='mic'&&(!s.model?.ready||!m.supported)} @click=${actions[id]}>
     ${short?vs(id==='file'?'listenChange':id==='asset'?'listenFromAsset':'listenWay_mic'):
       html`<i><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">

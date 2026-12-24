@@ -28,7 +28,7 @@ export function createVideoEditWaveforms({resolveSource,scratchDir,validateScrat
     active.add(controller);
     const task=(async()=>{
       combined.throwIfAborted();const source=await resolveSource(sourceId);combined.throwIfAborted();
-      if(source?.id!==sourceId||source.mediaType!=='video'||source.hasAudio!==true)throw fail(422,'This editing video has no original audio waveform.');
+      if(source?.id!==sourceId||!['video','audio'].includes(source.mediaType)||source.hasAudio!==true)throw fail(422,'This editing video has no original audio waveform.');
       if(typeof source.path!=='string'||typeof source.assertCurrent!=='function'||typeof source.signature!=='string'||!/^[a-f0-9]{64}$/.test(source.revision))throw fail(409,'The editing source no longer has a verified file revision.');
       if(!Number.isSafeInteger(source.bytes)||source.bytes<=0||source.bytes>MAX_BYTES||!Number.isFinite(source.duration)||source.duration<=0||source.duration>MAX_SECONDS)throw fail(413,'Waveform previews support source videos up to 512 MiB and 30 minutes.');
       await source.assertCurrent();combined.throwIfAborted();
