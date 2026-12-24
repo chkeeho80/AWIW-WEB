@@ -21,7 +21,7 @@ export function createWorkControls(surface){
     select=(event,field,value)=>{
       if(signal.aborted)return;
       const direct=event instanceof root.ownerDocument.defaultView.Event&&event.isTrusted&&
-        event.currentTarget?.getRootNode()===root&&['input','change','click'].includes(event.type);
+        event.currentTarget?.getRootNode()===root&&(['input','change','click'].includes(event.type)||surface==='voice'&&field==='voice'&&['wheel','keydown','pointermove'].includes(event.type));
       recall.touch(field,direct?value:undefined);
       if(!direct)return;
       const owner=current();

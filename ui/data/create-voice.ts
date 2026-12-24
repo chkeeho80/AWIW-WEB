@@ -6,7 +6,7 @@ import {active,bounded,canPrepareRuntime,exampleLine,folderInvalid,hasSavedResul
   restoreReference,restoreSource,restoreVoiceDraft,runtimePrerequisite,safeVoiceMediaUrl,
   sttModel,tr,validId,voiceDirection,voiceInputIssue,voicePayload,voiceRuntime,voiceTakes,voiceWork,
   ASR_MODEL} from '../../shared/voice-authoring.js';
-import {mixedDial,VOICE_STARTS} from '../../shared/voice-direction.js';
+import {readerCode,rememberedDial,mixedDial,VOICE_STARTS} from '../../shared/voice-direction.js';
 import {base as castPath,createVoiceAudition,restoreCharacterDraft} from '../../shared/voice-audition.js';
 import {voiceReferences} from '../../shared/voice-references.js';
 import {createVoiceMicrophone} from '../../shared/voice-microphone.js';
@@ -80,7 +80,7 @@ export class VoiceSession {
     this.cast=createVoiceAudition({request:this.request,getDraft:()=>{
       this.draft.character??=restoreCharacterDraft(undefined);return this.draft;
     },onChange:(edited?:boolean)=>edited?this.save(true):this.paint(),toast:(message='',details?:{kind:string})=>ctx.toast(message,details),
-    setLine:(text='')=>{if(!this.draft.text.trim()||exampleLine(this.draft))this.draft.text=text}});
+    setLine:(text='')=>{if(!this.draft.text.trim()||exampleLine(this.draft))Object.assign(this.draft,{text,voiceOffer:''})}});
     this.mic=(ctx.microphoneFactory||createVoiceMicrophone)({getWindow:()=>window,maxSeconds:120,onState:(v?:MicState)=>{
       if(!v||this.signal.aborted)return;
       this.micState=v;
@@ -173,22 +173,42 @@ export class VoiceSession {
   }
   change(){this.error='';this.save(true)}
   prepareSetting(field:string,value:unknown){
-    if(this.busy||typeof value!=='string')return;
-    if(field==='instruct'&&value.length<=1000)return ()=>{this.direct(value);return true};
+    if(this.busy)return;
+    if(field==='writtenDirection'){
+      if(!value||typeof value!=='object'||!('words' in value)||!('english' in value))return;
+      const {words,english}=value,before=readerCode(this.work);
+      if(!before||typeof words!=='string'||typeof english!=='string'||!words||!english||words.length>1000||english.length>1000)return;
+      return ()=>{
+        if(this.busy||readerCode(this.work)!==before)return false;
+        this.draft.voiceOffer='voiceOffer' in value&&typeof value.voiceOffer==='string'?value.voiceOffer:'';
+        this.draft.english={of:words,english};this.direct(words);return true;
+      };
+    }
+    if(typeof value!=='string')return;
+    if(field==='voice'){
+      const before=readerCode(this.work),dial=rememberedDial(value);
+      if(!before||!dial||before===value)return;
+      return ()=>{
+        if(this.busy||readerCode(this.work)!==before)return false;
+        Object.assign(this.draft.dial,dial);this.draft.start=-1;this.change();return true;
+      };
+    }
+    if(field==='direction'&&value.length<=1000)return ()=>{this.direct(value);return true};
   }
   // ---- who speaks and how
   /** One of the turned words; the direction the person wrote gives way to them. */
-  turn(key:keyof Draft['dial'],index:number){this.draft.dial[key]=index;this.draft.start=-1;this.change()}
-  begin(start:number,language:'ko'|'en'){
+  turn(key:keyof Draft['dial'],index:number,event:Event){this.draft.dial[key]=index;this.draft.start=-1;this.ctx.workControls.select(event,'voice',readerCode(this.work));this.change()}
+  begin(start:number,language:'ko'|'en',event?:Event){
     const from=VOICE_STARTS[start],text=from&&(language==='en'?from.textEn:from.textKo);
     if(!from||!text||this.submitting)return;
-    Object.assign(this.draft,{text,dial:{...from.dial},start,direction:''});
+    Object.assign(this.draft,{text,voiceOffer:'',dial:{...from.dial},start,direction:''});
+    if(event)this.ctx.workControls.select(event,'voice',readerCode(this.work));
     this.work.textSource=null;this.clearStage();this.change();
   }
   mix(){Object.assign(this.draft,{dial:mixedDial(),start:-1,direction:''});this.clearStage();this.change()}
   private clearStage(){this.peek=undefined;this.work.selectedJobId='';this.work.resultName=''}
-  direct(words:string){
-    const d=this.draft;d.direction=words;d.start=-1;
+  direct(words:string,authored=false){
+    const d=this.draft;d.direction=words;d.directionAuthored=authored&&!!words.trim();d.start=-1;
     if(words.trim())d.asRecorded=false;else if(this.work.reference)d.asRecorded=true;
     if(d.english?.of!==words.trim())d.english=null;
     this.change();
@@ -229,7 +249,10 @@ export class VoiceSession {
     }catch(e){this.fail(e)}
     finally{this.uploading=false;this.paint()}
     if(kept&&!this.signal.aborted){
-      if(body.runId)this.hold(kept);else if(this.work.reference?.id===kept.id){this.work.reference=kept;this.change()}
+      if(body.runId){
+        // Automatic reuse of the just-named take isn't a switch to a competing voice.
+        this.draft.voiceOffer='';this.hold(kept);
+      }else if(this.work.reference?.id===kept.id){this.work.reference=kept;this.change()}
     }
   }
   async letGo(id:string){

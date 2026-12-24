@@ -1,3 +1,4 @@
+import { contextMatches } from './reminique-use-context.mjs';
 import { keyOf } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { isExpression, expressionLabel } from '../shared/reminique-expression-fields.js';
@@ -15,6 +16,12 @@ export function setupUsePatterns(db){
     origin TEXT NOT NULL,parent TEXT NOT NULL,parentStamp TEXT NOT NULL,
     PRIMARY KEY(asset,field)) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS memory_use_age ON memory_use_settings(at);
+    CREATE TABLE IF NOT EXISTS memory_use_context(
+      asset TEXT NOT NULL,field TEXT NOT NULL,conditions TEXT NOT NULL,
+      PRIMARY KEY(asset,field)) WITHOUT ROWID;
+    CREATE TRIGGER IF NOT EXISTS memory_drop_use_context AFTER DELETE ON memory_use_settings BEGIN
+      DELETE FROM memory_use_context WHERE asset=OLD.asset AND field=OLD.field;
+    END;
     CREATE TABLE IF NOT EXISTS memory_use_pending(
       asset TEXT NOT NULL, stamp TEXT NOT NULL, scope TEXT NOT NULL,
       target TEXT NOT NULL, room TEXT NOT NULL, at INTEGER NOT NULL,
@@ -79,13 +86,14 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     return added;
   }
   // Only checked settings and corroborated directions get a basis. Recording one is not a vote.
-  function bind(db,{asset,field,stamp,kind,scene,value,at,scope,owner=asset,parent='',parentStamp=''}){
+  function bind(db,{conditions,asset,field,stamp,kind,scene,value,at,scope,owner=asset,parent='',parentStamp=''}){
     const origin=projectOf(owner);
     if(!origin||!scope||!stamp)return 0;
     const added=db.prepare(`INSERT OR IGNORE INTO memory_use_settings
       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM excluded WHERE asset IN (?,?))`)
       .run(asset,field,stamp,kind,scene,JSON.stringify(value),at,scope,origin,parent,parentStamp,asset,parent).changes;
     if(!added)return 0;
+    if(conditions&&conditions!=='{}')db.prepare('INSERT INTO memory_use_context VALUES(?,?,?)').run(asset,field,conditions);
     const time=now();
     const early=db.prepare(`SELECT target,room,at AS time,blocked FROM memory_use_pending
       WHERE asset=? AND stamp=? AND scope=? AND at>? AND at<=? ORDER BY at,rowid`);
@@ -130,21 +138,26 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     db.prepare('DELETE FROM memory_use_pending WHERE target=?').run(target);
     return db.prepare('DELETE FROM memory_use_actions WHERE target=?').run(target).changes;
   }
-  function read(db,blocked,time,kind,scene){
+  function read(db,blocked,time,kind,scene,verifyDirection,conditions){
     const {scope}=settings();
     if(!scope)return [];
     const params=[scope,time-90*day,time-30*day,time];
     if(kind)params.push(kind,scene);
     const rows=db.prepare(`SELECT s.asset,s.field,s.kind,s.scene,s.value,s.origin,s.stamp,s.parent,s.parentStamp,
-      a.target,a.at AS used FROM memory_use_actions a
+      c.conditions,a.target,a.at AS used FROM memory_use_actions a
       JOIN memory_use_settings s USING(asset,field)
+      LEFT JOIN memory_use_context c USING(asset,field)
       WHERE s.scope=? AND s.at>? AND a.at>? AND a.at<=? AND a.at>=s.at`+
-      (kind?' AND s.kind=? AND s.scene=?':'')+' ORDER BY a.at').iterate(...params);
+      (verifyDirection?" AND s.field='instruction'":" AND s.field<>'instruction'")+(kind?' AND s.kind=? AND s.scene=?':'')+' ORDER BY a.at').iterate(...params);
     // Keep a single snapshot only for this read. Confirmation after the
     // user's click gets fresh versions even when the scope has not changed.
     const stamps=new Map(),groups=new Map(),ids=new Set(),pendingRows=[],permissions=new Map();
+    const sibling=db.prepare(`SELECT value FROM memory_use_settings
+      WHERE asset=? AND field=? AND kind=? AND scene=? AND stamp=? AND scope=? AND origin=?
+      AND parent=? AND parentStamp=?`);
     function include(r){
       if(stamps.get(r.asset)!==r.stamp||r.parent&&stamps.get(r.parent)!==r.parentStamp)return;
+      if(verifyDirection&&!verifyDirection(r.asset,JSON.parse(r.value)))return;
       const key=JSON.stringify([r.kind,r.scene,r.field,r.value]);
       if(!groups.has(key))groups.set(key,{kind:r.kind,scene:r.scene,field:r.field,value:JSON.parse(r.value),
         picks:new Set(),sources:new Set(),works:new Set(),dates:new Set(),firstDays:new Set(),assets:new Set()});
@@ -168,6 +181,11 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     }
     try{
       for(const r of rows){
+        if(kind&&conditions!==undefined&&!contextMatches(r,conditions,key=>{
+          if(!permitted(r.kind,key,blocked))return;
+          const other=sibling.get(r.asset,key,r.kind,r.scene,r.stamp,scope,r.origin,r.parent,r.parentStamp);
+          if(other)return JSON.parse(other.value);
+        }))continue;
         const topic=r.kind+'/'+r.field;
         if(!permissions.has(topic))permissions.set(topic,permitted(r.kind,r.field,blocked));
         if(!permissions.get(topic))continue;
@@ -185,10 +203,20 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
       const picked=[...picks].some(asset=>assets.has(asset));
       result.push({...g,picked,sources:sources.size,works:works.size,days:dates.size,firstDays:firstDays.size});
     }
-    for(const row of result)if(isExpression(row.field))row.state=useState(result,row);
+    for(const row of result)if(verifyDirection||isExpression(row.field))row.state=useState(result,row);
     return result;
   }
-  return {bind,observe,read,forgetTarget,prunePending};
+  // Cheap upper bound only. Permission checks, independent dates, current
+  // asset versions and contradictory evidence still require a full read.
+  function recentScenes(db,scope,kind,time){
+    const rows=db.prepare(`SELECT s.scene FROM memory_use_actions a
+      JOIN memory_use_settings s USING(asset,field) WHERE a.at>? AND a.at<=? AND a.target<>'picked'
+      AND s.scope=? AND s.kind=? AND s.at>? GROUP BY s.scene,s.field,s.value
+      HAVING count(DISTINCT s.origin)>=2 AND count(DISTINCT a.target)>=2`)
+      .all(time-30*day,time,scope,kind,time-90*day);
+    return new Set(rows.map(r=>r.scene));
+  }
+  return {bind,observe,read,recentScenes,forgetTarget,prunePending};
 }
 
 function useState(rows,{kind,scene,field,value,firstDays,works,picked}){

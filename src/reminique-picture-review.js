@@ -217,7 +217,7 @@ export function showPictureReview(host,job,fetcher,onClose) {
       const names={sohee:'Sohee',ryan:'Ryan',aiden:'Aiden',vivian:'Vivian',serena:'Serena',eric:'Eric',dylan:'Dylan',uncle_fu:'Uncle Fu',ono_anna:'Ono Anna'};
       const languages={Korean:'한국어',English:'영어',Japanese:'일본어',Chinese:'중국어',French:'프랑스어',German:'독일어',
         Russian:'러시아어',Spanish:'스페인어',Italian:'이탈리아어',Portuguese:'포르투갈어',Auto:'자동'};
-      subtitle.textContent=[names[job.voice]||job.voice,l(languages[job.language]||job.language,job.language)].filter(Boolean).join(' · ');
+      subtitle.textContent=job.model==='voxcpm2'?'VoxCPM2':[names[job.voice]||job.voice,l(languages[job.language]||job.language,job.language)].filter(Boolean).join(' · ');
       const titles={voiceRequest:l('낭독 설정','Settings'),voiceLength:l('길이','Length'),voiceSignal:l('오디오','Audio')};
       const seconds=value=>value==null?'—':Number(value.toFixed(3))+l('초','s');
       for(const {topic,target,actual,state} of review.checks){

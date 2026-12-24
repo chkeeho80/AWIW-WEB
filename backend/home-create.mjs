@@ -36,12 +36,6 @@ const KIND_RULES = {
 };
 const LIMIT = 200;
 
-// Reminique also answers with one of the speakers of the models before VoxCPM2 and a language: speech is asked for with a direction alone.
-const spoken = ({voice:_speaker,language:_language,...plan}) => plan, asked = topic => !['voiceSpeaker','voiceLanguage'].includes(topic);
-function speechTask(text,receipt) {
-  const task = voiceTask(text,receipt&&Object.assign((plan,writer,...checks)=>receipt(spoken(plan),writer,...checks.map(list=>list.filter(row=>asked(row.topic)))),receipt)), topics = task.writerTopics;
-  return {...task,...(topics?{writerTopics:()=>topics().filter(asked)}:{}),check:(...drafted)=>spoken(task.check(...drafted))};
-}
 export function createHomeCreate({ dataDir, picture, media, ask, modelExperience, readPairAdvice, assetExists = null, now = () => new Date(), sleep = ms => new Promise(done => setTimeout(done, ms)) }) {
   const file = resolve(dataDir, 'home', 'creations.json');
   let creations = null, current = null, writing = Promise.resolve();
@@ -107,7 +101,7 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       namesMusic(text)?'music':namesVideo(text)?'video':'auto';
     const clip=medium==='video',song=medium==='music',speech=medium==='voice',effect=medium==='sfx';
     const receipt = modelExperience?.begin(text);
-    const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? speechTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
+    const creativeTask = effect ? sfxTask(text,receipt,language) : speech ? voiceTask(text,receipt) : song ? musicTask(text,receipt,language) : clip ? videoTask(text,receipt) :
       pictureTask(({auto:'home',image:'picture'})[kind],text,receipt);
     receipt?.guide?.(creativeTask,medium);
     if (clip && (creativeTask.seconds<3 || creativeTask.seconds>15))
@@ -169,11 +163,15 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
       const task=effect?creativeTask:sfxTask(text,undefined,language);
       data=task.check(data,brain,intent);
       if (!effect) Object.assign(data,receipt?.(data,brain));
+      await receipt?.audioSuggestion?.(data,task);
     }
     if (data.kind==='voice') {
-      const task=speech?creativeTask:speechTask(text);
+      const task=speech?creativeTask:voiceTask(text);
       data=task.check(data,brain,intent);
       if (!speech) Object.assign(data,receipt?.(data,brain));
+      const instruction=await receipt?.voiceSuggestion?.(data,task);
+      if(instruction)data.editSuggestions={...data.editSuggestions,instruction};
+      else await receipt?.audioSuggestion?.(data,task);
     }
     if (data.kind==='music') {
       const task=song?creativeTask:musicTask(text,undefined,language);
@@ -207,6 +205,9 @@ export function createHomeCreate({ dataDir, picture, media, ask, modelExperience
     if (running && ACTIVE.includes(running.status)) throw fail(409, 'Home is already making something.', 'busy');
     const text = typeof idea === 'string' ? idea.trim().slice(0, 600) : '';
     const name = 'Home ' + (text.slice(0, 40) || kind);
+    if((kind==='voice'||kind==='sfx')&&modelExperience?.validateAudio&&
+      !await modelExperience.validateAudio(kind==='voice'?voiceReceipt:sfxReceipt,text,{kind,model,prompt,instruction,seconds},reviewedPicks))
+      throw fail(409,'추천 근거가 변경됐어요. 다시 확인해 주세요.','stale-audio-choice');
     const started = kind === 'image' ? await picture.create({ model, prompt, shape, name, pictureReceipt, editedFields, reviewedPicks })
       : await media.create({ kind, model, prompt, shape, lyrics, seconds, bpm, generateAudio, instruction, name },
         final=>modelExperience?.claim(({video:videoReceipt,music:musicReceipt,voice:voiceReceipt,sfx:sfxReceipt})[kind],final,editedFields,reviewedPicks));

@@ -26,8 +26,8 @@ function nouns(ko,en){
 const people=nouns(
   '인물(?:화|사진|샷)?|초상(?:화|사진)?|셀카|무용수|댄서|사람|행인|남자(?:아이)?|여자(?:아이)?|남성|여성|소녀|소년|아이|어린이|아기|학생|청년|노인|할머니|할아버지|연인|커플|가족|여행자|여행객|승객|관객|관람객|직장인|관광객|가수|배우',
   'people|persons?|(?:lone|human) figures?|men|man|women|woman|boys?|girls?|child(?:ren)?|kids?|bab(?:y|ies)|couples?|students?|travel(?:l)?ers?|passengers?|spectators?|audience|dancers?|musicians?|pedestrians?|selfies?|headshots?|someone|portraits?(?= (?:and|alongside|beside|of (?:him|her|me|us))\\b)');
-const landscape=nouns('풍경(?:화|사진)?|경치|경관|자연경관|전경|야경|파노라마',
-  'scenery|landscapes?(?![- ](?:oriented|format|orientation|framing|mode|layout|aspect|frame|video|clip|image|picture|photo|canvas)\\b)|cityscapes?|seascapes?|panoramas?');
+const landscape=nouns('풍경(?:화|사진)?|경치|경관|자연경관|전경|야경|설경|산수화|파노라마',
+  'scenery|landscapes?(?![- ](?:oriented|format|orientation|framing|mode|layout|aspect|frame|video|clip|image|picture|photo|canvas)\\b)|cityscapes?|seascapes?|snowscapes?|vistas?|panoramas?');
 const place=nouns(
   '기차역|철도역|지하철역|간이역|시골역|역|승강장|대합실|정거장|거리|골목(?:길)?|밤거리|도심|도시|시골|마을|광장|해변|해안(?:가|선)?|바다|바닷가|항구|호수|강변|강가|산(?:길|맥|속|봉우리)?|설산|숲(?:속|길)?|들판|초원|계곡|폭포|사막|산책로|공원|하늘',
   '(?:train|railway|railroad|subway|empty|deserted|abandoned) station|(?:train|railway|empty|deserted) platform|platform(?= at (?:dawn|sunset|dusk|night)\\b)|streets?|alley(?:way)?s?|cities|city|village|skyline|beach(?:es)?|seaside|coast(?:line)?|ocean|sea|harbou?r|lakes?|river(?:bank)?|mountains?|forests?|meadow|valley|waterfall|desert|park|sky');
@@ -35,6 +35,8 @@ const place=nouns(
 function role(text,hit){
   const before=text.slice(Math.max(0,hit.index-44),hit.index);
   const after=text.slice(hit.index+hit[0].length,hit.index+hit[0].length+44);
+  // A separate sound instruction does not make the preceding visual a sound.
+  if(/^\s+소리\s*(?:포함|켜|끄|없이|넣|빼)/.test(after))return 'present';
   if(/^(?:들)?(?:[의은는이가을를]|으로|로)?\s*(?:목소리|음성|내레이션|나레이션|대사|효과음|사운드|소리|자막|글자|스타일|느낌|없이|제외|금지|없[는게이])/.test(after)||
     /^(?:'s)?\s+(?:voice(?:over)?|narration|sounds?|audio|dialogue|text|style)\b/.test(after))return 'omit';
   if(/^(?:들)?(?:[이가는은을를]|에)?\s*(?:중심|위주|주인공|강조|클로즈업|초점|집중)/.test(after)||
@@ -60,7 +62,7 @@ function evidence(text,pattern){
 // the presence of a place name. Light, weather and a view of the place
 // itself do not introduce a separate foreground subject.
 function otherSubject(parts){
-  const foreground=s=>s&&!evidence(s,place)&&
+  const foreground=s=>s&&!evidence(s,place)&&!evidence(s,landscape)&&
     !/노을|햇살|빛|달빛|일출|일몰|해$|달$|계절|봄|여름|가을|겨울|모습|장면|경관|바라본$|비친$|\b(?:lights?|reflections?|view|scene|shot|sky|mist|rain|snow|clouds?)\b/.test(s);
   const located=parts.some(p=>(p.type==='place'||p.type==='object')&&evidence(p.text,place));
   for(const part of parts){
@@ -77,7 +79,7 @@ function otherSubject(parts){
 // Match the visible action, not the performer's occupation, the music
 // or the subject of the conversation. A cut between actions is not a
 // reason to give one of them credit for the whole work.
-const dance=/(?<![가-힣])(?:춤(?:을)?\s*(?:[추춘출춰]|선보|보여|연습)|댄스|군무|안무(?!가)|(?:리듬|음악|박자)에 맞(?:춰|추어) (?:스텝(?:을)? 밟|발을 구르며 (?:회전|돌))|춤(?=\s|$))|\b(?:danc(?:e|es|ing|ed)|choreography|(?:performing )?steps to the (?:beat|rhythm))\b/g;
+const dance=/(?<![가-힣])(?:(?:탱고|브레이크댄스|왈츠|팝핀|발레)(?:을|를)?\s*(?:추|선보|공연하)|무용수(?:가|의)?\s*(?:화려한\s*)?(?:회전|도약)|춤(?:을)?\s*(?:[추춘출춰]|선보|보여|연습)|댄스|군무|안무(?!가)|(?:리듬|음악|박자)에 맞(?:춰|추어) (?:스텝(?:을)? 밟|발을 구르며 (?:회전|돌))|춤(?=\s|$))|\b(?:danc(?:e|es|ing|ed)|choreography|(?:performing )?steps to the (?:beat|rhythm))\b/g;
 const conversation=/(?<![가-힣])(?:대화|담소|수다|이야기(?:를)?\s*(?:하|나누|주고받)|얘기(?:를)?\s*(?:하|나누|주고받)|대사(?:를)?\s*주고받)|\b(?:conversations?|dialogues?|talking|chatting|conversing|(?:talks?|chats?) (?:to|with|together)|(?:having|have|has) a chat)\b/g;
 // A requested photograph and a photograph hanging on a wall have different
 // subjects. Mask the depicted actors only when the medium is itself a prop.

@@ -237,6 +237,17 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       return result.recipes||[];
     },
     // Internal only. The general MCP observation API remains aggregate-only.
+    async audioSource(){
+      if(!isWorkspaceRequest()||!continuity?.enabled())return;
+      const {reasons}=await conversations();
+      const relationship=()=>automaticRelationship(reasons.read(controls.hidden()));
+      const initial=relationship(),source=initial&&assets.choiceSource();
+      if(!source)return;
+      return {compareExamples:source.compareExamples,current:()=>{
+        const latest=relationship();
+        return !!latest&&latest.revision===initial.revision&&source.current();
+      }};
+    },
     creatorKnowledge:assets.creatorKnowledge,
     workMemory:continuity && {works,continuity,reference},
     async handle({ method, path, query, body, signal }) {
@@ -396,7 +407,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             if(!automaticRelationship(reasons))return null;
             applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
             return info.preferences||{};
-          },readGrades);
+          },readGrades,assets.choiceSource,signal);
           return {data};
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));

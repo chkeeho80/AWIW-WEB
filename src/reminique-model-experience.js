@@ -1,3 +1,4 @@
+import { rememberedDirection } from '../shared/voice-direction.js';
 import { expressionFields, expressionLabel } from '../shared/reminique-expression-fields.js';
 // Only the local history panel reads these summaries. No per-work links,
 // prompts, paths or private experience counts go into provider requests.
@@ -83,6 +84,7 @@ export function renderModelExperience(data,L,esc) {
       if(row.field==='bpm')return row.value+' BPM';
       if(row.field==='generateAudio')return row.value?L('소리 포함','Sound on'):L('무음','Silent');
       if(row.field==='shape')return {landscape:L('가로','Landscape'),portrait:L('세로','Portrait'),square:L('정사각','Square')}[row.value];
+      if(row.field==='voice'){const words=rememberedDirection(row.value);if(words)return esc(words);}
       return esc(row.value.split('_').map(part=>part[0].toUpperCase()+part.slice(1)).join(' '));
     }
     const label=row=>[media[row.kind],genres[row.genre],['video','image'].includes(row.kind)&&scenes[row.scene],topics[row.topic]].filter(Boolean).join(' · ');
@@ -573,8 +575,8 @@ export function renderModelExperience(data,L,esc) {
     ${pause?`<p class="rms-paused">${pause}</p>`:''}
     <p>${L('최근 90일 동안 홈과 첫 그림에서 저장한 결과예요. 초안은 자동 보완 전, 그림은 보정 전 원본을 살펴봐요.',
       'Saved from Home and First picture in the last 90 days. Drafts are checked before repair and images before edits.')}</p>
-    <p>${L('만들기에서 직접 바꿔 저장한 구도, 영상 길이와 소리, 연주곡 길이, BPM, 화자도 참고해요. 디렉터의 독립된 이미지·영상 카드에서 고른 화면 방향과 영상 한 컷의 길이도 함께 참고해요. 영상 편집에서는 직접 고른 캔버스 비율만 기억해요.',
-      'We also remember framing, clip length and sound, instrumental length, BPM and speakers you change and save in Create. Standalone Director cards share framing and clip length with Create. In Video Edit we remember only canvas shapes you choose.')}</p>
+    <p>${L('만들기에서 직접 바꿔 저장한 구도, 영상 길이와 소리, 연주곡 길이, BPM, 음성 연출도 참고해요. 디렉터의 독립된 이미지·영상 카드에서 고른 화면 방향과 영상 한 컷의 길이도 함께 참고해요. 영상 편집에서는 직접 고른 캔버스 비율만 기억해요.',
+      'We also remember framing, clip length and sound, instrumental length, BPM and voice directions you change and save in Create. Standalone Director cards share framing and clip length with Create. In Video Edit we remember only canvas shapes you choose.')}</p>
     ${manualEdits()}
     ${draftPairs()}
     ${assessment()}

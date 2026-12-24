@@ -10,7 +10,7 @@ import { isWorkspaceRequest } from './reminique-assist.mjs';
 const lifetime=90*86400000;
 export const resultTopics={
   image:{shape:'imageShape'},video:{shape:'direction',seconds:'duration',generateAudio:'sound'},
-  music:{bpm:'tempo',seconds:'musicLength'},voice:{voice:'voiceRequest'},sfx:{seconds:'sfxLength'},
+  music:{bpm:'tempo',seconds:'musicLength'},voice:{voice:'voiceRequest',instruction:'voiceRequest'},sfx:{seconds:'sfxLength'},
 };
 const invalid=statusCode=>Object.assign(new Error('Invalid or expired result review.'),{statusCode});
 
@@ -73,6 +73,13 @@ export function setupResultFeedback(db){
       DELETE FROM memory_result_links WHERE asset=NEW.asset OR parent=NEW.asset;
     END;`);
   upgradeRunSettings(db);
+  if(!db.prepare("SELECT 1 FROM pragma_table_info('memory_result_runs') WHERE name='conditions'").get())
+    db.exec('ALTER TABLE memory_result_runs ADD COLUMN conditions TEXT');
+  // A direct run has no edit outcome to cascade when its source disappears.
+  db.exec(`CREATE TRIGGER IF NOT EXISTS memory_drop_direct_run AFTER DELETE ON memory_result_runs
+    WHEN OLD.outcome='direct' BEGIN
+      DELETE FROM memory_result_links WHERE run=OLD.run AND slot=OLD.slot AND owner=OLD.owner AND field=OLD.field;
+    END;`);
   setupUsePatterns(db);
 }
 
@@ -110,8 +117,8 @@ function measured({kind,field},review){
 
 // Only the creation callback can bind an applied field to a saved result.
 // No links based on dates, titles, latest jobs or the current draft.
-export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope}){
-  const permitted=(kind,field,blocked)=>!blocked.has('medium')&&(isExpression(field)?expressionAllowed(kind,field,blocked):
+export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope,voiceAllowed}){
+  const permitted=(kind,field,blocked)=>field==='instruction'?kind==='voice'&&voiceAllowed(blocked):!blocked.has('medium')&&(isExpression(field)?expressionAllowed(kind,field,blocked):
     Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
     allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal'));
   const uses=createUsePatterns({now,settings,revision,revisions,permitted});
@@ -140,7 +147,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   }
   const tickets=new Map();
   function store(db,asset,outcome,review,stamp){
-    if(!['automatic','kept','selected'].includes(outcome.outcome))return false;
+    if(!['automatic','kept','selected','direct'].includes(outcome.outcome))return false;
     const state=delivery(outcome,review);
     if(!['match','different','uncertain'].includes(state))return false;
     db.prepare('INSERT INTO memory_result_feedback(asset,field,delivery,stamp,actual,checked) VALUES(?,?,?,?,?,?)')
@@ -158,7 +165,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   function observations(db,asset,blocked,time){
     const stamp=revision(asset);
     if(!stamp)return [];
-    return db.prepare(`SELECT f.field,choice,version,stamp,l.owner,l.parent,f.actual,f.delivery,f.checked,r.scope,r.source,
+    return db.prepare(`SELECT f.field,choice,version,stamp,l.owner,l.parent,f.actual,f.delivery,f.checked,r.scope,r.source,r.conditions,
       coalesce(r.kind,o.kind) AS kind,coalesce(r.scene,o.scene) AS scene,coalesce(r.proposed,o.proposed) AS proposed,
       coalesce(r.outcome,o.outcome) AS outcome,coalesce(r.accepted,o.at) AS at
       FROM memory_result_feedback f LEFT JOIN memory_result_links l USING(asset,field)

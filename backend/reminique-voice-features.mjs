@@ -51,7 +51,7 @@ async function delivery(pcm,signal){
   const first=levels.findIndex(v=>v>floor),last=levels.findLastIndex(v=>v>floor);
   if(first<0||last-first<19)return;
   const sound=[],brightness=[],pitches=[];
-  let quiet=0,pauses=0;
+  let quiet=0,pauses=0,windows=0;
   for(let i=first;i<=last;i++){
     if(i%200===0)await yieldToIO(undefined,{signal});
     if(levels[i]<=floor){quiet++;continue;}
@@ -60,14 +60,17 @@ async function delivery(pcm,signal){
     sound.push(levels[i]);
     brightness.push(colors[i]);
     if(i%2===0&&i+1<levels.length){
+      windows++;
       const hz=pitch(samples,i*160);
       if(hz)pitches.push(hz);
     }
   }
   signal.throwIfAborted();
-  if(sound.length<18||pitches.length<Math.max(8,sound.length*.08))return;
+  if(sound.length<18||!windows)return;
   const span=last-first+1,n=Math.ceil(pitches.length/4);
-  return [
+  const evidence={seconds:span*.02,periodic:pitches.length/windows};
+  if(pitches.length<Math.max(8,sound.length*.08))return evidence;
+  evidence.features=[
     score(semitones(quantile(pitches)/70)*3),
     score(semitones(quantile(pitches,.9)/quantile(pitches,.1))*5),
     score(50+semitones(quantile(pitches.slice(-n))/quantile(pitches.slice(0,n)))*4),
@@ -76,9 +79,14 @@ async function delivery(pcm,signal){
     score(20*Math.log10(quantile(sound,.9)/quantile(sound,.1))*4),
     score(100*Math.log(span/20)/Math.log(3000/20)),
   ];
+  return evidence;
 }
 
 export async function voiceChoiceFeatures(source,signal){
+  return (await voiceDelivery(source,signal))?.features;
+}
+
+export async function voiceDelivery(source,signal){
   const info=await probeRegisteredMedia(source,'audio',signal);
   const tracks=info.streams.filter(s=>s.codec_type==='audio');
   const seconds=Number(tracks[0]?.duration||info.format?.duration);

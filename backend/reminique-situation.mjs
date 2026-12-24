@@ -1,3 +1,4 @@
+import { readerCode } from '../shared/voice-direction.js';
 import { keyOf } from './reminique-keys.mjs';
 import { allowsWorkSignal } from './reminique-signals.mjs';
 
@@ -70,6 +71,13 @@ function seriesOf(key,kind,snapshot,point){
         snapshot.base?.id,snapshot.ref?.id,d.quality,d.start,d.options?.frame,d.options?.faces,d.options?.neighbors,d.options?.sound];
       break;
     case 'voice':
+      if(d.model==='voxcpm2'){
+        const code=readerCode(snapshot);
+        if(!code||!point.model||typeof d.text!=='string'||!d.text.trim()||d.text.length>6000)return;
+        point.letters=bounded(Array.from(d.text.trim()).length,1,3000);
+        if(point.letters)return [point.model,code];
+        return;
+      }
       if(snapshot.mode!=='tts'||d.way!=='reader'||!point.model||!token(d.language)||!token(d.speaker)||
          point.reference||snapshot.referenceChoice&&snapshot.referenceChoice!=='auto'||d.instruct||typeof d.text!=='string'||!d.text.trim()||d.text.length>6000)return;
       point.letters=bounded(Array.from(d.text.trim()).length,1,3000);
@@ -93,7 +101,7 @@ export function observeSituation(key,kind,w,state,displayed,setting){
     facts={model:modelKey(key,d.checkpoint),engine:modelKey(key,d.recipeId),
       bpm:snap.aceTempoAuto===true?undefined:bounded(d.bpm,1,999),steps:bounded(d.steps,1,10000)};
   }else if(kind==='voice'&&d){
-    facts={model:modelKey(key,d.model),reference:!!snap.reference?.assetId,voiceRef:modelKey(key,snap.reference?.assetId)};
+    facts={model:modelKey(key,d.model),reference:!!snap.reference,voiceRef:modelKey(key,snap.reference?.assetId)};
   }else if(kind==='video'){
     facts={clips:count(w.clips),timeline:count(w.timeline),scenes:count(w.scenes)};
   }else if(kind==='character'&&w.references){

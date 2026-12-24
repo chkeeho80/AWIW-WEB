@@ -1,3 +1,5 @@
+import { fitsCreationRole } from '../shared/reminique-creation-role.js';
+import { effectSource, knownEffectSource } from './reminique-sfx.mjs';
 import { cardAnchor, keyOf } from './reminique-keys.mjs';
 import { preferenceScene } from './reminique-scene.mjs';
 import { requestWords } from './reminique-intent.mjs';
@@ -42,21 +44,51 @@ export const musicGenres=text=>matches(genres,text);
 const catalog=kind=>kind==='music'?genres:['image','video'].includes(kind)?visual:[];
 export const splitContext=context=>context.split(':');
 export const contextOf=(scene,genre)=>genre?scene+':'+genre:scene;
+// Keep the existing scene:category key for ordinary work. Purpose is part
+// of the same exact-match key at recording, retrieval and confirmation.
+const purposes=[
+  ['poster',['image'],/포스터|\bposters?\b/i],
+  ['thumbnail',['image'],/썸네일|섬네일|\bthumbnails?\b/i],
+  ['opening',['video','music'],/오프닝|인트로|\b(?:opening (?:credits|sequence|theme)|intro)\b/i],
+  ['ending',['video','music'],/엔딩|아웃트로|\b(?:ending (?:credits|sequence|theme)|outro)\b/i],
+  ['trailer',['video','music'],/예고편|트레일러|\btrailer\b/i],
+  ['loop',['video','music','sfx'],/루프(?!탑)|반복\s*재생|\bloop(?:s|ing)?\b/i],
+  ['single',['sfx'],/단발|원샷|한\s*번만|\bone[- ]shot\b/i],
+];
+const purposeCatalog=new Map();
+for(const [key,kinds,pattern] of purposes){
+  for(const kind of kinds){
+    if(!purposeCatalog.has(kind))purposeCatalog.set(kind,[]);
+    purposeCatalog.get(kind).push([key,pattern]);
+  }
+}
+const purposesFor=kind=>purposeCatalog.get(kind)||[];
 export function knownGenre(kind,context){
-  const [,genre,...extra]=splitContext(context);
-  return genre===undefined||(!extra.length&&catalog(kind).some(([key])=>key===genre));
+  const [,tag,...extra]=splitContext(context);
+  if(tag===undefined)return true;
+  const [category,purpose,...rest]=tag.split('+');
+  if(extra.length||rest.length||!tag)return false;
+  if(purpose!==undefined&&!purposesFor(kind).some(([key])=>key===purpose))return false;
+  if(kind==='sfx')return knownEffectSource(category);
+  return category?catalog(kind).some(([key])=>key===category):!!purpose;
 }
 
-// Keep the existing scene code for ordinary projects. Persist only a closed
-// genre code, never a title, lyrics, dialogue, or the text used to infer it.
+// Only closed codes may enter memory. Unknown or layered effects never
+// fall back to undifferentiated legacy durations.
 export function preferenceContext(kind,idea){
   const scene=preferenceScene(kind,idea);
   if(!scene)return;
-  const list=catalog(kind);
-  if(!list.length)return scene;
-  const text=requestWords(idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'(?!\w)|「[^」]*」/g,' '));
-  const hits=matches(list,text);
-  if(hits.length>1)return;
+  const list=catalog(kind),uses=purposesFor(kind);
+  if(!uses.length&&!list.length)return scene;
+  const text=requestWords(idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|(?<!\w)'[^']*'(?!\w)|「[^」]*」|『[^』]*』/g,' '));
+  const hits=matches(list,text),intent=matches(uses,text);
+  if(hits.length>1||intent.length>1)return;
   if(!hits.length&&list.some(([,pattern])=>pattern.test(text)))return;
-  return contextOf(scene,hits[0]?.[0]);
+  if(!intent.length&&uses.some(([,pattern])=>pattern.test(text)))return;
+  const category=kind==='sfx'?effectSource(idea):hits[0]?.[0];
+  if(kind==='sfx'&&!category)return;
+  const key=kind==='image'?scene:kind==='video'?intent[0]?.[0]:category;
+  const anchor=kind==='music'?hits[0]?.[1]:intent[0]?.[1];
+  if(!fitsCreationRole(kind,key,text,anchor))return;
+  return contextOf(scene,intent.length?(category||'')+'+'+intent[0][0]:category);
 }

@@ -9,24 +9,8 @@ import { VOICE_TTS_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MO
 import { fail as appFail } from './app-error.mjs';
 import { pathKey } from './file-paths.mjs';
 export { VOICE_TTS_MODEL, VOICE_ASR_MODEL, VOICE_WHISPER_MODEL, VOICE_ALIGNER_MODEL, VOICE_MODEL_DEFINITIONS, voiceModelFiles } from './voice-model-catalog.mjs';
-// Reminique's own voice choices still read these two; nothing else in the app does.
-export const VOICE_TTS_LANGUAGES = ['Auto','Korean','English','Chinese','Japanese','German','French','Russian','Portuguese','Spanish','Italian'];
 export const VOICE_ASR_LANGUAGES = ['Auto','Chinese','English','Cantonese','Arabic','German','French','Spanish','Portuguese','Indonesian','Italian','Korean','Russian','Thai','Vietnamese','Japanese','Turkish','Hindi','Malay','Dutch','Swedish','Danish','Finnish','Polish','Czech','Filipino','Persian','Greek','Hungarian','Macedonian','Romanian'];
 export const VOICE_ALIGNER_LANGUAGES = ['Chinese','English','Cantonese','French','German','Italian','Japanese','Korean','Portuguese','Russian','Spanish'];
-// Official CustomVoice speaker table; these describe the preset, not a
-// restriction on output language. Every preset supports the model's languages.
-// https://github.com/QwenLM/Qwen3-TTS#custom-voice-generate
-export const VOICE_SPEAKER_METADATA = Object.freeze([
-  {id:'vivian',label:'Vivian',gender:'female',nativeLanguage:'Chinese'},
-  {id:'serena',label:'Serena',gender:'female',nativeLanguage:'Chinese'},
-  {id:'uncle_fu',label:'Uncle Fu',gender:'male',nativeLanguage:'Chinese'},
-  {id:'dylan',label:'Dylan',gender:'male',nativeLanguage:'Chinese',nativeDialect:'Beijing'},
-  {id:'eric',label:'Eric',gender:'male',nativeLanguage:'Chinese',nativeDialect:'Sichuan'},
-  {id:'ryan',label:'Ryan',gender:'male',nativeLanguage:'English'},
-  {id:'aiden',label:'Aiden',gender:'male',nativeLanguage:'English'},
-  {id:'ono_anna',label:'Ono Anna',gender:'female',nativeLanguage:'Japanese'},
-  {id:'sohee',label:'Sohee',gender:'female',nativeLanguage:'Korean'},
-].map(item=>Object.freeze(item)));
 const modelNames = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.directory]));
 const modelIds = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.modelId]));
 const bundleIds = Object.fromEntries(VOICE_MODEL_DEFINITIONS.map(item => [item.kind,item.bundleId]));
@@ -320,7 +304,11 @@ export function createVoiceRuntime({appRoot,dataDir,getModelRoots=()=>[],getComf
           // Only the runtime's discovered, structurally verified installation
           // can be used for optional repair. Ignore any caller-supplied path.
           repair_model_path:kind==='aligner'&&inventory.whisper?.ready?inventory.whisper.modelPath:undefined}),'utf8');
-        await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env:{...offlineEnv,...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{})},onLine:line=>{
+        const reviewing=payload.purpose==='voice-review';
+        const env={...offlineEnv,...(payload.device==='cpu'?{CUDA_VISIBLE_DEVICES:'-1'}:{}),
+          ...(reviewing?{OMP_NUM_THREADS:'2',MKL_NUM_THREADS:'2',OPENBLAS_NUM_THREADS:'2'}:{})};
+        await runProcess(status.pythonPath,['-u',path.join(source,'worker.py'),'--request',requestPath],{signal,env,
+          ...(reviewing?{timeoutMs:120000}:{}),onLine:line=>{
           if(!line.trim())return;let event;try{event=JSON.parse(line);}catch{throw fail('Voice worker returned invalid progress.',502);}if(event.phase==='complete')result=event.result;else onProgress?.(event);
         }});
       }

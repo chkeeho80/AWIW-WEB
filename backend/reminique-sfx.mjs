@@ -6,12 +6,13 @@ const words=idea=>requestWords(idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’
 const noSoundtrack=/(?:배경\s*)?(?:음악|노래|브금|BGM|사람\s*목소리|목소리|음성|말소리|대사|나레이션|내레이션)(?:\s*(?:이나|나|와|과|도|,)\s*(?:배경\s*)?(?:음악|노래|사람\s*목소리|음성|말소리|목소리|대사))?\s*(?:은|는|도|을|를|이|가)?\s*(?:없이|없는|말고|빼고|제외)|\b(?:no|without|exclude|avoid)\s+(?:(?:any|background|human)\s+)*(?:music|songs?|speech|voices?|vocals?|dialogue|narration)(?:\s+(?:or|and)\s+(?:music|songs?|speech|voices?|vocals?|dialogue|narration))?\b/gi;
 const soundtrack=/음악|노래|브금|목소리|음성|말소리|내레이션|나레이션|대사|\b(?:bgm|music|song|singing|vocals?|speech|voices?|dialogue|narration|voiceover|melody|soundtrack)\b/i;
 const sources=[
-  ['rain',/빗\s*소리|빗방울|비(?:가)?\s*(?:내리|오는)|장대비|폭우|이슬비|\b(?:rain(?:fall|ing|drops?)?|drizzle|downpour)\b/i],
+  ['rain',/빗\s*소리|빗방울|비(?:가)?\s*(?:내리|오는)|장대비|소나기|폭우|이슬비|\b(?:rain(?:fall|ing|drops?)?|drizzle|downpour)\b/i],
+  ['explosion',/폭발|폭파|\b(?:explosions?|blasts?)\b/i],
   ['thunder',/천둥|\bthunder(?:claps?|ing)?\b/i],
   ['wind',/바람|\b(?:winds?|gusts?|breeze)\b/i],
   ['ocean waves',/파도|\b(?:waves?|surf)\b/i],
   ['footsteps',/발(?:걸음|소리|자국\s*소리)|\b(?:footsteps?|footfalls?)\b/i],
-  ['door',/문(?:이|을)?\s*(?:열|닫|여|두드|소리|삐걱)|\bdoors?\b/i],
+  ['door',/(?<!창)문(?:이|을)?\s*(?:열|닫|여|두드|소리|삐걱)|\bdoors?\b/i],
   ['birds chirping',/새소리|새가\s*(?:우|지저귀)|\b(?:birds?|birdsong|chirping)\b/i],
   ['bell',/종소리|종이\s*울리|\bbells?\b/i],
   ['train',/기차|열차|\btrains?\b/i],
@@ -34,6 +35,14 @@ function cues(text,patterns){
   }
   return found;
 }
+// A mixed soundscape cannot teach the length of one of its layers.
+export const effectSources=idea=>cues(words(idea).replace(noSoundtrack,' '),sources);
+export function effectSource(idea){
+  const hits=effectSources(idea);
+  if(hits.length===1)return hits[0];
+}
+export const knownEffectSource=value=>sources.some(([name])=>name===value);
+
 export function namesSfx(idea) {
   const text=words(idea).replace(noSoundtrack,' ');
   if(soundtrack.test(text) || /영상|비디오|그림|이미지|사진|낭독|읽어|말해\s*줘|효과음\s*(?:말고|대신|없이)|\b(?:read|say|speak|tts|video|clip|photo|picture|image|without sound effects?)\b/i.test(text))return false;

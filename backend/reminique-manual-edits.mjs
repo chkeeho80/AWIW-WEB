@@ -1,3 +1,4 @@
+import { rememberedDial } from '../shared/voice-direction.js';
 import { localDay } from '../shared/local-day.js';
 import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionHints } from './reminique-expression.mjs';
@@ -36,12 +37,14 @@ export function valid(kind,key,value){
     case 'bpm':return Number.isInteger(value)&&interval(value,10,300);
     case 'generateAudio':return typeof value==='boolean';
     case 'shape':return ['portrait','landscape','square'].includes(value);
-    case 'voice':return HOME_VOICES.some(v=>v.id===value);
+    case 'voice':return !!rememberedDial(value)||HOME_VOICES.some(v=>v.id===value);
   }
 }
 export function allowed(kind,key,blocked){
   // One setting belongs to one medium. "duration" describes video only.
   if(!Object.hasOwn(controls,kind)||!Object.hasOwn(controls[kind],key))return false;
+  if(kind==='sfx'&&blocked.has('sfxSource'))return false;
+  if(kind==='voice'&&['voiceRequest','voiceTone','voicePace','sound','voiceSignal'].some(t=>blocked.has(t)))return false;
   if(blocked.has('legacyEdits')||blocked.has(controls[kind][key]))return false;
   if(key==='seconds'&&blocked.has('legacySeconds'))return false;
   return key!=='shape'||!blocked.has(kind==='image'?'pickedImage':'pickedVideo');
@@ -302,7 +305,7 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
   const uses=infer&&readUses?.(db,blocked,now,filterKind,filterScene)||[];
   const patterns=uses.filter(r=>!isExpression(r.field)),expressionPatterns=uses.filter(r=>isExpression(r.field));
   const suggestions=useSuggestions(patterns,choices,groups,outcomes,controls);
-  if(filterKind)return {manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes,expressionPatterns};
+  if(filterKind)return {usePatterns:patterns,manualEdits:[...suggestions,...choices.filter(row=>!suggestions.some(s=>s.field===row.field))],editOutcomes,expressionPatterns};
   const confirmed=combinations.filter(c=>c.value!==undefined&&!c.state).map(summaryContext);
   return {manualEdits:manualEdits.map(summaryContext),editOutcomes:editOutcomes.map(summaryContext),
     ...(expressionPatterns.length?{expressionPatterns:expressionPatterns.map(summaryContext)}:{}),
@@ -346,27 +349,34 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
 
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
-export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false,edits=[]){
+export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false,edits=[],meaning){
   const text=unquoted(idea);
   const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
   const scene=preferenceContext(kind,idea);
   if(!scene)return [];
-  const {manualEdits,expressionPatterns}=editHistory(db,blocked,now,kind,scene,project,knownSettings(kind,idea,fixed),readUses);
+  const known=knownSettings(kind,idea,fixed);
+  const direct=editHistory(db,blocked,now,kind,scene,project,known,readUses);
+  // A hold, correction, weak or competing pattern in the actual context
+  // must not become permission to seek a different answer elsewhere.
+  if(meaning&&(direct.manualEdits.length||direct.editOutcomes.length||direct.expressionPatterns.length||direct.usePatterns.length))return [];
+  const {manualEdits,expressionPatterns}=meaning?
+    editHistory(db,blocked,now,kind,meaning,project,known,readUses):direct;
   const choices=[];
   for(const {field,topic,value,state} of manualEdits){
+    if(meaning&&state!=='observed')continue;
     if(Object.hasOwn(fixed,field)||value===undefined||!allowed(kind,field,blocked))continue;
     if(field!=='voice'&&!open.has(field==='seconds'?'duration':topic))continue;
     if(!compatible(topic,stated[topic],value))continue;
-    choices.push({field,value,automatic:style==='quiet'&&!state});
+    choices.push({field,value,automatic:field!=='voice'&&style==='quiet'&&!state});
   }
-  if(includeExpressions){
+  if(includeExpressions&&!meaning){
     const draft=kind==='image'?{kind,prompt:idea}:{kind};
     choices.push(...expressionHints([...expressionPatterns,...edits],kind,idea,draft,blocked,stated));
   }
   return choices;
 }
 
-export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUses){
+export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUses,original=false){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind))return;
   const text=unquoted(idea);
@@ -392,6 +402,9 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
     if(prior==null&&checks.some(c=>c.topic===topic))continue;
     values[field]=proposal[field];
     const row=history.find(r=>r.kind===kind&&r.scene===scene&&r.field===field);
+    // An unassisted draft has no writer to correct. Only offer a verified
+    // pattern of repeat use and never inherit a writer's corrections.
+    if(original&&row?.state!=='observed')continue;
     if(row?.value===undefined||row.value===proposal[field]||!compatible(topic,prior,row.value))continue;
     if(kind==='video'&&proposal.model==='minimax-h3'&&field==='seconds'&&row.value<5)continue;
     if(style==='suggest'||row.state)suggestions[field]=row.value;
@@ -407,7 +420,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
   for(const key of applied)shown[key]=patch[key];
   // The receipt keeps only coded fields. Don't retain a reference to any
   // mutable response object or the prompt adjusted for image framing.
-  const hints=expressionHints(expressionPatterns,kind,idea,{...proposal,...patch},blocked,task.defaults);
+  const hints=original?[]:expressionHints(expressionPatterns,kind,idea,{...proposal,...patch},blocked,task.defaults);
   return {kind,scene,hints,shown,validationOnly,applied:[...applied],suggested:{...suggestions},patch:{...patch,...(applied.length?{editDefaults:applied}:{}),
     ...(Object.keys(suggestions).length?{editSuggestions:suggestions}:{})}};
 }
@@ -431,7 +444,7 @@ export function verifiedEdits(plan,final,fields=[],fingerprint,reviewed){
     }
     if(!Object.hasOwn(shown,field))continue;
     original[field]=shown[field];
-    if(final[field]!==shown[field]&&!(reviewed?.includes(field)&&final[field]===suggested[field]))
+    if(!info.original&&final[field]!==shown[field]&&!(reviewed?.includes(field)&&final[field]===suggested[field]))
       edits.push({kind,scene,field,value:final[field]});
   }
   if(fingerprint(original)!==plan.hash)return none;

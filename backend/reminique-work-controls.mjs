@@ -1,3 +1,5 @@
+import { validVoiceCues } from '../shared/reminique-voice-line.js';
+import { readerCode } from '../shared/voice-direction.js';
 import { continuesWork, liveWork, videoProjects } from './reminique-references.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
@@ -44,11 +46,24 @@ function control(surface,field,item,sceneId,requested){
   const s=item.snapshot,d=s?.draft;
   if(!d)return;
   if(surface==='image')return s.workspace!=='edit-image'&&!s.editorVisible?shape(d):undefined;
-  if(surface==='voice')return s.mode==='tts'&&d.way==='reader'&&d.model==='qwen3-tts-custom-voice'&&
+  if(surface==='voice')return d.model==='voxcpm2'?readerCode(s):s.mode==='tts'&&d.way==='reader'&&d.model==='qwen3-tts-custom-voice'&&
     s.referenceChoice!=='custom'?d.speaker:undefined;
   if(d.taskType==='repaint')return;
   if(field==='bpm')return d.recipeId==='ace-step-1.5'&&s.aceTempoAuto===false?d.bpm:undefined;
   if(s.durationAuto===false&&!String(d.lyrics||'').trim())return d.maxDuration;
+}
+
+// A saved value is a comparison target only. Keep the displayed frame
+// duration rather than guessing an earlier request from a snapped grid.
+export function directControls(surface,item,scene){
+  const settings=surface==='video'?item.scenes?.find(s=>s.id===scene)?.settings:null;
+  const values=[];
+  for(const field of fields[surface]||[]){
+    const requested=settings&&field==='seconds'?+(settings.frames/settings.fps).toFixed(2):undefined;
+    const value=control(surface,field,item,scene,requested);
+    if(valid(surface,field,value))values.push({field,value});
+  }
+  return values;
 }
 
 const rows=(surface,state)=>surface==='canvas'?state?.nodes||[]:surface==='video'?videoProjects(state):surface==='edit'?state?.works||[]:state?.items||[];
@@ -171,7 +186,8 @@ export function createWorkControls({open,settings,now}){
     (surface==='video'?identifier(scene):scene===undefined):
     identifier(canvas)&&scene===undefined&&['video','image'].includes(surface));
   function validRecall(body){
-    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm','fixed','variation'].includes(key)))return false;
+    if(body.voiceCues!==undefined&&(body.surface!=='voice'||!body.work||!validVoiceCues(body.voiceCues)))return false;
+    if(Object.keys(body).some(key=>!['action','surface','idea','work','scene','canvas','confirm','fixed','variation','voiceCues'].includes(key)))return false;
     if(body.variation!==undefined&&(!body.confirm||typeof body.variation!=='string'||!isExpression(body.variation)))return false;
     if(body.fixed!==undefined){
       const {fixed,surface,work,canvas}=body;
@@ -182,11 +198,11 @@ export function createWorkControls({open,settings,now}){
     if(body.work===undefined)return body.canvas===undefined&&body.scene===undefined&&body.confirm===undefined;
     return owner(body)&&(body.confirm===undefined||identifier(body.confirm));
   }
-  function propose({surface,idea,work,scene,canvas,confirm,fixed,variation},choices,scope){
+  function propose({surface,idea,work,scene,canvas,confirm,fixed,variation,voiceCues},choices,scope,meaning){
     if(canvas)choices=choices.filter(c=>isExpression(c.field)||cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
-    const query=receiptKey([idea,fixed]);
+    const query=receiptKey([idea,fixed,voiceCues,meaning]);
     if(confirm){
       const offer=offers.get(confirm);
       offers.delete(confirm);
@@ -204,11 +220,12 @@ export function createWorkControls({open,settings,now}){
       const key=cardKey({id:canvas},{id:work});
       for(const {field,value} of choices)recordCanvasExposure(open(),key,field,surface,context,scope,now(),value);
     }
-    const items=choices.filter(c=>!c.automatic);
+    const items=choices.filter(c=>!c.automatic).map(({field,value,alternative})=>({field,value,alternative}));
     const result=choices.map(c=>{
       if(!confirm&&!c.automatic)return c;
+      if(c.field==='writtenDirection')return {...c,confirmed:true,voiceOffer:confirm};
       if(isExpression(c.field))return {...c,confirmed:true};
-      const receipt=remember(pending,{...base,field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
+      const receipt=remember(pending,{...base,...(meaning?{promptKey:receiptKey(idea)}:{}),field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
       return {...c,receipt};
     });
     if(!confirm&&items.length)return {choices:result,offer:remember(offers,{...base,query,items},30*60000)};
@@ -325,7 +342,7 @@ export function createWorkControls({open,settings,now}){
       const text=String(surface==='music'?draft?.style||'':draft?.prompt||'');
       if(text.length>4000||requestIntent(requestWords(text))!=='standard')continue;
       const context=preferenceContext(kind,text);
-      if(!context||p.mode&&p.context!==context)continue;
+      if(!context||p.mode&&p.context!==context||p.promptKey&&p.promptKey!==receiptKey(text))continue;
       const work=canvas?cardKey(after,item):projectKey(surface,item.id),asset=feedbackKey(work,p.scene,scope),key=asset+':'+p.field;
       const entry=changes.get(key)||{work,asset,kind,surface,canvas,context,scene:p.scene,field:p.field,item,prior};
       if(p.mode)entry.proposal=p;
@@ -345,6 +362,7 @@ export function createWorkControls({open,settings,now}){
             db.prepare('DELETE FROM memory_canvas_exposures WHERE work=?').run(key);
           }
           if(canvas)count+=db.prepare('DELETE FROM memory_canvas_trials WHERE asset GLOB ?').run(key+':*').changes;
+          count+=db.prepare("DELETE FROM memory_result_runs WHERE outcome='direct' AND owner GLOB ?").run(key+':*').changes;
           count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(key+':*').changes;
           count+=db.prepare('DELETE FROM memory_edit_outcomes WHERE asset GLOB ?').run(key+':*').changes;
         }

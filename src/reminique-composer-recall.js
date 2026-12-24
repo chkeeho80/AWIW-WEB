@@ -1,3 +1,5 @@
+import { voiceCues } from '../shared/reminique-voice-line.js';
+import { readerCode, rememberedDirection } from '../shared/voice-direction.js';
 import { suggestionsVisible, watchSuggestions } from '../shared/image-pair.js';
 import { memoryData } from '../ui/data/reminique.js';
 import { variationPicker } from './reminique-variation.js';
@@ -7,7 +9,10 @@ import { resolveVideoDuration } from '../shared/composer-video-duration.js';
 
 const writing=['image','video','music','voice'];
 const korean=()=>getLocale()==='ko';
-function label({field,value}){
+function label({field,value,words,reused}){
+  if(reused&&field==='writtenDirection')return (korean()?'다시 쓴 작품의 연출 · ':'Direction from reused works · ')+words;
+  if(field==='writtenDirection')return (korean()?'보관한 목소리의 연출 · ':'Kept voice direction · ')+words;
+  if(field==='voice')return rememberedDirection(value);
   if(isExpression(field))return expressionLabel({field,value},!korean());
   if(field==='shape')return korean()?{landscape:'가로',portrait:'세로',square:'정사각형'}[value]:{landscape:'Landscape',portrait:'Portrait',square:'Square'}[value];
   if(field==='seconds')return value+(korean()?'초':' s');
@@ -61,12 +66,12 @@ export function createComposerRecall(surface,remember=()=>{}){
       const snap=inspect(),d=snap?.draft;
       if(!d||snap.pendingImage||snap.editorVisible||snap.workspace==='edit-image'||snap.jobIds?.length)return;
       if(surface==='music'&&(d.taskType==='repaint'||d.sourceAssetId))return;
-      if(surface==='voice'&&(snap.mode!=='tts'||d.model!=='qwen3-tts-custom-voice'||d.way!=='reader'||snap.referenceChoice==='custom'||!d.text?.trim()))return;
+      if(surface==='voice'&&(!readerCode(snap)||!d.text?.trim()))return;
       if(surface==='video'&&(!snap.recipe||Object.entries(d).some(([key,value])=>/SourceId$/.test(key)&&value||/SourceIds$/.test(key)&&value?.length)))return;
       // Voice lines and lyrics are content, never instructions.
       const idea=surface==='voice'?'':surface==='music'?d.style||'':d.prompt||'';
       if(idea.length>4000||(!idea.trim()&&['image','video'].includes(surface)))return;
-      return {snap,d,idea,key:JSON.stringify([idea,d.recipeId,d.model,d.mode,d.fps,d.taskType])};
+      return {snap,d,idea,key:JSON.stringify([idea,d.recipeId,d.model,d.mode,d.fps,d.taskType,surface==='voice'?[readerCode(snap),d.text]:null])};
     }
 
     function changes(context,choices,work){
@@ -76,7 +81,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       // was edited more recently and comes first in the history.
       for(const choice of [...choices].sort((a,b)=>Number(a.field==='generateAudio')-Number(b.field==='generateAudio'))){
         const {field,value}=choice;
-        if(work.touched.has(field))continue;
+        if(work.touched.has(field)||field==='writtenDirection'&&work.touched.has('voice'))continue;
         if(isExpression(field))continue;
         if(field==='seconds'&&surface==='music'&&(d.lyrics?.trim()||!snap.durationAuto||d.maxDuration===value))continue;
         if(field==='bpm'&&(!snap.aceTempoAuto||d.bpm===value))continue;
@@ -84,12 +89,12 @@ export function createComposerRecall(surface,remember=()=>{}){
           const seconds=result.find(r=>r.field==='seconds'&&(!choice.automatic||r.automatic))?.value??d.frames/d.fps;
           if(!resolveVideoDuration(snap.recipe,seconds,d.fps,{generateAudio:value}).valid)continue;
         }
-        const apply=editor.prepare(field,value);
+        const apply=editor.prepare(field,field==='writtenDirection'?choice:value);
         if(apply)result.push({...choice,apply});
       }
-      const key=surface==='music'?'style':surface==='voice'?'instruct':'prompt';
+      const key=surface==='music'?'style':surface==='voice'?'direction':'prompt';
       const original=d[key]||'';
-      const cues=choices.filter(c=>isExpression(c.field)&&!c.automatic&&!work.touched.has(c.field));
+      const cues=result.some(c=>c.field==='voice')?[]:choices.filter(c=>isExpression(c.field)&&!c.automatic&&!work.touched.has(c.field));
       if(cues.length&&(surface!=='voice'||!original.trim())){
         const next=withExpression(surface,original,cues);
         const apply=next!==original&&editor.prepare(key,next);
@@ -111,7 +116,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       apply.append(star,summary,verb);
       const variation=variationPicker(doc,items,!korean(),()=>work.updateOffer());
       work.updateOffer=()=>{
-        items=items.filter(item=>!work.touched.has(item.field));
+        items=items.filter(item=>!work.touched.has(item.field==='writtenDirection'?'voice':item.field));
         if(!items.length){clear();return;}
         const preview=varyExpression(items,variation?.value);
         summary.textContent=preview.map(label).join(' · ');
@@ -147,7 +152,7 @@ export function createComposerRecall(surface,remember=()=>{}){
         return;
       }
       const requested=owner();
-      const data=await memoryData.model({action:'compose',surface,idea:before.idea,...requested,confirm,variation:confirm?selection?.find(c=>c.varied)?.field:undefined,fixed:Object.keys(work.fixed).length?work.fixed:undefined},{signal});
+      const data=await memoryData.model({action:'compose',surface,idea:before.idea,...(surface==='voice'?{voiceCues:voiceCues(before.d.text)}:{}),...requested,confirm,variation:confirm?selection?.find(c=>c.varied)?.field:undefined,fixed:Object.keys(work.fixed).length?work.fixed:undefined},{signal});
       if(serial!==version)return;
       const context=read(work);
       if(!data?.choices?.length||context?.key!==before.key){clear();return;}
@@ -198,8 +203,9 @@ export function createComposerRecall(surface,remember=()=>{}){
       if(event.isComposing)clear();
       else revisit(active);
     }
-    root.addEventListener('input',input,{signal,capture:true});
-    root.addEventListener('compositionend',input,{signal,capture:true});
+    // Let the field commit its value before dismissing an offer repaints the draft.
+    root.addEventListener('input',input,{signal});
+    root.addEventListener('compositionend',input,{signal});
   }
   // A link can supply writing before the screen has loaded its catalog.
   // Any real input, invalidation or work switch cancels that initial lookup.

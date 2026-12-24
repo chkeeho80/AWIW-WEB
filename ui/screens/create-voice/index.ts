@@ -196,7 +196,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
   };
   // ---- the direction, in the person's own words or the turned ones
   private directing=(e:Event)=>{
-    const s=this.s;this.typed=(e.currentTarget as HTMLTextAreaElement).value;s.direct(this.typed);
+    const s=this.s;this.typed=(e.currentTarget as HTMLTextAreaElement).value;s.direct(this.typed,e.isTrusted);s.ctx.workControls.invalidate();
     clearTimeout(this.waiting);this.waiting=window.setTimeout(()=>void s.translate(),1400);
   };
   private settleDirection=()=>{
@@ -209,7 +209,7 @@ class CreateVoice extends AudioCreationScreen<VoiceSession> {
     const hint=s.character?vs(person?'castLinePlaceholder':'castLinePlaceholderNone',{name:person?.name}):k('무슨 말을 할까요?','What shall they say?');
     return html`<label class="write"><span>${k('대사','Line')}</span><textarea data-work-writing data-voice-field="text" class="prompt" rows="1" @focus=${this.rest.wake} aria-label=${tr('writing')}
         .value=${live(d.text)} maxlength=${WRITING_LIMIT} placeholder=${hint} ?disabled=${s.casting}
-        @input=${(e:Event)=>{d.text=(e.currentTarget as HTMLTextAreaElement).value;this.stageView.stop();s.change();this.line?.pulse(.13)}}></textarea></label>
+        @input=${(e:Event)=>{d.voiceOffer='';d.text=(e.currentTarget as HTMLTextAreaElement).value;this.stageView.stop();s.change();this.line?.pulse(.13)}}></textarea></label>
       ${s.character?nothing:html`<label class="write directing"><span>${k('디렉션','Direction')}</span><textarea class="how" data-voice-field="direction" rows="1" maxlength="1000"
         ?data-own=${!!own.trim()} aria-label=${k('누가 어떻게 말하는지','Who speaks and how')} ?disabled=${s.submitting}
         placeholder=${s.work.reference?k('비워 두면 처음 말투 그대로예요','Left empty, it speaks just as recorded'):k('어떤 사람이 어떤 마음으로 말하나요?','Who is speaking, and in what mood?')}

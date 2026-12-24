@@ -1,6 +1,5 @@
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { requestWords } from './reminique-intent.mjs';
-import { VOICE_SPEAKER_METADATA, VOICE_TTS_LANGUAGES } from './voice-runtime.mjs';
 import { readVoiceWave } from './voice-audio-level.mjs';
 
 // Only the surrounding direction is normalized. Spacing, punctuation and
@@ -35,11 +34,6 @@ export function namesVoice(idea) {
     !/영상|비디오|쇼츠|릴스|효과음|노래|음악|그림|이미지|사진|포스터|썸네일|음성\s*(?:인식|변환|분석|말고|대신|없이)|받아쓰기|전사|\b(?:video|clip|music|song|image|photo|poster|sound effect|transcribe|transcription|without narration)\b/i.test(direction);
 }
 
-const languages={Korean:/한국어|한국말|\bkorean\b/i,English:/영어|\benglish\b/i,Japanese:/일본어|\bjapanese\b/i,
-  Chinese:/중국어|\b(?:chinese|mandarin)\b/i,German:/독일어|\bgerman\b/i,French:/프랑스어|불어로|\bfrench\b/i,
-  Russian:/러시아어|\brussian\b/i,Portuguese:/포르투갈어|\bportuguese\b/i,Spanish:/스페인어|\bspanish\b/i,Italian:/이탈리아어|\bitalian\b/i};
-const speakers={sohee:/소희|\bso[- ]?hee\b/i,ryan:/라이언|\bryan\b/i,aiden:/에이든|\baiden\b/i,ono_anna:/오노\s*안나|\bono[-_ ]?anna\b/i,
-  vivian:/비비안|\bvivian\b/i,serena:/세레나|\bserena\b/i,eric:/에릭|\beric\b/i,dylan:/딜런|\bdylan\b/i,uncle_fu:/엉클\s*푸|\buncle[-_ ]?fu\b/i};
 const genders={female:/(?:여성|여자)\s*(?:의\s*)?(?:목소리|음성|성우|내레이션|나레이션|화자)|\b(?:female|woman's|woman)\s+(?:voice|speaker|narrat\w*)\b/i,
   male:/(?:남성|남자)\s*(?:의\s*)?(?:목소리|음성|성우|내레이션|나레이션|화자)|\b(?:male|man's|man)\s+(?:voice|speaker|narrat\w*)\b/i};
 const pace={slow:/천천히|느리게|느린\s*(?:속도|말투)|\b(?:slow(?:ly)?|unhurried)\b/i,fast:/빠르게|빨리|빠른\s*(?:속도|말투)|\b(?:fast|quick(?:ly)?|rapid(?:ly)?|brisk(?:ly)?)\b/i};
@@ -47,21 +41,17 @@ const tone={calm:/차분|침착|잔잔|\b(?:calm(?:ly)?|composed|serene)\b/i,war
   cheerful:/활기|명랑|밝게|신나게|\b(?:cheerful(?:ly)?|upbeat|brightly|lively)\b/i,
   whisper:/속삭|\bwhisper\w*\b/i,serious:/진지|엄숙|\b(?:serious(?:ly)?|solemn)\b/i};
 const cues={slow:'a slow pace',fast:'a fast pace',calm:'a calm tone',warm:'a warm tone',cheerful:'a cheerful tone',whisper:'a whisper',serious:'a serious tone'};
-const accepted=(text,pattern,isName)=>{
+const accepted=(text,pattern)=>{
   const match=pattern.exec(text);
   if(!match)return false;
   const before=text.slice(0,match.index),after=text.slice(match.index+match[0].length);
-  if(isName && (/[가-힣]$/.test(before) || /^(?:에게|한테|야|아,)/.test(after) || /\b(?:to|for|about)\s+$/i.test(before)))return false;
   return !/(?:\b(?:not|no|avoid|without|instead of|never|don't)(?: a| too)?|너무)\s*$/i.test(before) &&
     !/^\s*(?:목소리|음성|성우|말투)?\s*(?:으로|로|은|는|이|가|게|하게|한|하게는)?\s*(?:말고|아니|아닌|대신|제외|하지\s*마|하지\s*않|지\s*마|지\s*않)/.test(after);
 };
 function pick(text,patterns){
-  const choices=Object.keys(patterns).filter(key=>accepted(text,patterns[key],patterns===speakers));
+  const choices=Object.keys(patterns).filter(key=>accepted(text,patterns[key]));
   return choices.length===1?choices[0]:undefined;
 }
-const speaker=id=>VOICE_SPEAKER_METADATA.find(item=>item.id===id);
-const speakerFits=(id,target)=>id===target || speaker(id)?.gender===target;
-const languageName=value=>VOICE_TTS_LANGUAGES.find(name=>name.toLowerCase()===value?.toLowerCase());
 function directionFor(instruction,targets){
   const fields=[['voicePace',pace],['voiceTone',tone]].filter(([topic])=>targets[topic]);
   if(fields.every(([topic,patterns])=>pick(instruction,patterns)===targets[topic]))return instruction;
@@ -80,19 +70,17 @@ function assess(draft,targets) {
   return Object.entries(targets).map(([topic,target])=>{
     let actual;
     if(topic==='voiceText')actual=draft.prompt?.trim();
-    if(topic==='voiceSpeaker')actual=draft.voice && (speakerFits(draft.voice,target)?target:draft.voice);
-    if(topic==='voiceLanguage')actual=languageName(draft.language);
     if(topic==='voicePace' || topic==='voiceTone')actual=pick(draft.instruction||'',topic==='voicePace'?pace:tone);
     return {topic,state:actual==null || actual===''?'missing':actual===target?'match':'different'};
   });
 }
 export function voiceTask(idea,receipt) {
   const {direction,line}=parseLine(idea);
-  const hasName=Object.values(speakers).some(re=>accepted(direction,re,true));
-  const conditions={voiceText:line,voiceLanguage:pick(direction,languages),
-    voiceSpeaker:hasName?pick(direction,speakers):pick(direction,genders),voicePace:pick(direction,pace),voiceTone:pick(direction,tone)};
+  const gender=pick(direction,genders);
+  const conditions={voiceText:line,voicePace:pick(direction,pace),voiceTone:pick(direction,tone)};
   const targets=Object.fromEntries(Object.entries(conditions).filter(([,value])=>value));
-  const context={task:'home-voice',text:idea,defaults:{}};
+  const context={task:'home-voice',text:idea,defaults:{},
+    directed:[genders,pace,tone].some(group=>Object.values(group).some(re=>re.test(direction)))};
   if(receipt?.focus){
     context.writerTopics=()=>Object.keys(targets);
     context.prepareDraft=(brain,system,schema)=>{
@@ -101,22 +89,20 @@ export function voiceTask(idea,receipt) {
       for(const [topic,value] of Object.entries(targets)){
         if(!focus.has(topic))continue;
         if(topic==='voiceText')notes.push('keep the spoken line verbatim without surrounding directions');
-        if(topic==='voiceLanguage')notes.push('language = '+value);
-        if(topic==='voiceSpeaker')notes.push('speaker: '+value);
         if(cues[value] && (topic==='voicePace'||topic==='voiceTone'))notes.push('instruction: '+cues[value]);
       }
       if(notes.length)return {schema,system:system+'\n\nDouble-check this voice draft: '+notes.join(', ')+'.'};
     };
   }
   context.check=(draft,brain,intent)=>{
-    const language=targets.voiceLanguage || languageName(draft.language) || 'Auto';
-    const desired=targets.voiceSpeaker;
-    const original=speaker(draft.voice);
-    const options=VOICE_SPEAKER_METADATA.filter(item=>!desired||speakerFits(item.id,desired));
-    const chosen=options.find(item=>item===original) || options.find(item=>item.nativeLanguage===language) ||
-      options.find(item=>item.id==='sohee') || options.find(item=>item.id==='ryan') || options[0];
-    const result={...draft,prompt:targets.voiceText||draft.prompt.trim(),voice:chosen.id,language,
-      instruction:directionFor(draft.instruction?.trim()||'',targets)};
+    const {voice:_legacy,language:_language,...plan}=draft;
+    let instruction=directionFor(draft.instruction?.trim()||'',targets);
+    if(gender&&!(gender==='female'?/\b(?:woman|female)\b|여성|여자/i:/\b(?:man|male)\b|남성|남자/i).test(instruction)){
+      const opposite=gender==='female'?/\b(?:male|man)\b|남성|남자/gi:/\b(?:female|woman)\b|여성|여자/gi;
+      const person=gender==='female'?'woman':'man';
+      instruction=(opposite.test(instruction)?instruction.replace(opposite,word=>({남성:'여성',남자:'여자',여성:'남성',여자:'남자',male:'female',female:'male'}[word.toLowerCase()]||person)):'A '+person+' speaking. '+instruction).trim().slice(0,400);
+    }
+    const result={...plan,prompt:targets.voiceText||draft.prompt.trim(),instruction};
     reconcileDraft('voice',idea,intent,draft,result,brain);
     return {...result,...receipt?.(result,brain,assess(draft,targets),assess(result,targets))};
   };
@@ -129,7 +115,7 @@ export async function reviewVoice(resolveAudio,assetId,request,run) {
   const accepted=run?.settings;
   const same=accepted && accepted.modelId===request.model && accepted.text===request.prompt &&
     accepted.voice===request.voice && accepted.language===request.language &&
-    (accepted.instruction||'')===request.instruction;
+    (accepted.directionWords||accepted.direction||accepted.instruction||'')===(request.instruction||'');
   return measureVoice(resolveAudio,assetId,!accepted?'uncertain':same?'match':'different',run?.result?.duration);
 }
 
