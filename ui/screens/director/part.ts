@@ -46,7 +46,7 @@ export const panelStyles = css`:host { position: absolute; border: 1px solid var
 
 /** Buttons, fields and small marks as the canvas draws them. */
 export const deskStyles = css`
-  :host { color: var(--canvas-ink); font-size: var(--font-size-13); line-height: var(--line-height-tight, 1.4); --focus-outline: 2px solid var(--canvas-accent); }
+  :host { color: var(--canvas-ink); font-size: var(--font-size-13); line-height: var(--line-height-tight, 1.4); --focus-outline: 1.5px solid var(--canvas-accent); }
   svg { display: block; width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
   svg .solid { fill: currentColor; stroke: none; }
   p, h3, h4, ul { margin: 0; }

@@ -29,6 +29,7 @@ export class Recent{
 }
 export const railStyles=css`
   .rail-title {margin:0;padding:6px 8px 4px;font-size:var(--font-size-11);line-height:1.4;font-weight:600;text-align:start;color:var(--create-muted)}
+  :is(.rail-result,.rail-more) {--focus-gap:-2px}
   .rail-result {position:relative;flex:none;display:flex;align-items:center;gap:10px;width:100%;padding:8px;border-radius:var(--radius-12);text-align:start;transition:background var(--duration-fast)}
   .rail-result:hover {background:var(--create-line)}
   .rail-result[aria-pressed=true] {background:color-mix(in srgb,var(--color-accent) 10%,transparent);outline:1px solid var(--color-accent);outline-offset:-1px}

@@ -43,13 +43,12 @@
 .menu-button { display: flex; align-items: center; justify-content: center; width: 33px; height: 33px; padding: 0; border: 0; border-radius: var(--radius-8); background: none; cursor: pointer; transition: background var(--duration-fast); }
 .menu-button:hover { background: var(--color-raised-2); }
 .menu-button img { width: 17px; height: 17px; opacity: .7; filter: invert(1); }
-.menu-button:focus-visible, .skip-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.menu-button:focus-visible, .skip-link:focus-visible, .page-problem button:focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-gap); }
 
 /* A page whose code could not be fetched. */
 .page-problem { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; color: var(--color-loading); text-align: center; }
 .page-problem p { margin: 0; }
 .page-problem button { height: 38px; padding: 0 18px; border: 0; border-radius: var(--radius-pill); background: var(--color-raised-2); color: var(--color-ink); font: inherit; cursor: pointer; }
-.page-problem button:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 
 /* ---------- from one page to the next (page-change.ts) ----------
    The names exist only while a change runs. The menu does not cross-fade (two lists over each other read as noise): it is

@@ -14,7 +14,8 @@ export const base = css`
   /* Not "inherit": an explicit inherit makes every animation frame of a parent restyle its children too (Civitai search, 2026-12-20). */
   *, *::before, *::after { box-sizing: border-box; }
   [hidden] { display: none !important; }
-  :focus-visible { outline: var(--focus-outline, 2px solid var(--color-accent)); outline-offset: 2px; }
+  :focus-visible { outline: var(--focus-outline); outline-offset: var(--focus-gap); }
+  :where(a, button, summary):where(:focus-visible) { border-radius: var(--radius-6); }
 `;
 
 /** The same setting for motion that runs in script. */

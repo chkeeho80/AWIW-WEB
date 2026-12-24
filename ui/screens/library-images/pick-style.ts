@@ -40,7 +40,7 @@ export const pickStyle = css`
   .compare-left { background:var(--color-raised-2); clip-path:inset(0 calc(100% - var(--split)) 0 0); }
   .compare-stage input { opacity:0; margin:0; cursor:ew-resize; touch-action:none; }
   .compare-stage i { position:absolute; left:var(--split); transform:translateX(-50%); width:2px; height:100%; background:var(--color-table-white); box-shadow:var(--shadow-compare-divider); }
-  .compare-stage:has(input:focus-visible) { outline:3px solid var(--color-accent); outline-offset:-3px; }
+  .compare-stage:has(input:focus-visible) { outline:var(--focus-outline); outline-offset:-2px; }
   .compare-stage b { position:absolute; top:12px; padding:5px 9px; font-size:var(--font-size-12); font-weight:600; background:var(--color-compare-label); color:var(--color-table-white); border-radius:var(--radius-4); }
   .compare-stage b:first-of-type { left:12px; }
   .compare-stage b:last-of-type { right:12px; }

@@ -17,7 +17,6 @@ export const styles = css`
   .ies-choices{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
   .ies-choice{ display:flex; align-items:flex-start; gap:15px; padding:22px; text-align:left; border:1px solid var(--color-letter-image-line); border-radius:var(--radius-10); background:var(--color-letter-image-ground); color:var(--color-library-dialog-ink); font:inherit; cursor:pointer; }
   .ies-choice:hover:not(:disabled){ border-color:var(--color-accent); background:var(--color-postcard-blank); }
-  .ies-choice:focus-visible,.ies-drop:focus-visible{ outline:2px solid var(--color-accent); outline-offset:4px; }
   .ies-choice:disabled{ opacity:.55; cursor:wait; }
   .ies-choice-icon{ width:34px; height:34px; display:grid; place-items:center; flex-shrink:0; border-radius:var(--radius-8); color:var(--color-accent); background:var(--color-letter-image-reset); }
   .ies-choice-icon .icon{ width:19px; height:19px; }
@@ -70,7 +69,7 @@ export const styles = css`
   .ies-tools{ display:flex; align-items:center; gap:8px; flex-shrink:0; }
 
   .ies-tools select{ flex:none; min-width:0; width:auto; padding:9px 10px; background:var(--color-postcard-blank); color:var(--color-library-dialog-ink); border:1px solid var(--color-letter-image-line); border-radius:var(--radius-7); font:inherit; font-size:var(--font-size-13); }
-  .ies-sizes{ display:flex; border:1px solid var(--color-letter-image-line); border-radius:var(--radius-7); overflow:hidden; flex-shrink:0; }
+  .ies-sizes{ --focus-gap:-2px; display:flex; border:1px solid var(--color-letter-image-line); border-radius:var(--radius-7); overflow:hidden; flex-shrink:0; }
   .ies-sizes button{ padding:8px 11px; border:0; background:var(--color-base); color:var(--color-library-muted); font:inherit; font-size:var(--font-size-12); cursor:pointer; }
   .ies-sizes button+button{ border-left:1px solid var(--color-letter-image-line); }
   .ies-sizes button[aria-pressed=true]{ background:var(--color-postcard-blank); color:var(--color-library-dialog-ink); font-weight:600; }

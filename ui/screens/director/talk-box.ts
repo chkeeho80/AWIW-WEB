@@ -43,7 +43,7 @@ class CanvasTalkBox extends Floating {
     .record ul { padding: 0; list-style: none; }
     .offer { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
     .offer button { position: relative; aspect-ratio: 4 / 3; padding: 0; overflow: hidden; border: 1px solid var(--canvas-line); border-radius: var(--radius-10); background: var(--canvas-black); cursor: pointer; }
-    .offer button:hover, .offer button:focus-visible { border-color: var(--canvas-accent); outline: none; }
+    .offer button:hover, .offer button:focus-visible { border-color: var(--canvas-accent); }
     .offer img { width: 100%; height: 100%; object-fit: cover; }
     .offer em { position: absolute; left: 6px; bottom: 6px; padding: 3px 8px; border-radius: var(--radius-8); background: var(--canvas-shade); color: var(--canvas-white); font-size: var(--font-size-11); font-style: normal; }
     .heard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; height: 100%; padding: 6px; background: var(--canvas-card); color: var(--canvas-soft); font-size: var(--font-size-11); }

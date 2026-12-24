@@ -12,7 +12,7 @@ export class CanvasTools extends Floating {
   static styles = [base, deskStyles, css`
     :host { position: absolute; display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--canvas-line); border-radius: var(--radius-14); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-float); white-space: nowrap; }
     .btn { gap: 0; height: 32px; min-width: 32px; padding: 0 8px; border-color: transparent; background: transparent; color: var(--canvas-soft); text-decoration: none; transition: color .22s ease; }
-    .btn:hover:not(:disabled), .btn:focus-visible { border-color: transparent; color: var(--canvas-accent); outline: none; }
+    .btn:hover:not(:disabled), .btn:focus-visible { border-color: transparent; color: var(--canvas-accent); }
     .btn.danger:hover:not(:disabled) { border-color: transparent; }
     span { max-width: 0; overflow: hidden; opacity: 0; mask-image: linear-gradient(90deg, var(--canvas-black) 70%, transparent); transition: max-width .28s cubic-bezier(.4, 0, .2, 1), margin-left .28s cubic-bezier(.4, 0, .2, 1), opacity .18s ease; }
     .btn:hover span, .btn:focus-visible span { max-width: 180px; margin-left: 7px; opacity: 1; mask-image: none; transition: max-width .42s cubic-bezier(.22, 1, .36, 1), margin-left .42s cubic-bezier(.22, 1, .36, 1), opacity .3s ease .05s; }

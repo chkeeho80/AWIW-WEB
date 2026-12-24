@@ -114,11 +114,12 @@ class LoraDial extends AskWindow<void> {
     .words p { max-width: min(760px, 100%); margin: 2px 0 0; color: var(--color-ink-muted); font-size: var(--font-size-13); overflow-wrap: anywhere; }
     .words [role=alert] { color: var(--color-danger); }
     .model { grid-row: 4; gap: 2px; }
+    /* Lime means chosen here. */
+    dialog { --focus-outline: 1.5px solid color-mix(in srgb, var(--color-ink) 60%, transparent); }
     .model strong { color: color-mix(in srgb, var(--color-ink) 55%, transparent); font-size: var(--font-size-30); }
     .model span { min-height: 16px; color: var(--color-ink-subtle); font-size: var(--font-size-12); }
     footer { position: relative; z-index: var(--dial-front); grid-row: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; min-height: 62px; padding: 10px 36px 24px; }
     footer span { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-accent) 16%, transparent); font-size: var(--font-size-13); animation: pop var(--duration-base) var(--ease-dial); }
-    :focus-visible { outline-color: color-mix(in srgb, var(--color-ink) 60%, transparent); }
     @keyframes pop { from { opacity: 0; transform: scale(.6); } }
     @media (max-height: 760px) {
       dialog { height: calc(100dvh - 56px); }

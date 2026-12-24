@@ -15,7 +15,7 @@ export const updatesStyles = css`
     display: block; width: 18px; height: 18px; margin-left: 8px; border: 1px solid var(--color-line); border-radius: var(--radius-4);
     font: inherit; font-size: var(--font-size-11); line-height: 1.5; text-align: center; color: var(--color-ink-muted); opacity: .5;
   }
-  .un-page {
+  .un-page { scroll-padding-block: 8px;
     flex: 1 1 0; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin;
     scrollbar-color: color-mix(in srgb, var(--color-ink) 18%, transparent) transparent; transition: opacity var(--duration-base);
   }
@@ -169,7 +169,6 @@ export const updatesStyles = css`
   .un-outline nav button:is([data-level="3"], [data-level="4"]) { padding-left: 14px; }
   .un-outline nav button:is(:hover, .is-active) { color: var(--color-ink); }
   .un-reader-tools { position: absolute; right: var(--un-pad); bottom: 30px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 26px; }
-  :is(.un-tool, .un-word, .un-a, .un-next, .un-field, .un-seen li > button, .un-outline nav button):focus-visible { outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-4); }
 
   @container (max-width: 1380px) {
     .un-front { grid-template-columns: 1.1fr 1fr; gap: 36px 48px; }

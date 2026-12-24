@@ -275,6 +275,10 @@
   --shadow-window: 0 40px 120px rgb(0 0 0 / .8);
   --shadow-popover: 0 30px 80px rgb(0 0 0 / .8);
   /* Rings drawn inside an edge: a focused field (old 1.5px lime); an empty dot (old 1.5px grey). */
+  /* Where the Tab key is: one line for the whole app. A surface with its own accent sets the line again, and a strip that
+     cuts off what stands outside it sets the gap below zero, so the line is drawn inside the button. */
+  --focus-outline: 1.5px solid var(--color-accent);
+  --focus-gap: 2px;
   --shadow-ring-accent: inset 0 0 0 1.5px var(--color-accent);
   --shadow-ring-faint: inset 0 0 0 1.5px var(--color-ink-faint);
   /* A focused soft field (old 1px white .11); a live dot's glow (old 10px lime). */
@@ -1090,7 +1094,6 @@
   --color-home-adjust-edge: #e1ecff26;
   --color-home-adjust-field: #111420;
   --color-home-adjust-field-edge: #ffffff2a;
-  --color-home-adjust-focus: #97d8ff;
   --backdrop-home-adjust: linear-gradient(145deg, #151723ed, #090b14f0);
   --shadow-home-adjust: 0 15px 60px #0008;
   /* Home › the first run (the shell's old dark greys, kept). */

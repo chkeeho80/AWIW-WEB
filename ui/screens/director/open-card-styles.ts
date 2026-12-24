@@ -87,7 +87,7 @@ export const openStyles = css`
 
 
 
-  .takes { position: absolute; display: flex; align-items: flex-end; justify-content: safe center; gap: calc(var(--u) * .55); height: calc(var(--u) * 8); overflow: auto hidden; scrollbar-width: none; }
+  .takes { --focus-gap: -2px; position: absolute; display: flex; align-items: flex-end; justify-content: safe center; gap: calc(var(--u) * .55); height: calc(var(--u) * 8); overflow: auto hidden; scrollbar-width: none; }
   .take { position: relative; flex: none; height: 74%; opacity: .5; transition: height .3s var(--ease-out), opacity .2s; }
   .take:hover, .take:focus-within { height: 88%; opacity: .95; }
   .take.at { height: 100%; opacity: 1; }
@@ -105,10 +105,10 @@ export const openStyles = css`
   /* The right side: as tall as what it says, no taller than the room; beside what is shown when that is the taller one. */
   .side { position: absolute; display: flex; flex-direction: column; justify-content: center; pointer-events: none; }
   .side.over-line { justify-content: flex-end; }
-  .room { display: flex; flex-direction: column; flex: 0 1 auto; justify-content: safe center; min-height: 0; overflow: hidden auto; padding-right: calc(var(--u) * .5); scrollbar-width: none; pointer-events: auto; }
+  .room { display: flex; flex-direction: column; flex: 0 1 auto; justify-content: safe center; min-height: 0; overflow: hidden auto; margin: -6px 0 -6px -6px; padding: 6px calc(var(--u) * .5) 6px 6px; scrollbar-width: none; pointer-events: auto; }
   .room > * { flex: none; }
   .room > awiw-open-side { flex: 0 1 auto; }
-  .uses { position: absolute; top: calc(var(--u) * 5); bottom: calc(var(--u) * 2); display: flex; flex-direction: column; justify-content: safe center; gap: calc(var(--u) * 1.4); width: max(calc(var(--u) * 6.6), 90px); overflow: hidden auto; scrollbar-width: none; }
+  .uses { position: absolute; top: calc(var(--u) * 5); bottom: calc(var(--u) * 2); display: flex; flex-direction: column; justify-content: safe center; gap: calc(var(--u) * 1.4); width: calc(max(var(--u) * 6.6, 90px) + 12px); margin-left: -6px; padding: 0 6px; overflow: hidden auto; scrollbar-width: none; }
   .uses > button { flex: none; line-height: 1.25; text-align: left; }
   .uses span { display: block; width: 100%; margin-bottom: calc(var(--u) * .4); overflow: hidden; border-radius: var(--radius-open-small); background: var(--canvas-card); box-shadow: var(--shadow-canvas-line); }
   .uses img { width: 100%; height: 100%; object-fit: cover; }

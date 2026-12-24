@@ -247,9 +247,6 @@ export const searchStyles = css`
   }
   .sv-pill:hover:not(:disabled) { background: color-mix(in srgb, var(--color-accent) 86%, var(--color-search-light)); }
   .sv-pill:disabled { opacity: .4; cursor: default; }
-  .sv :is(.sv-tool, .sv-word, .sv-tile, .sv-pill, .sv-field, .sv-vers button, .sv-samples button, .sv-trig button, .sv-big > button):focus-visible {
-    outline: 2px solid var(--color-accent); outline-offset: 4px; border-radius: var(--radius-4);
-  }
 
   /* Before ratings are chosen. */
   .sv-gate { align-items: flex-start; justify-content: center; padding: 0 var(--sv-pad); }

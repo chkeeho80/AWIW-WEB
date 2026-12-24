@@ -151,7 +151,7 @@ export class CanvasCard extends DeskPart {
     .faces img { display: block; width: 100%; height: 100%; object-fit: contain; }
     .faces button span, .faces em { position: absolute; left: 6px; padding: 3px 8px; border-radius: var(--radius-8); background: var(--canvas-shade); font-size: var(--font-size-12); font-style: normal; }
     .faces em { top: 6px; } .faces button span { bottom: 6px; opacity: 0; transition: opacity var(--duration-fast); }
-    .faces button:hover, .faces button:focus-visible { border-color: var(--canvas-accent); outline: none; }
+    .faces button:hover, .faces button:focus-visible { border-color: var(--canvas-accent); }
     .faces button:hover span, .faces button:focus-visible span { opacity: 1; }
     .more { display: flex; flex-direction: column; gap: 8px; margin: 6px -6px 0; padding: 10px; border-top: 1px solid var(--canvas-line); color: var(--canvas-soft); font-size: var(--font-size-12); }
     .more img { display: block; width: 100%; border-radius: var(--radius-8); }

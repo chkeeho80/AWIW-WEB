@@ -33,9 +33,8 @@ export class ComfyCheck extends LitElement {
     input[type=file] { color: var(--color-ink-subtle); font-size: var(--font-size-13); }
     input[type=file]::file-selector-button { margin-right: 14px; padding: 9px 18px; border: 0; border-radius: var(--radius-pill); background: var(--color-raised-2); color: var(--color-ink); font: inherit; font-size: var(--font-size-14); cursor: pointer; }
     input[type=file]::file-selector-button:hover { background: var(--color-raised-3); }
-    textarea { box-sizing: border-box; width: 100%; min-height: 190px; resize: none; padding: 10px 14px; border: 0; border-radius: var(--radius-12); outline: 0;
+    textarea { box-sizing: border-box; width: 100%; min-height: 190px; resize: none; padding: 10px 14px; border: 0; border-radius: var(--radius-12);
       background: var(--color-raised-2); color: var(--color-ink); font-family: var(--font-family-mono); font-size: var(--font-size-13); line-height: 1.6; }
-    textarea:focus-visible, input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
     .error { margin: var(--spacing-16) 0 0; color: var(--color-danger); font-size: var(--font-size-14); }
     footer { display: flex; justify-content: flex-end; margin-top: var(--spacing-16); }
     .result { margin-top: var(--spacing-16); overflow-wrap: anywhere; }

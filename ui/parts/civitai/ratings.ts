@@ -64,7 +64,7 @@ export class CivitaiRatings extends LitElement {
     }
     label:hover strong { color: color-mix(in srgb, var(--color-ink) 55%, transparent); }
     label:has(:checked) strong { color: var(--color-ink); }
-    label:has(:focus-visible) strong { outline: 2px solid var(--color-accent); outline-offset: 6px; border-radius: var(--radius-4); }
+    label:has(:focus-visible) strong { outline: var(--focus-outline); outline-offset: var(--focus-gap); border-radius: var(--radius-6); }
     label span { display: flex; align-items: baseline; gap: 8px; font-size: var(--font-size-13); line-height: 1.45; color: var(--color-ink-muted); }
     label span::before {
       content: ''; flex: 0 0 8px; width: 8px; height: 8px; border-radius: var(--radius-pill);

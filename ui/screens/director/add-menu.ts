@@ -69,14 +69,14 @@ class CanvasAddMenu extends Floating {
     .tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; height: 76px; padding: 0 6px; border: 0; border-radius: var(--radius-12); background: var(--canvas-card); box-shadow: var(--shadow-canvas-line); font-size: var(--font-size-12); cursor: pointer; transition: background .2s, box-shadow .2s, transform .2s; }
     .tile svg { width: 20px; height: 20px; color: var(--canvas-soft); }
     .tile span, .bring span { max-width: 100%; }
-    .tile:hover, .tile:focus-visible { outline: none; background: color-mix(in srgb, var(--canvas-accent) 10%, var(--canvas-card)); box-shadow: var(--shadow-canvas-focus); transform: translateY(-1px); }
+    .tile:hover, .tile:focus-visible { background: color-mix(in srgb, var(--canvas-accent) 10%, var(--canvas-card)); box-shadow: var(--shadow-canvas-focus); transform: translateY(-1px); }
     .tile:hover svg, .tile:focus-visible svg { color: var(--canvas-accent); }
     .bring { display: inline-flex; flex: 1 0 auto; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 8px; border: 0; border-radius: var(--radius-10); background: transparent; box-shadow: var(--shadow-canvas-line); color: var(--canvas-soft); font-size: var(--font-size-12); cursor: pointer; transition: color .2s, background .2s; }
     .four .bring { flex-basis: 22%; }
-    .bring:hover, .bring:focus-visible { outline: none; background: var(--canvas-hover); color: var(--canvas-ink); }
+    .bring:hover, .bring:focus-visible { background: var(--canvas-hover); color: var(--canvas-ink); }
     .say { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--radius-12); background: transparent; text-align: left; cursor: pointer; transition: background .2s; }
     .say::before { content: '“'; color: var(--canvas-accent); font-size: var(--font-size-18); line-height: 0; transform: translateY(4px); }
-    .say:hover, .say:focus-visible { outline: none; background: color-mix(in srgb, var(--canvas-accent) 9%, transparent); }
+    .say:hover, .say:focus-visible { background: color-mix(in srgb, var(--canvas-accent) 9%, transparent); }
     .drop { display: flex; gap: 8px; margin: 14px 4px 2px; font-size: var(--font-size-11); }
     .drop svg { width: 14px; height: 14px; margin-top: 2px; }
 
@@ -87,7 +87,7 @@ class CanvasAddMenu extends Floating {
     .recipe small { max-width: 100%; }
     .glyph { width: 44px; height: 44px; color: var(--canvas-soft); transition: color .3s, transform .45s var(--ease-out); }
     .crop { stroke: var(--canvas-warm); stroke-dasharray: 3 3; opacity: 0; transition: opacity .3s; }
-    .recipe:hover, .recipe:focus-visible { outline: none; background: color-mix(in srgb, var(--canvas-warm) 8%, var(--canvas-card)); box-shadow: var(--shadow-canvas-warm); transform: translateY(-2px); }
+    .recipe:hover, .recipe:focus-visible { background: color-mix(in srgb, var(--canvas-warm) 8%, var(--canvas-card)); box-shadow: var(--shadow-canvas-warm); transform: translateY(-2px); }
     .recipe:hover .glyph, .recipe:focus-visible .glyph { color: var(--canvas-ink); transform: scale(1.06); }
     .recipe:hover .crop, .recipe:focus-visible .crop { opacity: 1; }
     .told { min-height: 64px; margin: 10px 2px 0; padding: 10px 12px; border-radius: var(--radius-12); background: color-mix(in srgb, var(--canvas-ink) 3%, transparent); }
@@ -95,7 +95,7 @@ class CanvasAddMenu extends Floating {
     .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
     .chips span { padding: 3px 7px; border-radius: var(--radius-7); background: var(--canvas-hover); font-size: var(--font-size-11); }
     .set { display: grid; gap: 6px; width: 100%; padding: 12px 14px 6px; border: 0; border-radius: var(--radius-14); background: linear-gradient(120deg, color-mix(in srgb, var(--canvas-warm) 9%, var(--canvas-card)), var(--canvas-card)); box-shadow: var(--shadow-canvas-line); text-align: left; cursor: pointer; }
-    .set:hover, .set:focus-visible { outline: none; box-shadow: var(--shadow-canvas-warm); }
+    .set:hover, .set:focus-visible { box-shadow: var(--shadow-canvas-warm); }
     .set small { display: block; margin-top: 3px; line-height: 1.45; }
     .map { width: 100%; height: 66px; }
     .map path { stroke: var(--canvas-warm); stroke-width: 1.2; stroke-dasharray: 4 4; animation: flow 1.4s linear infinite; }

@@ -2,7 +2,8 @@ import { css } from 'lit';
 
 export const workStyles = css`
   a { position: relative; display: flex; flex-direction: column; justify-content: center; height: 100%; color: inherit; text-decoration: none; cursor: pointer; }
-  a:focus-visible { outline-offset: -5px; border-radius: var(--radius-14); }
+  :host { --focus-gap: -5px; }
+  a:focus-visible { border-radius: var(--radius-14); }
   .title, .stage { display: flex; gap: 6px; min-width: 0; line-height: 1.35; white-space: nowrap; }
   .title { font-size: var(--font-size-13-5); }
   .title b, .stage span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--weight-regular); }

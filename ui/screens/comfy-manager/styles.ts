@@ -10,7 +10,6 @@ export const managerStyles = css`
   /* plain buttons: no look of their own (zero weight, so each kind below sets its own) */
   :where(button.bare) { all: unset; box-sizing: border-box; cursor: pointer; }
   :where(button.bare:disabled) { opacity: .35; cursor: default; }
-  button.bare:focus-visible, a:focus-visible { outline: 2px solid var(--color-ink-faint); outline-offset: 3px; border-radius: var(--radius-4); }
   a { color: inherit; text-decoration: none; }
   .go::after { content: ' →'; }
   .working { position: absolute; left: 50%; top: 22px; transform: translateX(-50%); margin: 0; padding: 6px 16px; border-radius: var(--radius-16); background: var(--color-line); font-size: var(--font-size-13); color: var(--color-ink); }
@@ -62,7 +61,7 @@ export const nodesStyles = css`
   .row[data-review] { --c: var(--color-attention); }
   :host([data-enter]) .row { animation: nx-in .7s var(--e) both; animation-delay: calc(var(--i) * 55ms); }
   @keyframes nx-in { from { opacity: 0; transform: translateY(18px); } }
-  .name { all: unset; box-sizing: border-box; min-width: 0; cursor: pointer; }
+  .name { min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: start; cursor: pointer; }
   .name strong { display: block; font-size: var(--fs); font-weight: var(--weight-bold); letter-spacing: -.035em; line-height: 1.12; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     transition: letter-spacing .45s var(--e);
     background: linear-gradient(100deg, var(--color-ink) 0 42%, var(--color-glow-warm) 48%, var(--c) 50%, var(--color-glow-warm) 52%, var(--color-ink) 58% 100%);
@@ -106,7 +105,7 @@ export const nodesStyles = css`
   }
 
   /* the right side: find and bring in, what was taken out, the last operation */
-  .side { position: absolute; right: calc(var(--edge) + 16px); top: 19cqh; bottom: 0; width: var(--side); padding-bottom: 60px; overflow-y: auto; scrollbar-width: none; transition: opacity .4s; }
+  .side { position: absolute; right: calc(var(--edge) + 16px); top: 19cqh; bottom: 0; width: calc(var(--side) + 12px); margin-right: -6px; padding: 0 6px 60px; scroll-padding-block: 8px; overflow-y: auto; scrollbar-width: none; transition: opacity .4s; }
   @media (max-width: 1400px) { :host { --side: min(340px, 32cqw); } .side { right: 36px; } }
   h4.label, .history-head h3 { font-size: var(--font-size-13); font-weight: var(--weight-medium); letter-spacing: .14em; color: var(--color-ink-subtle); margin-bottom: 14px; }
   .find { display: block; width: 100%; height: 64px; padding: 0 24px; border: 0; outline: 0; border-radius: var(--radius-16); appearance: none;

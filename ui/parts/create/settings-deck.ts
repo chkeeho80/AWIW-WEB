@@ -55,7 +55,7 @@ export const deckStyles=css`
   .dock,.settings-pane {border:1px solid var(--create-line);background:color-mix(in srgb,var(--create-panel) 84%,transparent);border-radius:var(--radius-create-dock);box-shadow:var(--shadow-create-dock);backdrop-filter:blur(24px) saturate(1.2)}
   .dock {position:relative;width:min(920px,calc(100% - 56px));margin:0 auto 22px;container-type:inline-size}
   .dock:focus-within,.dock[data-expanded] {outline:1px solid color-mix(in srgb,var(--color-accent) 60%,transparent)}
-  .chips {display:flex;gap:6px;align-items:center;padding:10px 12px 0;overflow-x:auto;scrollbar-width:none}
+  .chips {--focus-gap:-2px;display:flex;gap:6px;align-items:center;padding:10px 12px 0;overflow-x:auto;scrollbar-width:none}
   .chips button {display:flex;align-items:center;gap:7px;white-space:nowrap;font-size:var(--font-size-create-compact);height:30px;border-radius:var(--radius-pill);padding:0 11px;color:var(--create-muted);background:color-mix(in srgb,var(--create-paper) 4%,transparent);border:1px solid color-mix(in srgb,var(--create-paper) 8%,transparent)}
   .model-ready {width:8px;height:8px;flex:none;border-radius:var(--radius-pill);color:var(--create-warning);background:currentColor;box-shadow:var(--shadow-create-dot)}
   .model-ready[data-ready=true] {color:var(--create-mint)}
@@ -65,7 +65,7 @@ export const deckStyles=css`
   .chips strong,.chips button:last-child {font-weight:600;max-width:190px;overflow:hidden;text-overflow:ellipsis}
   .chips button:last-child {margin-left:auto;flex-shrink:0}
   .chips [aria-expanded=true] {background:var(--create-paper);color:var(--color-on-accent)}
-  .settings-pane {position:absolute;bottom:calc(100% + 13px);left:-1px;right:-1px;max-height:calc(var(--stage-height) - 110px);overflow:auto;scrollbar-width:thin;padding:0 16px;z-index:var(--layer-create-settings);background:var(--create-panel);animation:reveal var(--duration-base) both}
+  .settings-pane {position:absolute;bottom:calc(100% + 13px);left:-1px;right:-1px;max-height:calc(var(--stage-height) - 110px);overflow:auto;scrollbar-width:thin;padding:0 16px 6px;z-index:var(--layer-create-settings);background:var(--create-panel);animation:reveal var(--duration-base) both}
   .settings-pane:focus {outline:none}
   .settings-pane>header {display:flex;height:52px;align-items:center;justify-content:space-between;margin:0 6px}
   .settings-pane>header button:last-child {font-size:var(--font-size-20);color:var(--create-muted)}
