@@ -102,7 +102,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       }
       return result;
     }
-    function offer(work,items,confirmation){
+    function offer(work,items,confirmation,review){
       const box=doc.createElement('div');
       box.className='rwc-offer';box.setAttribute('role','group');
       box.setAttribute('aria-label',korean()?'레미니크 제안':'Reminique suggestion');
@@ -139,7 +139,7 @@ export function createComposerRecall(surface,remember=()=>{}){
       box.append(apply);
       if(variation)box.append(variation);
       box.append(dismiss);
-      editor.show(box);
+      editor.show(box,review);
     }
     async function refresh(work,serial,selection,confirm){
       const before=read(work);
@@ -178,7 +178,7 @@ export function createComposerRecall(surface,remember=()=>{}){
         touch(item.field);apply(item);
       }
       const remaining=options.filter(row=>!row.automatic);
-      if(remaining.length)offer(work,remaining,data.offer);
+      if(remaining.length)offer(work,remaining,data.offer,data.semantic?{idea:before.idea,token:data.offer}:undefined);
     }
     revisit=(work,fromControl=false)=>{
       if(!matches(work))return;

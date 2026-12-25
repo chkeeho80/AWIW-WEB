@@ -310,7 +310,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     return controls.propose(body,eligible,current.scope);
   }
   // Look up the server-issued preview. Store no prompt in the receipt.
-  async function review({idea,...body},advisor,modelFor,choiceSource,signal,readStated){
+  async function review({idea,...body},advisor,modelFor,choiceSource,signal,readStated,policy){
     const preview=body.shown?.[0];
     if(!isWorkspaceRequest()||!advisor||typeof preview!=='string'||typeof idea!=='string'||idea.length>4000||
        !Array.isArray(body.shown)||body.shown.length!==1)return;
@@ -319,6 +319,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const record=lookup(),batch=record?.review;
     if(!batch?.question||record.request!==receiptKey([idea]))return;
     const {kind,scene,paceRevision,key}=batch;
+    if(policy&&!policy.domains.includes(kind))return;
+    if(body.action==='start')return {status:'manual'};
     const current=reviewText(kind,idea);
     if(receiptKey([current])!==batch.question)return;
     batch.until=record.until;
@@ -335,7 +337,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       const items=previewChoices(record,idea,scene,prefs,blocked);
       return record.items.every(old=>items.some(item=>item.field===old.field&&item.value===old.value));
     }
-    return reviewCreation({advisor,modelFor,signal,batch,body,active,refresh,now},current);
+    return reviewCreation({advisor,modelFor,signal,batch,body,active,refresh,now,policy},current);
   }
   function report(body,signal,readEdits) {
     if (!isWorkspaceRequest()) throw failure(403);

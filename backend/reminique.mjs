@@ -1,4 +1,5 @@
 import { keyOf, receiptKey } from './reminique-keys.mjs';
+import { creationPolicy } from './reminique-creation-policy.mjs';
 import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
 import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
@@ -71,6 +72,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
+  const reviews=creationPolicy(db,advisor,conversations);
   for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource,advisor);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
@@ -227,6 +229,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   }
   return {
     close: () => {
+      reviews.cancel();
       evaluations.close();
       const released=assets.close();
       continuity?.close();dreams?.close();db.close();
@@ -384,14 +387,16 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
           return info.preferences||{};
         };
+        if(body?.action==='reviewSettings'||body?.action==='reviewSave'){
+          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
+          return {data:await reviews.settings(body)};
+        }
         if(body?.action==='review'){
           if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
           const unavailable={data:{status:'unavailable'}};
           if(!advisor||Object.keys(body).length!==2||!body.request)return unavailable;
           try{
-            const store=await conversations();
-            const modelFor=id=>store.getDefaults().models?.[id];
-            const data=await memoryHistory.modelExperience.review(body.request,advisor,modelFor,assets.choiceSource,signal,readStated);
+            const data=await reviews.review(body.request,memoryHistory.modelExperience,assets.choiceSource,signal,readStated);
             return data?{data}:unavailable;
           }catch{return unavailable;}
         }

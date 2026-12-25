@@ -228,7 +228,7 @@ export function createWorkControls({open,settings,now}){
       const receipt=remember(pending,{...base,...(meaning?{promptKey:receiptKey(idea)}:{}),field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
       return {...c,receipt};
     });
-    if(!confirm&&items.length)return {choices:result,offer:remember(offers,{...base,query,items,fixed,review:meaning?.review,request:meaning&&receiptKey([idea])},30*60000)};
+    if(!confirm&&items.length)return {choices:result,...(meaning?{semantic:true}:{}),offer:remember(offers,{...base,query,items,fixed,review:meaning?.review,request:meaning&&receiptKey([idea])},30*60000)};
     return {choices:result};
   }
   function issue(body){

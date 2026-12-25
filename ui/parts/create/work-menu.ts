@@ -1,4 +1,5 @@
 import { css, html, nothing } from 'lit';
+import { reviewChip } from '../reminique/review-chip.ts';
 import { pairStar } from '../reminique/pair-style.ts';
 import { renameInPlace } from '../../../shared/rename-in-place.js';
 import { getLocale, koEn } from '../../../shared/i18n.js';
@@ -26,8 +27,12 @@ export class WorkMenu {
   private query='';
   private finding=false;
   private offer?:HTMLElement;
-  showOffer=(offer?:HTMLElement)=>{
+  showOffer=(offer?:HTMLElement,review?:{idea:string;token:string})=>{
     if(this.offer===offer)return;
+    if(offer&&review){
+      const chip=reviewChip(review.idea,review.token);
+      if(chip)offer.insertBefore(chip,offer.lastChild);
+    }
     this.offer=offer;this.repaint();
   };
   private repaint:()=>void;

@@ -72,7 +72,7 @@ export function reviewCreation(input,current){
   return runPairReview(input,{prior:input.batch.prior,current},true);
 }
 
-async function runPairReview({advisor,batch,body,modelFor,active,refresh,signal,now},question,creation=false){
+async function runPairReview({advisor,batch,body,modelFor,active,refresh,signal,now,policy},question,creation=false){
   if(!isWorkspaceRequest()||!advisor||!batch?.question||batch.reviewController||
      !body||typeof body!=='object'||!Array.isArray(body.shown))return;
   const keys=Object.keys(body).sort().join(',');
@@ -84,7 +84,7 @@ async function runPairReview({advisor,batch,body,modelFor,active,refresh,signal,
   const budget=AbortSignal.any([controller.signal,AbortSignal.timeout(45000),...(signal?[signal]:[])]);
   const ticket=batch.ticket;
   const chosen=send&&ticket?.options.find(x=>x.id===body.reviewer);
-  if(send&&(!chosen||ticket.token!==body.ticket||ticket.until<=now()))return;
+  if(send&&(!chosen||ticket.token!==body.ticket||ticket.until<=now()||ticket.revision!==policy?.revision))return;
   batch.reviewController=controller;
   delete batch.ticket;
   const current=()=>!budget.aborted&&batch.question===identity&&active()&&
@@ -102,12 +102,12 @@ async function runPairReview({advisor,batch,body,modelFor,active,refresh,signal,
     if(!await valid())return;
     if(preview){
       const available=await advisor.options(modelFor);
-      const options=creation?available.filter(o=>o.identified):available;
+      const options=creation?available.filter(o=>o.identified&&(!policy?.selected||o.key===policy.selected.key)):available;
       if(!options.length||!await confirmed())return;
       const token=randomUUID();
       const issued=now(),until=Math.min(batch.until,issued+90000);
       if(!(until>issued))return;
-      batch.ticket={token,options,until};
+      batch.ticket={token,options,until,revision:policy?.revision};
       return {ticket:token,validForMs:until-issued,prior:question.prior,current:question.current,
         options:options.map(({id,kind,model})=>creation?{id,kind,model:model||id}:{id,kind})};
     }
