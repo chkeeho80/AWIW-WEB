@@ -2065,7 +2065,7 @@
     },
     {
       "path": "ui/screens/app-shell/page-change.ts",
-      "sha256": "d510c58d995e8fb827c1dd5c5cc2b9b4bb61937481a0a50c1c935645ad4b88c1"
+      "sha256": "4a580f2bf88ee7115ec1cf1d529a9e7942cace7e02b32eaa3656e90f41e787ea"
     },
     {
       "path": "ui/screens/app-shell/page.css",
@@ -3591,8 +3591,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 251605,
-      "sha256": "80224b424f62f2c89fd7f9c945f64800a5d8b8a44c629f8da29c6fad78a7026b"
+      "size": 251625,
+      "sha256": "40a78b2271d366177f93c83a64a4a9b50ecef8ae3e733198846bfa59457b4bd7"
     },
     {
       "path": "public/app/chunks/asset-picker-7C5PJJWM.js",
