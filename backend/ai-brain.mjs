@@ -52,7 +52,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
   async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain, writer } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
-    // Only the two picture authoring surfaces pass a server-built router.
+    // Drafting and optional pair reviews pass a server-built router.
     // Other callers, including a pinned provider or companion, keep their contract.
     const route = !provider && expectedBrain===undefined ? writer : null;
     let brain;
@@ -65,7 +65,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
       throw fail(409,'The available AI changed. Check it before sending again.','brain-changed');
     if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
     signal?.throwIfAborted();
-    const snapshot=route && creativeTask && draftSettings
+    const snapshot=route && (creativeTask || route.pinModel) && draftSettings
       ? (route.deviceOnly ? {} : await draftSettings()) : undefined;
     if (route) {
       signal?.throwIfAborted();

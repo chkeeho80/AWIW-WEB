@@ -202,7 +202,7 @@ export function createWorkControls({open,settings,now}){
     if(canvas)choices=choices.filter(c=>isExpression(c.field)||cardSetting(surface,c.field,c.value)!==undefined);
     if(!work||!choices.length)return {choices};
     const context=preferenceContext(surface,idea),base={surface,work,scene,canvas,scope,context};
-    const query=receiptKey([idea,fixed,voiceCues,meaning]);
+    const query=receiptKey([idea,fixed,voiceCues,meaning?.key]);
     if(confirm){
       const offer=offers.get(confirm);
       offers.delete(confirm);
@@ -228,7 +228,7 @@ export function createWorkControls({open,settings,now}){
       const receipt=remember(pending,{...base,...(meaning?{promptKey:receiptKey(idea)}:{}),field:c.field,value:c.value,mode:confirm?'selected':'automatic'});
       return {...c,receipt};
     });
-    if(!confirm&&items.length)return {choices:result,offer:remember(offers,{...base,query,items},30*60000)};
+    if(!confirm&&items.length)return {choices:result,offer:remember(offers,{...base,query,items,fixed,review:meaning?.review,request:meaning&&receiptKey([idea])},30*60000)};
     return {choices:result};
   }
   function issue(body){
@@ -399,5 +399,5 @@ export function createWorkControls({open,settings,now}){
     if(canvas)return projectKey('canvas',canvas);
     if(work&&work!=='new')return projectKey(surface,work);
   }
-  return {issue,commit,validRecall,propose,project,clear};
+  return {issue,commit,validRecall,propose,project,clear,offer:id=>offers.get(id)};
 }

@@ -375,6 +375,26 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       }
       if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
         if (method!=='POST') throw fail(405,'Use POST.');
+        const readStated=async()=>{
+          const talks=await conversations();
+          signal?.throwIfAborted();
+          const info={hidden:controls.hidden(),items:[]};
+          const reasons=talks.reasons?.read(info.hidden);
+          if(!automaticRelationship(reasons))return null;
+          applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
+          return info.preferences||{};
+        };
+        if(body?.action==='review'){
+          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
+          const unavailable={data:{status:'unavailable'}};
+          if(!advisor||Object.keys(body).length!==2||!body.request)return unavailable;
+          try{
+            const store=await conversations();
+            const modelFor=id=>store.getDefaults().models?.[id];
+            const data=await memoryHistory.modelExperience.review(body.request,advisor,modelFor,assets.choiceSource,signal,readStated);
+            return data?{data}:unavailable;
+          }catch{return unavailable;}
+        }
         if(body?.action==='renders'){
           if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
           const {asset,model}=body;
@@ -416,15 +436,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
             const evidence=videoEvidence(db,records,talks.reminiqueReferences(),lookup);
             return videoEditDirections(graph,records,lookup,blocked,evidence,roots,time);
           };
-          const data=await memoryHistory.modelExperience.recall(body,async()=>{
-            const talks=await conversations();
-            signal?.throwIfAborted();
-            const info={hidden:controls.hidden(),items:[]};
-            const reasons=talks.reasons?.read(info.hidden);
-            if(!automaticRelationship(reasons))return null;
-            applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
-            return info.preferences||{};
-          },readGrades,assets.choiceSource,signal,readVideoGrades);
+          const data=await memoryHistory.modelExperience.recall(body,readStated,readGrades,assets.choiceSource,signal,readVideoGrades);
           return {data};
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));

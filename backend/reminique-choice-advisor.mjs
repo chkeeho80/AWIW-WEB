@@ -39,8 +39,9 @@ export function createChoiceAdvisor(brain,allowed){
   async function ask(option,question,valid,signal){
     const device=option.kind==='device';
     const writer={
-      deviceOnly:device,
-      async select(state){
+      deviceOnly:device,pinModel:!device&&!!option.model,
+      async select(state,snapshot){
+        if(!device&&snapshot&&snapshot.models?.[option.id]!==option.model)stopped();
         if(!(device?state.local?.ready&&state.local.modelId===option.id:state.connected?.includes(option.id))||
            !await valid()||!await allowed())stopped();
         return {id:option.id};
@@ -61,14 +62,24 @@ export function createChoiceAdvisor(brain,allowed){
 
 // A ticket is scoped to the live server-side candidate set. The client
 // cannot submit free text, model output, a predicted index or a score.
-export async function runChoiceReview({advisor,batch,body,modelFor,active,refresh,signal,now}){
+export function runChoiceReview(input){
+  return runPairReview(input,input.batch?.question);
+}
+
+// Only server-built examples and a verified request can reach this path.
+// Creation reviews are advisory, never observations of the user's choice.
+export function reviewCreation(input,current){
+  return runPairReview(input,{prior:input.batch.prior,current},true);
+}
+
+async function runPairReview({advisor,batch,body,modelFor,active,refresh,signal,now},question,creation=false){
   if(!isWorkspaceRequest()||!advisor||!batch?.question||batch.reviewController||
      !body||typeof body!=='object'||!Array.isArray(body.shown))return;
   const keys=Object.keys(body).sort().join(',');
   const preview=body.action==='inspect'&&keys==='action,shown';
   const send=body.action==='ask'&&keys==='action,reviewer,shown,ticket';
   if(!preview&&!send)return;
-  const question=batch.question;
+  const identity=batch.question;
   const controller=new AbortController();
   const budget=AbortSignal.any([controller.signal,AbortSignal.timeout(45000),...(signal?[signal]:[])]);
   const ticket=batch.ticket;
@@ -76,7 +87,7 @@ export async function runChoiceReview({advisor,batch,body,modelFor,active,refres
   if(send&&(!chosen||ticket.token!==body.ticket||ticket.until<=now()))return;
   batch.reviewController=controller;
   delete batch.ticket;
-  const current=()=>!budget.aborted&&batch.question===question&&active()&&
+  const current=()=>!budget.aborted&&batch.question===identity&&active()&&
     (!chosen||chosen.kind==='device'||chosen.model===modelFor(chosen.id));
   let checked;
   const valid=async()=>{
@@ -90,20 +101,22 @@ export async function runChoiceReview({advisor,batch,body,modelFor,active,refres
   try{
     if(!await valid())return;
     if(preview){
-      const options=await advisor.options(modelFor);
+      const available=await advisor.options(modelFor);
+      const options=creation?available.filter(o=>o.identified):available;
       if(!options.length||!await confirmed())return;
       const token=randomUUID();
       const issued=now(),until=Math.min(batch.until,issued+90000);
       if(!(until>issued))return;
       batch.ticket={token,options,until};
       return {ticket:token,validForMs:until-issued,prior:question.prior,current:question.current,
-        options:options.map(({id,kind})=>({id,kind}))};
+        options:options.map(({id,kind,model})=>creation?{id,kind,model:model||id}:{id,kind})};
     }
     // The final synchronous writer guard runs after the asynchronous
     // evidence and quiet checks. Only dispatch must fit the ticket window.
     const canSend=quick=>quick?current()&&now()<ticket.until:valid();
     const answer=await chosen.adapter.decide(chosen,question,canSend,budget);
     if(!await confirmed())return;
+    if(creation)return {status:answer==='S'?'match':answer==='D'?'different':'uncertain'};
     const result=decideAdvice(question,chosen,answer,chosen.identified?checked.trust(chosen):'learning');
     if(result.held){
       batch.trial=result.held;
