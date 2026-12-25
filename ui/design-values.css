@@ -76,7 +76,7 @@
   --radius-motion-picker: 28px;
   --font-size-motion-label: 17px;
   --radius-motion-frame: 18px;
-  --shadow-motion-strip: 0 0 0 2000px rgb(0 0 0 / .56);
+  --shadow-motion-glow: 0 0 70px;
   --character-warm: #ffcfa8;
   --character-room: radial-gradient(38% 58% at 33% 48%,rgb(255 207 168 / .12),transparent 78%);
   --font-size-character: clamp(var(--font-size-18),1.5vw,25px);

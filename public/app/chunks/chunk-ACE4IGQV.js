@@ -1,11 +1,11 @@
-import{a as w,i as $,k as E,l as S,m as M,n as I}from"./chunk-ZIZO4PMM.js";import{d as T}from"./chunk-UVMN4HHQ.js";import{d as z}from"./chunk-QUAU4ZOD.js";import{f as j}from"./chunk-TD6GKSC2.js";import{a as b}from"./chunk-PBMMDD2N.js";import{a as d,b as f,e as v}from"./chunk-GWIM5YYE.js";function D(t,e=[],a=""){let r=t&&typeof t=="object"&&!Array.isArray(t)?t:{};return Object.fromEntries(e.filter(i=>typeof i=="string"&&i.length<=100).map(i=>[i,typeof r[i]=="string"&&r[i].length<=100?r[i]:a]).filter(([,i])=>typeof i=="string"&&i))}function q(t,e,a=t.environmentId){!e||!a||(t.jobEnvironments={...t.jobEnvironments,[e]:a})}function u(t,e){return t.jobEnvironments&&Object.hasOwn(t.jobEnvironments,e)?t.jobEnvironments[e]:t.environmentId}function C(t){return[...new Set([t.environmentId,...t.jobIds.map(e=>u(t,e))].filter(Boolean))]}var y=new WeakMap;function J(t,e){let a=new URLSearchParams;for(let{file:r,finished:i}of e)a.append("f",(r.subfolder?r.subfolder.replace(/\\/g,"/")+"/":"")+r.filename),a.append("t",i?String(i):"");return Promise.resolve().then(()=>t("/api/gallery/results-present?"+a)).then(r=>r?.ok?r.json():null,()=>null).then(r=>{let i=Array.isArray(r?.present)?r.present:[];for(let[n,o]of e.entries())o.resolve(i[n]===!0)})}function B(t,e,a){if(!e?.filename||e.type&&e.type!=="output")return Promise.resolve(!1);let r=typeof a=="number"?a:Date.parse(a||"");return new Promise(i=>{let n=y.get(t);n||(n=[],y.set(t,n),queueMicrotask(()=>{y.delete(t);for(let o=0;o<n.length;o+=48)J(t,n.slice(o,o+48))})),n.push({file:e,finished:Number.isFinite(r)&&r>0?r:0,resolve:i})})}function L(t,e=new Set){let a=[];for(let r of t||[])r?.outputsDeleted?e.add(r.promptId):r&&a.push(r);return a}function U(t){let e=t.statusCode;return!!e&&e>=400&&e<500}function G(t,e,a){return t.find(({snapshot:r})=>r?.jobIds?.includes(e)&&u(r,e)===a)}async function K(t,e,a,r,i){let n=new Map,o=new Set,p=[],h=new Set(t.jobIds);for(let c of C(t)){let m=t.jobIds.filter(s=>u(t,s)===c).slice(-200),l=await e(c,m.length?"?own="+m.map(encodeURIComponent).join(","):"");if(!i())return;let g=l?.items??l?.jobs;if(l?.error||l?.connectionError||!Array.isArray(g))throw Error((typeof l?.error=="string"?l.error:l?.error?.message)||l?.connectionError||r);let x=new Set;for(let s of L(g,x))h.has(s.promptId)?u(t,s.promptId)===c&&n.set(s.promptId,s):c===t.environmentId&&s.status==="complete"&&p.length<24&&a(s)&&p.push(s);for(let s of x)h.has(s)&&u(t,s)===c&&o.add(s)}return{list:n,deleted:o,others:p}}var R=class{list=null;key="";again=0;refresh;constructor(e){this.refresh=e}read(e){let{kind:a,environmentId:r,fetcher:i,signal:n}=e,o=r;this.key=o,new w(i).list(r,a,!0).then(p=>{!n.aborted&&o===this.key&&(this.list=p,this.refresh())},()=>{this.again=Date.now()+1e4})}title(e){let a=this.list&&e.now(this.list);return a?$(a):e.name}view(e,a=!1){let{environmentId:r,fetcher:i,loras:n}=e;r&&(r!==this.key||!this.list&&this.again&&Date.now()>this.again)&&(this.list=null,this.again=0,this.read(e));let o=this.list&&e.now(this.list),p=this.title(e),h=c=>{I({choices:new w(i),list:this.list,environmentId:r,kind:e.kind,signal:e.signal,create:!0,now:e.now,values:e.values,use:e.use,kept:()=>{this.read(e),e.kept?.()},from:{element:c.currentTarget,title:e.title,ratio:e.ratio},...n?{loras:{source:m=>j(n.source,m),files:async()=>n.files,rows:n.rows}}:{}})};return f`<button type="button" class="model-button" data-model-chooser ?disabled=${a||!r} aria-label=${M(p)} title=${p} @click=${h}>${E(o,p)}</button>`}},P=[S,d`
+import{a as g,i as k,k as z,l as $,m as M,n as S}from"./chunk-ZIZO4PMM.js";import{b as j}from"./chunk-UA7ODN6B.js";import{d as w}from"./chunk-JFSHEIKZ.js";import{f as y}from"./chunk-TD6GKSC2.js";import{a as x}from"./chunk-PBMMDD2N.js";import{a as r,b as p,e as c}from"./chunk-GWIM5YYE.js";var L=class{list=null;key="";again=0;refresh;constructor(e){this.refresh=e}read(e){let{kind:t,environmentId:a,fetcher:l,signal:i}=e,o=a;this.key=o,new g(l).list(a,t,!0).then(n=>{!i.aborted&&o===this.key&&(this.list=n,this.refresh())},()=>{this.again=Date.now()+1e4})}title(e){let t=this.list&&e.now(this.list);return t?k(t):e.name}view(e,t=!1){let{environmentId:a,fetcher:l,loras:i}=e;a&&(a!==this.key||!this.list&&this.again&&Date.now()>this.again)&&(this.list=null,this.again=0,this.read(e));let o=this.list&&e.now(this.list),n=this.title(e),h=m=>{S({choices:new g(l),list:this.list,environmentId:a,kind:e.kind,signal:e.signal,create:!0,now:e.now,values:e.values,use:e.use,kept:()=>{this.read(e),e.kept?.()},from:{element:m.currentTarget,title:e.title,ratio:e.ratio},...i?{loras:{source:d=>y(i.source,d),files:async()=>i.files,rows:i.rows}}:{}})};return p`<button type="button" class="model-button" data-model-chooser ?disabled=${t||!a} aria-label=${M(n)} title=${n} @click=${h}>${z(o,n)}</button>`}},C=[$,r`
   button.model-button{display:inline-flex;justify-self:start;align-items:center;gap:9px;width:auto;max-width:min(100%,340px);height:36px;padding:0 15px 0 7px;border:0;border-radius:var(--radius-pill);background:var(--create-line);color:inherit;font-size:var(--font-size-13);font-weight:var(--weight-medium);cursor:pointer}
   button.model-button:hover{background:color-mix(in srgb,var(--color-ink) 16%,transparent)}
   .model-button .cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-`];function te({label:t,value:e,min:a,max:r,step:i,change:n,from:o=a,to:p=r,field:h,editing:c,note:m,disabled:l}){let g=s=>{let k=s.target;k.validity.valid&&n(k.valueAsNumber,s)},x=Math.min(1,Math.max(0,(e-o)/(p-o)));return f`<div class="slider"><label><span>${t}</span><input type="number" required data-ci-field=${h??v} data-work-editing=${c??v}
-      min=${a} max=${r} step=${i} ?disabled=${l} .value=${b(String(e))} @input=${g}></label>
-    <input type="range" aria-label=${t} min=${o} max=${p} step=${i} ?disabled=${l} style="--at:${x}" .value=${b(String(e))} @input=${g}>
-    ${m?f`<small>${m}</small>`:v}</div>`}var A=d`
+`];function K({label:s,value:e,min:t,max:a,step:l,change:i,from:o=t,to:n=a,field:h,editing:m,note:d,disabled:v}){let u=f=>{let b=f.target;b.validity.valid&&i(b.valueAsNumber,f)},T=Math.min(1,Math.max(0,(e-o)/(n-o)));return p`<div class="slider"><label><span>${s}</span><input type="number" required data-ci-field=${h??c} data-work-editing=${m??c}
+      min=${t} max=${a} step=${l} ?disabled=${v} .value=${x(String(e))} @input=${u}></label>
+    <input type="range" aria-label=${s} min=${o} max=${n} step=${l} ?disabled=${v} style="--at:${T}" .value=${x(String(e))} @input=${u}>
+    ${d?p`<small>${d}</small>`:c}</div>`}var E=r`
   .slider {display:grid;gap:4px;width:150px}
   .slider label {display:flex;align-items:baseline;justify-content:space-between;gap:10px}
   .slider input[type=number] {width:6ch;height:26px;padding:0;border:0;border-radius:var(--radius-6);background:transparent;color:var(--create-paper);font-size:var(--font-size-16);font-weight:700;text-align:right;font-variant-numeric:tabular-nums;appearance:textfield}
@@ -14,7 +14,7 @@ import{a as w,i as $,k as E,l as S,m as M,n as I}from"./chunk-ZIZO4PMM.js";impor
   .slider input[type=range]::-webkit-slider-thumb {appearance:none;width:14px;height:14px;border-radius:var(--radius-pill);background:var(--create-paper);transition:scale var(--duration-fast)}
   .slider input[type=range]:is(:hover,:active)::-webkit-slider-thumb {scale:1.2}
   .slider small {color:var(--create-muted)}
-`;var se=[...P,T,A,d`
+`;var Y=[...C,j,E,r`
   .settings-pane fieldset {--name:84px;padding:0 8px 8px}
   .settings-pane label,.settings-pane small {color:var(--create-muted);font-weight:600;font-size:var(--font-size-12)}
   .settings-pane .word {color:var(--create-paper);font-size:var(--font-size-13)}
@@ -69,8 +69,8 @@ import{a as w,i as $,k as E,l as S,m as M,n as I}from"./chunk-ZIZO4PMM.js";impor
   [data-ci-output-path] {flex-basis:100%;margin:-4px 0 0 calc(var(--name) + 22px);font-size:var(--font-size-12);color:var(--create-muted);overflow-wrap:anywhere}
   details textarea {display:block;width:calc(100% - var(--name) - 22px);min-height:88px;margin:0 0 16px calc(var(--name) + 22px);padding:12px 14px;border:0;background:var(--create-line)}
   .line .slider {width:240px}
-`];var ce=d`
-  ${z}
+`];var Q=r`
+  ${w}
   .dock {--prompt-line:36px;position:relative;width:min(1060px,100% - 56px);margin:0 auto 50px;container-type:inline-size;border-radius:var(--radius-create-box);background:color-mix(in srgb,var(--create-panel) 88%,transparent);box-shadow:var(--shadow-create-dock);backdrop-filter:blur(24px) saturate(1.2)}
   .dock[data-resting] {width:min(760px,100% - 56px);margin-bottom:22px}
   /* No frame: a line of light along the edge that follows the hand. */
@@ -101,7 +101,7 @@ import{a as w,i as $,k as E,l as S,m as M,n as I}from"./chunk-ZIZO4PMM.js";impor
     .ask .run {transition:scale .35s var(--ease-motion)}
     .ask .run:hover:enabled {scale:1.04}
   }
-`;function me(t){let e=t.currentTarget,a=e.getBoundingClientRect();e.style.setProperty("--at-x",t.clientX-a.left+"px"),e.style.setProperty("--at-y",t.clientY-a.top+"px")}var ge=d`
+`;function U(s){let e=s.currentTarget,t=e.getBoundingClientRect();e.style.setProperty("--at-x",s.clientX-t.left+"px"),e.style.setProperty("--at-y",s.clientY-t.top+"px")}var _=r`
   .sentence {--dial-from:0%;--dial-tint:var(--create-word);display:flex;flex-wrap:wrap;align-items:center;gap:0 9px;padding:3px 28px 24px;font-size:var(--font-size-create-phrase);letter-spacing:-.015em;color:var(--create-muted)}
   .phrase {display:flex;align-items:center;height:35px;white-space:pre;transition:opacity var(--duration-base)}
   .phrase .dial button {font-weight:620}
@@ -123,4 +123,4 @@ import{a as w,i as $,k as E,l as S,m as M,n as I}from"./chunk-ZIZO4PMM.js";impor
   @container style(--motion:full){
     .phrase {animation:join .6s var(--ease-motion)}
   }
-`;export{D as a,q as b,u as c,B as d,U as e,G as f,K as g,R as h,te as i,se as j,ce as k,me as l,ge as m};
+`;export{L as a,K as b,Y as c,Q as d,U as e,_ as f};

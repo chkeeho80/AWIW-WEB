@@ -11,7 +11,7 @@ export class MotionStage{
   private scene?:ReturnType<typeof mountMotionScene>;
   private size?:ResizeObserver;
   private media=new Set<HTMLVideoElement>();
-  private drag?:{id:number;x:number;w:number;offset:number};
+  private drag?:{id:number;x:number;w:number;offset:number;end:boolean};
   private frame=0;
   constructor(root:ShadowRoot,s:MotionSession){this.root=root;this.s=s}
   private video(name:string){return this.root.querySelector<HTMLVideoElement>('[data-player="'+name+'"]')}
@@ -25,18 +25,17 @@ export class MotionStage{
   private place=()=>{
     const bench=this.area;if(!bench)return;
     const p=this.s.project,v=this.s.state,step=p.stepNow();
-    const extra=(bench.querySelector<HTMLElement>('.notice')?.offsetHeight||0);
     const rail=bench.querySelector<HTMLElement>('.rail');
-    const boxes=motionStageLayout({width:bench.clientWidth,height:bench.clientHeight-extra,step,aspects:p.aspects(),
-      takes:!!rail,railLeft:rail?.offsetLeft,single:v.view==='single',hasRef:!!v.ref,hasBase:!!v.base});
+    const boxes=motionStageLayout({width:bench.clientWidth,height:bench.clientHeight,step,aspects:p.aspects(),
+      takes:!!rail,railLeft:rail?.offsetLeft,single:v.view==='single',steps:v.showSteps,hasRef:!!v.ref,hasBase:!!v.base});
     for(const el of bench.querySelectorAll<HTMLElement>('[data-cmw-box]')){
       const key=el.dataset.cmwBox!,box=boxes[key as Exclude<keyof typeof boxes,'step'>];
       if(!box)continue;
-      // Leave enough of the action column visible to read the first expanded step beside a wide film.
-      const y=key==='acts'?Math.min(box.y,Math.max(boxes.hello.y,bench.clientHeight-extra-355)):box.y;
-      el.style.left=box.x+'px';el.style.top=y+extra+'px';el.style.width=box.w+'px';
-      if(['ref','person','flow','making'].includes(key))el.style.height=box.h+'px';
+      el.style.left=box.x+'px';el.style.top=box.y+'px';el.style.width=box.w+'px';
+      if(['ref','person','steps'].includes(key))el.style.height=box.h+'px';
     }
+    // Settings that fill the page leave no room to see the stage: it steps back until they close.
+    bench.toggleAttribute('data-low',bench.clientHeight<320);
     this.scene?.update(this.root.querySelector('dialog[open]')?'paused':step);
   };
   measure=(e:Event)=>{
@@ -61,8 +60,9 @@ export class MotionStage{
     for(const el of this.media)if(!next.has(el))el.pause();
     this.media=next;
     for(const el of next){
-      if(!bench.contains(el))continue;
-      const playing=!modal&&(el.hasAttribute('data-refvideo')?!result:result&&v.playing&&(el.dataset.player==='result'||v.view==='pair'));
+      const word=!!el.closest('.slot');
+      if(!bench.contains(el)&&!word)continue;
+      const playing=!modal&&(word||el.hasAttribute('data-refvideo')?!result:result&&v.playing&&(el.dataset.player==='result'||v.view==='pair'));
       if(el.dataset.player)el.loop=v.loop&&!Number(el.dataset.offset);
       if(!playing)el.pause();
       else if(el.paused&&!el.error){
@@ -87,7 +87,7 @@ export class MotionStage{
     const time=this.root.querySelector('[data-time]'),bar=this.root.querySelector<HTMLInputElement>('[data-scrub]');
     if(!result.duration||!Number.isFinite(result.duration))return;
     if(time)time.textContent=timeText(result.currentTime)+' / '+timeText(result.duration);
-    if(bar){bar.max=String(result.duration);bar.value=String(result.currentTime)}
+    if(bar){bar.max=String(result.duration);bar.value=String(result.currentTime);bar.style.setProperty('--at',String(result.currentTime/result.duration))}
     const other=this.video('ref');
     if(other?.duration){
       const target=Math.min(other.duration,result.currentTime+Number(other.dataset.offset||0));
@@ -102,14 +102,18 @@ export class MotionStage{
   start=(e:PointerEvent)=>{
     if(e.button!==0||!this.s.project.duration())return;
     const el=e.currentTarget as HTMLElement,rect=el.getBoundingClientRect();
-    const offset=(e.target as HTMLElement).closest('[data-sel]')?
-      (e.clientX-rect.left)/rect.width*this.s.project.duration()-this.s.state.draft.start:this.s.project.usedSeconds(this.s.state.draft.seconds)/2;
-    el.setPointerCapture(e.pointerId);this.drag={id:e.pointerId,x:rect.left,w:rect.width,offset};this.move(e);
+    const target=e.target as HTMLElement,end=target.hasAttribute('data-edge'),at=(e.clientX-rect.left)/rect.width*this.s.project.duration();
+    // Taken by its end, the stretch keeps its start; taken in the middle, it keeps its length.
+    const offset=end?at-this.s.project.usedSeconds(this.s.state.draft.seconds):target.closest('[data-sel]')?at-this.s.state.draft.start:this.s.project.usedSeconds(this.s.state.draft.seconds)/2;
+    el.setPointerCapture(e.pointerId);this.drag={id:e.pointerId,x:rect.left,w:rect.width,offset,end};this.move(e);
   };
   move=(e:PointerEvent)=>{
     const d=this.drag;if(!d||e.pointerId!==d.id)return;
-    this.s.project.moveStart((e.clientX-d.x)/d.w*this.s.project.duration()-d.offset);
-    this.preview();
+    const p=this.s.project,draft=this.s.state.draft,to=(e.clientX-d.x)/d.w*p.duration()-d.offset;
+    if(!d.end){p.moveStart(to);this.preview();return}
+    const room=p.duration()-draft.start+.05,list=p.lengths().filter((n,i)=>!i||p.usedSeconds(n)<=room);
+    const near=list.reduce((best,n)=>Math.abs(p.usedSeconds(n)-to)<Math.abs(p.usedSeconds(best)-to)?n:best);
+    if(near!==draft.seconds)p.number('seconds',near);
   };
   private preview(){
     const el=this.root.querySelector<HTMLVideoElement>('[data-refvideo]');
@@ -118,6 +122,11 @@ export class MotionStage{
   }
   end=()=>{if(this.drag){this.drag=undefined;this.s.changed()}};
   key=(e:KeyboardEvent)=>{
+    if((e.target as HTMLElement).hasAttribute('data-edge')){
+      const by={ArrowLeft:-1,ArrowRight:1}[e.key];
+      if(by){e.preventDefault();this.s.project.changeLength(by)}
+      return;
+    }
     const v=this.s.state.draft.start;
     const pos=({ArrowLeft:v-.1,ArrowRight:v+.1,Home:0,End:this.s.project.duration()} as Record<string,number>)[e.key];
     if(pos===undefined)return;
