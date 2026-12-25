@@ -7,21 +7,21 @@ import { appRequest } from './app-request.js';
 
 registerMessages('characterRoomVoice', {
   en: {
-    find: 'Find a voice', again: 'Find another voice', remove: 'Remove the voice', kicker: 'The voice', title: 'How do they sound?',
-    lineHelp: 'Write one line they would say. They say it three times, each in a different voice.', linePlaceholder: 'One line this person says',
+    find: 'Find a voice', again: 'Find another voice', remove: 'Remove the voice',
+    linePlaceholder: 'One line this person says',
     needName: 'Give them a name first.', needPictures: 'They need a confirmed face or upper-body picture first.',
-    start: 'Find three voices', directing: 'Choosing three voices to try…', starting: 'Starting…', stop: 'Stop', close: 'Close',
+    directing: 'Choosing three voices to try…', starting: 'Starting…', stop: 'Stop', close: 'Close',
     making: 'Making voice {number} of 3 · about three minutes each', rowMaking: 'being made…', rowWaiting: 'waiting', rowFailed: 'could not be made', rowStopped: 'stopped',
-    listenHelp: 'Tap a voice to hear it.', keep: 'This voice', keeping: 'Keeping…', replace: 'Replace the voice they have', keepNote: 'The voice you keep goes into every video with them.',
+    keep: 'This voice', keeping: 'Keeping…', replace: 'Replace the voice they have', keepNote: 'The voice you keep goes into every video with them.',
     dismiss: 'Find three other voices', kept: '{name} now has a voice of their own.', voices: 'Voices to choose from', failed: 'No voice could be made.', stopped: 'Stopped before a voice was made.',
   },
   ko: {
-    find: '목소리 찾기', again: '목소리 다시 찾기', remove: '목소리 지우기', kicker: '목소리', title: '어떤 목소리인가요?',
-    lineHelp: '이 사람이 할 말을 한 줄 적어 주세요. 세 가지 목소리로 한 번씩 말해 봅니다.', linePlaceholder: '이 사람이 할 말 한 줄',
+    find: '목소리 찾기', again: '목소리 다시 찾기', remove: '목소리 지우기',
+    linePlaceholder: '이 사람이 할 말 한 줄',
     needName: '먼저 이름을 지어 주세요.', needPictures: '확정된 얼굴이나 상반신 사진이 먼저 있어야 해요.',
-    start: '세 가지 목소리 찾기', directing: '시험할 목소리 세 가지를 정하는 중…', starting: '시작하는 중…', stop: '멈추기', close: '닫기',
+    directing: '시험할 목소리 세 가지를 정하는 중…', starting: '시작하는 중…', stop: '멈추기', close: '닫기',
     making: '목소리 {number}/3 만드는 중 · 하나에 3분쯤', rowMaking: '만드는 중…', rowWaiting: '기다리는 중', rowFailed: '만들지 못했어요', rowStopped: '멈춤',
-    listenHelp: '말을 누르면 그 목소리로 들려줍니다.', keep: '이 목소리로', keeping: '정하는 중…', replace: '지금 목소리를 이걸로 바꾸기', keepNote: '고른 목소리가 이 사람이 나오는 영상에 항상 함께 들어갑니다.',
+    keep: '이 목소리로', keeping: '정하는 중…', replace: '지금 목소리를 이걸로 바꾸기', keepNote: '고른 목소리가 이 사람이 나오는 영상에 항상 함께 들어갑니다.',
     dismiss: '세 가지 다시 찾기', kept: '{name}에게 자기 목소리가 생겼어요.', voices: '고를 목소리', failed: '목소리를 만들지 못했어요.', stopped: '목소리가 만들어지기 전에 멈췄어요.',
   },
 });

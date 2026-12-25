@@ -53,7 +53,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     autoRun:null,
     reviewWithBody:false,
     usedIn:{characterId:'',rows:null},
-    faceWay:{spread:false,models:[...CHARACTER_RECIPE_IDS]},
+    faceWay:{spread:false,count:3,models:[...CHARACTER_RECIPE_IDS]},
     candidateRun:null,
     candidateLook:'',
     looking:{role:'',assetId:''}};
@@ -91,7 +91,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   const ownItems = () => liveItems().filter(item=>!characterIsCanvasOnly(item)&&!transientIds.has(item.id));
   const current = () => liveItems().find(item=>item.id===cs.collection.activeId);
   const blankAppearance=JSON.stringify(createCharacterDraft().appearance);
-  const blankCharacter=row=>!String(row.name||'').trim()&&!row.candidates?.length&&!row.canonicalId&&!String(row.candidatePrompt||'').trim()&&JSON.stringify(row.appearance)===blankAppearance;
+  const blankCharacter=row=>!String(row.name||'').trim()&&!row.jobs?.length&&!row.candidates?.length&&!row.canonicalId&&!String(row.candidatePrompt||'').trim()&&JSON.stringify(row.appearance)===blankAppearance;
   const transientCapacityBlocked = () => transientIds.has(cs.collection.activeId)&&ownItems().length>=64;
   const currentView = () => characterCurrentView(current());
   // The home screen is a view, not a mutation of the saved workspace tabs.
@@ -374,7 +374,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   // loaded in turn, so it takes minutes). The same choice the Director canvas offers for a new character.
   async function runCandidates(){
     if(busy()||!current()||current().canonicalId||cs.loading||cs.candidateRun)return;
-    const draft=current(),models=cs.faceWay.spread?CHARACTER_RECIPE_IDS.filter(id=>cs.faceWay.models.includes(id)&&cs.catalog?.recipes?.find(row=>row.id===id)?.available):[draft.candidateRecipeId,draft.candidateRecipeId,draft.candidateRecipeId];
+    const draft=current(),models=cs.faceWay.spread?CHARACTER_RECIPE_IDS.filter(id=>cs.faceWay.models.includes(id)&&cs.catalog?.recipes?.find(row=>row.id===id)?.available):Array(cs.faceWay.count).fill(draft.candidateRecipeId);
     if(!models.length)throw new Error(tr('faceWayNone'));
     const first=draft.candidateRecipeId;cs.candidateRun={total:models.length,done:0,stopped:false};paint();
     try{for(const model of models){if(cs.candidateRun.stopped||current()?.id!==draft.id||draft.canonicalId)break;
@@ -412,14 +412,14 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     else draft.references[role].approved=approved;
     persist();return true;
   }
-  async function autoReferences(wanted=AUTO_ROLES){
+  async function autoReferences(wanted=AUTO_ROLES,wish=''){
     if(busy()||!referenceIdentityReady()||cs.autoRun)return;
     const draft=current(),roles=wanted.filter(role=>!draft.references[role]?.approved);
     if(!roles.length){toast(tr('autoNothing'));return;}
     cs.autoRun={total:roles.length,done:0,role:'',attempt:0,stopped:false,review:[]};paint();
     try{for(const role of roles){if(cs.autoRun.stopped||current()?.id!==draft.id)break;cs.autoRun.role=role;if(ROOM_ROLES.includes(role))cs.reviewRole=role;const tries=[];
         for(let attempt=1;attempt<=3&&!cs.autoRun.stopped;attempt+=1){cs.autoRun.attempt=attempt;paint();let job=null;
-          try{job=await submitReference(role,{queued:true});if(!job||['failed','canceled'].includes(job.status))break;await waitForJob(job);}catch(error){toast(error.message,{kind:'error'});break;}
+          try{job=await submitReference(role,{queued:true,wish});if(!job||['failed','canceled'].includes(job.status))break;await waitForJob(job);}catch(error){toast(error.message,{kind:'error'});break;}
           const made=current().references[role];if(!made)break;
           if(NO_FACE.includes(role)){tries.push({assetId:made.assetId,score:null});
             cs.autoRun.judging=true;paint();const verdict=await judgeBacks(role,tries);cs.autoRun.judging=false;
@@ -433,12 +433,12 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
         cs.autoRun.done+=1;paint();}}
     finally{const review=cs.autoRun?.review||[];cs.autoRun=null;if(visible())paint();if(review.length)toast(tr('autoReview',{views:review.map(role=>tr('role_'+role)).join(', ')}));}
   }
-  async function submitReference(role,{requestId=crypto.randomUUID(),queued=false,signal,retainedJob}={}) {
+  async function submitReference(role,{requestId=crypto.randomUUID(),queued=false,signal,retainedJob,wish=''}={}) {
     if((queued?nativeBusy()||!cs.sharedReady:busy())||!referenceIdentityReady()||!CHARACTER_REFERENCE_ROLES.includes(role))return;
     const capability=cs.editCatalog?.editing?.flux3ReferenceEdit;
     if(!capability?.available||capability.outputSize?.available!==true)throw new Error(tr('referenceUnavailable'));
     const draft=current();assertReferenceRoom(draft,role);
-    const plan=characterReferencePlan(characterCurrentView(draft),role,{canonical:canonical(),capability,added:cs.referenceDefaults}),{generationSettings,replacementPrompt}=plan;
+    const plan=characterReferencePlan(characterCurrentView(draft),role,{canonical:canonical(),capability,added:cs.referenceDefaults,wish}),{generationSettings,replacementPrompt}=plan;
     if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw new Error(tr('referenceLoraUnavailable'));
     if(signal?.aborted)return;
     const job=retainedJob||{requestId,environmentId:effectiveEnvironment(draft),kind:'reference',role,canonicalId:draft.canonicalId,sourceAssetId:plan.sourceAssetId,...(plan.referenceAssetId?{referenceAssetId:plan.referenceAssetId}:{}),width:generationSettings.width,height:generationSettings.height,generationSettings,replacementPrompt,status:'pending',createdAt:new Date().toISOString()};

@@ -75,16 +75,12 @@
   --radius-motion-frame: 18px;
   --shadow-motion-glow: 0 0 70px;
   --character-warm: #ffcfa8;
-  --character-room: radial-gradient(38% 58% at 33% 48%,rgb(255 207 168 / .12),transparent 78%);
-  --font-size-character: clamp(var(--font-size-18),1.5vw,25px);
-  --font-size-character-wall: clamp(120px,17vw,320px);
-  --font-size-character-pick: clamp(28px,2.4vw,44px);
+  /* sizes that follow the stage they stand on (container units) */
+  --font-size-character-wall: min(13.6cqw,27.2cqh); --font-size-character-stop: max(15px,min(1.54cqw,3.08cqh)); --font-size-character-here: max(20px,min(2.31cqw,4.62cqh)); --font-size-character-says: max(15px,min(1.35cqw,2.7cqh));
+  --shadow-character-mark: 0 0 16px 3px rgb(255 199 101 / .5);
   --character-scan: linear-gradient(90deg,transparent,#ffb46a,#fff3df,#ffb46a,transparent);
   --shadow-character-scan: 0 0 22px 4px rgb(255 180 106 / .5);
-  --character-light: radial-gradient(46% 65% at 44% 41%,rgb(255 207 168 / .09),transparent 74%);
-  --character-fade: linear-gradient(#000 74%, transparent 99%);
-  --character-portrait-mask: linear-gradient(#000 70%,transparent 97%),linear-gradient(90deg,transparent 3%,#000 24%,#000 76%,transparent 97%);
-  --character-shadow: drop-shadow(0 30px 50px rgb(0 0 0 / .55));
+  --character-light: radial-gradient(34% 62% at 50% 46%,rgb(255 219 188 / .17),transparent 74%);
   --create-paper: #f2f2f0;
   --create-muted: #a6a6ad;
   --create-dim: #6c6c75;

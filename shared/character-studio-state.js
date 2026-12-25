@@ -363,11 +363,13 @@ export function characterReferencePrompt(draft, role, options = {}) {
   if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const override = draft?.referencePrompts?.[role];
   if (override !== undefined && (typeof override !== 'string' || override.length > 8000 || override.includes('\0'))) throw fail('Keep each reference prompt within 8000 characters.');
-  if (override?.trim()) return override;
+  // What the person asks of this one picture is said last, whoever wrote the rest.
+  const { added: _added, wish: _wish, ...rest } = options, wished = text => _wish?.trim() ? `${text} ${_wish.trim()}` : text;
+  if (override?.trim()) return wished(override);
   // Words the person keeps for this view for every character (Character reference defaults) are added to the built prompt.
-  const added = normalizeCharacterReferenceDefaults(options.added)[role] || '', { added: _ignored, ...rest } = options;
+  const added = normalizeCharacterReferenceDefaults(_added)[role] || '';
   const built = buildReferencePrompt(role, draft?.appearance, {sourceOnly:characterReferenceUsesSourceAppearance(draft),...rest});
-  return added ? `${built} ${added}` : built;
+  return wished(added ? `${built} ${added}` : built);
 }
 /** Words added to one reference view's prompt for every character: { role: text }, each at most 2000 characters. */
 export function normalizeCharacterReferenceDefaults(value) {

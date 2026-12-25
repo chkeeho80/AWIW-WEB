@@ -13,7 +13,7 @@ export function characterCandidateSettings(draft,recipe,{seed=randomSeed()}={}){
   return settings;
 }
 
-export function characterReferencePlan(draft,role,{canonical,capability,added}={}){
+export function characterReferencePlan(draft,role,{canonical,capability,added,wish}={}){
   if(!draft?.canonicalId||!canonical?.assetId||!CHARACTER_REFERENCE_ROLES.includes(role))throw fail('CHARACTER_IDENTITY_REQUIRED','Choose a saved character face and a known reference view.');
   if(!capability?.available||capability.outputSize?.available!==true)throw fail('CHARACTER_REFERENCE_UNAVAILABLE','FLUX.3 reference creation is unavailable in this environment.');
   const generationSettings=normalizeCharacterGeneration(draft.referenceGeneration[role],{dimensions:capability.outputSize});
@@ -25,7 +25,7 @@ export function characterReferencePlan(draft,role,{canonical,capability,added}={
   const ok=key=>draft.references[key]?.approved?draft.references[key]:null;
   const pair=role==='fullbodyBack'&&ok('back')&&ok('fullbody')?{anchor:ok('back'),reference:ok('fullbody')}:null;
   const anchor=pair?.anchor||({back:ok('front'),profileLeft:ok('front'),profileRight:ok('front'),smile:ok('portrait'),talking:ok('portrait'),seated:ok('fullbody')||ok('front'),hands:ok('front'),fullbody:ok('front'),fullbodyBack:ok('fullbody')||ok('back'),bodyFront:ok('fullbody'),bodyBack:ok('fullbodyBack')||ok('bodyFront')})[role]||canonical;
-  return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:characterReferenceUsesSourceAppearance(draft),added,withReference:Boolean(pair)}),sourceAssetId:anchor.assetId,...(pair?{referenceAssetId:pair.reference.assetId}:{})};
+  return {generationSettings,replacementPrompt:characterReferencePrompt(draft,role,{sourceOnly:characterReferenceUsesSourceAppearance(draft),added,wish,withReference:Boolean(pair)}),sourceAssetId:anchor.assetId,...(pair?{referenceAssetId:pair.reference.assetId}:{})};
 }
 
 export function characterReferenceSettings(plan,{source,reference,maskDataUrl,capability,seed=randomSeed()}={}){
