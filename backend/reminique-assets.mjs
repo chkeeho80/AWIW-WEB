@@ -1,3 +1,4 @@
+import { encoderRegistry, embeddingWidth as width } from './reminique-ai-models.mjs';
 import { createCreatorKnowledge, setupCreatorKnowledge } from './reminique-creator-knowledge.mjs';
 import { visualEvidence, sceneSimilarityGap } from './reminique-visual-evidence.mjs';
 import { validBuildRequest, visualBuild } from './reminique-visual-build.mjs';
@@ -13,13 +14,6 @@ import { createWemm } from './reminique-wemm.mjs';
 
 const fail = (statusCode,message) => Object.assign(new Error(message),{statusCode});
 const validId = id => typeof id==='string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(id);
-function width(engine) {
-  const size=engine.dimension??512;
-  if (!Number.isInteger(size) || size<1 || size>16384)
-    throw Error('Invalid encoder');
-  return size;
-}
-
 // Rebuild only the old single-key table. SQLite rolls back both the rename
 // and the copy on interruption, including a disk-full failure.
 function setupEmbeddings(db) {
@@ -83,9 +77,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
   // question or the request fragments used to compare personal choices.
   let exampleVectors=new WeakMap();
   const unit=values=>normalized(values,width(encoder));
-  const registry=new Map([encoder,...alternatives].map(item=>[item.key,item]));
-  if (registry.size!==alternatives.length+1 || (alternatives.length && [...registry.keys()].some(k=>!k || typeof k!=='string')))
-    throw Error('Invalid encoder keys');
+  const registry=encoderRegistry(encoder,alternatives);
   function checkWidth(target) {
     const size=width(target);
     const row=writer.prepare('SELECT length(vector) AS bytes FROM embedding WHERE model=? AND vector IS NOT NULL LIMIT 1').get(target.key);
@@ -608,7 +600,8 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     if(!writer&&existsSync(file))open();
     if(writer&&!enabled())return;
     const start=epoch;
-    const current=()=>!closed&&start===epoch;
+    const model=encoder.key;
+    const current=()=>!closed&&start===epoch&&encoder.key===model;
     function lookup(candidates) {
       const result=new Map();
       if(!reader||!current()||!candidates.length)return result;
@@ -644,19 +637,20 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       if(!current()||active||wemmMemoryLow(available)||examples.length<1||examples.length>5)return;
       if(!await encoder.check(signal)||!current()||active)return;
       return withWorker(signal,async job=>{
-        const cached=exampleVectors.get(examples);
+        const saved=exampleVectors.get(examples);
+        const cached=saved?.model===model?saved?.others:undefined;
         const input=cached?{text}:{phrases:[text,...examples]};
         const vectors=await encoder.embed({dataDir,...input,signal:job});
         job.throwIfAborted();
         if(!current()||vectors.length!==(cached?1:1+examples.length))return;
         const [query,...others]=vectors.map(unit);
-        if(!cached&&Object.isFrozen(examples))exampleVectors.set(examples,others);
+        if(!cached&&Object.isFrozen(examples))exampleVectors.set(examples,{model,others});
         return (cached??others).map(vector=>cosine(query,vector));
       },true);
     }
     const compareRequests=(phrases,signal)=>Array.isArray(phrases)?
       compareExamples(phrases[0],phrases.slice(1),signal):undefined;
-    return {model:encoder.key,current,lookup,analyze,compareRequests,compareExamples};
+    return {model,current,lookup,analyze,compareRequests,compareExamples};
   }
 
   // Never create a search database or load WeMM on a timer for a new user.
