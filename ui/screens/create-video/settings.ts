@@ -258,8 +258,8 @@ export class VideoSettings {
         ${r?this.files(s):nothing}
         ${this.hdd.length?html`<p>${k('느린 디스크(HDD)에서 읽어요','Read from a slow disk (HDD)')} · ${this.hdd.join(', ')}</p>`:nothing}
         ${this.loras(s)}</section>
-      <section data-section="writer"><div class="line"><small>${k('글 돕기','Writing')}</small>${choices({label:k('동작을 푸는 AI','AI that splits the moves'),value:s.writer,
-        options:[...s.writers.map(w=>({id:w.id,label:w.name||w.id})),{id:'local',label:k('이 PC의 AI','Local AI')}],onPick:id=>s.chooseWriter(id)})}<span class="hint">${k('동작으로 풀기를 맡아요','Splits your line into moves')}</span></div></section>
+      <section data-section="writer"><div class="line"><small>${k('글 쓰는 AI','Writing AI')}</small>${choices({label:k('글 쓰는 AI','Writing AI'),value:s.writer,
+        options:[...s.writers.map(w=>({id:w.id,label:w.name||w.id})),{id:'local',label:k('이 PC의 AI','Local AI')}],onPick:id=>s.chooseWriter(id)})}<span class="hint">${k('아이디어와 초별로 나누기를 맡아요','For Ideas and Split by seconds')}</span></div></section>
       ${r?html`<details data-section="detail"><summary><small>${k('세부','Details')}</small><span>${k(`${d.frames}장 · 초당 ${d.fps}장 · 메모리 `,`${d.frames} frames · ${d.fps} fps · memory `)}${memory(d.memoryMode)}</span></summary>
         ${frames||moves(L?.cfg)?html`<div class="line inset">${frames?slider({label:k('장수','Frames'),value:d.frames,min:frames.min,max:frames.max,step:frames.step,editing:'seconds',change:v=>{d.frames=v;s.ctx.workControls?.invalidate();s.changed()}}):nothing}
           ${moves(L?.cfg)?number('cfg','CFG',.05,15,0,100):nothing}</div>`:nothing}

@@ -556,7 +556,7 @@ export class VideoSession {
     this.thinking?.abort();this.thinking=undefined;
     stopReading(this.ctx.fetcher||fetch,this.readerId);this.readerId='';this.repaint();
   }
-  /** Who splits the line into moves: a connected AI, or the one of this computer. */
+  /** Who thinks up the ideas and splits the line by seconds: a connected AI, or the one of this computer. */
   writers:{id:string;name?:string}[]=[];
   writer='local';
   /** Belongs to the screen, not to one work: opening a work must not call the question off. */

@@ -4,10 +4,12 @@ import { createAiRuns } from './ai-runs.mjs';
 import { readAiPicture } from './ai-picture.mjs';
 import { referenceFor } from './reminique-assist.mjs';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { normalizeVideoReferenceIds, validateVideoReferenceMedia } from './comfy-video-reference-contract.mjs';
 import { captureComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { fail } from './app-error.mjs';
+import { PAID_NAMES } from './ai-brain.mjs';
+import { imageRemixAnalysisMessages, imageRemixAnalysisSchema } from './image-remix-workflow.mjs';
 
 const PREFIX = '/api/video/ideas';
 // Keep saved candidate IDs compatible; these are routing slots, not creative categories.
@@ -46,14 +48,14 @@ const identity = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-
 
 function text(value, limit, label, required = false, output = false) {
   if (typeof value !== 'string' || value.includes('\0') || value.length > limit || required && !value.trim()) {
-    if (output) throw outputError(`The local AI returned an invalid ${label}.`);
+    if (output) throw outputError(`The AI returned an invalid ${label}.`);
     throw fail(400, `Enter a valid ${label} (${limit} characters maximum).`);
   }
   return value;
 }
 
 export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
-  const keys = ['environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'continuation', 'idea', 'prompt', 'duration', 'includeAudio', 'language', 'modelId'];
+  const keys = ['environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'continuation', 'idea', 'prompt', 'duration', 'includeAudio', 'language', 'modelId', 'brain'];
   if (!object(body) || Object.keys(body).some(key => !keys.includes(key))) throw fail(400, 'Provide a video idea request with the current scene context.');
   for (const key of ['environmentId', 'projectId', 'sceneId', 'recipeId']) if (!identity(body[key])) throw fail(400, `Choose a valid video ${key}.`);
   if (body.executionEnvironmentId !== undefined && !identity(body.executionEnvironmentId)) throw fail(400, 'Choose a valid video execution environment.');
@@ -67,6 +69,8 @@ export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
   if (body.includeAudio !== undefined && typeof body.includeAudio !== 'boolean') throw fail(400, 'Choose whether video audio is enabled.');
   if (body.continuation !== undefined && typeof body.continuation !== 'boolean') throw fail(400, 'Choose whether this video scene continues a previous scene.');
   if (body.modelId !== undefined && (typeof body.modelId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/.test(body.modelId))) throw fail(400, 'Choose a supported local AI model identifier.');
+  if (body.brain !== undefined && (typeof body.brain !== 'string' || body.brain !== 'local' && !Object.hasOwn(PAID_NAMES, body.brain))) throw fail(400, 'Choose a signed-in AI or local as the writer.');
+  if (body.brain !== undefined && body.brain !== 'local' && body.modelId !== undefined) throw fail(400, 'Choose either a signed-in AI or a local model as the writer.');
   const input = {
     environmentId: body.environmentId, projectId: body.projectId, sceneId: body.sceneId, recipeId: body.recipeId,
     ...(body.executionEnvironmentId !== undefined ? { executionEnvironmentId: body.executionEnvironmentId } : {}),
@@ -77,7 +81,7 @@ export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
     duration: body.duration, includeAudio: body.includeAudio ?? false, language: body.language,
     ...(body.continuation ? { continuation: true } : {}),
     ...(body.lastSourceId !== undefined && body.lastSourceId !== '' ? { lastSourceId: text(body.lastSourceId, 200, 'ending image identity') } : {}),
-    ...(body.modelId !== undefined ? { modelId: body.modelId } : {}),
+    ...(body.modelId !== undefined ? { modelId: body.modelId } : {}), ...(body.brain !== undefined ? { brain: body.brain } : {}),
   };
   if (input.sourceId && !identity(input.sourceId)) throw fail(400, 'Choose a saved starting image. Paths and image URLs are not accepted.');
   if (input.mode === 'text' && input.sourceId) throw fail(400, 'Text video ideas cannot use a stale starting image.');
@@ -90,7 +94,7 @@ export function normalizeVideoIdeasInput(body, { allowEmpty = false } = {}) {
 }
 
 export function normalizeVideoIdeasRevisionInput(body) {
-  const keys = ['baseRunId', 'candidateId', 'instruction', 'environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'continuation', 'duration', 'includeAudio', 'language', 'modelId'];
+  const keys = ['baseRunId', 'candidateId', 'instruction', 'environmentId', 'executionEnvironmentId', 'executionBinding', 'projectId', 'sceneId', 'recipeId', 'mode', 'sourceId', 'lastSourceId', 'referenceSourceIds', 'referenceVideoSourceIds', 'referenceAudioSourceIds', 'continuation', 'duration', 'includeAudio', 'language', 'modelId', 'brain'];
   if (!object(body) || Object.keys(body).some(key => !keys.includes(key))) throw fail(400, 'Provide a revision request for the selected video plan.');
   for (const key of ['baseRunId', 'candidateId']) if (!identity(body[key])) throw fail(400, `Choose a valid video ${key}.`);
   const instruction = text(body.instruction, 2000, 'video plan revision', true).trim();
@@ -99,7 +103,7 @@ export function normalizeVideoIdeasRevisionInput(body) {
     ...(body.executionEnvironmentId !== undefined ? { executionEnvironmentId: body.executionEnvironmentId } : {}),
     ...(body.executionBinding !== undefined ? { executionBinding: body.executionBinding } : {}),
     mode: body.mode, sourceId: body.sourceId, lastSourceId: body.lastSourceId, referenceSourceIds: body.referenceSourceIds, referenceVideoSourceIds: body.referenceVideoSourceIds, referenceAudioSourceIds: body.referenceAudioSourceIds, continuation: body.continuation, duration: body.duration, includeAudio: body.includeAudio, language: body.language,
-    idea: instruction, prompt: '', ...(body.modelId !== undefined ? { modelId: body.modelId } : {}),
+    idea: instruction, prompt: '', ...(body.modelId !== undefined ? { modelId: body.modelId } : {}), ...(body.brain !== undefined ? { brain: body.brain } : {}),
   });
   return { ...input, operation: 'revision', baseRunId: body.baseRunId, candidateId: body.candidateId, instruction };
 }
@@ -191,14 +195,14 @@ function englishNarrative(prompt, input) {
 }
 
 export function normalizeVideoIdeasOutput(output, input = {}, approachIds = APPROACHES.map(item => item.id)) {
-  if (!object(output) || Object.keys(output).some(key => key !== 'candidates') || !Array.isArray(output.candidates) || output.candidates.length !== approachIds.length) throw outputError(approachIds.length === 1 ? 'The local AI must return one revised video plan.' : 'The local AI must return three video concepts.');
+  if (!object(output) || Object.keys(output).some(key => key !== 'candidates') || !Array.isArray(output.candidates) || output.candidates.length !== approachIds.length) throw outputError(approachIds.length === 1 ? 'The AI must return one revised video plan.' : 'The AI must return three video concepts.');
   const candidates = output.candidates.map((candidate, index) => {
     const expected = videoIdeasSchema.properties.candidates.items.required;
-    if (!object(candidate) || Object.keys(candidate).some(key => !expected.includes(key)) || candidate.approachId !== approachIds[index]) throw outputError(approachIds.length === 1 ? 'Keep the selected video plan identity when revising it.' : 'The local AI must return three complete video plans in the requested identity order.');
+    if (!object(candidate) || Object.keys(candidate).some(key => !expected.includes(key)) || candidate.approachId !== approachIds[index]) throw outputError(approachIds.length === 1 ? 'Keep the selected video plan identity when revising it.' : 'The AI must return three complete video plans in the requested identity order.');
     const result = { approachId: candidate.approachId };
     for (const [key, limit] of Object.entries({ title: 180, summary: 700, motion: 700, camera: 500, prompt: 3000 })) {
       result[key] = text(candidate[key], limit, key, true, true).trim();
-      if (/(.)\1{14,}/u.test(result[key])) throw outputError('The local AI returned repeated filler instead of a usable video concept.');
+      if (/(.)\1{14,}/u.test(result[key])) throw outputError('The AI returned repeated filler instead of a usable video concept.');
     }
     const narrative = englishNarrative(result.prompt, input);
     if (!/[A-Za-z]{3}/.test(narrative) || /[\u3131-\uD79D\u4e00-\u9fff]/u.test(narrative)) throw Object.assign(outputError(`Each video concept needs a complete English generation prompt, with only exact authored quoted dialogue kept in its original language (${candidate.approachId}.prompt).`), { code: 'video-ideas-prompt-language', validationFields: [candidate.approachId + '.prompt'] });
@@ -249,6 +253,7 @@ function sceneContent(data, image) {
     { type: 'text', text: 'ENDING FRAME' }, { type: 'image_url', image_url: { url: image.last } }];
 }
 function sceneMessages(data, image) {
+  if (image?.read) return [{ role: 'user', content: [data, 'The pictures were read on this computer. Treat each reading as the attached image it names; add nothing it does not say.', ...image.read.map(row => `${row.label}:\n${row.words}`)].join('\n\n') }];
   if (!Array.isArray(image?.references)) return [{ role: 'user', content: sceneContent(data, image) }];
   return [{ role: 'user', content: data }, ...image.references.map((reference, index) => ({ role: 'user', content: [
     { type: 'text', text: `<Picture ${index + 1}> · reference material, not a video frame` },
@@ -362,6 +367,10 @@ function attachOriginalPrompts(output, original) {
   return { candidates: output.candidates.map((candidate, index) => ({ ...candidate, prompt: original[index].prompt })) };
 }
 
+// What each picture is called in the instructions, in the order it is attached.
+const labeledPictures = image => typeof image === 'string' ? [['STARTING FRAME', image]]
+  : image.references ? image.references.map((url, index) => [`<Picture ${index + 1}>`, url]) : [['STARTING FRAME', image.first], ['ENDING FRAME', image.last]];
+
 async function sourceImage(readSourceImage, input, key = 'sourceId', role = key === 'lastSourceId' ? 'ending' : 'starting') {
   if (typeof readSourceImage !== 'function') throw fail(409, `${role === 'ending' ? 'Ending' : 'Starting'} image access is unavailable.`);
   const original = await readSourceImage(input.environmentId, input[key]);
@@ -375,19 +384,20 @@ function availableModels(state) {
   const engineReady = !state?.preparation?.status?.includes('running') && (state?.ready === true || state?.runtime?.installed || state?.runtime?.fallbackInstalled);
   const textModel = (state?.selectedModelIds || state?.defaultModelIds || []).map(id => (state.models || []).find(model => model.id === id)).find(model => model?.installed && model.compatibility !== 'unverified');
   const imageModel = (state?.models || []).find(model => model.installed && model.compatibility !== 'unverified' && model.vision?.installed && (model.provider !== 'comfy' || model.available));
-  return { engineReady: Boolean(engineReady), textModel, imageModel, textReady: Boolean(engineReady && textModel), imageReady: Boolean(imageModel && (imageModel.provider === 'comfy' ? imageModel.available : engineReady)) };
+  const reader = engineReady ? (state?.models || []).find(model => model.provider !== 'comfy' && model.installed && model.vision?.installed) : undefined;
+  return { engineReady: Boolean(engineReady), textModel, imageModel, reader, textReady: Boolean(engineReady && textModel), imageReady: Boolean(imageModel && (imageModel.provider === 'comfy' ? imageModel.available : engineReady)) };
 }
 
 function failure(run, error) {
   if (run.kind === 'prompt') return [String(error.message || 'The writing AI could not write a video prompt. Your current prompt is unchanged.').slice(0, 1200), String(error.code || 'video-prompt-generation-failed').slice(0, 80)];
-  if (error.code === 'video-ideas-duplicate-concepts') return ["The local AI couldn't create three different video plans within this scene's constraints. Your scene and prompt are saved. Try the suggestions again.", 'video-ideas-diversity-exhausted'];
+  if (error.code === 'video-ideas-duplicate-concepts') return ["The AI couldn't create three different video plans within this scene's constraints. Your scene and prompt are saved. Try the suggestions again.", 'video-ideas-diversity-exhausted'];
   if (error.retryableOutput || error.code === 'invalid-ai-output') return run.kind === 'revision'
-    ? ["The local AI couldn't revise the selected video plan after an automatic retry. Your selected plan and scene prompt are unchanged.", 'video-ideas-revision-output-exhausted']
-    : ["The local AI couldn't finish valid video plans after automatic revision. Your scene and prompt are saved. Try the suggestions again.", 'video-ideas-output-exhausted'];
+    ? ["The AI couldn't revise the selected video plan after an automatic retry. Your selected plan and scene prompt are unchanged.", 'video-ideas-revision-output-exhausted']
+    : ["The AI couldn't finish valid video plans after automatic revision. Your scene and prompt are saved. Try the suggestions again.", 'video-ideas-output-exhausted'];
   return [String(error.message || 'Video idea composition failed.').slice(0, 1200), String(error.code || 'video-ideas-generation-failed').slice(0, 80)];
 }
 
-export async function createVideoIdeasService({ dataDir, runtime, textEncoderRuntime, readSourceImage, sources, validateExecutionBinding, onActivity = () => {} } = {}) {
+export async function createVideoIdeasService({ dataDir, runtime, textEncoderRuntime, readSourceImage, sources, validateExecutionBinding, askBrain = null, chooseBrain = null, onActivity = () => {} } = {}) {
   if (!path.isAbsolute(dataDir || '') || typeof runtime?.status !== 'function' || typeof runtime?.generate !== 'function') throw fail(500, 'Video ideas require an application data directory and the shared local AI runtime.');
   const summary = run => ({ id: run.id, kind: run.kind || 'ideas', status: run.status, phase: run.phase, input: clone(run.input), createdAt: run.createdAt, updatedAt: run.updatedAt, finishedAt: run.finishedAt, completedStages: run.completedStages, totalStages: run.totalStages, candidateCount: run.candidates.length, error: run.error, errorCode: run.errorCode || '', diversityRepairAttempts: run.diversityRepairAttempts || 0, cancelRequested: run.cancelRequested });
   const runs = await createAiRuns({ dataDir, file: 'video-ideas.sqlite3', table: 'video_idea_runs', shown: 41, keep: 40, maxBytes: 256 * 1024, idPrefix: 'video_ai_', kind: 'video-ai', summary, onActivity,
@@ -397,8 +407,33 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
   const { assertOpen, check, save, finish } = runs;
   const bindingValidator = typeof validateExecutionBinding === 'function' ? validateExecutionBinding : textEncoderRuntime?.captureExecutionBinding?.bind(textEncoderRuntime);
   const captureBinding = (id, provided) => captureComfyExecutionBinding(bindingValidator, id, provided);
-  async function execute(run, image, signal, localizationModelId, nativeContext) {
-    check(signal); run.status = 'running'; run.phase = 'composing'; save(run);
+  // A signed-in AI gets words only: the pictures are read here first. The same picture is read once.
+  const readings = new Map();
+  async function readPictures(image, modelId, signal) {
+    const read = [];
+    for (const [label, url] of labeledPictures(image)) {
+      const key = createHash('sha256').update(url).digest('hex');
+      for (let attempt = 0; !readings.has(key); attempt++) {
+        check(signal);
+        try {
+          const output = await runtime.generate({ modelId, messages: imageRemixAnalysisMessages(url), schema: clone(imageRemixAnalysisSchema), maxTokens: 3000, signal, unloadAfter: true });
+          readings.set(key, text(output?.prompt, 16000, 'picture reading', true, true).trim().slice(0, 4000));
+        } catch (error) { check(signal); if (attempt || !error.retryableOutput && error.code !== 'invalid-ai-output') throw error; }
+      }
+      read.push({ label, words: readings.get(key) });
+      if (readings.size > 40) readings.delete(readings.keys().next().value);
+    }
+    return { read };
+  }
+  const askPaid = async (provider, { messages, schema, maxTokens, signal }) => {
+    const said = system => messages.filter(message => (message.role === 'system') === system).map(message => message.content).join('\n\n');
+    return (await askBrain({ system: said(true), prompt: said(false), schema, maxTokens, signal, provider, expectedBrain: provider })).data;
+  };
+  async function execute(run, image, signal, localizationModelId, nativeContext, readerId) {
+    const paid = run.input.modelProvider === 'paid';
+    check(signal); run.status = 'running';
+    if (paid && image) { run.phase = 'reading'; save(run); image = await readPictures(image, readerId, signal); check(signal); }
+    run.phase = 'composing'; save(run);
     const withFraming=messages=>run.input.mode==='text'
       ? referenceFor(messages,{task:'video',text:[run.input.idea,run.input.prompt,run.input.instruction].join(' ')},signal)
       : messages;
@@ -407,7 +442,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
       if (engine === textEncoderRuntime) await captureBinding(nativeContext.environmentId, nativeContext.executionBinding);
       const args = { modelId: run.input.modelId, messages: await withFraming(singlePromptMessages(run.input, image)), schema: clone(singlePromptSchema), maxTokens: 1200, signal };
       check(signal);
-      const output = await engine.generate(engine === textEncoderRuntime ? { ...args, ...nativeContext } : { ...args, unloadAfter: true });
+      const output = paid ? await askPaid(run.input.modelId, args) : await engine.generate(engine === textEncoderRuntime ? { ...args, ...nativeContext } : { ...args, unloadAfter: true });
       check(signal);
       if (!object(output) || Object.keys(output).some(key => key !== 'prompt')) throw fail(422, 'The writing AI did not return a single video prompt. Your current prompt is unchanged.');
       run.prompt = text(output.prompt, 16000, 'video prompt', true, true).trim();
@@ -430,10 +465,10 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
       const engine = run.input.modelProvider === 'comfy' && args.modelId === run.input.modelId ? textEncoderRuntime : runtime;
       const { unloadAfter, ...nativeArgs } = args;
       if (engine === textEncoderRuntime) await captureBinding(nativeContext.environmentId, nativeContext.executionBinding);
-      const output = await engine.generate(engine === textEncoderRuntime ? {
+      const output = paid ? await askPaid(run.input.modelId, { ...args, schema: modelSchema }) : await engine.generate(engine === textEncoderRuntime ? {
         ...nativeArgs, schema: modelSchema, ...nativeContext,
       } : { ...args, schema: modelSchema });
-      if (Array.isArray(output?.candidates) && output.candidates.some(candidate => !modelSchema.properties.candidates.items.properties.approachId.enum.includes(candidate?.approachId))) throw outputError('The local AI returned an invalid video plan identity.');
+      if (Array.isArray(output?.candidates) && output.candidates.some(candidate => !modelSchema.properties.candidates.items.properties.approachId.enum.includes(candidate?.approachId))) throw outputError('The AI returned an invalid video plan identity.');
       return planIdentities(output, STORED_PLAN_IDS);
     };
     const recordFailure = (error, modelId) => {
@@ -460,7 +495,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
         check(signal);
         recordFailure(error, modelId);
         if (!error.retryableOutput && error.code !== 'invalid-ai-output') throw error;
-        if (image && error.code === 'video-ideas-display-language' && localizationModelId) {
+        if (image && !paid && error.code === 'video-ideas-display-language' && localizationModelId) {
           const originals = normalize(output, { ...run.input, language: undefined });
           run.phase = 'localizing'; run.correctionModelId = localizationModelId; run.correctionAttempted = true; save(run);
           try {
@@ -492,19 +527,25 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
     const executionEnvironmentId = input.executionEnvironmentId || input.environmentId;
     const state = await modelState(executionEnvironmentId); assertOpen();
     const models = availableModels(state), referenceMode = input.mode === 'reference', imageMode = input.mode === 'image' || referenceMode && input.referenceSourceIds.length > 0;
-    const selectedModel = input.modelId === undefined ? imageMode ? models.imageModel : models.textModel : state.models?.find(model => model.id === input.modelId);
+    const paid = Boolean(input.brain) && input.brain !== 'local';
+    if (paid) {
+      const chosen = chooseBrain && askBrain ? await chooseBrain() : null; assertOpen();
+      if (!chosen?.connected?.includes(input.brain)) throw fail(409, `${PAID_NAMES[input.brain]} is not signed in on this computer. Sign in again or choose another AI in the settings.`);
+      if (imageMode && !models.reader) throw fail(409, 'Prepare the local image analysis model in Prompt AI first. It reads the picture on this computer, and only its words are sent.');
+    }
+    const selectedModel = paid ? { id: input.brain, name: PAID_NAMES[input.brain], provider: 'paid', installed: true } : input.modelId === undefined ? imageMode ? models.imageModel : models.textModel : state.models?.find(model => model.id === input.modelId);
     if (input.modelId !== undefined && !selectedModel) {
       if (input.modelId.startsWith('comfy-te-')) throw fail(409, state.textEncoders?.reason || 'Refresh the AI models for the current ComfyUI environment.');
       throw fail(400, 'Choose an AI model from the supported local catalog.');
     }
     const native = selectedModel?.provider === 'comfy';
     const trial = native && selectedModel.compatibility === 'unverified';
-    if (imageMode && selectedModel && !trial && !selectedModel.vision) throw fail(400, 'Choose an image-capable AI model for a starting image.');
+    if (!paid && imageMode && selectedModel && !trial && !selectedModel.vision) throw fail(400, 'Choose an image-capable AI model for a starting image.');
     if (native && (!selectedModel.available || selectedModel.environmentId !== executionEnvironmentId)) throw fail(409, state.textEncoders?.reason || 'Start the selected ComfyUI environment before using its text encoder.');
     if (native && input.lastSourceId && !selectedModel.supportsEndingFrame) throw fail(400, 'This ComfyUI text encoder cannot analyze both starting and ending frames. Choose a model that supports both frames.');
     if (native && referenceMode && input.referenceSourceIds.length > 1 && !selectedModel.supportsEndingFrame) throw fail(400, 'This ComfyUI text encoder cannot analyze multiple references together. Choose a model with native image-batch support.');
-    if (!native && referenceMode && input.referenceSourceIds.length > 6) throw fail(400, 'The app local AI can analyze at most six images per request. Choose a Comfy text encoder with image-batch support to analyze seven to nine references; video generation still supports nine.');
-    if ((!native && !models.engineReady) || !selectedModel?.installed || (imageMode && !trial && !selectedModel.vision?.installed)) throw fail(409, imageMode ? 'Prepare the selected local image analysis model in Prompt AI before composing video ideas.' : 'Prepare the selected local AI writer in Prompt AI before composing video ideas.');
+    if (!native && !paid && referenceMode && input.referenceSourceIds.length > 6) throw fail(400, 'The app local AI can analyze at most six images per request. Choose a Comfy text encoder with image-batch support to analyze seven to nine references; video generation still supports nine.');
+    if (!paid && ((!native && !models.engineReady) || !selectedModel?.installed || (imageMode && !trial && !selectedModel.vision?.installed))) throw fail(409, imageMode ? 'Prepare the selected local image analysis model in Prompt AI before composing video ideas.' : 'Prepare the selected local AI writer in Prompt AI before composing video ideas.');
     const executionBinding = native ? await captureBinding(executionEnvironmentId, input.executionBinding) : undefined;
     assertOpen();
     const source = input.mode === 'image' ? await sourceImage(readSourceImage, input) : null; assertOpen();
@@ -528,6 +569,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
     if (mediaSummary.length) input.mediaReferenceSummary = mediaSummary;
     input.modelId = selectedModel.id;
     input.modelName = selectedModel.name || selectedModel.id;
+    if (paid) input.modelProvider = 'paid';
     if (native) {
       input.modelProvider = 'comfy';
       input.modelFilename = selectedModel.filename;
@@ -564,7 +606,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
     const kind = baseCandidate ? 'revision' : input.operation === 'prompt' ? 'prompt' : 'ideas';
     const localizationModel = (state.selectedModelIds || state.defaultModelIds || []).map(id => state.models.find(model => model.id === id)).find(model => model?.installed && !model.vision) || state.models.find(model => model.installed && !model.vision);
     const images = referenceMode ? references.length ? { references: references.map(reference => reference.image) } : null : ending ? { first: source.image, last: ending.image } : source?.image || null;
-    return { work: (run, signal) => execute(run, images, signal, localizationModel?.id, nativeContext),
+    return { work: (run, signal) => execute(run, images, signal, localizationModel?.id, nativeContext, models.reader?.id),
       run: { kind, input, ...(baseCandidate ? { baseCandidate: clone(baseCandidate) } : {}), candidates: [], totalStages: kind === 'ideas' ? 3 : 1, diversityRepairAttempts: 0 } };
   });
   async function start(body) {
@@ -595,7 +637,7 @@ export async function createVideoIdeasService({ dataDir, runtime, textEncoderRun
   async function status(environmentId) {
     if (environmentId !== undefined && !identity(environmentId)) throw fail(400, 'Choose a valid ComfyUI environment for text encoder models.');
     assertOpen(); const state = await modelState(environmentId); assertOpen(); const ready = availableModels(state);
-    return clone({ runtime: state, textReady: ready.textReady, imageReady: ready.imageReady, textModelId: ready.textModel?.id || '', imageModelId: ready.imageModel?.id || '', ...(state.textEncoders ? { textEncoders: state.textEncoders } : {}), ...runs.overview() });
+    return clone({ runtime: state, textReady: ready.textReady, imageReady: ready.imageReady, readerReady: Boolean(ready.reader), textModelId: ready.textModel?.id || '', imageModelId: ready.imageModel?.id || '', ...(state.textEncoders ? { textEncoders: state.textEncoders } : {}), ...runs.overview() });
   }
   const routes = {
     'GET /status': async ({ query }) => ({ data: await status(query?.get?.('environmentId') ?? query?.environmentId) }),

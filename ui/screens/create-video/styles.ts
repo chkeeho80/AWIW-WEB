@@ -97,7 +97,7 @@ export const videoStyles=css`
   .tools button{height:35px;font-size:var(--font-size-create-add);color:var(--create-muted);transition:color var(--duration-fast),opacity var(--duration-base)}
   .tools button:is(:hover:enabled,[aria-expanded=true]){color:var(--create-paper)}
   .sentence:has(.dial:is(:hover,:has(:focus-visible))) .tools{opacity:.22}
-  /* Split into moves: a line as long as the video, with a light passing over it in the real time. */
+  /* Split by seconds: a line as long as the video, with a light passing over it in the real time. */
   .beats{position:relative;display:flex;gap:18px;margin:14px 28px 12px 90px;transition:opacity var(--duration-base)}
   .beats[data-busy]{opacity:.5}
   .beat{display:grid;gap:5px;align-content:start;min-width:0;padding-top:13px;position:relative}
@@ -120,7 +120,6 @@ export const videoStyles=css`
   .tray header button:hover:enabled{color:var(--create-paper)}
   .tray header i{flex:1}
   .tray header :is(button,label){white-space:nowrap}
-  .tray header select{height:32px;padding-block:0;border:0;background-color:var(--create-line);max-width:190px}
   .tray strong{color:var(--create-paper);font-size:var(--font-size-create-add)}
   .tray .choices{--choices-on:var(--create-word)}
   .tray p{margin:4px 0 10px;color:var(--create-muted)}

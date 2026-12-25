@@ -60,9 +60,9 @@ export class VideoWords{
       ${plan?html`<button @click=${()=>{this.sending=!this.sending;this.host.repaint()}}>${this.sending?k('보낼 글 접기','Hide what is sent'):k('보낼 글 보기','See what is sent')}</button>`:html`
         ${ideas.canUndo&&!closed?html`<button @click=${()=>ideas.apply()}>${k('되돌리기','Undo')}</button>`:nothing}
         <button aria-expanded=${this.open==='ideas'} ?disabled=${closed} @click=${()=>this.toggle('ideas')}>${k('아이디어','Ideas')}</button>`}
-      ${s.working&&!plan?html`<button class="working" @click=${()=>s.cancel()}><span>${k('푸는 중…','Splitting…')}</span> ${k('멈추기','Stop')}</button>`:
+      ${s.working&&!plan?html`<button class="working" @click=${()=>s.cancel()}><span>${k('나누는 중…','Splitting…')}</span> ${k('멈추기','Stop')}</button>`:
         plan?html`<button ?disabled=${closed||s.working} @click=${()=>s.gather()}>${k('한 문장으로','One sentence again')}</button>`:
-        html`<button class="unfold" ?disabled=${closed||!s.draft.prompt.trim()} @click=${()=>void s.motion(s.words).catch(s.fail)}>${k('동작으로 풀기','Split into moves')}</button>`}</span>`;
+        html`<button class="unfold" ?disabled=${closed||!s.draft.prompt.trim()} @click=${()=>void s.motion(s.words).catch(s.fail)}>${k('초별로 나누기','Split by seconds')}</button>`}</span>`;
   }
   /** The three moves on a line as long as the video; a light passes over it in the real time. */
   moves(){
@@ -84,11 +84,10 @@ export class VideoWords{
       ai.apply(row,true);this.close();
     };
     return html`<section class="tray" data-ideas><header><strong>${k('영상 아이디어','Video ideas')}</strong>
-        ${ai.options.some(m=>ai.compatible(m))?html`<select aria-label="AI" ?disabled=${ai.busy} @change=${(e:Event)=>ai.select(input(e))}>
-          ${ai.options.map(m=>html`<option value=${m.id} ?selected=${m.id===ai.selected} ?disabled=${!ai.compatible(m)}>${m.name||m.id}</option>`)}</select>`:nothing}
+        ${ai.model?html`<small>${ai.model.provider==='paid'?ai.model.name:k('이 PC의 AI','Local AI')}</small>`:nothing}
         ${s.draft.mode==='text'?nothing:html`<label class="switch soft"><input type="checkbox" role="switch" ?disabled=${ai.busy} .checked=${live(!!ai.row?.usePrompt)}
           @change=${(e:Event)=>ai.edit(idea,(e.target as HTMLInputElement).checked)}>${k('적은 글도 함께','Use my words too')}</label>`}<i></i>
-        ${ai.foreign?html`<span>${k('다른 작업에서 AI를 쓰고 있어요','AI is in use by another work')}</span>`:ai.busy?html`<span>${k('떠올리는 중…','Thinking…')}</span><button @click=${()=>ai.cancel()}>${k('멈추기','Stop')}</button>`:
+        ${ai.foreign?html`<span>${k('다른 작업에서 AI를 쓰고 있어요','AI is in use by another work')}</span>`:ai.busy?html`<span>${ai.phase==='reading'?k('그림을 읽는 중…','Reading the picture…'):k('떠올리는 중…','Thinking…')}</span><button @click=${()=>ai.cancel()}>${k('멈추기','Stop')}</button>`:
           ai.needsSetup?html`<button @click=${async()=>{
             const {signal}=s;
             try{await openLocalAi(signal);if(!signal.aborted)await ai.refresh()}catch(error){s.fail(error)}
@@ -101,7 +100,7 @@ export class VideoWords{
       <div class="tips" ?data-busy=${ai.busy}>
         ${ai.recovered?html`<article><button @click=${()=>{ai.useRecovered();this.close()}}><b>${k('이전 제안','Earlier suggestion')}</b>${ai.recovered}</button></article>`:nothing}
         ${ai.ideas.map((row,i)=>keyed(row,html`<article style=${`--n:${i}`}><button title=${[row.prompt,...(row.beats||[]).map(b=>b.description)].join('\n')} ?disabled=${!s.canEdit()||ai.busy} @click=${()=>take(row)}><b>${row.title}</b><span>${row.summary||row.prompt}</span></button>
-          <small>${ai.credit(row)} ${ai.revisable(row)&&ai.ready&&!ai.changed(row)?html`<button class="fix" ?disabled=${ai.busy} @click=${()=>{this.fixing=this.fixing===row.id?'':row.id;this.host.repaint()}}>${k('고쳐 받기','Ask for a change')}</button>`:nothing}</small>
+          <small>${ai.credit(row)===ai.model?.name?nothing:ai.credit(row)} ${ai.revisable(row)&&ai.ready&&!ai.changed(row)?html`<button class="fix" ?disabled=${ai.busy} @click=${()=>{this.fixing=this.fixing===row.id?'':row.id;this.host.repaint()}}>${k('고쳐 받기','Ask for a change')}</button>`:nothing}</small>
           ${this.fixing===row.id?html`<input class="say" maxlength="2000" aria-label=${k('고칠 점','Change')} placeholder=${k('고칠 점을 적고 Enter','What to change, then Enter')} ?disabled=${ai.busy}
             @keydown=${(e:KeyboardEvent)=>{const words=input(e).trim();if(e.key==='Enter'&&!e.isComposing&&words){this.fixing='';void ai.generate('revision',words,row)}}}>`:nothing}</article>`))}
         ${ai.ideas.length||ai.busy||ai.recovered?nothing:html`<p>${ai.ready?s.draft.mode==='text'&&!own&&!idea?k('바라는 점이나 장면을 한 줄 적으면 세 가지로 풀어 줘요','Write a line above or in the box, and it becomes three ideas'):'':ai.error?'':k('쓸 수 있는 AI와 그림을 확인해 주세요','Check the available AI and the pictures')}</p>`}
