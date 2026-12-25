@@ -31,6 +31,8 @@ type ModelRequest = {
   /** What it is chosen for: where that stands, what it shows, and its shape (width over height). */
   from: { element: HTMLElement; picture?: string; title: string; ratio?: number };
   use(answer: ModelAnswer): void;
+  /** Only which model is asked: no numbers, and it is not kept under a name from here. */
+  only?: boolean;
   /** The models kept by the person changed. */
   kept?(): void;
 };
@@ -250,7 +252,7 @@ class ModelChooser extends AskWindow<void> {
   #about() {
     const choice = this.#chosen, middle = this.#middle;
     if (!choice || !middle) return this.error ? html`<h1>${tr('failed')}</h1><p>${this.error}</p><div class="acts"><button type="button" class="go" @click=${() => this.#read()}>${tr('again')}</button></div>` : html`<h1>${tr(this.list ? 'none' : 'loading')}</h1>`;
-    const { kind, loras } = this.request, plain = kind !== 'edit', ready = usable(choice), inUse = middle === this.#now, changed = this.added.length > 0 || (['steps', 'cfg'] as const).some(key => this.values[key] !== (inUse ? this.#set[key] : undefined)), keeps = !choice.preset || this.added.length > 0 || Object.values(this.values).some(Number.isFinite), sub = [choice.version, choice.family, choice.bytes ? (choice.bytes / 1e9).toFixed(1) + 'GB' : '', kind === 'video' && choice.recipes?.length === 1 && choice.recipes[0] in VIDEO_WAYS ? tr('way_' + choice.recipes[0]) : ''];
+    const { kind, loras, only } = this.request, plain = kind !== 'edit' && !only, ready = usable(choice), inUse = middle === this.#now, changed = this.added.length > 0 || (['steps', 'cfg'] as const).some(key => this.values[key] !== (inUse ? this.#set[key] : undefined)), keeps = !choice.preset || this.added.length > 0 || Object.values(this.values).some(Number.isFinite), sub = [choice.version, choice.family, choice.bytes ? (choice.bytes / 1e9).toFixed(1) + 'GB' : '', kind === 'video' && choice.recipes?.length === 1 && choice.recipes[0] in VIDEO_WAYS ? tr('way_' + choice.recipes[0]) : ''];
     return html`${choice.preset ? html`<textarea class="name" rows="1" maxlength="60" aria-label=${tr('rename')} .value=${live(choice.name)} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); (event.target as HTMLElement).blur(); } }}
           @change=${(event: Event) => void this.#rename(middle, (event.target as HTMLTextAreaElement).value.replace(/\s+/g, ' ').trim())}></textarea>` : html`<h1>${modelTitle(choice)}</h1>`}
       <p>${choice.engine === '' ? tr('autoNote') : sub.filter(Boolean).join(' · ')}</p>

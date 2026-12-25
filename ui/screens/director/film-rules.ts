@@ -21,7 +21,6 @@ export function filmTimeLeft(rows: { made: boolean; took?: number; since?: strin
 
 /** The pictures of a place offered to choose from ("장소 · 안 A"), on a board made before a short was planned by its cuts. */
 export function lookCards(desk: Desk) { return desk.board!.nodes.filter(card => card.kind === 'image' && desk.view.live(card) && LOOK.test(card.title || '') && !/^\s*\(/.test(card.title)); }
-export const cutName = (title = '') => title.replace(/^(?:C\d{1,3}[a-z]?\s*[·:.-]?\s*|\d{1,2}\s+)/i, '') || title;
 
 /** What the film is called and what happens in a cut: from the plan of a short (shared/canvas-short.js), or on an older board from the AI's text cards. */
 export function storyOf(desk: Desk): { title: string; of: (card: Card) => string | undefined } {

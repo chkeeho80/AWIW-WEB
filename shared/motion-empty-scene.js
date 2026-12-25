@@ -2,7 +2,8 @@ import { logicalRect } from './ui-rect.js';
 // Motion's empty stage: two pools of light on a floor. Where the movement is still missing, a skeleton of light dances;
 // where the person is still missing, a warm figure follows the same dance a moment later, and light runs from one to
 // the other. A chosen input stands in its own frame instead, and the light still runs between the two places.
-// The canvas reads the frames' live positions every frame, so it glides with them when the workbench moves.
+// With both chosen the light is all that is left: it pours from the video to the person, and into the person while the
+// new video is made. The canvas lies over the frames and reads their live positions every frame, so it glides with them.
 
 // Poses: head, neck, l elbow, l hand, r elbow, r hand, hip, l knee, l foot, r knee, r foot (x right, y up from the floor, in figure heights).
 const POSES = [
@@ -29,12 +30,13 @@ const PALETTE = {
 
 /** root: the workbench element (.cmw). Returns { update(step), stop() }. */
 export function mountMotionScene(root) {
-  const layer = root.querySelector('[data-cmw-scene]'), canvas = layer?.querySelector('canvas');
+  const layer = root.querySelector('[data-cmw-scene]'), canvas = root.querySelector('[data-cmw-light]');
   if (!canvas) return { update() {}, stop() {} };
   const ctx = canvas.getContext('2d'), html = document.documentElement;
   const floorEl = layer.querySelector('.cmw-floor'), beams = { ref: layer.querySelector('[data-beam=ref]'), base: layer.querySelector('[data-beam=base]') };
-  const particles = Array.from({ length: 70 }, (_, i) => ({ u: i / 70, s: .5 + Math.random() * .6, o: Math.random() * 6.28 }));
-  let frame = 0, stillTimer, on = false, W = 0, H = 0;
+  const grain = (_, i) => ({ u: i / 70 % 1, s: .5 + Math.random() * .6, o: Math.random() * 6.28, y: Math.random() * 2 - 1, r: .9 + Math.random() * 1.4 });
+  const particles = Array.from({ length: 70 }, grain), poured = Array.from({ length: 240 }, grain);
+  let frame = 0, stillTimer, on = false, making = false, W = 0, H = 0;
   const reduced = () => html.dataset.motion === 'reduced';
 
   // Each place: the centre line, where its floor is, how tall the figure stands, and whether it is still open (no input).
@@ -44,7 +46,7 @@ export function mountMotionScene(root) {
     const box = logicalRect(root), r = logicalRect(el), label = el.querySelector('.cmw-spotlabel');
     const open = Boolean(label), x = r.left - box.left + r.width / 2, top = r.top - box.top;
     const floor = open ? logicalRect(label).top - box.top - 16 : r.bottom - box.top;
-    return { open, x, top, floor, mid: top + r.height / 2, edge: kind === 'ref' ? r.right - box.left : r.left - box.left, h: Math.max(90, Math.min(320, (floor - top) / 1.14)) };
+    return { open, x, top, floor, w: r.width, tall: r.height, mid: top + r.height / 2, edge: kind === 'ref' ? r.right - box.left : r.left - box.left, h: Math.max(90, Math.min(320, (floor - top) / 1.14)) };
   }
   function size() {
     const dpr = devicePixelRatio || 1, w = root.clientWidth, h = root.clientHeight;
@@ -82,6 +84,17 @@ export function mountMotionScene(root) {
       ctx.beginPath(); ctx.arc(x, y, 1.6, 0, 7); ctx.fill();
     }
   }
+  // Wide where it leaves the video and where it reaches the person, narrow on the way.
+  function pour(t, ref, base, c) {
+    const x0 = ref.x + ref.w * (making ? .1 : .36), x1 = base.x - base.w * (making ? 0 : .34), y1 = base.top + base.tall * .42, wide = ref.tall * (making ? .24 : .13);
+    const from = c.cool.split(',').map(Number), to = c.warm.split(',').map(Number);
+    for (const q of poured) {
+      const u = (q.u + t * (making ? .2 : .1) * q.s) % 1, narrow = .28 + .72 * Math.abs(u * 2 - 1) ** 1.4;
+      const y = ref.mid + (y1 - ref.mid) * u - Math.sin(u * Math.PI) * ref.tall * .06 + q.y * wide * narrow + Math.sin(t * 1.6 + q.o) * 4;
+      ctx.fillStyle = `rgba(${from.map((v, i) => Math.round(v + (to[i] - v) * u))},${Math.sin(u * Math.PI) ** .8 * (making ? .95 : .7)})`;
+      ctx.beginPath(); ctx.arc(x0 + (x1 - x0) * u, y, q.r, 0, 7); ctx.fill();
+    }
+  }
   function draw(t) {
     size(); ctx.clearRect(0, 0, W, H);
     const ref = spot('ref'), base = spot('base'), c = PALETTE.dark;
@@ -93,17 +106,18 @@ export function mountMotionScene(root) {
     if (ref?.open) pool(ref, c.cool, c.glow); if (base?.open) pool(base, c.warm, c.glow);
     const now = motionPose(t), pl = ref?.open ? at(now, ref) : null, pr = base?.open ? at(motionPose(t - LAG), base) : null;
     if (pl) for (let k = 6; k >= 1; k--) skeleton(at(motionPose(t - k * .05), ref), ref, .035 * (7 - k), 0, c);
-    if (ref && base) stream(t, pl ? pl[1] : [ref.edge + 8, ref.mid], pr ? pr[1] : [base.edge - 8, base.mid], c);
+    if (ref && base && !ref.open && !base.open) pour(t, ref, base, c);
+    else if (ref && base) stream(t, pl ? pl[1] : [ref.edge + 8, ref.mid], pr ? pr[1] : [base.edge - 8, base.mid], c);
     if (pl) skeleton(pl, ref, 1, 10, c); if (pr) body(pr, base, c);
   }
   const loop = ms => { frame = 0; if (!on) return; draw(ms / 1000); if (!reduced() && !document.hidden) frame = requestAnimationFrame(loop); };
   const wake = () => { if (on && !frame && !document.hidden) frame = requestAnimationFrame(loop); };
   document.addEventListener('visibilitychange', wake);
   return {
-    // Called on every paint: runs while the page is empty, and once more to redraw a still pose when motion is reduced.
+    // Called on every paint: runs until there is a result, and once more to redraw a still pose when motion is reduced.
     update(step) {
       clearTimeout(stillTimer);
-      on = step === 'empty'; layer.classList.toggle('is-on', on);
+      on = ['empty', 'prep', 'running'].includes(step); making = step === 'running'; layer.classList.toggle('is-on', on); canvas.classList.toggle('is-on', on);
       if (!on) { cancelAnimationFrame(frame); frame = 0; return; }
       if (reduced()) {
         cancelAnimationFrame(frame);

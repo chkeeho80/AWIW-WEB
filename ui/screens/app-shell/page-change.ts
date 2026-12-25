@@ -20,14 +20,17 @@ async function drawn() {
   while (document.querySelector('#workspace-content [aria-busy="true"]') && Date.now() < until);
 }
 
-let latest = 0;
+// The change happens a moment after it is asked for, once the browser has its picture of the old page. One asked for meanwhile
+// is where the person wants to be: the one before it no longer happens, or it would come last and put its page over that one.
+let latest = 0, running: ViewTransition | undefined;
 export function changePage(kind: string, change: () => void) {
+  const mine = ++latest;
   if (!kind || motionReduced() || document.hidden || !document.startViewTransition) { change(); return; }
-  const mine = ++latest, root = document.documentElement;
+  const root = document.documentElement;
   root.dataset.routeMotion = kind;
-  const done = () => { if (mine === latest) delete root.dataset.routeMotion; };
-  const moving = document.startViewTransition(async () => { change(); await drawn(); });
+  const moving = running = document.startViewTransition(async () => { if (mine === latest) { change(); await drawn(); } });
+  const done = () => { if (moving === running) delete root.dataset.routeMotion; };
   moving.finished.then(done, done);
-  // Skipped by a newer change: the page itself has changed all the same.
+  // Skipped by a newer change: the page that one asks for is shown.
   moving.ready.catch(() => {}); moving.updateCallbackDone.catch(() => {});
 }

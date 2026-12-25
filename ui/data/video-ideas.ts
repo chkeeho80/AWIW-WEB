@@ -16,7 +16,7 @@ type Entry=Partial<History>&{
   single?:History&{prompt:string};revision?:History&{candidate:Idea};lastRunId?:string;undo?:{before:string;after:string};
 };
 type Target=Omit<History,'runId'>&{id:string;key:string;kind:string;baseRunId?:string;candidateId?:string;status:string};
-type Job={id:string;status:string;kind?:string;input:Record<string,string>};
+type Job={id:string;status:string;phase?:string;kind?:string;input:Record<string,string>};
 const base='/api/video/ideas';
 const invalid=()=>new Error(koEn('이 작업에 맞는 AI 응답을 확인하지 못했어요','No matching response for this scene'));
 const read=(s:VideoSession,key:string)=>{
@@ -37,7 +37,10 @@ export class VideoIdeas {
   private checked='';
   private shown='';
   private results=new Map<Idea,History&{mode:string}>();
-  options:Model[]=[];selected='';ideas:Idea[]=[];error='';
+  /** Reading the picture comes before the ideas when a signed-in AI writes them. */
+  phase='';
+  private options:Model[]=[];private local='';private reader=false;
+  ideas:Idea[]=[];error='';
   constructor(s:VideoSession,update:()=>void){
     this.s=s;this.update=update;
     this.cache=restoreVideoIdeas(read(s,STORAGE));this.records=this.cache.records;
@@ -60,17 +63,18 @@ export class VideoIdeas {
   private entry(){
     return this.records[this.key()]??={idea:'',usePrompt:false,candidates:[],revisionDrafts:{}};
   }
-  select(id:string){
-    if(!this.options.some(m=>m.id===id))return;
-    this.selected=id;
-    Object.assign(this.cache.modelChoices,{[this.s.draft.mode]:id});this.save();this.update();
+  /** The AI chosen in the settings answers here too. A signed-in one gets words only, so a picture needs the reader of this computer. */
+  get model():Model|undefined{
+    const s=this.s,writer=s.writers.find(w=>w.id===s.writer);
+    if(!writer)return this.options.find(m=>m.id===this.local&&this.compatible(m));
+    return s.draft.mode==='text'||this.reader?{id:writer.id,name:writer.name||writer.id,provider:'paid'}:undefined;
   }
-  compatible(m:Model){return !modelIssue(m,this.context())}
+  private compatible(m:Model){return !modelIssue(m,this.context())}
   get needsSetup(){
-    if(this.checked!==this.catalogKey()||this.options.some(m=>this.compatible(m)))return false;
-    return !this.options.length||this.options.some(m=>['modelNotPrepared','modelNeedsVision','textModelOnly'].includes(modelIssue(m,this.context())));
+    if(this.checked!==this.catalogKey()||this.model)return false;
+    return this.s.writer!=='local'||!this.options.length||this.options.some(m=>['modelNotPrepared','modelNeedsVision','textModelOnly'].includes(modelIssue(m,this.context())));
   }
-  get ready(){return this.checked===this.catalogKey()&&this.options.some(m=>m.id===this.selected&&this.compatible(m))}
+  get ready(){return this.checked===this.catalogKey()&&!!this.model}
   private catalogKey(){return JSON.stringify([this.key(),this.s.execution])}
   edit(idea:string,usePrompt:boolean){
     if(!this.key())return;
@@ -106,8 +110,9 @@ export class VideoIdeas {
     const status=await this.request(base+'/status?environmentId='+encodeURIComponent(env));
     if(serial!==this.serial||catalog!==this.catalogKey()||s.signal.aborted)return;
     this.options=availableModels(status,env);
-    const preferred=Reflect.get(this.cache.modelChoices,s.draft.mode)||(s.draft.mode==='text'?status.textModelId:status.imageModelId);
-    this.selected=this.options.find(m=>m.id===preferred)?.id||this.options.find(m=>this.compatible(m))?.id||'';
+    const preferred=s.draft.mode==='text'?status.textModelId:status.imageModelId;
+    this.reader=status.readerReady===true;
+    this.local=this.options.find(m=>m.id===preferred&&this.compatible(m))?.id||this.options.find(m=>this.compatible(m))?.id||'';
     this.checked=catalog;
     const match:Job|undefined=key&&[status.activeRun,...(status.runs||[])].find(j=>j&&opaque(j.id)&&identity(j.input)===key);
     this.foreign=active(status.activeRun)&&status.activeRun?.id!==match?.id;
@@ -183,7 +188,8 @@ export class VideoIdeas {
          target.model&&job.input.modelId!==target.model.id||
          target.kind==='revision'&&(job.input.baseRunId!==target.baseRunId||job.input.candidateId!==target.candidateId))throw invalid();
       if(!active(job))break;
-      this.target=target;this.cache.run={...target,baseRunId:target.baseRunId||'',candidateId:target.candidateId||'',phase:'',completedStages:0,status:job.status};this.save();
+      this.target=target;if(this.phase!==job.phase){this.phase=job.phase||'';this.update()}
+      this.cache.run={...target,baseRunId:target.baseRunId||'',candidateId:target.candidateId||'',phase:'',completedStages:0,status:job.status};this.save();
       await new Promise(resolve=>setTimeout(resolve,this.s.ctx.pollMs||1500));signal.throwIfAborted();
       job=(await this.request(base+'/runs/'+encodeURIComponent(target.id),undefined,signal)).run;
     }
@@ -198,11 +204,11 @@ export class VideoIdeas {
     this.show();
   }
   async generate(mode:'ideas'|'prompt'|'revision',instruction:string,candidate?:Idea){
-    const s=this.s,model=this.options.find(m=>m.id===this.selected);
+    const s=this.s,model=this.model;
     if(!s.canEdit()||s.working||this.busy||!model||!this.ready)return;
     const d=s.draft,before=d.prompt,task=this.task=new AbortController(),signal=task.signal;
     const prior=candidate&&this.results.get(candidate),entry=this.entry();
-    this.error='';this.update();
+    this.error='';this.phase='';this.update();
     try{
       if(mode==='revision'&&(!candidate||!prior||!this.revisable(candidate)||this.changed(candidate)||!instruction.trim()))throw invalid();
       if(d.mode==='text'&&!before.trim()&&!instruction.trim())throw invalid();
@@ -212,7 +218,7 @@ export class VideoIdeas {
       if(!key||d.referenceAudioSourceIds?.length||d.referenceVideoSourceIds?.length)throw invalid();
       if(mode!=='revision')entry.idea=instruction;
       const snap=snapshot({...ctx,prompt:before,idea:entry.idea,usePrompt:entry.usePrompt});
-      const body={modelId:model.id,...ctx,...(mode==='revision'?{baseRunId:prior!.runId,candidateId:candidate!.id,instruction}:
+      const body={...(model.provider==='paid'?{brain:model.id}:{modelId:model.id}),...ctx,...(mode==='revision'?{baseRunId:prior!.runId,candidateId:candidate!.id,instruction}:
         {idea:instruction,prompt:mode==='prompt'||d.mode==='text'||entry.usePrompt?before:''})};
       const binding=model.provider==='comfy'||model.id.startsWith('comfy-te-')?composerEnvironmentBinding(s.environments,s.execution):null;
       const suffix=mode==='revision'?'/revisions':mode==='prompt'?'/prompts':'/runs';

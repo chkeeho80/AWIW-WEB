@@ -135,6 +135,7 @@ MODEL_INPUT_ALIASES = (
     "base_model",
     "unet",
     "diffusion_model",
+    "model1",
 )
 MODEL_FILENAME_ALIASES = (
     "ckpt_name",

@@ -138,8 +138,6 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       const names={rename:['Model renamed','모델 이름 변경'],move:['Model moved','모델 이동'],quarantine:['Model moved to recovery','모델 복구함 이동'],restore:['Model restored','모델 복구']};
       const titles=names[j.action]||['Model file operation','모델 파일 작업'];
       item={id:activityId('model-operation:'+j.id),domain:'assets',action:j.action,titleEn:titles[0],titleKo:titles[1],target:j.files?.[0]?.from||j.modelId,status:status(j.status),createdAt:j.createdAt,updatedAt:j.updatedAt,route:route('assets','models'),detail:{facts:(j.files||[]).slice(0,20).flatMap(f=>[fact('From','이전 위치',f.from),fact('To','변경 위치',f.to)]),errors:errors(j.error),message:text((j.warnings||[]).join('\n')),operationId:j.id}};
-    } else if(event.kind==='video-export'){
-      item={id:activityId('video-export:'+j.id),domain:'comfy',action:'video-export',titleEn:'Video export',titleKo:'영상 내보내기',target:j.name,status:j.status==='exporting'?'running':status(j.status),createdAt:j.createdAt,updatedAt:j.finishedAt||j.createdAt,finishedAt:j.finishedAt,route:route('composer','video'),controls:[],detail:{facts:[fact('Work','작업',j.name),fact('Environment','환경',j.environmentName||j.environmentId)],errors:errors(j.error),environmentId:j.environmentId}};
     } else if(event.kind==='comfy-job'||event.kind==='comfy-runtime'){
       const runtime=event.kind==='comfy-runtime',execution=j.kind==='execution'||j.mcpImageRequest===true||j.mcpComposerRequest===true,state=j.activityUnverified&&ACTIVE.has(status(j.status))?'interrupted':!runtime&&execution&&['submitting','unknown'].includes(j.status)?j.status==='submitting'?'queued':'running':status(j.status||j.state),controls=[];
       const operation=runtime?{facts:[],errors:errors(j.error)}:comfyOperationDetail(j,state);
@@ -181,12 +179,6 @@ export async function createActivityService({dataDir,clock=()=>Date.now(),pollMs
       if(event.kind==='comfy-job'&&j.kind==='execution'){
         item.progress=executionProgress(j);
         if(j.progress?.status==='disconnected')item.observationStatus='disconnected';
-      }
-      if(event.kind==='video-export'){
-        // Only the export's actual frame counter can give this stage a gauge.
-        item.progress=progress(j.progress?.completedFrames,j.progress?.frameCount,'frames');
-        const phase=j.progress?.stage||j.progress?.phase;
-        if(typeof phase==='string'&&phase)item.phase=phase;
       }
       if(event.kind==='comfy-model-download'||event.kind==='civitai'&&j.kind==='download'){
         if(['builtin','aria2'].includes(j.transfer?.engine))item.transfer={engine:j.transfer.engine,resumed:j.transfer.resumed===true};

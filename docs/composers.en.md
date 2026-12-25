@@ -26,8 +26,8 @@ A blank work you never touched is not saved. After a lost connection, check whet
 ## Video
 
 1. Choose a model: Wan 2.2, LTX 2.3, MiniMax H3 or FastH3 Omni. What each accepts (start picture, end picture, references, sound) depends on the model.
-2. Under **Where the video starts**, choose **From a picture** (recommended) or **From words**. Pick a picture from the Library, your recent pictures, favourites or a file.
-3. Write what happens in one line and press **Split into moves**. An AI turns it into three timed moves with camera and sound, using only the things you listed as being in the picture. Press a line to change it, or **Edit the sentence myself**.
+2. Write what happens in one line. Put a picture in and the video starts from it; without one it starts from the words alone.
+3. Out of ideas? **Ideas** suggests three. **Split by seconds** turns your line into three timed moves. Each move can be changed, and **One sentence again** goes back. The **Writing AI** in the settings does both. Even with a signed-in AI, a picture is read on this PC and only the words are sent.
 4. Set length, size, sound and LoRAs, then press **Generate video**.
 
 A model that accepts a long length does not promise good results at that length. Upscaling a finished video is offered after generation; it can also be done later in **Edit → Video**.
@@ -45,13 +45,13 @@ Before making, local AI does the hard parts and shows each step: cutting out the
 
 ## Music
 
-1. Choose YuE2 or ACE-Step 1.5 Turbo.
-2. Write the style and the lyrics yourself, or ask the AI for drafts. With ACE-Step, empty lyrics give an instrumental.
-3. Press **Generate music** and listen. The stage can show the lyrics while it plays.
+1. Choose a story beside the record, or write your own in the box. A story brings a fitting genre, voice and mood; words you chose yourself stay. **Have AI write some** gives new stories with their lyrics.
+2. Press **Have them written** for lyrics by an AI, or **Write them** to open the notebook. The writing AI and the model (YuE2 or ACE-Step 1.5 Turbo) are in **All settings**. Empty lyrics give an instrumental.
+3. Press **Make it** and listen. The stage can show the lyrics while it plays.
 
 YuE's length is a maximum; ACE-Step's is a target. A full set of lyrics and a clean ending are not guaranteed, so listen before keeping a song.
 
-With a compatible ACE-Step setup, **Edit audio · Repaint** makes a section again or extends the ending, and saves the result as a new file without touching the original. Details (Korean): [Music Repaint](music-repaint.md).
+With a compatible ACE-Step setup, **Repaint** in the settings makes a section again or extends the ending, and saves the result as a new file without touching the original. Details (Korean): [Music Repaint](music-repaint.md).
 
 ## Voice
 

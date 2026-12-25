@@ -18,9 +18,9 @@ export const workStyles = css`
   @keyframes sweep { from { left: 0; } to { left: 68%; } }
   :host-context([data-motion=reduced]) .track i { animation: none; transition: none; }
 
-  /* On the island the line hangs at the bottom edge, under the arrow as well. */
+  /* On the island the line hangs at the bottom edge. */
   :host-context([data-ui-viewport]:not([data-ui-viewport=mobile])) {
-    & a { padding: 0 44px 0 60px; }
+    & a { padding: 0 16px 0 60px; }
     & .track { position: absolute; left: 60px; right: 16px; top: 48px; margin: 0; }
   }
 `;

@@ -8,8 +8,8 @@ export function outputSubfolder(kind:'image'|'music'|'voice'|'video',root:string
 }
 
 type PictureRow={id:string;name:string;mediaType?:string;availability?:string;width:number;height:number};
-export async function recentPictures(request:(url:string)=>Promise<{items?:PictureRow[]}>,favorite=false){
-  const list=await request('/api/gallery/images?limit=40&mediaType=image'+(favorite?'&favorite=true':''));
+export async function recentPictures(request:(url:string)=>Promise<{items?:PictureRow[]}>){
+  const list=await request('/api/gallery/images?limit=40&mediaType=image');
   return (list.items||[]).filter(row=>/^[\w-]+$/.test(row.id)&&row.availability!=='missing'&&row.width>0&&row.height>0&&row.mediaType!=='video'&&row.mediaType!=='audio');
 }
 

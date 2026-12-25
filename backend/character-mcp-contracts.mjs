@@ -19,7 +19,7 @@ export const characterMcpSchemas=Object.freeze({
   cover:z.strictObject({characterId:id,add:z.strictObject({assetId:id,theme:z.enum(['normal','fun','sensual'])}).optional(),use:z.union([id,z.literal('')]).optional()}),
   update:z.strictObject({characterId:id,grow:z.literal(true).optional().describe('Grow a person a canvas cast for itself into a character of the app, as "Grow into a character" on the canvas does.'),name:name.optional(),appearance:appearance.optional(),environmentId:id.optional(),recipeId:z.enum(CHARACTER_RECIPE_IDS).optional(),prompt:text(8000).optional(),generation:generation.optional()}).refine(value=>Object.keys(value).length>1,'Choose at least one character field to update.'),
   candidate:z.strictObject({...job,environmentId:id}),
-  reference:z.strictObject({...job,environmentId:id,role,prompt:text(8000).optional(),generation:generation.optional()}),
+  reference:z.strictObject({...job,environmentId:id,role,prompt:text(8000).optional(),wish:text(1000).optional().describe('What is wished for in this one picture, in the words of the person. It is said before the prompt of the view and is not kept.'),generation:generation.optional()}),
   job:z.strictObject(job),
   save:z.strictObject({...job,fileIndex:z.number().int().min(0).max(99).optional()}),
   identity:z.strictObject({characterId:id,assetId:id}),

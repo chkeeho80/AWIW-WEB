@@ -1,6 +1,6 @@
 // Transport byte limits only. Owner field validation and request admission stay
 // with their existing services. Large media caps come from those owners.
-export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, voiceUploadJsonLimit = audioUploadJsonLimit, postprocessingJsonLimit } = {}) {
+export function requestJsonBodyLimit(pathname, { voiceUploadJsonLimit, postprocessingJsonLimit } = {}) {
   if (pathname === '/api/youtube/client/import') return 2 * 32 * 1024 + 1024;
   // Exact/specialized routes precede broader families. These were previously
   // selected separately at readJson(), overriding the general route policy.
@@ -31,7 +31,6 @@ export function requestJsonBodyLimit(pathname, { audioUploadJsonLimit, voiceUplo
   if (pathname === '/api/settings/downloads') return 256 * 1024;
   if (pathname === '/api/settings/civitai') return 32 * 1024;
   if (pathname === '/api/music/ai/runs') return 512 * 1024; // 50000 characters of lyrics in any script
-  if (/^\/api\/comfy\/environments\/[^/]+\/video\/audio\/sources$/.test(pathname)) return audioUploadJsonLimit;
   if (/^\/api\/comfy\/environments\/[^/]+\/video\/sources$/.test(pathname)) return Math.ceil(64 * 1024 * 1024 / 3) * 4 + 16384;
   if (/^\/api\/asset-(?:moves|deletions)\//.test(pathname)) return 256 * 1024;
   if (/^\/api\/(model-sources|gallery\/sources)\/batch$/.test(pathname)) return 4 * 1024 * 1024;

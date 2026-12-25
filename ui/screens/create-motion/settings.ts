@@ -1,69 +1,38 @@
-import {stageIcon} from '../../parts/create/stage.ts';
 import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
+import {koEn as k} from '../../../shared/i18n.js';
 import {motionText as tr} from '../../../shared/locales/composer-motion.js';
-import {FPS,LENGTHS,SWAP_LENGTHS} from '../../../shared/motion-authoring.js';
-import type {SettingsDeck} from '../../parts/create/settings-deck.ts';
+import {FPS} from '../../../shared/motion-authoring.js';
+import {choices} from '../../parts/choices.ts';
+import {slider} from '../../parts/create/slider.ts';
 import type {MotionSession} from '../../data/create-motion.ts';
 
-import {createDial} from '../../../shared/settings-dial.js';
-import {t} from '../../../shared/i18n.js';
-import '../../../shared/locales/settings-deck.js';
-
-const sd=(key:string)=>t('settingsDeck.'+key);
-
-export class MotionSettings{
-  private dial=createDial({commitOnRelease:true,format:(v:number)=>String(Number(v.toFixed(1)))});
-  view(s:MotionSession,deck:SettingsDeck){
-    const p=s.project,d=s.state.draft,swap=p.swapOn(),cat=p.wayCat(),ready=!!cat?.ready;
-    const pace=d.swapPace==='fast'?'fast':'detail',seconds=p.usedSeconds(d.seconds);
-    const lengths=swap?SWAP_LENGTHS:LENGTHS;
-    const stops=lengths.includes(d.seconds)?lengths:[...lengths,d.seconds].sort((a,b)=>a-b);
-    this.dial.update({label:sd('length'),unit:sd('seconds'),value:d.seconds,stops,min:stops[0],max:stops.at(-1),
-      onCommit:(next:number)=>p.number('seconds',next)});
-    const chips=[
-      {section:'way',body:html`<i class="ready" ?data-on=${ready}></i>${tr(swap?'waySwap':'wayMove')}`},
-      {section:'engine',body:swap?'H3 Ref2VA':'SCAIL-2'},
-      {section:swap?'size':'engine',body:tr(swap?(pace==='fast'?'paceFast':'paceDetail'):d.quality)},
-      ...swap?[]:[{section:'size',body:d.width+' × '+d.height}],
-      {section:'size',body:Math.round(seconds*10)/10+' s'},{section:'save',body:'MP4'}];
-    const segment=(field:string,items:string[],current:string)=>html`<div class="segments">
-      ${items.map(id=>html`<button data-seg=${field} data-value=${id} aria-pressed=${id===current}
-        @click=${()=>p.segment(field,id)}>${tr(field==='swapPace'?id==='fast'?'paceFast':'paceDetail':id)}</button>`)}</div>`;
-    const toggle=(name:keyof typeof d.options,key:string)=>html`<button role="switch" class="toggle" data-opt=${name}
-      aria-checked=${d.options[name]} title=${tr(key+'Hint')}
-      @click=${()=>{d.options[name]=!d.options[name];s.changed()}}><i></i>${tr(key)}</button>`;
-    const size=(key:'width'|'height')=>html`<label>${tr(key)}
-      <input type="number" data-num=${key} step="32" min="256" max="1280" .value=${live(String(d[key]))}
-        @change=${(e:Event)=>{const field=e.currentTarget as HTMLInputElement;
-          p.number(key,field.valueAsNumber);field.value=String(d[key])}}></label>`;
-    const way=(id:string,key:string)=>html`<button data-seg="engine" data-value=${id} aria-pressed=${d.engine===id}
-      @click=${()=>p.segment('engine',id)}><b>${stageIcon(id==='scail'?'activity':'shuffle')} ${tr(key)}</b><small>${tr(key+'Hint')}</small></button>`;
-    const mode=swap?segment('swapPace',['detail','fast'],pace):segment('quality',['fast','quality'],d.quality);
-    const body=html`<div class="options">
-      <section data-section="way"><div class="methods" role="group" aria-label=${tr('way')}>
-        ${way('scail','wayMove') }${way('swap','waySwap')}</div></section>
-      <section class="model" data-section="size">
-        ${swap?nothing:html`<div class="shape" role="group" aria-label=${sd('shape')}>
-          ${['portrait','landscape'].map(id=>html`<button data-seg="orientation" data-value=${id} aria-pressed=${d.orientation===id}
-            @click=${()=>p.segment('orientation',id)}><i></i>${sd(id)}</button>`)}
-        </div>
-        <details class="dimensions"><summary><small>${sd('size')}</small><b>${d.width} × ${d.height}</b><small>${sd('sizeEdit')}</small></summary>
-          <div class="sizes">${size('width')} ${size('height')}</div>
-        </details>`}
-        ${this.dial.element}
-        <div class="fixed" title=${sd('fixedFps')}><small>${sd('fps')}</small><b>${FPS}</b><small>${sd('fixedFpsShort')}</small></div>
-        <div data-section="engine"><small>${tr(swap?'pace':'mode')}</small>${mode}</div>
-      </section>
-      <small class="hint">${sd('dragHint')}</small>
-      <section data-section="auto" class="switches">${toggle('frame',swap?'oCloser':'oFrame')}
-        ${swap?nothing:html`${toggle('faces','oFaces')}${toggle('neighbors','oNeighbors')}`}
-        ${toggle('sound',swap?'oSoundSwap':'oSound')}</section>
-      <div class="save-line" data-section="save"><small>${sd('save')}　MP4 · ${tr('auto2')}</small>
-        <small>${swap?tr('swapEngine'):'SCAIL-2 · '+(/fp8/i.test(cat?.models?.model||'fp8')?'fp8':'fp16')} · ${tr(ready?'ready':'notReady')} ${!ready?cat?.reason:nothing}</small>
-      </div>
-      ${swap?html`<small>${tr(pace==='fast'?'paceFastHint':'paceDetailHint')} · ${tr('swapSpec')}</small>`:nothing}
-    </div>`;
-    return deck.controls(chips,body);
-  }
+export function motionSettings(s:MotionSession){
+  const p=s.project,d=s.state.draft,swap=p.swapOn(),cat=p.wayCat(),fast=swap&&d.swapPace==='fast';
+  const list=p.lengths(),at=list.indexOf(d.seconds),last=Math.max(1,list.length-1);
+  const size=(key:'width'|'height',label:string)=>slider({label,value:d[key],min:256,max:1280,step:32,field:key,change:v=>p.number(key,v)});
+  const auto=(name:keyof typeof d.options,key:string)=>html`<label class="switch soft"><input type="checkbox" role="switch" data-opt=${name} .checked=${live(!!d.options[name])}
+    @change=${(e:Event)=>{d.options[name]=(e.currentTarget as HTMLInputElement).checked;s.changed()}}>${tr(key)}<small>${tr(key+'Hint')}</small></label>`;
+  return html`<fieldset ?disabled=${s.locked}>
+    <section class="parameters" data-section="size">
+      ${swap?html`<div><small>${k('크기','Size')}</small><strong>${d.options.frame?tr('oCloser'):k('영상 그대로','As the video')}</strong></div>`:
+        html`<div><small>${k('모양','Shape')}</small><div class="shapes">${[['portrait',k('세로','Tall')],['landscape',k('가로','Wide')]].map(([id,label])=>html`<button type="button" data-value=${id} aria-pressed=${d.orientation===id}
+          @click=${()=>p.segment('orientation',id)}><i></i>${label}</button>`)}</div></div>`}
+      <div class="pair" data-section="length">${swap?nothing:html`${size('width',k('너비','Width'))}${size('height',k('높이','Height'))}`}
+        <div class="slider"><label><span>${k('길이 (초)','Length (s)')}</span><strong>${d.seconds}</strong></label>
+          <input type="range" data-length aria-label=${tr('length')} aria-valuetext=${d.seconds+tr('sec')} min="0" max=${last} style="--at:${at/last}" .value=${live(String(at))}
+            @input=${(e:Event)=>p.number('seconds',list[(e.currentTarget as HTMLInputElement).valueAsNumber]??d.seconds)}></div></div>
+      <div><small>${k('초당 장면','Frames a second')}</small><strong>${FPS}</strong></div>
+    </section>
+    <section><div class="line"><small>${k('만들기','Making')}</small>${swap?choices({label:k('만들기','Making'),value:fast?'fast':'detail',onPick:id=>p.segment('swapPace',id),
+        options:[{id:'detail',label:k('꼼꼼하게','With care')},{id:'fast',label:k('빠르게','Quickly')}]}):choices({label:k('만들기','Making'),value:d.quality,onPick:id=>p.segment('quality',id),
+        options:[{id:'fast',label:k('빠르게 (6단계)','Quickly (6 steps)')},{id:'quality',label:k('공들여 (40단계)','With care (40 steps)')}]})}
+      ${swap?html`<span class="hint">${tr(fast?'paceFastHint':'paceDetailHint')}</span>`:nothing}</div></section>
+    <section class="autos" data-section="auto"><small>${k('알아서 할 일','Done for you')}</small><div>${auto('frame',swap?'oCloser':'oFrame')}
+      ${swap?nothing:html`${auto('faces','oFaces')}${auto('neighbors','oNeighbors')}`}</div></section>
+    <section class="models" data-section="model"><div class="line"><small>${k('모델','Model')}</small><i class="model-ready" data-ready=${cat?String(!!cat.ready):'unknown'}></i>
+      <span>${swap?tr('swapEngine'):'SCAIL-2 · '+(/fp8/i.test(cat?.models?.model||'fp8')?'fp8':'fp16')}</span></div>
+      ${swap?html`<p>${tr('swapSpec')}</p>`:nothing}</section>
+    <section><div class="line"><small>${k('저장','Save')}</small><span>MP4 · ${k('자동 폴더','Automatic folder')} (video/Motion)</span></div></section>
+  </fieldset>`;
 }

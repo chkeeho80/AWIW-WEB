@@ -53,6 +53,8 @@ export class CharacterSession{
   private audition?:Voice;
   readonly deletion;
   readonly loras;
+  /** LoRAs whose two weights are set apart. */
+  readonly apart=new Set<string>();
   error='';
   constructor(ctx:CharacterContext,signal:AbortSignal,redraw:()=>void){
     this.ctx=ctx;this.signal=signal;this.redraw=redraw;
@@ -90,11 +92,7 @@ export class CharacterSession{
     return !d?.canonicalId?'':ROOM_ROLES.includes(this.cs.reviewRole)?this.cs.reviewRole:d.references.fullbody?'fullbody':d.references.front?'front':'portrait';
   }
   get step(){return this.p.viewedStep(this.active)??0}
-  get inRoom(){
-    if(!this.cs.sharedReady||this.cs.home||!this.draft?.canonicalId)return false;
-    const step=this.step;
-    return step===2||step===3;
-  }
+  get inRoom(){return this.cs.sharedReady&&!this.cs.home&&!!this.draft?.canonicalId}
   get referenceReady(){
     const cap=this.cs.editCatalog?.editing?.flux3ReferenceEdit;
     return !!(cap?.available&&cap.outputSize?.available);
@@ -141,9 +139,10 @@ export class CharacterSession{
     if(this.inRoom)p.loadTryScores(this.role);
     p.syncFaceSimilarity(false);
     if(!d?.canonicalId)return;
-    if(cs.viewStep===4&&cs.usedIn.characterId!==d.id){cs.usedIn={characterId:d.id,rows:null};void p.loadUsedIn(d.id)}
     if(this.role&&this.role!==cs.reviewRole)cs.reviewRole=this.role;
   }
+  /** The canvases this character stands on, asked anew each time they are looked at. */
+  findUses(){const {id}=this.draft;this.cs.usedIn={characterId:id,rows:null};void this.p.loadUsedIn(id)}
   save(){void this.p.persist();this.redraw()}
   async reload(){
     this.loraFiles=undefined;

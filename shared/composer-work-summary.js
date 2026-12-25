@@ -8,10 +8,11 @@ const engines={'ace-step-1.5':'ACE-Step 1.5','yue2':'YuE 2','wan2.2':'Wan 2.2','
 // The words a work is about: its prompt (or lyrics, script, spoken text) and, without one, the source file it started from.
 function contentText(kind,snapshot,{draft,editor,editing}){
   if(kind==='image')return editing?editor.replacementPrompt||editor.generationPrompt||editor.source?.name:draft.prompt||snapshot.source?.name;
-  if(kind==='music')return draft.lyrics||draft.style||snapshot.materials?.theme;
+  if(kind==='music')return snapshot.materials?.theme||draft.lyrics||draft.style;
   if(kind==='radio')return snapshot.premise||draft.script||(Array.isArray(draft.lines)?draft.lines.map(line=>line.text||'').join(' '):'');
   if(kind==='voice')return snapshot.mode==='stt'?snapshot.transcript||snapshot.source?.name:draft.text;
-  if(kind==='video')return draft.prompt||snapshot.description;
+  // While a video is split into moves its prompt is the text for the model; the line it came from is the person's.
+  if(kind==='video')return snapshot.moves?.plan?.prompt===draft.prompt&&snapshot.moves?.line||draft.prompt||snapshot.description;
   if(kind==='motion')return [snapshot.base?.name,snapshot.ref?.name].filter(Boolean).join(' → ');
   if(kind==='prompt')return snapshot.text||snapshot.manualText||snapshot.positivePrompt||snapshot.prompt||snapshot.finalText||snapshot.idea;
   return '';

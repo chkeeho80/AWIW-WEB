@@ -1,8 +1,8 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.12",
-  "canonical_node_count": 23,
+  "version": "0.1.13",
+  "canonical_node_count": 24,
   "preserved_user_prompt_files": [],
   "files": [
     {
@@ -13,7 +13,7 @@
     {
       "path": "__init__.py",
       "bytes": 5914,
-      "sha256": "e2762512d6d636fdbb3d36313f2406ffd45946a9f82b90b53931c12ad45e0b1f"
+      "sha256": "d698774a04e0adc5759ec4222dadbee26637310993b29141329e5d3eaa39ccad"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -47,8 +47,8 @@
     },
     {
       "path": "_awiw_core/node_migrations.py",
-      "bytes": 45919,
-      "sha256": "6c13f2551fc5f88bceab43515d8ae00a9174b88dc0cea28c105ca2d19f0af277"
+      "bytes": 46129,
+      "sha256": "3920b32fff8df27941fff62bd15ab45b821aa161cedf697ce1d9796706031991"
     },
     {
       "path": "_awiw_core/prompt_ai.py",
@@ -87,8 +87,8 @@
     },
     {
       "path": "contracts/awiw_contracts.json",
-      "bytes": 89535,
-      "sha256": "cedb5a341d071c5c1ac3b41d68eaae90122f936781ddafb95a82eda38c851d13"
+      "bytes": 91608,
+      "sha256": "0090bdc13ea464adfab6686d94be76255d2ffadecc1a9b83ec223d1d5948955a"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -102,8 +102,8 @@
     },
     {
       "path": "docs/NATIVE_V3_MIGRATION.md",
-      "bytes": 11657,
-      "sha256": "1cf8537cfcb6ac15321dd44c55d92f51b3122c48726f057a4d7d7ea1bf8d54fa"
+      "bytes": 11758,
+      "sha256": "41339a6d3089a481c6497482ae28b80e65a74a328df476fd46c90acc31472d95"
     },
     {
       "path": "docs/WORKFLOW_TEMPLATES.md",
@@ -164,6 +164,11 @@
       "path": "docs/nodes/lora_studio.md",
       "bytes": 9914,
       "sha256": "685b96628a8b6c3b4f0045a0f86e9454c6e57f05e78139705c31c71ce8ce7e76"
+    },
+    {
+      "path": "docs/nodes/model_blend_cells.md",
+      "bytes": 1211,
+      "sha256": "0851e4847c552fdec9b377c94582f5c772943652481cca52751db285095f0e84"
     },
     {
       "path": "docs/nodes/model_studio.md",
@@ -252,8 +257,8 @@
     },
     {
       "path": "features/GenerationArchive/__init__.py",
-      "bytes": 125559,
-      "sha256": "4702de3d569d20968ae1eecb096d5efe91b28e6c342f50587d25f0cbf2524368"
+      "bytes": 125573,
+      "sha256": "b7422120f9216149071820697b1bbf2338d5689331b86e16a18ee8138fd4f789"
     },
     {
       "path": "features/ImagePreview/__init__.py",
@@ -269,6 +274,11 @@
       "path": "features/LoRAStudio/__init__.py",
       "bytes": 50469,
       "sha256": "70fbc08e680b43b6c44ad7046c9a739d607d0ff43ff596b8b32b1aeafc6b9740"
+    },
+    {
+      "path": "features/ModelBlendCells/__init__.py",
+      "bytes": 7748,
+      "sha256": "2184a0200efb61d3e8dc57b28c75c963ce12ae9f409440bce23d0e2f08e67530"
     },
     {
       "path": "features/ModelStudio/__init__.py",
@@ -404,6 +414,11 @@
       "path": "nodes/lora_studio.py",
       "bytes": 8734,
       "sha256": "1af1cf9d5a269115da42c0a364d9fa95079fcc7566831c3c00bf51b66d3ab62d"
+    },
+    {
+      "path": "nodes/model_blend_cells.py",
+      "bytes": 2511,
+      "sha256": "49432d9e6934d7625e6afd3eb0485b03578ff415ee3c6ec26c98783b0e3d2e56"
     },
     {
       "path": "nodes/model_studio.py",
@@ -657,8 +672,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 53205,
-      "sha256": "21d6ed5940127b0389f1c1bea3dd54282505e7a61f7d75230906c57e6dfff197"
+      "bytes": 58020,
+      "sha256": "733a39de3886634609a900a29c512127c40ea5990f23f27fa112ce90833094b2"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",

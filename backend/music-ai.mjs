@@ -3,6 +3,7 @@ import { referenceFor } from './reminique-assist.mjs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fail } from './app-error.mjs';
+import { PAID_NAMES } from './ai-brain.mjs';
 import { isObject as object } from './plain-values.mjs';
 
 const PREFIX = '/api/music/ai';
@@ -47,6 +48,7 @@ export function normalizeMusicAiInput(body) {
   if (body.materials?.locks !== undefined && !object(body.materials.locks)) throw fail(400, 'Choose valid writing material locks.');
   materials.locks = Object.fromEntries(Object.keys(materialLimits).map(key => [key, body.materials?.locks?.[key] === true]));
   if (body.styleLocked !== undefined && typeof body.styleLocked !== 'boolean') throw fail(400, 'Choose a valid musical style lock.');
+  if (body.brain !== undefined && (typeof body.brain !== 'string' || body.brain !== 'local' && !Object.hasOwn(PAID_NAMES, body.brain))) throw fail(400, 'Choose a signed-in AI or local as the writer.');
   const input = {
     kind,
     style: text(body.style ?? '', 4000, 'musical style'),
@@ -54,6 +56,7 @@ export function normalizeMusicAiInput(body) {
     lyrics: text(body.lyrics ?? '', 50000, 'lyrics', kind === 'refine'), // as long as the music engine takes (comfy-music-workflow.mjs)
     materials,
     direction: text(body.direction ?? '', 2000, 'writing direction'),
+    ...(body.brain !== undefined ? { brain: body.brain } : {}),
   };
   if (body.sourceIdea !== undefined) {
     if (kind !== 'draft' || !object(body.sourceIdea) || !['runId', 'candidateId'].every(key => typeof body.sourceIdea[key] === 'string' && /^[a-zA-Z0-9_-]{1,120}$/.test(body.sourceIdea[key]))) throw fail(400, 'Choose a saved song idea before writing its lyrics.');
@@ -293,6 +296,8 @@ function refinementCorrectionMessages(input) {
   return messages;
 }
 
+const paidWriter = input => input.brain && input.brain !== 'local' ? input.brain : '';
+
 function summary(run) {
   const brief = run.writingInput || run.input;
   return {
@@ -301,13 +306,13 @@ function summary(run) {
     createdAt: run.createdAt, updatedAt: run.updatedAt, finishedAt: run.finishedAt,
     title: brief.materials.theme.slice(0, 100) || brief.style.slice(0, 100) || (run.kind === 'refine' ? 'Refine lyrics' : run.kind === 'ideas' ? 'Song ideas' : 'Lyric candidates'),
     ...(run.sourceIdea ? { sourceIdea: clone(run.sourceIdea) } : {}),
-    modelId: run.input.modelId, completedStages: run.completedStages, totalStages: run.totalStages,
+    modelId: run.input.modelId, provider: paidWriter(run.input) ? 'paid' : 'local', completedStages: run.completedStages, totalStages: run.totalStages,
     currentCandidateId: run.currentCandidateId, candidateCount: run.candidates.filter(candidate => candidate.status === 'ready').length,
     error: run.error,
   };
 }
 
-export async function createMusicAiService({ dataDir, runtime, onActivity = () => {} } = {}) {
+export async function createMusicAiService({ dataDir, runtime, askBrain = null, chooseBrain = null, onActivity = () => {} } = {}) {
   if (!path.isAbsolute(dataDir || '')) throw fail(400, 'The music AI data directory must be absolute.');
   if (typeof runtime?.generate !== 'function' || typeof runtime?.status !== 'function') throw fail(500, 'Music writing requires the shared local AI runtime.');
   const runs = await createAiRuns({ dataDir, file: 'music-ai.sqlite3', table: 'music_ai_runs', updatedColumn: true, shown: 44, keep: 40, limit: 4, idPrefix: 'music_ai_', kind: 'music-ai', summary, onActivity,
@@ -340,6 +345,14 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
     writingInput.selectedIdea = { title: idea.title, summary: idea.summary, approachId };
     return writingInput;
   }
+  const signedIn = async () => chooseBrain && askBrain ? (await chooseBrain())?.connected || [] : [];
+  // The writer named in the request answers every part of it: a signed-in AI, or the model on this computer.
+  function ask(run, { messages, schema, maxTokens, signal }) {
+    const provider = paidWriter(run.input);
+    if (!provider) return runtime.generate({ modelId: run.input.modelId, messages, schema, maxTokens, signal });
+    const said = system => messages.filter(message => (message.role === 'system') === system).map(message => message.content).join('\n\n');
+    return askBrain({ system: said(true), prompt: said(false), schema, maxTokens, signal, provider, expectedBrain: provider }).then(reply => reply.data);
+  }
   async function execute(run, signal) {
     run.status = 'running'; run.phase = run.kind === 'refine' ? 'refining' : run.kind === 'ideas' ? 'ideating' : 'drafting'; save(run);
     for (let index = 0; index < run.candidates.length; index++) {
@@ -366,28 +379,28 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
           }
           return value;
         };
-        const output = await runtime.generate({ modelId: run.input.modelId, messages, schema, maxTokens, signal });
+        const output = await ask(run, { messages, schema, maxTokens, signal });
         check(signal);
         let normalized = normalize(output);
         if (unchangedMusicRefinement(run.input, normalized)) {
           // An unchanged answer is not a completed refinement. A single
           // corrective call is enough; never turn this into an unbounded loop.
           candidate.correctionAttempted = true; save(run);
-          normalized = normalizeMusicCandidate(await runtime.generate({ modelId: run.input.modelId, messages: refinementCorrectionMessages(run.input), schema: musicCandidateSchema, maxTokens, signal }));
+          normalized = normalizeMusicCandidate(await ask(run, { messages: refinementCorrectionMessages(run.input), schema: musicCandidateSchema, maxTokens, signal }));
           check(signal);
           if (unchangedMusicRefinement(run.input, normalized)) throw fail(422, 'The local AI returned the original lyrics and musical style unchanged twice. No refinement was produced; your draft is unchanged.');
         }
         const overlap = run.kind === 'refine' ? null : musicCandidateOverlap(writingInput, normalized, earlier);
         if (overlap) {
           candidate.correctionAttempted = true; candidate.diversityCorrectionReason = overlap.reason; save(run);
-          normalized = normalize(await runtime.generate({ modelId: run.input.modelId, messages: diversityCorrectionMessages(writingInput, approachIndex, earlier, overlap), schema, maxTokens, signal }));
+          normalized = normalize(await ask(run, { messages: diversityCorrectionMessages(writingInput, approachIndex, earlier, overlap), schema, maxTokens, signal }));
           check(signal);
           if (musicCandidateOverlap(writingInput, normalized, earlier)) throw fail(422, 'The local AI repeated an earlier candidate after one corrective attempt. The completed distinct options are still available.');
         }
         Object.assign(candidate, normalized, { status: 'ready' });
       } catch (error) {
         check(signal);
-        candidate.status = 'failed'; candidate.error = errorText(error);
+        candidate.status = 'failed'; candidate.error = errorText(error).replaceAll('The local AI', PAID_NAMES[paidWriter(run.input)] || 'The local AI');
       } finally { candidate.elapsedMs = Date.now() - started; save(run); }
       run.completedStages++; save(run);
     }
@@ -403,10 +416,15 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
     if (clientRequestId !== undefined && (typeof clientRequestId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(clientRequestId))) throw fail(400, 'Invalid music writing request identifier.');
     const input = normalizeMusicAiInput(body), writingInput = selectedIdeaInput(input);
     return runs.submit(async () => {
-      const state = await runtime.status(), modelId = (state.selectedModelIds || state.defaultModelIds || [])[0];
-      const model = (state.models || []).find(item => item.id === modelId);
-      if (!modelId || !model) throw fail(409, 'Choose a local AI writer in Prompt AI settings before creating lyrics.');
-      if (state.ready !== true || model.installed !== true) throw fail(409, 'Prepare local AI in Prompt AI settings before creating lyrics.');
+      let modelId = paidWriter(input);
+      if (modelId) {
+        if (!(await signedIn()).includes(modelId)) throw fail(409, `${PAID_NAMES[modelId]} is not signed in on this computer. Sign in again or choose another AI in the settings.`);
+      } else {
+        const state = await runtime.status(); modelId = (state.selectedModelIds || state.defaultModelIds || [])[0];
+        const model = (state.models || []).find(item => item.id === modelId);
+        if (!modelId || !model) throw fail(409, 'Choose a local AI writer in Prompt AI settings before creating lyrics.');
+        if (state.ready !== true || model.installed !== true) throw fail(409, 'Prepare local AI in Prompt AI settings before creating lyrics.');
+      }
       input.modelId = modelId;
       if (writingInput) writingInput.modelId = modelId;
       const count = input.kind === 'refine' || input.sourceIdea ? 1 : 3;
@@ -419,8 +437,8 @@ export async function createMusicAiService({ dataDir, runtime, onActivity = () =
     });
   }
   async function status() {
-    assertOpen(); const state = await runtime.status(); assertOpen();
-    return clone({ runtime: state, ...runs.overview() });
+    assertOpen(); const [state, connected] = await Promise.all([runtime.status(), signedIn()]); assertOpen();
+    return clone({ runtime: state, paid: connected.map(id => ({ id, name: PAID_NAMES[id] })), ...runs.overview() });
   }
   const routes = {
     'GET /status': async () => ({ data: await status() }),

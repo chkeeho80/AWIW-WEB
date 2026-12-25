@@ -7,7 +7,9 @@ const copy=value=>JSON.parse(JSON.stringify(value));
 const neutralUpscale=value=>value&&typeof value==='object'&&!Array.isArray(value)&&value.enabled!==true&&Object.entries(value).every(([key,item])=>Object.hasOwn(neutralUpscaleDefaults,key)&&item===neutralUpscaleDefaults[key]);
 
 export const videoEditIdentifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
+// A work saved before a second sound could be added has no `sound`: none and null are the same edit.
 export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
+  if(key==='sound'&&item===null)return undefined;
   if(key==='upscale'&&neutralUpscale(item))return undefined;
   if(key==='upscale'&&item?.target==='2x'){const {target:_target,...legacy}=item;return legacy;}
   if(key!=='subtitles'||!item||item.position!==null)return item;
@@ -17,6 +19,7 @@ export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
 // Saved preferences remain authored changes even while their engine is off.
 // Render comparisons only include the optional upscale when it affects pixels.
 export const videoEditRenderFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
+  if(key==='sound'&&item===null)return undefined;
   if(key==='upscale'&&!item?.enabled)return undefined;
   if(key==='upscale'&&item?.target==='2x'){const {target:_target,...legacy}=item;return legacy;}
   if(key!=='subtitles'||!item||item.position!==null)return item;
@@ -119,11 +122,11 @@ export const COLORS = { brightness: { min: -50, max: 50, show: v => v * 100, kee
 export const running = job => ['queued', 'running', 'stopping'].includes(job?.status);
 export const ratioOf = canvas => RATIOS.find(([, w, hgt]) => w === canvas.width && hgt === canvas.height)?.[0] || 'custom';
 
-export const previousVideoOptions = d0 => [d0.title?.enabled && d0.title.text?.trim() && 'old_title', d0.letterbox?.enabled && 'old_bars', (d0.colorTransform || d0.color?.gamma !== 1) && 'old_color', d0.output?.fps && 'old_fps', d0.output?.format !== 'mp4' && 'old_webm', d0.watermark?.enabled && d0.watermark.type !== 'signature' && 'old_mark'].filter(Boolean);
+export const previousVideoOptions = d0 => [d0.title?.enabled && d0.title.text?.trim() && 'old_title', d0.letterbox?.enabled && 'old_bars', (d0.colorTransform || d0.color?.gamma !== 1) && 'old_color', d0.output?.fps && 'old_fps', d0.watermark?.enabled && d0.watermark.type !== 'signature' && 'old_mark'].filter(Boolean);
 export function retireHiddenVideoEditSettings(draft) {
   if (!draft) return false; const before = videoEditFingerprint(draft);
   if (draft.title) draft.title.enabled = false; if (draft.letterbox) draft.letterbox.enabled = false; draft.colorTransform = null;
-  if (draft.color) draft.color.gamma = 1; if (draft.output) { draft.output.fps = null; draft.output.format = 'mp4'; }
+  if (draft.color) draft.color.gamma = 1; if (draft.output) draft.output.fps = null;
   if (draft.watermark?.enabled && draft.watermark.type !== 'signature') draft.watermark.enabled = false;
   return videoEditFingerprint(draft) !== before;
 }
@@ -145,6 +148,26 @@ export function videoEditAudioGain(audio,time,start,end){
   const fadeIn=audio.fadeIn?clamp((time-start)/audio.fadeIn,0,1):1;
   const fadeOut=audio.fadeOut?clamp((end-time)/audio.fadeOut,0,1):1;
   return 10**((audio.gainDb||0)/20)*fadeIn*fadeOut;
+}
+
+/** Where the added sound is heard on the original film, and where in its own file that begins. Its fades belong to the part
+ *  that is heard: they shrink together when it is too short for both. Null when none of it falls inside the kept film. */
+export function videoEditSoundSpan(sound,length,start,end){
+  if(!sound||!(length>0))return null;
+  const from=Math.max(sound.at,start),to=Math.min(sound.at+Math.min(sound.end??length,length)-sound.start,end);
+  if(!(to-from>.001))return null;
+  const fit=Math.min(1,(to-from)/((sound.fadeIn+sound.fadeOut)||1));
+  return {from,to,file:sound.start+from-sound.at,fadeIn:sound.fadeIn*fit,fadeOut:sound.fadeOut*fit};
+}
+export const videoEditSoundGain=(sound,span,time)=>!span||time<span.from||time>=span.to?0:videoEditAudioGain({gainDb:sound.gainDb,fadeIn:span.fadeIn,fadeOut:span.fadeOut},time,span.from,span.to);
+/** The added sound's line under the film, from its place to `to`: `count` strokes as loud as they are heard. */
+export function videoEditSoundBars(sound,peaks,length,to,count,start,end){
+  const span=videoEditSoundSpan(sound,length,start,end),top=Math.max(.02,...peaks);
+  return Array.from({length:count},(_,i)=>{
+    const time=sound.at+(i+.5)/count*(to-sound.at),inside=!!span&&time>=span.from&&time<span.to;
+    const peak=peaks[Math.min(peaks.length-1,Math.floor((sound.start+time-sound.at)/length*peaks.length))]||0;
+    return {inside,level:Math.sqrt(peak/top)*(inside?videoEditSoundGain(sound,span,time):.25)};
+  });
 }
 
 export const videoEditSeconds = value => (Math.round(Number(value) * 10) / 10).toFixed(1);

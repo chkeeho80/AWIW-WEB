@@ -1,3 +1,5 @@
+import {dropCarried,landPicture} from '../../parts/carried-picture.ts';
+import {motionReduced} from '../../parts/base.ts';
 import {placeLight} from '../../parts/edit/tool-light.js';
 import {html,nothing} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
@@ -71,7 +73,7 @@ export class Stage {
   }
   stop(){
     clearTimeout(this.hold);this.drag=null;this.original=false;
-    cancelAnimationFrame(this.frameId);
+    cancelAnimationFrame(this.frameId);this.v.sound.stop();
     this.observer?.disconnect();
     for(const m of this.v.shadowRoot.querySelectorAll('video')){
       m.pause();m.removeAttribute('src');m.load();
@@ -96,11 +98,27 @@ export class Stage {
     if(!box)return;
     this.align();
     if(this.last!==this.owner){
-      this.last=this.owner;this.original=false;this.drag=null;this.resume=null;
+      this.last=this.owner;this.original=false;this.drag=null;this.resume=null;this.v.sound.drop();
       clearTimeout(this.hold);
       frames(this.w.work.source,this.v.shadowRoot.querySelectorAll('.cells canvas'),this.owner.signal);
     }
-    this.tick();
+    this.v.sound.sync();this.tick();
+  }
+  /** A video handed over from Create settles on the stage, and its film rolls out below. */
+  async arrive(){
+    const root=this.v.shadowRoot,place=root.querySelector('.clip');
+    // The stage finds its size over the first frames.
+    for(let width=0,n=0;place&&n<40;n++){
+      const now=place.getBoundingClientRect().width;
+      if(now>9&&now===width)break;
+      width=now;await new Promise(requestAnimationFrame);
+    }
+    if(!place?.isConnected)return dropCarried();
+    const time=landPicture(place,620);
+    if(time===undefined)return;
+    this.seek(clamp(time,0,this.w.work.source.duration-.05));
+    if(!motionReduced())root.querySelectorAll('.cells canvas').forEach((cell,i)=>cell.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'0 0'}],
+      {duration:420,delay:180+i*28,easing:'cubic-bezier(.2,.85,.2,1)',fill:'backwards'}));
   }
   align(){
     placeLight(this.v.shadowRoot);
@@ -109,13 +127,18 @@ export class Stage {
     const m=this.media,w=this.w;
     if(!m||!w.work?.source||w.closed)return;
     const d=this.draft,{start,end}=d.trim,duration=w.work.source.duration;
-    if(this.active&&!m.paused&&m.readyState>=2&&(this.time>=(end??duration)-.02||this.time<start-.12))m.currentTime=start;
+    if(this.active&&!m.paused&&m.readyState>=2&&(this.time>=(end??duration)-.02||this.time<start-.12)){
+      // The film begins again, except under a voice being recorded: that ends with the film.
+      if(this.v.sound.recording)void this.v.sound.finish();
+      else m.currentTime=start;
+    }
     const pos=this.time,r=this.v.shadowRoot;
     r.querySelector('.track').style.setProperty('--head',pct(clamp(pos/duration,0,1)));
     r.querySelector('time').textContent=clock(pos)+' / '+clock(duration);
     if(this.active&&!this.original){
-      m.muted=d.audio.muted;m.volume=clamp(videoEditAudioGain(d.audio,pos,start,end??duration),0,1);
+      m.muted=d.audio.muted||this.v.sound.recording;m.volume=clamp(videoEditAudioGain(d.audio,pos,start,end??duration),0,1);
     }else{m.muted=false;m.volume=1}
+    this.v.sound.tick(pos,start,end??duration,this.active&&!this.original&&!m.paused);
     const cap=r.querySelector('.caption');
     if(cap){
       const cues=this.cues.filter(c=>pos>=c.start&&pos<c.end),line=cues.map(c=>c.text).join('\n');
@@ -138,7 +161,8 @@ export class Stage {
   }
   pointer(e,track=false){
     if(e.button!==0||this.drag||this.w.locked||e.target.closest('.stamp'))return;
-    const w=this.w,key=e.target.dataset.drag||(track?'seek':'picture');
+    const w=this.w,key=e.target.dataset.drag||(track?'seek':'picture'),added=key.startsWith('sound');
+    if(added&&w.panel!=='audio')this.v.choose('audio');
     // Dragging must not focus a trim control and turn subsequent navigation into edits.
     if(track){
       e.preventDefault();
@@ -162,7 +186,11 @@ export class Stage {
       const at=clamp((event.clientX-box.left)/box.width,0,1)*src.duration;
       if(key==='seek')this.seek(clamp(at,d.trim.start,Math.max(d.trim.start,(d.trim.end??src.duration)-.02)));
       else if(key==='start'||key==='end')this.trim(key,at,preview);
-      else if(key==='volume')preview('audio',{...before.audio,muted:false,gainDb:clamp(Math.round(((before.audio.muted?0:before.audio.gainDb)-dy/3)*2)/2,-60,24)});
+      else if(added){
+        if(!tap.moved)return;
+        tap.axis??=Math.abs(dx)>=Math.abs(dy)?'x':'y';
+        preview('sound',this.v.sound.dragged(before.sound,key,dx/box.width*src.duration,dy,tap.axis));
+      }else if(key==='volume')preview('audio',{...before.audio,muted:false,gainDb:clamp(Math.round(((before.audio.muted?0:before.audio.gainDb)-dy/3)*2)/2,-60,24)});
       else if(key==='caption'){
         const p=before.subtitles.position||{x:.5,y:1-d.subtitles.margin};
         preview('subtitles',{...before.subtitles,position:{x:clamp(p.x+dx/box.width,0,1),y:clamp(p.y+dy/box.height,0,1)}});
@@ -287,7 +315,7 @@ export class Stage {
           @loadedmetadata=${e=>{if(e.target!==this.media)return;const n=this.resume;this.resume=null;
             this.seek(after?clamp(n??this.offset,this.offset,this.offset+Math.max(0,e.target.duration-.001)):n??d.trim.start);w.paint()}}
           @error=${e=>{if(this.media===e.target)w.fail(Error(tSource()))}}
-          @play=${()=>w.paint()} @pause=${()=>w.paint()} @seeked=${()=>this.tick()} @timeupdate=${()=>this.tick()}></video>`)}
+          @play=${()=>w.paint()} @pause=${()=>{void this.v.sound.finish();w.paint()}} @seeked=${()=>this.tick()} @timeupdate=${()=>this.tick()}></video>`)}
         </div>
         ${!original?this.overlays(g):nothing}
         ${!after&&w.crop?html`<div class="crop" data-drag="move" style=${styleMap(rect(geom.crop))}>
@@ -321,6 +349,7 @@ export class Stage {
         ${s.hasAudio?html`<div class="wave" data-drag=${this.active&&w.panel==='audio'?'volume':'seek'}>
           ${videoEditWaveform(w.peaks,d.audio,duration,d.trim.start,end).map(({inside,level})=>
             html`<i ?data-outside=${!inside} style=${styleMap({height:pct(Math.min(1,level))})}></i>`)}</div>`:nothing}
+        ${this.active?this.v.sound.line():nothing}
       </div>
     </section>`;
   }

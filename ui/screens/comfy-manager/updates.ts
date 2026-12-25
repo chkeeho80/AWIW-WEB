@@ -4,6 +4,7 @@
 // a round mark, and the last operation with its live progress. Check for updates, review the core or the picked nodes,
 // apply (or stop ComfyUI and update) — every change goes through the review window and runs as a server job.
 // Rebuilt from src/comfy-manager.js and -layout.js (updates parts, 2026-12-20).
+import { getLocale } from '../../../shared/i18n.js';
 import { LitElement, html, nothing } from 'lit';
 import { apply, cancelJob, checkUpdates, managementJobsOf, managementOf, pruneBackups, recoveryBackupsOf, review } from '../../data/comfy-management.ts';
 import { nodePackOf } from '../../data/comfy-node-pack.ts';
@@ -14,7 +15,7 @@ import { nodePackWindow } from '../comfy-workspace/windows/node-pack.ts';
 import { jobBoard, jobStyles } from './jobs.ts';
 import { readiness } from './review.ts';
 import { managerStyles } from './styles.ts';
-import { tr } from './text.ts';
+import { jobName, tr } from './text.ts';
 import { updatesStyles } from './updates-styles.ts';
 import { boardStyles, versionBoard } from './version-board.ts';
 import './env-picker.ts';
@@ -185,7 +186,7 @@ export class ComfyUpdates extends LitElement {
 
   private versions(row: UpdateRow) {
     const { installed, latest, moves } = updateVersions(row), same = moves && installed.version && installed.version === latest.version;
-    const word = (part: typeof installed) => html`<span class="identity">${part.version || part.short || tr('versionNotDeclared')}</span>`;
+    const word = (part: typeof installed) => html`<span class=${part.version || part.short ? 'identity' : 'identity unnamed'}>${part.version || part.short || tr('versionNotDeclared')}</span>`;
     return html`<span class="versions">${word(installed)}${moves ? html`<span class="arrow">→</span>${word(latest)}` : nothing}${same ? html`<span class="note">${tr('sameVersionUpdate')}</span>` : nothing}</span>`;
   }
 
@@ -232,14 +233,14 @@ export class ComfyUpdates extends LitElement {
       ${this.backupsOpen ? tr('backupsClose') : tr('backupsSummary', { count: rows.length, size: shown.total || tr('backupsMeasuring') })}</button>` : nothing;
     const list = open ? html`<p class="keep-help">${tr('backupsHelp')}</p>
       ${removing ? html`<p class="keep-note" role="status">${tr('backupsRemoving', { count: removing.count, size: bytesLabel(removing.bytes) })}</p>` : nothing}
-      ${shown.marked.map(({ row, version, mark }) => { const day = row.createdAt ? new Date(row.createdAt).toLocaleDateString() : '';
+      ${shown.marked.map(({ row, version, mark }) => { const day = row.createdAt ? new Date(row.createdAt).toLocaleDateString(getLocale()) : '';
         return html`<button type="button" class="bare old bak" data-mark=${mark} aria-pressed=${String(this.backupPick.has(row.id))} ?disabled=${!row.removable || this.pruning} title=${row.name || day}
           @click=${() => { const next = new Set(this.backupPick); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); this.backupPick = next; }}>
           <strong>${version || day}</strong><time datetime=${row.createdAt ?? ''}>${day}</time><em>${tr(mark)}</em><b>${row.bytes === null ? '…' : bytesLabel(row.bytes)}</b></button>`; })}
       <div class="keep-act"><p>${shown.chosen.length ? tr('backupsFree', { count: shown.chosen.length, size: shown.chosenSize || tr('backupsMeasuring') }) : tr('backupsPickNone')}</p>
         <button type="button" class="keep-go" ?disabled=${!shown.chosen.length || this.pruning || Boolean(this.backups?.busy)} @click=${() => this.prune()}>${tr(this.pruning ? 'backupsRemovingNow' : 'backupsRemove')}</button></div>`
-      : past.map(({ job, shown: on, version }) => html`<button type="button" class="bare old" aria-pressed=${String(on)} title=${job.name} @click=${() => this.boardActions().pick(job.id)}>
-          <strong>${version || job.name}</strong>${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString()}</time>` : nothing}${pill(job.status)}${version ? html`<small>${job.name}</small>` : nothing}</button>`);
+      : past.map(({ job, shown: on, version }) => html`<button type="button" class="bare old" aria-pressed=${String(on)} title=${jobName(job.name)} @click=${() => this.boardActions().pick(job.id)}>
+          <strong>${version || jobName(job.name)}</strong>${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString(getLocale())}</time>` : nothing}${pill(job.status)}${version ? html`<small>${jobName(job.name)}</small>` : nothing}</button>`);
     return html`<section class="past" ?data-keep=${open}><h4><span>${tr(open ? 'backupsTitle' : 'upPast')}</span>${toggle}</h4>${list}</section>`;
   }
 
@@ -304,7 +305,7 @@ export class ComfyUpdates extends LitElement {
           </div>
         </div></section>
       </div>
-      <header class="top"><b>${tr('upTitle')}</b><awiw-comfy-env-picker class="env" .items=${this.context.environments()} .current=${this.context.environment()} .pick=${(id: string) => this.context.select(id)}></awiw-comfy-env-picker><small>${check?.checkedAt ? tr('checked', { time: new Date(check.checkedAt).toLocaleString() }) : tr('unchecked')}</small>
+      <header class="top"><b>${tr('upTitle')}</b><awiw-comfy-env-picker class="env" .items=${this.context.environments()} .current=${this.context.environment()} .pick=${(id: string) => this.context.select(id)}></awiw-comfy-env-picker><small>${check?.checkedAt ? tr('checked', { time: new Date(check.checkedAt).toLocaleString(getLocale()) }) : tr('unchecked')}</small>
         ${check ? html`<p class="found"><span class="c">${tr('coreTitle')}</span> ${coreMoves ? html`${installedCore} → <em>${latestCore}</em>` : tr(core ? availability(core) : 'updateNotChecked')}<i>·</i><span class="n">${tr('customNodeTitle')}</span> ${tr('upSumNodes', { available: available.length, current: rows.current, excluded: omitted.length })}</p>` : nothing}</header>
       <footer class="act"><div>${this.picked.size ? html`<strong>${tr('selectedCount', { count: this.picked.size })}</strong>` : nothing}<small>${tr('requirementsHelp')}</small></div>
         ${this.picked.size ? html`          <label class="script" title=${tr('scriptHelp')}><input type="checkbox" .checked=${this.script} @change=${(event: Event) => { this.script = (event.target as HTMLInputElement).checked; }}><i aria-hidden="true"></i><span>${tr('script')}</span></label>

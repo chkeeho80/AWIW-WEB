@@ -4,10 +4,11 @@
 // On Updates a live job shows its stage, time and an open-ended bar with the command output unfolded (Git, recovery
 // copies and pip report no overall percentage), as the old screen did.
 // Moved from src/comfy-manager.js (historyPanel, jobs, dependencyResult, jobRecovery; 2026-12-20).
+import { getLocale } from '../../../shared/i18n.js';
 import { css, html, nothing } from 'lit';
 import type { ManagementJob } from '../../data/comfy-types.ts';
 import { active, elapsed, jobStage, type JobView, visibleJobs } from './view.ts';
-import { tr } from './text.ts';
+import { jobName, tr } from './text.ts';
 
 type Board = {
   leaf: 'custom-nodes' | 'updates';
@@ -62,7 +63,7 @@ function card(job: ManagementJob, board: Board) {
   const stage = jobStage(job), time = active(job) ? elapsed(job, board.now) : '';
   const explained = ['dependency_conflicts', 'dependency_check_unverified'].includes(job.errorCode ?? '') && job.dependencyCheck && job.recovery !== 'blocked';
   return html`<details class="job" data-job=${job.id} data-leaf=${board.leaf} ?open=${!folded.has(job.id)} @toggle=${(event: Event) => fold(job.id, !(event.currentTarget as HTMLDetailsElement).open)}>
-    <summary><strong>${job.name}</strong><span class="pill" data-status=${warnings ? 'warning' : job.status} title=${tr(label)}>${tr(warnings ? 'completeWarningsShort' : label)}</span>
+    <summary><strong>${jobName(job.name)}</strong><span class="pill" data-status=${warnings ? 'warning' : job.status} title=${tr(label)}>${tr(warnings ? 'completeWarningsShort' : label)}</span>
       ${active(job) ? nothing : html`<button type="button" class="bare close" aria-label=${tr('closeResult')} title=${tr('closeResult')} ?disabled=${board.busy} @click=${(event: Event) => { event.preventDefault(); board.close(job.id); }}>×</button>`}</summary>
     ${active(job) && board.leaf === 'updates' ? progress(job, board.now)
       : stage ? html`<p class="stage" role="status">${tr('progress')}: ${stage.key ? tr(stage.key, stage.values) : stage.text}${time ? html` · ${tr('elapsed', { time })}` : nothing}</p>` : nothing}
@@ -92,7 +93,7 @@ export function jobBoard(board: Board) {
     ${visible.map(job => card(job, board))}${board.admitting && !visible.some(active) ? progress(null, board.now) : nothing}
     ${previous.length && board.leaf !== 'updates' ? html`<section class="previous" aria-label=${tr('previousOperations')}>${previous.slice(0, 8).map(job => html`
       <button type="button" class="bare" aria-pressed=${String(board.view.selected === job.id)} @click=${() => board.pick(job.id)}>
-        <span title=${job.name}>${job.name}</span><span class="stamp">${status(job.status)}${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString()}</time>` : nothing}</span></button>`)}</section>`
+        <span title=${jobName(job.name)}>${jobName(job.name)}</span><span class="stamp">${status(job.status)}${job.startedAt ? html`<time datetime=${job.startedAt}>${new Date(job.startedAt).toLocaleDateString(getLocale())}</time>` : nothing}</span></button>`)}</section>`
       : owned.length ? nothing : html`<p class="none">${tr('noJobs')}</p>`}`;
 }
 

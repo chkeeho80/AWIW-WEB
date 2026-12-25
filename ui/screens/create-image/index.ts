@@ -9,12 +9,16 @@ import { base,motionReduced } from '../../parts/base.ts';
 import { controls } from '../../parts/controls.ts';
 import {workForResult} from '../../data/creation-jobs.ts';
 import { WorkMenu, workStyles } from '../../parts/create/work-menu.ts';
-import { SettingsDeck, deckStyles, stageText as st } from '../../parts/create/settings-deck.ts';
-import { ImageSession, imageText as tr, type Draft, type MaterialChoice } from '../../data/create-image.ts';
+import { SettingsDeck, stageText as st } from '../../parts/create/settings-deck.ts';
+import { ImageSession, imageActive, imageText as tr, type Draft } from '../../data/create-image.ts';
 import { ImageSettings, settingsStyles } from './settings.ts';
 import {ImageSuggestions, PhotoRemix, type Recommendation} from '../../data/image-assistance.ts';
 import {Recent,railResult,railStyles} from '../../parts/create/recent.ts';
 import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
+import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
+import {wordDialStyles} from '../../parts/create/word-dial.ts';
+import {ImageWords,wordStyles} from './words.ts';
+import {ImageBlend,blendStyles} from './blend.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import {suggestionView,suggestionStyles} from './suggestions.ts';
@@ -26,15 +30,10 @@ import { imageGenerationSettings } from '../../../shared/image-generation-settin
 import {restoreProof} from '../../../shared/image-remix.js';
 import { imageFileTarget, imageJobPreview, imageJobBasePreview, imageOutputFiles, authoredCreation, hasLegacyImage, restoreImageDraft, starterIdeas } from '../../../shared/image-draft.js';
 import { composerJobEnvironment } from '../../../shared/composer-job-environments.js';
-import {unsafeHTML} from 'lit/directives/unsafe-html.js';
-import { MATERIAL_CATEGORIES, MATERIAL_CATALOG, materialIllustration } from '../../../shared/prompts-materials.js';
-import { restoreImageMaterials } from '../../../shared/image-materials.js';
 import {direction,outputSubfolder,workGestures,type CreationContext} from '../../data/creation-context.ts';
 import '../../parts/create/comfy-off.ts';
-import { wheelSideways } from '../../parts/wheel-sideways.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
-import { koEn, t } from '../../../shared/i18n.js';
-import '../../../shared/locales/composer-image-materials.js';
+import { koEn } from '../../../shared/i18n.js';
 
 type Snapshot=ImageSession['work'];
 type Target={environmentId:string;promptId:string;fileIndex:number};
@@ -52,7 +51,6 @@ type Context=CreationContext<Snapshot>&{
   recordReview?:(storage:Storage|null,environment:string,job:string,review:unknown)=>void;
 };
 
-const materialLabel=(key:string)=>t('imageMaterials.'+key);
 const ratio=(w:number,h:number)=>{
   let a=w,b=h;while(b)[a,b]=[b,a%b];
   return (w/a)+' : '+(h/a);
@@ -60,7 +58,7 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,deckStyles,settingsStyles,suggestionStyles,railStyles,resultActionStyles,stageStyles,restStyles];
+  static styles=[base,controls,workStyles,settingsStyles,suggestionStyles,railStyles,resultActionStyles,stageStyles,restStyles,boxStyles,wordDialStyles,wordStyles,blendStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
@@ -79,9 +77,9 @@ class CreateImage extends LitElement {
   private installing?:Promise<boolean>;
   private automatic=false;
   private lifetime=new AbortController();
-  private category='';
-  private query='';
-  private group='';
+  private words=new ImageWords({session:()=>this.s,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),opened:()=>{this.deck.open=false;this.rest.wake()}});
+  private blend=new ImageBlend({session:()=>this.s,root:()=>this.root,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),validate:()=>this.validate(),
+    opened:()=>{this.releasePhoto();this.words.close();this.deck.open=false;this.rest.wake()},names:files=>this.settings.fileLabels(files),list:()=>this.settings.modelList});
   private photoRequest=0;
   private photo?:{file:File;url:string};
   private stageHeight=0;
@@ -91,7 +89,7 @@ class CreateImage extends LitElement {
     if(this.mounted && (reason as Error)?.name!=='AbortError'){this.s.error=errorText(reason);this.requestUpdate()}
   };
   private resetView(){
-    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.recentRail.fold();this.category='';this.query='';this.rest.settle(this.root);
+    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.recentRail.fold();this.words.clear();this.blend.clear();this.rest.settle(this.root);
     this.deck.open=false;
     for(const details of this.root.querySelectorAll('details'))details.open=false;
   }
@@ -100,7 +98,7 @@ class CreateImage extends LitElement {
     let initial:Partial<Snapshot>={};
     try{initial=JSON.parse(ctx.storage?.getItem('awiw.composer.image.v1')||'{}')||{}}catch{initial={}}
     if(!imageWorkSupportsWorkspace(initial,'create'))initial={};
-    this.deck=new SettingsDeck(this.root,()=>{this.category='';this.requestUpdate();return this.updateComplete});
+    this.deck=new SettingsDeck(this.root,()=>{this.words.close();this.requestUpdate();return this.updateComplete});
     this.s=new ImageSession(initial,ctx.fetcher,persist=>persist?this.save():this.requestUpdate(),apply=>this.session.fillDefaults(apply));
     this.suggestions=new ImageSuggestions(ctx.storage,ctx.fetcher,()=>this.requestUpdate(),this.lifetime.signal);
     this.remix=new PhotoRemix(ctx.fetcher,()=>this.requestUpdate());
@@ -130,10 +128,10 @@ class CreateImage extends LitElement {
     this.root.addEventListener('keydown',event=>{
       const e=event as KeyboardEvent;
       if(e.key!=='Escape'||e.isComposing||this.root.querySelector('dialog[open],:popover-open'))return;
-      if(this.category)this.category='';
+      if(this.words.open)this.words.close();
       else if(this.deck.open)this.deck.close();
       else if(this.photo)this.releasePhoto();
-      else return;
+      else if(!this.blend.release())return;
       e.preventDefault();e.stopPropagation();this.requestUpdate();
     },{signal:this.lifetime.signal});
     this.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()},{signal:this.lifetime.signal});
@@ -158,7 +156,7 @@ class CreateImage extends LitElement {
   }
   disconnectedCallback(){
     this.mounted=false;clearInterval(this.refreshTimer);this.observer?.disconnect();this.lifetime.abort();
-    this.settings.clear();this.session?.unmount();this.s?.dispose();this.suggestions?.clear();this.releasePhoto();
+    this.settings.clear();if(this.s)this.blend.stop();this.session?.unmount();this.s?.dispose();this.suggestions?.clear();this.releasePhoto();
     super.disconnectedCallback();
   }
   private usable(){return this.mounted && this.session.hasCurrent() && !this.session.blocked()}
@@ -196,7 +194,7 @@ class CreateImage extends LitElement {
     if(!this.usable())return false;
     if(!['image/png','image/jpeg','image/webp'].includes(file.type)){this.report(st('photoKind'));return false}
     if(file.size>30*1024*1024){this.report(st('photoLarge'));return false}
-    this.releasePhoto();this.s.peek=undefined;this.photo={file,url:URL.createObjectURL(file)};this.requestUpdate();return true;
+    this.releasePhoto();this.blend.aside();this.s.peek=undefined;this.photo={file,url:URL.createObjectURL(file)};this.requestUpdate();return true;
   }
   private async folder(){
     const {signal}=this.s,root=this.s.catalog?.options?.output?.root,env=this.s.work.environmentId;
@@ -217,55 +215,6 @@ class CreateImage extends LitElement {
     const details=bad.closest('details');if(details)details.open=true;
     void this.deck.show().then(()=>{bad.focus();bad.reportValidity()});
     return false;
-  }
-  private async materials(key:string){
-    this.category=this.category===key?'':key;this.query='';this.group='';this.deck.open=false;this.requestUpdate();
-    if(this.category&&!this.s.choices)try{await this.s.materials();this.requestUpdate()}catch(e){this.report(e)}
-  }
-  private take(category:string,choice?:MaterialChoice){
-    const s=this.s;
-    const rest=s.work.materials.filter(row=>row.sourceType!==category);
-    s.work.materials=restoreImageMaterials(choice?[...rest,s.material(category,choice)]:rest);
-    this.category='';this.save();
-  }
-  private async shuffle(){
-    const s=this.s,{signal}=s;
-    const choices=s.choices||await s.materials();
-    if(signal.aborted||this.session.titleBlocked())return;
-    s.work.materials=restoreImageMaterials(MATERIAL_CATEGORIES.flatMap(key=>{
-      const rows=choices[key];return rows?.length?[s.material(key,rows[Math.floor(Math.random()*rows.length)])]:[];
-    }));
-    this.save();
-  }
-  private materialPane(){
-    const key=this.category,s=this.s;
-    const items=s.choices?.[key]||[];
-    const groups=[...new Set(items.flatMap(row=>row.group?[row.group]:[]))];
-    const choices=items.filter(item=>(!this.group||item.group===this.group)&&
-      [item.name,item.nameKo,item.group,item.text].join(' ').toLocaleLowerCase().includes(this.query.trim().toLocaleLowerCase()));
-    const picture=(row:MaterialChoice)=>{
-      if(row.preview&&/^\/public\/prompts\/previews\/[\w.-]+$/.test(row.preview))
-        return html`<img loading="lazy" src=${row.preview} alt="">`;
-      if(row.colors?.length)return html`<span class="bands">${row.colors.filter(value=>/^#[\da-f]{6}$/i.test(value)).map(value=>
-        html`<i style=${styleMap({backgroundColor:value})}></i>`)}</span>`;
-      // Only the bundled catalogue is trusted as an illustration source.
-      const known=MATERIAL_CATALOG[key]?.find((item:{id:string})=>item.id===row.id);
-      return known?unsafeHTML(materialIllustration(known)):nothing;
-    };
-    return html`<section class="settings-pane materials">
-      <header><strong>${materialLabel(key)}</strong>
-        <input type="search" aria-label=${materialLabel('find')} placeholder=${materialLabel('find')} .value=${this.query}
-          @input=${(e:Event)=>{this.query=(e.target as HTMLInputElement).value;this.requestUpdate()}}>
-        <button @click=${()=>this.take(key)}>${tr('remove')}</button>
-        <button aria-label=${tr('close')} @click=${()=>{this.category='';this.requestUpdate()}}>×</button></header>
-      ${groups.length?html`<div class="material-groups" @wheel=${wheelSideways}>${['',...groups].map(group=>html`<button aria-pressed=${this.group===group}
-        @click=${()=>{this.group=group;this.requestUpdate()}}>${group.replace(/ Style$/,'')||materialLabel('all')}</button>`)}</div>`:nothing}
-      <div class="tiles" @wheel=${wheelSideways}>${choices.map(row=>{
-        const active=s.work.materials.some(m=>m.sourceType===key&&m.sourceId===row.id);
-        return html`<button aria-pressed=${active} title=${s.material(key,row).text} @click=${()=>this.take(key,active?undefined:row)}>
-          ${picture(row)}${koEn(row.nameKo||row.name,row.name)}</button>`;
-      })}</div>
-    </section>`;
   }
   private mood?:number;
   private sheet(){
@@ -369,7 +318,7 @@ class CreateImage extends LitElement {
   }
   private proposals(){
     const pairs=this.suggestions,{items}=pairs,confirm=this.context.chooseOnePicture;
-    if(!items.length||this.deck.open||this.category||this.s.busy||this.photo)return nothing;
+    if(!items.length||this.s.draft.blend||this.s.selected?.settings?.blend||this.blend.open||this.deck.open||this.words.open||this.s.busy||this.photo)return nothing;
     const open=async(item?:typeof items[number])=>{
       if(this.checkingPair)return;
       this.checkingPair=true;this.requestUpdate();
@@ -393,8 +342,10 @@ class CreateImage extends LitElement {
     if(!await this.session.openWork(owner.id)||this.session.getActiveId()!==owner.id||!this.mounted)return;
     this.s.work.selectedId=id;this.s.work.file=0;this.save();await this.s.poll();
   }
+  protected willUpdate(){if(this.mounted&&!this.starting)this.blend.before()}
   protected updated(){
     if(!this.mounted||this.starting)return;
+    this.words.updated(this.root);this.blend.updated();
     if(this.deck.open)this.settings.hydrate(this.s);
     const header=this.root.querySelector<HTMLElement>('.review');
     const {work,selected:job,signal}=this.s;
@@ -412,6 +363,7 @@ class CreateImage extends LitElement {
   private result(){
     const s=this.s,w=s.work,job=s.selected;
     if(this.photo)return this.photoView(this.photo.file,this.photo.url);
+    if(this.blend.open)return this.blend.view(imageOutputFiles(job)[w.file]?.url,job?.settings?.blend);
     if(s.peek){
       const other=s.peek;
       return html`<img class="result" src=${imageOutputFiles(other)[0].url} alt=${tr('result')}>
@@ -425,13 +377,15 @@ class CreateImage extends LitElement {
     const files=imageOutputFiles(job),file=files[w.file];
     const preview=imageJobPreview(job,env)||imageJobBasePreview(job,env);
     const target=file&&imageFileTarget(env,job,file);
-    const workflow=job.graph||job.prompt;
+    const workflow=job.graph||job.prompt,size=job.settings;
     return html`${file||preview?html`<img class="wash" src=${file?.url||preview.url} alt="">`:nothing}
       <div class="result-frame">
-      ${file||preview?keyed(file?.url,html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`):nothing}
+      ${file||preview?keyed(file?.url,html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`):imageActive(job)&&size?.width&&size.height?
+        html`<div class="paper" style=${styleMap({'--aspect':String(size.width/size.height)})}><div class="lights"><i></i><i></i><i></i></div></div>`:nothing}
       ${ahead?.status==='running'?imageProgress(ahead,tr):nothing}
       ${job.error||imageProgress(job,tr)}
       ${file?html`<span class="review"></span>`:nothing}
+      ${file&&job.settings?.blend?this.blend.label(job.settings.blend,()=>this.remixAgain(job)):nothing}
       <div class="result-actions">
         ${files.length>1?files.map((_:unknown,n:number)=>html`<button aria-pressed=${n===w.file} @click=${()=>{w.file=n;this.save()}}>${n+1}</button>`):nothing}
         ${job.settings?html`<button @click=${()=>this.root.querySelector<HTMLDialogElement>('.run-info')?.showModal()} title=${tr('details')} aria-label=${tr('details')}>${stageIcon('circle-info')}</button>
@@ -442,6 +396,7 @@ class CreateImage extends LitElement {
             <p>${job.settings.replacementPrompt||job.settings.prompt}</p>
             ${job.settings.negativePrompt?html`<p>${tr('negative')} · ${job.settings.negativePrompt}</p>`:nothing}
             ${job.purpose?nothing:html`<p>${job.settings.width} × ${job.settings.height} · ${tr('usedSeed')} ${job.settings.generation?.seed} · ${job.settings.generation?.sampler} · ${job.settings.generation?.scheduler} · ${job.settings.generation?.steps} · CFG ${job.settings.generation?.cfg}</p>`}
+            ${job.settings.blend?html`<p>${this.blend.text(job.settings.blend)}</p>`:nothing}
             ${job.settings.loras?.map(row=>html`<p>${row.name} · ${row.strengthModel} / ${row.strengthClip}</p>`)}
           </dialog>`:nothing}
         ${job.settings&&!job.purpose?html`<button @click=${()=>this.reuse(job.settings!,job.promptId)} title=${tr('reuse')} aria-label=${tr('reuse')}>${stageIcon('rotate-ccw')}</button>`:nothing}
@@ -455,15 +410,19 @@ class CreateImage extends LitElement {
         ${this.context.gallery?html`<button @click=${this.context.gallery} title=${tr('gallery')} aria-label=${tr('gallery')}>${stageIcon('grid-2x2')}</button>`:nothing}
       </div></div>`;
   }
+  /** From the blend under a result back to its cells, with what it was made with when the draft has moved on to another way. */
+  private remixAgain(job:NonNullable<ImageSession['selected']>){
+    if(!this.usable()||this.s.submissionBlocked)return;
+    const made=job.settings!;
+    if(made.recipeId!==this.s.draft.recipeId)this.reuse(made,job.promptId);
+    this.blend.again(made.blend!);
+  }
+  private get resting(){const {s}=this;return !this.blend.open&&this.rest.resting(!!(s.work.selectedId||s.peek||s.busy))}
   private runControls(){
     const s=this.s;
-    return html`<button class="save" title=${workText('save')} aria-label=${workText('save')}
-      @click=${()=>this.session.save().catch(this.report)}>
-      <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 3Q2 2 3 2H12L16 6V15Q16 16 15 16H3Q2 16 2 15Z M5 2V7H12V2M5 16V10H13V16"/></svg>
-    </button>
-    ${s.stoppable?html`<button ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
-    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()} @click=${()=>s.generate(()=>{const ok=this.validate();if(ok)this.rest.settle(this.root);return ok}).then(id=>{if(id){this.releasePhoto();this.requestUpdate()}})}>
-        <svg width="14" height="14" viewBox="0 0 16 16" stroke="currentColor" fill="none" stroke-width="1.5"><path d="M4 2 14 8 4 14Z"/></svg>${tr(s.dispatching?'submitting':'generate')}</button>`;
+    return html`${s.stoppable?html`<button class="stop" ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
+    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.blend.run()||s.generate(()=>{const ok=this.validate();if(ok){this.words.close();this.deck.open=false;this.rest.settle(this.root)}return ok},undefined,undefined,this.blend.drawn).then(id=>{if(id){this.blend.shut();this.releasePhoto();this.requestUpdate()}})}>
+        ${s.dispatching?tr('submitting'):this.blend.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
   }
   render(){
     if(!this.mounted||this.starting)return nothing;
@@ -471,8 +430,8 @@ class CreateImage extends LitElement {
     const hint=s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session)}
-      <section class="stage" @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.category){this.category='';this.requestUpdate()}}}>
-        <aside class="history">${s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:!s.peek&&job===s.selected,open:()=>{
+      <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
+        <aside class="history" ?hidden=${this.blend.open}>${s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:!s.peek&&job===s.selected,open:()=>{
           if(s.dispatching||this.remix.busy)return;
           s.peek=undefined;this.releasePhoto();w.selectedId=job.promptId;w.file=0;this.save();void s.poll();
         },...file?{art:html`<img src=${file.url} loading="lazy" alt="">`}:{name:jobLabel(job.status,tr)}})})}
@@ -481,24 +440,18 @@ class CreateImage extends LitElement {
         </aside>
         ${this.result()}
       </section>
-      <section class="dock" data-sf-composer ?data-expanded=${this.deck.open} ?data-resting=${this.rest.resting(!!(w.selectedId||s.peek||s.busy))}>
-        ${this.deck.controls(this.settings.chips(s),keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
-        ${this.category?this.materialPane():this.proposals()}
-        <textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
+      <canvas class="blend-cells"></canvas>
+      <section class="dock" data-sf-composer style=${styleMap({'--box-light':this.words.light||null})} @pointermove=${followLight} ?data-resting=${this.resting}>
+        ${this.deck.fold(keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
+        ${this.words.pane(s.submissionBlocked)}${this.proposals()}
+        <div class="ask"><textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
           .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;this.suggestions.schedule(s,e as InputEvent);this.save()}}></textarea>
-        <footer class="actions">
-          <div class="materials-line">${MATERIAL_CATEGORIES.map(key=>{
-            const item=w.materials.find(row=>row.sourceType===key);
-            return html`<button ?disabled=${s.submissionBlocked} aria-pressed=${!!item} @click=${()=>this.materials(key)}>${item?.name||materialLabel(key)}</button>`;
-          })}
-            <button class="shuffle" ?disabled=${s.submissionBlocked} @click=${()=>this.shuffle().catch(this.report)}>⤨ ${koEn('섞기','Shuffle')}</button>
-          </div>
-          ${hint?html`<button class="launcher" @click=${this.context.launcher}>${hint.actionLabel}</button>`:nothing}
-          ${this.runControls()}
-        </footer>
+        ${hint?html`<button class="launcher" @click=${this.context.launcher}>${hint.actionLabel}</button>`:nothing}${this.runControls()}</div>
+        ${this.blend.open?this.blend.sentence(s.submissionBlocked):this.words.sentence(s.submissionBlocked)}
         ${w.imageUncertain&&!s.dispatching?html`<div class="notice" role="alert">${tr('networkHelp')} <button ?disabled=${s.loading} @click=${()=>s.recover()}>${tr('checkJob')}</button></div>`:
           s.error?html`<div class="notice" role="alert">${s.error} <button @click=${()=>s.refresh()}>${tr('retry')}</button></div>`:
           hint?html`<div class="notice">${hint.detail}</div>`:nothing}
+        ${this.deck.line(this.blend.chips(this.settings.chips(s,this.save)),html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`)}
       </section>
       <awiw-comfy-off .engine=${w.environmentId} .launcher=${this.context.launcher}></awiw-comfy-off>
     </main>`;

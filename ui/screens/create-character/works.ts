@@ -4,6 +4,7 @@ import {askCharacterDelete} from '../../parts/character-delete/window.ts';
 import {st} from '../../../shared/character-words.js';
 import {WorkMenu} from '../../parts/create/work-menu.ts';
 import type {CharacterSession} from '../../data/create-character.ts';
+import type {Box} from './words.ts';
 
 type Draft=CharacterSession['draft'];
 const row=(d:Draft)=>({id:d.id,title:d.name||koEn('새 캐릭터','New character'),savedAt:d.savedAt,updatedAt:d.updatedAt,saveKind:d.saveKind});
@@ -31,6 +32,15 @@ export class Characters{
     if(answer==='deleted')s.ctx.toast?.(t('characterDelete.done'));
     if(answer!=='cancel')await s.trashDeleted();
   }
+  /** The people already chosen, beside the stage; all of them are in the list at the top. */
+  rail(box:Box){
+    const s=this.s,{p,draft:now}=s,face=(d:Draft)=>p.displayRow(d)||d.references.portrait||d.candidates.find(row=>row.assetId===d.canonicalId);
+    const people=(p.savedWorks() as Draft[]).filter(d=>d.canonicalId).slice(0,5);
+    return html`<nav class="people" aria-label=${koEn('캐릭터','Characters')} ?data-away=${!!box.open}>
+      <button data-new-person aria-pressed=${!now.canonicalId} ?disabled=${s.blocked} @click=${()=>{if(!p.transientIds.has(now.id))void s.run(()=>p.addDraft())}}><span>+</span>${koEn('새 사람','New')}</button>
+      ${people.map(d=>html`<button data-person=${d.id} aria-pressed=${d.id===now.id} title=${p.named(d)} ?disabled=${s.blocked} @click=${()=>s.run(()=>s.activate(d.id))}>
+        <span><img src=${p.thumbUrl(face(d))} alt=""></span><b>${p.named(d)}</b></button>`)}</nav>`;
+  }
   view(){
     const s=this.s,{cs,p,draft:d}=s;
     const tab=(id:string)=>s.live.find(r=>r.id===id);
@@ -45,8 +55,7 @@ export class Characters{
       current:()=>d?row(d):undefined,getActiveId:()=>d?.id||'',blocked:()=>s.blocked,
       getSaveStatus:()=>({phase:cs.sharedStatus.phase==='saved'&&!d?.saveKind?'':cs.sharedStatus.phase,message:cs.storageError||p.sync.getStatus().cacheWarning,canRetry:!!cs.storageError}),listing:false,
       fail:s.fail,rename:async title=>{if(!d||s.blocked)return false;d.name=title.trim();await s.manual();s.redraw();return true},
-      shortcuts:()=>html`${p.pending().length?quick(p.tr('checkRequest'),'M17 7V3m0 4h-4M17 7a7 7 0 1 0 0 6',cs.polling,p.poll):nothing}
-        ${quick(p.tr('saveCharacter'),'M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6',s.blocked||!d,()=>s.manual())}
+      shortcuts:()=>html`${quick(p.tr('saveCharacter'),'M3 3h11l3 3v11H3ZM6 3v5h7V3M6 17v-6h8v6',s.blocked||!d,()=>s.manual())}
         ${quick(p.tr('importCharacter'),'M10 13V3M6 7l4-4 4 4M3 12v5h14v-5',s.blocked,()=>this.root.querySelector<HTMLInputElement>('#import-person')?.click())}
         ${quick(p.ex('exportSettings'),'M10 3v10M6 9l4 4 4-4M3 12v5h14v-5',!d||s.blocked,()=>this.download(false))}
         ${quick(p.ex('exportPack'),'m2 6 8-4 8 4-8 4ZM2 10l8 4 8-4M2 14l8 4 8-4',!d||s.blocked,()=>this.download(true))}`,

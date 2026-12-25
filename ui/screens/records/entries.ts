@@ -6,7 +6,7 @@ import { facts } from '../../parts/facts.ts';
 import { motionReduced } from '../../parts/base.ts';
 import { selectBoard } from '../../../shared/board-selection.js';
 import { filmSource, type Detail, type Entry, type Film } from '../../data/records.ts';
-import { at, blockSize, dayLabel, elapsed, heading, hm, ko, origin, problem, short, status, title, type Group } from './timeline.ts';
+import { at, blockSize, dayLabel, elapsed, heading, hm, ko, origin, problem, short, status, target, title, type Group } from './timeline.ts';
 import type { Session } from './session.ts';
 
 export function warning(message: string, retry?: () => void) {
@@ -26,7 +26,7 @@ function commands(s: Session, row: Entry) {
 function values(r: Detail) {
   const when=hm(Date.parse(r.startedAt||r.createdAt))+(r.finishedAt?' – '+hm(Date.parse(r.finishedAt)):'');
   const rows=[{label:tr('State','상태'),value:status(r)},{label:tr('When','시간'),value:when}];
-  if (r.target) rows.push({label:tr('For','대상'),value:r.target});
+  if (target(r)) rows.push({label:tr('For','대상'),value:target(r)});
   for (const f of r.detail.facts || []) {
     if (f.value!=null && f.value!=='') rows.push({label:(ko()?f.labelKo:f.labelEn)||f.labelEn||'',value:String(f.value)});
   }
@@ -52,7 +52,7 @@ function progress(s: Session, r: Entry) {
   const pct=s.work?.primary ? s.work.percent : activityProgressPercent(r);
   const from=r.startedAt||r.createdAt, after=(s.work?.total||0)-1;
   return html`<h2>${short(title(r))}</h2>
-    <p>${origin(r)==='auto'?tr('Automatic · ','자동 · '):nothing}${r.target && r.target!==title(r)?short(r.target):status(r)}${r.status!=='running'&&r.target&&r.target!==title(r)?' · '+status(r):nothing}<time data-rd-clock=${from}>${elapsed(from)}</time></p>
+    <p>${origin(r)==='auto'?tr('Automatic · ','자동 · '):nothing}${target(r)?short(target(r)):status(r)}${r.status!=='running'&&target(r)?' · '+status(r):nothing}${r.status==='paused'?html`<time>${tr('since ','')}${dayLabel(Date.parse(from)).main}${tr('','부터')}</time>`:html`<time data-rd-clock=${from}>${elapsed(from)}</time>`}</p>
     ${pct==null&&r.status==='paused'?nothing:html`<div class=${pct==null?'bar is-open':'bar'} role="progressbar" aria-label=${title(r)} aria-valuenow=${pct??nothing}>
       <span style=${pct==null?nothing:'width:'+pct+'%'}></span></div>`}
     <div class="acts">${r.route?html`<a href=${r.route}>${tr('Open','열기')}</a>`:nothing}
@@ -67,7 +67,7 @@ export function now(s: Session) {
     ${r ? progress(s,r) : still ? pending ? reading() : html`<p>${tr('Nothing is running.','돌아가는 일이 없어요.')}</p>` : nothing}
     ${delayed?warning(tr('Work status delayed.','작업 상태 갱신이 지연되고 있어요.')+(s.work?.observedAt?' '+hm(s.work.observedAt):''),()=>s.retry()):nothing}
     ${s.needs.error?warning(tr('Could not refresh problems.','문제 목록을 갱신하지 못했어요.')+(s.lastNeeds?' '+hm(s.lastNeeds):''),()=>s.retry()):nothing}
-    ${repeat(needs,row=>row.id,row=>html`<div class="need"><span>${short(title(row))}${row.target?' — '+row.target:''} · ${status(row)}</span>
+    ${repeat(needs,row=>row.id,row=>html`<div class="need"><span>${short(title(row))}${target(row)?' — '+target(row):''} · ${status(row)}</span>
       <button data-rd-jump=${row.id} ?disabled=${!!s.needs.error} @click=${()=>{s.choose('bad');void s.find(row.id);}}>${tr('See it','자세히')}</button></div>`)}
   </section>`;
 }
@@ -93,7 +93,7 @@ function rows(s: Session, g: Group) {
       const open=s.selected.has(r.id);
       return html`<div class=${'row'+(open?' is-open':'')+(problem(r)?' is-bad':'')}>
         <button data-id=${r.id} data-rd-row=${r.id} aria-expanded=${open} @click=${()=>s.toggleRow(g,r.id)}>
-          <time>${hm(at(r))}</time><b>${short(title(r))}</b><span>${r.target!==title(r)?r.target:''}</span><i>${status(r)}</i>
+          <time>${hm(at(r))}</time><b>${short(title(r))}</b><span>${target(r)}</span><i>${status(r)}</i>
         </button>${open?html`<div class="in">${detail(s,r)}</div>`:nothing}</div>`;
     })}
     ${g.rows.length>blockSize?html`<div class="go">

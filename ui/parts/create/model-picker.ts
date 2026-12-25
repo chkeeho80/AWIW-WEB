@@ -6,6 +6,7 @@ import {ModelChoices} from '../../data/model-choices.ts';
 import type {ChoiceKind,ModelChoice,ModelList,ModelValues} from '../../data/model-choices.ts';
 import {modelChipLabel,modelFace,modelFaceStyles,modelTitle,openModelChooser} from '../model-chooser/chooser.ts';
 import type {ModelAnswer} from '../model-chooser/chooser.ts';
+import {modelStem} from '../../../shared/composer-lora-assets.js';
 import type {LoraSource} from '../lora-dial/dial.ts';
 
 export type Making={
@@ -20,7 +21,8 @@ export type Making={
   kept?():void;
 };
 export class ModelPicker{
-  private list:ModelList|null=null;
+  /** The models as last read. */
+  list:ModelList|null=null;
   private key='';
   private again=0;
   private refresh:()=>void;
@@ -32,6 +34,12 @@ export class ModelPicker{
   }
   /** The name of the model in use, the same wherever the screen says it. */
   title(making:Making){const now=this.list&&making.now(this.list);return now?modelTitle(now):making.name}
+  /** What each of these model files is called: the library's name without what its author added to it, told apart by the version when two are the same. */
+  names(files:string[]){
+    const at=(name:string)=>name.replaceAll('\\','/').toLowerCase();
+    const rows=files.map(file=>{const found=this.list?.items.find(row=>at(row.file)===at(file));return {name:found&&modelTitle(found).split(' | ')[0].trim()||modelStem(file),version:found?.version}});
+    return rows.map(({name,version})=>version&&rows.filter(row=>row.name===name).length>1?name+' '+version:name);
+  }
   view(making:Making,off=false){
     const {environmentId,fetcher,loras}=making;
     // While ComfyUI is off or starting there is no list; the screen draws anew when that changes.

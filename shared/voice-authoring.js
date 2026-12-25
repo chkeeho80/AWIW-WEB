@@ -116,9 +116,6 @@ function preparationReason(runtime) {
   return runtime?.reason||tr('setup');
 }
 const folderInvalid=value=>/^(?:[A-Za-z]:|[\\/])|(?:^|[\\/])\.{1,2}(?:[\\/]|$)|[\u0000-\u001f]/.test(value);
-function microphoneError(code) {
-  return tr(({UNSUPPORTED:'microphoneUnsupported',INSECURE_CONTEXT:'microphoneUnsupported',PERMISSION_DENIED:'microphoneDenied',DEVICE_NOT_FOUND:'microphoneMissing',DEVICE_UNAVAILABLE:'microphoneBusy',EMPTY_AUDIO:'microphoneEmpty'}[code])||'microphoneFailed');
-}
 const asrName=id=>id===WHISPER_MODEL?'Whisper large-v3-turbo':'Qwen3-ASR 0.6B';
 export function voiceRuntime(catalog,id){
   if(id===WHISPER_MODEL)return catalog?.whisper;
@@ -179,5 +176,5 @@ export function voiceWork(saved){
     referenceAsr:restoreReferenceAsr(saved?.referenceAsr),referenceTextVersion:Number.isSafeInteger(saved?.referenceTextVersion)?saved.referenceTextVersion:0,textSource:restoreTextSource(saved?.textSource)};
 }
 
-export {restoreReferenceAsr,restoreTextSource,STORAGE,TTS_MODEL,ASR_MODEL,WHISPER_MODEL,WRITING_LIMIT,LANGUAGES,tr,bounded,validId,resultModel,speechName,active,hasSavedResult,sttModel,vs,clock,restoreSource,restoreReference,textSourceKey,prerequisiteStates,runtimePrerequisite,canPrepareRuntime,preparationReason,folderInvalid,microphoneError,asrName};
+export {restoreReferenceAsr,restoreTextSource,STORAGE,TTS_MODEL,ASR_MODEL,WHISPER_MODEL,WRITING_LIMIT,LANGUAGES,tr,bounded,validId,resultModel,speechName,active,hasSavedResult,sttModel,vs,clock,restoreSource,restoreReference,textSourceKey,prerequisiteStates,runtimePrerequisite,canPrepareRuntime,preparationReason,folderInvalid,asrName};
 export const phase=job=>tr(({loading:'loading_model',decoding:'preparing'}[job?.phase]) || (job?.phase && ['loading_model','generating','transcribing','preparing','saving','normalizing'].includes(job.phase) ? job.phase : job?.status || 'ready'));

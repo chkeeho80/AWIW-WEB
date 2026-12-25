@@ -12,9 +12,9 @@ type Credit={site:string;title?:string;author?:string;page?:string;license?:stri
 type Source=Asset&{url:string;source?:Credit};
 type Visual={framing?:string;badges?:string[];body?:{h:number};error?:string;loading?:boolean};
 type Site={id:string;label:string;manual?:boolean;business?:boolean;configured:boolean;keySource?:string;home?:string;keyUrl?:string;license?:string};
-export type Hit={id:string;site:string;duration:number;height:number;width:number;author?:string;title?:string;hasPreview:boolean};
-export type Stock={sites?:Site[];query:string;error:string;selected:string[];loading?:boolean;searched?:boolean;importing?:boolean;keys:boolean;
-  chosen:string;solo:boolean;orientation:string;length:string;keyBusy?:string;keyFocus?:string;results:Hit[]};
+export type Hit={id:string;site:string;duration:number;height:number;width:number;author?:string;title?:string;hasPreview:boolean;tags?:string[];badges?:string[]};
+export type Stock={sites?:Site[];move:string;own:string;error:string;selected:string[];loading?:boolean;searched?:boolean;importing?:boolean;
+  chosen:string;solo:boolean;orientation:string;length:string;keyBusy?:string;results:Hit[]};
 export type Take={id:string;status:string;quality:string;start?:number;seconds:number;createdAt:string;engine:string;error?:string;
   startedAt?:string;finishedAt?:string;baseSourceId:string;referenceSourceId:string;prepared?:boolean;warnings?:string[];
   result?:{assetId:string;name?:string;seconds:number};options?:{tune?:{windowFrames?:number}};
@@ -33,15 +33,15 @@ export class MotionSession{
   readonly works:ReturnType<typeof createCreationSession>;
   readonly state:State;
   private readonly lifetime=new AbortController();
-  readonly update:()=>void;
+  readonly update:()=>unknown;
   private picking=false;
   private opening=false;
   get signal(){return this.lifetime.signal}
   get locked(){const s=this.state;return !!(s.busy||s.uploading||s.stopping||s.picker?.importing||this.picking)}
-  constructor(ctx:MotionContext,update:()=>void,reset:()=>void){
+  constructor(ctx:MotionContext,update:()=>unknown,reset:()=>void){
     this.ctx=ctx;
     const alive=()=>!this.signal.aborted;
-    this.update=()=>{if(alive())update()};
+    this.update=()=>alive()?update():undefined;
     const api=(url:string,options:{method?:string;body?:object}={})=>appRequest(url,{...options,signal:this.signal,fetcher:ctx.fetcher});
     const p=this.project=createMotionProject({api,environments:()=>readEnvironments(this.signal),alive,paint:this.update,edited:this.changed,pollMs:ctx.pollMs,
       title:()=>this.works.current()?.title||tr('untitled'),navigate:ctx.navigate,toast:ctx.toast});

@@ -12,6 +12,8 @@ export const nativeChoice = text(1024).refine(value => !/[:\x00-\x1f\x7f]|^[\\/]
   && !value.split(/[\\/]/).some(part => ['.', '..'].includes(part)), 'Choose a catalog filename, not an absolute path or URL.');
 const integer = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 export const nativeImageLorasSchema = z.array(z.strictObject({ name: nativeChoice.min(1), strengthModel: z.number().min(-20).max(20).optional(), strengthClip: z.number().min(-20).max(20).optional() })).max(64);
+export const nativeImageBlendSchema = z.array(z.strictObject({ name: nativeChoice.min(1), share: z.number().int().min(0).max(10) })).min(2).max(3)
+  .describe('Two or three models of one recipe mixed for this picture only, no file is made: whole shares that make 10, the first row being modelName. LoRAs are added to the mix.');
 export const nativeEditOutputSizeSchema = z.strictObject({ width: z.number().int().min(512).max(2048).multipleOf(64), height: z.number().int().min(512).max(2048).multipleOf(64) });
 const regionFields = Object.fromEntries(Object.entries(IMAGE_EDIT_REGION_LIMITS).map(([key,range])=>{const schema=z.number().int().min(range.min).max(range.max);return [key,(key==='contextPadding'?schema.nullable():schema).optional()];}));
 export const nativeImageSettingsSchema = z.strictObject({
@@ -19,7 +21,8 @@ export const nativeImageSettingsSchema = z.strictObject({
   width:z.number().int().min(8).max(32768).multipleOf(8).optional(),height:z.number().int().min(8).max(32768).multipleOf(8).optional(),
   ...Object.fromEntries(['modelName','clipName1','clipName2','vaeName'].map(key=>[key,nativeChoice.optional()])),
   generation:z.strictObject({seed:integer.max(1_125_899_906_842_624).optional(),steps:integer.min(1).max(1000).optional(),cfg:z.number().min(0).max(100).optional(),sampler:text(100).min(1).optional(),scheduler:text(100).min(1).optional()}).optional(),
-  loras:nativeImageLorasSchema.optional(),
+  loras:nativeImageLorasSchema.optional(),blend:nativeImageBlendSchema.optional(),
+  fromCell:z.boolean().describe('With blend: the small picture of this ratio (image_blend_start, the same seed) is drawn first and the picture grows from it, keeping its composition and feel. Without it the picture is drawn afresh and looks different from the cell.').optional(),
   includeRefiner:z.boolean().optional(),refiner:z.strictObject({mode:z.literal('polish').optional(),strength:z.number().min(0).max(2).optional()}).optional(),
   includeUpscale:z.boolean().optional(),upscale:z.strictObject({target:z.enum(['2k','4k']).optional(),tileSize:integer.max(4096).multipleOf(64).optional(),tileOverlap:integer.max(1024).multipleOf(8).optional()}).optional(),
   output:z.strictObject({format:z.enum(['png','jpeg','webp']).optional(),quality:integer.min(1).max(100).optional(),pngCompression:integer.max(9).optional(),embedWorkflow:z.boolean().optional()}).optional(),

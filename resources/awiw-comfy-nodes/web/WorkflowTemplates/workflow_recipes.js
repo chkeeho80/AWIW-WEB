@@ -68,7 +68,9 @@ const DIFFUSION_RECIPES = Object.freeze([
         negativeMode: "zero_out", latentFamily: "sd3_flux1", shift: 3,
         blueprint: "Text to Image (Z-Image-Turbo).json" },
 ]);
-const nodeTypeFor = (name) => name === "ModelSamplingAuraFlow" ? name : `${PREFIX}${name}`;
+const nodeTypeFor = (name) => name === "ModelSamplingAuraFlow" ? name
+    // The native nodes beside AWIW's own: those that mix a blend and those that draw its cell first; the number only tells them apart.
+    : /^(?:UNETLoader|CheckpointLoaderSimple|ModelMergeSimple|KSampler|VAEDecode|ImageScale|VAEEncode)#\d$/.test(name) ? name.slice(0, -2) : `${PREFIX}${name}`;
 // The standalone node pack shares AWIW's managed Images category. A supplied
 // subfolder, including '.', continues to override this built-in default.
 const defaultOutputSubfolder = (folder) => `Images/Generated/${folder}/%date:yyyy-MM-dd%`;
@@ -456,6 +458,29 @@ export function validateRecipeInputs({ modelName = "", clipName1 = "", clipName2
     return settings;
 }
 
+// Two or three installed files of this recipe with whole shares, the first being the recipe's own model. Each step mixes the next
+// file into what is mixed so far, so its ratio is what the earlier ones keep: 5:3:2 is 5/8, then 8/10.
+function blendSteps(recipe, blend, modelName) {
+    if (blend === undefined) return [];
+    const choices = recipe.modelSelection ? recipe.modelChoices : recipe.modelFields.modelName?.choices ?? [];
+    if (!Array.isArray(blend) || blend.length < 2 || blend.length > 3 || blend[0]?.name !== modelName
+        || blend.some((row) => !Number.isInteger(row?.share) || row.share < 0) || blend.reduce((sum, row) => sum + row.share, 0) <= 0) {
+        throw failure("invalid_blend", "Mix two or three models of one family, starting with the chosen model, at whole shares.");
+    }
+    if (blend.some((row) => !choices.includes(row.name))) throw failure("invalid_model", "A model of this mix is no longer installed for this recipe. Refresh the catalog.");
+    let kept = blend[0].share;
+    return blend.slice(1).flatMap(({ name, share }) => {
+        if (!share) return [];
+        const ratio = kept / (kept + share);
+        kept += share;
+        return [{ name, ratio }];
+    });
+}
+
+// A picture can grow from the small one a person chose its ratio by: that one is drawn first, from the same seed, enlarged, and drawn
+// over at a strength that keeps its composition and its feel.
+const GROWN = 0.3, CELL_NODES = ["KSampler#1", "VAEDecode#1", "ImageScale#1", "VAEEncode#1"];
+
 function checkpointSettings(recipe, modelName, vaeName) {
     if (!recipe.modelChoices.includes(modelName)) throw failure("invalid_model", "Choose an installed checkpoint for this model family.");
     if (vaeName && !recipe.vaeChoices.includes(vaeName)) throw failure("invalid_model", "The selected VAE is no longer installed. Refresh the catalog.");
@@ -575,7 +600,7 @@ export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
 }
 
 export function buildRecipe({ recipeId, snapshot, createNode, width, height, prompt = "", useMultilineText = false, useRefiner = false, useUpscale = false,
-    modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale } = {}) {
+    modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale, blend, cell } = {}) {
     const recipe = listRecipes(snapshot).find((entry) => entry.id === recipeId);
     if (!recipe) throw failure("unknown_recipe", "This workflow template is not supported.");
     width ??= recipe.defaults.width;
@@ -598,6 +623,8 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
         ? "FLUX.3 Image Klein's distilled baseline does not use a negative prompt at CFG 1."
         : `${recipe.name} uses zeroed negative conditioning. Choose a recipe supporting negative prompts.`);
     const model = bundleSettings(recipe, snapshot, selections);
+    const checkpoint = model.source_kind === "checkpoint";
+    const mixes = blendSteps(recipe, blend, checkpoint ? model.checkpoint_name : model.diffusion_name);
     const options = workflowOptions(snapshot);
     const settings = { ...recipe.defaults, ...generation };
     const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipeId);
@@ -647,7 +674,19 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     if (useRefiner) names.push("ImageRefiner");
     if (useUpscale) names.push("UpscaleStudio");
     if (definition?.shift != null) names.push("ModelSamplingAuraFlow");
+    const blendLoader = (index) => `${checkpoint ? "CheckpointLoaderSimple" : "UNETLoader"}#${index + 1}`;
+    names.push(...mixes.flatMap((_, index) => [blendLoader(index), `ModelMergeSimple#${index + 1}`]));
+    if (cell) names.push(...CELL_NODES);
     const values = {
+        ...Object.fromEntries(mixes.flatMap(({ name, ratio }, index) => [
+            [blendLoader(index), checkpoint ? { ckpt_name: name } : { unet_name: name, weight_dtype: model.weight_dtype }],
+            [`ModelMergeSimple#${index + 1}`, { ratio }],
+        ])),
+        ...(cell ? {
+            "KSampler#1": { seed: settings.seed, steps: cell.steps, cfg: settings.cfg, sampler_name: settings.sampler, scheduler: settings.scheduler, denoise: 1 },
+            "VAEDecode#1": {}, "VAEEncode#1": {},
+            "ImageScale#1": { upscale_method: "lanczos", width, height, crop: "center" },
+        } : {}),
         ModelStudio: model,
         LoRAStudio: {
             lora_name: rows[0]?.name ?? "__awiw_no_lora_selected__", strength_model: rows[0]?.strength_model ?? 0, strength_clip: rows[0]?.strength_clip ?? 0,
@@ -658,11 +697,11 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             // Restored LoRAs change weights; their tags/triggers must not alter
             // the recorded prompt. This remains an explicit editable control.
             lora_prompt_enabled: rows.length === 0 },
-        EmptyLatentStudio: { mode: definition?.latentMode ?? "sampler_auto", family: definition?.latentFamily ?? (qwen21 ? "qwen_image_21" : "standard_sd"), manual_width: width, manual_height: height, batch_size: 1 },
+        EmptyLatentStudio: { mode: definition?.latentMode ?? "sampler_auto", family: definition?.latentFamily ?? (qwen21 ? "qwen_image_21" : "standard_sd"), manual_width: cell?.width ?? width, manual_height: cell?.height ?? height, batch_size: 1 },
         SeedMemory: { mode: "FIXED", seed: settings.seed },
         SamplerStudio: {
-            seed_value: settings.seed, mode: customSampling || recipeId === "sdxl-checkpoint" || (definition && !definition.samplerPreset) ? "custom" : "preset", preset: samplerPreset,
-            steps: settings.steps, cfg: settings.cfg, sampler_name: settings.sampler, scheduler: settings.scheduler, denoise: 1,
+            seed_value: settings.seed, mode: customSampling || cell || recipeId === "sdxl-checkpoint" || (definition && !definition.samplerPreset) ? "custom" : "preset", preset: samplerPreset,
+            steps: settings.steps, cfg: settings.cfg, sampler_name: settings.sampler, scheduler: settings.scheduler, denoise: cell ? GROWN : 1,
             preview_enabled: true, preset_name: customSampling ? "AWIW - Custom settings" : samplerName,
         },
         VAEDecodeStudio: { decode_mode: "auto", tile_size: 512, overlap: 64, temporal_size: 64, temporal_overlap: 8 },
@@ -678,7 +717,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
         } : {}) },
         GenerationArchive: {
             filename_prefix: `${outputFolder}%time:HHmmss%_Generation`,
-            primary_sampler_id: "auto", png_compress_level: workflowSettings.output.pngCompression, save_workflow: workflowSettings.output.embedWorkflow,
+            primary_sampler_id: cell ? String(names.indexOf("SamplerStudio") + 1) : "auto", png_compress_level: workflowSettings.output.pngCompression, save_workflow: workflowSettings.output.embedWorkflow,
             save_parameters: true, image_format: workflowSettings.output.format, jpeg_quality: workflowSettings.output.quality,
             webp_quality: workflowSettings.output.quality, webp_lossless: false, keep_lora_tags: false,
             show_lora_strengths: false,
@@ -734,29 +773,58 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             chooseImage(byName("GenerationArchive"), source, "images");
         }
         const links = [];
-        if (definition?.shift != null) {
-            const byName = (name) => nodes.find((node) => node.type === nodeTypeFor(name));
-            const connect = (source, target, name) => {
-                const outputIndex = source.outputs?.findIndex((output) => output.type === "MODEL");
+        if (definition?.shift != null || mixes.length || cell) {
+            const byName = (name) => nodes[names.indexOf(name)];
+            const connect = (source, target, name, type = "MODEL", output = undefined) => {
+                const outputIndex = source.outputs?.findIndex((slot) => slot.type === type && (!output || slot.name === output));
                 const inputIndex = target.inputs?.findIndex((input) => input.name === name);
-                if (!(outputIndex >= 0) || !(inputIndex >= 0)) throw failure("incompatible_node", "The recipe model modifier has incompatible MODEL sockets.");
+                if (!(outputIndex >= 0) || !(inputIndex >= 0)) throw failure("incompatible_node", `The recipe has incompatible ${type} sockets.`);
                 const id = links.length + 1;
                 target.inputs[inputIndex].link = id;
                 source.outputs[outputIndex].links ??= [];
                 source.outputs[outputIndex].links.push(id);
-                links.push([id, source.id, outputIndex, target.id, inputIndex, "MODEL"]);
+                links.push([id, source.id, outputIndex, target.id, inputIndex, type]);
             };
+            // LoRAs are added to the mix, never mixed in: each keeps its own strength at every ratio.
+            let mixed = byName("ModelStudio");
+            for (const index of mixes.keys()) {
+                const merge = byName(`ModelMergeSimple#${index + 1}`);
+                connect(mixed, merge, "model1");
+                connect(byName(blendLoader(index)), merge, "model2");
+                mixed = merge;
+            }
+            if (mixes.length) connect(mixed, byName("LoRAStudio"), "model");
             const modifier = byName("ModelSamplingAuraFlow");
-            connect(byName("LoRAStudio"), modifier, "model");
-            connect(modifier, byName("SamplerStudio"), "model");
-            if (useRefiner) connect(modifier, byName("ImageRefiner"), "model");
+            if (modifier) {
+                connect(byName("LoRAStudio"), modifier, "model");
+                connect(modifier, byName("SamplerStudio"), "model");
+                if (useRefiner) connect(modifier, byName("ImageRefiner"), "model");
+            }
+            if (cell) {
+                const [sampler, decoder, scaler, encoder] = CELL_NODES.map(byName);
+                connect(modifier ?? byName("LoRAStudio"), sampler, "model");
+                for (const side of ["positive", "negative"]) connect(byName("PromptEncoder"), sampler, side, "CONDITIONING", side);
+                connect(byName("EmptyLatentStudio"), sampler, "latent_image", "LATENT");
+                connect(sampler, decoder, "samples", "LATENT");
+                connect(decoder, scaler, "image", "IMAGE");
+                connect(scaler, encoder, "pixels", "IMAGE");
+                for (const node of [decoder, encoder]) connect(byName("ModelStudio"), node, "vae", "VAE");
+                connect(encoder, byName("SamplerStudio"), "latent_image", "LATENT");
+            }
         }
         arrangeRecipeNodes(nodes, { resize: true });
+        // The other models of a blend stand to the left, each beside the node that mixes it in.
+        for (const index of mixes.keys()) for (const [step, name] of [blendLoader(index), `ModelMergeSimple#${index + 1}`].entries()) {
+            nodes[names.indexOf(name)].pos = [80 - 420 * (2 - step), 80 + index * 260];
+        }
+        // The small picture is made below the picture itself, from left to right.
+        if (cell) for (const [step, name] of CELL_NODES.entries()) nodes[names.indexOf(name)].pos = [680 + step * 420, 2000];
         const id = globalThis.crypto.randomUUID();
         const committedSettings = {
             settingsVersion: 1, output: { ...workflowSettings.output },
             loras: resolvedLoras.map((row) => ({ ...row })),
-            modelName: model.source_kind === "checkpoint" ? model.checkpoint_name : model.diffusion_name,
+            modelName: checkpoint ? model.checkpoint_name : model.diffusion_name,
+            ...(blend ? { blend: blend.map(({ name, share }) => ({ name, share })) } : {}),
             clipName1: model.clip_name1, clipName2: model.clip_name2, vaeName: model.vae_name,
             refiner: useRefiner ? { ...workflowSettings.refiner } : null,
             upscale: useUpscale ? { ...workflowSettings.upscale, width: upscaleSize.width, height: upscaleSize.height } : null,
@@ -770,7 +838,8 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
                     encoder_names: [model.clip_name1, model.clip_name2].filter(Boolean),
                     vae_mode: model.vae_mode, vae_name: model.vae_name },
                 components: [
-                    { kind: model.source_kind === "checkpoint" ? "checkpoint" : "diffusion_model", name: committedSettings.modelName },
+                    { kind: checkpoint ? "checkpoint" : "diffusion_model", name: committedSettings.modelName },
+                    ...mixes.map(({ name }) => ({ kind: checkpoint ? "checkpoint" : "diffusion_model", name })),
                     ...[model.clip_name1, model.clip_name2].filter(Boolean).map((name, index) => ({ kind: "text_encoder", slot: index + 1, name })),
                     { kind: "vae", name: model.vae_name || "embedded" },
                 ],

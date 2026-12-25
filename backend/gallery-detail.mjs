@@ -11,6 +11,7 @@ import { normalizeCachedMusicSettings } from './gallery-audio.mjs';
 import { isAudio } from './gallery-media-types.mjs';
 import { normalizeGalleryTags } from './gallery-tags.mjs';
 import path from 'node:path';
+import { blendOfPrompt } from '../shared/model-blend.js';
 import { galleryModelCheck } from './gallery-relations-index.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
 import { savedGeneration } from './reminique-recovery.mjs';
@@ -170,6 +171,7 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
     const annotation=json(db.prepare('SELECT annotation FROM images WHERE id=?').get(id)?.annotation,{});
     if(Object.hasOwn(annotation,'tags'))annotation.tags=normalizeGalleryTags(annotation.tags);
     const effective={...metadata,...Object.fromEntries(['positive','negative'].filter(k=>typeof annotation[k]==='string').map(k=>[k,annotation[k]]))};
+    const blend=blendOfPrompt(metadata.promptGraph);
     const directorFilm=json(db.prepare('SELECT provenance FROM gallery_director_films WHERE image_id=?').get(id)?.provenance,null);
     const mvRecord=db.prepare('SELECT signature,provenance FROM gallery_music_videos WHERE image_id=?').get(id);
     let musicVideo=null;
@@ -199,7 +201,7 @@ export function createGalleryDetail({db,readImageForEdit,enqueuePreparation,libr
       const filename=path.join(r.source_path,r.relative_path),info=await fs.lstat(filename,{bigint:true}).catch(()=>null);
       if(info?.isFile()&&!info.isSymbolicLink()&&signature(info)===imageRecord.signature&&key(await fs.realpath(filename).catch(()=>''))===key(filename))postprocessing=json(imageRecord.provenance,null);
     }
-    return{...dto({...current,metadata_signature:r.metadata_signature,metadata_revision:r.metadata_revision,summary:summaryText}),width:metadata.width,height:metadata.height,path:path.join(r.source_path,r.relative_path),sourcePath:r.source_path,metadata:effective,originalMetadata:metadata,generationReferences,modelLinksRevision,annotation,relations,...(musicVideo?{musicVideo}:{}),...(directorFilm?{directorFilm}:{}),...(videoGeneration?{videoGeneration}:{}),...(voiceVideo?{voiceVideo,audioTrack:voiceVideo.audioTrack}:{}),...(musicGeneration?{musicGeneration}:{}),...(radioGeneration?{radioGeneration}:{}),...(voiceGeneration?{voiceGeneration}:{}),...(postprocessing?{postprocessing}:{}),collections:db.prepare('SELECT collection_id FROM collection_images WHERE image_id=?').all(id).map(x=>x.collection_id)};
+    return{...dto({...current,metadata_signature:r.metadata_signature,metadata_revision:r.metadata_revision,summary:summaryText}),width:metadata.width,height:metadata.height,path:path.join(r.source_path,r.relative_path),sourcePath:r.source_path,metadata:effective,originalMetadata:metadata,...(blend?{blend}:{}),generationReferences,modelLinksRevision,annotation,relations,...(musicVideo?{musicVideo}:{}),...(directorFilm?{directorFilm}:{}),...(videoGeneration?{videoGeneration}:{}),...(voiceVideo?{voiceVideo,audioTrack:voiceVideo.audioTrack}:{}),...(musicGeneration?{musicGeneration}:{}),...(radioGeneration?{radioGeneration}:{}),...(voiceGeneration?{voiceGeneration}:{}),...(postprocessing?{postprocessing}:{}),collections:db.prepare('SELECT collection_id FROM collection_images WHERE image_id=?').all(id).map(x=>x.collection_id)};
   }
   return{get reminiquePicture(){return reminiquePicture;},get detail(){return detail;},get relatedImages(){return relatedImages;},get fallbackRelations(){return fallbackRelations;}};
 }

@@ -1,80 +1,88 @@
 import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
-
+import {koEn as k} from '../../../shared/i18n.js';
 import {characterCandidatePrompt,characterReferencePrompt,CHARACTER_BODY_REFERENCE_ROLES,CHARACTER_GENERATION_DIMENSIONS} from '../../../shared/character-studio-state.js';
 import {st,SIZE_PRESETS} from '../../../shared/character-words.js';
-import {LoraPicker} from '../../parts/create/lora-picker.ts';
+import type {LoraPicker} from '../../parts/create/lora-picker.ts';
+import {modelChip,type LineChip} from '../../parts/create/settings-deck.ts';
+import {slider} from '../../parts/create/slider.ts';
+import {choices} from '../../parts/choices.ts';
+import {drawers,recipeName,type Box} from './words.ts';
 import type {CharacterSession as Session} from '../../data/create-character.ts';
 
-export function sizeControl(s:Session){
-  const size=s.generation.width+'x'+s.generation.height;
-  return html`<select aria-label=${st('size')} @change=${(e:Event)=>{
-    const [width,height]=(e.target as HTMLSelectElement).value.split('x').map(Number);
-    void s.run(()=>s.changeGeneration({width,height}))
-  }}>${[...new Set([...SIZE_PRESETS,size])].map(v=>html`<option ?selected=${v===size} value=${v}>${v.replace('x',' × ')}</option>`)}</select>`
-}
-
-export function loraButton(s:Session,picker:LoraPicker,chip=true){
-  const {role,draft:d,p,cs}=s;
-  if(!p.effectiveEnvironment(d)||role&&!cs.editCatalog?.editing?.flux3ReferenceEdit?.loraSupport?.available){
-    const title=p.tr(p.effectiveEnvironment(d)?'referenceLoraUnavailable':'noEnvironment');
-    return chip?html`<button disabled title=${title}>LoRA ${s.generation.loras.length}</button>`:title;
-  }
-  return html`<span @click=${(e:Event)=>{if((e.target as Element).closest("[data-find-lora]"))void s.run(()=>s.listLoras())}}>${picker.view(s.loras,s.files,s.generation.loras,(name,details)=>{
-      if(s.blocked||role!==s.role||d!==s.draft)return false;
-      try{s.changeGeneration({loras:[...s.generation.loras,{name,strengthModel:1,strengthClip:1}]});picker.remember(s.p.effectiveEnvironment(d),name,details);return true}catch(e){s.fail(e);return false}
-    },chip?'LoRA '+s.generation.loras.length:'＋')}</span>`;
+const VIEW_MODEL='FLUX.3 Image Klein';
+const times=(size:string)=>size.replace('x',' × ');
+/** How it is made, in one line under the box. */
+export function chips(s:Session,box:Box):LineChip[]{
+  const {cs,p,draft:d,role,generation:g}=s,env=p.effectiveEnvironment(d),size=g.width+'x'+g.height,way=cs.faceWay,now=drawers(s);
+  const known=cs.loading||!cs.catalog?undefined:role?s.referenceReady:now.every(id=>cs.catalog?.recipes?.find(r=>r.id===id)?.available);
+  return [role?{section:'where',body:modelChip(VIEW_MODEL,known,env)}:
+      {section:'models',press:()=>box.toggle('models'),body:modelChip(now.length>1?k(`모델 ${now.length}개`,`${now.length} models`):recipeName(s,now[0]),known,env)},
+    ...role?[]:[{section:'count',body:k(`얼굴 ${way.spread?now.length:way.count}명`,`${way.spread?now.length:way.count} faces`),
+      wheel:(step:number)=>{if(!s.blocked&&!way.spread){way.count=Math.max(1,Math.min(6,way.count-step));s.redraw()}}}],
+    {section:'size',body:times(size),wheel:step=>{
+      const to=SIZE_PRESETS[SIZE_PRESETS.indexOf(size)+step];
+      if(to&&!s.blocked){const [width,height]=to.split('x').map(Number);void s.run(()=>s.changeGeneration({width,height}))}
+    }},
+    ...g.loras.length?[{section:'lora',body:html`LoRA <strong>${g.loras.length}</strong>`}]:[]];
 }
 export function settings(s:Session,picker:LoraPicker){
-  const {p,cs,draft:d,role,generation:g}=s;
-  const prompt=role?characterReferencePrompt(d,role,{added:cs.referenceDefaults}):characterCandidatePrompt(d);
-  const body=CHARACTER_BODY_REFERENCE_ROLES.includes(role),recipe=p.recipe();
-  const fields:Record<string,{selected?:string}>=recipe?.modelFields||{};
-  const files=Object.values(fields).flatMap(field=>field?.selected?
-    [String(field.selected).split(/[\\/]/).pop()?.replace(/\.[a-z0-9]+$/i,'')]:[]);
-  const status=(ready:boolean)=>st(ready?'ready':'notReady');
-  const setPrompt=(value:string)=>{if(role)d.referencePrompts[role]=value;else d.candidatePrompt=value;s.save()};
-  const {min,max,step}=CHARACTER_GENERATION_DIMENSIONS;
+  const {p,cs,draft:d,role,generation:g}=s,env=p.effectiveEnvironment(d);
+  const {min,max,step}=CHARACTER_GENERATION_DIMENSIONS,size=g.width+'x'+g.height,way=cs.faceWay;
+  const files=Object.values((p.recipe()?.modelFields||{}) as Record<string,{selected?:string}>).flatMap(field=>field?.selected?[String(field.selected).split(/[\\/]/).pop()?.replace(/\.[a-z0-9]+$/i,'')]:[]);
+  const status=(ready:boolean)=>st(ready?'ready':'notReady'),resize=(next:Partial<{width:number;height:number}>)=>void s.run(()=>s.changeGeneration(next));
+  return html`<fieldset ?disabled=${s.blocked}>
+    <section class="parameters">
+      ${role?nothing:html`<div data-section="count">${slider({label:k('얼굴 수','Faces'),value:way.spread?way.models.length:way.count,min:1,max:6,step:1,disabled:way.spread,
+        note:way.spread?k('모델마다 한 명씩이에요','One from each model'):'',change:count=>{way.count=count;s.redraw()}})}</div>`}
+      ${(['width','height'] as const).map(key=>slider({label:key==='width'?k('가로','Width'):k('세로','Height'),value:g[key],min,max,step,change:value=>resize({[key]:value})}))}
+    </section>
+    <section data-section="size"><div class="line"><small>${st('size')}</small>${choices({label:st('size'),value:size,options:SIZE_PRESETS.map(id=>({id,label:times(id)})),
+      onPick:id=>{const [width,height]=id.split('x').map(Number);resize({width,height})}})}</div></section>
+    ${words(s)}
+    <section data-section="lora"><div class="line loras"><small>LoRA</small>${g.loras.length?html`<b>${g.loras.length}</b>`:nothing}${addLora(s,picker)}
+        ${CHARACTER_BODY_REFERENCE_ROLES.includes(role)?html`<span class="hint">${p.tr('rgLoraNudeNote')}</span>`:nothing}</div>
+      ${g.loras.map((_,i)=>weights(s,picker,i))}</section>
+    <section data-section="where"><div class="line"><small>${st('factsRuns')}</small>
+        <select aria-label=${st('factsRuns')} @change=${(e:Event)=>{d.environmentId=(e.target as HTMLSelectElement).value;s.save();void p.refresh()}}>
+          ${cs.environments.map(row=>html`<option value=${row.id} ?selected=${row.id===env}>${row.name||row.id}</option>`)}
+          ${!cs.environments.length?html`<option value="">${p.tr('noEnvironment')}</option>`:nothing}</select>
+        <span>${role?VIEW_MODEL:recipeName(s,d.candidateRecipeId)} · ${status(!cs.loading&&(role?s.referenceReady:!!p.recipe()?.available))}</span>
+        <button class="word" ?disabled=${cs.loading} @click=${()=>s.run(()=>s.reload())}>${p.tr('refresh')}</button>
+        ${!role&&files.length?html`<span class="hint">${files.join(' · ')}</span>`:nothing}</div></section>
+  </fieldset>`;
+}
+/** The words that are sent, as they are sent, and what is added for every character. */
+function words(s:Session){
+  const {p,cs,draft:d,role}=s,body=CHARACTER_BODY_REFERENCE_ROLES.includes(role);
+  const sent=role?characterReferencePrompt(d,role,{added:cs.referenceDefaults}):characterCandidatePrompt(d),own=role?d.referencePrompts[role]?.trim():d.candidatePrompt;
+  const set=(value:string)=>{if(role)d.referencePrompts[role]=value;else d.candidatePrompt=value;s.save()};
   const last=role?[...d.jobs].reverse().find(j=>j.kind==='reference'&&j.role===role&&(j.nativeId||j.promptId)):undefined;
-  return html`<fieldset class="settings" ?disabled=${s.blocked}>
-    ${role?html`<div>${st('factsMade')} · ${p.recipe()?.name||d.candidateRecipeId} · ${d.generation.width} × ${d.generation.height} · LoRA ${d.generation.loras.length}
-      <button @click=${()=>s.run(()=>navigator.clipboard.writeText(characterCandidatePrompt(d)))}>${st('copySent')}</button></div>
-      ${last?html`<details><summary>${st('factsLast')}</summary><p>${last.settings?.replacementPrompt||last.replacementPrompt}</p></details>`:nothing}`:nothing}
-    <label>${st('factsRuns')} <select @change=${(e:Event)=>{d.environmentId=(e.target as HTMLSelectElement).value;s.save();void p.refresh()}}>
-      ${cs.environments.map(row=>html`<option value=${row.id} ?selected=${row.id===p.effectiveEnvironment(d)}>${row.name||row.id}</option>`)}
-      ${!cs.environments.length?html`<option value="">${p.tr('noEnvironment')}</option>`:nothing}
-    </select> · ${st('factsFace')} ${status(!cs.loading&&!!recipe?.available)} · ${st('factsViews')} ${status(!cs.loading&&s.referenceReady)}
-    <button ?disabled=${cs.loading} @click=${()=>s.run(()=>s.reload())}>${p.tr('refresh')}</button></label>
-    ${files.length?html`<div>${st('factsFiles')} · ${files.join(' · ')}</div>`:nothing}
-    ${cs.connectionError?html`<div role="alert">${cs.connectionError}</div>`:nothing}
-    <label>${role?st('promptLabel',{view:p.tr('role_'+role)}):st('sentTitle')}
-      <textarea rows="5" maxlength="8000" .value=${live(role?prompt:d.candidatePrompt||prompt)} @input=${(e:Event)=>setPrompt((e.target as HTMLTextAreaElement).value)}></textarea>
-    </label>
-    <button @click=${()=>setPrompt('')}>${st('sentReset')}</button>
-    <button @click=${()=>s.run(()=>navigator.clipboard.writeText(prompt))}>${st('copySent')}</button>
-    <div>${st('sizeOwn')} ${(['width','height'] as const).map(key=>html`<input type="number" aria-label=${key} min=${min} max=${max} step=${step}
-      .value=${live(String(g[key]))} @change=${(e:Event)=>s.run(()=>s.changeGeneration({[key]:(e.target as HTMLInputElement).valueAsNumber}))}>`)}</div>
-    ${role?html`<label>${st('factsAdded')}<textarea maxlength="2000" rows="2" placeholder=${p.tr(body?'rgAddedPlaceholderBody':'rgAddedPlaceholder')} .value=${live(cs.referenceDefaults[role]||'')}
-      @input=${(e:Event)=>{p.setReferenceDefault(role,(e.target as HTMLTextAreaElement).value);s.redraw()}}></textarea>${body?p.tr('rgAddedNudeNote'):nothing}</label>`:nothing}
-    <div>${st('factsWeights')} ${loraButton(s,picker,false)}</div>
-    ${body?html`<small>${p.tr('rgLoraNudeNote')}</small>`:nothing}
-    ${g.loras.length?g.loras.map((row,i)=>{
-      const details=picker.details(p.effectiveEnvironment(d),row.name);
-      const mixed=row.strengthModel!==row.strengthClip;
-      const weight=(key?:'strengthModel'|'strengthClip')=>html`<label>${p.tr(!key?'loraWeight':key==='strengthModel'?'loraModelWeight':'loraClipWeight')}
-        <input type="number" min="-20" max="20" step="0.05" .value=${live(String(row[key||'strengthModel']))}
-          @change=${(e:Event)=>s.run(()=>{
-            const value=(e.target as HTMLInputElement).valueAsNumber;
-            const next=key?{[key]:value}:{strengthModel:value,strengthClip:value};
-            s.changeGeneration({loras:g.loras.map(item=>item===row?{...row,...next}:item)});
-          })}></label>`;
-      return html`<div class="weight">
-        ${details?.previewUrl?html`<img src=${details.previewUrl} alt="" width="40" height="40">`:nothing}
-        <span title=${row.name}>${details?.displayName||row.name}</span>
-        ${mixed?html`${weight('strengthModel')}${weight('strengthClip')}<small>${p.tr('loraMixedWeights')}</small>`:
-          html`${weight()}<details><summary>${p.tr('loraAdvanced')}</summary>${weight('strengthModel')}${weight('strengthClip')}</details>`}
-        <button aria-label=${p.tr('removeLora')} @click=${()=>s.run(()=>s.changeGeneration({loras:g.loras.filter((_,index)=>index!==i)}))}>×</button>
-      </div>`
-    }):st('noLora')}
-  </fieldset>`
+  return html`<section data-section="words"><div class="line written"><small>${st('sent')}</small><div>
+        <textarea data-sent spellcheck="false" maxlength="8000" aria-label=${st('sent')} .value=${live(own||sent)} @input=${(e:Event)=>set((e.target as HTMLTextAreaElement).value)}></textarea>
+        <nav><span>${st(own?'promptOwn':'promptSuggested')}</span>${own?html`<button @click=${()=>set('')}>${st('sentReset')}</button>`:nothing}
+          <button @click=${()=>s.run(()=>navigator.clipboard.writeText(sent))}>${st('copySent')}</button></nav></div></div>
+    ${role?html`<div class="line written"><small>${st('factsAdded')}</small><div><textarea maxlength="2000" aria-label=${st('factsAdded')} placeholder=${p.tr(body?'rgAddedPlaceholderBody':'rgAddedPlaceholder')} .value=${live(cs.referenceDefaults[role]||'')}
+        @input=${(e:Event)=>{p.setReferenceDefault(role,(e.target as HTMLTextAreaElement).value);s.redraw()}}></textarea>${body?html`<nav><span>${p.tr('rgAddedNudeNote')}</span></nav>`:nothing}</div></div>`:nothing}
+    ${last?html`<details><summary><small>${st('factsLast')}</small><span>${last.settings?.replacementPrompt||last.replacementPrompt}</span></summary><p class="inset">${last.settings?.replacementPrompt||last.replacementPrompt}</p></details>`:nothing}</section>`;
+}
+function addLora(s:Session,picker:LoraPicker){
+  const {role,draft:d,p,cs}=s,env=p.effectiveEnvironment(d);
+  if(!env||role&&!cs.editCatalog?.editing?.flux3ReferenceEdit?.loraSupport?.available)return html`<span class="hint">${p.tr(env?'referenceLoraUnavailable':'noEnvironment')}</span>`;
+  return html`<span @click=${(e:Event)=>{if((e.target as Element).closest('[data-find-lora]'))void s.run(()=>s.listLoras())}}>${picker.view(s.loras,s.files,s.generation.loras,(name,details)=>{
+    if(s.blocked||role!==s.role||d!==s.draft)return false;
+    try{s.changeGeneration({loras:[...s.generation.loras,{name,strengthModel:1,strengthClip:1}]});picker.remember(env,name,details);return true}catch(e){s.fail(e);return false}
+  })}</span>`;
+}
+function weights(s:Session,picker:LoraPicker,index:number){
+  const {p,generation:g}=s,row=g.loras[index],details=picker.details(p.effectiveEnvironment(s.draft),row.name),mixed=row.strengthModel!==row.strengthClip;
+  const change=(next:object)=>void s.run(()=>s.changeGeneration({loras:g.loras.map((item,i)=>i===index?{...item,...next}:item)}));
+  const weight=(label:string,keys:('strengthModel'|'strengthClip')[])=>slider({label:p.tr(label),value:row[keys[0]],min:-20,max:20,step:.05,from:-2,to:2,
+    change:value=>change(Object.fromEntries(keys.map(key=>[key,value])))});
+  const apart=mixed||s.apart.has(row.name);
+  return html`<div class="line lora">${details?.previewUrl?html`<img src=${details.previewUrl} alt="" width="48" height="48">`:nothing}
+    <button title=${row.name} @click=${()=>picker.lookup(s.loras,row.name)}>${details?.displayName||row.name}</button>
+    ${apart?html`${weight('loraModelWeight',['strengthModel'])}${weight('loraClipWeight',['strengthClip'])}`:weight('loraWeight',['strengthModel','strengthClip'])}
+    ${mixed?nothing:html`<button class="word" aria-pressed=${apart} @click=${()=>{if(!s.apart.delete(row.name))s.apart.add(row.name);s.redraw()}}>${k('개별 조절','Separate weights')}</button>`}
+    <button class="away" aria-label=${p.tr('removeLora')} @click=${()=>s.run(()=>s.changeGeneration({loras:g.loras.filter((_,i)=>i!==index)}))}>×</button></div>`;
 }

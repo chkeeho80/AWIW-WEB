@@ -17,6 +17,8 @@ export const updatesStyles = css`
   @media (min-width: 721px) and (min-height: 860px) { :host { --top-left: 84px; --figure-left: 84px; } }
   @media (max-width: 1700px) { :host { --px: 230px; --lab: 470px; } }
   @media (max-width: 1400px) { :host { --px: 170px; --lab: 340px; --figure-left: 36px; --edge: 36px; --stack-left: 36px; --top-edge: 36px; --top-left: 36px; } }
+  /* On a very wide page the picture and the words stand in the middle of it. */
+  @media (min-width: 2300px) { :host { --figure-left: calc(50% - 848px); --stack-left: calc(50% - 872px); } }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .link { color: var(--color-node-git); transition: color .2s; }
   .link:hover:not(:disabled) { color: var(--color-ink); }
@@ -32,7 +34,7 @@ export const updatesStyles = css`
   .bg { position: absolute; inset: 0; pointer-events: none; background: var(--backdrop-updates); }
   .bg::after { content: ''; position: absolute; inset: 0; background: var(--backdrop-updates-found); opacity: 0; transition: opacity 1.2s; }
   :host([data-found]) .bg::after { opacity: 1; }
-  .beam { position: absolute; left: calc(var(--px) - 180px); width: 480px; top: -10%; bottom: -10%; pointer-events: none; background: var(--beam-updates); filter: blur(46px); animation: breathe 7s ease-in-out infinite; }
+  .beam { position: absolute; left: calc(var(--figure-left) + var(--px) - 240px); width: 480px; top: -10%; bottom: -10%; pointer-events: none; background: var(--beam-updates); filter: blur(46px); animation: breathe 7s ease-in-out infinite; }
   @keyframes breathe { 50% { opacity: .55; transform: scaleX(1.12); } }
   .work { position: absolute; inset: 0; container-type: size; }
   .stage { --pt: clamp(96px, 13cqh, 150px); position: absolute; inset: 0; overflow: hidden auto; scrollbar-width: none;
@@ -92,7 +94,7 @@ export const updatesStyles = css`
 
   /* earlier updates under the core; their recovery copies open in the same place */
   .past { margin-top: 30px; }
-  .past h4 { display: flex; align-items: flex-end; box-sizing: border-box; height: 34px; padding-bottom: 6px; font-size: var(--font-size-13); font-weight: 500; letter-spacing: .12em; color: var(--color-ink-subtle); }
+  .past h4 { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 2px 16px; box-sizing: border-box; min-height: 34px; padding-bottom: 6px; font-size: var(--font-size-13); font-weight: 500; letter-spacing: .12em; color: var(--color-ink-subtle); }
   .past h4 > span { flex: none; }
   .old { display: flex; align-items: center; gap: 4px 16px; box-sizing: border-box; width: 100%; min-height: 52px; padding: 8px 0; overflow: hidden; opacity: .75; text-align: left; transition: opacity .4s; }
   .old:nth-of-type(n+3) { opacity: .5; }
@@ -100,10 +102,10 @@ export const updatesStyles = css`
   .old:hover, .old[aria-pressed=true], .old:focus-visible { opacity: 1; }
   .old strong { flex: none; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-18); font-weight: var(--weight-medium); color: var(--color-updates-soft); font-variant-numeric: tabular-nums; transition: color .3s; }
   .old[aria-pressed=true] strong { color: var(--color-ink); }
-  .old time { flex: none; font: var(--font-size-13) var(--font-family-mono); color: var(--color-ink-muted); white-space: nowrap; }
+  .old time { flex: none; font-size: var(--font-size-13); font-variant-numeric: tabular-nums; color: var(--color-ink-muted); white-space: nowrap; }
   .old .pill { flex: none; }
   .old small { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-13); color: var(--color-ink-subtle); }
-  .keep-toggle { margin-left: auto; font-size: var(--font-size-13); font-weight: 500; letter-spacing: .04em; color: var(--color-ink-muted); transition: color .3s; }
+  .keep-toggle { flex: none; margin-left: auto; font-size: var(--font-size-13); font-weight: 500; letter-spacing: .04em; color: var(--color-ink-muted); transition: color .3s; }
   .keep-toggle:hover, .keep-toggle:focus-visible { color: var(--color-ink); }
   .keep-toggle[aria-expanded=true]::before { content: '←'; margin-right: 8px; }
   .keep-help, .keep-note { margin: 4px 0 14px; max-width: 440px; font-size: var(--font-size-13); line-height: 1.55; color: var(--color-ink-muted); }
@@ -148,6 +150,7 @@ export const updatesStyles = css`
   .line .main strong { font-size: var(--font-size-14); font-weight: 500; color: var(--color-updates-soft); }
   .versions { flex: none; font: var(--font-size-14) var(--font-family-mono); color: var(--color-ink-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .line .versions { font-size: var(--font-size-13); }
+  .versions .unnamed { font-family: var(--font-family-ui); }
   .arrow { margin: 0 8px; color: var(--color-attention); }
   .arrow ~ .identity { color: var(--color-attention); }
   .versions .note { margin-left: 10px; font: var(--font-size-12) var(--font-family-ui); color: var(--color-ink-subtle); }

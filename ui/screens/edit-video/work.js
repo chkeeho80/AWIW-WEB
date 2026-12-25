@@ -131,6 +131,19 @@ export class VideoWork {
     if(this.panel==='text'||this.draft.watermark?.signature)void this.run(()=>this.signatures());
     this.output.resume();this.paint();
   }
+  /** RTX VSR needs parts of its own in ComfyUI. First what is there, then (prepare) the person has said yes to the download. */
+  async rtxSetup(prepare=false){
+    const environmentId=this.draft.upscale.environmentId||this.environment,now=()=>!this.closed&&this.rtx?.environmentId===environmentId;
+    clearTimeout(this.rtxTimer);
+    this.rtx={...(this.rtx?.environmentId===environmentId?this.rtx:{environmentId}),reading:true};this.paint();
+    try{
+      const info=await this.api.rtxSetup(environmentId,prepare);
+      if(!now())return;
+      this.rtx={environmentId,info};
+      if(info.status==='running')this.rtxTimer=setTimeout(()=>void this.run(()=>this.rtxSetup()),1800);
+      else if(info.installed)void this.catalog();
+    }finally{if(now()&&this.rtx.reading)this.rtx=null;this.paint()}
+  }
   async catalog(){
     const owner=this.owner;
     try{
@@ -148,7 +161,7 @@ export class VideoWork {
   }
   async signatures(){this.stamps=(await this.images.signature()).items||[];this.paint()}
   blocked(){return !!(this.loading||this.importing||this.admitting||this.mutating)}
-  get locked(){return this.blocked()||this.conflict||this.recovery}
+  get locked(){return this.blocked()||this.conflict||this.recovery||this.view.sound.recording}
   set(key,value,group=key){
     if(this.locked)return;
     this.draft[key]=value;this.changed(group);
@@ -206,6 +219,20 @@ export class VideoWork {
       }else this.blank(source);
       return true;
     }catch(e){return this.fail(e)}
+    finally{this.importing=null;this.paint()}
+  }
+  /** Brings a sound in for this work: a library sound by its id, or a file. */
+  async importSound(input){
+    if(this.locked)return;
+    const {signal}=this.importing=new AbortController(),owner=this.owner;
+    this.progress=0;this.paint();
+    try{
+      const {source}=input.assetId?await this.api.request('/sounds',input,{signal}):
+        await this.api.upload(input,this.capabilities.limits||{},signal,p=>{this.progress=p;this.paint()},'audio');
+      if(signal.aborted||!this.owns(owner))return;
+      if(!valid(source?.id)||!mediaUrl(source.url))throw Error(label('error'));
+      return source;
+    }catch(e){if(this.owns(owner))this.fail(e)}
     finally{this.importing=null;this.paint()}
   }
   tabs(){
@@ -317,7 +344,7 @@ export class VideoWork {
       closingSaves.set(storage,pending);
       pending.finally(()=>{if(closingSaves.get(storage)===pending)closingSaves.delete(storage)});
     }else remember();
-    this.listRead?.abort();this.store();this.scope.abort();this.owner?.abort();this.gestures.disconnect();
+    clearTimeout(this.rtxTimer);this.listRead?.abort();this.store();this.scope.abort();this.owner?.abort();this.gestures.disconnect();
     this.importing?.abort();clearTimeout(this.timer);this.output.reset();
   }
 }

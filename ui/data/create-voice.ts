@@ -1,15 +1,15 @@
 import type {ChooseAsset,CreationContext} from './creation-context.ts';
 import {readMedia} from '../../shared/read-media.js';
-import {loadPeaks,loadVoiceShape} from '../../shared/voice-wave.js';
+import {loadVoiceShape} from '../../shared/voice-wave.js';
 import {appRequest} from '../../shared/app-request.js';
-import {active,bounded,canPrepareRuntime,exampleLine,folderInvalid,hasSavedResult,microphoneError,phase,prerequisiteStates,
+import {active,bounded,canPrepareRuntime,exampleLine,folderInvalid,hasSavedResult,phase,prerequisiteStates,
   restoreReference,restoreSource,restoreVoiceDraft,runtimePrerequisite,safeVoiceMediaUrl,
   sttModel,tr,validId,voiceDirection,voiceInputIssue,voicePayload,voiceRuntime,voiceTakes,voiceWork,
   ASR_MODEL} from '../../shared/voice-authoring.js';
 import {readerCode,rememberedDial,mixedDial,VOICE_STARTS} from '../../shared/voice-direction.js';
 import {base as castPath,createVoiceAudition,restoreCharacterDraft} from '../../shared/voice-audition.js';
 import {voiceReferences} from '../../shared/voice-references.js';
-import {createVoiceMicrophone} from '../../shared/voice-microphone.js';
+import {createVoiceMicrophone,microphoneProblem} from '../../shared/voice-microphone.js';
 
 type Source=NonNullable<ReturnType<typeof restoreSource>>;
 type Dial=Record<'age'|'who'|'voice'|'heart'|'scene'|'pace',number>;
@@ -84,7 +84,7 @@ export class VoiceSession {
     this.mic=(ctx.microphoneFactory||createVoiceMicrophone)({getWindow:()=>window,maxSeconds:120,onState:(v?:MicState)=>{
       if(!v||this.signal.aborted)return;
       this.micState=v;
-      if(v.status==='error')this.error=microphoneError(v.error?.code);
+      if(v.status==='error')this.error=microphoneProblem(v.error);
       this.paint();
       if(v.status==='idle'&&v.stopReason&&!this.ending)void this.finishRecording();
     }});
@@ -206,6 +206,8 @@ export class VoiceSession {
     this.work.textSource=null;this.clearStage();this.change();
   }
   mix(){Object.assign(this.draft,{dial:mixedDial(),start:-1,direction:''});this.clearStage();this.change()}
+  /** Back from the voices to the line and who says it. */
+  toPlan(){this.clearStage();this.save(true)}
   private clearStage(){this.peek=undefined;this.work.selectedJobId='';this.work.resultName=''}
   direct(words:string,authored=false){
     const d=this.draft;d.direction=words;d.directionAuthored=authored&&!!words.trim();d.start=-1;
@@ -454,7 +456,6 @@ export class VoiceSession {
     this.mode(job.kind);
   }
   shape(url:string){return loadVoiceShape(url,window,this.ctx.fetcher)}
-  peaks(url:string){return loadPeaks(url,window,120,this.ctx.fetcher)}
   private replaceSource(source:Source|null){
     const w=this.work;
     if(w.source?.id!==source?.id||w.source?.revision!==source?.revision){
@@ -500,7 +501,7 @@ export class VoiceSession {
   async record(){
     if(this.tts||this.busy||!this.model?.ready||this.signal.aborted)return;
     this.micEpoch++;this.error='';
-    try{await this.mic.start()}catch(e){if((e as Error).name!=='AbortError'){this.error=microphoneError((e as {code:string}).code);this.paint()}}
+    try{await this.mic.start()}catch(e){if((e as Error).name!=='AbortError'){this.error=microphoneProblem(e as {code?:string});this.paint()}}
   }
   abortRecording(){if(this.uploading)return;this.micEpoch++;this.ending=false;this.mic.cancel();this.paint()}
   async finishRecording(){

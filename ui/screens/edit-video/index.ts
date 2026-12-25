@@ -5,7 +5,7 @@ import {signatureStyles} from '../../parts/edit/signature.js';
 import {workStyles,WorkMenu} from '../../parts/create/work-menu.ts';
 import {createImageEditSourcePicker} from '../../parts/asset-picker/index.ts';
 import '../../parts/question/question.ts';
-import {type CreationContext,selectedAsset} from '../../data/creation-context.ts';
+import {type ChooseAsset,type CreationContext,selectedAsset} from '../../data/creation-context.ts';
 import {imageInput,pictureChoice} from '../../data/edit-image.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
 import {TOOLS,previousVideoOptions,retireHiddenVideoEditSettings,running,videoEditCaptionCues,videoEditIdentifier,videoEditSeconds} from '../../../shared/edit-video-state.js';
@@ -13,14 +13,16 @@ import {videoEditUpscaleStatus} from '../../../shared/edit-video-upscale.js';
 import {panel,say,summary,outputSize,setSrt,changedTool} from './panels.js';
 import {toolLight} from '../../parts/edit/tool-light.js';
 import {Stage} from './stage.js';
+import {AddedSound} from './sound.js';
 import {VideoWork} from './work.js';
 import {style} from './style.ts';
 
-type Context=Pick<CreationContext<unknown>,'fetcher'|'storage'|'toast'|'workControls'|'pollMs'|'navigate'|'chooseFolder'>&{iconPath?:(name:string)=>string};
+type Context=Pick<CreationContext<unknown>,'fetcher'|'storage'|'toast'|'workControls'|'pollMs'|'navigate'|'chooseFolder'>&{iconPath?:(name:string)=>string;chooseAsset:ChooseAsset;launcher?:()=>void};
 class EditVideo extends LitElement {
   static styles=[base,controls,workStyles,signatureStyles,toolLight,style];
   w!:VideoWork;
-  private stage=new Stage(this);
+  stage=new Stage(this);
+  sound=new AddedSound(this);
   private menu=new WorkMenu(()=>this.requestUpdate(),r=>({metadata:'',summary:'summary' in r?String(r.summary):''}));
   private picker?:ReturnType<typeof createImageEditSourcePicker>;
   private purpose='';
@@ -42,7 +44,7 @@ class EditVideo extends LitElement {
       if(e.key===' '){e.preventDefault();this.stage.toggle()}
       if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();w.undo(e.shiftKey?'redo':'undo')}
     },{signal:w.scope.signal});
-    await w.start(restore);
+    await w.start(restore);await this.updateComplete;this.stage.arrive();
     await this.updateComplete;
   }
   disconnectedCallback(){
@@ -92,7 +94,7 @@ class EditVideo extends LitElement {
     if(key==='video'&&!await this.allowReplace())return;
     this.purpose=key;
     const el=this.root.querySelector<HTMLInputElement>('input[type=file]')!;
-    el.accept=key==='video'?'video/*':key==='srt'?'.srt':'image/png,image/jpeg,image/webp';
+    el.accept=key==='video'?'video/*':key==='srt'?'.srt':key==='sound'?'audio/*':'image/png,image/jpeg,image/webp';
     el.value='';el.click();
   }
   private receive(file?:File){
@@ -100,6 +102,7 @@ class EditVideo extends LitElement {
     const key=this.purpose,w=this.w,owner=w.owner;
     return w.run(async()=>{
       if(key==='video')return w.import(file);
+      if(key==='sound')return this.sound.take(file);
       if(key==='srt'){
         if(file.size>256*1024)throw Error(t('editVideo.srtLimit'));
         const bytes=await file.arrayBuffer();
@@ -112,8 +115,9 @@ class EditVideo extends LitElement {
       }
     });
   }
-  private choose(panel:string){
+  choose(panel:string){
     const w=this.w;
+    if(this.sound.recording)return;
     w.compare='edit';w.panel=panel;w.crop=false;w.paint();
     if(panel==='text')void w.run(()=>w.signatures());
     if(panel==='upscale')void w.catalog();
@@ -133,8 +137,8 @@ class EditVideo extends LitElement {
   sides(){
     const w=this.w;
     if(w.compare==='after')return nothing;
-    return html`<aside class="lead">${summary(w)}</aside>
-      <fieldset class="panel" ?disabled=${w.locked}><h2>${say('tool_'+w.panel)}</h2>${panel(this)}</fieldset>`;
+    return html`<aside class="lead">${summary(this)}</aside>
+      <fieldset class="panel" ?disabled=${w.locked&&!this.sound.recording}><h2>${say('tool_'+w.panel)}</h2>${panel(this)}</fieldset>`;
   }
   private async folder(){
     const w=this.w,owner=w.owner;
@@ -163,7 +167,7 @@ class EditVideo extends LitElement {
         aria-pressed=${!after&&w.panel===key} @click=${()=>this.choose(key)}>${say('tool_'+key)}</button>`)}</nav>
       <div class="output">
         <div><small>${busy?say('working',{n:progress}):w.job?.status==='canceled'?say('stopped'):say(w.pending?'saving':w.dirty||w.work.transient?'unsaved':'saved')}</small>
-        <div>${d.output.format.toUpperCase()} · <button ?disabled=${w.locked} @click=${()=>w.patch('output','quality',quality==='high'?'balanced':'high')}>${say('quality_'+quality)}</button> · ${size}</div>
+        <div><button title=${say('format')} ?disabled=${w.locked} @click=${()=>w.patch('output','format',d.output.format==='webm'?'mp4':'webm')}>${d.output.format==='webm'?'WebM':'MP4'}</button> · <button ?disabled=${w.locked} @click=${()=>w.patch('output','quality',quality==='high'?'balanced':'high')}>${say('quality_'+quality)}</button> · ${size}</div>
         <div><button ?disabled=${disabled||d.upscale.enabled&&!up.previewReady} @click=${()=>this.renderJob('preview')}>${say('preview',{n:this.seconds})}</button> ·
           <button title=${w.folder||w.capabilities.outputDirectory||''} @click=${()=>w.run(()=>this.folder())}>${say('folder')}</button>
           ${w.folder?html`<button @click=${()=>{w.folder='';w.store();w.paint()}}>${say('folderAuto')}</button>`:nothing}</div>
@@ -208,8 +212,10 @@ class EditVideo extends LitElement {
   render(){
     const w=this.w;
     if(!w)return nothing;
-    return html`<main @dragover=${(e:DragEvent)=>e.preventDefault()} @drop=${async(e:DragEvent)=>{
-      e.preventDefault();const file=e.dataTransfer?.files[0];if(file&&w.work&&await this.allowReplace())await w.import(file)}}>
+    return html`<main ?data-lane=${!!w.work?.sourceId&&w.compare!=='after'&&this.sound.shown} @dragover=${(e:DragEvent)=>e.preventDefault()} @drop=${async(e:DragEvent)=>{
+      e.preventDefault();const file=e.dataTransfer?.files[0];
+      if(file?.type.startsWith('audio/')&&w.work?.sourceId){this.choose('audio');await this.sound.take(file);return}
+      if(file&&w.work&&await this.allowReplace())await w.import(file)}}>
       ${w.work?html`${this.menu.view(w,true,false,'edit-video')}
         ${w.work.sourceId?html`${this.stage.picture()}${this.stage.film()}${this.footer()}`:this.landing()}`:w.loading?say('loading'):nothing}
       ${this.notices()}

@@ -27,7 +27,7 @@ function subfolders(value) {
 // Generation always retains its original MP4. A selected delivery format is a
 // separate CPU conversion; interrupted delivery never resubmits a Comfy graph.
 export async function createComfyVideoDelivery({ directory, media, getJob, getOutputLocation }) {
-  if (!directory || !media?.export || !media?.open || typeof getJob !== 'function' || typeof getOutputLocation !== 'function') throw fail(500, 'Video delivery requires storage, media and output-location services.');
+  if (!directory || !media?.convert || !media?.open || typeof getJob !== 'function' || typeof getOutputLocation !== 'function') throw fail(500, 'Video delivery requires storage, media and output-location services.');
   await fs.mkdir(directory, { recursive: true });
   const root = await fs.realpath(directory), records = new Map(), active = new Map(); let closed = false, closing;
   async function guard() {
@@ -148,8 +148,8 @@ export async function createComfyVideoDelivery({ directory, media, getJob, getOu
         try { converted = await media.get(record.environmentId, record.exportId); }
         catch (error) { if (error.statusCode !== 404) throw error; }
       }
-      if (!converted) converted = await media.export(record.environmentId, { projectId: `delivery-${record.promptId}`.slice(0, 160), exportId: record.exportId,
-        name: path.parse(original.filename).name, format: record.format, clips: [{ promptId: record.promptId, fileIndex: record.fileIndex }], signal });
+      if (!converted) converted = await media.convert(record.environmentId, { projectId: `delivery-${record.promptId}`.slice(0, 160), id: record.exportId,
+        name: path.parse(original.filename).name, format: record.format, promptId: record.promptId, fileIndex: record.fileIndex, signal });
       if (converted.status !== 'complete' || converted.format !== record.format || converted.mimeType !== FORMATS[record.format]) throw fail(502, 'The selected video format was not confirmed after conversion.');
       const available = await media.open(record.environmentId, record.exportId); await available.handle.close();
       record.export = converted; record.phase = 'copy'; await save(record); check(signal);

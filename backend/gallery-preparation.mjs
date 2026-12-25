@@ -3,10 +3,13 @@
 // service's values that change while it runs, read when they are used.
 import { encodeGalleryMetadata } from './gallery-metadata-codec.mjs';
 import { galleryMetadataRevision, normalizeGeneration } from './gallery-metadata.mjs';
-import { isAudio, isVideo } from './gallery-media-types.mjs';
+import { galleryMediaTypeSql, isAudio, isVideo } from './gallery-media-types.mjs';
 import { fileSignature as signature } from './file-paths.mjs';
 import { workflowPresence } from './gallery-records.mjs';
 import { failure, json } from './gallery-common.mjs';
+
+// A video or a sound still being written cannot be read yet: one that changed just now waits a little first.
+const SETTLE_MS=4000,RESTING=`${galleryMediaTypeSql('i.')}<>'image' AND i.modified BETWEEN ? AND ?`;
 
 export function createGalleryPreparation({db,deletionSources,metadataJobs,metadataReader,openFile,openImagePreview,preparationDelayMs,preparationIssues,preparationProgress,removingSources,row,scheduleRelations,scheduleSearch,source:sourceRow,thumbnail,videoProcessor,writeProgress,live}){
   let preparationTimer=null,preparationSourceCursor=0;
@@ -54,23 +57,27 @@ export function createGalleryPreparation({db,deletionSources,metadataJobs,metada
     else if(metadata.status==='unsupported')preparationIssues.record(r.id,r.signature,'metadata',Object.assign(new Error('This image format is not supported by the metadata reader.'),{reasonCode:'metadata-unsupported'}));
     else db.prepare("UPDATE preparation SET metadata_state='ready',metadata_error='',metadata_reason='' WHERE image_id=? AND signature=?").run(r.id,r.signature);
   }
-  function schedulePreparation(){
+  function schedulePreparation(wait=preparationDelayMs){
     if(live.closed||live.preparing||preparationTimer||deletionSources.size)return;
-    const run=()=>{preparationTimer=null;live.preparing=prepareOne().catch(()=>false).then(more=>{live.preparing=null;if(!live.closed&&more)schedulePreparation();});};
-    preparationTimer=preparationDelayMs>0?setTimeout(run,preparationDelayMs):setImmediate(run);preparationTimer.unref?.();
+    const run=()=>{preparationTimer=null;live.preparing=prepareOne().catch(()=>false).then(more=>{live.preparing=null;if(!live.closed&&more)schedulePreparation(more==='later'?1000:undefined);});};
+    preparationTimer=wait>0?setTimeout(run,wait):setImmediate(run);preparationTimer.unref?.();
   }
-  function clearPreparationTimer(){if(preparationTimer){preparationDelayMs>0?clearTimeout(preparationTimer):clearImmediate(preparationTimer);preparationTimer=null;}}
+  function clearPreparationTimer(){if(preparationTimer){clearTimeout(preparationTimer);clearImmediate(preparationTimer);preparationTimer=null;}}
   async function prepareOne(){
     if(live.closed||deletionSources.size)return;
     // Direct saves enqueue individual files without scanning the directory.
     // Process only those queued rows. The folder itself remains unscanned.
-    const availableSources=db.prepare("SELECT id FROM sources WHERE paused=0 AND status IN ('ready','idle') ORDER BY id").all();let next=null;
+    const availableSources=db.prepare("SELECT id FROM sources WHERE paused=0 AND status IN ('ready','idle') ORDER BY id").all(),now=Date.now(),fresh=[new Date(now-SETTLE_MS).toISOString(),new Date(now).toISOString()];let next=null;
     for(let i=0;i<availableSources.length;i++){
       const s=availableSources[preparationSourceCursor++%availableSources.length];
-      next=db.prepare("SELECT p.image_id FROM preparation p INDEXED BY preparation_metadata_queue JOIN images i ON i.id=p.image_id WHERE p.source_id=? AND p.metadata_state='pending' AND i.availability='available' LIMIT 1").get(s.id)||db.prepare("SELECT p.image_id FROM preparation p INDEXED BY preparation_thumbnail_queue JOIN images i ON i.id=p.image_id WHERE p.source_id=? AND p.thumbnail_state='pending' AND i.availability='available' LIMIT 1").get(s.id);
+      next=db.prepare("SELECT p.image_id FROM preparation p INDEXED BY preparation_metadata_queue JOIN images i ON i.id=p.image_id WHERE p.source_id=? AND p.metadata_state='pending' AND i.availability='available' AND NOT ("+RESTING+") LIMIT 1").get(s.id,...fresh)||db.prepare("SELECT p.image_id FROM preparation p INDEXED BY preparation_thumbnail_queue JOIN images i ON i.id=p.image_id WHERE p.source_id=? AND p.thumbnail_state='pending' AND i.availability='available' AND NOT ("+RESTING+") LIMIT 1").get(s.id,...fresh);
       if(next)break;
     }
-    if(!next){for(const s of availableSources)preparationProgress(s.id,true);return false;}
+    if(!next){
+      for(const s of availableSources)preparationProgress(s.id,true);
+      const resting=db.prepare("SELECT 1 FROM images i JOIN preparation p ON p.image_id=i.id WHERE i.source_id=? AND i.availability='available' AND (p.metadata_state='pending' OR p.thumbnail_state='pending') AND "+RESTING+' LIMIT 1');
+      return availableSources.some(s=>resting.get(s.id,...fresh))?'later':false;
+    }
     const r=row(next.image_id),p=json(sourceRow(r.source_id).progress);if(p){p.current=r.file;writeProgress(r.source_id,p);}
     let task=db.prepare('SELECT * FROM preparation WHERE image_id=?').get(r.id);
     if(task.metadata_state==='pending')try{await readMetadata(r,{background:true});}catch(error){if(!live.closed)preparationIssues.record(r.id,r.signature,'metadata',error);}

@@ -338,6 +338,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
           const now = await repoInfo(plan.target); if (now.dirty || now.head !== plan.head || now.branch !== plan.branch) throw fail(409, 'The repository changed after review.');
           job.backup = `awiw-backup/${plan.id}`; await git(plan.target, ['branch', job.backup, plan.head]); await git(plan.target, ['merge', '--ff-only', plan.commit]); if (await git(plan.target, ['rev-parse', 'HEAD']) !== plan.commit) throw fail(409, 'Updated revision could not be verified.'); append(job, `Updated ${plan.head}\nto ${plan.commit}\nRecovery branch: ${job.backup}\n`);
         }
+        if (plan.targets || plan.kind === 'git-update') await renewCheck(env);
         job.status = 'complete'; job.finishedAt = new Date().toISOString(); log(env.id, 'management', `${plan.description}: complete.`);
       } catch (error) {
         const terminalStatus = job.cancelRequested ? 'canceled' : 'failed'; job.error = error.message; append(job, `\nERROR: ${error.message}\n`);
@@ -376,16 +377,24 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
   async function checkUpdates(env) {
     const state = operation(env); if (!state.canReview) throw blocked(state.blocker);
     inspections.add(env.id);
-    try {
-      const result = await operations.check(env);
-      const record = { environmentId: env.id, environmentSnapshot: JSON.stringify([env.root, env.python, env.url]), result: structuredClone(result) };
-      const previous = updateChecks.findIndex(item => item.environmentId === env.id);
-      if (previous >= 0) updateChecks.splice(previous, 1);
-      updateChecks.push(record); if (updateChecks.length > 30) updateChecks.splice(0, updateChecks.length - 30);
-      await persist();
-      return result;
-    } finally { inspections.delete(env.id); }
+    try { return await keepCheck(env); } finally { inspections.delete(env.id); }
   }
+  async function keepCheck(env) {
+    const result = await operations.check(env);
+    dropCheck(env.id);
+    updateChecks.push({ environmentId: env.id, environmentSnapshot: JSON.stringify([env.root, env.python, env.url]), result: structuredClone(result) });
+    if (updateChecks.length > 30) updateChecks.splice(0, updateChecks.length - 30);
+    await persist();
+    return result;
+  }
+  function dropCheck(environmentId) {
+    const at = updateChecks.findIndex(item => item.environmentId === environmentId);
+    if (at < 0) return false;
+    updateChecks.splice(at, 1); return true;
+  }
+  // An update makes the kept answer untrue: ask again, and without an answer keep none. Kept as it was, the old answer
+  // came back at the next start and the new version was called "not confirmed" (2026-12-24).
+  async function renewCheck(env) { if (dropCheck(env.id)) await keepCheck(env).catch(() => {}); }
   async function cancelJob(env, body) {
     const job = jobs.find(j => j.id === body.jobId && j.environmentId === env.id);
     if (!job || !job.canCancel || !['running', 'queued'].includes(job.status)) throw fail(409, 'This action cannot be canceled now.');

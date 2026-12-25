@@ -17,6 +17,6 @@ export class ComposerRest{
 }
 export const restStyles=css`
   .prompt {transition:max-height var(--duration-slow) var(--ease-motion)}
-  .dock[data-resting] .prompt {max-height:32px;overflow:hidden;cursor:pointer;mask-image:linear-gradient(90deg,var(--create-paper) 88%,transparent)}
+  .dock[data-resting] .prompt {max-height:var(--prompt-line,32px);overflow:hidden;cursor:pointer;mask-image:linear-gradient(90deg,var(--create-paper) 88%,transparent)}
   :host-context([data-motion=reduced]) .prompt {transition:none}
 `;

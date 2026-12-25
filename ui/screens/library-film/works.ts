@@ -4,10 +4,9 @@ const KINDS = ['film', 'cut', 'person', 'place', 'prop', 'picture', 'sound', 'ta
 export const ORDERS = { created: (a:Board, b:Board) => String(b.createdAt).localeCompare(String(a.createdAt)), updated: (a:Board, b:Board) => String(b.updatedAt).localeCompare(String(a.updatedAt)),
   name: (a:Board, b:Board) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true, sensitivity: 'base' }), most: (a:Board, b:Board) => b.used - a.used || String(b.createdAt).localeCompare(String(a.createdAt)) };
 const ORDER_KEY = 'awiw.library-canvas.order';
-const cutNumber = (title?:string) => { const found = /(?:^|[^A-Za-z])C(\d+)/.exec(String(title || '')); return found ? Number(found[1]) : Infinity; };
+const cutNumber = (title?:string) => { const found = /(?:^|[^A-Za-z])C(\d+)|^(\d{1,2})\s/.exec(String(title || '')); return found ? Number(found[1] ?? found[2]) : Infinity; };
 const setAside = (title?:string) => /^\s*\((?:보류|held|hold)\)/i.test(String(title || ''));
 export const cutLabel = (title?:string) => { const found = /(?:^|[^A-Za-z])(C\d+[a-z]?)/i.exec(String(title || '')); return found ? found[1] : ''; };
-export const cutName = (title?:string) => String(title || '').replace(/^\s*C\d+[a-z]?(?:-\d+[a-z]?)?\s*/i, '').trim() || String(title || '');
 export const plainName = (title?:string) => String(title || '').replace(/^(?:장소|옷|소품|Place|Clothes|Prop)\s*·\s*/i, '');
 export const keyOf = (item:FilmItem) => item.nodeId ? item.nodeId + (item.part ? '/' + item.part : '') : item.assetId || `${item.promptId}:${item.index}`;
 export type Order=keyof typeof ORDERS;
@@ -49,7 +48,7 @@ export function plan(one?:Work){
     for(const row of item.nodeId&&screen?.made?.[item.nodeId]||[]){
       const source=byNode.get(row.nodeId);
       if(source)made.push({...source,role:row.role});
-      else if(row.role==='person')made.push({media:'image',role:'person',title:row.title});
+      else if(row.role==='person')made.push({...row,media:'image'});
       if(made.length===5)break;
     }
     return made;

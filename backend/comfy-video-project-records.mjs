@@ -1,12 +1,6 @@
 import { fail } from './app-error.mjs';
 
 /**
- * @typedef {object} VideoTrimInput
- * @property {number | null} [trimStart]
- * @property {number | null} [trimEnd]
- */
-/** @typedef {{trimStart: number, trimEnd: number | null}} VideoTrimRange */
-/**
  * @typedef {object} RecordedVideoFile
  * @property {string | null} [filename]
  * @property {string | null} [mimeType]
@@ -33,11 +27,4 @@ export function savedVideoFile(candidate) {
   const index = candidate?.files?.findIndex(file => isGeneratedVideoOutput(file) && /\.(mp4|webm|mov)$/i.test(file?.filename || '') && (!(/** @type {RecordedVideoFile} */ (file)).mimeType || (/** @type {{mimeType: string}} */ (file)).mimeType.startsWith('video/'))) ?? -1;
   if (index < 0) throw fail(409, 'A selected scene has no recorded video result.');
   return { fileIndex: index, file: /** @type {RecordedVideoFile} */ ((/** @type {{files: NonNullable<VideoFileCandidate['files']>}} */ (candidate)).files[index]) };
-}
-/** @param {VideoTrimInput} row @param {unknown} [duration] @returns {VideoTrimRange} */
-export function videoTrimRange(row, duration) {
-  const trimStart = row.trimStart ?? 0, trimEnd = row.trimEnd ?? null;
-  if (!Number.isFinite(trimStart) || trimStart < 0 || trimStart > 86400 || (trimEnd !== null && (!Number.isFinite(trimEnd) || trimEnd <= trimStart || trimEnd > 86400))) throw fail(400, 'Choose a trim end after the trim start.');
-  if (Number.isFinite(duration) && (/** @type {number} */ (duration)) > 0 && (trimStart >= (/** @type {number} */ (duration)) || trimEnd !== null && trimEnd > (/** @type {number} */ (duration)) + .001)) throw fail(400, 'The trim range exceeds the source video duration.');
-  return { trimStart, trimEnd };
 }

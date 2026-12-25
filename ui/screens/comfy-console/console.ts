@@ -2,6 +2,7 @@
 // sink into the dark. It draws what consoleView() works out from the environment's terminal value (ui/data) and keeps
 // only its own memory: an action on its way, the typed text of each session, which cards the person folded, whether
 // new output is followed, and the place in the command history.
+import { getLocale } from '../../../shared/i18n.js';
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { selectedSession, showSession, terminalAction, terminalOf, type TerminalValue } from '../../data/comfy-terminal.ts';
 import { failureOf } from '../../data/live.ts';
@@ -164,7 +165,7 @@ export class ComfyConsole extends LitElement {
   }
   private flow(view: ConsoleView) {
     const session = view.session, notice = view.notices.map(key => tr(key)).join(' ');
-    const divider = [session?.createdAt ? new Date(session.createdAt).toLocaleString() : '', view.shell, session?.cwd].filter(Boolean).join(' · ');
+    const divider = [session?.createdAt ? new Date(session.createdAt).toLocaleString(getLocale()) : '', view.shell, session?.cwd].filter(Boolean).join(' · ');
     return html`<div class="flow" @scroll=${this.scrolled}><div class="pad"></div>
       ${notice ? html`<p class="notice">${notice}</p>` : nothing}
       <div class="divider">${divider}</div>

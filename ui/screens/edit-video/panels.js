@@ -21,7 +21,7 @@ const note=key=>html`<p>${say(key)}</p>`;
 export function changedTool(w,key){
   const d=w.draft,changed=k=>fingerprint(d[k])!==fingerprint(w.capabilities.defaults[k]);
   return {source:changed('trim'),frame:changed('canvas')||changed('crop'),captions:d.subtitles.enabled&&!!d.subtitles.srt,
-    color:changed('color'),audio:changed('audio'),text:d.watermark.enabled,upscale:d.upscale.enabled}[key];
+    color:changed('color'),audio:changed('audio')||!!d.sound,text:d.watermark.enabled,upscale:d.upscale.enabled}[key];
 }
 export function stampState(w){
   const m=w.draft.watermark,s=m.signature;
@@ -35,15 +35,21 @@ export function putStamp(w,value){
 export function outputSize(shape,enabled){
   return enabled?shape.width+' × '+shape.height:shape.inputWidth+' × '+shape.inputHeight;
 }
-export function summary(w){
-  const d=w.draft,s=w.work.source,u=videoEditUpscaleStatus(w).shape,ratio=ratioOf(d.canvas);
+export function summary({w,stage,sound}){
+  // While something is dragged the big number follows the hand.
+  const d=stage.draft,s=w.work.source,u=videoEditUpscaleStatus(w).shape,ratio=ratioOf(d.canvas);
   const big=(a,b,c='')=>html`<strong class=${/^[\d\s+.,:%—-]+$/.test(String(a))?'digits':'word'}>${a}</strong>${b}<small>${c}</small>`;
   const a=d.trim.start,b=d.trim.end??s.duration;
   switch(w.panel){
     case 'source':return big(f(b-a),say('lead_trim'),say('lead_trimOf',{a:f(a),b:f(b),d:f(s.duration)}));
     case 'frame':return big(RATIO_NAMES[ratio]||say('ratio_'+ratio),say('lead_frame'),u.inputWidth+' × '+u.inputHeight);
     case 'captions':return big(videoEditCaptionCues(d.subtitles.srt).length,say('lead_captions'));
-    case 'audio':return !s.hasAudio||d.audio.muted?big(s.hasAudio?say('muted'):'—',say('lead_audioOff')):big(d.audio.gainDb,'dB');
+    case 'audio':
+      if(sound.rec)return big(f(sound.rec.at===null?stage.time:Math.max(0,sound.rec.at)),say('soundFrom'),say('recording'));
+      if(d.sound&&stage.drag?.axis==='y')return big(d.sound.gainDb,'dB',sound.name());
+      if(d.sound&&stage.drag?.field==='sound'&&d.sound.end!==w.draft.sound?.end)return big(f(sound.end()),say('soundTo'),sound.name());
+      if(d.sound&&stage.drag?.field!=='audio')return big(f(d.sound.at),say('soundFrom'),sound.name());
+      return !s.hasAudio||d.audio.muted?big(say(s.hasAudio?'muted':'none'),say('lead_audioOff')):big(d.audio.gainDb,'dB');
     case 'color':return big(Math.round(COLORS[w.color].show(d.color[w.color])),say(w.color));
     case 'text':return big(stampState(w)?stampState(w).opacity+'%':say('none'),say('lead_mark'));
     case 'upscale':return big(say(d.upscale.enabled?d.upscale.target==='4k'?'k4':'x2':'asIs'),say('lead_up'),outputSize(u,d.upscale.enabled));
@@ -84,6 +90,18 @@ function captions(v,w){
       ${s.position?word(say('capCenter'),()=>w.patch('subtitles','position',null)):nothing}`:nothing}
     ${word(say('capSrt'),()=>v.file('srt'))}`;
 }
+/** Fetching NVIDIA's own parts for RTX VSR: about 440 MB under their terms, so it is asked for by name. */
+function rtxSetup(w,engine,environmentId){
+  if(!engine||engine.hardware?.status==='unsupported'||engine.reasonCode==='videoUpscaleRtxHardware')return nothing;
+  const state=w.rtx?.environmentId===environmentId?w.rtx:null,info=state?.info,running=info?.status==='running';
+  if(!info)return word(say('rtxSetup'),()=>w.run(()=>w.rtxSetup()),false,'',!!state?.reading);
+  const error=typeof info.error==='string'?info.error:info.error?.message;
+  return html`<small role="status">${error||(running?say('rtxRunning'):info.installed?say(info.requiresRestart?'rtxRestart':'rtxInstalled'):info.message)}</small>
+    ${info.canPrepare&&!info.installed&&!running?html`<p>${say('rtxReview',{mb:Math.ceil(Number(info.downloadBytes)/1e6)||436})}
+      <a href="https://pypi.org/project/nvidia-vfx/0.2.0.0/#description" target="_blank" rel="noopener noreferrer">${say('rtxTerms')}</a></p>
+      ${word(say('rtxPrepare'),()=>w.run(()=>w.rtxSetup(true)),false,'',!!state.reading)}`:nothing}
+    ${info.requiresRestart?word(say('rtxLauncher'),()=>w.ctx.launcher?.()):nothing}`;
+}
 function scale(v,w){
   const status=videoEditUpscaleStatus(w),{engine,selection:u,shape}=status;
   const engines=w.upscaleCatalog?.engines||[],rtx=engines.find(e=>e.id==='rtx-vsr');
@@ -111,7 +129,7 @@ function scale(v,w){
     ${note('k4Only')}
     ${note(u.engine==='seedvr2'?'upSlow':'upFast')}
     <small>${status.reason||status.exportReason}</small>
-    ${!status.engineReady&&!w.upscaleLoading?word(say('upHub'),hub):nothing}
+    ${!status.engineReady&&!w.upscaleLoading?html`${word(say(u.engine==='seedvr2'?'upHub':'upNodes'),hub)}${u.engine==='rtx-vsr'?rtxSetup(w,engine,u.environmentId||w.environment):nothing}`:nothing}
     ${word(tr('다시 확인','Refresh'),()=>{w.envPromise=null;void w.catalog()})}
     ${word(say('upPreview',{n:v.seconds}),()=>{choose({enabled:true});v.renderJob('preview')},false,'',!status.previewReady||w.output.busy)}
     ${word(say(w.more?'upLess':'upMore'),()=>{w.more=!w.more;w.paint()})}
@@ -119,6 +137,28 @@ function scale(v,w){
       ${u.engine==='seedvr2'?html`${select('upModel','model',engine?.models)}${select('upVae','vae',engine?.vaes)}`:
       html`${select('upQuality','quality',engine?.qualities)}
         ${number(say('upStrength')+' %',Math.round(u.strength*100),0,100,n=>choose({strength:n/100}),5)}`}`:nothing}`;
+}
+function audio(v,w){
+  const {sound}=v,s=w.work.source,d=w.draft,added=d.sound,rec=sound.rec;
+  const head=(key,tone)=>html`<h3 data-tone=${tone||nothing}>${say(key)}</h3>`;
+  const patch=(key,value)=>w.patch('sound',key,value);
+  if(rec)return html`${head('recording','rose')}${note(rec.at===null?'recordOpening':'recordHelp')}
+    ${rec.at===null?nothing:word(say('recordStop'),()=>sound.finish())}`;
+  const ways=html`${word(say('soundLibrary'),()=>w.run(()=>sound.choose()))}
+    ${word(say('fromFile'),()=>v.file('sound'))}
+    ${word(say('record'),()=>sound.record())}`;
+  const own=html`${head('soundOwn')}${s.hasAudio?html`${note('audioHelp')}
+      ${number(say('volume')+' dB',d.audio.gainDb,-60,24,n=>w.patch('audio','gainDb',n),.5)}
+      ${word(say('mute'),()=>w.patch('audio','muted',!d.audio.muted),d.audio.muted,d.audio.muted?'✓':'')}
+      ${['fadeIn','fadeOut'].map(k=>number(say(k),d.audio[k],0,30,n=>w.patch('audio',k,n),.1))}`:note('audioNone')}`;
+  // The sound that was added comes first: it is what is being worked on.
+  return added?html`${head('soundAdded','mint')}<strong class="name">${sound.name(added)}</strong>${sound.swapping?ways:html`${note('soundHelp')}
+      ${number(say('volume')+' dB',added.gainDb,-60,24,n=>patch('gainDb',n),.5)}
+      ${['fadeIn','fadeOut'].map(k=>number(say(k),added[k],0,30,n=>patch(k,n),.1))}`}
+      ${word(say(sound.swapping?'soundKeep':'soundSwap'),()=>{sound.swapping=!sound.swapping;w.paint()})}
+      ${sound.swapping?nothing:word(say('soundRemove'),()=>w.set('sound',null))}
+    ${own}`:html`${own}
+    ${head('soundAdd')}${note('soundAddHelp')}${ways}`;
 }
 export function panel(v){
   const w=v.w,d=w.draft,s=w.work.source,defaults=w.capabilities.defaults;
@@ -141,10 +181,7 @@ export function panel(v){
       ${word(say(w.crop?'cropDone':'cropStart'),()=>{w.crop=!w.crop;w.paint()},w.crop)}
       ${fingerprint(d.crop)!==fingerprint(defaults.crop)?word(say('cropReset'),()=>reset('crop')):nothing}`;
     case 'captions':return captions(v,w);
-    case 'audio':return !s.hasAudio?note('audioNone'):html`${note('audioHelp')}
-      ${number(say('volume')+' dB',d.audio.gainDb,-60,24,n=>w.patch('audio','gainDb',n),.5)}
-      ${word(say('mute'),()=>w.patch('audio','muted',!d.audio.muted),d.audio.muted,d.audio.muted?'✓':'')}
-      ${['fadeIn','fadeOut'].map(k=>number(say(k),d.audio[k],0,30,n=>w.patch('audio',k,n),.1))}`;
+    case 'audio':return audio(v,w);
     case 'color':return html`${note('colorHelp')}
       ${Object.entries(COLORS).map(([k,rule])=>word(say(k),()=>{w.color=k;w.paint()},w.color===k,Math.round(rule.show(d.color[k]))||''))}
       <input type="range" aria-label=${say(w.color)} min=${COLORS[w.color].min} max=${COLORS[w.color].max}

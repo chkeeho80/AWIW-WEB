@@ -68,6 +68,7 @@ export function createGalleryTable({db,dataDir,catalogRevision,openCachedThumbna
   async function open(){
     ready??=(async()=>{
       await fs.mkdir(directory,{recursive:true});
+      if(stopped)throw new Error('The library table is closed.');
       tiles=openAppDatabase(path.join(directory,'far-tiles.sqlite3'));
       tiles.exec('CREATE TABLE IF NOT EXISTS tiles(id TEXT PRIMARY KEY,signature TEXT NOT NULL,rgb BLOB NOT NULL)');
       // A new tiles file starts its version from the clock, so a browser never mistakes its sheets for an older file's.

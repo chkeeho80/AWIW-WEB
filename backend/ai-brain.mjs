@@ -6,7 +6,7 @@ import { fail } from './app-error.mjs';
 // answers first (Claude, then Codex, then the others); without one, the small
 // AI on this PC answers; with neither, features that need AI say so.
 export const BRAIN_ORDER = Object.freeze(['claude', 'codex', 'grok', 'gemini']);
-const NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
+export const PAID_NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
 
 // A paid answer is text; the JSON object in it is read and held to the schema.
 export function readJsonAnswer(text, schema) {
@@ -43,7 +43,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
     const signedIn = new Set(providers.filter(item => item.installed && item.authenticated).map(item => item.id));
     const connected = BRAIN_ORDER.filter(id => signedIn.has(id));
     const onPc = await local();
-    if (connected.length) return { kind: 'paid', provider: connected[0], name: NAMES[connected[0]], connected, local: onPc };
+    if (connected.length) return { kind: 'paid', provider: connected[0], name: PAID_NAMES[connected[0]], connected, local: onPc };
     if (onPc.ready) return { kind: 'local', modelId: onPc.modelId, name: 'local', connected, local: onPc };
     return { kind: 'none', connected, local: onPc };
   }
@@ -93,7 +93,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSett
     if (brain.kind === 'paid') {
       const text = await runPaid({ provider: chosen, signal, ...(snapshot?{draftSettings:{model:snapshot.models?.[chosen],reasoning:snapshot.reasoning?.[chosen]}}:{}),
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
-      return { brain: publicBrain({ ...brain, provider: chosen, name: NAMES[chosen] }), data: readJsonAnswer(text, schema) };
+      return { brain: publicBrain({ ...brain, provider: chosen, name: PAID_NAMES[chosen] }), data: readJsonAnswer(text, schema) };
     }
     if (brain.kind === 'local') {
       const data = await localRuntime.generate({ modelId: brain.modelId, schema, maxTokens, signal,

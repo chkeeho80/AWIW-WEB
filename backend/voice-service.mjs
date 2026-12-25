@@ -3,7 +3,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { createAtomicStateStore } from './atomic-state-store.mjs';
-import { createVideoAudioSources, VOICE_AUDIO_UPLOAD_LIMIT } from './comfy-video-audio-sources.mjs';
+import { createVoiceAudioSources, VOICE_AUDIO_UPLOAD_LIMIT } from './voice-audio-sources.mjs';
 import { voiceAudioGeneration } from './voice-assets.mjs';
 import { createVoicePresets } from './voice-presets.mjs';
 import { normalizeVoiceRequest, speechModelId, SPEECH_TAKES, SPEECH_TEXT_LIMIT, DIRECTION_LIMIT } from './voice-request.mjs';
@@ -104,7 +104,7 @@ const VOICE_STATE_LIMIT_BYTES = 16 * 1024 * 1024, VOICE_STATE_HEADROOM_BYTES = 1
 export async function createVoiceService({ directory, outputDirectory, runtime, resolveAudioAsset, indexMusicAsset, saveTranscript, presetDirectory, beforeRun = async () => {}, askAi = null, waveformOptions = {}, clock = () => Date.now(), onActivity = () => {}, onKeptVoice, works = null } = {}) {
   if (typeof runtime?.inspect !== 'function' || typeof runtime?.synthesize !== 'function' || typeof runtime?.transcribe !== 'function') throw new TypeError('Voice requires speech synthesis and transcription runtime adapters.');
   const storage = await directoryAnchor(directory), outputs = await directoryAnchor(outputDirectory), results = await directoryAnchor(path.join(storage.root, 'results'));
-  const uploads = await createVideoAudioSources({ directory: path.join(storage.root, 'sources'), maxBytes: VOICE_AUDIO_UPLOAD_LIMIT });
+  const uploads = await createVoiceAudioSources({ directory: path.join(storage.root, 'sources') });
   const presets = createVoicePresets({ directory: presetDirectory });
   const statePath = storage.owned('state.json');
   let state = { version: 1, runs: [], sources: [] };

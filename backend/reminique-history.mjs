@@ -298,13 +298,15 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     const added=record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
       anchor:receipt ? receiptKey(receipt) : ''}]);
     const track=receipt?.audioTrack;
+    const edit=receipt?.kind==='video-edit';
+    const work=edit?receipt.workId:receipt?.projectId;
     if (output && added?.length && registeredAsset && track?.source?.kind==='asset' &&
-        valid(receipt.projectId) && valid(receipt.exportId) && valid(track.source.assetId) && track.source.assetId!==asset) {
+        valid(work) && valid(edit?receipt.jobId:receipt.exportId) && valid(track.source.assetId) && track.source.assetId!==asset) {
       try {
         const source=registeredAsset(track.source.assetId);
         if (source?.id===track.source.assetId && source.availability==='available' && source.signature &&
             track.sourceRevision===registeredMediaRevision(source))
-          modelExperience.exportAudio(source.id,asset,'w:'+keyOf('video',receipt.projectId));
+          modelExperience.exportAudio(source.id,asset,'w:'+keyOf(edit?'edit':'video',work));
       } catch { /* An unavailable track must not prevent saving the film. */ }
     }
     modelExperience.resultReviews.wake();

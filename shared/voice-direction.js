@@ -87,6 +87,8 @@ export const VOICE_STARTS=[
   start('잠자리 동화','Bedtime story','달님이 창문을 톡톡 두드렸어요. 아직 안 자니, 하고요.','The moon tapped gently on the window. Are you still awake?, it asked.',2,1,9,4,9,1),
   start('숨은 사람','In hiding','쉿, 움직이지 마. 밖에... 누가 있어.','',1,1,8,11,5,4),
 ];
+// Real voices of these starts, listened to before any is made (public/media/voice-starts). The first has none in English.
+export const startSound=(index,language)=>language==='en'&&(!index||!VOICE_STARTS[index]?.textEn)?'':`/public/media/voice-starts/${index}-${language}.wav`;
 export const startName=index=>VOICE_STARTS[index]?.[korean()?'ko':'en']||'';
 
 /** The dial a sent direction came from, or nothing when it was written by hand. */

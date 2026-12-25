@@ -1,6 +1,6 @@
 // The island below the menu: this PC (memory in use as a ring), ComfyUI on or off, and the work going on when there is some.
-// Pointing at it opens the rest. While work runs the island opens by itself as far as the work line; from there only the
-// icon column opens it further, and the arrow folds the line away until the work is done.
+// Pointing at it opens the rest. When work starts the island opens by itself as far as the work line for a moment (from there
+// only the icon column opens it further), then a small light beats until the work is done.
 import { LitElement, html, nothing } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { enKo as tr, getLocale } from '../../../shared/i18n.js';
@@ -15,7 +15,7 @@ import { zoomOf } from '../../parts/side-menu.ts';
 import { machineStyles } from './machine-style.ts';
 import { number, workWords } from './words.ts';
 
-const GPU_KEY = 'awiw.resources-gpu', FOLD_KEY = 'awiw.taskIslandFolded', ICON_COLUMN = 56, RING = 2 * Math.PI * 15;
+const GPU_KEY = 'awiw.resources-gpu', ICON_COLUMN = 56, MOMENT = 5000, RING = 2 * Math.PI * 15;
 const saved = (key: string) => { try { return localStorage.getItem(key) ?? ''; } catch { return ''; } };
 const save = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* kept for this visit only */ } };
 
@@ -28,40 +28,47 @@ const level = (value: Amount) => !known(value) || value < 85 ? '' : value < 95 ?
 
 export class Machine extends LitElement {
   static styles = [base, machineStyles];
-  static properties = { narrow: { type: Boolean, reflect: true }, home: { attribute: false }, pc: { state: true }, work: { state: true },
-    open: { state: true }, folded: { state: true }, gpu: { state: true } };
+  static properties = { narrow: { type: Boolean, reflect: true }, quiet: { attribute: false }, pc: { state: true }, work: { state: true },
+    open: { state: true }, begun: { state: true }, gpu: { state: true } };
   declare narrow: boolean;
-  /** On Home the island never opens by itself. */
-  declare home: boolean;
+  /** Home, and Edit with its tools at the bottom left: the island opens only when pointed at. */
+  declare quiet: boolean;
   declare private pc: Reading<PcResources>;
   declare private work: Work | null;
   declare private open: boolean;
-  /** Kept, also across a reload, until every task is done. */
-  declare private folded: boolean;
+  /** Work started a moment ago. */
+  declare private begun: boolean;
   declare private gpu: string;
   private stops: (() => void)[] = [];
   private said = '';
+  private moment = 0;
 
   constructor() {
     super();
-    this.narrow = false; this.home = false; this.pc = pcResources.get(); this.work = activeWork.get();
-    this.open = false; this.folded = saved(FOLD_KEY) === '1'; this.gpu = saved(GPU_KEY);
+    this.narrow = false; this.quiet = false; this.pc = pcResources.get(); this.work = activeWork.get();
+    this.open = false; this.begun = false; this.gpu = saved(GPU_KEY);
   }
   connectedCallback() {
     super.connectedCallback();
     const again = () => this.requestUpdate();
     this.stops = [pcResources.subscribe(pc => { this.pc = pc; }), environmentList.subscribe(again), watchEngine(again), activeWork.subscribe(work => {
+      // Work already going on when the page was opened did not start now.
+      if (this.work && !this.work.primary && work?.primary) this.begin();
       this.work = work;
-      if (this.folded && work && !work.primary && !work.stale) this.fold(false);
     })];
     window.addEventListener('awiw:languagechange', again);
     this.stops.push(() => window.removeEventListener('awiw:languagechange', again));
   }
-  disconnectedCallback() { super.disconnectedCallback(); for (const stop of this.stops) stop(); }
+  disconnectedCallback() { super.disconnectedCallback(); clearTimeout(this.moment); for (const stop of this.stops) stop(); }
 
-  private fold(folded: boolean) { this.folded = folded; save(FOLD_KEY, folded ? '1' : '0'); }
-  /** The work line stands open by itself, or its small light beats when folded. */
-  private get lined() { return !this.narrow && !this.home && !!this.work?.primary; }
+  private begin() { this.begun = true; clearTimeout(this.moment); this.moment = window.setTimeout(this.settle, MOMENT); }
+  /** Not folded away under the pointer or the keyboard. */
+  private settle = () => {
+    if (this.renderRoot.querySelector('.island')?.matches(':hover, :focus-within')) this.moment = window.setTimeout(this.settle, 1000);
+    else this.begun = false;
+  };
+  /** The work line stands open by itself. */
+  private get lined() { return this.begun && !this.narrow && !this.quiet && !!this.work?.primary; }
 
   private point = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return;
@@ -71,7 +78,7 @@ export class Machine extends LitElement {
   private leave = () => { this.open = !this.lined && !!this.renderRoot.querySelector(':focus-visible, select:focus'); };
   private focusIn = (event: FocusEvent) => {
     const to = event.target as HTMLElement;
-    if (to.matches(':focus-visible') && !(this.lined && to.matches('.fold, awiw-work-line'))) this.open = true;
+    if (to.matches(':focus-visible') && !(this.lined && to.matches('awiw-work-line'))) this.open = true;
   };
   private focusOut = (event: FocusEvent) => {
     if (!(event.currentTarget as Element).contains(event.relatedTarget as Node | null)) this.open = false;
@@ -118,17 +125,14 @@ export class Machine extends LitElement {
       </section>` };
   }
   protected render() {
-    const { extra, part } = this.computer(), working = !!this.work?.primary, { lined, open, folded } = this;
+    const { extra, part } = this.computer(), working = !!this.work?.primary, { lined, open } = this;
     // The stage is said, not each step or byte.
     if (this.work) this.said = working ? workWords(this.work).said : this.said && tr('All tasks finished', '진행 중인 작업이 끝났어요');
-    const word = folded ? tr('Keep the task bar open', '작업 바 펴 두기') : tr('Fold the task bar', '작업 바 접기');
-    return html`<div class="island glass ${open ? 'is-open' : ''} ${lined && !folded ? 'is-lined' : ''}" style=${styleMap({ '--opened': `${202 + extra}px` })}
+    return html`<div class="island glass ${open ? 'is-open' : ''} ${lined ? 'is-lined' : ''}" style=${styleMap({ '--opened': `${202 + extra}px` })}
       @pointermove=${this.point} @pointerleave=${this.leave} @focusin=${this.focusIn} @focusout=${this.focusOut}>
       <slot name="work"></slot>
       ${this.comfy()}${part}
-      ${lined ? html`<button class="fold ${folded ? 'is-folded' : ''}" title=${word} aria-label=${word} aria-pressed=${folded}
-        @click=${() => this.fold(!folded)}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5"/></svg></button>` : nothing}
-      ${lined && folded && !open ? html`<i class="beat"></i>` : nothing}
+      ${working && !this.narrow && !lined && !open ? html`<i class="beat"></i>` : nothing}
       <span class="said" role="status">${this.said}</span>
     </div>`;
   }

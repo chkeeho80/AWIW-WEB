@@ -32,6 +32,14 @@ export class ModelChoices {
   async rename(preset: string, name: string) { await this.#ask('/api/model-presets/' + preset, 'PUT', { name }); }
   async forget(preset: string) { await this.#ask('/api/model-presets/' + preset, 'DELETE'); }
 }
+const kinPath = (file: string) => file.replaceAll('\\', '/').toLowerCase();
+/** The models here that are made the same way, so that they can be mixed, without those taken already. */
+export class KinChoices extends ModelChoices {
+  readonly #recipe: string; readonly #taken: string[];
+  constructor(recipe: string, taken: string[], fetcher?: typeof fetch) { super(fetcher); this.#recipe = recipe; this.#taken = taken.map(kinPath); }
+  async list(...asked: Parameters<ModelChoices['list']>) { return this.of(await super.list(...asked)); }
+  of(list: ModelList): ModelList { return { ...list, mine: [], items: list.items.filter(row => row.file && !row.why && row.recipe === this.#recipe && !this.#taken.includes(kinPath(row.file))) }; }
+}
 /** What moves a picture as a video does, or puts a person into one: chosen like a model on a card made by hand. */
 const FOLLOWERS: ModelChoice[] = [['scail-2', 'SCAIL-2'], ['h3-swap', 'H3 Character Swap']].map(([id, name]) => ({ id: 'maker:' + id, name, file: '', recipes: [id], standard: true }));
 /** The same without "chosen for you": what makes a card made by hand always has its name. */

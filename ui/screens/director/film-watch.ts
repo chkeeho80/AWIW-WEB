@@ -4,7 +4,8 @@
 import { css, html } from 'lit';
 import type { Card, Shown } from '../../data/director-types.ts';
 import { base, emit } from '../../parts/base.ts';
-import { cutName, filmTimeLeft, lookCards, storyOf } from './film-rules.ts';
+import { cutName } from '../../parts/cut-name.ts';
+import { filmTimeLeft, lookCards, storyOf } from './film-rules.ts';
 import { FilmPage, filmStyles, sayLine, since } from './film-parts.ts';
 import { clock } from './rules.ts';
 import { cutNo, FilmClock } from './sound-rules.ts';
@@ -24,6 +25,7 @@ export class FilmWatch extends FilmPage {
   #open: Pin | null = null;
   #at = 0;
   #cut = -1;
+  #shownCut = -1;
   /** The file on screen, or on its way there. */
   #url = '';
   #playing = false;
@@ -39,10 +41,11 @@ export class FilmWatch extends FilmPage {
   static styles = [base, filmStyles, css`
     :host { position: absolute; inset: 0; }
     .light { position: absolute; inset: -80px; background: center / cover no-repeat; filter: blur(70px) brightness(.32) saturate(1.2); opacity: .9; pointer-events: none; }
-    aside { position: absolute; z-index: var(--layer-canvas-2); left: var(--side); top: 44px; width: min(360px, calc(50% - var(--wide) / 2 - 110px)); }
+    aside { position: absolute; z-index: var(--layer-canvas-2); left: var(--side); top: 44px; display: flex; flex-direction: column; align-items: stretch; width: min(360px, calc(50% - var(--wide) / 2 - 110px)); max-height: calc(var(--high) - 4px); }
+    aside > * { flex: none; }
     .title { display: block; max-width: 100%; font-size: var(--font-size-film-title); letter-spacing: -.02em; line-height: 1.35; text-align: left; overflow-wrap: anywhere; } .title:hover { opacity: .8; }
     .where { margin-top: 10px; color: var(--film-dim); font-size: var(--font-size-15); line-height: 1.7; } .where.busy { color: var(--film-soft); }
-    .cuts { margin: 26px -14px 0; }
+    .cuts { flex: 0 1 auto; min-height: 90px; margin: 26px -14px 0; overflow-y: auto; }
     .cuts button { display: flex; align-items: baseline; gap: 14px; width: 100%; padding: 9px 14px; border-radius: var(--radius-12); color: var(--film-dim); text-align: left; transition: background var(--duration-fast), color var(--duration-base); }
     .cuts button:disabled { cursor: default; } .cuts .made { color: var(--film-read); } .cuts .made:hover { background: var(--film-field); } .cuts .made:hover, .cuts .here, .cuts .making { color: var(--film-ink); }
     .cuts i { flex: 0 0 18px; font-size: var(--font-size-14); font-style: normal; font-variant-numeric: tabular-nums; } .cuts .here i { color: var(--film-amber); }
@@ -53,7 +56,7 @@ export class FilmWatch extends FilmPage {
     .talk { max-width: 440px; margin-top: 26px; } .talk .say { height: 48px; background: var(--film-field); box-shadow: none; } .talk input { font-size: var(--font-size-15); }
     .told { display: inline-block; margin-bottom: 12px; padding: 9px 16px; border-radius: var(--radius-18); background: var(--film-ink); color: var(--film-on-ink); font-size: var(--font-size-15); }
     .answer { margin-bottom: 14px; color: var(--film-read); font-size: var(--font-size-15); line-height: 1.7; }
-    .long { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; cursor: pointer; } .long.whole { display: block; }
+    .long { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; cursor: pointer; } .long.whole { display: block; } .answer.whole { max-height: calc(var(--high) * .3); overflow-y: auto; }
     .screen { position: absolute; left: 50%; top: 26px; width: var(--wide); height: var(--high); margin-left: calc(var(--wide) / -2); overflow: hidden; border-radius: var(--radius-14); background: var(--film-frame) center / cover; box-shadow: var(--shadow-film-screen); cursor: crosshair; }
     .screen.empty { cursor: default; } .screen.empty::after { content: ''; position: absolute; inset: 0; background: color-mix(in srgb, var(--film-ground) 62%, transparent); backdrop-filter: blur(3px); }
     video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; } video.on { opacity: 1; }
@@ -82,7 +85,10 @@ export class FilmWatch extends FilmPage {
     @media (max-height: 800px) { .cuts { margin-top: 16px; } .cuts button { padding: 6px 14px; } .cuts b { font-size: var(--font-size-film-text); } .how { display: none; } }
     @keyframes ping { to { transform: scale(1.7); opacity: 0; } }
   `];
-  disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); this.#playing = false; }
+  /** The window's size came or changed: the picture is measured by it. */
+  #sized?: () => void;
+  connectedCallback() { super.connectedCallback(); this.#sized = this.desk.followMoves(() => this.requestUpdate()); }
+  disconnectedCallback() { super.disconnectedCallback(); this.#sized?.(); cancelAnimationFrame(this.#frame); this.#playing = false; }
 
   // --- what there is to watch ----------------------------------------------
   protected willUpdate() {
@@ -108,6 +114,9 @@ export class FilmWatch extends FilmPage {
   }
   protected updated() {
     const row = this.#clock.rows[this.#cut], note = this.renderRoot.querySelector<HTMLElement>('.note');
+    // A long film's cuts scroll in their own place: the one on screen stays in sight.
+    const cuts = this.renderRoot.querySelector('.cuts'), here = cuts?.children[this.#cut];
+    if (here && this.#cut !== this.#shownCut) { this.#shownCut = this.#cut; const box = cuts.getBoundingClientRect(), at = here.getBoundingClientRect(); cuts.scrollTop += Math.min(0, at.top - box.top) + Math.max(0, at.bottom - box.bottom); }
     if (this.#clock.rows.some(item => item.made) && (!row?.made || this.#url !== this.#source(row).url)) this.#seek(this.#at);
     this.#show();
     // The note stands beside the spot, and never runs under the line of time.

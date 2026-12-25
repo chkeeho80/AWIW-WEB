@@ -6,45 +6,13 @@ import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
 import sharp from 'sharp';
 import { boundedWebpPreview } from './bounded-image-preview.mjs';
-import { normalizeAudioTrack, AUDIO_TRACK_MAX_SECONDS, isAudioSourceRevision } from './comfy-video-audio-track.mjs';
-import { audioMixPlan } from './comfy-video-audio-filter.mjs';
-import { normalizeVideoColorTransform, videoColorTransformFilter } from './comfy-video-color-transform.mjs';
-import { VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
 import { watchFfmpeg, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 import { fileSignatureMs as fingerprint } from './file-paths.mjs';
 import { mimeTypesFor } from './media-types.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
-const exactKeys = (value, fields) => plain(value) && Object.keys(value).every(key => fields.includes(key));
-const finiteNumber = value => typeof value === 'number' && Number.isFinite(value);
-// Exports saved by the retired Film feature can carry a cue mix (audioMix); new exports no longer make one,
-// but a saved record is still checked the same way before it is listed.
-function storedAudioMix(value) {
-  if (!exactKeys(value, ['schemaVersion', 'cues', 'original']) || value.schemaVersion !== 1
-    || !Array.isArray(value.cues) || value.cues.length > 64
-    || !exactKeys(value.original, ['muted', 'gainDb']) || typeof value.original.muted !== 'boolean'
-    || !finiteNumber(value.original.gainDb) || value.original.gainDb < -60 || value.original.gainDb > 12)
-    throw fail(400, 'Choose up to 64 pinned audio cues and explicit original-audio controls.');
-  const ids = new Set();
-  const cues = value.cues.map(cue => {
-    if (!exactKeys(cue, ['cueId', 'source', 'sourceRevision', 'sourceIn', 'sourceOut', 'timelineStart', 'gainDb', 'fadeIn', 'fadeOut'])
-      || typeof cue.cueId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,159}$/.test(cue.cueId) || ids.has(cue.cueId)
-      || !isAudioSourceRevision(cue.sourceRevision)
-      || !['sourceIn', 'sourceOut', 'timelineStart', 'fadeIn', 'fadeOut'].every(key => finiteNumber(cue[key]) && cue[key] >= 0 && cue[key] <= 3600)
-      || cue.sourceOut <= cue.sourceIn || cue.fadeIn + cue.fadeOut > cue.sourceOut - cue.sourceIn + 1e-9
-      || !finiteNumber(cue.gainDb) || cue.gainDb < -60 || cue.gainDb > 12)
-      throw fail(400, 'Pin each distinct audio cue to an exact source revision, nonempty range, placement and bounded gains/fades.');
-    ids.add(cue.cueId);
-    let source;
-    if (exactKeys(cue.source, ['kind', 'assetId']) && cue.source.kind === 'video-audio'
-      && typeof cue.source.assetId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(cue.source.assetId)) source = { ...cue.source };
-    else source = normalizeAudioTrack({ source: cue.source }).source;
-    return { ...structuredClone(cue), source };
-  });
-  return { schemaVersion: 1, cues, original: { ...value.original } };
-}
-
+const AUDIO_MAX_SECONDS = 3600;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 const rate = value => { const [a, b = 1] = String(value || 0).split('/').map(Number); return a / b; };
 const identity = value => typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[\x00-\x1f/\\]/.test(value);
@@ -52,20 +20,18 @@ const FORMATS = mimeTypesFor(['mp4', 'webm', 'avi', 'webp']);
 const EVIDENCE_METHOD = 'video-decode-evidence-v1';
 const EVIDENCE_MAX_FRAMES = 100000, EVIDENCE_MAX_BYTES = 16 * 1024 * 1024;
 const PREVIEW_SHEET_WIDTH = 1024;
-export const ANIMATED_WEBP_EXPORT_LIMITS = Object.freeze({ duration: 20, frames: 600, side: 2048, pixels: 2097152, totalPixels: 125829120 });
-export function validateAnimatedWebpExport({ width, height, fps, durations }) {
-  const duration = durations.reduce((sum, value) => sum + value, 0), frames = durations.reduce((sum, value) => sum + Math.max(1, Math.round(value * fps)), 0);
-  const limits = ANIMATED_WEBP_EXPORT_LIMITS;
-  if (duration > limits.duration || frames > limits.frames) throw fail(413, 'Animated WebP supports up to 20 seconds and 600 frames. Shorten the sequence or lower its FPS.');
-  if (width > limits.side || height > limits.side || width * height > limits.pixels) throw fail(413, 'Animated WebP supports sides up to 2048 pixels and 2 megapixels per frame. Choose a smaller export size.');
-  if (width * height * frames > limits.totalPixels) throw fail(413, 'This animated WebP would exceed the bounded animation memory budget. Reduce its dimensions, duration or FPS; video formats support longer sequences.');
+const ANIMATED_WEBP_LIMITS = Object.freeze({ duration: 20, frames: 600, side: 2048, pixels: 2097152, totalPixels: 125829120 });
+function checkAnimatedWebp({ width, height, fps, duration }) {
+  const frames = Math.max(1, Math.round(duration * fps)), limits = ANIMATED_WEBP_LIMITS;
+  if (duration > limits.duration || frames > limits.frames) throw fail(413, 'Animated WebP supports up to 20 seconds and 600 frames. Make a shorter video or lower its FPS.');
+  if (width > limits.side || height > limits.side || width * height > limits.pixels) throw fail(413, 'Animated WebP supports sides up to 2048 pixels and 2 megapixels per frame. Choose a smaller video size.');
+  if (width * height * frames > limits.totalPixels) throw fail(413, 'This animated WebP would exceed the bounded animation memory budget. Reduce its dimensions, duration or FPS; video formats support longer videos.');
 }
 function reference(value) {
-  if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'promptId', 'fileIndex', 'trimStart', 'trimEnd', 'sceneId', 'timelineId', 'time', 'at', 'signal', 'colorTransform'].includes(key))
+  if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'promptId', 'fileIndex', 'time', 'at', 'signal'].includes(key))
     || value.sourceRevision !== undefined && (typeof value.sourceRevision !== 'string' || !/^[a-f0-9]{64}$/i.test(value.sourceRevision))) {
     throw fail(400, 'Choose a recorded video result. File paths and remote URLs are not accepted.');
   }
-  normalizeVideoColorTransform(value.colorTransform);
   if (value.source !== undefined && (value.promptId !== undefined || value.fileIndex !== undefined)) throw fail(400, 'Choose one video source.');
   const selected = value.source ?? { kind: 'job', promptId: value.promptId, fileIndex: value.fileIndex };
   if (plain(selected) && selected.kind === 'asset' && typeof selected.assetId === 'string' && /^[a-zA-Z0-9_-]{1,160}$/.test(selected.assetId)
@@ -77,44 +43,26 @@ function reference(value) {
 }
 const sourceReference = ref => ref.source || { kind: 'job', promptId: ref.promptId, fileIndex: ref.fileIndex };
 const sourceUrl = (environmentId, ref) => `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/project-sources/${ref.kind === 'asset' ? `asset/${encodeURIComponent(ref.assetId)}` : `job/${encodeURIComponent(ref.promptId)}/${ref.fileIndex}`}/file`;
-const audioSourceUrl = (environmentId, ref) => `/api/comfy/environments/${encodeURIComponent(environmentId)}/video/project-audio-sources/${ref.kind}/${encodeURIComponent(ref.kind === 'upload' ? ref.uploadId : ref.assetId)}/file`;
 function audioReference(value) {
   if (!plain(value) || Object.keys(value).some(key => !['source', 'sourceRevision', 'signal'].includes(key))
-    || value.sourceRevision !== undefined && !isAudioSourceRevision(value.sourceRevision)) {
+    || value.sourceRevision !== undefined && !/^[a-f0-9]{64}$/.test(value.sourceRevision)) {
     throw fail(400, 'Choose a recorded audio asset or uploaded audio file. Paths and remote URLs are not accepted.');
   }
-  if (plain(value.source) && value.source.kind === 'video-audio' && Object.keys(value.source).every(key => ['kind', 'assetId'].includes(key))
-    && typeof value.source.assetId === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value.source.assetId)) return { kind: 'video-audio', assetId: value.source.assetId };
-  return normalizeAudioTrack({ source: value.source }).source;
+  const { source } = value;
+  if (!plain(source) || !['asset', 'video-audio'].includes(source.kind) || Object.keys(source).some(key => !['kind', 'assetId'].includes(key))
+    || typeof source.assetId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(source.assetId)) throw fail(400, 'Choose a registered audio or video asset. Paths and remote URLs are not accepted.');
+  return { kind: source.kind, assetId: source.assetId };
 }
-function dimension(value, fallback) {
-  const result = value === undefined ? fallback : Number(value);
-  if (!Number.isInteger(result) || result < 64 || result > 4096 || result % 2) throw fail(400, 'Export dimensions must be even numbers between 64 and 4096.');
-  return result;
-}
-function voiceVideoRecord(value){
-  if(value===undefined)return null;
-  const allowed=['version','videoAssetId','audioAssetId','videoRevision','audioRevision','settings'];
-  if(!plain(value)||Object.keys(value).some(key=>!allowed.includes(key))||value.version!==1
-    ||![value.videoAssetId,value.audioAssetId].every(id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id))
-    ||![value.videoRevision,value.audioRevision].every(isAudioSourceRevision)||!plain(value.settings)
-    ||Object.keys(value.settings).some(key=>!['offset','volumeDb','originalVolumeDb','originalMuted'].includes(key)))throw fail(400,'Invalid video voice-over provenance.');
-  const settings=normalizeAudioTrack({source:{kind:'asset',assetId:value.audioAssetId},...value.settings});
-  return {version:1,videoAssetId:value.videoAssetId,audioAssetId:value.audioAssetId,videoRevision:value.videoRevision,audioRevision:value.audioRevision,
-    settings:{offset:settings.offset,volumeDb:settings.volumeDb,originalVolumeDb:settings.originalVolumeDb,originalMuted:settings.originalMuted===true}};
-}
-
-// Timeline work is CPU-only and serialized. References are resolved by the job
+// Looks at registered and generated videos, and converts a finished one to another file type (comfy-video-delivery.mjs).
+// The work is CPU-only and serialized. References are resolved by the job
 // service, so neither an HTTP path nor an FFmpeg option can become an input file.
 export async function createComfyVideoProjectMedia({ directory, resolveJobFile, resolveAssetFile, resolveAudioFile, ffmpegPath = tool('ffmpeg'), ffprobePath = tool('ffprobe'),
-  processTimeoutMs = 600000, stallTimeoutMs = FFMPEG_STALL_MS, maxPending = 16, spawnProcess = spawn, upscale, filmSave } = {}) {
+  processTimeoutMs = 600000, stallTimeoutMs = FFMPEG_STALL_MS, maxPending = 16, spawnProcess = spawn } = {}) {
   if (!directory || typeof resolveJobFile !== 'function') throw fail(500, 'Video project media requires private storage and a job-file resolver.');
   await fs.mkdir(directory, { recursive: true });
   if ((await fs.lstat(directory)).isSymbolicLink()) throw fail(403, 'Video project media storage must be a private directory.');
   const root = await fs.realpath(directory), records = new Map(), loading = new Map(), reserved = new Set(), queue = [], pending = new Set();
   let closed = false, running = null, closing;
-  // Old voice-over receipts remain readable, but cannot enter Director saving.
-  const saverFor=record=>record.voiceVideo?null:filmSave;
   const stopped = () => fail(503, 'Video project media is shutting down.');
   const canceled = () => fail(499, 'Video project media was canceled.');
   async function checkRoot() {
@@ -181,14 +129,14 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     let data; try { data = JSON.parse(bytes.toString('utf8')); } catch { throw fail(422, 'The audio metadata could not be read.'); }
     const stream = data.streams?.find(item => item.codec_type === 'audio'), duration = Number(stream?.duration || data.format?.duration);
     if (!stream) throw fail(422, 'The selected file has no audio stream.');
-    if (!Number.isFinite(duration) || duration <= 0 || duration > AUDIO_TRACK_MAX_SECONDS || !Number.isFinite(Number(stream.sample_rate))
+    if (!Number.isFinite(duration) || duration <= 0 || duration > AUDIO_MAX_SECONDS || !Number.isFinite(Number(stream.sample_rate))
       || Number(stream.sample_rate) < 8000 || Number(stream.sample_rate) > 192000 || !Number.isInteger(stream.channels) || stream.channels < 1 || stream.channels > 8) {
       throw fail(413, 'Choose readable audio up to one hour long, with up to eight channels and a sample rate from 8 to 192 kHz.');
     }
     return { duration, sampleRate: Number(stream.sample_rate), channels: stream.channels,
       startTime: stream.start_time !== undefined && Number.isFinite(Number(stream.start_time)) ? Number(stream.start_time) : null };
   }
-  async function inspect(file, signal, { nativeSquarePixels = false } = {}) {
+  async function inspect(file, signal) {
     const bytes = await execute(ffprobePath, ['-v', 'error', ...inputOptions, '-show_entries', 'stream=codec_type,codec_name,profile,pix_fmt,color_transfer,color_space,color_primaries,color_range,sample_aspect_ratio,width,height,avg_frame_rate,r_frame_rate,nb_frames,start_time,duration,sample_rate,channels:stream_side_data=rotation:format=duration,format_name', '-of', 'json', file], signal);
     let data; try { data = JSON.parse(bytes.toString('utf8')); } catch { throw fail(422, 'The video metadata could not be read.'); }
     const stream = data.streams?.find(item => item.codec_type === 'video');
@@ -200,22 +148,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width < 1 || height < 1 || width * height > 16777216
       || !Number.isFinite(duration) || duration <= 0 || duration > 14400 || !Number.isFinite(fps) || fps <= 0 || fps > 240) throw fail(413, 'The video dimensions, duration or frame rate exceed project limits.');
     const audio = data.streams.find(item => item.codec_type === 'audio');
-    // Native CreateVideo builds a VIDEO from square RGB frame tensors. Its
-    // PyAV writer may omit SAR entirely. Honor that fact only for the admitted
-    // upscale handoff; ordinary imports still need an explicit 1:1 SAR, and an
-    // explicitly present unknown/non-square SAR is never treated as absent.
-    const squarePixels = stream.sample_aspect_ratio === '1:1'
-      || nativeSquarePixels && !Object.hasOwn(stream, 'sample_aspect_ratio');
-    const copyVideo = stream.codec_name === 'h264' && ['Constrained Baseline', 'Baseline', 'Main', 'High'].includes(stream.profile) && stream.pix_fmt === 'yuv420p' && squarePixels
-      && rotation === 0 && Number(stream.start_time) === 0 && rate(stream.r_frame_rate) === fps
-      && Number.isSafeInteger(Number(stream.nb_frames)) && Math.abs(Number(stream.nb_frames) / fps - duration) < 0.000001;
-    const copyAudio = audio?.codec_name === 'aac' && Number(audio.sample_rate) === 48000 && audio.channels === 2
-      && Number(audio.start_time) === 0 && Math.abs(Number(audio.duration) - duration) < 0.000001;
-    const colorOptions = ['color_range', 'color_space', 'color_primaries', 'color_transfer'].flatMap(key => {
-      const value = stream[key], option = { color_range: '-color_range', color_space: '-colorspace', color_primaries: '-color_primaries', color_transfer: '-color_trc' }[key];
-      return typeof value === 'string' && value !== 'unknown' && /^[a-z0-9_-]{1,40}$/.test(value) ? [option, value] : [];
-    });
-    return { width, height, duration, fps, hasAudio: Boolean(audio), hdr: ['smpte2084', 'arib-std-b67'].includes(stream.color_transfer), container: String(data.format?.format_name || ''), copyVideo, copyAudio, frameCount: Number(stream.nb_frames), colorOptions, colorSpace: stream.color_space, colorRange: stream.color_range };
+    return { width, height, duration, fps, hasAudio: Boolean(audio), container: String(data.format?.format_name || '') };
   }
   async function sourceFile(environmentId, value, signal) {
     if (!identity(environmentId)) throw fail(400, 'Choose a ComfyUI environment.');
@@ -239,8 +172,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       if (current.isSymbolicLink() || fingerprint(current) !== stamp || await fs.realpath(result.path) !== file) throw fail(409, 'The recorded video changed during processing.');
     };
     await assertCurrent();
-    return { ...ref, path: file, filename: result.filename || path.basename(file), mimeType: result.mimeType || 'video/mp4', size: stat.size, revision, url: `${sourceUrl(owner, selected)}?revision=${encodeURIComponent(revision)}`, assertCurrent,
-      ...(selected.kind === 'job' && result.generation ? { generation: { ...result.generation } } : {}) };
+    return { ...ref, path: file, filename: result.filename || path.basename(file), mimeType: result.mimeType || 'video/mp4', size: stat.size, revision, url: `${sourceUrl(owner, selected)}?revision=${encodeURIComponent(revision)}`, assertCurrent };
   }
   async function source(environmentId, value, signal) {
     const item = await sourceFile(environmentId, value, signal);
@@ -266,28 +198,22 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       if (current.isSymbolicLink() || fingerprint(current) !== stamp || await fs.realpath(result.path) !== file) throw fail(409, 'The recorded audio changed during processing.');
     };
     await assertCurrent();
-    return { source: selected, path: file, filename: result.filename || path.basename(file), mimeType: result.mimeType || 'audio/wav', size: stat.size, revision,
-      url: `${audioSourceUrl(environmentId, selected)}?revision=${encodeURIComponent(revision)}`, assertCurrent };
+    return { source: selected, path: file, filename: result.filename || path.basename(file), mimeType: result.mimeType || 'audio/wav', size: stat.size, revision, assertCurrent };
   }
   async function audioSource(environmentId, value, signal) {
     const item = await audioFile(environmentId, value, signal);
     return { ...item, ...await inspectAudio(item.path, signal, item.source.kind === 'video-audio') };
   }
   const audioInfo = item => ({ duration: item.duration, sampleRate: item.sampleRate, channels: item.channels, startTime: item.startTime,
-    filename: item.filename, mimeType: item.mimeType, url: item.url, revision: item.revision });
+    filename: item.filename, mimeType: item.mimeType, revision: item.revision });
   async function dto(record) {
-    const saver=saverFor(record);
     const base = `/api/comfy/environments/${encodeURIComponent(record.environmentId)}/video/project-exports/${record.id}`;
-    const result = { ...record, clips: record.clips.map(clip => ({ ...clip, ...(clip.source ? { source: { ...clip.source } } : {}) })),
-      ...(record.audioTrack ? { audioTrack: { ...record.audioTrack, source: { ...record.audioTrack.source }, sourceInfo: { ...record.audioTrack.sourceInfo } } } : {}),
-      ...(record.audioMix ? { audioMix: structuredClone(record.audioMix), audioTimeMap: structuredClone(record.audioTimeMap),
-        audioMixMeasurement: structuredClone(record.audioMixMeasurement) } : {}),
-      url: `${base}/file`, ...(record.hasPreview ? { previewUrl: `${base}/preview`, previewMimeType: 'video/mp4' } : {}) };
+    const result = { ...structuredClone(record), url: `${base}/file`, ...(record.hasPreview ? { previewUrl: `${base}/preview`, previewMimeType: 'video/mp4' } : {}) };
     // Resolve the current private root on every read, including records created
     // before storage metadata existed. Never trust a persisted absolute path.
     delete result.storagePath; delete result.storageFolder; delete result.sizeBytes;
     result.fileAvailable = false;
-    if (record.deletedAt) return { ...result, ...(saver ? await saver.view(record) : {}) };
+    if (record.deletedAt) return result;
     try {
       await checkRoot();
       const filename = owned(`${record.id}.${record.format ?? 'mp4'}`), info = await fs.lstat(filename);
@@ -295,33 +221,11 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         Object.assign(result, { storagePath: filename, storageFolder: root, sizeBytes: info.size, fileAvailable: true });
       }
     } catch { /* Keep the completed receipt visible when its local file is unavailable. */ }
-    return { ...result, ...(saver ? await saver.view(record) : {}) };
-  }
-  async function persistRecord(record) {
-    await checkRoot(); const temporary = owned(`${record.id}.${randomUUID()}.record.tmp`);
-    try { await fs.writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); await checkRoot(); await replaceAtomicFile(temporary, owned(record.id + '.json')); records.set(record.id, record); }
-    finally { await fs.unlink(temporary).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
-  }
-  const ownedRecord = (environmentId, id) => { const record = UUID.test(id) && records.get(id); if (!record || record.environmentId !== environmentId) throw fail(404, 'Video export not found.'); return record; };
-  async function saveFilm(environmentId, id, { folder } = {}) {
-    return enqueue(async () => {
-      await prepareRecord(id);
-      const record = structuredClone(ownedRecord(environmentId, id)); if (record.deletedAt) throw fail(409, 'Restore the deleted film first.');
-      const saver=saverFor(record);if(!saver)throw fail(503,'Video saving is unavailable.');
-      try { Object.assign(record, await saver.save(record, { folder, open: () => open(environmentId, id) })); delete record.saveError; }
-      catch (error) { Object.assign(record, await saver.view(record), { saveStatus: 'failed', saveError: error.message }); }
-      await persistRecord(record); return dto(record);
-    });
+    return result;
   }
   const receipts = async () => (await fs.readdir(root)).filter(name => name.endsWith('.json') && UUID.test(name.slice(0, -5))).map(name => name.slice(0, -5));
-  // The finished exports of one work, oldest first. Receipts are read once and then kept in memory.
-  async function listExports(projectId) {
-    check(); await checkRoot(); await Promise.all((await receipts()).map(prepareRecord));
-    return Promise.all([...records.values()].filter(record => record.projectId === projectId && !record.deletedAt)
-      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt))).map(dto));
-  }
-  // A deleted video work takes the films made for it along: each film's file, preview, recovery copy and
-  // receipt. Copies saved to a folder (the library) are separate files and stay.
+  // Until 2026-12-24 Create > Video finished videos here, and a deleted work still takes those along: each one's
+  // file, preview, recovery copy and receipt. Copies saved to a folder (the library) are separate files and stay.
   async function purgeExports(projectId) {
     return enqueue(async () => {
       await checkRoot(); await Promise.all((await receipts()).map(prepareRecord));
@@ -345,11 +249,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
           const filename = owned(id + '.json'), info = await fs.lstat(filename);
           if (!info.isFile() || info.isSymbolicLink() || info.size > 256 * 1024) return;
           const item = JSON.parse(await fs.readFile(filename, 'utf8'));
-          if (item.id === id && item.version === 1 && item.status === 'complete' && identity(item.environmentId) && Object.hasOwn(FORMATS, item.format ?? 'mp4')
-            && Array.isArray(item.clips) && item.clips.length <= 96 && item.clips.every(clip => { reference(clip); return true; })
-            && (!item.audioTrack || normalizeAudioTrack(item.audioTrack, { duration: item.audioTrack.sourceInfo?.duration }))
-            && (!item.audioMix || storedAudioMix(item.audioMix))
-            && (!item.voiceVideo||voiceVideoRecord(item.voiceVideo))) records.set(item.id, item);
+          if (item.id === id && item.version === 1 && item.status === 'complete' && identity(item.environmentId) && identity(item.projectId) && Object.hasOwn(FORMATS, item.format ?? 'mp4')) records.set(item.id, item);
         } catch { /* A partial or damaged record never exposes its file. */ }
       })().finally(() => loading.delete(id));
       loading.set(id, reading);
@@ -491,197 +391,47 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         sampleRate: 16000, channels: 1, sampleCount, duration: sampleCount / 16000, methodVersion: EVIDENCE_METHOD };
     }, value.signal);
   }
-  function exportVideo(environmentId, body) {
-    if (!plain(body) || Object.keys(body).some(key => !['projectId', 'exportId', 'name', 'clips', 'scenes', 'width', 'height', 'fps', 'format', 'signal', 'upscale', 'onProgress', 'audioTrack', 'executionEnvironmentId', 'executionBinding', 'assemblyKey'].includes(key)) || body.assemblyKey !== undefined && !/^[a-f0-9]{64}$/.test(body.assemblyKey)) return Promise.reject(fail(400, 'Invalid video export settings.'));
-    const executionEnvironmentId = body.executionEnvironmentId ?? environmentId;
-    if (!identity(executionEnvironmentId)) return Promise.reject(fail(400, 'Choose a ComfyUI execution environment.'));
-    const format = body.format ?? 'mp4';
-    if (typeof format !== 'string' || !Object.hasOwn(FORMATS, format)) return Promise.reject(fail(400, 'Choose MP4, WebM, AVI or animated WebP for the export.'));
-    let audioTrack;
-    try { audioTrack = normalizeAudioTrack(body.audioTrack); } catch (error) { return Promise.reject(error); }
-    const audioRevision = audioTrack ? body.audioTrack.sourceInfo?.revision : undefined;
-    if (audioTrack && format === 'webp') return Promise.reject(fail(400, 'Animated WebP cannot contain audio. Choose MP4, WebM or AVI to export this soundtrack.'));
-    if (body.upscale && (!upscale || format !== 'mp4' || ['width', 'height', 'fps'].some(key => body[key] !== undefined))) return Promise.reject(fail(400, 'AI upscaling uses MP4, the selected 2X or RTX 4K canvas and the original playback FPS.'));
-    if (body.onProgress !== undefined && typeof body.onProgress !== 'function') return Promise.reject(fail(400, 'Invalid export progress callback.'));
-    let clips = body.clips ?? body.scenes;
-    if (!identity(environmentId) || !identity(body.projectId) || !Array.isArray(clips) || clips.length < 1 || clips.length > 96) return Promise.reject(fail(400, 'Choose between 1 and 96 recorded scenes to export.'));
-    try { clips = clips.map(clip => {
-      reference(clip); const colorTransform = normalizeVideoColorTransform(clip.colorTransform);
-      return { ...clip, ...(clip.source ? { source: { ...clip.source } } : {}), colorTransform };
-    }); } catch (error) { return Promise.reject(error); }
-    const id = body.exportId ?? randomUUID();
-    if (!UUID.test(id)) return Promise.reject(fail(400, 'Invalid video export identifier.'));
-    if (records.has(id) || reserved.has(id)) return Promise.reject(fail(409, 'This video export already exists.'));
+  // One finished MP4 as another file type, with its own sound. The MP4 itself is never changed.
+  function convert(environmentId, { id, projectId, name: wanted, promptId, fileIndex, format, signal: caller } = {}) {
+    if (!['webm', 'avi', 'webp'].includes(format)) return Promise.reject(fail(400, 'Choose WebM, AVI or animated WebP.'));
+    if (!UUID.test(id) || !identity(environmentId) || !identity(projectId)) return Promise.reject(fail(400, 'Invalid video conversion.'));
+    if (reserved.has(id)) return Promise.reject(fail(409, 'This video conversion already exists.'));
     reserved.add(id);
     const work = async signal => {
       await checkRoot(); const scratch = owned(`work-${id}`), output = owned(`${id}.${format}`), preview = owned(`${id}.preview.mp4`), recordFile = owned(`${id}.json`), temporaryRecord = owned(`${id}.json.tmp`);
       let madeScratch = false, committed = false, madeOutput = false, madePreview = false, madeRecord = false;
       try {
         await fs.mkdir(scratch); madeScratch = true;
-        const inputs = []; let total = 0;
-        for (const clip of clips) {
-          const item = await source(environmentId, clip, signal);
-          const start = clip.trimStart ?? 0, end = clip.trimEnd ?? item.duration;
-          if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end > item.duration + 0.1 || end <= start || end - start < 1 / 240) throw fail(400, 'Scene trims must select a nonempty range inside the video.');
-          total += end - start;
-          if (total > 3600) throw fail(413, 'A project export is limited to one hour.');
-          const colorTransform = normalizeVideoColorTransform(clip.colorTransform);
-          if (colorTransform && item.hdr) throw fail(400, 'RGB color transforms support SDR video. Convert HDR video to SDR before applying this edit.');
-          const colorFilter = videoColorTransformFilter(colorTransform, item);
-          inputs.push({ ...item, ...(colorTransform ? { colorTransform, colorFilter } : {}), trimStart: start, trimEnd: Math.min(end, item.duration), sceneId: typeof clip.sceneId === 'string' ? clip.sceneId.slice(0, 160) : undefined, timelineId: typeof clip.timelineId === 'string' ? clip.timelineId.slice(0, 160) : undefined });
-        }
-        const settings = body.upscale ? await upscale.validate(executionEnvironmentId, body.upscale) : null;
-        if (settings && inputs.some(input => input.hdr)) throw fail(400, 'AI video upscaling currently supports SDR sources. Convert HDR video to SDR before using this processor.');
-        if (settings && inputs.some(input => input.fps > 60)) throw fail(400, 'AI video upscaling preserves playback FPS and supports sources up to 60 FPS. Convert higher-frame-rate video before using this processor.');
-        const fps = body.fps === undefined ? Math.min(60, inputs[0].fps) : Number(body.fps);
-        const shape = settings ? videoUpscaleGeometry({ sourceWidth: Math.ceil(inputs[0].width / 2) * 2, sourceHeight: Math.ceil(inputs[0].height / 2) * 2,
-          fps, frames: Math.max(1, Math.round((inputs[0].trimEnd - inputs[0].trimStart) * fps)), engine: settings.engine, target: settings.target }) : null;
-        const width = dimension(body.width, shape?.width ?? Math.min(4096, Math.ceil(inputs[0].width / 2) * 2)), height = dimension(body.height, shape?.height ?? Math.min(4096, Math.ceil(inputs[0].height / 2) * 2));
-        const maxPixels = settings ? videoUpscaleLimits(settings.engine).maxPixels : 8388608;
-        if (!Number.isFinite(fps) || fps < 1 || fps > 60 || width * height > maxPixels) throw fail(400, 'Choose up to 60 FPS and a supported export pixel count.');
-        if (settings?.engine === VIDEO_UPSCALE_RTX_ENGINE && (width % 8 || height % 8)) throw fail(400, 'RTX VSR requires exact output dimensions divisible by 8. Choose a source whose width and height are divisible by 4; automatic rounding is not used.');
-        const report = progress => body.onProgress?.({ ...progress, clipCount: inputs.length });
-        await report({ stage: 'preparing' });
-        if (format === 'webp') validateAnimatedWebpExport({ width, height, fps, durations: inputs.map(input => input.trimEnd - input.trimStart) });
-        const first = inputs[0];
-        const copyMp4 = !settings && !first.colorTransform && format === 'mp4' && inputs.length === 1 && first.copyVideo && first.generation
-          && first.trimStart === 0 && first.trimEnd === first.duration && first.width === width && first.height === height && first.fps === fps
-          && first.generation.width === width && first.generation.height === height && first.generation.fps === fps && first.generation.frames === first.frameCount
-          && /\.mp4$/i.test(first.filename) && first.container.split(',').includes('mp4');
-        const direct = !settings && !first.colorTransform && format !== 'mp4' && inputs.length === 1 && ['width', 'height', 'fps'].every(key => body[key] === undefined)
-          && first.trimStart === 0 && first.trimEnd === first.duration && first.width === width && first.height === height && first.fps === fps
-          && /\.mp4$/i.test(first.filename) && first.container.split(',').includes('mp4');
-        const originalMuted = audioTrack?.originalMuted;
-        const withOriginalAudio = inputs.some(input => input.hasAudio) && !originalMuted;
-        const trackInput = audioTrack ? await audioSource(environmentId, { source: audioTrack.source, sourceRevision: audioRevision }, signal) : null;
-        const trackSettings = trackInput ? normalizeAudioTrack(audioTrack, { duration: trackInput.duration }) : null;
-        if (trackSettings) {
-          const duration = copyMp4 || direct ? first.duration : inputs.reduce((sum, input) => sum + Math.max(1, Math.round((input.trimEnd - input.trimStart) * fps)) / fps, 0);
-          audioMixPlan(trackSettings, { audioDuration: trackInput.duration, videoDuration: duration, originalHasAudio: withOriginalAudio });
-        }
-        let joined = first.path, copiedUpscaleVideo = false;
-        if (copyMp4) {
-          await first.assertCurrent();
-          joined = path.join(scratch, 'assembled.mp4');
-          const samples = Math.round(first.duration * 48000);
-          const audioOutput = !first.hasAudio || originalMuted ? ['-an'] : first.copyAudio ? ['-map', '0:a:0', '-c:a', 'copy']
-            : ['-map', '0:a:0', '-af', `aresample=48000:async=1:first_pts=0,aformat=sample_fmts=s16:channel_layouts=stereo,apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB`, '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'];
-          // The unchanged fixed-rate native clip already has the desired frames.
-          // Remux it into the export container instead of compressing it again.
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', first.path, '-map', '0:v:0', ...audioOutput,
-            '-sn', '-dn', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1', '-c:v', 'copy', '-movflags', '+faststart', '-n', joined], signal, undefined, false, first.duration);
-          await first.assertCurrent();
-        } else if (direct) {
-          // A completed scene already has its canonical MP4. Encode its chosen
-          // delivery format directly instead of adding another lossy H.264 pass.
-          await first.assertCurrent();
-        } else {
-          const manifest = [], audioManifest = []; let assembledDuration = 0;
-          for (let index = 0; index < inputs.length; index++) {
-            const input = inputs[index], filename = `clip-${String(index).padStart(4, '0')}.mp4`, frames = Math.max(1, Math.round((input.trimEnd - input.trimStart) * fps));
-            const duration = frames / fps; assembledDuration += duration;
-            check(signal); await checkRoot(); await input.assertCurrent();
-            const processed = settings ? await upscale.processClip({ environmentId: executionEnvironmentId, input, width, height, fps, scratch, index, settings, signal, onProgress: report }) : null;
-            await report({ stage: 'encoding', clipIndex: index, completedFrames: frames, frameCount: frames });
-            // Independent short segments need monotonic decode timestamps: B
-            // frame reordering can shorten two-frame clips during stream concat.
-            const colorFilter = input.colorFilter;
-            const processedInfo = processed ? await inspect(processed.path, signal, {
-              nativeSquarePixels: processed.pixelGeometry === 'square-rgb-frames',
-            }) : null;
-            // A single compatible native result needs neither canvas fitting
-            // nor a second lossy encode. Mixed sequences retain normalization
-            // until their stream headers and timestamps can be made uniform.
-            const copyProcessed = processedInfo && inputs.length === 1 && !colorFilter && !input.colorTransform && !processedInfo.hdr
-              && processedInfo.copyVideo && processedInfo.container.split(',').includes('mp4')
-              && processedInfo.width === width && processedInfo.height === height && processedInfo.frameCount === frames
-              && Math.abs(processedInfo.fps - fps) < .000001 && Math.abs(processedInfo.duration - duration) < .000001;
-            if (copyProcessed) {
-              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed.path,
-                '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-map_metadata:s', '-1', '-map_chapters', '-1',
-                '-c:v', 'copy', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal, undefined, false, duration);
-              copiedUpscaleVideo = true;
-            } else {
-              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', processed?.path || input.path, '-ss', String(processed ? 0 : input.trimStart), '-t', String(processed ? duration : input.trimEnd - input.trimStart), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${width}:${height}:force_original_aspect_ratio=decrease:force_divisible_by=2,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,fps=${fps}${colorFilter ? ',' + colorFilter : ''}`, '-frames:v', String(frames), '-c:v', 'libx264', '-preset', 'fast', '-crf', '20', '-bf', '0', '-pix_fmt', 'yuv420p', ...(colorFilter ? input.colorOptions : []), '-threads', '2', '-video_track_timescale', '90000', '-movflags', '+faststart', '-n', path.join(scratch, filename)], signal, undefined, false, duration);
-            }
-            await input.assertCurrent(); manifest.push(`file '${filename}'`, `duration ${duration}`);
-            if (withOriginalAudio) {
-              // PCM segments avoid codec priming gaps at each edit. Audio follows
-              // the frame-rounded video duration, including silence where a clip
-              // has no audio or where its audio starts late or finishes early.
-              const audioFilename = `audio-${String(index).padStart(4, '0')}.wav`, samples = Math.round(duration * 48000);
-              const audioInput = input.hasAudio ? [...inputOptions, '-threads', '2', '-i', input.path] : ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'];
-              const trim = input.hasAudio ? `atrim=start=${input.trimStart}:end=${input.trimEnd},asetpts=PTS-${input.trimStart}/TB,` : '';
-              await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...audioInput, '-map', '0:a:0', '-vn', '-sn', '-dn', '-map_metadata', '-1', '-af', `${trim}aresample=48000:async=1:first_pts=0,aformat=sample_fmts=s16:channel_layouts=stereo,apad=whole_len=${samples},atrim=end_sample=${samples},asetpts=N/SR/TB`, '-c:a', 'pcm_s16le', '-threads', '2', '-n', path.join(scratch, audioFilename)], signal, undefined, false, duration);
-              await input.assertCurrent(); audioManifest.push(`file '${audioFilename}'`);
-            }
-          }
-          const list = path.join(scratch, 'concat.txt'); await fs.writeFile(list, manifest.join('\n') + '\n', { flag: 'wx' });
-          const audioList = path.join(scratch, 'audio-concat.txt');
-          if (withOriginalAudio) await fs.writeFile(audioList, audioManifest.join('\n') + '\n', { flag: 'wx' });
-          joined = path.join(scratch, 'assembled.mp4');
-          const audioInput = withOriginalAudio ? ['-protocol_whitelist', 'file,pipe', '-f', 'concat', '-safe', '1', '-i', audioList] : [];
-          const audioOutput = withOriginalAudio ? ['-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2'] : ['-an'];
-          // The concat demuxer can prepend H.264 SPS/PPS to the first packet.
-          // An unchanged single upscale needs no concat and can retain its
-          // exact encoded packet payload while the original audio is restored.
-          const videoInput = copiedUpscaleVideo ? [...inputOptions, '-i', path.join(scratch, 'clip-0000.mp4')]
-            : ['-protocol_whitelist', 'file,pipe', '-f', 'concat', '-safe', '1', '-i', list];
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...videoInput, ...audioInput, '-map', '0:v:0', ...audioOutput, '-c:v', 'copy', '-t', String(assembledDuration), '-threads', '2', '-map_metadata', '-1', '-movflags', '+faststart', '-n', joined], signal, undefined, false, assembledDuration);
-        }
-        let actual = direct ? { width: first.width, height: first.height, fps: first.fps, duration: first.duration, hasAudio: first.hasAudio } : await inspect(joined, signal), encoded = joined;
-        if (trackInput) {
-          const mix = audioMixPlan(trackSettings, { audioDuration: trackInput.duration, videoDuration: actual.duration, originalHasAudio: actual.hasAudio });
-          await trackInput.assertCurrent();
-          for (const input of inputs) await input.assertCurrent();
-          const mixed = path.join(scratch, 'soundtrack.mp4');
-          await report({ stage: 'mixing-audio' });
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined, ...audioInputOptions, '-threads', '2', '-i', trackInput.path,
-            '-filter_complex_threads', '2', '-filter_complex', mix.filter, '-map', '0:v:0', '-map', mix.output, '-sn', '-dn', '-map_metadata', '-1',
-            '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2', '-t', String(actual.duration), '-threads', '2', '-movflags', '+faststart', '-n', mixed], signal, undefined, false, actual.duration);
-          await trackInput.assertCurrent();
-          joined = mixed; encoded = joined; actual = await inspect(joined, signal);
-        }
-        const previewHasAudio = Boolean(actual.hasAudio);
-        if (format !== 'mp4') {
-          encoded = path.join(scratch, `export.${format}`);
-          const codecs = {
-            webm: ['-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-deadline', 'good', '-cpu-used', '4', '-pix_fmt', 'yuv420p'],
-            avi: ['-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p'],
-            webp: ['-c:v', 'libwebp_anim', '-lossless', '0', '-quality', '85', '-compression_level', '4', '-loop', '0'],
-          };
-          const audioOutput = actual.hasAudio && format !== 'webp' ? ['-map', '0:a:0', '-c:a', format === 'webm' ? 'libopus' : 'pcm_s16le', ...(format === 'webm' ? ['-b:a', '160k'] : []), '-ar', '48000', '-ac', '2'] : ['-an'];
-          await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', joined, '-map', '0:v:0', ...audioOutput, '-sn', '-dn', '-map_metadata', '-1', ...codecs[format], '-t', String(actual.duration), '-threads', '2', '-n', encoded], signal, undefined, false, actual.duration);
-          if (format === 'webp') {
-            // Bundled FFmpeg can encode animated WebP but cannot decode it.
-            // Buffering compressed bytes avoids libvips retaining a Windows
-            // file lock on the temporary export; decoded frames are not loaded.
-            if ((await fs.stat(encoded)).size > 128 * 1024 * 1024) throw fail(413, 'The animated WebP exceeds the 128 MiB output limit. Reduce its dimensions, duration or FPS.');
-            const info = await sharp(await fs.readFile(encoded), { animated: true, limitInputPixels: ANIMATED_WEBP_EXPORT_LIMITS.totalPixels }).metadata();
-            if (info.format !== 'webp' || info.width !== width || (info.pageHeight || info.height) !== height) throw fail(422, 'The animated WebP export could not be verified.');
-            const duration = info.delay?.reduce((sum, delay) => sum + delay, 0) / 1000;
-            actual = { ...actual, hasAudio: false, ...(Number.isFinite(duration) && duration > 0 ? { duration } : {}), animationFrames: info.pages || 1 };
-          } else actual = await inspect(encoded, signal);
-        }
-        if (direct) await first.assertCurrent();
-        if (trackInput) await trackInput.assertCurrent();
-        for (const input of inputs) await input.assertCurrent();
-        check(signal); await checkRoot();
-        const name = typeof body.name === 'string' ? body.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().slice(0, 120) : '';
-        const hasPreview = format === 'avi' || format === 'webp';
-        const record = { version: 1, id, projectId: body.projectId, environmentId, name: name || 'Video project', filename: `${name || 'Video project'}.${format}`, format, extension: format, status: 'complete', mimeType: FORMATS[format], width: actual.width, height: actual.height, fps: actual.fps, duration: actual.duration, hasAudio: Boolean(actual.hasAudio), ...(actual.animationFrames ? { animationFrames: actual.animationFrames } : {}), hasPreview, ...(hasPreview ? { previewHasAudio } : {}), createdAt: new Date().toISOString(), ...(body.assemblyKey ? { assemblyKey: body.assemblyKey } : {}),
-          ...(settings ? { executionEnvironmentId, ...(body.executionBinding ? { executionBinding: structuredClone(body.executionBinding) } : {}),
-            upscale: { ...settings, processing: videoUpscaleProcessing(settings.engine), videoEncoding: copiedUpscaleVideo ? 'stream-copy' : 'normalized-h264' } } : {}),
-          ...(trackInput ? { audioTrack: { ...trackSettings, sourceInfo: audioInfo(trackInput) } } : {}),
-          clips: inputs.map(input => ({ ...(input.source ? { source: { ...input.source }, sourceRevision: input.revision } : { promptId: input.promptId, fileIndex: input.fileIndex }), trimStart: input.trimStart, trimEnd: input.trimEnd, ...(input.colorTransform ? { colorTransform: input.colorTransform } : {}), ...(input.sceneId ? { sceneId: input.sceneId } : {}), ...(input.timelineId ? { timelineId: input.timelineId } : {}) })) };
-        await fs.link(encoded, output);
-        madeOutput = true;
-        if (hasPreview) {
-          if (direct) await fs.copyFile(joined, preview, constants.COPYFILE_EXCL);
-          else await fs.link(joined, preview);
-          madePreview = true;
-          if (direct) await first.assertCurrent();
-        }
+        const item = await source(environmentId, { promptId, fileIndex }, signal);
+        if (item.duration > 3600) throw fail(413, 'A converted video is limited to one hour.');
+        if (format === 'webp') checkAnimatedWebp(item);
+        await item.assertCurrent();
+        const encoded = path.join(scratch, `export.${format}`), codecs = {
+          webm: ['-c:v', 'libvpx-vp9', '-crf', '30', '-b:v', '0', '-deadline', 'good', '-cpu-used', '4', '-pix_fmt', 'yuv420p'],
+          avi: ['-c:v', 'mpeg4', '-q:v', '3', '-pix_fmt', 'yuv420p'],
+          webp: ['-c:v', 'libwebp_anim', '-lossless', '0', '-quality', '85', '-compression_level', '4', '-loop', '0'],
+        };
+        const sound = item.hasAudio && format !== 'webp' ? ['-map', '0:a:0', '-c:a', ...(format === 'webm' ? ['libopus', '-b:a', '160k'] : ['pcm_s16le']), '-ar', '48000', '-ac', '2'] : ['-an'];
+        await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', item.path, '-map', '0:v:0', ...sound, '-sn', '-dn', '-map_metadata', '-1', ...codecs[format],
+          '-t', String(item.duration), '-threads', '2', '-n', encoded], signal, undefined, false, item.duration);
+        let actual;
+        if (format === 'webp') {
+          // Bundled FFmpeg can encode animated WebP but cannot decode it.
+          // Buffering compressed bytes avoids libvips retaining a Windows
+          // file lock on the temporary file; decoded frames are not loaded.
+          if ((await fs.stat(encoded)).size > 128 * 1024 * 1024) throw fail(413, 'The animated WebP exceeds the 128 MiB output limit. Reduce its dimensions, duration or FPS.');
+          const info = await sharp(await fs.readFile(encoded), { animated: true, limitInputPixels: ANIMATED_WEBP_LIMITS.totalPixels }).metadata();
+          if (info.format !== 'webp' || info.width !== item.width || (info.pageHeight || info.height) !== item.height) throw fail(422, 'The animated WebP could not be verified.');
+          const duration = info.delay?.reduce((sum, delay) => sum + delay, 0) / 1000;
+          actual = { width: item.width, height: item.height, fps: item.fps, duration: duration > 0 ? duration : item.duration, hasAudio: false, animationFrames: info.pages || 1 };
+        } else actual = await inspect(encoded, signal);
+        await item.assertCurrent(); check(signal); await checkRoot();
+        const name = (typeof wanted === 'string' ? wanted.replace(/[<>:"/\\|?*\x00-\x1f]/g, ' ').trim().slice(0, 120) : '') || 'Video', hasPreview = format !== 'webm';
+        const record = { version: 1, id, projectId, environmentId, name, filename: `${name}.${format}`, format, extension: format, status: 'complete', mimeType: FORMATS[format],
+          width: actual.width, height: actual.height, fps: actual.fps, duration: actual.duration, hasAudio: actual.hasAudio, ...(actual.animationFrames ? { animationFrames: actual.animationFrames } : {}),
+          hasPreview, ...(hasPreview ? { previewHasAudio: item.hasAudio } : {}), createdAt: new Date().toISOString(), promptId, fileIndex };
+        await fs.link(encoded, output); madeOutput = true;
+        if (hasPreview) { await fs.copyFile(item.path, preview, constants.COPYFILE_EXCL); madePreview = true; await item.assertCurrent(); }
         await fs.writeFile(temporaryRecord, JSON.stringify(record), { flag: 'wx', mode: 0o600 }); madeRecord = true;
         check(signal); await replaceAtomicFile(temporaryRecord, recordFile); committed = true; records.set(id, record);
         return dto(record);
@@ -700,11 +450,10 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
         }
       }
     };
-    const operation = signal => enqueue(work, signal || body.signal);
     return Promise.resolve().then(async () => {
       await prepareRecord(id);
-      if (records.has(id)) throw fail(409, 'This video export already exists.');
-      return body.upscale ? upscale.run(executionEnvironmentId, operation, body.signal, { executionBinding: body.executionBinding }) : operation();
+      if (records.has(id)) throw fail(409, 'This video conversion already exists.');
+      return enqueue(work, caller);
     }).finally(() => reserved.delete(id));
   }
   async function open(environmentId, id, kind = 'file') {
@@ -734,27 +483,7 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
       } catch (error) { await handle.close(); throw error; }
     }, value?.signal);
   }
-  function openAudioSource(environmentId, value) {
-    return enqueue(async signal => {
-      const item = await audioFile(environmentId, value, signal);
-      const info = await fs.lstat(item.path), handle = await fs.open(item.path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0));
-      try {
-        if (fingerprint(await handle.stat()) !== fingerprint(info)) throw fail(409, 'The audio changed before it could be opened.');
-        await item.assertCurrent();
-        return { handle, path: item.path, filename: item.filename, mime: item.mimeType, mimeType: item.mimeType, size: item.size, cacheKey: `project-audio-source-${item.revision}` };
-      } catch (error) { await handle.close(); throw error; }
-    }, value?.signal);
-  }
   async function handle({ method, path: route, query }) {
-    const audioMatch = route.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/project-audio-sources\/(asset|upload|video-audio)\/([^/]+)\/file$/);
-    if (audioMatch) {
-      if (!['GET', 'HEAD'].includes(method)) throw fail(405, 'This project audio action does not support that method.');
-      const decode = value => { try { return decodeURIComponent(value); } catch { throw fail(400, 'Invalid audio source identifier.'); } };
-      const source = { kind: audioMatch[2], [audioMatch[2] === 'upload' ? 'uploadId' : 'assetId']: decode(audioMatch[3]) };
-      const sourceRevision = query?.get ? query.get('revision') ?? undefined : query?.revision;
-      return { file: await openAudioSource(decode(audioMatch[1]), { source, ...(sourceRevision !== undefined ? { sourceRevision } : {}) }) };
-    }
-    // A finished take seen before saving: eight frames from first to last in one small picture (the AI's look at it).
     const look = route.match(/^\/api\/comfy\/environments\/([^/]+)\/video\/project-sources\/job\/([^/]+)\/(\d{1,4})\/preview$/);
     if (look) {
       if (method !== 'GET') throw fail(405, 'A video output preview requires GET.');
@@ -779,6 +508,6 @@ export async function createComfyVideoProjectMedia({ directory, resolveJobFile, 
     for (const job of queue.splice(0)) { job.detach(); pending.delete(job); job.controller.abort(); job.reject(stopped()); }
     running?.controller.abort(); closing = Promise.allSettled([...pending].map(job => job.promise)).then(() => undefined); return closing;
   }
-  return { probe, probeAudio, frame, audioSegment, outputPreview, export: exportVideo, listExports, saveFilm, purgeExports,
-    get, open, openSource, openAudioSource, handle, close };
+  return { probe, probeAudio, frame, audioSegment, outputPreview, convert, purgeExports,
+    get, open, openSource, handle, close };
 }

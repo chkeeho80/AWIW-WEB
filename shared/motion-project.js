@@ -109,12 +109,9 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     const result = m.result || (job?.engine === 'swap' ? 0 : aspectOf(job?.width, job?.height));
     return { ref: refAr, base: m.base || aspectOf(base?.width, base?.height), result, prepared: m.prepared || (job?.prepared ? result : refAr) };
   }
-  function nextLength(dir) {
-    const d = state.draft, lengths = swapOn() ? SWAP_LENGTHS : LENGTHS, duration = state.ref?.duration || state.refLook?.duration || 0;
-    const next = dir > 0 ? lengths.find(value => value > d.seconds + 0.05) : [...lengths].reverse().find(value => value < d.seconds - 0.05);
-    return next && (!duration || usedSeconds(next) <= duration + 0.05) ? next : 0;
-  }
   const duration=()=>state.ref?.duration||state.refLook?.duration||0;
+  // The lengths this way can make out of the chosen video, with the one that is set now.
+  const lengths=()=>[...new Set([...(swapOn()?SWAP_LENGTHS:LENGTHS).filter(v=>!duration()||usedSeconds(v)<=duration()+.05),state.draft.seconds])].sort((a,b)=>a-b);
   function fit(){
     if(duration())state.draft.start=Math.max(0,Math.min(state.draft.start,Math.floor((duration()-usedSeconds(state.draft.seconds))*10+1e-6)/10));
   }
@@ -141,7 +138,7 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     fit();edited();paint();
   }
   function changeLength(dir){
-    const next=nextLength(dir);
+    const list=lengths(),next=list[list.indexOf(state.draft.seconds)+dir];
     if(next)number('seconds',next);
   }
   function moveStart(seconds){
@@ -175,11 +172,11 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   }
   const fromAsset=(kind,value)=>validMotionId(value?.assetId)&&attach(kind,value,value.asset);
   const useFile=(kind,file,signal)=>file&&attach(kind,file,null,signal);
-  function choose(kind, value) {
-    state.lastPicker = state.picker; state.picker = null;
+  function choose(kind, value, start = 0) {
+    if (state.picker) stock.closePicker();
     state.bench = true; delete state.measured[kind];
     if (kind === 'base') { state.base = value; state.look = null; lookAtBase(); }
-    else { state.ref = value; state.refLook = null; state.draft.start = 0; lookAtRef(); }
+    else { state.ref = value; state.refLook = null; moveStart(start); lookAtRef(); }
     edited(); paint();
   }
   async function lookAtBase() {
@@ -262,7 +259,8 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     catch(error){if(own===epoch)state.error=error.message}
     finally{if(own===epoch){state.stopping=false;poll();paint()}}
   }
+  const stock=motionStock({state,api,route,paint,toast,choose});
   return {state,file,hasHistory,applySnapshot,snapshot,start,dispose,route,wayCat,swapOn,usedSeconds,engineOff,recheck,hub,
-    stepNow,aspects,nextLength,duration,moveStart,number,segment,changeLength,remove,fromAsset,useFile,selectTake,removeTake,
-    make,reuse,stop,...motionStock({state,api,route,paint,toast,choose})};
+    stepNow,aspects,lengths,duration,moveStart,number,segment,changeLength,remove,fromAsset,useFile,selectTake,removeTake,
+    make,reuse,stop,...stock};
 }

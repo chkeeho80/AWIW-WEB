@@ -1,4 +1,5 @@
 // The other films, as a shelf of posters: each one's film plays under the pointer, and a lit empty frame stands for a new one.
+import { getLocale } from '../../../shared/i18n.js';
 import { css, html } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { coverUrl, filmUrl } from '../../data/director-board.ts';
@@ -46,7 +47,7 @@ class FilmShelf extends DeskPart {
     return html`<div class="film" style="--i:${Math.min(at + 1, 12)}"><button type="button" class="poster" aria-label=${name} @mouseenter=${(event: Event) => run(event, true)} @mouseleave=${(event: Event) => run(event, false)} @click=${() => this.#open(row.id)}><b>${name}</b>
       ${film ? html`<video .muted=${true} loop playsinline preload="metadata" src="${film}#t=1.5"></video>` : cover ? html`<img src=${cover} alt="" loading="lazy" draggable="false" @error=${(event: Event) => { (event.target as HTMLElement).hidden = true; }}>` : ''}</button>
       ${mine && this.naming ? html`<input maxlength="120" .value=${row.name} @input=${(event: Event) => desk.boards.rename((event.target as HTMLInputElement).value)} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing || event.key === 'Escape') { event.preventDefault(); done(); } }}>` : html`<b class="title ${mine ? 'now' : ''}">${name}</b>`}
-      <span class="day">${row.updatedAt ? new Date(row.updatedAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : ''}</span>
+      <span class="day">${row.updatedAt ? new Date(row.updatedAt).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric' }) : ''}</span>
       <span class="acts">${mine ? html`<button type="button" class="quiet" @click=${() => { this.naming = !this.naming; }}>${tr('filmListRename')}</button>` : ''}<button type="button" class="quiet" @click=${() => desk.go(desk.putAway(row.id))}>${tr('filmListBin')}</button></span></div>`;
   }
   render() {

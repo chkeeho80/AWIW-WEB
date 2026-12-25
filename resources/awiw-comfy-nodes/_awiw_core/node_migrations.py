@@ -179,6 +179,11 @@ CANONICAL_NODE_SPECS: tuple[CanonicalNodeSpec, ...] = (
         "RTX Video Upscale", (), (),
     ),
     CanonicalNodeSpec(
+        "Anythingwhatiwant_ModelBlendCells", "ModelBlendCells",
+        ".nodes.model_blend_cells", "create_model_blend_cells",
+        "Model Blend Cells", (), (), internal=True,
+    ),
+    CanonicalNodeSpec(
         "Anythingwhatiwant_ImagePreview", "ImagePreview",
         ".nodes.image_preview", "create_image_preview",
         "Image Preview", ("Anythingwhatiwant_PreviewImageMini",),

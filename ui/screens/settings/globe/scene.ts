@@ -200,8 +200,10 @@ export class GlobeScene {
       it.x = sx0 + q[0] * k; it.y = sy0 + q[1] * k; it.scale = (.72 + .4 * depth) * label; it.alpha = (.3 + .7 * depth) * dim * it.vis * it.lg; it.depth = depth; named.push(it);
     }
     this.#pass(named, dt, 30 * label, hovering ? 1 : 0);
+    // A name flying over the legend at the bottom lets the legend be read.
+    const floor = h * .95 - 84;
     for (const it of named) {
-      const alpha = it.alpha * it.fade, style = it.label.style;
+      const alpha = it.alpha * it.fade * Math.max(0, Math.min(1, (floor - it.y) / 24)), style = it.label.style;
       style.transform = `translate(${it.x.toFixed(1)}px,${(it.y - 22).toFixed(1)}px) scale(${it.scale.toFixed(3)})`;
       style.opacity = alpha.toFixed(3); style.zIndex = String(Math.round(it.depth * 100)); style.pointerEvents = alpha < .2 || focus ? 'none' : '';
     }

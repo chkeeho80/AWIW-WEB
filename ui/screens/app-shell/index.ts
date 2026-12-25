@@ -48,6 +48,7 @@ export function startApp(guests: Guests) {
     const same = shown?.route === page.route, again = Boolean(way.again) || afresh === location.hash, asks = params.toString();
     const moved = asks !== query && (READS_QUERY.includes(page.section.id) || page.section.id === 'settings');
     afresh = '';
+    if (shown && !same) notices.leave();
     if (!same || again || moved) {
       const visit = { leaf: page.leaf.id, params, restore: Boolean(way.keep) || visited.has(page.route) };
       const wanted = pages.of(page.route);
@@ -112,11 +113,13 @@ export function startApp(guests: Guests) {
   notices.floor = () => document.querySelector('#screen-content')?.firstElementChild?.shadowRoot?.querySelector('.dock');
 
   addEventListener('awiw:languagechange', () => { notices.clear(); address.follow({ again: true, keep: true }); });
-  addEventListener('hashchange', () => { address.follow(); slot.view?.moved?.(); });
+  // (While pages change with motion, the page being left is still on show: the new address is not its own.)
+  const asked = () => pageAt(location.hash.slice(1).split('?')[0]!), tell = () => { if (asked().route === shown?.route) slot.view?.moved?.(); };
+  addEventListener('hashchange', () => { address.follow(); tell(); });
   addEventListener('popstate', () => {
-    const { route, section } = pageAt(location.hash.slice(1).split('?')[0]!);
+    const { route, section } = asked();
     address.follow({ again: route === shown?.route && TAKES_LINKS.includes(section.id) });
-    slot.view?.moved?.();
+    tell();
   });
   addEventListener('pagehide', () => notices.clear());
 

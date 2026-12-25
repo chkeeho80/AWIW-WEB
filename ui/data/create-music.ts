@@ -7,9 +7,10 @@ import {composerJobEnvironment,rememberComposerJobEnvironment,restoreComposerJob
 import {composerEnvironmentBinding,composerExecutionRequest,newComposerEnvironment,retainComposerEnvironment} from '../../shared/composer-execution-environment.js';
 import {restoreMusicDraft,musicRecipeCatalogs,musicEngineSnapshot,restoreMusicEngineDrafts,changeMusicEngine,musicGenerationSettings} from '../../shared/music-engine-drafts.js';
 import {musicText as tr,restoreMaterials,musicFile,musicRepaintIssue,followMusicHints,generationStyleFor,safeMusicSourceUrl} from '../../shared/music-authoring.js';
-import {musicThemeIdeas,musicThemeIdeaValues,musicSoundChoices,restoreMusicSound,buildMusicStyle,mergeMusicSoundStyle,MUSIC_SOUND_VERSION} from '../../shared/music-writing-materials.js';
+import {musicStyles,musicThemeIdeaValues,musicMaterialChoices,musicSoundChoices,restoreMusicSound,buildMusicStyle,mergeMusicSoundStyle,MUSIC_SOUND_VERSION} from '../../shared/music-writing-materials.js';
 import {estimateMusicDuration} from '../../shared/music-duration.js';
 import {MusicWriting,writingRecord} from './music-writing.ts';
+import {STORY_SOUND} from './music-stories.ts';
 import {reportEngineError} from '../../shared/comfy-engine.js';
 import {readEnvironments} from './comfy-environments.ts';
 
@@ -136,6 +137,7 @@ export class MusicSession{
     this.dispose();this.lifetime=new AbortController();
     this.work=restoreSong(value);this.writing=new MusicWriting(this);
     this.jobs=[];this.others=[];this.peek=undefined;this.recipes=[];this.source=undefined;
+    this.written='';
     this.asked=this.sourceLoading=this.sending=this.loading=this.canceling=this.releasing=false;
     this.error=this.historyError=this.sourceError='';this.output=undefined;
     this.repaint();
@@ -176,22 +178,59 @@ export class MusicSession{
     this.work.engineDrafts[this.draft.recipeId]=musicEngineSnapshot(this.draft,this.work.durationAuto);
     this.save(edit);
   }
-  idea(id:string){
-    const m=this.work.materials;
-    if(!id){m.themeIdea='';this.change();return false}
-    if(!musicThemeIdeas.some(item=>item.id===id))return false;
-    if(m.locks.theme){this.ctx.toast(tr('unlockThemeHelp'));return false}
-    const next=musicThemeIdeaValues(id,m.language);
-    m.theme=next.theme;m.themeIdea=m.locks.keyphrase?'':id;
+  /** A story brings its hook and a fitting sound. What the person chose by hand (the locks) stays. */
+  story(id:string){
+    const {materials:m,sound,styleLocked}=this.work,[preset,vocalist,mood]=STORY_SOUND[id],next=musicThemeIdeaValues(id,m.language);
+    m.theme=next.theme;m.themeIdea=id;m.locks.theme=false;
     if(!m.locks.keyphrase)m.keyphrase=next.keyphrase;
-    this.change();return true;
+    if(!m.locks.mood)m.mood=mood;
+    if(!styleLocked)this.genre(preset);
+    if(!sound.locks.vocalist)sound.vocalist=vocalist;
+    this.sounds();
   }
+  // Finer choices nobody made by hand go back to what suits the genre.
+  private genre(id:string){
+    const {sound}=this.work;sound.preset=id;
+    for(const key of ['vocals','instruments','tempo'] as const)if(!sound.locks[key])sound[key]='preset';
+  }
+  private sounds(){this.draft.style=buildMusicStyle(this.work.sound);this.change()}
+  /** The words of the sentence and the settings, chosen by hand. An empty value gives the choice back. */
   preset(id:string){
-    const w=this.work;if(w.styleLocked)return;
-    w.sound.preset=id;
-    if(id==='custom')w.sound.customStyle=this.draft.style;
-    else for(const k of Object.keys(musicSoundChoices))if(!w.sound.locks[k])Object.assign(w.sound,{[k]:'preset'});
-    this.draft.style=buildMusicStyle(w.sound);this.change();
+    const {sound}=this.work;
+    if(sound.preset==='custom'&&sound.customStyle)this.written=sound.customStyle;
+    this.work.styleLocked=!!id;this.genre(id||'custom');
+    if(!id)sound.customStyle='';else if(id==='custom')sound.customStyle=this.written;
+    this.sounds();
+  }
+  /** The sound in the person's or an AI's own words, kept while another genre is tried. */
+  private written='';
+  get described(){return this.work.sound.customStyle||this.written}
+  pickSound(key:keyof typeof musicSoundChoices,value:string){
+    const {sound}=this.work;sound[key]=value;sound.locks[key]=value!=='preset';this.sounds();
+  }
+  pickMaterial(key:keyof typeof musicMaterialChoices,value:string){
+    const m=this.work.materials;m[key]=value;m.locks[key]=!!value;this.change();
+  }
+  note(key:'theme'|'keyphrase',value:string){
+    const m=this.work.materials;
+    m[key]=value;m.themeIdea='';m.locks[key]=!!value.trim();
+    // The hook of a story goes with its theme.
+    if(key==='theme'&&!value.trim()&&!m.locks.keyphrase)m.keyphrase='';
+    this.change();
+  }
+  /** Turns genre, voice and mood to something else, except those chosen by hand. */
+  mix(){
+    const {sound,materials:m,styleLocked}=this.work;
+    const other=(list:string[],now:string)=>{const rest=list.filter(x=>x!==now&&x!=='preset');return rest[Math.floor(Math.random()*rest.length)]};
+    if(!styleLocked)this.genre(other(musicStyles.map(x=>x.id),sound.preset));
+    if(!sound.locks.vocalist)sound.vocalist=other(musicSoundChoices.vocalist,sound.vocalist);
+    if(!m.locks.mood)m.mood=other(musicMaterialChoices.mood,m.mood);
+    this.sounds();
+  }
+  /** Zero follows the lyrics. */
+  length(seconds:number,event?:Event){
+    if(seconds)return this.setTiming('maxDuration',seconds,event);
+    this.ctx.workControls.invalidate();this.work.durationAuto=true;this.change();
   }
   switchEngine(id:string){
     const r=this.recipes.find(x=>x.id===id);

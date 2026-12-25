@@ -1,5 +1,6 @@
 // One picture of a card seen close, with the ones beside it an arrow away: a face to choose (choosing makes the character, so it is
 // done here, after a proper look), a character's reference views and turned faces, or a card's earlier takes.
+import { getLocale } from '../../../shared/i18n.js';
 import { css, html } from 'lit';
 import { angleUrl, assetUrl } from '../../data/director-board.ts';
 import type { Shown } from '../../data/director-types.ts';
@@ -54,7 +55,7 @@ export class CanvasLook extends DeskPart {
   /** When a take was made, and what was found in it. */
   #takeNotes(id: string) {
     const own = this.desk.view.result(this.desk.view.card(id)), check = own?.check, score = own?.face?.score;
-    return [own?.at ? tr('takeMade', { t: new Date(own.at).toLocaleString(undefined, { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }) : '',
+    return [own?.at ? tr('takeMade', { t: new Date(own.at).toLocaleString(getLocale(), { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) }) : '',
       check ? (check.ok ? tr('takeCheckOk') : tr('takeCheckOff', { note: check.note || '' })) + (check.by === 'person' ? ' · ' + tr('takeByPerson') : '') : tr('takeNoCheck'),
       Number.isFinite(score) ? tr('face', { n: score!.toFixed(2) }) : ''].filter(Boolean);
   }

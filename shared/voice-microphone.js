@@ -1,3 +1,10 @@
+import {t} from './i18n.js';
+import './locales/microphone.js';
+
+/** What went wrong with the microphone, in the person's words. */
+const PROBLEMS={UNSUPPORTED:'unsupported',INSECURE_CONTEXT:'unsupported',PERMISSION_DENIED:'denied',DEVICE_NOT_FOUND:'missing',DEVICE_UNAVAILABLE:'busy',EMPTY_AUDIO:'empty'};
+export const microphoneProblem=error=>t('microphone.'+(PROBLEMS[error?.code]||'failed'));
+
 // Capture stays in this tab until the caller explicitly uploads the returned WAV.
 // No speech service, persistent storage or microphone request runs on construction.
 const MIN_SECONDS=0.3,MAX_WAVE_BYTES=32*1024*1024;
