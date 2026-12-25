@@ -2,7 +2,7 @@ import {css,html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 
 // A number that is slid: its name, the number itself (typed when wanted, also past the slider's end) and the slider under them.
-type Slider={label:string;value:number;min:number;max:number;step:number;change:(value:number,e:Event)=>void;
+type Slider={label:string;value:number;min:number;max:number;step:number|'any';change:(value:number,e:Event)=>void;
   /** The part of the range people really use. */
   from?:number;to?:number;field?:string;editing?:string;note?:string;disabled?:boolean};
 export function slider({label,value,min,max,step,change,from=min,to=max,field,editing,note,disabled}:Slider){

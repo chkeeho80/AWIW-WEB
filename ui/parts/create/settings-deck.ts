@@ -7,7 +7,7 @@ export const stageText=(key:string,values?:Record<string,unknown>)=>t('createSta
 
 // Whether a model is ready, in words. Nothing while it is not known: the list is still on its way (undefined), or
 // ComfyUI is off (comfy-off.ts says so).
-export const readiness=(ready:boolean|undefined,engine='')=>
+const readiness=(ready:boolean|undefined,engine='')=>
   ready===undefined||engineDown(engine)?'':stageText(ready?'filmReady':'filmNotReady');
 export function modelChip(name:string,ready:boolean|undefined,engine=''){
   const word=readiness(ready,engine);
@@ -17,7 +17,7 @@ export function modelChip(name:string,ready:boolean|undefined,engine=''){
 
 // The active work owns the fields. Keep the form mounted even when the drawer is closed
 // so invalid fields can reveal their section before the browser tries to focus them.
-export type LineChip={section:string;body:string|TemplateResult;wheel?:(step:number,e:Event)=>void};
+export type LineChip={section:string;body:string|TemplateResult;wheel?:(step:number,e:Event)=>void;press?:()=>void};
 export class SettingsDeck {
   open=false;
   private turnedAt=0;
@@ -59,9 +59,9 @@ export class SettingsDeck {
   /** Under the composer: how it is made, in one quiet line. The wheel turns a value where it stands. */
   line(chips:LineChip[],trailing?:TemplateResult){
     return html`<div class="how"><nav class="chips">
-      ${chips.map(({section,body,wheel})=>html`<button type="button" title=${wheel?stageText('wheelChanges'):nothing}
+      ${chips.map(({section,body,wheel,press})=>html`<button type="button" title=${wheel?stageText('wheelChanges'):nothing}
         @wheel=${wheel?{passive:false,handleEvent:(e:WheelEvent)=>{e.preventDefault();if(e.timeStamp-this.turnedAt<90)return;this.turnedAt=e.timeStamp;wheel(Math.sign(e.deltaY),e)}}:nothing}
-        @click=${(e:Event)=>this.show(section,e.currentTarget as HTMLElement)}>${body}</button>`)}
+        @click=${(e:Event)=>press?press():this.show(section,e.currentTarget as HTMLElement)}>${body}</button>`)}
       <button type="button" data-sf-all aria-expanded=${this.open} @click=${()=>this.open?this.close():this.show()}>${stageText('allSettings')}</button>
     </nav>${trailing}</div>`;
   }

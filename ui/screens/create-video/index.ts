@@ -29,6 +29,7 @@ import {VideoSettings} from './settings.ts';
 import {VideoMedia} from './media.ts';
 import {VideoWords} from './words.ts';
 import {carryPicture} from '../../parts/carried-picture.ts';
+import {trayStyles} from '../../parts/create/tray.ts';
 import {videoStyles} from './styles.ts';
 
 const note=(key:string)=>t('videoModelNotice.'+key);
@@ -44,7 +45,7 @@ function made(job?:Take){
   return time>=day-86400000?st('yesterday'):new Date(time).toLocaleDateString(locale,{month:'numeric',day:'numeric'});
 }
 class CreateVideo extends LitElement {
-  static styles=[base,controls,createStyles,workStyles,settingsRowStyles,railStyles,resultActionStyles,restStyles,boxStyles,wordDialStyles,sentenceStyles,videoStyles];
+  static styles=[base,controls,createStyles,workStyles,settingsRowStyles,railStyles,resultActionStyles,restStyles,boxStyles,wordDialStyles,sentenceStyles,trayStyles,videoStyles];
   private recentRail=new Recent(()=>this.requestUpdate());
   private rest=new ComposerRest(()=>this.requestUpdate());
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('video',row));

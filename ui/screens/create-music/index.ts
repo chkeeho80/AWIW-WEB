@@ -1,29 +1,38 @@
-import {ModelPicker,modelButtonStyles} from '../../parts/create/model-picker.ts';
+import {ModelPicker} from '../../parts/create/model-picker.ts';
 import {chooseAudio} from '../../data/audio-assets.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import {workGestures} from '../../data/creation-context.ts';
 import {html,nothing} from 'lit';
+import {live} from 'lit/directives/live.js';
 import {AudioCreationScreen} from '../../parts/create/audio-screen.ts';
 import {keyed} from 'lit/directives/keyed.js';
 import {base,motionReduced} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {createStyles,stageIcon,tiltStage} from '../../parts/create/stage.ts';
-import {deckStyles,readiness,stageText as st} from '../../parts/create/settings-deck.ts';
+import {stageText as st} from '../../parts/create/settings-deck.ts';
+import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
+import {ComposerRest,restStyles} from '../../parts/create/composer-rest.ts';
+import {sentenceStyles} from '../../parts/create/sentence.ts';
+import {settingsRowStyles} from '../../parts/create/settings-rows.ts';
+import {trayStyles} from '../../parts/create/tray.ts';
+import {fitDials,wordDialStyles} from '../../parts/create/word-dial.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {railResult,railStyles} from '../../parts/create/recent.ts';
 import {audioWaveform,waveStyles} from '../../parts/create/waveform.ts';
 import {createCreationSession,mountCreationScreen} from '../../../shared/creation-session.js';
+import {workText} from '../../../shared/creation-text.js';
 import {describeSavedWork} from '../../../shared/composer-work-summary.js';
 import {musicText as tr,musicClock,musicSongTitle,musicWhen,musicSections,musicNowLine,musicFile} from '../../../shared/music-authoring.js';
-import {musicStyles,musicStyleName} from '../../../shared/music-writing-materials.js';
 import {mountMusicLyricsEditor} from '../../../shared/music-lyrics-editor.js';
 import {musicRecipeName} from '../../../shared/music-engine-drafts.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {workForResult} from '../../data/creation-jobs.ts';
 import {MusicSession,storageKey,type MusicContext,type MusicWork,type Incoming} from '../../data/create-music.ts';
-import {musicSettings,chips,note,shuffle} from './settings.ts';
-import {Notebook} from './notebook.ts';
+import {musicSettings,chips} from './settings.ts';
+import {notebook} from './notebook.ts';
+import {SongPlan} from './plan.ts';
+import {MusicWords} from './words.ts';
 import {musicStylesheet} from './styles.ts';
 
 type Rail=MusicSession['jobs'][number];
@@ -49,33 +58,39 @@ function recorded(job:Rail,other=false){
   return [other&&job.settings?musicRecipeName(job.settings.recipeId):'',duration?musicClock(duration):'',musicWhen(job.createdAt,st)].filter(Boolean).join(' · ')||tr(job.status);
 }
 const icons={
-  play:'M7 4v16l13-8z',pause:'M8 5v14M16 5v14',
-  listen:'M9 18V5l12-2v13M9 9l12-2M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
-  lyrics:'M3 21 16 8M6 18V11L14 3A5 5 0 0 1 21 10L13 18ZM11 13H18',
-  shuffle:'M3 6h3c5 0 7 12 12 12h3l-3-3m0 6 3-3M3 18h3c2 0 3-2 4-3m4-6c1-2 2-3 4-3h3l-3-3m0 6 3-3',
-  save:'M4 3h12l5 5v13H4zM8 3v6h8V3M8 21v-8h9v8'
+  play:'M7 4v16l13-8z',pause:'M8 5v14M16 5v14'
 };
 const icon=(name:keyof typeof icons)=>html`<svg width="20" height="20" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d=${icons[name]} /></svg>`;
-const colors=['synth','ballad','rock','dream'];
+const busy=(job?:Rail)=>!!job&&['queued','pending','running'].includes(job.status);
 
 class CreateMusic extends AudioCreationScreen<MusicSession> {
   protected readonly storageKey=storageKey;
-  static styles=[base,controls,...modelButtonStyles,createStyles,deckStyles,workStyles,waveStyles,railStyles,musicStylesheet];
+  static styles=[base,controls,createStyles,settingsRowStyles,workStyles,waveStyles,railStyles,restStyles,boxStyles,wordDialStyles,sentenceStyles,trayStyles,musicStylesheet];
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('music',row));
   private editor?:ReturnType<typeof mountMusicLyricsEditor>;
   private models=new ModelPicker(()=>this.requestUpdate());
-  private book=new Notebook();
   private result?:ReturnType<typeof audioWaveform>;
   private source?:ReturnType<typeof audioWaveform>;
-  private face?:'listen'|'lyrics';
+  private rest=new ComposerRest(()=>this.requestUpdate());
+  private plan!:SongPlan;
+  private words!:MusicWords;
+  /** The lyrics are open in place of the record. */
+  private writing=false;
+  /** The record and what the next song is about, though a take is there to hear. */
+  private planning=false;
+  /** The list of stories, though one is chosen. */
+  private shelf=false;
   private playing=false;
   private playingAudio?:HTMLAudioElement;
   private get lyrics(){return this.root.querySelector<HTMLTextAreaElement>('[data-cm-field=lyrics]')!}
-  private get listening(){return (this.face||(this.s.jobs.length||!this.s.draft.lyrics.trim()?'listen':'lyrics'))==='listen'}
   private get job(){return this.s.peek||this.s.selected}
   async start(ctx:MusicContext,restoreCurrent=false){
     const initial:Partial<MusicWork>=this.startAudio(ctx.storage);
     const paint=()=>this.requestUpdate(),s=this.s=new MusicSession(ctx,initial,paint,this.save);
+    const lyrics=()=>this.notebook(true);
+    this.plan=new SongPlan({s,repaint:paint,toNotebook:lyrics,write:()=>this.words.write(),setUp:()=>void this.words.setUp(),
+      openShelf:()=>this.stories(),leaveShelf:()=>{this.shelf=false;this.requestUpdate()}});
+    this.words=new MusicWords({s,repaint:paint,opened:()=>{this.deck.open=false;this.rest.wake()},notebook:()=>this.writing,toNotebook:on=>this.notebook(on),openShelf:()=>this.stories()});
     const opts={kind:'music',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,paint,
       ...workGestures(ctx,()=>s.work,{show:this.menu.showOffer,prepare:(field,value)=>s.prepareSetting(field,value)}),
       hasLegacyWork:!!initial.draft,
@@ -83,7 +98,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
       hasAuthoredContent:(v:MusicWork)=>!!(v.draft?.lyrics?.trim()||v.materials?.theme?.trim()||v.materials?.keyphrase?.trim()||v.generationUncertain||v.writingAi?.uncertain||v.jobIds?.length||v.draft?.sourceAssetId||v.writingAi?.runIds?.length),
       getSnapshot:()=>s.work,createSnapshot:()=>s.fresh(),duplicateSnapshot:(v:MusicWork)=>s.duplicate(v),
       applySnapshot:(v:MusicWork)=>{
-        this.clear();this.face=undefined;this.recentRail.fold();this.deck.open=false;
+        this.clear();this.toStage();this.plan.clear();this.words.open=false;this.recentRail.fold();this.deck.open=false;this.rest.settle(this.root);
         s.install(v);if(this.started)return this.refresh();
       },
       isBusy:()=>this.started&&this.session.hasCurrent()&&(s.busy||s.writing.busy||s.loading&&s.work.jobIds.length>0),
@@ -93,7 +108,9 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     this.root.addEventListener('keydown',event=>{
       const e=event as KeyboardEvent;
       if(e.key!=='Escape'||e.isComposing||this.root.querySelector('dialog[open],:popover-open'))return;
+      if(this.words.close())return;
       if(this.deck.open)this.deck.close();
+      else if(this.writing||this.shelf||this.planning){this.toStage();this.requestUpdate()}
       else if(s.peek)void s.inspect('');
     },{signal:this.lifetime.signal});
     await mountCreationScreen(this.session,this.root,restoreCurrent,this.lifetime.signal);
@@ -116,11 +133,15 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   async openAsset(value:Incoming){
     const s=this.s;
     if(!this.started||!this.isConnected||!value?.settings||this.session.blocked()||!s.reuse(value))return false;
-    s.ctx.workControls.fresh();this.pause();this.face=undefined;await s.refresh();return true;
+    s.ctx.workControls.fresh();this.pause();this.toStage();await s.refresh();return true;
   }
-  private tab(face:'listen'|'lyrics'){
-    this.pause();this.face=face;this.deck.open=false;this.requestUpdate();
-    if(face==='lyrics')void this.updateComplete.then(()=>this.lyrics?.focus({preventScroll:true}));
+  private toStage(){this.writing=this.planning=this.shelf=false}
+  private notebook(open:boolean){
+    this.pause();this.writing=open;this.deck.open=false;this.rest.wake();this.requestUpdate();
+    if(open)void this.updateComplete.then(()=>this.lyrics?.focus({preventScroll:true}));
+  }
+  private stories(){
+    this.pause();this.writing=false;this.planning=this.shelf=true;this.deck.open=false;this.words.open=false;this.rest.wake();this.requestUpdate();
   }
   private section(name:string){
     const field=this.lyrics,start=field.selectionStart,end=field.selectionEnd,before=field.value.slice(0,start);
@@ -129,7 +150,12 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     field.setRangeText(insert,start,end,'end');this.editor?.pen();this.s.draft.lyrics=field.value;this.s.change();
     field.focus({preventScroll:true});
   }
+  protected willUpdate(){
+    // The settings and the lyrics unfold in the same place: what was opened last stays.
+    if(this.deck?.open&&this.words?.open)this.words.open=false;
+  }
   protected updated(){
+    fitDials(this.root);
     const s=this.s;if(!s||!this.isConnected||!this.started)return;
     if(this.playingAudio&&!this.playingAudio.isConnected){
       this.playingAudio.pause();this.playingAudio=undefined;
@@ -171,28 +197,6 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     for(const mark of this.root.querySelectorAll<HTMLElement>('[data-start]')){
       mark.toggleAttribute('data-current',at>=Number(mark.dataset.start)&&at<Number(mark.dataset.end));
     }
-  }
-  private sound='';
-  private record(){
-    return html`<div class="turntable" data-lean data-tint=${this.sound||nothing} ?data-spinning=${!!this.s.running||this.s.sending} aria-hidden="true">
-      <div class="vinyl"><i class="gleam"></i><i class="sheen"></i><div class="label">${musicRecipeName(this.job?.settings?.recipeId||this.s.draft.recipeId)}</div></div>
-      <svg class="arm" viewBox="0 0 60 200"><circle cx="30" cy="13" r="12"/><circle cx="30" cy="13" r="5"/>
-        <path d="M30 14L48 122Q50 136 39 162" fill="none" stroke="currentColor" stroke-width="3"/><rect x="29" y="160" width="17" height="27" rx="3" transform="rotate(20 37 164)"/></svg>
-    </div>`;
-  }
-  private welcome(){
-    const s=this.s,d=s.draft;
-    return html`<div class="welcome"><h1>${st('songHelloTitle')}</h1><p>${st('songHelloHelp')}</p>
-      ${(['lyrics','shuffle'] as const).map(key=>html`<button class="start" data-cm-action=${key==='lyrics'?'write':'random-song'}
-        @click=${()=>{if(key==='shuffle')shuffle(s,'both');this.tab('lyrics')}}>
-        ${icon(key)}<b>${st(key==='lyrics'?'songHelloLyrics':'songHelloIdea')}</b>
-        <small>${st(key==='lyrics'?'songHelloLyricsHelp':'songHelloIdeaHelp')}</small></button>`)}
-      <div class="ideas">${colors.map(id=>html`<button data-tint=${id} ?disabled=${s.work.styleLocked}
-        aria-pressed=${s.work.sound.preset===id}
-        @pointerenter=${()=>{this.sound=id;this.requestUpdate()}} @pointerleave=${()=>{this.sound='';this.requestUpdate()}} @click=${()=>s.preset(id)}>
-        <i></i>${musicStyleName(musicStyles.find(item=>item.id===id))}</button>`)}</div>
-      <footer>${[musicRecipeName(d.recipeId),readiness(s.asked?!!s.recipe?.ready:undefined,s.work.environmentId)].filter(Boolean).join(' · ')}　 ${st('upTo',{time:musicClock(d.maxDuration)})}</footer>
-    </div>`;
   }
   private player(job:Rail){
     const s=this.s,f=musicFile(job),d=job.settings;
@@ -242,15 +246,15 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
   }
 
   /** What can be done with the chosen take, as one column of icons on the right. */
-  private tools(job?:Rail){
+  private actions(job?:Rail){
     const s=this.s,f=job&&musicFile(job),d=job?.settings;
     const act=(name:string,label:string,run:()=>unknown)=>html`<button title=${label} aria-label=${label} ?disabled=${s.busy} @click=${run}>${stageIcon(name)}</button>`;
-    return html`<aside class="tools">
+    return html`<aside class="beside-take">
       <button title=${k('음악 자산 열기','Open music in the Library')} aria-label=${k('음악 자산 열기','Open music in the Library')} @click=${()=>s.ctx.navigate?.('assets','music')}>${stageIcon('folder-open')}</button>
       ${!job||s.peek?nothing:html`<hr>
         ${f?html`<a title=${tr('download')} aria-label=${tr('download')} download=${f.filename} href=${f.url}>${stageIcon('download')}</a>
           ${act('folder',tr('showAsset'),()=>s.asset().catch(s.fail))}
-          ${d?.recipeId==='ace-step-1.5'?act('pencil',tr('editAudio'),()=>s.asset(true).then(()=>{if(this.isConnected&&s.editing)return this.deck.show('advanced')}).catch(s.fail)):nothing}`:nothing}
+          ${d?.recipeId==='ace-step-1.5'?act('pencil',tr('editAudio'),()=>s.asset(true).then(()=>{if(this.isConnected&&s.editing)return this.deck.show('repaint')}).catch(s.fail)):nothing}`:nothing}
         ${d?act('copy-check',tr('reuse'),()=>this.openAsset({settings:d})):nothing}
         ${s.ctx.openWorkflow&&(job.graph||job.prompt)?act('workflow',tr('workflow'),()=>s.ctx.openWorkflow!({name:job.name||tr('title'),
           environmentId:s.owner(job.promptId),workflow:job.graph||job.prompt,format:job.graph?'comfy-ui':'comfy-api'})):nothing}`}
@@ -263,14 +267,13 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     const owner=workForResult(this.session.list(''),id,s.work.environmentId);
     if(!owner)return s.inspect(id);
     if(!await this.session.openWork(owner.id)||!this.isConnected||this.session.getActiveId()!==owner.id)return;
-    this.face='listen';await s.choose(id);
+    this.toStage();await s.choose(id);
   }
   private async locate(field:string){
     if(!field)return this.refresh();
-    if(field==='lyrics')return this.tab('lyrics');
+    if(field==='lyrics')return this.notebook(true);
     await this.deck.show();
-    const sel=field==='source'?'[data-cm-action=pick-source]':(field==='language'?'[data-section=advanced] ':'')+'[data-cm-field="'+field+'"]';
-    const target=this.root.querySelector<HTMLElement>(sel);
+    const target=this.root.querySelector<HTMLElement>(field==='source'?'[data-cm-action=pick-source]':':is([data-cm-field="'+field+'"],[data-ci-field="'+field+'"])');
     const details=target?.closest('details');if(details)details.open=true;
     target?.focus();
   }
@@ -279,8 +282,8 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     const row=(item:Rail,other=false)=>{
       const name=other?musicSongTitle(item.settings)||item.name||tr('record'):st('take',{number:s.work.jobIds.indexOf(item.promptId)+1})+' · '+musicRecipeName(item.settings?.recipeId);
       return {id:item.promptId,title:name,name,detail:musicFile(item)?recorded(item,other):tr(item.status),pressed:this.job?.promptId===item.promptId,disabled:other&&s.busy,
-        open:()=>{this.pause();void (other?this.recent(item.promptId):s.choose(item.promptId)).catch(s.fail)},
-        art:html`<i class="mark" ?data-busy=${['queued','pending','running'].includes(item.status)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</i>`};
+        open:()=>{this.pause();this.toStage();void (other?this.recent(item.promptId):s.choose(item.promptId)).catch(s.fail)},
+        art:html`<i class="mark" ?data-busy=${busy(item)}>${musicBars(item.promptId).map(h=>html`<i style=${'height:'+h*18+'px'}></i>`)}</i>`};
     };
     return html`<aside class="rail" aria-label=${tr('history')}>
       ${s.jobs.length?html`<p class="rail-title">${tr('history')}</p>`:nothing}${s.jobs.map(item=>railResult(row(item)))}
@@ -295,54 +298,63 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     }catch(e){s.fail(e)}
   }
   private async submit(){
-    const invalid=this.root.querySelector<HTMLInputElement>('.settings :invalid');
-    if(invalid){await this.deck.show();invalid.reportValidity();return}
+    const invalid=this.root.querySelector<HTMLInputElement>('.settings-pane input:invalid');
+    if(invalid){await this.deck.show();invalid.closest('details')?.setAttribute('open','');invalid.reportValidity();return}
     const s=this.s,work=s.work,before=work.selectedJobId;
+    this.words.open=this.deck.open=false;this.toStage();this.plan.clear();this.rest.settle(this.root);
     await s.generate();
-    if(work===s.work&&before!==work.selectedJobId)this.tab('listen');
+    if(work===s.work&&before!==work.selectedJobId){this.toStage();this.requestUpdate()}
+  }
+  private stage(){
+    const s=this.s,job=this.job,listing=this.shelf||!s.work.materials.theme.trim()&&!s.draft.lyrics.trim();
+    const making=!this.planning&&!s.peek&&(s.sending||busy(job)),label=musicRecipeName((this.planning?undefined:job?.settings?.recipeId)||s.draft.recipeId);
+    if(!making&&job&&!this.planning)return html`<div class="album" data-take>${keyed(job.promptId,this.player(job))}</div>`;
+    // A work with takes says nothing until they are read. It is not an empty one.
+    if(!making&&!this.planning&&s.loading&&s.work.jobIds.length)return nothing;
+    return html`<div class="album">${this.plan.record(label,!making&&listing)}${making?this.plan.making(s.sending||!job?tr('submitting'):jobStatus(job),s.sending?undefined:job?.progress?.percent):this.plan.beside(listing)}</div>`;
+  }
+  /** What stands in the way, said under the words. That the lyrics are still missing is said by the stage. */
+  private notice(prep:{title?:string;detail?:string}|null|undefined,quiet:boolean){
+    const s=this.s,a=s.writing,wrong=s.error||s.historyError||s.sourceError||this.words.trouble||(s.storageError?tr('storageError'):'')||[prep?.title,prep?.detail].filter(Boolean).join(' · ');
+    const field=wrong?'':s.requirement?.field||'';
+    const say=wrong||(quiet||s.loading||s.busy||field==='lyrics'||field==='style'&&!s.draft.lyrics.trim()?'':field==='style'?k('어떤 느낌의 노래인지 정해 주세요. 문장의 첫 말을 돌리면 돼요.','Say how it sounds: turn the first words of the sentence.'):s.reason);
+    const launcher=!s.recipe?.ready&&!quiet,again=!!a.error||a.foreign||a.record.uncertain&&!a.pending;
+    return say||launcher||s.work.generationUncertain&&!s.sending?html`<div class="notice" role="status"><span title=${say}>${say}</span>
+      ${say&&field==='style'?html`<button data-cm-action="mix" @click=${()=>s.mix()}>${k('알아서 고르기','Choose for me')}</button>`:say&&field?html`<button @click=${()=>this.locate(field)}>${k('고치러 가기','Go and set it')}</button>`:nothing}
+      ${again?html`<button @click=${()=>void a.refresh(true)}>${k('다시 확인','Check again')}</button>`:nothing}
+      ${s.work.generationUncertain&&!s.sending?html`<button ?disabled=${s.loading} @click=${()=>s.reconnect()}>${tr('reconnect')}</button>`:nothing}
+      ${launcher?html`<button @click=${()=>s.ctx.navigate?.('comfy','launcher?returnTo=composer%2Fmusic')}>${tr('launcher')}</button>`:nothing}</div>`:nothing;
   }
   private dock(){
-    const s=this.s,w=s.work,p=!s.environments.length?s.ctx.preparation?.(s.builtin):null;
-    const quiet=!s.asked||engineDown(w.environmentId);
-    const operation=s.running?jobStatus(s.running):s.sending?tr('submitting'):'';
-    const status=s.error||s.historyError||s.sourceError||operation||(s.storageError?tr('storageError'):quiet?'':(p?[p.title,p.detail].filter(Boolean).join(' '):'')||s.reason||tr('ready'));
-    const field=s.error||s.historyError||s.storageError?'':s.requirement?.field||'';
-    const unavailable=!this.started||!this.session.hasCurrent();
-    return html`<div class="dock" ?data-expanded=${this.deck.open}>
-      ${this.deck.controls(chips(s),keyed(w,musicSettings(s,()=>this.pick(),this.models)))}
-      ${note(s,'theme')}
-      <footer class="buttons">
-        <button class="status" title=${field?status:status+' · '+tr('refresh')} ?disabled=${s.loading||s.busy} @click=${()=>this.locate(field)}>${status}</button>
-        <button class="save" title=${k('저장','Save')} aria-label=${k('저장','Save')} ?disabled=${unavailable||this.session.blocked()} @click=${()=>this.session.save().catch(s.fail)}>${icon('save')}</button>
-        ${!s.recipe?.ready&&!quiet?html`<button class="launcher" @click=${()=>s.ctx.navigate?.('comfy','launcher?returnTo=composer%2Fmusic')}>${tr('launcher')}</button>`:nothing}
-        ${s.running?html`<button class="run" ?disabled=${s.canceling} @click=${()=>s.stop().catch(s.fail)}>${tr('stop')}</button>`:
-          w.generationUncertain&&!s.sending?html`<button class="run" ?disabled=${s.loading} @click=${()=>s.reconnect()}>${tr('reconnect')}</button>`:
-          html`<button class="run" data-cm-action="generate" title=${s.reason||tr('generate')}
-            ?disabled=${unavailable||this.session.transitioning()||!s.canGenerate}
-            @click=${this.submit}>${tr(s.sending?'submitting':'generate')}</button>`}
-      </footer>
-    </div>`;
+    const s=this.s,w=s.work,quiet=!s.asked||engineDown(w.environmentId),prep=!quiet&&!s.environments.length?s.ctx.preparation?.(s.builtin):null;
+    const unavailable=!this.started||!this.session.hasCurrent(),made=!!this.job;
+    const resting=this.rest.resting((made||s.sending)&&!this.planning&&!this.writing&&!this.deck.open&&!this.words.open);
+    return html`<section class="dock" data-sf-composer @pointermove=${followLight} ?data-resting=${resting}>
+      ${this.deck.fold(keyed(w,musicSettings(s,()=>this.pick(),this.models)))}${this.words.pane()}
+      <div class="ask"><textarea data-work-writing data-cm-material="theme" rows="1" class="prompt" maxlength="2000" @focus=${this.rest.wake} aria-label=${k('노래 이야기','What the song is about')} ?readonly=${s.sending}
+          placeholder=${k('어떤 이야기를 담을까요?','What is the song about?')} .value=${live(w.materials.theme)} @input=${(e:Event)=>s.note('theme',(e.target as HTMLTextAreaElement).value)}></textarea>
+        ${s.running?html`<button class="stop" ?disabled=${s.canceling} @click=${()=>s.stop().catch(s.fail)}>${k('멈추기','Stop')}</button>`:
+          html`<button class="run" data-cm-action="generate" title=${quiet?'':s.reason} ?disabled=${unavailable||this.session.transitioning()||!s.canGenerate} @click=${this.submit}>${s.sending?tr('submitting'):resting?k('한 번 더','One more'):k('만들기','Make it')}</button>`}</div>
+      ${this.words.sentence()}
+      ${this.notice(prep,quiet)}
+      ${this.deck.line(chips(s,()=>this.notebook(true)),html`<button type="button" class="keep" ?disabled=${unavailable||this.session.blocked()} @click=${()=>this.session.save().catch(s.fail)}>${workText('save')}</button>`)}
+    </section>`;
   }
+  private fold=(e:Event)=>{
+    if((e.target as Element).closest('button,a,input,textarea,summary,.paper'))return;
+    if(this.deck.open)this.deck.close();this.words.close();this.rest.settle(this.root);
+  };
   protected render(){
     const s=this.s;if(!s||!this.session)return nothing;
     if(!this.started)return html`<p role="status">${k('음악 작업을 불러오는 중…','Loading music work…')}</p>`;
-    const job=this.job;
-    return html`<main data-tint=${s.work.sound.preset}>
+    return html`<main data-tint=${!this.writing&&this.plan.tint||s.work.sound.preset}>
       ${this.menu.view(this.session,true,false,'music')}
-      <section class="studio">
-        <nav class="faces" aria-label=${st('faces')}>
-          ${(['listen','lyrics'] as const).map(face=>html`<button data-cm-face-tab=${face} aria-pressed=${this.listening===(face==='listen')}
-             @click=${()=>this.tab(face)}>${icon(face)}${st(face==='listen'?'listen':'lyricsFace')}</button>`)}
-        </nav>
-        <section class="listening" @pointermove=${tiltStage} @pointerleave=${tiltStage} ?hidden=${!this.listening}>
-          <div class="album" ?data-finished=${!!(job&&musicFile(job))}>${job&&musicFile(job)?nothing:this.record()}${job?keyed(job.promptId,this.player(job)):this.welcome()}</div>
-          ${this.history()}${this.tools(job)}
-        </section>
-        <section class="lyrics" ?hidden=${this.listening}>${this.book.render(s,name=>this.section(name))}</section>
+      <section class="studio" @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${this.fold}>
+        ${this.writing?nothing:html`${this.stage()}${this.history()}${this.actions(this.job)}`}
+        ${notebook(s,this.writing,name=>this.section(name))}
       </section>
       ${this.dock()}
       <awiw-comfy-off .engine=${s.work.environmentId} .launcher=${()=>s.ctx.navigate?.('comfy','launcher?returnTo=composer%2Fmusic')}></awiw-comfy-off>
-
     </main>`;
   }
 }

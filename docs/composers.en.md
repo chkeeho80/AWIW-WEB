@@ -45,13 +45,13 @@ Before making, local AI does the hard parts and shows each step: cutting out the
 
 ## Music
 
-1. Choose YuE2 or ACE-Step 1.5 Turbo.
-2. Write the style and the lyrics yourself, or ask the AI for drafts. With ACE-Step, empty lyrics give an instrumental.
-3. Press **Generate music** and listen. The stage can show the lyrics while it plays.
+1. Choose a story beside the record, or write your own in the box. A story brings a fitting genre, voice and mood; words you chose yourself stay. **Have AI write some** gives new stories with their lyrics.
+2. Press **Have them written** for lyrics by an AI, or **Write them** to open the notebook. The writing AI and the model (YuE2 or ACE-Step 1.5 Turbo) are in **All settings**. Empty lyrics give an instrumental.
+3. Press **Make it** and listen. The stage can show the lyrics while it plays.
 
 YuE's length is a maximum; ACE-Step's is a target. A full set of lyrics and a clean ending are not guaranteed, so listen before keeping a song.
 
-With a compatible ACE-Step setup, **Edit audio · Repaint** makes a section again or extends the ending, and saves the result as a new file without touching the original. Details (Korean): [Music Repaint](music-repaint.md).
+With a compatible ACE-Step setup, **Repaint** in the settings makes a section again or extends the ending, and saves the result as a new file without touching the original. Details (Korean): [Music Repaint](music-repaint.md).
 
 ## Voice
 
