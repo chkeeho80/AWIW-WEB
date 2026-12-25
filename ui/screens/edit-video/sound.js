@@ -1,16 +1,13 @@
-import {html,nothing} from 'lit';
-import {styleMap} from 'lit/directives/style-map.js';
 import {chooseAudio} from '../../data/audio-assets.ts';
 import {createVoiceMicrophone,microphoneProblem} from '../../../shared/voice-microphone.js';
-import {videoEditMediaUrl,videoEditSoundBars,videoEditSoundGain,videoEditSoundSpan,videoEditSeconds as f} from '../../../shared/edit-video-state.js';
-import {say} from './panels.js';
+import {videoEditMediaUrl,videoEditSoundGain,videoEditSoundSpan,videoEditSeconds as f} from '../../../shared/edit-video-state.js';
+import {koEn as tr} from '../../../shared/i18n.js';
 
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
-const pct=n=>100*n+'%';
 const cents=n=>Math.round(n*100)/100;
-const SHORTEST=.3,BARS=160;
+const SHORTEST=.3;
 
-/** The one sound laid over the film: bringing it in, saying it, hearing it, and its line under the film. */
+/** The one sound laid over the film: bringing it in, saying it and hearing it (film.js draws its line). */
 export class AddedSound {
   player=new Audio();
   known=new Map();
@@ -28,7 +25,7 @@ export class AddedSound {
   keep(source){
     const entry={source,peaks:[]};
     this.known.set(source.id,entry);
-    this.w.api.waveform(source,this.w.scope.signal,512).then(peaks=>{entry.peaks=peaks;this.w.paint()}).catch(()=>{});
+    this.w.api.waveform(source,this.w.scope.signal).then(peaks=>{entry.peaks=peaks;this.w.paint()}).catch(()=>{});
   }
   /** A saved work, or an undo, names a sound this screen may not have read yet. */
   sync(){
@@ -43,7 +40,7 @@ export class AddedSound {
   async take(input,patch){
     const w=this.w,source=await w.importSound(input);
     if(!source)return;
-    this.keep(source);this.swapping=false;
+    this.keep(source);this.swapping=false;this.laid=performance.now();
     const {trim,sound,audio}=w.draft,end=trim.end??w.work.source.duration;
     // Beside the film's own voice it starts softer. A sound put in another's place keeps where and how it was heard.
     const beside=w.work.source.hasAudio&&!audio.muted;
@@ -51,10 +48,11 @@ export class AddedSound {
       ...sound,...patch,sourceId:source.id,start:patch?.start||0,end:null});
   }
   async choose(){
-    const w=this.w,owner=w.owner,labels={assetsTitle:'soundTitle',search:'soundSearch',choose:'soundUse',empty:'soundEmpty',loading:'loading'};
+    const w=this.w,owner=w.owner;
     // An autosave renews the work's record while the window is open: the open work is told by its owner.
     const sound=await chooseAudio({ctx:w.ctx,signal:owner.signal,get work(){return w.owner},get busy(){return !!w.locked}},
-      Object.fromEntries(Object.entries(labels).map(([key,word])=>[key,say(word)])));
+      {assetsTitle:tr('넣을 소리 고르기','Choose a sound'),search:tr('음악과 음성 검색','Search music and voices'),choose:tr('영상에 넣기','Lay it over the film'),
+        empty:tr('자산에 아직 소리가 없습니다.','The Library has no sounds yet.'),loading:tr('불러오는 중','Loading')});
     if(sound&&w.owns(owner))await this.take({assetId:sound.id,name:sound.name});
   }
   /** Say it while the film plays: it lands where it was said. */
@@ -87,7 +85,7 @@ export class AddedSound {
     rec.timer=setInterval(()=>{
       ear.getFloatTimeDomainData(wave);
       rec.peaks.push(Math.min(1,Math.sqrt(wave.reduce((sum,n)=>sum+n*n,0)/wave.length)*4));
-      rec.to=this.v.time;this.w.paint();
+      rec.to=this.v.time;this.v.stage.wake();
     },60);
   }
   quiet(rec){clearInterval(rec.timer);rec.sound?.close();rec.sound=null}
@@ -104,7 +102,7 @@ export class AddedSound {
     try{
       const made=await rec.mic.stop();
       if(!made||!w.owns(rec.owner))return;
-      const file=new File([made.file],say('recordingName',{n:f(made.duration)})+'.wav',{type:'audio/wav'});
+      const file=new File([made.file],tr('녹음 ','Recording ')+f(made.duration)+tr('초',' s')+'.wav',{type:'audio/wav'});
       await this.take(file,{at:cents(Math.max(0,rec.at)),start:cents(Math.max(0,-rec.at)),gainDb:0,fadeIn:0,fadeOut:0});
     }catch(error){if(w.owns(rec.owner))w.fail(Error(microphoneProblem(error)))}
     finally{if(this.rec===rec)this.drop()}
@@ -127,39 +125,17 @@ export class AddedSound {
     const film=this.w.work.source.duration,length=this.source(sound)?.duration;
     return length?Math.min(film,sound.at+Math.min(sound.end??length,length)-sound.start):film;
   }
-  /** What a hand on the line does: its body moves it (sideways) or makes it louder (up), its ends cut it. */
-  dragged(before,key,dx,dy,axis){
+  /** What a hand on the line does, by so many seconds: its body moves it, its ends cut it. */
+  dragged(before,key,by){
     const film=this.w.work.source.duration,length=this.source(before)?.duration||film,to=this.end(before);
     if(key==='sound-start'){
-      const by=clamp(dx,Math.max(-before.at,-before.start),to-before.at-SHORTEST);
-      return {...before,at:cents(before.at+by),start:cents(before.start+by)};
+      const cut=clamp(by,Math.max(-before.at,-before.start),to-before.at-SHORTEST);
+      return {...before,at:cents(before.at+cut),start:cents(before.start+cut)};
     }
     if(key==='sound-end'){
-      const end=before.start+clamp(to+dx,before.at+SHORTEST,film)-before.at;
+      const end=before.start+clamp(to+by,before.at+SHORTEST,film)-before.at;
       return {...before,end:end>=length-.01?null:cents(end)};
     }
-    return axis==='y'?{...before,gainDb:clamp(Math.round((before.gainDb-dy/4)*2)/2,-60,24)}:
-      {...before,at:cents(clamp(before.at+dx,0,film-SHORTEST))};
-  }
-  keys(event){
-    const step={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[event.key],w=this.w;
-    if(!step||w.locked)return;
-    event.preventDefault();
-    const film=w.work.source.duration,[x,y]=step,sound=w.draft.sound;
-    w.set('sound',this.dragged(sound,'sound',x*(event.shiftKey?1:.1),-y*2,x?'x':'y'),'sound.key');
-    if(x)this.v.stage.seek(clamp(w.draft.sound.at,0,film));
-  }
-  line(){
-    const rec=this.rec,sound=this.value,film=this.w.work.source.duration;
-    if(!rec&&!sound)return nothing;
-    const {trim}=this.v.stage.draft,known=this.known.get(sound?.sourceId);
-    const at=rec?Math.max(0,rec.at??this.v.time):sound.at,to=rec?Math.max(at,Math.min(film,rec.to??at)):this.end(sound);
-    const count=Math.max(1,Math.round((to-at)/film*BARS));
-    const bars=rec?Array.from({length:count},(_,i)=>({inside:true,level:rec.peaks[Math.floor(i/count*rec.peaks.length)]||0})):
-      videoEditSoundBars(sound,known?.peaks||[],known?.source?.duration||0,to,count,trim.start,trim.end??film);
-    return html`<div class="lane"><button class="piece" ?data-live=${!!rec} data-drag="sound" title=${rec?say('recording'):this.name(sound)}
-      aria-label=${rec?say('recording'):say('soundLine',{name:this.name(sound),a:f(at),b:f(to)})} style=${styleMap({left:pct(at/film),width:pct((to-at)/film)})} @keydown=${e=>this.keys(e)}>
-      ${bars.map(({inside,level})=>html`<i ?data-outside=${!inside} style=${styleMap({height:pct(Math.min(1,level))})}></i>`)}
-      ${rec?nothing:html`<u data-drag="sound-start"></u><u data-drag="sound-end"></u>`}</button></div>`;
+    return {...before,at:cents(clamp(before.at+by,0,film-SHORTEST))};
   }
 }

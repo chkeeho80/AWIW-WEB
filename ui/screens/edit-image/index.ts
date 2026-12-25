@@ -5,6 +5,7 @@ import {controls} from '../../parts/controls.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
 import {createStyles,tiltStage} from '../../parts/create/stage.ts';
 import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
+import {dockStyles} from '../../parts/edit/dock.ts';
 import {createImageEditSourcePicker} from '../../parts/asset-picker/index.ts';
 import '../../parts/question/question.ts';
 import {signaturePlacement,signatureBounds} from '../../../shared/signature-shape.js';
@@ -31,7 +32,7 @@ const TOOLS=[['tune','빛과 색','Light and colour'],['filter','필터','Filter
 export const LUTS='lut';
 
 export class EditImage extends LitElement{
-  static styles=[base,controls,createStyles,workStyles,boxStyles,signatureStyles,style];
+  static styles=[base,controls,createStyles,workStyles,boxStyles,dockStyles,signatureStyles,style];
   w!:ImageWork;
   tool='tune';field='brightness';group='0';
   maker:Record<string,any>={};

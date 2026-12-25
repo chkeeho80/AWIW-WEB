@@ -90,6 +90,40 @@ export function videoEditPreviewGeometry(source,settings,bounds,{cropMode=false,
   return {frame,clip:cropMode?{left:0,top:0,width:frame.width,height:frame.height}:{left:(width-cw*fit)/2*scale,top:(height-ch*fit)/2*scale,width:cw*fit*scale,height:ch*fit*scale},media:{left:cropMode?0:((width-cw*fit)/2-cx*fit)*scale,top:cropMode?0:((height-ch*fit)/2-cy*fit)*scale,width:sw*fit*scale,height:sh*fit*scale},crop:{left:crop.x*frame.width,top:crop.y*frame.height,width:crop.width*frame.width,height:crop.height*frame.height}};
 }
 
+const WHOLE={x:0,y:0,width:1,height:1};
+/** The largest part of `crop` that has the shape `ratio`, from its middle. */
+export function videoEditShapeWindow(source,ratio,crop=WHOLE){
+  const across=crop.width*source.width/(crop.height*source.height);
+  const width=across>ratio?crop.width*ratio/across:crop.width,height=across>ratio?crop.height:crop.height*across/ratio;
+  return {x:crop.x+(crop.width-width)/2,y:crop.y+(crop.height-height)/2,width,height};
+}
+/** The part of the source that ends up in the picture. */
+export const videoEditWindow=(source,{canvas,crop})=>canvas.width&&canvas.fit==='cover'?videoEditShapeWindow(source,canvas.width/canvas.height,crop):crop;
+/** A picture cut by hand comes out at the size of what was kept, in fours so that any upscaler takes it; the whole picture has no size of its own to save. */
+export function videoEditCutSize(source,crop){
+  if(crop.width>.999&&crop.height>.999)return {width:null,height:null};
+  const w=source.width*crop.width,h=source.height*crop.height,fit=Math.min(1,4096/Math.max(w,h))*Math.max(1,64/Math.min(w,h));
+  const fours=n=>Math.min(4096,Math.max(64,Math.round(n*fit/4)*4));
+  return {width:fours(w),height:fours(h)};
+}
+/** The film opens like a lens: `focus` (0…1 of the film) stays where it is and the time around it spreads by `depth`. */
+export function videoEditTimeLens(focus,depth){
+  const bend=(n,way)=>{
+    const side=n>focus?1-focus:focus;if(!side||depth<.001)return n;
+    const m=Math.min(1,Math.abs(n-focus)/side);
+    return focus+Math.sign(n-focus)*side*way(m);
+  };
+  return {open:n=>bend(n,m=>(depth+1)*m/(depth*m+1)),close:n=>bend(n,m=>m/(depth+1-depth*m))};
+}
+/** How tall the strokes of a wave stand: the loudest one full, the quiet ones still to be seen. */
+export const videoEditLevels=peaks=>{const top=Math.max(.02,...peaks);return peaks.map(peak=>Math.sqrt(peak/top))};
+/** The loudest level between two places (0…1) of the file. */
+export function videoEditLoudness(levels,from,to){
+  const first=Math.max(0,Math.floor(from*levels.length)),last=Math.max(first+1,Math.min(levels.length,Math.ceil(to*levels.length)));
+  let most=0;for(let i=first;i<last;i++)most=Math.max(most,levels[i]||0);
+  return most;
+}
+
 export function moveVideoEditCrop(crop,handle,dx,dy){
   let {x,y,width,height}=crop;const right=x+width,bottom=y+height;
   if(handle==='move'){x=clamp(x+dx,0,1-width);y=clamp(y+dy,0,1-height);}
@@ -160,23 +194,4 @@ export function videoEditSoundSpan(sound,length,start,end){
   return {from,to,file:sound.start+from-sound.at,fadeIn:sound.fadeIn*fit,fadeOut:sound.fadeOut*fit};
 }
 export const videoEditSoundGain=(sound,span,time)=>!span||time<span.from||time>=span.to?0:videoEditAudioGain({gainDb:sound.gainDb,fadeIn:span.fadeIn,fadeOut:span.fadeOut},time,span.from,span.to);
-/** The added sound's line under the film, from its place to `to`: `count` strokes as loud as they are heard. */
-export function videoEditSoundBars(sound,peaks,length,to,count,start,end){
-  const span=videoEditSoundSpan(sound,length,start,end),top=Math.max(.02,...peaks);
-  return Array.from({length:count},(_,i)=>{
-    const time=sound.at+(i+.5)/count*(to-sound.at),inside=!!span&&time>=span.from&&time<span.to;
-    const peak=peaks[Math.min(peaks.length-1,Math.floor((sound.start+time-sound.at)/length*peaks.length))]||0;
-    return {inside,level:Math.sqrt(peak/top)*(inside?videoEditSoundGain(sound,span,time):.25)};
-  });
-}
-
 export const videoEditSeconds = value => (Math.round(Number(value) * 10) / 10).toFixed(1);
-
-export function videoEditWaveform(peaks,audio,duration,start,end){
-  const top=Math.max(.02,...peaks);
-  return peaks.map((peak,i)=>{
-    const time=(i+.5)/peaks.length*duration,inside=time>=start&&time<=end;
-    const gain=inside?videoEditAudioGain(audio,time,start,end):.25;
-    return {inside,level:Math.sqrt(peak/top)*gain};
-  });
-}

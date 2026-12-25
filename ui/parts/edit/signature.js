@@ -13,8 +13,6 @@ function panel({state,items,update,add,logo,batch,remove,maker,paint,draw,colour
   const s={...signatureDefaults(),...state};
   const set=patch=>update({...s,...patch});
   const selected=items.find(r=>r.id===s.id);
-  const range=(label,key,min,max)=>html`<label>${label} <output>${s[key]}</output>
-    <input type="range" min=${min} max=${max} .value=${String(s[key])} @input=${e=>set({[key]:e.target.valueAsNumber})}></label>`;
   const {way='text',font=FONTS[0]}=maker,turn=patch=>{Object.assign(maker,patch);paint()};
   const words=(name,rows,on,pick)=>html`<div class="line" role="group" aria-label=${name}>${rows.map(([id,text,face])=>html`<button type="button" aria-pressed=${on===id}
     style=${styleMap({fontFamily:face})} @click=${()=>pick(id)}>${text}</button>`)}</div>`;
@@ -37,33 +35,24 @@ function panel({state,items,update,add,logo,batch,remove,maker,paint,draw,colour
       <button class="do">${tr('시안 그리기','Draw drafts')}</button>`)}
       <div class="line">${maker.drafts?.map(item=>html`<button type="button" class="thumb" @click=${()=>add({name:maker.words,draftId:item.id})}>
         <img src=${item.url} alt=${item.recipeId}>${tr('저장','Save')}</button>`)}</div>`}`;
-  const kept=html`<div class="line">${batch?nothing:html`<button @click=${()=>set({id:''})}>${tr('없음','None')}</button>`}
-    ${items.map(row=>html`<button class="thumb" aria-pressed=${s.id===row.id} @click=${()=>set({id:row.id})}><img src=${row.url} alt="">${row.name}</button>`)}</div>`;
+  const kept=html`<div class="line">${items.map(row=>html`<button class="thumb" aria-pressed=${s.id===row.id} @click=${()=>set({id:row.id})}><img src=${row.url} alt="">${row.name}</button>`)}</div>`;
   const colours=selected?.kind==='shape'?['light','dark'].map((tone,i)=>html`<label>${label(tone)}
     <input type="color" .value=${selected[tone]||(i?DARKS:LIGHTS)[0]} @change=${e=>colour(selected,tone,e.target.value)}></label>`):nothing;
   const drop=()=>html`<button @click=${()=>remove(selected.id)}>${tr('서명 삭제','Delete signature')}</button>`;
-  // Beside a picture its place, size and look are set on the picture itself; this window keeps, makes and stamps.
-  if(batch)return html`<h3>${label('mine')}</h3>${items.length?kept:html`<p>${label('empty')}</p>`}
-    ${selected?html`<div class="line">${colours}${drop()}<button @click=${batch}>${tr('여러 그림에 찍기','Stamp several pictures')}</button></div>`:nothing}
+  // Its place, size and look are set on the picture or video itself and in the row; this window keeps, makes and (pictures) stamps.
+  return html`<h3>${label('mine')}</h3>${items.length?kept:html`<p>${label('empty')}</p>`}
+    ${selected?html`<div class="line">${colours}${drop()}${batch?html`<button @click=${batch}>${tr('여러 그림에 찍기','Stamp several pictures')}</button>`:nothing}</div>`:nothing}
     <h3>${label('make').replace(/^\+ /,'')}</h3>${creation}`;
-  return html`<p>${label('mine')} · ${label('mineHint')}</p>${items.length?kept:html`<p>${label('empty')}</p>`}
-    <details class="signature-maker"><summary>${label('make')}</summary>${creation}</details>
-    ${selected?html`<div class="anchors">${Array.from({length:9},(_,i)=>html`<button aria-label=${label('anchor'+i)}
-      aria-pressed=${s.anchor===i} @click=${()=>set({anchor:i})}>${s.anchor===i?'●':'○'}</button>`)}</div>
-      ${colours}
-      ${range(tr('크기','Size'),'size',4,40)}${range(tr('회전','Rotation'),'angle',-180,180)}${range(tr('불투명도','Opacity'),'opacity',10,100)}
-      <div class="line">${['auto','light','dark'].map((tone,i)=>html`<button aria-pressed=${s.tone===tone} @click=${()=>set({tone})}>${tr(['자동','밝게','어둡게'][i],tone)}</button>`)}</div>
-      <label><input type="checkbox" .checked=${s.halo} @change=${e=>set({halo:e.target.checked})}>${tr('외곽선','Outline')}</label>
-      <div class="line">${drop()}</div>`:nothing}`;
 }
-export function signatureFrame(s,items,surface,probe,rect=signatureBounds(surface)){
+/** `shown` turns the brightness of the stored picture into the one it is shown and saved with. */
+export function signatureFrame(s,items,surface,probe,rect=signatureBounds(surface),shown=lum=>lum){
   if(!s?.id)return;
   const item=items.find(row=>row.id===s.id);
   if(!rect||!item)return;
   const w=rect.width*s.size/100,h=w/(item.ratio||1);
   const {cx,cy,bw,bh}=signatureCentre(s,rect.width,rect.height,w,h);
   const lum=signatureBrightness(surface,rect,probe,(cx-bw/2)/rect.width,(cy-bh/2)/rect.height,bw/rect.width,bh/rect.height);
-  return {s,item,rect,w,h,cx,cy,tone:signatureTone(s,lum)};
+  return {s,item,rect,w,h,cx,cy,tone:signatureTone(s,shown(lum))};
 }
 export function signatureLayer(frame,move){
   if(!frame)return nothing;
@@ -107,8 +96,6 @@ export const signatureStyles=css`
 .panel .write::placeholder {line-height:2.6;font-size:var(--font-size-create-body);color:var(--color-ink-muted)}
 .panel .thumb {width:84px;padding-bottom:6px;border-bottom:2px solid transparent;overflow:hidden;text-overflow:ellipsis}
 .panel .thumb[aria-pressed=true] {border-color:currentColor}
-.anchors {display:grid;grid-template-columns:repeat(3,1fr);width:96px}
-.anchors [aria-pressed=true] {color:var(--color-accent)}
 .stamp {position:absolute;translate:-50% -50%;cursor:move;touch-action:none}
 .stamp :is(img,span) {display:block;width:100%;height:100%;mask-size:100% 100%}
 .stamp button {position:absolute;left:50%;bottom:100%;translate:-50% 0;opacity:0;cursor:grab;background:var(--create-panel);color:var(--create-paper);padding:6px;border-radius:var(--radius-pill)}

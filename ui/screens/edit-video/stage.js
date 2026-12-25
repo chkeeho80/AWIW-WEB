@@ -1,47 +1,37 @@
-import {dropCarried,landPicture} from '../../parts/carried-picture.ts';
-import {motionReduced} from '../../parts/base.ts';
-import {placeLight} from '../../parts/edit/tool-light.js';
 import {html,nothing} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import {keyed} from 'lit/directives/keyed.js';
-import {videoEditAudioGain,videoEditWaveform,videoEditColourTable,videoEditPreviewGeometry,videoEditMediaUrl,moveVideoEditCrop,COLORS,videoEditCaptionCues} from '../../../shared/edit-video-state.js';
+import {dropCarried,landPicture} from '../../parts/carried-picture.ts';
+import {motionReduced} from '../../parts/base.ts';
 import {signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
-import {say,stampState,putStamp} from './panels.js';
+import {videoEditAudioGain,videoEditColourTable,videoEditCutSize,videoEditPreviewGeometry,videoEditMediaUrl,videoEditShapeWindow,videoEditWindow,moveVideoEditCrop,videoEditCaptionCues,
+  COLORS,RATIOS,RATIO_NAMES,ratioOf} from '../../../shared/edit-video-state.js';
 import {koEn as tr,t} from '../../../shared/i18n.js';
+import {Film} from './film.js';
+import {clock,colourNames,pickShape,putStamp,removeCue,stampState,writeCue} from './rows.js';
 
 const clamp=(n,min,max)=>Math.min(max,Math.max(min,n));
 const px=n=>n+'px',pct=n=>100*n+'%';
-const rect=({left,top,width,height})=>({left:px(left),top:px(top),width:px(width),height:px(height)});
-const clock=t=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0');
-const handles=['nw','n','ne','e','se','s','sw','w'];
+const box=(el,{left,top,width,height})=>{if(el)Object.assign(el.style,{left:px(left),top:px(top),width:px(width),height:px(height)})};
+const SHAPES=RATIOS.filter(([,width])=>width).map(([key,width,height])=>[key,width/height]);
+const CORNERS=['nw','n','ne','e','se','s','sw','w'];
+const TOP=22,GAP=10;
 
-// A second, muted decoder samples the strip once for this revision, then releases the file.
-function frames(source,canvases,signal){
-  const video=document.createElement('video');
-  video.muted=true;video.playsInline=true;
-  let i=0;
-  const close=()=>{video.removeAttribute('src');video.load();signal.removeEventListener('abort',close)};
-  const next=()=>{
-    if(i===canvases.length)return close();
-    video.currentTime=Math.min(Math.max(0,video.duration-.01),video.duration*(i+.5)/canvases.length);
-  };
-  signal.addEventListener('abort',close,{once:true});
-  video.addEventListener('loadedmetadata',next,{once:true,signal});
-  video.addEventListener('seeked',()=>{
-    if(i>=canvases.length)return;
-    const cell=canvases[i++],w=cell.width,h=cell.height,scale=Math.max(w/video.videoWidth,h/video.videoHeight);
-    const width=video.videoWidth*scale,height=video.videoHeight*scale;
-    cell.getContext('2d').drawImage(video,(w-width)/2,(h-height)/2,width,height);next();
-  },{signal});
-  video.src=videoEditMediaUrl(source.url);
-}
+/** The picture above, the film below (film.js), and the clock both run by. */
 export class Stage {
   probe=document.createElement('canvas');
   fonts=new Map();
-  constructor(view){this.v=view}
+  cues=[];
+  sizes={width:1,height:1,foot:200,left:138};
+  scale=1;
+  /** The shape under the hand, on the picture or in the row. */
+  over='';
+  told=new Set();
+  constructor(view){this.v=view;this.film=new Film(this)}
   get w(){return this.v.w}
+  get root(){return this.v.shadowRoot}
   get draft(){return this.drag?.next&&this.drag.owner===this.owner?this.drag.next:this.w.draft}
-  get media(){return this.v.shadowRoot.querySelector('video.player')}
+  get media(){return this.root.querySelector('video.player')}
   get offset(){
     const w=this.w,job=w.job;
     if(this.active||!job)return 0;
@@ -50,6 +40,9 @@ export class Stage {
   get time(){return (this.media?.currentTime||0)+this.offset}
   get active(){return this.w.compare==='edit'}
   get owner(){return this.w.owner}
+  ease(from,to,k){return Math.abs(to-from)<.0015?to:from+(to-from)*k}
+
+  // ---------- the clock ----------
   seek(time){
     if(!this.media)return;
     if(this.media!==this.player||this.active&&this.media.dataset.evResult){this.resume=time;return}
@@ -58,8 +51,8 @@ export class Stage {
     }
     const duration=this.media.duration;
     if(!Number.isFinite(duration)){this.resume=time;return}
-    this.media.currentTime=clamp(time-this.offset,0,duration);
-    this.tick();
+    this.media.currentTime=clamp(time-this.offset,0,Math.max(0,duration-.01));
+    this.wake();
   }
   toggle(){
     const m=this.media;
@@ -67,46 +60,53 @@ export class Stage {
     if(!m.paused){m.pause();return}
     if(this.active){
       const {start,end}=this.w.draft.trim;
-      if(this.time<start||this.time>=(end??m.duration)-.03)this.seek(start);
+      if(this.time<start||this.time>=(end??m.duration)-.06)this.seek(start);
     }
     m.play().catch(e=>{if(this.media===m)this.w.fail(e)});
   }
   stop(){
-    clearTimeout(this.hold);this.drag=null;this.original=false;
-    cancelAnimationFrame(this.frameId);this.v.sound.stop();
+    clearTimeout(this.hold);clearTimeout(this.hintTimer);this.drag=null;this.original=false;
+    cancelAnimationFrame(this.frameId);this.frameId=0;this.v.sound.stop();
     this.observer?.disconnect();
-    for(const m of this.v.shadowRoot.querySelectorAll('video')){
+    for(const m of this.root.querySelectorAll('video')){
       m.pause();m.removeAttribute('src');m.load();
     }
     for(const font of this.fonts.values())if(font)document.fonts.delete(font);
     this.fonts.clear();
   }
+  /** After every drawing of the screen: a new player, a new size or a new work takes hold here. */
   sync(){
-    const player=this.media;
+    const player=this.media,foot=this.root.querySelector('.foot');
     if(this.player!==player){
       const old=this.player;this.player=player;this.point=null;
       if(old&&player&&this.owner===this.last&&this.resume==null)this.resume=old.currentTime+this.playerOffset;
       this.playerOffset=this.offset;
       if(old){old.pause();old.removeAttribute('src');old.load()}
     }
-    const box=this.v.shadowRoot.querySelector('.space');
-    if(this.box!==box){
-      this.observer?.disconnect();this.box=box;
-      if(!box){cancelAnimationFrame(this.frameId);return}
-      this.observer=new ResizeObserver(()=>{this.align();this.w.paint()});this.observer.observe(box);
+    if(this.foot!==foot){
+      this.observer?.disconnect();this.foot=foot;this.place=null;
+      if(!foot){cancelAnimationFrame(this.frameId);this.frameId=0;return}
+      const main=this.root.querySelector('main');
+      this.observer=new ResizeObserver(()=>{
+        const at=main.getBoundingClientRect();
+        this.scale=at.width/Math.max(1,main.clientWidth);
+        // Where the side menu lies over the page the film begins beside it; where it has its own room, sooner.
+        this.sizes={width:main.clientWidth,height:main.clientHeight,foot:foot.offsetHeight,left:Math.max(82,138-at.left/this.scale)};
+        this.w.paint();
+      });
+      this.observer.observe(main);this.observer.observe(foot);
     }
-    if(!box)return;
-    this.align();
+    if(!foot)return;
     if(this.last!==this.owner){
-      this.last=this.owner;this.original=false;this.drag=null;this.resume=null;this.v.sound.drop();
+      this.last=this.owner;this.original=false;this.drag=null;this.resume=null;this.place=null;this.over='';this.v.sound.drop();
       clearTimeout(this.hold);
-      frames(this.w.work.source,this.v.shadowRoot.querySelectorAll('.cells canvas'),this.owner.signal);
+      this.film.frames.open(this.w.work.source,this.owner.signal);
     }
-    this.v.sound.sync();this.tick();
+    this.v.sound.sync();this.wake();
   }
   /** A video handed over from Create settles on the stage, and its film rolls out below. */
   async arrive(){
-    const root=this.v.shadowRoot,place=root.querySelector('.clip');
+    const place=this.root.querySelector('.screen');
     // The stage finds its size over the first frames.
     for(let width=0,n=0;place&&n<40;n++){
       const now=place.getBoundingClientRect().width;
@@ -116,120 +116,191 @@ export class Stage {
     if(!place?.isConnected)return dropCarried();
     const time=landPicture(place,620);
     if(time===undefined)return;
+    this.film.rolled=performance.now();
     this.seek(clamp(time,0,this.w.work.source.duration-.05));
-    if(!motionReduced())root.querySelectorAll('.cells canvas').forEach((cell,i)=>cell.animate([{opacity:0,translate:'0 10px'},{opacity:1,translate:'0 0'}],
-      {duration:420,delay:180+i*28,easing:'cubic-bezier(.2,.85,.2,1)',fill:'backwards'}));
   }
-  align(){
-    placeLight(this.v.shadowRoot);
+  wake(){
+    if(this.frameId||!this.foot||this.w.closed)return;
+    this.was=performance.now();
+    this.frameId=requestAnimationFrame(this.frame);
   }
-  tick(){
+  frame=now=>{
+    this.frameId=0;
     const m=this.media,w=this.w;
     if(!m||!w.work?.source||w.closed)return;
-    const d=this.draft,{start,end}=d.trim,duration=w.work.source.duration;
-    if(this.active&&!m.paused&&m.readyState>=2&&(this.time>=(end??duration)-.02||this.time<start-.12)){
+    const k=motionReduced()||!this.place?1:1-Math.exp(-Math.min(50,Math.max(8,now-this.was))/95);
+    this.was=now;
+    this.play(m);
+    const moving=this.film.layout(k,this.sizes),framing=this.settle(k);
+    this.say();
+    this.film.paint();
+    if(this.point)this.lens();
+    if(moving||framing||this.drag||!m.paused||m.seeking||this.film.busy)this.frameId=requestAnimationFrame(this.frame);
+  };
+  play(m){
+    const {start,end}=this.draft.trim,stop=end??this.w.work.source.duration,{sound}=this.v,{audio}=this.draft;
+    if(this.active&&!m.paused&&m.readyState>=2&&(this.time>=stop-.02||this.time<start-.12)){
       // The film begins again, except under a voice being recorded: that ends with the film.
-      if(this.v.sound.recording)void this.v.sound.finish();
+      if(sound.recording)void sound.finish();
       else m.currentTime=start;
     }
-    const pos=this.time,r=this.v.shadowRoot;
-    r.querySelector('.track').style.setProperty('--head',pct(clamp(pos/duration,0,1)));
-    r.querySelector('time').textContent=clock(pos)+' / '+clock(duration);
-    if(this.active&&!this.original){
-      m.muted=d.audio.muted||this.v.sound.recording;m.volume=clamp(videoEditAudioGain(d.audio,pos,start,end??duration),0,1);
-    }else{m.muted=false;m.volume=1}
-    this.v.sound.tick(pos,start,end??duration,this.active&&!this.original&&!m.paused);
-    const cap=r.querySelector('.caption');
-    if(cap){
-      const cues=this.cues.filter(c=>pos>=c.start&&pos<c.end),line=cues.map(c=>c.text).join('\n');
-      if(cap.textContent!==line)cap.textContent=line;
-      cap.hidden=!line;
-    }
-    if(this.point)this.lens();
-    if(!m.paused){
-      cancelAnimationFrame(this.frameId);
-      this.frameId=requestAnimationFrame(()=>this.tick());
-    }
+    const heard=this.active&&!this.original;
+    m.muted=heard&&(audio.muted||sound.recording);
+    m.volume=heard?clamp(videoEditAudioGain(audio,this.time,start,stop),0,1):1;
+    sound.tick(this.time,start,stop,heard&&!m.paused);
   }
-  trim(key,n,preview){
-    const w=this.w,d=w.draft,duration=w.work.source.duration,step=Math.min(duration,Math.max(.1,1/(w.work.source.fps||30)));
-    const time=key==='start'?clamp(n,0,(d.trim.end??duration)-step):clamp(n,d.trim.start+step,duration);
-    const trim={...d.trim,[key]:key==='end'&&time>=duration-.01?null:Math.round(time*100)/100};
-    if(preview)preview('trim',trim);
-    else w.set('trim',trim,'trim.'+key);
-    if(!preview)this.seek(time);
+  /** The words of the film as they stand in the picture now. */
+  say(){
+    const el=this.root.querySelector('.caption');
+    if(!el||this.writing)return;
+    const time=this.time,line=this.cues.filter(cue=>time>=cue.start&&time<cue.end).map(cue=>cue.text).join('\n');
+    if(el.textContent!==line)el.textContent=line;
+    el.hidden=!line;
   }
-  pointer(e,track=false){
-    if(e.button!==0||this.drag||this.w.locked||e.target.closest('.stamp'))return;
-    const w=this.w,key=e.target.dataset.drag||(track?'seek':'picture'),added=key.startsWith('sound');
-    if(added&&w.panel!=='audio')this.v.choose('audio');
-    // Dragging must not focus a trim control and turn subsequent navigation into edits.
-    if(track){
-      e.preventDefault();
-      this.v.shadowRoot.querySelector('.grip:focus')?.blur();
-    }
-    const element=e.currentTarget;
-    element.setPointerCapture(e.pointerId);
-    const box=element.getBoundingClientRect(),start=e.clientX,y=e.clientY;
-    const src=w.work.source,d=w.draft,color=w.color,rule=COLORS[color],before=structuredClone(d);
-    const scale=this.v.shadowRoot.querySelector('.film').getBoundingClientRect().width/1120;
-    const tap=this.drag={owner:this.owner,pointer:e.pointerId,time:this.time};
-    // Preview while held. Only a completed gesture enters history and autosave.
-    const preview=(field,value)=>{
-      tap.field=field;tap.next={...w.draft,[field]:value};w.paint();
-    };
-    if(key==='picture'&&this.active&&!w.crop)this.hold=setTimeout(()=>{this.original=true;w.paint()},280);
-    const move=event=>{
-      if(this.drag!==tap||tap.owner!==this.owner||event.pointerId!==tap.pointer)return;
-      const dx=event.clientX-start,dy=event.clientY-y;
-      if(Math.hypot(dx,dy)>3){tap.moved=true;clearTimeout(this.hold)}
-      const at=clamp((event.clientX-box.left)/box.width,0,1)*src.duration;
-      if(key==='seek')this.seek(clamp(at,d.trim.start,Math.max(d.trim.start,(d.trim.end??src.duration)-.02)));
-      else if(key==='start'||key==='end')this.trim(key,at,preview);
-      else if(added){
-        if(!tap.moved)return;
-        tap.axis??=Math.abs(dx)>=Math.abs(dy)?'x':'y';
-        preview('sound',this.v.sound.dragged(before.sound,key,dx/box.width*src.duration,dy,tap.axis));
-      }else if(key==='volume')preview('audio',{...before.audio,muted:false,gainDb:clamp(Math.round(((before.audio.muted?0:before.audio.gainDb)-dy/3)*2)/2,-60,24)});
-      else if(key==='caption'){
-        const p=before.subtitles.position||{x:.5,y:1-d.subtitles.margin};
-        preview('subtitles',{...before.subtitles,position:{x:clamp(p.x+dx/box.width,0,1),y:clamp(p.y+dy/box.height,0,1)}});
-      }else if(w.crop&&key!=='picture')preview('crop',moveVideoEditCrop(before.crop,key,dx/box.width,dy/box.height));
-      else if(tap.moved&&this.active&&w.panel==='color'&&!this.original){
-        const amount=clamp(Math.round(rule.show(before.color[color])+dx/(3*scale)),rule.min,rule.max);
-        tap.amount=amount;
-        preview('color',{...before.color,[color]:Math.round(rule.keep(amount)*1000)/1000});
-      }
-    };
-    const end=event=>{
+
+  // ---------- the picture's place ----------
+  /** The whole picture is shown while its shape is chosen or it is cut; otherwise only what is kept. */
+  get whole(){const {w}=this,{canvas}=w.draft;return this.active&&!this.original&&w.panel==='frame'&&(w.crop||!(canvas.width&&canvas.fit==='contain'))}
+  get goal(){
+    const {w,sizes}=this,after=!this.active,d=this.draft,side=sizes.width<1100?150:430;
+    const bounds={width:Math.max(80,sizes.width-side),height:Math.max(60,(this.film.top||sizes.height/2)-TOP-GAP)};
+    return {bounds,...videoEditPreviewGeometry(after?w.job.result||w.work.source:w.work.source,d,bounds,{cropMode:after||this.original||this.whole,maxScale:after?1:Infinity})};
+  }
+  /** One step of the picture toward its place; true while it still moves. */
+  settle(k){
+    const {bounds,frame,clip,media}=this.goal,left=(this.sizes.width-bounds.width)/2;
+    const goal=[left+frame.left,TOP+frame.top,frame.width,frame.height,clip.left,clip.top,clip.width,clip.height,media.left,media.top,media.width,media.height];
+    // While the hand moves the frame, the picture stays under it.
+    const step=this.drag?.next&&!this.whole?1:k,before=this.place?.join();
+    this.place=this.place?this.place.map((n,i)=>this.ease(n,goal[i],step)):goal;
+    const [x,y,w,h,cx,cy,cw,ch,mx,my,mw,mh]=this.place,q=s=>this.root.querySelector(s);
+    const screen={left:x,top:y,width:w,height:h};
+    box(q('.screen'),screen);box(q('.lens-frame'),screen);
+    box(q('.clip'),{left:cx,top:cy,width:cw,height:ch});
+    box(this.media,{left:mx-cx,top:my-cy,width:mw,height:mh});
+    box(q('.shapes'),{left:mx,top:my,width:mw,height:mh});
+    const over=q('.over');
+    if(over)over.style.scale=w/this.laid;
+    return before!==this.place.join();
+  }
+
+  // ---------- the hand ----------
+  preview(patch){
+    this.drag.next={...(this.drag.next||this.w.draft),...patch};this.w.paint();
+  }
+  /** Follows one press. What it shows is only a preview; letting go makes it one step of the history. */
+  follow(e,move,end){
+    const el=e.currentTarget,{scale}=this,tap=this.drag={owner:this.owner,pointer:e.pointerId,time:this.time};
+    el.setPointerCapture(e.pointerId);
+    const events=new AbortController(),signal=AbortSignal.any([this.owner.signal,events.signal]);
+    el.addEventListener('pointermove',event=>{
+      if(this.drag!==tap||event.pointerId!==tap.pointer)return;
+      const dx=(event.clientX-e.clientX)/scale,dy=(event.clientY-e.clientY)/scale;
+      if(Math.hypot(dx,dy)>4)tap.moved=true;
+      move({dx,dy,event,tap});this.wake();
+    },{signal});
+    const finish=event=>{
       if(event.pointerId!==tap.pointer)return;
       events.abort();
       if(this.drag!==tap)return;
-      this.drag=null;clearTimeout(this.hold);
-      const commit=event.type==='pointerup'&&tap.owner===this.owner;
-      if(this.original)this.original=false;
-      else if(!commit){if(tap.field==='trim'||key==='seek')this.seek(tap.time)}
-      else if(tap.field){
-        w.set(tap.field,tap.next[tap.field],Symbol());
-        if(tap.field==='trim'){
-          const {start,end}=tap.next.trim;
-          this.seek(key==='start'?start:Math.max(start,(end??src.duration)-.5));
-        }
-      }
-      else if(!tap.moved&&key==='picture')this.toggle();
-      w.paint();
+      this.drag=null;
+      const done=event.type==='pointerup'&&tap.owner===this.owner;
+      if(done&&tap.next)this.w.put(Object.fromEntries(Object.keys(tap.next).filter(key=>tap.next[key]!==this.w.draft[key]).map(key=>[key,tap.next[key]])),Symbol());
+      end({tap,done,event});this.w.paint();
     };
-    const events=new AbortController(),signal=AbortSignal.any([this.owner.signal,events.signal]);
-    element.addEventListener('pointermove',move,{signal});
-    for(const type of ['pointerup','pointercancel','lostpointercapture'])element.addEventListener(type,end,{signal});
-    if(key==='seek')move(e);
+    for(const type of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(type,finish,{signal});
   }
+  down=e=>{
+    const {w}=this;
+    if(e.button||this.drag||w.locked||e.target.closest('.stamp')||this.writing&&e.target.closest('.caption'))return;
+    this.writing?.blur();this.hint();
+    const before=structuredClone(w.draft),{source}=w.work,key=e.target.dataset.drag||'',{panel,color}=w,rule=COLORS[color];
+    const shown=e.currentTarget.getBoundingClientRect(),film=this.root.querySelector('.shapes')?.getBoundingClientRect(),shape=this.over,held=this.whole;
+    const corner=held&&w.crop&&CORNERS.includes(key)?key:'',framed=held&&(w.crop||before.canvas.width);
+    if(this.active&&key!=='caption'&&!held)this.hold=setTimeout(()=>{if(!this.drag?.moved){this.original=true;w.paint()}},280);
+    this.follow(e,({dx,dy,tap})=>{
+      if(!tap.moved||this.original)return;
+      clearTimeout(this.hold);
+      const across=dx*this.scale,down=dy*this.scale;
+      if(key==='caption'){
+        const p=before.subtitles.position||{x:.5,y:1-before.subtitles.margin};
+        this.preview({subtitles:{...before.subtitles,position:{x:clamp(p.x+across/shown.width,0,1),y:clamp(p.y+down/shown.height,0,1)}}});
+      }else if(framed){
+        const crop=moveVideoEditCrop(w.crop?before.crop:videoEditWindow(source,before),corner||'move',across/film.width,down/film.height);
+        this.preview({crop,...(w.crop&&before.canvas.fit!=='contain'?{canvas:{...before.canvas,...videoEditCutSize(source,crop)}}:{})});
+      }else if(this.active&&panel==='color'){
+        const value=clamp(Math.round(rule.show(before.color[color])+dx/3),rule.min,rule.max);
+        this.preview({color:{...before.color,[color]:Math.round(rule.keep(value)*1000)/1000}});
+      }
+      this.told.add(panel);
+    },({tap,done,event})=>{
+      clearTimeout(this.hold);
+      if(this.original)this.original=false;
+      else if(!done||tap.moved)return;
+      else if(key==='caption')this.write(this.cues.findIndex(cue=>this.time>=cue.start&&this.time<cue.end));
+      else if(held&&shape&&!w.crop&&!before.canvas.width)pickShape(w,event,shape);
+      else this.toggle();
+    });
+  };
+  /** Which shape the hand is over: the smallest that holds the point. */
+  hover=e=>{
+    this.lens(e);
+    if(this.drag)return;
+    const {w}=this,{panel}=w,{canvas}=w.draft;
+    const hint=!this.active||this.told.has(panel)?'':panel==='color'?tr('좌우로 끌면 ','Drag sideways: ')+colourNames()[w.color]:
+      this.whole&&(w.crop||canvas.width)?tr('끌어서 자리 옮기기','Drag to move the frame'):'';
+    this.hint(e.target.closest('.caption')&&this.active?tr('누르면 고치고, 끌면 옮겨요','Press to change it, drag to move it'):hint,e);
+    if(!this.whole||w.crop||canvas.width)return this.reach('');
+    const at=this.root.querySelector('.shapes').getBoundingClientRect(),x=(e.clientX-at.left)/at.width,y=(e.clientY-at.top)/at.height;
+    const found=SHAPES.map(([key,ratio])=>[key,videoEditShapeWindow(w.work.source,ratio)]).filter(([,r])=>x>=r.x&&x<=r.x+r.width&&y>=r.y&&y<=r.y+r.height)
+      .sort(([,a],[,b])=>a.width*a.height-b.width*b.height)[0];
+    this.reach(found?.[0]||'');
+  };
+  leave=()=>{this.point=null;const lens=this.root.querySelector('.lens');if(lens)lens.hidden=true;this.hint();this.reach('')};
+  reach(shape){if(this.over!==shape){this.over=shape;this.w.paint()}}
+  /** What a place does, near the hand that rests on it. */
+  hint(text='',e){
+    const el=this.root.querySelector('.hint');
+    if(!el)return;
+    if(e){
+      const at=el.parentElement.getBoundingClientRect(),{scale,sizes}=this;
+      el.style.left=clamp((e.clientX-at.left)/scale,110,sizes.width-110)+'px';el.style.top=(e.clientY-at.top)/scale-34+'px';
+    }
+    if(text===this.hinted)return;
+    this.hinted=text;clearTimeout(this.hintTimer);delete el.dataset.on;
+    if(text)this.hintTimer=setTimeout(()=>{el.textContent=text;el.dataset.on=''},260);
+  }
+  /** Writes a caption where it stands in the picture. */
+  write(i){
+    const {w}=this,cue=this.cues[i];
+    if(!cue||w.locked)return;
+    this.v.choose('captions');w.selected=i;this.media?.pause();
+    if(this.time<cue.start||this.time>=cue.end)this.seek(cue.start+.001);
+    void this.v.updateComplete.then(()=>{
+      const el=this.root.querySelector('.caption');
+      if(!el||w.closed)return;
+      this.writing=el;el.hidden=false;el.textContent=cue.text;el.contentEditable='plaintext-only';el.focus();
+      getSelection()?.selectAllChildren(el);
+    });
+  }
+  written={
+    input:e=>{const text=e.target.textContent.slice(0,1000);if(text.trim())writeCue(this.w,this.w.selected,{text})},
+    keydown:e=>{e.stopPropagation();if(e.key==='Escape'||e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();e.target.blur()}},
+    blur:e=>{
+      if(!this.writing)return;
+      const empty=!e.target.textContent.trim();
+      this.writing=null;e.target.contentEditable='false';getSelection()?.removeAllRanges();
+      if(empty)removeCue(this.w,this.w.selected);
+      this.w.paint();
+    },
+  };
+  /** The result beside what it was made from, under a magnifier. */
   lens(event){
-    const before=this.v.shadowRoot.querySelector('video.before'),video=this.media;
+    const before=this.root.querySelector('video.before'),video=this.media;
     if(!before)return;
-    const lens=this.v.shadowRoot.querySelector('.lens');
+    const lens=this.root.querySelector('.lens');
     if(event){
-      const frame=event.currentTarget.getBoundingClientRect();
+      const frame=this.root.querySelector('.screen').getBoundingClientRect();
       this.point={x:(event.clientX-frame.left)/frame.width,y:(event.clientY-frame.top)/frame.height};
     }
     if(!this.point||!video?.videoWidth||!before.videoWidth)return;
@@ -249,6 +320,8 @@ export class Stage {
       ctx.drawImage(from,x*w-size/2,y*h-size/2,size,size,0,0,360,360);ctx.restore();
     }
   }
+
+  // ---------- drawing ----------
   font(id){
     const item=this.w.capabilities.fonts?.find(f=>f.id===id);
     if(!item||!/^\/api\/edit-video\/fonts\/[\w-]+\/file$/.test(item.url))return '';
@@ -262,6 +335,7 @@ export class Stage {
     }
     return this.fonts.get(id)?.family||'';
   }
+  /** What is laid over the picture, at its final size; the layer grows and shrinks along with the picture. */
   overlays(g){
     const w=this.w,d=this.draft,s=d.subtitles,mark=d.watermark;
     const style=p=>({fontFamily:this.font(p.font),fontSize:px(p.fontSize*g.scale),opacity:p.opacity,color:p.color,
@@ -269,38 +343,40 @@ export class Stage {
       left:pct(p.x),top:pct(p.y),translate:-100*p.x+'% '+-100*p.y+'%'});
     const anchor=s.position||{x:.5,y:1-s.margin};
     const img=mark.type==='image'&&videoEditMediaUrl('/api/edit-video/sources/'+mark.imageSourceId+'/file');
-    const surface=this.v.shadowRoot.querySelector('.screen');
-    return html`${d.letterbox.enabled?html`<div class="bars" style=${styleMap({borderColor:d.letterbox.color,borderBlockWidth:px(g.height*d.letterbox.size)})}></div>`:nothing}
+    const surface=this.root.querySelector('.screen');
+    this.laid=g.width;
+    return html`<div class="over" style=${styleMap({width:px(g.width),height:px(g.height)})}>
+      ${d.letterbox.enabled?html`<div class="bars" style=${styleMap({borderColor:d.letterbox.color,borderBlockWidth:px(g.height*d.letterbox.size)})}></div>`:nothing}
       ${d.title.enabled?html`<div class="words title" style=${styleMap({...style(d.title),'--padding':px(8*g.scale)})}>${d.title.text}</div>`:nothing}
       ${mark.enabled&&mark.type!=='signature'?html`<div class="words" style=${styleMap({...style(mark),width:img?pct(mark.width):null})}>
         ${img?html`<img src=${img} alt="">`:mark.text}</div>`:nothing}
-      ${s.enabled?html`<div class="words caption" data-drag="caption" style=${styleMap({...style({...s,...anchor}),translate:'-50% -100%',
-        webkitTextStrokeWidth:px(s.outline*g.scale)})}></div>`:nothing}
-      ${surface?signatureLayer(signatureFrame(stampState(w),w.stamps,surface,this.probe,{x:0,y:0,width:g.width,height:g.height}),s=>putStamp(w,s)):nothing}`;
+      ${s.enabled?html`<div class="words caption" role="textbox" aria-label=${tr('자막','Caption')} spellcheck="false" data-drag="caption" @input=${this.written.input} @keydown=${this.written.keydown} @blur=${this.written.blur}
+        style=${styleMap({...style({...s,...anchor}),translate:'-50% -100%',webkitTextStrokeWidth:px(s.outline*2*g.scale)})}></div>`:nothing}
+      ${surface?signatureLayer(signatureFrame(stampState(w),w.stamps,surface,this.probe,{x:0,y:0,width:g.width,height:g.height},lum=>this.lit?this.lit[Math.round(lum*256)]:lum),state=>putStamp(w,state)):nothing}</div>`;
+  }
+  /** The shapes the picture can take, drawn on the whole of it. */
+  shapes(){
+    const {w,over}=this,{source}=w.work,d=this.draft,ratio=ratioOf(d.canvas),mine=videoEditWindow(source,d),cut=mine.width<.999||mine.height<.999;
+    const lit=over?videoEditShapeWindow(source,SHAPES.find(([key])=>key===over)[1]):d.canvas.width||cut||w.crop?mine:null;
+    const rect=(r,kind)=>html`<i data-shape=${kind} style=${styleMap({left:pct(r.x),top:pct(r.y),width:pct(r.width),height:pct(r.height)})}></i>`;
+    return html`<div class="shapes">${lit?rect(lit,'on'):nothing}
+      ${w.crop?html`<div class="cut" style=${styleMap({left:pct(mine.x),top:pct(mine.y),width:pct(mine.width),height:pct(mine.height)})}>
+        ${CORNERS.map(at=>html`<b data-drag=${at} style=${styleMap({left:at.includes('w')?'0':at.includes('e')?'100%':'50%',top:at.includes('n')?'0':at.includes('s')?'100%':'50%',cursor:at+'-resize'})}></b>`)}</div>`:
+      SHAPES.filter(([key])=>key!==(over||ratio)).map(([key,shape])=>rect(videoEditShapeWindow(source,shape),over||d.canvas.width?'far':'near'))}</div>`;
   }
   picture(){
-    const w=this.w,d=this.draft,source=w.work.source,sourceUrl=videoEditMediaUrl(source.url);
-    const after=!this.active,result=after?w.output.result:null,original=this.original||w.crop||after;
-    const bounds={width:this.box?.clientWidth||1,height:this.box?.clientHeight||1};
-    const animate=this.lastWidth===bounds.width&&this.lastHeight===bounds.height&&this.owner===this.last&&!w.crop&&!this.drag&&!this.original&&!after;
-    this.lastWidth=bounds.width;this.lastHeight=bounds.height;
-    const geom=videoEditPreviewGeometry(after?w.job.result:source,d,bounds,{cropMode:original,maxScale:after?1:Infinity});
-    const g=geom.frame,clip=geom.clip,media=geom.media;
-    const before=after&&videoEditMediaUrl(w.job.result.beforeUrl);
-    const url=after?result?.url:sourceUrl,c=d.color;
-    const corrected=!original&&(d.colorTransform||c.brightness||c.contrast!==1||c.gamma!==1);
-    const key=JSON.stringify([c,d.colorTransform]);
+    const w=this.w,d=this.draft,source=w.work.source,after=!this.active,result=after?w.output.result:null,plain=this.original||after;
+    if(this.srt!==d.subtitles.srt||this.captioned!==d.subtitles.enabled){this.srt=d.subtitles.srt;this.captioned=d.subtitles.enabled;this.cues=d.subtitles.enabled?videoEditCaptionCues(this.srt):[]}
+    const before=after&&videoEditMediaUrl(w.job.result.beforeUrl),url=after?result?.url:videoEditMediaUrl(source.url),c=d.color;
+    const corrected=!plain&&(d.colorTransform||c.brightness||c.contrast!==1||c.gamma!==1),key=JSON.stringify([c,d.colorTransform]);
     if(corrected&&this.colorKey!==key){
       this.colorKey=key;this.tables=[0,1,2].map(ch=>videoEditColourTable(c,d.colorTransform,ch));
     }
-    const filter=original?'none':'saturate('+c.saturation+')'+(corrected?' url(#edit-colour)':'');
-    if(this.srt!==d.subtitles.srt){this.srt=d.subtitles.srt;this.cues=videoEditCaptionCues(this.srt)}
-    const poster=videoEditMediaUrl(source.posterUrl);
-    return html`${poster?html`<img class="glow" alt="" src=${poster}>`:nothing}
-      <div class="space" ?data-animate=${animate} style=${styleMap({'--gap':px(g.left),'--edge':px(g.top)})}>
-      <div class="screen" data-ev-stage style=${styleMap({...rect(g),backgroundColor:d.canvas.background})}
-        @pointerdown=${e=>this.pointer(e)} @pointermove=${e=>this.lens(e)}
-        @pointerleave=${e=>{const lens=this.v.shadowRoot.querySelector('.lens');this.point=null;if(lens)lens.hidden=true}}>
+    this.lit=corrected?this.tables[1].split(' ').map(Number):null;
+    const filter=plain?'none':'saturate('+c.saturation+')'+(corrected?' url(#edit-colour)':''),poster=videoEditMediaUrl(source.posterUrl);
+    return html`${poster?html`<img class="ambient" alt="" aria-hidden="true" src=${poster}>`:nothing}
+      <div class="screen" data-ev-stage data-tool=${this.active?w.panel:'after'} ?data-frame=${this.whole&&(w.crop||!!d.canvas.width)} style=${styleMap({backgroundColor:d.canvas.background})}
+        @pointerdown=${this.down} @pointermove=${this.hover} @pointerleave=${this.leave}>
         ${corrected?html`<svg width="0" height="0" aria-hidden="true"><filter id="edit-colour" color-interpolation-filters="sRGB">
           <feComponentTransfer>
             <feFuncR type="table" tableValues=${this.tables[0]}></feFuncR>
@@ -308,50 +384,22 @@ export class Stage {
             <feFuncB type="table" tableValues=${this.tables[2]}></feFuncB>
           </feComponentTransfer>
         </filter></svg>`:nothing}
-        <div class="clip" style=${styleMap(rect(clip))}>
+        <div class="clip">
         ${keyed(after?url:w.playerKey,html`<video class="player" src=${url} preload="auto" playsinline ?loop=${after} ?autoplay=${after} aria-label=${t(after?'editVideo.processed':'editVideo.original')}
-          data-ev-work=${w.work.id} data-ev-result=${after&&!result?.stale?w.job.id:nothing}
-          style=${styleMap({...rect({...media,left:media.left-clip.left,top:media.top-clip.top}),filter})}
+          data-ev-work=${w.work.id} data-ev-result=${after&&!result?.stale?w.job.id:nothing} style=${styleMap({filter})}
           @loadedmetadata=${e=>{if(e.target!==this.media)return;const n=this.resume;this.resume=null;
             this.seek(after?clamp(n??this.offset,this.offset,this.offset+Math.max(0,e.target.duration-.001)):n??d.trim.start);w.paint()}}
-          @error=${e=>{if(this.media===e.target)w.fail(Error(tSource()))}}
-          @play=${()=>w.paint()} @pause=${()=>{void this.v.sound.finish();w.paint()}} @seeked=${()=>this.tick()} @timeupdate=${()=>this.tick()}></video>`)}
+          @error=${e=>{if(this.media===e.target)w.fail(Error(tr('영상을 재생할 수 없어요. 원본을 확인해 주세요.','Cannot play the video. Check the source.')))}}
+          @play=${()=>w.paint()} @pause=${()=>{void this.v.sound.finish();w.paint()}} @loadeddata=${()=>w.paint()} @seeked=${()=>w.paint()} @timeupdate=${()=>this.wake()}></video>`)}
         </div>
-        ${!original?this.overlays(g):nothing}
-        ${!after&&w.crop?html`<div class="crop" data-drag="move" style=${styleMap(rect(geom.crop))}>
-          ${handles.map(h=>html`<i data-drag=${h} style=${styleMap({left:h.includes('w')?'7px':h.includes('e')?'calc(100% - 7px)':'50%',
-            top:h.includes('n')?'7px':h.includes('s')?'calc(100% - 7px)':'50%',cursor:h+'-resize'})}></i>`)}</div>`:nothing}
-        ${this.drag?.amount!=null?html`<strong class="amount">${this.drag.amount>0?'+':''}${this.drag.amount}<small>${say(w.color)}</small></strong>`:nothing}
+        ${plain||this.whole?nothing:this.overlays(this.goal.frame)}
+        ${this.whole?this.shapes():nothing}
       </div>
       ${before?html`<video muted hidden playsinline class="before" src=${before} @loadeddata=${()=>this.lens()} @seeked=${()=>this.lens()}></video>
-        <div class="lens-frame" style=${styleMap(rect(g))}><div class="lens" hidden><canvas width="360" height="360"></canvas><span>${say('loupeNow')}</span><em>${say('loupeUp')}</em></div></div>`:nothing}
-      ${this.v.sides()}
-    </div>`;
-  }
-  film(){
-    const w=this.w,d=this.draft,s=w.work.source,duration=s.duration,end=d.trim.end??duration;
-    const grip=(key,time)=>html`<button class="grip" data-drag=${key} aria-label=${say(key==='start'?'startHere':'endHere')}
-      style=${styleMap({left:pct(time/duration)})}
-      @keydown=${e=>{if(['ArrowRight','ArrowLeft'].includes(e.key)){
-        e.preventDefault();this.trim(key,time+(e.shiftKey?1:1/(s.fps||10))*(e.key==='ArrowRight'?1:-1));
-      }}}></button>`;
-    return html`<section class="film">
-      <div class="transport"><button @click=${()=>this.toggle()}>${say(this.media&&!this.media.paused?'pause':'play')}</button>
-      <time></time>
-      </div>
-      <div class="track" @pointerdown=${e=>this.pointer(e,true)}>
-        <div class="cells">${Array.from({length:16},()=>html`<canvas width="176" height="152"></canvas>`)}
-        <div class="kept" style=${styleMap({left:pct(d.trim.start/duration),width:pct((end-d.trim.start)/duration)})}></div></div>
-        ${this.active?html`${grip('start',d.trim.start)}${grip('end',end)}`:nothing}
-        ${d.subtitles.enabled?this.cues.map((cue,i)=>html`<button class="cue" aria-pressed=${w.selected===i} title=${cue.text} aria-label=${cue.text}
-          @pointerdown=${e=>e.stopPropagation()} @click=${()=>this.v.selectCue(i)}
-          style=${styleMap({left:pct(cue.start/duration),width:pct(Math.max(0,Math.min(duration,cue.end)-cue.start)/duration)})}>${cue.text}</button>`):nothing}
-        ${s.hasAudio?html`<div class="wave" data-drag=${this.active&&w.panel==='audio'?'volume':'seek'}>
-          ${videoEditWaveform(w.peaks,d.audio,duration,d.trim.start,end).map(({inside,level})=>
-            html`<i ?data-outside=${!inside} style=${styleMap({height:pct(Math.min(1,level))})}></i>`)}</div>`:nothing}
-        ${this.active?this.v.sound.line():nothing}
-      </div>
-    </section>`;
+        <div class="lens-frame"><div class="lens" hidden><canvas width="360" height="360"></canvas><span>${tr('키우기 전','Before')}</span><em>${tr('키운 뒤','Upscaled')}</em></div></div>`:nothing}
+      <button type="button" class="play" aria-label=${this.media&&!this.media.paused?tr('멈춤','Pause'):tr('재생','Play')} @click=${()=>this.toggle()}><svg viewBox="0 0 16 16" aria-hidden="true"><path d=${this.media&&!this.media.paused?'M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z':'M4 2.5v11l9-5.5z'}></path></svg></button>
+      <canvas class="film" tabindex="0" role="slider" aria-label=${tr('필름','The film')} aria-valuemin="0" aria-valuemax=${source.duration} aria-valuenow=${this.time.toFixed(2)} aria-valuetext=${clock(this.time)}
+        @pointerdown=${this.film.down} @pointermove=${this.film.hover} @pointerleave=${()=>this.hint()} @keydown=${this.film.keys}></canvas>
+      <div class="hint" aria-hidden="true"></div>`;
   }
 }
-const tSource=()=>tr('영상을 재생할 수 없어요. 원본을 확인해 주세요.','Cannot play video. Check the source.');

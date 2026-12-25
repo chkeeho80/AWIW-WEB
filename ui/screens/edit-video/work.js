@@ -162,9 +162,11 @@ export class VideoWork {
   async signatures(){this.stamps=(await this.images.signature()).items||[];this.paint()}
   blocked(){return !!(this.loading||this.importing||this.admitting||this.mutating)}
   get locked(){return this.blocked()||this.conflict||this.recovery||this.view.sound.recording}
-  set(key,value,group=key){
+  set(key,value,group=key){this.put({[key]:value},group)}
+  /** Several settings that belong to one act (one step back). */
+  put(values,group){
     if(this.locked)return;
-    this.draft[key]=value;this.changed(group);
+    Object.assign(this.draft,values);this.changed(group);
   }
   patch(key,field,value){this.set(key,{...this.draft[key],[field]:value},key+'.'+field)}
   changed(key){

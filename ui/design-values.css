@@ -12,19 +12,11 @@
   --layer-edit-notice:3;
   --layer-carried:80;
   --font-size-edit-intro:clamp(var(--font-size-22),2.35cqh,var(--font-size-28));
-  --font-size-edit-field:clamp(var(--font-size-16),1.62cqh,var(--font-size-28));
-  --font-size-edit-active:clamp(var(--font-size-22),2.4cqh,var(--font-size-36));
   --edit-print:#f1efe9;
   /* Image editing light table. */
   --edit-plate:linear-gradient(160deg,rgb(255 236 196 / .16),rgb(255 236 196 / .05));
   --edit-light:0 0 90px 10px rgb(255 236 196 / .12),0 0 0 1px rgb(255 236 196 / .2) inset;
-  --font-size-edit-lead:clamp(48px,8.4cqh,168px);
-  --shadow-edit-film:0 -40px 100px -20px rgb(212 242 90 / .12),0 16px 26px rgb(0 0 0 / .62);
-  --shadow-edit-cut:0 0 0 200cqw rgb(0 0 0 / .55);
-  --shadow-edit-beam:0 0 12px var(--color-accent);
-  --shadow-edit-crop:0 0 0 100vmax var(--create-line);
-  --duration-edit-frame: 500ms;
-  --duration-edit-lamp: 5s;
+  --shadow-edit-outside:0 0 0 100vmax rgb(8 8 10 / .62);
   /* Music and voice notebooks share the same lettering and paper. */
   --font-family-notebook:'Kalam','Nanum Pen Script',var(--font-family-ui);
   --music-light:#ff9d5c;

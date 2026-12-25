@@ -24,7 +24,7 @@ export class EditVideos {
     const {items}=await appRequest('/api/gallery/images?mediaType=video&limit=8',{fetcher:this.ctx.fetcher,signal:this.signal});
     return items.filter(row=>valid(row.id)&&row.availability!=='missing'&&(!row.mediaType||row.mediaType==='video')).slice(0,8);
   }
-  async waveform(source,signal,bins=160){
+  async waveform(source,signal,bins=512){
     const row=await this.request('/sources/'+source.id+'/waveform?bins='+bins,undefined,{signal});
     if(row.sourceId!==source.id||row.sourceRevision!==source.revision||!Number.isFinite(row.duration)||row.duration<=0||
       !Array.isArray(row.peaks)||!row.peaks.length||row.peaks.length>512||row.peaks.some(n=>!Number.isFinite(n)||n<0||n>1))return [];
