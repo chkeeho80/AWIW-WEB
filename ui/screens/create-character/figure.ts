@@ -32,6 +32,8 @@ export class Figure{
   /** The colour and the letters of the height's ruler. */
   ruler='white';font='sans-serif';
   hover='';hold='';scan=false;gone=false;
+  /** The points have new places that have not been drawn yet. */
+  moved=false;
   /** Sends every point to where these words want it; clothes or hair used for the first time are read first. */
   async set(look:Look){
     this.look={...look};const names=parts(look),read=()=>[figurePoints(names.body,true),figurePoints(names.face),figurePoints(names.hair)];
@@ -40,7 +42,7 @@ export class Figure{
       await Promise.all(got);
       if(Object.entries(look).some(([key,v])=>this.look[key]!==v))return;
     }
-    const [body,face,hair]=read() as Point[][],goals=this.goals(look,body,face,hair);
+    const [body,face,hair]=read() as Point[][],goals=this.goals(look,body,face,hair);this.moved=true;
     if(!this.dots.length){const r=rnd(7);this.dots=goals.map(({part,...to})=>({...to,x:to.x+(r()-.5)*4,y:to.y+(r()-.5)*4,a:0,to,part,ph:r()*6.28,pull:.045+r()*.06}));return}
     goals.forEach(({part,...to},i)=>{const d=this.dots[i];d.to=to;d.part=part;d.pull=.04+(i*.618%1)*.08});
   }

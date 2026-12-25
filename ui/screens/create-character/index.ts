@@ -98,10 +98,10 @@ class CreateCharacter extends LitElement{
     figure.meet=mode==='pick';figure.scan=making;
     if(mode==='room'){figure.hold=figure.hover='';figure.step(s.role==='portrait')}
     const near=String(mode==='who'&&figure.close);if(stage.dataset.near!==near)stage.dataset.near=near;
-    if(figure.gone&&figure.seen<.004||still&&!this.fresh)return;
+    if(figure.gone&&figure.seen<.004||still&&!this.fresh&&!figure.moved&&figure.gone===figure.seen<.5)return;
     this.fresh=false;if(!figure.gone)this.words.follow(s.draft.appearance);
     const [light,points]=stage.querySelectorAll('canvas');
-    figure.draw(light,points,stage.clientWidth,stage.clientHeight,Math.min(2,devicePixelRatio)*(stage.currentCSSZoom||1),now/1000,this.mouse,still);
+    figure.draw(light,points,stage.clientWidth,stage.clientHeight,Math.min(2,devicePixelRatio)*(stage.currentCSSZoom||1),now/1000,this.mouse,still);figure.moved=false;
   };
   // ---- the hand on the stage
   private point=(e:PointerEvent|MouseEvent)=>{
