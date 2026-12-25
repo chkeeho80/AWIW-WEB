@@ -25,6 +25,9 @@ import {Characters} from './works.ts';
 import {chips,settings} from './settings.ts';
 import {styles} from './styles.ts';
 
+/** How much smaller a long name is written, so that it stays beside the person. */
+const fit=(name:string)=>Math.min(1,2.9/Math.max(1,[...name].reduce((wide,letter)=>wide+(letter>'\u2e7f'?.88:letter===' '?.22:.58),0))).toFixed(3);
+
 class CreateCharacter extends LitElement{
   static styles=[base,controls,createStyles,settingsRowStyles,workStyles,boxStyles,wordDialStyles,sentenceStyles,trayStyles,styles];
   private get root(){return this.shadowRoot!}
@@ -172,7 +175,7 @@ class CreateCharacter extends LitElement{
     return html`<main data-mode=${mode}>${this.library.view()}
       <div class="stage" data-cs-scene data-state=${mode} ?data-making=${!!cs.candidateRun} data-at=${mode==='room'?this.room.at(s):nothing}
         @pointermove=${this.point} @pointerleave=${this.away} @mousedown=${this.press} @wheel=${this.wheel}>
-        <input class="called" data-cs-name aria-label=${st('name')} placeholder=${st('name')} spellcheck="false" maxlength="160" ?disabled=${s.blocked} .value=${live(d.name)}
+        <input class="called" style=${`font-size:calc(var(--font-size-character-wall) * ${fit(d.name)})`} data-cs-name aria-label=${st('name')} placeholder=${st('name')} spellcheck="false" maxlength="160" ?disabled=${s.blocked} .value=${live(d.name)}
           @input=${(e:Event)=>{d.name=(e.target as HTMLInputElement).value;s.save()}}>
         <canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas>
         ${mode==='pick'?this.faces():mode==='room'?this.room.stage(s):nothing}

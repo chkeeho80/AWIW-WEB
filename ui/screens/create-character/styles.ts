@@ -7,7 +7,7 @@ export const styles=css`
   .stage>canvas {position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
   .stage[data-hit] {cursor:pointer}
   /* The name is the wall behind the person, and is written there. */
-  .called {position:absolute;left:calc(150px + 10 * var(--u));bottom:calc(6 * var(--u));width:62%;height:1.15em;padding:0;border:0;outline:0;background:none;color:color-mix(in srgb,var(--create-paper) 30%,transparent);font-weight:800;font-size:var(--font-size-character-wall);line-height:1.05;letter-spacing:-.06em;transform-origin:0 100%}
+  .called {position:absolute;left:calc(150px + 10 * var(--u));bottom:calc(6 * var(--u));width:62%;height:1.15em;padding:0;border:0;outline:0;background:none;color:color-mix(in srgb,var(--create-paper) 30%,transparent);font-weight:800;line-height:1.05;letter-spacing:-.06em;transform-origin:0 100%}
   .called::placeholder {color:color-mix(in srgb,var(--create-paper) 8%,transparent)}
   .called:hover::placeholder {color:color-mix(in srgb,var(--create-paper) 16%,transparent)}
   .called:focus {color:color-mix(in srgb,var(--create-paper) 46%,transparent)}

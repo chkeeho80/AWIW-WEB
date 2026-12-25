@@ -2509,7 +2509,7 @@
     },
     {
       "path": "ui/screens/create-character/index.ts",
-      "sha256": "190202f789128508e962d85a91ab6e10ffa714feb9333bbeeea86069b495fe5e"
+      "sha256": "b1445c8363e939e0f7952e534d216cccc581e03d737015a73712c8a387ca1de6"
     },
     {
       "path": "ui/screens/create-character/pictures.ts",
@@ -2525,7 +2525,7 @@
     },
     {
       "path": "ui/screens/create-character/styles.ts",
-      "sha256": "9d8179c6cf24adcbfdc3b44afed3c72893b47dc6c8482d7a900400648e920366"
+      "sha256": "4e607fa2f5d431877b81364fac5cf980fbced91f1a0223de7b52432f361b01f0"
     },
     {
       "path": "ui/screens/create-character/voice.ts",
@@ -3568,7 +3568,7 @@
     {
       "path": "public/app/app.js",
       "size": 251570,
-      "sha256": "c1bd79714c919d5befcfe02e8a2036590483ce78266b6517757aa664ae74ee46"
+      "sha256": "1d75b0e7856e311c547b119b7f5391eecbfb7abfc5b846bf7717ac82ed41074f"
     },
     {
       "path": "public/app/chunks/asset-picker-QEOFUTXM.js",
@@ -4166,9 +4166,9 @@
       "sha256": "40afd55c3efda6728c7fc778b9ab2f5d1227699035faf7987034f9219b8fbf66"
     },
     {
-      "path": "public/app/chunks/create-character-W2L2FHZV.js",
-      "size": 193641,
-      "sha256": "4c25a73736cb335567f225af813e4b93c2cb0f66223780fe832112928e6a7ea0"
+      "path": "public/app/chunks/create-character-44J4ALF5.js",
+      "size": 193775,
+      "sha256": "5e7f4369ead406b4cc54c5a674ad0d6e8c7d088c774d54f2335db70e9915464e"
     },
     {
       "path": "public/app/chunks/create-image-OEPIAAWG.js",
@@ -4394,7 +4394,7 @@
     "/ui/screens/comfy-setup/index.ts": "/public/app/chunks/comfy-setup-CJRWD253.js",
     "/ui/screens/comfy-workspace/index.ts": "/public/app/chunks/comfy-workspace-3YP6ALTB.js",
     "/ui/screens/comfy/index.ts": "/public/app/chunks/comfy-RYCYXDA7.js",
-    "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-W2L2FHZV.js",
+    "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-44J4ALF5.js",
     "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-OEPIAAWG.js",
     "/ui/screens/create-motion/index.ts": "/public/app/chunks/create-motion-BPAPPTAV.js",
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-35BXGOXT.js",
