@@ -1,3 +1,4 @@
+import { subjects } from '../shared/reminique-creation-role.js';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
 import { exactLength, requestWords } from './reminique-intent.mjs';
 import { probeRegisteredMedia, effectSignal } from './reminique-media.mjs';
@@ -6,18 +7,18 @@ const words=idea=>requestWords(idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’
 const noSoundtrack=/(?:배경\s*)?(?:음악|노래|브금|BGM|사람\s*목소리|목소리|음성|말소리|대사|나레이션|내레이션)(?:\s*(?:이나|나|와|과|도|,)\s*(?:배경\s*)?(?:음악|노래|사람\s*목소리|음성|말소리|목소리|대사))?\s*(?:은|는|도|을|를|이|가)?\s*(?:없이|없는|말고|빼고|제외)|\b(?:no|without|exclude|avoid)\s+(?:(?:any|background|human)\s+)*(?:music|songs?|speech|voices?|vocals?|dialogue|narration)(?:\s+(?:or|and)\s+(?:music|songs?|speech|voices?|vocals?|dialogue|narration))?\b/gi;
 const soundtrack=/음악|노래|브금|목소리|음성|말소리|내레이션|나레이션|대사|\b(?:bgm|music|song|singing|vocals?|speech|voices?|dialogue|narration|voiceover|melody|soundtrack)\b/i;
 const sources=[
-  ['rain',/빗\s*소리|빗방울|비(?:가)?\s*(?:내리|오는)|장대비|소나기|폭우|이슬비|\b(?:rain(?:fall|ing|drops?)?|drizzle|downpour)\b/i],
+  ['rain',subjects.rain],
   ['explosion',/폭발|폭파|\b(?:explosions?|blasts?)\b/i],
   ['thunder',/천둥|\bthunder(?:claps?|ing)?\b/i],
   ['wind',/바람|\b(?:winds?|gusts?|breeze)\b/i],
   ['ocean waves',/파도|\b(?:waves?|surf)\b/i],
-  ['footsteps',/발(?:걸음|소리|자국\s*소리)|\b(?:footsteps?|footfalls?)\b/i],
+  ['footsteps',subjects.footsteps],
   ['door',/(?<!창)문(?:이|을)?\s*(?:열|닫|여|두드|소리|삐걱)|\bdoors?\b/i],
   ['birds chirping',/새소리|새가\s*(?:우|지저귀)|\b(?:birds?|birdsong|chirping)\b/i],
   ['bell',/종소리|종이\s*울리|\bbells?\b/i],
   ['train',/기차|열차|\btrains?\b/i],
   ['keyboard typing',/키보드|타자\s*소리|\b(?:keyboard|typing)\b/i],
-  ['click',/클릭|\bclick(?:s|ing)?\b/i],
+  ['click',subjects.click],
   ['notification chime',/알림음|알림\s*소리|\b(?:chime|notification|alert)s?\b/i],
 ];
 const distance=[['distant',/멀리|먼\s*곳|멀찍이|\b(?:distant|far(?:away)?|in the distance)\b/i],
@@ -41,7 +42,8 @@ export function effectSource(idea){
   const hits=effectSources(idea);
   if(hits.length===1)return hits[0];
 }
-export const knownEffectSource=value=>sources.some(([name])=>name===value);
+export const effectPattern=value=>sources.find(([name])=>name===value)?.[1];
+export const knownEffectSource=value=>!!effectPattern(value);
 
 export function namesSfx(idea) {
   const text=words(idea).replace(noSoundtrack,' ');

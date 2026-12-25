@@ -1,5 +1,5 @@
-import { fitsCreationRole } from '../shared/reminique-creation-role.js';
-import { effectSource, knownEffectSource } from './reminique-sfx.mjs';
+import { fitsCreationRole, subjects } from '../shared/reminique-creation-role.js';
+import { effectPattern, effectSource, knownEffectSource } from './reminique-sfx.mjs';
 import { cardAnchor, keyOf } from './reminique-keys.mjs';
 import { preferenceScene } from './reminique-scene.mjs';
 import { requestWords } from './reminique-intent.mjs';
@@ -20,10 +20,10 @@ export function projectOf(asset){
 }
 
 export const genres=[
-  ['jazz',/재즈|재즈풍|재즈곡|\bjazz\b/i],['lo-fi',/로우?파이|\blo[- ]?fi\b/i],
+  ['jazz',subjects.jazz],['lo-fi',/로우?파이|\blo[- ]?fi\b/i],
   ['hip hop',/힙합|\bhip[- ]?hop\b/i],['ballad',/발라드|\bballad\b/i],
-  ['rock',/록\s*(?:음악|밴드|스타일|곡)|락\s*(?:음악|밴드|스타일|곡)|\brock\b/i],
-  ['classical',/클래식|\bclassical\b/i],['ambient',/앰비언트|\bambient\b/i],
+  ['rock',subjects.rock],
+  ['classical',subjects.classical],['ambient',/앰비언트|\bambient\b/i],
   ['electronic',/전자\s*음악|\belectronic\b/i],['pop',/(?<![가-힣])팝(?:송|음악)?|\bpop\b/i],
 ];
 const visual=[
@@ -88,7 +88,7 @@ export function preferenceContext(kind,idea){
   const category=kind==='sfx'?effectSource(idea):hits[0]?.[0];
   if(kind==='sfx'&&!category)return;
   const key=kind==='image'?scene:kind==='video'?intent[0]?.[0]:category;
-  const anchor=kind==='music'?hits[0]?.[1]:intent[0]?.[1];
+  const anchor=kind==='sfx'?effectPattern(category):kind==='music'?hits[0]?.[1]:intent[0]?.[1];
   if(!fitsCreationRole(kind,key,text,anchor))return;
   return contextOf(scene,intent.length?(category||'')+'+'+intent[0][0]:category);
 }
