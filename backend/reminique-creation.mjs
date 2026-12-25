@@ -198,12 +198,15 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
   }
 
   function edits(state) {
-    const sources = new Map(state.sources.map(s => [s.id, s.assetId]));
+    const sources = new Map(state.sources.map(s => [s.id, s]));
     const live = new Map();
     for (const item of state.works) {
       if (!liveWork(item)) continue;
       const add = work('edit', item.id, item.name, item.updatedAt);
-      add(sources.get(item.sourceId), 'input');
+      add(sources.get(item.sourceId)?.assetId, 'input');
+      // A draft placement is visible in history but is not an edit input vote.
+      const sound = sources.get(item.settings?.sound?.sourceId);
+      if (sound?.mediaType === 'audio') add(sound.assetId, 'sound');
       live.set(item.id, add);
     }
     for (const job of state.jobs) {
@@ -270,8 +273,11 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
         recorded(info.kind === 'radio' ? 'radioSave' : 'musicSave')(info.settings?.sourceAssetId, 'input');
       }
     } else if (type === 'video') {
-      if (info.kind === 'video-edit') recorded('editSave')(info.source?.assetId, 'input');
-      else if (info.kind === 'ai-influencer-assembly') {
+      if (info.kind === 'video-edit') {
+        const add = recorded('editSave');
+        add(info.source?.assetId, 'input');
+        media(add, info.audioTrack?.source, 'sound');
+      } else if (info.kind === 'ai-influencer-assembly') {
         const add = recorded('assembly');
         for (const [index,cut] of rows(info.cuts).entries()) add(cut?.take?.assetId,'clip',index);
       } else {
@@ -281,6 +287,7 @@ export function creationGraph({identifyReceipts=false,resolveTimelineJobs=false,
     } else if (type === 'film' || type === 'musicVideo') {
       const add = recorded(type === 'film' ? 'filmSave' : 'musicVideo');
       if (type === 'musicVideo') add(info.source?.assetId, 'sound');
+      if (type === 'film') media(add,info.audioTrack?.source,'sound',info.environmentId);
       for (const [index,cut] of rows(info.clips).entries()) media(add,cut?.source,'clip',info.environmentId,index);
       for (const cue of [...rows(info.audioMix?.cues), ...rows(info.audioTimeMap)]) media(add, cue?.source, 'sound', info.environmentId);
     }

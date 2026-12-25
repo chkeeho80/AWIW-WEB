@@ -54,7 +54,7 @@ export function visualBuild({writer,reader,gallery,dataDir,pending}) {
     const allowed=await membership(signal);
     const page=reader.prepare('SELECT i.rowid AS pos,i.id,i.signature'+pending+
       (continuous ? ` AND NOT EXISTS (SELECT 1 FROM visual_queue q WHERE q.asset=i.id)
-        AND NOT EXISTS (SELECT 1 FROM embedding old WHERE old.asset=i.id AND (old.vector IS NOT NULL OR old.retry=0))` : '')+
+        AND NOT EXISTS (SELECT 1 FROM embedding old WHERE old.asset=i.id AND old.model=? AND (old.vector IS NOT NULL OR old.retry=0))` : '')+
       ' AND i.rowid>? AND i.rowid<=? ORDER BY i.rowid DESC LIMIT 512');
     const selected=[];
     let before=top;
@@ -62,7 +62,7 @@ export function visualBuild({writer,reader,gallery,dataDir,pending}) {
     for (;;) {
       signal.throwIfAborted();
       if (!permitted()) throw conflict();
-      const rows=page.all(model,now,after,before);
+      const rows=page.all(model,now,...(continuous?[model]:[]),after,before);
       if (!rows.length) break;
       const visible=allowed(rows);
       for (const row of rows) {

@@ -35,14 +35,14 @@ const occupied={
   distance:/거리|근접|원거리|\b(?:distance|foreground|background|close|near|far)\b/i,
 };
 const styleKeys=Object.keys(expressionFields);
-const photoEdits=styleKeys.filter(field=>styleFields[field]?.source==='edit');
+const grades=styleKeys.filter(field=>styleFields[field]?.source==='edit');
 const styleTopic={palette:'pickedImagePalette',light:'pickedLighting',shot:'pickedShot',camera:'pickedMotion',dynamics:'pickedMusicArc',
-  ...Object.fromEntries(photoEdits.map(field=>[field,field]))};
-export function openPhotoEdits(idea,blocked){
-  const text=directive('image',idea);
+  ...Object.fromEntries(grades.map(field=>[field,field]))};
+export function openGradeEdits(kind,idea,blocked){
+  const text=directive(kind,idea);
   if(!text||negative.test(text)||personal.test(text))return false;
-  const open=openStyleTopics(['imageShape'],text);
-  return photoEdits.some(field=>open.includes(field)&&expressionAllowed('image',field,blocked));
+  const open=openStyleTopics([kind==='video'?'direction':'imageShape'],text);
+  return grades.some(field=>open.includes(field)&&expressionAllowed(kind,field,blocked));
 }
 const values=(key,text)=>Object.keys(expressionFields[key].values).filter(v=>patterns[v]?.test(text));
 const tone=/따뜻한\s*(?:색|톤)|웜톤|난색|붉은|붉게|주황|빨간|\b(?:warm (?:colou?rs?|tones?|palette)|orange|red)\b/i;
@@ -138,7 +138,7 @@ export function expressionHints(rows,kind,idea,draft,blocked,prior={}){
     if(hints.length===3)break;
   }
   if(!keep.test(text))for(const hint of hints){
-    const value=photoEdits.includes(hint.field)
+    const value=grades.includes(hint.field)
       ?styleFields[hint.field].values.find(v=>v!==hint.value):alternatives[hint.value];
     const variant=hints.map(c=>c===hint?{...c,value}:c);
     if(value&&withExpression(kind,expressionText(draft),variant).length<=limit)hint.alternative=value;

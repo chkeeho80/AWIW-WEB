@@ -169,9 +169,9 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
       coalesce(r.kind,o.kind) AS kind,coalesce(r.scene,o.scene) AS scene,coalesce(r.proposed,o.proposed) AS proposed,
       coalesce(r.outcome,o.outcome) AS outcome,coalesce(r.accepted,o.at) AS at
       FROM memory_result_feedback f LEFT JOIN memory_result_links l USING(asset,field)
-      JOIN memory_edit_outcomes o ON o.asset=coalesce(l.owner,f.asset) AND o.field=f.field
+      LEFT JOIN memory_edit_outcomes o ON o.asset=coalesce(l.owner,f.asset) AND o.field=f.field
       ${linkedRunSql}
-      WHERE f.asset=? AND stamp=?
+      WHERE f.asset=? AND stamp=? AND (o.asset IS NOT NULL OR r.outcome='direct')
       AND coalesce(r.accepted,o.at)>? AND coalesce(r.accepted,o.at)<=?
       AND NOT EXISTS(SELECT 1 FROM excluded WHERE asset=?) ORDER BY f.field`)
       .all(asset,stamp,time-lifetime,time,asset).filter(row=>allowed(row.kind,row.field,blocked)&&
@@ -179,7 +179,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   }
 
   function visible(db,asset,blocked,time){
-    return observations(db,asset,blocked,time).filter(row=>row.delivery==='match');
+    return observations(db,asset,blocked,time).filter(row=>row.outcome!=='direct'&&row.delivery==='match');
   }
 
   function respond(body){

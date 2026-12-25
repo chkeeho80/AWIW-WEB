@@ -1,5 +1,9 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { VOICE_ASR_MODEL, VOICE_WHISPER_MODEL } from './voice-model-catalog.mjs';
 import { voiceDelivery } from './reminique-voice-features.mjs';
+
+const recognizers=[VOICE_ASR_MODEL,VOICE_WHISPER_MODEL];
+export const voiceReviewer=receiptKey(['voice-review-v1',...recognizers]);
 
 // Only unambiguous Korean spelling. Digits, mixed scripts and stage notes
 // cannot be compared to a spoken reading by stripping characters.
@@ -31,7 +35,7 @@ export async function assessVoice(runtime,file,run,signal,canContinue){
   const actual=syllables(run.settings.text);
   const delivery=await voiceDelivery(file,signal);
   if(!delivery||!reviewableVoice(run))return 0;
-  for(const modelId of [VOICE_ASR_MODEL,VOICE_WHISPER_MODEL]){
+  for(const modelId of recognizers){
     signal.throwIfAborted();
     if(!await canContinue())return;
     await file.assertCurrent();

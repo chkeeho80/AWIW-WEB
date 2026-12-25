@@ -6,7 +6,7 @@ import {koEn as k} from '../../../shared/i18n.js';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import {composerJobEnvironment} from '../../../shared/composer-job-environments.js';
 import {imageFileTarget,imageOutputFiles} from '../../../shared/image-draft.js';
-import {clothesReplaced,placePhrase,stepName} from '../../../shared/spoken-edit.js';
+import {clothesReplaced,placePhrase,placeSaid,stepName} from '../../../shared/spoken-edit.js';
 import {imageActive,type ImageSession} from '../../data/create-image.ts';
 import {selectedAsset,type ChooseAsset} from '../../data/creation-context.ts';
 import {ENGINE_NAMES,FixTools,fixRequest,trailOf,type Origin,type Source} from '../../data/image-fix.ts';
@@ -23,8 +23,8 @@ const HINTS:Record<string,()=>string[]>={
   bg:()=>[k('밤 도시가 보이는 창가로','a window over a city at night'),k('짙은 초록 벽으로','a deep green wall')],
   hat:()=>[k('벗겨 줘','take it off')],glasses:()=>[k('벗겨 줘','take them off'),k('선글라스로','sunglasses')],shoes:()=>[k('흰 운동화로','white sneakers')],
 };
-// Clothes said without pointing have their place too, so the light moves only there.
-const spot=(step:{place:string;words:string})=>step.place||clothesReplaced(step);
+// What is said without pointing has its place too, so the light moves only there.
+const spot=(step:{place:string;words:string})=>step.place||placeSaid(step.words);
 const korean=()=>k(true,false) as boolean;
 /** The part in words: the noun, and the ending the words after it ask for. */
 const named=(place:string,words='')=>{const phrase=placePhrase(place,words,korean()),cut=korean()?/(을|를|에)$/.exec(phrase)?.[0]||'':'';return [cut?phrase.slice(0,-cut.length):phrase,cut]};

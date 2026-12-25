@@ -325,6 +325,8 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       const editedFile=restoring?scratch.owned('edited.'+job.settings.output.format):filename;let last=0;
       const progress=value=>{job.progress=Math.max(job.progress||0,Math.min(value,.99));job.updatedAt=stamp();if(clock()-last>1500){last=clock();persist().catch(()=>{});observe(job);}};
       let result = await media.render({ source, settings: job.settings, outputFile: editedFile, scratchDirectory: scratch.root, fonts: await fonts(), watermark, sound, signatureLayer, mode: job.mode, start: job.start, duration: job.duration, signal: controller.signal, onProgress: value => progress(restoring?value*.4:value) });
+      // Capture the mix before optional upscaling replaces the render metadata.
+      const mixedSound = result.mixedSound;
       if(restoring){
         if(typeof upscale?.process!=='function'||typeof media.finishUpscale!=='function')throw fail(503,'The shared video upscale owner is unavailable.');
         const shape=validateVideoEditUpscaleGeometry(job.settings,source,{mode:job.mode,start:job.start,duration:job.duration});
@@ -343,6 +345,11 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       await source.assertCurrent(); await watermark?.assertCurrent(); await sound?.assertCurrent(); if (controller.signal.aborted) throw fail(499, 'Video editing was canceled.');
       await fs.writeFile(scratch.owned('poster.png'), await media.poster(filename, controller.signal), { flag: 'wx', mode: 0o600 });
       job.result = { width: result.width, height: result.height, duration: result.duration, fps: result.fps, hasAudio: result.hasAudio, format: job.settings.output.format, mode: job.mode, sourceStart: result.sourceStart,...(result.upscale?{upscale:result.upscale}:{}) };
+      // Only the source used by this render can identify a saved soundtrack.
+      // The editable work can already have another sound by the time it is saved.
+      if (job.mode === 'export' && mixedSound && result.hasAudio && job.settings.sound?.gainDb > -60 && sound?.assetId && sound.originalRevision) {
+        job.audioTrack = { source: { kind: 'asset', assetId: sound.assetId }, sourceRevision: sound.originalRevision };
+      }
       job.resultSignature = signature(await fs.stat(filename, { bigint: true })); job.status = 'succeeded'; job.progress = 1;
     } catch (error) {
       job.status = controller.signal.aborted || error.statusCode === 499 ? 'canceled' : 'failed'; job.error = { code: error.code || 'video_edit_failed', message: String(error.message || 'The render failed.').slice(0, 2000) };
@@ -412,6 +419,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       catch (error) { if (error.code !== 'EEXIST') throw error; await checkedFile(filename); if (await hashFile(filename) !== await hashFile(original)) throw fail(409, 'The output name already belongs to different media. Choose another name.'); }
       await target.guard(); await checkedFile(original, job.resultSignature);
       const source = getSourceRecord(job.sourceId), provenance = { schemaVersion: 1, kind: 'video-edit', workId: job.workId, workRevision: job.workRevision, jobId: job.id,
+        ...(job.audioTrack ? { audioTrack: job.audioTrack } : {}),
         source: { sourceId: source.id, revision: source.revision, ...(source.assetId ? { assetId: source.assetId, originalRevision: source.originalRevision } : {}) }, settings: structuredClone(job.settings), originalPreserved: true };
       const asset = await indexVideoAsset(filename, { videoGeneration: provenance, outputRoot: target.root, expectedSignature: signature(await fs.stat(filename, { bigint: true })) });
       if (typeof asset?.assetId !== 'string' || asset.assetId.length > 160 || typeof asset.sourceId !== 'string' || asset.sourceId.length > 160) throw fail(500, 'The Gallery returned an invalid edited-video receipt.');

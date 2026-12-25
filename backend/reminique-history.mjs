@@ -1,3 +1,4 @@
+import { registeredMediaRevision } from './comfy-video-asset-resolver.mjs';
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { canvasEdits, cardReader } from './reminique-canvas-activity.mjs';
 import { recentChanges, trackedFields } from './reminique-work-activity.mjs';
@@ -120,7 +121,7 @@ function changes(kind, previous, current, started, resolve, madeFrom) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary,sfxLibrary}) {
+export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary,sfxLibrary}) {
   let db, closed=false;
   const recovery=createHistoryRecovery(dataDir);
   const signals=createWorkSignals();
@@ -160,10 +161,27 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
       `);
       connection.prepare('INSERT OR IGNORE INTO memory_control VALUES(1,?,1)').run(started);
       setupContextualPicks(connection);
-      setupModelExperience(connection);
+      const upgrade=connection.prepare(`SELECT count(*) FROM pragma_table_info('memory_result_feedback')
+        HAVING count(*)>0 AND sum(name='film')=0`).get();
       db=connection;
+      if(upgrade)historyTransaction(connection,()=>{
+        setupModelExperience(connection);
+        // Reconcile previously recorded targets once. Never create evidence
+        // from historical events, or infer a removal from a missing file.
+        const stale=connection.prepare(`WITH targets AS (
+          SELECT asset,target FROM memory_use_actions WHERE target<>'picked'
+          UNION SELECT asset,target FROM memory_use_pending WHERE target<>'picked'
+          UNION SELECT e.asset,e.owner FROM memory_pair_uses u JOIN memory_events e USING(seq)
+            WHERE e.action IN ('added','role'))
+          SELECT e.* FROM targets t JOIN memory_events e ON e.seq=(
+            SELECT seq FROM memory_events WHERE owner=t.target AND asset=t.asset
+              AND action IN ('added','role','removed') ORDER BY seq DESC LIMIT 1)
+          WHERE e.action IN ('removed','role')`).all();
+        for(const e of stale)modelExperience.reuse(undefined,e.action,e.asset,e.was,e.now,e.owner,e.seq);
+      });
+      else setupModelExperience(connection);
       return db;
-    } catch (error) { connection.close(); throw error; }
+    } catch (error) { db=undefined;connection.close(); throw error; }
   }
   // Background eligibility checks must not initiate recovery of activity logs.
   const control=()=>open().prepare('SELECT * FROM memory_control WHERE id=1').get();
@@ -207,9 +225,14 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
         catch { /* Optional predictions never block the real choice. */ }
       }
       saved.push({owner,action,asset,was,now,seq:added.lastInsertRowid});
-      if(live && !contextual && (kind||action==='picked') && asset && !restored.has(owner)){
-        try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
-        catch { /* Optional comparison history must not interrupt the journal. */ }
+      // Replay may revoke obsolete evidence, never grant a new use.
+      if(!asset||contextual||restored.has(owner))continue;
+      if(!live&&action!=='removed'&&action!=='role')continue;
+      if(live&&!kind&&action!=='picked')continue;
+      try { modelExperience.reuse(kind,action,asset,was,now,owner,added.lastInsertRowid); }
+      catch(error){
+        // Keep a failed withdrawal in the recovery queue with its journal entry.
+        if(action==='removed'||action==='role')throw error;
       }
     }
     return saved;
@@ -272,8 +295,20 @@ export function createMemoryHistory({dataDir,allowPictureSuggestion,resultAsset,
   }
   function saved(asset,output=true,receipt) {
     if(!valid(asset))return;
-    record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
+    const added=record(()=>[{owner:'a:'+asset,action:output?'saved':'indexed',asset,
       anchor:receipt ? receiptKey(receipt) : ''}]);
+    const track=receipt?.audioTrack;
+    const edit=receipt?.kind==='video-edit';
+    const work=edit?receipt.workId:receipt?.projectId;
+    if (output && added?.length && registeredAsset && track?.source?.kind==='asset' &&
+        valid(work) && valid(edit?receipt.jobId:receipt.exportId) && valid(track.source.assetId) && track.source.assetId!==asset) {
+      try {
+        const source=registeredAsset(track.source.assetId);
+        if (source?.id===track.source.assetId && source.availability==='available' && source.signature &&
+            track.sourceRevision===registeredMediaRevision(source))
+          modelExperience.exportAudio(source.id,asset,'w:'+keyOf(edit?'edit':'video',work));
+      } catch { /* An unavailable track must not prevent saving the film. */ }
+    }
     modelExperience.resultReviews.wake();
   }
   // Only complete sets already recorded for this exact user turn are

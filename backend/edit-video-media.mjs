@@ -234,7 +234,8 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     // The added sound, if any of it falls into the part being rendered.
     const span = sound && videoEditSoundSpan(settings.sound, sound.duration, selection.start, selection.end), first = selection.start + offset;
     const from = span ? Math.max(span.from, first) : 0, to = span ? Math.min(span.to, first + seconds) : 0;
-    if (to - from > 1 / SOUND_RATE) {
+    const mixedSound = to - from > 1 / SOUND_RATE;
+    if (mixedSound) {
       const file = span.file + from - span.from, samples = Math.round(seconds * SOUND_RATE);
       const shape = `aresample=${SOUND_RATE}:async=1:first_pts=0,aformat=sample_fmts=fltp:channel_layouts=stereo`, whole = `apad=whole_len=${samples},atrim=end_sample=${samples}`;
       const added = [`atrim=start=${file}:end=${file + to - from}`, ...soundLevel({ ...settings.sound, fadeIn: span.fadeIn, fadeOut: span.fadeOut }, from - span.from, span.to - span.from), shape, `adelay=${Math.round((from - first) * SOUND_RATE)}S:all=1`, whole];
@@ -257,7 +258,7 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if (['pc', 'tv'].includes(source.colorRange)) args.push('-color_range', source.colorRange);
     args.push('-map_metadata', '-1', '-progress', 'pipe:1', '-nostats', outputFile);
     await execute(ffmpegPath, args, { signal, seconds, progress: time => onProgress(Math.max(0, Math.min(0.99, time / seconds))) });
-    return { ...await probe(outputFile, signal), format: settings.output.format, mode, sourceStart: selection.start + offset, ...(signed ? { signature: { tone: signed.tone, brightness: signed.brightness } } : {}) };
+    return { ...await probe(outputFile, signal), format: settings.output.format, mode, mixedSound, sourceStart: selection.start + offset, ...(signed ? { signature: { tone: signed.tone, brightness: signed.brightness } } : {}) };
   }
   async function finishUpscale({processed,editedFile,outputFile,settings,signal,onProgress=()=>{}}){
     const args=['-v','error','-nostdin','-n','-threads','2','-protocol_whitelist','file,pipe','-i',processed.path,'-i',editedFile,'-map','0:v:0','-map','1:a:0?','-c:a','copy','-sn','-dn','-map_metadata','-1','-t',String(processed.duration)];

@@ -1,5 +1,4 @@
 import '../../shared/locales/image-edit-source-picker.js';
-import '../../shared/locales/image-editor.js';
 import '../../shared/locales/image-postprocessing.js';
 import {appRequest} from '../../shared/app-request.js';
 import {environmentForNewWork,composerEnvironmentBinding} from '../../shared/composer-execution-environment.js';
@@ -85,7 +84,7 @@ export class EditImages{
   }
   async pixels(source){
     const response=await this.fetcher(source.url,{signal:this.signal});
-    if(!response.ok)throw Error(t('imageEditor.imageError'));
+    if(!response.ok)throw Error(t('imagePostprocessing.sourceError'));
     const blob=await response.blob();
     return imageInput(new File([blob],source.name||'image.png',{type:blob.type}));
   }

@@ -1,6 +1,6 @@
 import { genres, musicGenres } from './reminique-preference-scope.mjs';
 import { reconcileDraft } from './reminique-draft-meaning.mjs';
-import { exactLength, requestWords } from './reminique-intent.mjs';
+import { exactLength, requestWords, tempoBand } from './reminique-intent.mjs';
 import { musicBpmPattern as bpmPattern, SUNG_SECONDS, sungSeconds } from './home-media.mjs';
 import { plainLyricLines } from './song-lyrics.mjs';
 
@@ -13,7 +13,6 @@ export function namesMusic(idea) {
 }
 
 const tempos={slow:80,moderate:110,fast:140};
-const tempoBand=bpm=>bpm<90?'slow':bpm<130?'moderate':'fast';
 const validBpm=value=>Number.isInteger(value) && value>=10 && value<=300;
 const instrumental=/연주곡|기악곡|인스트루멘털|(?:가사|보컬|노랫소리|목소리|노래)\s*(?:는|은|를|을|이|가)?\s*(?:없이|없는|빼|없게|제외|금지|넣지\s*마)|\b(?:instrumental|(?:no|without)(?: any)? (?:vocals?|lyrics?|singing))\b/i;
 const sung=/(?:남성|여성|여자|남자|혼성)\s*보컬|(?:가사|보컬)\s*(?:는|은|를|을|이|가)?\s*(?:포함|넣|있|있는|부르|추가|써|함께)|불러\s*줘|\b(?:sung|singing|(?:female|male|with|include|add)\s+(?:vocals?|lyrics?))\b/i;

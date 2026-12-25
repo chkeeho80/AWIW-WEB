@@ -1,9 +1,11 @@
 import { keyOf, receiptKey } from './reminique-keys.mjs';
+import { creationPolicy } from './reminique-creation-policy.mjs';
 import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
 import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { videoEditDirections, videoEvidence, videoExperience } from './reminique-video-experience.mjs';
 import { memorySpace } from './reminique-space.mjs';
 import { createPatternReader, patternControls } from './reminique-patterns.mjs';
 import { evidenceSources, verifiedTests } from './reminique-evidence.mjs';
@@ -70,6 +72,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const companion=createCompanion(aiBrain,continuity,connections);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
+  const reviews=creationPolicy(db,advisor,conversations);
   for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource,advisor);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
   const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
@@ -226,6 +229,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   }
   return {
     close: () => {
+      reviews.cancel();
       evaluations.close();
       const released=assets.close();
       continuity?.close();dreams?.close();db.close();
@@ -243,7 +247,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const relationship=()=>automaticRelationship(reasons.read(controls.hidden()));
       const initial=relationship(),source=initial&&assets.choiceSource();
       if(!source)return;
-      return {compareExamples:source.compareExamples,current:()=>{
+      return {model:source.model,revision:initial.revision,compareExamples:source.compareExamples,current:()=>{
         const latest=relationship();
         return !!latest&&latest.revision===initial.revision&&source.current();
       }};
@@ -374,6 +378,28 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       }
       if (path==='/api/reminique/model-experience' && memoryHistory?.modelExperience) {
         if (method!=='POST') throw fail(405,'Use POST.');
+        const readStated=async()=>{
+          const talks=await conversations();
+          signal?.throwIfAborted();
+          const info={hidden:controls.hidden(),items:[]};
+          const reasons=talks.reasons?.read(info.hidden);
+          if(!automaticRelationship(reasons))return null;
+          applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
+          return info.preferences||{};
+        };
+        if(body?.action==='reviewSettings'||body?.action==='reviewSave'){
+          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
+          return {data:await reviews.settings(body)};
+        }
+        if(body?.action==='review'){
+          if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
+          const unavailable={data:{status:'unavailable'}};
+          if(!advisor||Object.keys(body).length!==2||!body.request)return unavailable;
+          try{
+            const data=await reviews.review(body.request,memoryHistory.modelExperience,assets.choiceSource,signal,readStated);
+            return data?{data}:unavailable;
+          }catch{return unavailable;}
+        }
         if(body?.action==='renders'){
           if(!isWorkspaceRequest())throw fail(403,'Use the local memory map.');
           const {asset,model}=body;
@@ -387,27 +413,35 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           return {data:version===memoryHistory.workVersion?.()?data:{items:[],processes:[],partial:true}};
         }
         if(body?.action==='compose'){
-          const readGrades=async(scene,now)=>{
+          const readGrades=async(scene,now,readOriginal)=>{
             // A new draft can autosave while its references are being read.
             // Rebuild once from current owners, never combine two snapshots.
             const read=selectEdits=>pictureSignals({...signals,signal,selectEdits,now});
             for(let attempt=0;attempt<2;attempt++){
               const version=memoryHistory.workVersion();
-              const edits=await editMemory.directions(scene,now,read);
+              const edits=await editMemory.directions(scene,now,read,readOriginal);
               signal?.throwIfAborted();
               if(edits&&version===memoryHistory.workVersion())return edits;
             }
             return [];
           };
-          const data=await memoryHistory.modelExperience.recall(body,async()=>{
-            const talks=await conversations();
+          const readVideoGrades=async(roots,blocked,time)=>{
+            const version=memoryHistory.workVersion();
+            const [talks,tests]=await Promise.all([conversations(),verifiedTests(dataDir)]);
             signal?.throwIfAborted();
-            const info={hidden:controls.hidden(),items:[]};
-            const reasons=talks.reasons?.read(info.hidden);
-            if(!automaticRelationship(reasons))return null;
-            applyReasons(info,reasons,reasons?.enabled?continuity.preferenceSignals():[]);
-            return info.preferences||{};
-          },readGrades,assets.choiceSource,signal);
+            if (version!==memoryHistory.workVersion()) return [];
+            const collector=creationGraph(),records=new Map();
+            gallery.reminiqueReceipts((kind,id,info)=>{
+              if (!info || !['video','musicVideo'].includes(kind)) return;
+              records.set(id,info);
+              collector.receipt(kind,id,info);
+            },undefined,{tests});
+            const graph=collector.finish({resolve:ids=>gallery.reminiqueAssets(ids,tests),excluded,other:[]});
+            const lookup=id=>gallery.getDeletionAsset(id);
+            const evidence=videoEvidence(db,records,talks.reminiqueReferences(),lookup);
+            return videoEditDirections(graph,records,lookup,blocked,evidence,roots,time);
+          };
+          const data=await memoryHistory.modelExperience.recall(body,readStated,readGrades,assets.choiceSource,signal,readVideoGrades);
           return {data};
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));
@@ -539,9 +573,13 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           sync([...talks.reminiqueReferences(), ...filmLinks]);
           return { data: id ? page(id, picture, offset, talks, filmLinks) : album(offset) };
         }
-        gallery.reminiqueReceipts(patterns ? (kind,id,info,modified)=>{
+        const focus=isWorkspaceRequest() && memoryHistory && !patterns && !flashback &&
+          (picture?.media==='video' ? id : history && query.get('point')?.match(/^a:([\w-]+)$/)?.[1]);
+        const videos=focus ? new Map() : null;
+        gallery.reminiqueReceipts(patterns || videos ? (kind,id,info,modified)=>{
           collector.receipt(kind,id,info,modified);
-          patterns.receipt(kind,id,info);
+          patterns?.receipt(kind,id,info);
+          if (videos && info && ['video','film','musicVideo'].includes(kind)) videos.set(id,info);
         } : collector.receipt,evidence,{tests,earlier:history ? undefined : collector.earlier,includeFilmArchive:!history});
         const reads = await Promise.allSettled([collector.resolveOrigins(libraryOrigin,signal),collector.resolveJobs(jobAssets,signal,pending,filmLinks)]);
         const incomplete = reads.some(row => row.status === 'rejected');
@@ -567,6 +605,16 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
           : space ? memorySpace(graph, sources, talks)
           : id ? page(id, picture, offset, talks, filmLinks, graph) : browse(graph, query, offset);
         if (stale || incomplete || providers?.some(item => item?.status === 'rejected')) data.partial = true;
+        if (videos && !data.partial && graph.assets.get(focus)?.media==='video') {
+          const state=history?data:memoryHistory.status();
+          if (state.recording && !state.incomplete) {
+            const blocked=new Set([...reference.read().excluded,...controls.hidden()]);
+            const lookup=id=>gallery.getDeletionAsset(id);
+            const evidence=videoEvidence(db,videos,sources,lookup,history && state.started);
+            const experience=videoExperience(focus,graph,videos,lookup,blocked,evidence);
+            if (experience) data.experience=experience;
+          }
+        }
         if (patterns && (data.incomplete || data.partial)) {
           data.items=[];
           delete data.styleCombinations;

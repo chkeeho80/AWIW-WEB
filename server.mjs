@@ -232,7 +232,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // A work deleted for good hands the working copies only it named to storage cleanup (set up once the owners exist).
   let storageCleanup=null;const releaseCopies=request=>storageCleanup?.release(request);
   try {
-  const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),
+  const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),registeredAsset:id=>gallery.getDeletionAsset(id),
     resultAsset:id=>gallery.productionCatalog({assetIds:[id]}).items[0],
     resultAssets:assetIds=>gallery.productionCatalog({assetIds}).items,
     videoLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'video'),
@@ -601,8 +601,15 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   // App features ask the AI picker: a signed-in paid AI first, else the small local AI.
   const aiBrain=createAiBrain({
     providerHealth:async force=>{const store=await synavique.directorConversationStore(),defaults=store.getDefaults();return synavique.health(force,defaults.commands,defaults.projectPath||resolve(appRoot));},
-    runPaid:async({provider,prompt,signal})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+    draftSettings:async()=>{
+      const {models,reasoning}=(await synavique.directorConversationStore()).getDefaults();
+      return {models:{...models},reasoning:{...reasoning}};
+    },
+    runPaid:async({provider,prompt,signal,draftSettings})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const defaults=store.getDefaults(),cwd=resolve(dataDir,'ai-brain');await mkdir(cwd,{recursive:true});
+      if(draftSettings && (draftSettings.model!==defaults.models?.[provider] ||
+          draftSettings.reasoning!==defaults.reasoning?.[provider]))
+        throw failure(409,'The AI settings changed. Check the draft again.','writer-changed');
       return (await runProvider({provider,cwd,prompt,signal,readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
         reasoning:{[provider]:defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
     localRuntime:promptAi.runtime||null,

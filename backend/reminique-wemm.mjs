@@ -1,3 +1,5 @@
+import { connectModel } from './reminique-ai-models.mjs';
+import { receiptKey } from './reminique-keys.mjs';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
@@ -18,6 +20,8 @@ const files = [
   ['mmproj.gguf', '7257fb3e00ecdec4ac598bc7080c009b94aad74b4f10e923048871fb4f52f49a'],
 ];
 const sessionFile = ['wemm-native-session.exe', 'be4702d5185f75d278d18973f9feb0ceec55790a5b5a6b13266e241a8abbae15'];
+const profile=Object.freeze({role:'embedding',id:'wemm-3b-q4km',dimension:512,protocol:'image-text-v1',
+  revision:receiptKey([...files,sessionFile].map(([,digest])=>digest))});
 const verified = new Map();
 
 async function identity(path) {
@@ -83,11 +87,11 @@ async function single(directory,dataDir,cases,pictures,signal) {
   try {
     for(const [i,buffer] of pictures.entries())await writeFile(join(cwd,'p'+i+'.jpg'),buffer,{signal});
     const input = {embedding_token_id:248077,image_token_id:248056,audio_token_id:248076,video_token_id:248057,
-      contiguous_embeddings:true,threads:8,batch:512,context:2048,gpu_layers:0,image_max_tokens:256,mrl_dimensions:[512],cases};
+      contiguous_embeddings:true,threads:8,batch:512,context:2048,gpu_layers:0,image_max_tokens:256,mrl_dimensions:[profile.dimension],cases};
     await writeFile(join(cwd,'input.json'),JSON.stringify(input),{signal});
     await run(directory,cwd,signal);
     const data = JSON.parse(await readFile(join(cwd,'output.json'),{encoding:'utf8',signal}));
-    return cases.map(({name})=>data[name]?.vectors?.['512']);
+    return cases.map(({name})=>data[name]?.vectors?.[profile.dimension]);
   } finally {
     await rm(cwd,{recursive:true,force:true,maxRetries:3});
   }
@@ -97,7 +101,7 @@ async function single(directory,dataDir,cases,pictures,signal) {
 // a gallery path or request field. No executable runs before verification.
 export function createWemm({directory=root,busy}={}) {
   const session=createWemmSession({
-    busy,
+    busy,dimension:profile.dimension,
     start:()=>spawn(join(directory,sessionFile[0]),[],{
       cwd:directory,windowsHide:true,stdio:['pipe','pipe','ignore'],env:environment(),
     }),
@@ -134,7 +138,7 @@ export function createWemm({directory=root,busy}={}) {
     const items=cases.map(({prompt},i)=>({prompt,bytes:i<firstImage?0:pictures[i-firstImage].length}));
     return session.run(engine.version,items,pictures,signal);
   }
-  return {key:'wemm-3b-q4km-512-v1',check:async signal=>!!await resolve(signal),prepare,embed,activity:session.activity,release:session.release};
+  return connectModel(profile,{check:async signal=>!!await resolve(signal),prepare,embed,activity:session.activity,release:session.release});
 }
 
 export const wemm=createWemm();

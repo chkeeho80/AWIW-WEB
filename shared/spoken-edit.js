@@ -56,8 +56,16 @@ export function clothesReplaced({ place = '', words = '', borrowed = false }) {
   if (!top && !bottom && !NEW_OUTFIT.test(said)) return '';
   return dressed && place !== 'body' ? place : top === bottom ? 'body' : top ? 'top' : 'bottom';
 }
+const SAID = Object.entries({ bg: '배경|background', hair: '머리(?!띠)|앞머리|hair', glasses: '안경|선글라스|glasses', hat: '모자|\\bhat\\b|\\bcap\\b', shoes: '신발|구두|운동화|shoes|sneakers|boots', eyes: '눈(?:동자|빛|을|에|$)|\\beyes?\\b', face: '표정|미소|웃|smil|facial expression' })
+  .map(([place, names]) => ({ place, names: new RegExp(names, 'i') }));
+/** The one part that words said without pointing are about, '' when that is not clear.
+ * @param {string} words @returns {string} */
+export function placeSaid(words) {
+  const said = clean(words), found = SAID.filter(({ names }) => names.test(said)).map(({ place }) => place), clothes = clothesReplaced({ words: said });
+  return found.length === 1 && !clothes ? found[0] : found.length ? '' : clothes;
+}
 /** A step in the order of changes, as a word: "백금발로 바꿔 줘" is "백금발". */
 export function stepName(words) {
-  const said = clean(words).replace(/\s*(으?로)?\s*(바꿔|만들어)\s*(줘|주세요)$|[을를]\s*(넣어|씌워|입혀|그려|달아|추가해)\s*(줘|주세요)$/, '').replace(/(?<=[가-힣]{2})(으로|로)$/, '').replace(/^(to|into)\s+/i, '');
+  const said = clean(words).replace(/\s*(으?로)?\s*(바꿔|만들어)\s*(줘|주세요)$|[을를]\s*(넣어|씌워|입혀|그려|달아|추가해)\s*(줘|주세요)$/, '').replace(/(?<=[가-힣]{2})(으로|로)$/, '').replace(/^(?:(?:make|change|turn|dye)\s+(?:the|his|her)\s+(?:hair|eyes|glasses|hat|facial expression|top|trousers|clothes|shoes|background)\s+)?(?:(?:to|into)\s+)?/i, '');
   return said.length > 16 ? said.slice(0, 15).trimEnd() + '…' : said;
 }

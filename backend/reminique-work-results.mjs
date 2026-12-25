@@ -2,7 +2,7 @@ import { useContext } from './reminique-use-context.mjs';
 import { rememberedDial, directionEnglish } from '../shared/voice-direction.js';
 import { savedVideoFile } from './comfy-video-project-records.mjs';
 import { creationRoots } from './reminique-creation-groups.mjs';
-import { imageEditPath } from './reminique-edit-memory.mjs';
+import { editShape, imageEditPath } from './reminique-edit-memory.mjs';
 import { liveWork, videoProjects } from './reminique-references.mjs';
 import { creationMedia } from './reminique-choice-domains.mjs';
 import { expressionAllowed } from './reminique-expression.mjs';
@@ -191,13 +191,29 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     if(!scope)return;
     const {root,route,final,confirmedAt}=trail;
     const result=results.observations(open(),root,blocked,now()).find(r=>r.kind==='image'&&r.field==='shape'&&
-      !r.parent&&(!r.owner||r.scope===scope)&&applied(r)&&usable(r,blocked));
+      !r.parent&&(!r.owner||r.scope===scope)&&comparable(r)&&usable(r,blocked));
     if(!result)return;
     const {source,proposed,at,actual,delivery,checked}=result;
-    const original={id:root,source:source??'home',proposed:JSON.parse(proposed),accepted:at,
-      actual:JSON.parse(actual),delivery,checked};
+    const basis=result.outcome==='direct'?{direct:true,requested:JSON.parse(proposed),submitted:at}:
+      {proposed:JSON.parse(proposed),accepted:at};
+    const original={id:root,source:source??'home',...basis,actual:JSON.parse(actual),delivery,checked};
     const edits=route.slice(1).map(key=>({id:key,...memory.tree.changes.get(key)}));
-    return {original,edits,final,confirmedAt};
+    const shape=edits.length&&editShape(memory.tree,route,original.actual);
+    return {original,edits,final,confirmedAt,...(shape?{shape}:{})};
+  }
+  function selectedEdit(memory,id,scene,conditions){
+    const trail=imageEditPath(memory,id);
+    if(!trail)return false;
+    const {root}=trail;
+    const row=open().prepare(`SELECT r.scene,r.conditions,r.scope,r.outcome FROM memory_result_links l
+      JOIN memory_result_runs r USING(run,slot,owner,field)
+      WHERE l.asset=? AND l.field='shape' AND r.kind='image'`).get(root);
+    if(!row)return;
+    if(row.scope!==settings().scope||row.scene!==scene||conditions==='!'||(row.conditions||'{}')!==conditions)return false;
+    if(row.outcome!=='direct')return;
+    const view=imageExperience(memory,id,trail);
+    if(!view?.original.direct||view.original.delivery!=='match')return false;
+    return view;
   }
 
   function available(row){
@@ -466,7 +482,7 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
         }
         if(!match)continue;
         results.bind(db,{...r,asset,stamp,scope,at:row.at,parent,parentStamp:row.parentStamp},review,blocked);
-        if(row.film&&db.prepare("UPDATE memory_result_feedback SET reused=1 WHERE asset=? AND field=? AND delivery='match' AND reused=0")
+        if(row.film&&db.prepare("UPDATE memory_result_feedback SET reused=1,film=1 WHERE asset=? AND field=? AND delivery='match' AND film=0")
           .run(asset,r.field).changes)changed=true;
         matched=true;
       }
@@ -490,5 +506,5 @@ export function createWorkResults({open,settings,now,results,resultAsset,workMed
     if(body.action==='inspect'&&typeof body.ticket==='string'&&Object.keys(body).length===2)return inspect(offers.get(body.ticket),signal,readEdits);
     throw invalid(400);
   }
-  return {capture,request,imageExperience,automatic,clear(){offers.clear();automatic.cancel();}};
+  return {capture,request,imageExperience,selectedEdit,automatic,clear(){offers.clear();automatic.cancel();}};
 }

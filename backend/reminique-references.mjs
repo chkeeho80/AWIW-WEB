@@ -25,6 +25,15 @@ export function inputUse(kind,action,was,added){
   return !input(was)&&input(added);
 }
 
+// Replayed journal entries only have an opaque owner. In that case
+// withdraw only when no supported surface can still treat this as input.
+export function inputWithdrawn(kind,action,was,now){
+  if(action==='removed')return true;
+  if(action!=='role')return false;
+  if(kind)return inputUse(kind,'role',now,was);
+  return !Object.keys(inputs).some(k=>inputUse(k,'added','',now));
+}
+
 function pictureRole(kind,role){
   if(kind==='image'&&role==='original')return 'editing';
   if(!Object.hasOwn(inputs,kind)||!inputs[kind].includes(role))return;

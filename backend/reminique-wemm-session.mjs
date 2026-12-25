@@ -5,7 +5,7 @@ export const wemmMemoryLow=(available=freemem)=>available()<6*1024**3;
 // The asset service serializes operations. An idle process owns only the
 // model, never a queued job. Application activity cannot cancel a foreground
 // search; disable, close, explicit cancellation and the deadline can.
-export function createWemmSession({ start, busy, available=freemem,
+export function createWemmSession({ start, busy, dimension=512, available=freemem,
   idleMs=60_000, pollMs=2_000, timeoutMs=120_000 }) {
   let current, draining, sequence=0;
   const interrupted=()=>new Error('Embedding interrupted');
@@ -75,7 +75,7 @@ export function createWemmSession({ start, busy, available=freemem,
     try {
       const {id,vectors}=JSON.parse(job.data);
       if(end!==job.data.length-1||id!==job.id||!Array.isArray(vectors)||vectors.length!==job.count||
-         !vectors.every(v=>Array.isArray(v)&&v.length===512&&v.every(Number.isFinite)&&Math.hypot(...v)>1e-9))
+         !vectors.every(v=>Array.isArray(v)&&v.length===dimension&&v.every(Number.isFinite)&&Math.hypot(...v)>1e-9))
         throw interrupted();
       job.finish(null,vectors);
       watch(s);

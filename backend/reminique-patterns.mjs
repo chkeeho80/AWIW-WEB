@@ -1,8 +1,9 @@
+import { tempoBand, durationBand } from './reminique-intent.mjs';
 import { localDateKey } from '../shared/local-day.js';
 import { receiptKey } from './reminique-keys.mjs';
 import { dayVote, evidenceSources } from './reminique-evidence.mjs';
 import { styleFields } from '../shared/reminique-style-fields.js';
-import { isReminiqueCorrection, pickedStyle, savedGrade } from './reminique-style.mjs';
+import { isReminiqueCorrection, photoEdits, pickedStyle, savedGrade } from './reminique-style.mjs';
 
 // Only these switches persist. All observations are derived afresh from the
 // visible journal, so forgetting an output also withdraws its evidence.
@@ -23,7 +24,7 @@ export function patternControls(db) {
   return {hidden,update};
 }
 
-function direction(width,height) {
+export function direction(width,height) {
   if (![width,height].every(n=>Number.isSafeInteger(n) && n>0)) return;
   return width>height?'landscape':width<height?'portrait':'square';
 }
@@ -39,13 +40,13 @@ function describe(type,info) {
       Number.isFinite(settings.fps) && settings.fps>0 ? settings.frames/settings.fps : info.seconds;
     if (Number.isFinite(seconds) && seconds>0) {
       const rounded=Math.round(seconds);
-      values.duration=rounded<=6?'short':rounded<=10?'mediumLength':'long';
+      values.duration=durationBand(rounded);
     }
   } else if (type==='image') {
     values.imageShape=direction(info.width,info.height);
   } else if (type==='sound' && info.kind!=='voice' && info.kind!=='radio') {
     const bpm=settings.bpm;
-    if (Number.isFinite(bpm) && bpm>0) values.tempo=bpm<90?'slow':bpm<130?'moderate':'fast';
+    if (Number.isFinite(bpm) && bpm>0) values.tempo=tempoBand(bpm);
   }
   return values;
 }
@@ -256,7 +257,7 @@ export function createPatternReader(timeZone,now=Date.now(),sampleFrames,evidenc
     const decisions=readDecisions?.(new Set([...picks.values()].filter(p=>p.kind==='image' &&
       dayNumber(p.date)<=today && evidence.basis(p.id.slice(2))!=='test').map(p=>p.id.slice(2))));
     const accepted=editVotes(groups,decisions,outputs);
-    const isGrade=key=>styleFields[key]?.domain==='image' && styleFields[key]?.source==='edit';
+    const isGrade=key=>photoEdits.includes(key);
     if (groups?.size) {
       for (const event of outputs.values()) {
         if (event.values.medium!=='image') continue;

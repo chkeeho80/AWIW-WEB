@@ -1,6 +1,6 @@
 import { freemem } from 'node:os';
 import { automaticReviews } from './reminique-work-results.mjs';
-import { assessVoice, reviewableVoice } from './reminique-voice-review.mjs';
+import { assessVoice, reviewableVoice, voiceReviewer } from './reminique-voice-review.mjs';
 import { voiceDirection } from '../shared/voice-authoring.js';
 import { voiceFit, voiceCues } from '../shared/reminique-voice-line.js';
 import { directionEnglish, rememberedDial } from '../shared/voice-direction.js';
@@ -48,6 +48,8 @@ export function setupVoiceDirections(db){
     CREATE INDEX IF NOT EXISTS memory_voice_recency ON memory_voice_directions(scope,at DESC) WHERE source IS NOT NULL;
     CREATE TRIGGER IF NOT EXISTS memory_voice_epoch AFTER UPDATE OF epoch ON memory_model_control
       WHEN NEW.epoch<>OLD.epoch BEGIN DELETE FROM memory_voice_directions WHERE source IS NULL; END;`);
+  if(!db.prepare('PRAGMA table_info(memory_voice_reviews)').all().some(c=>c.name==='reviewer'))
+    db.exec('ALTER TABLE memory_voice_reviews ADD COLUMN reviewer TEXT');
 }
 const stamp=(text,words,english)=>receiptKey([text,words,english]);
 const identity=source=>receiptKey([source.runId,source.revision,source.voice.keptAt]);
@@ -74,7 +76,7 @@ export function createVoiceDirections({open,now,scope,workMedia,uses,settings}){
     const pending=db.prepare('SELECT 1 FROM memory_voice_reviews WHERE run=? AND kept=? AND grade IS NULL');
     const current=()=>!signal.aborted&&scope()===row.scope&&!!pending.get(row.run,row.kept);
     const finish=grade=>{
-      db.prepare('UPDATE memory_voice_reviews SET grade=? WHERE run=? AND kept=?').run(grade,row.run,row.kept);
+      db.prepare('UPDATE memory_voice_reviews SET grade=?,reviewer=? WHERE run=? AND kept=?').run(grade,voiceReviewer,row.run,row.kept);
       automatic.wake();
     };
     if(!current())return;
@@ -224,8 +226,8 @@ export function createVoiceDirections({open,now,scope,workMedia,uses,settings}){
     // Multiple takes from one work are one observation. An alternative
     // only shifts close matches in this context, never a global rejection.
     const grades=new Map();
-    for(const review of db.prepare('SELECT kept,grade FROM memory_voice_reviews WHERE scope=? AND context=? AND grade>0 AND at>?')
-      .iterate(active,contextKey(cues),now()-lifetime))grades.set(review.kept,review.grade);
+    for(const review of db.prepare('SELECT kept,grade FROM memory_voice_reviews WHERE scope=? AND context=? AND reviewer=? AND grade>0 AND at>?')
+      .iterate(active,contextKey(cues),voiceReviewer,now()-lifetime))grades.set(review.kept,review.grade);
     const seen=new Set(),weights=new Map();
     const add=(key,n)=>weights.set(key,(weights.get(key)||0)+n);
     for(const trial of trials){

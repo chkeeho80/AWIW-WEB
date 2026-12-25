@@ -86,6 +86,7 @@ const conversation=/(?<![가-힣])(?:대화|담소|수다|이야기(?:를)?\s*(?
 const media=/\b(?:photos?|pictures?|posters?|paintings?|videos?) (?:of|showing) (?:[\w'-]+ ){0,5}(?:dancing|talking|chatting|dance|conversation)\b/g;
 function foreground(text){
   return text
+    .replace(/(?:관객|시청자|관람객|팬)들?(?:의)?\s*(?:반응|한줄평|후기|댓글|평가)[을를]?\s*인용한/g,' ')
     .replace(/(?:춤|댄스|안무|대화|담소|수다)[가-힣 ]{0,24}?(?:사진|영상|포스터|그림|화면)(?=[이가을를은는]?\s*(?:붙|걸려|인쇄|재생|틀어|참고|참조|보며|바라보|담긴))/g,' ')
     .replace(media,(phrase,index,source)=>{
       const before=source.slice(Math.max(0,index-24),index),after=source.slice(index+phrase.length);

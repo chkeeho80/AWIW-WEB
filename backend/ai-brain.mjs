@@ -23,7 +23,7 @@ export function readJsonAnswer(text, schema) {
   throw fail(422, 'The AI answer had no readable result.', 'invalid-ai-output');
 }
 
-export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
+export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSettings }) {
   async function local() {
     let status = null;
     try { status = localRuntime ? await localRuntime.status() : null; } catch { status = null; }
@@ -52,7 +52,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
   async function ask({ system, prompt, schema, maxTokens = 1600, signal, provider = '', creativeTask, expectedBrain, writer } = {}) {
     if (typeof system !== 'string' || typeof prompt !== 'string' || !prompt.trim()) throw fail(400, 'Ask the AI with a system text and a prompt.', 'invalid-ai-request');
     if (!schema || typeof schema !== 'object') throw fail(400, 'Give the answer schema.', 'invalid-ai-request');
-    // Only the two picture authoring surfaces pass a server-built router.
+    // Drafting and optional pair reviews pass a server-built router.
     // Other callers, including a pinned provider or companion, keep their contract.
     const route = !provider && expectedBrain===undefined ? writer : null;
     let brain;
@@ -65,8 +65,11 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
       throw fail(409,'The available AI changed. Check it before sending again.','brain-changed');
     if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
     signal?.throwIfAborted();
+    const snapshot=route && (creativeTask || route.pinModel) && draftSettings
+      ? (route.deviceOnly ? {} : await draftSettings()) : undefined;
     if (route) {
-      const pick=await route.select(brain);
+      signal?.throwIfAborted();
+      const pick=await route.select(brain,snapshot);
       signal?.throwIfAborted();
       route.guard();
       if (pick?.writerOffer) return pick;
@@ -88,7 +91,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
       if (adjusted) ({system,schema}=adjusted);
     }
     if (brain.kind === 'paid') {
-      const text = await runPaid({ provider: chosen, signal,
+      const text = await runPaid({ provider: chosen, signal, ...(snapshot?{draftSettings:{model:snapshot.models?.[chosen],reasoning:snapshot.reasoning?.[chosen]}}:{}),
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
       return { brain: publicBrain({ ...brain, provider: chosen, name: PAID_NAMES[chosen] }), data: readJsonAnswer(text, schema) };
     }
