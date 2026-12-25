@@ -1,3 +1,4 @@
+import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 
 // The old key belongs to this exact set of verified weights, binaries,
@@ -51,4 +52,10 @@ export function encoderRegistry(primary,alternatives) {
     registry.set(item.key,item);
   }
   return registry;
+}
+
+// Installed local files are pinned. Subscription names are only as precise
+// as the model selected in the workspace; a provider default has no version.
+export function modelRevision(id,model) {
+  return LOCAL_AI_CATALOG.models.find(item=>item.id===id)?.sha256 || model || null;
 }

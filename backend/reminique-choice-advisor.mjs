@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
-import { connectModel } from './reminique-ai-models.mjs';
-import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
+import { connectModel, modelRevision } from './reminique-ai-models.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { decideAdvice } from './reminique-choice-feedback.mjs';
 
@@ -17,10 +16,10 @@ export function createChoiceAdvisor(brain,allowed){
   if(!brain?.choose||!brain?.ask||!allowed)return;
   function reviewer(id,model,kind){
     const device=kind==='device';
-    const revision=device?LOCAL_AI_CATALOG.models.find(item=>item.id===id)?.sha256:undefined;
+    const revision=modelRevision(id,model);
     const adapter=connectModel({role:'decision',id:device?'device/'+id:id,
-      revision:revision??(model||'unspecified'),protocol},{decide:ask});
-    return {id,model,kind,key:adapter.key,adapter};
+      revision:revision??'unspecified',protocol},{decide:ask});
+    return {id,model,kind,key:adapter.key,adapter,identified:!!revision};
   }
   async function options(modelFor){
     if(!await allowed())return [];
@@ -105,7 +104,7 @@ export async function runChoiceReview({advisor,batch,body,modelFor,active,refres
     const canSend=quick=>quick?current()&&now()<ticket.until:valid();
     const answer=await chosen.adapter.decide(chosen,question,canSend,budget);
     if(!await confirmed())return;
-    const result=decideAdvice(question,chosen,answer,checked.trust(chosen));
+    const result=decideAdvice(question,chosen,answer,chosen.identified?checked.trust(chosen):'learning');
     if(result.held){
       batch.trial=result.held;
       batch.source=batch.reviewSource;

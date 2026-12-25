@@ -23,7 +23,7 @@ export function readJsonAnswer(text, schema) {
   throw fail(422, 'The AI answer had no readable result.', 'invalid-ai-output');
 }
 
-export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
+export function createAiBrain({ providerHealth, runPaid, localRuntime, draftSettings }) {
   async function local() {
     let status = null;
     try { status = localRuntime ? await localRuntime.status() : null; } catch { status = null; }
@@ -65,8 +65,11 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
       throw fail(409,'The available AI changed. Check it before sending again.','brain-changed');
     if (brain.kind!=='none' && creativeTask) system=await referenceFor(system,creativeTask,signal);
     signal?.throwIfAborted();
+    const snapshot=route && creativeTask && draftSettings
+      ? (route.deviceOnly ? {} : await draftSettings()) : undefined;
     if (route) {
-      const pick=await route.select(brain);
+      signal?.throwIfAborted();
+      const pick=await route.select(brain,snapshot);
       signal?.throwIfAborted();
       route.guard();
       if (pick?.writerOffer) return pick;
@@ -88,7 +91,7 @@ export function createAiBrain({ providerHealth, runPaid, localRuntime }) {
       if (adjusted) ({system,schema}=adjusted);
     }
     if (brain.kind === 'paid') {
-      const text = await runPaid({ provider: chosen, signal,
+      const text = await runPaid({ provider: chosen, signal, ...(snapshot?{draftSettings:{model:snapshot.models?.[chosen],reasoning:snapshot.reasoning?.[chosen]}}:{}),
         prompt: `${system}\n\nAnswer with one JSON object only, matching this JSON schema:\n${JSON.stringify(schema)}\n\n${prompt}` });
       return { brain: publicBrain({ ...brain, provider: chosen, name: NAMES[chosen] }), data: readJsonAnswer(text, schema) };
     }

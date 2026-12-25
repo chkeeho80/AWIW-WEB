@@ -34,14 +34,16 @@ import { allowed, setupManualEdits, editHistory, preferManualEdits, composerChoi
 import { measureDraftCues } from './reminique-draft-meaning.mjs';
 import { createAssessment, setupAssessment } from './reminique-assessment.mjs';
 import { createCorrectionChoices, setupCorrectionChoices } from './reminique-correction-choices.mjs';
-import { createWriterRouting, setupWriter, writerModes } from './reminique-writer.mjs';
+import { createWriterRouting, setupWriter, writerModes, writerActor, writerBase, identifiedWriter } from './reminique-writer.mjs';
 
 const grades = ['photoTemperature', 'photoContrast', 'photoSaturation'];
 const names = { claude:'Claude', codex:'Codex', grok:'Grok', gemini:'Gemini' };
-const writers = new Map([
+const writerNames = new Map([
   ...LOCAL_AI_CATALOG.models.map(({id,name}) => [id,name]),
   ...BRAIN_ORDER.map(id => [id,names[id]]),
 ]);
+// Keep versions distinct in reports while retaining readable legacy entries.
+const writers={has:key=>writerNames.has(writerBase(key)),get:key=>writerNames.get(writerBase(key))};
 const painters = new Map(FIRST_PICTURE_MODELS.map(({id,name}) => [id,name]));
 const videoModels=new Map(HOME_MEDIA_MODELS.video.map(({id,name})=>[id,name]));
 const musicModels=new Map(HOME_MEDIA_MODELS.music.map(({id,name})=>[id,name]));
@@ -153,9 +155,10 @@ function summarize(rows, blocked, now) {
   return {items,assessment:assessment.results()};
 }
 
-function writerId(brain) {
-  return brain.kind === 'local' && !BRAIN_ORDER.includes(brain.modelId) ? brain.modelId :
+function writerId(brain,task) {
+  const id=brain.kind === 'local' && !BRAIN_ORDER.includes(brain.modelId) ? brain.modelId :
     brain.kind === 'paid' && BRAIN_ORDER.includes(brain.provider) ? brain.provider : null;
+  return writerActor(id,task);
 }
 
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
@@ -369,7 +372,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       if (!scope) return;
       let guidance,offer,compare,reminder,creativeTask;
       const finish = (proposal,brain,checks=[],verified=[]) => {
-        const writer = writerId(brain);
+        const writer = writerId(brain,creativeTask);
         const receipt=randomUUID(), stage=medium(proposal.kind);
         const pairs=writers.has(writer)&&compare?compare(proposal):[];
         let manual,patch,direction,hints;
@@ -462,7 +465,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             if(!isWorkspaceRequest())return base;
             const current=settings();
             if(current.scope!==scope)return base;
-            reminder=planDraftReminder(open(),new Set([...blocked,...current.blocked]),writers,now(),writerId(brain),medium,idea);
+            const actor=writerId(brain,creativeTask);
+            if(!identifiedWriter(actor))return base;
+            reminder=planDraftReminder(open(),new Set([...blocked,...current.blocked]),writers,now(),actor,medium,idea);
             if(reminder?.note)return {system:(base?.system??system)+'\n\n'+reminder.note,schema:base?.schema??schema};
           } catch { /* Optional guidance cannot block drafting. */ }
           return base;
@@ -478,9 +483,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         return summarize(rows,new Set([...blocked,...current.blocked]),now());
       }
       finish.focus = brain => {
-        const actor = writerId(brain);
+        const actor = writerId(brain,creativeTask);
         try {
-          if (writers.has(actor)) {
+          if (writers.has(actor) && identifiedWriter(actor)) {
             const {items,assessment} = trends('draft',actor);
             const skip = new Set(assessment.filter(row=>row.resting).map(row=>row.topic));
             const topics = new Set(items.filter(row=>row.trend==='check' && !skip.has(row.topic)).map(row=>row.topic));
