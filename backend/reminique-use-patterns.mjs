@@ -1,3 +1,4 @@
+import { setupUseForecasts, registerUse, recordUse, useScores, enoughUses } from './reminique-use-forecast.mjs';
 import { contextMatches } from './reminique-use-context.mjs';
 import { keyOf } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
@@ -82,6 +83,7 @@ export function setupUsePatterns(db){
     CREATE TRIGGER IF NOT EXISTS memory_drop_verified_use AFTER DELETE ON memory_result_feedback BEGIN
       DELETE FROM memory_use_settings WHERE asset=OLD.asset AND field=OLD.field;
     END;`);
+  setupUseForecasts(db);
 }
 
 // Only the first use of one output in one destination counts. A pick can
@@ -103,16 +105,21 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     if(event.room)db.prepare(`INSERT OR IGNORE INTO memory_use_pick_rooms
       SELECT ?,?,? WHERE ? OR EXISTS(SELECT 1 FROM memory_use_pick_rooms WHERE asset=? AND field=?)`)
       .run(asset,field,event.room,added,asset,field);
+    if(added&&!event.exported&&event.target!==pick){
+      try{recordUse(db,row,event,now(),revisions);}catch{ /* Offline verification cannot block reuse. */ }
+    }
     return added;
   }
   // Only checked settings and corroborated directions get a basis. Recording one is not a vote.
-  function bind(db,{conditions,asset,field,stamp,kind,scene,value,at,scope,owner=asset,parent='',parentStamp=''}){
+  function bind(db,input){
+    const {conditions,asset,field,stamp,kind,scene,value,at,scope,owner=asset,parent='',parentStamp=''}=input;
     const origin=projectOf(owner);
     if(!origin||!scope||!stamp)return 0;
     const added=db.prepare(`INSERT OR IGNORE INTO memory_use_settings
       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM excluded WHERE asset IN (?,?))`)
       .run(asset,field,stamp,kind,scene,JSON.stringify(value),at,scope,origin,parent,parentStamp,asset,parent).changes;
     if(!added)return 0;
+    registerUse(db,input);
     if(conditions&&conditions!=='{}')db.prepare('INSERT INTO memory_use_context VALUES(?,?,?)').run(asset,field,conditions);
     const time=now();
     const early=db.prepare(`SELECT target,room,at AS time,blocked FROM memory_use_pending
@@ -129,7 +136,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     }
     return added;
   }
-  function observe(db,asset,picked,owner,{scope,blocked},checked){
+  function observe(db,asset,picked,owner,{scope,blocked},checked,exported=false){
     if(!scope||!picked&&!/^w:[a-f0-9]{64}$/.test(owner))return 0;
     const target=picked?pick:owner,time=now();
     const rows=db.prepare('SELECT * FROM memory_use_settings WHERE asset=? AND scope=? AND at>?')
@@ -149,7 +156,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
         (SELECT rowid FROM memory_use_pending ORDER BY at DESC,rowid DESC LIMIT -1 OFFSET 128)`);
       return 0;
     }
-    const event={target,stamp,time,scope,blocked,room};
+    const event={exported,target,stamp,time,scope,blocked,room};
     return rows.reduce((n,r)=>n+insert(db,r,event),0);
   }
   // Keep the saved copy separate from its editable timeline. Both identify
@@ -161,7 +168,7 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
     db.exec('SAVEPOINT audio_export');
     try {
       const checked=db.prepare('SELECT 1 FROM memory_result_feedback WHERE asset=?').get(asset);
-      const added=observe(db,asset,false,target,current,checked);
+      const added=observe(db,asset,false,target,current,checked,true);
       if (added || db.prepare('SELECT 1 FROM memory_use_pending WHERE target=?').get(target)) {
         db.prepare('INSERT OR IGNORE INTO memory_use_exports VALUES(?,?,?,?,?,?)')
           .run(target,asset,output,stamp,work,now());
@@ -269,13 +276,16 @@ export function createUsePatterns({now,settings,revision,revisions,permitted}){
       .all(time-30*day,time,scope,kind,time-90*day);
     return new Set(rows.map(r=>r.scene));
   }
-  return {bind,observe,exportAudio,withdraw,read,recentScenes,forgetTarget,prunePending};
+  function scores(db,scope,blocked,time){
+    try{return useScores(db,scope,blocked,time,permitted,revisions);}catch{return [];}
+  }
+  return {scores,bind,observe,exportAudio,withdraw,read,recentScenes,forgetTarget,prunePending};
 }
 
 function useState(rows,{kind,scene,field,value,firstDays,works,picked}){
   if(rows.some(r=>r.kind===kind&&r.scene===scene&&r.field===field&&r.value!==value))return 'mixed';
   // Count an origin only on its first day, even when reused tomorrow.
-  return Math.min(firstDays,works)<(picked?2:3)?'watch':'suggest';
+  return enoughUses(firstDays,works,picked)?'suggest':'watch';
 }
 
 // An indirect pattern can only fill an open field with a suggestion.

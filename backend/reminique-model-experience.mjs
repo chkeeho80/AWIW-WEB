@@ -375,8 +375,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const hasRecords = !!summary.items.length || !!db.prepare(allTables.map(table=>'SELECT 1 FROM '+table)
       .join(' UNION ALL ')+' LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
+    const useForecasts=results.uses.scores(db,scope,blocked,now());
     const forecasts=canvasScores(db,{scope,blocked},now());
-    return {active,enabled,recording,revision,hasRecords,writerMode,...(forecasts.length?{canvasForecasts:forecasts}:{}),...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
+    return {active,enabled,recording,revision,hasRecords,writerMode,...(useForecasts.length?{useForecasts}:{}),...(forecasts.length?{canvasForecasts:forecasts}:{}),...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
@@ -467,7 +468,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if(pace.pace==='manual')return;
         try{
           const choice=await directions.home(draft.prompt,useContext('voice',idea,blocked));
-          if(choice&&settingReview('voice',idea).offers('instruction',choice.english)&&scope===voiceChoiceScope()&&pace.paceRevision===reference.readPace().paceRevision&&choice.english!==draft.instruction)return choice.english;
+          if(choice&&settingReview('voice',idea).offers('instruction',choice.english)&&scope===voiceChoiceScope()&&pace.paceRevision===reference.readPace().paceRevision&&choice.english!==draft.instruction){
+            const plan=pending.get(draft.voiceReceipt);
+            if(plan)plan.voiceOffered=true;
+            return choice.english;
+          }
         }catch{ /* Keep the original draft if voice evidence is offline. */ }
       };
       finish.audioSuggestion=async (draft,task)=>{
@@ -585,6 +590,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     // Do not reinforce a trial through a side effect, such as a mood
     // experiment changing the palette of the resulting image.
     if(direction&&appended.some(h=>h.varied||h.field==='palette'))direction.palette=false;
+    const chosen=now();
     let recorded=false;
     const record=(asset,review) => {
       if(recorded||!asset)return;
@@ -639,14 +645,16 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
             SELECT ?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset=?)`);
           const mark = db.prepare('INSERT INTO memory_model_actions VALUES(?,?,?,?,?,?)');
           let added = storeDraftPairs(db,asset,plan.writer,pairs,now());
-          if(revision&&spoken)added+=results.bind(db,{...spoken,conditions:plan.conditions,asset,stamp:revision,at:now(),scope},review,blocked);
+          if(revision&&spoken)added+=results.bind(db,{...spoken,chosen,independent:!plan.voiceOffered&&!plan.accepted,conditions:plan.conditions,asset,stamp:revision,at:now(),scope},review,blocked);
           added+=storeManualEdits(db,asset,edits,blocked,now());
           added+=storeEditOutcomes(db,asset,outcomes,blocked,now(),row=>{
             if(revision&&results.store(db,asset,row,review,revision))canReview=true;
           });
           if(revision&&observed.length){
             const omitted=new Set([...plan.blocked,...blocked]);
-            for(const r of observed)added+=results.bind(db,{...r,conditions:plan.conditions,asset,stamp:revision,at:now(),scope},review,omitted);
+            for(const r of observed)added+=results.bind(db,{...r,
+              chosen,independent:!plan.accepted&&!!plan.manual&&!plan.manual.applied.includes(r.field)&&!Object.hasOwn(plan.manual.suggested,r.field),
+              conditions:plan.conditions,asset,stamp:revision,at:now(),scope},review,omitted);
           }
           if(revision)for(const {field,value} of cues){
             const {kind,scene}=direction;
