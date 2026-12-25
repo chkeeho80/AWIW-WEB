@@ -315,10 +315,12 @@ export function characterCandidatePrompt(draft) {
   return override?.trim() || buildCandidatePrompt(draft?.appearance);
 }
 
-export function buildReferencePrompt(role, value, { sourceOnly = false, withReference = false } = {}) {
+export function buildReferencePrompt(role, value, { sourceOnly = false, withReference = false, wished = false } = {}) {
   if (!CHARACTER_STORED_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const p = selectedPrompts(value);
-  const fullLength = 'the complete head and both bare feet visible with space around them, standing upright in a neutral pose with arms held slightly away from the torso';
+  // The usual stillness is left out when something is wished for: said beside the wish, it is what the model follows.
+  const pose = words => wished ? '' : words;
+  const fullLength = 'the complete head and both bare feet visible with space around them' + pose(', standing upright in a neutral pose with arms held slightly away from the torso');
   const views = {
     portrait: 'front-facing close-up portrait framed from above the head to the upper shoulders, the whole head and all of the hair inside the frame with a clear band of empty background above the hair, nothing cut off by the top edge, face centered and looking straight at the camera',
     front: 'front-facing upper-body view framed from the top of the head down to the waistband of the swimwear at the bottom edge of the frame, the face large and sharp, the chest, shoulders, arms and stomach fully visible with the lower abdomen and the V-lines above the hips showing just above the waistband, shoulders and torso square to the camera, looking straight at the camera',
@@ -344,8 +346,8 @@ export function buildReferencePrompt(role, value, { sourceOnly = false, withRefe
   const swim = ['swimFront', 'swimBack'].includes(role), shirtless = ['shirtlessFront', 'shirtlessBack'].includes(role);
   const proportions = sourceOnly ? 'Preserve the apparent stature, body proportions and build shown in the source image.' : `Preserve the same body proportions and build; ${p.height}, ${p.bodyType}.`;
   const base = CHARACTER_BASE_REFERENCE_ROLES.includes(role) || CHARACTER_EXPRESSION_REFERENCE_ROLES.includes(role) || ['profileLeft', 'profileRight'].includes(role);
-  const clothing = base ? `The subject is an adult. ${woman ? 'Only a plain black sports bra and plain black swim briefs' : 'Only plain black speedo swim briefs'}, nothing else: no shirt, top, other clothing, footwear or accessories${['portrait', 'smile', 'talking'].includes(role) ? ' (bare shoulders)' : ''}. The body — shoulders, chest, arms, stomach, back and legs — is exactly that of the source image wherever the source shows it. A neutral reference for the face, the build and the skin, in a relaxed natural pose.`
-    : swim ? `The subject is an adult. ${woman ? 'Only a plain black one-piece swimsuit' : 'Only plain black speedo swim briefs'}, nothing else: no other clothing, footwear or accessories. A neutral whole-body reference for proportions, muscle shape and skin, in a relaxed natural standing pose.`
+  const clothing = base ? `The subject is an adult. ${woman ? 'Only a plain black sports bra and plain black swim briefs' : 'Only plain black speedo swim briefs'}, nothing else: no shirt, top, other clothing, footwear or accessories${['portrait', 'smile', 'talking'].includes(role) ? ' (bare shoulders)' : ''}. The body — shoulders, chest, arms, stomach, back and legs — is exactly that of the source image wherever the source shows it. A neutral reference for the face, the build and the skin${pose(', in a relaxed natural pose')}.`
+    : swim ? `The subject is an adult. ${woman ? 'Only a plain black one-piece swimsuit' : 'Only plain black speedo swim briefs'}, nothing else: no other clothing, footwear or accessories. A neutral whole-body reference for proportions, muscle shape and skin${pose(', in a relaxed natural standing pose')}.`
     : shirtless ? `The subject is an adult. ${woman ? 'Only a plain black sports bra above the waist' : 'No shirt or top: the upper body is bare'}; the chest, abs, shoulders, arms and collarbones are exactly those of the source image. Keep what is worn below the waist as in the source.`
     : bodyReference
     ? 'The subject is an adult. No clothing, underwear, swimsuit, footwear or accessories. A whole-body reference for anatomical proportions, muscle distribution and natural skin details, in a relaxed natural standing pose with even whole-body framing.'
@@ -354,7 +356,7 @@ export function buildReferencePrompt(role, value, { sourceOnly = false, withRefe
     ? 'For this full-body view, show both natural feet entirely bare: no socks, stockings, shoes or other footwear, even if present in the source image.'
     : '';
   const style = sourceOnly ? 'Preserve the visual medium and rendering style of the source image.' : `${p.style}.`;
-  const expression = ['back', 'fullbodyBack', 'bodyBack'].includes(role) ? 'Keep the head facing directly away from the camera.' : role === 'smile' ? 'A warm, natural, unforced smile.' : role === 'talking' ? 'Speaking: the mouth open mid-word, the face relaxed and natural.' : 'Relaxed neutral expression and closed mouth.';
+  const expression = ['back', 'fullbodyBack', 'bodyBack'].includes(role) ? 'Keep the head facing directly away from the camera.' : role === 'smile' ? 'A warm, natural, unforced smile.' : role === 'talking' ? 'Speaking: the mouth open mid-word, the face relaxed and natural.' : pose('Relaxed neutral expression and closed mouth.');
   if (role === 'fullbodyBack' && withReference) views.fullbodyBack = `full-body rear view widened from the source image: the back of the head, the back, shoulder blades, spine and the muscles along it, the shoulders and the arms exactly as in the source image, now seen whole from the top of the head to the bare feet; the hips, legs, calves and feet are those of the person in the reference image, seen from behind, with the same leg length, thickness and muscle, ${fullLength}`;
   return `Create one ${views[role]} of the exact same person in the source image. Preserve the source person's facial identity, apparent age, face shape, eye shape and color, eyebrows, nose, lips, jaw, skin tone and distinctive skin details, hairline, hairstyle, hair color and facial hair. ${proportions} ${clothing}${bareFeet?' '+bareFeet:''} ${style} ${expression} Soft even studio lighting, plain light gray background. One person in one image. Keep the identity from the source image rather than inventing another person. No text, logo, collage or character sheet.`;
 }
@@ -363,12 +365,12 @@ export function characterReferencePrompt(draft, role, options = {}) {
   if (!CHARACTER_REFERENCE_ROLES.includes(role)) throw fail('Unknown reference role.');
   const override = draft?.referencePrompts?.[role];
   if (override !== undefined && (typeof override !== 'string' || override.length > 8000 || override.includes('\0'))) throw fail('Keep each reference prompt within 8000 characters.');
-  // What the person asks of this one picture is said last, whoever wrote the rest.
-  const { added: _added, wish: _wish, ...rest } = options, wished = text => _wish?.trim() ? `${text} In this picture, before the pose and expression described above: ${_wish.trim()}` : text;
+  // What the person asks of this one picture is said first, whoever wrote the rest.
+  const { added: _added, wish: _wish, ...rest } = options, wished = text => _wish?.trim() ? `${_wish.trim()} ${text}` : text;
   if (override?.trim()) return wished(override);
   // Words the person keeps for this view for every character (Character reference defaults) are added to the built prompt.
   const added = normalizeCharacterReferenceDefaults(_added)[role] || '';
-  const built = buildReferencePrompt(role, draft?.appearance, {sourceOnly:characterReferenceUsesSourceAppearance(draft),...rest});
+  const built = buildReferencePrompt(role, draft?.appearance, {sourceOnly:characterReferenceUsesSourceAppearance(draft),wished:Boolean(_wish?.trim()),...rest});
   return wished(added ? `${built} ${added}` : built);
 }
 /** Words added to one reference view's prompt for every character: { role: text }, each at most 2000 characters. */
