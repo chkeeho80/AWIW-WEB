@@ -1,8 +1,8 @@
 const heard = new Map();
 // What is drawn of a sound, worked out once per address in the browser (the sound is the person's own).
-function hear(kind, url, Window, read, work) {
-  const key = kind + ' ' + url;
-  if (heard.has(key)) return heard.get(key);
+/** @returns {Promise<{ points: number[][], pitch: number, duration: number } | null>} */
+export function loadVoiceShape(url, Window, read) {
+  if (heard.has(url)) return heard.get(url);
   const job = (async () => {
     const Context = Window.AudioContext || Window.webkitAudioContext;
     if (!Context) return null;
@@ -10,30 +10,20 @@ function hear(kind, url, Window, read, work) {
     const response = await (read ? read(url, options) : Window.fetch(url, options));
     if (!response.ok) return null;
     const context = new Context();
-    try { return work(await context.decodeAudioData(await response.arrayBuffer())); }
+    try { const audio = await context.decodeAudioData(await response.arrayBuffer()); return voiceShape(audio.getChannelData(0), audio.sampleRate, audio.duration); }
     finally { void Promise.resolve(context.close?.()).catch(() => {}); }
   })().catch(() => null);
   if (heard.size >= 160) heard.delete(heard.keys().next().value);
-  heard.set(key, job);
-  void job.then(value => { if (!value && heard.get(key) === job) heard.delete(key); });
+  heard.set(url, job);
+  void job.then(value => { if (!value && heard.get(url) === job) heard.delete(url); });
   return job;
 }
-export const loadPeaks = (url, Window, bins = 120, read) => hear('peaks' + bins, url, Window, read, audio => {
-  const data = audio.getChannelData(0), size = Math.max(1, Math.floor(data.length / bins)), out = [];
-  for (let bin = 0; bin < bins; bin++) {
-    let top = 0;
-    for (let index = bin * size, end = Math.min(data.length, index + size); index < end; index += 16) top = Math.max(top, Math.abs(data[index]));
-    out.push(top);
-  }
-  const max = Math.max(...out, 0.0001);
-  return { values: out.map(value => Math.max(0.06, value / max)), duration: audio.duration };
-});
-// How a voice rises and falls: every 20 ms its height in hertz (0 while nothing is voiced) and how loud it is.
+// How a voice rises and falls: every 20 ms (further apart in a sound longer than a minute, so that reading it stays quick) its height in hertz (0 while nothing is voiced) and how loud it is.
 const STEP = 0.02;
 export function voiceShape(samples, rate, duration = samples.length / rate) {
   const every = Math.max(1, Math.round(rate / 8000)), low = rate / every, data = new Float32Array(Math.floor(samples.length / every));
   for (let i = 0; i < data.length; i++) { let sum = 0; for (let j = 0; j < every; j++) sum += samples[i * every + j]; data[i] = sum / every; }
-  const hop = Math.round(low * STEP), size = Math.round(low * 0.04), short = Math.floor(low / 480), long = Math.ceil(low / 65), points = [];
+  const hop = Math.round(low * Math.max(STEP, duration / 3000)), size = Math.round(low * 0.04), short = Math.floor(low / 480), long = Math.ceil(low / 65), points = [];
   for (let at = 0; at + size + long < data.length; at += hop) {
     let own = 0; for (let i = 0; i < size; i++) own += data[at + i] ** 2;
     const loud = Math.sqrt(own / size);
@@ -50,8 +40,6 @@ export function voiceShape(samples, rate, duration = samples.length / rate) {
   const top = Math.max(...points.map(point => point[1]), 0.0001), voiced = points.map(point => point[0]).filter(Boolean).sort((a, b) => a - b);
   return { points: points.map(([hz, loud]) => [hz, loud / top]), pitch: voiced[voiced.length >> 1] || 160, duration };
 }
-/** @returns {Promise<{ points: number[][], pitch: number, duration: number } | null>} */
-export const loadVoiceShape = (url, Window, read) => hear('voice', url, Window, read, audio => voiceShape(audio.getChannelData(0), audio.sampleRate, audio.duration));
 
 export function voiceMeter(){
   let meter = null, live = null;

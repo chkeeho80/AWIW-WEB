@@ -35,8 +35,9 @@ export function fitDials(root:ParentNode){
   }
 }
 export const wordDialStyles=css`
-  .dial {position:relative;height:1.3em;touch-action:none}
-  .dial button {position:absolute;left:var(--dial-from,50%);top:0;translate:calc(-1 * var(--dial-from,50%)) calc(var(--away) * 1.02em);transform-origin:var(--dial-from,50%) 50%;scale:.72;opacity:0;pointer-events:none;white-space:nowrap;line-height:1.3;color:var(--create-paper)}
+  /* Only the words that show take the pointer: Chrome gives a press on an unseen word below to its dial, which kept it from what lies there. */
+  .dial {position:relative;height:1.3em;touch-action:none;pointer-events:none}
+  .dial button {position:absolute;left:var(--dial-from,50%);top:0;translate:calc(-1 * var(--dial-from,50%)) calc(var(--away) * 1.02em);transform-origin:var(--dial-from,50%) 50%;scale:.72;opacity:0;white-space:nowrap;line-height:1.3;color:var(--create-paper)}
   .dial [data-away="0"] {scale:1;opacity:1;color:var(--dial-tint);pointer-events:auto}
   .dial:is(:hover,:focus-within) [data-away="1"] {opacity:.6;pointer-events:auto}
   .dial[data-open] [data-away="0"] {text-decoration:underline 2px;text-underline-offset:.24em}

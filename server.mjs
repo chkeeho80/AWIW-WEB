@@ -107,7 +107,7 @@ import { caseKey } from './backend/file-paths.mjs';
 
 const root = await realpath(dirname(fileURLToPath(import.meta.url)));
 const requestBodyLimits = { voiceUploadJsonLimit: VOICE_AUDIO_UPLOAD_JSON_LIMIT, postprocessingJsonLimit: POSTPROCESS_JSON_LIMIT };
-const contentTypes = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8',...mimeTypesFor(['.svg','.png','.jpg','.jpeg','.webp','.gif','.avif','.ico']),'.woff':'font/woff','.woff2':'font/woff2'};
+const contentTypes = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8',...mimeTypesFor(['.svg','.png','.jpg','.jpeg','.webp','.gif','.avif','.ico','.wav']),'.woff':'font/woff','.woff2':'font/woff2'};
 const securityHeaders = {
   'Cache-Control':'no-store',
   'X-Content-Type-Options':'nosniff',

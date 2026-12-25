@@ -57,16 +57,13 @@
   /* The feeling a line is said with: calm, tender, tired, indifferent, smiling, teasing, excited, shy, angry, crying, resentful, terrified. */
   --voice-heart-0: #ffb46a; --voice-heart-1: #ff9d7a; --voice-heart-2: #b9a48c; --voice-heart-3: #8fa6c4; --voice-heart-4: #ffc46b; --voice-heart-5: #a5e07c; --voice-heart-6: #ffd84f; --voice-heart-7: #ff9fc0; --voice-heart-8: #ff5f4d; --voice-heart-9: #7fa8ff; --voice-heart-10: #b38cff; --voice-heart-11: #7fd6d0;
   --voice-plain: #c9c9cf;
-  --voice-listen: #5fd18a;
-  --voice-listen-glow: #459de1;
-  --voice-character: #ff9d5c;
-  --voice-character-glow: #ff7b9c;
-  --font-size-voice-title: 40px;
-  --font-size-voice-help: 14.5px;
-  /* Create › Voice is drawn on one sheet of 1920 × 1080 and grows with the page (the units are those of the screen that uses it). */
-  --voice-u: max(.52px, min(calc(100cqw / 1920), calc(100cqh / 1080)));
-  --font-size-voice-96: calc(96 * var(--voice-u)); --font-size-voice-80: calc(80 * var(--voice-u)); --font-size-voice-70: calc(70 * var(--voice-u)); --font-size-voice-62: calc(62 * var(--voice-u)); --font-size-voice-46: calc(46 * var(--voice-u)); --font-size-voice-34: calc(34 * var(--voice-u));
-  --font-size-voice-turn: calc(50 * var(--voice-u)); --font-size-voice-turn-small: max(15px, calc(29 * var(--voice-u))); --font-size-voice-pick: max(12.5px, calc(22 * var(--voice-u))); --font-size-voice-note: max(11.5px, calc(16 * var(--voice-u)));
+  /* Create › Voice is drawn on a stage of 1560 × 780 and grows with it (the units are those of the screen that uses it). */
+  --voice-u: min(calc(100cqw / 1560), calc(100cqh / 780));
+  --font-size-voice-say-0: calc(92 * var(--voice-u)); --font-size-voice-say-1: calc(76 * var(--voice-u)); --font-size-voice-say-2: calc(58 * var(--voice-u)); --font-size-voice-say-3: calc(44 * var(--voice-u));
+  --font-size-voice-take-0: calc(66 * var(--voice-u)); --font-size-voice-take-1: calc(56 * var(--voice-u)); --font-size-voice-take-2: calc(44 * var(--voice-u)); --font-size-voice-take-3: calc(34 * var(--voice-u));
+  --font-size-voice-rider: max(13.5px, calc(25 * var(--voice-u))); --font-size-voice-rider-now: max(17px, calc(38 * var(--voice-u)));
+  --font-size-voice-lane: calc(38 * var(--voice-u)); --font-size-voice-note: max(11.5px, calc(16 * var(--voice-u))); --font-size-voice-does: max(12.5px, calc(17 * var(--voice-u)));
+  --font-size-voice-ask: max(26px, calc(52 * var(--voice-u))); --font-size-voice-way: max(16px, calc(25 * var(--voice-u))); --font-size-voice-script: max(18px, calc(35 * var(--voice-u)));
   --motion-blue: #7cc4ff;
   --motion-warm: #ffb98a;
   --motion-shift: 850ms;

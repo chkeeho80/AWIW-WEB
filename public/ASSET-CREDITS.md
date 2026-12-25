@@ -72,6 +72,12 @@ Their source URL pattern is
 
 The complete runtime asset registry is maintained in `src/icons.js`.
 
+## Voice start samples
+
+`public/media/voice-starts/*.wav` are the lines of the sixteen starts of
+Create › Voice, spoken by voices made in AWIW with VoxCPM2 (Apache-2.0) on
+2026-12-24. They are nobody's recorded voice.
+
 ## Home workspace illustrations
 
 The five `public/home/home-bg-*.svg` illustrations were supplied in the
