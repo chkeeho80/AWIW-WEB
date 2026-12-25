@@ -1576,8 +1576,8 @@
       "sha256": "623054e10f0ef378b95ea8fbc4e2114c869964a0757fbc1de10e97a9db3a9686"
     },
     {
-      "path": "ui/data/figure-points.ts",
-      "sha256": "aac4a3150e2fe6f690518eebd5a6b28aada00fa815822f1b3886ea1a0d0fb68a"
+      "path": "ui/data/figure-outlines.ts",
+      "sha256": "04ff3896ae7198320e5de8a64fa371c8803eeb5a769ad94f68514b8caa0c7d4b"
     },
     {
       "path": "ui/data/first-run.ts",
@@ -2505,7 +2505,7 @@
     },
     {
       "path": "ui/screens/create-character/figure.ts",
-      "sha256": "f97397e443da96b65c91b2dea3e1dbee8e520097cf3773d08e728d54c9ffa16f"
+      "sha256": "c193ad0c3bf193f6bad7a2511aff5099f380dd9fe2dcdfc43bf3dc14383f7fbc"
     },
     {
       "path": "ui/screens/create-character/index.ts",
@@ -3568,7 +3568,7 @@
     {
       "path": "public/app/app.js",
       "size": 251570,
-      "sha256": "6dedb734f409ff0d51ab7d11d9dae0489a9f3ce92bdc3634bea07bfc9751506a"
+      "sha256": "c06d83841b353c98647377af0ae0e04f24b8448eb43b5b31d374c9f26296fceb"
     },
     {
       "path": "public/app/chunks/asset-picker-7C5PJJWM.js",
@@ -4166,9 +4166,9 @@
       "sha256": "40afd55c3efda6728c7fc778b9ab2f5d1227699035faf7987034f9219b8fbf66"
     },
     {
-      "path": "public/app/chunks/create-character-X6UPTAIE.js",
-      "size": 197234,
-      "sha256": "484b6a72893cff6f104ff21b6fc3d8ab531722cffbc78004792968ed6e193300"
+      "path": "public/app/chunks/create-character-N3YWGJCI.js",
+      "size": 191373,
+      "sha256": "7fbbc2a408f582e8dd24c03e7ec6e32e6d14c18072bc5305030e37d098f1fb3a"
     },
     {
       "path": "public/app/chunks/create-image-OEPIAAWG.js",
@@ -4394,7 +4394,7 @@
     "/ui/screens/comfy-setup/index.ts": "/public/app/chunks/comfy-setup-CJRWD253.js",
     "/ui/screens/comfy-workspace/index.ts": "/public/app/chunks/comfy-workspace-3YP6ALTB.js",
     "/ui/screens/comfy/index.ts": "/public/app/chunks/comfy-RYCYXDA7.js",
-    "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-X6UPTAIE.js",
+    "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-N3YWGJCI.js",
     "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-OEPIAAWG.js",
     "/ui/screens/create-motion/index.ts": "/public/app/chunks/create-motion-BPAPPTAV.js",
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-35BXGOXT.js",
