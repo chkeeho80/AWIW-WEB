@@ -9,6 +9,7 @@ import {restoreImageMaterials} from '../../../shared/image-materials.js';
 import type {ImageSession,MaterialChoice} from '../../data/create-image.ts';
 import {motionReduced} from '../../parts/base.ts';
 import {fitDials,wordDial} from '../../parts/create/word-dial.ts';
+import {sentenceStyles} from '../../parts/create/sentence.ts';
 import {wheelSideways} from '../../parts/wheel-sideways.ts';
 import {PHRASE_ORDER,phraseAround,phraseWord} from './phrases.ts';
 
@@ -133,25 +134,9 @@ export class ImageWords{
 }
 
 export const wordStyles=css`
-  .sentence {--dial-from:0%;--dial-tint:var(--create-word);display:flex;flex-wrap:wrap;align-items:center;gap:0 9px;padding:3px 28px 24px;font-size:var(--font-size-create-phrase);letter-spacing:-.015em;color:var(--create-muted)}
-  .phrase {display:flex;align-items:center;height:35px;white-space:pre;transition:opacity var(--duration-base)}
+  ${sentenceStyles}
   .phrase img {width:1.35em;height:1.35em;margin:0 .35em 0 .1em;border-radius:var(--radius-6);object-fit:cover}
-  .phrase .dial button {font-weight:620}
   .phrase[data-colors] [data-away="0"] {background:linear-gradient(90deg,var(--word-colors)) text;color:transparent}
-  /* The words above and below lie over the lines around them on a piece of the box, and the rest steps back. */
-  .phrase .dial [data-away="1"] {padding-inline:.4em;margin-inline:-.4em;border-radius:var(--radius-8);background:var(--create-panel);color:var(--create-muted)}
-  .phrase .dial:not(:hover,:has(:focus-visible)) [data-away="1"] {opacity:0;pointer-events:none}
-  .phrase .dial:is(:hover,:has(:focus-visible)) {z-index:var(--layer-create-settings)}
-  .phrase .dial:is(:hover,:has(:focus-visible)) [data-away="1"] {opacity:1}
-  .phrase .dial [data-away="1"]:hover {color:var(--create-paper)}
-  .sentence:has(.dial:is(:hover,:has(:focus-visible))) :is(.phrase:not(:has(.dial:is(:hover,:has(:focus-visible)))),.add,.mix),
-  .dock:has(.dial:is(:hover,:has(:focus-visible))) .prompt {opacity:.22}
-  .add,.mix {height:35px;font-size:var(--font-size-create-add);color:var(--create-muted);transition:color var(--duration-fast),opacity var(--duration-base)}
-  .add::before {content:'+';margin-right:7px}
-  :is(.add,.mix):hover:enabled {color:var(--create-paper)}
-  .mix {padding-inline:6px}
-  .mix svg {display:block;width:18px}
-  .dock[data-resting] .sentence {display:none}
   .words-pane {padding:20px 28px 4px;font-size:var(--font-size-create-how)}
   .words-pane header {display:flex;align-items:center;gap:18px;height:32px;margin-bottom:8px;color:var(--create-muted)}
   .words-pane header button:is(:hover,[aria-current=true]) {color:var(--create-paper)}
@@ -176,9 +161,7 @@ export const wordStyles=css`
   .all button:hover {translate:0 -3px}
   .all figure {flex:none;width:170px;margin:0;overflow:hidden;border-radius:var(--radius-12)}
   .all figure svg {display:block;width:100%;height:auto}
-  @keyframes join {from {opacity:0;translate:-12px 0}}
   @container style(--motion:full){
-    .phrase {animation:join .6s var(--ease-motion)}
     .phrase[data-rolling] :is(.dial,.dial button) {transition-duration:.06s}
     .all button {animation:rise .5s var(--ease-motion) backwards;animation-delay:calc(var(--i) * 18ms)}
   }

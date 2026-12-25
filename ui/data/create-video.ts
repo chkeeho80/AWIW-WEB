@@ -15,6 +15,7 @@ import {valid,path} from '../../shared/video-notice.js';
 import {VIDEO_REFERENCE_FIELDS,canAddVideoReference} from '../../shared/video-references.js';
 import {videoFile,videoFileIndex,videoEditorAssetLeaf} from '../../shared/video-media.js';
 import {libraryHasResult} from '../../shared/create-library-check.js';
+import {VIDEO_CAMERAS,splitCamera,videoWorkPrompt} from '../../shared/video-cameras.js';
 import {videoProgress} from '../../shared/composer-video-execution.js';
 import {imageReader,stopReading} from './image-reader.ts';
 import {createLoraSource} from './create-loras.ts';
@@ -24,7 +25,7 @@ import '../../shared/locales/composer-video.js';
 export const videoText=(key:string,values?:Record<string,unknown>)=>t('composerVideo.'+key,values);
 const tr=videoText;
 export const route=(id:string)=>'/api/comfy/environments/'+encodeURIComponent(id)+'/video';
-export type Draft=ReturnType<typeof restoreVideoDraft>;
+type Draft=ReturnType<typeof restoreVideoDraft>;
 type Media={filename?:string;url?:string;revision?:string;duration?:number;width?:number;height?:number;fps?:number;index?:number;assetId?:string;role?:string};
 export type Take={promptId:string;status:string;finishedAt?:string;createdAt?:string;submittedAt?:string;connectionError?:unknown;environmentId?:string;name?:string;files?:Media[];
   assetRegistrations?:Record<number,{status:string;assetId?:string}>;settings?:Draft;graph?:object;prompt?:object;error?:string};
@@ -36,6 +37,8 @@ type Env={id:string;name:string;executionBinding?:object};
     environmentId is the ComfyUI the next run uses; sourceEnvironmentId keeps the pictures, clips and sounds put into it.
     trim and audioTrack belong to older works, finished here before Edit did that: they are kept as they were. */
 export type VideoWork={environmentId:string;executionBinding:object|null;sourceEnvironmentId:string;draft:Draft;random:boolean;moves:object|null;
+  /** How the camera moves (shared/video-cameras.js); empty leaves it to the model. */
+  camera:string;
   jobIds:string[];jobEnvironments:Record<string,string>;selectedJobId:string;generationUncertain:boolean;submittedAt:string;
   takeNames:Record<string,string>;hiddenJobIds:string[];clip:{source:Source;name:string}|null;trim:object|null;audioTrack:object|null};
 export type VideoContext=CreationContext<{draft:Draft;recipe:VideoSession['recipe']}|undefined>&{
@@ -52,22 +55,29 @@ type Recipe=NonNullable<Parameters<typeof restoreVideoDraft>[1]>&{
 };
 type Material=Media&{id:string;name?:string};
 export type Preset={id:string;name:string;primary:string;recipes:string[];steps:number|null;sampler:string;loras:{name:string;strengthModel:number;strengthClip?:number;phase?:string}[]};
-type MovePlan={prompt:string;camera:string;scene:unknown;first:unknown;sounds:unknown;after:unknown;has:unknown;times?:unknown;moves:{en:string;ko:string;extra?:unknown}[]};
+type MovePlan={prompt:string;seconds:number;camera:string;scene:unknown;first:unknown;sounds:unknown;after:unknown;has:unknown;times?:[number,number][];moves:{en:string;ko:string;extra?:unknown}[]};
 type Receipt={version:string;acknowledged:boolean;licenseUrl:string;requestUrl:string};
 type Kind=keyof typeof VIDEO_REFERENCE_FIELDS;
 const refKeys=Object.entries(VIDEO_REFERENCE_FIELDS) as [Kind,string][];
 export type Incoming={assetId?:string;sourceId?:string;promptId?:string;fileIndex?:number;environmentId?:string;name?:string;settings?:Draft};
-const catalogKey='awiw.composer.video.catalog.v1',settingsKey='awiw.composer.video.settings.v1';
+const writerKey='awiw.composer.video.moves.writer.v1',catalogKey='awiw.composer.video.catalog.v1',settingsKey='awiw.composer.video.settings.v1';
 const fresh=(r:Recipe)=>restoreVideoDraft({...r.defaults,recipeId:r.id,mode:r.modes?.includes('text')?'text':r.modes?.[0]||'text'},r);
 const ready=(r:Recipe)=>videoModelChoices(r,fresh(r)).current.ready;
-const initial=(rows:Recipe[])=>rows.find(r=>r.id==='fasth3-omni'&&ready(r))||rows.find(ready)||rows.find(r=>r.available)||rows[0];
+// A new work starts with a model that can go on from words alone; a picture put in later changes the way by itself.
+const initial=(rows:Recipe[])=>rows.find(r=>r.modes?.includes('text')&&ready(r))||rows.find(ready)||rows.find(r=>r.available)||rows[0];
+/** Whether it starts from a picture or from the words is decided by what is in it, not by a switch. */
+function byPicture(d:Draft,r?:Recipe){
+  const mode=d.sourceId||d.lastSourceId?'image':'text';
+  if(d.mode!=='reference'&&r?.modes?.includes(mode))d.mode=mode;
+  return d;
+}
 const validId=(id:unknown)=>typeof id==='string'&&/^[\w-]{1,200}$/.test(id);
 const active=(j:Take)=>['queued','running','canceling','preparing'].includes(j.status);
 const materials=(d:Draft)=>[d.sourceId,d.lastSourceId,d.guideSourceId,...refKeys.flatMap(([,key])=>(d[key]||[]) as string[])].filter(Boolean);
 function restoreVideoWork(v:Partial<VideoWork>={}):VideoWork{
   const environmentId=v.environmentId||'',jobIds=[...new Set((v.jobIds||[]).filter(validId))];
   return {environmentId,executionBinding:v.executionBinding??null,sourceEnvironmentId:v.sourceEnvironmentId||environmentId,
-    draft:restoreVideoDraft(v.draft),random:v.random!==false,moves:v.moves||null,jobIds,
+    draft:restoreVideoDraft(v.draft),random:v.random!==false,moves:v.moves||null,camera:v.camera&&Object.hasOwn(VIDEO_CAMERAS,v.camera)?v.camera:'',jobIds,
     jobEnvironments:restoreComposerJobEnvironments(v.jobEnvironments,jobIds,environmentId),selectedJobId:jobIds.includes(v.selectedJobId||'')?v.selectedJobId!:'',
     generationUncertain:v.generationUncertain===true,submittedAt:v.submittedAt||'',takeNames:{...v.takeNames},hiddenJobIds:[...v.hiddenJobIds||[]],
     clip:v.clip?.source?v.clip:null,trim:v.trim||null,audioTrack:v.audioTrack||null};
@@ -115,7 +125,7 @@ export class VideoSession {
   canEdit(){return !this.locked&&!this.approvalNeeded()}
   private repaint=()=>this.host.repaint();
   fail=(e:unknown)=>{if(!this.signal.aborted&&(e as Error)?.name!=='AbortError'){this.error=(e as Error)?.message||String(e);this.repaint()}};
-  changed(){this.host.save(true)}
+  changed(){this.host.save(true);this.fit()}
   private async request(url:string,body?:unknown,signal=this.signal){
     const data=await appRequest(url,{body,signal,fetcher:this.ctx.fetcher,isCurrent:()=>!signal.aborted});
     signal.throwIfAborted();return data;
@@ -142,7 +152,7 @@ export class VideoSession {
     this.peek=this.clipInfo=this.clipJob=undefined;this.approved=this.restored=this.settled=this.consulted=undefined;
     this.asked=this.transition=this.submitting=this.canceling=false;this.loading=true;this.error='';
   }
-  dispose(){this.consent(false);this.cancel();clearTimeout(this.timer);this.query++;this.history++;this.lifetime.abort()}
+  dispose(){this.consent(false);this.cancel();clearTimeout(this.timer);clearTimeout(this.fitting);this.query++;this.history++;this.lifetime.abort()}
   private approved?:VideoWork;
   notice?:Receipt;
   private decide?:(consent:boolean)=>void;
@@ -170,7 +180,8 @@ export class VideoSession {
   }
   async refresh(){
     const seq=++this.query,w=this.work,now=()=>seq===this.query;
-    this.loading=true;this.error='';this.repaint();
+    // Reading the models again behind an open work must not close it to the person: what they type or press then would be lost.
+    this.loading=!this.asked;this.error='';this.repaint();
     try{
       const list=await readEnvironments(this.signal);
       if(!now())return false;
@@ -217,7 +228,7 @@ export class VideoSession {
     if(this.recipes.length&&this.settled!==w){
       this.settled=w;
       const first=w.draft.recipeId?null:initial(this.recipes);
-      this.host.fill(()=>{w.draft=first?{...fresh(first),prompt:w.draft.prompt,negativePrompt:w.draft.negativePrompt}:restoreVideoDraft(w.draft,this.recipe)});
+      this.host.fill(()=>{w.draft=first?{...fresh(first),prompt:w.draft.prompt,negativePrompt:w.draft.negativePrompt}:byPicture(restoreVideoDraft(w.draft,this.recipe),this.recipe)});
     }
     if(w.draft.recipeId&&this.consulted!==w){
       this.consulted=w;
@@ -232,6 +243,13 @@ export class VideoSession {
       if(document.hidden||this.loading)return this.schedule();
       void this.poll();
     },this.ctx.pollMs??2000);
+  }
+  /** Moves to a way of starting: with the model in use when it can, else with the one made for it. */
+  async start(mode:'image'|'text'|'reference'){
+    const able=this.recipes.filter(r=>r.modes?.includes(mode)),own=mode==='reference'?'fasth3-omni':'minimax-h3';
+    const r=able.find(r=>r===this.recipe)||able.find(r=>r.id===own&&ready(r))||able.find(ready)||able.find(r=>r.available)||able[0];
+    if(!r)throw Error(tr('unavailable'));
+    return this.changeModel(r.id,undefined,mode);
   }
   async changeModel(id:string,preset?:Preset,mode?:string){
     const r=this.recipes.find(r=>r.id===(preset?videoPresetRecipe(preset,id):id));
@@ -263,6 +281,7 @@ export class VideoSession {
           if(profile?.steps)next.steps=profile.steps;
         }
       }
+      if(!mode)byPicture(next,r);
       if(!await this.authorize(next))return false;
       if(d.recipeId&&r!==this.recipe){
         const {models,decodingProfileId,mode,sourceId,lastSourceId,referenceSourceIds,referenceVideoSourceIds,referenceAudioSourceIds,guideSourceId,refImageSize}=d;
@@ -296,7 +315,7 @@ export class VideoSession {
     }));
   }
   remaining(kind:Kind){return 15-((this.draft[VIDEO_REFERENCE_FIELDS[kind]]||[]) as string[]).reduce((n,id)=>n+(this.sources.get(id)?.duration||0),0)}
-  pictures(favorite:boolean){return recentPictures(url=>this.request(url),favorite)}
+  pictures(){return recentPictures(url=>this.request(url))}
   private async describePicture(assetId:string){
     const id=this.pictureId,work=this.work;
     if(!id||!assetId||this.moves?.pictureText)return;
@@ -308,6 +327,7 @@ export class VideoSession {
   }
   async attach(role:Kind|'sourceId'|'lastSourceId'|'guideSourceId',body:{assetId?:string;dataUrl?:string;name?:string;trimStart?:number;trimEnd?:number}){
     if(!this.canEdit()||!this.owner)return;
+    if((role==='sourceId'||role==='lastSourceId')&&this.draft.mode==='text'&&!await this.start('image'))return;
     const ref=Object.hasOwn(VIDEO_REFERENCE_FIELDS,role),kind=ref?role as Kind:'image';
     if(ref&&(this.draft.mode!=='reference'||!canAddVideoReference(this.draft,kind)))throw Error(tr('referenceMultimodalLimit'));
     const length=Number(body.trimEnd)-Number(body.trimStart);
@@ -323,6 +343,11 @@ export class VideoSession {
       this.changed();
     });
   }
+  detach(key:'sourceId'|'lastSourceId'|'guideSourceId'){
+    if(!this.canEdit())return;
+    if(key==='sourceId')this.resetMoves();
+    this.draft[key]='';byPicture(this.draft,this.recipe);this.changed();
+  }
   /** Something sent here from another screen, or the settings of a take used again, begins a new work. */
   async handoff(kind:'image'|'settings'|'video',value:Incoming){
     if(this.locked)return false;
@@ -334,12 +359,6 @@ export class VideoSession {
       let title:string|undefined,picture='';
       if(kind==='video'){
         if(!value.assetId)return;
-        // An imported clip has no starting picture. Prefer a runnable text recipe
-        // for an untouched work, without changing a model the person chose.
-        if(!authoredVideo(this.work)&&this.recipe===initial(this.recipes)){
-          const text=this.recipes.filter(r=>r.modes?.includes('text')),model=text.find(ready)||text.find(r=>r.available);
-          if(model)work.draft=fresh(model);
-        }
         const name=title=String(value.name||tr('untitledVideo'));
         work.clip={source:{kind:'asset',assetId:value.assetId},name};
       }else if(kind==='image'){
@@ -353,6 +372,7 @@ export class VideoSession {
       }else{
         if(!value.settings||typeof value.settings.recipeId!=='string')return;
         work.draft=restoreVideoDraft(value.settings,this.recipes.find(r=>r.id===value.settings?.recipeId));work.random=false;
+        Object.assign(work.draft,{prompt:splitCamera(work.draft.prompt).prompt});work.camera=splitCamera(value.settings.prompt).camera;
         await this.restoreSources(work.draft,env,new Map());
       }
       if(await this.authorize(work.draft))return {work,title:title?.slice(0,160),picture};
@@ -435,7 +455,7 @@ export class VideoSession {
       if(!page||!current())return false;
       // The page may close before the answer to a request arrives. The run it started is still this work's.
       if(w.generationUncertain&&!this.submitting&&w.submittedAt){
-        const lost=seen.find(j=>!w.jobIds.includes(j.promptId)&&(j.submittedAt||'')>=w.submittedAt&&j.settings?.prompt===w.draft.prompt.trim());
+        const lost=seen.find(j=>!w.jobIds.includes(j.promptId)&&(j.submittedAt||'')>=w.submittedAt&&j.settings?.prompt===this.sent.trim());
         if(lost){this.accept(w,lost,w.environmentId);page.list.set(lost.promptId,lost)}
       }
       const {list,deleted,others}=page,hidden=new Set(w.hiddenJobIds);
@@ -472,14 +492,14 @@ export class VideoSession {
     this.peek=undefined;this.changed();
   }
   async run(){
-    if(this.reason)return;
+    if(this.reason||this.unfit)return;
     await this.exclusive(async()=>{
       const w=this.work,env=w.environmentId;
       if(!await this.refresh()||w!==this.work||env!==w.environmentId||this.running||!await this.authorize(w.draft))return;
       this.approved=w;
       const issue=this.setup();
       if(issue||!this.online)throw Error(issue||tr('unavailable'));
-      const body=composerExecutionRequest(w,{settings:w.draft,random:w.random,sourceEnvironmentId:this.owner});
+      const body=composerExecutionRequest(w,{settings:{...w.draft,prompt:this.sent},random:w.random,sourceEnvironmentId:this.owner});
       this.submitting=true;w.generationUncertain=true;w.submittedAt=new Date().toISOString();this.host.save(true);
       try{
         const reply=await this.request(route(env)+'/generate',body),job:Take=reply.job||reply,id=job.promptId||reply.prompt_id;
@@ -531,18 +551,50 @@ export class VideoSession {
   }
   private thinking?:AbortController;
   private readerId='';
-  cameras:{id:string;ko:string;en:string}[]=[];
   get working(){return !!this.thinking}
   cancel(){
     this.thinking?.abort();this.thinking=undefined;
     stopReading(this.ctx.fetcher||fetch,this.readerId);this.readerId='';this.repaint();
   }
-  async writers(){
-    const status=await this.request('/api/video/moves/status');
-    this.cameras=status.cameras||[];return status;
+  /** Who splits the line into moves: a connected AI, or the one of this computer. */
+  writers:{id:string;name?:string}[]=[];
+  writer='local';
+  async readWriters(){
+    this.writers=(await this.request('/api/video/moves/status')).paid||[];
+    const saved=this.ctx.storage?.getItem(writerKey);
+    this.writer=saved==='local'||this.writers.some(w=>w.id===saved)?saved!:this.writers[0]?.id||'local';this.repaint();
+  }
+  chooseWriter(id:string){
+    this.writer=id;
+    try{this.ctx.storage?.setItem(writerKey,id)}catch{this.storageError=true}
+    this.repaint();
   }
   get moves(){return this.work.moves as {line?:string;pictureText?:string;given?:string;plan?:MovePlan|null}|undefined}
   get plan(){const p=this.moves?.plan;return p?.prompt===this.draft.prompt?p:undefined}
+  /** What the person wrote. While it is split into moves, what is sent is the text of the moves. */
+  get words(){return this.plan&&this.moves?.line||this.draft.prompt}
+  write(text:string){
+    const m=this.moves;
+    this.draft.prompt=m?.plan&&text===m.line?m.plan.prompt:text;this.changed();
+  }
+  /** One sentence again. What was read from the picture stays. */
+  gather(){
+    if(!this.plan||!this.canEdit())return;
+    this.draft.prompt=this.words;this.work.moves={...this.moves,plan:null};this.changed();
+  }
+  /** The text the model receives. The moves carry the camera themselves. */
+  get sent(){return videoWorkPrompt(this.work)}
+  get camera(){return this.work.camera||this.plan?.camera||''}
+  // The moves carry their times and the camera in the text, so another length or camera writes it again, without any AI.
+  get unfit(){
+    const p=this.plan,upTo=(seconds:number)=>Math.min(20,seconds);
+    return !!p&&(upTo(p.seconds)!==upTo(this.draft.frames/this.draft.fps)||p.camera!==this.camera);
+  }
+  private fitting?:number;
+  private fit(){
+    clearTimeout(this.fitting);
+    if(this.unfit)this.fitting=window.setTimeout(()=>void this.motion('',undefined,true).catch(this.fail),350);
+  }
   get pictureId(){return this.draft.mode==='reference'?this.draft.referenceSourceIds?.[0]:this.draft.mode==='image'?this.draft.sourceId:''}
   resetMoves(){
     const original=this.moves?.line;
@@ -554,17 +606,19 @@ export class VideoSession {
     this.work.moves={...this.moves,[this.pictureId?'pictureText':'given']:text.slice(0,4000)};
     this.changed();
   }
-  async motion(line:string,brain:string,index?:number,camera?:string){
+  async motion(line:string,index?:number,refit=false){
     if(!this.canEdit()||this.working)return;
-    if(!line.trim()||line.length>600)throw Error(tr(line.trim()?'promptTooLong':'promptRequired'));
+    const brain=this.writer;
+    if(!refit&&!line.trim()||line.length>600)throw Error(tr(line.trim()?'promptTooLong':'promptRequired'));
     const own=this.thinking=new AbortController(),work=this.work,d=this.draft,before=d.prompt;
     const api=(suffix:string,body:object)=>this.request('/api/video/moves'+suffix,body,own.signal);
     const old=this.moves,way=d.mode==='text'?'text':'picture',seconds=d.frames/d.fps,id=this.pictureId;
     const current=()=>!own.signal.aborted&&this.work===work&&this.draft===d&&d.prompt===before&&this.pictureId===id&&seconds===d.frames/d.fps&&this.canEdit();
+    let failed=false;
     this.repaint();
     try{
       let plan=this.plan,picture=old?.pictureText||'';
-      if(index!==undefined||camera){
+      if(index!==undefined||refit){
         if(!plan)return;
         const moves=plan.moves.slice();
         let after=plan.after;
@@ -574,7 +628,7 @@ export class VideoSession {
           if(!current())return;
           moves[index]={en:result.en,ko:result.ko,extra:result.extra};after=result.after||after;
         }
-        const params={camera:camera||plan.camera,scene:plan.scene,first:plan.first,moves,after,sounds:plan.sounds,seconds};
+        const params={camera:this.camera,scene:plan.scene,first:plan.first,moves,after,sounds:plan.sounds,seconds};
         const result=await api('/compose',params);
         plan={...plan,...params,prompt:result.prompt,times:result.times};
       }else{
@@ -591,12 +645,14 @@ export class VideoSession {
             work.moves={...old,pictureText:picture};this.changed();
           }
         }
-        plan=await api('',{way,line:line.trim(),brain,seconds,camera:plan?.camera||'fixed',...(way==='picture'?{picture}:{given:old?.given||''})});
+        plan=await api('',{way,line:line.trim(),brain,seconds,camera:this.camera||'fixed',...(way==='picture'?{picture}:{given:old?.given||''})});
       }
       if(!current())return;
       if(!plan?.prompt?.trim()||plan.prompt.length>16000||!Array.isArray(plan.moves))throw Error(tr('unavailable'));
-      work.moves={...old,...(picture?{pictureText:picture}:{}),plan,way,line:index===undefined&&!camera?line:old?.line||''};
+      work.moves={...old,...(picture?{pictureText:picture}:{}),plan,way,line:index===undefined&&!refit?line:old?.line||''};
       d.prompt=plan.prompt;this.changed();
-    }finally{if(this.thinking===own)this.cancel()}
+    }catch(error){failed=true;throw error}
+    // Turned again while this one was being written: the answer was dropped, so the moves are fitted once more.
+    finally{if(this.thinking===own)this.cancel();if(!failed)this.fit()}
   }
 }

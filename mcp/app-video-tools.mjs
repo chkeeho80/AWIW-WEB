@@ -1,5 +1,6 @@
 import * as z from 'zod/v4';
 import { createHttpTool, readonlyHints, selectedFields } from './tool-support.mjs';
+import { videoWorkPrompt } from '../shared/video-cameras.js';
 import { videoContextWindowsSchema } from './composer-tools.mjs';
 
 const fail = (statusCode, message) => Object.assign(new Error(message), { statusCode });
@@ -53,10 +54,10 @@ export function createAppVideoTools(http){
   const readWork=async(workId,options)=>{const value=await http.request({path:works},options),item=value?.state?.items?.find(row=>row.id===workId&&!row.deletedAt);if(!item)throw fail(404,'The selected saved video work was not found.');return{value,item};};
   const change=async(workId,edit,options)=>{for(let attempt=0;;attempt++){const{value}=await readWork(workId,options),state=structuredClone(value.state),item=state.items.find(row=>row.id===workId);edit(item.snapshot);item.updatedAt=new Date().toISOString();
     try{return await http.request({method:'PUT',path:works,body:{revision:value.revision,state}},options);}catch(error){if((error.statusCode||error.status)!==409||attempt>=3)throw error;}}};
-  custom('work_generate','Generate the video of one saved video work with its own settings (snapshot.draft and random), as the Generate button of Create › Video does, and add the run to that work as its chosen take. Sources kept with another ComfyUI are copied to the executing one first. Follow the returned promptId with awiw_job_get and stop it with awiw_job_cancel; change settings with app_composer_work_save (kind video). This does not plan or create a Director film.'+recover,
+  custom('work_generate','Generate the video of one saved video work with its own settings (snapshot.draft, camera and random), as the Generate button of Create › Video does, and add the run to that work as its chosen take. Sources kept with another ComfyUI are copied to the executing one first. Follow the returned promptId with awiw_job_get and stop it with awiw_job_cancel; change settings with app_composer_work_save (kind video). This does not plan or create a Director film.'+recover,
     {...work,executionEnvironmentId:id.optional(),executionBinding:binding.optional()},effect('work-generate','none','Generate the exact saved video work.'),mutation,async(input,options)=>{
       const{item}=await readWork(input.workId,options),s=item.snapshot,environmentId=input.executionEnvironmentId||s.environmentId;if(!environmentId||!s.draft)throw fail(409,'This video work has no settings to generate with yet.');
-      const reply=await http.request({method:'POST',path:`${route({environmentId})}/generate`,body:{settings:s.draft,random:s.random!==false,sourceEnvironmentId:s.sourceEnvironmentId||s.environmentId,...selectedFields(input,['executionBinding'])}},options),job=reply?.job||reply,promptId=job?.promptId||reply?.prompt_id;
+      const reply=await http.request({method:'POST',path:`${route({environmentId})}/generate`,body:{settings:{...s.draft,prompt:videoWorkPrompt(s)},random:s.random!==false,sourceEnvironmentId:s.sourceEnvironmentId||s.environmentId,...selectedFields(input,['executionBinding'])}},options),job=reply?.job||reply,promptId=job?.promptId||reply?.prompt_id;
       if(!promptId)throw fail(502,'The Video owner did not return the started run. Read the current jobs before repeating.');
       await change(input.workId,row=>{row.jobIds=[...new Set([...(row.jobIds||[]),promptId])];row.jobEnvironments={...row.jobEnvironments,[promptId]:environmentId};row.selectedJobId=promptId;row.trim=null;},options);
       return bounded({workId:input.workId,environmentId,...selectedFields(job,['promptId','status','name'])});});

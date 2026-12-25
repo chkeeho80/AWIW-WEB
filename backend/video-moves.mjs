@@ -4,6 +4,7 @@
 import { isObject as plain } from './plain-values.mjs';
 import { referenceFor } from './reminique-assist.mjs';
 import { fail } from './app-error.mjs';
+import { VIDEO_CAMERAS as VIDEO_MOVE_CAMERAS } from '../shared/video-cameras.js';
 const PREFIX = '/api/video/moves';
 const PAID_NAMES = { claude: 'Claude', codex: 'Codex', grok: 'Grok', gemini: 'Gemini' };
 const text = (value, max) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -16,13 +17,6 @@ const movesSchema = { type: 'object', additionalProperties: false, required: ['m
   moves: { type: 'array', minItems: 3, maxItems: 3, items: moveSchema }, after: pairSchema, sounds: { type: 'array', minItems: 1, maxItems: 2, items: pairSchema } } };
 const lineEndSchema = { type: 'object', additionalProperties: false, required: ['en', 'things', 'afterEn', 'afterKo'], properties: { en: { type: 'string' }, things: { type: 'array', maxItems: 4, items: { type: 'string' } }, afterEn: { type: 'string' }, afterKo: { type: 'string' } } };
 const lineSchema = { type: 'object', additionalProperties: false, required: ['en', 'things'], properties: { en: { type: 'string' }, things: { type: 'array', maxItems: 4, items: { type: 'string' } } } };
-
-export const VIDEO_MOVE_CAMERAS = Object.freeze({
-  fixed: { en: 'The camera never moves.', ko: '움직이지 않는다' },
-  closer: { en: 'The camera slowly moves closer to the person.', ko: '천천히 다가간다' },
-  follow: { en: 'The camera slowly turns to follow where the person looks.', ko: '시선을 따라 천천히 돈다' },
-  around: { en: 'The camera slowly moves sideways around the person.', ko: '옆으로 천천히 돌아 나간다' },
-});
 
 const HAS_SYSTEM = `You list what a camera can see, for a short video that starts from this scene. Return JSON only:
 {"has":[{"en":string,"ko":string}],"place":{"en":string,"ko":string},"first":{"en":string,"ko":string}}

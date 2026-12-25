@@ -3,12 +3,15 @@ import {readMedia} from '../../../shared/read-media.js';
 import {stageIcon} from '../../parts/create/stage.ts';
 import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
+import {choices} from '../../parts/choices.ts';
+import {wheelSideways} from '../../parts/wheel-sideways.ts';
 import {koEn as k} from '../../../shared/i18n.js';
 import {VIDEO_REFERENCE_FIELDS,canAddVideoReference,moveVideoReference} from '../../../shared/video-references.js';
 import {videoText as tr,type Clip,type VideoSession} from '../../data/create-video.ts';
 
 type Kind='image'|'video'|'audio';
 const kinds:Kind[]=['image','video','audio'];
+const files:Record<Kind,RegExp>={image:/\.(png|jpe?g|webp|avif)$/i,video:/\.(mp4|webm|mov|m4v|mkv|avi)$/i,audio:/\.(wav|mp3|flac|ogg|oga|opus|m4a|aac)$/i};
 type Role=Parameters<VideoSession['attach']>[0];
 
 function pickerWords(kind:Kind,role:Role){
@@ -25,7 +28,6 @@ function pickerWords(kind:Kind,role:Role){
   };
   return (key:string,values?:Record<string,unknown>)=>labels[key]?tr(labels[key],values):undefined;
 }
-const value=(e:Event)=>(e.target as HTMLInputElement).value;
 export class VideoMedia {
   private s:VideoSession;
   private update:()=>void;
@@ -33,10 +35,10 @@ export class VideoMedia {
   private fileUrl='';
   private range?:{role:'video'|'audio';body:object;maximum:number};
   private loop=false;
-  private pictures?:Awaited<ReturnType<VideoSession['pictures']>>;
-  private recent?:Awaited<ReturnType<VideoSession['pictures']>>;
-  private reading=false;
-  private favorite=false;
+  /** The newest pictures of the Library, beside the places they can be put in. */
+  private recent:Awaited<ReturnType<VideoSession['pictures']>>=[];
+  /** The place the next picture goes to, when it is not the usual one. */
+  private aim:''|'lastSourceId'|'guideSourceId'='';
   private token=0;
   constructor(s:VideoSession,update:()=>void,root:ShadowRoot){this.s=s;this.update=update;this.root=root}
   get player(){return this.root.querySelector('video[data-player]') as HTMLVideoElement|null}
@@ -48,14 +50,14 @@ export class VideoMedia {
     this.player?.pause();this.s.choose(c);
   }
   stop(){
-    this.looking=false;this.pictures=undefined;this.token++;this.loop=false;this.player?.pause();this.release();
+    this.aim='';this.token++;this.loop=false;this.player?.pause();this.release();
     for(const d of this.root.querySelectorAll<HTMLDialogElement>('dialog[data-media][open]'))d.close();
   }
   private async pick(role:Role,file?:File){
     const s=this.s,d=s.draft,token=++this.token;
     const kind=role==='video'||role==='audio'?role:'image';
     const maximum=kind==='image'?16:kind==='video'?64:32;
-    if(file&&(file.size>maximum*1024**2||!(kind==='image'?/\.(png|jpe?g|webp|avif)$/i:kind==='audio'?/\.(wav|mp3|flac|ogg|oga|opus|m4a|aac)$/i:/\.(mp4|webm|mov|m4v|mkv|avi)$/i).test(file.name)))throw Error(tr(file.size>maximum*1024**2?'referenceMediaFileSize':'referenceMediaFileType',{max:maximum}));
+    if(file&&(file.size>maximum*1024**2||!files[kind].test(file.name)))throw Error(tr(file.size>maximum*1024**2?'referenceMediaFileSize':'referenceMediaFileType',{max:maximum}));
     const choice=file?null:await s.ctx.chooseAsset?.({mediaType:kind,words:pickerWords(kind,role)});
     if(!file&&(!choice||token!==this.token||s.draft!==d||!s.canEdit()))return;
     const asset=choice?selectedAsset(choice,kind):null;
@@ -70,110 +72,76 @@ export class VideoMedia {
       this.update();await Promise.resolve();this.root.querySelector<HTMLDialogElement>('[data-range]')?.showModal();
     }else await s.attach(role,body);
   }
-  private source(role:Role,label:string){
-    const s=this.s;
-    const pick=(file?:File)=>this.pick(role,file).catch(s.fail);
-    return html`<div class="source" @dragover=${(e:DragEvent)=>e.preventDefault()} @drop=${(e:DragEvent)=>{e.preventDefault();const file=e.dataTransfer?.files[0];if(file)void pick(file)}}>
-      <button type="button" @click=${(e:Event)=>((e.currentTarget as HTMLElement).nextElementSibling as HTMLInputElement).click()}>${label} ＋</button>
-      <input type="file" hidden data-source=${role} accept=${role==='video'?'video/*':role==='audio'?'audio/*':'image/*'}
-        @change=${(e:Event)=>{const el=e.target as HTMLInputElement;if(el.files?.[0])void pick(el.files[0]);el.value=''}}>
-      ${s.ctx.chooseAsset?html`<button @click=${()=>pick()}>${k('자산','Assets')}</button>`:nothing}</div>`;
+  async open(){
+    this.aim='';
+    try{this.recent=await this.s.pictures();this.update()}catch(e){this.s.fail(e)}
   }
-  closePictures(){
-    if(!this.pictures)return false;
-    this.token++;this.pictures=undefined;this.update();return true;
+  private get place():Role{
+    const {mode}=this.s.draft;
+    return mode==='reference'?this.aim==='guideSourceId'?this.aim:'image':this.aim==='lastSourceId'&&this.s.recipe?.supportsLastFrame?this.aim:'sourceId';
   }
-  private async browse(favorite=false){
-    const token=++this.token;
-    this.favorite=favorite;this.pictures=[];this.reading=true;this.update();
-    try{
-      const rows=await this.s.pictures(favorite);
-      if(token===this.token)this.pictures=rows;
-    }catch(e){if(token===this.token)this.s.fail(e)}
-    finally{if(token===this.token){this.reading=false;this.update()}}
-  }
-  /** The three newest pictures for the folded pile, read once per visit. */
-  async peek(){
-    if(this.recent)return;
-    this.recent=[];
-    try{this.recent=(await this.s.pictures(false)).slice(0,3);this.update()}catch{/* The words alone still open the strip. */}
-  }
-  pictureStrip(){
-    const s=this.s,role=s.draft.mode==='reference'?'image':'sourceId';
-    const shot=(id:string)=>'/api/gallery/images/'+encodeURIComponent(id)+'/thumbnail';
-    const file=(label:string)=>html`<button @click=${(e:Event)=>((e.currentTarget as Element).nextElementSibling as HTMLInputElement).click()}>${label}</button>
-      <input type="file" hidden accept="image/*" @change=${(e:Event)=>{
-        const input=e.target as HTMLInputElement,file=input.files?.[0];input.value='';
-        if(file){this.closePictures();void this.pick(role,file).catch(s.fail)}
-      }}>`;
-    if(!this.pictures)return html`<fieldset class="pile" ?disabled=${!s.canEdit()}>
-      <button @click=${()=>this.browse()}><span>${this.recent?.map(row=>html`<img alt="" src=${shot(row.id)}>`)}</span>
-        <b>${k('라이브러리에서 그림 고르기','Choose a picture from the Library')}</b></button>
-      ${file(k('또는 파일에서','or from a file'))}</fieldset>`;
-    return html`<fieldset class="picture-strip" ?disabled=${!s.canEdit()}>
-      <nav><button aria-pressed=${!this.favorite} @click=${()=>this.browse()}>${k('최근','Recent')}</button>
-      <button aria-pressed=${this.favorite} @click=${()=>this.browse(true)}>${k('즐겨찾기','Favorites')}</button><i></i>
-      ${s.ctx.chooseAsset?html`<button @click=${()=>{this.closePictures();void this.pick(role).catch(s.fail)}}>${k('라이브러리 전체 보기 →','Whole Library →')}</button>`:nothing}
-      ${file(k('파일에서','From a file'))}
-      <button @click=${()=>this.closePictures()}>${k('접기','Fold')}</button></nav>
-      ${this.pictures.length?html`<div>${this.pictures.map(row=>html`<button @click=${()=>{this.closePictures();void s.attach(role,{assetId:row.id}).catch(s.fail)}}>
-        <img loading="lazy" alt=${row.name||row.id} src=${shot(row.id)}></button>`)}</div>`:
-        html`<p role="status">${this.reading?'':this.favorite?k('즐겨찾기한 그림이 아직 없어요.','No favorite pictures yet.'):k('라이브러리에 그림이 아직 없어요.','The Library has no pictures yet.')}</p>`}
-    </fieldset>`;
-  }
-  /** Pictures, videos and sounds the next video starts from: small at the left of the words, all of them in their own sheet. */
-  private looking=false;
-  closeReferences(){
-    if(!this.looking)return false;
-    this.looking=false;this.update();return true;
+  /** A file goes where its kind belongs. */
+  file=(file:File)=>{
+    const kind=kinds.find(kind=>files[kind].test(file.name))||'image';
+    void this.pick(this.s.draft.mode==='reference'&&kind!=='image'?kind:this.place,file).then(()=>{this.aim='';this.update()}).catch(this.s.fail);
+  };
+  private async use(way:string){
+    const s=this.s,before=s.recipe,refs=way==='reference';
+    this.aim='';
+    if(await s.start(refs?way:s.pictureId?'image':'text')&&s.recipe!==before)
+      s.ctx.toast?.((refs?k('참고 그림을 받는 모델로 바꿨어요','Switched to a model that takes references'):k('첫 장면에서 시작하는 모델로 바꿨어요','Switched to a model that starts from a picture'))+' · '+s.recipe?.name.split(' · ')[0]);
   }
   private thumb(kind:Kind,id:string){
     const url=this.s.sources.get(id)?.url;
     return kind==='audio'||!url?html`<i>${stageIcon(kind==='audio'?'music':kind)}</i>`:
       kind==='video'?html`<video src=${url+'#t=0.01'} muted playsinline preload="metadata" aria-hidden="true"></video>`:html`<img src=${url} alt="">`;
   }
-  materials(before:()=>void){
+  private get used(){
     const d=this.s.draft;
-    if(d.mode==='text')return nothing;
-    const rows=(d.mode==='image'?[['image',d.sourceId],['image',d.lastSourceId]]:
+    return (d.mode==='text'?[]:d.mode==='image'?[['image',d.sourceId],['image',d.lastSourceId]]:
       [...kinds.flatMap(kind=>((d[VIDEO_REFERENCE_FIELDS[kind]]||[]) as string[]).map(id=>[kind,id])),['image',d.guideSourceId]]).filter(row=>row[1]) as [Kind,string][];
-    const label=d.mode==='image'?k('시작 그림','Starting picture'):k('레퍼런스','References');
-    return html`<button class="materials" title=${label} aria-label=${label+(rows.length?' · '+rows.length:'')} aria-expanded=${this.looking}
-      @click=${()=>{before();this.looking=!this.looking;this.update()}}>
-      ${rows.length?rows.slice(0,3).reverse().map(row=>html`<span>${this.thumb(...row)}</span>`):html`<span></span><span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor"><path d="M5 1v8M1 5h8"/></svg></span>`}
+  }
+  get empty(){return !this.used.length}
+  /** What the video starts from or looks at: a small hand of cards at the left of the words. */
+  cards(open:boolean,press:()=>void){
+    const rows=this.used,label=k('그림 넣기','Add pictures');
+    return html`<button class="cards" title=${label} aria-label=${label+(rows.length?' · '+rows.length:'')} aria-expanded=${open} @click=${press}>
+      ${rows.length?rows.slice(0,3).reverse().map(row=>html`<span>${this.thumb(...row)}</span>`):html`<span></span><span><svg viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M5 1v8M1 5h8"/></svg></span>`}
       ${rows.length>3?html`<b>${rows.length}</b>`:nothing}</button>`;
   }
-  description(placeholder:string){
-    const s=this.s;
-    return html`<input maxlength="4000" aria-label=${k('그림 설명','Picture description')} placeholder=${placeholder} ?disabled=${s.working||!s.canEdit()}
-      .value=${live(s.moves?.pictureText||'')} @change=${(e:Event)=>s.setDescription(value(e))}>`;
-  }
-  references(){
-    const s=this.s,d=s.draft;
-    if(!this.looking||d.mode==='text')return nothing;
-    const tile=(kind:Kind,id:string,remove:()=>void,move:unknown=nothing)=>html`<figure>${this.thumb(kind,id)}
-      <figcaption title=${s.sources.get(id)?.name||id}>${s.sources.get(id)?.name||id}</figcaption>
-      <nav>${move}<button title=${k('빼기','Remove')} aria-label=${k('빼기','Remove')} @click=${remove}>×</button></nav></figure>`;
-    const group=(title:string,count:string,tiles:unknown,add:unknown)=>html`<section><header><h4>${title} <small>${count}</small></h4>${add}</header><div>${tiles}</div></section>`;
-    const single=(key:'sourceId'|'lastSourceId'|'guideSourceId',title:string)=>group(title,'',
-      d[key]?tile('image',d[key]!,()=>{if(key==='sourceId')s.resetMoves();d[key]='';s.changed()}):nothing,this.source(key,d[key]?k('바꾸기','Replace'):k('파일에서','From a file')));
-    return html`<section class="settings-pane references" role="region" aria-label=${k('레퍼런스','References')}>
-      <header><strong>${d.mode==='image'?k('시작 그림','Starting picture'):k('레퍼런스','References')}</strong>
-        <button aria-label=${k('닫기','Close')} @click=${()=>this.closeReferences()}>×</button></header>
-      <fieldset ?disabled=${!s.canEdit()}>
-      ${d.mode==='image'?html`${single('sourceId',k('시작 이미지','First image'))}${s.recipe?.supportsLastFrame?single('lastSourceId',k('마지막 이미지','Last image')):nothing}`:
-        html`${kinds.map(kind=>{
-          const key=VIDEO_REFERENCE_FIELDS[kind],ids=(d[key]||[]) as string[],open=canAddVideoReference(d,kind);
-          return ids.length||open?group(tr(kind==='image'?'referenceImages':kind==='video'?'referenceVideos':'referenceAudios'),
-            tr('referenceCount',{count:ids.length,max:kind==='image'?9:3}),
-            ids.map((id,i)=>tile(kind,id,()=>{if(kind==='image'&&i===0)s.resetMoves();ids.splice(i,1);s.changed()},
-              ([-1,1] as const).map(n=>html`<button title=${n<0?k('앞으로','Earlier'):k('뒤로','Later')} aria-label=${n<0?k('앞으로','Earlier'):k('뒤로','Later')} ?disabled=${!ids[i+n]}
-                @click=${()=>{if(kind==='image'&&Math.min(i,i+n)===0)s.resetMoves();d[key]=moveVideoReference(ids,i,n);s.changed()}}>${n<0?'←':'→'}</button>`))),
-            open?this.source(kind,k('파일에서','From a file')):nothing):nothing;
-        })}${single('guideSourceId',k('가이드','Guide'))}
-        <label>${k('이미지 크기','Image size')} <select @change=${(e:Event)=>{d.refImageSize=value(e);s.changed()}}><option value="match">Match</option><option value="max" ?selected=${d.refImageSize==='max'}>Max</option></select></label>`}
-      ${s.pictureId?html`<label class="words">${k('첫 그림 설명','About picture 1')} ${this.description(k('그림에 무엇이 있는지','What is in the picture'))}</label>`:nothing}
-      </fieldset></section>`;
+  /** Unfolded in the composer: the places, and the newest pictures to put in them. */
+  tray(close:()=>void){
+    const s=this.s,d=s.draft,refs=d.mode==='reference',words=s.pictureId?s.moves?.pictureText:s.moves?.given;
+    const off=(act:()=>void)=>html`<button class="off" title=${k('빼기','Remove')} aria-label=${k('빼기','Remove')} @click=${act}>×</button>`;
+    const single=(key:'sourceId'|'lastSourceId'|'guideSourceId',label:string)=>html`<div class="slot" data-slot=${key} ?data-aim=${this.place===key}>
+      <button @click=${()=>{this.aim=key==='sourceId'||this.aim===key?'':key;this.update()}}>${d[key]?this.thumb('image',d[key]!):html`<i>＋</i>`}${label}</button>${d[key]?off(()=>s.detach(key)):nothing}</div>`;
+    const several=(kind:Kind,label:string)=>{
+      const key=VIDEO_REFERENCE_FIELDS[kind],ids=(d[key]||[]) as string[];
+      const turn=(i:number,n:-1|1)=>{if(kind==='image'&&Math.min(i,i+n)===0)s.resetMoves();d[key]=moveVideoReference(ids,i,n);s.changed()};
+      return html`${ids.map((id,i)=>html`<div class="slot" title=${s.sources.get(id)?.name||id}><div>${this.thumb(kind,id)}</div>${label} ${i+1}
+          ${ids.length>1?html`<span class="turn">${([-1,1] as const).map(n=>html`<button aria-label=${n<0?k('앞으로','Earlier'):k('뒤로','Later')} ?disabled=${!ids[i+n]} @click=${()=>turn(i,n)}>${n<0?'←':'→'}</button>`)}</span>`:nothing}
+          ${off(()=>{if(kind==='image'&&i===0)s.resetMoves();ids.splice(i,1);s.changed()})}</div>`)}
+        ${kind==='image'?ids.length?nothing:html`<div class="slot" ?data-aim=${this.place==='image'}><button @click=${()=>{this.aim='';this.update()}}><i>＋</i>${label}</button></div>`:
+          canAddVideoReference(d,kind)&&s.ctx.chooseAsset?html`<div class="slot"><button @click=${()=>void this.pick(kind).catch(s.fail)}><i>＋</i>${label}</button></div>`:nothing}`;
+    };
+    const accept=refs?kinds.filter(kind=>canAddVideoReference(d,kind)).map(kind=>kind+'/*').join():'image/*';
+    return html`<section class="tray"><header>
+        ${choices({label:k('그림을 어떻게 쓸까요','How to use the pictures'),value:refs?'reference':'image',disabled:!s.canEdit(),options:[{id:'image',label:k('첫 장면으로','As the first frame')},{id:'reference',label:k('참고로','As references')}],
+          onPick:way=>void this.use(way).catch(s.fail)})}
+        <span>${refs?k('얼굴, 옷, 장소를 닮게 만들어요','Keeps the face, the clothes and the place'):k('이 그림에서 영상이 시작돼요','The video starts from this picture')}</span><i></i>
+        ${s.ctx.chooseAsset?html`<button ?disabled=${!s.canEdit()} @click=${()=>void this.pick(this.place).then(()=>{this.aim='';this.update()}).catch(s.fail)}>${k('라이브러리 전체','Whole Library')}</button>`:nothing}
+        <button ?disabled=${!s.canEdit()} @click=${(e:Event)=>((e.currentTarget as Element).nextElementSibling as HTMLInputElement).click()}>${k('파일에서','From a file')}</button>
+        <input type="file" hidden accept=${accept} @change=${(e:Event)=>{const input=e.target as HTMLInputElement,file=input.files?.[0];if(file)this.file(file);input.value=''}}>
+        <button class="shut" aria-label=${k('닫기','Close')} @click=${close}>×</button></header>
+      <fieldset class="put" ?disabled=${!s.canEdit()}>
+        <div class="slots" @wheel=${wheelSideways}>${refs?html`${several('image',k('그림','Picture'))}${several('video',k('영상','Video'))}${several('audio',k('소리','Sound'))}${single('guideSourceId',k('첫 장면','First frame'))}`:
+          html`${single('sourceId',k('첫 장면','First frame'))}${s.recipe?.supportsLastFrame?single('lastSourceId',k('마지막 장면','Last frame')):nothing}`}</div>
+        ${this.recent.length?html`<div class="near" @wheel=${wheelSideways}>${this.recent.map(row=>html`<button title=${row.name||''} aria-label=${k('이 그림 쓰기','Use this picture')+(row.name?' · '+row.name:'')}
+          @click=${()=>{const place=this.place;this.aim='';void s.attach(place,{assetId:row.id}).catch(s.fail)}}><img loading="lazy" alt="" src=${'/api/gallery/images/'+encodeURIComponent(row.id)+'/thumbnail'}></button>`)}</div>`:nothing}
+      </fieldset>
+      ${s.pictureId||s.plan?html`<input class="say" maxlength="4000" aria-label=${s.pictureId?k('그림 설명','Picture description'):k('장면 설명','Scene description')} ?disabled=${s.working||!s.canEdit()}
+        placeholder=${s.pictureId?k('그림에 무엇이 있나요? 비워 두면 동작을 풀 때 읽어요','What is in the picture? Left empty, it is read when the line is split'):k('장면에 무엇이 있나요?','What is in the scene?')}
+        .value=${live(words||'')} @change=${(e:Event)=>s.setDescription((e.target as HTMLInputElement).value)}>`:nothing}</section>`;
   }
   private paintTime(v:HTMLVideoElement){
     if(v!==this.player)return;
