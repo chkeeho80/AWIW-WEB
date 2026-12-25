@@ -5,7 +5,9 @@ export type HomeKind='image'|'video'|'music'|'sfx'|'voice';
 export type LyricLine={text:string;section?:string;start:number;end:number;words?:{text:string;start:number;end:number}[]};
 export type Lyrics={timed?:boolean;lines:LyricLine[]};
 /** One result in Home's sky: made on Home, or an asset from the library. */
-export type SkyEntry={assetId:string;kind:HomeKind|'audio';idea:string;model:string;at:string;fromHome:boolean;name:string;lyrics?:Lyrics|null};
+export type SkyEntry={assetId:string;kind:HomeKind|'audio';idea:string;model:string;at:string;fromHome:boolean;name:string;lyrics?:Lyrics|null;
+  /** A sound: what it says (its title, the line of a song people remember, or its first words), who speaks and how, and its length. */
+  says?:string;by?:string;seconds?:number};
 export type Writer={kind?:string;name?:string};
 export type WriterOffer={token:string;medium?:string;reason?:string;recommended?:string;options:{id:string;kind:string;name?:string}[]};
 export type HomeModel={id:string;name?:string;owned?:boolean;missingBytes?:number;license?:string};
@@ -25,7 +27,7 @@ export type HomeJob={
   result?:{assetId:string;kind?:HomeKind;url?:string;lyrics?:Lyrics|null};
   review?:{checks?:{topic:string;actual?:number}[]}|null;intent?:unknown;
 };
-type Row={id:string;kind?:string;mediaType?:string;name?:string;file?:string;modified:string;availability?:string};
+type Row={title?:string;audioKind?:string;audioCreation?:{model?:string;hook?:string;description?:string};duration?:number;id:string;kind?:string;mediaType?:string;name?:string;file?:string;modified:string;availability?:string};
 
 const home=(path:string,body?:object,signal?:AbortSignal)=>appRequest('/api/home/'+path,{body,signal,cache:'no-store'});
 const images=(params:Record<string,string|number>,signal?:AbortSignal):Promise<{items?:Row[];total?:number}>=>
@@ -37,9 +39,13 @@ export const stopMaking=()=>home('stop',{});
 export const currentJob=async(signal:AbortSignal):Promise<HomeJob|null>=>(await home('job',undefined,signal)).job;
 
 const present=(row?:Row)=>!row?.availability||row.availability==='available';
-const mediaKind=(row:{kind?:string;mediaType?:string}):SkyEntry['kind']=>
-  (row.kind==='image'?'image':row.mediaType||row.kind||'image') as SkyEntry['kind'];
-const fromLibrary=(row:Row):SkyEntry=>({assetId:row.id,kind:mediaKind(row),idea:'',model:'',at:row.modified,fromHome:false,name:row.name||row.file||''});
+const SOUNDS:Record<string,SkyEntry['kind']>={music:'music',voice:'voice',radio:'voice'};
+const mediaKind=(row:{kind?:string;mediaType?:string;audioKind?:string}):SkyEntry['kind']=>
+  (row.kind==='image'?'image':SOUNDS[row.audioKind||'']||row.mediaType||row.kind||'image') as SkyEntry['kind'];
+/** What the library knows of a sound; nothing for a picture. */
+const soundOf=(row?:Row):Pick<SkyEntry,'says'|'by'|'seconds'>|undefined=>row?.audioCreation&&
+  {says:row.title||row.audioCreation.hook,by:[row.name,row.audioCreation.description].join(' '),seconds:row.duration};
+const fromLibrary=(row:Row):SkyEntry=>({assetId:row.id,kind:mediaKind(row),idea:'',model:row.audioCreation?.model||'',at:row.modified,fromHome:false,name:row.name||row.file||'',...soundOf(row)});
 
 /** The results of the sky, newest first: what Home made, then the library a page at a time until it runs out. */
 export function skyPages(signal:AbortSignal){
@@ -59,7 +65,7 @@ export function skyPages(signal:AbortSignal){
       const mine=((made.items||[]) as (Omit<SkyEntry,'at'>&{createdAt:string})[]).filter(row=>fresh(row.assetId)&&present(known.get(row.assetId)));
       return [
         ...mine.map((row):SkyEntry=>({assetId:row.assetId,kind:mediaKind(row),idea:row.idea||'',model:row.model||'',at:row.createdAt,
-          fromHome:true,name:known.get(row.assetId)?.name||'',lyrics:row.lyrics})),
+          fromHome:true,name:known.get(row.assetId)?.name||'',lyrics:row.lyrics,...soundOf(known.get(row.assetId))})),
         ...rows.filter(row=>present(row)&&fresh(row.id)).map(fromLibrary)];
     },
     async older(){

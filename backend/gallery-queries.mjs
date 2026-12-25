@@ -118,13 +118,15 @@ export function createGalleryQueries({ db, searchIndex, presenceIndex, isScannin
     if (audioInventoryCache?.revision === revision) return audioInventoryCache.rows;
     const saved=name=>hasAudioReceipts?`CASE WHEN json_valid(g.generation) THEN json_extract(g.generation,'$.${name}') END`:'NULL';
     const cached=name=>`CASE WHEN ${cachedAudioReady} THEN json_extract(i.metadata,'$.${name}') END`;
+    // A voice's speaker and direction have had other names in other models' recipes.
+    const either=names=>names.flatMap(name=>[saved('settings.'+name),cached('voice.settings.'+name)]).join();
     const audioScope=galleryMediaScope('audio');
     const rows = new Map(db.prepare(`SELECT i.id,${audioKindExpression} AS kind,
       COALESCE(${saved('settings.style')},${cached('music.settings.style')}) AS style,
-      COALESCE(${saved('settings.speaker')},${cached('voice.settings.speaker')}) AS speaker,
+      COALESCE(${either(['speaker','voice'])}) AS speaker,
       COALESCE(${saved('settings.lyrics')},${cached('music.settings.lyrics')}) AS lyrics,
       COALESCE(${saved('settings.text')},${cached('voice.settings.text')}) AS spokenText,
-      COALESCE(${saved('settings.instruct')},${cached('voice.settings.instruct')}) AS instruction,
+      COALESCE(${either(['instruct','direction','instruction'])}) AS instruction,
       COALESCE(${saved('settings.modelId')},${saved('settings.model')},${saved('recipeId')},${cached('voice.settings.modelId')},${cached('radio.settings.model')},${cached('music.settings.recipeId')}) AS model,
       ${hasAudioReceipts?"CASE WHEN json_valid(g.generation) THEN json_array_length(g.generation,'$.settings.cast') END":'NULL'} AS castCount
       FROM images i INDEXED BY images_presence_catalog ${hasAudioReceipts?'LEFT JOIN gallery_music_generations g ON g.image_id=i.id AND g.signature=i.signature':''}

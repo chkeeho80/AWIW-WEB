@@ -1,15 +1,19 @@
 import type {SkyEntry} from '../../data/home.ts';
 import {SkyEvents} from './events.ts';
+import {bodyOf,loudnessOf,type Loudness} from './sounds.ts';
+import type {SoundBody} from './sound-body.ts';
 import {clamp,glow,hash,isSound,seeded,type Lights,type Sprite,type Starlight} from './light.ts';
 import type {Memory} from './memory.ts';
 
 /** A result and its place in the sky. x and y are around the middle of the screen, z is how far away it is. */
-type Item=SkyEntry&{day:string;x:number;y:number;z:number;twinkle:number;sprite:Sprite;joined?:boolean;
-  element?:HTMLElement;seen:{x:number;y:number;radius:number;opacity:number};lit:number};
+export type Item=SkyEntry&{day:string;x:number;y:number;z:number;twinkle:number;sprite:Sprite;joined?:boolean;
+  element?:HTMLElement;seen:{x:number;y:number;radius:number;opacity:number;scale:number;unit:number};
+  /** A sound: how loud it is, once read, and what it looks like while it is in sight. */
+  loudness?:Loudness;reading?:boolean;body?:SoundBody;lit:number;hover:number};
 type Star={x:number;y:number;z:number;size:number;colour:string;glow:Starlight;phase:number;speed:number};
 type Glint={star:Star;from:number;life:number;size:number};
 type Parts={canvas:HTMLCanvasElement;stage:HTMLElement;front:HTMLElement;items:HTMLElement;marks:HTMLElement};
-type Hooks={lights:Lights;resized:(unit:number)=>void;nearEnd:()=>void;remember:()=>boolean;forgotten:()=>void};
+type Hooks={lights:Lights;signal:AbortSignal;resized:(unit:number)=>void;nearEnd:()=>void;remember:()=>boolean;forgotten:()=>void};
 type Spot={x:number;y:number;z:number;k:number;turnedX:number;turnedY:number};
 
 const DEPTH=9000;
@@ -39,6 +43,8 @@ export class Sky {
   busy=false;
   /** Something lies over the sky. */
   covered=false;
+  /** The sound that is open: its player draws it, and the sky falls quiet around it. */
+  heard?:Item;
   /** The question has moved up out of the middle. */
   up=false;
   width=1;
@@ -56,6 +62,8 @@ export class Sky {
   private moving=0;
   private dim=1;
   private question=1;
+  private quiet=0;
+  private reading=0;
   private readonly observer=new ResizeObserver(()=>this.resize());
 
   private readonly parts:Parts;
@@ -101,7 +109,7 @@ export class Sky {
       const i=this.items.length,random=seeded(hash(entry.assetId)),angle=.6+i*2.39996+(random()-.5)*.5,away=this.height*(.28+random()*.34);
       this.items.push({...entry,x:Math.cos(angle)*away*1.25,y:Math.sin(angle)*away*.8,z:this.start+i*this.gap,twinkle:random()*6,
         sprite:isSound(entry.kind)?kind[entry.kind].sprite:entry.fromHome?star.lime:random()<.5?star.blue:star.white,
-        seen:{x:0,y:0,radius:0,opacity:0},lit:1});
+        seen:{x:0,y:0,radius:0,opacity:0,scale:0,unit:this.unit},lit:0,hover:0});
     }
     this.keepInside();
   }
@@ -150,13 +158,14 @@ export class Sky {
     this.moving+=((travelling?1:0)-this.moving)*(travelling?.12:.035)*step;
     this.shift-=this.shift*.06*step;
     this.dim+=((this.busy?.3:1)-this.dim)*.04*step;
+    this.quiet+=(Number(!!this.heard&&this.covered)-this.quiet)*.1*step;
     const streak=Math.min(40,Math.abs(speed)/unit*1.2),calm=streak<=1.5;
     g.clearRect(0,0,width,height);
     g.globalCompositeOperation='lighter';
     this.drawStars(time,turn,streak,speed/unit);
     if(calm)this.drawGlints(time,turn,step);
     else this.glints=[];
-    for(const item of this.items)this.drawItem(item,time);
+    for(const item of this.items)this.drawItem(item,time,step);
     this.events.draw(g,{time,width,height,unit,turn,lights:this.hooks.lights,calm:!this.busy&&!this.covered&&calm&&this.still>20,
       taken:(x,y)=>this.items.some(({seen})=>seen.opacity>.15&&Math.hypot(x-seen.x,y-seen.y)<seen.radius+height*.04)});
     if(this.memory&&!this.memory.draw(g,time,unit,this.dim,this.hooks.lights)){this.memory=undefined;this.hooks.forgotten();}
@@ -191,12 +200,12 @@ export class Sky {
       g.globalAlpha=.9*swell;glow(g,lights.white,x,y,(3+6*swell)*size*u);
     }
   }
-  private drawItem(item:Item,time:number){
+  private drawItem(item:Item,time:number,step:number){
     const {g,width,height,unit}=this,{element,seen}=item,at=this.project(item.x,item.y,item.z+this.shift),passed=height*.11;
     if(!element)return;
     if(!at||at.far<passed){seen.opacity=0;element.style.opacity='0';element.style.pointerEvents='none';return;}
     const {x,y,k,far}=at,near=clamp((height*1.75-far)/(height*.55)),leaving=clamp((far-passed)/(height*.62-passed));
-    const light=(1-near*.85)*Math.min(1,(DEPTH*unit*1.6-far)/(4000*unit))*(1-this.question*.6);
+    const light=(1-near*.85)*Math.min(1,(DEPTH*unit*1.6-far)/(4000*unit))*(1-this.question*.6)*(1-this.quiet);
     if(light>.02){
       const radius=Math.max(6,67.2*k)*(.75+.25*Math.sin(time*1.7+item.twinkle));
       g.globalAlpha=light;glow(g,item.sprite,x,y,radius);
@@ -204,29 +213,31 @@ export class Sky {
     }
     // Results step aside for the question in the middle.
     const aside=clamp((Math.hypot((x-width/2)/(width*.25),(y-height/2)/(height*.36))-.8)/.3);
-    const opacity=near*leaving*(1-this.question*(1-aside))*this.dim;
-    Object.assign(seen,{x,y,radius:height*.168*k,opacity});
+    const opacity=near*leaving*(1-this.question*(1-aside))*this.dim*(1-this.quiet);
+    Object.assign(seen,{x,y,radius:height*.168*k,opacity,scale:k*1.05*unit,unit});
     Object.assign(element.style,{opacity:opacity.toFixed(3),pointerEvents:opacity>.4?'auto':'none',zIndex:String(Math.round(10000-far)),
       transform:`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-50%) scale(${(k*1.05).toFixed(4)})`});
     element.style.setProperty('--caption',clamp((height*1.2-far)/(height*.37)).toFixed(3));
-    if(opacity>.01&&isSound(item.kind))this.drawRibbon(item,k*1.05,time);
+    if(isSound(item.kind)&&item!==this.heard)this.drawSound(item,time,step);
   }
-  /** A sound has no picture: an aurora ribbon of its colour, brighter while the pointer rests on it. */
-  private drawRibbon(item:Item,scale:number,time:number){
-    const {g}=this,{x,y,opacity}=item.seen,size=this.unit*scale,length=200*size,seed=hash(item.assetId)%997,waves=4.5+seed%3;
-    item.lit+=((item.element!.matches(':hover')?1.7:1)-item.lit)*.15;
-    const light=opacity*item.lit;
-    g.globalAlpha=Math.min(1,light*.2);glow(g,item.sprite,x,y,length*.55,length*.3025);
-    g.strokeStyle=`rgb(${this.hooks.lights.kind[item.kind].rgb})`;
-    for(let strand=0;strand<5;strand++){
-      g.globalAlpha=Math.min(1,light*(.46-strand*.075));g.lineWidth=Math.max(.6,(2.8-strand*.45)*size*1.6);
-      g.beginPath();
-      for(let i=0;i<=48;i++){
-        const u=i/48,swell=Math.pow(Math.sin(Math.PI*u),1.3)*(.55+.45*Math.sin(time*.7+u*3+seed));
-        g.lineTo(x-length/2+u*length,y+Math.sin(u*waves+time*(1.1+strand*.17)+strand*.8+seed)*28*size*swell+(strand-2)*1.6*size);
-      }
-      g.stroke();
-    }
+  /** A sound has no picture. It is drawn as what it is, brighter and a little larger while the pointer rests on it. */
+  private drawSound(item:Item,time:number,step:number){
+    const {seen}=item;
+    if(seen.opacity<.01){item.body=undefined;item.lit=0;return;}
+    const body=this.bodyOf(item);
+    if(!body)return;
+    item.hover+=(Number(item.element!.matches(':hover'))-item.hover)*.12*step;
+    item.lit+=(1-item.lit)*.06*step;
+    body.draw(this.g,{...seen,scale:seen.scale*(1+.1*item.hover)},seen.opacity*item.lit*(1+.35*item.hover),time);
+  }
+  /** Its loudness is read when it first comes into sight, two at a time. */
+  private bodyOf(item:Item){
+    if(item.body)return item.body;
+    if(item.loudness)return item.body=bodyOf(item,item.loudness,this.hooks.lights);
+    if(item.reading||this.reading>1)return;
+    item.reading=true;this.reading++;
+    void loudnessOf(item,this.hooks.signal).then(loudness=>{item.loudness=loudness;this.reading--;});
+    return;
   }
   /** The days between the results, seen only while travelling. */
   get days(){return this.items.filter((item,i)=>i&&this.items[i-1]!.day!==item.day)}
@@ -245,8 +256,8 @@ export class Sky {
     const {front}=this.parts,{eye,height}=this,to=this.busy||this.still>40?1:clamp(1-eye/(height*.3));
     this.question+=(to-this.question)*(to>this.question?.045:.12)*step;
     const passing=eye<height*.3&&this.still<=40;
-    front.style.setProperty('--touch',this.question>.6?'auto':'none');
-    Object.assign(front.style,{opacity:this.question.toFixed(3),
+    front.style.setProperty('--touch',this.question*(1-this.quiet)>.6?'auto':'none');
+    Object.assign(front.style,{opacity:(this.question*(1-this.quiet)).toFixed(3),
       transform:this.up?'':`translate(-50%,-50%) scale(${(passing?1+eye/(height*.46):1+(1-this.question)*.35).toFixed(4)})`});
   }
 }

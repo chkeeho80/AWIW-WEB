@@ -12,11 +12,6 @@ export const rnd = (v:number) => { const x = Math.sin(v * 12.9898) * 43758.5453;
 export const spoken = (kind:Kind) => kind === 'voice' || kind === 'radio';
 const kindOf=(v:Track):Kind=>KINDS.find(k=>k===v.audioKind)||'other';
 
-// What a sound says: lyrics, the text read aloud, or the lines of a radio piece. Stage marks like [verse] are left out.
-export function soundWords(detail:TrackInfo) {
-  const m = detail?.metadata || {};
-  return String(m.music?.settings?.lyrics || m.voice?.settings?.text || (m.radio?.settings?.lines || []).map(line => (line.speaker ? line.speaker + ' — ' : '') + (line.text || '')).join('\n') || '');
-}
 export const firstLine = (text:string) => String(text).split(/\r?\n/).map(x => x.trim()).find(x => x && !/^[\[(].*[\])]$/.test(x)) || '';
 export function make(item:Track,i:number) {
     const k = kindOf(item), voice = spoken(k), h = rnd(i + 1), base = voice ? TEAL : GOLD;

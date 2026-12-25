@@ -17,8 +17,9 @@ export const skyStyle=css`
   .item.video::after{content:'';position:absolute;top:calc(10px*var(--unit));right:calc(10px*var(--unit));width:calc(22px*var(--unit));height:calc(22px*var(--unit));
     border-radius:50%;background:var(--mark-home-video);box-shadow:var(--shadow-home-video-mark)}
   .item.joined img{box-shadow:var(--shadow-home-joined)}
-  /* A sound is drawn on the canvas as a ribbon; this is where it is touched. */
-  .ribbon{display:block;width:calc(210px*var(--unit));height:calc(120px*var(--unit))}
+  /* A sound is drawn on the canvas; this is where it is touched. */
+  .sound{display:block;width:calc(230px*var(--unit));height:calc(170px*var(--unit))}
+  .sound~.caption b{display:inline-block;max-width:calc(360px*var(--unit));overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
   .caption{position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:12px;white-space:nowrap;font-size:var(--font-size-home-caption);color:var(--color-home-muted);opacity:var(--caption,0)}
   .item:hover .caption,.item:focus-visible .caption{opacity:1}
   .memory{z-index:var(--layer-home-memory)}
@@ -84,19 +85,22 @@ export const skyStyle=css`
     opacity:0;pointer-events:none;transition:opacity 1.2s var(--ease-home),transform 1.2s var(--ease-home)}
   .result.in{opacity:1;transform:translateX(-50%);pointer-events:auto}
   .result.away{transform:translateX(-50%) scale(.25);transition:opacity 1.3s ease-in,transform 1.3s cubic-bezier(.6,0,.4,1)}
+  .result.heard{inset:0;transform:none;transform-origin:50% 42%}
+  .result.heard.in{transition:opacity 1.2s var(--ease-home)}
+  .result.heard.away{transform:scale(.25)}
   .result img,video{display:block;max-width:70vw;border-radius:var(--radius-14);filter:drop-shadow(var(--shadow-home-result))}
   video{background:var(--color-home-video)}
   .meta{font-size:var(--font-size-home-caption);color:var(--color-home-muted);text-align:center;max-width:86vw}
   .meta p{margin:8px 0 0;color:var(--color-home-word-hover);max-width:640px}
   .links{display:flex;gap:24px;font-size:var(--font-size-home-word)}
   .links .main{color:var(--light);border-color:var(--light)}
-  .spoken{margin:0;max-width:min(60vw,calc(760px*var(--unit)));color:var(--color-home-lyric);font-size:var(--font-size-home-spoken);line-height:1.5}
   .review{margin-inline-start:14px;color:var(--color-home-review);white-space:nowrap;padding:4px 0}
   .review:hover{color:var(--color-home-review-hover)}
 
   .view{position:absolute;inset:0;z-index:var(--layer-home-view);display:grid;place-items:center;background:var(--color-home-veil);backdrop-filter:blur(10px);opacity:0;pointer-events:none;transition:opacity .5s}
   .view.in{opacity:1;pointer-events:auto}
-  .card{--player-width:min(60vw,640px);--wave-height:110px;--lyrics-width:100%;display:flex;flex-direction:column;align-items:center;gap:16px;max-width:80%;transform:scale(.92);transition:transform .6s var(--ease-home)}
+  .hearing{z-index:var(--layer-home-view)}
+  .card{display:flex;flex-direction:column;align-items:center;gap:16px;max-width:80%;transform:scale(.92);transition:transform .6s var(--ease-home)}
   .in .card{transform:none}
   .card img,.card video{display:block;max-height:70vh;max-width:70vw;height:auto;border-radius:var(--radius-14)}
   .card img{box-shadow:var(--shadow-home-card)}

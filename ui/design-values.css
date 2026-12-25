@@ -1034,13 +1034,13 @@
   --syn-time-7000: 7000ms;
 
   /* Home (ui/screens/home; moved from src/home-workspace.css, 2026-12-22). Each kind of result has its own light: its
-     galaxy, ribbon, player and links wear it. The canvases read the same values. */
+     galaxy, player and links wear it. The canvases read the same values. */
   --home-light-image: rgb(212 242 90);
   --home-light-video: rgb(255 170 90);
   --home-light-music: rgb(200 140 255);
   --home-light-sfx: rgb(100 230 210);
   --home-light-voice: rgb(255 180 170);
-  --home-light-audio: rgb(200 140 255);
+  --home-light-audio: rgb(100 230 210);
   --ease-home: cubic-bezier(.2, .8, .2, 1);
   --backdrop-home: radial-gradient(ellipse at 50% 55%, #0d0f18 0, #05060a 70%);
   --color-home-ink: #f2f2f0;
@@ -1261,6 +1261,7 @@ awiw-home-sky {
   --font-size-home-ask: calc(52px * var(--large));
   --font-size-home-day: calc(40px * var(--large));
   --font-size-home-field: calc(24px * var(--large));
+  --font-size-home-heard: calc(32px * var(--large));
   --font-size-home-spoken: calc(20px * var(--large));
   --font-size-home-said: calc(17px * var(--small));
   --font-size-home-lyric: calc(15px * var(--small));

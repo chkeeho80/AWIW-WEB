@@ -1,11 +1,15 @@
 import {original,thumbnail} from '../../data/library-media.ts';
-import type {HomeJob} from '../../data/home.ts';
+import type {HomeJob,SkyEntry} from '../../data/home.ts';
+import {getTrack} from '../../data/library-tracks.ts';
 import {isSound,type Lights} from './light.ts';
-import {soundPeaks} from './player.ts';
-import {imagePoints,soundPoints,type Point} from './points.ts';
+import type {Heard} from './player.ts';
+import {imagePoints,type Point} from './points.ts';
+import {bodyOf,loudnessOf} from './sounds.ts';
 
 /** Where a finished result comes to rest, and the dots the galaxy falls into there. */
-export type Landing={job:HomeJob;points:Point[];top:number;height:number;src:string;peaks:number[]};
+export type Landing={job:HomeJob;points:Point[];top:number;height:number;src:string;
+  /** A sound: its player's part, the time its dots are drawn for, and what the sky says of it. */
+  heard?:Heard;at?:number;sound?:Pick<SkyEntry,'says'|'by'|'seconds'>};
 type Sky={width:number;height:number};
 
 function fit({width,height}:Sky,w:number,h:number){
@@ -24,20 +28,22 @@ function firstFrame(src:string){
   });
 }
 export async function landingOf(job:HomeJob,sky:Sky,lights:Lights,signal:AbortSignal):Promise<Landing>{
-  const {assetId,url}=job.result!,unit=sky.height/1080;
+  const {assetId,url,lyrics}=job.result!;
   if(isSound(job.kind)){
-    // The dots gather exactly where the player's waveform will be.
-    const peaks=await soundPeaks(assetId,signal),wide=Math.min(sky.width*.5,760*unit),lead=80*unit;
-    const box={x:Math.round(sky.width/2-wide/2+lead),y:Math.round(sky.height*.44-75*unit),w:Math.round(wide-lead),h:Math.round(150*unit)};
-    return {job,peaks,src:'',height:0,top:box.y,points:soundPoints(peaks,box,`rgb(${lights.kind[job.kind].rgb})`)};
+    const line=job.kind==='voice'&&job.prompt||'',track=await getTrack(assetId,signal).catch(()=>undefined),voice=track?.metadata?.voice?.settings;
+    const sound={says:line,by:[voice?.voice,voice?.direction,voice?.instruction].join(' '),seconds:track?.duration||job.seconds};
+    const loudness=await loudnessOf({assetId,kind:job.kind,...sound},signal),body=bodyOf({assetId,kind:job.kind,...sound},loudness,lights);
+    // The dots gather in the shape the player goes on drawing.
+    const at=performance.now()/1000;
+    return {job,src:'',height:0,top:0,at,sound,heard:{body,loudness,line,lyrics},points:body.points(body.place(sky.width,sky.height,true),at)};
   }
   if(job.kind==='video'){
     const src=url||original(assetId),video=await firstFrame(src),box=fit(sky,video.videoWidth||16,video.videoHeight||9);
-    return {job,src,peaks:[],top:box.y,height:box.h,points:video.videoWidth?imagePoints(video,box):[]};
+    return {job,src,top:box.y,height:box.h,points:video.videoWidth?imagePoints(video,box):[]};
   }
   const image=new Image();
   image.src=url||thumbnail(assetId);
   await image.decode();
   const box=fit(sky,image.naturalWidth,image.naturalHeight);
-  return {job,src:image.src,peaks:[],top:box.y,height:box.h,points:imagePoints(image,box)};
+  return {job,src:image.src,top:box.y,height:box.h,points:imagePoints(image,box)};
 }

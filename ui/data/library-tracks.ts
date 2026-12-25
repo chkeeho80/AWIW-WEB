@@ -1,7 +1,7 @@
 import {appRequest} from '../../shared/app-request.js';
 import {collections,imagePath,type ImageDetail} from './library-media.ts';
 export type Medium='video'|'audio';
-type Settings={lyrics?:string;text?:string;lines?:{speaker?:string;text?:string}[];style?:string;instruction?:string;language?:string;seed?:number;model?:string;modelId?:string};
+type Settings={lyrics?:string;text?:string;lines?:{speaker?:string;text?:string}[];style?:string;instruction?:string;direction?:string;voice?:string;language?:string;seed?:number;model?:string;modelId?:string};
 type Generation={settings?:Settings;referenceSource?:unknown;source?:unknown};
 export type Timing={status:string;ready?:boolean;duration?:number;limit?:number;note?:string;lines?:{text:string;start:number;end:number}[]};
 export type Track=Pick<ImageDetail,'id'|'name'|'file'|'favorite'|'availability'|'annotation'|'path'> & {
@@ -84,10 +84,15 @@ export function watchTracks(media:Medium,signal:AbortSignal,current:()=>PickStat
   timer=window.setTimeout(tick,0);
   signal.addEventListener('abort',()=>clearTimeout(timer),{once:true});
 }
-export const waveform=(id:string,signal:AbortSignal):Promise<{peaks:number[]}>=>appRequest(imagePath(id)+'/waveform?bins=96',{signal,cache:'no-store'});
+export const waveform=(id:string,signal:AbortSignal,bins=96):Promise<{peaks:number[];duration:number}>=>appRequest(imagePath(id)+'/waveform?bins='+bins,{signal,cache:'no-store'});
 export const lyricTiming=(id:string,start:boolean,signal:AbortSignal):Promise<Timing>=>
   appRequest('/api/library/music/'+encodeURIComponent(id)+'/lyric-timing',{signal,method:start?'POST':'GET',cache:'no-store'});
 
+// What a sound says: lyrics, the text read aloud, or the lines of a radio piece. Stage marks like [verse] are left out.
+export function soundWords(detail:TrackInfo) {
+  const m = detail?.metadata || {};
+  return String(m.music?.settings?.lyrics || m.voice?.settings?.text || (m.radio?.settings?.lines || []).map(line => (line.speaker ? line.speaker + ' — ' : '') + (line.text || '')).join('\n') || '');
+}
 export const junk = /^(AWIW_)?[A-Za-z-]+(_[A-Za-z]+)?_?[0-9]+$/;
 export const cap = (text:string) => text.replace(/\b[a-z]/g, m => m.toUpperCase());
 // A sound is called by the title a person gave it, then a name that is not just a number, then the first line of its
