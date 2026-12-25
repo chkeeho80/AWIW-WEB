@@ -35,7 +35,8 @@ class EditVideo extends LitElement {
   get time(){return this.stage.time}
   get seconds(){
     const w=this.w,end=w.draft.trim.end??w.work.source.duration;
-    return Math.max(.01,Math.round(Math.min(4,end-Math.max(w.draft.trim.start,this.time))*100)/100);
+    const left=Math.min(4,end-Math.max(w.draft.trim.start,this.time));
+    return left<.1?Math.max(.01,Math.round(left*100)/100):Math.floor(left*10)/10;
   }
   async start(ctx:Context,restore=false){
     await this.updateComplete;
