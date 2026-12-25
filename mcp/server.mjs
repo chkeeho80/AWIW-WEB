@@ -130,7 +130,7 @@ export function createAwiwMcpServer({ http, profile, capabilities, actor: suppli
         if (['awiw_media_results_get','awiw_civitai_image_results_get'].includes(name)) return civitaiVisitResult(mediaResultEnvelope(data), http);
         if (name === 'awiw_media_analysis_part_get') return mediaAnalysisPartResult(data, input);
         if (name === 'awiw_app_postprocess_transform_preview') return imageTransformPreviewResult(data);
-        if (['awiw_image_output_preview', 'awiw_image_advanced_output_preview', 'awiw_image_edit_output_preview', 'awiw_video_output_preview'].includes(name)) return imageOutputPreviewResult(data, input);
+        if (['awiw_image_output_preview', 'awiw_image_advanced_output_preview', 'awiw_image_blend_cell_preview', 'awiw_image_edit_output_preview', 'awiw_video_output_preview'].includes(name)) return imageOutputPreviewResult(data, input);
         let image;
         if (name === 'awiw_asset_preview' && data?.preview) {
           const preview = data.preview;

@@ -11,10 +11,11 @@ import { t } from '../../shared/i18n.js';
 import {reportEngineError} from '../../shared/comfy-engine.js';
 import {readEnvironments} from './comfy-environments.ts';
 import '../../shared/locales/composer-image.js';
+import type {BlendRow} from './model-blend.ts';
 
 export const imageText = (key:string, values?:Record<string,unknown>) => t('composerImage.'+key, values);
 export type Draft = Omit<ReturnType<typeof restoreImageDraft>,'loras'> & {
-  remix?:Proof;replacementPrompt?:string;engine?:string;loras: {name:string;strengthModel:number;strengthClip:number}[]
+  remix?:Proof;replacementPrompt?:string;engine?:string;blend?:BlendRow[];fromCell?:boolean;loras: {name:string;strengthModel:number;strengthClip:number}[]
 };
 type Environment = { id:string; executionBinding?:object; name?:string };
 type ModelField = { selected?:string; choices?:string[]; label?:string; optional?:boolean; type?:string };
@@ -291,10 +292,29 @@ export class ImageSession {
       ...(edit?{purpose:'edit'}:{})},...this.jobs.filter(j=>j.promptId!==id)];
     return id;
   }
+  /** Materials kept by name alone get their words from the catalogue. */
+  async wordMaterials(){
+    const {work}=this;
+    if(!work.materials.some(row=>!row.text))return;
+    const choices=await this.materials();
+    work.materials=work.materials.map(row=>{
+      if(row.text)return row;
+      const found=choices[row.sourceType]?.find((item:MaterialChoice)=>item.id===row.sourceId);
+      if(!found)throw new Error(imageText('unavailable'));
+      return this.material(row.sourceType,found);
+    });
+  }
+  /** What is sent to be made: the draft with the words of its materials in the prompt. */
+  settings():Draft{
+    const {work}=this,settings=structuredClone(work.draft);
+    settings.prompt=composeImagePrompt(settings.prompt,work.materials);
+    if(this.recipe?.supportsNegativePrompt===false)settings.negativePrompt='';
+    return settings;
+  }
   async generate(validate:()=>boolean,admit?:()=>Promise<boolean>,round?:{
     parent:string;runId:string;candidates:{id:string;positivePrompt:string;title:string}[];
     picks:object[];reference?:{engine:string;sourceId:string;width:number;height:number;instructions:string[]};
-  }){
+  },sameSeed=false){
     // Only an explicit, ordinary generation can be queued behind an accepted job.
     const serial=!!(admit||round);
     if(this.submissionBlocked||(serial&&this.running)||this.loading||this.peek||(!round?.reference&&!this.ready)||!validate())return;
@@ -330,20 +350,10 @@ export class ImageSession {
         }
         return work.selectedId;
       }
-      if(work.materials.some(row=>!row.text)){
-        const choices=await this.materials();
-        work.materials=work.materials.map(row=>{
-          if(row.text)return row;
-          const found=choices[row.sourceType]?.find((item:MaterialChoice)=>item.id===row.sourceId);
-          if(!found)throw new Error(imageText('unavailable'));
-          return this.material(row.sourceType,found);
-        });
-      }
+      await this.wordMaterials();
       if(admit && (!await admit()||signal.aborted||!validate()))return;
-      const settings=structuredClone(work.draft);
-      settings.prompt=composeImagePrompt(settings.prompt,work.materials);
-      if(this.recipe?.supportsNegativePrompt===false)settings.negativePrompt='';
-      if(work.random)settings.generation.seed=crypto.getRandomValues(new Uint32Array(1))[0];
+      const settings=this.settings();
+      if(work.random&&!sameSeed)settings.generation.seed=crypto.getRandomValues(new Uint32Array(1))[0];
       const proof=work.remix.appliedProof;
       const id=await this.submit({settings,...(proof?{remix:proof}:{})},settings);
       if(work.materials.length)work.materialRuns[id]={prompt:work.draft.prompt,materials:structuredClone(work.materials)};

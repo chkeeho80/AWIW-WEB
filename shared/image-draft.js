@@ -1,5 +1,6 @@
 import { datedOutputFolder } from './generation-output-folders.js';
 import { localDateKey } from './local-day.js';
+import { blendOf } from './model-blend.js';
 
 export function imageOutputDestination(root, subfolder, template, fallback) {
   const automatic = template ? template.replace('%date:yyyy-MM-dd%',localDateKey(Date.now())) : datedOutputFolder('image','…');
@@ -37,7 +38,8 @@ export function restoreImageDraft(value) {
   for (const key of ['includeRefiner','includeUpscale']) if (typeof value[key] === 'boolean') base[key] = value[key];
   for (const group of ['generation','output','refiner','upscale']) if (value[group] && typeof value[group] === 'object') for (const key of Object.keys(base[group])) if (typeof value[group][key] === typeof base[group][key]) base[group][key] = value[group][key];
   if (Array.isArray(value.loras)) base.loras=value.loras.filter(row=>row&&typeof row.name==='string').slice(0,64).map(row=>({name:row.name,strengthModel:Number.isFinite(row.strengthModel)?row.strengthModel:1,strengthClip:Number.isFinite(row.strengthClip)?row.strengthClip:1}));
-  return base;
+  const blend=blendOf({blend:value.blend,modelName:base.modelName});
+  return blend?{...base,blend,...(value.fromCell===true?{fromCell:true}:{})}:base;
 }
 export const authoredCreation=value=>Boolean(value.draft?.prompt?.trim()||value.draft?.negativePrompt?.trim()||value.draft?.loras?.length||value.materials?.length||value.jobIds?.length);
 export function hasLegacyImage(saved){
@@ -54,7 +56,7 @@ export function chooseImageRecipe(draft,recipes,id){
     // User styles remain; reopening saved work never calls this conversion.
     if(previous?.id!==id)draft.loras=draft.loras.filter(row=>!previousRequired.has(normalized(row.name)));
     if(r?.requiredLoras?.length)draft.loras=[...r.requiredLoras.map(row=>({...row})),...draft.loras.filter(row=>!nextRequired.has(normalized(row.name)))];
-    draft.recipeId=id;
+    draft.recipeId=id;delete draft.blend;delete draft.fromCell;
     if(r){const d=r.defaults||{};draft.width=d.width||1024;draft.height=d.height||1024;Object.assign(draft.generation,d);delete draft.generation.width;delete draft.generation.height;for(const key of modelKeys)draft[key]=r.modelFields?.[key]?.selected||'';}
 }
 

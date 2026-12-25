@@ -2,7 +2,7 @@
   "contract_version": 19,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.12",
+    "version": "0.1.13",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -12,7 +12,7 @@
       "component_adaptation": "none",
       "native_registration": "canonical_factory_inventory",
       "single_public_surface": true,
-      "registered_node_count": 23,
+      "registered_node_count": 24,
       "registered_nodes": [
         {
           "node_id": "Anythingwhatiwant_GenerationArchive",
@@ -197,6 +197,14 @@
           "factory": "create_rtx_video_upscale",
           "display_name": "RTX Video Upscale",
           "visibility": "public"
+        },
+        {
+          "node_id": "Anythingwhatiwant_ModelBlendCells",
+          "component": "ModelBlendCells",
+          "module": ".nodes.model_blend_cells",
+          "factory": "create_model_blend_cells",
+          "display_name": "Model Blend Cells",
+          "visibility": "internal"
         }
       ]
     },
@@ -2910,6 +2918,61 @@
           "output_node": false,
           "module": "nodes.rtx_video_upscale",
           "factory_name": "create_rtx_video_upscale"
+        }
+      ],
+      "api": [],
+      "copy_state": null,
+      "persistence": []
+    },
+    {
+      "name": "ModelBlendCells",
+      "official_name": "Model Blend Cells",
+      "kind": "node",
+      "backend_module": "features.ModelBlendCells",
+      "documentation": "docs/nodes/model_blend_cells.md",
+      "feature_dependencies": [],
+      "nodes": [
+        {
+          "id": "Anythingwhatiwant_ModelBlendCells",
+          "visibility": "internal",
+          "display_name": "Model Blend Cells",
+          "implementation_api": "native_v3",
+          "factory": "nodes.model_blend_cells:create_model_blend_cells",
+          "workflow_values": "concrete_inputs",
+          "inputs": {
+            "required": {
+              "model": "MODEL",
+              "model_2": "MODEL",
+              "positive": "CONDITIONING",
+              "negative": "CONDITIONING",
+              "vae": "VAE",
+              "latent_image": "LATENT",
+              "cells": "STRING",
+              "run": "STRING",
+              "seed": "INT",
+              "steps": "INT",
+              "cfg": "FLOAT",
+              "sampler_name": "COMBO",
+              "scheduler": "COMBO"
+            },
+            "optional": {
+              "model_3": "MODEL"
+            },
+            "hidden": {},
+            "socketless": [],
+            "force_input": [],
+            "advanced": []
+          },
+          "outputs": {
+            "types": [],
+            "names": []
+          },
+          "function": "execute",
+          "category": "_internal/Anythingwhatiwant",
+          "output_node": true,
+          "dev_only": true,
+          "module": "nodes.model_blend_cells",
+          "factory_name": "create_model_blend_cells"
         }
       ],
       "api": [],

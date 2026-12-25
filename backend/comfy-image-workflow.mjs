@@ -4,11 +4,12 @@ import { patchWirelessInputs, WIRELESS_SELECTION_PROPERTY } from '../resources/a
 import { validatePrompt } from './comfy-workflows.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { fail as appFail } from './app-error.mjs';
+import { blendChosen, blendRows, cellSize } from '../shared/model-blend.js';
 
 const PREFIX = 'Anythingwhatiwant_';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
 const settingKeys = new Set(['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'clipName1', 'clipName2', 'vaeName',
-  'generation', 'loras', 'output', 'includeRefiner', 'refiner', 'includeUpscale', 'upscale']);
+  'generation', 'loras', 'output', 'includeRefiner', 'refiner', 'includeUpscale', 'upscale', 'blend', 'fromCell']);
 // Mirrors Upscale Studio's native capability gate. These are node
 // dependencies, not an alternate upscale recipe; native execution still owns it.
 const upscaleDependencies = ['UNETLoader', 'VAELoader', 'ImageScaleBy', 'ImageFromBatch', 'ImageBatch', 'SeedVR2Preprocess',
@@ -286,6 +287,10 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
   if (recipe.setupRequired && Object.entries(recipe.modelFields).some(([key, field]) => !settings[key] || !field.choices.includes(settings[key]))) {
     throw withComposerHint(fail(recipe.reasonCode || 'invalid_model', recipe.setupReason), recipe, 'setupReason');
   }
+  if (settings.blend !== undefined && !blendChosen(blendRows(settings.blend)))
+    throw fail('invalid_blend', 'Mix two or three different models of one family, with whole shares that make ten.');
+  if (settings.fromCell !== undefined && (typeof settings.fromCell !== 'boolean' || settings.fromCell && !settings.blend))
+    throw fail('invalid_blend', 'Only a picture of mixed models can grow from the small one of its ratio.');
   try { validateRecipeInputs(settings); }
   catch (error) { error.statusCode ??= 400; throw error; }
   const upscaleDefinitions = definitionsOf(schemas[`${PREFIX}UpscaleStudio`]);
@@ -309,6 +314,7 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
   let built;
   try {
     built = buildRecipe({ ...prepared, snapshot: source, useRefiner: prepared.includeRefiner, useUpscale: prepared.includeUpscale,
+      ...(prepared.fromCell ? { cell: cellSize(prepared) } : {}),
       createNode: type => createSchemaNode(type, schemas) });
     const prompt = Object.fromEntries(built.nodes.map(node => [String(node.id), {
       class_type: node.type,
@@ -328,7 +334,7 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
     rememberWirelessSources(graph, patched);
     const normalized = { ...prepared, modelName: built.settings.modelName, clipName1: built.settings.clipName1,
       clipName2: built.settings.clipName2, vaeName: built.settings.vaeName, output: built.settings.output,
-      loras: structuredClone(built.settings.loras),
+      loras: structuredClone(built.settings.loras), ...(built.settings.blend ? { blend: built.settings.blend } : {}),
       refiner: built.settings.refiner ?? undefined,
       upscale: built.settings.upscale ? { target: built.settings.upscale.target,
         tileSize: built.settings.upscale.tileSize, tileOverlap: built.settings.upscale.tileOverlap } : undefined };

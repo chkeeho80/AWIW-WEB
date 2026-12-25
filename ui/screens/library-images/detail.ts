@@ -1,6 +1,8 @@
 import {html,svg,nothing} from 'lit';
 import {keyed} from 'lit/directives/keyed.js';
-import {koEn as L} from '../../../shared/i18n.js';
+import {koEn as L,t} from '../../../shared/i18n.js';
+import '../../../shared/locales/model-blend.js';
+import {blendText} from '../../../shared/model-blend.js';
 import {original,thumbnail,pictureRecord,changePicture,type Shelves,type ImageDetail} from '../../data/library-media.ts';
 import {clamp,H,modelLabel,pictureDay,type Picture,type View} from './camera.ts';
 import type {FileActions} from '../../parts/library/file-actions.ts';
@@ -188,11 +190,13 @@ export class Detail {
   }
 
   private settings(d:ImageDetail,negative:string){
+    const blend=d.blend&&blendText(d.blend);
     const list=(d.metadata?.parameters||[]).filter(p=>p?.label&&p.label.toLowerCase()!=='size'&&p.value!==''&&p.value!=null);
     const bytes=Number(d.size)||0,size=bytes>=1048576?(bytes/1048576).toFixed(1)+' MB':bytes?Math.round(bytes/1024)+' KB':'';
     const file=[d.format?.toUpperCase(),size,d.hasWorkflow||d.summary?.hasWorkflow?L('워크플로 있음','Has workflow'):'',d.path].filter(Boolean).join(' · ');
     return html`<section data-lt-set style="--d:.1s">
-      <h2><em>${L('만든 설정','Settings')}</em>${list.length?'':' · '+L('이 그림에는 기록된 설정이 없어요','none recorded in this picture')}</h2>
+      <h2><em>${L('만든 설정','Settings')}</em>${list.length||blend?'':' · '+L('이 그림에는 기록된 설정이 없어요','none recorded in this picture')}</h2>
+      ${blend?html`<p class="lt-neg" title=${blend}><b>${t('modelBlend.name')}</b>${blend}</p>`:nothing}
       ${list.length?html`<div class="lt-params">${list.map(p=>html`<span><b>${p.label}</b>${p.value}</span>`)}</div>`:nothing}
       ${negative?html`<p class="lt-neg" title=${negative}><b>${L('빼는 것','Negative')}</b>${negative}</p>`:nothing}
       <p class="lt-path" title=${d.path||''}><b>${L('파일','File')}</b>${file}</p>

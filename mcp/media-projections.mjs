@@ -8,7 +8,7 @@ export function imagePreviewGeneration(record) {
   if (!settings) return undefined;
   const result = { kind: record.kind, evidence: record.settingsEvidence === 'retained-composer-save-receipt'
     || record.evidence === 'retained-composer-save-receipt' ? 'retained-composer-save-receipt' : 'recorded-authoring-settings' };
-  const fields = ['recipeId', 'modelName', 'clipName1', 'clipName2', 'vaeName', 'width', 'height', 'prompt', 'negativePrompt',
+  const fields = ['recipeId', 'modelName', 'blend', 'fromCell', 'clipName1', 'clipName2', 'vaeName', 'width', 'height', 'prompt', 'negativePrompt',
     'engine', 'operation', 'replacementPrompt', 'scenePrompt', 'steps', 'seed', 'controlStrength', 'maskExpansion', 'feather', 'contextPadding'];
   for (const key of fields) if (settings[key] !== undefined && settings[key] !== '') result[key] = settings[key];
   for (const key of ['seed', 'steps', 'cfg', 'sampler', 'scheduler']) {

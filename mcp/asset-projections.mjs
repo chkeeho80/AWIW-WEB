@@ -1,3 +1,5 @@
+import { blendRows } from '../shared/model-blend.js';
+
 const object = value => value && typeof value === 'object' && !Array.isArray(value);
 const id = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(value) ? value : undefined;
 const text = (value, max = 400) => typeof value === 'string' ? value.replaceAll('\0', '').slice(0, max) : undefined;
@@ -62,7 +64,8 @@ export function assetSettings(value, kind) {
   const strings = names => Object.fromEntries(names.filter(key => typeof value[key] === 'string').map(key => [key, text(value[key], key === 'lyrics' ? 50000 : key === 'referenceText' ? 3000 : ['prompt', 'negativePrompt', 'text', 'style'].includes(key) ? 16000 : 500)]));
   const models = names => Object.fromEntries(names.filter(key => model(value[key]) !== undefined).map(key => [key, value[key]]));
   if (kind === 'image') return { ...strings(['recipeId', 'prompt', 'negativePrompt']), ...dimensions,
-    ...models(['modelName', 'clipName1', 'clipName2', 'vaeName']), generation: fields(value.generation, ['sampler', 'scheduler'], ['seed', 'steps', 'cfg']) };
+    ...models(['modelName', 'clipName1', 'clipName2', 'vaeName']), generation: fields(value.generation, ['sampler', 'scheduler'], ['seed', 'steps', 'cfg']),
+    ...(blendRows(value.blend)?.every(row => model(row.name) !== undefined) ? { blend: blendRows(value.blend), ...(value.fromCell === true ? { fromCell: true } : {}) } : {}) };
   if (kind === 'video') return { ...strings(['recipeId', 'prompt', 'negativePrompt', 'samplingProfileId', 'decodingProfileId', 'mode', 'memoryMode']), ...dimensions,
     ...fields(value, [], ['seed', 'steps', 'cfg', 'frames', 'fps'], ['generateAudio']),
     ...(object(value.models) ? { models: Object.fromEntries(['primary', 'secondary', 'textEncoder', 'projection', 'vae', 'audioVae', 'videoDecoder']

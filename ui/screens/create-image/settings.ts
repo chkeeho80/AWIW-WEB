@@ -6,6 +6,7 @@ import {loraKey,modelStem,normalizeName as normalized,validName} from '../../../
 import {live} from 'lit/directives/live.js';
 import {koEn} from '../../../shared/i18n.js';
 import {chooseImageShape, imageModelFields,manualTileSize,imageOutputDestination} from '../../../shared/image-draft.js';
+import {blendWith} from '../../../shared/model-blend.js';
 import {cleanupPrompt} from '../../../shared/prompt-cleanup.js';
 import {insertPromptTriggers} from '../../../shared/composer-prompt-tools.js';
 import {direction,type WorkControls} from '../../data/creation-context.ts';
@@ -38,6 +39,9 @@ export class ImageSettings {
   }
   clear(){this.picker.reset();this.undo=undefined;this.manual=false}
   modelLabel(s:ImageSession){return this.models.title(this.making(s,()=>{}))}
+  /** Model files by the names the chooser shows for them. */
+  fileLabels(files:string[]){return this.models.names(files)}
+  get modelList(){return this.models.list}
   private plainLabel(s:ImageSession){
     const r=s.recipe;
     return (r?.modelSelection&&s.draft.modelName&&modelStem(s.draft.modelName))||r?.name||r?.label||st(s.asked?'noModel':'filmChecking');
@@ -52,7 +56,7 @@ export class ImageSettings {
         if(s.draft!==d||s.busy||!choice.recipe)return;
         this.controls().invalidate();
         if(choice.recipe!==d.recipeId)s.choose(choice.recipe);
-        if(choice.file&&(s.recipe?.modelFields?.modelName||s.recipe?.modelSelection))d.modelName=choice.file;
+        if(choice.file&&(s.recipe?.modelFields?.modelName||s.recipe?.modelSelection)){d.modelName=choice.file;if(d.blend)d.blend=blendWith(d.blend,0,choice.file)}
         g.steps=values.steps??choice.steps??g.steps;g.cfg=values.cfg??choice.cfg??g.cfg;
         const own=(choice.loras||[]).map(({name,strengthModel=1})=>({name,strengthModel,strengthClip:strengthModel})),kept=choice.preset?d.loras.filter(row=>s.recipe?.requiredLoras?.some(need=>normalized(need.name)===normalized(row.name))):d.loras;
         d.loras=[...kept,...[...own,...loras.map(name=>({name,strengthModel:1,strengthClip:1}))].filter(row=>!kept.some(have=>normalized(have.name)===normalized(row.name)))];

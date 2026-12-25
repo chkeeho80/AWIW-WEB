@@ -16,10 +16,11 @@ const box = value => select(value, [], ['x', 'y', 'width', 'height']);
 const model = value => select(value, ['id', 'modelId', 'name', 'provider', 'compatibility'], [], ['ready', 'available', 'canAnalyze', 'canRemix', 'experimental']);
 const controls = value => ({...select(value, [], ['maskExpansion', 'feather', 'contextPadding']),...(value?.contextPadding===null?{contextPadding:null}:{})});
 export function nativeImageSettings(value) {
-  const result = { ...composerSettings(value), ...select(value, ['recipeId'], [], ['includeRefiner', 'includeUpscale']) };
+  const result = { ...composerSettings(value), ...select(value, ['recipeId'], [], ['includeRefiner', 'includeUpscale', 'fromCell']) };
   for (const key of ['modelName', 'clipName1', 'clipName2', 'vaeName']) if (nativeChoice.safeParse(value?.[key]).success) result[key] = value[key];
   if (value?.generation) result.generation = select(value.generation, ['sampler', 'scheduler'], ['seed', 'steps', 'cfg']);
   if (Array.isArray(value?.loras)) result.loras = list(value.loras, row => nativeChoice.safeParse(row?.name).success ? { name: row.name, ...select(row, [], ['strengthModel', 'strengthClip']) } : undefined, 64);
+  if (Array.isArray(value?.blend)) result.blend = list(value.blend, row => nativeChoice.safeParse(row?.name).success ? { name: row.name, ...select(row, [], ['share']) } : undefined, 3);
   if (value?.refiner) result.refiner = select(value.refiner, ['mode'], ['strength']);
   if (value?.upscale) result.upscale = select(value.upscale, ['target'], ['tileSize', 'tileOverlap']);
   if (value?.output) result.output = select(value.output, ['format'], ['quality', 'pngCompression'], ['embedWorkflow']);
@@ -49,6 +50,7 @@ export function nativeImageCatalog(value, input) {
 }
 export const nativeImageJob = (value, input) => ({ ...imageJob(value, input), ...(value?.settings ? { settings: nativeImageSettings(value.settings) } : {}) });
 export const nativeImagePrepared = value => ({ ...select(value, ['recipeId'], [], ['prepared']), settings: nativeImageSettings(value?.settings) });
+export const nativeBlendCells = value => ({ ...select(value, ['promptId', 'status', 'error'], ['drawn']), cells: list(value?.cells, cell => typeof cell === 'string' ? cell.slice(0, 8) : undefined, 66), ...(value?.settings ? { settings: nativeImageSettings(value.settings) } : {}) });
 export function nativeComposerSettings(value) {
   return { ...composerSettings(value),...controls(value), ...select(value, ['sourceId', 'generationMode', 'referenceSourceId', 'maskId', 'effectiveMaskId', 'preparedId']),
     ...(value?.outputSize ? { outputSize: select(value.outputSize, [], ['width', 'height']) } : {}),

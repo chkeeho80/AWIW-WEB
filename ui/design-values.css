@@ -107,6 +107,9 @@
   --shadow-video: inset 0 0 0 1px rgb(242 242 240 / .09),0 40px 90px rgb(0 0 0 / .45);
   --radius-film: 18px;
   --font-size-film: clamp(22px,2.2vw,30px);
+  /* A blend (ui/parts/create/blend-field.ts): the light of its three models, and the shares beside them. */
+  --blend-first: #8fb0e8; --blend-second: #e8b08f; --blend-third: #a9c9a0;
+  --font-size-blend-share: 34px;
   --create-warning: #ffbb68;
   --create-sheet: linear-gradient(160deg,#1d1b21,#141619);
   --shadow-create-sheet: 0 44px 100px rgb(0 0 0 / .55), 0 0 0 1px rgb(255 255 255 / .07);

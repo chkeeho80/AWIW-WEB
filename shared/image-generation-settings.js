@@ -1,3 +1,5 @@
+import {blendChosen,blendOf} from './model-blend.js';
+
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const text=(value,max=1024)=>typeof value==='string'&&value.length<=max;
 
@@ -14,6 +16,8 @@ export function imageGenerationSettings(record){
   if(['includeRefiner','includeUpscale'].some(key=>value[key]!==undefined&&typeof value[key]!=='boolean'))return null;
   if(value.loras!==undefined&&(!Array.isArray(value.loras)||value.loras.length>64||value.loras.some(row=>!object(row)||!text(row.name)
     ||!Number.isFinite(row.strengthModel)||!Number.isFinite(row.strengthClip))))return null;
+  if(value.blend!==undefined&&!blendChosen(blendOf(value)))return null;
+  if(value.fromCell!==undefined&&(typeof value.fromCell!=='boolean'||value.fromCell&&!value.blend))return null;
   const groups={output:{format:'string',quality:'number',pngCompression:'number',embedWorkflow:'boolean',subfolder:'string'},
     refiner:{mode:'string',strength:'number'},upscale:{target:'string',tileSize:'number',tileOverlap:'number'}};
   for(const [key,fields]of Object.entries(groups)){

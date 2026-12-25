@@ -50,7 +50,7 @@ export interface ImageDetail {
   favorite?:boolean; availability?:string; previewUrl?:string; hasWorkflow?:boolean;
   generationReferences?:Reference[]; relations?:Relation[]; modelLinksRevision?:string|number;
   summary?:{hasWorkflow?:boolean};
-  metadata?:Metadata; originalMetadata?:Metadata;
+  metadata?:Metadata; originalMetadata?:Metadata; blend?:{name:string;share:number}[];
   annotation?:Metadata & {notes?:string};
   collections?:Array<string|Collection>;
 }

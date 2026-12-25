@@ -5,6 +5,7 @@ import { win32, posix } from 'node:path';
 import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy-execution-binding.mjs';
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
+import { createComfyImageBlend } from './comfy-image-blend.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 
@@ -113,7 +114,17 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     });
     return { ...result, settings: prepared.settings, graph: prepared.graph };
   }
+  const blend = createComfyImageBlend({ prepare, getEnvironment, request, submit, getJob });
   async function handle({ method, path, query, body = {} }) {
+    const cells = path.match(/^\/api\/comfy\/environments\/([^/]+)\/image\/blend(?:\/([A-Za-z0-9_-]{1,200})(?:\/([0-9-]{3,8})(\/preview)?)?)?$/);
+    if (cells) {
+      const [, environmentId, promptId, key, small] = cells;
+      getEnvironment(environmentId);
+      if (method === 'POST' && !promptId) return { status: 202, data: await blend.start(environmentId, body) };
+      if (method === 'GET' && small) return { data: await blend.preview(environmentId, promptId, key) };
+      if (method === 'GET' && promptId) return key ? blend.picture(environmentId, promptId, key) : { data: await blend.status(environmentId, promptId) };
+      throw fail(405, 'This Image action does not support that method.');
+    }
     const route = path.match(/^\/api\/comfy\/environments\/([^/]+)\/image\/(catalog|prepare|generate|jobs)(?:\/([^/]+))?$/);
     if (!route) return null;
     const [, environmentId, action, promptId] = route;
@@ -124,5 +135,5 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     if (action === 'jobs' && method === 'GET') return { data: promptId ? await getJob(environmentId, decodeURIComponent(promptId)) : await listJobs(environmentId, query) };
     throw fail(405, 'This Image action does not support that method.');
   }
-  return { catalog, prepare, generate, listJobs, getJob, handle };
+  return { catalog, prepare, generate, blend, listJobs, getJob, handle };
 }
