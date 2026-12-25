@@ -244,7 +244,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       const relationship=()=>automaticRelationship(reasons.read(controls.hidden()));
       const initial=relationship(),source=initial&&assets.choiceSource();
       if(!source)return;
-      return {compareExamples:source.compareExamples,current:()=>{
+      return {model:source.model,revision:initial.revision,compareExamples:source.compareExamples,current:()=>{
         const latest=relationship();
         return !!latest&&latest.revision===initial.revision&&source.current();
       }};

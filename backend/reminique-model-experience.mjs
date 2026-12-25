@@ -1,5 +1,5 @@
 import { useContext } from './reminique-use-context.mjs';
-import { audioMeaningPlan, meaningPlan, verifyMeaning } from './reminique-creation-meaning.mjs';
+import { audioMeaningPlan, meaningPlan, judgeCreationMemory, decisionKey } from './reminique-creation-meaning.mjs';
 import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
 import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
 import { receiptKey } from './reminique-keys.mjs';
@@ -215,6 +215,17 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     }
     return roots;
   }
+  const choiceScopes={image:imageChoiceScope,video:videoChoiceScope,music:musicChoiceScope,voice:voiceChoiceScope,sfx:sfxChoiceScope};
+  function memoryActive(kind,scope,paceRevision){
+    if(!scope||!isWorkspaceRequest()||choiceScopes[kind]?.()!==scope)return false;
+    const pace=reference.readPace();
+    return pace.pace!=='manual'&&pace.paceRevision===paceRevision;
+  }
+  function recentCandidates(kind,scope,plan){
+    const recent=results.uses.recentScenes(open(),scope,kind,now());
+    if(kind!=='voice')return recent;
+    return new Set(plan.scenes.filter(s=>s&&recent.has(directions.contextKey([s]))));
+  }
   async function recall(body,readStated,readGrades,choiceSource,signal,readVideoGrades){
     if(!isWorkspaceRequest())throw failure(403);
     const {surface,idea}=body;
@@ -253,31 +264,31 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       }
     }
     const checkVoice=surface==='voice'&&body.work&&!body.canvas;
-    const fallback=!checkVoice&&!choices.length&&!edits.length;
-    const plan=fallback&&choiceSource&&meaningPlan(body);
-    let candidates;
-    const permitted=()=>surface==='image'?imageChoiceScope():surface==='video'?videoChoiceScope():musicChoiceScope();
-    if(fallback){
-      if(!plan||signal?.aborted||permitted()!==initial.scope||initial.blocked.has('legacyEdits')||
-          surface==='music'&&initial.blocked.has('musicGenre'))return empty;
-      const recent=results.uses.recentScenes(open(),initial.scope,surface,now());
-      candidates=plan.scenes.filter(scene=>recent.has(scene));
-      if(!candidates.length)return empty;
+    if(!checkVoice&&!choices.length&&!edits.length){
+      const plan=choiceSource&&meaningPlan(body);
+      if(!plan||initial.blocked.has('legacyEdits')||surface==='music'&&initial.blocked.has('musicGenre'))return empty;
+      const active=()=>memoryActive(surface,initial.scope,paceRevision);
+      const preview=(scene,prefs,blocked)=>composerChoices(open(),blocked,now(),surface,idea,
+        prefs,'suggest',project,body.fixed,uses,false,[],scene);
+      const decision=await judgeCreationMemory({kind:surface,plan,active,signal,paceRevision,source:choiceSource,
+        candidates:()=>recentCandidates(surface,initial.scope,plan),
+        async filter(scenes){
+          const stated=await readStated();
+          if(stated===null||!active())return [];
+          return scenes.filter(scene=>preview(scene,stated,initial.blocked).length);
+        },
+        async read(scene){
+          const latest=await readStated();
+          if(latest===null||!active())return;
+          const blocked=new Set([...initial.blocked,...settings().blocked]);
+          const items=preview(scene,latest,blocked);
+          if(items.length)return items;
+        }});
+      if(!decision||signal?.aborted||!active())return empty;
+      return controls.propose(body,decision.value,initial.scope,decision.key);
     }
     const stated=await readStated();
-    if(stated===null||reference.readPace().paceRevision!==paceRevision)return empty;
-    let meaning;
-    if(plan){
-      if(signal?.aborted||permitted()!==initial.scope)return empty;
-      const available=candidates.filter(candidate=>composerChoices(open(),initial.blocked,now(),surface,idea,
-        stated,'suggest',project,body.fixed,uses,false,[],candidate).length);
-      if(!available.length)return empty;
-      try{
-        meaning=await verifyMeaning(plan,choiceSource(),signal);
-      }catch{return empty;}
-      if(!available.includes(meaning)||signal?.aborted||reference.readPace().paceRevision!==paceRevision||
-         permitted()!==initial.scope)return empty;
-    }
+    if(stated===null||signal?.aborted||reference.readPace().paceRevision!==paceRevision)return empty;
     const written=checkVoice?await directions.recall(body.work,body.voiceCues,useContext('voice',idea,initial.blocked)):undefined;
     if(checkVoice&&reference.readPace().paceRevision!==paceRevision)return empty;
     const current=settings();
@@ -288,9 +299,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       if(proposal.choices[0]?.confirmed)directions.applied(body,written);
       return proposal;
     }
-    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits,meaning);
+    const eligible=composerChoices(open(),blocked,now(),surface,idea,stated,mode??current.style,project,body.fixed,uses,!!body.work,edits);
     if(checkVoice&&body.voiceCues)return controls.propose(body,eligible.filter(c=>fitsVoiceDial(body.voiceCues,c)),current.scope);
-    return controls.propose(body,eligible,current.scope,meaning);
+    return controls.propose(body,eligible,current.scope);
   }
   function report(body,signal,readEdits) {
     if (!isWorkspaceRequest()) throw failure(403);
@@ -333,10 +344,8 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
 
   function audioAllowed(kind,record){
-    if(!isWorkspaceRequest()||record.until<=now())return false;
-    const {blocked,scope}=settings(),pace=reference.readPace();
-    return scope===record.scope&&pace.pace!=='manual'&&pace.paceRevision===record.paceRevision&&
-      scope===(kind==='voice'?voiceChoiceScope():allowed(kind,'seconds',blocked)&&sfxChoiceScope());
+    return record.until>now()&&memoryActive(kind,record.scope,record.paceRevision)&&
+      (kind==='voice'||allowed(kind,'seconds',settings().blocked));
   }
   async function audioValue(kind,scene,conditions){
     if(kind==='voice')return (await directions.repeated([scene],conditions))?.english;
@@ -355,7 +364,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     try{
       if(!audioAllowed(draft.kind,record)||record.request!==receiptKey([idea])||record.accepted!==fingerprint(draft))return false;
       const source=await workMedia().audioSource();
-      if(!source?.current())return false;
+      if(!source?.current()||record.decision!==decisionKey(draft.kind,record.scene,source,record.paceRevision))return false;
       const value=await audioValue(draft.kind,record.scene,record.conditions);
       return value===draft[field]&&source.current()&&audioAllowed(draft.kind,record)&&pending.get(receipt)===record;
     }catch{return false;}
@@ -432,19 +441,15 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           const plan=audioMeaningPlan(idea,draft,task);
           if(!plan)return;
           record.paceRevision=reference.readPace().paceRevision;
-          if(!audioAllowed(kind,record))return;
-          const recent=results.uses.recentScenes(open(),scope,kind,now());
-          const available=plan.scenes.filter(s=>s&&recent.has(kind==='voice'?directions.contextKey([s]):s));
-          if(!available.length)return;
-          const source=await workMedia().audioSource?.();
-          if(!source||!audioAllowed(kind,record))return;
-          const scene=await verifyMeaning(plan,source,AbortSignal.timeout(15000));
-          if(!available.includes(scene)||!audioAllowed(kind,record))return;
-          const value=await audioValue(kind,scene,record.conditions);
-          if(value==null||value===draft[field]||!source.current()||!audioAllowed(kind,record)||pending.get(id)!==record)return;
+          const active=()=>pending.get(id)===record&&audioAllowed(kind,record);
+          const decision=await judgeCreationMemory({kind,plan,active,paceRevision:record.paceRevision,
+            candidates:()=>recentCandidates(kind,scope,plan),source:()=>workMedia().audioSource?.(),
+            read:scene=>audioValue(kind,scene,record.conditions)});
+          if(!decision||!active()||decision.value===draft[field])return;
+          const {scene,value}=decision;
           pending.delete(id);
           draft[key]='meaning:'+id;
-          pending.set(draft[key],{...record,scene,request:receiptKey([idea]),value:receiptKey([value]),
+          pending.set(draft[key],{...record,scene,decision:decision.key,request:receiptKey([idea]),value:receiptKey([value]),
             accepted:fingerprint({...draft,[field]:value})});
           draft.editSuggestions={...draft.editSuggestions,[field]:value};
         }catch{ /* Optional local comparison leaves the original draft available. */ }

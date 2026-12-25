@@ -1,3 +1,4 @@
+import { receiptKey } from './reminique-keys.mjs';
 import { fitsCreationRole } from '../shared/reminique-creation-role.js';
 import { contextOf, preferenceContext } from './reminique-preference-scope.mjs';
 import { parseLine } from './reminique-voice.mjs';
@@ -72,4 +73,35 @@ export async function verifyMeaning(plan,source,signal){
   const [first,second]=scores.slice().sort((a,b)=>b-a);
   if(first<0.60||first-second<0.09)return;
   return plan.scenes[scores.indexOf(first)];
+}
+
+// Only a server-selected scene can yield a preview. Bind both the meaning
+// and the source revision, never the user's text or the model's score.
+export function decisionKey(kind,scene,source,paceRevision){
+  return receiptKey([kind,scene,source.model,source.revision,paceRevision]);
+}
+
+export async function judgeCreationMemory({kind,plan,paceRevision,active,candidates,filter,source,read,signal}){
+  if(!plan||!source)return;
+  const budget=signal?AbortSignal.any([signal,AbortSignal.timeout(15000)]):AbortSignal.timeout(15000);
+  const allowed=()=>!budget.aborted&&active();
+  try{
+    if(!allowed())return;
+    const recent=candidates();
+    const eligible=plan.scenes.filter(scene=>scene&&recent.has(scene));
+    if(!eligible.length)return;
+    const initial=filter?await filter(eligible):eligible;
+    if(!initial.length||!allowed())return;
+    const engine=await source();
+    if(!engine?.current()||!allowed())return;
+    const {model,revision}=engine;
+    const scene=await verifyMeaning(plan,engine,budget);
+    if(!scene||!eligible.includes(scene)||!initial.includes(scene)||!allowed())return;
+    // An excluded winner never promotes a weaker match. Re-read actual
+    // evidence and restrictions after scoring, including any async I/O.
+    const value=await read(scene);
+    if(value==null||!allowed()||!engine.current()||engine.model!==model||
+       engine.revision!==revision||!candidates().has(scene))return;
+    return {scene,value,key:decisionKey(kind,scene,engine,paceRevision)};
+  }catch{ return; } // Offline evidence cannot prevent the original creation.
 }
