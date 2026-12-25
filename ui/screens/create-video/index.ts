@@ -94,7 +94,7 @@ class CreateVideo extends LitElement {
     },{signal});
     this.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()},{signal});
     this.addEventListener('drop',e=>{const file=e.dataTransfer?.files[0];if(file){e.preventDefault();if(s.canEdit())this.view.file(file)}},{signal});
-    void s.readWriters().catch(()=>{});
+    void s.readWriters(signal).catch(()=>{});
     await mountCreationScreen(this.session,this.root,restoreCurrent,signal);
     if(!this.isConnected)return;
     this.started=true;

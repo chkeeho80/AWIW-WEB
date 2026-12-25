@@ -559,8 +559,9 @@ export class VideoSession {
   /** Who splits the line into moves: a connected AI, or the one of this computer. */
   writers:{id:string;name?:string}[]=[];
   writer='local';
-  async readWriters(){
-    this.writers=(await this.request('/api/video/moves/status')).paid||[];
+  /** Belongs to the screen, not to one work: opening a work must not call the question off. */
+  async readWriters(signal:AbortSignal){
+    this.writers=(await this.request('/api/video/moves/status',undefined,signal)).paid||[];
     const saved=this.ctx.storage?.getItem(writerKey);
     this.writer=saved==='local'||this.writers.some(w=>w.id===saved)?saved!:this.writers[0]?.id||'local';this.repaint();
   }
