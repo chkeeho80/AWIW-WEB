@@ -12,6 +12,8 @@ export const styles=css`
   .called:hover::placeholder {color:color-mix(in srgb,var(--create-paper) 16%,transparent)}
   .called:focus {color:color-mix(in srgb,var(--create-paper) 46%,transparent)}
   .called:disabled {opacity:1}
+  /* Someone stands on both sides here, and their faded edge would let the wall show through. */
+  .stage[data-state=pick] .called {opacity:.2}
   .stage[data-state=pick] .called:placeholder-shown {opacity:0}
   .stage:is([data-near=true],[data-at="2"]) .called {opacity:.35;transform:scale(1.25) translate(-6%,5%)}
   .stage[data-at="1"] .called {opacity:.7;transform:scale(1.1) translate(-3%,2%)}

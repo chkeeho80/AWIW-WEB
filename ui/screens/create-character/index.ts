@@ -26,7 +26,7 @@ import {chips,settings} from './settings.ts';
 import {styles} from './styles.ts';
 
 /** How much smaller a long name is written, so that it stays beside the person. */
-const fit=(name:string)=>Math.min(1,2.9/Math.max(1,[...name].reduce((wide,letter)=>wide+(letter>'\u2e7f'?.88:letter===' '?.22:.58),0))).toFixed(3);
+const fit=(name:string)=>Math.min(1,2.6/Math.max(1,[...name].reduce((wide,letter)=>wide+(letter>'\u2e7f'?.88:letter===' '?.22:.58),0))).toFixed(3);
 
 class CreateCharacter extends LitElement{
   static styles=[base,controls,createStyles,settingsRowStyles,workStyles,boxStyles,wordDialStyles,sentenceStyles,trayStyles,styles];

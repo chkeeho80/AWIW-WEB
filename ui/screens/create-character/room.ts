@@ -40,7 +40,7 @@ export class Room{
   shown(s:Session):Picture|undefined{return s.p.roomReview(s.role).look?.row}
   stage(s:Session){
     const {p,draft:d,role}=s,place=roomPlace(role),front=this.shown(s),making=p.studioMaking();
-    const score=front&&p.studioScore(role,front.assetId),note=front&&p.backNotes.get(front.assetId);
+    const score=front&&front.assetId!==d.canonicalId&&p.studioScore(role,front.assetId),note=front&&p.backNotes.get(front.assetId);
     return html`<div class="body" data-cr-body data-turned=${place.side} tabindex="0" role="group" aria-label=${viewName(role)}
         @pointerdown=${(e:PointerEvent)=>{this.from=e.clientX}}
         @pointermove=${(e:PointerEvent)=>{if(this.from!==undefined&&e.buttons&&Math.abs(e.clientX-this.from)>70){this.from=undefined;this.turn(s)}}}
@@ -62,10 +62,11 @@ export class Room{
   }
   private deeds(s:Session):Deed[]{
     const {p,role,ctx,draft:d}=s,{row,look,other,needed,all}=p.roomReview(role),wish=this.wishes[role]?.trim()||'',off=!s.referenceReady,rows:Deed[]=[];
-    const took=()=>{this.wishes[role]='';this.deed=''};
+    // The words stay in the box until the picture has really been asked for.
+    const took=(asked?:{status:string}|null)=>{if(asked&&asked.status!=='failed'){this.wishes[role]='';this.deed='';this.box.repaint()}};
     if(look&&(other||!row?.approved))rows.push({id:'use',word:other?k('이걸로 바꿔요','use this one instead'):k('이걸로 정해요','use this one'),run:k('이 사진으로','Use it'),act:()=>this.adopt(s,look.row)});
-    if(all)rows.push({id:'all',word:k(`빠진 ${needed.length}장을 찍어요`,`take the ${needed.length} missing`),run:k(`${needed.length}장 찍기`,`Take ${needed.length}`),off,act:()=>{took();return p.autoReferences(p.ROOM_NEEDED,wish)}});
-    rows.push({id:'take',word:row?k('다시 찍어요','take it again'):k('찍어요','take it'),run:k('찍기','Take it'),off,act:()=>{took();return p.submitReference(role,{wish})}});
+    if(all)rows.push({id:'all',word:k(`빠진 ${needed.length}장을 찍어요`,`take the ${needed.length} missing`),run:k(`${needed.length}장 찍기`,`Take ${needed.length}`),off,act:async()=>{await p.autoReferences(p.ROOM_NEEDED,wish);took(d.jobs.at(-1))}});
+    rows.push({id:'take',word:row?k('다시 찍어요','take it again'):k('찍어요','take it'),run:k('찍기','Take it'),off,act:async()=>took(await p.submitReference(role,{wish}))});
     if(ctx.chooseAsset)rows.push({id:'replace',word:k('내 사진으로 바꿔요','use my own'),run:k('고르기','Choose'),act:()=>s.choose()});
     if(d.references[role]&&ctx.openImageEdit)rows.push({id:'edit',word:k('편집 화면에서 고쳐요','change it in Edit'),run:k('편집하기','Edit'),act:()=>p.editImage(role)});
     return rows;
@@ -75,16 +76,16 @@ export class Room{
     const {p,cs,role,draft:d}=s,{row,tries,look}=p.roomReview(role),deeds=this.deeds(s),now=deeds.find(one=>one.id===this.deed)||deeds[0],at=deeds.indexOf(now);
     const auto=cs.autoRun,queue=cs.referenceQueue,plan=queue.isRunning()?queue.getStatus():null,taking=p.studioMaking().has(role);
     const go=()=>{if(!s.blocked&&!now.off)void s.run(now.act)},turn=(to:number)=>{this.deed=deeds[to].id;this.box.repaint()};
-    const said=auto?p.tr(auto.judging?'autoJudging':'autoRunning',{...auto,view:p.tr('role_'+(auto.role||'front'))}):plan?p.ex('batchProgress',{done:plan.roles.filter(r=>r.phase==='complete').length,total:plan.roles.length}):
+    const said=cs.wording?k('바라는 점을 영어로 옮기고 있어요','Putting your wish into English'):auto?p.tr(auto.judging?'autoJudging':'autoRunning',{...auto,view:p.tr('role_'+(auto.role||'front'))}):plan?p.ex('batchProgress',{done:plan.roles.filter(r=>r.phase==='complete').length,total:plan.roles.length}):
       taking?k('사진을 찍고 있어요','The picture is being taken'):now.id==='use'?k(`${look?.number}번째로 찍은 사진이에요`,`This is picture ${look?.number}`):now.id==='replace'?k('가진 사진을 골라 이 자리에 넣어요','Choose a picture you have for this place'):
         now.id==='edit'?k('이 사진을 편집 화면으로 가져가요','Take this picture to Edit'):'';
     const views=ROOM_ROLES.map(name=>{const said=viewName(name);return k(said,said.toLowerCase())}),view=ROOM_ROLES.indexOf(role);
-    return html`<div class="ask">${said?html`<h2 role=${auto||plan||taking?'status':nothing}>${said}</h2>`:html`<textarea class="wish" data-wish rows="1" maxlength="1000" ?disabled=${s.blocked} aria-label=${k('바라는 점','What you wish for')}
+    return html`<div class="ask">${said?html`<h2 role=${cs.wording||auto||plan||taking?'status':nothing}>${said}</h2>`:html`<textarea class="wish" data-wish rows="1" maxlength="1000" ?disabled=${s.blocked} aria-label=${k('바라는 점','What you wish for')}
           placeholder=${k('바라는 점이 있으면 적어 주세요. 비워 둬도 돼요','Say what you wish for, or leave it empty')} .value=${live(this.wishes[role]||'')}
           @keydown=${(e:KeyboardEvent)=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.isComposing){e.preventDefault();go()}}}
           @input=${(e:Event)=>{this.wishes[role]=(e.target as HTMLTextAreaElement).value;this.box.repaint()}}></textarea>`}
         ${auto?html`<button class="stop" ?disabled=${auto.stopped} @click=${()=>{auto.stopped=true;s.redraw()}}>${k('멈추기','Stop')}</button>`:plan?html`<button class="stop" data-batch-stop @click=${()=>queue.cancel()}>${p.ex('batchStop')}</button>`:
-          taking?nothing:html`<button class="run" data-deed=${now.id} ?disabled=${s.blocked||now.off} @click=${go}>${now.run}</button>`}</div>
+          taking||cs.wording?nothing:html`<button class="run" data-deed=${now.id} ?disabled=${s.blocked||now.off} @click=${go}>${now.run}</button>`}</div>
       <div class="sentence"><span class="phrase">${k(p.named(d)+'의',p.named(d)+'’s')}</span>
         <span class="phrase">${wordDial({key:'view',label:rr('stops'),words:views,now:view,open:false,turn:to=>this.go(s,ROOM_ROLES[to]),press:()=>this.go(s,ROOM_ROLES[(view+1)%ROOM_ROLES.length])})}<span>${now.id!=='all'?k(' 사진을',' picture:'):row?k(' 사진 말고',' is here:'):k(' 사진까지',' and the rest:')}</span></span>
         <span class="phrase">${wordDial({key:'deed',label:k('할 일','What to do'),words:deeds.map(one=>one.word),now:at,open:false,disabled:s.blocked,turn,press:()=>turn((at+1)%deeds.length)})}</span>

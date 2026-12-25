@@ -364,7 +364,7 @@ export function characterReferencePrompt(draft, role, options = {}) {
   const override = draft?.referencePrompts?.[role];
   if (override !== undefined && (typeof override !== 'string' || override.length > 8000 || override.includes('\0'))) throw fail('Keep each reference prompt within 8000 characters.');
   // What the person asks of this one picture is said last, whoever wrote the rest.
-  const { added: _added, wish: _wish, ...rest } = options, wished = text => _wish?.trim() ? `${text} ${_wish.trim()}` : text;
+  const { added: _added, wish: _wish, ...rest } = options, wished = text => _wish?.trim() ? `${text} In this picture, before the pose and expression described above: ${_wish.trim()}` : text;
   if (override?.trim()) return wished(override);
   // Words the person keeps for this view for every character (Character reference defaults) are added to the built prompt.
   const added = normalizeCharacterReferenceDefaults(_added)[role] || '';

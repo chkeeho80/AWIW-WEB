@@ -50,7 +50,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     reviewRole:'',
     entryInitialized:false,
     viewStep:null,
-    autoRun:null,
+    autoRun:null,wording:false,
     reviewWithBody:false,
     usedIn:{characterId:'',rows:null},
     faceWay:{spread:false,count:3,models:[...CHARACTER_RECIPE_IDS]},
@@ -109,7 +109,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
   }
   const effectiveEnvironment = draft => cs.environments.some(row=>row.id===draft?.environmentId)?draft.environmentId:environmentForNewWork(cs.environments)?.id||'';
   const nativeBusy = () => cs.collection.items.some(item=>item.jobs.some(job=>!terminal(job)));
-  const busy = () => cs.editOpening||cs.editReturning||!cs.sharedReady||nativeBusy()||Boolean(cs.referenceQueue?.isRunning());
+  const busy = () => cs.wording||cs.editOpening||cs.editReturning||!cs.sharedReady||nativeBusy()||Boolean(cs.referenceQueue?.isRunning());
   const pending = () => cs.collection.items.flatMap(draft=>draft.jobs.filter(job=>!terminal(job)).map(job=>({draft,job})));
   const canonical = () => current()?.candidates.find(row=>row.assetId===current().canonicalId);
   const referenceIdentityReady = () => Boolean(canonical());
@@ -412,10 +412,20 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     else draft.references[role].approved=approved;
     persist();return true;
   }
+  /** The picture model takes English only: what the person wishes for is put into English before anything is asked of it. */
+  async function englishWish(wish){
+    if(!wish.trim())return '';
+    cs.wording=true;paint();
+    try{const response=await fetcher('/api/character-studio/wish',appRequestInit({text:wish})),data=await response.json().catch(()=>({}));
+      if(!response.ok)throw new Error(data.error?.message||data.error||tr('generationFailed'));
+      return data.english;}
+    finally{cs.wording=false;paint();}
+  }
   async function autoReferences(wanted=AUTO_ROLES,wish=''){
     if(busy()||!referenceIdentityReady()||cs.autoRun)return;
     const draft=current(),roles=wanted.filter(role=>!draft.references[role]?.approved);
     if(!roles.length){toast(tr('autoNothing'));return;}
+    wish=await englishWish(wish);if(current()?.id!==draft.id)return;
     cs.autoRun={total:roles.length,done:0,role:'',attempt:0,stopped:false,review:[]};paint();
     try{for(const role of roles){if(cs.autoRun.stopped||current()?.id!==draft.id)break;cs.autoRun.role=role;if(ROOM_ROLES.includes(role))cs.reviewRole=role;const tries=[];
         for(let attempt=1;attempt<=3&&!cs.autoRun.stopped;attempt+=1){cs.autoRun.attempt=attempt;paint();let job=null;
@@ -438,6 +448,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     const capability=cs.editCatalog?.editing?.flux3ReferenceEdit;
     if(!capability?.available||capability.outputSize?.available!==true)throw new Error(tr('referenceUnavailable'));
     const draft=current();assertReferenceRoom(draft,role);
+    wish=await englishWish(wish);if(current()?.id!==draft.id)return;
     const plan=characterReferencePlan(characterCurrentView(draft),role,{canonical:canonical(),capability,added:cs.referenceDefaults,wish}),{generationSettings,replacementPrompt}=plan;
     if(generationSettings.loras.length&&capability.loraSupport?.available!==true)throw new Error(tr('referenceLoraUnavailable'));
     if(signal?.aborted)return;
