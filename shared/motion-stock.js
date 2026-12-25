@@ -20,15 +20,18 @@ export const STOCK_MOVES = [
 // Sites have no length filter in their search; results carry their length, so it is filtered here.
 export const STOCK_LENGTHS = { short: [0, 15], mid: [15, 60], long: [60, Infinity] };
 const PERSON = /\b(wom[ae]n|m[ae]n|girls?|boys?|person|people|dancers?|ballerina|guy|lady|male|female|athlete|boxer|model|child|children|kids?|teen|couple|friends|performer|runner|solo|breakdanc\w*|yoga|workout|fitness|boxing|sport|karate|taekwondo|martial\w*|skater|skateboarder|gymnast|acrobat)\b/i;
-const NOBODY = /\b(flamingos?|peacock|sparrow|wren|birds?|cube|bokeh|laser|dj|crowd|audience|dogs?|cats?|horses?|animation|animated|cartoon|3d|cgi|render|abstract|music box|miniature|jewelry|dolls?|robots?|puppet)\b/i;
+const NOBODY = /\b(flamingos?|peacock|sparrow|wren|birds?|cube|bokeh|laser|dj|crowd|audience|dogs?|cats?|horses?|animation|animated|cartoon|3d|cgi|render|abstract|music box|miniature|jewelry|dolls?|robots?|puppet|architecture|parade|procession|auto show)\b/i;
 const TOGETHER = /\b(waltz|couple|duo|children|friends|team|group|bride|wedding|tango)\b/i;
-const wordsOf = item => [item.title, ...item.tags || []].join(' ');
+// Kept apart by commas, so that "city street" beside "dance" is not read as street dance.
+const wordsOf = item => [item.title, ...item.tags || []].join(', ');
+const names = (item, own) => { const words = wordsOf(item).toLowerCase(); return own.toLowerCase().split(/\s+/).some(word => word.length > 1 && words.includes(word)); };
 /** Whether a listing says it shows a person doing what was asked. Told from its words alone: a drawing with a person's words still passes. */
 export function stockFits(item, move, own = '') {
   const words = wordsOf(item);
   // A listing in another language cannot be read by these words, so it stays.
   if (own && !/[a-z]{3}/i.test(words)) return true;
-  return PERSON.test(words) && !NOBODY.test(words) && (Boolean(own) || (STOCK_MOVES.find(row => row.id === move) || STOCK_MOVES[0]).fits.test(words));
+  // The title holds what the clip is mostly of: a landscape names its walker only further down.
+  return PERSON.test(item.title) && !NOBODY.test(words) && (Boolean(own) || (STOCK_MOVES.find(row => row.id === move) || STOCK_MOVES[0]).fits.test(words));
 }
 export const stockAlone = item => !item.badges?.includes('group') && !TOGETHER.test(wordsOf(item));
 
@@ -40,7 +43,8 @@ export function motionStock({state,api,route,paint,toast,choose}) {
     if(state.picker)state.lastPicker={...state.picker,importing:false,chosen:''};
     state.picker=null;paint();
   }
-  const fits=item=>stockFits(item,state.picker.move,state.picker.own);
+  // Asked in one's own words, the clips that carry one of those words push out the ones that do not.
+  const fits=item=>{const{move,own,results}=state.picker;return stockFits(item,move,own)&&(!own||names(item,own)||!results.some(row=>names(row,own)))};
   function inShape(){
     const p=state.picker,range=STOCK_LENGTHS[p.length];
     return p.results.filter(item=>(!p.orientation||(p.orientation==='vertical'?item.height>item.width:item.width>=item.height))
