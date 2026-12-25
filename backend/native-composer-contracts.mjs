@@ -1,3 +1,4 @@
+import { SPOKEN_PLACE_NAMES } from '../shared/spoken-edit.js';
 import * as z from 'zod/v4';
 import { IMAGE_EDIT_REGION_LIMITS } from './comfy-image-edit-region-options.mjs';
 import { normalizeStructureGuide } from './comfy-image-edit-engine.mjs';
@@ -39,7 +40,7 @@ export const nativeStructureGuideSchema=z.strictObject({mode:z.enum(['canny','po
   lowThreshold:z.number().min(0).max(1).optional(),highThreshold:z.number().min(0).max(1).optional()}).superRefine((value,ctx)=>{try{normalizeStructureGuide(value);}catch{ctx.addIssue({code:'custom',message:'Use the existing guide thresholds; Canny low must be below high.'});}});
 export const nativeEditSettingsSchema=z.strictObject({
   outputSize:nativeEditOutputSizeSchema.optional(),loras:nativeImageLorasSchema.optional(),
-  sourceId:nativeId,engine:z.enum(['reference-edit','native-inpaint','flux3-reference-edit','moss-reference-edit']).optional(),generationMode:z.enum(['masked','guided','whole-image']).optional(),operation:z.enum(['remove','add','modify']),
+  sourceId:nativeId,engine:z.enum(['reference-edit','native-inpaint','flux3-reference-edit','ideogram-reference-edit','moss-reference-edit']).optional(),place:z.enum(SPOKEN_PLACE_NAMES).optional(),keepRest:z.boolean().optional(),generationMode:z.enum(['masked','guided','whole-image']).optional(),operation:z.enum(['remove','add','modify']),
   mossSettings:z.strictObject({modelName:nativeChoice.min(1),clipName:nativeChoice.min(1),vaeName:nativeChoice.min(1),editLora:nativeChoice.min(1),loraStrength:z.literal(1),cfg:z.literal(4),shift:z.literal(5)}).optional(),
   sourceDigest:z.string().regex(/^[a-f0-9]{64}$/).optional(),
   maskId:nativeId.optional(),maskDataUrl:text(2_700_000).regex(/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/).optional(),referenceSourceId:nativeId.optional(),
@@ -54,7 +55,12 @@ export const nativeEditSettingsSchema=z.strictObject({
       ||['maskId','maskDataUrl','referenceSourceId','preparedId','structureGuide','maskExpansion','feather','contextPadding','controlStrength'].some(key=>value[key]!==undefined))issue('MOSS editing requires one original and a literal instruction in whole-image mode without mask, reference, guide or prepared translation fields.');
     return;
   }
-  if(value.mossSettings||value.generationMode==='whole-image')issue('MOSS whole-image settings require the MOSS editing engine.');
+  if(value.mossSettings)issue('MOSS settings require the MOSS editing engine.');
+  if(value.generationMode==='whole-image'){
+    if(engine==='native-inpaint'||!(value.replacementPrompt?.trim()||(value.place&&value.referenceSourceId))||['maskId','maskDataUrl','maskExpansion','feather','contextPadding','structureGuide','preparedId','scenePrompt','mossSettings'].some(key=>value[key]!==undefined))issue('An edit of the whole picture takes the words as said (replacementPrompt) with Ideogram 4.6, Qwen or FLUX.3, and no selection, guide or prepared translation.');
+    return;
+  }
+  if(value.place)issue('A named place belongs to an edit of the whole picture (generationMode whole-image).');
   if(value.operation!=='remove'&&!value.replacementPrompt?.trim())issue('Describe the completed target image or edit.');
   if(value.referenceSourceId&&(engine==='native-inpaint'||value.operation==='remove'))issue('Use Qwen or FLUX.3 reference editing for an add/modify reference image.');
   if(engine==='native-inpaint'&&strength<=0||engine!=='native-inpaint'&&(strength!==1||value.structureGuide))issue('Only Union supports a prepared structure guide and custom positive control strength.');

@@ -358,14 +358,3 @@ export function imagePostprocessingBeforeCanvas(state) {
     return cloned.toCanvas({ x: 0, y: 0, width: stage.width(), height: stage.height(), pixelRatio: 1 });
   } finally { cloned?.destroy?.(); }
 }
-
-export function imagePostprocessingHistogram(pixels, bins = 48) {
-  const counts = Array.from({ length: bins }, () => 0);
-  if (!pixels || bins < 2 || bins > 256) return counts;
-  for (let index = 0; index + 3 < pixels.length; index += 4) {
-    if (pixels[index + 3] < 32) continue;
-    const luminance = .2126 * pixels[index] + .7152 * pixels[index + 1] + .0722 * pixels[index + 2];
-    counts[Math.min(bins - 1, Math.floor(luminance / 256 * bins))]++;
-  }
-  return counts;
-}

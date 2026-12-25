@@ -121,12 +121,16 @@ export function nativeEditCatalog(value, input) {
     ...(Array.isArray(row?.modes) ? { modes: list(row.modes, item => select(item, ['mode', 'label'], [], ['available', 'importAvailable']), 16) } : {}) });
   return { environmentId: input.environmentId, environment: select(value?.environment, ['id', 'name', 'connection']),
     selection: capability(value?.selection), structureGuide: capability(value?.structureGuide),
-    editing: { ...capability(value?.editing), ...Object.fromEntries(['referenceEdit', 'nativeInpaint', 'flux3ReferenceEdit', 'mossReferenceEdit', 'nativeGuidedGeneration'].filter(key => value?.editing?.[key]).map(key => [key, capability(value.editing[key])])) },
+    editing: { ...capability(value?.editing), ...Object.fromEntries(['ideogramReferenceEdit', 'referenceEdit', 'nativeInpaint', 'flux3ReferenceEdit', 'mossReferenceEdit', 'nativeGuidedGeneration'].filter(key => value?.editing?.[key]).map(key => [key, capability(value.editing[key])])),
+      ...(Array.isArray(value?.editing?.spokenEngines) ? { spokenEngines: choices(value.editing.spokenEngines), keepRest: value.editing.keepRest === true } : {}) },
     resourceAssessment: nativeResources(value?.resourceAssessment) };
 }
 export function nativeEditJob(value, input) {
   return { environmentId: input.environmentId, ...select(value, ['promptId', 'purpose', 'status', 'phase'], [], ['outputsFinalized']),
-    ...nativeArtifacts(value, input), settings: nativeComposerSettings(value?.settings) };
+    ...nativeArtifacts(value, input), ...(Array.isArray(value?.places) ? nativePlaces(value, input) : {}), settings: nativeComposerSettings(value?.settings) };
+}
+export function nativePlaces(value, input) {
+  return Array.isArray(value?.places) ? { places: list(value.places, row => ({ name: text(row?.name, 20), mask: nativeArtifact(row?.mask, input) }), 12) } : nativeEditJob(value, input);
 }
 export function nativeAiStatus(value, input = {}) {
   return { ...select(value, ['code', 'execution', 'runtimeStatus', 'analysisModelId', 'remixModelId', 'modelId'], [], ['available', 'manualAvailable', 'analysisReady', 'remixReady', 'runtimeBusy']),

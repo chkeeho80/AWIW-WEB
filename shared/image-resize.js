@@ -10,11 +10,13 @@ const gcd=(left,right)=>right?gcd(right,left%right):left;
 export const presetLabels={original:['Original size','원본 크기'],half:['50%','50%'],long1080:['Long edge 1080','긴 변 1080'],long2048:['Long edge 2048','긴 변 2048'],double:['200%','200%'],custom:['Custom','직접 입력']};
 export const imagePostprocessingResizePresets=Object.freeze(Object.keys(presetLabels));
 
-export function imagePostprocessingResizeView(state,source){
+/** `share` is the part of the output that is kept (levelShare); sizes are of the whole output, long edges of what is kept. */
+export function imagePostprocessingResizeView(state,source,share={width:1,height:1}){
   const original=dimensions(source)||dimensions(state?.originalImage);
   const natural=original?imagePostprocessingOutputDimensions({source:original,designState:{...state,resize:{}}}):null;
   const output=natural?imagePostprocessingOutputDimensions({source:original,designState:state}):null;
-  const presetSizes=natural?{original:natural,half:scaled(natural,.5),long1080:scaled(natural,1080/Math.max(natural.width,natural.height)),long2048:scaled(natural,2048/Math.max(natural.width,natural.height)),double:scaled(natural,2)}:{};
+  const long=natural?Math.max(natural.width*share.width,natural.height*share.height):1;
+  const presetSizes=natural?{original:natural,half:scaled(natural,.5),long1080:scaled(natural,1080/long),long2048:scaled(natural,2048/long),double:scaled(natural,2)}:{};
   const selectedPreset=Object.keys(presetSizes).find(key=>same(output,presetSizes[key]))||'custom';
   const linked=state?.resize?.ratioUnlocked!==true;
   // Integer pixel rounding can turn 4:5 into 819:1024. Keep the natural ratio
@@ -25,25 +27,6 @@ export function imagePostprocessingResizeView(state,source){
   const extent=natural&&output?Math.max(natural.width,natural.height,output.width,output.height):1;
   const rectangle=value=>value?{width:value.width/extent*100,height:value.height/extent*100}:null;
   return {natural,output,linked,selectedPreset,presetSizes,percent,enlarged:Boolean(natural&&output&&(output.width>natural.width||output.height>natural.height)),changed:Boolean(natural&&output&&!same(natural,output)),ratio:ratioSize?`${ratioSize.width/ratio}:${ratioSize.height/ratio}`:'',valid:validImageSize(output),maxPixels,diagram:{natural:rectangle(natural),output:rectangle(output)}};
-}
-
-// Filerobot's design layer clips in preview coordinates before its native
-// rotation/resize transform. Map the actual clip corners, not the uncropped
-// image node or stage boundary, through the measured absolute transform.
-export function imagePostprocessingResizeFrame(state){
-  if(!state||state.isLoadingGlobally||state.toolId==='Crop')return null;
-  const layer=state.designLayer;
-  try{
-    const attr=name=>layer?.getAttr?.(name)??layer?.attrs?.[name];
-    const x=attr('clipX'),y=attr('clipY'),width=attr('clipWidth'),height=attr('clipHeight');
-    const transform=layer?.getAbsoluteTransform?.();
-    if(![x,y,width,height].every(finite)||!positive(width)||!positive(height)||typeof transform?.point!=='function')return null;
-    const corners=[[x,y],[x+width,y],[x,y+height],[x+width,y+height]].map(([x,y])=>transform.point({x,y}));
-    if(!corners.every(point=>finite(point?.x)&&finite(point?.y)))return null;
-    const left=Math.min(...corners.map(point=>point.x)),top=Math.min(...corners.map(point=>point.y));
-    const right=Math.max(...corners.map(point=>point.x)),bottom=Math.max(...corners.map(point=>point.y));
-    return positive(right-left)&&positive(bottom-top)?{x:left,y:top,width:right-left,height:bottom-top}:null;
-  }catch{return null;}
 }
 
 export function dimensionPatch(resize,view,axis,value){

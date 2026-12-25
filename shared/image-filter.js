@@ -51,25 +51,13 @@ export function prepareFilterDesignState(state){
 }
 export { wrappers, nativeIdentities, clean };
 
-export function paintImageLutRamp(canvas,samples,strength=1){
-  if(!canvas)return;
-  const context=canvas.getContext?.('2d');if(!context)return;
-  context.clearRect(0,0,canvas.width,canvas.height);
-  if(!Array.isArray(samples)||samples.length<2||samples.some(row=>!Array.isArray(row)||row.length!==3||row.some(v=>!Number.isFinite(v)||v<0||v>255)))return;
-  const image=context.createImageData(canvas.width,canvas.height),amount=Math.max(0,Math.min(1,strength));
-  for(let x=0;x<canvas.width;x++){
-    const t=x/Math.max(1,canvas.width-1),index=t*(samples.length-1),low=Math.floor(index),high=Math.min(samples.length-1,low+1),fraction=index-low;
-    for(let y=0;y<canvas.height;y++)for(let channel=0;channel<4;channel++)image.data[(y*canvas.width+x)*4+channel]=channel===3?255:255*t*(1-amount)+(samples[low][channel]*(1-fraction)+samples[high][channel]*fraction)*amount;
-  }
-  context.putImageData(image,0,0);
-}
-
 export const imageLutName = item => (item?.name||item?.title||item?.id||'').replace(/\.cube$/i,'');
 
-export function previewPixels(dimensions,state,editor){
+/** @param {number} [long] the longer side of the pixels wanted */
+export function previewPixels(dimensions,state,editor,long=160){
   let captured;
   try{
-      const scale=Math.min(1,160/Math.max(dimensions.width,dimensions.height)),size={width:Math.max(1,Math.round(dimensions.width*scale)),height:Math.max(1,Math.round(dimensions.height*scale))};
+      const scale=Math.min(1,long/Math.max(dimensions.width,dimensions.height)),size={width:Math.max(1,Math.round(dimensions.width*scale)),height:Math.max(1,Math.round(dimensions.height*scale))};
       captured=withStrengthFilterBypassed(state.filter,()=>editor.getCurrentImgData({name:'AWIW-filter-preview',extension:'png',size},true,true));
       const canvas=captured?.imageData?.imageCanvas,context=canvas?.getContext('2d');if(!context)throw new Error('The native image preview is unavailable.');
       const original=context.getImageData(0,0,canvas.width,canvas.height),props=state.finetunesProps||{},filterContext={getAttr:name=>props[name]};

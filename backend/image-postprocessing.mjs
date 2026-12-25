@@ -218,15 +218,19 @@ export async function createImagePostprocessingService({ directory, sharedDirect
   }
   async function preview(body) { const rendered = await render(body); return { dataUrl: 'data:image/png;base64,' + rendered.buffer.toString('base64'), width: rendered.width, height: rendered.height }; }
   async function saveResult(body) {
+    const format = body.format === undefined ? 'png' : body.format;
+    if (!['png', 'jpeg', 'webp'].includes(format)) throw fail(400, 'Choose PNG, JPEG or WebP.');
     const rendered = await render(body), { source } = rendered, id = randomUUID();
     const characterOutput = source.characterOutput ? verifiedCharacterOutput(source.characterOutput) : null;
     if (characterOutput && !managedOutputRoot) throw fail(503, 'The managed Character output root is unavailable.');
     const target = characterOutput ? await anchoredDirectory(await managedOutputDirectory(managedOutputRoot, characterOutput.folder)) : output;
     assertOpen(); const provenance = rendered.postprocessing;
-    const buffer = embedPostprocessingMetadata(rendered.buffer, { ...source.generationText, awiw_postprocessing: provenance });
+    // How the picture was made travels inside a PNG; the other two carry pixels only and keep it in the app's own record.
+    const buffer = format === 'png' ? embedPostprocessingMetadata(rendered.buffer, { ...source.generationText, awiw_postprocessing: provenance })
+      : await sharp(rendered.buffer, options)[format]({ quality: 95, ...(format === 'jpeg' ? { chromaSubsampling: '4:4:4' } : {}) }).toBuffer();
     if (buffer.length > POSTPROCESS_MAX_BYTES) throw fail(413, 'The edited image and preserved metadata exceed 64 MiB. Reduce its dimensions before saving.');
     const stem = cleanName(body.name || source.name).replace(/\.[^.]*$/, '').replace(/[<>:"/\\|?*]/g, '-').slice(0, 100) || 'Image';
-    const filename = join(target.path, stem + '-edited-' + id + '.png');
+    const filename = join(target.path, stem + '-edited-' + id + (format === 'jpeg' ? '.jpg' : '.' + format));
     await target.check(); await fs.writeFile(filename, buffer, { flag: 'wx' }); await target.check();
     const indexed = await indexImageAsset?.(filename, { outputRoot: target.path, postprocessing: provenance });
     if (!indexed?.assetId) throw fail(503, 'The edited image was saved, but could not be added to Assets.');

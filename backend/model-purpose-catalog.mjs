@@ -19,7 +19,7 @@ const rolePurposes = Object.freeze({ generation: ['image'], videoGeneration: ['v
 // These bundles describe supporting operations rather than a generation
 // domain. Their purpose is explicitly curated; filenames are not evidence.
 const supportingPurposes = Object.freeze({
-  'qwen-image-2.1-fun-union': ['image'], 'minimax-h3-fl2va-turbo': ['video'],
+  'qwen-image-2.1-fun-union': ['image'], 'ideogram-4.6': ['image'], 'minimax-h3-fl2va-turbo': ['video'],
   'sam3-selection': ['image'], 'seedvr2-core': ['image', 'video'],
 });
 const imageFamilies = new Set(['IL','PONY','NAI','XL','ANI','CHR','ERN','F1D','F1K','F1S','F2D','F2K','F3K','ID4','KR2','QWEN','QWEN21','ZIB','ZIT']);

@@ -3,10 +3,12 @@ import { workText } from './creation-text.js';
 const text=value=>typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
 const short=(value,length=150)=>{const result=text(value);return result.length>length?result.slice(0,length-1)+'…':result;};
 const file=value=>text(value).split(/[\\/]/).at(-1)?.replace(/\.(safetensors|gguf|pt|pth|ckpt)$/i,'')||'';
-const engines={'ace-step-1.5':'ACE-Step 1.5','yue2':'YuE 2','wan2.2':'Wan 2.2','wan22-i2v':'Wan 2.2','ltx2':'LTX','ltx2.3':'LTX 2.3','ltx23':'LTX 2.3','minimax-h3':'H3','minimax-h3-ref2va':'H3 Ref2VA','reference-edit':'Qwen','native-inpaint':'Fun Union','flux3-reference-edit':'FLUX.3'};
+const engines={'ace-step-1.5':'ACE-Step 1.5','yue2':'YuE 2','wan2.2':'Wan 2.2','wan22-i2v':'Wan 2.2','ltx2':'LTX','ltx2.3':'LTX 2.3','ltx23':'LTX 2.3','minimax-h3':'H3','minimax-h3-ref2va':'H3 Ref2VA','reference-edit':'Qwen','native-inpaint':'Fun Union','ideogram-reference-edit':'Ideogram 4.6','flux3-reference-edit':'FLUX.3'};
 
 // The words a work is about: its prompt (or lyrics, script, spoken text) and, without one, the source file it started from.
 function contentText(kind,snapshot,{draft,editor,editing}){
+  // A picture being changed by saying it is about what was said, in order.
+  if(kind==='image'&&snapshot.fix?.root)return Object.values(snapshot.fix.steps||{}).map(step=>step.words).join(' — ')||snapshot.fix.root.name;
   if(kind==='image')return editing?editor.replacementPrompt||editor.generationPrompt||editor.source?.name:draft.prompt||snapshot.source?.name;
   if(kind==='music')return snapshot.materials?.theme||draft.lyrics||draft.style;
   if(kind==='radio')return snapshot.premise||draft.script||(Array.isArray(draft.lines)?draft.lines.map(line=>line.text||'').join(' '):'');
@@ -24,11 +26,12 @@ export function describeSavedWork(kind,value={}) {
   const snapshot=value.snapshot||value,draft=snapshot.draft||snapshot.settings||snapshot.scenes?.[0]?.settings||{};
   const workspace=snapshot.editor||{},editor=workspace.workspaceVersion===1?(workspace.mode==='ai'?workspace.ai:workspace.basic)||{}:workspace,editing=kind==='image'&&snapshot.editorVisible;
   const basic=editing&&workspace.workspaceVersion===1&&workspace.mode!=='ai';
-  const mode=kind==='image'?workText(basic?'basicImage':editing?'editImage':'createImage'):workText(kind);
-  const recipe=text(kind==='voice'?(snapshot.mode==='stt'?draft.sttModel||'qwen3-asr-0.6b':draft.model||'voxcpm2'):editing?editor.engine:draft.recipeId||draft.engine);
+  const fix=kind==='image'&&snapshot.fix?.root?snapshot.fix:null;
+  const mode=kind==='image'?workText(basic?'basicImage':editing||fix?'editImage':'createImage'):workText(kind);
+  const recipe=text(fix?fix.engine||'ideogram-reference-edit':kind==='voice'?(snapshot.mode==='stt'?draft.sttModel||'qwen3-asr-0.6b':draft.model||'voxcpm2'):editing?editor.engine:draft.recipeId||draft.engine);
   const model=kind==='voice'?({'voxcpm2':'VoxCPM2','qwen3-tts-custom-voice':'Qwen3-TTS 1.7B','qwen3-tts-0.6b-custom-voice':'Qwen3-TTS 0.6B','cosyvoice3-0.5b':'CosyVoice3','qwen3-asr-0.6b':'Qwen3-ASR 0.6B','whisper-large-v3-turbo':'Whisper large-v3-turbo'}[recipe]||file(recipe)):editing?(engines[recipe]||file(recipe)):engines[recipe]||file(draft.checkpoint||draft.model||draft.models?.primary||draft.models?.diffusion||draft.models?.unet||recipe);
   const summary=contentText(kind,snapshot,{draft,editor,editing});
-  const dimensionsSource=editing?editor.source||{}:draft;
+  const dimensionsSource=fix?fix.root:editing?editor.source||{}:draft;
   const dimensions=Number(dimensionsSource.width)>0&&Number(dimensionsSource.height)>0?`${dimensionsSource.width} × ${dimensionsSource.height}`:'';
   const duration=Number(draft.maxDuration||draft.duration||snapshot.targetSeconds)||(Number(draft.frames)>0&&Number(draft.fps)>0?draft.frames/draft.fps:0);
   const promptFormat=kind==='prompt'&&snapshot.authoring_format?workText(snapshot.authoring_format==='tags'?'tagsFormat':'naturalFormat'):'';

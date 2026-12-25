@@ -15,7 +15,8 @@ import {Notes,sizeNote} from './notes.ts';
 
 const paths={
   "remix": "M4 12a8 8 0 0 1 13.7-5.6L20 8M20 4v4h-4M20 12a8 8 0 0 1-13.7 5.6L4 16M4 20v-4h4",
-  "edit": "M4 20h4L19 9l-4-4L4 16v4ZM13.5 6.5l4 4",
+  "say": "M4 5h16v11h-8l-4 4v-4H4z",
+  "edit": "M4 8h9M17 8h3M4 16h3M11 16h9M15 6v4M9 14v4",
   "video": "M4 6h11v12H4zM15 10l5-3v10l-5-3",
   "favorite": "m12 4 2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8Z",
   "more": "M6 12h.01M12 12h.01M18 12h.01"
@@ -162,6 +163,7 @@ export class Detail {
       switch(action){
         case 'reminique':this.app.openReminique({id,signal:this.life});break;
         case 'remix':await this.app.openPromptReference?.(payload);break;
+        case 'say':await this.app.openFix?.(payload);break;
         case 'edit':await this.app.openImage?.(payload);break;
         case 'video':await this.app.openVideo?.(payload);break;
         case 'favorite':{
@@ -179,7 +181,7 @@ export class Detail {
 
   private actions(v:Visit){
     const states:Record<Action,string>={
-      remix:L('리믹스','Remix'),edit:L('편집','Edit'),video:L('영상으로','To video'),
+      remix:L('리믹스','Remix'),say:L('말로 고치기','Change by words'),edit:L('다듬기','Touch up'),video:L('영상으로','To video'),
       reminique:L('레미니크','Reminique'),favorite:L('즐겨찾기','Favourite'),more:L('더 보기','More')
     };
     const star=this.desk.camera.favorites.has(v.unit.i);

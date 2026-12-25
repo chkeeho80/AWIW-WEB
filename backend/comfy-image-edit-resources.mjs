@@ -18,6 +18,11 @@ const FLUX3_GUIDANCE = Object.freeze({
   samplingResolution: 1024, samplingMegapixels: 1,
   note: 'FLUX.3 reference editing uses the installed FLUX.3 model, Qwen3-VL encoder and Flux.2 VAE, without the Qwen Fun Union control branch. The distilled example resizes references to about one megapixel. This live memory check is not a benchmark or a guaranteed minimum hardware requirement; model precision, image size and the running ComfyUI memory mode affect runtime memory.',
 });
+const IDEOGRAM_GUIDANCE = Object.freeze({
+  sourceUrl: 'https://github.com/Comfy-Org/ComfyUI', officialMinimumVramGiB: null, officialMinimumRamGiB: null,
+  controlBranchApproxBytes: 0, offloadRecommended: null, samplingResolution: 1024, samplingMegapixels: 1,
+  note: 'Ideogram 4.6 editing loads its diffusion model, the Qwen3-VL 8B encoder and the Flux.2 VAE. This live memory check is not a promise that it fits.',
+});
 const MOSS_GUIDANCE = Object.freeze({
   sourceUrl: 'https://github.com/Chenkin-x/ComfyUI-Moss-Image-Edit/blob/main/README.en.md',
   officialMinimumVramGiB: null, officialMinimumRamGiB: null, controlBranchApproxBytes: 0,
@@ -138,5 +143,5 @@ export function assessImageEditResources({ engine = 'reference-edit', connection
     || memoryMode.id !== 'cpu' && !gpu.fresh ? 'unknown' : issues.length ? 'caution' : 'ready';
   return { canGenerate, status, engine, checkedAt: new Date(now).toISOString(), issues,
     hardware: { ram, gpu, cpu }, memoryMode,
-    guidance: { ...(engine === 'moss-reference-edit' ? MOSS_GUIDANCE : engine === 'flux3-reference-edit' ? FLUX3_GUIDANCE : GUIDANCE) }, policy: { ...POLICY } };
+    guidance: { ...(engine === 'moss-reference-edit' ? MOSS_GUIDANCE : engine === 'ideogram-reference-edit' ? IDEOGRAM_GUIDANCE : engine === 'flux3-reference-edit' ? FLUX3_GUIDANCE : GUIDANCE) }, policy: { ...POLICY } };
 }

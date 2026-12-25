@@ -34,6 +34,14 @@ function rotationParts(value) {
   while(angle< -45){angle+=90;quarter-=90;}
   return {straighten:rounded(angle),quarter};
 }
+/** A straightened picture stands tilted inside a larger box; this is the share of that box, about its middle, that the picture fills to every corner. */
+export function levelShare(values) {
+  if(!values?.straighten||values.ellipse)return null;
+  const angle=Math.abs(values.straighten)*Math.PI/180,cosine=Math.cos(angle),sine=Math.sin(angle);
+  const {width,height}=values.quarter%180?{width:values.rect.height,height:values.rect.width}:values.rect;
+  const wide=width*cosine+height*sine,tall=width*sine+height*cosine,scale=Math.min(width/wide,height/tall);
+  return {width:width*scale/wide,height:height*scale/tall};
+}
 function limits(state,original,shown) {
   const config=state?.config?.Crop||{};
   return {

@@ -229,7 +229,8 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
     appliedEditTokens.add(context.token);showCharacter(draft.id);
     if(visible())await refresh();return {applied:true};
   }
-  async function editImage(role){
+  /** Hands a reference to the touch-up screen, or with `say` to be changed by words. */
+  async function editImage(role,say=false){
     if(busy()||!openImageEdit||!current()?.canonicalId)return;
     if(!CHARACTER_REFERENCE_ROLES.includes(role))return;
     const draft=current();
@@ -238,7 +239,7 @@ export function createCharacterProject({signal,fetcher,toast,openImageEdit,stora
       if(!await persist({immediate:true,touch:false}))throw new Error(tr('sharedSaveError'));
       if(characterIsDeleted(draft))throw new Error(ex('targetChanged'));
       const row=draft.references[role];if(!row)throw new Error(ex('targetChanged'));
-      const opened=await openImageEdit({characterId:draft.id,canonicalId:draft.canonicalId,role,sourceAssetId:row.assetId,environmentId:effectiveEnvironment(draft),characterName:named(draft),expectedLifecycleVersion:draft.lifecycleVersion||0});if(opened===false)throw new Error(workText('busy'));
+      const opened=await openImageEdit({characterId:draft.id,canonicalId:draft.canonicalId,role,sourceAssetId:row.assetId,environmentId:effectiveEnvironment(draft),characterName:named(draft),expectedLifecycleVersion:draft.lifecycleVersion||0},say);if(opened===false)throw new Error(workText('busy'));
     }finally{cs.editOpening=false;if(visible())paint();}
   }
   async function lifecycle(action,id,expectedVersion){

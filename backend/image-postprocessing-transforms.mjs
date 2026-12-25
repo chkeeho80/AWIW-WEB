@@ -1,3 +1,4 @@
+import {levelShare} from '../shared/image-crop.js';
 import sharp from 'sharp';
 import {applyPhotoAdjustments,photoAdjustmentKeys} from '../shared/image-postprocessing-photo.js';
 import { fail as appFail } from './app-error.mjs';
@@ -24,6 +25,10 @@ export function normalizeImageTransformOperations(value){
     if(command.type==='rotate'){
       if(!exact(command,['type','degrees'])||![0,90,180,270].includes(command.degrees))throw fail('Rotate by 0, 90, 180 or 270 degrees.');
       return {type:'rotate',degrees:command.degrees};
+    }
+    if(command.type==='straighten'){
+      if(!exact(command,['type','degrees'])||typeof command.degrees!=='number'||!(command.degrees>=-45&&command.degrees<=45))throw fail('Straighten by -45 to 45 degrees.');
+      return {type:'straighten',degrees:command.degrees};
     }
     if(command.type==='flip'){
       if(!exact(command,['type','horizontal','vertical'])||!['horizontal','vertical'].some(key=>typeof command[key]==='boolean')||['horizontal','vertical'].some(key=>command[key]!==undefined&&typeof command[key]!=='boolean'))throw fail('Choose horizontal or vertical image flipping.');
@@ -55,6 +60,15 @@ export async function renderImageTransforms(buffer,operations){
       pipeline=pipeline.extract({left:command.left,top:command.top,width:command.width,height:command.height});
     }else if(command.type==='resize')pipeline=pipeline.resize(command.width,command.height,{fit:command.fit,background:command.background,kernel:'lanczos3'});
     else if(command.type==='rotate')pipeline=pipeline.rotate(command.degrees);
+    else if(command.type==='straighten'){
+      // As on the screen: turned a little, then cut to the part with no empty corner, in the same proportions.
+      const {width,height}=await pipeline.metadata(),share=levelShare({straighten:command.degrees,quarter:0,rect:{width,height}});
+      if(share){
+        const {data,info}=await pipeline.rotate(command.degrees,{background:'#00000000'}).png().toBuffer({resolveWithObject:true});
+        const wide=Math.max(1,Math.floor(info.width*share.width)),tall=Math.max(1,Math.floor(info.height*share.height));
+        pipeline=sharp(data).extract({left:Math.floor((info.width-wide)/2),top:Math.floor((info.height-tall)/2),width:wide,height:tall});
+      }
+    }
     else if(command.type==='flip'){if(command.horizontal)pipeline=pipeline.flop();if(command.vertical)pipeline=pipeline.flip();}
     else if(command.type==='photo'){
       const {data,info}=await pipeline.ensureAlpha().raw().toBuffer({resolveWithObject:true});
@@ -72,10 +86,10 @@ export async function renderImageTransforms(buffer,operations){
 }
 
 export function normalizeImageTransformRequest(body){
-  if(!exact(body,['sourceId','operations','lutId','lutStrength','name','requestId','signature'])||typeof body.sourceId!=='string'||!/^post_[a-f0-9-]{36}$/.test(body.sourceId))throw fail('Choose one existing local image editing source.');
+  if(!exact(body,['sourceId','operations','lutId','lutStrength','name','requestId','signature','format'])||typeof body.sourceId!=='string'||!/^post_[a-f0-9-]{36}$/.test(body.sourceId))throw fail('Choose one existing local image editing source.');
   if(body.name!==undefined&&(typeof body.name!=='string'||body.name.length>200||/[\u0000-\u001f]/.test(body.name)))throw fail('Use a short output image name.');
   if(body.lutId!==undefined&&(typeof body.lutId!=='string'||!/^lut_[a-f0-9]{64}$/.test(body.lutId)))throw fail('Choose a registered local LUT.');
   if(body.lutStrength!==undefined&&(typeof body.lutStrength!=='number'||!Number.isFinite(body.lutStrength)||body.lutStrength<0||body.lutStrength>1))throw fail('LUT strength must be from 0 to 1.');
   if(body.requestId!==undefined&&(typeof body.requestId!=='string'||! /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12}$/i.test(body.requestId)))throw fail('Use one UUID request identity.');
-  return {sourceId:body.sourceId,operations:normalizeImageTransformOperations(body.operations),...Object.fromEntries(['lutId','lutStrength','name','requestId','signature'].filter(key=>body[key]!==undefined).map(key=>[key,body[key]]))};
+  return {sourceId:body.sourceId,operations:normalizeImageTransformOperations(body.operations),...Object.fromEntries(['lutId','lutStrength','name','requestId','signature','format'].filter(key=>body[key]!==undefined).map(key=>[key,body[key]]))};
 }

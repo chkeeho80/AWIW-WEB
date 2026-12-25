@@ -41,7 +41,7 @@ export function restoreImageDraft(value) {
   const blend=blendOf({blend:value.blend,modelName:base.modelName});
   return blend?{...base,blend,...(value.fromCell===true?{fromCell:true}:{})}:base;
 }
-export const authoredCreation=value=>Boolean(value.draft?.prompt?.trim()||value.draft?.negativePrompt?.trim()||value.draft?.loras?.length||value.materials?.length||value.jobIds?.length);
+export const authoredCreation=value=>Boolean(value.draft?.prompt?.trim()||value.draft?.negativePrompt?.trim()||value.draft?.loras?.length||value.materials?.length||value.jobIds?.length||value.fix?.root);
 export function hasLegacyImage(saved){
   const legacyDraft=restoreImageDraft(saved?.draft),baseDraft=defaults();
   return Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.includeRefiner||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','refiner','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.characterEdit||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);

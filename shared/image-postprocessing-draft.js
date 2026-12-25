@@ -12,7 +12,7 @@ function sourceRecord(value) {
   if (!value || typeof value.id !== 'string' || !/^[\w-]{1,128}$/.test(value.id) || !sourceUrl(value.url) || !Number.isInteger(value.width) || !Number.isInteger(value.height) || value.width < 1 || value.height < 1 || value.width * value.height > 40_000_000) return null;
   const previous = value.previousPostprocessing;
   const sdrFromHdr = value.sdrFromHdr === true || previous?.type === 'hdr' || ['sdr-to-hdr', 'hdr-export'].includes(previous?.operation);
-  return { id: value.id, url: value.url, name: text(value.name), width: value.width, height: value.height, originalAssetId: text(value.originalAssetId), ...(sdrFromHdr ? { sdrFromHdr: true } : {}) };
+  return { id: value.id, url: value.url, name: text(value.name), width: value.width, height: value.height, originalAssetId: text(value.originalAssetId), ...(text(value.sourceAssetId) ? { sourceAssetId: text(value.sourceAssetId) } : {}), ...(sdrFromHdr ? { sdrFromHdr: true } : {}) };
 }
 
 function savedResultRecord(value, source) {
@@ -41,7 +41,7 @@ export function restoreImagePostprocessingDraft(value) {
     ...(source&&filterStrength!==1?{filterStrength}:{}),
     lutStrength: Number.isFinite(value?.lutStrength) && value.lutStrength >= 0 && value.lutStrength <= 1 ? value.lutStrength : 1,
     ...(source&&value?.signature&&typeof value.signature==='object'&&!Array.isArray(value.signature)?{signature:{...value.signature}}:{}),
-    outputFormat: value?.outputFormat === 'hdr-avif' ? 'hdr-avif' : 'png',
+    outputFormat: ['jpeg', 'webp', 'hdr-avif'].includes(value?.outputFormat) ? value.outputFormat : 'png',
     targetNits: Number.isFinite(value?.targetNits) && value.targetNits >= 100 && value.targetNits <= 2000 ? Math.round(value.targetNits) : 650,
     hdrBackground: typeof value?.hdrBackground === 'string' && /^#[a-fA-F0-9]{6}$/.test(value.hdrBackground) ? value.hdrBackground.toLowerCase() : '#ffffff',
     dirty: Boolean(source && value?.dirty),

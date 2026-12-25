@@ -1,7 +1,9 @@
 import { listRecipes } from '../resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_recipes.js';
 import { validatePrompt } from './comfy-workflows.mjs';
 import { inspectUnionInpaint, inspectStructureGuide, inspectDepthGuide, inspectPoseGuide, inspectAuxGuide, inspectStructureGuideModes, normalizeStructureGuide, QWEN_UNION_RECIPE, QWEN_UNION_GUIDED_RECIPE, unionSamplingSize, unionSamplingSchedule } from './comfy-image-edit-engine.mjs';
+import { PLACE_WORDS } from './comfy-image-edit-places.mjs';
 import { IMAGE_EDIT_OPERATIONS, imageEditInstruction, isPreparedReferenceRemoval } from './comfy-image-edit-prompts.mjs';
+import { spokenInstruction } from '../shared/spoken-edit.js';
 import { expandAutogrowInputs } from './comfy-autogrow-inputs.mjs';
 import { imageEditGenerationOptions } from './comfy-image-edit-generation-options.mjs';
 import { fail as appFail } from './app-error.mjs';
@@ -10,9 +12,12 @@ const EDIT_RECIPE = 'qwen-image-2.1-edit';
 const FLUX3_EDIT_RECIPE = 'flux3-reference-edit';
 const MOSS_EDIT_RECIPE = 'moss-image-edit';
 export const MOSS_EDIT_ENGINE = 'moss-reference-edit';
+export const IDEOGRAM_EDIT_ENGINE = 'ideogram-reference-edit';
+const ideogramEditingNodes = ['LoadImage', 'LoadImageMask', 'UNETLoader', 'CLIPLoader', 'VAELoader', 'CLIPTextEncode', 'ReferenceMultiLatent', 'Ideogram4Scheduler',
+  'KSamplerSelect', 'RandomNoise', 'BasicGuider', 'SamplerCustomAdvanced', 'VAEDecode', 'ImageScale', 'ImageCompositeMasked', 'JoinImageWithAlpha', 'SaveImage'];
 const mossEditingNodes = ['LoadImage', 'UNETLoader', 'CLIPLoader', 'VAELoader', 'LoraLoaderModelOnly',
   'TextEncodeMOSSImageEdit', 'EmptyFlux2LatentImage', 'ModelSamplingAuraFlow', 'SkipLayerGuidanceDiTSimple', 'KSampler', 'VAEDecode', 'ImageScale', 'SaveImage'];
-const SELECT_RECIPE = 'sam3-selection';
+const SELECT_RECIPE = 'sam3-selection', PLACES_RECIPE = 'sam3-places';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
 const selectionNodes = ['CheckpointLoaderSimple', 'LoadImage', 'PrimitiveString', 'SAM3_Detect', 'MaskToImage', 'PreviewImage'];
 const editingNodes = ['LoadImage', 'LoadImageMask', 'MaskToImage', 'UNETLoader', 'CLIPLoader', 'VAELoader',
@@ -145,14 +150,29 @@ function workflowBuilder(schemas, { name, recipeId, settings, kind }) {
 
 function samModel(schemas) {
   const models = choices(schemas, 'CheckpointLoaderSimple', 'ckpt_name').filter(value => typeof value === 'string');
-  for (const filename of ['sam3.1_multiplex_fp16.safetensors', 'sam3.1_multiplex.pt', 'sam3.pt']) {
+  for (const filename of ['sam3.1_multiplex_fp16.safetensors', 'sam3.pt']) {
     const candidates = models.filter(name => name.replaceAll('\\', '/').split('/').at(-1).toLowerCase() === filename);
     if (candidates.length) return candidates.find(name => name.toLowerCase() === filename) ?? candidates.sort()[0];
   }
   return '';
 }
 
+/** Ideogram 4.6 has no recipe of its own: its three files are known by name. */
+function ideogramComponents(schemas) {
+  const missing = ideogramEditingNodes.filter(type => !schemas[type]?.input || !Array.isArray(schemas[type]?.output));
+  if (missing.length || !choices(schemas, 'CLIPLoader', 'type').includes('ideogram4')) throw fail('editing_unavailable', `Update ComfyUI to edit with Ideogram 4.6${missing.length ? ` (${missing.join(', ')})` : ''}.`);
+  const names = { model: 'ideogram_4.6_int8_convrot.safetensors', clip: 'qwen3vl_8b_fp8_scaled.safetensors', vae: 'flux2-vae.safetensors' };
+  // The usual file first, and another make of the same model when that one is not there.
+  const file = (type, input, usual, pattern) => { const rows = choices(schemas, type, input).map(value => [value, String(value).replaceAll('\\', '/').split('/').at(-1).toLowerCase()]);
+    return (rows.find(row => row[1] === usual) || rows.find(row => pattern.test(row[1])))?.[0]; };
+  const found = { model: file('UNETLoader', 'unet_name', names.model, /^ideogram_4\.6.*\.safetensors$/), clip: file('CLIPLoader', 'clip_name', names.clip, /^qwen3vl_8b.*\.safetensors$/), vae: file('VAELoader', 'vae_name', names.vae, /^flux2-vae\.safetensors$/) };
+  const absent = Object.keys(names).filter(key => !found[key]);
+  if (absent.length) throw fail('editing_unavailable', `Add ${absent.map(key => names[key]).join(', ')} to ComfyUI to edit with Ideogram 4.6.`);
+  return found;
+}
+
 function editComponents(schemas, snapshot, { engine = 'reference-edit' } = {}) {
+  if (engine === IDEOGRAM_EDIT_ENGINE) return ideogramComponents(schemas);
   if (engine === MOSS_EDIT_ENGINE) return mossEditComponents(schemas, snapshot);
   const flux3 = engine === 'flux3-reference-edit';
   const recipe = listRecipes(snapshot).find(recipe => recipe.id === (flux3 ? 'flux3-image-klein' : 'qwen-image-2.1'));
@@ -246,6 +266,9 @@ function mossEditCapability(schemas, snapshot) {
   }
 }
 
+/** The schedule Ideogram 4.6 is made for (the node's own defaults are those of Ideogram 4). */
+const IDEOGRAM_SCHEDULE = Object.freeze({ mu: 1.25, std: 2.25, alpha: 0.25 });
+
 export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
   const selectionMissing = selectionNodes.filter(type => !schemas[type]?.input || !Array.isArray(schemas[type]?.output));
   const model = samModel(schemas);
@@ -279,12 +302,17 @@ export function inspectEditCapabilities({ schemas = {}, snapshot } = {}) {
   const nativeInpaint = nativeCapability(inspectUnionInpaint(schemas), nativeEditingNodes);
   const guided = nativeCapability(inspectUnionInpaint(schemas, { guided: true }), guidedGenerationNodes);
   const mossReferenceEdit = mossEditCapability(schemas, snapshot);
-  return { selection: { available: !selectionReason, model, reason: selectionReason }, structureGuide: inspectStructureGuideModes(schemas),
-    editing: { available: !editingReason || nativeInpaint.available || !flux3Reason || mossReferenceEdit.available, recipeId: EDIT_RECIPE,
+  let ideogramReason = '';
+  try { ideogramComponents(schemas); } catch (error) { ideogramReason = error.message; }
+  const keepRest = definitionsOf(schemas.Ideogram46Snapback).reference?.[0] === 'IMAGE' && Boolean(schemas.SplitImageWithAlpha?.input);
+  // Made for changing a picture by saying it: the first of these that is ready is used unless the person chose another.
+  const spokenEngines = [[IDEOGRAM_EDIT_ENGINE, !ideogramReason], ['reference-edit', !editingReason], ['flux3-reference-edit', !flux3Reason]].filter(row => row[1]).map(row => row[0]);
+  return { selection: { available: !selectionReason, model, reason: selectionReason, places: !selectionReason && definitionsOf(schemas.SAM3_Detect).conditioning?.[0] === 'CONDITIONING' && Boolean(schemas.ImageBatch?.input) }, structureGuide: inspectStructureGuideModes(schemas),
+    editing: { spokenEngines, keepRest, ideogramReferenceEdit: { available: !ideogramReason, reason: ideogramReason, defaultSteps: 12 }, available: !ideogramReason || !editingReason || nativeInpaint.available || !flux3Reason || mossReferenceEdit.available, recipeId: EDIT_RECIPE,
       engine: 'reference-edit', preferredEngine: nativeInpaint.available ? 'native-inpaint' : !editingReason ? 'reference-edit' : !flux3Reason ? 'flux3-reference-edit' : mossReferenceEdit.available ? MOSS_EDIT_ENGINE : 'reference-edit', nativeInpaint,
       referenceEdit: { available: !editingReason, reason: editingReason }, nativeGuidedGeneration: guided,
       flux3ReferenceEdit: { available: !flux3Reason, reason: flux3Reason, recipeId: FLUX3_EDIT_RECIPE, modelBundleId: 'flux3-image-klein', defaultSteps: 16, ...flux3GenerationSupport(schemas) },
-      mossReferenceEdit, reason: nativeInpaint.available || !flux3Reason || mossReferenceEdit.available ? '' : editingReason } };
+      mossReferenceEdit, reason: !ideogramReason || nativeInpaint.available || !flux3Reason || mossReferenceEdit.available ? '' : editingReason } };
 }
 
 function relativePath(value, label) {
@@ -298,7 +326,7 @@ export function compileSelectionWorkflow({ schemas, model, sourceFile, points } 
   const capability = inspectEditCapabilities({ schemas }).selection;
   if (!capability.available) throw fail('selection_unavailable', capability.reason);
   if (!choices(schemas, 'CheckpointLoaderSimple', 'ckpt_name').includes(model)
-    || !/^(sam3\.1_multiplex_fp16\.safetensors|sam3\.1_multiplex\.pt|sam3\.pt)$/i.test(String(model).replaceAll('\\', '/').split('/').at(-1))) {
+    || !/^(sam3\.1_multiplex_fp16\.safetensors|sam3\.pt)$/i.test(String(model).replaceAll('\\', '/').split('/').at(-1))) {
     throw fail('invalid_model', 'Choose an installed SAM3 checkpoint.');
   }
   if (!Array.isArray(points) || !points.length || points.length > 64 || !points.some(point => point?.label === 1)
@@ -316,6 +344,23 @@ export function compileSelectionWorkflow({ schemas, model, sourceFile, points } 
     individual_masks: false, positive_coords: positive(), negative_coords: negative() });
   const preview = workflow.add('MaskToImage', { mask: mask() });
   workflow.add('PreviewImage', { images: preview() }, 'Selection mask');
+  return workflow.finish();
+}
+
+/** One mask for each of PLACE_WORDS, in that order, as one row of pictures (backend/comfy-image-edit-places.mjs reads them). */
+export function compilePlacesWorkflow({ schemas, model, sourceFile } = {}) {
+  const capability = inspectEditCapabilities({ schemas }).selection;
+  if (!capability.available || !capability.places) throw fail('selection_unavailable', capability.reason || 'Update ComfyUI to find parts of a picture by words.');
+  const settings = { model, sourceFile: relativePath(sourceFile, 'Source image'), words: [...PLACE_WORDS] };
+  const workflow = workflowBuilder(schemas, { name: 'Parts of the picture', recipeId: PLACES_RECIPE, settings, kind: 'image-selection' });
+  const image = workflow.add('LoadImage', { image: settings.sourceFile }, 'Source image'), checkpoint = workflow.add('CheckpointLoaderSimple', { ckpt_name: model });
+  const masks = PLACE_WORDS.map(word => {
+    const said = workflow.add('CLIPTextEncode', { clip: checkpoint(1), text: word }, word);
+    const mask = workflow.add('SAM3_Detect', { model: checkpoint(), image: image(), conditioning: said(), threshold: 0.5, refine_iterations: 1, individual_masks: false });
+    return workflow.add('MaskToImage', { mask: mask() })();
+  });
+  const row = masks.reduce((before, next) => workflow.add('ImageBatch', { image1: before, image2: next })());
+  workflow.add('PreviewImage', { images: row }, 'Parts');
   return workflow.finish();
 }
 
@@ -384,10 +429,10 @@ export function compileStructureGuideWorkflow({ schemas, sourceFile, mode = 'can
 
 export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, maskFile, crop, operation,
   replacementPrompt = '', scenePrompt = '', referenceFile = '', moreReferenceFiles = [], selectionBounds, promptPreparation, engine = 'reference-edit', seed,
-  generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false,
+  generationMode, width, height, mossSettings, outputSize, loras, wholeFrame = false, spoken = null, keepRest = false, coveredFile = '',
   structureGuide = null, guideFile = '', controlStrength = 1,
   maskExpansion = 3, feather = 1, contextPadding = null,
-  steps = engine === MOSS_EDIT_ENGINE ? 30 : engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
+  steps = engine === MOSS_EDIT_ENGINE ? 30 : engine === IDEOGRAM_EDIT_ENGINE ? 12 : engine === 'flux3-reference-edit' ? 16 : engine === 'native-inpaint' || operation === 'remove' ? 40 : 20, filenamePrefix } = {}) {
   const generationOptions = imageEditGenerationOptions({ engine, operation, generationMode, outputSize, loras, referenceFile, structureGuide });
   if (engine === MOSS_EDIT_ENGINE) {
     if (cropFile || maskFile || crop || selectionBounds || structureGuide || guideFile || promptPreparation)
@@ -395,7 +440,7 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     return compileMossEditWorkflow({ schemas, snapshot, sourceFile, referenceFiles: [referenceFile, ...moreReferenceFiles].filter(Boolean), operation, replacementPrompt, scenePrompt, generationMode,
       width, height, mossSettings, seed, steps, filenamePrefix });
   }
-  if (!['reference-edit', 'native-inpaint', 'flux3-reference-edit'].includes(engine)) throw fail('invalid_engine', 'Choose Reference edit, Fun Union or FLUX.3 reference edit.');
+  if (!['reference-edit', 'native-inpaint', 'flux3-reference-edit', IDEOGRAM_EDIT_ENGINE].includes(engine)) throw fail('invalid_engine', 'Choose Ideogram 4.6, Reference edit, Fun Union or FLUX.3 reference edit.');
   const guide = normalizeStructureGuide(structureGuide);
   if (typeof controlStrength !== 'number' || !Number.isFinite(controlStrength) || engine === 'native-inpaint' && controlStrength <= 0) throw fail('invalid_control_strength', 'Use a positive Union control strength to retain the source context.');
   if (operation === 'remove' && (guide || guideFile)) {
@@ -413,6 +458,9 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   const capability = inspectEditCapabilities({ schemas, snapshot }).editing;
   if (!capability.available) throw fail('editing_unavailable', capability.reason);
   if (engine === 'reference-edit' && !capability.referenceEdit.available) throw fail('editing_unavailable', capability.referenceEdit.reason);
+  if (engine === IDEOGRAM_EDIT_ENGINE && !capability.ideogramReferenceEdit.available) throw fail('editing_unavailable', capability.ideogramReferenceEdit.reason);
+  if (keepRest && !capability.keepRest) throw fail('keep_rest_unavailable', 'Update ComfyUI to keep the rest of the picture as it was.');
+  if (keepRest && engine === 'native-inpaint') throw fail('keep_rest_unsupported', 'Fun Union changes only its selection already.');
   if (engine === 'flux3-reference-edit' && !capability.flux3ReferenceEdit.available) throw fail('editing_unavailable', capability.flux3ReferenceEdit.reason);
   if (engine === 'native-inpaint' && !capability.nativeInpaint.available) {
     throw Object.assign(fail('native_inpaint_unavailable', capability.nativeInpaint.reason), { statusCode: 409 });
@@ -429,11 +477,11 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   }
   if (engine === 'native-inpaint') checkValue('ZImageFunControlnet', 'strength', definitionsOf(schemas.ZImageFunControlnet).strength, controlStrength);
   if (!IMAGE_EDIT_OPERATIONS.includes(operation)) throw fail('invalid_operation', 'Choose Modify, Add or Remove.');
-  if (typeof replacementPrompt !== 'string' || replacementPrompt.length > 8000 || operation !== 'remove' && !replacementPrompt.trim()
+  if (typeof replacementPrompt !== 'string' || replacementPrompt.length > 8000 || operation !== 'remove' && !replacementPrompt.trim() && !(spoken?.place && referenceFile)
     || typeof scenePrompt !== 'string' || scenePrompt.length > 4000) {
     throw fail('invalid_prompt', 'Describe the desired change and, optionally, its scene.');
   }
-  if (engine === 'flux3-reference-edit' && operation === 'remove' && !scenePrompt.trim() && !replacementPrompt.trim())
+  if (['flux3-reference-edit', IDEOGRAM_EDIT_ENGINE].includes(engine) && operation === 'remove' && !scenePrompt.trim() && !replacementPrompt.trim())
     throw fail('invalid_prompt', 'Prepare a removal instruction or describe the edited scene for FLUX.3.');
   if (referenceFile && (engine === 'native-inpaint' || operation === 'remove')) throw Object.assign(fail('reference_unsupported', 'Use Reference edit to make a change with a reference image.'), { statusCode: 409 });
   if (!Number.isSafeInteger(seed) || seed < 0 || !Number.isInteger(steps) || steps < 1 || steps > 100) throw fail('invalid_generation', 'Use a valid seed and between 1 and 100 editing steps.');
@@ -451,39 +499,46 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
   }
   // Keep the API default stable for existing callers. The UI opens with the
   // catalog's preferred engine and always submits its explicit selection.
-  const native = engine === 'native-inpaint', flux3 = engine === 'flux3-reference-edit', samplingSize = native ? unionSamplingSize(crop) : null;
+  const native = engine === 'native-inpaint', ideogram = engine === IDEOGRAM_EDIT_ENGINE, flux3 = engine === 'flux3-reference-edit', samplingSize = native ? unionSamplingSize(crop) : null;
   // Drawn at the size of the part being changed, between one megapixel and 2.4: drawn at one megapixel a face 120 pixels tall
   // came out with smeared, uneven eyes; at 2.4 the same shot had clear eyes, lids and irises.
   const drawMegapixels = Math.round(Math.min(2.4, Math.max(1, crop.width * crop.height / 1e6)) * 100) / 100;
+  // Ideogram 4.6 is given the picture as it is where that is a size it draws well at, so that what it leaves alone stays sharp.
+  const asItIs = ideogram && crop.width * crop.height >= 6e5 && crop.width * crop.height <= 2.6e6;
   const schedule = native ? unionSamplingSchedule({ ...samplingSize, steps }) : null;
   const preparedReferenceRemoval = isPreparedReferenceRemoval({ engine, operation, replacementPrompt, promptPreparation });
   const components = editComponents(schemas, snapshot, { engine });
+  const said = spoken ? spoken.english && !referenceFile ? spoken.english : spokenInstruction({ place: spoken.place || (wholeFrame ? '' : 'mark'), words: spoken.english || replacementPrompt, borrowed: Boolean(referenceFile) }) : '';
   const settings = { engine, modelPatch: native ? capability.nativeInpaint.model : '',
     ...(generationOptions ? { ...generationOptions, wholeFrame: true } : {}),
     ...(flux3 ? { modelName: components.model, clipName: components.clip, vaeName: components.vae,
       modelBundleId: 'flux3-image-klein', conditioning: 'reference-multi-latent', sampling: { cfg: 1, sampler: 'euler', scheduler: 'simple', denoise: 1, resolution: 'resize', megapixels: drawMegapixels } } : {}),
-    ...(!native && !flux3 ? { qwenResolution: Math.max(1024, Math.round(Math.sqrt(drawMegapixels * 1e6) / 32) * 32) } : {}),
+    ...(ideogram ? { modelName: components.model, clipName: components.clip, vaeName: components.vae, sampling: { ...IDEOGRAM_SCHEDULE, sampler: 'euler', ...(asItIs ? {} : { megapixels: drawMegapixels }) } } : {}),
+    ...(spoken ? { spoken, said } : {}), ...(keepRest ? { keepRest: true } : {}),
+    ...(!native && !flux3 && !ideogram ? { qwenResolution: Math.max(1024, Math.round(Math.sqrt(drawMegapixels * 1e6) / 32) * 32) } : {}),
     maskExpansion, feather, contextPadding,
     ...(native ? { controlStrength, structureGuide: guide, ...(guide ? { guideFile: relativePath(guideFile, 'Structure guide') } : {}) } : {}),
     ...(native ? { samplingSize, conditioning: 'text-only', sampling: { method: 'qwen-union-flow', mu: schedule.mu, terminal: schedule.terminal } } : {}),
     sourceFile: relativePath(sourceFile, 'Source image'), cropFile: relativePath(cropFile, 'Crop image'),
     maskFile: relativePath(maskFile, 'Selection mask'), crop: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, crop[key]])),
-    operation, replacementPrompt: operation !== 'remove' || flux3 || preparedReferenceRemoval ? replacementPrompt.trim() : '', scenePrompt: scenePrompt.trim(),
+    operation, replacementPrompt: operation !== 'remove' || flux3 || ideogram || spoken || preparedReferenceRemoval ? replacementPrompt.trim() : '', scenePrompt: scenePrompt.trim(),
     ...(promptPreparation ? { promptPreparation: structuredClone(promptPreparation) } : {}),
+    ...(coveredFile ? { coveredFile: relativePath(coveredFile, 'Covered image') } : {}),
     ...(referenceFile ? { referenceFile: relativePath(referenceFile, 'Reference image') } : {}),
     // FLUX.3 takes more than one picture to take from: the same person from the side as well as from the front.
-    ...((flux3 || engine === 'reference-edit') && referenceFile && moreReferenceFiles.length ? { moreReferenceFiles: moreReferenceFiles.slice(0, 3).map((file, index) => relativePath(file, `Reference image ${index + 2}`)) } : {}),
+    ...((flux3 || ideogram || engine === 'reference-edit') && referenceFile && moreReferenceFiles.length ? { moreReferenceFiles: moreReferenceFiles.slice(0, 3).map((file, index) => relativePath(file, `Reference image ${index + 2}`)) } : {}),
     ...(selectionBounds ? { selectionBounds: Object.fromEntries(['x', 'y', 'width', 'height'].map(key => [key, selectionBounds[key]])) } : {}), seed, steps,
     filenamePrefix: relativePath(filenamePrefix, 'Output prefix') };
-  const workflow = workflowBuilder(schemas, { name: operation === 'remove' ? 'Remove selected area' : operation === 'add' ? 'Add content to selected area' : 'Modify selected area', recipeId: native ? QWEN_UNION_RECIPE : flux3 ? FLUX3_EDIT_RECIPE : EDIT_RECIPE, settings, kind: 'image-edit' });
+  const workflow = workflowBuilder(schemas, { name: spoken ? 'Change by words' : operation === 'remove' ? 'Remove selected area' : operation === 'add' ? 'Add content to selected area' : 'Modify selected area', recipeId: native ? QWEN_UNION_RECIPE : flux3 ? FLUX3_EDIT_RECIPE : ideogram ? 'ideogram-4.6-edit' : EDIT_RECIPE, settings, kind: 'image-edit' });
   const source = workflow.add('LoadImage', { image: settings.sourceFile }, 'Original image');
   const reference = workflow.add('LoadImage', { image: settings.cropFile }, 'Selected region with context');
+  const shown = coveredFile ? workflow.add('LoadImage', { image: settings.coveredFile }, 'With the old clothes covered up') : reference;
   const mask = workflow.add('LoadImageMask', { image: settings.maskFile, channel: 'red' }, 'Selection mask');
-  const maskReference = native || flux3 || referenceFile ? null : workflow.add('MaskToImage', { mask: mask() }, 'Selection reference');
+  const maskReference = native || flux3 || ideogram || spoken || referenceFile ? null : workflow.add('MaskToImage', { mask: mask() }, 'Selection reference');
   const targetReference = referenceFile ? workflow.add('LoadImage', { image: settings.referenceFile }, 'Desired content reference') : null;
   const controlGuide = guide ? workflow.add('LoadImage', { image: settings.guideFile }, 'Prepared structure guide') : null;
   const model = workflow.add('UNETLoader', { unet_name: components.model, weight_dtype: 'default' });
-  const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: flux3 ? 'flux3' : 'qwen_image', device: 'default' });
+  const clip = workflow.add('CLIPLoader', { clip_name: components.clip, type: ideogram ? 'ideogram4' : flux3 ? 'flux3' : 'qwen_image', device: 'default' });
   const vae = workflow.add('VAELoader', { vae_name: components.vae });
   let samplingModel = model(), textClip = clip();
   for (const row of generationOptions?.loras || []) {
@@ -497,17 +552,17 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
       inpaint_image: reference(), mask: mask(), start_percent: 0, end_percent: 1 }, 'Native masked inpainting')();
   }
   let encoded;
-  if (flux3) {
-    const instruction = [settings.scenePrompt, settings.replacementPrompt].filter(Boolean).join('\n');
+  if (flux3 || ideogram) {
+    const instruction = said || [settings.scenePrompt, settings.replacementPrompt].filter(Boolean).join('\n');
     const positive = workflow.add('CLIPTextEncode', { clip: textClip, text: instruction }, 'Describe the edited scene');
-    const negative = workflow.add('ConditioningZeroOut', { conditioning: positive() });
-    encoded = workflow.add('ReferenceMultiLatent', { positive: positive(), negative: negative(), vae: vae(),
-      resolution: 'resize', 'resolution.megapixels': settings.sampling.megapixels, 'images.image0': reference(), ...(targetReference ? { 'images.image1': targetReference() } : {}),
+    const negative = flux3 ? workflow.add('ConditioningZeroOut', { conditioning: positive() }) : null;
+    encoded = workflow.add('ReferenceMultiLatent', { positive: positive(), ...(negative ? { negative: negative() } : {}), vae: vae(),
+      ...(asItIs ? { resolution: 'keep resolution' } : { resolution: 'resize', 'resolution.megapixels': settings.sampling.megapixels }), 'images.image0': shown(), ...(targetReference ? { 'images.image1': targetReference() } : {}),
       ...Object.fromEntries((settings.moreReferenceFiles || []).map((file, index) => [`images.image${index + 2}`, workflow.add('LoadImage', { image: file }, `Desired content reference ${index + 2}`)()])) });
   } else {
-    const instruction = imageEditInstruction(settings);
+    const instruction = said || imageEditInstruction(settings);
     encoded = workflow.add('TextEncodeQwenImage21', { clip: clip(), prompt: instruction, negative_prompt: '', resolution: settings.qwenResolution || 1024,
-      ...(!native ? { 'images.image_1': reference(), 'images.image_2': targetReference ? targetReference() : maskReference(), vae: vae(),
+      ...(!native ? { 'images.image_1': reference(), ...(targetReference || maskReference ? { 'images.image_2': (targetReference || maskReference)() } : {}), vae: vae(),
         // The Qwen 2.1 encoder takes up to sixteen pictures: further references (a face beside a body) follow as image_3 and on.
         ...(targetReference ? Object.fromEntries((settings.moreReferenceFiles || []).map((file, index) => [`images.image_${index + 3}`, workflow.add('LoadImage', { image: file }, `Desired content reference ${index + 2}`)()])) : {}) } : {}) });
   }
@@ -523,6 +578,13 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     const sampler = workflow.add('KSamplerSelect', { sampler_name: 'euler' });
     sampled = workflow.add('SamplerCustom', { model: samplingModel, add_noise: true, noise_seed: seed, cfg: 1,
       positive: encoded(), negative: encoded(1), sampler: sampler(), sigmas: sigmas(), latent_image: latent });
+  } else if (ideogram) {
+    const drawn = asItIs ? 1 : Math.sqrt(drawMegapixels * 1024 * 1024 / (crop.width * crop.height)), side = value => Math.max(256, Math.round(value * drawn / 16) * 16);
+    const { mu, std, alpha } = IDEOGRAM_SCHEDULE;
+    const sigmas = workflow.add('Ideogram4Scheduler', { steps, width: side(crop.width), height: side(crop.height), mu, std, ...(definitionsOf(schemas.Ideogram4Scheduler).alpha ? { alpha } : {}) });
+    const sampler = workflow.add('KSamplerSelect', { sampler_name: 'euler' }), noise = workflow.add('RandomNoise', { noise_seed: seed });
+    const guider = workflow.add('BasicGuider', { model: samplingModel, conditioning: encoded() });
+    sampled = workflow.add('SamplerCustomAdvanced', { noise: noise(), guider: guider(), sampler: sampler(), sigmas: sigmas(), latent_image: latent });
   } else {
     sampled = workflow.add('KSampler', { model: samplingModel, seed, steps, cfg: 1, sampler_name: 'euler', scheduler: 'simple',
       positive: encoded(), negative: encoded(1), latent_image: latent, denoise: 1 });
@@ -533,7 +595,9 @@ export function compileEditWorkflow({ schemas, snapshot, sourceFile, cropFile, m
     return workflow.finish();
   }
   const resized = workflow.add('ImageScale', { image: decoded(), upscale_method: 'lanczos', width: crop.width, height: crop.height, crop: 'disabled' });
-  const composite = workflow.add('ImageCompositeMasked', { destination: source(), source: resized(), x: crop.x, y: crop.y, resize_source: false, mask: mask() });
+  // What the words did not touch comes back from the picture itself, so nothing drifts over many edits. (Qwen draws a fourth, transparent layer.)
+  const kept = keepRest ? workflow.add('Ideogram46Snapback', { image: workflow.add('SplitImageWithAlpha', { image: resized() })(), reference: reference(), change_threshold: 15, blur: 8, feather: 60, shade_match: true }, 'Keep the rest as it was') : resized;
+  const composite = workflow.add('ImageCompositeMasked', { destination: source(), source: kept(), x: crop.x, y: crop.y, resize_source: false, mask: mask() });
   // LoadImage and JoinImageWithAlpha both use inverted alpha masks; preserve
   // the full original alpha, independently of the crop and generated pixels.
   const withAlpha = workflow.add('JoinImageWithAlpha', { image: composite(), alpha: source(1) }, 'Preserve original transparency');

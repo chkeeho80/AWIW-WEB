@@ -15,52 +15,46 @@ function panel({state,items,update,add,logo,batch,remove,maker,paint,draw,colour
   const selected=items.find(r=>r.id===s.id);
   const range=(label,key,min,max)=>html`<label>${label} <output>${s[key]}</output>
     <input type="range" min=${min} max=${max} .value=${String(s[key])} @input=${e=>set({[key]:e.target.valueAsNumber})}></label>`;
-  const creation=html`
-    <form class="lettering" @input=${e=>{
-      const form=e.currentTarget;
-      form.querySelector('output').textContent=form.elements.namedItem('name').value||'Aa';
-      form.querySelector('output').style.fontFamily=form.elements.namedItem('font').value;
-    }} @submit=${e=>{
-      e.preventDefault();const fields=new FormData(e.target),name=String(fields.get('name')).trim();
-      if(name)add({name,kind:'shape',origin:'text',dataUrl:textSignatureShape(name,String(fields.get('font'))).url});
-    }}><output style=${styleMap({fontFamily:FONTS[0]})}>Aa</output><label>${tr('글자 서명','Text signature')}<input name="name" required maxlength="40"></label>
-    <select name="font" aria-label=${label('font')}>${FONTS.map((font,i)=>html`<option value=${font}>${['Aa','Georgia','Script'][i]}</option>`)}</select>
-    <div class="line"><button>${tr('글자로 저장','Save text')}</button></div></form>
-    <details><summary>${label('tabLogo')}</summary>
-      ${file('logo',label('logoMain'))}
-      ${maker.logo?html`<label><input type="checkbox" .checked=${!maker.mono}
-        @change=${e=>{maker.mono=!e.target.checked;paint()}}>${tr('원래 색 유지','Keep colours')}</label>
+  const {way='text',font=FONTS[0]}=maker,turn=patch=>{Object.assign(maker,patch);paint()};
+  const words=(name,rows,on,pick)=>html`<div class="line" role="group" aria-label=${name}>${rows.map(([id,text,face])=>html`<button type="button" aria-pressed=${on===id}
+    style=${styleMap({fontFamily:face})} @click=${()=>pick(id)}>${text}</button>`)}</div>`;
+  const form=(run,content)=>html`<form class="lettering" @submit=${e=>{
+    e.preventDefault();const text=String(new FormData(e.target).get('name')).trim();if(text)run(text);if(way==='text')e.target.reset();
+  }}><input name="name" class="write" required maxlength="40" autocomplete="off" spellcheck="false" placeholder=${tr('서명할 글자를 쓰세요','Write your signature')} aria-label=${label('words')}
+    style=${styleMap({fontFamily:way==='text'?font:null})}>${content}</form>`;
+  const creation=html`${words(label('make'),[['text',tr('글자로','Letters')],['logo',label('tabLogo')],['ai',label('tabAi')]],way,way=>turn({way}))}
+    ${way==='text'?form(name=>add({name,kind:'shape',origin:'text',dataUrl:textSignatureShape(name,font).url}),html`
+      ${words(label('font'),FONTS.map((face,i)=>[face,['Aa','Georgia','Script'][i],face]),font,font=>turn({font}))}
+      <button class="do">${tr('서명으로 저장','Save as a signature')}</button>`):
+    way==='logo'?html`${file('logo',label('logoMain'))}
+      ${maker.logo?html`<label><input type="checkbox" .checked=${!maker.mono} @change=${e=>turn({mono:!e.target.checked})}>${tr('원래 색 유지','Keep colours')}</label>
         ${maker.mono?nothing:file('bright',label('logoBright'))}
-        <button @click=${()=>add({name:maker.logo.name,kind:maker.mono?'shape':'image',origin:'file',dataUrl:maker.logo.imageDataUrl,
-          ...(!maker.mono&&maker.bright?{brightDataUrl:maker.bright.imageDataUrl}:{})})}>${tr('로고 저장','Save logo')}</button>`:nothing}
-    </details>
-    <details><summary>${label('tabAi')}</summary>
-      <form data-draw @submit=${e=>{
-        e.preventDefault();const f=new FormData(e.target),text=String(f.get('text')).trim();
-        if(text){maker.words=text;maker.drafts=[];draw({text,look:f.get('look'),models:MODELS[f.get('model')],count:2})}
-      }}>
-      <label>${label('words')}<input required maxlength="40" name="text"></label>
-      <label>${label('lookChoice')}<select name="look">${LOOKS.map(k=>html`<option value=${k}>${label('look'+k[0].toUpperCase()+k.slice(1))}</option>`)}</select></label>
-      <label>${tr('모델','Model')}<select name="model">${Object.keys(MODELS).map((k,i)=>html`<option value=${k}>${['FLUX.3 + Qwen','FLUX.3','Qwen'][i]}</option>`)}</select></label>
-      <button>${tr('시안 그리기','Draw drafts')}</button></form>
-      <div class="line">${maker.drafts?.map(item=>html`<button class="thumb" @click=${()=>add({name:maker.words,draftId:item.id})}>
-        <img src=${item.url} alt=${item.recipeId}>${tr('저장','Save')}</button>`)}</div>
-    </details>`;
-  return html`${batch?html`<h3>${label('eyebrow')}</h3>`:html`<p>${label('mine')} · ${label('mineHint')}</p>`}
-    ${!batch&&!items.length?html`<p>${label('empty')}</p>`:html`
-    <div class="line"><button @click=${()=>set({id:''})}>${tr('없음','None')}</button>
-      ${items.map(row=>html`<button class="thumb" aria-pressed=${s.id===row.id} @click=${()=>set({id:row.id})}>
-        <img src=${row.url} alt="">${row.name}</button>`)}</div>`}
-    ${batch?creation:html`<details class="signature-maker"><summary>${label('make')}</summary>${creation}</details>`}
+        <button type="button" class="do" @click=${()=>add({name:maker.logo.name,kind:maker.mono?'shape':'image',origin:'file',dataUrl:maker.logo.imageDataUrl,
+          ...(!maker.mono&&maker.bright?{brightDataUrl:maker.bright.imageDataUrl}:{})})}>${tr('서명으로 저장','Save as a signature')}</button>`:nothing}`:
+    html`${form(text=>{turn({words:text,drafts:[]});draw({text,look:maker.look||LOOKS[0],models:MODELS[maker.model||Object.keys(MODELS)[0]],count:2})},html`
+      ${words(label('lookChoice'),LOOKS.map(k=>[k,label('look'+k[0].toUpperCase()+k.slice(1))]),maker.look||LOOKS[0],look=>turn({look}))}
+      ${words(tr('모델','Model'),Object.keys(MODELS).map((k,i)=>[k,['FLUX.3 + Qwen','FLUX.3','Qwen'][i]]),maker.model||Object.keys(MODELS)[0],model=>turn({model}))}
+      <button class="do">${tr('시안 그리기','Draw drafts')}</button>`)}
+      <div class="line">${maker.drafts?.map(item=>html`<button type="button" class="thumb" @click=${()=>add({name:maker.words,draftId:item.id})}>
+        <img src=${item.url} alt=${item.recipeId}>${tr('저장','Save')}</button>`)}</div>`}`;
+  const kept=html`<div class="line">${batch?nothing:html`<button @click=${()=>set({id:''})}>${tr('없음','None')}</button>`}
+    ${items.map(row=>html`<button class="thumb" aria-pressed=${s.id===row.id} @click=${()=>set({id:row.id})}><img src=${row.url} alt="">${row.name}</button>`)}</div>`;
+  const colours=selected?.kind==='shape'?['light','dark'].map((tone,i)=>html`<label>${label(tone)}
+    <input type="color" .value=${selected[tone]||(i?DARKS:LIGHTS)[0]} @change=${e=>colour(selected,tone,e.target.value)}></label>`):nothing;
+  const drop=()=>html`<button @click=${()=>remove(selected.id)}>${tr('서명 삭제','Delete signature')}</button>`;
+  // Beside a picture its place, size and look are set on the picture itself; this window keeps, makes and stamps.
+  if(batch)return html`<h3>${label('mine')}</h3>${items.length?kept:html`<p>${label('empty')}</p>`}
+    ${selected?html`<div class="line">${colours}${drop()}<button @click=${batch}>${tr('여러 그림에 찍기','Stamp several pictures')}</button></div>`:nothing}
+    <h3>${label('make').replace(/^\+ /,'')}</h3>${creation}`;
+  return html`<p>${label('mine')} · ${label('mineHint')}</p>${items.length?kept:html`<p>${label('empty')}</p>`}
+    <details class="signature-maker"><summary>${label('make')}</summary>${creation}</details>
     ${selected?html`<div class="anchors">${Array.from({length:9},(_,i)=>html`<button aria-label=${label('anchor'+i)}
       aria-pressed=${s.anchor===i} @click=${()=>set({anchor:i})}>${s.anchor===i?'●':'○'}</button>`)}</div>
-      ${selected.kind==='shape'?['light','dark'].map((tone,i)=>html`<label>${label(tone)}
-        <input type="color" .value=${selected[tone]||(i?DARKS:LIGHTS)[0]} @change=${e=>colour(selected,tone,e.target.value)}></label>`):nothing}
+      ${colours}
       ${range(tr('크기','Size'),'size',4,40)}${range(tr('회전','Rotation'),'angle',-180,180)}${range(tr('불투명도','Opacity'),'opacity',10,100)}
       <div class="line">${['auto','light','dark'].map((tone,i)=>html`<button aria-pressed=${s.tone===tone} @click=${()=>set({tone})}>${tr(['자동','밝게','어둡게'][i],tone)}</button>`)}</div>
       <label><input type="checkbox" .checked=${s.halo} @change=${e=>set({halo:e.target.checked})}>${tr('외곽선','Outline')}</label>
-      <div class="line">${batch?html`<button @click=${batch}>${tr('여러 그림에 적용','Stamp pictures')}</button>`:nothing}
-      <button @click=${()=>remove(selected.id)}>${tr('서명 삭제','Delete signature')}</button></div>`:nothing}`;
+      <div class="line">${drop()}</div>`:nothing}`;
 }
 export function signatureFrame(s,items,surface,probe,rect=signatureBounds(surface)){
   if(!s?.id)return;
@@ -108,9 +102,11 @@ export function signatureLayer(frame,move){
     <button data-turn aria-label=${label('angle')}>↻</button></div>`;
 }
 export const signatureStyles=css`
-.lettering output {display:grid;place-items:center;min-height:76px;max-width:100%;padding:12px;background:var(--create-surface);border:1px solid var(--create-line);border-radius:var(--radius-12);font-size:var(--font-size-22);color:var(--create-paper);overflow-wrap:anywhere}
-.panel .thumb {width:66px}
-.panel .thumb[aria-pressed=true] {box-shadow:var(--shadow-ring-accent)}
+.panel .write {display:block;width:100%;height:84px;padding:0 16px;border:none;outline:none;border-radius:var(--radius-12);background:color-mix(in srgb,var(--create-paper) 6%,transparent);text-align:center;font-size:var(--font-size-36);color:var(--create-paper)}
+.panel .write:focus-visible {background:color-mix(in srgb,var(--create-paper) 10%,transparent)}
+.panel .write::placeholder {line-height:2.6;font-size:var(--font-size-create-body);color:var(--color-ink-muted)}
+.panel .thumb {width:84px;padding-bottom:6px;border-bottom:2px solid transparent;overflow:hidden;text-overflow:ellipsis}
+.panel .thumb[aria-pressed=true] {border-color:currentColor}
 .anchors {display:grid;grid-template-columns:repeat(3,1fr);width:96px}
 .anchors [aria-pressed=true] {color:var(--color-accent)}
 .stamp {position:absolute;translate:-50% -50%;cursor:move;touch-action:none}
@@ -125,7 +121,7 @@ export function signaturePanel(v,api,state,update,environment,batch){
     logo:(key,asset)=>asset?v.pick(key):v.file(key),
     add:data=>w.run(async()=>{
       const item=await api.signature('',data);await w.signatures();
-      if(v.maker===maker){update({...signatureDefaults(),id:item.id});v.maker={}}
+      if(v.maker===maker){update({...signatureDefaults(),id:item.id});v.maker={};v.closeSignatures?.()}
     }),
     draw:settings=>w.run(async()=>{
       const environmentId=await environment();

@@ -82,7 +82,7 @@ export function assetSettings(value, kind) {
 // Explicit typed authoring records and retained save receipts may restore edit
 // intent. Node titles, raw graphs and file paths never imply an edit recipe.
 export function recordedImageEditSettings(value) {
-  if (!object(value) || !['reference-edit', 'native-inpaint', 'flux3-reference-edit', 'moss-reference-edit'].includes(value.engine)
+  if (!object(value) || !['ideogram-reference-edit', 'reference-edit', 'native-inpaint', 'flux3-reference-edit', 'moss-reference-edit'].includes(value.engine)
     || !['modify', 'add', 'remove'].includes(value.operation)) return null;
   if (value.engine === 'moss-reference-edit') {
     const pins = value.mossSettings, names = ['modelName', 'clipName', 'vaeName', 'editLora'];

@@ -1,8 +1,8 @@
 import {loadFilerobot} from '../../../shared/image-postprocessing-draft.js';
 import {createImagePostprocessingViewport,imagePostprocessingDraftGeometry,imagePostprocessingBeforeCanvas} from '../../../shared/image-viewport.js';
-import {filterIdFromState,filterStrengthFromState,prepareFilterDesignState,createStrengthFilter} from '../../../shared/image-filter.js';
+import {previewPixels,filterIdFromState,filterStrengthFromState,prepareFilterDesignState,createStrengthFilter} from '../../../shared/image-filter.js';
 import {photoAdjustmentStatePatch,photoAdjustmentsFromState,preparePhotoDesignState} from '../../../shared/image-postprocessing-photo.js';
-import {imagePostprocessingCropValues,imagePostprocessingCropGuide,nativeRect,cropPreset,normalizedRotation} from '../../../shared/image-crop.js';
+import {imagePostprocessingCropValues,imagePostprocessingCropGuide,nativeRect,cropPreset,normalizedRotation,levelShare} from '../../../shared/image-crop.js';
 import {dimensionPatch,validImageSize,imagePostprocessingResizeView} from '../../../shared/image-resize.js';
 import {imagePostprocessingOutputDimensions} from '../../../shared/image-output-size.js';
 import {filerobotKoreanMessages} from '../../../shared/locales/image-postprocessing.js';
@@ -91,11 +91,35 @@ export class Photo{
     return canvas;
   }
   get crop(){return imagePostprocessingCropValues(this.state,this.basic.source)}
-  get size(){return imagePostprocessingOutputDimensions(this.basic)}
-  // How wide the stage is. Straightening leaves it alone, or the slider would run away from under the pointer.
-  get shape(){
-    const crop=this.crop,{width,height}=crop?.straighten?crop.rect:this.size||{};
-    return crop?.straighten&&crop.quarter%180?height/width:width/height;
+  /** What is kept of the picture once it is straightened: the part with no empty corner, or null for all of it. */
+  get level(){return levelShare(this.crop)}
+  get size(){
+    const {level}=this,size=imagePostprocessingOutputDimensions(this.basic);
+    return size&&level?{width:Math.max(1,Math.round(size.width*level.width)),height:Math.max(1,Math.round(size.height*level.height))}:size;
+  }
+  /** A box around the whole output, cut to what is kept. */
+  kept(box){
+    const {level}=this;if(!box||!level)return box;
+    const width=box.width*level.width,height=box.height*level.height;
+    return {x:box.x+(box.width-width)/2,y:box.y+(box.height-height)/2,width,height};
+  }
+  /** Small pixels of the picture without its filter, to try filters on. */
+  pixels(long){
+    const made=previewPixels(imagePostprocessingOutputDimensions(this.basic),this.state,this.editor,long),{original}=made;
+    if(!this.level)return made;
+    const canvas=document.createElement('canvas');canvas.width=original.width;canvas.height=original.height;
+    const context=canvas.getContext('2d'),box=this.whole(canvas);context.putImageData(original,0,0);
+    return {...made,original:context.getImageData(box.x,box.y,box.width,box.height)};
+  }
+  whole(canvas,size){
+    const box=this.kept({x:0,y:0,width:canvas.width,height:canvas.height}),width=Math.max(1,size?.width||Math.floor(box.width)),height=Math.max(1,size?.height||Math.floor(box.height));
+    return {x:Math.max(0,Math.round((canvas.width-width)/2)),y:Math.max(0,Math.round((canvas.height-height)/2)),width,height};
+  }
+  /** Whether the picture is anything but the one that came. */
+  get touched(){
+    const {designState,photoAdjustments,source}=this.basic,{crop,rotation,isFlippedX,isFlippedY}=designState?.adjustments||{};
+    return !!(rotation||isFlippedX||isFlippedY||filterIdFromState(designState)||Object.values(photoAdjustments||{}).some(Boolean)||this.dimensions.changed||
+      crop?.width&&(Math.round(crop.width)!==source.width||Math.round(crop.height)!==source.height));
   }
   adjustment(key){
     return photoAdjustmentsFromState(this.state)?.[key]||0;
@@ -133,9 +157,10 @@ export class Photo{
     // While the area is being set the vendor draws the photo unturned, so a turn is shown in the result.
     if(options.turn||options.angle!==undefined)this.cropMode(false);
   }
-  get dimensions(){return imagePostprocessingResizeView(this.state,this.basic.source)}
+  get dimensions(){return imagePostprocessingResizeView(this.state,this.basic.source,this.level||undefined)}
   resize(key,n){
-    const view=this.dimensions;
+    const view=this.dimensions,{level}=this;
+    if(level&&(key==='width'||key==='height'))n/=level[key];
     const resize=key==='width'||key==='height'?dimensionPatch(this.state.resize,view,key,n)
       :key==='locked'?{...this.state.resize,ratioUnlocked:!n}
       :key&&key!=='original'?{...view.presetSizes[key],ratioUnlocked:false}
@@ -148,7 +173,12 @@ export class Photo{
     if(!this.ready)throw Error(koEn('원본을 준비하고 있어요.','Waiting for the original.'));
     const frame=this.editor.getCurrentImgData({extension:'png'},1,true);
     try{
-      const dataUrl=frame.imageData.imageCanvas?.toDataURL('image/png')||frame.imageData.imageBase64;
+      let canvas=frame.imageData.imageCanvas;
+      if(canvas&&this.level){
+        const box=this.whole(canvas,this.size),cut=document.createElement('canvas');cut.width=box.width;cut.height=box.height;
+        cut.getContext('2d').drawImage(canvas,-box.x,-box.y);canvas=cut;
+      }
+      const dataUrl=canvas?.toDataURL('image/png')||frame.imageData.imageBase64;
       const {source,photoAdjustments,filterStrength}=this.basic;
       const designState={...prepareFilterDesignState(preparePhotoDesignState(frame.designState)),imgSrc:source.url};
       if(photoAdjustments&&Object.values(photoAdjustments).some(Boolean))designState.awiwPhotoAdjustments=photoAdjustments;

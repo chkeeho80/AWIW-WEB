@@ -17,8 +17,11 @@ export function signatureBounds(surface){
   const design = stage?.findOne?.('#FIE_design-layer'); if (!design) return null;
   const w = design.clipWidth?.(), h = design.clipHeight?.();
   if (w > 0 && h > 0) {
-    const transform = design.getAbsoluteTransform(), x = design.clipX() || 0, y = design.clipY() || 0, a = transform.point({ x, y }), b = transform.point({ x: x + w, y: y + h });
-    return { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
+    const transform = design.getAbsoluteTransform(), x = design.clipX() || 0, y = design.clipY() || 0;
+    // All four corners: a picture that is straightened stands tilted.
+    const corners = [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([x, y]) => transform.point({ x, y })), across = corners.map(p => p.x), down = corners.map(p => p.y);
+    const left = Math.min(...across), top = Math.min(...down);
+    return { x: left, y: top, width: Math.max(...across) - left, height: Math.max(...down) - top };
   }
   const box = design.getClientRect({ skipShadow: true, skipStroke: true });
   return box.width > 0 && box.height > 0 ? box : null;

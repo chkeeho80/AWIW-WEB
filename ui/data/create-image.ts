@@ -12,6 +12,7 @@ import {reportEngineError} from '../../shared/comfy-engine.js';
 import {readEnvironments} from './comfy-environments.ts';
 import '../../shared/locales/composer-image.js';
 import type {BlendRow} from './model-blend.ts';
+import {restoreFix,type Fix,type Step} from './image-fix.ts';
 
 export const imageText = (key:string, values?:Record<string,unknown>) => t('composerImage.'+key, values);
 export type Draft = Omit<ReturnType<typeof restoreImageDraft>,'loras'> & {
@@ -36,6 +37,8 @@ type Snapshot = {
   upscaleManualTileSize?:number;
   remix:{appliedProof:Proof|null}; remixStage:ReturnType<typeof restoreImageRemixStage>; loraAdvanced?:boolean;loraAdvancedByName?:Record<string,boolean>; cleanupNewlines?:string;
   jobIds:string[]; jobEnvironments:Record<string,string>; selectedId:string; file:number; imageUncertain:boolean;
+  /** Changes made to pictures by words (image-fix.ts). With `root` and nothing selected, the opened picture is on the stage. */
+  fix:Fix;
   editor?:unknown; characterEdit?:unknown; pendingImage?:unknown;
 };
 const validId = (value:unknown):value is string => typeof value==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(value);
@@ -47,6 +50,7 @@ function restore(value:Partial<Snapshot>):Snapshot {
   const ids = Array.isArray(value.jobIds) ? [...new Set(value.jobIds.filter(validId))].slice(-256) : [];
   const selectedId = validId(value.selectedId) ? value.selectedId : '';
   if(selectedId && !ids.includes(selectedId)) ids.push(selectedId);
+  const fix=restoreFix(value.fix,ids);
   const proof=value.remix?.appliedProof;
   const environmentId = value.environmentId || '';
   // Preserve the untouched editor, masks and character context of old combined works.
@@ -56,7 +60,7 @@ function restore(value:Partial<Snapshot>):Snapshot {
     remix:{appliedProof:restoreProof(proof)},
     remixStage:restoreImageRemixStage(value.remixStage,ids),
     jobIds:ids, jobEnvironments:restoreComposerJobEnvironments(value.jobEnvironments,ids,environmentId),
-    selectedId, file:Math.max(0,Math.trunc(value.file||0)), imageUncertain:value.imageUncertain===true};
+    selectedId, fix, file:Math.max(0,Math.trunc(value.file||0)), imageUncertain:value.imageUncertain===true};
 }
 
 export class ImageSession {
@@ -114,8 +118,8 @@ export class ImageSession {
   }
   fresh(){return restore({workspace:'create-image',...newComposerEnvironment(this.environments,this.work.environmentId)})}
   duplicate(value:Snapshot){
-    const {draft,random,environmentId,executionBinding,materials,preserveModelSelection,cleanupNewlines}=value;
-    return restore({workspace:'create-image',draft,random,environmentId,executionBinding,materials,preserveModelSelection,cleanupNewlines});
+    const {draft,random,environmentId,executionBinding,materials,preserveModelSelection,cleanupNewlines,fix}=value;
+    return restore({workspace:'create-image',draft,random,environmentId,executionBinding,materials,preserveModelSelection,cleanupNewlines,fix:restoreFix(fix,[])});
   }
   install(value:Snapshot){
     this.dispose();
@@ -209,7 +213,7 @@ export class ImageSession {
       if(!page||!current())return false;
       const {list,deleted,others}=page;
       // Edits aren't included in the generation list. Reconcile submitted jobs even during list lag.
-      const detailIds=new Set<string>([work.selectedId,...work.remixStage.refs.filter((id:string)=>!list.has(id)),
+      const detailIds=new Set<string>([work.selectedId,...Object.keys(work.fix.steps).filter(id=>!list.has(id)),...work.remixStage.refs.filter((id:string)=>!list.has(id)),
         ...this.jobs.filter(job=>imageActive(job)&&!list.has(job.promptId)).map(job=>job.promptId)]);
       for(const id of detailIds){
         if(!id||!work.jobIds.includes(id)||deleted.has(id))continue;
@@ -228,7 +232,7 @@ export class ImageSession {
       }
       const selectionRemoved=deleted.has(work.selectedId);
       this.jobs=work.jobIds.slice().reverse().flatMap(id=>list.get(id)??[]);
-      if(selectionRemoved||(!work.selectedId&&this.jobs.length)){
+      if(selectionRemoved||(!work.selectedId&&!work.fix.root&&this.jobs.length)){
         work.selectedId=this.jobs[0]?.promptId||'';work.file=0;this.notify(true);
       }
       if(this.selected?.status==='complete'&&work.file&&!imageOutputFiles(this.selected)[work.file]){
@@ -291,6 +295,24 @@ export class ImageSession {
     this.jobs=[{status:'queued',...value.job,promptId:id,settings:value.settings||value.job?.settings||settings,
       ...(edit?{purpose:'edit'}:{})},...this.jobs.filter(j=>j.promptId!==id)];
     return id;
+  }
+  /** Changes the picture on the stage as said. The change is remembered before its picture is there. */
+  async change(body:object,step:Step){
+    if(this.submissionBlocked||this.loading||this.peek)return;
+    const {work,signal}=this;
+    this.inspection++;this.dispatching=true;this.error='';this.notify(false);
+    try{
+      const id=await this.submit(body);
+      work.fix.steps[id]=step;work.fix.tip=id;
+      this.notify(true);
+      return id;
+    }catch(e){
+      if(signal.aborted)return;
+      if(requestRefused(e))work.imageUncertain=false;
+      this.error=work.imageUncertain?imageText('networkHelp'):message(e);
+    }finally{
+      if(!signal.aborted){this.dispatching=false;this.notify(true);if(this.running)await this.poll()}
+    }
   }
   /** Materials kept by name alone get their words from the catalogue. */
   async wordMaterials(){

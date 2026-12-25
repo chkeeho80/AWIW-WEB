@@ -9,7 +9,7 @@ import {lookLine,recipeName,tray,type Box} from './words.ts';
 import type {RoomVoice} from './voice.ts';
 import type {Pictures} from './pictures.ts';
 
-type Deed={id:'use'|'all'|'take'|'replace'|'edit';word:string;run:string;off?:boolean;act:()=>unknown};
+type Deed={id:'use'|'all'|'take'|'replace'|'say'|'edit';word:string;run:string;off?:boolean;act:()=>unknown};
 /** How far down the measure beside the person each distance stands; the numbers are those of ROOM_STOPS. */
 const HEIGHT:Record<number,number>={2:9,1:32,0:62,3:88},WALK=[0,1,2];
 const viewName=(role:string)=>{const {stop,side}=roomPlace(role);return rr(stop.key)+(stop.back?' '+rr(side):'')};
@@ -68,7 +68,8 @@ export class Room{
     if(all)rows.push({id:'all',word:k(`빠진 ${needed.length}장을 찍어요`,`take the ${needed.length} missing`),run:k(`${needed.length}장 찍기`,`Take ${needed.length}`),off,act:async()=>{await p.autoReferences(p.ROOM_NEEDED,wish);took(d.jobs.at(-1))}});
     rows.push({id:'take',word:row?k('다시 찍어요','take it again'):k('찍어요','take it'),run:k('찍기','Take it'),off,act:async()=>took(await p.submitReference(role,{wish}))});
     if(ctx.chooseAsset)rows.push({id:'replace',word:k('내 사진으로 바꿔요','use my own'),run:k('고르기','Choose'),act:()=>s.choose()});
-    if(d.references[role]&&ctx.openImageEdit)rows.push({id:'edit',word:k('편집 화면에서 고쳐요','change it in Edit'),run:k('편집하기','Edit'),act:()=>p.editImage(role)});
+    if(d.references[role]&&ctx.openImageEdit)rows.push({id:'say',word:k('말로 고쳐요','change it by words'),run:k('고치기','Change'),act:()=>p.editImage(role,true)},
+      {id:'edit',word:k('색과 크기를 다듬어요','touch up its colour and size'),run:k('다듬기','Touch up'),act:()=>p.editImage(role)});
     return rows;
   }
   ask(s:Session){

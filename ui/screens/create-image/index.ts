@@ -19,6 +19,9 @@ import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
 import {wordDialStyles} from '../../parts/create/word-dial.ts';
 import {ImageWords,wordStyles} from './words.ts';
 import {ImageBlend,blendStyles} from './blend.ts';
+import {ImageFix,fixStyles} from './fix.ts';
+import {EditImages,imageInput} from '../../data/edit-image.js';
+import {FixTools,type Origin} from '../../data/image-fix.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import {suggestionView,suggestionStyles} from './suggestions.ts';
@@ -30,16 +33,16 @@ import { imageGenerationSettings } from '../../../shared/image-generation-settin
 import {restoreProof} from '../../../shared/image-remix.js';
 import { imageFileTarget, imageJobPreview, imageJobBasePreview, imageOutputFiles, authoredCreation, hasLegacyImage, restoreImageDraft, starterIdeas } from '../../../shared/image-draft.js';
 import { composerJobEnvironment } from '../../../shared/composer-job-environments.js';
-import {direction,outputSubfolder,workGestures,type CreationContext} from '../../data/creation-context.ts';
+import {direction,outputSubfolder,workGestures,type ChooseAsset,type CreationContext} from '../../data/creation-context.ts';
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import { koEn } from '../../../shared/i18n.js';
 
 type Snapshot=ImageSession['work'];
-type Target={environmentId:string;promptId:string;fileIndex:number};
+type Target={environmentId:string;promptId:string;fileIndex:number;name?:string}|{sourceId:string;environmentId:string;name?:string}|{assetId:string;name?:string};
 type Context=CreationContext<Snapshot>&{
   preparation:(value:unknown)=>{actionLabel:string;detail:string};
-  launcher:()=>void; openImage:(value:Target)=>void;openVideo:(value:Target)=>void;
+  launcher:()=>void; hub:(environmentId:string)=>void; chooseAsset?:ChooseAsset; character?:Record<string,Function>; receiveEditedAsset?:(input:unknown)=>Promise<unknown>; openImage:(value:Target)=>void;openVideo:(value:Target)=>void;
   workflow?:(value:{name:string;environmentId:string;workflow:object;format:string})=>void;
   gallery?:()=>void;
   chooseOnePicture?:Parameters<ImageSuggestions['approve']>[1];
@@ -58,7 +61,7 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,settingsStyles,suggestionStyles,railStyles,resultActionStyles,stageStyles,restStyles,boxStyles,wordDialStyles,wordStyles,blendStyles];
+  static styles=[base,controls,workStyles,settingsStyles,suggestionStyles,railStyles,resultActionStyles,stageStyles,restStyles,boxStyles,wordDialStyles,wordStyles,blendStyles,fixStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
@@ -80,6 +83,9 @@ class CreateImage extends LitElement {
   private words=new ImageWords({session:()=>this.s,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),opened:()=>{this.deck.open=false;this.rest.wake()}});
   private blend=new ImageBlend({session:()=>this.s,root:()=>this.root,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),validate:()=>this.validate(),
     opened:()=>{this.releasePhoto();this.words.close();this.deck.open=false;this.rest.wake()},names:files=>this.settings.fileLabels(files),list:()=>this.settings.modelList});
+  private fix=new ImageFix({session:()=>this.s,root:()=>this.root,save:()=>this.save(),repaint:()=>this.requestUpdate(),report:e=>this.report(e),usable:()=>this.usable(),
+    elsewhere:()=>!!this.photo||this.blend.open||!!this.s.peek||this.automatic,canRepeat:()=>this.s.ready&&!!this.s.draft.prompt.trim(),finish:()=>this.characterReady?{label:koEn('캐릭터에 쓰기','Use for the character'),run:()=>this.toCharacter()}:null,again:()=>this.make(),leave:()=>{this.fix.write(true);this.rest.wake()},
+    hub:id=>this.context.hub(id),chooseAsset:request=>this.context.chooseAsset!(request),character:()=>this.context.character?.characterEditOutputContext(this.s.work.characterEdit)??null});
   private photoRequest=0;
   private photo?:{file:File;url:string};
   private stageHeight=0;
@@ -89,7 +95,7 @@ class CreateImage extends LitElement {
     if(this.mounted && (reason as Error)?.name!=='AbortError'){this.s.error=errorText(reason);this.requestUpdate()}
   };
   private resetView(){
-    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.recentRail.fold();this.words.clear();this.blend.clear();this.rest.settle(this.root);
+    this.releasePhoto();this.suggestions.clear();this.settings.clear();this.recentRail.fold();this.words.clear();this.blend.clear();this.fix.clear();this.rest.settle(this.root);
     this.deck.open=false;
     for(const details of this.root.querySelectorAll('details'))details.open=false;
   }
@@ -131,7 +137,7 @@ class CreateImage extends LitElement {
       if(this.words.open)this.words.close();
       else if(this.deck.open)this.deck.close();
       else if(this.photo)this.releasePhoto();
-      else if(!this.blend.release())return;
+      else if(!this.blend.release()&&!this.fix.release())return;
       e.preventDefault();e.stopPropagation();this.requestUpdate();
     },{signal:this.lifetime.signal});
     this.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()},{signal:this.lifetime.signal});
@@ -179,6 +185,35 @@ class CreateImage extends LitElement {
   async openPhoto(value:{assetId:string;name?:string}){
     if(!this.usable())return false;
     return this.loadPhoto(this.s.photo(value.assetId,value.name||'picture.png'));
+  }
+  /** A picture from elsewhere, to be changed by saying it. A Character's own picture goes back to that Character. */
+  async openFix({name,characterEdit,...origin}:Origin&{name?:string;characterEdit?:unknown}){
+    if(!this.usable())return false;
+    try{
+      // Handed over as the screen opens, before it knows its ComfyUI.
+      if(!this.s.work.environmentId)await this.s.refresh();
+      if(!this.usable())return false;
+      const {environmentId}=this.s.work;
+      if(!environmentId)throw new Error(tr('unavailable'));
+      const root=await new FixTools(this.s.work,this.context.fetcher,this.s.signal).source('imageDataUrl' in origin?{...origin,name}:origin);
+      if(!this.usable())return false;
+      const snapshot={...this.s.fresh(),fix:{root:{...root,...('assetId' in origin?{assetId:origin.assetId}:{})},steps:{},tip:''},...(characterEdit?{characterEdit}:{})};
+      return this.session.createWork({snapshot,title:(name||root.name||tr('title')).replace(/\.[^./\\]+$/,'').slice(0,130)});
+    }catch(e){this.report(e);return false}
+  }
+  private get characterReady(){const {work,selected}=this.s;return !!this.context.character?.characterEditOutputContext(work.characterEdit)&&!!selected&&selected.promptId in work.fix.steps&&imageOutputFiles(selected).length>0}
+  /** The changed picture is kept as one of the character's own and goes back to where it came from. */
+  private async toCharacter(){
+    const {s,session}=this,{work,signal,selected}=s,rules=this.context.character!,id=session.getActiveId(),{context,...binding}={...rules.characterEditSaveBinding(work.characterEdit,id),context:rules.characterEditOutputContext(work.characterEdit)};
+    const current=()=>!signal.aborted&&session.getActiveId()===id;
+    const made=await new FixTools(work,this.context.fetcher,signal).made(selected!.promptId);
+    if(!made||!current())return;
+    const saved=await new EditImages(this.context.fetcher,signal).keepForCharacter({sourceId:made.id,environmentId:composerJobEnvironment(work,selected!.promptId)},context);
+    const next=current()&&rules.recordCharacterEditSaved(work.characterEdit,saved,binding,id);
+    if(!next)return;
+    work.characterEdit=next;this.save();await session.flush();
+    const applied=await rules.applyCharacterEditSaved(next,{receiveEditedAsset:this.context.receiveEditedAsset,isCurrent:current});
+    if(current()){work.characterEdit=applied;this.save();await session.flush()}
   }
   private async loadPhoto(pending:Promise<File>,parent=''){
     const request=++this.photoRequest;
@@ -279,7 +314,8 @@ class CreateImage extends LitElement {
             catch(error){this.report(error)}
           }}>${localAiLabel()}</button>`:nothing}
         ${rx.busy?html`<button @click=${()=>{rx.cancel();this.requestUpdate()}}>${tr('stop')}</button>`:
-          html`<button class="primary" ?disabled=${s.busy||!s.work.environmentId||!rx.changes.size}
+          html`${rx.traits?nothing:html`<button ?disabled=${s.busy||!s.work.environmentId} @click=${async()=>{try{await this.openFix(await imageInput(file))}catch(error){this.report(error)}}}>${koEn('이 사진을 말로 고치기','Change this photo by words')}</button>`}
+          <button class="primary" ?disabled=${s.busy||!s.work.environmentId||!rx.changes.size}
             @click=${()=>rx.prepare(s,file).catch(this.report)}>${rx.traits?koEn('리믹스 제안','Suggest remixes'):koEn('사진 분석','Analyze photo')}</button>`}
         <button ?disabled=${s.dispatching} @click=${()=>{this.releasePhoto();this.requestUpdate()}}>${tr('close')}</button>
       </section>
@@ -345,20 +381,20 @@ class CreateImage extends LitElement {
   protected willUpdate(){if(this.mounted&&!this.starting)this.blend.before()}
   protected updated(){
     if(!this.mounted||this.starting)return;
-    this.words.updated(this.root);this.blend.updated();
+    this.words.updated(this.root);this.blend.updated();this.fix.updated();
     if(this.deck.open)this.settings.hydrate(this.s);
     const header=this.root.querySelector<HTMLElement>('.review');
     const {work,selected:job,signal}=this.s;
     if(header&&job)this.context.review?.({header,job,environmentId:composerJobEnvironment(work,job.promptId),
       file:imageOutputFiles(job)[work.file],signal,storage:this.context.storage,fetcher:this.context.fetcher,ko:koEn(true,false)});
   }
-  private async transfer(target:Target,open:(value:Target)=>void){
+  private async transfer(target:Extract<Target,{promptId:string}>,open:(value:Target)=>void){
     const {work}=this.s;
     if(target.fileIndex<0||!this.usable())return;
     this.save();
     if(!await this.session.flush()||!this.usable()||this.s.work!==work||work.selectedId!==target.promptId)return;
     const job=this.s.selected,file=imageOutputFiles(job)[work.file];
-    if(file&&imageFileTarget(composerJobEnvironment(work,target.promptId),job,file).fileIndex===target.fileIndex)open(target);
+    if(file&&imageFileTarget(composerJobEnvironment(work,target.promptId),job,file).fileIndex===target.fileIndex)open({...target,name:this.session.current()?.title});
   }
   private result(){
     const s=this.s,w=s.work,job=s.selected;
@@ -371,22 +407,28 @@ class CreateImage extends LitElement {
           ${other.settings&&!other.purpose?html`<button @click=${()=>{s.peek=undefined;this.reuse(other.settings!,other.promptId)}}>${tr('reuse')}</button>`:nothing}
           <button @click=${()=>{s.peek=undefined;this.requestUpdate()}}>${tr('close')}</button></div>`;
     }
+    const {making}=this.fix;
+    if(making?.picture)return html`<img class="wash" src=${making.picture.url} alt=""><div class="result-frame">
+      ${keyed(making.picture.url,html`<img class="result" src=${making.picture.url} alt=${tr('generationPreview')}>`)}${this.fix.over()}</div>`;
+    if(!job&&!w.selectedId&&w.fix.root)return this.opened(w.fix.root);
     if(!job)return w.selectedId?html`<p>${s.loading?tr('resultLoading'):tr('noFiles')}</p>`:this.sheet();
     const env=composerJobEnvironment(w,job.promptId);
     const ahead=job.status==='queued'?s.running:undefined;
     const files=imageOutputFiles(job),file=files[w.file];
     const preview=imageJobPreview(job,env)||imageJobBasePreview(job,env);
     const target=file&&imageFileTarget(env,job,file);
-    const workflow=job.graph||job.prompt,size=job.settings;
+    const workflow=job.graph||job.prompt,size=job.settings,before=file&&this.fix.before;
     return html`${file||preview?html`<img class="wash" src=${file?.url||preview.url} alt="">`:nothing}
-      <div class="result-frame">
+      <div class="result-frame" ?data-before=${!!before} style=${styleMap({'--before':before?`url("${before}")`:null})}>
       ${file||preview?keyed(file?.url,html`<img class="result" src=${file?.url||preview.url} alt=${file?.filename||tr('generationPreview')} @error=${()=>this.report(tr('noFiles'))}>`):imageActive(job)&&size?.width&&size.height?
         html`<div class="paper" style=${styleMap({'--aspect':String(size.width/size.height)})}><div class="lights"><i></i><i></i><i></i></div></div>`:nothing}
       ${ahead?.status==='running'?imageProgress(ahead,tr):nothing}
       ${job.error||imageProgress(job,tr)}
+      ${file?this.fix.over():nothing}
       ${file?html`<span class="review"></span>`:nothing}
       ${file&&job.settings?.blend?this.blend.label(job.settings.blend,()=>this.remixAgain(job)):nothing}
       <div class="result-actions">
+        ${file?html`<button @click=${()=>this.transfer(target,this.context.openImage).catch(this.report)} title=${koEn('다듬기','Touch up')} aria-label=${koEn('다듬기','Touch up')}>${stageIcon('sliders-horizontal')}</button>`:nothing}
         ${files.length>1?files.map((_:unknown,n:number)=>html`<button aria-pressed=${n===w.file} @click=${()=>{w.file=n;this.save()}}>${n+1}</button>`):nothing}
         ${job.settings?html`<button @click=${()=>this.root.querySelector<HTMLDialogElement>('.run-info')?.showModal()} title=${tr('details')} aria-label=${tr('details')}>${stageIcon('circle-info')}</button>
           <dialog class="run-info" aria-label=${tr('details')}>
@@ -402,12 +444,24 @@ class CreateImage extends LitElement {
         ${job.settings&&!job.purpose?html`<button @click=${()=>this.reuse(job.settings!,job.promptId)} title=${tr('reuse')} aria-label=${tr('reuse')}>${stageIcon('rotate-ccw')}</button>`:nothing}
         ${file?html`<a href=${file.url} download=${file.filename} title=${tr('download')} aria-label=${tr('download')}>${stageIcon('download')}</a>
           <button class="remix" @click=${()=>this.loadPhoto(s.picture(file.url,file.filename),job.promptId)} ?disabled=${!this.usable()} title=${koEn('리믹스','Remix')} aria-label=${koEn('리믹스','Remix')}>${stageIcon('shuffle')}</button>
-          <button @click=${()=>this.transfer(target,this.context.openImage).catch(this.report)} title=${tr('editImage')} aria-label=${tr('editImage')}>${stageIcon('pencil')}</button>
           <button @click=${()=>this.transfer(target,this.context.openVideo).catch(this.report)} title=${tr('createVideo')} aria-label=${tr('createVideo')}>${stageIcon('video')}</button>
-          <button @click=${()=>this.root.querySelector<HTMLDialogElement>('.large')?.showModal()} title=${tr('enlarge')} aria-label=${tr('enlarge')}>${stageIcon('scan')}</button>
-          <dialog class="large" @click=${(event:Event)=>(event.currentTarget as HTMLDialogElement).close()}><img src=${file.url} alt=${file.filename}></dialog>`:nothing}
+          ${this.large(file.url,file.filename)}`:nothing}
         ${workflow&&this.context.workflow?html`<button @click=${()=>this.context.workflow?.({name:job.name||'Image',environmentId:env,workflow,format:job.graph?'comfy-ui':'comfy-api'})} title=${tr('workspace')} aria-label=${tr('workspace')}>${stageIcon('workflow')}</button>`:nothing}
         ${this.context.gallery?html`<button @click=${this.context.gallery} title=${tr('gallery')} aria-label=${tr('gallery')}>${stageIcon('grid-2x2')}</button>`:nothing}
+      </div></div>`;
+  }
+  private large(url:string,name:string){
+    return html`<button @click=${()=>this.root.querySelector<HTMLDialogElement>('.large')?.showModal()} title=${tr('enlarge')} aria-label=${tr('enlarge')}>${stageIcon('scan')}</button>
+      <dialog class="large" @click=${(event:Event)=>(event.currentTarget as HTMLDialogElement).close()}><img src=${url} alt=${name}></dialog>`;
+  }
+  /** A picture brought here to be changed, before any change. */
+  private opened(root:NonNullable<Snapshot['fix']['root']>){
+    const {url,name='',id:sourceId,environmentId,assetId}=root,polish=koEn('다듬기','Touch up');
+    return html`<img class="wash" src=${url} alt=""><div class="result-frame">${keyed(url,html`<img class="result" src=${url} alt=${name} @error=${()=>this.report(tr('noFiles'))}>`)}${this.fix.over()}
+      <div class="result-actions">
+        <button @click=${()=>this.context.openImage(assetId?{assetId,name}:{sourceId,environmentId,name})} title=${polish} aria-label=${polish}>${stageIcon('sliders-horizontal')}</button>
+        ${assetId?html`<button @click=${()=>this.context.openVideo({assetId,name})} title=${tr('createVideo')} aria-label=${tr('createVideo')}>${stageIcon('video')}</button>`:nothing}
+        ${this.large(url,name)}
       </div></div>`;
   }
   /** From the blend under a result back to its cells, with what it was made with when the draft has moved on to another way. */
@@ -417,17 +471,22 @@ class CreateImage extends LitElement {
     if(made.recipeId!==this.s.draft.recipeId)this.reuse(made,job.promptId);
     this.blend.again(made.blend!);
   }
-  private get resting(){const {s}=this;return !this.blend.open&&this.rest.resting(!!(s.work.selectedId||s.peek||s.busy))}
+  private get resting(){const {s}=this;return !this.blend.open&&!this.fix.on&&!this.fix.waiting&&this.rest.resting(!!(s.work.selectedId||s.peek||s.busy))}
+  private make(){
+    const {s}=this;
+    if(!this.blend.run())void s.generate(()=>{const ok=this.validate();if(ok){this.words.close();this.deck.open=false;this.rest.settle(this.root)}return ok},undefined,undefined,this.blend.drawn).then(id=>{if(id){this.blend.shut();this.releasePhoto();this.requestUpdate()}});
+  }
   private runControls(){
     const s=this.s;
     return html`${s.stoppable?html`<button class="stop" ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
-    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.blend.run()||s.generate(()=>{const ok=this.validate();if(ok){this.words.close();this.deck.open=false;this.rest.settle(this.root)}return ok},undefined,undefined,this.blend.drawn).then(id=>{if(id){this.blend.shut();this.releasePhoto();this.requestUpdate()}})}>
+    <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.make()}>
         ${s.dispatching?tr('submitting'):this.blend.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
   }
   render(){
     if(!this.mounted||this.starting)return nothing;
     const s=this.s,w=s.work;
-    const hint=s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
+    const fixing=this.fix.on,keep=html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`;
+    const hint=!fixing&&s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
     return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session)}
       <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
@@ -441,17 +500,18 @@ class CreateImage extends LitElement {
         ${this.result()}
       </section>
       <canvas class="blend-cells"></canvas>
-      <section class="dock" data-sf-composer style=${styleMap({'--box-light':this.words.light||null})} @pointermove=${followLight} ?data-resting=${this.resting}>
-        ${this.deck.fold(keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
+      <section class="dock" data-sf-composer style=${styleMap({'--box-light':this.words.light||null})} @pointermove=${followLight} ?data-resting=${this.resting} ?data-fix=${fixing}>
+        ${fixing?this.fix.trail():nothing}
+        ${fixing?this.fix.box():html`${this.deck.fold(keyed(w,this.settings.view(s,this.save,this.suggestions,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
         ${this.words.pane(s.submissionBlocked)}${this.proposals()}
         <div class="ask"><textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
           .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;this.suggestions.schedule(s,e as InputEvent);this.save()}}></textarea>
         ${hint?html`<button class="launcher" @click=${this.context.launcher}>${hint.actionLabel}</button>`:nothing}${this.runControls()}</div>
-        ${this.blend.open?this.blend.sentence(s.submissionBlocked):this.words.sentence(s.submissionBlocked)}
+        ${this.blend.open?this.blend.sentence(s.submissionBlocked):this.words.sentence(s.submissionBlocked)}`}
         ${w.imageUncertain&&!s.dispatching?html`<div class="notice" role="alert">${tr('networkHelp')} <button ?disabled=${s.loading} @click=${()=>s.recover()}>${tr('checkJob')}</button></div>`:
           s.error?html`<div class="notice" role="alert">${s.error} <button @click=${()=>s.refresh()}>${tr('retry')}</button></div>`:
           hint?html`<div class="notice">${hint.detail}</div>`:nothing}
-        ${this.deck.line(this.blend.chips(this.settings.chips(s,this.save)),html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`)}
+        ${fixing?this.fix.line(keep):this.deck.line(this.blend.chips(this.settings.chips(s,this.save)),html`${this.fix.waiting?html`<button type="button" class="to-fix" @click=${()=>{this.deck.open=false;this.words.close();this.fix.write(false)}}>${koEn('이 그림을 말로 고치기','Change this picture by words')}</button>`:nothing}${keep}`)}
       </section>
       <awiw-comfy-off .engine=${w.environmentId} .launcher=${this.context.launcher}></awiw-comfy-off>
     </main>`;
@@ -468,6 +528,7 @@ export function mount(host:HTMLElement,context:Context,options:{restoreCurrent?:
     openPrompt:async (value:Parameters<CreateImage['openPrompt']>[0])=>{await ready;return screen.openPrompt(value)},
     openSettings:async (value:Parameters<CreateImage['openSettings']>[0])=>{await ready;return screen.openSettings(value)},
     openRecommendedPair:async (value:Recommendation)=>{await ready;return screen.openRecommendedPair(value)},
+    openFix:async (value:Parameters<CreateImage['openFix']>[0])=>{await ready;return screen.openFix(value)},
     openPhoto:async (value:Parameters<CreateImage['openPhoto']>[0])=>{await ready;return screen.openPhoto(value)}
   };
 }

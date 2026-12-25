@@ -24,7 +24,6 @@ type Door = { want?: string; aux?: boolean; open?: ((id: string) => void) | null
 type Shell = { slot: Slot; address: Address; toast: Toast; guests: Guests };
 
 /** Which models an image editing engine asks the Model Hub for. */
-const editModels: Record<string, string> = { 'moss-reference-edit': 'moss-image-edit', 'flux3-reference-edit': 'flux3-image-klein', 'native-inpaint': 'qwen-image-2.1-fun-union' };
 /** Only pictures this AWIW serves itself. */
 const previewUrl = (url: unknown) => typeof url === 'string' && /^\/api\/(?:civitai\/media\/|models\/|gallery\/images\/)/.test(url) ? url : '';
 
@@ -84,26 +83,27 @@ export function createPages({ slot, address, toast, guests }: Shell) {
       return view ? (view.made[method] as (value: unknown) => unknown)(value) : false;
     };
 
-  const createImage = work('image', () => import('../create-image/index.ts'), ({ picture }) => ({ ...picture, workflow: comfyDoors.openWorkflow, gallery: () => go('assets', 'images') }), 'composer-works');
+  const createImage = work('image', () => import('../create-image/index.ts'), ({ picture }) => ({ ...picture, character, workflow: comfyDoors.openWorkflow, gallery: () => go('assets', 'images'),
+    hub: (environmentId: string) => go('comfy', modelHubTarget({ environmentId, bundleId: 'ideogram-4.6', returnTo: 'composer/image' })) }), 'composer-works');
   const createVideo = work('video', () => import('../create-video/index.ts'));
   const createMusic = work('music', () => import('../create-music/index.ts'), undefined, 'composer-works');
   const createVoice = work('voice', () => import('../create-voice/index.ts'), undefined, 'voice');
   const createMotion = work('motion', () => import('../create-motion/index.ts'));
   const createCharacter = work('character', () => import('../create-character/index.ts'), () => ({
-    openImageEdit(data: unknown) {
+    openImageEdit(data: unknown, say = false) {
       const characterEdit = character.createCharacterEditSession(data), { sourceAssetId: assetId, environmentId, characterName: name } = characterEdit.context;
-      return workDoors.openImage({ assetId, environmentId, name, characterEdit });
+      return say ? workDoors.openFix({ assetId, name, characterEdit }) : workDoors.openImage({ assetId, environmentId, name, characterEdit });
     },
   }));
   const editImage = work('image', () => import('../edit-image/index.ts'), () => ({
     character, gallery: (id?: string) => id ? showMedia(id, { mediaType: 'image' }) : go('assets', 'images'),
-    hub: (engine: string, environmentId: string) => go('comfy', modelHubTarget({ environmentId, bundleId: editModels[engine] || 'qwen-image-2.1', returnTo: 'edit/image' })),
   }), 'composer-works', false);
   const editVideo = work('edit', () => import('../edit-video/index.ts'), undefined, undefined, false);
 
   const toImage = <Method extends keyof ReturnType<typeof import('../create-image/index.ts').mount>>(method: Method) => hand(() => createImage, 'composer/image', method);
   const workDoors = {
     openImage: hand(() => editImage, 'edit/image', 'openImage'),
+    openFix: toImage('openFix'),
     openVideo: hand(() => createVideo, 'composer/video', 'openImage'),
     sendVideo: hand(() => createVideo, 'composer/video', 'receiveVideo'),
     receiveEditedAsset: hand(() => createCharacter, 'composer/character-studio', 'receiveEditedAsset'),
@@ -192,7 +192,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
     'composer/image': createImage, 'composer/video': createVideo, 'composer/music': createMusic, 'composer/voice': createVoice, 'composer/motion': createMotion,
     'composer/character-studio': createCharacter, 'edit/image': editImage, 'edit/video': editVideo,
     'assets/images': library('assets/images', () => import('../library-images/index.ts'), {
-      openImage: workDoors.openImage, openVideo: workDoors.openVideo, openPromptReference: toImage('openPhoto'),
+      openImage: workDoors.openImage, openFix: workDoors.openFix, openVideo: workDoors.openVideo, openPromptReference: toImage('openPhoto'),
       openImageSettings: toImage('openSettings') }),
     'assets/models': library('assets/models', () => import('../library-models/index.ts'), { openImage: (id: string) => showMedia(id) }),
     'assets/videos': library('assets/videos', () => import('../library-videos/index.ts'), {

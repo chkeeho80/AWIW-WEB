@@ -14,6 +14,7 @@ export interface ImageContext extends FolderContext {
   openModel?:(id:string)=>void;
   previewUrl:(url:unknown)=>string;
   openImage?:(value:Reference)=>unknown;
+  openFix?:(value:Reference)=>unknown;
   openPromptReference?:(value:Reference)=>unknown;
   openVideo?:(value:Reference)=>unknown;
   openCreate(): void;

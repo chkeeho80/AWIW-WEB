@@ -1,96 +1,89 @@
 import {LitElement,html,nothing} from 'lit';
-import {live} from 'lit/directives/live.js';
-import {keyed} from 'lit/directives/keyed.js';
 import {styleMap} from 'lit/directives/style-map.js';
 import {base} from '../../parts/base.ts';
 import {controls} from '../../parts/controls.ts';
 import {WorkMenu,workStyles} from '../../parts/create/work-menu.ts';
-import {tiltStage} from '../../parts/create/stage.ts';
-import {generationProgress} from '../../parts/create/generation-progress.ts';
+import {createStyles,tiltStage} from '../../parts/create/stage.ts';
+import {boxStyles,followLight} from '../../parts/create/composer-box.ts';
 import {createImageEditSourcePicker} from '../../parts/asset-picker/index.ts';
 import '../../parts/question/question.ts';
-import {signaturePlacement} from '../../../shared/signature-shape.js';
-import {Surface} from './surface.js';
-import {toolLight,placeLight} from '../../parts/edit/tool-light.js';
-import {signatureStyles,signatureLayer,signatureFrame} from '../../parts/edit/signature.js';
+import {signaturePlacement,signatureBounds} from '../../../shared/signature-shape.js';
+import {signatureStyles,signatureLayer,signatureFrame,signaturePanel} from '../../parts/edit/signature.js';
 import {type CreationContext} from '../../data/creation-context.ts';
-import '../../parts/create/comfy-off.ts';
-import {engineDown} from '../../../shared/comfy-engine.js';
 import {imageInput} from '../../data/edit-image.js';
 import {describeSavedWork} from '../../../shared/composer-work-summary.js';
-import {koEn as tr,t} from '../../../shared/i18n.js';
+import {koEn as tr} from '../../../shared/i18n.js';
+import {imageAdjustmentFields} from '../../../shared/image-adjustment-fields.js';
+import {imageLutName,paintFilter,filterIdFromState} from '../../../shared/image-filter.js';
 import {ImageWork} from './work.js';
-import {SelectionMask} from './mask.ts';
+import {looksOf,lookName,groupOf,bandEdges,type Look} from './looks.ts';
+import {rows,signed} from './rows.ts';
 import {style} from './style.ts';
-import {editBlocker,wholeImageConflict} from '../../data/edit-ai.js';
-import {basicPanel,aiPanel,aiControls} from './inspector.js';
 
 type Input={imageDataUrl?:string;dataUrl?:string;name?:string;assetId?:string;sourceId?:string;environmentId?:string;promptId?:string;fileIndex?:number;characterEdit?:unknown};
-type Region={url:string;crop:{x:number;y:number;width:number;height:number}};
 type Context=CreationContext<unknown>&{
-  iconPath?:(key:string)=>string;
-  hub:(engine:string,environment:string)=>void;
+  iconPath?:(key:string)=>string;openFix:(value:Input)=>void;
   character?:Record<string,Function>;receiveEditedAsset?:(input:unknown)=>Promise<unknown>;
   gallery?:(id:string)=>void;
 };
 const placements=[[-330,-150,-9],[300,-140,7],[-390,90,6],[370,80,-6],[-250,10,-3],[255,20,4]];
-const tools=[['crop','크롭','Crop'],['tune','색보정','Adjust'],['filter','필터','Filter'],['lut','LUT','LUT'],['resize','크기 조절','Resize'],['signature','서명','Signature']];
+const TOOLS=[['tune','빛과 색','Light and colour'],['filter','필터','Filters'],['crop','자르기','Crop'],['resize','크기','Size'],['signature','서명','Signature']];
+export const LUTS='lut';
 
-class EditImage extends LitElement{
-  static styles=[base,controls,workStyles,signatureStyles,toolLight,style];
+export class EditImage extends LitElement{
+  static styles=[base,controls,createStyles,workStyles,boxStyles,signatureStyles,style];
   w!:ImageWork;
+  tool='tune';field='brightness';group='0';
+  maker:Record<string,any>={};
+  /** A word beside the picture while a value moves. */
+  private big='';private bigTimer?:number;
+  private over=-1;open=false;
+  private painted='';
+  /** What the picture looks like through the chosen LUT, which only the server can draw. */
+  private through={key:'',url:''};private throughTimer?:number;
+  private original:HTMLCanvasElement|null=null;
+  private space=false;
+  private drag:{id:number;x:number;start:number;moved:boolean;pan:boolean;peek:number}|null=null;
   private menu=new WorkMenu(()=>this.requestUpdate(),row=>describeSavedWork('image',row));
   private picker?:ReturnType<typeof createImageEditSourcePicker>;
-  private surface=new Surface(this);
   private probe=document.createElement('canvas');
-  histogram=false;
-  maker:Record<string,any>={};
-  private mask=new SelectionMask();
   private resize?:ResizeObserver;
-  private get root(){return this.shadowRoot!}
-  private get canvas(){return this.root.querySelector<HTMLCanvasElement>('.ai-board canvas')}
   private filePurpose='';
-  private split=50;
-  tool='tune';field='exposure';
-  preview='';review='edit';region:Region|null=null;checkAgain=false;
+  private get root(){return this.shadowRoot!}
+  get photo(){return this.w.photo?.ready?this.w.photo:null}
+  get luts():{id:string;name:string}[]{return this.w.luts}
+  private get surface(){return this.root.querySelector<HTMLElement>('.konvajs-content')}
+
   reset(){
-    this.surface.dispose();this.histogram=false;this.maker={};this.originalCanvas=undefined;this.tool='tune';this.field='exposure';this.preview='';this.review='edit';
-    this.region=null;this.checkAgain=false;this.mask=new SelectionMask();this.requestUpdate();
+    clearTimeout(this.throughTimer);this.drag=null;this.maker={};this.original=null;this.tool='tune';this.field='brightness';this.group='0';this.over=-1;this.open=false;this.painted='';
+    this.through={key:'',url:''};this.big='';this.requestUpdate();
   }
   async start(context:Context,restoreCurrent=false){
-    const w=this.w=new ImageWork({...context,restoreCurrent},this);
+    const w=this.w=new ImageWork({...context,restoreCurrent},this),{signal}=w.life;
     this.requestUpdate();await this.updateComplete;
-    this.resize=new ResizeObserver(()=>{if(['original','split'].includes(this.review))this.review='edit';this.requestUpdate()});this.resize.observe(this);
-    const signal=w.life.signal;
-    window.addEventListener('blur',this.surface.end,{signal});
-    // Making a preview disables the control that had the focus, so Escape is heard from the page.
+    this.resize=new ResizeObserver(()=>this.requestUpdate());this.resize.observe(this);
+    const typing=(e:Event)=>e.composedPath().some(x=>x instanceof HTMLElement&&x.matches('input,textarea,select,[contenteditable]'));
     window.addEventListener('keydown',e=>{
-      if(e.key!=='Escape'||e.isComposing||e.defaultPrevented||this.root.querySelector('dialog[open],:popover-open')||(!this.region&&!this.preview&&this.review==='edit'))return;
-      this.review='edit';this.preview='';this.region=null;this.requestUpdate();
+      if(e.isComposing||e.defaultPrevented||typing(e)||!this.photo||this.root.querySelector('dialog[open],:popover-open'))return;
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&w.enabled){e.preventDefault();w.photo!.history(e.shiftKey?'redo':'undo')}
+      else if(e.key===' '&&!e.composedPath().some(x=>x instanceof HTMLElement&&x.matches('button,[role=slider]'))){e.preventDefault();this.space=true;this.requestUpdate()}
+      else if(e.key==='Escape'&&this.open&&this.tool==='filter'){this.open=false;this.over=-1;this.requestUpdate()}
     },{signal});
-    const space=(e:KeyboardEvent)=>{
-      if(e.key!==' ')return;
-      if(e.type==='keyup')return this.surface.hold(false);
-      if(w.e.mode!=='basic'||!w.photo?.ready||this.review!=='edit'||this.root.querySelector('dialog[open]')||e.composedPath().some(x=>x instanceof HTMLElement&&x.matches('input,textarea,select,button,[contenteditable]')))return;
-      e.preventDefault();this.surface.hold(true);
-    };
-    window.addEventListener('keydown',space,{signal});window.addEventListener('keyup',space,{signal});
-    window.addEventListener('blur',()=>this.surface.hold(false),{signal});
+    const rest=()=>{if(this.space){this.space=false;this.requestUpdate()}};
+    window.addEventListener('keyup',e=>{if(e.key===' ')rest()},{signal});
+    window.addEventListener('blur',()=>{rest();this.look(false)},{signal});
     this.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files'))e.preventDefault()},{signal});
     this.addEventListener('drop',e=>{
       if(!e.dataTransfer?.files.length)return;
       e.preventDefault();if(e.dataTransfer.files.length===1)void this.receive(e.dataTransfer.files[0],'original');
     },{signal});
-    this.root.addEventListener('keydown',event=>{
-      const e=event as KeyboardEvent;
-      if(e.isComposing||this.root.querySelector('dialog[open],:popover-open')||(e.target as HTMLElement)?.matches('input,textarea,select'))return;
-      if(w.enabled&&w.photo?.ready&&(e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();w.photo.history(e.shiftKey?'redo':'undo')}
-    },{signal});
     await w.start();
   }
-  disconnectedCallback(){this.surface.dispose();this.resize?.disconnect();this.picker?.unmount();this.w?.close();super.disconnectedCallback()}
+  disconnectedCallback(){clearTimeout(this.throughTimer);clearTimeout(this.bigTimer);this.resize?.disconnect();this.picker?.unmount();this.w?.close();super.disconnectedCallback()}
+
+  // ---------- pictures in ----------
   pick(purpose='original'){
-    const w=this.w;if(!w.enabled)return;
+    const {w}=this;if(!w.enabled)return;
     const scope=w.scope!;
     this.picker?.unmount();
     this.picker=createImageEditSourcePicker({assetsOnly:true,multiple:purpose==='batch',iconPath:w.ctx.iconPath,fetcher:w.ctx.fetcher,
@@ -101,14 +94,14 @@ class EditImage extends LitElement{
   file(purpose='original'){
     this.filePurpose=purpose;
     const el=this.root.querySelector<HTMLInputElement>('input[type=file]')!;
-    el.accept=purpose==='lut'?'.cube':'image/png,image/jpeg,image/webp,image/avif';el.value='';el.click();
+    el.accept=purpose===LUTS?'.cube':'image/png,image/jpeg,image/webp,image/avif';el.value='';el.click();
   }
   async receive(file:File,purpose:string){
-    const w=this.w,scope=w.scope!;
+    const {w}=this,scope=w.scope!;
     if(!w.enabled)return;
     try{
-      if(purpose==='lut')return await w.run(async()=>{
-        const item=await w.api!.addLut(file);w.luts=await w.api!.luts();w.basic.lutId=item.id;w.touch();
+      if(purpose===LUTS)return await w.run(async()=>{
+        const item=await w.api!.addLut(file);w.luts=await w.api!.luts();w.basic.lutId=item.id;this.group=LUTS;this.open=false;w.touch();
       });
       const value=await imageInput(file);if(scope.signal.aborted)return;
       if(purpose==='logo'||purpose==='bright')return this.logo(purpose,value);
@@ -119,253 +112,248 @@ class EditImage extends LitElement{
     if(purpose==='logo')delete this.maker.bright;
     this.maker[purpose]=value;this.requestUpdate();
   }
-  private stamp(){
-    return signatureFrame(this.w.basic.signature,this.w.stamps,this.root.querySelector('.konvajs-content'),this.probe);
-  }
-  placement(resolve=false){
-    return signaturePlacement(this.w.basic.signature,resolve?this.stamp()?.tone:undefined);
-  }
   ask(text:string,yesLabel:string,danger=false){
     const question=this.root.querySelector('awiw-question')!;
     question.text=text;question.yesLabel=yesLabel;question.noLabel=tr('취소','Cancel');question.danger=danger;
     return question.ask();
   }
-  async restoreMask(){
-    this.requestUpdate();await this.updateComplete;
-    if(this.canvas&&this.w.ai.source)await this.mask.load(this.canvas,this.w.ai);
+
+  // ---------- the signature ----------
+  private stamp(){return signatureFrame(this.w.basic.signature,this.w.stamps,this.surface,this.probe,this.bounds)}
+  private get bounds(){return this.photo?.kept(signatureBounds(this.surface))||null}
+  placement(resolve=false){return signaturePlacement(this.w.basic.signature,resolve?this.stamp()?.tone:undefined)}
+
+  // ---------- tools ----------
+  async show(tool:string){
+    this.look(false);this.tool=tool;this.over=-1;this.big='';this.photo?.cropMode(tool==='crop');
+    if(tool==='filter'){this.photo?.viewport.fit();const id=filterIdFromState(this.w.basic.designState);this.group=id?groupOf(id):this.w.basic.lutId?LUTS:this.group;this.open=!!(id||this.w.basic.lutId)}
+    this.painted='';this.requestUpdate();
+    // Reading the list must not lock the screen: a press on the next tool would be lost.
+    if(tool==='signature')await this.w.signatures().catch((e:unknown)=>this.w.report(e));
   }
-  private maskChanged(value:string){
-    this.w.modify({maskId:'',maskDataUrl:value,points:[],hasMask:!!value});
+  say(text:string){
+    this.big=text;clearTimeout(this.bigTimer);
+    this.bigTimer=window.setTimeout(()=>{this.big='';this.requestUpdate()},900);this.requestUpdate();
   }
-  private stroke=(e:PointerEvent)=>{
-    const w=this.w;if(!w.enabled||w.ai.candidate||w.ai.generationMode!=='masked')return;
-    this.mask.stroke(e,w.ai,points=>void w.run(()=>w.submit('segment',points)),value=>this.maskChanged(value));
+  get tone(){return imageAdjustmentFields.find(field=>field.key===this.field)!}
+  toneName=(field=this.tone)=>tr(field.label[1],field.label[0]) as string;
+  setTone(value:number,key=this.field){
+    const field=imageAdjustmentFields.find(row=>row.key===key)!,next=Math.max(field.min,Math.min(field.max,Math.round(value)));
+    this.field=key;this.w.photo!.setPhoto(key,next);this.say(this.toneName(field)+' '+signed(next));
+  }
+  /** All of it as it came. */
+  begin(){
+    const {w,photo}=this;if(!photo)return;
+    photo.setPhoto();photo.filter('',1);photo.resize();photo.transform({reset:true});
+    Object.assign(w.basic,{lutId:'',lutStrength:1,signature:null,outputFormat:'png'});this.open=false;this.over=-1;w.touch();photo.viewport.fit();
+  }
+
+  // ---------- filters over the picture ----------
+  get looks():(Look&{lut?:boolean})[]{
+    return [{id:'',label:tr('원본','Original') as string},...(this.group===LUTS?this.luts.map(row=>({id:row.id,label:imageLutName(row),lut:true})):looksOf(this.group,this.photo?.filters||[]))];
+  }
+  get chosenLook(){return this.group===LUTS?this.w.basic.lutId:filterIdFromState(this.w.basic.designState)}
+  strength(value?:number){
+    const {basic}=this.w,{photo}=this,lut=this.group===LUTS;
+    if(value===undefined)return lut?basic.lutStrength:basic.filterStrength;
+    if(lut){basic.lutStrength=value;this.w.touch()}else photo!.filter(this.chosenLook,value);
+    this.say(tr('강도','Intensity')+' '+Math.round(value*100));return value;
+  }
+  choose(id:string){
+    const {w}=this;
+    if(this.group===LUTS){w.basic.lutId=id;w.basic.lutStrength=1;w.touch()}else w.photo!.filter(id,1);
+    this.open=!!id;if(!id)this.over=-1;this.requestUpdate();
+  }
+  gather(group:string){this.group=group;this.open=false;this.over=-1;this.painted='';this.requestUpdate()}
+  private paintBands(){
+    const {photo,w}=this,nodes=[...this.root.querySelectorAll<HTMLCanvasElement>('.bands canvas')];
+    if(!photo||!nodes.length)return;
+    const {adjustments,resize,finetunesProps}=w.basic.designState||{},key=JSON.stringify([this.group,this.looks.map(look=>look.id),w.basic.source.id,adjustments,resize,finetunesProps]);
+    if(key===this.painted)return;
+    this.painted=key;
+    try{
+      const {original,filterContext}=photo.pixels(900);
+      this.looks.forEach((look,i)=>{
+        paintFilter(nodes[i],original,filterContext,look);
+        if(look.lut)void this.lutPicture(nodes[i],look.id).then(url=>{
+          if(!url||this.painted!==key)return;
+          const image=new Image();image.onload=()=>{if(this.painted===key)nodes[i].getContext('2d')!.drawImage(image,0,0,nodes[i].width,nodes[i].height)};image.src=url;
+        }).catch((e:unknown)=>w.report(e));
+      });
+    }catch(e){w.report(e)}
+  }
+  private async lutPicture(canvas:HTMLCanvasElement,lutId:string){
+    const {w}=this,{api}=w;
+    const shown=await api!.render({...w.basic,lutId,lutStrength:1},{dataUrl:canvas.toDataURL('image/png'),designState:w.basic.designState},w.env,false);
+    return api===w.api?shown.dataUrl:'';
+  }
+  /** The LUT lies over the live picture; a change underneath draws it again once the hand rests. */
+  private keepThrough(){
+    const {photo,w}=this,{lutId,designState,source}=w.basic;
+    const key=lutId&&photo?JSON.stringify([lutId,source.id,designState?.adjustments,designState?.resize,designState?.finetunesProps,designState?.filter,w.basic.filterStrength]):'';
+    if(key===this.through.key)return;
+    this.through={key,url:''};clearTimeout(this.throughTimer);
+    if(key)this.throughTimer=window.setTimeout(async()=>{
+      try{
+        const canvas=document.createElement('canvas'),shown=photo!.editor.getCurrentImgData({extension:'png',size:this.shownSize()},1,true),from=shown.imageData.imageCanvas;
+        shown.hideLoadingSpinner?.();canvas.width=from.width;canvas.height=from.height;canvas.getContext('2d')!.drawImage(from,0,0);
+        const url=await this.lutPicture(canvas,lutId);
+        if(url&&this.through.key===key){this.through={key,url};this.requestUpdate()}
+      }catch(e){if(this.through.key===key)w.report(e)}
+    },260);
+    this.requestUpdate();
+  }
+  private shownSize(){const {width,height}=this.photo!.size!,scale=Math.min(1,1600/Math.max(width,height));return {width:Math.round(width*scale),height:Math.round(height*scale)}}
+
+  // ---------- the hand on the picture ----------
+  /** The picture as it came, for as long as it is held. */
+  look(on:boolean){
+    if(on===!!this.original)return;
+    try{this.original=on&&this.photo?this.photo.before():null;this.requestUpdate()}catch(e){this.w.report(e)}
+  }
+  private hand=(e:PointerEvent)=>{
+    const {w,photo,drag}=this,el=e.currentTarget as HTMLElement;
+    if(e.type==='pointerup'||e.type==='pointercancel'||e.type==='lostpointercapture'){
+      if(!drag||e.pointerId!==drag.id)return;
+      clearTimeout(drag.peek);this.drag=null;
+      const held=!!this.original;this.look(false);
+      if(e.type==='pointerup'&&!drag.moved&&!drag.pan&&!held&&this.tool==='filter')this.press();
+      return;
+    }
+    if(!w.enabled||!photo||!e.isPrimary)return;
+    if(e.type==='pointerdown'){
+      const pan=e.button===1||this.space||e.shiftKey;
+      if(!pan&&(e.button!==0||!['tune','filter'].includes(this.tool)))return;
+      e.stopPropagation();if(!pan)this.reach(e);
+      el.setPointerCapture(e.pointerId);
+      this.drag={id:e.pointerId,x:e.clientX,start:this.tool==='filter'?this.strength()*100:photo.adjustment(this.field),moved:false,pan,
+        peek:pan||this.tool!=='tune'?0:window.setTimeout(()=>this.look(true),340)};
+      return;
+    }
+    if(!drag){this.reach(e);return}
+    if(e.pointerId!==drag.id||this.original)return;
+    if(drag.pan){const scale=el.getBoundingClientRect().width/el.clientWidth;photo.viewport.panBy(e.movementX/scale,e.movementY/scale);return}
+    const dx=e.clientX-drag.x;
+    if(!drag.moved&&Math.abs(dx)<5)return;
+    if(!drag.moved){drag.moved=true;clearTimeout(drag.peek)}
+    if(this.tool==='tune')this.setTone(drag.start+dx/3);
+    else if(this.open&&this.chosenLook)this.strength(Math.max(0,Math.min(1,(drag.start+dx/4)/100)));
   };
-  private landing(ai:boolean){
-    const w=this.w;
+  /** The engine drags the whole picture by the mouse, which is only its business in the crop frame. */
+  private keep=(e:Event)=>{if(this.tool!=='crop'||this.space||(e as MouseEvent).shiftKey||(e as MouseEvent).button===1)e.stopPropagation()};
+  private reach(e:PointerEvent){
+    if(this.tool!=='filter'||this.open)return;
+    const box=this.root.querySelector('.bands')?.getBoundingClientRect();if(!box)return;
+    const x=(e.clientX-box.left)/box.width*100,inside=x>=0&&x<=100&&e.clientY>=box.top&&e.clientY<=box.bottom;
+    const at=inside?bandEdges(this.looks.length,this.over,false).findIndex(([from,to])=>x>=from&&x<to):-1;
+    if(at!==this.over){this.over=at;this.requestUpdate()}
+  }
+  private press(){
+    if(this.open){this.open=false;this.over=this.looks.findIndex(look=>look.id===this.chosenLook);this.requestUpdate();return}
+    const look=this.looks[this.over];if(look)this.choose(look.id);
+  }
+  private leave=()=>{if(this.tool==='filter'&&!this.open&&this.over>=0){this.over=-1;this.requestUpdate()}};
+  private wheel=(e:WheelEvent)=>{
+    const {w,photo,tool}=this;if(!w.enabled||!photo)return;
+    e.preventDefault();e.stopPropagation();
+    const way=-Math.sign(e.deltaY||e.deltaX);
+    if(!e.ctrlKey&&!e.metaKey){
+      if(tool==='tune')return this.setTone(photo.adjustment(this.field)+way*2);
+      if(tool==='filter'&&this.open&&this.chosenLook)return void this.strength(Math.max(0,Math.min(1,this.strength()+way*.05)));
+      if(tool==='signature'&&w.basic.signature?.id){w.basic.signature={...w.basic.signature,size:Math.max(4,Math.min(40,w.basic.signature.size+way))};return w.touch()}
+    }
+    // The point under the pointer stays where it is; the shell may scale the page, so the anchor goes back to layout pixels.
+    const stage=this.surface||e.currentTarget as HTMLElement,box=stage.getBoundingClientRect(),scale=box.width/stage.clientWidth;
+    photo.viewport.zoomBy(Math.exp(way*.12),{x:(e.clientX-box.left)/scale,y:(e.clientY-box.top)/scale});
+  };
+  private hold={
+    pointerdown:(e:PointerEvent)=>{if(e.button===0){(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);this.look(true)}},
+    key:(e:KeyboardEvent)=>{if([' ','Enter'].includes(e.key)){e.preventDefault();this.look(e.type==='keydown')}},
+  };
+
+  // ---------- views ----------
+  private landing(){
+    const {w}=this;
     return html`<section class="landing">
-      ${ai?nothing:html`<div class="recent">${w.recent.map((row:{id:string;name:string;width:number;height:number},i:number)=>{
+      <div class="recent">${w.recent.map((row:{id:string;name:string;width:number;height:number},i:number)=>{
         const [x,y,r]=placements[i];
         return html`<button title=${row.name} style=${styleMap({'--x':x+'px','--y':y+'px','--r':r+'deg','--delay':(.1+i*.07)+'s','--ratio':String(Math.min(1.6,Math.max(.66,row.width/row.height)))})}
           @click=${()=>w.incoming({assetId:row.id,name:row.name})}><img alt=${row.name} src=${'/api/gallery/images/'+encodeURIComponent(row.id)+'/thumbnail'}></button>`;
-      })}</div>`}
+      })}</div>
       <div class="plate" data-lean @pointermove=${tiltStage} @pointerleave=${tiltStage}>
-        <strong>${ai?tr('이미지 추가','Add a picture'):tr('어떤 그림을 손볼까요?','Which picture would you like to edit?')}</strong>
-        <small>${ai?tr('이미지를 추가하면 영역을 선택하고 편집할 수 있어요.','Add a picture to select an area and edit.'):tr('주변의 그림을 고르거나 아래에서 가져오세요','Choose a picture or import one below.')}</small>
-      </div>
+        <strong>${tr('어떤 그림을 다듬을까요?','Which picture shall we touch up?')}</strong>
+        <small>${w.recent.length?tr('주변의 그림을 고르거나 아래에서 가져오세요','Choose a picture around, or bring one from below'):tr('아래에서 가져오세요','Bring one from below')}</small></div>
       <div class="pick"><button @click=${()=>this.pick()}>${tr('자산에서 선택','Choose from assets')}</button>
-        <button @click=${()=>this.file()}>${tr('파일 불러오기','Open file')}</button></div>
-      ${!ai&&w.recent.length?html`<small class="recent-note">${tr('· 흩어진 것은 최근에 만든 그림이에요','· These are your recent pictures.')}</small>`:nothing}
-      ${ai?html`<div class="hint">${engineDown(w.env.environmentId)?this.power():html`${tr('AI 편집에 사용할 실행 환경과 모델을 확인하세요.','Check your environment and model.')}
-        <button @click=${()=>w.ctx.hub(w.ai.engine,w.env.environmentId)}>${tr('모델 허브 열기','Model hub')}</button>`}</div>`:nothing}
-    </section>`;
+        <button @click=${()=>this.file()}>${tr('파일 불러오기','Open file')}</button></div></section>`;
   }
-  private power(){
-    const w=this.w;
-    return html`<awiw-comfy-off .engine=${w.env.environmentId} .launcher=${()=>w.ctx.navigate?.('comfy','launcher')}></awiw-comfy-off>`;
-  }
-  private slide=(e:PointerEvent)=>{
-    const el=e.currentTarget as HTMLElement;
-    if(e.type==='pointerdown')el.setPointerCapture(e.pointerId);
-    if(!el.hasPointerCapture(e.pointerId))return;
-    const r=el.parentElement!.getBoundingClientRect();
-    this.split=Math.max(0,Math.min(100,100*(e.clientX-r.left)/r.width));this.requestUpdate();
-  };
-  compare(mode:string){
-    try{
-      if(mode!=='edit'&&this.review!=='split'&&this.review!=='original')this.originalCanvas=this.w.photo!.before();
-      this.review=mode;this.requestUpdate();
-    }catch(e){this.w.report(e)}
-  }
-  private originalCanvas?:HTMLCanvasElement;
   private picture(){
-    const w=this.w,b=w.basic;
-    const s=this.surface;
-    return html`<div class="native" @pointerdown=${s.pointer} @pointermove=${s.pointer} @pointerup=${s.pointer}
-      @pointercancel=${s.pointer} @lostpointercapture=${s.pointer} @wheel=${s.wheel} ?data-pan=${s.pan||s.space}></div>
-      ${s.overlay()}
-      ${this.review==='edit'?signatureLayer(this.stamp(),(signature:object)=>{b.signature=signature;w.touch()}):
-      html`<div class="cover ${this.review==='split'?'split':''}">${this.review==='preview'?html`<img alt="" src=${this.preview}>`:this.originalCanvas}</div>
-        ${this.review==='split'?html`<button class="divider" aria-label=${tr('비교 경계','Compare')} @pointerdown=${this.slide} @pointermove=${this.slide}
-          @keydown=${(e:KeyboardEvent)=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){this.split=Math.min(100,Math.max(0,this.split+(e.key==='ArrowLeft'?-2:2)));this.requestUpdate()}}}></button>`:nothing}`}`;
+    const {w,photo,tool,original}=this,result=photo&&(tool!=='crop'||photo.crop?.view!=='crop')?this.bounds:null,frame=tool==='crop'?null:result;
+    const cut=result&&photo!.level?{clipPath:`rect(${result.y}px ${result.x+result.width}px ${result.y+result.height}px ${result.x}px)`}:{};
+    const place=frame?styleMap({left:frame.x+'px',top:frame.y+'px',width:frame.width+'px',height:frame.height+'px'}):nothing,bands=tool==='filter'&&frame&&!original;
+    return html`<div class="stage" ?data-pan=${this.space} data-tool=${tool} @mousedown=${{capture:true,handleEvent:this.keep}} @touchstart=${{capture:true,passive:true,handleEvent:this.keep}} @pointerdown=${{capture:true,handleEvent:this.hand}} @pointermove=${{capture:true,handleEvent:this.hand}}
+        @pointerup=${this.hand} @pointercancel=${this.hand} @lostpointercapture=${this.hand} @pointerleave=${this.leave} @wheel=${{capture:true,passive:false,handleEvent:this.wheel}}
+        @dblclick=${()=>tool!=='crop'&&photo?.viewport.fit()}>
+      <div class="native" style=${styleMap(cut)}></div>
+      ${frame&&this.through.url&&!original?html`<img class="through" alt="" src=${this.through.url} style=${styleMap({left:frame.x+'px',top:frame.y+'px',width:frame.width+'px',height:frame.height+'px',opacity:String(w.basic.lutStrength)})}>`:nothing}
+      ${bands?this.bands(place):nothing}
+      ${original||!result?nothing:signatureLayer(this.stamp(),(signature:object)=>{w.basic.signature=signature;w.touch()})}
+      ${original?html`<div class="cover" style=${styleMap(cut)}>${original}</div>`:nothing}
+      ${tool==='crop'&&photo?.guide&&!original?html`<span class="note" style=${styleMap({left:photo.guide.x+photo.guide.width/2+'px',top:photo.guide.y+photo.guide.height+'px'})}>${photo.guide.output.width} × ${photo.guide.output.height}</span>`:nothing}
+      <output class="big" ?data-on=${!!this.big}>${this.big}</output></div>`;
   }
-  private peek=false;
-  // Holding the result shows the picture it was made from; letting go brings the result back.
-  private hold=(e:PointerEvent)=>{
-    const on=e.type==='pointerdown';
-    if(on&&(e.button!==0||!this.w.ai.candidate||this.w.ai.compare)||on===this.peek)return;
-    if(on){e.preventDefault();(e.currentTarget as HTMLElement).setPointerCapture(e.pointerId)}
-    this.peek=on;this.requestUpdate();
-  };
-  private aiPicture(){
-    const w=this.w,a=w.ai;
-    const {width,height}=a.source,at=(x:number,y:number)=>({left:100*x/width+'%',top:100*y/height+'%'});
-    const crop=this.region?.crop;
-    return html`<div class="ai-board">${keyed(a.candidate?.id||a.source.url,html`<img src=${a.candidate&&!a.compare&&!this.peek?a.candidate.url:a.source.url} alt=${a.source.name}
-      @pointerdown=${this.hold} @pointerup=${this.hold} @pointercancel=${this.hold} @lostpointercapture=${this.hold}>`)}
-      <canvas ?hidden=${!!a.candidate||a.generationMode!=='masked'} @pointerdown=${this.stroke} @pointermove=${this.stroke}
-       @pointerup=${this.stroke} @pointercancel=${this.stroke} @lostpointercapture=${this.stroke}
-       @wheel=${(e:WheelEvent)=>{if(w.enabled&&!a.candidate&&this.mask.resize(e,a))this.requestUpdate()}}
-       @pointerleave=${()=>{this.root.querySelector<HTMLElement>('.brush')!.hidden=true}}></canvas>
-      <i class="brush" hidden></i>
-      <div class="sheet" ?data-working=${w.running}>
-        ${a.candidate||a.generationMode!=='masked'?nothing:html`
-          ${a.points.map((p:{x:number;y:number;label:number})=>html`<span class="point" style=${styleMap(at(p.x,p.y))} aria-hidden="true">${p.label?'+':'−'}</span>`)}
-          ${crop?html`<i class="region" style=${styleMap({'mask-image':`url("${this.region!.url}")`})}></i>
-            <i class="around" style=${styleMap({...at(crop.x,crop.y),width:100*crop.width/width+'%',height:100*crop.height/height+'%'})}></i>`:nothing}`}
-      </div></div>`;
+  private bands(place:unknown){
+    const {looks,open}=this,over=open?looks.findIndex(look=>look.id===this.chosenLook):this.over,edges=bandEdges(looks.length,over,open);
+    return html`<div class="bands" style=${place} ?data-open=${open}>
+      ${looks.map((_,i)=>html`<canvas style=${styleMap({clipPath:`inset(0 ${100-edges[i][1]}% 0 ${edges[i][0]}%)`})}></canvas>`)}
+      ${looks.map((look,i)=>html`<span style=${styleMap({left:(edges[i][0]+edges[i][1])/2+'%'})} ?data-on=${i===over} ?data-mine=${!open&&!!look.id&&look.id===this.chosenLook}>${lookName(look)}</span>`)}</div>`;
   }
-  private async showTool(key:string){
-    this.surface.end();this.surface.pan=false;this.w.photo?.cropMode(key==='crop');
-    this.tool=key;this.review='edit';this.requestUpdate();
-    // Reading the list must not lock the screen: a press on the next tool would be lost.
-    if(key==='signature')await this.w.signatures().catch((e:unknown)=>this.w.report(e));
-  }
-  private basicFoot(){
-    const w=this.w,p=w.photo,b=w.basic;
-    return html`<footer><div class="review">
-      ${[['edit','편집','Edit'],['original','원본','Original'],['split','밀어서 비교','Compare']].map(([mode,ko,en])=>html`<button aria-pressed=${this.review===mode}
-        @click=${()=>this.compare(mode)}>${tr(ko,en)}</button>`)}
-      <button @click=${()=>p?.viewport.fit()}>${tr('화면 맞춤','Fit')}</button><button @click=${()=>p?.viewport.actualSize()}>1:1</button>
-      <button aria-pressed=${this.surface.pan} @click=${()=>{this.surface.pan=!this.surface.pan;this.requestUpdate()}}>${tr('이동','Pan')}</button>
-      <button aria-pressed=${this.histogram} @click=${()=>{this.histogram=!this.histogram;this.requestUpdate()}}>${tr('히스토그램','Histogram')}</button>
-      <button aria-label=${tr('되돌리기','Undo')} @click=${()=>p?.history('undo')}>↶</button><button aria-label=${tr('다시 실행','Redo')} @click=${()=>p?.history('redo')}>↷</button></div>
-      <div class="tools" data-light>${tools.map(([key,ko,en])=>html`<button data-tool=${key} aria-pressed=${this.tool===key} @click=${()=>this.showTool(key)}>${tr(ko,en)}</button>`)}</div>
-      <div class="commands">${b.savedResult?html`<div class="saved">
-        <img src=${'/api/gallery/images/'+encodeURIComponent(b.savedResult.assetId)+'/thumbnail'} alt="">${b.savedResult.width} × ${b.savedResult.height}
-        ${w.ctx.gallery?html`<button @click=${()=>w.ctx.gallery(b.savedResult.assetId)}>${tr('자산','Assets')}</button>`:nothing}
-        <button data-reopen @click=${()=>w.incoming({assetId:b.savedResult.assetId,name:b.source.name})}>${tr('다시 편집','Edit saved copy')}</button></div>`:nothing}
-        <div>${p?.size?.width} × ${p?.size?.height}<br>
-        ${['png','hdr-avif'].map(format=>html`<button aria-pressed=${b.outputFormat===format} @click=${()=>{b.outputFormat=format;w.touch();if(format!=='png'){void w.checkHdr();this.settings()}}}>${format==='png'?'PNG':'HDR AVIF'}</button> `)}</div>
-        <button aria-label=${tr('출력 설정','Output settings')} @click=${()=>this.settings()}>ⓘ</button>
-        <button aria-label=${tr('작업 저장','Save work')} @click=${()=>w.session.save().catch((e:unknown)=>w.report(e))}>↓</button>
-        ${this.saveButton()}</div></footer>${this.surface.hint()}`;
-  }
-  private saveButton(primary=true){
-    const w=this.w;
-    return w.e.mode==='basic'&&w.character?.savedAsset&&!w.character.appliedAssetId&&!w.basic.dirty?html`<button class="primary" @click=${()=>w.run(()=>w.returnCharacter())}>${tr('캐릭터에 적용','Apply to character')}</button>`:
-      html`<button class=${primary?"primary":""} data-save ?disabled=${!w.enabled||w.e.mode==='basic'&&w.basic.outputFormat==='hdr-avif'&&!w.hdrStatus?.available} @click=${()=>w.run(()=>w.output(true))}>${tr('새 이미지로 저장','Save new image')}</button>`;
-  }
-  private settings(){this.root.querySelector<HTMLDialogElement>('#output')!.showModal()}
-  private fillMask(all:boolean){
-    if(this.canvas)this.maskChanged(this.mask.fill(this.canvas,this.w.ai,all));
-  }
-  showAiDialog(id:string){
-    const dialog=this.root.querySelector<HTMLDialogElement>('#'+id)!;
-    const details=dialog.querySelector('details');if(details)details.open=true;
-    dialog.showModal();
-  }
-  private aiSide(){
-    const w=this.w,a=w.ai;
-    const area=html`<div class="line"><button @click=${()=>this.fillMask(false)}>${tr('영역 초기화','Clear mask')}</button>
-      <button @click=${async()=>{if(!this.canvas)return;const canvas=this.canvas,url=await this.mask.revert(canvas,w.ai);if(canvas===this.canvas&&url!==undefined)this.maskChanged(url)}}>${tr('되돌리기','Undo')}</button>
-      <button data-all @click=${()=>this.fillMask(true)}>${tr('전체 선택','Select all')}</button></div>`;
-    return html`<div class="mask-tools">${aiPanel(this,area)}
-      <div class="review">
-      ${a.accepted.length?html`<button @click=${()=>w.run(()=>w.previous())}>${tr('이전 원본','Previous source')}</button>`:nothing}</div>
-    </div><div class="prints"><small>${tr('편집 결과','Edit results')}</small>
-      ${a.candidate?nothing:this.saveButton(false)}
-      <div class="versions" aria-label=${tr('편집 결과','Edit results')}>
-        <button aria-pressed=${!a.candidate||a.compare} @click=${()=>{a.compare=!!a.candidate;this.requestUpdate()}}>
-          <img src=${a.source.url} alt=${tr('원본','Original')}></button>
-        ${a.comparisonResults.map((row:{instruction:string,result:{id:string,url:string}},i:number)=>html`<button title=${row.instruction}
-          aria-pressed=${!a.compare&&a.candidate?.id===row.result.id} @click=${()=>w.run(()=>w.selectResult(row))}>
-          <img src=${row.result.url} alt=${tr('결과 ','Result ')+(i+1)}></button>`)}
-      </div>
-      ${a.candidate?html`<div class="verdict"><button data-compare-engines title=${t('imageEditor.engineComparisonHelp')} @click=${()=>this.tryEngine()}>${t('imageEditor.engineComparison')} ›</button>
-        <button data-accept @click=${()=>w.run(()=>w.accept())}>${t('imageEditor.apply')}</button>
-        <div class="line"><button aria-pressed=${a.compare} @click=${()=>{a.compare=!a.compare;this.requestUpdate()}}>${tr('원본 비교','Compare')}</button>
-          <button data-retry @click=${()=>w.run(()=>w.retry())}>${t('imageEditor.retry')}</button>
-          <button data-keep @click=${()=>w.keepOriginal()}>${t('imageEditor.discard')}</button>
-          <a href=${a.candidate.downloadUrl||a.candidate.url} download=${a.candidate.name||'Edited.png'} title=${t('imageEditor.download')}>${tr('내려받기','Download')}</a></div></div>`:nothing}
-    </div>`;
-  }
-  private async tryEngine(){
-    this.w.keepOriginal();await this.updateComplete;
-    this.root.querySelector<HTMLElement>('[data-method]')?.focus();
-  }
-  private example(){
-    const a=this.w.ai;
-    return t('imageEditor.'+(a.generationMode==='guided'?'generationPromptPlaceholder':a.engine==='moss-reference-edit'?'mossInstructionPlaceholder':
-      a.operation==='remove'?'removeRequestPlaceholder':a.engine==='flux3-reference-edit'?'flux3CaptionPlaceholder':
-      a.operation+(a.engine==='native-inpaint'?'TargetPlaceholder':'Placeholder')));
-  }
-  /** What is being made and how far it is. It stands outside the locked controls so that Cancel stays usable. */
-  private running(){
-    const w=this.w,a=w.ai,row=w.progress,from=Date.parse(row?.startedAt||row?.createdAt||'');
-    const heading=t('imageEditor.'+(a.guideJob?'guideExtracting':a.jobKind==='segment'?'selecting':a.generationMode==='guided'?'guidedGenerating':'generating'));
-    return html`<section class="running">${w.error?html`<p role="alert">${w.error}</p>`:
-        generationProgress(heading,{...row?.progress?.node,elapsedMs:Date.now()-from})}
-      ${this.checkAgain?html`<button @click=${()=>w.poll()}>${tr('다시 확인','Check again')}</button>`:nothing}
-      <button data-cancel @click=${()=>w.client.cancel(a.guideJob||a.job).catch((e:Error)=>w.report(e))}>${t('imageEditor.cancel')}</button></section>`;
-  }
-  private aiFoot(){
-    const w=this.w,a=w.ai,guided=a.generationMode==='guided',moss=a.engine==='moss-reference-edit',key=guided?'generationPrompt':'replacementPrompt';
-    const off=engineDown(w.env.environmentId),reason=editBlocker(a,w.catalog);
-    return html`<div class="ai-foot">
-      <div class="editor-ask">
-        <div class="sentence">
-          <span>${guided?tr('이 그림의 구도를 따라','Following this picture’s structure:'):moss||a.wholeImage?tr('그림 전체를','The whole picture:'):tr('칠한 곳을','The painted place:')}</span>
-          ${guided?nothing:[['modify','수정','Change'],['add','추가','Add'],['remove','지우기','Remove']].map(([op,ko,en])=>html`
-            <button aria-pressed=${a.operation===op} ?disabled=${moss&&op!=='modify'} @click=${()=>w.modify({operation:op})}>${tr(ko,en)}</button>`)}
-          <textarea class="instruction" rows="1" name=${key} maxlength=${moss?8000:4000} aria-label=${guided?tr('생성할 장면','Scene'):tr('편집 요청','Instructions')}
-            placeholder=${this.example()} .value=${live(a[key]||'')}
-            @input=${(e:Event)=>w.modify({[key]:(e.target as HTMLTextAreaElement).value})}></textarea>
-        </div>
-        ${aiControls(this)}
-      </div>
-      <div class="edit-run">
-        ${w.running?nothing:a.candidate?this.saveButton():html`
-          ${wholeImageConflict(a)&&a.operation!=='remove'?html`<button data-use-reference @click=${()=>w.chooseEngine('reference-edit')}>${t('imageEditor.useReference')}</button>`:nothing}
-          ${this.power()}
-          <small aria-live="polite">${off?nothing:reason}</small>
-          <button class="primary" ?disabled=${!!reason} @click=${()=>w.run(()=>w.submit('generate'))}>${t('imageEditor.'+(guided?'generateFromGuide':'generate'))}</button>`}
-      </div>
-    </div>`;
+  private box(){
+    const {w,tool,photo}=this,b=w.basic,{savedResult}=b,mine=w.character?.savedAsset&&!w.character.appliedAssetId&&!b.dirty;
+    const blocked=!w.enabled||!photo||!b.dirty||b.outputFormat==='hdr-avif'&&!w.hdrStatus?.available;
+    return html`<div class="dock" @pointermove=${followLight}>
+      <div class="row" data-row=${tool}>${photo?rows(this):nothing}</div>
+      <div class="ask"><nav class="kinds">${TOOLS.map(([key,ko,en])=>html`<button type="button" data-tool=${key} aria-current=${tool===key?'true':nothing} @click=${()=>this.show(key)}>${tr(ko,en)}</button>`)}</nav>
+        ${mine?html`<button type="button" class="run" ?disabled=${!w.enabled} @click=${()=>w.run(()=>w.returnCharacter())}>${tr('캐릭터에 쓰기','Use for the character')}</button>`:
+          html`<button type="button" class="run" data-save ?disabled=${blocked} @click=${()=>w.run(()=>w.save())}>${w.busy?tr('저장하는 중','Saving'):savedResult&&!b.dirty?tr('저장했어요','Saved'):tr('새 그림으로 저장','Save as a new picture')}</button>`}</div>
+      <div class="how"><nav class="chips">
+        <button type="button" class="hold" aria-pressed=${!!this.original} @pointerdown=${this.hold.pointerdown} @pointerup=${()=>this.look(false)} @pointercancel=${()=>this.look(false)} @lostpointercapture=${()=>this.look(false)}
+          @keydown=${this.hold.key} @keyup=${this.hold.key}>${tr('누르고 있으면 원본','Hold for the original')}</button>
+        <button type="button" ?disabled=${!b.dirty&&!savedResult} @click=${()=>this.begin()}>${tr('처음으로','Start over')}</button>
+        <button type="button" @click=${()=>w.run(()=>w.say())}>${tr('말로 고치기 →','Change by words →')}</button>
+        ${savedResult&&!b.dirty&&w.ctx.gallery?html`<button type="button" class="kept" @click=${()=>w.ctx.gallery(savedResult.assetId)}>${tr('저장한 그림 보기','See the saved picture')}</button>`:nothing}
+        </nav><button type="button" class="keep" @click=${()=>w.session.save().catch((e:unknown)=>w.report(e))}>${tr('작업 저장','Save work')}</button></div></div>`;
   }
   protected updated(){
-    const w=this.w;
-    if(!w?.api||w.life.signal.aborted)return;
-    placeLight(this.root);
-    if(w.e.mode==='ai'){
-      w.guidance.update({...w.ai,environmentId:w.env.environmentId,catalog:w.catalog,blocked:!w.enabled});
-    }else this.surface.refresh();
+    const {w}=this;if(!w?.api||w.life.signal.aborted||!this.photo)return;
+    this.keepThrough();if(this.tool==='filter')this.paintBands();
   }
   protected render(){
-    const w=this.w;if(!w)return nothing;
-    const ai=w.e.mode==='ai',source=ai?w.ai.source:w.basic.source,b=w.basic;
+    const {w}=this;if(!w)return nothing;
+    const {source}=w.basic,{photo}=this;
     return html`<main>
-      ${source&&(ai||w.photo?.ready)?html`<img class="ambient" aria-hidden="true" alt="" src=${source.url}>`:nothing}
+      ${source&&photo?html`<img class="ambient" aria-hidden="true" alt="" src=${source.url}>`:nothing}
       ${this.menu.view(w.session,true,false,'edit-image')}
-      <div class="modes">${[['basic','기본 편집','Basic'],['ai','AI 편집','AI edit']].map(([key,ko,en])=>html`<button ?disabled=${!w.enabled} data-mode=${key}
-        aria-pressed=${w.e.mode===key} @click=${()=>w.run(()=>w.switchMode(key))}>${tr(ko,en)}</button>`)}</div>
-      <fieldset ?disabled=${!w.enabled||!ai&&!!source&&!w.photo?.ready}>
-      ${source?html`<section class="studio" style=${styleMap({'--shape':String((ai?source.width/source.height:w.photo?.shape)||1)})} data-panel=${ai?"ai":this.tool} ?data-running=${w.running}><div class="stage" style=${styleMap({'--split':this.split+'%'})}>${ai?this.aiPicture():this.picture()}</div>
-        <aside class="panel" ?data-ai=${ai}>${!ai&&this.histogram?html`<canvas data-histogram width="192" height="52"></canvas>`:nothing}${ai?this.aiSide():basicPanel(this)}</aside></section>
-        ${ai?this.aiFoot():this.basicFoot()}`:w.session.waiting||w.loading?nothing:this.landing(ai)}
-      </fieldset>
-      ${w.running&&ai&&source?this.running():nothing}
-      ${w.running&&!ai?html`<div class="message">${w.error||tr('처리 중','Processing')} <button @click=${()=>w.client.cancel(w.ai.job||w.ai.guideJob).catch((e:Error)=>w.report(e))}>${tr('취소','Cancel')}</button>
-        ${this.checkAgain?html`<button @click=${()=>w.poll()}>${tr('다시 확인','Check again')}</button>`:nothing}</div>`:nothing}
-      ${w.loading||w.session.waiting&&!source?html`<div class="message" role="status">${tr('이미지 여는 중','Opening image')}<progress></progress></div>`:nothing}
-      ${!w.running&&!w.loading&&(w.error||w.notice||w.busy)?html`<div role="status" class="message">${w.error||w.notice||tr('준비 중','Preparing')}
-
-        ${w.error&&source&&!ai&&!w.photo?.ready?html`<button data-retry @click=${()=>w.install(w.work)}>${tr('다시 열기','Retry')}</button>`:nothing}
-        <button ?hidden=${w.busy} @click=${()=>{w.error=w.notice='';this.requestUpdate()}}>×</button></div>`:nothing}
+      ${source?html`${this.picture()}<fieldset ?disabled=${!w.enabled||!photo}>${this.box()}</fieldset>`:w.session.waiting||w.loading?nothing:this.landing()}
+      ${w.loading||w.session.waiting&&!source?html`<div class="message" role="status">${tr('그림 여는 중','Opening the picture')}</div>`:
+        w.error||w.notice?html`<div role="status" class="message" ?data-error=${!!w.error}>${w.error||w.notice}
+          ${w.error&&source&&!photo?html`<button @click=${()=>w.install(w.work)}>${tr('다시 열기','Retry')}</button>`:nothing}
+          <button aria-label=${tr('닫기','Close')} @click=${()=>{w.error=w.notice='';this.requestUpdate()}}>×</button></div>`:nothing}
       <awiw-question></awiw-question>
       <div class="assets"></div>
       <input hidden type="file" @change=${(e:Event)=>{const file=(e.target as HTMLInputElement).files?.[0];if(file)void this.receive(file,this.filePurpose)}}>
-      <dialog id="output"><h3>${tr('출력 설정','Output settings')}</h3><p>${b.source?.name} · ${b.outputFormat}</p>
-        <p>${b.source?.width} × ${b.source?.height} → ${w.photo?.size?.width} × ${w.photo?.size?.height}</p>
-        ${b.outputFormat==='hdr-avif'?html`
-          <p role="status">${!w.hdrStatus?tr('확인 중','Checking'):w.hdrStatus.available?tr('HDR 저장 가능','HDR ready'):w.hdrStatus.reason||tr('HDR 저장 불가','HDR unavailable')}</p>
-          <button @click=${()=>w.checkHdr(true)}>${tr('다시 확인','Check again')}</button>
-          <label>${tr('목표 밝기','Target nits')}<input type="number" min="100" max="2000" .value=${String(b.targetNits)}
-          @change=${(e:Event)=>{const el=e.target as HTMLInputElement;if(el.reportValidity()){b.targetNits=el.valueAsNumber;w.touch()}}}></label>
-          <label>${tr('배경','Background')}<input type="color" .value=${b.hdrBackground}
-            @input=${(e:Event)=>{b.hdrBackground=(e.target as HTMLInputElement).value;w.touch()}}></label>`:nothing}
-        <form method="dialog"><button>${tr('닫기','Close')}</button></form></dialog>
+      <dialog id="signatures" @click=${(e:MouseEvent)=>{if(e.target===e.currentTarget)(e.currentTarget as HTMLDialogElement).close()}}><div class="panel">
+        ${this.tool==='signature'&&w.api?html`${w.batch?this.batchLine():nothing}
+          ${signaturePanel(this,w.api,w.basic.signature,(signature:object|null)=>{w.basic.signature=signature;w.touch()},()=>w.env.environmentId,()=>{this.closeSignatures();this.pick('batch')})}`:nothing}
+        <form method="dialog"><button>${tr('닫기','Close')}</button></form></div></dialog>
     </main>`;
+  }
+  openSignatures(){this.root.querySelector<HTMLDialogElement>('#signatures')!.showModal()}
+  closeSignatures(){this.root.querySelector<HTMLDialogElement>('#signatures')!.close()}
+  private batchLine(){
+    const {w}=this,{batch}=w;
+    return html`<div class="line">${tr('서명 저장','Stamped')} ${batch.saved.length} / ${batch.total}
+      ${batch.failed.length?html`<button data-retry-stamps @click=${()=>w.stamp(batch)}>${tr('실패한 그림만 다시 저장','Retry failed copies')} (${batch.failed.length})</button>`:nothing}
+      ${batch.saved.length&&w.ctx.gallery?html`<button @click=${()=>w.ctx.gallery(batch.saved.at(-1))}>${tr('마지막 결과','Last result')}</button>`:nothing}</div>`;
   }
 }
 customElements.define('awiw-edit-image',EditImage);

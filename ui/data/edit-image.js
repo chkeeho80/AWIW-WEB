@@ -71,6 +71,12 @@ export class EditImages{
     if(!source)throw Error(t('imagePostprocessing.sourceError'));
     return basicDraft({source});
   }
+  /** A finished picture of a Character's own edit, kept in Assets as it is. */
+  async keepForCharacter(characterSource,context){
+    const {source}=await this.original({characterSource},context),saved=await this.request(route+'/save',{sourceId:source.id});
+    if(!saved.assetId)throw Error(t('imagePostprocessing.error'));
+    return saved;
+  }
   async reopen(source){
     const row=await this.request(route+'/sources/'+encodeURIComponent(source.id));
     const checked=sourceRecord(row.source||row);
@@ -111,7 +117,7 @@ export class EditImages{
       if(!status.available)throw Error(status.reason||t('imagePostprocessing.hdrUnavailable'));
     }
     const result=await this.request(route+(hdr?'/hdr':save?'/save':'/preview'),{sourceId:source.id,...capture,lutId,lutStrength,
-      ...(signature?{signature}:{}),...(hdr?{...environment,targetNits,hdrBackground}:{})});
+      ...(signature?{signature}:{}),...(save&&!hdr&&outputFormat!=='png'?{format:outputFormat}:{}),...(hdr?{...environment,targetNits,hdrBackground}:{})});
     if(save?!result.assetId:!imageDataUrl(result.dataUrl))throw Error(t('imagePostprocessing.error'));
     return result;
   }

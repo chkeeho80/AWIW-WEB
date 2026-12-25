@@ -2201,6 +2201,142 @@
       ]
     },
     {
+      "id": "ideogram-4.6",
+      "translations": {
+        "ko": {
+          "summary": "그림을 말로 고치는 모델입니다. 고친 곳 말고는 원래 그림을 그대로 두는 기능이 있는 ComfyUI가 필요합니다. 비상업 이용 조건은 공식 페이지에서 직접 확인하세요."
+        }
+      },
+      "name": "Ideogram 4.6",
+      "family": "Ideogram 4.6",
+      "role": "dependency",
+      "summary": "Changes a picture by words and keeps the rest of it. Needs a ComfyUI with the Ideogram 4.6 nodes. Read its non-commercial terms on the official page yourself.",
+      "sources": [
+        {
+          "label": "Ideogram · Ideogram 4.6 dev for ComfyUI",
+          "url": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "Current ComfyUI with Ideogram 4.6 support",
+          "translations": {
+            "ko": {
+              "label": "Ideogram 4.6을 지원하는 최신 ComfyUI"
+            }
+          },
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "model",
+          "translations": {
+            "ko": {
+              "label": "확산 모델"
+            }
+          },
+          "label": "Diffusion model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "ideogram_4.6_int8_convrot",
+          "variants": [
+            {
+              "id": "ideogram_4.6_int8_convrot",
+              "translations": {
+                "ko": {
+                  "label": "INT8 ConvRot"
+                }
+              },
+              "label": "INT8 ConvRot",
+              "filename": "ideogram_4.6_int8_convrot.safetensors",
+              "repo": "ideogram-ai/Ideogram-4.6-dev-Comfy",
+              "path": "diffusion_models/ideogram_4.6_int8_convrot.safetensors",
+              "revision": "d93b2476272e07ca999f8931ed950b7d8691c2ac",
+              "sha256": "065b12b2ccd96cf7a79a89d8bb8bd932e7fd756b24ed249c980d1a712042d5af",
+              "sizeBytes": 9588217306,
+              "sourceUrl": "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev-Comfy/blob/d93b2476272e07ca999f8931ed950b7d8691c2ac/diffusion_models/ideogram_4.6_int8_convrot.safetensors",
+              "gated": true,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "creative",
+          "modelUsage": "generation-core"
+        },
+        {
+          "id": "encoder",
+          "translations": {
+            "ko": {
+              "label": "Qwen3-VL 8B 텍스트 인코더"
+            }
+          },
+          "label": "Qwen3-VL 8B text encoder",
+          "role": "text_encoders",
+          "required": true,
+          "defaultVariantId": "qwen3vl_8b_fp8_scaled",
+          "variants": [
+            {
+              "id": "qwen3vl_8b_fp8_scaled",
+              "translations": {
+                "ko": {
+                  "label": "FP8 scaled"
+                }
+              },
+              "label": "FP8 scaled",
+              "filename": "qwen3vl_8b_fp8_scaled.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "4ba424cf62e51392e4d1a39933e803706f4e823c1065f36aaf149c6453f66bcd",
+              "sizeBytes": 10588637512,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/text_encoders/qwen3vl_8b_fp8_scaled.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "text-encoder"
+        },
+        {
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "Flux.2 VAE"
+            }
+          },
+          "label": "Flux.2 VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "flux2-vae",
+          "variants": [
+            {
+              "id": "flux2-vae",
+              "translations": {
+                "ko": {
+                  "label": "기본"
+                }
+              },
+              "label": "Default",
+              "filename": "flux2-vae.safetensors",
+              "repo": "Comfy-Org/Ideogram-4",
+              "path": "vae/flux2-vae.safetensors",
+              "revision": "2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d",
+              "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+              "sizeBytes": 336211292,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/Ideogram-4/blob/2aa6c75ce6d5fabded0ca4d0f76abbfaf8edc87d/vae/flux2-vae.safetensors",
+              "gated": false,
+              "license": "other",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        }
+      ]
+    },
+    {
       "id": "seedvr2-core",
       "translations": {
         "ko": {
