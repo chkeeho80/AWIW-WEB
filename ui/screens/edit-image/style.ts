@@ -13,20 +13,16 @@ main {--box:196px}
 .stage[data-tool=filter]:has(.bands[data-open]) {cursor:ew-resize}
 .stage[data-pan] {cursor:grab}
 .through,.bands {position:absolute;pointer-events:none}
-.bands {container-type:size}
 .bands canvas {position:absolute;inset:0;width:100%;height:100%}
 .bands::after {content:'';position:absolute;inset:auto 0 0;height:min(110px,24%);background:linear-gradient(transparent,color-mix(in srgb,var(--color-on-accent) 62%,transparent))}
 .bands span {position:absolute;bottom:18px;translate:-50% 0;z-index:var(--layer-edit-print);white-space:nowrap;font-size:var(--font-size-14);font-weight:680;text-shadow:var(--shadow-fix-tag)}
 .bands span[data-on] {font-size:var(--font-size-create-ask)}
 .bands span[data-mine] {color:var(--create-word)}
-/* Narrow strips have no room for names side by side: they stand upright. */
-@container (max-width:340px) {.bands span:not([data-on]) {writing-mode:vertical-rl}}
+.bands[data-upright] span:not([data-on]) {writing-mode:vertical-rl}
 .bands[data-open] span:not([data-on]) {opacity:0}
-.bands[data-open]>canvas,.bands:has(~.big[data-on]) span {opacity:0}
+.bands[data-open]>canvas {opacity:0}
 .cover {position:absolute;inset:0;pointer-events:none}
 .note {position:absolute;translate:-50% -30px;pointer-events:none;font-size:var(--font-size-create-add);font-weight:600;text-shadow:var(--shadow-fix-tag);font-variant-numeric:tabular-nums}
-.big {position:absolute;left:50%;bottom:44px;translate:-50% 0;z-index:var(--layer-edit-modes);pointer-events:none;white-space:nowrap;font-size:var(--font-size-edit-word);font-weight:200;line-height:1;letter-spacing:-.04em;text-shadow:var(--shadow-fix-tag);font-variant-numeric:tabular-nums;opacity:0;transition:opacity .35s}
-.big[data-on] {opacity:1}
 fieldset {position:absolute;inset:auto 0 0}
 .dock {--box-light:var(--create-word)}
 .row {display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:0 24px;min-height:62px;padding:8px 28px 0;font-size:var(--font-size-create-add);font-weight:600;letter-spacing:-.015em;color:var(--create-muted)}

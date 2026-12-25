@@ -17,7 +17,7 @@ import {imageAdjustmentFields} from '../../../shared/image-adjustment-fields.js'
 import {imageLutName,paintFilter,filterIdFromState} from '../../../shared/image-filter.js';
 import {ImageWork} from './work.js';
 import {looksOf,lookName,groupOf,bandEdges,type Look} from './looks.ts';
-import {rows,signed} from './rows.ts';
+import {rows} from './rows.ts';
 import {style} from './style.ts';
 
 type Input={imageDataUrl?:string;dataUrl?:string;name?:string;assetId?:string;sourceId?:string;environmentId?:string;promptId?:string;fileIndex?:number;characterEdit?:unknown};
@@ -36,7 +36,6 @@ export class EditImage extends LitElement{
   tool='tune';field='brightness';group='0';
   maker:Record<string,any>={};
   /** A word beside the picture while a value moves. */
-  private big='';private bigTimer?:number;
   private over=-1;open=false;
   private painted='';
   /** What the picture looks like through the chosen LUT, which only the server can draw. */
@@ -56,7 +55,7 @@ export class EditImage extends LitElement{
 
   reset(){
     clearTimeout(this.throughTimer);this.drag=null;this.maker={};this.original=null;this.tool='tune';this.field='brightness';this.group='0';this.over=-1;this.open=false;this.painted='';
-    this.through={key:'',url:''};this.big='';this.requestUpdate();
+    this.through={key:'',url:''};this.requestUpdate();
   }
   async start(context:Context,restoreCurrent=false){
     const w=this.w=new ImageWork({...context,restoreCurrent},this),{signal}=w.life;
@@ -79,7 +78,7 @@ export class EditImage extends LitElement{
     },{signal});
     await w.start();
   }
-  disconnectedCallback(){clearTimeout(this.throughTimer);clearTimeout(this.bigTimer);this.resize?.disconnect();this.picker?.unmount();this.w?.close();super.disconnectedCallback()}
+  disconnectedCallback(){clearTimeout(this.throughTimer);this.resize?.disconnect();this.picker?.unmount();this.w?.close();super.disconnectedCallback()}
 
   // ---------- pictures in ----------
   pick(purpose='original'){
@@ -125,21 +124,17 @@ export class EditImage extends LitElement{
 
   // ---------- tools ----------
   async show(tool:string){
-    this.look(false);this.tool=tool;this.over=-1;this.big='';this.photo?.cropMode(tool==='crop');
+    this.look(false);this.tool=tool;this.over=-1;this.photo?.cropMode(tool==='crop');
     if(tool==='filter'){this.photo?.viewport.fit();const id=filterIdFromState(this.w.basic.designState);this.group=id?groupOf(id):this.w.basic.lutId?LUTS:this.group;this.open=!!(id||this.w.basic.lutId)}
     this.painted='';this.requestUpdate();
     // Reading the list must not lock the screen: a press on the next tool would be lost.
     if(tool==='signature')await this.w.signatures().catch((e:unknown)=>this.w.report(e));
   }
-  say(text:string){
-    this.big=text;clearTimeout(this.bigTimer);
-    this.bigTimer=window.setTimeout(()=>{this.big='';this.requestUpdate()},900);this.requestUpdate();
-  }
   get tone(){return imageAdjustmentFields.find(field=>field.key===this.field)!}
   toneName=(field=this.tone)=>tr(field.label[1],field.label[0]) as string;
   setTone(value:number,key=this.field){
     const field=imageAdjustmentFields.find(row=>row.key===key)!,next=Math.max(field.min,Math.min(field.max,Math.round(value)));
-    this.field=key;this.w.photo!.setPhoto(key,next);this.say(this.toneName(field)+' '+signed(next));
+    this.field=key;this.w.photo!.setPhoto(key,next);this.requestUpdate();
   }
   /** All of it as it came. */
   begin(){
@@ -157,7 +152,7 @@ export class EditImage extends LitElement{
     const {basic}=this.w,{photo}=this,lut=this.group===LUTS;
     if(value===undefined)return lut?basic.lutStrength:basic.filterStrength;
     if(lut){basic.lutStrength=value;this.w.touch()}else photo!.filter(this.chosenLook,value);
-    this.say(tr('강도','Intensity')+' '+Math.round(value*100));return value;
+    this.requestUpdate();return value;
   }
   choose(id:string){
     const {w}=this;
@@ -175,17 +170,23 @@ export class EditImage extends LitElement{
       const {original,filterContext}=photo.pixels(900);
       this.looks.forEach((look,i)=>{
         paintFilter(nodes[i],original,filterContext,look);
-        if(look.lut)void this.lutPicture(nodes[i],look.id).then(url=>{
+        if(look.lut)void this.lutPicture(nodes[i],look.id,()=>this.painted===key).then(url=>{
           if(!url||this.painted!==key)return;
           const image=new Image();image.onload=()=>{if(this.painted===key)nodes[i].getContext('2d')!.drawImage(image,0,0,nodes[i].width,nodes[i].height)};image.src=url;
         }).catch((e:unknown)=>w.report(e));
       });
     }catch(e){w.report(e)}
   }
-  private async lutPicture(canvas:HTMLCanvasElement,lutId:string){
+  private lutTurn:Promise<void>=Promise.resolve();
+  private async lutPicture(canvas:HTMLCanvasElement,lutId:string,wanted:()=>boolean){
     const {w}=this,{api}=w;
-    const shown=await api!.render({...w.basic,lutId,lutStrength:1},{dataUrl:canvas.toDataURL('image/png'),designState:w.basic.designState},w.env,false);
-    return api===w.api?shown.dataUrl:'';
+    // The server draws two pictures at once and turns the third away. One at a time leaves room for saving.
+    const before=this.lutTurn;let done=()=>{};this.lutTurn=new Promise<void>(next=>{done=next});
+    try{
+      await before;if(api!==w.api||!wanted())return '';
+      const shown=await api!.render({...w.basic,lutId,lutStrength:1},{dataUrl:canvas.toDataURL('image/png'),designState:w.basic.designState},w.env,false);
+      return api===w.api?shown.dataUrl:'';
+    }finally{done()}
   }
   /** The LUT lies over the live picture; a change underneath draws it again once the hand rests. */
   private keepThrough(){
@@ -197,7 +198,7 @@ export class EditImage extends LitElement{
       try{
         const canvas=document.createElement('canvas'),shown=photo!.editor.getCurrentImgData({extension:'png',size:this.shownSize()},1,true),from=shown.imageData.imageCanvas;
         shown.hideLoadingSpinner?.();canvas.width=from.width;canvas.height=from.height;canvas.getContext('2d')!.drawImage(from,0,0);
-        const url=await this.lutPicture(canvas,lutId);
+        const url=await this.lutPicture(canvas,lutId,()=>this.through.key===key);
         if(url&&this.through.key===key){this.through={key,url};this.requestUpdate()}
       }catch(e){if(this.through.key===key)w.report(e)}
     },260);
@@ -295,15 +296,16 @@ export class EditImage extends LitElement{
         @dblclick=${()=>tool!=='crop'&&photo?.viewport.fit()}>
       <div class="native" style=${styleMap(cut)}></div>
       ${frame&&this.through.url&&!original?html`<img class="through" alt="" src=${this.through.url} style=${styleMap({left:frame.x+'px',top:frame.y+'px',width:frame.width+'px',height:frame.height+'px',opacity:String(w.basic.lutStrength)})}>`:nothing}
-      ${bands?this.bands(place):nothing}
+      ${bands?this.bands(place,frame!.width):nothing}
       ${original||!result?nothing:signatureLayer(this.stamp(),(signature:object)=>{w.basic.signature=signature;w.touch()})}
       ${original?html`<div class="cover" style=${styleMap(cut)}>${original}</div>`:nothing}
-      ${tool==='crop'&&photo?.guide&&!original?html`<span class="note" style=${styleMap({left:photo.guide.x+photo.guide.width/2+'px',top:photo.guide.y+photo.guide.height+'px'})}>${photo.guide.output.width} × ${photo.guide.output.height}</span>`:nothing}
-      <output class="big" ?data-on=${!!this.big}>${this.big}</output></div>`;
+      ${tool==='crop'&&photo?.guide&&!original?html`<span class="note" style=${styleMap({left:photo.guide.x+photo.guide.width/2+'px',top:photo.guide.y+photo.guide.height+'px'})}>${photo.guide.output.width} × ${photo.guide.output.height}</span>`:nothing}</div>`;
   }
-  private bands(place:unknown){
+  private bands(place:unknown,width:number){
     const {looks,open}=this,over=open?looks.findIndex(look=>look.id===this.chosenLook):this.over,edges=bandEdges(looks.length,over,open);
-    return html`<div class="bands" style=${place} ?data-open=${open}>
+    // Names that do not fit side by side stand upright.
+    const upright=width/looks.length<Math.max(...looks.map(look=>lookName(look).length*(/[가-힣]/.test(lookName(look))?14:8.5)))+12;
+    return html`<div class="bands" style=${place} ?data-open=${open} ?data-upright=${upright}>
       ${looks.map((_,i)=>html`<canvas style=${styleMap({clipPath:`inset(0 ${100-edges[i][1]}% 0 ${edges[i][0]}%)`})}></canvas>`)}
       ${looks.map((look,i)=>html`<span style=${styleMap({left:(edges[i][0]+edges[i][1])/2+'%'})} ?data-on=${i===over} ?data-mine=${!open&&!!look.id&&look.id===this.chosenLook}>${lookName(look)}</span>`)}</div>`;
   }

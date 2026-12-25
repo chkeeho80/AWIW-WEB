@@ -10,7 +10,7 @@ import {dragWord} from './drag-word.ts';
 import {lookGroups} from './looks.ts';
 import type {EditImage} from './index.ts';
 
-export const signed=(value:number)=>value>0?'+'+value:value<0?'−'+-value:'0';
+const signed=(value:number)=>value>0?'+'+value:value<0?'−'+-value:'0';
 const word=(label:unknown,on:boolean,run:()=>void,note:unknown=nothing)=>html`<button type="button" aria-pressed=${on} @click=${run}>${label}${note===nothing?nothing:html`<u>${note}</u>`}</button>`;
 const gap=html`<i class="gap"></i>`;
 
