@@ -1,6 +1,6 @@
 // ② This AWIW: its version and address, where what is made is kept, the local server (refresh, restart, stop after a
 // question naming the ComfyUI that stops with it), and the window that prepares the AI on this PC.
-// The version and the data folder are the values the globe already reads (no read of their own).
+// The version and the data folder are the values the list already reads (no read of their own).
 import { html } from 'lit';
 import { openLocalAi } from '../../../parts/local-ai/window.ts';
 import '../../../parts/question/question.ts';
@@ -12,7 +12,7 @@ import { failureOf, isAbort } from '../../../data/live.ts';
 import type { AppRuntime } from '../../../data/settings-types.ts';
 import { getLocale } from '../../../../shared/i18n.js';
 import { homeView, type ServerPhase } from '../view.ts';
-import { Leaf, head, row } from '../rows.ts';
+import { Leaf, row } from '../rows.ts';
 import { rich, say, tr } from '../text.ts';
 
 type Message = { text: string; tone: 'warn' | 'tell' } | null;
@@ -96,11 +96,10 @@ export class HomePage extends Leaf {
     const owned = view.question?.ownedComfy ?? [];
     const taskName = (task: AppRuntime['activeTasks'][number]) => (getLocale() === 'ko' ? task.titleKo || task.titleEn : task.titleEn || task.titleKo) || task.name || task.label || task.type || tr('activeTask');
     return html`<div class="page">
-      ${head(0, tr('item-home'))}
       <p class="say">${rich('homeRunning', { version: view.version ?? pending(updates), host: view.host })}<br>
         ${rich('homeFolder', { folder: view.dataFolder ?? pending(downloadSettings.get()) })}</p>
       ${row(tr('localServer'), html`
-        <span class="state ${view.server.tone === 'ok' ? 'ok' : view.server.tone === 'bad' ? 'bad' : ''}" role="status" aria-busy=${String(view.server.busy)}>${say(view.server.state)}</span>
+        <div role="status" aria-busy=${String(view.server.busy)}>${view.server.state.key === 'server-running' ? '' : html`<span class="state ${view.server.tone === 'bad' ? 'bad' : ''}">${say(view.server.state)}</span>`}</div>
         ${this.#message ? html`<p class=${this.#message.tone} role=${this.#message.tone === 'warn' ? 'alert' : 'status'}>${this.#message.text}</p>` : ''}
         <div class="line">
           <button type="button" class="act" data-action="refresh" title=${tr('refreshFull')} ?disabled=${view.refresh.disabled} @click=${() => void this.#refresh()}>${tr('refresh')}</button>

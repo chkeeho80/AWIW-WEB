@@ -1,7 +1,7 @@
 // The AI connections: the OpenAI tunnel with the setups for apps on this PC (/api/ai-connections), and the web
 // connection for Claude, Grok and Gemini (/api/ai-connections/remote).
-// One live value each, read by the globe and by whichever AI page is open (before 2026-12-19 the globe, the OpenAI page
-// and a hidden web page each polled on their own: 28 reads of each address in 80 s). The globe alone reads every 15 s;
+// One live value each, read by the settings list and by whichever AI page is open (before 2026-12-19 the old globe, the OpenAI page
+// and a hidden web page each polled on their own: 28 reads of each address in 80 s). The list alone reads every 15 s;
 // an AI page that shows a connection in full takes `watchClosely` and the read comes faster while something moves.
 import { appRequest } from '../../shared/app-request.js';
 import { closeWatchers, createLive, readFrom, unread, type Reading } from './live.ts';
@@ -9,7 +9,7 @@ import type { AiConnections, Expiry, RemoteConnection } from './settings-types.t
 
 /** OpenAI requests give up after 30 s (the old page did the same) so a hung tunnel client never holds a button. */
 const OPENAI_TIMEOUT = 30000;
-const GLOBE = 15000, CLOSE = 2500, DISCOVERY = 5000;
+const LIST = 15000, CLOSE = 2500, DISCOVERY = 5000;
 
 const openaiClose = closeWatchers();
 const openaiMoving = (data: AiConnections | null) => Boolean(data && (['starting', 'running', 'stopping'].includes(data.openai.runtime.state)
@@ -18,7 +18,7 @@ const openaiMoving = (data: AiConnections | null) => Boolean(data && (['starting
 export const aiConnections = createLive<Reading<AiConnections>>({
   initial: unread(),
   read: readFrom('/api/ai-connections', OPENAI_TIMEOUT),
-  delay: ({ data }) => openaiClose.close() && openaiMoving(data) ? CLOSE : GLOBE,
+  delay: ({ data }) => openaiClose.close() && openaiMoving(data) ? CLOSE : LIST,
   pauseWhenHidden: true,
 });
 /** An OpenAI or app-on-this-PC page is open: read every 2.5 s while the tunnel or the client installation moves. */
@@ -31,7 +31,7 @@ const discovering = (data: RemoteConnection | null) => Boolean(data?.runtime.sta
 export const remoteConnection = createLive<Reading<RemoteConnection>>({
   initial: unread(),
   read: readFrom('/api/ai-connections/remote'),
-  delay: ({ data }) => !remoteClose.close() ? GLOBE : data?.runtime.state === 'ready' && discovering(data) ? DISCOVERY : data?.runtime.state === 'ready' ? GLOBE : CLOSE,
+  delay: ({ data }) => !remoteClose.close() ? LIST : data?.runtime.state === 'ready' && discovering(data) ? DISCOVERY : data?.runtime.state === 'ready' ? LIST : CLOSE,
   pauseWhenHidden: true,
 });
 /** A web connection page is open: every 2.5 s while it starts or stops, 5 s while a service's discovery is unconfirmed. */
@@ -39,7 +39,7 @@ export const watchRemoteClosely = () => remoteClose.take(remoteConnection);
 
 /* ---------- OpenAI tunnel ---------- */
 
-// Every OpenAI action answers with the whole snapshot; it is stored at once so the globe and the page move together.
+// Every OpenAI action answers with the whole snapshot; it is stored at once so the list and the page move together.
 async function openai(path: string, body: object = {}) {
   const data: AiConnections = await appRequest(`/api/ai-connections/openai/${path}`, { body, signal: AbortSignal.timeout(OPENAI_TIMEOUT) });
   aiConnections.set({ data, error: null });

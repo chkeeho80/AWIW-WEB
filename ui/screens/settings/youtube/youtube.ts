@@ -2,15 +2,15 @@
 // connecting (this window goes to Google and comes back to #settings/youtube?youtube=<result>), disconnecting after a
 // question, reading the state again; "My channel" with its five tabs, the overview's channel figures and uploaded
 // videos twelve at a time, and AWIW's upload history; the other four tabs' tools and the write approvals are in
-// channel.ts. The connection is the live value the globe also reads.
+// channel.ts. The connection is the live value the list also reads.
 import { css, html } from 'lit';
 import '../../../parts/question/question.ts';
 import type { Question } from '../../../parts/question/question.ts';
 import { connectYoutube, disconnectYoutube, importYoutubeClient, readYoutube, youtubeHistory, youtubeStatus } from '../../../data/youtube.ts';
 import { isAbort } from '../../../data/live.ts';
 import type { YoutubeFeature } from '../../../data/settings-types.ts';
-import { Leaf, head, step } from '../rows.ts';
-import { count, locale, tr } from '../text.ts';
+import { Leaf, step } from '../rows.ts';
+import { count, locale } from '../text.ts';
 import { ChannelTools, channelStyles } from './channel.ts';
 import { CALLBACK, FEATURES, channelView, googleAddress, youtubeError, youtubeView } from './view.ts';
 import { tyt } from './text.ts';
@@ -31,34 +31,34 @@ const coded = (error: unknown) => tyt(youtubeError((error as { code?: string } |
 export class YoutubePage extends Leaf {
   static styles = [...Leaf.styles, channelStyles, css`
     .client { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-12); }
-    .client .good { color: var(--color-accent); } .client .bad { color: var(--color-danger); }
-    .client .dim { font-size: var(--font-size-12); }
-    .ticks { display: flex; flex-wrap: wrap; gap: var(--spacing-4) 30px; }
-    .tick { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--font-size-22); font-weight: var(--weight-medium); color: var(--color-ink-subtle); cursor: pointer; }
-    .tick:has(input:checked), .tick.fixed { color: var(--color-progress); }
+    .client > :is(.good, .bad) { font-size: var(--font-size-credit-choice); font-weight: var(--weight-credit); letter-spacing: -.025em; }
+    .client .dim { font-size: var(--font-size-credit-note); }
+    .ticks { display: flex; flex-wrap: wrap; gap: 0 .85em; font-size: var(--font-size-credit-choice); letter-spacing: -.025em; }
+    .tick { display: inline-flex; align-items: center; font-weight: var(--weight-light); color: color-mix(in srgb, var(--color-ink) 36%, transparent); cursor: pointer; }
+    .tick:hover:not(.fixed, :has(input:disabled)) { color: var(--color-accent); }
+    .tick:has(input:checked), .tick.fixed { font-weight: var(--weight-credit); color: var(--color-ink); }
     .tick:has(input:disabled) { cursor: default; }
-    .tick::before { content: ''; width: 7px; height: 7px; margin-right: var(--spacing-12); border-radius: 50%; background: currentcolor; }
     .tick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
     .tick:has(input:focus-visible) { outline: var(--focus-outline); outline-offset: var(--focus-gap); border-radius: var(--radius-6); }
-    code.callback { font: var(--font-size-13) var(--font-family-mono); color: var(--color-ink-muted); }
-    details.more { margin-top: 30px; }
+    details.more { max-width: calc(var(--credit) * 1040); }
+    code.callback { font: var(--font-size-credit-note) var(--font-family-mono); color: var(--color-ink-muted); }
     nav.tabs { display: flex; flex-wrap: wrap; gap: var(--spacing-4) var(--spacing-24); margin: 16px 0; }
-    nav.tabs .word { font-size: var(--font-size-16); color: var(--color-ink-faint); }
-    nav.tabs .word[aria-current=page] { color: var(--color-progress); }
-    nav.tabs .word[aria-current=page]::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: var(--spacing-8); border-radius: 50%; background: currentcolor; vertical-align: middle; }
+    nav.tabs button { font-size: var(--font-size-credit-say); font-weight: var(--weight-light); color: var(--color-ink-subtle); }
+    nav.tabs button:hover { color: var(--color-accent); }
+    nav.tabs button[aria-current=page] { font-weight: var(--weight-credit); color: var(--color-ink); }
     .heading { display: flex; align-items: center; justify-content: space-between; gap: var(--spacing-16); min-height: 40px; }
-    .heading h3 { margin: 0; font-size: var(--font-size-14); font-weight: var(--weight-regular); color: var(--color-ink-subtle); }
-    .empty h3 { margin: 8px 0 4px; font-size: var(--font-size-16); font-weight: var(--weight-medium); color: var(--color-ink); }
-    .empty p, .plain { margin: 0; font-size: var(--font-size-14); color: var(--color-ink-subtle); }
+    .heading h3 { margin: 0; font-size: var(--font-size-credit-note); font-weight: var(--weight-regular); color: var(--color-ink-subtle); }
+    .empty h3 { margin: 8px 0 4px; font-size: var(--font-size-credit-act); font-weight: var(--weight-medium); color: var(--color-ink); }
+    .empty p, .plain { margin: 0; font-size: var(--font-size-credit-note); color: var(--color-ink-subtle); }
     .figures { display: flex; flex-wrap: wrap; gap: 30px; margin: 12px 0 20px; }
-    .figures b { display: block; font-size: var(--font-size-28); font-weight: var(--weight-medium); color: var(--color-ink); }
-    .figures span { font-size: var(--font-size-13); color: var(--color-ink-subtle); }
-    .channel-name { font-size: var(--font-size-20); font-weight: var(--weight-medium); color: var(--color-ink); }
+    .figures b { display: block; font-size: var(--font-size-credit-choice); font-weight: var(--weight-medium); color: var(--color-ink); }
+    .figures span { font-size: var(--font-size-credit-note); color: var(--color-ink-subtle); }
+    .channel-name { font-size: var(--font-size-credit-say); font-weight: var(--weight-medium); color: var(--color-ink); }
     .list { display: grid; gap: var(--spacing-8); margin: 8px 0 0; padding: 0; list-style: none; }
-    .list li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spacing-16); padding: 8px 0; border-bottom: 1px solid var(--color-line); font-size: var(--font-size-14); }
-    .list li .dim { font-size: var(--font-size-13); white-space: nowrap; }
+    .list li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--spacing-16); padding: 8px 0; border-bottom: 1px solid var(--color-line); font-size: var(--font-size-credit-note); }
+    .list li .dim { font-size: var(--font-size-credit-note); white-space: nowrap; }
     .list a { color: var(--color-ink); }
-    .context { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-12); margin-bottom: 12px; color: var(--color-ink-muted); }
+    .context { display: flex; flex-wrap: wrap; align-items: center; gap: var(--spacing-12); margin-bottom: 12px; font-size: var(--font-size-credit-act); color: var(--color-ink-muted); }
     section { margin-top: 20px; }
   `];
   /** The ?youtube= value Google's return carried (the frame sets it before the page is shown). */
@@ -169,10 +169,9 @@ export class YoutubePage extends Leaf {
       : tyt(view.sentence.key);
     const loaded = Boolean(status), locked = Boolean(this.#busy) || status?.busy === true;
     return html`<div class="page" aria-busy=${String(Boolean(this.#busy))}>
-      ${head(2, tr('item-youtube'))}
       <p class="say">${sentence}</p>
       ${this.#error ? html`<p class="warn" role="alert">${this.#error}</p>` : ''}
-      ${this.#feedback ? html`<p class="note tell" role="status">${this.#feedback}</p>` : ''}
+      ${this.#feedback ? html`<p class="tell" role="status">${this.#feedback}</p>` : ''}
       ${step(1, tyt('clientFile'), html`<input type="file" accept="application/json,.json" data-client-file hidden aria-label=${tyt('clientJson')}
           @change=${(event: Event) => { const input = event.target as HTMLInputElement, file = input.files?.[0]; input.value = ''; this.#import(file); }}>
         <div class="client">${loaded ? html`<span class=${view.client.ready ? 'good' : 'bad'}>${tyt(view.client.ready ? 'ready' : 'needed')}</span>
@@ -189,8 +188,8 @@ export class YoutubePage extends Leaf {
           <button type="button" class="act" data-action="status" ?disabled=${Boolean(this.#busy)} @click=${() => youtubeStatus.nudge()}>${tyt('reread')}</button></div>
         <awiw-question danger yes-label=${tyt('disconnect')} no-label=${tyt('cancel')} text=${tyt('disconnectAsk')}></awiw-question>`,
         html`${view.connect.otherAddress ? html`<a href=${view.connect.otherAddress}>${tyt('otherAddress')}</a> ` : ''}${tyt('googleNote')}`)}
-      <details class="more" ?open=${view.channelOpen}><summary>${tyt('myChannel')}</summary>
-        <nav class="tabs" aria-label=${tyt('tools')}>${tabs.tabs.map(tab => html`<button type="button" class="word" data-tab=${tab.id} aria-current=${tab.current ? 'page' : 'false'}
+    <details class="more" ?open=${view.channelOpen}><summary>${tyt('myChannel')}</summary>
+        <nav class="tabs" aria-label=${tyt('tools')}>${tabs.tabs.map(tab => html`<button type="button" data-tab=${tab.id} aria-current=${tab.current ? 'page' : 'false'}
           @click=${() => { this.#tools.tab = tab.id; this.requestUpdate(); }}>${tyt(`tab-${tab.id}`)}</button>`)}</nav>
         ${this.#tools.tab === 'overview' ? this.#overview(connected, channel) : html`<div class="context"><span>${channel ? channel.title : tyt('readFirst')}</span>
           ${this.#channelPicker()}${this.#act('channels', tyt('readChannel'), () => this.#readChannels(), { disabled: !connected })}</div>`}

@@ -6,8 +6,8 @@ import '../../../parts/progress/progress.ts';
 import { appUpdates, applyUpdate, checkForUpdate, checkOnStart, rereadUpdates, setCheckOnStart, watchUpdatesClosely } from '../../../data/app-updates.ts';
 import { choices } from '../../../parts/choices.ts';
 import { updatesView } from '../view.ts';
-import { Leaf, head, row } from '../rows.ts';
-import { locale, rich, say, tr } from '../text.ts';
+import { Leaf, row } from '../rows.ts';
+import { locale, say, tr } from '../text.ts';
 
 const day = (iso?: string) => iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleDateString(locale()) : '';
 const moment = (iso: string | null) => iso && Number.isFinite(Date.parse(iso)) ? new Date(iso).toLocaleString(locale(), { dateStyle: 'medium', timeStyle: 'short' }) : '';
@@ -27,16 +27,15 @@ function notes(text: string) {
 
 export class UpdatesPage extends Leaf {
   static styles = [...Leaf.styles, css`
-    .stages { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 14px; padding: 0; list-style: none; font-size: var(--font-size-14); color: var(--color-ink-subtle); }
+    .stages { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 14px; padding: 0; list-style: none; font-size: var(--font-size-credit-note); color: var(--color-ink-subtle); }
     .stages li::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%; background: var(--color-ink-faint); vertical-align: middle; }
-    .stages [data-state=complete] { color: var(--color-ink-muted); } .stages [data-state=complete]::before { background: var(--color-accent); }
-    .stages [data-state=running] { color: var(--color-progress); } .stages [data-state=running]::before { background: var(--color-progress); }
+    .stages [data-state=complete] { color: var(--color-ink-muted); } .stages [data-state=complete]::before { background: var(--color-ink-muted); }
+    .stages [data-state=running] { color: var(--color-ink); } .stages [data-state=running]::before { background: var(--color-ink); }
     .stages [data-state=failed] { color: var(--color-danger); } .stages [data-state=failed]::before { background: var(--color-danger); }
     awiw-progress { margin-bottom: 18px; max-width: 600px; }
-    .notes { font-size: var(--font-size-14); line-height: var(--line-height-body); color: var(--color-ink-muted); }
+    .notes { max-width: calc(var(--credit) * 900); font-size: var(--font-size-credit-note); line-height: var(--line-height-body); color: var(--color-ink-muted); }
     .notes :is(p, ul) { margin: 4px 0; } .notes ul { padding-left: 18px; }
-    .notes h3 { margin: 14px 0 6px; font-size: var(--font-size-16); font-weight: var(--weight-medium); color: var(--color-ink); }
-    details.fold > summary { font-size: var(--font-size-18); font-weight: var(--weight-medium); color: var(--color-ink-muted); }
+    .notes h3 { margin: 14px 0 6px; font-size: var(--font-size-credit-label); font-weight: var(--weight-medium); color: var(--color-ink); }
   `];
   #watching: (() => void)[] = [];
 
@@ -58,9 +57,8 @@ export class UpdatesPage extends Leaf {
     const tone = data?.status === 'error' || value.error ? 'bad' : ['available', 'succeeded', 'current'].includes(data?.status ?? '') ? 'good' : '';
     const running = view.stages?.find(stage => stage.status === 'running');
     return html`<div class="page">
-      ${head(0, tr('item-updates'))}
-      <p class="say">${rich('updatesSay', { version: view.version ?? '—' })}${view.channel ? html` <span class="dim" title=${tr('channelNote')}>${tr(`channel-${view.channel === 'preview' ? 'preview' : 'stable'}`)}</span>` : ''}${release
-        ? html` <span aria-hidden="true">→</span> <b class="good">${release.version}</b>${date ? html` <span class="dim">${date}</span>` : ''}` : ''}. <b class=${tone} role="status">${say(view.status)}</b></p>
+      <p class="say">${view.channel ? html`<span class="dim" title=${tr('channelNote')}>${tr(`channel-${view.channel === 'preview' ? 'preview' : 'stable'}`)}</span>` : ''}${release
+        ? html` <span aria-hidden="true">→</span> <b class="good">${release.version}</b>${date ? html` <span class="dim">${date}</span>` : ''}` : ''}${view.channel || release ? ' · ' : ''}<b class=${tone} role="status">${say(view.status)}</b></p>
       ${view.error || view.reason ? html`<p class="warn" role="alert">${view.error ? typeof view.error === 'string' ? view.error : say(view.error) : view.reason}</p>` : ''}
       ${data?.operation?.recovery?.pending ? html`<p class="warn" role="status">${tr('recoveryPending')}</p>` : ''}
       ${tasks || blockers.length ? html`<div class="warn" role="status">${tasks ? tr('tasksRunning', { count: tasks }) : ''}${blockers.length ? html`<ul>${blockers.map(item => html`<li>${item.message || item.code}</li>`)}</ul>` : ''}</div>` : ''}
@@ -74,10 +72,10 @@ export class UpdatesPage extends Leaf {
           ${view.reload ? html`<button type="button" class="act" data-action="reload" @click=${() => location.reload()}>${tr('reload')}</button>` : ''}
           <button type="button" class="act" data-action="tasks" @click=${() => this.context.navigate('tasks', 'all')}>${tr('seeTasks')}</button></div>`,
         `${tr('updateNote')}${owned.length ? ' ' + tr('updateComfy', { names: owned.join(', ') }) : ''} ${tr('updateFallback')}`)}
-      ${row(tr('onStart'), html`<span class="choices-row">${choices({ label: tr('onStart'), value: view.checkOnStart ? 'look' : 'skip', size: 'large', onPick: id => this.#onStart(id === 'look'),
-        options: [{ id: 'look', label: tr('look') }, { id: 'skip', label: tr('doNotLook') }] })}</span>`, tr('onStartNote'))}
-      ${row(tr('lastUpdate'), view.outcome ? html`<b>${view.outcome.version ?? '—'}</b> <span class="dim">${moment(view.outcome.startedAt)}</span> ${say(view.outcome.result)}` : tr('noHistory'))}
-      <details class="row fold"><summary>${tr('notes')}</summary><div class="notes">${release?.notes
+      ${row(tr('onStart'), html`${choices({ label: tr('onStart'), value: view.checkOnStart ? 'look' : 'skip', size: 'large', onPick: id => this.#onStart(id === 'look'),
+        options: [{ id: 'look', label: tr('look') }, { id: 'skip', label: tr('doNotLook') }] })}`, tr('onStartNote'))}
+      ${row(tr('lastUpdate'), view.outcome ? html`${view.outcome.version ?? '—'} <span class="dim">${moment(view.outcome.startedAt)} · ${say(view.outcome.result)}</span>` : html`<span class="dim">${tr('noHistory')}</span>`, null, 'fact')}
+      <details class="more"><summary>${tr('notes')}</summary><div class="notes">${release?.notes
         ? html`<h3>${release.version} · ${tr('availableMark')}${date ? ` · ${date}` : ''}</h3>${release.name ? html`<p>${release.name}</p>` : ''}${notes(release.notes)}`
         : html`<h3>${tr('noNotes')}</h3><p>${tr('noNotesHelp')}</p>`}</div></details>
     </div>`;

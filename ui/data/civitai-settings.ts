@@ -1,5 +1,5 @@
 // Civitai: the connection (key, last check, website, pictures), the content ratings and the user's Civitai name.
-// The connection is live (the globe shows it every 15 s); the name is read when the Civitai page opens.
+// The connection is live (the settings list shows it every 15 s); the name is read when the Civitai page opens.
 // The website the person visits (civitai.com or civitai.red) is one shared value for the new Civitai screens' links: read when
 // the first of them watches, set when Settings saves it (the old screens' links follow shared/civitai-visit-links.js).
 // The content ratings are one shared value for every place that shows or changes them (the Civitai screens, the

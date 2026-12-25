@@ -1,74 +1,83 @@
-// What the settings globe and the pages of AWIW itself show, worked out in one place from the server values.
+// What the settings list and the pages of AWIW itself show, worked out in one place from the server values.
 // No document, clock or server here: the drawing reads these results and never weighs a condition again.
-import type { Failure, Reading } from '../../data/live.ts';
+import type { Reading } from '../../data/live.ts';
 import type { UpdatesValue } from '../../data/app-updates.ts';
 import type { AiConnections, AppRuntime, AppUpdates, CivitaiSettings, ContentRatings, DownloadSettings, Locale, RatingLevel, RemoteConnection,
   ResourceProfile, StorageCleanup, YoutubeStatus } from '../../data/settings-types.ts';
 import type { Phrase } from '../../text/phrase.ts';
-import { ITEM_IDS, hrefOf, type ItemId } from './route.ts';
+import { hrefOf, type ItemId } from './route.ts';
 
-/* ---------- ① the globe ---------- */
+/* ---------- ① the list ---------- */
 
 /** ok: working · off: not set up or switched off · bad: cut off · unread: its state could not be read (decision 12). */
 type Tone = 'ok' | 'off' | 'bad' | 'unread';
-/** 0 AWIW itself · 1 AIs that call AWIW · 2 where AWIW goes. */
-type Group = 0 | 1 | 2;
-export type GlobeItem = { id: ItemId; group: Group; near: boolean; name: Phrase; status: Phrase | null; href: string; tone: Tone };
-type GlobeInput = {
+/** One thing on a line that opens a page: the word it stands as, and its state in words where the word does not say it. */
+export type Entry = { id: ItemId; href: string; word: Phrase; tone: Tone; status: Phrase | null };
+type LineId = 'language' | 'size' | 'motion' | 'server' | 'version' | 'storage' | 'far' | 'near' | 'civitai' | 'youtube' | 'downloads';
+/** A line: its name, then either words to choose from (changed there) or what is so now (opens a page). `href` is where its name goes. */
+export type Line = { id: LineId; name: Phrase; entries: Entry[]; choice: { value: string; options: { id: string; label: Phrase }[] } | null; note: Phrase | null; bad: boolean };
+type LinesInput = {
+  screen: ReturnType<typeof screenView>;
   ai: Reading<AiConnections>; remote: Reading<RemoteConnection>; civitai: Reading<CivitaiSettings>; youtube: Reading<YoutubeStatus>;
-  downloads: Reading<DownloadSettings>; updates: Reading<AppUpdates>;
-  locale: Locale;
-  /** The city of this PC's time zone ('' when unknown). */
-  city: string;
+  downloads: Reading<DownloadSettings>; updates: Reading<AppUpdates>; storage: Reading<StorageCleanup>;
 };
 
-const GROUPS: Record<ItemId, Group> = { home: 0, screen: 0, storage: 0, updates: 0, openai: 1, remote: 1, grok: 1, 'gemini-web': 1, json: 1, toml: 1,
-  gemini: 1, generic: 1, civitai: 2, youtube: 2, downloads: 2 };
-const NEAR = new Set<ItemId>(['home', 'screen', 'storage', 'updates', 'json', 'toml', 'gemini', 'generic']);
 const say = (key: string, values?: Phrase['values']): Phrase => values ? { key, values } : { key };
-type State = [Tone, Phrase | null];
+const FAR = ['openai', 'remote', 'grok', 'gemini-web'] as const;
+const NEAR = ['json', 'toml', 'gemini', 'generic'] as const;
+const ENGINES = ['auto', 'builtin', 'aria2'] as const;
+const UNREAD: Phrase = { key: 'statusUnread' };
 
-/** A value whose latest read failed says so; one not read yet says nothing until it is. */
-function from<T>(reading: Reading<T>, state: (data: T) => State): State {
-  if (reading.error) return ['unread', say('statusUnread')];
-  return reading.data ? state(reading.data) : ['off', null];
+/** A value whose latest read failed says so; one not read yet is quiet dots until it is. */
+function from<T>(reading: Reading<T>, state: (data: T) => { tone: Tone; word: Phrase; status?: Phrase }): { tone: Tone; word: Phrase; status: Phrase | null } {
+  if (reading.error) return { tone: 'unread', word: UNREAD, status: null };
+  return reading.data ? { status: null, ...state(reading.data) } : { tone: 'off', word: say('reading'), status: null };
+}
+const sum = (items: readonly { bytes: number }[]) => items.reduce((total, item) => total + item.bytes, 0);
+/** What the data folder keeps for its own use: previews, logs and working copies (the cleanup trash is said beside it). */
+const storedBytes = (data: StorageCleanup) => sum([...data.caches, ...data.logs, ...data.copies]);
+
+export function linesOf(input: LinesInput): Line[][] {
+  const { screen, updates } = input;
+  const entry = (id: ItemId, state: { tone: Tone; word: Phrase; status: Phrase | null }): Entry => ({ id, href: hrefOf(id), ...state });
+  /** An AI always stands as its name; how it is comes beside it only when something is wrong. */
+  const named = <T,>(id: ItemId, reading: Reading<T>, state: (data: T) => [Tone, Phrase]): Entry => {
+    const [tone, status] = reading.error ? ['unread' as const, UNREAD] : reading.data ? state(reading.data) : ['off' as const, null];
+    return entry(id, { tone, word: say(`name-${id}`), status });
+  };
+  const line = (id: LineId, entries: Entry[], more: Partial<Line> = {}): Line => ({ id, name: say(`line-${id}`), entries, choice: null, note: null, bad: false, ...more });
+  const engine = input.downloads.error ? null : input.downloads.data?.downloadTransfer.engine;
+  return [[
+    line('language', [], { choice: { value: screen.language.value, options: [{ id: 'ko', label: say('ko') }, { id: 'en', label: say('en') }] } }),
+    line('size', [], { choice: { value: screen.scale.value, options: [{ id: 'auto', label: say('scaleAuto') }, ...['100', '125', '150'].map(id => ({ id, label: say('percentOf', { percent: id }) }))] },
+      note: screen.scale.notSaved ? say('scaleNotSaved') : screen.scale.now, bad: screen.scale.notSaved }),
+    line('motion', [], { choice: { value: screen.motion.value, options: [{ id: 'full', label: say('motionFull') }, { id: 'less', label: say('motionLess') }] }, note: screen.motion.notSaved ? say('motionNotSaved') : null, bad: screen.motion.notSaved }),
+    line('server', [entry('home', from(updates, () => ({ tone: 'ok', word: say('serverOn') })))]),
+    line('version', [entry('updates', from(updates, data => ({ tone: 'ok', word: say('versionOf', { version: data.current.version }) })))], { note: updates.error || !updates.data ? null
+      : updates.data.available ? say('statusUpdateReady', { version: updates.data.release?.version ?? '' }) : updates.data.status === 'error' ? say('statusUpdateUnchecked') : null }),
+    line('storage', [entry('storage', from(input.storage, data => ({ tone: 'ok', word: say('bytesOf', { bytes: storedBytes(data) }) })))],
+      { note: !input.storage.error && input.storage.data?.trash.batches.length ? say('statusTrash', { bytes: sum(input.storage.data.trash.batches) }) : null }),
+  ], [
+    line('far', FAR.map(id => id === 'openai' ? named(id, input.ai, ({ openai: { runtime } }) => runtime.ready ? ['ok', say('statusTunnelOn')] : runtime.state === 'error' ? ['bad', say('statusCutOff')] : ['off', say('statusOff')])
+      : named(id, input.remote, ({ runtime }) => runtime.state === 'ready' ? ['ok', say('statusAddressReady')] : runtime.state === 'error' ? ['bad', say('statusCutOff')] : ['off', say('statusOff')]))),
+    line('near', NEAR.map(id => named(id, input.ai, () => id === 'generic' ? ['off', say('statusCopySetup')] : ['ok', say('statusSetupReady')]))),
+  ], [
+    line('civitai', [entry('civitai', from(input.civitai, ({ configured, lastCheck }) => !configured ? { tone: 'off', word: say('statusNoKey') }
+      : { tone: lastCheck && !['verified', 'reachable'].includes(lastCheck.status) ? 'bad' : 'ok', word: lastCheck?.username ? say('statusName', { name: lastCheck.username }) : say('statusKeySaved') }))]),
+    line('youtube', [entry('youtube', from(input.youtube, data => data.connected ? { tone: 'ok', word: say('statusConnected') }
+      : data.reauthorizationRequired ? { tone: 'bad', word: say('statusReconnect') } : { tone: 'off', word: say('statusNotConnected') }))]),
+    line('downloads', engine ? [] : [entry('downloads', from(input.downloads, () => ({ tone: 'ok', word: say('reading') })))],
+      engine ? { choice: { value: engine, options: ENGINES.map(id => ({ id, label: say(`dlEngine-${id}`) })) } } : {}),
+  ]];
 }
 
-function stateOf(id: ItemId, input: GlobeInput): State {
-  switch (id) {
-    case 'home': return ['ok', say(input.city ? 'statusHomeNear' : 'statusHome', { version: input.updates.data?.current.version ?? '', city: input.city })];
-    case 'screen': return ['ok', say('statusLanguage', { language: input.locale === 'ko' ? '한국어' : 'English' })];
-    case 'storage': return ['ok', say('statusStorage')];
-    case 'updates': return from(input.updates, data => data.available ? ['ok', say('statusUpdateReady')]
-      : data.status === 'error' ? ['off', say('statusUpdateUnchecked')] : ['ok', say('statusUpToDate')]);
-    case 'openai': return from(input.ai, data => data.openai.runtime.ready ? ['ok', say('statusTunnelOn')]
-      : data.openai.runtime.state === 'error' ? ['bad', say('statusCutOff')] : ['off', say('statusOff')]);
-    case 'remote': case 'grok': case 'gemini-web': return from(input.remote, data => data.runtime.state === 'ready' ? ['ok', say('statusAddressReady')]
-      : data.runtime.state === 'error' ? ['bad', say('statusCutOff')] : ['off', say('statusOff')]);
-    case 'json': case 'toml': case 'gemini': return from(input.ai, () => ['ok', say('statusSetupReady')]);
-    case 'generic': return from(input.ai, () => ['off', say('statusCopySetup')]);
-    case 'civitai': return from(input.civitai, data => !data.configured ? ['off', say('statusNoKey')]
-      : [data.lastCheck && data.lastCheck.status !== 'verified' ? 'bad' : 'ok', data.lastCheck?.username ? say('statusName', { name: data.lastCheck.username }) : say('statusKeySaved')]);
-    case 'youtube': return from(input.youtube, data => data.connected ? ['ok', say('statusConnected')]
-      : data.reauthorizationRequired ? ['bad', say('statusReconnect')] : ['off', say('statusNotConnected')]);
-    case 'downloads': return from(input.downloads, data => ['ok', say(`statusEngine-${data.downloadTransfer.engine}`)]);
-  }
-}
-
-export function globeView(input: GlobeInput) {
-  const items: GlobeItem[] = ITEM_IDS.map(id => {
-    const [tone, status] = stateOf(id, input);
-    return { id, group: GROUPS[id], near: NEAR.has(id), name: say(`item-${id}`), status, href: hrefOf(id), tone };
-  });
-  const cut = items.filter(item => item.tone === 'bad').length;
-  const legend = ([0, 1, 2] as Group[]).map(group => ({ group: group as Group | 'cut', count: items.filter(item => item.group === group && item.tone !== 'bad').length }));
-  return { items, legend: cut ? [...legend, { group: 'cut' as const, count: cut }] : legend };
-}
-
-/** The head of an AI page (⑥⑦⑧): its group, its name, near or across the network, and how it is. */
-export function pageHead(items: readonly GlobeItem[], open: ItemId) {
-  const item = items.find(row => row.id === open)!;
-  return { group: item.group, name: item.name, say: say(item.near ? 'headNear' : 'headFar'), status: item.status, tone: item.tone };
+/** Where a line's name goes: its page; a line that only holds choices has none. */
+export const lineHref = (line: Line) => line.entries[0]?.href ?? (line.id === 'downloads' ? hrefOf('downloads') : null);
+/** The line an open page belongs to. */
+export function lineOfItem(open: ItemId): LineId {
+  if ((FAR as readonly string[]).includes(open)) return 'far';
+  if ((NEAR as readonly string[]).includes(open)) return 'near';
+  return ({ home: 'server', updates: 'version' } as Partial<Record<ItemId, LineId>>)[open] ?? open as LineId;
 }
 
 /* ---------- ② This AWIW ---------- */
@@ -109,15 +118,15 @@ export function homeView({ updates, downloads, runtime, phase, asking, host }: H
 type ScreenInput = {
   scale: { preference: string; scale: number; width: number; height: number; persisted?: boolean };
   locale: Locale; reducedMotion: boolean;
-  /** The language could not be saved on the server; it changed on this screen only. */
-  languageFailure: Failure | null;
+  /** This browser could not keep the motion choice (it still applies now). */
+  motionNotSaved: boolean;
 };
-export function screenView({ scale, locale, reducedMotion, languageFailure }: ScreenInput) {
+export function screenView({ scale, locale, reducedMotion, motionNotSaved }: ScreenInput) {
   return {
     scale: { value: ['auto', '100', '125', '150'].includes(scale.preference) ? scale.preference : 'auto',
       now: say('scaleNow', { percent: Math.round(scale.scale * 100), width: scale.width, height: scale.height }), notSaved: scale.persisted === false },
-    language: { value: locale, failure: languageFailure ? say('languageNotSaved') : null },
-    motion: { value: reducedMotion ? 'less' : 'full' },
+    language: { value: locale },
+    motion: { value: reducedMotion ? 'less' : 'full', notSaved: motionNotSaved },
   };
 }
 

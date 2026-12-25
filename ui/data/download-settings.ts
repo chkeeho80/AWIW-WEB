@@ -1,4 +1,4 @@
-// Download settings: how and where models are downloaded. Live, because the globe shows the download method and
+// Download settings: how and where models are downloaded. Live, because the settings list shows the download method and
 // "This AWIW" shows the data folder from the same value (before 2026-12-19 it read the whole settings for that alone).
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, readFrom, unread, type Reading } from './live.ts';

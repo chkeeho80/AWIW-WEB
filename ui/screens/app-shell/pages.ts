@@ -173,7 +173,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
   const settings = new Page(async () => {
     const module = await import('../settings/index.ts');
     const context = { ...tools, chooseAsset, chooseFolder: folder, screen: screenPreferences, origin: () => location.origin, goTo: (to: string) => location.assign(to) } as ContextOf<typeof module>;
-    // The globe is made once: another leaf only turns it.
+    // Made once: another leaf only opens beside the names.
     return (host, { leaf, params }) => { module.mount(host, context, leaf, params); return { close: module.unmount, turn: next => module.show(next.leaf, next.params) }; };
   });
   const records = (view: 'tasks' | 'history') => new Page(async () => {

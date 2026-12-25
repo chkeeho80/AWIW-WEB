@@ -11,7 +11,7 @@ The tool list depends on the connection and its permission. Ask the connected AI
 
 ## Choose a connection
 
-All connections are set up in **Settings**. Each one is an item on the settings globe.
+All connections are set up in **Settings**. Each one is a name on the **AIs from outside** or **AIs on this PC** line.
 
 | You use | Settings item | How it connects |
 | --- | --- | --- |
@@ -25,7 +25,7 @@ AWIW's own address, `http://127.0.0.1:4173`, is the app's internal address, **no
 
 ## Desktop apps
 
-1. In **Settings**, choose your app on the globe (**Claude Desktop**, **Codex**, **Gemini CLI** or **Another app**).
+1. In **Settings**, choose your app on the **AIs on this PC** line (**Claude Desktop**, **Codex**, **Gemini CLI** or **Another app**).
 2. Copy the configuration it shows. AWIW fills in the real program path, MCP file, working folder and port for your running copy.
 3. Add it to the app's MCP settings. **Add an entry; do not overwrite the whole settings file.**
 

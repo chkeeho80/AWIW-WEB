@@ -6,7 +6,7 @@ import { choices } from '../../../parts/choices.ts';
 import { toClipboard } from '../../../parts/clipboard.ts';
 import { aiConnections } from '../../../data/ai-connections.ts';
 import { Leaf, aiHead, step } from '../rows.ts';
-import { say } from '../text.ts';
+import { tr } from '../text.ts';
 import { localAppView, type LocalApp } from './view.ts';
 import { sayAi, tra } from './text.ts';
 
@@ -38,14 +38,13 @@ export class LocalAppPage extends Leaf {
 
   render() {
     const view = localAppView({ reading: aiConnections.get(), app: this.app, fullApp: this.#full });
-    if (view.state !== 'ready') return html`<div class="page">${aiHead(this.item)}<div class="body"><p class="say">${view.error?.message ?? tra('loading')}</p></div></div>`;
-    const appName = this.item ? say(this.item.name) : '';
+    if (view.state !== 'ready') return html`<div class="page">${aiHead('headNear')}<div class="body"><p class="say">${view.error?.message ?? tra('loading')}</p></div></div>`;
+    const appName = tr(`name-${this.app}`);
     return html`<div class="page">
-      ${aiHead(this.item)}
-      <div class="body">
-      ${step(1, tra('mayDo'), html`<div class="line"><span class="choices-row">${choices({ label: tra('mayDo'), size: 'large', value: view.scope.value,
+      ${aiHead('headNear')}
+      ${step(1, tra('mayDo'), html`<div class="line">${choices({ label: tra('mayDo'), size: 'large', value: view.scope.value,
           onPick: id => { this.#full = id === 'all'; this.#copied = ''; this.requestUpdate(); },
-          options: [{ id: 'look', label: tra('lookOnly') }, { id: 'all', label: tra('allOfAwiw'), disabled: !view.scope.canChooseAll }] })}</span>
+          options: [{ id: 'look', label: tra('lookOnly') }, { id: 'all', label: tra('allOfAwiw'), disabled: !view.scope.canChooseAll }] })}
         <span class="count">${sayAi(view.scope.count)}</span></div>`, sayAi(view.scope.profile))}
       ${step(2, tra('copyWritten'), html`<pre class="code" data-format=${view.format}>${view.text}</pre>
         <div class="line"><button type="button" class="act main" data-action="copy" @click=${() => void this.#copy(view.text)}>${tra('copy')}</button>
@@ -53,7 +52,6 @@ export class LocalAppPage extends Leaf {
       ${step(3, tra('putIn', { name: appName }), html`<p class="big">${sayAi(view.register)}</p><span class="mono dim">${sayAi(view.where)}</span>`, tra('copyNote'))}
       ${step(4, tra('startAgain'), html`<p class="big">${sayAi(view.confirm)}</p>
         <div class="links"><a href=${GUIDE[this.app]} target="_blank" rel="noopener noreferrer">${tra('officialGuide')} ↗</a><span class="dim">${tra('keepRunning')}</span></div>`)}
-      </div>
     </div>`;
   }
 }

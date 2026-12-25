@@ -1,4 +1,4 @@
-// YouTube: the Google connection (live — the globe shows it) and "My channel": reads page by page, writes that go
+// YouTube: the Google connection (live — the settings list shows it) and "My channel": reads page by page, writes that go
 // through review and the owner's approval (MCP operations), and upload jobs followed until they finish.
 import { appRequest } from '../../shared/app-request.js';
 import { createLive, keyed, readFrom, unread, type Reading } from './live.ts';

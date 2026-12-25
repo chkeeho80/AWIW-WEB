@@ -1,6 +1,6 @@
 // ⑨ Civitai: the API key (save, check, remove; never shown again), the ratings Search and Curate show (at least one
 // stays lit), the address links open, whether pictures load while browsing, and the user's Civitai name for Studio.
-// The connection is the live value the globe also reads; the ratings are the shared value the Civitai screens and their
+// The connection is the live value the list also reads; the ratings are the shared value the Civitai screens and their
 // ratings window watch (read again when the page opens, and a save here reaches them at once); the name is read once
 // when the page opens. After the address is saved the old screens' links are told on document (shared/civitai-visit-links.js).
 import { html } from 'lit';
@@ -9,7 +9,7 @@ import { checkCivitai, civitaiSettings, contentRatings, readProfile, saveCivitai
 import { failureOf, isAbort, type Reading } from '../../../data/live.ts';
 import type { CivitaiSettings, RatingLevel, ResourceProfile } from '../../../data/settings-types.ts';
 import { civitaiView } from '../view.ts';
-import { Leaf, head, row } from '../rows.ts';
+import { Leaf, row } from '../rows.ts';
 import { say, tr, when } from '../text.ts';
 import type { Phrase } from '../../../text/phrase.ts';
 
@@ -109,7 +109,6 @@ export class CivitaiPage extends Leaf {
     const view = civitaiView({ settings: civitaiSettings.get(), ratings, profile: this.#profile, busy: this.#busy });
     const busy = Boolean(this.#busy);
     return html`<div class="page">
-      ${head(2, tr('item-civitai'))}
       <p class="say">${sentence(view.sentence)}</p>
       ${view.settingsError ? html`<p class="warn" role="alert">${civitaiSettings.get().error?.message}</p>` : ''}
       ${row(tr('civitaiKey'), html`<div class="line">
@@ -122,21 +121,21 @@ export class CivitaiPage extends Leaf {
           <button type="button" class="act" data-action="check" ?disabled=${busy || !civitaiSettings.get().data} @click=${() => this.#check()}>${tr('civitaiCheck')}</button>
           ${view.key.saved ? html`<button type="button" class="act danger" data-action="remove-key" ?disabled=${busy} @click=${() => this.#removeKey()}>${tr('civitaiRemove')}</button>` : ''}
         </div>`, html`${this.#fresh ? tr('civitaiKeyFresh') : tr('civitaiKeyNote')} <a class="soft" href=${KEY_PAGE} target="_blank" rel="noopener noreferrer">${tr('civitaiGetKey')}</a>`)}
-      ${row(tr('civitaiRatings'), view.levels && view.all ? html`<span class="choices-row"><span class="choices large" role="group" aria-label=${tr('civitaiRatings')}>
-          ${view.levels.map(level => html`<button type="button" class="word" data-level=${level.id} aria-pressed=${String(level.on)} ?disabled=${level.disabled || level.locked}
+      ${row(tr('civitaiRatings'), view.levels && view.all ? html`<span class="choices large" role="group" aria-label=${tr('civitaiRatings')}>
+          ${view.levels.map(level => html`<button type="button" class="pick" data-level=${level.id} aria-pressed=${String(level.on)} ?disabled=${level.disabled || level.locked}
             @click=${() => this.#toggle(level.id)}>${LABELS[level.id]}</button>`)}
-          <span class="split" aria-hidden="true"></span><button type="button" class="word" data-level="all" aria-pressed=${String(view.all.on)} ?disabled=${busy} @click=${() => { if (!view.all?.disabled) this.#setRatings(ORDER); }}>${tr('all')}</button>
-        </span></span>`
+          <span class="split" aria-hidden="true"></span><button type="button" class="pick" data-level="all" aria-pressed=${String(view.all.on)} ?disabled=${busy} @click=${() => { if (!view.all?.disabled) this.#setRatings(ORDER); }}>${tr('all')}</button>
+        </span>`
         : view.extrasError ? html`<div class="line"><span class="dim">${tr('civitaiExtrasError')}</span>
           <button type="button" class="act" data-action="retry" @click=${() => void this.#readExtras()}>${tr('retry')}</button></div>`
         : html`<span class="dim">${tr('civitaiRatingsReading')}</span>`,
         html`${ratings.data && !ratings.data.configured ? tr('civitaiRatingsNone') : ''}${tr('civitaiRatingsNote')}`)}
-      ${row(tr('civitaiDomain'), view.domain === null ? html`<span class="dim">—</span>` : html`<span class="choices-row">${choices({ label: tr('civitaiDomain'), size: 'large',
+      ${row(tr('civitaiDomain'), view.domain === null ? html`<span class="dim">—</span>` : html`${choices({ label: tr('civitaiDomain'), size: 'large',
         value: view.domain === 'civitai.red' ? 'civitai.red' : 'civitai.com', disabled: busy, onPick: id => this.#domain(id as CivitaiSettings['preferredDomain']),
-        options: [{ id: 'civitai.com', label: 'civitai.com' }, { id: 'civitai.red', label: 'civitai.red' }] })}</span>`, tr('civitaiDomainNote'))}
-      ${row(tr('civitaiMedia'), view.media === null ? html`<span class="dim">—</span>` : html`<span class="choices-row">${choices({ label: tr('civitaiMedia'), size: 'large',
+        options: [{ id: 'civitai.com', label: 'civitai.com' }, { id: 'civitai.red', label: 'civitai.red' }] })}`, tr('civitaiDomainNote'))}
+      ${row(tr('civitaiMedia'), view.media === null ? html`<span class="dim">—</span>` : html`${choices({ label: tr('civitaiMedia'), size: 'large',
         value: view.media ? 'on' : 'off', disabled: busy, onPick: id => this.#media(id === 'on'),
-        options: [{ id: 'on', label: tr('civitaiMediaOn') }, { id: 'off', label: tr('civitaiMediaOff') }] })}</span>`)}
+        options: [{ id: 'on', label: tr('civitaiMediaOn') }, { id: 'off', label: tr('civitaiMediaOff') }] })}`)}
       ${row(tr('civitaiName'), this.#profile.data || !view.extrasError ? html`<div class="line">
           <label class="field box compact"><input id="civitai-name" type="text" autocomplete="off" spellcheck="false" aria-label=${tr('civitaiName')} placeholder=${tr('civitaiNameHint')}
             .value=${view.name ?? ''} ?disabled=${busy || !this.#profile.data} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter') this.#saveName(); }}></label>

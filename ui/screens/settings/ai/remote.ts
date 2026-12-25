@@ -149,7 +149,7 @@ export class RemotePage extends Leaf {
   render() {
     const reading = remoteConnection.get(), service = SERVICES[this.service];
     const view = remoteView({ reading, draft: this.#draft, service: this.service, busy: this.#busy });
-    if (view.state !== 'ready') return html`<div class="page">${aiHead(this.item)}<div class="body"><p class="say">${view.error?.message ?? tra('loading')}</p></div></div>`;
+    if (view.state !== 'ready') return html`<div class="page">${aiHead('headFar')}<div class="body"><p class="say">${view.error?.message ?? tra('loading')}</p></div></div>`;
     const data = reading.data!, draft = this.#draft!, runtime = data.runtime, working = Boolean(this.#busy), recovery = runtime.recovery;
     const locked = view.settings.locked, fixed = draft.provider === 'tailscale', running = ['starting', 'ready', 'stopping'].includes(runtime.state) || recovery?.pending === true;
     const next = this.#next(data, draft, view.settings.changed, Boolean(view.error));
@@ -163,40 +163,44 @@ export class RemotePage extends Leaf {
         <button type="button" class="act" data-action=${`copy-${id}`} ?disabled=${!url} @click=${() => url && void this.#copy(url)}>${copyLabel}</button></div>
       ${id === 'mcp' ? html`<a class="connector" href=${service.connectors} target="_blank" rel="noopener noreferrer">${tra('openConnectors', { service: service.name })}</a>` : ''}</div>`;
     return html`<div class="page">
-      ${aiHead(this.item)}
-      <div class="body">
-      <p class="line"><span class="headline ${view.tone === 'ok' ? 'ok' : view.tone === 'bad' ? 'bad' : ''}" data-status>${sayAi(view.status)}</span></p>
+      ${aiHead('headFar')}
+      ${row(tra('connection'), html`<p class="state"><span class="headline ${view.tone === 'ok' ? 'ok' : view.tone === 'bad' ? 'bad' : ''}" data-status>${sayAi(view.status)}</span></p>
+        <div class="line">
+          <button type="button" class="act" data-action="refresh" ?disabled=${working} @click=${() => rereadRemoteConnection()}>${tra('refresh')}</button>
+          <button type="button" class="act main" data-action="start" ?disabled=${view.start.disabled} @click=${() => this.#start()}>${tra('startConnection')}</button>
+          <button type="button" class="act" data-action="stop" ?disabled=${view.stop.disabled} @click=${() => this.#stop()}>${tra('stop')}</button>
+        </div>`)}
+      ${flow(tra('stepsLabel'), view.stages.map(stage => ({ id: stage.id, name: tra(`step-${stage.id}`), status: STATE[stage.status] ?? 'waiting',
+        note: stage.status === 'unobserved' ? tra(stage.id === 'approval' ? 'approval-unobserved' : stage.id === 'call' ? 'call-unobserved' : 'stage-unobserved') : tra(`stage-${stage.status}`) })))}
       ${!view.supported ? html`<p class="warn">${tra('unsupportedRemote', { service: service.name })}</p>` : ''}
       ${this.#feedback ? html`<p class=${this.#feedback.bad ? 'warn' : 'tell'} role="status">${this.#feedback.text}</p>` : ''}
-      ${row(tra('addressMethod'), html`<small class="note lead">${tra(`provider-say-${draft.provider}`)}</small><span class="choices-row">${choices({ label: tra('addressMethod'), size: 'large', value: draft.provider, disabled: locked,
+      ${view.oauth.pending.length ? row(tra('oauthRow'), view.oauth.pending.map(request => html`<div class="line" data-oauth=${request.id}>
+          <span>${tra('oauthClient', { name: request.clientName ?? '—' })}${request.createdAt ? html` <span class="dim">· ${when(request.createdAt)}</span>` : ''}</span>
+          <button type="button" class="act main" data-action="approve" ?disabled=${view.oauth.answerDisabled} @click=${() => this.#answer(request.id, true)}>${tra('approve')}</button>
+          <button type="button" class="act danger" data-action="deny" ?disabled=${view.oauth.answerDisabled} @click=${() => this.#answer(request.id, false)}>${tra('deny')}</button></div>`))
+        : row(tra('oauthRow'), html`<span class="dim" data-oauth-none>${tra('oauthNone')}</span>`)}
+      ${running ? '' : toggle('consent', tra('consentRow'), `${tra(full ? 'consent' : 'consentPlanning')} · ${tra('consentBrief')}`, draft.consent, working || view.settings.changed, on => this.#edit({ consent: on }), [tra('consentYes'), tra('consentNo')])}
+      ${row(tra('addresses'), html`${address(tra('mcpAddress'), view.addresses.mcp, tra('copyUrl'), 'mcp')}
+        ${view.addresses.partner ? address(tra('partnerAddress'), view.addresses.partner, tra('copyPartner'), 'partner') : ''}`)}
+      <div class="apart" data-settings>
+      ${view.tools ? toggle('app-use', tra('mayDoAll'), `${tra('fullBrief')} · ${tra(full ? 'scopeFull' : 'scopePlanning', { count: count(toolCount) })}`, full, locked,
+        on => this.#edit({ toolCapabilities: on ? ['app-use'] : data.configuration.toolCapabilities.includes('app-use') ? [] : data.configuration.toolCapabilities }), [tra('allOfAwiw'), tra('lookOnly')]) : ''}
+      ${row(tra('addressMethod'), html`${choices({ label: tra('addressMethod'), size: 'large', value: draft.provider, disabled: locked,
           onPick: id => this.#edit({ provider: id as RemoteDraft['provider'] }),
-          options: [{ id: 'quick', label: tra('provider-quick') }, { id: 'tailscale', label: tra('provider-tailscale') }] })}</span>
+          options: [{ id: 'quick', label: tra('provider-quick') }, { id: 'tailscale', label: tra('provider-tailscale') }] })}
+        <small class="note">${tra(`provider-say-${draft.provider}`)}</small>
         ${draft.provider === 'quick' ? html`<div class="line" data-runtime>
             <span class="dim">${client.installed ? client.version ? tra('rtInstalledVersion', { version: client.version }) : tra('rtInstalled')
               : client.installing ? tra('rtInstalling') : tra('rtSize', { size: Math.round((client.downloadBytes ?? 0) / 1048576) })}</span>
             ${view.install.shown ? html`<button type="button" class="act" data-action="install" ?disabled=${view.install.disabled} @click=${() => this.#install()}>${tra('installRuntime')}</button>` : ''}</div>
           ${client.installing ? html`<awiw-progress heading=${tra('rtInstalling')} value=${Math.round(percent)} max="100" bar-label=${tra('rtInstalling')}></awiw-progress>` : ''}`
         : html`${tailscale?.lastError ? html`<p class="warn">${tailscale.lastError}</p>` : ''}
-          ${tailscale?.setupUrl ? html`<small class="note" data-tailscale-allow-help>${tra('tsAllowHelp', { service: service.name })}</small>` : ''}`}
-        ${flow(tra('stepsLabel'), view.stages.map(stage => ({ id: stage.id, name: tra(`step-${stage.id}`), status: STATE[stage.status] ?? 'waiting',
-          note: stage.status === 'unobserved' ? tra(stage.id === 'approval' ? 'approval-unobserved' : stage.id === 'call' ? 'call-unobserved' : 'stage-unobserved') : tra(`stage-${stage.status}`) })), true)}
-        ${address(tra('mcpAddress'), view.addresses.mcp, tra('copyUrl'), 'mcp')}
-        ${view.addresses.partner ? address(tra('partnerAddress'), view.addresses.partner, tra('copyPartner'), 'partner') : ''}
-        ${view.oauth.pending.length ? view.oauth.pending.map(request => html`<div class="line" data-oauth=${request.id}>
-            <span>${tra('oauthClient', { name: request.clientName ?? '—' })}${request.createdAt ? html` <span class="dim">· ${when(request.createdAt)}</span>` : ''}</span>
-            <button type="button" class="act main" data-action="approve" ?disabled=${view.oauth.answerDisabled} @click=${() => this.#answer(request.id, true)}>${tra('approve')}</button>
-            <button type="button" class="act danger" data-action="deny" ?disabled=${view.oauth.answerDisabled} @click=${() => this.#answer(request.id, false)}>${tra('deny')}</button></div>`)
-          : html`<p class="dim oauth-none" data-oauth-none>${tra('oauthNone')}</p>`}`)}
-      <div class="row settings-head"><div class="line"><span class="label">${tra('settingsTitle')}</span>
-          <span class="count">${tra(full ? 'scopeFull' : 'scopePlanning', { count: count(toolCount) })}</span>
-          ${view.settings.changed ? html`<span class="dim">${tra('changed')}</span>` : ''}
-          <button type="button" class="icon" data-action="configure" title=${tra('saveSettings')} aria-label=${tra('saveSettings')} ?disabled=${view.settings.saveDisabled}
-            @click=${() => this.#configure()}><img src="/public/icons/save.svg" alt="" width="16" height="16"></button></div>
-        ${view.tools ? toggle('app-use', tra('fullApp'), tra('fullBrief'), full, locked,
-          on => this.#edit({ toolCapabilities: on ? ['app-use'] : data.configuration.toolCapabilities.includes('app-use') ? [] : data.configuration.toolCapabilities })) : ''}
-        ${toggle('remember', tra('rememberApproval'), tra('rememberApprovalBrief'), draft.rememberApproval, locked || !fixed, on => this.#edit({ rememberApproval: on }))}
-        ${toggle('auto-start', tra('remoteAutoStart'), tra('remoteAutoStartBrief'), draft.autoStart, locked || !fixed || !draft.rememberApproval, on => this.#edit({ autoStart: on }))}
-        ${toggle('consent', tra(full ? 'consent' : 'consentPlanning'), tra('consentBrief'), draft.consent, working || running || view.settings.changed, on => this.#edit({ consent: on }))}</div>
+          ${tailscale?.setupUrl ? html`<small class="note" data-tailscale-allow-help>${tra('tsAllowHelp', { service: service.name })}</small>` : ''}`}`)}
+      ${toggle('remember', tra('rememberApproval'), tra('rememberApprovalBrief'), draft.rememberApproval, locked || !fixed, on => this.#edit({ rememberApproval: on }))}
+      ${toggle('auto-start', tra('remoteAutoStart'), tra('remoteAutoStartBrief'), draft.autoStart, locked || !fixed || !draft.rememberApproval, on => this.#edit({ autoStart: on }))}
+      ${row(tra('settingsTitle'), html`<div class="line"><button type="button" class="act main" data-action="configure" ?disabled=${view.settings.saveDisabled} @click=${() => this.#configure()}>${tra('saveSettings')}</button>
+          ${view.settings.changed ? html`<span class="dim">${tra('changed')}</span>` : ''}</div>`)}
+      </div>
       ${row(tra('status'), html`${facts([
         { label: tra('process'), value: tra(`remote-${runtime.state}`) },
         { label: tra('https'), value: runtime.state === 'ready' ? tra('stage-confirmed') : tra('stage-unobserved') },
@@ -209,11 +213,11 @@ export class RemotePage extends Leaf {
         { label: tra('lastChecked'), value: runtime.checkedAt && Number.isFinite(Date.parse(runtime.checkedAt)) ? when(runtime.checkedAt) : tra('notChecked') },
       ], tra('unknown'), 'large')}
         ${runtime.lastError ? html`<p class="warn" role="alert">${runtime.lastError}</p>` : ''}`)}
-      ${view.forget.shown ? row(tra('savedAccess'), html`<p class="dim">${data.oauth.storage?.saved ? tra('savedAccessSay') : tra('savedNo')}</p>
+      ${view.forget.shown ? row(tra('savedAccess'), html`<p class="big">${data.oauth.storage?.saved ? tra('savedAccessSay') : tra('savedNo')}</p>
         <button type="button" class="act danger" data-action="forget" ?disabled=${view.forget.disabled || runtime.state !== 'stopped'}
           @click=${() => void this.#forget()}>${tra('forget')}</button>
         <awiw-question danger yes-label=${tra('forget')} no-label=${tra('guideClose')} text=${tra('remoteGuide6')}></awiw-question>`) : ''}
-      <div class="row"><details class="more"><summary>${tra('guide')}</summary>
+      <details class="more"><summary>${tra('guide')}</summary>
         <small class="note">${tra('remoteGuide1', { service: service.name })}</small><small class="note">${tra('remoteGuide2')}</small>
         <div class="next" data-next><span class="label">${tra('nextStep')}</span><p class="big" data-next-title>${next.title}</p>
           <small class="note" data-note role="status">${next.note}</small><small class="note dim" data-next-summary>${next.summary}</small>
@@ -227,13 +231,7 @@ export class RemotePage extends Leaf {
             <a href="https://tailscale.com/docs/features/tailscale-funnel" target="_blank" rel="noopener noreferrer">${tra('tsFunnelGuide')}</a></div>` : ''}
         <small class="note">${tra('remoteGuide3', { service: service.name })}</small><small class="note">${tra(`remoteGuide4-${this.service}`)}</small>
         <div class="links"><a href=${service.guide} target="_blank" rel="noopener noreferrer">${tra('serviceGuide', { service: service.name })}</a></div>
-      </details></div>
-      <div class="line actions">
-        <button type="button" class="act" data-action="refresh" ?disabled=${working} @click=${() => rereadRemoteConnection()}>${tra('refresh')}</button>
-        <button type="button" class="act main" data-action="start" ?disabled=${view.start.disabled} @click=${() => this.#start()}>${tra('startConnection')}</button>
-        <button type="button" class="act" data-action="stop" ?disabled=${view.stop.disabled} @click=${() => this.#stop()}>${tra('stop')}</button>
-      </div>
-      </div>
+      </details>
     </div>`;
   }
 }

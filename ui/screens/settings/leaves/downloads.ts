@@ -13,7 +13,7 @@ import type { FolderShortcut } from '../../../parts/folder-field/folder-field.ts
 import { DOWNLOAD_GROUPS, HUB_DOWNLOAD_ROLES } from '../../../../shared/download-categories.js';
 import { FAMILY_DESCRIPTIONS, FAMILY_ORDER } from '../../../../shared/model-families.js';
 import { getLocale } from '../../../../shared/i18n.js';
-import { Leaf, head, row } from '../rows.ts';
+import { Leaf, row } from '../rows.ts';
 import { say, tr } from '../text.ts';
 import type { Phrase } from '../../../text/phrase.ts';
 import { HUB_KIND, customFolders, draftChanges, draftOf, folderRow, placesOf, withFolder, type DownloadDraft } from './downloads-draft.ts';
@@ -27,44 +27,47 @@ const words = (value: string | Phrase) => typeof value === 'string' ? value : sa
 export class DownloadsPage extends Leaf {
   static styles = [...Leaf.styles, css`
     /* a folder line: on the page the field with Choose and Clear beside it, the inheritance and the real folder under it */
-    .path .where { margin: 8px 0 0; font-size: var(--font-size-13); color: var(--color-ink-faint); overflow-wrap: anywhere; }
-    .path.custom .inheritance { color: var(--color-progress); }
+    .path .where { margin: 8px 0 0; font-size: var(--font-size-credit-note); color: var(--color-ink-faint); overflow-wrap: anywhere; }
+    .path.custom .inheritance { color: var(--color-ink); }
+    .path.base { max-width: calc(var(--credit) * 820); }
+    .mono-field { max-width: calc(var(--credit) * 1090); }
     /* in the folds: the name, then the folder it goes to; the field shows when the line is pointed at or set */
     .folders { padding: 12px 0 6px; }
-    .more .path { display: grid; grid-template-columns: 210px minmax(0, 1fr); align-items: center; gap: 18px; min-height: 46px; padding: 2px 12px; margin: 0 -12px;
+    .more .path { display: grid; grid-template-columns: max(150px, var(--credit) * 230) minmax(0, 1fr); align-items: center; gap: 18px; min-height: 46px; padding: 2px 12px; margin: 0 -12px;
       border-radius: var(--radius-12); transition: background var(--duration-fast); }
     .more .path:is(:hover, :focus-within) { background: var(--color-raised-1); }
-    .more .path .name { font-size: var(--font-size-16); font-weight: var(--weight-medium); color: var(--color-ink-muted); overflow-wrap: anywhere; }
-    .more .path.custom .name { color: var(--color-progress); }
+    .more .path .name { font-size: var(--font-size-credit-act); font-weight: var(--weight-medium); color: var(--color-ink-muted); overflow-wrap: anywhere; }
+    .more .path.custom .name { color: var(--color-ink); }
     .more .path .main { min-width: 0; }
-    .more .path .where { margin: 0; font: var(--font-size-13) var(--font-family-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .more .path .where { margin: 0; font: var(--font-size-credit-note) var(--font-family-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .more .path .inheritance, .more .path .inheritance + * { display: none; }
     .more .path .where span:last-child { display: inline; }
     .more .path.inherited:not(:hover, :focus-within) awiw-folder-field { display: none; }
     .more .path:is(:hover, :focus-within, .custom) .where { display: none; }
-    .more.in .path { grid-template-columns: 230px minmax(0, 1fr); min-height: 42px; }
-    .more.in .path .name { font-size: var(--font-size-16); font-weight: var(--weight-regular); }
-    @media (max-width: 1500px) { .more .path, .more.in .path { grid-template-columns: 170px minmax(0, 1fr); } }
-    details.more > summary small { font-size: var(--font-size-13); color: var(--color-ink-faint); }
-    details.more.in > summary { padding: 6px 0 6px 22px; font-size: var(--font-size-14); font-weight: var(--weight-regular); color: var(--color-ink-subtle); }
-    .fold-note { margin: 10px 0 0; font-size: var(--font-size-14); color: var(--color-ink-faint); }
+    .more.in .path { min-height: 42px; }
+    .more.in .path .name { font-size: var(--font-size-credit-act); font-weight: var(--weight-regular); }
+    details.more > summary small { font-size: var(--font-size-credit-note); color: var(--color-ink-faint); }
+    details.more.in { padding: 0 0 6px 22px; }
+    details.more.in > summary { font-size: var(--font-size-credit-note); }
+    .fold-note { margin: 10px 0 0; max-width: calc(var(--credit) * 900); font-size: var(--font-size-credit-note); line-height: 1.6; color: var(--color-ink-subtle); }
     .fold-note.foot { margin-top: 18px; }
     /* the numbers for aria2 on one line */
-    .numbers { margin-top: 14px; font-size: var(--font-size-14); color: var(--color-ink-subtle); }
+    .numbers { margin-top: 14px; font-size: var(--font-size-credit-note); color: var(--color-ink-subtle); }
     .numbers label { color: var(--color-ink-muted); }
     .numbers > span:not(.field) { margin-right: 14px; }
-    .numbers .num { flex: 0 0 96px; } .numbers .num.short { flex-basis: 64px; }
+    .numbers .num { flex: 0 0 max(96px, var(--credit) * 110); } .numbers .num.short { flex-basis: max(64px, var(--credit) * 72); }
     .num input { text-align: right; }
     .mono-field input { font-family: var(--font-family-mono); }
     /* where will it go */
     .try { padding-top: 12px; }
     .try .line .field { flex: 1 1 0; }
-    .try-path { margin: 14px 0 6px; font: var(--font-size-16) var(--font-family-mono); color: var(--color-ink); overflow-wrap: anywhere; }
-    .try small { display: block; font-size: var(--font-size-13); color: var(--color-ink-faint); }
+    .try-path { margin: 14px 0 6px; font: var(--font-size-credit-act) var(--font-family-mono); color: var(--color-ink); overflow-wrap: anywhere; }
+    .try small { display: block; font-size: var(--font-size-credit-note); color: var(--color-ink-faint); }
     /* the changes and their save stay at the bottom of the page */
-    .save-row { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 10px; padding: 18px 0 10px;
+    .save-row { position: sticky; bottom: 0; display: flex; align-items: center; flex-direction: row-reverse; justify-content: flex-end; gap: 18px; margin-top: 10px; padding: 18px 0 10px;
       background: linear-gradient(to top, var(--color-stage) 62%, transparent); }
-    .save-row [role=status] { font-size: var(--font-size-14); color: var(--color-progress); }
+    .save-row.idle { visibility: hidden; }
+    .save-row [role=status] { font-size: var(--font-size-credit-note); color: var(--color-ink); }
   `];
   #saved: DownloadDraft | null = null;
   #draft: DownloadDraft | null = null;
@@ -187,14 +190,13 @@ export class DownloadsPage extends Leaf {
     const unsaved = this.#busy ? tr('dlSaving') : changes?.count ? tr('dlUnsaved', { count: changes.count,
       names: changes.names.slice(0, 3).map(name => this.#labelOf(name)).join(', ') + (changes.count > 3 ? tr('dlMore', { count: changes.count - 3 }) : '') }) : '';
     return html`<div class="page">
-      ${head(2, tr('item-downloads'))}
       <p class="say">${places ? tr('dlSay', { path: '\u0000' }).split('\u0000').map((part, index) => index ? html`<b data-effective="default">${words(places.destination('default'))}</b>${part}` : part) : tr(reading.error ? 'dlUnread' : 'dlReading')}</p>
       ${reading.error && !data ? html`<p class="warn" role="alert">${reading.error.message}</p>` : ''}
       ${this.#error ? html`<p class="warn" role="alert">${this.#error}</p>` : ''}
       ${ready ? html`
-        ${row(tr('dlHow'), html`<span class="choices-row">${choices({ label: tr('dlHow'), size: 'large', value: transfer!.engine, disabled,
+        ${row(tr('dlHow'), html`${choices({ label: tr('dlHow'), size: 'large', value: transfer!.engine, disabled,
             onPick: id => this.#transfer({ engine: id as DownloadTransfer['engine'] }),
-            options: ENGINES.map(id => ({ id, label: tr(`dlEngine-${id}`) })) })}</span>
+            options: ENGINES.map(id => ({ id, label: tr(`dlEngine-${id}`) })) })}
           <small class="note" data-transfer-help>${transfer!.engine === 'auto' ? tr('dlHow-auto', { size: Number.isFinite(transfer!.thresholdMiB) ? transfer!.thresholdMiB : '…' }) : tr(`dlHow-${transfer!.engine}`)}</small>
           <div class="line numbers">
             <label for="threshold">${tr('dlFrom')}</label>
@@ -205,22 +207,23 @@ export class DownloadsPage extends Leaf {
             <span class="field box compact num short"><input id="connections" type="number" min="1" max="16" step="1" .value=${String(Number.isFinite(transfer!.connections) ? transfer!.connections : '')} ?disabled=${disabled}
               @input=${(event: Event) => this.#transfer({ connections: (event.target as HTMLInputElement).value === '' ? Number.NaN : Number((event.target as HTMLInputElement).value) })}></span><span>${tr('dlUpTo')}</span>
           </div>`)}
-        <div class="row fold">${this.#fold('transfer', tr('dlAria2'), () => html`<label class="field box compact mono-field"><input id="aria2-path" .value=${transfer!.aria2Path}
+        ${this.#fold('transfer', tr('dlAria2'), () => html`<label class="field box compact mono-field"><input id="aria2-path" .value=${transfer!.aria2Path}
             placeholder=${tr('dlAria2Found')} aria-label=${tr('dlAria2Label')} autocomplete="off" spellcheck="false" ?disabled=${disabled}
-            @input=${(event: Event) => this.#transfer({ aria2Path: (event.target as HTMLInputElement).value })}></label><small class="note">${tr('dlAria2Help')}</small>`)}</div>
+            @input=${(event: Event) => this.#transfer({ aria2Path: (event.target as HTMLInputElement).value })}></label><small class="note">${tr('dlAria2Help')}</small>`)}
         ${row(tr('dlFolder'), this.#folder('default', tr('dlDefault'), places!, disabled, true))}
-        ${row(tr('dlBefore'), html`<span class="choices-row">${choices({ label: tr('dlBefore'), size: 'large', value: draft!.notice ? 'say' : 'quiet', disabled,
-          onPick: id => this.#edit({ ...draft!, notice: id === 'say' }), options: [{ id: 'say', label: tr('dlSayWhere') }, { id: 'quiet', label: tr('dlSayNothing') }] })}</span>`)}
-        <div class="row fold">${this.#fold('kinds', tr('dlKinds'), () => html`<p class="fold-note">${tr('dlKindsNote')}</p>
+        ${row(tr('dlBefore'), html`${choices({ label: tr('dlBefore'), size: 'large', value: draft!.notice ? 'say' : 'quiet', disabled,
+          onPick: id => this.#edit({ ...draft!, notice: id === 'say' }), options: [{ id: 'say', label: tr('dlSayWhere') }, { id: 'quiet', label: tr('dlSayNothing') }] })}`)}
+        <div class="apart">${this.#fold('kinds', tr('dlKinds'), () => html`<p class="fold-note">${tr('dlKindsNote')}</p>
           <div class="folders">${DOWNLOAD_GROUPS.map(group => html`<section>${this.#folder(group.id, this.#labelOf(group.id), places!, disabled)}
             ${group.id === 'other' ? '' : this.#fold(group.id, tr('dlByFamily', { name: this.#labelOf(group.id) }), () => html`<div class="folders">
               ${(FAMILIES[group.id] ?? []).filter(family => family !== 'OTHER').map(family => this.#folder(`${group.id}:${family}`, this.#labelOf(`${group.id}:${family}`), places!, disabled))}</div>`,
-              customFolders(draft!, group.id), true)}</section>`)}</div>`, customFolders(draft!))}</div>
-        <div class="row fold">${this.#fold('hub', tr('dlHub'), () => html`<p class="fold-note">${tr('dlHubNote')}</p>
-          <div class="folders">${HUB_DOWNLOAD_ROLES.map(role => this.#folder('hub:' + role.id, this.#labelOf('hub:' + role.id), places!, disabled))}</div>`, customFolders(draft!, 'hub'))}</div>
-        <div class="row fold">${this.#fold('try', tr('dlTry'), () => this.#tryOne(places!, disabled))}</div>
-        <p class="fold-note foot">${tr('dlFoot')}</p>` : ''}
-      <footer class="save-row"><span role="status" data-status>${unsaved}</span><div class="line">
+              customFolders(draft!, group.id), true)}</section>`)}</div>`, customFolders(draft!))}
+        ${this.#fold('hub', tr('dlHub'), () => html`<p class="fold-note">${tr('dlHubNote')}</p>
+          <div class="folders">${HUB_DOWNLOAD_ROLES.map(role => this.#folder('hub:' + role.id, this.#labelOf('hub:' + role.id), places!, disabled))}</div>`, customFolders(draft!, 'hub'))}
+        ${this.#fold('try', tr('dlTry'), () => this.#tryOne(places!, disabled))}
+        </div><p class="fold-note foot">${tr('dlFoot')}</p>
+    ` : ''}
+      <footer class="save-row ${unsaved || !data ? '' : 'idle'}"><span role="status" data-status>${unsaved}</span><div class="line">
         ${!data && reading.error ? html`<button type="button" class="act" data-action="reload" @click=${() => downloadSettings.nudge()}>${tr('retry')}</button>` : ''}
         <button type="button" class="act" data-action="revert" ?disabled=${disabled || !changes?.count}
           @click=${() => { this.#draft = structuredClone(this.#saved); this.#error = ''; this.requestUpdate(); }}>${tr('dlPutBack')}</button>

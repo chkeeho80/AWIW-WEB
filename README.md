@@ -78,7 +78,7 @@ The **ComfyUI** menu runs the engine behind image, video and music generation: *
 
 <!-- screenshot: settings -->
 
-**Settings** is a globe: this PC is lit on it, and every setting circles it as a light. Things on this PC sit close (Screen, New version, desktop AI apps); things across the network sit further out (ChatGPT, Claude, Grok and Gemini on the web, Civitai, YouTube, Downloads). Press one to open its page beside the globe.
+**Settings** reads like the credits of a film: names on the left, what each one is now on the right. Language, text size, motion and the download method change on their own line; the rest (server, version, storage, ChatGPT, Claude, Grok and Gemini, the AI apps on this PC, Civitai, YouTube) opens beside its name.
 
 ### AI partners and MCP
 

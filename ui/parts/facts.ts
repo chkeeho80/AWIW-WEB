@@ -13,9 +13,9 @@ export const factsStyles = css`
   .facts dd { margin: 0; font-size: var(--font-size-14); color: var(--color-ink); overflow-wrap: anywhere; }
   .facts.mono dd { font-family: var(--font-family-mono); }
   .facts.large { gap: 0; }
-  .facts.large > div { padding: 7px 0; }
-  .facts.large dt { font-size: var(--font-size-14); }
-  .facts.large dd { font-size: var(--font-size-16); line-height: var(--line-height-body); }
+  .facts.large > div { padding: 5px 0; }
+  .facts.large dt { font-size: var(--font-size-credit-note); }
+  .facts.large dd { font-size: var(--font-size-credit-act); line-height: var(--line-height-body); }
   .facts dd.unknown { color: var(--color-ink-subtle); }
 `;
 

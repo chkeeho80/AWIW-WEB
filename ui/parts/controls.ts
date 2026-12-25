@@ -44,15 +44,16 @@ export const controls = css`
   .field.plain :is(input, textarea) { font: var(--font-size-16) var(--font-family-ui); }
   .field :is(input, textarea):focus { background: var(--color-line-strong); box-shadow: var(--shadow-ring-accent); }
   .field :is(input, textarea)::placeholder { color: var(--color-ink-faint); }
-  .field.box { gap: var(--spacing-12); font-size: var(--font-size-14); letter-spacing: .06em; }
+  .field.box { gap: var(--spacing-12); font-size: var(--field-name, var(--font-size-14)); letter-spacing: .06em; }
+  /* a screen measured against its own window gives the box its height and type (--field-height, --field-name, --field-type) */
   .field.box :is(input, select) {
-    width: 100%; height: var(--spacing-48); padding: 0 var(--spacing-16); border: 0; border-radius: var(--radius-12); outline: 0;
-    background: var(--color-line); color: var(--color-ink); font: var(--font-size-16) var(--font-family-ui); color-scheme: dark;
+    width: 100%; height: var(--field-height, var(--spacing-48)); padding: 0 var(--spacing-16); border: 0; border-radius: var(--radius-12); outline: 0;
+    background: var(--color-line); color: var(--color-ink); font: var(--field-type, var(--font-size-16)) var(--font-family-ui); color-scheme: dark;
     transition: background var(--duration-fast), box-shadow var(--duration-fast);
   }
   .field.box :is(input, select):focus { background: var(--color-line-strong); box-shadow: var(--shadow-ring-accent); }
   .field.box :is(input, select):disabled { opacity: .5; }
-  .field.box.compact :is(input, select) { padding: 0 var(--spacing-12); border-radius: var(--radius-8); font-size: var(--font-size-13); }
+  .field.box.compact :is(input, select) { padding: 0 var(--spacing-12); border-radius: var(--radius-8); font-size: var(--field-type, var(--font-size-13)); }
 
   .switch { display: inline-flex; align-items: center; gap: var(--spacing-12); cursor: pointer; }
   .switch input {

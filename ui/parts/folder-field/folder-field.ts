@@ -46,7 +46,7 @@ export class FolderField extends LitElement {
     label { flex: 1; }
     .browse, .clear { display: inline-flex; align-items: center; height: 52px; margin: 0; }
     :host([box]) div { align-items: center; gap: var(--spacing-8); }
-    :host([box]) :is(.browse, .clear) { height: 36px; font-weight: var(--weight-regular); color: var(--color-ink-muted); }
+    :host([box]) :is(.browse, .clear) { height: 36px; font-size: var(--field-type, var(--font-size-13)); font-weight: var(--weight-regular); color: var(--color-ink-muted); }
     :host([box]) :is(.browse, .clear):disabled { color: var(--color-ink-faint); }
   `];
 

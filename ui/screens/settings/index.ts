@@ -1,5 +1,5 @@
 // The settings screen's entry. The app shell mounts it for #settings/* and, while it
-// stays on settings, calls show() for another leaf or query instead of mounting again: the globe is made once.
+// stays on settings, calls show() for another leaf or query instead of mounting again: the names stay as they are.
 // What only the shell knows comes in the context.
 import { Settings } from './settings.ts';
 import type { ChooseFolder } from '../../parts/folder-field/folder-field.ts';
@@ -42,7 +42,7 @@ export function mount(root: HTMLElement, context: SettingsContext, leaf: string,
   root.replaceChildren(screen);
 }
 
-/** Another leaf or query while settings is on screen: only the open item and the page beside the globe change. */
+/** Another leaf or query while settings is on screen: only the open item and the page beside the names change. */
 export function show(leaf: string, params: URLSearchParams) {
   if (!screen) return false;
   screen.show(leaf, params);

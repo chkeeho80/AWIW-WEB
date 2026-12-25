@@ -199,11 +199,22 @@
   --color-family-8-light-2: rgb(173 54 31 / .30);
   --color-family-8-light-3: rgb(120 29 165 / .26);
 
-  /* Light drawn on the settings globe (2026-12-19 decision 9): the warm white of every light head, ring and arc
-     (old 255,244,222; the ambered rings and arcs are this mixed towards the land colour), the land points, the sea points. */
+  /* The warm light that crosses the ComfyUI manager's lettering. */
   --color-glow-warm: #FFF4DE;
-  --color-glow-land: #FFD696;
-  --color-glow-sea: #96BEFF;
+
+  /* The settings list (names on the left of one line, what is so on the right) is measured against its own window: --credit
+     is one pixel of the 1848 x 1080 it was drawn at; reading sizes do not go under what can be read at 1280 x 720. */
+  --credit: min(100cqw / 1848, 100cqh / 1080);
+  --font-size-credit-title: calc(var(--credit) * 68);
+  --font-size-credit-value: calc(var(--credit) * 48);
+  --font-size-credit-word: calc(var(--credit) * 42);
+  --font-size-credit-choice: max(var(--font-size-20), var(--credit) * 34);
+  --font-size-credit-name: max(var(--font-size-16), var(--credit) * 27);
+  --font-size-credit-say: max(var(--font-size-16), var(--credit) * 23);
+  --font-size-credit-label: max(var(--font-size-15), var(--credit) * 21);
+  --font-size-credit-act: max(var(--font-size-15), var(--credit) * 20);
+  --font-size-credit-note: max(var(--font-size-14), var(--credit) * 17);
+  --weight-credit: 620;
 
   /* Type. Half sizes of the old screens round down to these. */
   --font-family-ui: 'Pretendard Variable', Inter, 'Segoe UI', sans-serif;

@@ -7,7 +7,7 @@ import { motionReduced } from '../../parts/base.ts';
 export function changeKind(from: string, to: string) {
   if (!from || from === to) return '';
   const [left] = from.split('/'), [entered] = to.split('/');
-  // The settings globe keeps turning between its leaves.
+  // The settings names stay where they are while an item opens beside them.
   if (left === entered) return left === 'settings' ? '' : 'leaf';
   return left === 'home' ? 'dive' : entered === 'home' ? 'surface' : 'section';
 }

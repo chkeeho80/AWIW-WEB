@@ -145,7 +145,7 @@ export class OpenAiPage extends Leaf {
 
   render() {
     const reading = aiConnections.get(), view = openaiView({ reading, draft: this.#draft, busy: this.#busy });
-    if (view.state !== 'ready') return html`<div class="page">${aiHead(this.item)}<div class="body"><p class="say">${view.error?.message ?? tra('loading')}</p></div></div>`;
+    if (view.state !== 'ready') return html`<div class="page">${aiHead('headFar')}<div class="body"><p class="say">${view.error?.message ?? tra('loading')}</p></div></div>`;
     const openai = reading.data!.openai, draft = this.#draft!, can = openai.capabilities, runtime = openai.runtime;
     const evidence = view.facts, working = Boolean(this.#busy);
     const flowNote = { service: tra(evidence.discovery.confirmed ? 'flow-service-done' : 'flow-service-waiting'),
@@ -156,19 +156,25 @@ export class OpenAiPage extends Leaf {
     const tools = view.tools;
     const expiry = draft.expiry.mode;
     return html`<div class="page">
-      ${aiHead(this.item)}
-      <div class="body">
-      <div class="line end"><span class="headline ${help ? 'bad' : view.tone === 'ok' ? 'ok' : view.tone === 'bad' ? 'bad' : ''}" data-status>${statusOf(openai, sayAi(view.status))}</span>
-        <button type="button" class="act" data-action="guide" @click=${() => this.renderRoot.querySelector<OpenAiGuide>('awiw-openai-guide')!.show(view.key.saved)}>${tra('guide')}</button></div>
+      ${aiHead('headFar')}
+      ${row(tra('connection'), html`<p class="state"><span class="headline ${help ? 'bad' : view.tone === 'ok' ? 'ok' : view.tone === 'bad' ? 'bad' : ''}" data-status>${statusOf(openai, sayAi(view.status))}</span></p>
+      <div class="line">
+        <button type="button" class="act" data-action="refresh" ?disabled=${working} @click=${() => rereadAiConnections()}>${tra('refresh')}</button>
+        <button type="button" class="act" data-action="check" ?disabled=${view.check.disabled} @click=${() => this.#act('check')}>${tra('checkConnection')}</button>
+        <button type="button" class="act main" data-action="start" ?disabled=${view.start.disabled} @click=${() => this.#act('start')}>${tra('startTunnel')}</button>
+        <button type="button" class="act" data-action="stop" ?disabled=${view.stop.disabled} @click=${() => this.#act('stop')}>${tra('stop')}</button>
+        <button type="button" class="act" data-action="guide" @click=${() => this.renderRoot.querySelector<OpenAiGuide>('awiw-openai-guide')!.show(view.key.saved)}>${tra('guide')}</button>
+      </div>`)}
       ${flow(tra('flowLabel'), view.flow.map(step => ({ id: step.id, name: tra(`flow-${step.id}`), status: step.status as 'done' | 'active' | 'waiting', note: flowNote[step.id] })))}
       ${this.#feedback ? html`<p class=${this.#feedback.bad ? 'warn' : 'tell'} role="status">${this.#feedback.text}</p>` : ''}
       ${help ? html`<p class="warn" role="alert" data-auth>${help}</p>` : ''}
       ${!view.supported ? html`<p class="warn">${tra('unsupported')}</p>` : ''}
-      ${row(tra('installTitle'), install.installing
-        ? html`<awiw-progress heading=${tra('downloading')} value=${Math.round(percent)} max="100" bar-label=${tra('downloading')}></awiw-progress>`
-        : html`<div class="line"><span class="big" data-installed>${install.installed ? install.version ? tra('installedVersion', { version: install.version }) : tra('installed')
-            : openai.client.downloadBytes ? tra('officialClient', { size: Math.round(openai.client.downloadBytes / 1048576) }) : tra('installClient')}</span>
-          <button type="button" class="act" data-action="install" ?disabled=${!install.install.shown || install.install.disabled} @click=${() => this.#act('install')}>${tra('installClient')}</button></div>`)}
+      ${'available' in tools
+        ? toggle('app-use', tra('mayDoAll'), `${tra('fullAppBrief')} ${openai.toolPermissions ? tra('savedTools', { count: count(openai.toolPermissions.toolCount ?? openai.toolCount), current: currentTools(openai) }) : ''}`, draft.capabilities.includes('app-use'), working,
+          on => this.#edit({ capabilities: on ? ['app-use'] : openai.toolPermissions!.selected.includes('app-use') ? [] : openai.toolPermissions!.selected }), [tra('allOfAwiw'), tra('lookOnly')])
+        : toggle('image', tra('mayDoAll'), `${tra('imageOn')} · ${tra('imageOff')}`, draft.image, working || !can.imageGenerationUpdate, on => this.#edit({ image: on }))}
+      ${toggle('remember', tra('rememberKey'), tra('rememberBrief'), draft.remember, working || !can.credentialStorageUpdate || view.key.storageLocked, on => this.#edit({ remember: on }))}
+        ${toggle('startup', tra('autoStart'), tra('autoStartBrief'), draft.startup, working || !can.startupUpdate || !draft.remember, on => this.#edit({ startup: on }))}
       ${row(tra('keyTitle'), html`<div class="fields">
           <label class="field box">${tra('tunnelId')}<input id="tunnel-id" autocomplete="off" spellcheck="false" placeholder="tunnel_…" .value=${draft.tunnelId} ?disabled=${view.key.locked}
             @input=${(event: Event) => this.#edit({ tunnelId: (event.target as HTMLInputElement).value })}></label>
@@ -183,25 +189,17 @@ export class OpenAiPage extends Leaf {
           ${expiry === 'date' ? html`<label class="field box">${tra('expiryDate')}<input id="expiry-date" type="date" .value=${draft.expiry.date ?? ''} ?disabled=${working}
             @input=${(event: Event) => this.#edit({ expiry: { mode: 'date', date: (event.target as HTMLInputElement).value }, expiryEdited: true })}></label>` : ''}</div>`
           : html`<span class="dim">${tra('expiryRestart')}</span>`}
-        <small class="note">${tra('expiryHelp')}</small>
-        ${toggle('remember', tra('rememberKey'), tra('rememberBrief'), draft.remember, working || !can.credentialStorageUpdate || view.key.storageLocked, on => this.#edit({ remember: on }))}
-        ${toggle('startup', tra('autoStart'), tra('autoStartBrief'), draft.startup, working || !can.startupUpdate || !draft.remember, on => this.#edit({ startup: on }))}
-        <div class="line">
+        <small class="note">${tra('expiryHelp')}</small>`)}
+      ${row(tra('settingsTitle'), html`<div class="line">
           <button type="button" class="act main" data-action="save" ?disabled=${view.save.disabled} @click=${() => this.#save()}>${tra('saveConnection')}</button>
           ${view.removeKey.shown ? html`<button type="button" class="act" data-action="remove-key" ?disabled=${view.removeKey.disabled} @click=${() => this.#removeKey()}>${tra('removeKey')}</button>` : ''}
           ${view.changed.length ? html`<span class="dim" data-changed=${view.changed.join(' ')}>${tra('unsaved')}</span>` : ''}
         </div>`)}
-      ${row(tra('permissions'), 'available' in tools
-        ? toggle('app-use', tra('fullApp'), tra('fullAppBrief'), draft.capabilities.includes('app-use'), working,
-          on => this.#edit({ capabilities: on ? ['app-use'] : openai.toolPermissions!.selected.includes('app-use') ? [] : openai.toolPermissions!.selected }))
-        : toggle('image', tra('imageOn'), tra('imageOff'), draft.image, working || !can.imageGenerationUpdate, on => this.#edit({ image: on })),
-        openai.toolPermissions ? tra('savedTools', { count: count(openai.toolPermissions.toolCount ?? openai.toolCount), current: currentTools(openai) }) : null)}
-      <div class="line actions">
-        <button type="button" class="act" data-action="refresh" ?disabled=${working} @click=${() => rereadAiConnections()}>${tra('refresh')}</button>
-        <button type="button" class="act" data-action="check" ?disabled=${view.check.disabled} @click=${() => this.#act('check')}>${tra('checkConnection')}</button>
-        <button type="button" class="act main" data-action="start" ?disabled=${view.start.disabled} @click=${() => this.#act('start')}>${tra('startTunnel')}</button>
-        <button type="button" class="act" data-action="stop" ?disabled=${view.stop.disabled} @click=${() => this.#act('stop')}>${tra('stop')}</button>
-      </div>
+      ${row(tra('installTitle'), install.installing
+        ? html`<awiw-progress heading=${tra('downloading')} value=${Math.round(percent)} max="100" bar-label=${tra('downloading')}></awiw-progress>`
+        : html`<div class="line"><span class="big" data-installed>${install.installed ? install.version ? tra('installedVersion', { version: install.version }) : tra('installed')
+            : openai.client.downloadBytes ? tra('officialClient', { size: Math.round(openai.client.downloadBytes / 1048576) }) : tra('installClient')}</span>
+          <button type="button" class="act" data-action="install" ?disabled=${!install.install.shown || install.install.disabled} @click=${() => this.#act('install')}>${tra('installClient')}</button></div>`)}
       ${row(tra('status'), html`${facts([
         { label: tra('process'), value: runtime.pid ? tra('running', { pid: runtime.pid }) : tra('notRunning') },
         { label: tra('tunnel'), value: remoteLabel(openai) },
@@ -210,7 +208,7 @@ export class OpenAiPage extends Leaf {
         { label: tra('expiryFact'), value: expiryLine(evidence.expiry) },
         { label: tra('lastChecked'), value: evidence.checkedAt ? when(evidence.checkedAt) : tra('notChecked') },
       ], tra('unknown'), 'large')}`, tra('hostHelp'))}
-      <div class="row"><details class="more"><summary>${tra('guide')}</summary>
+      <details class="more"><summary>${tra('guide')}</summary>
         <small class="note">${tra('helpTunnel')}</small>
         <div class="links"><a href=${TUNNELS} target="_blank" rel="noopener noreferrer">${tra('openTunnels')}</a>
           <a href=${KEYS} target="_blank" rel="noopener noreferrer">${tra('openKeys')}</a>
@@ -220,8 +218,7 @@ export class OpenAiPage extends Leaf {
         <div class="links"><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">${tra('openChatgpt')}</a>
           <a href="https://developers.openai.com/plugins/deploy/connect-chatgpt" target="_blank" rel="noopener noreferrer">${tra('pluginGuide')}</a></div>
         <small class="note">${tra('helpOverview')}</small><small class="note">${tra('helpStorage')}</small><small class="note">${tra('helpStartup')}</small>
-      </details></div>
-      </div>
+      </details>
       <awiw-openai-guide></awiw-openai-guide>
     </div>`;
   }

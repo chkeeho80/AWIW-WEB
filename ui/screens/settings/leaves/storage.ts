@@ -8,11 +8,11 @@ import { emptyTrash, findOwnerless, moveOwnerless, restoreBatch, storageCleanup 
 import { failureOf } from '../../../data/live.ts';
 import { getLocale } from '../../../../shared/i18n.js';
 import { storageView } from '../view.ts';
-import { Leaf, head, row } from '../rows.ts';
+import { Leaf, row } from '../rows.ts';
 import { count, say, size, tr, when } from '../text.ts';
 
 const named = (item: { labelEn: string; labelKo: string }) => getLocale() === 'ko' ? item.labelKo : item.labelEn;
-const amount = (files: number, bytes: number) => files ? `${count(files)} · ${size(bytes)}` : tr('none');
+const amount = (files: number, bytes: number) => files ? html`${size(bytes)} <span class="dim">${tr('files', { count: count(files) })}</span>` : html`<span class="dim">${tr('none')}</span>`;
 type Action = 'find' | 'move' | 'restore' | 'empty' | 'empty-all';
 const reasonOf = (reason: string) => ['ownerless', 'deleted-video-work', 'deleted-canvas'].includes(reason) ? tr(`reason-${reason}`) : /^deleted-/.test(reason) ? tr('reason-deleted') : reason;
 
@@ -28,6 +28,8 @@ export class StoragePage extends Leaf {
       if (value.error && value.error !== this.#failureShown) { this.#failureShown = value.error; this.context.toast(value.error.message, { kind: 'error' }); }
       this.requestUpdate();
     });
+    // the list reads it once; the page shows it as it is now
+    if (storageCleanup.get().data) storageCleanup.nudge();
   }
   disconnectedCallback() { super.disconnectedCallback(); this.#watching?.(); }
 
@@ -54,31 +56,29 @@ export class StoragePage extends Leaf {
 
   render() {
     const view = storageView({ reading: storageCleanup.get(), busy: this.#busy, asking: this.#asking });
-    if (view.state !== 'ready') return html`<div class="page">${head(0, tr('item-storage'))}<p class="say">${view.error?.message ?? tr('measuring')}</p></div>`;
+    if (view.state !== 'ready') return html`<div class="page"><p class="say">${view.error?.message ?? tr('measuring')}</p></div>`;
     const button = (action: Action, label: string, disabled: boolean, batchId = '', danger = false) => html`
       <button type="button" class="act ${danger ? 'danger' : ''}" data-action=${action} ?disabled=${disabled} @click=${() => void this.#act(action, batchId)}>${label}</button>`;
     const auto = view.lastAuto;
     return html`<div class="page">
-      ${head(0, tr('item-storage'))}
       <p class="say">${tr('storageSay').split(/\{(auto|asked)\}/).map((part, index) => index % 2 ? html`<b>${tr(part === 'auto' ? 'storageAuto' : 'storageAsked')}</b>` : part)}</p>
       ${view.task ? html`<p class="tell" role="status">${view.task.values ? tr('taskProgress', { task: tr(view.task.key), ...view.task.values }) : say(view.task)}</p>` : ''}
       ${view.failure ? html`<p class="warn" role="alert">${view.failure}</p>` : ''}
-      <p class="group sub">${tr('byThemselves')}</p>
-      ${view.caches.map(cache => row(named(cache), html`${size(cache.bytes)} <span class="dim">${tr('capOf', { size: size(cache.capBytes) })}</span>`, tr('capNote')))}
-      ${view.logs.map(log => row(named(log), amount(log.files, log.bytes), tr('logsNote', { days: view.keepDays.logs })))}
-      ${row(tr('lastAuto'), auto ? `${when(auto.at)} · ${auto.freed ? tr('freed', { size: size(auto.freed) }) : tr('nothingFreed')}` : tr('notYet'), auto?.errors.length ? auto.errors.join(' · ') : null)}
-      <p class="group sub">${tr('workingCopies')}</p>
+      ${view.caches.map((cache, index) => row(named(cache), html`${size(cache.bytes)} <span class="dim">${tr('capOf', { size: size(cache.capBytes) })}</span>`, index === view.caches.length - 1 ? tr('capNote') : null, 'fact'))}
+      ${view.logs.map((log, index) => row(named(log), amount(log.files, log.bytes), index === view.logs.length - 1 ? tr('logsNote', { days: view.keepDays.logs }) : null, 'fact'))}
+      ${row(tr('lastAuto'), html`<span class="dim">${auto ? `${when(auto.at)} · ${auto.freed ? tr('freed', { size: size(auto.freed) }) : tr('nothingFreed')}` : tr('notYet')}</span>`, auto?.errors.length ? auto.errors.join(' · ') : null, 'fact')}
+      <div class="apart">
       ${view.copies.map(store => row(named(store), html`${amount(store.files, store.bytes)}${store.found ? html` <span class=${store.found.count ? 'good' : 'dim'}>· ${store.found.error ? tr('unreadStore')
         : tr('ownerlessFound', { count: count(store.found.count), size: size(store.found.bytes) })}</span>` : ''}`,
-        store.found?.recent ? tr('recentStay', { count: count(store.found.recent), days: view.keepDays.copiesOlderThan, size: size(store.found.recentBytes ?? 0) }) : null))}
+        store.found?.recent ? tr('recentStay', { count: count(store.found.recent), days: view.keepDays.copiesOlderThan, size: size(store.found.recentBytes ?? 0) }) : null, 'fact'))}
       ${row(tr('ownerless'), html`<div class="line">${button('find', tr('find'), view.find.disabled)}${view.move ? button('move', tr('move', { count: count(view.move.count), size: size(view.move.bytes) }), view.move.disabled) : ''}</div>`,
         view.found ? view.found.count ? tr('foundAt', { at: when(view.found.at) }) : tr('foundNone') : tr('ownerlessHelp', { days: view.keepDays.copiesOlderThan }))}
-      <p class="group sub">${tr('cleanupTrash')}</p>
+      </div><div class="apart">
       ${view.batches.length ? view.batches.map(batch => row(when(batch.createdAt), html`<div class="line"><span>${tr('batchLine', { reason: reasonOf(batch.reason), count: count(batch.items), size: size(batch.bytes) })}</span>
         ${button('restore', tr('putBack'), batch.disabled, batch.id)}${button('empty', tr('deleteNow'), batch.disabled, batch.id, true)}</div>`, tr('deletedOn', { at: when(batch.deleteAfter) })))
-        : row(tr('batches'), tr('empty'))}
-      ${view.emptyAll ? row(tr('allBatches'), button('empty-all', tr('deleteAll', { size: size(view.emptyAll.bytes) }), view.emptyAll.disabled, '', true)) : ''}
-      <awiw-question danger yes-label=${tr('deleteForGood')} no-label=${tr('keep')} text=${view.question ? say(view.question) : ''}></awiw-question>
+        : row(tr('cleanupTrash'), html`<span class="dim">${tr('empty')}</span>`, null, 'fact')}
+      ${view.emptyAll ? row(tr('allBatches'), button('empty-all', tr('deleteAll', { size: size(view.emptyAll.bytes) }), view.emptyAll.disabled, '', true)) : ''}</div>
+    <awiw-question danger yes-label=${tr('deleteForGood')} no-label=${tr('keep')} text=${view.question ? say(view.question) : ''}></awiw-question>
     </div>`;
   }
 }
