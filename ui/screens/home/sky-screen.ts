@@ -18,6 +18,7 @@ import {Memory} from './memory.ts';
 import './player.ts';
 import type {Heard} from './player.ts';
 import {textPoints} from './points.ts';
+import {bodyOf,loudnessOf} from './sounds.ts';
 import {Sky,type Item} from './sky.ts';
 import {skyStyle} from './sky-style.ts';
 import {dayLabel,fullDate,modelName,tr} from './text.ts';
@@ -211,9 +212,10 @@ export class HomeSky extends LitElement {
     this.view=entry;this.viewing=true;this.opened++;
   }
   /** A sound grows out of its place in the sky; its whole text or lyrics follow once they are read. */
-  private listen(item:Item){
-    const {body,loudness,assetId,kind,says='',lyrics}=item,{signal}=this.life;
-    if(!body||!loudness)return;
+  private async listen(item:Item){
+    const {assetId,kind,says='',lyrics}=item,{signal}=this.life,asked=this.opened;
+    const loudness=item.loudness??=await loudnessOf(item,signal),body=item.body??bodyOf(item,loudness,this.lights);
+    if(signal.aborted||this.opened!==asked)return;
     this.open(item,{body,loudness,line:says,lyrics,from:item.seen});
     const add=(more:Partial<Heard>)=>{if(this.sky!.heard===item)this.heard={...this.heard!,...more};};
     if(kind==='voice')void getTrack(assetId,signal).then(track=>add({line:soundWords(track)||says})).catch(()=>{});
@@ -286,7 +288,7 @@ export class HomeSky extends LitElement {
     return html`<div class="sky ${making.draft?'adjusting':''}" @wheel=${this.wheel}>
       <canvas class="stars"></canvas>
       <div class="items">${repeat(sky?.items??[],item=>item.assetId,item=>html`<button type="button" class="item ${item.kind} ${item.joined?'joined':''}"
-          aria-label=${item.says||item.idea||item.name||item.day} @click=${()=>isSound(item.kind)?this.listen(item):this.open(item)}>
+          aria-label=${item.says||item.idea||item.name||item.day} @click=${()=>isSound(item.kind)?void this.listen(item):this.open(item)}>
           ${isSound(item.kind)?html`<span class="sound"></span>`:html`<img src=${thumbnail(item.assetId)} alt="" loading="lazy" decoding="async">`}
           <span class="caption">${this.caption(item)}</span></button>`)}${
         memory?html`<button type="button" class="item memory ${memory.near?'':'star'}" aria-label=${tr('memory')} @click=${()=>this.touchMemory(memory)}>

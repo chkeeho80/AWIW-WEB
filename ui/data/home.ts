@@ -44,7 +44,7 @@ const mediaKind=(row:{kind?:string;mediaType?:string;audioKind?:string}):SkyEntr
   (row.kind==='image'?'image':SOUNDS[row.audioKind||'']||row.mediaType||row.kind||'image') as SkyEntry['kind'];
 /** What the library knows of a sound; nothing for a picture. */
 const soundOf=(row?:Row):Pick<SkyEntry,'says'|'by'|'seconds'>|undefined=>row?.audioCreation&&
-  {says:row.title||row.audioCreation.hook,by:[row.name,row.audioCreation.description].join(' '),seconds:row.duration};
+  {says:row.title||row.audioCreation.hook?.replace(/[,،、]$/,''),by:[row.name,row.audioCreation.description].join(' '),seconds:row.duration};
 const fromLibrary=(row:Row):SkyEntry=>({assetId:row.id,kind:mediaKind(row),idea:'',model:row.audioCreation?.model||'',at:row.modified,fromHome:false,name:row.name||row.file||'',...soundOf(row)});
 
 /** The results of the sky, newest first: what Home made, then the library a page at a time until it runs out. */
