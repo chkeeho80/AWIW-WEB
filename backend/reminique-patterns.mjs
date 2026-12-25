@@ -1,3 +1,4 @@
+import { tempoBand, durationBand } from './reminique-intent.mjs';
 import { localDateKey } from '../shared/local-day.js';
 import { receiptKey } from './reminique-keys.mjs';
 import { dayVote, evidenceSources } from './reminique-evidence.mjs';
@@ -39,13 +40,13 @@ function describe(type,info) {
       Number.isFinite(settings.fps) && settings.fps>0 ? settings.frames/settings.fps : info.seconds;
     if (Number.isFinite(seconds) && seconds>0) {
       const rounded=Math.round(seconds);
-      values.duration=rounded<=6?'short':rounded<=10?'mediumLength':'long';
+      values.duration=durationBand(rounded);
     }
   } else if (type==='image') {
     values.imageShape=direction(info.width,info.height);
   } else if (type==='sound' && info.kind!=='voice' && info.kind!=='radio') {
     const bpm=settings.bpm;
-    if (Number.isFinite(bpm) && bpm>0) values.tempo=bpm<90?'slow':bpm<130?'moderate':'fast';
+    if (Number.isFinite(bpm) && bpm>0) values.tempo=tempoBand(bpm);
   }
   return values;
 }

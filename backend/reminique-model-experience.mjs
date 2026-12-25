@@ -1,5 +1,6 @@
 import { useContext } from './reminique-use-context.mjs';
 import { reviewCreation } from './reminique-choice-advisor.mjs';
+import { settingReview } from './reminique-setting-review.mjs';
 import { reviewText, audioMeaningPlan, meaningPlan, judgeCreationMemory, decisionKey } from './reminique-creation-meaning.mjs';
 import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
 import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
@@ -466,7 +467,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
         if(pace.pace==='manual')return;
         try{
           const choice=await directions.home(draft.prompt,useContext('voice',idea,blocked));
-          if(choice&&scope===voiceChoiceScope()&&pace.paceRevision===reference.readPace().paceRevision&&choice.english!==draft.instruction)return choice.english;
+          if(choice&&settingReview('voice',idea).offers('instruction',choice.english)&&scope===voiceChoiceScope()&&pace.paceRevision===reference.readPace().paceRevision&&choice.english!==draft.instruction)return choice.english;
         }catch{ /* Keep the original draft if voice evidence is offline. */ }
       };
       finish.audioSuggestion=async (draft,task)=>{
@@ -481,7 +482,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
           const decision=await judgeCreationMemory({kind,plan,active,paceRevision:record.paceRevision,
             candidates:()=>recentCandidates(kind,scope,plan),source:()=>workMedia().audioSource?.(),
             read:scene=>audioValue(kind,scene,record.conditions)});
-          if(!decision||!active()||decision.value===draft[field])return;
+          if(!decision||!active()||decision.value===draft[field]||!settingReview(kind,idea).offers(field,decision.value))return;
           const {scene,value}=decision;
           pending.delete(id);
           draft[key]='meaning:'+id;

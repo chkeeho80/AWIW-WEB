@@ -4,8 +4,8 @@ import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionHints } from './reminique-expression.mjs';
 import { useSuggestions } from './reminique-use-patterns.mjs';
 import { linkedRunSql, setupResultFeedback } from './reminique-result-feedback.mjs';
-import { knownSettings, setupEditUnits, combinationReader, conditionalEdits } from './reminique-combinations.mjs';
-import { automaticTopics, duration } from './reminique-intent.mjs';
+import { settingText, knownSettings, setupEditUnits, combinationReader, conditionalEdits } from './reminique-combinations.mjs';
+import { settingReview } from './reminique-setting-review.mjs';
 import { alignShot } from './reminique-picture.mjs';
 import { HOME_VOICES } from './home-media.mjs';
 import { peopleScenes, sceneFor } from './reminique-scene.mjs';
@@ -48,15 +48,6 @@ export function allowed(kind,key,blocked){
   if(blocked.has('legacyEdits')||blocked.has(controls[kind][key]))return false;
   if(key==='seconds'&&blocked.has('legacySeconds'))return false;
   return key!=='shape'||!blocked.has(kind==='image'?'pickedImage':'pickedVideo');
-}
-
-// A stated duration or tempo band can still leave an exact value open.
-// Never contradict a constraint already applied by the workspace.
-function compatible(topic,prior,value){
-  if(prior==null)return true;
-  if(topic==='duration')return prior===(value<=6?'short':value<=10?'mediumLength':'long');
-  if(topic==='tempo')return prior===(value<90?'slow':value<130?'moderate':'fast');
-  return false;
 }
 
 export function setupManualEdits(db){
@@ -313,7 +304,6 @@ export function editHistory(db,blocked,now,filterKind,filterScene,project,known=
     ...(confirmed.length?{combinations:confirmed}:{})};
 }
 
-const unquoted=idea=>idea.replace(/"[^"]*"|“[^”]*”|‘[^’]*’|「[^」]*」/g,' ');
 const controlTopic=topic=>topic==='pickedVideo'?'direction':topic==='pickedImage'?'imageShape':topic;
 
 // Resolve competing observations before they become both writer instructions
@@ -333,7 +323,7 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
   if(!items.some(item=>!item.stated&&fields.includes(controlTopic(item.topic))))return items;
   const scene=preferenceContext(kind,idea);
   if(!scene)return items;
-  const text=unquoted(idea);
+  const text=settingText(idea);
   const {manualEdits}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea),readUses);
   const reserved=new Set();
   for(const row of manualEdits){
@@ -350,11 +340,10 @@ export function preferManualEdits(db,blocked,now,idea,medium,items,topics,readUs
 // A fresh composer has no writer draft or output receipt. Return only
 // the matching coded choices, never evidence, prompts or other scenes.
 export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fixed={},readUses,includeExpressions=false,edits=[],meaning){
-  const text=unquoted(idea);
-  const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
+  const review=settingReview(kind,idea,fixed);
   const scene=preferenceContext(kind,idea);
   if(!scene)return [];
-  const known=knownSettings(kind,idea,fixed);
+  const known=review.known;
   const direct=editHistory(db,blocked,now,kind,scene,project,known,readUses);
   // A hold, correction, weak or competing pattern in the actual context
   // must not become permission to seek a different answer elsewhere.
@@ -364,13 +353,12 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
   const choices=[];
   for(const {field,topic,value,state} of manualEdits){
     if(meaning&&state!=='observed')continue;
-    if(Object.hasOwn(fixed,field)||value===undefined||!allowed(kind,field,blocked))continue;
-    if(field!=='voice'&&!open.has(field==='seconds'?'duration':topic))continue;
-    if(!compatible(topic,stated[topic],value))continue;
+    if(!allowed(kind,field,blocked))continue;
+    if(!review.offers(field,value,topic,stated[topic]))continue;
     choices.push({field,value,automatic:field!=='voice'&&style==='quiet'&&!state});
   }
   if(kind==='image'&&includeExpressions&&!meaning&&allowed(kind,'shape',blocked)&&!blocked.has('medium')&&
-      !Object.hasOwn(fixed,'shape')&&open.has('imageShape')&&stated.imageShape==null&&
+      review.open('shape','imageShape')&&stated.imageShape==null&&
       !manualEdits.length&&!direct.editOutcomes.length&&!direct.usePatterns.length){
     const shape=edits.find(row=>row.field==='imageShape'&&row.state==='suggest');
     if(shape)choices.push({field:'shape',value:shape.value,automatic:false});
@@ -385,12 +373,12 @@ export function composerChoices(db,blocked,now,kind,idea,stated,style,project,fi
 export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUses,original=false){
   const kind=proposal.kind||'image';
   if(!Object.hasOwn(controls,kind))return;
-  const text=unquoted(idea);
   const scene=preferenceContext(kind,idea);
   if(!scene)return;
   const values={},validationOnly={},patch={},suggestions={};
-  const open=automaticTopics(['imageShape','direction','duration','sound','tempo'],text);
-  const {manualEdits:history,expressionPatterns}=editHistory(db,blocked,now,kind,scene,undefined,knownSettings(kind,idea),readUses);
+  const review=settingReview(kind,idea);
+  const {text}=review;
+  const {manualEdits:history,expressionPatterns}=editHistory(db,blocked,now,kind,scene,undefined,review.known,readUses);
   for(const [field,topic] of Object.entries(controls[kind])){
     // A blank BPM control is editable too, including when tempo is excluded.
     if(!valid(kind,field,proposal[field])&&!(field==='bpm'&&proposal.bpm==null))continue;
@@ -401,9 +389,8 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
       continue;
     }
     if(field==='seconds'&&kind==='music'&&proposal.lyrics?.trim())continue;
-    if(field==='seconds'&&duration.test(text))continue;
     if(field==='voice'&&task?.task!=='home-voice')continue;
-    if(field!=='voice'&&!open.has(field==='seconds'?'duration':topic))continue;
+    if(!review.open(field,topic))continue;
     const prior=field==='generateAudio'?task?.localSound:task?.defaults?.[topic];
     if(prior==null&&checks.some(c=>c.topic===topic))continue;
     values[field]=proposal[field];
@@ -411,8 +398,7 @@ export function manualPlan(db,blocked,now,idea,proposal,checks,task,style,readUs
     // An unassisted draft has no writer to correct. Only offer a verified
     // pattern of repeat use and never inherit a writer's corrections.
     if(original&&row?.state!=='observed')continue;
-    if(row?.value===undefined||row.value===proposal[field]||!compatible(topic,prior,row.value))continue;
-    if(kind==='video'&&proposal.model==='minimax-h3'&&field==='seconds'&&row.value<5)continue;
+    if(row?.value===undefined||row.value===proposal[field]||!review.offers(field,row.value,topic,prior,proposal.model))continue;
     if(style==='suggest'||row.state)suggestions[field]=row.value;
     else patch[field]=row.value;
   }
