@@ -107,7 +107,7 @@ export function musicSettings(s:MusicSession,pick:()=>void,models:ModelPicker){
       <details class="files"><summary><small>${k('파일','File')}</small><span>${d.checkpoint||'—'}</span></summary>
         <div class="pick">${menu('checkpoint',tr('engineCheckpoint',{engine:musicRecipeName(d.recipeId)}),r?.models||[],d.checkpoint,id=>{s.ctx.workControls.invalidate();d.checkpoint=id;s.change()})}</div></details></section>
     <section data-section="style"><div class="line"><small>${k('소리','Sound')}</small>${custom?nothing:html`${sound('instruments',tr('sound_instruments'))}${sound('tempo',k('빠르기','Pace'))}`}${sound('vocals',tr('sound_vocals'))}</div>
-      <details><summary><small>${k('소리 설명','In words')}</small><span>${raw||tr('stylePlaceholder')}</span></summary>
+      <details><summary><small>${k('소리 설명','In words')}</small><span>${raw||k('문장에서 느낌을 고르면 채워져요','Filled in when you choose a sound in the sentence')}</span></summary>
         <textarea data-work-writing data-cm-field="style" maxlength=${L?.styleMaxLength||10000} aria-label=${tr('style')} placeholder=${tr('stylePlaceholder')}
           .value=${live(raw)} @input=${(e:Event)=>{w.styleLocked=!!input(e).value.trim();s.setStyle(input(e).value)}}></textarea>
         ${generated!==raw?html`<p class="inset" data-cm-style-preview>${k('보내는 글','What is sent')} · ${generated}</p>`:nothing}

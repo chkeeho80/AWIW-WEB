@@ -59,7 +59,7 @@ Vocal direction: ${n}.`}function Oi(s,e){let t=Q.vocals[s.vocals]||e;return s.vo
       <details class="files"><summary><small>${d("파일","File")}</small><span>${i.checkpoint||"—"}</span></summary>
         <div class="pick">${Me("checkpoint",l("engineCheckpoint",{engine:K(i.recipeId)}),r?.models||[],i.checkpoint,h=>{s.ctx.workControls.invalidate(),i.checkpoint=h,s.change()})}</div></details></section>
     <section data-section="style"><div class="line"><small>${d("소리","Sound")}</small>${a?y:u`${b("instruments",l("sound_instruments"))}${b("tempo",d("빠르기","Pace"))}`}${b("vocals",l("sound_vocals"))}</div>
-      <details><summary><small>${d("소리 설명","In words")}</small><span>${m||l("stylePlaceholder")}</span></summary>
+      <details><summary><small>${d("소리 설명","In words")}</small><span>${m||d("문장에서 느낌을 고르면 채워져요","Filled in when you choose a sound in the sentence")}</span></summary>
         <textarea data-work-writing data-cm-field="style" maxlength=${o?.styleMaxLength||1e4} aria-label=${l("style")} placeholder=${l("stylePlaceholder")}
           .value=${T(m)} @input=${h=>{n.styleLocked=!!G(h).value.trim(),s.setStyle(G(h).value)}}></textarea>
         ${p!==m?u`<p class="inset" data-cm-style-preview>${d("보내는 글","What is sent")} · ${p}</p>`:y}
@@ -162,7 +162,7 @@ Vocal direction: ${n}.`}function Oi(s,e){let t=Q.vocals[s.vocals]||e;return s.vo
   .tracks:has(.track:is(:hover,:focus-visible)) {padding-bottom:0}
   .track {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:0 10px;width:100%;padding:10px 18px;text-align:left;transition:translate .5s var(--ease-motion)}
   .track b {font-size:var(--font-size-music-title);font-weight:700;letter-spacing:-.04em;line-height:1.25;color:color-mix(in srgb,var(--create-paper) 74%,transparent);transition:color .3s}
-  .track>span {color:var(--create-muted);font-size:var(--font-size-13);opacity:0;transition:opacity .3s}
+  .track>span {white-space:nowrap;color:var(--create-muted);font-size:var(--font-size-13);opacity:0;transition:opacity .3s}
   .track q {grid-column:1/-1;color:var(--tint);font:var(--font-size-music-pen)/0 var(--font-family-notebook);opacity:0;transition:line-height .5s var(--ease-motion),opacity .35s}
   :is(.track,.title,.tips) q {quotes:none}
   .tracks:is(:hover,:focus-within) b {color:color-mix(in srgb,var(--create-paper) 34%,transparent)}

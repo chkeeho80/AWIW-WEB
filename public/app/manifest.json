@@ -2609,11 +2609,11 @@
     },
     {
       "path": "ui/screens/create-music/settings.ts",
-      "sha256": "f4880180a3122f9d3967103d5937c9047b86fd6a46619af313f289dd93dcf90d"
+      "sha256": "f684a07690c49d87b01d0bb4dbc074bdea458525f0632a05c23ee387c650784a"
     },
     {
       "path": "ui/screens/create-music/styles.ts",
-      "sha256": "5cd8ca919ff550458c2df24d94f6af443aa0110c07d4783d18190708d9631be9"
+      "sha256": "bfb3a44ce23fd0d837863a158e132fe1a7be19a888b68903583db3004d7f14a6"
     },
     {
       "path": "ui/screens/create-music/words.ts",
@@ -3552,7 +3552,7 @@
     {
       "path": "public/app/app.js",
       "size": 251570,
-      "sha256": "db3b0a71f4ac9ab3a369ef11f2d7899b97cf9d7a7698f1a4752db610fc41cdbc"
+      "sha256": "19d943f83391d849610f2d69efd17b506b99c4a27ef4364ad32bc0909de3a62a"
     },
     {
       "path": "public/app/chunks/asset-picker-X76SR7BY.js",
@@ -4165,9 +4165,9 @@
       "sha256": "6ad615a93cd96fbda9b226e88813f14a178a98931f524f4e493b40078d5de63d"
     },
     {
-      "path": "public/app/chunks/create-music-SOLDIUJW.js",
-      "size": 158823,
-      "sha256": "54e17bc001101f91acd4fe56e450d568eef092c7f7e47871451d5d29d6fad757"
+      "path": "public/app/chunks/create-music-5P7QUIMM.js",
+      "size": 158923,
+      "sha256": "19278abd6c6380141ca7a5246b5496f35cec2f4a2c887130b894938332fec10f"
     },
     {
       "path": "public/app/chunks/create-video-PB4LSPT4.js",
@@ -4381,7 +4381,7 @@
     "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-KB67J5Z5.js",
     "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-YDWKBN3C.js",
     "/ui/screens/create-motion/index.ts": "/public/app/chunks/create-motion-Z3KJ6VE4.js",
-    "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-SOLDIUJW.js",
+    "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-5P7QUIMM.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-PB4LSPT4.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-EUCGG5O5.js",
     "/ui/screens/director/index.ts": "/public/app/chunks/director-L6F42GVX.js",

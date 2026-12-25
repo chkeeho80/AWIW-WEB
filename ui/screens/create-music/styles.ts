@@ -45,7 +45,7 @@ export const musicStylesheet=css`
   .tracks:has(.track:is(:hover,:focus-visible)) {padding-bottom:0}
   .track {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:0 10px;width:100%;padding:10px 18px;text-align:left;transition:translate .5s var(--ease-motion)}
   .track b {font-size:var(--font-size-music-title);font-weight:700;letter-spacing:-.04em;line-height:1.25;color:color-mix(in srgb,var(--create-paper) 74%,transparent);transition:color .3s}
-  .track>span {color:var(--create-muted);font-size:var(--font-size-13);opacity:0;transition:opacity .3s}
+  .track>span {white-space:nowrap;color:var(--create-muted);font-size:var(--font-size-13);opacity:0;transition:opacity .3s}
   .track q {grid-column:1/-1;color:var(--tint);font:var(--font-size-music-pen)/0 var(--font-family-notebook);opacity:0;transition:line-height .5s var(--ease-motion),opacity .35s}
   :is(.track,.title,.tips) q {quotes:none}
   .tracks:is(:hover,:focus-within) b {color:color-mix(in srgb,var(--create-paper) 34%,transparent)}
