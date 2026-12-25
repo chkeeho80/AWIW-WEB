@@ -22,7 +22,7 @@ import {MotionSession,type MotionContext,type InputMethod,type Role} from '../..
 import {motionStyles} from './styles.ts';
 import {motionSettings} from './settings.ts';
 import {MotionWords} from './words.ts';
-import {FilmSearch} from './stock.ts';
+import {MotionFind} from './find.ts';
 import {actions,takes,transport} from './results.ts';
 import {frame,notice,trim} from './stage.ts';
 import {MotionStage} from './player.ts';
@@ -35,19 +35,21 @@ class CreateMotion extends LitElement{
   private stage!:MotionStage;
   private rest=new ComposerRest(()=>this.requestUpdate());
   private words!:MotionWords;
-  private stock=new FilmSearch();
+  private find!:MotionFind;
   private get root(){return this.shadowRoot!}
   private refresh=()=>{this.requestUpdate();return this.updateComplete};
   session!:MotionSession;
   async start(ctx:MotionContext,restoreCurrent=false){
     this.deck=new SettingsDeck(this.root,this.refresh);
     const s=this.session=new MotionSession(ctx,this.refresh,()=>{
-      this.stage.clear();this.deck.open=false;this.words.open='';this.rest.settle(this.root);this.stock.reset();
+      this.stage.clear();this.deck.open=false;this.words.open='';this.rest.settle(this.root);this.find.reset();
     });
+    this.find=new MotionFind(this.root,s);
     this.words=new MotionWords(s,()=>{this.deck.open=false;this.rest.wake()},this.pick);
     this.stage=new MotionStage(this.root,s);
     this.root.addEventListener('keydown',event=>{
       const e=event as KeyboardEvent;
+      if(s.state.picker&&!e.isComposing){this.find.key(e);return}
       if(e.isComposing||e.key!=='Escape'||this.root.querySelector('dialog[open],:popover-open'))return;
       if(this.words.close())return;
       if(this.deck.open)this.deck.close();
@@ -57,7 +59,7 @@ class CreateMotion extends LitElement{
     await s.start(this.root,restoreCurrent);await this.updateComplete;
   }
   disconnectedCallback(){
-    this.stock.reset();this.stage?.clear();this.session?.dispose();super.disconnectedCallback();
+    this.find?.reset();this.stage?.clear();this.session?.dispose();super.disconnectedCallback();
   }
   protected willUpdate(){
     // The settings and the ways in unfold in the same place: what was opened last stays.
@@ -66,16 +68,13 @@ class CreateMotion extends LitElement{
   protected updated(){
     fitDials(this.root);
     if(!this.session)return;
-    const dialog=this.root.querySelector<HTMLDialogElement>('dialog.stock');
-    if(dialog&&!dialog.open)dialog.showModal();
-    if(!dialog)this.stock.reset();
+    this.find.update();
     this.stage.update();
   }
   private pick=(role:Role,method:InputMethod)=>{
     const s=this.session;
     if(s.locked)return;
-    if(method==='search'){void s.project.openStock('ref');return}
-    if(s.state.picker)s.project.closePicker();
+    if(method==='search'){this.deck.open=false;this.words.open='';void this.find.begin();return}
     if(method==='assets')void s.asset(role);
     else this.root.querySelector<HTMLInputElement>('[data-file="'+role+'"]')?.click();
   };
@@ -108,6 +107,7 @@ class CreateMotion extends LitElement{
     if(this.deck.open)this.deck.close();this.words.close();this.rest.settle(this.root);
   };
   private dock(){
+    if(this.session.state.picker)return html`<section class="dock" @pointermove=${followLight}>${this.find.tray()}${this.find.say()}</section>`;
     const s=this.session,p=s.project,v=s.state,step=p.stepNow(),running=v.takes.find(activeMotion);
     const resting=this.rest.resting((step==='result'||step==='running')&&!this.deck.open&&!this.words.open);
     return html`<section class="dock" @pointermove=${followLight} ?data-resting=${resting}>
@@ -127,7 +127,7 @@ class CreateMotion extends LitElement{
       ${job?.status==='done'?html`<div class="wash" aria-hidden="true">${keyed(job.id,html`<img src=${p.route('jobs/'+job.id+'/thumb')} alt="">`)}</div>`:nothing}
       ${this.menu.view(s.works,true,false,'motion')}
       <div class="viewport" @click=${this.fold}>
-        <div class="bench" data-cmw data-step=${step} data-view=${v.view}>
+        <div class="bench" data-cmw data-step=${step} data-view=${v.view} ?data-away=${!!v.picker} ?inert=${!!v.picker}>
           <div class="scene" data-cmw-scene aria-hidden="true"><i data-beam="ref"></i><i data-beam="base"></i><i class="cmw-floor"></i></div>
           ${takes(s,this.recentRail)}
           <header class="hello" data-cmw-box="hello" ?inert=${step!=='empty'}><h2>${tr(swap?'helloTitleSwap':'helloTitle')}</h2><p>${tr(swap?'helloHelpSwap':'helloHelp')}</p></header>
@@ -135,11 +135,11 @@ class CreateMotion extends LitElement{
           <canvas class="light" data-cmw-light aria-hidden="true"></canvas>
           ${result?html`${actions(s,job)}${job.status==='done'?keyed(job.id,transport(s,job,this.stage.seek)):nothing}`:trim(s,this.stage)}
         </div>
+        ${v.picker?this.find.view():nothing}
       </div>
       ${this.dock()}
       <awiw-comfy-off .engine=${v.env} .launcher=${()=>s.ctx.navigate?.('comfy','launcher')}></awiw-comfy-off>
       ${this.input('ref')}${this.input('base')}
-      ${v.picker?this.stock.view(s,v.picker,method=>this.pick('ref',method),this.refresh):nothing}
     </main>`;
   }
 }

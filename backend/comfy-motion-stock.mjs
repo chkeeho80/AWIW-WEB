@@ -20,11 +20,12 @@ export const STOCK_SITES = [
 ];
 const site = id => { const row = STOCK_SITES.find(item => item.id === id); if (!row) throw fail(400, 'Choose a stock video site.'); return row; };
 
+const korean = query => /[가-힣]/.test(query); // Asked in the site's own Korean, where it has one.
 // Each site's answer, turned into the same shape. `files` is every size the site offers, smallest first.
 const adapters = {
   pixabay: {
     async search(key, query, page, get) {
-      const data = await get(`https://pixabay.com/api/videos/?${new URLSearchParams({ key, q: query.slice(0, 100), page: String(page), per_page: '50', safesearch: 'true', video_type: 'film' })}`);
+      const data = await get(`https://pixabay.com/api/videos/?${new URLSearchParams({ key, q: query.slice(0, 100), page: String(page), per_page: '50', safesearch: 'true', video_type: 'film', ...(korean(query) ? { lang: 'ko' } : {}) })}`);
       return { total: data.totalHits || 0, items: (data.hits || []).map(hit => {
         const files = ['tiny', 'small', 'medium', 'large'].map(size => hit.videos?.[size]).filter(row => row?.url && row.width).map(row => ({ url: row.url, width: row.width, height: row.height, size: row.size || 0 }));
         return { id: String(hit.id), title: String(hit.tags || '').split(',').slice(0, 4).join(', '), tags: String(hit.tags || '').split(',').map(tag => tag.trim()).filter(Boolean),
@@ -42,7 +43,7 @@ const adapters = {
   },
   pexels: {
     async search(key, query, page, get) {
-      const data = await get(`https://api.pexels.com/videos/search?${new URLSearchParams({ query: query.slice(0, 100), page: String(page), per_page: '40' })}`, { Authorization: key });
+      const data = await get(`https://api.pexels.com/videos/search?${new URLSearchParams({ query: query.slice(0, 100), page: String(page), per_page: '40', ...(korean(query) ? { locale: 'ko-KR' } : {}) })}`, { Authorization: key });
       return { total: data.total_results || 0, items: (data.videos || []).map(hit => ({ id: String(hit.id), title: String(hit.url || '').split('/').filter(Boolean).pop()?.replace(/-\d+$/, '').replace(/-/g, ' ') || '', tags: [],
         page: hit.url, author: hit.user?.name || '', duration: hit.duration || 0, thumb: hit.image || '',
         files: (hit.video_files || []).filter(row => row.file_type === 'video/mp4' && row.link && row.width).sort((a, b) => a.width * a.height - b.width * b.height).map(row => ({ url: row.link, width: row.width, height: row.height })) })) };
@@ -126,7 +127,7 @@ export async function createMotionStock({ directory, fetch: fetchImpl = globalTh
     const n = Math.max(1, Math.min(10, Math.floor(Number(page) || 1))), cacheKey = `${id}:search:${words.toLowerCase()}:${n}`;
     const answer = recall(cacheKey) || remember(cacheKey, await adapters[id].search(key, words, n, get));
     for (const item of answer.items) remember(`${id}:item:${item.id}`, item);
-    return { site: id, query: words, page: n, total: answer.total, items: answer.items.map(item => ({ site: id, id: item.id, title: item.title, page: item.page, author: item.author, duration: item.duration,
+    return { site: id, query: words, page: n, total: answer.total, items: answer.items.map(item => ({ site: id, id: item.id, title: item.title, tags: item.tags, page: item.page, author: item.author, duration: item.duration,
       license: row.license, width: followFile(item)?.width || 0, height: followFile(item)?.height || 0, badges: listingBadges(item), hasPreview: Boolean(previewFile(item)) })) };
   }
   const item = (id, itemId) => { site(id); const found = recall(`${id}:item:${String(itemId)}`); if (!found) throw fail(410, 'Search again: this result is older than a day.'); return found; };

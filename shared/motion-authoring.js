@@ -4,9 +4,6 @@ const CHUNK = 81, STEP = 76;
 export const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
 export const LENGTHS = [3.4, 6.5, 9.7, 12.9, 16.0, 19.2, 22.4, 25.5, 28.7];
 export const SWAP_LENGTHS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 45, 60];
-// Stock sites have no length filter in their search; results carry their length, so it is filtered here.
-export const STOCK_LENGTHS = { short: [0, 15], mid: [15, 60], long: [60, Infinity] };
-export const STOCK_IDEAS = ['solo dance', 'hip hop dance', 'k-pop dance', 'street dance', 'contemporary dance', 'dance studio', 'full body dance'];
 export const BADGE = { solo: ['bSolo', 'ok'], group: ['bGroup', 'bad'], fullBody: ['bFull', 'ok'], partBody: ['bPart', 'warn'], far: ['bFar', 'bad'], face: ['bFace', 'ok'], noPerson: ['bNoPerson', 'bad'],
   aiMade: ['bAi', 'warn'], cg: ['bCg', 'bad'], graphic: ['bGraphic', 'bad'], silhouette: ['bSilhouette', 'warn'], side: ['bSide', 'warn'], back: ['bBack', 'warn'], fixedCamera: ['bFixed', 'ok'], movingCamera: ['bMoving', 'warn'],
   dance: ['bDance', 'ok'], long: ['bLong', 'ok'], short: ['bShort', 'warn'], faceGood: ['faceGood', 'ok'], faceSmall: ['faceSmall', 'warn'], noFace: ['noFace', 'bad'], maskReady: ['maskReady', 'ok'] };

@@ -172,11 +172,11 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   }
   const fromAsset=(kind,value)=>validMotionId(value?.assetId)&&attach(kind,value,value.asset);
   const useFile=(kind,file,signal)=>file&&attach(kind,file,null,signal);
-  function choose(kind, value) {
-    state.lastPicker = state.picker; state.picker = null;
+  function choose(kind, value, start = 0) {
+    if (state.picker) stock.closePicker();
     state.bench = true; delete state.measured[kind];
     if (kind === 'base') { state.base = value; state.look = null; lookAtBase(); }
-    else { state.ref = value; state.refLook = null; state.draft.start = 0; lookAtRef(); }
+    else { state.ref = value; state.refLook = null; moveStart(start); lookAtRef(); }
     edited(); paint();
   }
   async function lookAtBase() {
@@ -259,7 +259,8 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     catch(error){if(own===epoch)state.error=error.message}
     finally{if(own===epoch){state.stopping=false;poll();paint()}}
   }
+  const stock=motionStock({state,api,route,paint,toast,choose});
   return {state,file,hasHistory,applySnapshot,snapshot,start,dispose,route,wayCat,swapOn,usedSeconds,engineOff,recheck,hub,
     stepNow,aspects,lengths,duration,moveStart,number,segment,changeLength,remove,fromAsset,useFile,selectTake,removeTake,
-    make,reuse,stop,...motionStock({state,api,route,paint,toast,choose})};
+    make,reuse,stop,...stock};
 }

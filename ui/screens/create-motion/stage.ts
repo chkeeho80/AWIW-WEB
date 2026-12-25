@@ -6,7 +6,6 @@ import {BADGE,SHOWN,clock,motionSteps,estimateSeconds,estimateSwapSeconds} from 
 import {stageIcon} from '../../parts/create/stage.ts';
 import type {MotionSession,Role,InputMethod,Take} from '../../data/create-motion.ts';
 import type {MotionStage} from './player.ts';
-import {link} from './stock.ts';
 import {WAYS,glyph,wayName} from './words.ts';
 
 type Pick=(role:Role,method:InputMethod)=>void;
@@ -15,6 +14,9 @@ const badge=(key:string)=>{
   return html`<span class="badge" data-tone=${tone}>${tr(label)}</span>`;
 };
 /** What stands in the way, said under the words of the composer. */
+export function link(url?:string,label?:string){
+  return url&&/^https?:\/\//i.test(url)?html`<a target="_blank" rel="noopener noreferrer" href=${url}>${label}</a>`:nothing;
+}
 export function notice(s:MotionSession){
   const p=s.project,c=p.wayCat(),v=s.state,off=p.engineOff();
   const rows:{label:string;bytes:number;component:string}[]=c?.missingModels||[];
