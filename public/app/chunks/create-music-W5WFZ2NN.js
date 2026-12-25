@@ -279,9 +279,10 @@ Vocal direction: ${n}.`}function Oi(s,e){let t=Q.vocals[s.vocals]||e;return s.vo
     .beside-take {right:12px}
   }
   @container (max-height:520px){.track {padding-block:5px} .beside {gap:10px}}
-  @container (max-height:420px){.tracks li:nth-child(n+4),.beside .then {display:none}}
+  /* What finds no room is hidden but keeps its place in the page: with display:none Chrome plays the entering motion again and again. */
+  @container (max-height:420px){.tracks li:nth-child(n+4),.beside .then {position:absolute;visibility:hidden}}
   @container (max-height:300px){.page header,.page details {display:none} .page {height:100cqh;grid-template-rows:minmax(0,1fr)}}
-  @container (max-height:250px){.beside {display:none} .album {grid-template-columns:1fr} .turntable {justify-self:center}}
+  @container (max-height:250px){.beside {position:absolute;visibility:hidden} .album {grid-template-columns:1fr} .turntable {justify-self:center}}
   /* The unfolded settings leave no room: the stage waits behind them. */
   @container (max-height:210px){.studio>* {visibility:hidden}}
   @container (max-width:800px){
