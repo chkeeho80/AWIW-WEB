@@ -324,7 +324,7 @@ export async function createVideoEditService({ directory, worksDirectory, memory
       scratch = await anchor(jobs.owned(job.id)); const filename = scratch.owned('result.' + job.settings.output.format),restoring=job.settings.upscale?.enabled===true;
       const editedFile=restoring?scratch.owned('edited.'+job.settings.output.format):filename;let last=0;
       const progress=value=>{job.progress=Math.max(job.progress||0,Math.min(value,.99));job.updatedAt=stamp();if(clock()-last>1500){last=clock();persist().catch(()=>{});observe(job);}};
-      let result = await media.render({ source, settings: job.settings, outputFile: editedFile, scratchDirectory: scratch.root, fonts: await fonts(), watermark, sound, signatureLayer, mode: job.mode, start: job.start, duration: job.duration, signal: controller.signal, onProgress: value => progress(restoring?value*.4:value) });
+      let result = await media.render({ source, settings: job.settings, outputFile: editedFile, scratchDirectory: scratch.root, fonts: await fonts(), watermark, sound, signatureLayer, mode: job.mode, start: job.start, duration: job.duration, signal: controller.signal, onProgress: value => progress(restoring?value*.05:value) });
       // Capture the mix before optional upscaling replaces the render metadata.
       const mixedSound = result.mixedSound;
       if(restoring){
@@ -335,9 +335,9 @@ export async function createVideoEditService({ directory, worksDirectory, memory
         const processed=await upscale.process({environmentId:job.settings.upscale.environmentId,executionBinding:job.upscaleExecutionBinding,
           settings:videoEditUpscaleSelection(job.settings.upscale),input:{...result,path:editedFile,assertCurrent:async()=>{await scratch.guard();await checkedFile(editedFile,before);await source.assertCurrent();}},
           width:shape.width,height:shape.height,fps:shape.fps,scratch:scratch.root,signal:controller.signal,
-          onProgress:value=>progress(Number.isFinite(value.frames)&&value.frames>0 ? .55+.35*Math.min(1,Math.max(0,(value.completedFrames||0)/value.frames)) : 0.55)});
+          onProgress:value=>progress(Number.isFinite(value.frames)&&value.frames>0 ? .05+.87*Math.min(1,Math.max(0,(value.completedFrames||0)/value.frames)) : .05)});
         await source.assertCurrent();await checkedFile(editedFile,before);
-        result={...await media.finishUpscale({processed,editedFile,outputFile:filename,settings:job.settings,signal:controller.signal,onProgress:value=>progress(.9+value*.09)}),
+        result={...await media.finishUpscale({processed,editedFile,outputFile:filename,settings:job.settings,signal:controller.signal,onProgress:value=>progress(.92+value*.07)}),
           sourceStart:originalResult.sourceStart,upscale:{...videoEditUpscaleSelection(job.settings.upscale),processing:processed.processing,inputWidth:originalResult.width,inputHeight:originalResult.height}};
         if(result.hasAudio!==originalResult.hasAudio)throw fail(422,'Video upscaling must preserve the edited audio stream.');
         job.beforeSignature=before;progress(.99);

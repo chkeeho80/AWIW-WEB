@@ -237,8 +237,8 @@
     },
     {
       "path": "features/VideoUpscale/__init__.py",
-      "bytes": 23813,
-      "sha256": "8e1f6ad84960fc54da47ddedbff36384668c27442c38fd90df20ed8e6e8da65d"
+      "bytes": 25395,
+      "sha256": "15f6a632e79b0338d97b87ab8368db3dae937e71adeee8035dd1eb81b4fd520b"
     },
     {
       "path": "features/__init__.py",

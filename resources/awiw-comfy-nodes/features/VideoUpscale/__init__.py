@@ -271,14 +271,59 @@ def _bytes(pixels):
     return pixels.clamp(0, 1).mul(255).round_().to(dtype=torch.uint8).contiguous().cpu().numpy()
 
 
-def _relay_frames(source, files, factor, detail):
+def _relay_frames(source, files, factor, detail, progress):
     import torch
 
     draw, decode = _relay_model(files)
     # The decoder gives every frame of a window at once, as floats. Few windows at a time keep that small.
     windows = max(1, 1024 ** 3 // (12 * KEY * source.width * source.height * factor ** 2))
     yield from relay_stretches(source.frames(), lambda frames: torch.stack([torch.from_numpy(frame) for frame in frames]).float().div_(255),
-        draw, lambda latents, images: decode(latents, images, detail), windows)
+        progress.drawing(draw), lambda latents, images: decode(latents, images, detail), windows)
+
+
+class _Progress:
+    """One bar for the whole video: ComfyUI's own bars start from zero for every part."""
+
+    # Drawing the keyframes takes about this much of a RelayVSR run.
+    DRAWING = 0.15
+
+    def __init__(self, frames, draws):
+        import comfy.model_management as management
+        import comfy.utils as utils
+
+        self.utils, self.management, self.frames = utils, management, max(1, frames)
+        self.share = self.DRAWING if draws else 0
+        self.drawn, self.now, self.written = 0, 0, 0
+        self.outer, self.bar = utils.PROGRESS_BAR_HOOK, utils.ProgressBar(1000)
+
+    def __enter__(self):
+        self.utils.set_progress_bar_global_hook(self._part)
+        return self
+
+    def __exit__(self, *_):
+        self.utils.set_progress_bar_global_hook(self.outer)
+
+    def _show(self, part=0):
+        drawn = min(self.frames, self.drawn + self.now * part)
+        self.bar.update_absolute(round(1000 * (self.share * drawn + (1 - self.share) * min(self.frames, self.written)) / self.frames))
+
+    def _part(self, value, total, *_, **__):
+        self.management.throw_exception_if_processing_interrupted()
+        if self.now and total:
+            self._show(value / total)
+
+    def drawing(self, draw):
+        def run(images, number):
+            self.now = max(0, min(STRETCH * KEY, self.frames - self.drawn))
+            try:
+                return draw(images, number)
+            finally:
+                self.drawn, self.now = self.drawn + self.now, 0
+        return run
+
+    def write(self):
+        self.written += 1
+        self._show()
 
 
 def relay_stretches(frames, images, draw, decode, windows, stretch=STRETCH):
@@ -393,7 +438,6 @@ def stream_upscale_video(video, *, engine, size="custom", width=0, height=0, qua
     import torch
     import folder_paths
     import comfy.model_management as management
-    from comfy.utils import ProgressBar
     from comfy_api.latest import InputImpl
 
     if engine not in ("relayvsr", "rtx-vsr"):
@@ -405,12 +449,13 @@ def stream_upscale_video(video, *, engine, size="custom", width=0, height=0, qua
             raise ValueError(f"{name} must be between zero and one.")
     source = _Source(video)
     geometry = fit_geometry(source.width, source.height, *target_size(source.width, source.height, size, width, height))
+    progress = _Progress(source.expected, engine == "relayvsr")
     if engine == "rtx-vsr":
         grid = rtx_grid(source.width, source.height, geometry)
         frames, used = _rtx_frames(source, grid, quality, strength), {"quality": quality, "strength": float(strength), "grid": grid}
     else:
         factor, files = _need_relay_files(geometry["scale"])
-        frames, used = _relay_frames(source, files, factor, float(detail)), {"model": files[0], "vae": files[1], "factor": factor, "detail": float(detail)}
+        frames, used = _relay_frames(source, files, factor, float(detail), progress), {"model": files[0], "vae": files[1], "factor": factor, "detail": float(detail)}
     root, scratch = _scratch_directory(folder_paths.get_temp_directory())
     partial, final = scratch / "upscaled.partial.mp4", scratch / "upscaled.mp4"
     completed, count, rate, color = False, 0, source.rate, source.color
@@ -418,6 +463,7 @@ def stream_upscale_video(video, *, engine, size="custom", width=0, height=0, qua
         with ExitStack() as stack:
             stack.enter_context(torch.inference_mode())
             stack.callback(frames.close)
+            stack.enter_context(progress)
             output = stack.enter_context(av.open(str(partial), mode="w", format="mp4", options={"movflags": "+faststart"}))
             encoded = output.add_stream("libx264", rate=rate)
             encoded.width, encoded.height = geometry["width"], geometry["height"]
@@ -431,7 +477,6 @@ def stream_upscale_video(video, *, engine, size="custom", width=0, height=0, qua
             original = stack.enter_context(source._open())
             write_sound = _open_sound(original, output) if original.streams.audio else None
             reformatter = av.video.reformatter.VideoReformatter()
-            progress = ProgressBar(source.expected)
             for frame in frames:
                 target = av.VideoFrame.from_ndarray(_fit(frame, geometry), format="rgb24")
                 target = reformatter.reformat(target, format="yuv420p",
@@ -442,7 +487,7 @@ def stream_upscale_video(video, *, engine, size="custom", width=0, height=0, qua
                 target.pts, target.time_base = count, 1 / rate
                 output.mux(encoded.encode(target))
                 count += 1
-                progress.update_absolute(count, max(source.expected, count))
+                progress.write()
                 management.throw_exception_if_processing_interrupted()
                 if count % 24 == 0:
                     source.check()
