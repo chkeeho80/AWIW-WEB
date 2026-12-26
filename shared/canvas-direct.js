@@ -81,8 +81,8 @@ export function videoLength(seconds, { min, max, step, offset = 1 }, fps = 24) {
 const opens = has => has('start') || has('from');
 /** Said with the words for a painted part. The editor is handed the part with a little around it, and drew that view anew without this. */
 export const MEND_KEEP = 'Only that changes. Everything else in the picture stays exactly where it is and as it is: the same camera, framing and size, the same objects, edges, background and light.';
-// (Two cuts of one film put a different maker's mark on the same shirt, which had none in its picture.)
-const NO_LOGO = 'Clothes and shoes are plain: no logo, brand mark, emblem or lettering on them, except one that the pictures or the words here give.';
+// (Two cuts of one film put a different maker's mark on the same plain shirt. "No logo" drew one clearer still, so the word is not said.)
+const NO_LOGO = 'Clothes and shoes look exactly as their picture or the words here give them: where the fabric is plain there, it stays plain, smooth and empty.';
 /** `on`: ticked when a card is new. `when`: offered only for what goes in (`has` a role), what is written (`lines`), what makes it. */
 export const CARE = Object.freeze({
   image: [
