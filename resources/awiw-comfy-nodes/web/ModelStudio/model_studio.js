@@ -192,6 +192,11 @@ export function install(node) {
         const widget = widgetOf(node, name);
         if (widget) (widget.options ??= {}).getOptionLabel = fileLabel;
     }
+    // These two rows list files, but what they hold is a way of loading: whoever fills the node from outside asks for that.
+    for (const [name, ways] of [["clip_mode", [EMBEDDED, "single", "dual"]], ["vae_mode", [EMBEDDED, "external"]]]) {
+        const widget = widgetOf(node, name);
+        if (widget) widget.awiwChoices = ways;
+    }
     const on = (name, act) => {
         const widget = widgetOf(node, name);
         if (!widget) return;

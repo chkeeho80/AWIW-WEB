@@ -490,7 +490,7 @@ function writeValues(node, values) {
     for (const [name, value] of Object.entries(values)) {
         const widget = node.widgets?.find((candidate) => candidate.name === name);
         if (!widget) throw failure("incompatible_node", `${node.type} is missing its ${name} control. Update the AWIW nodes and reload the canvas.`);
-        const choices = widget.options?.values;
+        const choices = widget.awiwChoices ?? widget.options?.values;
         // (preset_id only remembers where the files came from: any name may stand there.)
         if (value !== "" && name !== "preset_id" && Array.isArray(choices) && choices.length
             && !choices.some((choice) => (typeof choice === "object" ? choice?.value : choice) === value)) {

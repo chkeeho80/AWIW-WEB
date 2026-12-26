@@ -577,8 +577,8 @@
     },
     {
       "path": "web/ModelStudio/model_studio.js",
-      "bytes": 11769,
-      "sha256": "e7e787c8f00ef2b1d66468f2945d4f9acdbf0c94e42fa783e63f7e769e8a4469"
+      "bytes": 12110,
+      "sha256": "326cc28f062068ed6ed748b878bcc9ff2bc262702b0b6d1fdf9d8bf3dce96e54"
     },
     {
       "path": "web/MultilineText/multiline_text.js",
@@ -687,8 +687,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 55806,
-      "sha256": "96f9c52b108fca134310cd04e020a3ab0f6daca451e5036c9ec1905365ce9d68"
+      "bytes": 55828,
+      "sha256": "ae3a52905f3d12981d38a328747fb939f4ff1bbaaf54bee0326927e475edba76"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",
