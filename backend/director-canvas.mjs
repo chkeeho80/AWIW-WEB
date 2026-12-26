@@ -325,7 +325,7 @@ export function cleanCanvasLayout(body, files = {}) {
       // A song card may also hold its voice alone (the vocal track separated from the band): lip sync follows that voice.
       // The stretch of a film a song is laid over ("C6-C12"), as its music flow says: the joining card's sound takes it from there.
       if ((node.mode === 'music' || node.mode === 'sound') && canvasCutSpan(row.cuts)) node.cuts = canvasCutSpan(row.cuts);
-      if (node.mode === 'music' && ID.test(row.vocalsFileId || '') && String(files[row.vocalsFileId]?.mime || '').startsWith('audio/')) node.vocalsFileId = row.vocalsFileId; }
+      if (node.mode === 'music' && ID.test(row.vocalsFileId || '') && String(files[row.vocalsFileId]?.mime || '').startsWith('audio/')) { node.vocalsFileId = row.vocalsFileId; if (typeof row.vocalsFor === 'string') node.vocalsFor = row.vocalsFor.slice(0, 200); } }
     else { node.prompt = cardText(row, 'prompt', LIMITS.prompt); node.ratio = row.ratio in CANVAS_RATIOS ? row.ratio : '16:9';
       // What a viewer must see in it — the moment, written before it is made and held against what is seen once it is.
       { const intent = words(row.intent, 400).trim(); if (intent) node.intent = intent; if (row.kind === 'video' && row.ends === true) node.ends = true; }
@@ -2439,9 +2439,9 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   function measure(id, nodeId, signal) {
     const board = owned(id), node = board.nodes.find(row => row.id === nodeId), item = node?.kind === 'audio' && node.mode === 'music' ? canvasMedia(board, node) : null;
     // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.
-    // So is one measured before songs were drawn: it has no shape to draw yet.)
+    // So is one measured before songs were drawn: it has no shape to draw yet; and one timed on a voice not known to be its own.)
     if (!item) return Promise.resolve(null);
-    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || !Array.isArray(known.wave)) && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
     if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
@@ -2684,17 +2684,17 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const ffmpegRun = (args, signal) => new Promise((resolve, reject) => { const child = spawn(ffmpegPath, ['-hide_banner', '-loglevel', 'error', '-y', ...args], { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] }); let err = '';
     const abort = () => child.kill(); signal?.addEventListener('abort', abort, { once: true }); child.stderr.on('data', bytes => { err = (err + bytes).slice(-2000); });
     child.on('error', reject); child.on('close', code => { signal?.removeEventListener('abort', abort); code === 0 ? resolve() : reject(signal?.aborted ? fail(499, 'Stopped.', 'canvas_stopped') : fail(502, 'A sound or video step failed: ' + err.trim().slice(-300))); }); });
-  // The song's voice alone, kept with the song card the first time it is needed (or asked for).
+  // The song's voice alone, kept with the song card the first time it is needed (or asked for) — for the song the card holds: a new one has its own.
   async function vocalsOf(id, songId, signal) {
-    const board = owned(id), song = board.nodes.find(row => row.id === songId);
-    if (song?.vocalsFileId && board.files[song.vocalsFileId]) return song.vocalsFileId;
+    const board = owned(id), song = board.nodes.find(row => row.id === songId), item = canvasMedia(board, song);
+    if (song?.vocalsFileId && song.vocalsFor === item.key && board.files[song.vocalsFileId]) return song.vocalsFileId;
     if (!lipsync) throw fail(409, 'Lip sync is not available in this app.');
     ffmpegPath ??= (await import('ffmpeg-static')).default; const work = join(fileRoot, 'vocals-' + randomUUID()); await mkdir(work, { recursive: true });
-    try { const bytes = await bytesOf(board, canvasMedia(board, song)), input = join(work, 'given.' + AUDIO_EXT(bytes)), wav = join(work, 'song.wav'), output = join(work, 'vocals.wav');
+    try { const bytes = await bytesOf(board, item), input = join(work, 'given.' + AUDIO_EXT(bytes)), wav = join(work, 'song.wav'), output = join(work, 'vocals.wav');
       await writeFile(input, bytes); await ffmpegRun(['-i', input, '-ac', '2', '-ar', '44100', wav], signal);
       await lipsync.separate({ input: wav, output, signal });
       const kept = await keepFile(id, await readFile(output), 'audio/wav', words((song.title || 'Song') + ' - vocals.wav', 200));
-      await update(id, next => { const row = next.nodes.find(item => item.id === songId); if (row) row.vocalsFileId = kept.fileId; next.layoutRevision += 1; });
+      await update(id, next => { const row = next.nodes.find(item => item.id === songId); if (row) { row.vocalsFileId = kept.fileId; row.vocalsFor = item.key; } next.layoutRevision += 1; });
       return kept.fileId; }
     finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
   }

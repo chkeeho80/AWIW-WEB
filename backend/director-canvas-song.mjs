@@ -11,10 +11,14 @@ import { fail } from './app-error.mjs';
 const round = value => Math.round(value * 100) / 100;
 const SONG_PAD = 1.5, SONG_ALIGN_CALLS = 20, SONG_HEARD = 0.5;
 // Listening for a line that looks too long: stretches of this many seconds, this far apart; at most this many lines of a song.
+// Faster than this many seconds a syllable nobody sings: the line was squeezed in where it is not sung.
+const SONG_FASTEST = 0.07;
 const SONG_EAR = 3, SONG_EAR_STEP = 1.5, SONG_LONG = 1.6, SONG_EAR_LINES = 6;
 
 const tagRow = row => /^\[[^\]]{1,40}\]$/u.test(row), median = list => { const sorted = [...list].sort((a, b) => a - b); return sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0; };
 const letters = text => String(text).normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), pairs = text => { const run = letters(text); return Array.from({ length: Math.max(0, run.length - 1) }, (_, index) => run.slice(index, index + 2)); };
+// (A letter of Korean, Chinese or Japanese is a syllable; of other scripts about three make one.)
+const syllables = text => [...letters(text)].reduce((sum, letter) => sum + (letter > '\u2e80' ? 1 : 1 / 3), 0);
 // How much of a written line is found in what was heard: the share of its letter pairs.
 export function heardShare(line, heard) { const want = pairs(line), have = new Set(pairs(heard)); return want.length ? want.filter(pair => have.has(pair)).length / want.length : 0; }
 
@@ -64,6 +68,14 @@ async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear
       else { let reach = -1; rest.forEach((index, order) => { if (heardShare(sung[index], heard) >= SONG_HEARD) reach = order; }); heardRest = reach >= 0;
         rest.forEach((index, order) => { const from = at[lastReal].from + (index - lastReal) * step; if (order > reach) notSung.push(sung[index]); else if (from > seconds - 1) untimed.push(sung[index]); else at[index] = { from: inside(from), to: inside(from + same(index)), about: true }; }); } }
   } else for (let index = 0; index < total; index += 1) if (!real[index]) untimed.push(sung[index]);
+  // A line the song leaves out is still put somewhere by the aligner: squeezed into a moment before the line that is sung. Such a
+  // line is listened for where it was put; not heard there, it is not sung, and the next line begins where the squeezed ones did.
+  const skipped = [], squeezed = at.map((line, index) => line && !line.about && line.to - line.from < syllables(sung[index]) * SONG_FASTEST);
+  for (let index = 0; index < total; index += 1) { const line = at[index]; if (!squeezed[index]) continue;
+    let heard = null; if (typeof hear === 'function') try { heard = await hear({ inputPath: await piece(Math.max(0, line.from - 1), 'wav', SONG_EAR * 2), text: sung[index], signal }); } catch (error) { if (signal?.aborted) throw error; }
+    if (typeof heard !== 'string' || heardShare(sung[index], heard) >= SONG_HEARD) { line.about = true; continue; }
+    skipped.push(index); const next = at[index + 1]; if (next && !next.about && next.from - line.from < SONG_EAR) next.from = line.from; at[index] = null; }
+  if (skipped.length) sections = null;
   // No line runs into the one after it.
   let before = null; for (const line of at) { if (!line) continue; if (before && before.to > line.from - 0.05) before.to = round(Math.max(before.from + 0.2, line.from - 0.05)); before = line; }
   // The ear checks the clock. The aligner must put every word somewhere, so a line that follows a stretch of sounds nobody wrote
@@ -93,6 +105,7 @@ async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear
   if (moved.length) notes.push(`${moved.length} of the ${total} lines had been put too early (over sounds that are not words) and were moved to where they are heard: ${moved.map(row => `"${row.text}" ${row.was} → ${row.from}`).join('; ')}.`);
   if (guessed - moved.length > 0) notes.push(`${guessed} of the ${total} lines could not be timed exactly: their times are worked out from the rhythm of the lines around them and marked "about": true — right to within about a second.${heardRest ? ' The ones after the last timed line were listened for and are heard in the recording.' : ''}`);
   if (notSung.length) { song.notSung = notSung.map(row => row.slice(0, 200)).slice(0, 40); notes.push(`The last ${notSung.length} of the ${total} lines are not in this recording: the song ends before its words do. The lines under "notSung" are not sung.`); }
+  if (skipped.length) { song.notSung = [...skipped.map(index => sung[index].slice(0, 200)), ...song.notSung || []].slice(0, 40); notes.push(`${skipped.length} of the ${total} lines are left out by the singer: not heard where they would be. They are under "notSung".`); }
   if (untimed.length) { song.untimed = untimed.map(row => row.slice(0, 200)).slice(0, 40); notes.push(`${untimed.length} of the ${total} lines (under "untimed") could not be timed, and whether they are sung could not be checked.`); }
   if (notes.length) song.note = notes.join(' ').slice(0, 600); if (why && notes.length) song.alignError = String(why.message || why).trim().slice(-300);
   return song;
