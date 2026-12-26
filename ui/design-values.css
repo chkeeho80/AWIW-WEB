@@ -5,6 +5,8 @@
 :root { --motion: full; }
 [data-motion=reduced] { --motion: reduced; }
 /* Colours that ease from one sound, or one voice, to the next. */
+/* How far the light round the side menu's island has turned. */
+@property --menu-turn { syntax: '<angle>'; inherits: true; initial-value: 0deg; }
 @property --tint { syntax: '<color>'; inherits: true; initial-value: #ff9d5c; }
 
 :root {
@@ -1238,6 +1240,7 @@ awiw-library-film {
   --backdrop-menu: blur(18px) saturate(1.2);
   --shadow-menu: 0 0 0 1px rgb(255 255 255 / .06), 0 18px 50px rgb(0 0 0 / .5);
   --shadow-menu-light: 0 0 14px 1px rgb(212 242 90 / .6);
+  --menu-round: transparent 0, rgb(111 240 196 / .57) 16%, var(--color-accent) 35%, #ecffa0 41%, var(--color-accent) 47%, transparent 62%;
   --shadow-menu-dot: 0 0 8px var(--color-accent);
   --shadow-menu-plug: 0 0 6px rgb(212 242 90 / .55);
   --radius-menu: 26px;

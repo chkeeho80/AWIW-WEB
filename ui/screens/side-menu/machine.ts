@@ -1,7 +1,7 @@
 // The island below the menu: this PC (memory in use as a ring), ComfyUI on or off, and the work going on when there is some.
 // Pointing at it opens the rest. When work starts the island opens by itself as far as the work line for a moment (from there
 // only the icon column opens it further), then a light goes round its edge until the work is done.
-import { LitElement, html, nothing, svg } from 'lit';
+import { LitElement, html, nothing } from 'lit';
 import { styleMap } from 'lit/directives/style-map.js';
 import { enKo as tr, getLocale } from '../../../shared/i18n.js';
 import { builtinPreparationHint, readBuiltinPreparation } from '../../../shared/comfy-preparation.js';
@@ -130,9 +130,9 @@ export class Machine extends LitElement {
     if (this.work) this.said = working ? workWords(this.work).said : this.said && tr('All tasks finished', '진행 중인 작업이 끝났어요');
     return html`<div class="island glass ${open ? 'is-open' : ''} ${lined ? 'is-lined' : ''}" style=${styleMap({ '--opened': `${202 + extra}px` })}
       @pointermove=${this.point} @pointerleave=${this.leave} @focusin=${this.focusIn} @focusout=${this.focusOut}>
+      ${working && !this.narrow ? html`<i class="round ${lined || open ? '' : 'is-shown'}"><i></i></i>` : nothing}
       <slot name="work"></slot>
       ${this.comfy()}${part}
-      ${working && !this.narrow ? html`<svg class="round ${lined || open ? '' : 'is-shown'}" aria-hidden="true">${[36, 30, 24, 18, 12, 6].map(tail => svg`<rect pathLength="100" style=${`--tail:${tail}px`}/>`)}</svg>` : nothing}
       <span class="said" role="status">${this.said}</span>
     </div>`;
   }

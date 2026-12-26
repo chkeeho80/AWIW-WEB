@@ -1685,7 +1685,7 @@
     },
     {
       "path": "ui/design-values.css",
-      "sha256": "27e0b1edca6d7811ee3ea1d490c7556c99055ade2e99581d88b7ee693e65ba6d"
+      "sha256": "4c29735e2f574b18102b4ae9d2cd12cf0ebb3cd2d43bc03d8e8132626237bc50"
     },
     {
       "path": "ui/main.ts",
@@ -3509,11 +3509,11 @@
     },
     {
       "path": "ui/screens/side-menu/machine-style.ts",
-      "sha256": "d832ab3d611d996d44989c0b8a82f1442b309b22487eb86eb628ced846be5e17"
+      "sha256": "47cbb297ca29110be74d06fa027259e122b5a2175ee078a937a8c4eee9e4b0f0"
     },
     {
       "path": "ui/screens/side-menu/machine.ts",
-      "sha256": "a19042fa2de78c78d7285e1f168ae08be141c4b13b0f9c36132f1835d326c84c"
+      "sha256": "eaa7faf1613fe1640a2700662999778f7dac149d47c14059dedc066723a75c03"
     },
     {
       "path": "ui/screens/side-menu/menu-style.ts",
@@ -3599,8 +3599,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 253157,
-      "sha256": "1445a106ab1d1a97594bccd986efe28b43ff259c8ea31a1a00a12ce74bc5445c"
+      "size": 253250,
+      "sha256": "40d3a36f0e586ba8d0893ee7764b0f8ec919db7da0501d4e8ccd82e03d64d8ef"
     },
     {
       "path": "public/app/chunks/asset-picker-DXYPPY65.js",
@@ -4364,8 +4364,8 @@
     },
     {
       "path": "public/app/ui.css",
-      "size": 57679,
-      "sha256": "26ca383bc58955d3922ffc8eec28f4c1c2d9e231a17864f41bfec465d990a525"
+      "size": 57893,
+      "sha256": "aaf3bdda1943d087cd294d4bff6f2bd36ff6146c5c98a99e0eadb5834d200b0e"
     },
     {
       "path": "public/app/ui.js",
