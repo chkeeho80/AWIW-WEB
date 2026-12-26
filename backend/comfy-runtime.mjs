@@ -362,7 +362,7 @@ export async function createComfyRuntime({ dir, appRoot, getEnv, log = () => {},
       // Windows redirected Python streams otherwise inherit the system code page,
       // while AWIW decodes the pipes as UTF-8. Keep both sides on the same encoding.
       // These settings apply only to this Comfy process and its child processes.
-      const child = spawnProcess(plan.python, plan.command.slice(1), { cwd: plan.root, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: dirname(plan.python) + (process.platform === 'win32' ? ';' : ':') + (process.env.PATH || ''), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', AWIW_NODE_DATA_DIR: resolve(dir, '..', 'node-data') } });
+      const child = spawnProcess(plan.python, plan.command.slice(1), { cwd: plan.root, shell: false, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PATH: dirname(plan.python) + (process.platform === 'win32' ? ';' : ':') + (process.env.PATH || ''), PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', AWIW_NODE_DATA_DIR: resolve(dir, '..', 'node-data'), AWIW_PRESETS_DIR: resolve(dir, '..', 'model-presets') } });
       runtime.child = child; run.pid = child.pid;
       // Remember the preset used for an accepted launch, without saving one-time option edits.
       if (child.pid && selected) settings(env.id).selectedPresetId = selected.id;

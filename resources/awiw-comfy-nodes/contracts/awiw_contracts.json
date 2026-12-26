@@ -2,7 +2,7 @@
   "contract_version": 19,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.13",
+    "version": "0.1.14",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -553,7 +553,7 @@
       "backend_module": "features.ModelStudio",
       "documentation": "docs/nodes/model_studio.md",
       "web_entry": "web/ModelStudio/model_studio.js",
-      "dom_widget_name": "model_studio_ui",
+      "dom_widget_name": "awiw_preset",
       "feature_dependencies": [],
       "nodes": [
         {
@@ -707,27 +707,25 @@
           "path": "/anythingwhatiwant/model-studio"
         },
         {
+          "method": "GET",
+          "path": "/anythingwhatiwant/presets"
+        },
+        {
           "method": "POST",
-          "path": "/anythingwhatiwant/model-studio/presets"
+          "path": "/anythingwhatiwant/presets"
         },
         {
           "method": "DELETE",
-          "path": "/anythingwhatiwant/model-studio/presets"
+          "path": "/anythingwhatiwant/presets/{id}"
         }
       ],
       "copy_state": null,
       "persistence": [
         {
-          "kind": "model_bundle_library",
+          "kind": "model_presets",
           "source": "backend",
-          "version": 1,
-          "version_constant": "DOCUMENT_VERSION",
-          "default_document_function": "_empty_document",
-          "fields": [
-            "version",
-            "recent",
-            "presets"
-          ]
+          "key": "AWIW_PRESETS_DIR or user/Anythingwhatiwant/Presets",
+          "shape": "one JSON file per preset"
         }
       ]
     },
@@ -1668,7 +1666,7 @@
       "backend_module": "features.SamplerStudio",
       "documentation": "docs/nodes/sampler_studio.md",
       "web_entry": "web/SamplerStudio/sampler_studio.js",
-      "dom_widget_name": "sampler_studio_ui",
+      "dom_widget_name": "awiw_preset",
       "feature_dependencies": [
         "ModelStudio",
         "SeedMemory"
@@ -1761,38 +1759,9 @@
           "factory_name": "create_sampler_studio"
         }
       ],
-      "api_constant": "API_BASE",
-      "api": [
-        {
-          "method": "GET",
-          "path": "/anythingwhatiwant/sampler-presets"
-        },
-        {
-          "method": "POST",
-          "path": "/anythingwhatiwant/sampler-presets"
-        },
-        {
-          "method": "DELETE",
-          "path": "/anythingwhatiwant/sampler-presets"
-        }
-      ],
+      "api": [],
       "copy_state": null,
-      "persistence": [
-        {
-          "kind": "sampler_preset_library",
-          "source": "backend",
-          "version": 2,
-          "version_constant": "DOCUMENT_VERSION",
-          "default_document_function": "_empty_document",
-          "fields": [
-            "version",
-            "recent",
-            "presets",
-            "bindings",
-            "builtin_overrides"
-          ]
-        }
-      ]
+      "persistence": []
     },
     {
       "name": "ImageRefiner",
@@ -2351,7 +2320,7 @@
       "backend_module": "features.LoRAStudio",
       "documentation": "docs/nodes/lora_studio.md",
       "web_entry": "web/LoRAStudio/lora_studio.js",
-      "dom_widget_name": "lora_studio_ui",
+      "dom_widget_name": "awiw_loras",
       "feature_dependencies": [],
       "nodes": [
         {

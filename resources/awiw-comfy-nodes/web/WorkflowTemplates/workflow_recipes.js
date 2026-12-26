@@ -1,4 +1,5 @@
 import { setImageSelection } from "../_awiw_core/image_source_picker.js";
+import { officialPreset } from "../_awiw_core/official_presets.js";
 
 // A recipe is an executable snapshot, not a pointer to a mutable preset library.
 // Checkpoint families are explicitly selected by the user; filenames and the
@@ -17,56 +18,48 @@ const MAX_OUTPUT_SUBFOLDER_LENGTH = 180;
 // Seed Memory and the shared native seed panel both use this exact bound.
 const MAX_RECIPE_SEED = 1_125_899_906_842_624;
 const DIMENSIONS = Object.freeze({ min: 512, max: 2048, step: 64 });
+// How each recipe samples, and where that comes from: the maker's own workflow (official_presets.js).
+const official = (id) => {
+    const { steps, cfg, sampler, scheduler, shift, source: sourceUrl } = officialPreset(id);
+    return { steps, cfg, sampler, scheduler, sourceUrl, ...(shift == null ? {} : { shift }) };
+};
+const sampling = ({ steps, cfg, sampler, scheduler }) => ({ steps, cfg, sampler, scheduler });
 const CHECKPOINT_RECIPES = Object.freeze([
-    { id: "sd15-checkpoint", name: "SD 1.5", folder: "SD15", width: 512, height: 512, steps: 20, cfg: 8 },
-    // AWIW single-pass baseline. The bundled ComfyUI SDXL inference fixture
-    // uses 1024/20/7.5/Euler/normal; this recipe does not add its refiner pass.
-    { id: "sdxl-checkpoint", name: "SDXL / Pony / Illustrious", folder: "SDXL", width: 1024, height: 1024, steps: 20, cfg: 7.5 },
+    { id: "sd15-checkpoint", name: "SD 1.5", folder: "SD15", width: 512, height: 512, ...official("sd15-checkpoint") },
+    { id: "sdxl-checkpoint", name: "SDXL / Pony / Illustrious", folder: "SDXL", width: 1024, height: 1024, ...official("sdxl-checkpoint") },
 ]);
-// Text-to-image baselines audited against the official ComfyUI blueprints at
-// 73c9bad4d21e7addbe1d13bc92eee0f1431b017d. Only existing Model Studio bundles
-// are admitted here. Qwen's non-Lightning branch is used; no LoRA is implied.
-const BLUEPRINT_ROOT = "https://github.com/comfyanonymous/ComfyUI/blob/73c9bad4d21e7addbe1d13bc92eee0f1431b017d/blueprints/";
-const MOSS_WORKFLOW = "https://github.com/Comfy-Org/workflow_templates/blob/67984637eefcd4825dcf5c134e39034785be1682/templates/image_moss_image_t2i.json";
+// Only existing Model Studio bundles are admitted here. Qwen's non-Lightning branch is used; no LoRA is implied.
 const MOSS_ENCODERS = Object.freeze(["qwen3.5_9b_bf16.safetensors"]);
 const MOSS_VAES = Object.freeze(["flux2-vae_small.safetensors"]);
 const MOSS_ACCELERATORS = Object.freeze(["8-steps-dmd-lora.safetensors", "8-steps-dmd2-lora.safetensors"]);
 const basename = (name) => String(name ?? "").replace(/\\/g, "/").split("/").at(-1);
 const DIFFUSION_RECIPES = Object.freeze([
-    { id: "moss-image-sft", name: "MOSS-Image SFT", profileId: "builtin:moss-image-sft", folder: "MOSSImage",
-        clipMode: "single", clipType: "moss_image", steps: 25, cfg: 2.5, sampler: "er_sde", scheduler: "simple",
-        negativeMode: "normal", latentFamily: "flux2", latentMode: "manual", shift: 5,
-        samplerPreset: "builtin:comfyui-native-moss-image-sft", sourceUrl: MOSS_WORKFLOW,
+    { id: "moss-image-sft", ...official("moss-image-sft"), name: "MOSS-Image SFT", profileId: "builtin:moss-image-sft", folder: "MOSSImage",
+        clipMode: "single", clipType: "moss_image",
+        negativeMode: "normal", latentFamily: "flux2", latentMode: "manual",
         modelFiles: ["moss_image_sft_bf16.safetensors", "moss_image_sft_int8_convrot.safetensors"],
         description: "Native ComfyUI MOSS-Image SFT baseline: 25 steps, CFG 2.5, ER-SDE/simple, shift 5, SLG off. A separate 9B encoder is required. Layout JSON is passed unchanged; Korean text quality is unverified." },
-    { id: "flux1-dev", name: "FLUX.1 Dev", profileId: "builtin:flux1-dev", folder: "Flux1Dev",
-        clipMode: "dual", clipType: "flux", steps: 20, cfg: 1, sampler: "euler", scheduler: "simple",
-        negativeMode: "zero_out", latentFamily: "sd3_flux1", samplerPreset: "builtin:comfyui-official-flux1-dev",
-        blueprint: "Text to Image (Flux.1 Dev).json" },
-    { id: "flux3-image-klein", name: "FLUX.3 Image Klein", profileId: "builtin:flux3-image-klein", folder: "Flux3Klein",
-        clipMode: "single", clipType: "flux3", steps: 16, cfg: 1, sampler: "euler", scheduler: "simple",
+    { id: "flux1-dev", ...official("flux1-dev"), name: "FLUX.1 Dev", profileId: "builtin:flux1-dev", folder: "Flux1Dev",
+        clipMode: "dual", clipType: "flux",
+        negativeMode: "zero_out", latentFamily: "sd3_flux1" },
+    { id: "flux3-image-klein", ...official("flux3-image-klein"), name: "FLUX.3 Image Klein", profileId: "builtin:flux3-image-klein", folder: "Flux3Klein",
+        clipMode: "single", clipType: "flux3",
         // The official distilled template uses an empty encoded negative at
         // CFG 1 and a native 128-channel Flux2 latent. Keep that path explicit.
         negativeMode: "normal", supportsNegativePrompt: false, latentFamily: "flux2", latentMode: "manual",
-        samplerPreset: "builtin:comfyui-official-flux3-image-klein",
-        sourceUrl: "https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/image_flux3_klein_distilled_t2i.json",
         description: "FLUX.3 Image Klein distilled generation. Supply a complete scene caption, including subjects, framing, background and lighting; use an LLM to expand short requests before generating." },
-    { id: "qwen-image", name: "Qwen Image", profileId: "builtin:qwen-image", folder: "QwenImage",
-        clipMode: "single", clipType: "qwen_image", steps: 20, cfg: 4, sampler: "euler", scheduler: "simple",
-        negativeMode: "normal", latentFamily: "krea2_qwen_wan_image", shift: 3.1,
-        blueprint: "Text to Image (Qwen-Image).json" },
-    { id: "anima-base-v1", name: "Anima Base v1.0", profileId: "builtin:anima-base-v1", folder: "Anima",
-        clipMode: "single", clipType: "stable_diffusion", steps: 30, cfg: 4, sampler: "er_sde", scheduler: "simple",
-        negativeMode: "normal", latentFamily: "krea2_qwen_wan_image",
-        blueprint: "Text to Image (Anima Base 1.0).json" },
-    { id: "z-image-base", name: "Z-Image Base", profileId: "builtin:z-image-base", folder: "ZImageBase",
-        clipMode: "single", clipType: "lumina2", steps: 25, cfg: 4, sampler: "res_multistep", scheduler: "simple",
-        negativeMode: "normal", latentFamily: "sd3_flux1", shift: 3,
-        blueprint: "Text to Image (Z-Image-Base).json" },
-    { id: "z-image-turbo", name: "Z-Image Turbo", profileId: "builtin:z-image-turbo", folder: "ZImageTurbo",
-        clipMode: "single", clipType: "lumina2", steps: 8, cfg: 1, sampler: "res_multistep", scheduler: "simple",
-        negativeMode: "zero_out", latentFamily: "sd3_flux1", shift: 3,
-        blueprint: "Text to Image (Z-Image-Turbo).json" },
+    { id: "qwen-image", ...official("qwen-image"), name: "Qwen Image", profileId: "builtin:qwen-image", folder: "QwenImage",
+        clipMode: "single", clipType: "qwen_image",
+        negativeMode: "normal", latentFamily: "krea2_qwen_wan_image" },
+    { id: "anima-base-v1", ...official("anima-base-v1"), name: "Anima Base v1.0", profileId: "builtin:anima-base-v1", folder: "Anima",
+        clipMode: "single", clipType: "stable_diffusion",
+        negativeMode: "normal", latentFamily: "krea2_qwen_wan_image" },
+    { id: "z-image-base", ...official("z-image-base"), name: "Z-Image Base", profileId: "builtin:z-image-base", folder: "ZImageBase",
+        clipMode: "single", clipType: "lumina2",
+        negativeMode: "normal", latentFamily: "sd3_flux1" },
+    { id: "z-image-turbo", ...official("z-image-turbo"), name: "Z-Image Turbo", profileId: "builtin:z-image-turbo", folder: "ZImageTurbo",
+        clipMode: "single", clipType: "lumina2",
+        negativeMode: "zero_out", latentFamily: "sd3_flux1" },
 ]);
 const nodeTypeFor = (name) => name === "ModelSamplingAuraFlow" ? name
     // The native nodes beside AWIW's own: those that mix a blend and those that draw its cell first; the number only tells them apart.
@@ -265,7 +258,7 @@ export function listRecipes(snapshot) {
         reasonCode,
         reason,
         components,
-        defaults: { width: 1024, height: 1024, steps: 8, cfg: 1, seed: 0, sampler: "euler", scheduler: "simple" },
+        defaults: { width: 1024, height: 1024, seed: 0, ...sampling(official(RECIPE_ID)) },
         supportsNegativePrompt: false, modelSelection: false, modelChoices: [], vaeChoices: [],
         modelFields: bundleFields(snapshot, profile, { clipMode: "single", clipType: "krea2" }),
     }, {
@@ -274,7 +267,7 @@ export function listRecipes(snapshot) {
         description: "Native Qwen Image 2.1 text-to-image baseline using its own encoder and VAE. Image editing inputs are not part of this template.",
         available: qwenAvailable, reasonCode: qwenAvailable ? "" : qwenProfile?.runtime_supported === false ? "unsupported_runtime" : "missing_files",
         reason: qwenAvailable ? "" : qwenReason, components: qwenComponents,
-        defaults: { width: 1024, height: 1024, steps: 25, cfg: 1, seed: 0, sampler: "euler", scheduler: "simple" },
+        defaults: { width: 1024, height: 1024, seed: 0, ...sampling(official(QWEN21_ID)) },
         supportsNegativePrompt: true, modelSelection: false, modelChoices: [], vaeChoices: [],
         modelFields: bundleFields(snapshot, qwenProfile, { clipMode: "single", clipType: "qwen_image" }),
     }, ...CHECKPOINT_RECIPES.map((definition) => ({
@@ -290,15 +283,12 @@ export function listRecipes(snapshot) {
             vaeName: { kind: "vae", label: "VAE", type: "embedded", selected: "", choices: [...vaeChoices] },
         },
         supportsNegativePrompt: true,
-        defaults: { width: definition.width, height: definition.height, steps: definition.steps,
-            cfg: definition.cfg, seed: 0, sampler: "euler", scheduler: "normal" },
+        defaults: { width: definition.width, height: definition.height, seed: 0, ...sampling(definition) },
     })), ...DIFFUSION_RECIPES.map((definition) => {
         const profile = profileFor(snapshot, definition.profileId), components = profileComponents(profile);
         const compatible = Boolean(modelSettings(profile));
         const samplingAvailable = (!options.samplers.length || options.samplers.includes(definition.sampler))
-            && (!options.schedulers.length || options.schedulers.includes(definition.scheduler))
-            && (definition.clipType !== "moss_image" || !definition.samplerPreset || !snapshot?.workflowOptions?.samplerPresets
-                || snapshot.workflowOptions.samplerPresets.includes(definition.samplerPreset));
+            && (!options.schedulers.length || options.schedulers.includes(definition.scheduler));
         const available = compatible && samplingAvailable;
         const reasonCode = available ? "" : !profile ? "catalog_unavailable"
             : profile.runtime_supported === false ? "unsupported_runtime"
@@ -308,15 +298,14 @@ export function listRecipes(snapshot) {
         return { ...shared, id: definition.id, name: definition.name, profileId: definition.profileId,
             defaultOutputSubfolder: defaultOutputSubfolder(definition.folder),
             description: definition.description ?? `${definition.name} text-to-image baseline using its installed diffusion model, encoder${definition.clipMode === "dual" ? "s" : ""} and VAE.`,
-            sourceUrl: definition.sourceUrl ?? BLUEPRINT_ROOT + encodeURIComponent(definition.blueprint),
+            sourceUrl: definition.sourceUrl,
             available, reasonCode, reason: available ? "" : reasonCode === "unsupported_runtime"
                 ? `Update ComfyUI to a version supporting the ${definition.name} model and sampler.`
                 : `Install the complete ${definition.name} bundle and resolve any duplicate matches in Model Studio, then refresh.`,
             components, modelSelection: false, modelChoices: [], vaeChoices: [],
             modelFields: bundleFields(snapshot, profile, definition),
             supportsNegativePrompt: definition.supportsNegativePrompt ?? definition.negativeMode !== "zero_out",
-            defaults: { width: 1024, height: 1024, steps: definition.steps, cfg: definition.cfg, seed: 0,
-                sampler: definition.sampler, scheduler: definition.scheduler },
+            defaults: { width: 1024, height: 1024, seed: 0, ...sampling(definition) },
             ...(definition.shift != null ? { nodeCount: shared.nodeCount + 1, nodeTypes: [...shared.nodeTypes, "ModelSamplingAuraFlow"] } : {}),
         };
     })].map((recipe) => {
@@ -331,11 +320,9 @@ export function listRecipes(snapshot) {
         const definition = DIFFUSION_RECIPES.find((entry) => entry.id === recipe.id);
         const samplingReady = (!options.samplers.length || options.samplers.includes(recipe.defaults.sampler))
             && (!options.schedulers.length || options.schedulers.includes(recipe.defaults.scheduler));
-        const presetReady = definition?.clipType !== "moss_image" || !definition.samplerPreset || !snapshot?.workflowOptions?.samplerPresets
-            || snapshot.workflowOptions.samplerPresets.includes(definition.samplerPreset);
         const acceleratorNames = definition?.accelerator ? options.loras.filter((name) => basename(name) === definition.accelerator) : [];
         const accelerationReady = !definition?.accelerator || acceleratorNames.length === 1;
-        const manualReady = loaderReady && samplingReady && presetReady && accelerationReady && profile?.runtime_supported !== false
+        const manualReady = loaderReady && samplingReady && accelerationReady && profile?.runtime_supported !== false
             && fields.every((field) => field.choices.length > 0 || field.type === "embedded");
         const defaultReady = recipe.available && loaderReady && accelerationReady && (recipe.modelSelection
             || fields.every((field) => field.selected && field.choices.includes(field.selected)));
@@ -660,12 +647,6 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     const customSampling = Object.keys(generation).some((key) => key !== "seed" && generation[key] !== recipe.defaults[key]);
     const krea = recipeId === RECIPE_ID;
     const qwen21 = recipeId === QWEN21_ID;
-    const samplerPreset = definition?.samplerPreset ?? (krea ? "builtin:comfyui-official-krea2-turbo"
-        : qwen21 ? "builtin:comfyui-official-qwen-image-2.1"
-        : recipeId === "sd15-checkpoint" ? "builtin:comfyui-official-sd15" : "builtin:comfy-default");
-    const samplerName = definition ? `AWIW - ${definition.name} blueprint baseline` : krea ? "ComfyUI Official - Krea-2 Turbo"
-        : qwen21 ? "ComfyUI Official - Qwen Image 2.1"
-        : recipeId === "sd15-checkpoint" ? "ComfyUI Official - SD 1.5" : "AWIW - SDXL baseline";
     const outputFolder = workflowSettings.output.subfolder === "." ? ""
         : `${workflowSettings.output.subfolder || recipe.defaultOutputSubfolder}/`;
     const names = [...NODE_NAMES];
@@ -700,9 +681,9 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
         EmptyLatentStudio: { mode: definition?.latentMode ?? "sampler_auto", family: definition?.latentFamily ?? (qwen21 ? "qwen_image_21" : "standard_sd"), manual_width: cell?.width ?? width, manual_height: cell?.height ?? height, batch_size: 1 },
         SeedMemory: { mode: "FIXED", seed: settings.seed },
         SamplerStudio: {
-            seed_value: settings.seed, mode: customSampling || cell || recipeId === "sdxl-checkpoint" || (definition && !definition.samplerPreset) ? "custom" : "preset", preset: samplerPreset,
+            seed_value: settings.seed, mode: "custom", preset: "builtin:comfy-default",
             steps: settings.steps, cfg: settings.cfg, sampler_name: settings.sampler, scheduler: settings.scheduler, denoise: cell ? GROWN : 1,
-            preview_enabled: true, preset_name: customSampling ? "AWIW - Custom settings" : samplerName,
+            preview_enabled: true, preset_name: customSampling ? "AWIW - Custom settings" : `AWIW - ${recipe.name}`,
         },
         VAEDecodeStudio: { decode_mode: "auto", tile_size: 512, overlap: 64, temporal_size: 64, temporal_overlap: 8 },
         ImagePreview: {},

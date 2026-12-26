@@ -4,15 +4,13 @@ import { api } from "/scripts/api.js";
 import {
     collectLegacySystemPromptNames,
     hasStableResolutionPresetNodes,
-    hasStableSamplerNodes,
-    hasStableSamplerPresetNodes,
     migrateWorkflowGraph,
     migrateWorkflowGraphInPlace,
 } from "../_awiw_core/node_migration.js";
+import { NAMED_SAMPLING } from "../_awiw_core/official_presets.js";
 
 const EXTENSION_NAME = "Anythingwhatiwant.CanonicalNodeMigration";
 const SYSTEM_PROMPT_API = "/anythingwhatiwant/system-prompt-library/prompt";
-const SAMPLER_PRESET_API = "/anythingwhatiwant/sampler-presets";
 const RESOLUTION_PRESET_API = "/anythingwhatiwant/resolution-presets";
 const LOAD_GRAPH_DATA_MIGRATION_WRAPPER = Symbol.for(
     "Anythingwhatiwant.CanonicalNodeMigration.loadGraphData",
@@ -54,25 +52,12 @@ async function migrationOptions(graphData) {
         systemPromptRecords.set(name, record);
     }));
 
-    let samplerPresets = [];
-    if (hasStableSamplerNodes(graphData)) {
-        try {
-            const snapshot = await responseJson(SAMPLER_PRESET_API);
-            samplerPresets = Array.isArray(snapshot?.presets) ? snapshot.presets : [];
-        } catch (error) {
-            if (hasStableSamplerPresetNodes(graphData)) throw error;
-            console.warn(
-                "[Anythingwhatiwant] 샘플러 preset provenance를 확인하지 못해 deterministic fallback ID를 사용합니다.",
-                error,
-            );
-        }
-    }
     let resolutionPresets = [];
     if (hasStableResolutionPresetNodes(graphData)) {
         const snapshot = await responseJson(RESOLUTION_PRESET_API);
         resolutionPresets = Array.isArray(snapshot?.presets) ? snapshot.presets : [];
     }
-    return { resolutionPresets, samplerPresets, systemPromptRecords };
+    return { resolutionPresets, samplerPresets: NAMED_SAMPLING, systemPromptRecords };
 }
 
 function installLoadGraphDataMigration(targetApp = app) {
@@ -127,7 +112,6 @@ app.registerExtension({
 export {
     EXTENSION_NAME,
     RESOLUTION_PRESET_API,
-    SAMPLER_PRESET_API,
     SYSTEM_PROMPT_API,
     installLoadGraphDataMigration,
     migrationOptions,

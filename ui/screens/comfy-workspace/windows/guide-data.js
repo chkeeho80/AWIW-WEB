@@ -43,22 +43,17 @@ const SCHEMAS = [
       "unconditional_model · MODEL"
     ],
     "controls": [
-      "Preset",
-      "Model source",
-      "Checkpoint",
-      "Diffusion model",
-      "CLIP source",
-      "CLIP / text encoder 1",
-      "CLIP / text encoder 2",
-      "VAE source",
-      "VAE",
-      "Weight dtype",
-      "CLIP type",
-      "CLIP device",
-      "AWIW context channel",
-      "Custom context channel",
-      "Secondary diffusion model",
-      "Stored preset name"
+      "preset",
+      "model",
+      "clip",
+      "clip 2",
+      "vae",
+      "weight_dtype",
+      "clip_type",
+      "clip_device",
+      "channel",
+      "channel name",
+      "second model"
     ]
   },
   {
@@ -272,16 +267,14 @@ const SCHEMAS = [
       "latent · LATENT"
     ],
     "controls": [
-      "Seed",
-      "Mode",
-      "Preset",
-      "Steps",
-      "CFG",
-      "Sampler",
-      "Scheduler",
-      "Denoise",
-      "Latent preview",
-      "Stored preset name"
+      "preset",
+      "seed",
+      "steps",
+      "cfg",
+      "sampler_name",
+      "scheduler",
+      "denoise",
+      "preview while sampling"
     ]
   },
   {
@@ -455,10 +448,9 @@ const SCHEMAS = [
     ],
     "controls": [
       "LoRA",
-      "Model strength",
-      "CLIP strength",
-      "Serialized LoRA stack",
-      "Trigger words"
+      "Weight",
+      "clip",
+      "trigger words"
     ]
   },
   {
@@ -591,13 +583,13 @@ const CONTENT = {
     ['UpscaleStudio','GenerationArchive']),
   ModelStudio: detail('core',
     bilingual('Load a checkpoint or a diffusion model together with the text encoders and VAE it needs.', '체크포인트 또는 디퓨전 모델과 그 모델에 맞는 텍스트 인코더·VAE를 함께 불러옵니다.'),
-    bilingual(['Choose a built-in bundle preset or configure the model files manually.', 'Review missing or ambiguous components, then select the intended files.', 'Use the model, CLIP and VAE outputs in the generation workflow.'], ['기본 번들 프리셋을 고르거나 모델 파일을 직접 설정합니다.', '누락되거나 후보가 여러 개인 구성 요소를 확인하고 사용할 파일을 선택합니다.', 'model·clip·vae 출력을 생성 워크플로에서 사용합니다.']),
-    bilingual(['Presets find installed files; they do not download models.', 'The fourth output is the secondary model. Models such as Ideogram 4 require their compatible dual-model sampling path.'], ['프리셋은 설치된 파일을 찾으며 모델을 다운로드하지 않습니다.', '네 번째 출력은 보조 모델입니다. Ideogram 4 같은 모델은 호환되는 이중 모델 샘플링 경로가 필요합니다.']),
+    bilingual(['Choose a preset. The model files, LoRAs and sampling values of the nodes after it are set together.', 'Change any value; the arrow goes back to the preset.', 'Press New, choose a model and its values, then name and save your own preset.'], ['프리셋을 고릅니다. 모델 파일과 뒤에 놓인 노드의 LoRA·샘플링 값이 함께 정해집니다.', '값을 바꿔도 됩니다. 화살표를 누르면 프리셋 값으로 돌아갑니다.', 'New를 누르고 모델과 값을 고른 뒤 이름을 지어 내 프리셋으로 저장합니다.']),
+    bilingual(['Presets are shared with the AWIW app: what you save or delete here changes there too. They do not download models.', 'The fourth output is the secondary model. Models such as Ideogram 4 require their compatible dual-model sampling path.'], ['프리셋은 AWIW 앱과 함께 씁니다. 여기서 저장하거나 지우면 앱에도 반영됩니다. 모델을 내려받지는 않습니다.', '네 번째 출력은 보조 모델입니다. Ideogram 4 같은 모델은 호환되는 이중 모델 샘플링 경로가 필요합니다.']),
     ['LoRAStudio','PromptEncoder','SamplerStudio','VAEDecodeStudio']),
   LoRAStudio: detail('core',
-    bilingual('Build an ordered LoRA stack with separate model and CLIP strengths and selectable trigger words.', '여러 LoRA의 순서, 모델·CLIP 강도와 트리거 단어를 한곳에서 구성합니다.'),
-    bilingual(['Add installed LoRAs, then enable, reorder and adjust each row.', 'Choose the trigger word chips to include in the prompt.', 'Use the resulting model and CLIP; send lora_prompt to Prompt Encoder when wanted.'], ['설치된 LoRA를 추가하고 행별 활성 상태·순서·강도를 조절합니다.', '프롬프트에 포함할 트리거 단어 칩을 선택합니다.', '적용된 model·clip을 사용하고 필요하면 lora_prompt를 Prompt Encoder에 전달합니다.']),
-    bilingual(['An empty stack passes the input model and CLIP through unchanged.', 'Explicit connections take priority over wireless source selection.'], ['빈 스택은 입력 model·clip을 그대로 통과시킵니다.', '직접 연결한 선이 무선 소스 선택보다 우선합니다.']),
+    bilingual('Use several LoRAs in order, each with its weight and trigger words.', '여러 LoRA를 순서대로 쓰고 강도와 트리거 단어를 정합니다.'),
+    bilingual(['Press Add LoRA; the ones made for the chosen model come first. Drag the number to change its weight.', 'Press a LoRA name to choose its trigger words, set the clip weight, or change its place.', 'Use the resulting model and CLIP; send lora_prompt to Prompt Encoder when wanted.'], ['Add LoRA를 누르면 지금 모델에 맞는 LoRA가 먼저 나옵니다. 강도는 숫자를 좌우로 끌어 바꿉니다.', 'LoRA 이름을 누르면 트리거 단어·clip 강도·순서를 정할 수 있습니다.', '적용된 model·clip을 사용하고 필요하면 lora_prompt를 Prompt Encoder에 전달합니다.']),
+    bilingual(['An empty stack passes the input model and CLIP through unchanged.', 'Choosing a preset on Model Studio replaces the LoRAs here.', 'A wire always comes first. With several models, right-click the node to choose one.'], ['빈 스택은 입력 model·clip을 그대로 통과시킵니다.', 'Model Studio에서 프리셋을 고르면 여기의 LoRA도 바뀝니다.', '직접 연결한 선이 언제나 우선합니다. 모델이 여럿이면 노드를 우클릭해 고릅니다.']),
     ['ModelStudio','PromptEncoder','SamplerStudio']),
   EmptyLatentStudio: detail('core',
     bilingual('Create an empty image latent with width, height and batch controls.', '가로·세로 해상도와 배치 크기를 지정해 이미지 생성용 빈 latent를 만듭니다.'),
@@ -610,9 +602,9 @@ const CONTENT = {
     bilingual(['Text override connections take priority. Disable Use prompt source to keep the local positive text.', 'Turning off Include LoRA prompt changes text only; LoRA model and CLIP weights still apply.'], ['텍스트 override 연결이 우선합니다. 로컬 긍정 프롬프트를 유지하려면 Use prompt source를 끕니다.', 'Include LoRA prompt를 꺼도 LoRA의 모델·CLIP 가중치 적용은 유지됩니다.']),
     ['LoRAStudio','MultilineText','PromptGenerator','SamplerStudio']),
   SamplerStudio: detail('core',
-    bilingual('Generate a latent using Auto, saved preset or custom sampling settings.', '자동 설정·저장 프리셋·직접 설정으로 샘플링해 latent를 생성합니다.'),
-    bilingual(['Select the model source and provide conditioning and an empty latent.', 'Choose Auto, Preset or Custom; review steps, CFG, sampler and scheduler.', 'Set a seed or use Seed Memory, then run and inspect the effective recipe.'], ['모델 소스를 고르고 conditioning과 빈 latent를 준비합니다.', 'Auto·Preset·Custom을 선택하고 steps·CFG·샘플러·스케줄러를 확인합니다.', '시드를 지정하거나 Seed Memory를 사용한 뒤 실행 결과의 실제 설정을 확인합니다.']),
-    bilingual(['Latent preview is temporary sampling feedback, not a saved image.', 'A direct model or seed connection overrides automatic source selection. Ambiguous sources are not chosen at random.'], ['latent 미리보기는 샘플링 중 임시 표시이며 저장 이미지가 아닙니다.', '직접 연결한 모델·시드가 자동 선택보다 우선하며 여러 후보를 임의로 고르지 않습니다.']),
+    bilingual('Generate a latent with the values written on the node.', '노드에 적힌 값으로 샘플링해 latent를 생성합니다.'),
+    bilingual(['Provide the model, conditioning and an empty latent. The input names show where each comes from.', 'Choose the preset on Model Studio, or here when another loader is used; change any value.', 'Set a seed or use Seed Memory. Press last seed to use it again.'], ['모델·conditioning·빈 latent를 준비합니다. 입력 이름 옆에 어디서 오는지 표시됩니다.', '프리셋은 Model Studio에서 고릅니다. 다른 로더를 쓰면 이 노드에서 고릅니다. 값은 바꿀 수 있습니다.', '시드를 지정하거나 Seed Memory를 사용합니다. last seed를 누르면 그 시드를 다시 씁니다.']),
+    bilingual(['Latent preview is temporary sampling feedback, not a saved image.', 'Chroma, FLUX.2 Klein and Ideogram 4 need another way of sampling, which this node does not have yet.', 'A wire always comes first. With several models, right-click the node to choose one.'], ['latent 미리보기는 샘플링 중 임시 표시이며 저장 이미지가 아닙니다.', 'Chroma·FLUX.2 Klein·Ideogram 4는 다른 샘플링 방식이 필요해 이 노드로는 아직 만들 수 없습니다.', '직접 연결한 선이 언제나 우선합니다. 모델이 여럿이면 노드를 우클릭해 고릅니다.']),
     ['EmptyLatentStudio','SeedMemory','VAEDecodeStudio']),
   VAEDecodeStudio: detail('core',
     bilingual('Decode a sampled latent into an image using a compatible VAE.', '샘플링된 latent를 호환되는 VAE로 디코딩해 이미지로 바꿉니다.'),

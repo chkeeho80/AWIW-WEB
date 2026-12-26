@@ -10,6 +10,14 @@ import {
     sortedImageSources,
 } from "../_awiw_core/image_source_picker.js";
 import {
+    currentModelSelection,
+    modelSourceKey,
+    modelSourceName,
+    selectedModelSource,
+    setModelSelection,
+    sortedModelSources,
+} from "../_awiw_core/model_source_picker.js";
+import {
     AWIW_WIRELESS_RULES,
     NODE_IDS,
     patchWirelessInputs,
@@ -167,6 +175,29 @@ function exactImageSelectionEntries(node) {
 }
 
 
+/** A model can come from either output of a Model Studio, so it is chosen by output. A LoRA Studio takes its CLIP from the same place. */
+function modelSelectionEntries(node) {
+    const lora = nodeClass(node) === NODE_IDS.loraStudio;
+    if (!lora && nodeClass(node) !== NODE_IDS.samplerStudio) return null;
+    const records = sortedModelSources(node, app).filter((record) => !lora || nodeClass(record.node) !== NODE_IDS.loraStudio);
+    const current = currentModelSelection(node, app);
+    if (records.length < 2 && !current) return [];
+    const selected = selectedModelSource(node, records, app);
+    const choose = (record) => {
+        setModelSelection(node, record, app);
+        if (lora) setModelSelection(node, record && nodeClass(record.node) === NODE_IDS.modelStudio
+            ? { ...record, outputIndex: 1, outputName: "clip" } : null, app, "clip");
+    };
+    return [
+        { content: `${current ? "" : "✓ "}AWIW model ← AUTO`, callback: () => choose(null) },
+        ...records.map((record) => ({
+            content: `${selected && modelSourceKey(selected) === modelSourceKey(record) ? "✓ " : ""}AWIW model ← ${modelSourceName(record)}`,
+            callback: () => choose(record),
+        })),
+    ];
+}
+
+
 function installSelectionMenu(node) {
     if (!node || node[SELECTION_MENU_FLAG]) return;
     const initialRules = AWIW_WIRELESS_RULES[nodeClass(node)]
@@ -188,9 +219,10 @@ function installSelectionMenu(node) {
         const rules = AWIW_WIRELESS_RULES[nodeClass(this)]
             ?? wirelessRulesForGraphNode(this, NODE_INPUT_TYPES);
         if (!rules) return result;
-        const entries = [];
+        const models = modelSelectionEntries(this), entries = models ? [...models] : [];
         const current = currentSelections(this);
         for (const [inputName, sourceRules] of Object.entries(rules)) {
+            if (models && inputName === "model") continue;
             const choices = providerChoices(this, sourceRules);
             if (choices.length < 2 && !current[inputName]) continue;
             entries.push({

@@ -1,7 +1,7 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.13",
+  "version": "0.1.14",
   "canonical_node_count": 24,
   "preserved_user_prompt_files": [],
   "files": [
@@ -12,8 +12,8 @@
     },
     {
       "path": "__init__.py",
-      "bytes": 5914,
-      "sha256": "d698774a04e0adc5759ec4222dadbee26637310993b29141329e5d3eaa39ccad"
+      "bytes": 5697,
+      "sha256": "ddf296301be28749b4d401ec6ca9ff63e24e66d0c0669c942b49d713f8a6c483"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -47,8 +47,13 @@
     },
     {
       "path": "_awiw_core/node_migrations.py",
-      "bytes": 46129,
-      "sha256": "3920b32fff8df27941fff62bd15ab45b821aa161cedf697ce1d9796706031991"
+      "bytes": 45785,
+      "sha256": "391e28b4e7ddbc797f82dfd166d7b132b2d71f169da7ffcb54bdc933a8213d27"
+    },
+    {
+      "path": "_awiw_core/preset_shelf.py",
+      "bytes": 8707,
+      "sha256": "9b74474701a079999c974b856ec380c6763370614f00998217f39b470c0c2e0d"
     },
     {
       "path": "_awiw_core/prompt_ai.py",
@@ -87,8 +92,8 @@
     },
     {
       "path": "contracts/awiw_contracts.json",
-      "bytes": 91608,
-      "sha256": "0090bdc13ea464adfab6686d94be76255d2ffadecc1a9b83ec223d1d5948955a"
+      "bytes": 87817,
+      "sha256": "f7169abea5e5b32e79f3e46cacd6a3ae13e0d5abcebf7717fd035625d9163937"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -162,8 +167,8 @@
     },
     {
       "path": "docs/nodes/lora_studio.md",
-      "bytes": 9914,
-      "sha256": "685b96628a8b6c3b4f0045a0f86e9454c6e57f05e78139705c31c71ce8ce7e76"
+      "bytes": 6476,
+      "sha256": "60382ffebe87fe32a83a9ad811259a0eb6ff4c46a5d8f9a4cb0991408e92b2ab"
     },
     {
       "path": "docs/nodes/model_blend_cells.md",
@@ -172,8 +177,8 @@
     },
     {
       "path": "docs/nodes/model_studio.md",
-      "bytes": 4791,
-      "sha256": "3e492631c81abce9b85e96e582c12baf97465a8c8216f9b30ced8999d55510e4"
+      "bytes": 5204,
+      "sha256": "26aad64285463002202f50f2ce0149618f7cce4c2224d7b21a397e2853678302"
     },
     {
       "path": "docs/nodes/multiline_text.md",
@@ -222,8 +227,8 @@
     },
     {
       "path": "docs/nodes/sampler_studio.md",
-      "bytes": 10350,
-      "sha256": "dd2f2dbf38d598f9f1239215252a807ab9b3cbb767dab624b10070a43a708369"
+      "bytes": 3661,
+      "sha256": "92fbe395336ef6165e48956acd5f06f325f7017369e04111a092c73174d9e407"
     },
     {
       "path": "docs/nodes/seed_memory.md",
@@ -282,8 +287,8 @@
     },
     {
       "path": "features/ModelStudio/__init__.py",
-      "bytes": 62949,
-      "sha256": "6f273846edd97636e3f081953b5283a89a879ec16e10647d213e0398ee56307c"
+      "bytes": 46713,
+      "sha256": "1512be920ded880adba0aca66234c87453ac8deacbfe03f709976f9ce581787b"
     },
     {
       "path": "features/MultilineText/__init__.py",
@@ -342,8 +347,8 @@
     },
     {
       "path": "features/SamplerStudio/__init__.py",
-      "bytes": 59368,
-      "sha256": "b584c7c8328366356789342aa0cde2ea36c4b37485e5ac82f473d4ef04926938"
+      "bytes": 20995,
+      "sha256": "b7f4356c77e98d8e144285d4d755d53ec7d8f7c05fc62962c3af051988d83536"
     },
     {
       "path": "features/SeedMemory/__init__.py",
@@ -422,8 +427,8 @@
     },
     {
       "path": "nodes/model_studio.py",
-      "bytes": 10679,
-      "sha256": "a6dec3551d15013c062973be4c5457cc6026e64d4423b180f6b568f62ac6a706"
+      "bytes": 10230,
+      "sha256": "b19d0e2c448baa34649875562b2115f804bc5dea057966c2ff0dd46d83827c20"
     },
     {
       "path": "nodes/multiline_text.py",
@@ -472,8 +477,8 @@
     },
     {
       "path": "nodes/sampler_studio.py",
-      "bytes": 7702,
-      "sha256": "8690c7ffc003f5fb85246be610ed9598eceded7174ef76d6fa0c6209d8f187e5"
+      "bytes": 6639,
+      "sha256": "3fb6731833436bb27a30c56941c090d1c5fe399c60937857256bd64b00840688"
     },
     {
       "path": "nodes/seed_memory.py",
@@ -556,14 +561,24 @@
       "sha256": "b1b9f28ea0e4d5153da3f40e12c3809c8f7ce5b194d449287aad7119445ae555"
     },
     {
+      "path": "web/LoRAStudio/lora_rows.js",
+      "bytes": 12744,
+      "sha256": "fb2a6a93ac19fe889fad423179367e64cc2c444816cabcc01e5f57fb1123a176"
+    },
+    {
       "path": "web/LoRAStudio/lora_studio.js",
-      "bytes": 124284,
-      "sha256": "84100d6e5f854f66a741f8ebed91d533246c8db73c48165cea315e0d3f71fd63"
+      "bytes": 18410,
+      "sha256": "6f4844d9cae3888779b0dcaccaba6457585f7db7371b22f0ff8b2fea8cadd4d4"
+    },
+    {
+      "path": "web/LoRAStudio/lora_transfer.js",
+      "bytes": 7696,
+      "sha256": "046f5859afb94ccd3c8ce21d0841737902050afc2d44308ee43a306077a2490b"
     },
     {
       "path": "web/ModelStudio/model_studio.js",
-      "bytes": 47593,
-      "sha256": "27e7ce89b837aeda5e131a7b7215ea19630babf3fe43ebdba89057e8aaffa7eb"
+      "bytes": 11769,
+      "sha256": "e7e787c8f00ef2b1d66468f2945d4f9acdbf0c94e42fa783e63f7e769e8a4469"
     },
     {
       "path": "web/MultilineText/multiline_text.js",
@@ -582,8 +597,8 @@
     },
     {
       "path": "web/NodeMigration/node_migration.js",
-      "bytes": 4747,
-      "sha256": "676003907d8a752c0bad25d619c18c6095d5228c6068aaea1c9158566d368401"
+      "bytes": 4128,
+      "sha256": "550a5d639b6de2091220a06c6d58b9f48540b22ec6745f2b937ba3f26a0983bd"
     },
     {
       "path": "web/NodePocket/node_pocket.js",
@@ -627,8 +642,8 @@
     },
     {
       "path": "web/SamplerStudio/sampler_studio.js",
-      "bytes": 97202,
-      "sha256": "f316056fe73707a106d476d40e2359ab5dbb6b86c6645b70ad089d1744d5fefe"
+      "bytes": 6218,
+      "sha256": "292065210787e1c4de636ebd194b661ebd655dd52d6b27353d17a7c6480103d7"
     },
     {
       "path": "web/SeedMemory/seed_memory.js",
@@ -652,8 +667,8 @@
     },
     {
       "path": "web/WirelessAutoLink/awiw_wireless_autolink.js",
-      "bytes": 10508,
-      "sha256": "b45285cefa093671eaa0f4797a4307e81cb9c90baaefb02bfe577765595bbb19"
+      "bytes": 12063,
+      "sha256": "70614502426bddc4126582bb41a3c74f9b290df7f7f47945cfb9964767d1b986"
     },
     {
       "path": "web/WorkflowTemplates/workflow_handoff.js",
@@ -672,8 +687,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 58020,
-      "sha256": "733a39de3886634609a900a29c512127c40ea5990f23f27fa112ce90833094b2"
+      "bytes": 55691,
+      "sha256": "219ae788837449c03907ea953bdd51796851015d52cb53825aa8bba88f093f9e"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",
@@ -721,6 +736,11 @@
       "sha256": "ce3f171bb0d67734db576600ea434d4f84acbc9e3cc3155ccdeb39cd229fd385"
     },
     {
+      "path": "web/_awiw_core/input_sources.js",
+      "bytes": 2005,
+      "sha256": "9265f422cf41baad38118fcace807e02848c0dcaa0b2d218c0b14b4f24aaa893"
+    },
+    {
       "path": "web/_awiw_core/live_graph.js",
       "bytes": 8772,
       "sha256": "89836cb7ae6c5dba3effed608377a9b74149c5660fffcc115edf08d36f7ea48a"
@@ -731,9 +751,34 @@
       "sha256": "c2f3af67877b41a9451af50f60eeb76874a70ed45a39a29beba6912f0eea2ebf"
     },
     {
+      "path": "web/_awiw_core/native_look.js",
+      "bytes": 11356,
+      "sha256": "74c8790c5dfba12bff74a1357dc3b501191b1c61e33609b22a41eac635610155"
+    },
+    {
       "path": "web/_awiw_core/node_migration.js",
-      "bytes": 31178,
-      "sha256": "50bb9bdefa2014f729cf7596d35997234f8b501d460972064831a8fc50c847bb"
+      "bytes": 30385,
+      "sha256": "92c5d6001bb1d62572a9794e002c58ad798d437eb04ea4ab6d4f1dc8a23980c7"
+    },
+    {
+      "path": "web/_awiw_core/official_presets.js",
+      "bytes": 8812,
+      "sha256": "9e56a46f5df3358e9aaec7df7717dd6f1677a4f22170f5458ed5f78c591d9818"
+    },
+    {
+      "path": "web/_awiw_core/preset_flow.js",
+      "bytes": 6022,
+      "sha256": "299f364502d14d675c9c9e3af40b6df6d52559cf4d6d98daf1272bf25faefdcb"
+    },
+    {
+      "path": "web/_awiw_core/preset_row.js",
+      "bytes": 4544,
+      "sha256": "58d666a2f40e1eb062990179769ea3ad6b026a6a29a031e894da1d1c24403b26"
+    },
+    {
+      "path": "web/_awiw_core/preset_shelf.js",
+      "bytes": 5058,
+      "sha256": "546248c9e2ab2e6936ba7b9508fdde715d49274f8b08dfee8e7a586a1323b8d3"
     },
     {
       "path": "web/_awiw_core/prompt_handoff.js",

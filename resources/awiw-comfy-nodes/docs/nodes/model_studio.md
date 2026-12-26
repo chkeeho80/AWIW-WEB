@@ -8,6 +8,25 @@ The corresponding backend tuple is
 `(model, clip, vae, unconditional_model)`, so workflows retain their original
 slot indices and links in both Classic and Nodes 2.0 renderers.
 
+## The rows
+
+- **preset** names what the values came from. The menu lists the presets a person
+  kept (**Mine**), the makers' standard workflows whose files are installed
+  (**Official**), and the ones that load here but that Sampler Studio cannot
+  sample yet. Choosing one sets this node, the LoRA Studio and the Sampler Studio
+  after it. An official preset holds no LoRA, so the current ones are removed.
+- **edited** appears when a value differs from the preset. The arrow goes back to
+  the preset; for a kept preset the bookmark saves the changes into it.
+- **New** turns the row into a name field. Until **Save** or the cross, choosing a
+  model also brings the text encoder, VAE and sampling values of its family.
+  Otherwise choosing a model changes the model only.
+- **model** lists checkpoints and diffusion models together; the file decides
+  which native loader is used. **clip** and **vae** read "in the checkpoint" when
+  the embedded ones are used.
+- **clip 2**, **second model**, precision, CLIP type and device, and the context
+  channel stay behind ComfyUI's own "show advanced" button in Nodes 2.0 until they
+  are used. The classic canvas shows them all, as it does for ComfyUI's own nodes.
+
 ## Source modes
 
 - **Checkpoint** calls ComfyUI's `CheckpointLoaderSimple`. Its embedded CLIP
@@ -18,10 +37,6 @@ slot indices and links in both Classic and Nodes 2.0 renderers.
 - **Diffusion** calls `UNETLoader` and requires an external single or dual CLIP
   plus an external VAE. An optional secondary model can supply a separate
   unconditional pass.
-
-The current UI exposes one or two text encoders. The persisted profile schema
-already permits one through four encoder identities so a future UI can add
-triple and quadruple loaders without migrating saved bundles.
 
 ## Precision and native loading
 
@@ -43,43 +58,35 @@ ComfyUI 0.38's native fast-disk detection, memory management and model-specific
 optimizations remain in its loader services. Model Studio does not replace them
 with a second cache, disk detector or memory policy.
 
-## Recommendations
+## Official presets
 
-The built-in Generic Checkpoint, Krea2, Chroma, Flux.1 Dev, Flux.2 Klein 9B,
-Anima Base v1.0, Z-Image Base, Z-Image Turbo, Qwen Image, Qwen Image 2.1, and Ideogram 4
-profiles contain verified filename patterns and loader-mode recommendations. The snapshot API reports
-each component as `missing`, `ambiguous`, or `ready`; it never silently selects
-one file from multiple candidates within the same preferred variant.
+`web/_awiw_core/official_presets.js` is the one list of official presets. The nodes
+and the AWIW app both read it. Steps, CFG, sampler and scheduler are those of the
+maker's or ComfyUI's standard workflow for that model.
 
-Discovery uses ComfyUI's registered model directories, including extra model
-paths and their subfolders. Presets contain filename patterns, not absolute
-paths for a particular computer. Qwen Image 2.1 accepts the official INT8
-ConvRot and BF16 diffusion models and 8B text encoders. Each component prefers
-INT8 ConvRot when installed and otherwise uses BF16; both use the separate
-Qwen Image 2.1 VAE. Two copies of the same preferred variant remain ambiguous.
-Renamed or custom files can be selected manually and saved as a custom preset.
-
-After adding files, use **Refresh models** beside the preset selector. This
-reloads registered files and readiness without changing current settings or
-unsaved custom-preset text. Select the ready preset, or use **Auto (Recommended
-Settings)** for the current preset, to apply the new recommendations.
+The files come from verified filename patterns in ComfyUI's registered model
+directories, including extra model paths and subfolders. A pattern that matches two
+copies of the same preferred variant stays ambiguous and no file is chosen for the
+person. After adding files, use ComfyUI's own refresh.
 
 Ideogram 4 resolves its primary and secondary diffusion models,
 `qwen3vl` encoder, and Flux 2 VAE as one bundle. The second model output must
 be used with ComfyUI's native dual-model Ideogram sampling path; a regular
 single-model KSampler does not reproduce that official graph.
 
-## Presets and API
+## Kept presets and API
 
-Custom bundles are stored under the ComfyUI user directory when it is
-available. Mutations use an atomic file replacement and require the current
-library revision.
+A kept preset is one JSON file. AWIW starts ComfyUI with `AWIW_PRESETS_DIR`, so the
+app and the nodes read and write the same folder and each sees what the other keeps
+or deletes. Without AWIW the folder is `Anythingwhatiwant/Presets` in the ComfyUI
+user directory.
 
-- `GET /anythingwhatiwant/model-studio` returns installed assets, recommendation
-  candidates, custom presets, and the current revision.
-- `POST /anythingwhatiwant/model-studio/presets` creates or updates a custom
-  bundle.
-- `DELETE /anythingwhatiwant/model-studio/presets` deletes a custom bundle.
+- `GET /anythingwhatiwant/presets` returns the kept and the official presets.
+- `POST /anythingwhatiwant/presets` keeps a new preset, or changes the one with the
+  given `id`.
+- `DELETE /anythingwhatiwant/presets/{id}` deletes a kept preset.
+- `GET /anythingwhatiwant/model-studio` returns installed assets and which profiles
+  have their files.
 
 At execution, `model_studio_context` reports the exact selected source,
 optional unconditional source, CLIP and VAE identities, context channel, and

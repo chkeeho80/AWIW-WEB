@@ -38,5 +38,6 @@ export function choiceSettings(kind, choice, { values = {}, settings = {}, more 
     loras: once([...choice.preset ? [] : settings.loras || [], ...(choice.loras || []).map(row => lora(row.name, row.strengthModel ?? 1)), ...more.map(name => lora(name))]) };
   const own = fields.loras?.map(row => lora(row.name, row.strength)) || settings.loras || [];
   // (A sampler belongs to the model it was chosen for.)
-  return { recipeId: fields.recipeId, modelName: fields.modelName, loras: [...own, ...more.filter(name => !own.some(row => row.name === name)).map(name => lora(name))].slice(0, MOST_LORAS), generation: { seed: settings.generation?.seed, steps: fields.steps, cfg: fields.cfg } };
+  const { sampler, scheduler, clipName1, clipName2, vaeName } = fields.picked || {};
+  return { recipeId: fields.recipeId, modelName: fields.modelName, clipName1, clipName2, vaeName, loras: [...own, ...more.filter(name => !own.some(row => row.name === name)).map(name => lora(name))].slice(0, MOST_LORAS), generation: { seed: settings.generation?.seed, steps: fields.steps, cfg: fields.cfg, sampler, scheduler } };
 }

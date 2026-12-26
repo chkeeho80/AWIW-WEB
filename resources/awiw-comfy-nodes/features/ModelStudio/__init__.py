@@ -11,12 +11,8 @@ from __future__ import annotations
 import asyncio
 import copy
 import fnmatch
-import hashlib
 import inspect
 import importlib.util
-import json
-import threading
-import uuid
 from collections.abc import Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -25,29 +21,15 @@ from typing import Any
 
 try:
     from ..._awiw_core.asset_names import recover_catalog_name
-    from ..._awiw_core.atomic_io import atomic_replace
-    from ..._awiw_core.http import request_json_object
     from ..._awiw_core.model_paths import auxiliary_model_roots
-    from ..._awiw_core.storage_migration import (
-        awiw_storage_path,
-        legacy_storage_path,
-        resolve_storage_path,
-    )
+    from ..._awiw_core.preset_shelf import register_routes as register_preset_routes
 except ImportError:  # Direct imports used by tests and standalone tooling.
     from _awiw_core.asset_names import recover_catalog_name
-    from _awiw_core.atomic_io import atomic_replace
-    from _awiw_core.http import request_json_object
     from _awiw_core.model_paths import auxiliary_model_roots
-    from _awiw_core.storage_migration import (
-        awiw_storage_path,
-        legacy_storage_path,
-        resolve_storage_path,
-    )
+    from _awiw_core.preset_shelf import register_routes as register_preset_routes
 
 
 API_BASE = "/anythingwhatiwant/model-studio"
-PRESET_API = f"{API_BASE}/presets"
-DOCUMENT_VERSION = 1
 PROFILE_SCHEMA_VERSION = 2
 CONTEXT_SCHEMA_VERSION = 2
 MODEL_STUDIO_MANUAL_PRESET_ID = "manual"
@@ -111,7 +93,6 @@ NO_TEXT_ENCODER = "__awiw_no_text_encoders_found__"
 NO_VAE = "__awiw_no_vae_files_found__"
 SENTINELS = {NO_CHECKPOINT, NO_DIFFUSION_MODEL, NO_TEXT_ENCODER, NO_VAE}
 
-_LOCK = threading.RLock()
 _CATALOG_READS: ContextVar[dict[tuple[str, str], Any] | None] = ContextVar(
     "model_studio_catalog_reads", default=None
 )
@@ -500,54 +481,6 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
         ),
     },
 )
-_RESERVED_PROFILE_NAMES = {
-    spec["name"].casefold(): spec["name"] for spec in BUILTIN_PROFILE_SPECS
-}
-
-
-class PresetExistsError(ValueError):
-    def __init__(self, preset: str):
-        super().__init__(f"Preset already exists: {preset}")
-        self.preset = preset
-
-
-class PresetRevisionError(ValueError):
-    def __init__(self, current_revision: str):
-        super().__init__("Model bundle library changed; refresh and try again")
-        self.current_revision = current_revision
-
-
-class PresetRevisionRequiredError(ValueError):
-    def __init__(self):
-        super().__init__("expected_revision is required")
-
-
-def _default_library_path() -> Path:
-    owned = awiw_storage_path("ModelStudio", "model_presets.json")
-    if owned is not None:
-        return owned
-    try:
-        import folder_paths
-
-        getter = getattr(folder_paths, "get_user_directory", None)
-        directory = getter() if callable(getter) else getattr(folder_paths, "user_directory", None)
-        if directory:
-            storage_root = Path(directory) / "Anythingwhatiwant"
-            official_path = storage_root / "ModelStudio" / "model_presets.json"
-            return resolve_storage_path(
-                legacy_storage_path(
-                    storage_root,
-                    "model_studio",
-                    "model_presets.json",
-                ),
-                official_path,
-            )
-    except (ImportError, OSError, TypeError):
-        pass
-    return Path(__file__).resolve().parent / "data" / "model_presets.json"
-
-
-LIBRARY_PATH = _default_library_path()
 
 
 def _clean_text(value: Any, field: str, maximum: int, *, required: bool = True) -> str:
@@ -676,85 +609,6 @@ def _normalize_bundle(value: Any) -> dict[str, Any]:
         "context_channel": context_channel,
         "custom_channel": custom_channel,
     }
-
-
-def _normalize_record(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise ValueError("preset must be an object")
-    preset_id = _clean_text(value.get("id"), "id", 120)
-    if not preset_id.startswith("custom:"):
-        raise ValueError("custom preset id must start with 'custom:'")
-    return {
-        "id": preset_id,
-        "name": _clean_text(value.get("name"), "name", 80),
-        "description": _clean_text(
-            value.get("description", ""), "description", 500, required=False
-        ),
-        "settings": _normalize_bundle(value.get("settings")),
-        "builtin": False,
-    }
-
-
-def _empty_document() -> dict[str, Any]:
-    return {"version": DOCUMENT_VERSION, "recent": None, "presets": []}
-
-
-@_catalog_read_scope()
-def _normalize_document(value: Any) -> dict[str, Any]:
-    if not isinstance(value, dict) or value.get("version") != DOCUMENT_VERSION:
-        raise ValueError(f"preset library version must be {DOCUMENT_VERSION}")
-    raw_presets = value.get("presets", [])
-    if not isinstance(raw_presets, list):
-        raise ValueError("presets must be an array")
-    presets: list[dict[str, Any]] = []
-    names: set[str] = set()
-    ids: set[str] = set()
-    for raw in raw_presets:
-        record = _normalize_record(raw)
-        name_key = record["name"].casefold()
-        if name_key in _RESERVED_PROFILE_NAMES:
-            raise ValueError(
-                f"Custom preset name is reserved: {_RESERVED_PROFILE_NAMES[name_key]}"
-            )
-        if name_key in names:
-            raise ValueError(f"Duplicate preset name: {record['name']}")
-        if record["id"] in ids:
-            raise ValueError(f"Duplicate preset id: {record['id']}")
-        names.add(name_key)
-        ids.add(record["id"])
-        presets.append(record)
-    recent = value.get("recent")
-    if recent is not None:
-        recent = _clean_text(recent, "recent", 120)
-        if recent not in ids:
-            recent = None
-    return {"version": DOCUMENT_VERSION, "recent": recent, "presets": presets}
-
-
-def _read_document() -> dict[str, Any]:
-    with _LOCK:
-        if not LIBRARY_PATH.exists():
-            return _empty_document()
-        try:
-            return _normalize_document(json.loads(LIBRARY_PATH.read_text(encoding="utf-8")))
-        except (OSError, UnicodeError, json.JSONDecodeError) as error:
-            raise ValueError(f"Could not read model preset library: {error}") from error
-
-
-def _revision(document: dict[str, Any]) -> str:
-    encoded = json.dumps(
-        document, ensure_ascii=False, sort_keys=True, separators=(",", ":")
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
-def _write_document(document: dict[str, Any]) -> None:
-    normalized = _normalize_document(document)
-    LIBRARY_PATH.parent.mkdir(parents=True, exist_ok=True)
-    atomic_replace(
-        LIBRARY_PATH,
-        (json.dumps(normalized, ensure_ascii=False, indent=2, sort_keys=True) + "\n").encode("utf-8"),
-    )
 
 
 def _filename_list(category: str, sentinel: str) -> tuple[str, ...]:
@@ -1082,219 +936,11 @@ def _profile_snapshot(spec: dict[str, Any], assets: dict[str, list[str]]) -> dic
 
 
 @_catalog_read_scope()
-def _library_snapshot(document: dict[str, Any] | None = None) -> dict[str, Any]:
-    with _LOCK:
-        source = _read_document() if document is None else _normalize_document(document)
-        assets = _assets_snapshot()
-        return {
-            "version": DOCUMENT_VERSION,
-            "schema": {
-                "profile_schema_version": PROFILE_SCHEMA_VERSION,
-                "encoder_count": {"minimum": 1, "maximum": 4},
-                "ui_clip_modes": list(CLIP_MODES),
-                "stored_clip_modes": list(FUTURE_CLIP_MODES),
-                "secondary_diffusion_model": {
-                    "optional": True,
-                    "output_role": "unconditional_model",
-                },
-            },
-            "assets": assets,
-            "profiles": [_profile_snapshot(spec, assets) for spec in BUILTIN_PROFILE_SPECS],
-            "presets": copy.deepcopy(source["presets"]),
-            "recent": source["recent"],
-            "revision": _revision(source),
-        }
+def _library_snapshot() -> dict[str, Any]:
+    """The model files here, and which of them each maker's bundle would load."""
 
-
-def _model_studio_preset_options(
-    snapshot: Mapping[str, Any] | None = None,
-) -> list[dict[str, Any]]:
-    """Return stable preset identities, labels, and copyable settings.
-
-    The native V3 schema stores only the stable ``id`` as the selection value.
-    A Preview frontend may copy ``settings`` into the concrete native widgets
-    when a user selects a ready record.  Execution intentionally uses those
-    serialized widget values rather than resolving this library again.
-    """
-
-    source = _library_snapshot() if snapshot is None else snapshot
-    options: list[dict[str, Any]] = [
-        {
-            "id": MODEL_STUDIO_MANUAL_PRESET_ID,
-            "name": "Manual bundle",
-            "description": "Use the native manual loader controls.",
-            "builtin": False,
-            "status": "manual",
-        }
-    ]
-    for profile in source.get("profiles", ()):
-        if not isinstance(profile, Mapping):
-            continue
-        option = {
-            "id": str(profile.get("id", "")),
-            "name": str(profile.get("name", "")),
-            "description": str(profile.get("description", "")),
-            "builtin": True,
-            "status": str(profile.get("status", "missing")),
-        }
-        suggested = profile.get("suggested_settings")
-        if isinstance(suggested, Mapping):
-            option["settings"] = copy.deepcopy(dict(suggested))
-        options.append(option)
-    for preset in source.get("presets", ()):
-        if not isinstance(preset, Mapping):
-            continue
-        option = {
-            "id": str(preset.get("id", "")),
-            "name": str(preset.get("name", "")),
-            "description": str(preset.get("description", "")),
-            "builtin": False,
-            "status": "ready",
-        }
-        settings = preset.get("settings")
-        if isinstance(settings, Mapping):
-            option["settings"] = copy.deepcopy(dict(settings))
-        options.append(option)
-    if any(not option["id"] for option in options):
-        raise ValueError("Model Studio preset library contains an empty id")
-    if len({option["id"] for option in options}) != len(options):
-        raise ValueError("Model Studio preset library contains duplicate ids")
-    return options
-
-
-def _settings_for_model_studio_selection(
-    preset_id: str,
-    manual_settings: Mapping[str, Any],
-    snapshot: Mapping[str, Any] | None = None,
-) -> tuple[dict[str, Any], str, str]:
-    """Resolve a stable preset ID to executable settings.
-
-    Built-in profiles execute only after every asset resolves uniquely.  A
-    custom preset reuses its persisted settings.  Manual mode returns the
-    caller's data untouched so the shared validation boundary remains the one
-    source of truth.
-    """
-
-    clean_id = _clean_text(preset_id, "preset_id", 120)
-    if clean_id == MODEL_STUDIO_MANUAL_PRESET_ID:
-        if not isinstance(manual_settings, Mapping):
-            raise ValueError("manual settings must be an object")
-        return dict(manual_settings), "", "Custom bundle"
-
-    source = _library_snapshot() if snapshot is None else snapshot
-    for profile in source.get("profiles", ()):
-        if not isinstance(profile, Mapping) or profile.get("id") != clean_id:
-            continue
-        status = str(profile.get("status", "missing"))
-        suggested = profile.get("suggested_settings")
-        if status != "ready" or not isinstance(suggested, Mapping):
-            name = str(profile.get("name") or clean_id)
-            raise ValueError(
-                f"Built-in preset {name} is {status}; resolve its asset matches first"
-            )
-        return dict(suggested), clean_id, str(profile.get("name") or clean_id)
-
-    for preset in source.get("presets", ()):
-        if not isinstance(preset, Mapping) or preset.get("id") != clean_id:
-            continue
-        settings = preset.get("settings")
-        if not isinstance(settings, Mapping):
-            raise ValueError(f"Custom preset {clean_id} has invalid settings")
-        return dict(settings), clean_id, str(preset.get("name") or clean_id)
-
-    raise ValueError(f"Model Studio preset does not exist: {clean_id}")
-
-
-@_catalog_read_scope()
-def _save_preset(
-    name: Any,
-    description: Any,
-    settings: Any,
-    *,
-    overwrite: bool = False,
-    expected_revision: str | None = None,
-    preset_id: Any = None,
-) -> dict[str, Any]:
-    with _LOCK:
-        document = _read_document()
-        current_revision = _revision(document)
-        if expected_revision is None:
-            raise PresetRevisionRequiredError()
-        if not isinstance(expected_revision, str):
-            raise ValueError("expected_revision must be text")
-        if expected_revision != current_revision:
-            raise PresetRevisionError(current_revision)
-        clean_name = _clean_text(name, "name", 80)
-        reserved_name = _RESERVED_PROFILE_NAMES.get(clean_name.casefold())
-        if reserved_name is not None:
-            raise PresetExistsError(reserved_name)
-        clean_description = _clean_text(description or "", "description", 500, required=False)
-        normalized_settings = _normalize_bundle(settings)
-        existing_by_name = next(
-            (record for record in document["presets"] if record["name"].casefold() == clean_name.casefold()),
-            None,
-        )
-        if not overwrite:
-            if existing_by_name is not None:
-                raise PresetExistsError(existing_by_name["name"])
-            record = {
-                "id": f"custom:{uuid.uuid4().hex}",
-                "name": clean_name,
-                "description": clean_description,
-                "settings": normalized_settings,
-                "builtin": False,
-            }
-            document["presets"].append(record)
-        else:
-            clean_id = _clean_text(preset_id, "preset_id", 120)
-            index = next(
-                (index for index, record in enumerate(document["presets"]) if record["id"] == clean_id),
-                None,
-            )
-            if index is None:
-                raise ValueError("Preset does not exist")
-            if existing_by_name is not None and existing_by_name["id"] != clean_id:
-                raise PresetExistsError(existing_by_name["name"])
-            record = {
-                "id": clean_id,
-                "name": clean_name,
-                "description": clean_description,
-                "settings": normalized_settings,
-                "builtin": False,
-            }
-            document["presets"][index] = record
-        document["recent"] = record["id"]
-        _write_document(document)
-        result = _library_snapshot(document)
-        result.update({"selected": record["id"], "record": copy.deepcopy(record)})
-        return result
-
-
-@_catalog_read_scope()
-def _delete_preset(preset_id: Any, *, expected_revision: str | None) -> dict[str, Any]:
-    with _LOCK:
-        document = _read_document()
-        current_revision = _revision(document)
-        if expected_revision is None:
-            raise PresetRevisionRequiredError()
-        if not isinstance(expected_revision, str):
-            raise ValueError("expected_revision must be text")
-        if expected_revision != current_revision:
-            raise PresetRevisionError(current_revision)
-        clean_id = _clean_text(preset_id, "preset_id", 120)
-        index = next(
-            (index for index, record in enumerate(document["presets"]) if record["id"] == clean_id),
-            None,
-        )
-        if index is None:
-            raise ValueError("Preset does not exist")
-        deleted = document["presets"].pop(index)
-        if document["recent"] == clean_id:
-            document["recent"] = document["presets"][0]["id"] if document["presets"] else None
-        _write_document(document)
-        result = _library_snapshot(document)
-        result.update({"deleted": deleted["id"], "selected": document["recent"]})
-        return result
+    assets = _assets_snapshot()
+    return {"assets": assets, "profiles": [_profile_snapshot(spec, assets) for spec in BUILTIN_PROFILE_SPECS]}
 
 
 def _require_loaded(value: Any, label: str) -> Any:
@@ -1594,70 +1240,11 @@ def _execute_model_studio(
     return result, context
 
 
-_request_json = request_json_object
-
-
-def _error_payload(error: Exception, code: str) -> dict[str, Any]:
-    payload: dict[str, Any] = {"error": str(error), "code": code}
-    if getattr(error, "preset", None) is not None:
-        payload["preset"] = error.preset
-    if getattr(error, "current_revision", None) is not None:
-        payload["current_revision"] = error.current_revision
-    return payload
-
-
 async def _route_snapshot(_request):
     try:
         return web.json_response(await asyncio.to_thread(_library_snapshot))
     except (RuntimeError, ValueError) as error:
-        return web.json_response(_error_payload(error, "invalid_library"), status=500)
-
-
-async def _route_save(request):
-    try:
-        payload = await _request_json(request)
-        overwrite = payload.get("overwrite", False)
-        if not isinstance(overwrite, bool):
-            raise ValueError("overwrite must be true or false")
-        result = await asyncio.to_thread(
-            _save_preset,
-            payload.get("name"),
-            payload.get("description"),
-            payload.get("settings"),
-            overwrite=overwrite,
-            expected_revision=payload.get("expected_revision"),
-            preset_id=payload.get("preset_id"),
-        )
-        return web.json_response(result, status=200 if overwrite else 201)
-    except PresetExistsError as error:
-        return web.json_response(_error_payload(error, "preset_exists"), status=409)
-    except PresetRevisionRequiredError as error:
-        return web.json_response(_error_payload(error, "revision_required"), status=400)
-    except PresetRevisionError as error:
-        return web.json_response(_error_payload(error, "stale_revision"), status=409)
-    except OSError as error:
-        return web.json_response(_error_payload(error, "storage_error"), status=500)
-    except (RuntimeError, ValueError) as error:
-        return web.json_response(_error_payload(error, "invalid_request"), status=400)
-
-
-async def _route_delete(request):
-    try:
-        payload = await _request_json(request)
-        result = await asyncio.to_thread(
-            _delete_preset,
-            payload.get("preset_id"),
-            expected_revision=payload.get("expected_revision"),
-        )
-        return web.json_response(result)
-    except PresetRevisionRequiredError as error:
-        return web.json_response(_error_payload(error, "revision_required"), status=400)
-    except PresetRevisionError as error:
-        return web.json_response(_error_payload(error, "stale_revision"), status=409)
-    except OSError as error:
-        return web.json_response(_error_payload(error, "storage_error"), status=500)
-    except (RuntimeError, ValueError) as error:
-        return web.json_response(_error_payload(error, "invalid_request"), status=400)
+        return web.json_response({"error": str(error), "code": "invalid_library"}, status=500)
 
 
 def _register_routes() -> bool:
@@ -1676,8 +1263,7 @@ def _register_routes() -> bool:
     global web
     web = aiohttp_web
     routes.get(API_BASE)(_route_snapshot)
-    routes.post(f"{API_BASE}/presets")(_route_save)
-    routes.delete(f"{API_BASE}/presets")(_route_delete)
+    register_preset_routes(lambda: _library_snapshot()["profiles"], _checkpoint_choices)
     setattr(server, marker, True)
     return True
 

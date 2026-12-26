@@ -42,15 +42,19 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
     for (const recipe of catalog.recipes) for (const name of recipe.modelFields?.modelName?.choices || recipe.modelChoices || []) {
       const row = files.get(name) || { name, recipes: [] }; row.recipes.push(recipe.id); files.set(name, row);
     }
-    const makes = (id, checkpoint) => { const recipe = recipes.get(id), { steps, cfg } = recipe?.defaults || {}; return { recipe: id, steps, cfg, checkpoint, ...(!recipe?.available || !recipe.defaultReady || recipe.setupRequired ? { why: 'not-ready', reason: recipe?.reason || recipe?.setupReason || '' } : {}) }; };
+    const makes = (id, checkpoint) => { const recipe = recipes.get(id), { steps, cfg, sampler, scheduler } = recipe?.defaults || {}; return { recipe: id, steps, cfg, ...(sampler ? { sampler, scheduler } : {}), checkpoint, ...(!recipe?.available || !recipe.defaultReady || recipe.setupRequired ? { why: 'not-ready', reason: recipe?.reason || recipe?.setupReason || '' } : {}) }; };
     const items = [...files.values()].filter(row => !SOLID.test(stem(row.name))).map(({ name, recipes: takes }) => {
       const look = shown(name, find(name)), standard = takes.find(id => key(recipes.get(id).modelFields?.modelName?.selected) === key(name));
       const own = standard || FAMILY_RECIPES[look.group]?.[look.code], id = takes.includes(own) ? own : '';
       return { id: 'file:' + name.replaceAll('\\', '/'), ...told(look), ...usual(recipes.get(standard)), standard: Boolean(standard), ...(id ? makes(id, Boolean(recipes.get(id).modelSelection)) : look.code && look.code !== 'OTHER' ? { why: 'no-way' } : { why: 'unknown-family', ways: takes }) };
     });
     for (const recipe of catalog.recipes) if (!recipe.modelSelection && !items.some(row => row.standard && row.recipe === recipe.id)) items.push({ ...unready(recipe, create), recipe: recipe.id });
-    const mine = await saved('image', row => { const file = items.find(item => key(item.file) === key(row.primary)); return { ...(file || { file: row.primary, name: '', family: '', picture: '', bytes: 0 }), ...makes(row.recipeId, false), standard: false, steps: row.steps, cfg: row.cfg, loras: row.loras, ...(file ? {} : { why: 'file-gone' }) }; });
-    return { items, mine, recipes: catalog.recipes.map(row => ({ id: row.id, name: called(row) })) };
+    const mine = await saved('image', row => { const file = items.find(item => key(item.file) === key(row.primary)); const { ways: _, why: __, reason: ___, ...look } = file || { file: row.primary, name: '', family: '', picture: '', bytes: 0 };
+      // (One kept in a node may be of a way this app does not make with yet, or of none anybody told it.)
+      const made = recipes.has(row.recipeId) ? makes(row.recipeId, row.source === 'checkpoint') : row.recipeId ? { why: 'no-way' } : { why: 'unknown-family', ways: [...recipes.keys()] };
+      const files = { ...(row.clips[0] ? { clipName1: row.clips[0] } : {}), ...(row.clips[1] ? { clipName2: row.clips[1] } : {}), ...(row.vae ? { vaeName: row.vae } : {}) };
+      return { ...look, ...made, standard: false, steps: row.steps, cfg: row.cfg, ...(row.sampler ? { sampler: row.sampler } : {}), ...(row.scheduler ? { scheduler: row.scheduler } : {}), loras: row.loras, ...(Object.keys(files).length ? { files } : {}), ...(file ? {} : { why: 'file-gone' }) }; });
+    return { items, mine, recipes: catalog.recipes.map(row => { const { steps, cfg, sampler, scheduler } = row.defaults || {}; return { id: row.id, name: called(row), steps, cfg, sampler, scheduler }; }), samplers: catalog.options?.samplers || [], schedulers: catalog.options?.schedulers || [] };
   }
   async function edits(env) {
     const { items } = await pictures(env);
@@ -72,7 +76,7 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
       items.push({ ...(here ? { id: 'recipe:' + recipe.id, ...told(shown(file, find(file))), name: called(recipe), standard: true, ...steps([recipe]) } : unready(recipe, create)), recipes: [recipe.id] });
     }
     const mine = await saved('video', row => { const file = items.find(item => key(item.file) === key(row.primary)), able = ways.filter(way => row.recipes.includes(way.id)), own = able.length ? steps(able) : {}; return { ...(file || { file: row.primary, family: '', picture: '', bytes: 0 }), standard: false, recipes: row.recipes, ...own, ...(own.fixedSteps || !row.steps ? {} : { steps: row.steps }), sampler: row.sampler, loras: row.loras, ...(file ? {} : { why: 'file-gone' }) }; });
-    return { items, mine };
+    return { items, mine, samplers: catalog.options?.samplers || [] };
   }
   async function songs(env, create) {
     const [catalog, find] = await Promise.all([musicCatalog(env), shelf()]);

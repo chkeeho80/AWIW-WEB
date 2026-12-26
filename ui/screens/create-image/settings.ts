@@ -50,7 +50,7 @@ export class ImageSettings {
   private making(s:ImageSession,save:()=>void):Making{
     const d=s.draft,g=d.generation;
     return {kind:'image',environmentId:s.work.environmentId,signal:s.signal,fetcher:s.fetcher,title:koEn('새 그림','New picture'),ratio:d.width/d.height,name:this.plainLabel(s),values:{steps:g.steps,cfg:g.cfg},
-      now:list=>choiceOf('image',{recipeId:d.recipeId,modelName:d.modelName,steps:g.steps,cfg:g.cfg},[...list.mine,...list.items])||list.items.find(row=>row.standard&&row.recipe===d.recipeId)||null,
+      now:list=>choiceOf('image',{recipeId:d.recipeId,modelName:d.modelName,steps:g.steps,cfg:g.cfg,sampler:g.sampler,scheduler:g.scheduler},[...list.mine,...list.items])||list.items.find(row=>row.standard&&row.recipe===d.recipeId)||null,
       loras:{source:s.loraSource,files:s.catalog?.options?.loras||[],rows:d.loras},
       use:({choice,values,loras})=>{
         if(s.draft!==d||s.busy||!choice.recipe)return;
@@ -58,7 +58,10 @@ export class ImageSettings {
         if(choice.recipe!==d.recipeId)s.choose(choice.recipe);
         if(choice.file&&(s.recipe?.modelFields?.modelName||s.recipe?.modelSelection)){d.modelName=choice.file;if(d.blend)d.blend=blendWith(d.blend,0,choice.file)}
         g.steps=values.steps??choice.steps??g.steps;g.cfg=values.cfg??choice.cfg??g.cfg;
-        const own=(choice.loras||[]).map(({name,strengthModel=1})=>({name,strengthModel,strengthClip:strengthModel})),kept=choice.preset?d.loras.filter(row=>s.recipe?.requiredLoras?.some(need=>normalized(need.name)===normalized(row.name))):d.loras;
+        // A kept one brings its sampler and files; the way's own go back in where it has none.
+        g.sampler=choice.sampler||g.sampler;g.scheduler=choice.scheduler||g.scheduler;
+        for(const key of ['clipName1','clipName2','vaeName'] as const)if(s.recipe?.modelFields?.[key])d[key]=choice.files?.[key]||s.recipe.modelFields[key].selected||d[key];
+        const own=(choice.loras||[]).map(({name,strengthModel=1,strengthClip=strengthModel})=>({name,strengthModel,strengthClip})),kept=choice.preset?d.loras.filter(row=>s.recipe?.requiredLoras?.some(need=>normalized(need.name)===normalized(row.name))):d.loras;
         d.loras=[...kept,...[...own,...loras.map(name=>({name,strengthModel:1,strengthClip:1}))].filter(row=>!kept.some(have=>normalized(have.name)===normalized(row.name)))];
         save();
       }};

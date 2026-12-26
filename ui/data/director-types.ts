@@ -13,7 +13,7 @@ export type Card = {
   at?: number; sing?: boolean; start?: boolean; hold?: boolean; ends?: boolean; carry?: boolean; close?: boolean; cut?: unknown; hand?: boolean;
   fileId?: string; assetId?: string; characterId?: string; pictures?: { assetId: string; view: string }[];
   casting?: boolean; spread?: boolean; models?: string[]; inherit?: boolean; view?: string;
-  recipeId?: string; modelName?: string; steps?: number; cfg?: number; editEngine?: string; videoModel?: string; via?: 'image' | 'reference'; loras?: Lora[]; voiceId?: string;
+  recipeId?: string; modelName?: string; steps?: number; cfg?: number; picked?: Record<string, string>; editEngine?: string; videoModel?: string; via?: 'image' | 'reference'; loras?: Lora[]; voiceId?: string;
   engine?: 'swap'; pace?: 'fast'; begin?: number; skip?: number; keep?: number; move?: string; mute?: boolean; tight?: boolean;
   about?: string; titled?: boolean; subtitled?: boolean; captionAt?: string; sound?: JoinSound;
   /** A video kept for its sound alone, laid under the cuts it names ("C1-C5"). */
@@ -23,7 +23,7 @@ export type Card = {
 } & Direct;
 /** What a card made by hand keeps: the values it is made with (as Create has them), what is ticked to be minded, and a held seed. */
 export type Settings = {
-  prompt?: string; negativePrompt?: string; recipeId?: string; modelName?: string; width?: number; height?: number; resize?: boolean; editEngine?: string; editSteps?: number;
+  prompt?: string; negativePrompt?: string; recipeId?: string; modelName?: string; clipName1?: string; clipName2?: string; vaeName?: string; width?: number; height?: number; resize?: boolean; editEngine?: string; editSteps?: number;
   /** A video's: its length in seconds, its seed and steps, a model kept under a name, the quick way, its own sound, and where in its song it begins. */
   seconds?: number; seed?: number; steps?: number; videoModel?: string; samplingProfileId?: string; generateAudio?: boolean; songAt?: number;
   /** A song's: its lyrics, tempo, key and meter, and whether one cut off at its most is sung again with more room. */

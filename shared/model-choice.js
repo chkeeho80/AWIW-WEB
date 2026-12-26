@@ -2,11 +2,11 @@
 // A choice (backend/model-choices.mjs lists them) is a model file, a model a person saved with its values, or one of the ways a
 // picture is changed. What it puts on a canvas card, and which choice a card stands for, is written here only.
 
-/** How a model of one family is made, by the folder the library keeps it in and its family there. */
-export const FAMILY_RECIPES = Object.freeze({
-  checkpoints: { SD15: 'sd15-checkpoint', XL: 'sdxl-checkpoint', IL: 'sdxl-checkpoint', PONY: 'sdxl-checkpoint', NAI: 'sdxl-checkpoint' },
-  diffusion: { F1D: 'flux1-dev', F3K: 'flux3-image-klein', KR2: 'krea2-turbo', QWEN: 'qwen-image', QWEN21: 'qwen-image-2.1', ANI: 'anima-base-v1', ZIB: 'z-image-base', ZIT: 'z-image-turbo', MOSS: 'moss-image-sft' },
-});
+import { OFFICIAL_PRESETS } from '../resources/awiw-comfy-nodes/web/_awiw_core/official_presets.js';
+
+/** How a model of one family is made, by the folder the library keeps it in and its family there: as the makers' presets say. */
+export const FAMILY_RECIPES = Object.freeze(Object.fromEntries(['checkpoints', 'diffusion'].map(group => [group,
+  Object.freeze(Object.fromEntries(OFFICIAL_PRESETS.filter(row => row.group === group && !row.later).flatMap(row => (row.folders || []).map(family => [family, row.id]))))])));
 export const PICTURE_RECIPE = 'krea2-turbo', SONG_RECIPE = 'yue2', SOUND_RECIPE = 'stable-audio-3-sfx';
 /** The way a video is made in, as a card writes it, and its model's recipe. */
 export const VIDEO_WAYS = Object.freeze({ 'fasth3-omni': 'reference', 'minimax-h3': 'image' });
@@ -31,6 +31,12 @@ export function choiceNames(list) {
     ...(row.recipes?.length === 1 ? { madeFrom: VIDEO_WAYS[row.recipes[0]] === 'reference' ? 'reference pictures' : 'a starting picture or words' } : {}) }));
 }
 
+/** What a kept picture model brings besides its numbers and LoRAs: its sampler and scheduler, and its own text encoders and VAE. */
+export function choicePicked({ preset, sampler, scheduler, files } = {}) {
+  const all = preset ? { ...(sampler ? { sampler } : {}), ...(scheduler ? { scheduler } : {}), ...files } : {};
+  return Object.keys(all).length ? all : undefined;
+}
+
 /** The fields a choice puts on a canvas card; undefined takes a field off. Values are kept only where they are not the model's own. */
 export function choiceFields(kind, choice, values = {}) {
   if (kind === 'edit') return { editEngine: choice.engine || undefined };
@@ -41,14 +47,14 @@ export function choiceFields(kind, choice, values = {}) {
     : { mode: 'music', recipeId: choice.recipe === SONG_RECIPE ? undefined : choice.recipe, steps: kept('steps') };
   if (kind === 'video') return { videoModel: choice.preset || undefined, modelName: choice.preset || choice.standard ? undefined : choice.file,
     via: choice.recipes.length === 1 ? VIDEO_WAYS[choice.recipes[0]] : undefined, steps: own('steps') };
-  return { recipeId: choice.recipe, modelName: choice.standard ? undefined : choice.file, steps: kept('steps'), cfg: kept('cfg'),
+  return { recipeId: choice.recipe, modelName: choice.standard ? undefined : choice.file, steps: kept('steps'), cfg: kept('cfg'), picked: choicePicked(choice),
     ...(choice.loras?.length ? { loras: choice.loras.map(row => ({ name: row.name, strength: row.strengthModel ?? 1 })) } : {}) };
 }
 
 /** The choice a card stands for; one saved with exactly the card's values is shown under its own name. `way` is the recipe its wiring calls for, where the card says nothing itself. */
 export function choiceOf(kind, card, choices, way = '') {
   if (kind === 'edit') return choices.find(row => (row.engine || '') === (card.editEngine || '')) || null;
-  const kept = row => row.preset && row.steps === card.steps && row.cfg === card.cfg;
+  const by = card.picked || card, kept = row => row.preset && row.steps === card.steps && row.cfg === card.cfg && ['sampler', 'scheduler'].every(key => !row[key] || !by[key] || row[key] === by[key]);
   if (kind === 'music') { const recipe = card.mode === 'sound' ? SOUND_RECIPE : card.recipeId || SONG_RECIPE, made = choices.filter(row => row.recipe === recipe); return made.find(kept) || made.find(row => !row.preset) || null; }
   if (kind === 'video') return choices.find(row => card.videoModel ? row.preset === card.videoModel : !row.preset && (card.modelName ? same(row.file, card.modelName) : row.standard && row.recipes.includes(way))) || null;
   const recipe = card.recipeId || PICTURE_RECIPE, usual = choices.find(row => row.standard && row.recipe === recipe);

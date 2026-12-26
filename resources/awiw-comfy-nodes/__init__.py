@@ -16,7 +16,7 @@ from ._awiw_core.scheduler_compat import ensure_beta57_scheduler
 
 LOGGER = logging.getLogger(__name__)
 
-__version__ = "0.1.13"
+__version__ = "0.1.14"
 WEB_DIRECTORY = "./web"
 
 _NATIVE_NODE_SPECS: tuple[tuple[str, str, str, str, str], ...] = tuple(
@@ -44,7 +44,6 @@ _ROUTE_MODULES: tuple[str, ...] = (
     ".features.PromptCardLibrary",
     ".features.PromptGenerator",
     ".features.ResolutionStudio",
-    ".features.SamplerStudio",
     ".features.SystemPromptLibrary",
 )
 

@@ -14,7 +14,6 @@ if __package__ == "nodes":
         _library_snapshot,
         _runtime_samplers,
         _runtime_schedulers,
-        _sampler_cache_fingerprint,
         _validate_sampler_inputs,
     )
 else:
@@ -27,24 +26,12 @@ else:
         _library_snapshot,
         _runtime_samplers,
         _runtime_schedulers,
-        _sampler_cache_fingerprint,
         _validate_sampler_inputs,
     )
 
 
 NODE_ID = "Anythingwhatiwant_SamplerStudio"
 DISPLAY_NAME = "Sampler Studio"
-
-
-def _preset_options(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
-    return [
-        {
-            "id": record["id"],
-            "name": record["name"],
-            "settings": dict(record["settings"]),
-        }
-        for record in snapshot["presets"]
-    ]
 
 
 def create_sampler_studio(api: Any) -> type:
@@ -58,36 +45,16 @@ def create_sampler_studio(api: Any) -> type:
 
         @classmethod
         def define_schema(cls):
-            snapshot = _library_snapshot()
-            records = _preset_options(snapshot)
-            selected = next(
-                (
-                    record
-                    for record in records
-                    if record["name"] == snapshot["recent"]
-                ),
-                records[0] if records else None,
-            )
+            records = _library_snapshot()["presets"]
             samplers = list(_runtime_samplers())
             schedulers = list(_runtime_schedulers())
-            default_settings = (
-                selected["settings"]
-                if selected
-                else {
-                    "steps": 20,
-                    "cfg": 8.0,
-                    "sampler_name": samplers[0],
-                    "scheduler": schedulers[0],
-                    "denoise": 1.0,
-                }
-            )
             return io.Schema(
                 node_id=NODE_ID,
                 display_name=DISPLAY_NAME,
                 category="Anythingwhatiwant/Sampling",
                 description=(
-                    "Sampler Studio. Presets store a "
-                    "concrete sampler recipe in the workflow."
+                    "Sample a latent as KSampler does. A preset chosen on Model Studio "
+                    "puts its steps, CFG, sampler and scheduler here."
                 ),
                 inputs=[
                     io.Model.Input("model"),
@@ -107,21 +74,25 @@ def create_sampler_studio(api: Any) -> type:
                         "mode",
                         display_name="Mode",
                         options=list(MODES),
-                        default="auto",
+                        default="custom",
                         socketless=True,
+                        advanced=True,
+                        tooltip=(
+                            "custom samples with the values below. auto takes the maker's "
+                            "values for the model that arrives, where they are known."
+                        ),
                     ),
                     io.Combo.Input(
                         "preset",
                         display_name="Preset",
                         options=[record["id"] for record in records] or [BUILTIN_ID],
-                        default=selected["id"] if selected else BUILTIN_ID,
+                        default=BUILTIN_ID,
                         socketless=True,
-                        extra_dict={"awiw_sampler_preset_options": records},
                     ),
                     io.Int.Input(
                         "steps",
                         display_name="Steps",
-                        default=default_settings["steps"],
+                        default=20,
                         min=1,
                         max=10_000,
                         step=1,
@@ -130,7 +101,7 @@ def create_sampler_studio(api: Any) -> type:
                     io.Float.Input(
                         "cfg",
                         display_name="CFG",
-                        default=default_settings["cfg"],
+                        default=8.0,
                         min=0.0,
                         max=100.0,
                         step=0.1,
@@ -141,20 +112,20 @@ def create_sampler_studio(api: Any) -> type:
                         "sampler_name",
                         display_name="Sampler",
                         options=samplers,
-                        default=default_settings["sampler_name"],
+                        default=samplers[0],
                         socketless=True,
                     ),
                     io.Combo.Input(
                         "scheduler",
                         display_name="Scheduler",
                         options=schedulers,
-                        default=default_settings["scheduler"],
+                        default=schedulers[0],
                         socketless=True,
                     ),
                     io.Float.Input(
                         "denoise",
                         display_name="Denoise",
-                        default=default_settings["denoise"],
+                        default=1.0,
                         min=0.0,
                         max=1.0,
                         step=0.01,
@@ -166,11 +137,12 @@ def create_sampler_studio(api: Any) -> type:
                         display_name="Latent preview",
                         default=True,
                         socketless=True,
+                        advanced=True,
                     ),
                     io.String.Input(
                         "preset_name",
                         display_name="Stored preset name",
-                        default=selected["name"] if selected else BUILTIN_NAME,
+                        default=BUILTIN_NAME,
                         socketless=True,
                         advanced=True,
                         tooltip="Serialized preset provenance; execution uses the concrete recipe.",
@@ -192,10 +164,6 @@ def create_sampler_studio(api: Any) -> type:
                 **kwargs,
                 concrete_preset=True,
             )
-
-        @classmethod
-        def fingerprint_inputs(cls, mode=None, **_kwargs):
-            return _sampler_cache_fingerprint(mode, concrete_preset=True)
 
         @classmethod
         def execute(cls, **kwargs):

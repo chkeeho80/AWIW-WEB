@@ -1,6 +1,11 @@
-// Models saved with their values, to be chosen again by name in Create and on canvas cards. A video one is a person's own H3
-// checkpoint (a fine-tune or merge such as H3 Eros Max) with its sampler, steps and LoRAs; a picture one is a model file with the
-// way it is made, its steps, guidance and LoRAs; a music one is an engine with its steps.
+// The one shelf of model presets: models saved with their values, to be chosen again by name in Create, on canvas cards and in
+// Model Studio and Sampler Studio. Each is one JSON file in a folder both the app and the nodes read and write
+// (_awiw_core/preset_shelf.py in the node pack is the other side, with the same fields), so one made or forgotten in either is so
+// in both, and nothing is remembered here between two reads.
+// A picture preset is a model file with the way it is made (recipeId), its steps, guidance, sampler, scheduler and LoRAs, and its
+// text encoders and VAE; a sampler, scheduler or file left out is that way's own. The nodes read only these. A video one is a
+// person's own H3 checkpoint (a fine-tune or merge such as H3 Eros Max) with its sampler, steps and LoRAs; a music one is an
+// engine with its steps.
 // A preset only names files ComfyUI already lists; it never downloads, moves or checks a file's architecture. Which H3
 // way it is used for (reference pictures = FastH3 Omni, a starting picture or words = MiniMax H3) is the person's choice.
 import { isObject as plain } from './plain-values.mjs';
@@ -11,22 +16,26 @@ import { fail as appFail } from './app-error.mjs';
 import { replaceAtomicFile } from './atomic-file-replace.mjs';
 
 export const VIDEO_PRESET_RECIPES = Object.freeze(['fasth3-omni', 'minimax-h3']);
-const LIMIT = 100, KINDS = ['image', 'video', 'music'];
+const LIMIT = 200, KINDS = ['image', 'video', 'music'];
 const fail = (statusCode, message) => appFail(statusCode, message, 'video_model_preset');
+const PICTURE_FIELDS = ['source', 'second', 'clips', 'clipType', 'vae', 'sampler', 'scheduler'];
 const file = value => typeof value === 'string' && value.length > 0 && value.length <= 1000 && !value.includes('\0');
 
 const number = (value, low, high) => Number.isFinite(value) && value >= low && value <= high;
 function clean(input, previous) {
   const kind = previous?.kind || input?.kind || 'video';
   if (kind === 'video') { const { kind: _, ...fields } = plain(input) ? input : {}; return { kind, ...cleanVideo(fields, previous) }; }
-  if (!KINDS.includes(kind) || !plain(input) || Object.keys(input).some(key => !['kind', 'name', 'recipeId', 'primary', 'steps', 'cfg', 'loras'].includes(key))) throw fail(400, 'Unsupported model preset fields.');
+  if (!KINDS.includes(kind) || !plain(input) || Object.keys(input).some(key => !['kind', 'name', 'recipeId', 'primary', 'steps', 'cfg', 'loras', ...PICTURE_FIELDS].includes(key))) throw fail(400, 'Unsupported model preset fields.');
   const row = { ...previous, ...input }, name = cleanName(row.name);
-  if (typeof row.recipeId !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(row.recipeId)) throw fail(400, 'Say which way this model is made.');
+  if (typeof row.recipeId !== 'string' || !/^[a-z0-9][a-z0-9.-]{0,79}$/.test(row.recipeId) && !(kind === 'image' && row.recipeId === '')) throw fail(400, 'Say which way this model is made.');
   if (!Number.isInteger(row.steps) || !number(row.steps, 1, 1000)) throw fail(400, 'Steps must be a whole number from 1 to 1000.');
   if (kind === 'music') return { kind, name, recipeId: row.recipeId, steps: row.steps };
   if (!file(row.primary)) throw fail(400, 'Choose the model file of this preset.');
   if (!number(row.cfg, 0, 100)) throw fail(400, 'Guidance goes from 0 to 100.');
-  return { kind, name, recipeId: row.recipeId, primary: row.primary, steps: row.steps, cfg: Math.round(row.cfg * 100) / 100, loras: cleanLoras(row.loras || []) };
+  const { source = 'diffusion', clips = [] } = row, words = key => { const value = row[key] ?? ''; if (value !== '' && !file(value)) throw fail(400, `${key} must be a name ComfyUI lists.`); return value; };
+  if (!['checkpoint', 'diffusion'].includes(source)) throw fail(400, 'source must be checkpoint or diffusion.');
+  if (!Array.isArray(clips) || clips.length > 2 || !clips.every(file)) throw fail(400, 'A model preset holds up to 2 text encoders.');
+  return { kind, name, recipeId: row.recipeId, source, primary: row.primary, second: words('second'), clips, clipType: words('clipType'), vae: words('vae'), steps: row.steps, cfg: Math.round(row.cfg * 100) / 100, sampler: words('sampler'), scheduler: words('scheduler'), loras: cleanLoras(row.loras || [], 128, 100) };
 }
 function cleanName(value) {
   const name = String(value ?? '').trim().replace(/\s+/g, ' ');
@@ -46,11 +55,11 @@ function cleanVideo(input, previous) {
   if (steps !== null && (!Number.isInteger(steps) || steps < 2 || steps > 60)) throw fail(400, 'Steps must be a whole number from 2 to 60.');
   return { name, recipes, primary, sampler, steps, loras: cleanLoras(input.loras ?? previous?.loras ?? []) };
 }
-function cleanLoras(loras) {
-  if (!Array.isArray(loras) || loras.length > 15) throw fail(400, 'A model preset holds up to 15 LoRAs.');
+function cleanLoras(loras, most = 15, edge = 10) {
+  if (!Array.isArray(loras) || loras.length > most) throw fail(400, `A model preset holds up to ${most} LoRAs.`);
   return loras.map(row => {
     if (!plain(row) || Object.keys(row).some(key => !['name', 'strengthModel', 'strengthClip', 'phase'].includes(key)) || !file(row.name)) throw fail(400, 'Each LoRA needs its file name.');
-    const weight = (value, fallback) => value === undefined ? fallback : Number.isFinite(value) && value >= -10 && value <= 10 ? Math.round(value * 1000) / 1000 : (() => { throw fail(400, 'LoRA weights go from -10 to 10.'); })();
+    const weight = (value, fallback) => value === undefined ? fallback : Number.isFinite(value) && value >= -edge && value <= edge ? Math.round(value * 1000) / 1000 : (() => { throw fail(400, `LoRA weights go from -${edge} to ${edge}.`); })();
     const strengthModel = weight(row.strengthModel, 1);
     return { name: row.name, strengthModel, ...(row.strengthClip !== undefined ? { strengthClip: weight(row.strengthClip, 0) } : {}), ...(row.phase ? { phase: String(row.phase).slice(0, 8) } : {}) };
   });
@@ -58,43 +67,44 @@ function cleanLoras(loras) {
 
 export function createModelPresets({ dataDir }) {
   if (!dataDir) throw new Error('Model presets need the app data folder.');
-  const target = path.join(dataDir, 'video-model-presets.json');
-  let items = null, writing = Promise.resolve();
-  async function load() {
-    if (items) return items;
-    try {
-      const kept = JSON.parse(await fs.readFile(target, 'utf8'));
-      items = Array.isArray(kept?.items) ? kept.items.filter(row => plain(row) && typeof row.id === 'string').map(({ id, createdAt, updatedAt, ...row }) => { try { return { id, ...clean(row), createdAt, updatedAt }; } catch { return null; } }).filter(Boolean) : [];
-    } catch (error) { if (error.code !== 'ENOENT') throw error; items = []; }
-    return items;
+  const folder = path.join(dataDir, 'model-presets'), place = id => path.join(folder, id + '.json');
+  const read = ({ id, createdAt, updatedAt, ...row }) => ({ id, ...clean(row), createdAt, updatedAt });
+  async function write(row) {
+    const temporary = `${place(row.id)}.${randomUUID()}.tmp`;
+    await fs.mkdir(folder, { recursive: true });
+    try { await fs.writeFile(temporary, JSON.stringify(row, null, 1) + '\n', { flag: 'wx' }); await replaceAtomicFile(temporary, place(row.id)); } finally { await fs.unlink(temporary).catch(() => {}); }
+    return row;
   }
-  function save() {
-    const body = JSON.stringify({ format: 1, items }, null, 1);
-    writing = writing.catch(() => {}).then(async () => {
-      await fs.mkdir(dataDir, { recursive: true });
-      const temporary = `${target}.${randomUUID()}.tmp`;
-      try { await fs.writeFile(temporary, body, { flag: 'wx' }); await replaceAtomicFile(temporary, target); } finally { await fs.unlink(temporary).catch(() => {}); }
-    });
-    return writing;
+  // Until 2026-12-26 they were one list in one file, which only the app could read. Each becomes its own file, then the list goes.
+  let moved;
+  const moveOld = () => moved ??= (async () => {
+    const old = path.join(dataDir, 'video-model-presets.json');
+    let kept; try { kept = JSON.parse(await fs.readFile(old, 'utf8')); } catch (error) { if (error.code === 'ENOENT') return; throw error; }
+    for (const row of Array.isArray(kept?.items) ? kept.items : []) await write(read(row));
+    await fs.unlink(old);
+  })().catch(error => { moved = undefined; throw error; });
+  async function all() {
+    await moveOld();
+    const names = await fs.readdir(folder).catch(error => { if (error.code === 'ENOENT') return []; throw error; });
+    // (A file that cannot be read as a preset is left where it is and out of the list.)
+    const rows = await Promise.all(names.filter(name => /^[0-9a-f-]{36}\.json$/.test(name)).map(async name => { try { const row = read(JSON.parse(await fs.readFile(path.join(folder, name), 'utf8'))); return row.id + '.json' === name ? row : null; } catch { return null; } }));
+    return rows.filter(Boolean).sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
   }
-  const copy = row => structuredClone(row);
+  const one = async id => (await all()).find(row => row.id === id), known = row => { if (!row) throw fail(404, 'That model preset does not exist.'); return row; };
   return {
     /** Those of one kind, or all. */
-    async list(kind) { return { items: (await load()).filter(row => !kind || row.kind === kind).map(copy) }; },
-    async get(id) { const row = (await load()).find(item => item.id === id); return row ? copy(row) : null; },
+    async list(kind) { return { items: (await all()).filter(row => !kind || row.kind === kind) }; },
+    async get(id) { return await one(id) || null; },
     async create(input) {
-      const list = await load(); if (list.length >= LIMIT) throw fail(409, `Keep up to ${LIMIT} model presets.`);
-      const now = new Date().toISOString(), row = { id: randomUUID(), ...clean(input), createdAt: now, updatedAt: now };
-      list.push(row); await save(); return copy(row);
+      if ((await all()).length >= LIMIT) throw fail(409, `Keep up to ${LIMIT} model presets.`);
+      const now = new Date().toISOString();
+      return write({ id: randomUUID(), ...clean(input), createdAt: now, updatedAt: now });
     },
     async update(id, input) {
-      const list = await load(), at = list.findIndex(item => item.id === id); if (at < 0) throw fail(404, 'That model preset does not exist.');
-      list[at] = { ...list[at], ...clean(input, list[at]), updatedAt: new Date().toISOString() }; await save(); return copy(list[at]);
+      const { id: _, createdAt, updatedAt, ...before } = known(await one(id));
+      return write({ id, ...clean(input, before), createdAt, updatedAt: new Date().toISOString() });
     },
-    async remove(id) {
-      const list = await load(), at = list.findIndex(item => item.id === id); if (at < 0) throw fail(404, 'That model preset does not exist.');
-      list.splice(at, 1); await save(); return { removed: id };
-    },
+    async remove(id) { known(await one(id)); await fs.unlink(place(id)); return { removed: id }; },
   };
 }
 

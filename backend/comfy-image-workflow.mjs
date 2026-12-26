@@ -82,7 +82,6 @@ export function imageWorkflowSnapshot(snapshot, schemas) {
     loras: schemaChoices(schemas, 'LoRAStudio', 'lora_name'),
     samplers: schemaChoices(schemas, 'SamplerStudio', 'sampler_name'),
     schedulers: schemaChoices(schemas, 'SamplerStudio', 'scheduler'),
-    samplerPresets: schemaChoices(schemas, 'SamplerStudio', 'preset'),
     vaes: [...(snapshot?.assets?.vae ?? [])],
     modelSlots: Object.fromEntries([['checkpoint', 'checkpoint_name'], ['diffusion', 'diffusion_name'],
       ['clip1', 'clip_name1'], ['clip2', 'clip_name2'], ['vae', 'vae_name']]

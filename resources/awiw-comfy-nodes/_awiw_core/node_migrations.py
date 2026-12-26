@@ -420,14 +420,6 @@ def _sampler_preset_snapshot(
         snapshot = _library_snapshot()
         record = _record_by_name(snapshot["presets"], selected)
         if record is None:
-            unavailable = _record_by_name(
-                snapshot.get("unavailable_presets", []), selected
-            )
-            if unavailable is not None:
-                raise ValueError(
-                    f"Preset is unavailable: {unavailable['name']}. "
-                    f"{unavailable['unavailable_reason']}"
-                )
             raise ValueError(f"Preset does not exist: {selected}")
         settings = record["settings"]
         return (

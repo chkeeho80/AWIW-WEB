@@ -18,8 +18,6 @@ if __package__ == "nodes":
         _clip_types,
         _diffusion_choices,
         _execute_model_studio,
-        _library_snapshot,
-        _model_studio_preset_options,
         _prepare_bundle_settings,
         _text_encoder_choices,
         _vae_choices,
@@ -39,8 +37,6 @@ else:
         _clip_types,
         _diffusion_choices,
         _execute_model_studio,
-        _library_snapshot,
-        _model_studio_preset_options,
         _prepare_bundle_settings,
         _text_encoder_choices,
         _vae_choices,
@@ -93,9 +89,6 @@ def create_model_studio(api: Any) -> type:
         @classmethod
         @_catalog_read_scope()
         def define_schema(cls):
-            snapshot = _library_snapshot()
-            preset_records = _model_studio_preset_options(snapshot)
-            preset_ids = [record["id"] for record in preset_records]
             checkpoints = _checkpoint_choices()
             diffusion_models = _diffusion_choices()
             encoders = _text_encoder_choices()
@@ -112,14 +105,10 @@ def create_model_studio(api: Any) -> type:
                     io.Combo.Input(
                         "preset_id",
                         display_name="Preset",
-                        options=preset_ids,
+                        options=[MODEL_STUDIO_MANUAL_PRESET_ID],
                         default=MODEL_STUDIO_MANUAL_PRESET_ID,
                         socketless=True,
-                        tooltip=(
-                            "Select a saved Model Studio preset identity or use "
-                            "manual controls."
-                        ),
-                        extra_dict={"awiw_preset_options": preset_records},
+                        tooltip="Which preset these files came from; loading uses the files named here.",
                     ),
                     io.Combo.Input(
                         "source_kind",

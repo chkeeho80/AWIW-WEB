@@ -694,31 +694,6 @@ function collectLegacySystemPromptNames(graphData) {
     return [...names];
 }
 
-function hasStableSamplerNodes(graphData) {
-    let found = false;
-    walkWorkflowGraphs(graphData, (graph) => {
-        if (found) return;
-        found = (Array.isArray(graph.nodes) ? graph.nodes : []).some(
-            (node) => node?.type === "Anythingwhatiwant_SamplerStudioMini",
-        );
-    });
-    return found;
-}
-
-
-function hasStableSamplerPresetNodes(graphData) {
-    let found = false;
-    walkWorkflowGraphs(graphData, (graph) => {
-        if (found) return;
-        found = (Array.isArray(graph.nodes) ? graph.nodes : []).some((node) => (
-            node?.type === "Anythingwhatiwant_SamplerStudioMini"
-            && String(widgetValues(node)?.[1] ?? "auto") === "preset"
-        ));
-    });
-    return found;
-}
-
-
 function hasStableResolutionPresetNodes(graphData) {
     let found = false;
     walkWorkflowGraphs(graphData, (graph) => {
@@ -738,8 +713,6 @@ export {
     canonicalAnyValueToTextDynamicInputName,
     collectLegacySystemPromptNames,
     hasStableResolutionPresetNodes,
-    hasStableSamplerNodes,
-    hasStableSamplerPresetNodes,
     legacySamplerPresetId,
     migrateWorkflowGraph,
     migrateWorkflowGraphInPlace,
