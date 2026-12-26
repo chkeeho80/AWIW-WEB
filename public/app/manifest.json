@@ -2721,7 +2721,7 @@
     },
     {
       "path": "ui/screens/director/ai-choice.ts",
-      "sha256": "34de82394b27f686a57549c02839f76fed592b80b5e1a2c9bf0b7785fd36611e"
+      "sha256": "4876543cb6376e045de04fcb5ac47b60a02a4d74a8c88ab394f4917f0779504c"
     },
     {
       "path": "ui/screens/director/asking.ts",
@@ -3612,7 +3612,7 @@
     {
       "path": "public/app/app.js",
       "size": 253142,
-      "sha256": "e0532df3ebd403ba4d2be9353b000f889785827eaea7e9aee57726d8067f6cff"
+      "sha256": "a1ed98045bfb04481afab3a888dee1291dc4b5149fa77a0c7ce36e0eb49f3a6d"
     },
     {
       "path": "public/app/chunks/asset-picker-RUJYZL5T.js",
@@ -4265,14 +4265,14 @@
       "sha256": "7c5d3f8d527aa6a3f8ea36967325531e2924abcf35cc21188ac50e06968bf1a2"
     },
     {
-      "path": "public/app/chunks/director-KFQBONF6.js",
-      "size": 574091,
-      "sha256": "e4c488650eaf5e4903706b1722f99864b3fa4da1589bc76f942eee80a4226fce"
-    },
-    {
       "path": "public/app/chunks/director-stories-JKPUGGCY.js",
       "size": 82049,
       "sha256": "cd1fa0f351598d24a85649274ffe618553f69744b4b9cbf6131a61036eafd283"
+    },
+    {
+      "path": "public/app/chunks/director-VVGHMYGW.js",
+      "size": 574170,
+      "sha256": "1ed87ad00ead1181f6be62d8d119528613e510fdb3ffecfac6316430f147f630"
     },
     {
       "path": "public/app/chunks/edit-image-BZ5SHUGS.js",
@@ -4476,7 +4476,7 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-AA525GC2.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-UMGS4A73.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-TTBX5PV2.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-KFQBONF6.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-VVGHMYGW.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-BZ5SHUGS.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-SEXG6JQ7.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-ZKA434XR.js",

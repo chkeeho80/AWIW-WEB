@@ -12,7 +12,7 @@ class AiChoice extends DeskPart {
     :host { position: relative; display: block; color: var(--canvas-soft); font-size: var(--font-size-14); }
     button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; transition: color var(--duration-fast); }
     .now { padding: 4px 0; } .now::after { content: ' ▾'; opacity: .6; } .now:hover { color: var(--canvas-ink); }
-    .list { position: absolute; z-index: var(--layer-canvas-top); left: -14px; top: calc(100% + 6px); min-width: 260px; max-height: 320px; padding: 8px; overflow: auto; border-radius: var(--radius-16); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-panel); animation: rise .3s var(--ease-out) both; }
+    .list { position: absolute; z-index: var(--layer-canvas-top); left: -14px; top: calc(100% + 6px); min-width: 260px; max-height: 320px; padding: 8px; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--canvas-line) transparent; border-radius: var(--radius-16); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-panel); animation: rise .3s var(--ease-out) both; }
     p { display: flex; gap: 4px; margin: 0; padding-bottom: 6px; }
     .list button { display: block; width: 100%; padding: 9px 14px; border-radius: var(--radius-10); font-size: var(--font-size-15); text-align: left; }
     .list button:hover, .list p .on { background: var(--canvas-hover); color: var(--canvas-ink); } .list .on { color: var(--canvas-accent); }
