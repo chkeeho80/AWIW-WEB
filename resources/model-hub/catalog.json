@@ -2204,13 +2204,13 @@
       "id": "ideogram-4.6",
       "translations": {
         "ko": {
-          "summary": "그림을 말로 고치는 모델입니다. 고친 곳 말고는 원래 그림을 그대로 두는 기능이 있는 ComfyUI가 필요합니다. 비상업 이용 조건은 공식 페이지에서 직접 확인하세요."
+          "summary": "그림을 만들고, 말로 고치는 모델입니다. 고칠 때는 고친 곳 말고는 원래 그림을 그대로 두는 기능이 있는 ComfyUI가 필요합니다. 비상업 이용 조건은 공식 페이지에서 직접 확인하세요."
         }
       },
       "name": "Ideogram 4.6",
       "family": "Ideogram 4.6",
-      "role": "dependency",
-      "summary": "Changes a picture by words and keeps the rest of it. Needs a ComfyUI with the Ideogram 4.6 nodes. Read its non-commercial terms on the official page yourself.",
+      "role": "generation",
+      "summary": "Makes a picture, and changes one by words while keeping the rest of it. Needs a ComfyUI with the Ideogram 4.6 nodes. Read its non-commercial terms on the official page yourself.",
       "sources": [
         {
           "label": "Ideogram · Ideogram 4.6 dev for ComfyUI",
