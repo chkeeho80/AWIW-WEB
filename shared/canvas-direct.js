@@ -81,12 +81,15 @@ export function videoLength(seconds, { min, max, step, offset = 1 }, fps = 24) {
 const opens = has => has('start') || has('from');
 /** Said with the words for a painted part. The editor is handed the part with a little around it, and drew that view anew without this. */
 export const MEND_KEEP = 'Only that changes. Everything else in the picture stays exactly where it is and as it is: the same camera, framing and size, the same objects, edges, background and light.';
+// (Two cuts of one film put a different maker's mark on the same shirt, which had none in its picture.)
+const NO_LOGO = 'Clothes and shoes are plain: no logo, brand mark, emblem or lettering on them, except one that the pictures or the words here give.';
 /** `on`: ticked when a card is new. `when`: offered only for what goes in (`has` a role), what is written (`lines`), what makes it. */
 export const CARE = Object.freeze({
   image: [
     { id: 'skin', on: true, say: 'Every person has clean, clear, smooth skin: no blemishes, blotches, grime or stains.' },
     { id: 'matte', say: 'Skin is matte, with no oily shine.' },
     { id: 'kept', on: true, when: ({ count }) => count > 0, say: 'Keep the picture as clean and sharp as the picture being changed: the same colours, contrast and light, with no specks, grain or noise.' },
+    { id: 'nologo', say: NO_LOGO },
     { id: 'behind', when: ({ count }) => count > 0, say: 'A person behind a counter or table stands behind it: its near edge passes in front of their body, and no part of the body goes into or through it.' },
   ],
   video: [
@@ -98,6 +101,7 @@ export const CARE = Object.freeze({
     { id: 'voice', on: true, when: ({ lines, voices, has, follow }) => lines > 0 && voices > 0 && !has('speech') && !follow, say: '' },
     { id: 'quiet', when: ({ lines, has, follow }) => !lines && !has('song') && !follow, say: 'Nobody in this video speaks or sings; every mouth stays closed and still from the first frame to the last.' },
     { id: 'nomusic', on: true, when: ({ lines, has, follow }) => !lines && !has('song') && !follow, say: 'No music of any kind: only the sounds of the place and of what happens in it.' },
+    { id: 'nologo', on: true, when: ({ follow }) => !follow, say: NO_LOGO },
     { id: 'nocap', on: true, when: ({ follow }) => !follow, say: 'No captions, subtitles or on-screen text.' },
   ],
   // (Not sentences: what is done to the cuts when they are made into one film.)
