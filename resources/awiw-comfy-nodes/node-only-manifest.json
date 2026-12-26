@@ -697,8 +697,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 55828,
-      "sha256": "ae3a52905f3d12981d38a328747fb939f4ff1bbaaf54bee0326927e475edba76"
+      "bytes": 55171,
+      "sha256": "3b66d8b8ebbf2f6c48696e7363a7e2fe1b085bc95fa049c05b5ed5684e620684"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",

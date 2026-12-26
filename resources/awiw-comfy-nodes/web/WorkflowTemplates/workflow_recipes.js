@@ -525,6 +525,8 @@ export function recipeNodeGeometry(node) {
     };
 }
 
+const GAP = 56;
+
 export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
     // The Vue panels are measured only after the graph is attached. This same
     // layout is run again with live bounds once those panels have mounted.
@@ -534,22 +536,22 @@ export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
     const imageWidth = dimension("manual_width");
     const imageHeight = dimension("manual_height");
     const aspect = imageWidth > 0 && imageHeight > 0 ? imageHeight / imageWidth : 1;
-    // Reserve the generated-image area BEFORE the first run. Sampler's native
-    // preview is added below its controls; Image Preview has its own flex viewer.
-    // Only initial placement runs this code, so execution never moves user nodes.
-    const previewHeight = Math.max(520, 300 + 500 * aspect);
+    // Room for the pictures is kept before the first run: Sampler shows its preview below its rows, Image Preview grows with the shape.
+    // Only the first placement runs this code, so a run never moves a person's nodes.
+    // A node that draws itself is as high as its rows. The heights stand for them where nothing is drawn, so they are never above them.
     const columns = [
-        [["ModelStudio", 420, 370], ["EmptyLatentStudio", 420, 260], ["MultilineText", 440, 320]],
-        [["LoRAStudio", 440, 360], ["PromptEncoder", 440, 410]],
-        [["ModelSamplingAuraFlow", 430, 120], ["SamplerStudio", 430, 440], ["SeedMemory", 430, 300]],
-        [["VAEDecodeStudio", 430, 250]],
-        [["ImagePreview", 500, previewHeight]],
+        [["ModelStudio", 300, 200], ["EmptyLatentStudio", 300, 140], ["SeedMemory", 300, 110], ["MultilineText", 440, 320]],
+        [["LoRAStudio", 340, 100], ["PromptEncoder", 400, 300]],
+        [["ModelSamplingAuraFlow", 300, 80], ["SamplerStudio", 300, 250]],
+        [["VAEDecodeStudio", 260, 76]],
+        [["ImagePreview", 400, 110 + 380 * aspect]],
     ];
-    const processing = ["ImageRefiner", "UpscaleStudio"].filter((name) => byType.has(`${PREFIX}${name}`));
+    const processing = [["ImageRefiner", 500, 600], ["UpscaleStudio", 300, 230]].filter(([name]) => byType.has(`${PREFIX}${name}`));
+    const archive = ["GenerationArchive", 320, 210];
     if (processing.length) {
-        for (const name of processing) columns.push([[name, 500, 600]]);
-        columns.push([["GenerationArchive", 500, 350]]);
-    } else columns.at(-1).push(["GenerationArchive", 500, 350]);
+        for (const row of processing) columns.push([row]);
+        columns.push([archive]);
+    } else columns.at(-1).push(archive);
     let x = 80;
     for (const column of columns) {
         let y = 80;
@@ -564,26 +566,13 @@ export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
                 ];
                 if (typeof node.setSize === "function") node.setSize(size);
                 else node.size = size;
-                if (name === "ImagePreview") {
-                    // Use the panel's saved-size contract, otherwise content-fit
-                    // shrinks an empty viewer again when its Vue panel mounts.
-                    node.properties ??= {};
-                    node.properties.awiw_content_fit_layout = {
-                        version: 1, manualWidth: size[0],
-                        views: { compact: { manualNodeHeight: size[1] } },
-                    };
-                }
             }
             const { leftOffset, topOffset, width: outerWidth, height: outerHeight } = recipeNodeGeometry(node);
             node.pos = [x - leftOffset, y - topOffset];
             width = Math.max(width, outerWidth);
-            const reservedHeight = name === "SamplerStudio"
-                ? Math.max(outerHeight, 560) + outerWidth * aspect
-                : name === "ImagePreview"
-                    ? Math.max(outerHeight, 300 + outerWidth * aspect) : outerHeight;
-            y += reservedHeight + 180;
+            y += outerHeight + GAP;
         }
-        x += width + 180;
+        x += width + GAP;
     }
 }
 
@@ -800,7 +789,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             nodes[names.indexOf(name)].pos = [80 - 420 * (2 - step), 80 + index * 260];
         }
         // The small picture is made below the picture itself, from left to right.
-        if (cell) for (const [step, name] of CELL_NODES.entries()) nodes[names.indexOf(name)].pos = [680 + step * 420, 2000];
+        if (cell) for (const [step, name] of CELL_NODES.entries()) nodes[names.indexOf(name)].pos = [680 + step * 420, 1500];
         const id = globalThis.crypto.randomUUID();
         const committedSettings = {
             settingsVersion: 1, output: { ...workflowSettings.output },
