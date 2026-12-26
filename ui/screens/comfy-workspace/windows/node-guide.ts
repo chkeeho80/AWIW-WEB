@@ -1,6 +1,6 @@
 // The AWIW node guide window (awiw-comfy-node-guide, W18): the basic image flow as a row of node names, a search over
 // nodes and connection rules, the list (connection topics, then the nodes by group: image workflow ·
-// workflow tools · internal helpers) and, for the chosen one, its real ComfyUI capture (or its port and settings
+// workflow tools) and, for the chosen one, its real ComfyUI capture (or its port and settings
 // diagram), summary, connection rules, steps, notes and related nodes. It never touches the open workflow.
 // Rebuilt from src/comfy-node-guide.js (2026-12-20, round 6); the texts are its three data files, moved here as they
 // were. Opened from the workspace's "Node guide" and from the AWIW node pack window (workspace and Updates).
@@ -19,10 +19,9 @@ type Entry = { id: string; name: string; group: string; summary?: Words; steps?:
 type Topic = { id: string; title: Words; summary: Words; sections?: { title: Words; items: Words }[] };
 const entries = NODE_GUIDE as unknown as Entry[], topics = CONNECTION_GUIDE as unknown as Topic[];
 const connections = NODE_CONNECTIONS as unknown as Record<string, Words>, images = NODE_GUIDE_IMAGES as unknown as Record<string, string>;
-const GROUPS = ['core', 'utility', 'internal'];
-const CORE_ORDER = ['ModelStudio', 'LoRAStudio', 'EmptyLatentStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'UpscaleStudio', 'GenerationArchive', 'RTXVideoUpscale'];
+const GROUPS = ['core', 'utility'];
+const CORE_ORDER = ['ModelStudio', 'LoRAStudio', 'EmptyLatentStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'UpscaleStudio', 'GenerationArchive', 'VideoUpscale'];
 const FLOW = ['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'GenerationArchive'];
-const screenshotIds = new Set(entries.filter(entry => entry.group !== 'internal').map(entry => entry.id));
 const text = <T = string>(value: Words | undefined): T => (value?.[getLocale() === 'ko' ? 'ko' : 'en'] ?? value?.en ?? '') as T;
 const list = (value: Words | undefined) => text<string[] | ''>(value) || [];
 
@@ -134,7 +133,7 @@ export class ComfyNodeGuide extends LitElement {
   }
   private visual(entry: Entry) {
     const path = images[entry.id];
-    const source = entry.group !== 'internal' && screenshotIds.has(entry.id) && !this.failed.has(entry.id) && path === `/public/assets/node-guide/${entry.id}.webp` ? path : '';
+    const source = !this.failed.has(entry.id) && path === `/public/assets/node-guide/${entry.id}.webp` ? path : '';
     if (!source) return this.diagram(entry);
     const caption = tg('actual');
     return html`<figure class="shot"><div class="frame"><img src=${source} alt=${`${entry.name} · ${caption}`} decoding="async" @error=${() => { this.failed = new Set([...this.failed, entry.id]); }}></div>

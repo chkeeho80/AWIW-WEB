@@ -10,7 +10,7 @@ const PREFIX = 'Anythingwhatiwant_';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
 const settingKeys = new Set(['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'clipName1', 'clipName2', 'vaeName',
   'generation', 'loras', 'output', 'includeUpscale', 'upscale', 'blend', 'fromCell']);
-// Mirrors Upscale Studio's native capability gate. These are node
+// Mirrors Upscale Image's native capability gate. These are node
 // dependencies, not an alternate upscale recipe; native execution still owns it.
 const upscaleDependencies = ['UNETLoader', 'VAELoader', 'ImageScaleBy', 'ImageFromBatch', 'ImageBatch', 'SeedVR2Preprocess',
   'SeedVR2Conditioning', 'KSampler', 'SeedVR2PostProcessing'];
@@ -113,7 +113,7 @@ function processingAvailability(schemas, tileSize) {
         reasonValues: coreReady ? { nodes: dependencies.filter(type => !schemas[type]?.input) } : {},
         reason: available ? '' : coreReady
         ? `Update ComfyUI to provide ${dependencies.filter(type => !schemas[type]?.input).join(', ')} for ${mode === 'auto' ? 'automatic' : 'manual tiled'} VAE processing.`
-        : 'Install the native ComfyUI SeedVR2 nodes, model and VAE to use Upscale Studio.' }];
+        : 'Install the native ComfyUI SeedVR2 nodes, model and VAE to use Upscale Image.' }];
     }));
   const selectedMode = vaeModes[selectedTileSize === 0 ? 'auto' : 'manual'];
   return {

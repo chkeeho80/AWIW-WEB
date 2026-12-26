@@ -1,7 +1,8 @@
-"""Image and video upscaling with ComfyUI's native SeedVR2 nodes.
+"""Enlarging with ComfyUI's own nodes: SeedVR2, an upscale model, or NVIDIA's RTX node.
 
-Upscale Studio builds a native execution graph from installed models and never
-imports an optional external SeedVR2 extension or downloads model files.
+It builds a native execution graph from installed models and never imports an
+optional external SeedVR2 extension or downloads model files. Upscale Video
+uses the SeedVR2 part for its frames.
 """
 
 from __future__ import annotations
@@ -16,20 +17,22 @@ from typing import Any
 MAX_SEED = 0xFFFFFFFFFFFFFFFF
 REMOVED_EXTERNAL_SELECTION = "External SeedVR2 removed - select a native model and VAE"
 EXTERNAL_REMOVED_MESSAGE = (
-    "External SeedVR2 was removed from Upscale Studio. "
+    "External SeedVR2 was removed from Upscale Image. "
     "Select an installed native SeedVR2 model and VAE before running "
     "this workflow again."
 )
 
 SCALE_MODES = ("2x", "4x", "custom")
 COLOR_CORRECTION_METHODS = ("lab", "wavelet", "adain", "none")
-UPSCALE_ENGINES = ("seedvr2", "rtx-vsr")
+UPSCALE_ENGINES = ("seedvr2", "upscale-model", "rtx-vsr")
 RTX_QUALITY_OPTIONS = ("ULTRA", "HIGHBITRATE_ULTRA")
 RTX_NODE_ID = "RTXVideoSuperResolution"
 DEFAULT_TILE_SIZE = 0  # Native automatic VAE memory handling for new nodes.
 
 NO_CORE_MODEL = "No native SeedVR2 diffusion model installed"
 NO_CORE_VAE = "No native SeedVR2 VAE installed"
+NO_UPSCALE_MODEL = "No upscale model installed"
+UPSCALE_MODEL_NODE_IDS = ("UpscaleModelLoader", "ImageUpscaleWithModel", "ImageScale")
 
 CORE_NODE_IDS = (
     "UNETLoader",
@@ -162,6 +165,10 @@ def _core_vae_options() -> list[str]:
             name.casefold(),
         ),
     ) or [NO_CORE_VAE]
+
+
+def _upscale_model_options() -> list[str]:
+    return _installed_options("upscale_models") or [NO_UPSCALE_MODEL]
 
 
 def _folder_paths_module() -> Any | None:
@@ -341,7 +348,7 @@ def _global_precision_allows_local_fp8(
     """Respect explicit UNET precision choices except the global FP16 case.
 
     ComfyUI turns ``--force-fp16`` into the pair ``force_fp16`` and
-    ``fp16_unet``.  Upscale Studio may override that known process-wide policy
+    ``fp16_unet``.  Upscale Image may override that known process-wide policy
     for a verified FP8 SeedVR2 checkpoint.  Direct model-specific precision
     choices, conflicting FP8 formats, and force-FP32 remain authoritative.
     """
@@ -478,7 +485,7 @@ def _legacy_backend(backend: Any = None) -> str:
     if requested == "external":
         raise ValueError(EXTERNAL_REMOVED_MESSAGE)
     if requested not in {"auto", "core"}:
-        raise ValueError("Upscale Studio supports only the native SeedVR2 backend.")
+        raise ValueError("Upscale Image supports only the native SeedVR2 backend.")
     return requested
 
 
@@ -500,9 +507,9 @@ def _resolve_backend(
     core_ready, core_reason = _core_capability(core_model, core_vae, tile_size)
     if not core_ready:
         raise RuntimeError(
-            "Upscale Studio native SeedVR2 backend is unavailable: "
+            "The native SeedVR2 backend is unavailable: "
             f"{core_reason}. Install the required files manually; "
-            "Upscale Studio never downloads models automatically."
+            "Models are never downloaded automatically."
         )
     return "core", "The installed native SeedVR2 backend is used"
 
@@ -531,16 +538,16 @@ def _scale_plan(
     max_edge: Any,
 ) -> dict[str, Any]:
     if getattr(image, "ndim", None) != 4:
-        raise ValueError("Upscale Studio expects an IMAGE tensor.")
+        raise ValueError("Upscale Image expects an IMAGE tensor.")
     shape = getattr(image, "shape", ())
     if len(shape) != 4:
-        raise ValueError("Upscale Studio expects an IMAGE tensor.")
+        raise ValueError("Upscale Image expects an IMAGE tensor.")
     batch_size = int(shape[0])
     if batch_size < 1:
-        raise ValueError("Upscale Studio received an empty image batch.")
+        raise ValueError("Upscale Image received an empty image batch.")
     height, width = int(shape[1]), int(shape[2])
     if height <= 0 or width <= 0:
-        raise ValueError("Upscale Studio received an empty image.")
+        raise ValueError("Upscale Image received an empty image.")
     try:
         edge_limit = int(max_edge)
     except (TypeError, ValueError) as error:
@@ -773,8 +780,28 @@ def _core_image_batch_graph(
     return combined
 
 
-def _expand_rtx_upscale(*, image: Any, plan: dict[str, Any], video_components: Any,
-                       frame_rate: float | None, quality: Any, strength: Any) -> dict[str, Any]:
+def _expand_model_upscale(*, image: Any, plan: dict[str, Any], model: Any) -> dict[str, Any]:
+    """An upscale model enlarges by its own factor; the result is brought to the size that was asked for."""
+    if not _selection_available(model, _upscale_model_options(), NO_UPSCALE_MODEL):
+        raise RuntimeError("Choose an installed upscale model. Upscale models belong in ComfyUI's models/upscale_models folder.")
+    missing = _missing_runtime_nodes(UPSCALE_MODEL_NODE_IDS)
+    if missing:
+        raise RuntimeError("Update ComfyUI: these nodes are missing: " + ", ".join(missing))
+    graph = _graph_builder_class()()
+    loaded = graph.node("UpscaleModelLoader", id="upscale_model_loader", model_name=str(model)).out(0)
+    enlarged = graph.node("ImageUpscaleWithModel", id="upscale_model", upscale_model=loaded, image=image).out(0)
+    output = graph.node("ImageScale", id="upscale_model_size", image=enlarged, upscale_method="lanczos",
+        width=plan["target_width"], height=plan["target_height"], crop="disabled").out(0)
+    status = {"status": "prepared", "backend": "upscale-model", "engine": "upscale-model", "media_type": "image",
+        "batch_size": plan["batch_size"], "model": str(model), "vae": "Not used", "actual_seed": None, "seed_source": "not-used",
+        "requested_scale": round(float(plan["requested_scale"]), 4), "effective_scale": round(float(plan["effective_scale"]), 4),
+        "max_edge": plan["max_edge"], "input_size": f"{plan['input_width']} x {plan['input_height']}",
+        "target_size": f"{plan['target_width']} x {plan['target_height']}",
+        "message": "The upscale model enlarges the picture; SeedVR2 and its seed are not used."}
+    return {"ui": {"upscale_studio_status": [status]}, "result": (output, None), "expand": graph.finalize()}
+
+
+def _expand_rtx_upscale(*, image: Any, plan: dict[str, Any], quality: Any, strength: Any) -> dict[str, Any]:
     """Delegate to an already installed official RTX node, without importing its SDK."""
     if RTX_NODE_ID not in _runtime_node_mappings():
         raise RuntimeError("RTX Video Super Resolution is unavailable. Install the official ComfyUI Nvidia VFX Nodes and its runtime in this Comfy environment; SeedVR2 remains available separately.")
@@ -793,14 +820,8 @@ def _expand_rtx_upscale(*, image: Any, plan: dict[str, Any], video_components: A
     output = graph.node(RTX_NODE_ID, id="rtx_super_resolution", images=image,
         resize_type="scale by multiplier", quality=selected_quality, strength=actual_strength,
         image_encoding="8-bit RGB", **{"resize_type.scale": float(plan["effective_scale"])}).out(0)
-    output_video = None
-    if video_components is not None:
-        video_inputs = {"images": output, "fps": frame_rate}
-        if video_components.audio is not None:
-            video_inputs["audio"] = video_components.audio
-        output_video = graph.node("CreateVideo", id="rtx_video", **video_inputs).out(0)
     status = {"status": "prepared", "backend": "rtx-vsr", "engine": "rtx-vsr",
-        "media_type": "video" if video_components is not None else "image", "batch_size": int(plan["batch_size"]),
+        "media_type": "image", "batch_size": int(plan["batch_size"]),
         "model": "RTX Video Super Resolution", "vae": "Not used", "vae_mode": "not-used",
         "quality": selected_quality, "strength": actual_strength, "image_encoding": "8-bit RGB",
         "actual_seed": None, "seed_source": "not-used", "attention": "NVIDIA Video Effects",
@@ -808,10 +829,8 @@ def _expand_rtx_upscale(*, image: Any, plan: dict[str, Any], video_components: A
         "requested_scale": round(float(plan["requested_scale"]), 4), "effective_scale": round(float(plan["effective_scale"]), 4),
         "max_edge": int(plan["max_edge"]), "input_size": f"{plan['input_width']} x {plan['input_height']}",
         "target_size": f"{width} x {height}",
-        "message": "The installed official RTX node processes the source frames. SeedVR2 models, VAE, temporal chunks and seed are not used.",
-        **({"frame_count": int(plan["batch_size"]), "fps": frame_rate,
-            "audio_preserved": video_components.audio is not None} if video_components is not None else {})}
-    return {"ui": {"upscale_studio_status": [status]}, "result": (output, output_video), "expand": graph.finalize()}
+        "message": "The installed official RTX node processes the source frames. SeedVR2 models, VAE, and seed are not used."}
+    return {"ui": {"upscale_studio_status": [status]}, "result": (output, None), "expand": graph.finalize()}
 
 
 def _expand_upscale_studio(
@@ -837,6 +856,7 @@ def _expand_upscale_studio(
     engine: Any = "seedvr2",
     rtx_quality: Any = "ULTRA",
     rtx_strength: Any = 1.0,
+    upscale_model: Any = None,
     **legacy_inputs: Any,
 ) -> dict[str, Any]:
     """Build the native graph; old native-only inputs remain compatible."""
@@ -845,7 +865,7 @@ def _expand_upscale_studio(
     # Never inspect their paths, devices, extension schemas or model contents.
     selected_engine = str(engine or "seedvr2").strip().casefold()
     if selected_engine not in UPSCALE_ENGINES:
-        raise ValueError("engine must be seedvr2 or rtx-vsr.")
+        raise ValueError("engine must be one of: " + ", ".join(UPSCALE_ENGINES))
     if selected_engine == "seedvr2":
         _legacy_backend(backend)
         _reject_removed_selection(core_model, core_vae)
@@ -855,34 +875,32 @@ def _expand_upscale_studio(
     }
     unknown = set(legacy_inputs) - obsolete
     if unknown:
-        raise TypeError("Unsupported Upscale Studio input: " + ", ".join(sorted(unknown)))
+        raise TypeError("Unsupported Upscale Image input: " + ", ".join(sorted(unknown)))
 
-    if image is not None and video is not None:
-        raise ValueError("Upscale Studio: connect image OR video, not both.")
     if image is None and video is None:
-        raise ValueError("Upscale Studio: connect an image or a video.")
+        raise ValueError("Connect an image. A video goes to Upscale Video.")
     video_components = None
     if video is not None:
-        chunk_frames = int(video_chunk_frames) if selected_engine == "seedvr2" else 0
-        if selected_engine == "seedvr2" and ((isinstance(video_chunk_frames, float) and not video_chunk_frames.is_integer()) or (
+        chunk_frames = int(video_chunk_frames)
+        if (isinstance(video_chunk_frames, float) and not video_chunk_frames.is_integer()) or (
             chunk_frames != 0 and (not 5 <= chunk_frames <= 129 or (chunk_frames - 1) % 4)
-        )):
+        ):
             raise ValueError("video_chunk_frames must be 0 (whole clip) or 4n+1 from 5 to 129 (5, 9, 13, …).")
         video_nodes = CORE_VIDEO_NODE_IDS + (CORE_VIDEO_CHUNK_NODE_IDS if chunk_frames else ())
         missing_video_nodes = _missing_runtime_nodes(video_nodes)
         if missing_video_nodes:
-            raise RuntimeError("Upscale Studio video requires native ComfyUI nodes: " + ", ".join(missing_video_nodes))
+            raise RuntimeError("Upscale Video requires native ComfyUI nodes: " + ", ".join(missing_video_nodes))
         video_components = video.get_components()
         image = video_components.images
         frame_rate = float(video_components.frame_rate)
         if not math.isfinite(frame_rate) or not 1 <= frame_rate <= 120:
-            raise ValueError("Upscale Studio video frame rate must be between 1 and 120 FPS.")
+            raise ValueError("Upscale Video frame rate must be between 1 and 120 FPS.")
     plan = _scale_plan(image, scale_mode, custom_scale, max_edge)
     batch_size = int(plan.get("batch_size", 1))
     if selected_engine == "rtx-vsr":
-        return _expand_rtx_upscale(image=image, plan=plan, video_components=video_components,
-            frame_rate=frame_rate if video is not None else None,
-            quality=rtx_quality, strength=rtx_strength)
+        return _expand_rtx_upscale(image=image, plan=plan, quality=rtx_quality, strength=rtx_strength)
+    if selected_engine == "upscale-model":
+        return _expand_model_upscale(image=image, plan=plan, model=upscale_model)
     actual_seed = max(
         0,
         min(MAX_SEED, int(seed_value if seed is None else seed)),

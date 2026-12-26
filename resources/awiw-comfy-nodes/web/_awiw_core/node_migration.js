@@ -1,4 +1,4 @@
-import { UPSCALE_NODE_ID, migrateUpscaleWorkflowNode } from "./upscale_migration.js";
+import { UPSCALE_NODE_ID, VIDEO_UPSCALE_NODE_ID, migrateUpscaleWorkflowNode, migrateVideoUpscaleNode } from "./upscale_migration.js";
 
 const CANONICAL_NODE_ALIASES = Object.freeze({
     Anythingwhatiwant_ModelStudioMini: "Anythingwhatiwant_ModelStudio",
@@ -37,7 +37,7 @@ const CANONICAL_DISPLAY_NAMES = Object.freeze({
     Anythingwhatiwant_PromptEncoder: "Prompt Encoder",
     Anythingwhatiwant_LoRAStudio: "LoRA Studio",
     Anythingwhatiwant_SeedMemory: "Seed Memory",
-    Anythingwhatiwant_UpscaleStudio: "Upscale Studio",
+    Anythingwhatiwant_UpscaleStudio: "Upscale Image",
     Anythingwhatiwant_ImagePreview: "Image Preview",
     Anythingwhatiwant_GenerationArchive: "Generation Archive",
 });
@@ -459,6 +459,7 @@ function migrateNode(node, graph, options) {
         node.type = canonical;
     }
     if (node.type === UPSCALE_NODE_ID) migrateUpscaleWorkflowNode(node, graph);
+    if (node.type === VIDEO_UPSCALE_NODE_ID) migrateVideoUpscaleNode(node);
     migrateCanonicalProperties(node);
     const properties = node.properties;
     if (properties && typeof properties === "object") {

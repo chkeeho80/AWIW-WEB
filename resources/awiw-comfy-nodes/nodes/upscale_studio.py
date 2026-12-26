@@ -1,4 +1,4 @@
-"""Native ComfyUI V3 node for Upscale Studio."""
+"""Native ComfyUI V3 node for Upscale Image."""
 
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ if __package__ == "nodes":
         _expand_upscale_studio,
         _preferred_default,
         _sampler_options,
+        _upscale_model_options,
     )
 else:
     from ..features.UpscaleStudio import (
@@ -31,15 +32,16 @@ else:
         _expand_upscale_studio,
         _preferred_default,
         _sampler_options,
+        _upscale_model_options,
     )
 
 
 NODE_ID = "Anythingwhatiwant_UpscaleStudio"
-DISPLAY_NAME = "Upscale Studio"
+DISPLAY_NAME = "Upscale Image"
 
 
 def create_upscale_studio(api: Any) -> type:
-    """Create the public direct ``io.ComfyNode`` Upscale Studio class."""
+    """Create the public direct ``io.ComfyNode`` Upscale Image class."""
 
     io = api.io
 
@@ -51,15 +53,15 @@ def create_upscale_studio(api: Any) -> type:
         def define_schema(cls):
             core_models = _core_model_options()
             core_vaes = _core_vae_options()
+            upscale_models = _upscale_model_options()
             samplers, schedulers = _sampler_options()
             return io.Schema(
                 node_id=NODE_ID,
                 display_name=DISPLAY_NAME,
                 category="Anythingwhatiwant/Image",
-                search_aliases=["seedvr2", "video upscale", "image upscale"],
+                search_aliases=["upscale studio", "seedvr2", "esrgan", "image upscale"],
                 description=(
-                    "Upscale images or a video with native SeedVR2 or an optional official RTX VSR node. "
-                    "Connect image OR video. The video output keeps source FPS and audio. "
+                    "Enlarge pictures with SeedVR2, an installed upscale model or the official RTX node. "
                     "Models are never downloaded automatically."
                 ),
                 enable_expand=True,
@@ -202,23 +204,6 @@ def create_upscale_studio(api: Any) -> type:
                         optional=True,
                         force_input=True,
                     ),
-                    io.Video.Input(
-                        "video",
-                        optional=True,
-                        extra_dict={"forceInput": True},
-                        tooltip="Connect a VIDEO instead of image. Source FPS and audio are preserved.",
-                    ),
-                    io.Int.Input(
-                        "video_chunk_frames",
-                        display_name="Video chunk frames",
-                        default=0,
-                        min=0,
-                        max=129,
-                        step=1,
-                        optional=True,
-                        socketless=True,
-                        tooltip="0 = whole clip (default, no temporal splitting). Optional manual chunks: 5, 9, 13, … 129. Video only.",
-                    ),
                     io.Combo.Input(
                         "engine",
                         display_name="Engine",
@@ -245,15 +230,23 @@ def create_upscale_studio(api: Any) -> type:
                         optional=True,
                         socketless=True,
                     ),
+                    io.Combo.Input(
+                        "upscale_model",
+                        display_name="Upscale model",
+                        options=upscale_models,
+                        default=upscale_models[0],
+                        optional=True,
+                        socketless=True,
+                    ),
                 ],
-                outputs=[io.Image.Output("image"), io.Video.Output("video")],
+                outputs=[io.Image.Output("image")],
             )
 
         @classmethod
         def execute(cls, **kwargs):
             payload = _expand_upscale_studio(**kwargs)
             return io.NodeOutput(
-                *payload["result"],
+                payload["result"][0],
                 ui=payload.get("ui"),
                 expand=payload.get("expand"),
             )

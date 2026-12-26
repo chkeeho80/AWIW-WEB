@@ -57,11 +57,15 @@ The table shows what is connected, not a quality rating for every model and GPU.
 
 Video length advice uses the chosen ComfyUI's real device and memory, not a guess about the AWIW PC. Quantisation, size, sound, FPS and frame count all change what is needed.
 
-## NVIDIA RTX video upscaling
+## Video upscaling
 
-Video results and **Edit → Video → Upscale** can use **NVIDIA RTX VSR** instead of the default **SeedVR2**. The first time, read the install note and NVIDIA's runtime terms in the same window, then download and restart ComfyUI. Automatic preparation needs a local Windows x64 ComfyUI with its own Python 3.12+ environment, PyTorch with CUDA 13 or newer and a supported RTX GPU. AWIW does not replace your Torch or upgrade CUDA 12 or CPU setups. Progress continues in **Tasks** if you close the window.
+**Edit → Video → Upscale** starts with **RelayVSR**. It makes 2× and 4K with ComfyUI's RelayVSR nodes and the RelayVSR 2× and 4× files from the Model Hub, and keeps the original FPS and sound. Long videos are worked through in pieces, so their length does not fill the memory. You can switch to **SeedVR2** or **NVIDIA RTX VSR**.
 
-The NVIDIA runtime has its own licence and is not shipped with AWIW. If RTX is not ready or fails, AWIW says so and does not switch to SeedVR2 on its own. RTX keeps the original FPS. **2×** is an exact double (sides multiple of 4); **4K** is 3840×2160 with the shape kept and black bars if needed. Limits: SDR, input up to 4 MP, output up to 4096 px a side or 16 MP, up to one hour at 60 FPS, 1–4× scale. SeedVR2 keeps its whole-clip, 2048 px / 2 MP limit.
+### NVIDIA RTX VSR
+
+The first time, read the install note and NVIDIA's runtime terms in the same window, then download and restart ComfyUI. Automatic preparation needs a local Windows x64 ComfyUI with its own Python 3.12+ environment, PyTorch with CUDA 13 or newer and a supported RTX GPU. AWIW does not replace your Torch or upgrade CUDA 12 or CPU setups. Progress continues in **Tasks** if you close the window.
+
+The NVIDIA runtime has its own licence and is not shipped with AWIW. If RTX is not ready or fails, AWIW says so and does not switch to another engine on its own. RTX keeps the original FPS. **2×** is an exact double (sides multiple of 4); **4K** is 3840×2160 with the shape kept and black bars if needed. Limits: SDR, input up to 4 MP, output up to 4096 px a side or 16 MP, up to one hour at 60 FPS, 1–4× scale. SeedVR2 keeps its whole-clip, 2048 px / 2 MP limit.
 
 ## YouTube
 

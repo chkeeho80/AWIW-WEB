@@ -151,8 +151,7 @@ function rtxSetup(w,engine,environmentId){
     ${info.requiresRestart?act(tr('런처 열기','Open the Launcher'),()=>w.ctx.launcher?.()):nothing}`;
 }
 function scale(v,w){
-  const status=videoEditUpscaleStatus(w),{engine,selection:u}=status,engines=w.upscaleCatalog?.engines||[],rtx=engines.find(e=>e.id==='rtx-vsr');
-  const can4k=(rtx?.limits?.targetModes||rtx?.targetModes||[]).includes('4k'),environmentId=u.environmentId||w.environment||'';
+  const status=videoEditUpscaleStatus(w),{engine,selection:u}=status,environmentId=u.environmentId||w.environment||'';
   const choose=patch=>{
     const next=upscale({...u,environmentId,...patch},w.upscaleCatalog);
     w.set('upscale',next,'upscale-'+Object.keys(patch)[0]);
@@ -160,21 +159,24 @@ function scale(v,w){
   };
   const select=(label,key,list)=>html`<label class="size">${label}<select @change=${e=>choose({[key]:e.target.value})}>
       ${(list||[]).map(a=>html`<option .selected=${(a.id||a)===(u[key]||w.environment)} value=${a.id||a}>${a.name||a}</option>`)}</select></label>`;
-  const hub=()=>w.ctx.navigate?.('comfy',u.engine==='seedvr2'?modelHubTarget({environmentId,bundleId:'seedvr2',returnTo:'edit/video'}):
+  const models=u.engine==='seedvr2'?'seedvr2':u.engine!=='relayvsr'||engine?.missingNodes?.length?'':status.factor>2?'relayvsr-x4':'relayvsr-x2';
+  const hub=()=>w.ctx.navigate?.('comfy',models?modelHubTarget({environmentId,bundleId:models,returnTo:'edit/video'}):
     'workspace?'+new URLSearchParams({setup:'nodes',environmentId,returnTo:'edit/video'}));
-  const size=(label,target,disabled)=>html`<button type="button" aria-pressed=${u.enabled&&u.target===target} ?disabled=${disabled} title=${target==='4k'?tr('4K는 RTX VSR로 만듭니다.','4K runs on RTX VSR.'):nothing}
-    @click=${()=>choose({target,enabled:true,...(target==='4k'?{engine:'rtx-vsr'}:{})})}>${label}</button>`;
+  const size=(label,target)=>html`<button type="button" aria-pressed=${u.enabled&&u.target===target} title=${target==='4k'&&u.engine==='seedvr2'?tr('SeedVR2는 두 배까지라 4K는 RelayVSR로 만듭니다.','SeedVR2 stops at 2×, so 4K runs on RelayVSR.'):nothing}
+    @click=${()=>choose({target,enabled:true,...(target==='4k'&&u.engine==='seedvr2'?{engine:'relayvsr'}:{})})}>${label}</button>`;
   const why=status.reason||status.exportReason;
-  return html`${word(tr('그대로','As it is'),!u.enabled,()=>choose({enabled:false}))}${size('2×','2x',false)}${size('4K','4k',!can4k)}
-    ${u.enabled?html`${gap}${word(tr('SeedVR2 · 느리고 선명하게','SeedVR2 · slow and sharpest'),u.engine==='seedvr2',()=>choose({engine:'seedvr2'}))}
-      ${word(tr('RTX VSR · 빠르게','RTX VSR · fast'),u.engine==='rtx-vsr',()=>choose({engine:'rtx-vsr'}))}${gap}
+  return html`${word(tr('그대로','As it is'),!u.enabled,()=>choose({enabled:false}))}${size('2×','2x')}${size('4K','4k')}
+    ${u.enabled?html`${gap}${word(tr('RelayVSR · 선명하게','RelayVSR · sharp'),u.engine==='relayvsr',()=>choose({engine:'relayvsr'}))}
+      ${word(tr('RTX VSR · 빠르게','RTX VSR · fast'),u.engine==='rtx-vsr',()=>choose({engine:'rtx-vsr'}))}
+      ${word(tr('SeedVR2 · 느리게, 2×만','SeedVR2 · slow, 2× only'),u.engine==='seedvr2',()=>choose({engine:'seedvr2'}))}${gap}
       ${act(tr(v.seconds+'초만 먼저 보기','Try '+v.seconds+' s first'),()=>v.renderJob('preview'),!status.previewReady||w.output.busy)}
       ${word(tr('자세히','More'),!!w.more,()=>{w.more=!w.more;w.paint()})}`:nothing}
     ${u.enabled&&why?html`<i class="break"></i>${fine(why)}
-      ${!status.engineReady&&!w.upscaleLoading?html`${act(u.engine==='seedvr2'?tr('모델 허브 열기','Open Model Hub'):tr('노드 준비하기','Prepare nodes'),hub)}${u.engine==='rtx-vsr'?rtxSetup(w,engine,environmentId):nothing}`:nothing}
+      ${(!status.engineReady||status.needsFour)&&!w.upscaleLoading?html`${act(models?tr('모델 허브 열기','Open Model Hub'):tr('노드 준비하기','Prepare nodes'),hub)}${u.engine==='rtx-vsr'?rtxSetup(w,engine,environmentId):nothing}`:nothing}
       ${act(tr('다시 확인','Refresh'),()=>{w.envPromise=null;void w.catalog()})}`:nothing}
     ${u.enabled&&w.more?html`<i class="break"></i>${select(tr('실행 환경','Runs on'),'environmentId',w.upscaleEnvironments)}
-      ${u.engine==='seedvr2'?html`${select(tr('모델','Model'),'model',engine?.models)}${select('VAE','vae',engine?.vaes)}`:
+      ${u.engine==='seedvr2'?html`${select(tr('모델','Model'),'model',engine?.models)}${select('VAE','vae',engine?.vaes)}`:u.engine==='relayvsr'?
+      dragWord({label:tr('세밀함','Detail'),value:Math.round(u.detail*100),min:0,max:100,step:5,rest:60,show:n=>n+'%',change:n=>choose({detail:n/100})}):
       html`${select(tr('품질','Quality'),'quality',engine?.qualities)}
         ${dragWord({label:tr('세기','Strength'),value:Math.round(u.strength*100),min:0,max:100,step:5,rest:100,show:n=>n+'%',change:n=>choose({strength:n/100})})}`}`:nothing}`;
 }

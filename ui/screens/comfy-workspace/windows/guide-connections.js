@@ -146,10 +146,10 @@ export const NODE_CONNECTIONS = Object.freeze({
   ]),
   VAEDecodeStudio:bi([
     'Auto receives samples from Sampler Studio and VAE from Model Studio. If several eligible sources remain, connect the intended samples/VAE explicitly.',
-    'Its decoded image is the default Auto image for Image Preview and Upscale Studio.',
+    'Its decoded image is the default Auto image for Image Preview and Upscale Image.',
   ],[
     'Auto로 Sampler Studio의 samples와 Model Studio의 VAE를 받습니다. 후보가 여러 개면 원하는 samples·vae를 직접 연결하세요.',
-    '디코드된 이미지는 Image Preview와 Upscale Studio의 기본 Auto 이미지 출처가 됩니다.',
+    '디코드된 이미지는 Image Preview와 Upscale Image의 기본 Auto 이미지 출처가 됩니다.',
   ]),
   ImagePreview:bi([
     'Auto selects an unambiguous VAE Decode Studio image. Image source lets you choose a specific compatible IMAGE output, including external nodes; a cable wins over the picker.',
@@ -160,25 +160,28 @@ export const NODE_CONNECTIONS = Object.freeze({
   ]),
   UpscaleStudio:bi([
     'For images, Auto uses VAE Decode Studio within the same scope. Choose an exact IMAGE source to upscale a different branch or an external node’s result.',
-    'For video, connect a VIDEO source and use the VIDEO output. It keeps the source frame rate and audio while processing neighboring frames together. Connect either image or video, not both.',
     'Seed Memory can supply the seed. The SeedVR2 model and VAE files are selected in this node; they are not taken from Model Studio’s generation model.',
   ],[
     '이미지의 Auto는 같은 범위의 VAE Decode Studio를 사용합니다. 다른 갈래나 외부 노드 결과를 확대하려면 IMAGE 출처를 직접 고르세요.',
-    '영상은 VIDEO 출처를 연결하고 VIDEO 출력을 사용하세요. 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지해요. image와 video 중 하나만 연결하세요.',
     'Seed Memory에서 시드를 받을 수 있어요. SeedVR2 모델과 VAE 파일은 이 노드에서 선택하며 Model Studio의 생성용 모델을 그대로 쓰는 것이 아닙니다.',
   ]),
+  VideoUpscale:bi([
+    'Connect the video with a wire; it is never picked up by itself. Its output goes to Save Video or any node that takes a video.',
+  ],[
+    '영상은 선으로 연결하세요. 저절로 이어지지 않습니다. 출력은 Save Video나 영상을 받는 노드에 연결합니다.',
+  ]),
   GenerationArchive:bi([
-    'When only one unconnected Archive is in Auto, it considers an unused Upscale Studio result, then VAE Decode Studio. Archives with an image cable or explicit image selection do not count against that limit. If several Auto archives or a used upscale output prevent a clear choice, set Image source explicitly.',
+    'When only one unconnected Archive is in Auto, it considers an unused Upscale Image result, then VAE Decode Studio. Archives with an image cable or explicit image selection do not count against that limit. If several Auto archives or a used upscale output prevent a clear choice, set Image source explicitly.',
     'Primary sampler selects the source of generation information, not the image to save. Review both Image source and Primary sampler when your workflow has multiple branches.',
   ],[
-    '이미지 입력이 비어 있는 Auto Archive가 하나이면, 아직 소비되지 않은 Upscale Studio 결과 → VAE Decode Studio 순으로 후보를 봅니다. 선이나 이미지 출처를 직접 지정한 Archive는 이 개수에 포함하지 않아요. Auto 저장 노드가 여러 개거나 업스케일 출력을 이미 사용 중이라 모호하면 Image source를 직접 고르세요.',
+    '이미지 입력이 비어 있는 Auto Archive가 하나이면, 아직 소비되지 않은 Upscale Image 결과 → VAE Decode Studio 순으로 후보를 봅니다. 선이나 이미지 출처를 직접 지정한 Archive는 이 개수에 포함하지 않아요. Auto 저장 노드가 여러 개거나 업스케일 출력을 이미 사용 중이라 모호하면 Image source를 직접 고르세요.',
     'Primary sampler는 생성 정보의 기준 샘플러이며 저장 이미지 선택과 다릅니다. 갈래가 여러 개면 Image source와 Primary sampler를 각각 확인하세요.',
   ]),
   SeedMemory:bi([
-    'Can supply seeds to compatible AWIW nodes such as Sampler Studio and Upscale Studio. Explicit input cables take priority.',
+    'Can supply seeds to compatible AWIW nodes such as Sampler Studio and Upscale Image. Explicit input cables take priority.',
     'It does not automatically overwrite arbitrary external nodes’ seed widgets. Connect the seed output explicitly for those nodes.',
   ],[
-    'Sampler Studio·Upscale Studio 같은 호환 AWIW 노드에 시드를 공급합니다. 입력에 직접 연결한 선이 우선해요.',
+    'Sampler Studio·Upscale Image 같은 호환 AWIW 노드에 시드를 공급합니다. 입력에 직접 연결한 선이 우선해요.',
     '일반 외부 노드의 seed 위젯을 자동으로 덮어쓰지는 않습니다. 외부 노드에는 seed 출력을 직접 연결하세요.',
   ]),
   ResolutionStudio:bi([

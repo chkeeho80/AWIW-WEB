@@ -148,11 +148,11 @@ export function createVideoEditMedia({ ffmpegPath = tool('ffmpeg'), ffprobePath 
     if (size.width > 4096 || size.height > 4096) throw fail(400, 'Choose an output size up to 4096 pixels per side.');
     const fps = settings.output.fps || source.fps, filters = [], filterGraph = [];
     const crop = settings.crop;
-    // A pure RTX upscale does not need an extra H.264/AAC generation before
+    // A pure RTX or RelayVSR upscale does not need an extra H.264/AAC generation before
     // restoration. Preserve its encoded source picture and song packets; all
     // actual edits continue through the renderer below.
     const c = settings.color, audio = settings.audio;
-    const unchanged = settings.upscale?.enabled && settings.upscale.engine === 'rtx-vsr' && !preview
+    const unchanged = settings.upscale?.enabled && settings.upscale.engine !== 'seedvr2' && !preview
       && selection.start === 0 && selection.duration === source.duration && settings.output.format === 'mp4'
       && size.width === source.width && size.height === source.height && fps === source.fps
       && !crop.x && !crop.y && crop.width === 1 && crop.height === 1

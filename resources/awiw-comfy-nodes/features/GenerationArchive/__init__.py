@@ -850,7 +850,7 @@ def _is_embedded_image_processor_sampler(node: dict[str, Any]) -> bool:
     a KSampler, so the generic sampler heuristic correctly notices that they do
     perform sampling.  They are not, however, a competing *primary* generation
     stage when a regular sampler is already present in the IMAGE lineage.  The
-    same applies to the pack's Upscale Studio.  Its name does not contain
+    same applies to the pack's Upscale Image.  Its name does not contain
     ``detailer``, so it is recognized by its ID.  Class type is used deliberately
     because titles are user-editable.
     """

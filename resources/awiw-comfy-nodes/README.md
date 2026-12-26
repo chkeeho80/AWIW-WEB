@@ -33,6 +33,7 @@ ComfyUI의 V3 노드 API와 Nodes 2.0 대응 프런트엔드를 사용합니다.
 - Prompt Generator의 Ollama 상태 조회를 노드 소유 API로 분리.
 - Model Studio의 비활성 checkpoint 이름이 diffusion 실행 정보에 섞이던 문제 수정.
 - LoRA 파일 교체 시 캐시 갱신과 빈 스택의 불필요한 가중치 참조 해제.
+- 0.1.18: 업스케일을 그림과 영상으로 나눴습니다. Upscale Image는 SeedVR2·업스케일 모델·RTX, Upscale Video는 RelayVSR·RTX·SeedVR2로 키우며 소리와 프레임 속도를 지킵니다. 이전 RTX Video Upscale은 Upscale Video로, 이미지 워크플로는 Upscale Image로 그대로 열립니다. Upscale Studio에 연결했던 영상은 Upscale Video로 옮겨 연결해야 합니다.
 - 0.1.17: 쓰지 않는 노드를 뺐습니다. Multiline Text, Prompt Generator, Prompt Cleanup, Prompt Combiner, Prompt Card Library, System Prompt Library, Number Slider, Any Value to Text, Image Refiner와 캔버스 도구 Node Pocket, Group Bypass, Workflow Timer입니다. 이 노드가 들어 있는 예전 워크플로는 없는 노드로 표시됩니다.
 - 0.1.2: Upscale Studio를 ComfyUI 내장 SeedVR2 실행으로 정리하고, 이전 설정의 안전한 변환과 외부 방식의 모델 재선택 안내를 추가했습니다.
 - 0.1.11: 긴 영상을 프레임별로 처리하는 VIDEO 전용 RTX Video Upscale 노드를 추가했습니다. 2X 및 4K 캔버스 맞춤을 지원하며 기존 IMAGE·SeedVR2 기능은 유지합니다. SDK는 별도 설치 상태만 사용하고 오디오는 앱의 최종 조립에서 보존합니다.

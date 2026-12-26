@@ -52,10 +52,11 @@ Press **Preview** to check a short encoded part, then **Export**. Exports go str
 
 ### Upscaling
 
-- **SeedVR2** is slower and sharpest, for small videos only (about 2 million pixels at most in the result, up to 2× and 2048 px).
-- **NVIDIA RTX VSR** is fast and goes up to 4K. 4K keeps the original shape inside 3840×2160 with black bars. It needs a supported RTX card and a CUDA 13 ComfyUI; the first use downloads the NVIDIA runtime and restarts ComfyUI. Limits: SDR only, input up to 4 megapixels, one hour and 60 FPS.
+- **RelayVSR** (the default) is the sharpest and makes 2× and 4K. Lower **Detail** under **More** if skin looks too rough. Its models come from the Model Hub: one for 2×, one for 4×; taking a small video to 4K needs the 4× one.
+- **SeedVR2** is slow and for small videos only (about 2 million pixels at most in the result, up to 2× and 2048 px).
+- **NVIDIA RTX VSR** is the fastest and goes up to 4K. 4K keeps the original shape inside 3840×2160 with black bars. It needs a supported RTX card and a CUDA 13 ComfyUI; the first use downloads the NVIDIA runtime and restarts ComfyUI. Limits: SDR only, input up to 4 megapixels, one hour and 60 FPS.
 
-If an engine is not ready or fails, AWIW says so; it does not quietly switch to the other one.
+If an engine is not ready or fails, AWIW says so; it does not quietly switch to another one.
 
 ## What Edit does not do
 

@@ -133,32 +133,6 @@ const SCHEMAS = [
     ]
   },
   {
-    "id": "ModelBlendCells",
-    "name": "Model Blend Cells",
-    "nodeId": "Anythingwhatiwant_ModelBlendCells",
-    "source": "nodes/model_blend_cells.py",
-    "factory": "create_model_blend_cells",
-    "inputs": [
-      "model · MODEL",
-      "model_2 · MODEL",
-      "model_3 · MODEL",
-      "positive · CONDITIONING",
-      "negative · CONDITIONING",
-      "vae · VAE",
-      "latent_image · LATENT",
-      "sampler_name · COMBO",
-      "scheduler · COMBO"
-    ],
-    "outputs": [],
-    "controls": [
-      "Cells",
-      "Run",
-      "Seed",
-      "Steps",
-      "Cfg"
-    ]
-  },
-  {
     "id": "SeedMemory",
     "name": "Seed Memory",
     "nodeId": "Anythingwhatiwant_SeedMemory",
@@ -267,27 +241,26 @@ const SCHEMAS = [
   },
   {
     "id": "UpscaleStudio",
-    "name": "Upscale Studio",
+    "name": "Upscale Image",
     "nodeId": "Anythingwhatiwant_UpscaleStudio",
     "source": "nodes/upscale_studio.py",
     "factory": "create_upscale_studio",
     "inputs": [
       "image · IMAGE",
-      "seed · INT",
-      "video · VIDEO"
+      "seed · INT"
     ],
     "outputs": [
-      "image · IMAGE",
-      "video · VIDEO"
+      "image · IMAGE"
     ],
     "controls": [
       "SeedVR2",
+      "Model",
       "RTX",
-      "model",
-      "vae",
       "2×",
       "4×",
       "Custom",
+      "model",
+      "vae",
       "longest edge",
       "steps",
       "cfg",
@@ -297,25 +270,53 @@ const SCHEMAS = [
       "vae tile size",
       "tile overlap",
       "seed",
-      "frames at once",
       "quality",
       "strength"
+    ]
+  },
+  {
+    "id": "VideoUpscale",
+    "name": "Upscale Video",
+    "nodeId": "Anythingwhatiwant_RTXVideoUpscale",
+    "source": "nodes/video_upscale.py",
+    "factory": "create_video_upscale",
+    "inputs": [
+      "video · VIDEO"
+    ],
+    "outputs": [
+      "video · VIDEO"
+    ],
+    "controls": [
+      "RelayVSR",
+      "RTX",
+      "SeedVR2",
+      "2×",
+      "4K",
+      "4×",
+      "Custom",
+      "detail",
+      "quality",
+      "strength",
+      "width",
+      "height",
+      "model",
+      "vae",
+      "color correction",
+      "vae tile size",
+      "frames at once",
+      "seed"
     ]
   }
 ];
 
-SCHEMAS.push({id:'RTXVideoUpscale',name:'RTX Video Upscale',nodeId:'Anythingwhatiwant_RTXVideoUpscale',
-  source:'nodes/rtx_video_upscale.py',factory:'create_rtx_video_upscale',inputs:['video · VIDEO'],outputs:['video · VIDEO'],
-  controls:['Width','Height','Quality','Strength']});
-
 const bilingual = (en, ko) => ({en, ko});
 const detail = (group, summary, steps, notes, related=[]) => ({group, summary, steps, notes, related});
 const CONTENT = {
-  RTXVideoUpscale: detail('core',
-    bilingual('Upscale longer file-backed SDR videos using installed NVIDIA RTX VSR without materializing the entire clip.', '설치된 NVIDIA RTX VSR로 긴 SDR 영상을 프레임별로 처리하며 전체 영상을 메모리에 올리지 않습니다.'),
-    bilingual(['Connect Load Video and set the final canvas width and height.', 'Choose ULTRA or HIGHBITRATE_ULTRA and the enhancement strength.', 'Send the VIDEO output to Save Video; AWIW attaches existing audio during final assembly.'], ['Load Video를 연결하고 최종 캔버스의 가로·세로 크기를 정합니다.', 'ULTRA 또는 HIGHBITRATE_ULTRA와 강도를 고릅니다.', 'VIDEO 출력을 Save Video로 전달합니다. AWIW에서는 최종 조립 시 기존 오디오를 다시 붙입니다.']),
-    bilingual(['Fits without cropping; black padding preserves the source aspect ratio. A small resample corrects the SDK’s 8px grid.', 'Requires an installed NVIDIA VFX runtime and the selected ComfyUI CUDA device; no automatic downloads.', 'Returns a silent H.264 VIDEO. Apply and save trims, crops and rotation before this node.'], ['원본 비율을 유지하며 맞추고 남는 공간은 검은 여백으로 채웁니다. SDK의 8픽셀 격자는 작은 리샘플로 보정합니다.', '설치된 NVIDIA VFX 런타임과 선택한 ComfyUI의 CUDA 장치가 필요하며 자동 다운로드는 하지 않습니다.', '소리 없는 H.264 VIDEO를 반환합니다. 구간 자르기·크롭·회전은 먼저 적용해 저장합니다.']),
-    ['UpscaleStudio','GenerationArchive']),
+  VideoUpscale: detail('core',
+    bilingual('Enlarge a video to 2×, 4K or 4× with its sound and frame rate as they are.', '영상을 2배·4K·4배로 키웁니다. 소리와 프레임 속도는 그대로입니다.'),
+    bilingual(['Connect Load Video, or the video of another node.', 'Choose how to enlarge: RelayVSR draws the sharpest detail, RTX is the fastest, SeedVR2 doubles the size only.', 'Choose 2×, 4K or 4× and connect the video output to Save Video.'], ['Load Video나 다른 노드의 영상을 연결합니다.', '방식을 고릅니다. RelayVSR은 세부가 가장 선명하고, RTX는 가장 빠르며, SeedVR2는 두 배까지만 키웁니다.', '2×·4K·4× 중 하나를 고르고 video 출력을 Save Video에 연결합니다.']),
+    bilingual(['4K is 3840 × 2160, or 2160 × 3840 for a portrait video. Nothing is cropped; a different ratio gets black bars.', 'RelayVSR comes in two parts, 2× and 4×, from AWIW’s Model Hub. The 4× one is needed for 4K from a small video and for 4×.', 'detail decides how much of what RelayVSR draws is kept. High values can make skin bumpy.', 'RelayVSR and RTX work through a long video in pieces, so its length does not fill the memory. SeedVR2 holds the whole clip unless “frames at once” is set.', 'RTX needs the official Nvidia VFX nodes for ComfyUI. Nothing is downloaded automatically.'], ['4K는 3840 × 2160이고 세로 영상은 2160 × 3840입니다. 잘라내지 않으며, 비율이 다르면 검은 여백이 생깁니다.', 'RelayVSR은 2×와 4× 두 가지이며 AWIW의 모델 허브에서 받습니다. 작은 영상을 4K로 키우거나 4×를 고르려면 4×가 필요합니다.', 'detail은 RelayVSR이 그린 세부를 얼마나 남길지 정합니다. 값이 높으면 피부가 울퉁불퉁해질 수 있습니다.', 'RelayVSR과 RTX는 긴 영상을 나누어 처리하므로 길이 때문에 메모리가 차지 않습니다. SeedVR2는 frames at once를 정하지 않으면 영상 전체를 한꺼번에 다룹니다.', 'RTX에는 ComfyUI용 공식 Nvidia VFX 노드가 필요합니다. 자동으로 내려받는 것은 없습니다.']),
+    ['UpscaleStudio']),
   ModelStudio: detail('core',
     bilingual('Load a checkpoint or a diffusion model together with the text encoders and VAE it needs.', '체크포인트 또는 디퓨전 모델과 그 모델에 맞는 텍스트 인코더·VAE를 함께 불러옵니다.'),
     bilingual(['Choose a preset. The model files, LoRAs and sampling values of the nodes after it are set together.', 'Change any value; the arrow goes back to the preset.', 'Press New, choose a model and its values, then name and save your own preset.'], ['프리셋을 고릅니다. 모델 파일과 뒤에 놓인 노드의 LoRA·샘플링 값이 함께 정해집니다.', '값을 바꿔도 됩니다. 화살표를 누르면 프리셋 값으로 돌아갑니다.', 'New를 누르고 모델과 값을 고른 뒤 이름을 지어 내 프리셋으로 저장합니다.']),
@@ -357,10 +358,10 @@ const CONTENT = {
     bilingual(['Uses ComfyUI’s configured output directory and avoids overwriting an existing filename.', 'PNG and WebP support standard ComfyUI workflow restoration. JPEG workflow tags have compatibility and EXIF size limits.', 'Missing generation facts are reported rather than guessed.'], ['ComfyUI에 지정된 출력 폴더를 사용하고 기존 파일명을 덮어쓰지 않습니다.', 'PNG·WebP는 일반적인 ComfyUI 워크플로 복원을 지원합니다. JPEG는 호환성과 EXIF 크기 제한이 있습니다.', '확인할 수 없는 생성 정보는 추측하지 않고 미확정으로 표시합니다.']),
     ['ImagePreview','UpscaleStudio']),
   UpscaleStudio: detail('core',
-    bilingual('Enlarge images or videos with native SeedVR2 or optional official NVIDIA RTX VSR.', '내장 SeedVR2 또는 선택형 공식 NVIDIA RTX VSR로 이미지나 영상을 확대합니다.'),
-    bilingual(['Connect an image or a VIDEO source and select an installed SeedVR2 model/VAE.', 'Select 2×, 4× or a custom scale and set the maximum edge.', 'Use IMAGE output for images or VIDEO output for video, then connect the matching save node.'], ['이미지 또는 VIDEO 출처 중 하나를 연결하고 설치된 SeedVR2 모델·VAE를 선택합니다.', '2배·4배·사용자 배율과 최대 긴 변 크기를 설정합니다.', '이미지는 IMAGE, 영상은 VIDEO 출력을 사용하고 각각의 저장 노드에 연결합니다.']),
-    bilingual(['No model, extension or SDK is downloaded automatically. Engine defaults to SeedVR2; RTX VSR needs its separately installed official extension.', 'Image batches are processed independently. A VIDEO input processes neighboring frames together and keeps the source frame rate and audio.', 'Frames at once 0 keeps the whole clip together (default). Optional 5, 9, 13, … chunks reduce sampling memory. For the video starting recipe, select VAE tiles 512, overlap 128 and color correction none; existing image settings are kept.', 'VAE tile size 0 uses native automatic memory handling; 64 or more preserves manual tiles. Overlap applies only to manual tiles.', 'Longest edge can reduce the requested scale while preserving aspect ratio; 0 disables the cap. SeedVR2 crops the final dimensions to even pixels.', 'Resolution Studio’s ordinary resize does not perform this AI restoration.'], ['모델·확장·SDK를 자동으로 다운로드하지 않습니다. 기본 엔진은 SeedVR2이며 RTX VSR은 별도로 설치된 공식 확장이 필요합니다.', '이미지 배치는 각각 독립적으로 처리합니다. VIDEO 입력은 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지합니다.', 'frames at once 0은 전체 영상 처리 기본값입니다. 필요할 때만 5·9·13 등의 수동 구간을 선택합니다. 영상 기준 설정은 VAE 타일 512·Overlap 128·색상 보정 none이며 기존 이미지 설정은 유지합니다.', 'VAE 타일 크기 0은 내장 자동 메모리 처리를 사용합니다. 64 이상은 수동 타일이며 Overlap은 이때만 적용됩니다.', '최대 긴 변 제한을 넘으면 비율을 유지하며 실제 배율을 줄입니다. 0은 제한을 끕니다. 최종 크기는 SeedVR2가 짝수 픽셀로 자릅니다.', 'Resolution Studio의 일반 리사이즈와 달리 AI 복원을 수행합니다.']),
-    ['SeedMemory','GenerationArchive']),
+    bilingual('Enlarge a picture with SeedVR2, an upscale model or NVIDIA RTX.', 'SeedVR2·업스케일 모델·NVIDIA RTX 중 하나로 그림을 키웁니다.'),
+    bilingual(['The picture comes from VAE Decode Studio by itself, or connect another one.', 'Choose how to enlarge: SeedVR2 restores detail, Model uses an upscale model such as UltraSharp, RTX is the fastest.', 'Choose 2×, 4× or Custom, and the longest edge if the result must not grow past a size.'], ['그림은 VAE Decode Studio에서 저절로 받습니다. 다른 그림을 연결해도 됩니다.', '방식을 고릅니다. SeedVR2는 세부를 되살리고, Model은 UltraSharp 같은 업스케일 모델을 쓰며, RTX는 가장 빠릅니다.', '2×·4×·Custom 중 하나를 고르고, 결과가 넘지 말아야 할 크기가 있으면 longest edge에 적습니다.']),
+    bilingual(['Several pictures are enlarged one by one and keep their order. For a video use Upscale Video.', 'An upscale model always enlarges by its own factor; the node then brings the picture to the size you chose.', 'vae tile size 0 lets ComfyUI manage the memory. Longest edge 0 means no limit.', 'RTX needs the official Nvidia VFX nodes for ComfyUI. Nothing is downloaded automatically.', 'Resolution Studio’s ordinary resize does not restore detail.'], ['여러 장은 한 장씩 키우며 순서를 지킵니다. 영상은 Upscale Video를 사용합니다.', '업스케일 모델은 언제나 정해진 배율로 키우므로, 그 뒤에 고른 크기로 맞춥니다.', 'vae tile size 0은 ComfyUI가 메모리를 알아서 관리합니다. longest edge 0은 제한이 없다는 뜻입니다.', 'RTX에는 ComfyUI용 공식 Nvidia VFX 노드가 필요합니다. 자동으로 내려받는 것은 없습니다.', 'Resolution Studio의 일반 리사이즈는 세부를 되살리지 않습니다.']),
+    ['VideoUpscale','SeedMemory','GenerationArchive']),
   SeedMemory: detail('utility',
     bilingual('Reuse a fixed seed, generate a new seed per run, and recall recent accepted seeds.', '고정 시드·실행마다 새 시드·최근 사용 시드 재사용을 한곳에서 다룹니다.'),
     bilingual(['Choose Fixed or Random each run.', 'Connect seed or let compatible AWIW nodes use the unique Seed Memory source.', 'Open the recent seeds and choose one to fix it, or press New seed for a fresh one.'], ['Fixed 또는 Random each run을 고릅니다.', 'seed를 연결하거나 호환 AWIW 노드에서 유일한 Seed Memory를 자동 사용합니다.', 'recent에서 최근 시드를 고르면 그 시드로 고정됩니다. New seed를 누르면 새 시드로 고정됩니다.']),
@@ -371,11 +372,6 @@ const CONTENT = {
     bilingual(['Choose a kept size, type the width and height, or drag the paper into shape.', 'Press the ratio on the paper to choose another, the arrows to swap the sides, and 2×–4× for a larger output.', 'Connect width/height to a latent node; optionally connect an image to resize it.'], ['저장해 둔 크기를 고르거나, 가로·세로를 직접 적거나, 종이 그림을 끌어 모양을 잡습니다.', '종이 위의 비율을 누르면 다른 비율을 고를 수 있고, 화살표는 가로·세로를 바꾸며, 2×~4×는 출력 크기를 키웁니다.', 'width·height를 latent 노드에 연결하고 리사이즈할 이미지가 있으면 image도 연결합니다.']),
     bilingual(['Resizing uses ordinary interpolation, not AI upscaling.', 'Downscale only rejects a target that would enlarge either axis.'], ['일반 보간 리사이즈이며 AI 업스케일이 아닙니다.', 'Downscale only에서는 어느 한 축이라도 확대해야 하는 목표 크기를 거부합니다.']),
     ['EmptyLatentStudio','UpscaleStudio']),
-  ModelBlendCells: detail('internal',
-    bilingual('Draws the small pictures AWIW’s Create screen shows while two or three models are being mixed.', 'AWIW 만들기 화면에서 모델 두셋을 섞을 때 비율마다 보여 주는 작은 그림을 그립니다.'),
-    bilingual(['Mix models in Create › Image; the app sends this node by itself.'], ['만들기 › 이미지에서 모델을 섞으면 앱이 이 노드를 알아서 보냅니다.']),
-    bilingual(['This internal node writes no model file; its small pictures go to ComfyUI’s temporary folder.'], ['모델 파일을 만들지 않는 내부 노드이며, 작은 그림은 ComfyUI의 임시 폴더에 놓입니다.']),
-    ['ModelStudio']),
 };
 
 export const NODE_GUIDE = Object.freeze([

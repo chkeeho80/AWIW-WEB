@@ -424,7 +424,7 @@ export function resolveUpscaleTarget(width, height, target) {
         || !Number.isFinite(scale) || scale <= 1 || scale > 8) {
         throw failure("invalid_upscale", "Choose an output longest edge larger than the base image, with a scale no greater than 8x.");
     }
-    // Matches Upscale Studio's scale plan. Output pixels retain the selected
+    // Matches Upscale Image's scale plan. Output pixels retain the selected
     // aspect ratio; the generated image does not require a latent-size grid.
     return { width: Math.round(width * scale), height: Math.round(height * scale), longEdge, scale };
 }

@@ -2,7 +2,7 @@ import { promises as fs, constants } from 'node:fs';
 import path from 'node:path';
 import { mediaToolPath as tool } from './media-tools.mjs';
 import { spawn } from 'node:child_process';
-import { VIDEO_UPSCALE_LIMITS, VIDEO_UPSCALE_RTX_ENGINE, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes, seedvr2WindowFrames, SEEDVR2_WINDOW_OVERLAP } from './comfy-video-upscale-workflow.mjs';
+import { VIDEO_UPSCALE_LIMITS, videoUpscaleStreams, videoUpscaleProcessing, videoUpscaleLimits, videoUpscaleGeometry, estimateVideoUpscaleWorkingBytes, seedvr2WindowFrames, SEEDVR2_WINDOW_OVERLAP } from './comfy-video-upscale-workflow.mjs';
 import { fail } from './app-error.mjs';
 import { watchFfmpeg, FFMPEG_STALL_MS } from './ffmpeg-watch.mjs';
 import { fileSignatureMs as stamp } from './file-paths.mjs';
@@ -80,7 +80,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
   }
   async function runClip({ environmentId, input, width, height, fps, scratch, index = 0, settings, signal, onProgress = () => {} } = {}) {
     check(signal);
-    const rtx = settings?.engine === VIDEO_UPSCALE_RTX_ENGINE, limits = videoUpscaleLimits(settings?.engine);
+    const streams = videoUpscaleStreams(settings?.engine), limits = videoUpscaleLimits(settings?.engine);
     if (!input || !Number.isInteger(input.width) || !Number.isInteger(input.height) || input.width < 2 || input.height < 2 || input.width * input.height > VIDEO_UPSCALE_MEDIA_LIMITS.inputPixels
       || !positive(input.duration) || !positive(fps) || fps > VIDEO_UPSCALE_MEDIA_LIMITS.fps || !Number.isInteger(width) || !Number.isInteger(height)
       || width < 4 || height < 4 || width % 2 || height % 2 || width > limits.maxSide || height > limits.maxSide || width * height > limits.maxPixels
@@ -90,15 +90,15 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
     const start = input.trimStart ?? 0, end = input.trimEnd ?? input.duration;
     if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start || end > input.duration + .1 || end - start > VIDEO_UPSCALE_MEDIA_LIMITS.duration) throw fail(400, 'Choose a nonempty upscale trim inside the source video.');
     const frames = Math.max(1, Math.round((Math.min(end, input.duration) - start) * fps)), duration = frames / fps;
-    const fit = rtx ? 1 : Math.min(1, width / (input.width * 2), height / (input.height * 2));
+    const fit = streams ? 1 : Math.min(1, width / (input.width * 2), height / (input.height * 2));
     const sourceWidth = Math.max(2, Math.floor(input.width * fit / 2) * 2), sourceHeight = Math.max(2, Math.floor(input.height * fit / 2) * 2);
-    const shape = rtx ? videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, engine: settings.engine, target: settings.target }) : null;
+    const shape = streams ? videoUpscaleGeometry({ sourceWidth, sourceHeight, frames, fps, engine: settings.engine, target: settings.target }) : null;
     const targetWidth = shape?.width ?? sourceWidth * 2, targetHeight = shape?.height ?? sourceHeight * 2;
     // SeedVR2 keeps a window of neighbouring frames in memory: the whole clip when it fits the
     // budget, otherwise overlapping windows that are crossfaded back together.
     const budget = Math.min(VIDEO_UPSCALE_LIMITS.maxWorkingBytes, maxWorkingBytes);
-    const windowFrames = rtx ? frames : seedvr2WindowFrames({ sourceWidth, sourceHeight, width: targetWidth, height: targetHeight, budget });
-    const windowed = !rtx && frames > windowFrames;
+    const windowFrames = streams ? frames : seedvr2WindowFrames({ sourceWidth, sourceHeight, width: targetWidth, height: targetHeight, budget });
+    const windowed = !streams && frames > windowFrames;
     if (windowed && windowFrames < 2 * SEEDVR2_WINDOW_OVERLAP + 1) throw fail(413, 'This frame size is too large for SeedVR2 to keep enough neighbouring frames in memory. Choose a smaller video.');
     const workingBytes = shape?.workingBytes ?? estimateVideoUpscaleWorkingBytes({ sourceWidth, sourceHeight, width: targetWidth, height: targetHeight, frames: Math.min(frames, windowFrames) });
     if (!Number.isSafeInteger(workingBytes) || workingBytes > budget) {
@@ -106,8 +106,8 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
     }
     // Bound the one lossless staging file plus private output copies before
     // scratch creation. Temporal context stays intact throughout the clip.
-    const normalizedBudget = rtx ? limits.maxStagedBytes : sourceWidth * sourceHeight * 4 * frames + 16 * 1024 ** 2;
-    const outputBudget = rtx ? 4 * 1024 ** 3 : targetWidth * targetHeight * 4 * frames + 16 * 1024 ** 2;
+    const normalizedBudget = streams ? limits.maxStagedBytes : sourceWidth * sourceHeight * 4 * frames + 16 * 1024 ** 2;
+    const outputBudget = streams ? 4 * 1024 ** 3 : targetWidth * targetHeight * 4 * frames + 16 * 1024 ** 2;
     const required = normalizedBudget + outputBudget * 2;
     if (!Number.isSafeInteger(required) || required > maxScratchBytes) throw fail(413, 'The upscale clip exceeds the bounded scratch disk budget. Shorten it or choose a smaller size.');
     if (typeof scratch !== 'string' || !path.isAbsolute(scratch)) throw fail(403, 'Video upscale scratch must be a private directory.');
@@ -128,7 +128,7 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
       try {
         check(own); await fs.mkdir(folder); made = true; await guard();
         const original = await file(input.path, own, undefined, input.assertCurrent);
-        let normalized = path.join(folder, rtx ? 'normalized.mp4' : 'normalized.mkv');
+        let normalized = path.join(folder, streams ? 'normalized.mp4' : 'normalized.mkv');
         const output = path.join(folder, 'processed.mp4');
         if (windowed) {
           await windows({ environmentId, original, start, fps, frames, windowFrames, sourceWidth, sourceHeight, targetWidth, targetHeight, folder, output, settings, index, own, guard, onProgress, normalizedBudget, outputBudget });
@@ -138,14 +138,14 @@ export function createVideoUpscaleMedia({ processWindow, ffmpegPath = tool('ffmp
             workingBytes, processing: { ...videoUpscaleProcessing(settings.engine), mode: 'overlapping-windows', windowFrames, overlapFrames: SEEDVR2_WINDOW_OVERLAP }, pixelGeometry: 'square-rgb-frames' };
         }
         await onProgress({ stage: 'normalizing', clipIndex: index, frames, completedFrames: 0 });
-        // RTX reads a compressed, file-backed clip sequentially. A compatible
+        // RTX and RelayVSR read a compressed, file-backed clip sequentially. A compatible
         // full MP4 needs no intermediate lossy encode or giant FFV1 staging.
-        const direct = rtx && start === 0 && end === input.duration && sourceWidth === input.width && sourceHeight === input.height
+        const direct = streams && start === 0 && end === input.duration && sourceWidth === input.width && sourceHeight === input.height
           && /\.mp4$/i.test(original.path) && original.size <= normalizedBudget;
         if (direct && matchesShape(await inspect(original.path, own), { width: sourceWidth, height: sourceHeight, fps, frames })) {
           normalized = original.path;
         } else await execute(ffmpegPath, ['-v', 'error', '-nostdin', ...inputOptions, '-threads', '2', '-i', original.path, '-ss', String(start), '-t', String(Math.min(end, input.duration) - start), '-map', '0:v:0', '-an', '-sn', '-dn', '-map_metadata', '-1', '-vf', `scale=${sourceWidth}:${sourceHeight},setsar=1,fps=${fps},tpad=stop_mode=clone:stop_duration=${1 / fps}`, '-frames:v', String(frames),
-          ...(rtx ? ['-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-bf', '0', '-movflags', '+faststart'] : ['-c:v', 'ffv1', '-level', '3']),
+          ...(streams ? ['-c:v', 'libx264', '-preset', 'fast', '-crf', '16', '-bf', '0', '-movflags', '+faststart'] : ['-c:v', 'ffv1', '-level', '3']),
           '-pix_fmt', 'yuv420p', '-threads', '2', '-fs', String(normalizedBudget), '-n', normalized], own, undefined, frames / fps);
         await original.assertCurrent();
         requireShape(await inspect(normalized, own), { width: sourceWidth, height: sourceHeight, fps, frames }, 'The normalized source');

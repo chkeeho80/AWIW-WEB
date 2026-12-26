@@ -12,7 +12,7 @@ https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/im
 
 It uses nine nodes: Model Studio, LoRA Studio, Prompt Encoder, Empty Latent Studio,
 Sampler Studio, Seed Memory, VAE Decode Studio, Image Preview, and Generation Archive.
-The starting prompt goes directly into Prompt Encoder. Upscale Studio can be
+The starting prompt goes directly into Prompt Encoder. Upscale Image can be
 added as an option, off by default.
 The default is 1024 × 1024, batch 1, 8 steps, CFG 1, Euler, Simple, denoise 1,
 and zeroed negative conditioning. Alternate dimensions are chosen before opening;
@@ -48,14 +48,14 @@ Generation Archive below Image Preview. Node columns and rows keep at least 180-
 including native headers. Initial placement also measures attached panels to
 account for their actual size, and stops if the user moves a node or changes tabs.
 
-When Upscale Studio is included, the first Image Preview stays after VAE
-Decode. Upscale Studio occupies a column to its right, followed by Generation
+When Upscale Image is included, the first Image Preview stays after VAE
+Decode. Upscale Image occupies a column to its right, followed by Generation
 Archive in the last column. There is no
 second preview. Exact wireless image-source selections form this same dependency
 chain, so processing waits for the original preview and Archive saves the
 enlarged output. These choices remain editable in the native nodes.
 
-Upscale Studio offers
+Upscale Image offers
 2K or 4K as the longest edge (2048 or 4096 pixels), preserving the base image's
 aspect ratio and rounding the shorter edge to a pixel. A target must be larger
 than the base image. The recipe writes a concrete custom scale and maximum edge;

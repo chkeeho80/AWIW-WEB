@@ -2337,16 +2337,234 @@
       ]
     },
     {
+      "id": "relayvsr-x2",
+      "translations": {
+        "ko": {
+          "summary": "노드 Upscale Video와 편집 › 영상에서 영상을 두 배로 키웁니다."
+        }
+      },
+      "name": "RelayVSR 2×",
+      "family": "RelayVSR",
+      "role": "upscale",
+      "summary": "Doubles the size of a video in Upscale Video and Edit › Video.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · RelayVSR",
+          "url": "https://huggingface.co/Comfy-Org/RelayVSR",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "lightx2v · RelayVSR_X2",
+          "url": "https://huggingface.co/lightx2v/RelayVSR_X2",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI Core RelayVSR support",
+          "translations": {
+            "ko": {
+              "label": "ComfyUI Core의 RelayVSR 지원"
+            }
+          },
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "model",
+          "translations": {
+            "ko": {
+              "label": "RelayVSR 2× 모델"
+            }
+          },
+          "label": "RelayVSR 2× model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "int8",
+          "variants": [
+            {
+              "id": "int8",
+              "translations": {
+                "ko": {
+                  "label": "INT8"
+                }
+              },
+              "label": "INT8",
+              "filename": "relayvsr_x2_lightx2v_int8_convrot.safetensors",
+              "repo": "Comfy-Org/RelayVSR",
+              "path": "diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+              "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+              "sha256": "240e75e0c17cf2845d559b25254a230ff7458f81449d7a8c5e7e3fb8275c7b3c",
+              "sizeBytes": 5163295248,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/RelayVSR/blob/202c35eb0a5bb64b7017d5a09ea9acea87b7a081/diffusion_models/relayvsr_x2_lightx2v_int8_convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "upscale"
+        },
+        {
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "RelayVSR 2× VAE"
+            }
+          },
+          "label": "RelayVSR 2× VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "fp32",
+          "variants": [
+            {
+              "id": "fp32",
+              "translations": {
+                "ko": {
+                  "label": "FP32"
+                }
+              },
+              "label": "FP32",
+              "filename": "relayvsr_flash_vae_x2_fp32.safetensors",
+              "repo": "Comfy-Org/RelayVSR",
+              "path": "vae/relayvsr_flash_vae_x2_fp32.safetensors",
+              "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+              "sha256": "b5bb0339acb5b52545911ea29a51b4c5b805776a779222b5a14591571f42e21c",
+              "sizeBytes": 127759464,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/RelayVSR/blob/202c35eb0a5bb64b7017d5a09ea9acea87b7a081/vae/relayvsr_flash_vae_x2_fp32.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        }
+      ]
+    },
+    {
+      "id": "relayvsr-x4",
+      "translations": {
+        "ko": {
+          "summary": "영상을 두 배보다 더 키웁니다. 노드 Upscale Video의 4K와 4×, 편집 › 영상의 4K에 쓰입니다."
+        }
+      },
+      "name": "RelayVSR 4×",
+      "family": "RelayVSR",
+      "role": "upscale",
+      "summary": "Enlarges a video more than twice: 4K and 4× in Upscale Video, 4K in Edit › Video.",
+      "sources": [
+        {
+          "id": "comfy",
+          "label": "Comfy-Org · RelayVSR",
+          "url": "https://huggingface.co/Comfy-Org/RelayVSR",
+          "kind": "comfy"
+        },
+        {
+          "id": "upstream",
+          "label": "kopper · RelayVSR",
+          "url": "https://huggingface.co/kopper/RelayVSR",
+          "kind": "upstream"
+        }
+      ],
+      "dependencies": [
+        {
+          "label": "ComfyUI Core RelayVSR support",
+          "translations": {
+            "ko": {
+              "label": "ComfyUI Core의 RelayVSR 지원"
+            }
+          },
+          "route": "#comfy/updates"
+        }
+      ],
+      "components": [
+        {
+          "id": "model",
+          "translations": {
+            "ko": {
+              "label": "RelayVSR 4× 모델"
+            }
+          },
+          "label": "RelayVSR 4× model",
+          "role": "diffusion_models",
+          "required": true,
+          "defaultVariantId": "int8",
+          "variants": [
+            {
+              "id": "int8",
+              "translations": {
+                "ko": {
+                  "label": "INT8"
+                }
+              },
+              "label": "INT8",
+              "filename": "relayvsr_x4_int8_convrot.safetensors",
+              "repo": "Comfy-Org/RelayVSR",
+              "path": "diffusion_models/relayvsr_x4_int8_convrot.safetensors",
+              "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+              "sha256": "21303b3c5f9ab4e1fd3fe00df5dd2e0b343f0cf2e3d269e03a9872000a313a2e",
+              "sizeBytes": 5164179952,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/RelayVSR/blob/202c35eb0a5bb64b7017d5a09ea9acea87b7a081/diffusion_models/relayvsr_x4_int8_convrot.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "upscale"
+        },
+        {
+          "id": "vae",
+          "translations": {
+            "ko": {
+              "label": "RelayVSR 4× VAE"
+            }
+          },
+          "label": "RelayVSR 4× VAE",
+          "role": "vae",
+          "required": true,
+          "defaultVariantId": "fp32",
+          "variants": [
+            {
+              "id": "fp32",
+              "translations": {
+                "ko": {
+                  "label": "FP32"
+                }
+              },
+              "label": "FP32",
+              "filename": "relayvsr_flash_vae_x4_fp32.safetensors",
+              "repo": "Comfy-Org/RelayVSR",
+              "path": "vae/relayvsr_flash_vae_x4_fp32.safetensors",
+              "revision": "202c35eb0a5bb64b7017d5a09ea9acea87b7a081",
+              "sha256": "7b8b8c99275fd5c4501b0589cc7b4c4506456a5df83160ef4e207e147b30f714",
+              "sizeBytes": 127759784,
+              "sourceUrl": "https://huggingface.co/Comfy-Org/RelayVSR/blob/202c35eb0a5bb64b7017d5a09ea9acea87b7a081/vae/relayvsr_flash_vae_x4_fp32.safetensors",
+              "gated": false,
+              "license": "apache-2.0",
+              "presetCompatible": true
+            }
+          ],
+          "modelRole": "auxiliary",
+          "modelUsage": "vae"
+        }
+      ]
+    },
+    {
       "id": "seedvr2-core",
       "translations": {
         "ko": {
-          "summary": "Upscale Studio의 ComfyUI Core 엔진에서 사용하는 기본 SeedVR2 모델입니다."
+          "summary": "노드 Upscale Image와 Upscale Video에서 사용하는 기본 SeedVR2 모델입니다."
         }
       },
       "name": "SeedVR2 · ComfyUI Core",
       "family": "SeedVR2",
       "role": "upscale",
-      "summary": "Native SeedVR2 weights used by Upscale Studio's ComfyUI Core engine.",
+      "summary": "Native SeedVR2 weights used by Upscale Image and Upscale Video.",
       "sources": [
         {
           "id": "comfy",

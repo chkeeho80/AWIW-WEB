@@ -2,7 +2,7 @@
   "contract_version": 20,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.17",
+    "version": "0.1.18",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -99,15 +99,15 @@
           "component": "UpscaleStudio",
           "module": ".nodes.upscale_studio",
           "factory": "create_upscale_studio",
-          "display_name": "Upscale Studio",
+          "display_name": "Upscale Image",
           "visibility": "public"
         },
         {
           "node_id": "Anythingwhatiwant_RTXVideoUpscale",
-          "component": "RTXVideoUpscale",
-          "module": ".nodes.rtx_video_upscale",
-          "factory": "create_rtx_video_upscale",
-          "display_name": "RTX Video Upscale",
+          "component": "VideoUpscale",
+          "module": ".nodes.video_upscale",
+          "factory": "create_video_upscale",
+          "display_name": "Upscale Video",
           "visibility": "public"
         },
         {
@@ -1257,7 +1257,7 @@
     },
     {
       "name": "UpscaleStudio",
-      "official_name": "Upscale Studio",
+      "official_name": "Upscale Image",
       "kind": "node",
       "backend_module": "features.UpscaleStudio",
       "documentation": "docs/nodes/upscale_studio.md",
@@ -1268,7 +1268,7 @@
         {
           "id": "Anythingwhatiwant_UpscaleStudio",
           "visibility": "public",
-          "display_name": "Upscale Studio",
+          "display_name": "Upscale Image",
           "implementation_api": "native_v3",
           "factory": "nodes.upscale_studio:create_upscale_studio",
           "workflow_values": "concrete_inputs_and_native_expansion",
@@ -1278,12 +1278,6 @@
               "tile_size": {
                 "default": 0,
                 "min": 0
-              },
-              "video_chunk_frames": {
-                "default": 0,
-                "min": 0,
-                "max": 129,
-                "step": 1
               },
               "engine": {
                 "default": "seedvr2"
@@ -1345,11 +1339,10 @@
               "tile_overlap": "INT",
               "seed_value": "INT",
               "seed": "INT",
-              "video": "VIDEO",
-              "video_chunk_frames": "INT",
               "engine": {
                 "combo": [
                   "seedvr2",
+                  "upscale-model",
                   "rtx-vsr"
                 ]
               },
@@ -1359,7 +1352,11 @@
                   "HIGHBITRATE_ULTRA"
                 ]
               },
-              "rtx_strength": "FLOAT"
+              "rtx_strength": "FLOAT",
+              "upscale_model": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              }
             },
             "hidden": {},
             "socketless": [
@@ -1376,26 +1373,23 @@
               "tile_size",
               "tile_overlap",
               "seed_value",
-              "video_chunk_frames",
               "engine",
               "rtx_quality",
-              "rtx_strength"
+              "rtx_strength",
+              "upscale_model"
             ],
             "force_input": [
               "image",
-              "seed",
-              "video"
+              "seed"
             ],
             "advanced": []
           },
           "outputs": {
             "types": [
-              "IMAGE",
-              "VIDEO"
+              "IMAGE"
             ],
             "names": [
-              "image",
-              "video"
+              "image"
             ]
           },
           "function": "execute",
@@ -1411,20 +1405,22 @@
       "persistence": []
     },
     {
-      "name": "RTXVideoUpscale",
-      "official_name": "RTX Video Upscale",
+      "name": "VideoUpscale",
+      "official_name": "Upscale Video",
       "kind": "node",
-      "backend_module": "features.RTXVideoUpscale",
-      "documentation": "docs/nodes/rtx_video_upscale.md",
-      "feature_dependencies": [],
+      "backend_module": "features.VideoUpscale",
+      "documentation": "docs/nodes/video_upscale.md",
+      "feature_dependencies": [
+        "UpscaleStudio"
+      ],
       "nodes": [
         {
           "id": "Anythingwhatiwant_RTXVideoUpscale",
           "visibility": "public",
-          "display_name": "RTX Video Upscale",
+          "display_name": "Upscale Video",
           "implementation_api": "native_v3",
-          "factory": "nodes.rtx_video_upscale:create_rtx_video_upscale",
-          "workflow_values": "concrete_inputs",
+          "factory": "nodes.video_upscale:create_video_upscale",
+          "workflow_values": "concrete_inputs_and_native_expansion",
           "inputs": {
             "required": {
               "video": "VIDEO",
@@ -1438,9 +1434,55 @@
               },
               "strength": "FLOAT"
             },
-            "optional": {},
+            "optional": {
+              "engine": {
+                "combo": [
+                  "relayvsr",
+                  "rtx-vsr",
+                  "seedvr2"
+                ]
+              },
+              "size": {
+                "combo": [
+                  "2x",
+                  "4k",
+                  "4x",
+                  "custom"
+                ]
+              },
+              "detail": "FLOAT",
+              "core_model": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "core_vae": {
+                "combo": "dynamic",
+                "value_type": "STRING"
+              },
+              "color_correction": {
+                "combo": [
+                  "lab",
+                  "wavelet",
+                  "adain",
+                  "none"
+                ]
+              },
+              "tile_size": "INT",
+              "video_chunk_frames": "INT",
+              "seed_value": "INT"
+            },
             "hidden": {},
-            "socketless": [],
+            "socketless": [
+              "engine",
+              "size",
+              "detail",
+              "core_model",
+              "core_vae",
+              "color_correction",
+              "tile_size",
+              "video_chunk_frames",
+              "seed_value"
+            ],
             "force_input": [],
             "advanced": []
           },
@@ -1455,8 +1497,9 @@
           "function": "execute",
           "category": "Anythingwhatiwant/Video",
           "output_node": false,
-          "module": "nodes.rtx_video_upscale",
-          "factory_name": "create_rtx_video_upscale"
+          "module": "nodes.video_upscale",
+          "factory_name": "create_video_upscale",
+          "enable_expand": true
         }
       ],
       "api": [],

@@ -16,6 +16,8 @@ import uuid
 
 from .upscale_migration import (
     NODE_ID as UPSCALE_NODE_ID,
+    VIDEO_NODE_ID as VIDEO_UPSCALE_NODE_ID,
+    migrate_video_upscale_node,
     migrate_upscale_inputs,
     migrate_upscale_workflow_node,
 )
@@ -97,13 +99,13 @@ CANONICAL_NODE_SPECS: tuple[CanonicalNodeSpec, ...] = (
     CanonicalNodeSpec(
         "Anythingwhatiwant_UpscaleStudio", "UpscaleStudio",
         ".nodes.upscale_studio", "create_upscale_studio",
-        "Upscale Studio", ("Anythingwhatiwant_UpscaleStudio",),
+        "Upscale Image", ("Anythingwhatiwant_UpscaleStudio",),
         ("Anythingwhatiwant_UpscaleStudioV3Preview",),
     ),
     CanonicalNodeSpec(
-        "Anythingwhatiwant_RTXVideoUpscale", "RTXVideoUpscale",
-        ".nodes.rtx_video_upscale", "create_rtx_video_upscale",
-        "RTX Video Upscale", (), (),
+        "Anythingwhatiwant_RTXVideoUpscale", "VideoUpscale",
+        ".nodes.video_upscale", "create_video_upscale",
+        "Upscale Video", (), (),
     ),
     CanonicalNodeSpec(
         "Anythingwhatiwant_ModelBlendCells", "ModelBlendCells",
@@ -739,6 +741,8 @@ def _migrate_workflow_node(
     effective_id = str(node.get("type") or old_id)
     if effective_id == UPSCALE_NODE_ID:
         migrate_upscale_workflow_node(node, graph)
+    elif effective_id == VIDEO_UPSCALE_NODE_ID:
+        migrate_video_upscale_node(node)
     properties = node.get("properties")
     if isinstance(properties, dict):
         for legacy_key, canonical_key in (

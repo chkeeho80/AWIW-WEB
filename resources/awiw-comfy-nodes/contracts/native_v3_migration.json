@@ -290,7 +290,7 @@
     {
       "node_id": "Anythingwhatiwant_UpscaleStudio",
       "component": "UpscaleStudio",
-      "display_name": "Upscale Studio",
+      "display_name": "Upscale Image",
       "factory": "nodes.upscale_studio:create_upscale_studio",
       "status": "native_v3_verified",
       "visibility": "public",

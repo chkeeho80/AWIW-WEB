@@ -31,6 +31,7 @@ const CSS = `
 .awiw-row .awiw-tool:hover{color:var(--ink);background:var(--field-hover)}
 .awiw-row .awiw-tool.off{width:0;padding:0;min-width:0;margin-left:-4px;opacity:0;pointer-events:none;visibility:hidden}
 .awiw-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:24px;padding:2px;border-radius:6px;background:var(--field)}
+.awiw-seg [hidden]{display:none}
 .awiw-seg::before{content:"";position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n));border-radius:4px;background:#ffffff24;transform:translateX(calc(100%*var(--at)));transition:transform .24s cubic-bezier(.3,1.1,.4,1)}
 .awiw-row .awiw-seg button{position:relative;height:20px;border-radius:4px;transition:color .15s}
 .awiw-row .awiw-seg button:hover,.awiw-row .awiw-seg [aria-pressed=true]{color:var(--ink)}
@@ -109,15 +110,16 @@ export function addSegments(node, widget, labels, change, before = widget) {
     const line = element("div", "awiw-seg"), names = Object.keys(labels);
     line.setAttribute("role", "group");
     line.setAttribute("aria-label", widget.label || widget.name);
-    line.style.setProperty("--n", names.length);
     const buttons = names.map((value) => button("", labels[value], labels[value], () => { if (widget.value !== value) change(value); }));
     line.append(...buttons);
     row.root.append(line);
     exposeSubgraphControl(widget, { controller: node, notify: () => node.graph?.change?.() });
-    row.draw = () => {
-        const at = names.indexOf(String(widget.value));
-        line.style.setProperty("--at", Math.max(0, at));
-        buttons.forEach((item, index) => item.setAttribute("aria-pressed", String(index === at)));
+    /** `shown` leaves out the choices that mean nothing as the node stands now. */
+    row.draw = (shown = names) => {
+        const value = String(widget.value);
+        line.style.setProperty("--n", shown.length);
+        line.style.setProperty("--at", Math.max(0, shown.indexOf(value)));
+        buttons.forEach((item, index) => { item.hidden = !shown.includes(names[index]); item.setAttribute("aria-pressed", String(names[index] === value)); });
     };
     row.draw();
     return row;

@@ -19,6 +19,7 @@ export const NODE_IDS = Object.freeze({
     samplerStudio: "Anythingwhatiwant_SamplerStudio",
     vaeDecodeStudio: "Anythingwhatiwant_VAEDecodeStudio",
     upscaleStudio: "Anythingwhatiwant_UpscaleStudio",
+    videoUpscale: "Anythingwhatiwant_RTXVideoUpscale",
     imagePreview: "Anythingwhatiwant_ImagePreview",
     generationArchive: "Anythingwhatiwant_GenerationArchive",
     seedMemory: "Anythingwhatiwant_SeedMemory",
@@ -487,8 +488,8 @@ export function wirelessRulesForGraphNode(node, typeRegistry = null) {
 
 
 function targetRuleEnabled(apiNode, inputName) {
-    // An explicit VIDEO is the source. A nearby image branch must not be
-    // silently attached as a second source when queuing the shared upscaler.
+    // An older workflow can still have a video wired here. It asks to be moved to
+    // Upscale Video; a nearby picture must not quietly take its place.
     if (isUpscaleStudioNodeId(classType(apiNode)) && inputName === "image"
         && apiNode?.inputs?.video != null) return false;
     if (isPromptEncoderNodeId(classType(apiNode)) && inputName === "lora_prompt"

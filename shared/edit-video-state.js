@@ -4,14 +4,17 @@ import {videoUpscaleOutputSize} from './video-upscale-size.js';
 
 const copy=value=>JSON.parse(JSON.stringify(value));
 
-const neutralUpscale=value=>value&&typeof value==='object'&&!Array.isArray(value)&&value.enabled!==true&&Object.entries(value).every(([key,item])=>Object.hasOwn(neutralUpscaleDefaults,key)&&item===neutralUpscaleDefaults[key]);
+const neutralUpscale=value=>value&&typeof value==='object'&&!Array.isArray(value)&&value.enabled!==true&&Object.entries(value).every(([key,item])=>
+  Object.hasOwn(neutralUpscaleDefaults,key)&&(item===neutralUpscaleDefaults[key]||key==='engine'&&item==='seedvr2')); // SeedVR2 was the default until RelayVSR came.
+// Works saved before 4K and before RelayVSR have neither of these two.
+const upscaleMark=({target,detail,...rest})=>({...rest,...(target==='2x'?{}:{target}),...(rest.engine==='relayvsr'?{detail}:{})});
 
 export const videoEditIdentifier=value=>typeof value==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(value);
 // A work saved before a second sound could be added has no `sound`: none and null are the same edit.
 export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
   if(key==='sound'&&item===null)return undefined;
   if(key==='upscale'&&neutralUpscale(item))return undefined;
-  if(key==='upscale'&&item?.target==='2x'){const {target:_target,...legacy}=item;return legacy;}
+  if(key==='upscale'&&item)return upscaleMark(item);
   if(key!=='subtitles'||!item||item.position!==null)return item;
   const {position:_position,...legacy}=item;return legacy;
 });
@@ -21,7 +24,7 @@ export const videoEditFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
 export const videoEditRenderFingerprint=value=>JSON.stringify(value||{},(key,item)=>{
   if(key==='sound'&&item===null)return undefined;
   if(key==='upscale'&&!item?.enabled)return undefined;
-  if(key==='upscale'&&item?.target==='2x'){const {target:_target,...legacy}=item;return legacy;}
+  if(key==='upscale'&&item)return upscaleMark(item);
   if(key!=='subtitles'||!item||item.position!==null)return item;
   const {position:_position,...legacy}=item;return legacy;
 });
