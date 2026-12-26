@@ -227,8 +227,8 @@
     },
     {
       "path": "docs/nodes/sampler_studio.md",
-      "bytes": 4954,
-      "sha256": "4880ad423cd160640b7402ef02b3580433f163b1b021c63ec381554801de35a5"
+      "bytes": 5244,
+      "sha256": "6bed323cab5581d5261bca7c043aa9f15c180a7a9c6aab0aad2271daf1b5bde9"
     },
     {
       "path": "docs/nodes/seed_memory.md",
@@ -697,8 +697,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 57548,
-      "sha256": "490a31d7e3028da0aec00eadcce62a93dde1a55ceb333f83e25b3e34463a411f"
+      "bytes": 57837,
+      "sha256": "cab548c3530e1cdb0a27abd0bd301a06fe56540b8fc3a58cd2939d3af30d49c5"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",

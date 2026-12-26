@@ -44,6 +44,7 @@ import"./chunk-S3SPP56F.js";import"./chunk-5A6SIB4G.js";import{a as ui,b as gi,c
           ${o.recipeId&&!e.ready?h`<span role="alert">${f("invalidStored")}</span>`:w}
         </div>
         ${p?.setupRequired?h`<p>${f("manualModelSetup")}</p>`:w}
+        ${p?.promptFormat==="json"?h`<p>${g('이 모델은 JSON으로 쓴 글에 맞춰져 있습니다. 보통 문장으로 쓰면 문제없는 내용도 "Image blocked by safety filter"라는 회색 그림으로 나올 때가 많습니다.','This model expects a prompt written as JSON. A plain sentence, even a harmless one, often comes back as a grey picture saying "Image blocked by safety filter".')}</p>`:w}
         ${p?.components?.length?h`<details class="files" ?open=${p.setupRequired||p.components.some(m=>!m.name)}>
           <summary><small>${g("파일","Files")}</small><span>${p.components.map(m=>m.name?se(m.name):m.label+" · "+m.status).join("  ·  ")}</span></summary>
           ${H.length?h`<div class="pick">${H.map(m=>m.type==="embedded"?h`<small>${m.label||m.key} · ${f("embedded")}</small>`:u(m.key,m.label||f(m.key==="clipName1"?"textEncoder1":m.key==="clipName2"?"textEncoder2":"vae"),[...m.optional?[""]:[],...m.choices||[]],o[m.key],x=>{this.controls().invalidate(),o[m.key]=x}))}</div>

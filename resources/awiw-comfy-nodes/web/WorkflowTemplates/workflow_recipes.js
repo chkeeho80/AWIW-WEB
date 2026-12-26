@@ -71,13 +71,13 @@ const DIFFUSION_RECIPES = Object.freeze([
         negativeMode: "normal", latentFamily: "flux2", latentMode: "manual" },
     // Two models: the second makes the side without words, so there is no negative prompt.
     { id: "ideogram4", ...official("ideogram4"), name: "Ideogram 4", profileId: "builtin:ideogram4", folder: "Ideogram4",
-        clipMode: "single", clipType: "ideogram4", second: true,
+        clipMode: "single", clipType: "ideogram4", second: true, promptFormat: "json",
         negativeMode: "zero_out", latentFamily: "flux2", latentMode: "manual",
-        description: "Ideogram 4 with its unconditional model: 20 steps, CFG 7 and CFG 3 for the last 30%. It was trained on structured JSON captions; plain sentences work too." },
+        description: "Ideogram 4 with its unconditional model: 20 steps, CFG 7 and CFG 3 for the last 30%. Write the prompt as one JSON object with aspect_ratio, high_level_description and compositional_deconstruction {background, elements: [{type, desc}]}: a plain sentence, even a harmless one, often comes back as a grey picture saying 'Image blocked by safety filter'." },
     { id: "ideogram4.6", ...official("ideogram4.6"), name: "Ideogram 4.6", profileId: "builtin:ideogram4.6", folder: "Ideogram46",
         clipMode: "single", clipType: "ideogram4",
         negativeMode: "zero_out", latentFamily: "flux2", latentMode: "manual",
-        description: "Ideogram 4.6: one model, 12 steps without guidance. It was trained on structured captions; plain sentences work too." },
+        description: "Ideogram 4.6: one model, 12 steps without guidance. Plain sentences and JSON captions both work." },
 ]);
 // The native nodes beside AWIW's own: those that mix a blend and those that draw its cell first; the number only tells them apart.
 const nodeTypeFor = (name) => /^(?:UNETLoader|CheckpointLoaderSimple|ModelMergeSimple|VAEDecode|ImageScale|VAEEncode)#\d$/.test(name) ? name.slice(0, -2)
@@ -332,6 +332,7 @@ export function listRecipes(snapshot) {
             modelFields: bundleFields(snapshot, profile, definition),
             supportsNegativePrompt: definition.supportsNegativePrompt ?? definition.negativeMode !== "zero_out",
             defaults: { width: 1024, height: 1024, seed: 0, ...sampling(definition) },
+            ...(definition.promptFormat ? { promptFormat: definition.promptFormat } : {}),
             ...(definition.second ? { secondModel: secondOf(components)?.name ?? "" } : {}),
         };
     })].map((recipe) => {

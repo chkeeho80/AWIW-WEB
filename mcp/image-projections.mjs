@@ -28,7 +28,7 @@ export function imageCatalog(value, input) {
   return { environmentId: input.environmentId,
     environment: select(value?.environment, ['id', 'name', 'connection']),
     recipes: list(value?.recipes, 32, recipe => ({
-      ...select(recipe, ['id', 'name', 'profileId', 'reasonCode'], [], ['available', 'defaultReady', 'manualReady', 'setupRequired', 'supportsNegativePrompt', 'modelSelection']),
+      ...select(recipe, ['id', 'name', 'profileId', 'reasonCode', 'promptFormat'], [], ['available', 'defaultReady', 'manualReady', 'setupRequired', 'supportsNegativePrompt', 'modelSelection']),
       readiness: {
         ...(['available', 'unavailable', 'not-required'].includes(recipe?.readiness?.profileStatus) ? { profileStatus: recipe.readiness.profileStatus } : {}),
         ...(['unverified', 'ready', 'missing', 'ambiguous', 'selection-required'].includes(recipe?.readiness?.filesStatus) ? { filesStatus: recipe.readiness.filesStatus } : {}),

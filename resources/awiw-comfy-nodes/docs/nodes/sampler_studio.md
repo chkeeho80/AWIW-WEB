@@ -33,6 +33,10 @@ scheduler 목록에는 ComfyUI가 별도 노드로 두는 스케줄도 있습니
 `ideogram4` 셋은 공식 워크플로처럼 마지막 30%를 CFG 3으로 만들고 네거티브 글을 쓰지 않습니다.
 고르면 노드에 그렇게 표시됩니다.
 
+Ideogram 4의 프롬프트는 JSON으로 씁니다. 보통 문장은 문제없는 내용도 모델이 스스로
+"Image blocked by safety filter"라는 회색 그림을 내는 일이 많습니다. 공식 워크플로에서도 같습니다.
+Ideogram 4.6은 보통 문장으로도 됩니다.
+
 - `unconditional_model`: 네거티브 쪽을 맡는 두 번째 모델입니다. 선이 없으면 이 샘플러의 모델이
   나온 바로 그 Model Studio의 두 번째 모델을 저절로 받습니다. 두 번째 모델이 없으면 비어 있습니다.
 - `sigmas`: 다른 스케줄러 노드의 스텝을 씁니다. 연결하면 steps, scheduler, denoise 줄이 사라집니다.
