@@ -2449,7 +2449,7 @@
     },
     {
       "path": "ui/screens/comfy-workspace/text.ts",
-      "sha256": "fa195da7309f53dc0c6046a92ef218aa327b35e49d4fa0a5b7f6296c6c228020"
+      "sha256": "9122fe76fb74a5f31e1b57aa88f7eed330713e4c16721df7ba4d16b31b75445d"
     },
     {
       "path": "ui/screens/comfy-workspace/view.ts",
@@ -3600,7 +3600,7 @@
     {
       "path": "public/app/app.js",
       "size": 252520,
-      "sha256": "6f44d723fc3386c1352695afe4e08262fa10d734c331858bd1f9bfc872a1e631"
+      "sha256": "79b10478f766f6fb44a9c3f9b889427a600ec2b5ef15279fec03a19da648c0dc"
     },
     {
       "path": "public/app/chunks/asset-picker-DXYPPY65.js",
@@ -3668,6 +3668,11 @@
       "sha256": "1ebfab3f4201bb64eed0c0dac9874cbae1406dfba049ffbcf58c369698c71d86"
     },
     {
+      "path": "public/app/chunks/chunk-7KYBWMRN.js",
+      "size": 44497,
+      "sha256": "952f596957438769d967249200d850526a020d82974ebe313bd890be7f193a1c"
+    },
+    {
       "path": "public/app/chunks/chunk-7OQ4WVBQ.js",
       "size": 1103,
       "sha256": "979688c90b646562fdb8a8409ad5413410e9975ee7689f13c74a1698a290453d"
@@ -3711,11 +3716,6 @@
       "path": "public/app/chunks/chunk-BI47BADC.js",
       "size": 1021,
       "sha256": "1ab8e41e9f5e3ebd10ed1c69ccd6ae1c73885ac0d02c4a259e5a483ceec6018c"
-    },
-    {
-      "path": "public/app/chunks/chunk-BTUY4QY3.js",
-      "size": 44536,
-      "sha256": "7b2b08c75b0133db2905438983f835f347a4e2c0a63bd2094ebbfe76184b6cc8"
     },
     {
       "path": "public/app/chunks/chunk-C5FFULEW.js",
@@ -3776,11 +3776,6 @@
       "path": "public/app/chunks/chunk-ECCSK5Y6.js",
       "size": 640,
       "sha256": "4f49eb3c0a681a7f7a25d9f71e4f871208130699e7cc0fe1543567adc3e46014"
-    },
-    {
-      "path": "public/app/chunks/chunk-EEWXA5W7.js",
-      "size": 66579,
-      "sha256": "f957ee8a3c9dd6a9e2984c6771a9285d9bffba539a047bfd64fb77afcf264ac1"
     },
     {
       "path": "public/app/chunks/chunk-EFE3YX76.js",
@@ -4043,6 +4038,11 @@
       "sha256": "0ee7423c4b217c376976e172cfc308e740416328a2fbe2cc1be404b663a4d391"
     },
     {
+      "path": "public/app/chunks/chunk-T3QFIFVQ.js",
+      "size": 14228,
+      "sha256": "0ce30d9c03907ecfe0d12a2b702de4f71e9c73ae9f244dd1a1f1bad858879f9a"
+    },
+    {
       "path": "public/app/chunks/chunk-TD6GKSC2.js",
       "size": 19760,
       "sha256": "77202e96431315ce6754b39912ad8801412ada0eac5376fb1ecf875a21b97533"
@@ -4066,11 +4066,6 @@
       "path": "public/app/chunks/chunk-U3NBVQH5.js",
       "size": 1980,
       "sha256": "528c5e36c38b6a357075639c746f7b3a00e6047f153733ba7cfbee882fba141b"
-    },
-    {
-      "path": "public/app/chunks/chunk-UDHAKEZ7.js",
-      "size": 14228,
-      "sha256": "5faf634fcd5d194c014beef8e14eae4b3280f06a45b5d8aca20dedbfe2540895"
     },
     {
       "path": "public/app/chunks/chunk-UEVLJLIH.js",
@@ -4138,6 +4133,11 @@
       "sha256": "779d3fe3a39b5ba4e3da50e8016b59760f8d8987d61260692466150a75049666"
     },
     {
+      "path": "public/app/chunks/chunk-Z6F4CQ7C.js",
+      "size": 66579,
+      "sha256": "be1d9ffabd8613dc1ab80e27f0f2d1cf8e9318b32b2dd5251bbef1b9e8b6cb71"
+    },
+    {
       "path": "public/app/chunks/chunk-ZAMRISLM.js",
       "size": 24783,
       "sha256": "56117e34390b2f3ffc47096ce313b950a8b295e92d9447960a3df9ab246fe7cc"
@@ -4193,9 +4193,9 @@
       "sha256": "20f4f7679397ed5ca46898ad22432256d8432eb4eb6bc51cd6a3ee9548d7ee6d"
     },
     {
-      "path": "public/app/chunks/comfy-manager-VVRL4EFV.js",
+      "path": "public/app/chunks/comfy-manager-DEJ2MXWT.js",
       "size": 173421,
-      "sha256": "c27044419577a94d953563192edee847a49e0a4345b8ce5b98c0e9fb5cf1d88a"
+      "sha256": "7834b5aa2edee65b4ea70f03b507965fe3b110d4bc2ad5b391751ba54acf1c02"
     },
     {
       "path": "public/app/chunks/comfy-model-hub-25TORMTK.js",
@@ -4203,19 +4203,19 @@
       "sha256": "9bec099c292059547c939e7873e1baa2282add95ac5de690294d2bc2e757f164"
     },
     {
-      "path": "public/app/chunks/comfy-OYAAXKM6.js",
-      "size": 11766,
-      "sha256": "583c6f933802755cbfc1a5f6683364e42bb43d36dc20337388a3d7cb783c69bb"
-    },
-    {
       "path": "public/app/chunks/comfy-setup-JUJFNRIW.js",
       "size": 92823,
       "sha256": "9d8e8c07f9393a9351abd1b91bb76c73a9b8f235807635878d9726a70bbdeab7"
     },
     {
-      "path": "public/app/chunks/comfy-workspace-YNY7GYDK.js",
+      "path": "public/app/chunks/comfy-workspace-KWRURF5O.js",
       "size": 102017,
-      "sha256": "07ced1e168d4f9a2321667dcfc32ab9d85838b5194e9e059136df09232eabbbc"
+      "sha256": "9a244921d51a921d4e778bdf3079fd79f139564b63f61f33768c1daa99fcc0f0"
+    },
+    {
+      "path": "public/app/chunks/comfy-YMWNWAOW.js",
+      "size": 11766,
+      "sha256": "646dda13dfd17ff12f18010f9c5d4a6d8c475770d374aefc75614e9363677922"
     },
     {
       "path": "public/app/chunks/create-character-XKSZJF27.js",
@@ -4448,11 +4448,11 @@
     "/ui/screens/civitai-updates/index.ts": "/public/app/chunks/civitai-updates-Z53CTQL3.js",
     "/ui/screens/comfy-console/index.ts": "/public/app/chunks/comfy-console-NV5ZKHJ5.js",
     "/ui/screens/comfy-launcher/index.ts": "/public/app/chunks/comfy-launcher-NWJJAXCT.js",
-    "/ui/screens/comfy-manager/index.ts": "/public/app/chunks/comfy-manager-VVRL4EFV.js",
+    "/ui/screens/comfy-manager/index.ts": "/public/app/chunks/comfy-manager-DEJ2MXWT.js",
     "/ui/screens/comfy-model-hub/index.ts": "/public/app/chunks/comfy-model-hub-25TORMTK.js",
     "/ui/screens/comfy-setup/index.ts": "/public/app/chunks/comfy-setup-JUJFNRIW.js",
-    "/ui/screens/comfy-workspace/index.ts": "/public/app/chunks/comfy-workspace-YNY7GYDK.js",
-    "/ui/screens/comfy/index.ts": "/public/app/chunks/comfy-OYAAXKM6.js",
+    "/ui/screens/comfy-workspace/index.ts": "/public/app/chunks/comfy-workspace-KWRURF5O.js",
+    "/ui/screens/comfy/index.ts": "/public/app/chunks/comfy-YMWNWAOW.js",
     "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-XKSZJF27.js",
     "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-ZNIUBEXZ.js",
     "/ui/screens/create-motion/index.ts": "/public/app/chunks/create-motion-OEBPAIK6.js",
