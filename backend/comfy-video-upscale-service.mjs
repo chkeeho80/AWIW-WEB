@@ -113,7 +113,8 @@ export function createComfyVideoUpscaleService({ getEnvironment, request, check,
           const node = current.progress?.node;
           if (prepared.prompt[node?.id]?.class_type === VIDEO_UPSCALE_NODE_ID && Number.isFinite(node.value) && Number.isFinite(node.max) && node.max > 0)
             await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * node.value / node.max)) });
-          else if (Number.isFinite(current.progress?.completed) && Number.isFinite(current.progress?.total) && current.progress.total > 0)
+          // SeedVR2 opens into a graph of its own, so only its finished nodes say how far it is.
+          else if (!streams && Number.isFinite(current.progress?.completed) && Number.isFinite(current.progress?.total) && current.progress.total > 0)
             await value.onProgress?.({ completedFrames: Math.min(value.frameCount, Math.round(value.frameCount * current.progress.completed / current.progress.total)) });
           return current;
         } });
