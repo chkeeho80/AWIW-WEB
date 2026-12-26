@@ -331,6 +331,32 @@ const SCHEMAS = [
     ]
   },
   {
+    "id": "ModelBlendCells",
+    "name": "Model Blend Cells",
+    "nodeId": "Anythingwhatiwant_ModelBlendCells",
+    "source": "nodes/model_blend_cells.py",
+    "factory": "create_model_blend_cells",
+    "inputs": [
+      "model · MODEL",
+      "model_2 · MODEL",
+      "model_3 · MODEL",
+      "positive · CONDITIONING",
+      "negative · CONDITIONING",
+      "vae · VAE",
+      "latent_image · LATENT",
+      "sampler_name · COMBO",
+      "scheduler · COMBO"
+    ],
+    "outputs": [],
+    "controls": [
+      "Cells",
+      "Run",
+      "Seed",
+      "Steps",
+      "Cfg"
+    ]
+  },
+  {
     "id": "ImageRefinerFinalize",
     "name": "Image Refiner Finalize",
     "nodeId": "Anythingwhatiwant_ImageRefinerFinalize",
@@ -686,6 +712,11 @@ const CONTENT = {
     bilingual(['Use the public Prompt Generator node; it creates this stage when required.', 'Set cleanup and reasoning-removal options on the public node.'], ['공개 Prompt Generator 노드를 사용하면 필요한 경우 이 단계가 자동으로 만들어집니다.', '정리·추론 내용 제거 옵션은 공개 노드에서 설정합니다.']),
     bilingual(['This is an internal node, not an extra prompt-generation tool to add manually.'], ['직접 추가하는 별도 프롬프트 생성기가 아닌 내부 노드입니다.']),
     ['PromptGenerator']),
+  ModelBlendCells: detail('internal',
+    bilingual('Draws the small pictures AWIW’s Create screen shows while two or three models are being mixed.', 'AWIW 만들기 화면에서 모델 두셋을 섞을 때 비율마다 보여 주는 작은 그림을 그립니다.'),
+    bilingual(['Mix models in Create › Image; the app sends this node by itself.'], ['만들기 › 이미지에서 모델을 섞으면 앱이 이 노드를 알아서 보냅니다.']),
+    bilingual(['This internal node writes no model file; its small pictures go to ComfyUI’s temporary folder.'], ['모델 파일을 만들지 않는 내부 노드이며, 작은 그림은 ComfyUI의 임시 폴더에 놓입니다.']),
+    ['ModelStudio']),
   ImageRefinerFinalize: detail('internal',
     bilingual('Internal stage that finishes the Image Refiner operation and returns its image and mask.', 'Image Refiner 처리를 마무리하고 이미지·마스크를 반환하는 내부 단계입니다.'),
     bilingual(['Use the public Image Refiner node to choose a mode and settings.', 'Its expanded graph supplies the inputs for this stage automatically.'], ['공개 Image Refiner에서 모드와 설정을 선택합니다.', '확장된 실행 그래프가 이 단계의 입력을 자동으로 준비합니다.']),
