@@ -137,7 +137,7 @@ class ModelChooser extends AskWindow<void> {
     .families small { margin-left: 8px; color: var(--color-ink-subtle); font-size: var(--font-size-13); }
     .about { transform-origin: 0 0; }
     h1, .name { width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; font-size: var(--font-size-30); font-weight: var(--weight-medium); line-height: 1.2; letter-spacing: var(--tracking-display); overflow-wrap: anywhere; user-select: text; }
-    .name { padding: 2px 12px; margin-left: -12px; border-radius: var(--radius-12); resize: none; field-sizing: content; }
+    .name { display: block; width: auto; max-width: 100%; padding: 2px 12px; margin-left: -12px; border-radius: var(--radius-12); resize: none; field-sizing: content; }
     .name:hover, .name:focus { outline: 0; background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
     p { margin: 8px 0 0; color: var(--color-ink-muted); text-wrap: balance; }
     .why { margin-top: 18px; color: var(--canvas-warm); font-size: var(--font-size-15); }
@@ -164,7 +164,7 @@ class ModelChooser extends AskWindow<void> {
     .fresh::before { content: '+'; margin-right: 8px; color: var(--color-ink-muted); }
     .asked { position: absolute; left: 0; right: 0; top: 22px; margin: 0; color: var(--color-ink); font-size: var(--font-size-18); font-weight: var(--weight-medium); line-height: 40px; text-align: center; pointer-events: none; }
     .name::placeholder { color: var(--color-ink-subtle); }
-    .new .name { background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
+    .new .name { min-width: 220px; padding-block: 6px; background: color-mix(in srgb, var(--color-ink) 7%, transparent); }
     .new .numbers, .new .acts { margin-top: 16px; }
     .pickers { display: flex; gap: 30px; margin-top: 12px; color: var(--color-ink-muted); font-size: var(--font-size-13); }
     .pickers awiw-word-menu { display: block; font-size: var(--font-size-18); }
