@@ -18,7 +18,7 @@ These guides describe the app as it is now. Each model and outside service has i
 | [Library](assets.en.md) | Folders, Images, Videos, Music & voice, Models, Characters and Film |
 | [Create](composers.en.md) | Image, Video, Motion, Music, Voice and Character; works and results |
 | [Edit](editing.en.md) | Image editing with basic tools and AI, video finishing and export |
-| [Director](director.en.md) | Canvas cards and presets, Film view, Stories |
+| [Director](director.en.md) | Canvas cards and presets, Stories |
 | [ComfyUI](comfy.en.md) | Launcher, Workspace, Model Hub, Updates, Custom Nodes, Console |
 | [Civitai](civitai.en.md) | Curate, Search and downloads, Studio drafts, Updates |
 | [SYNAVIQUE and Reminique](synavique.en.md) | Talking with an AI while making, creative memory |

@@ -135,7 +135,7 @@ class CanvasMakingBox extends Floating {
 
   /** The card the box is for: the one picked card that can be made, while nothing else of its own is open on it. */
   get #shown() {
-    const { desk } = this, card = desk.board && !desk.film && !desk.dragging ? desk.only : null;
+    const { desk } = this, card = desk.board && !desk.dragging ? desk.only : null;
     return card && card.kind !== 'text' && (!desk.view.holds(card) || card.kind === 'character') && !desk.talk.box?.cardIds.includes(card.id) && desk.strip?.id !== card.id && !desk.trimming ? card : null;
   }
   protected willUpdate() { this.#card = this.#shown; this.hidden = !this.#card; if (!this.#card) this.desk.boards.recall?.cancel(); }

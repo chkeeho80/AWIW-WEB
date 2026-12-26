@@ -41,9 +41,9 @@ export class CanvasWeave extends LitElement {
 
   #step = (now: number) => {
     this.#frame = 0;
-    const dt = between((now - this.#last) / 1000, 0, .05), { surface, film } = this.desk, box = surface.boxOf(this.card), [x, y] = surface.toScreen(box.x, box.y), { k } = surface.view;
+    const dt = between((now - this.#last) / 1000, 0, .05), { surface } = this.desk, box = surface.boxOf(this.card), [x, y] = surface.toScreen(box.x, box.y), { k } = surface.view;
     this.#last = now;
-    const moving = Boolean(this.since || this.#unfolding), inSight = this.apart || !film && x < surface.width && y < surface.height && x + box.w * k > 0 && y + box.h * k > 0, still = motionReduced();
+    const moving = Boolean(this.since || this.#unfolding), inSight = this.apart || x < surface.width && y < surface.height && x + box.w * k > 0 && y + box.h * k > 0, still = motionReduced();
     if (inSight || !moving) {
       this.#time += still ? 0 : dt;
       // As sharp as it is seen, in steps, so that zooming does not make it anew all the time.

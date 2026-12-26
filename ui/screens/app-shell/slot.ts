@@ -4,7 +4,7 @@ import { koEn } from '../../../shared/i18n.js';
 import { isOutdatedBuild, serviceReady } from '../../data/app-build.ts';
 import { loading } from '../../parts/loading/loading.ts';
 
-export type Visit = { leaf: string; params: URLSearchParams; /** Open with the work that was left open. */ restore: boolean };
+type Visit = { leaf: string; params: URLSearchParams; /** Open with the work that was left open. */ restore: boolean };
 /** A page on show. `turn` changes its leaf in place; false when it cannot. */
 export type View = {
   ready?: Promise<unknown>; close(): void; turn?(visit: Visit): boolean;

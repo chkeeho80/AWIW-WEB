@@ -119,8 +119,8 @@ export class Room{
     return tray(p.named(d),this.box.shut,html`<p>${lookLine(d.appearance)}</p><div class="about">
       <section><b>${p.tr('wearTitle')}</b><textarea data-wear rows="2" maxlength="300" ?disabled=${s.blocked} placeholder=${p.tr('wearPlaceholder')} .value=${live(d.wear||'')}
           @change=${(e:Event)=>{const wear=(e.target as HTMLTextAreaElement).value.replace(/[\r\n]+/g,' ').trim();if(wear)d.wear=wear;else delete d.wear;s.save()}}></textarea><p>${p.tr('wearHelp')}</p></section>
-      <section><b>${p.tr('usedTitle')}</b>${used===null?html`<p>${p.tr('loading')}</p>`:used.length?used.map(board=>html`<a href=${'#director/film?board='+encodeURIComponent(board.id)}>${board.name} <small>${p.tr('usedCards',{count:board.cards})}</small></a>`):html`<p>${p.tr('usedNone')}</p>`}
-        <nav><a href="#director/film">${p.tr('useCanvas')}</a><a href=${'#assets/characters?character='+encodeURIComponent(d.id)}>${p.tr('openCharacterAssets')}</a></nav></section>
+      <section><b>${p.tr('usedTitle')}</b>${used===null?html`<p>${p.tr('loading')}</p>`:used.length?used.map(board=>html`<a href=${'#director/canvas?board='+encodeURIComponent(board.id)}>${board.name} <small>${p.tr('usedCards',{count:board.cards})}</small></a>`):html`<p>${p.tr('usedNone')}</p>`}
+        <nav><a href="#director/canvas">${p.tr('useCanvas')}</a><a href=${'#assets/characters?character='+encodeURIComponent(d.id)}>${p.tr('openCharacterAssets')}</a></nav></section>
       <section><b>${k('처음 만난 얼굴','The faces they were chosen from')}</b><div class="past">${d.candidates.map(row=>html`<button aria-pressed=${row.assetId===d.canonicalId} title=${row.recipeName||nothing} @click=${()=>this.box.preview(row)}><img src=${p.thumbUrl(row)} alt=${row.recipeName||''}></button>`)}</div>
         <p>${recipeName(s,d.candidateRecipeId)} · ${made.width} × ${made.height}${made.loras.map(row=>` · ${row.name} ${row.strengthModel===row.strengthClip?row.strengthModel:row.strengthModel+' / '+row.strengthClip}`)}</p>
         <details><summary>${k('그때 보낸 글','The words sent then')}</summary><p>${characterCandidatePrompt(d)}</p></details></section></div>`);

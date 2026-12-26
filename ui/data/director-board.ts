@@ -54,8 +54,6 @@ export const fileUrl = (boardId: string, fileId: string) => `${BOARDS}/${enc(boa
 const outputThumb = (boardId: string, promptId: string, index?: number) => `${BOARDS}/${enc(boardId)}/outputs/${enc(promptId)}/${Number(index) || 0}/thumbnail`;
 export const angleUrl = (characterId: string, file: string, madeAt?: string) => `/api/canvas/angles/${enc(characterId)}/${enc(file)}?v=${enc(madeAt || '')}`;
 export const voiceUrl = (characterId: string) => '/api/canvas/voices/' + enc(characterId);
-export const coverUrl = (row: BoardRow) => row.cover?.promptId ? outputThumb(row.id, row.cover.promptId, row.cover.index) : '';
-export const filmUrl = (row: BoardRow) => row.film?.fileId ? fileUrl(row.id, row.film.fileId) : '';
 
 /** A video or a sound whole, as it is kept. */
 export const fileBytes = async (url: string) => (await fetch(url)).arrayBuffer();

@@ -8,7 +8,7 @@ import type { Bend, Point } from './surface.ts';
 import type { Thread } from './wires.ts';
 
 /** Where the lines run: the board, or a card opened over it. */
-type Ground = Pick<Desk, 'board' | 'picked' | 'view' | 'film'> & { surface: Pick<Desk['surface'], 'width' | 'height' | 'view' | 'toCanvas'> };
+type Ground = Pick<Desk, 'board' | 'picked' | 'view'> & { surface: Pick<Desk['surface'], 'width' | 'height' | 'view' | 'toCanvas'> };
 /** `open`: 0 a thin line, 1 all its strands. `lag`: how far its middle trails behind cards being moved. */
 type Moving = { open: number; lag: Point; speed: Point; middle: Point; phase: number; pulse?: { at: number; wait: number; back: boolean } };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -50,7 +50,7 @@ export class Threads {
     this.#stale = true;
     if (motionReduced() || !this.#shown) { this.stop(); this.#draw(); } else this.#frame ||= requestAnimationFrame(this.#step);
   }
-  get #shown() { return !this.#desk.film && this.#desk.surface.width > 0; }
+  get #shown() { return this.#desk.surface.width > 0; }
   /** What a picked card was made of: light runs back up its lines, and up theirs. */
   #traceBack(id: string) {
     const seen = new Set<Thread>();

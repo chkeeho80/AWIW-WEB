@@ -17,7 +17,7 @@ type Music = NonNullable<JoinSound['music']>;
 export const tenth = (value: number) => Math.round(value * 10) / 10;
 export const speaks = (card: Card) => /["“”「『][^"“”」』]{2,}["”」』]/.test(card.prompt || '');
 /** The cut a card's name begins with, as a number. */
-export const cutNo = (card: Card) => /^C(\d{1,3})\b/.test(card.title) ? parseInt(cutNumber(card.title), 10) : 0;
+const cutNo = (card: Card) => /^C(\d{1,3})\b/.test(card.title) ? parseInt(cutNumber(card.title), 10) : 0;
 const inside = (value: number) => Math.max(0, Math.min(1, value));
 
 /** The frames of a made cut the film uses: as it was trimmed in the film, or else on its own card. */

@@ -1124,12 +1124,7 @@
   --canvas-now: #FF5A4D; --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
   --canvas-shade: rgb(0 0 0 / .58); --canvas-shade-low: rgb(0 0 0 / .4); --canvas-shade-deep: rgb(8 8 10 / .97);
   --canvas-glass: rgb(14 16 20 / .58); --canvas-glass-lit: rgb(14 16 20 / .78); --canvas-glass-line: rgb(255 255 255 / .2);
-  --film-ground: #0A0A0B; --film-ink: #F1EEE8; --film-on-ink: #111; --film-dim: rgb(241 238 232 / .5); --film-read: rgb(241 238 232 / .74); --film-hair: rgb(241 238 232 / .1);
-  --film-field: rgb(255 255 255 / .07); --film-field-lit: rgb(255 255 255 / .16); --film-frame: #101012; --film-panel: rgb(24 24 27 / .96); --film-veil: rgb(8 8 9 / .86);
-  --film-say: rgb(30 30 33 / .9); --film-say-lit: rgb(38 38 42 / .95); --film-amber: #F0B35A; --film-soft: #9FC2D8;
-  --shadow-film-say: 0 18px 50px rgb(0 0 0 / .5); --shadow-film-panel: 0 24px 70px rgb(0 0 0 / .6); --shadow-film-screen: 0 40px 120px rgb(0 0 0 / .6); --shadow-film-lifted: 0 40px 90px rgb(0 0 0 / .6); --shadow-film-words: 0 1px 14px rgb(0 0 0 / .6);
-  --font-size-film-text: 17px; --font-size-film-name: 19px; --font-size-film-title: clamp(26px, 2.4vw, 40px); --font-size-film-head: clamp(34px, 3.4vw, 60px); --font-size-film-head-short: clamp(28px, 3vw, 40px);
-  --font-size-film-story: clamp(21px, 1.55vw, 28px); --font-size-film-poster: clamp(22px, 1.6vw, 30px);
+  --shadow-open-words: 0 1px 14px rgb(0 0 0 / .6);
   --radius-canvas-bubble: 13px 13px 4px 13px; --radius-canvas-said: 10px 10px 10px 3px; --radius-canvas-cut: 0 6px 6px 0; --radius-6: 6px;
   --font-size-canvas-title: clamp(26px, 1.8vw, 36px); --font-size-canvas-lead: clamp(14px, .78vw, 16px); --font-size-canvas-hand: clamp(18px, 1.15vw, 22px);
   --shadow-canvas-rise: 0 -12px 30px rgb(0 0 0 / .35);
@@ -1143,7 +1138,7 @@
   --shadow-canvas-inset: 0 0 0 1.5px rgb(255 255 255 / .55), 0 4px 12px rgb(0 0 0 / .5); --shadow-canvas-thumb: 0 0 0 4px var(--canvas-accent-soft);
   --shadow-canvas-halo: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); --shadow-canvas-glow: 0 0 22px var(--canvas-accent);
   --layer-canvas-1: 1; --layer-canvas-2: 2; --layer-canvas-3: 3; --layer-canvas-marquee: 5; --layer-canvas-tool: 6; --layer-canvas-bar: 7;
-  --layer-canvas-top: 8; --layer-canvas-menu: 9; --layer-canvas-window: 10; --layer-canvas-look: 11; --layer-canvas-large: 20; --layer-canvas-film: 25; --layer-canvas-peek: 9999;
+  --layer-canvas-top: 8; --layer-canvas-menu: 9; --layer-canvas-window: 10; --layer-canvas-look: 11; --layer-canvas-large: 20; --layer-canvas-peek: 9999;
 }
 /* Curate's room light colour, registered so it can change smoothly (1.4 s) — the screen sets it on each light from the
    picture in front. Registered here because a shadow root's @property is not used (old studio-civitai-curate.css:120). */

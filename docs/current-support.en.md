@@ -43,7 +43,7 @@ Some files need approval or licence acceptance at their provider; that is up to 
 | Characters | Face candidates, reference views by distance and side, voice, walk | Likeness is not guaranteed; check the views. |
 | Image editing | Basic tools (crop, colour, filters, LUT, resize, signature) and AI methods (FLUX.3 reference, Qwen reference, Fun Union, MOSS) | AI edits can change areas you did not ask for. Keeping HDR while editing is not offered; edits save as SDR. |
 | Video editing | Trim, frame, captions, sound, colour, signature, upscale | Basic editing does not need ComfyUI. Captions are manual or SRT. |
-| Director | Canvas cards, presets (short, drama, music video), Film view, Stories | Faces, acting, lip sync and sound are not guaranteed. You approve each preset stage. |
+| Director | Canvas cards, presets (short, drama, music video), Stories | Faces, acting, lip sync and sound are not guaranteed. You approve each preset stage. |
 
 The table shows what is connected, not a quality rating for every model and GPU. Automatic checks, a real run, saving and reusing, and a person accepting the result are separate pieces of evidence.
 

@@ -78,8 +78,8 @@ function filmLink(s: Session, film: Film, second?: number) {
     catch { event.preventDefault();s.warn(tr('Cannot select this film.','영화를 선택하지 못했어요.')); }
   };
   const open=tr('Open the film','영화 열기');
-  if (second===undefined) return html`<a href="#director/film" @click=${select}>${open}</a>`;
-  return html`<a class="shot" href="#director/film" @click=${select} aria-label=${open+' '+film.name+' '+second+tr('s','초')}>
+  if (second===undefined) return html`<a href="#director/canvas" @click=${select}>${open}</a>`;
+  return html`<a class="shot" href="#director/canvas" @click=${select} aria-label=${open+' '+film.name+' '+second+tr('s','초')}>
     <video @error=${(e:Event)=>{(e.currentTarget as HTMLVideoElement).hidden=true;}}
       @loadeddata=${(e:Event)=>{(e.currentTarget as HTMLVideoElement).hidden=false;}} .muted=${true} playsinline loop preload="metadata" src=${filmSource(film,second)}
       @mouseenter=${(e:Event)=>{if(!motionReduced())void (e.currentTarget as HTMLVideoElement).play().catch(()=>{});}}

@@ -947,10 +947,10 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const state = board => ({ active: active?.boardId === board.id ? { nodeId: active.nodeId, startedAt: active.startedAt } : null, queued: queue.filter(job => job.boardId === board.id).map(job => job.nodeId), ...(board.short ? { short: shorts.state(board.id) } : {}) });
   // What a canvas can hold is told with it, so a screen can say how full it is long before it is.
   const view = board => ({ ...clone(board), state: state(board), limits: { cards: LIMITS.nodes, files: LIMITS.files } });
-  const summary = board => { const shown = board.nodes.map(node => board.results[node.id]?.status === 'done' && board.results[node.id].kind === 'image' ? board.results[node.id] : null).find(Boolean);
+  const summary = board => {
     // Works library: which preset laid the board out, and its joined film once one is done.
     const joined = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join').map(node => board.results[node.id]).find(result => result?.status === 'done' && result.fileId);
-    return { id: board.id, name: board.name, environmentId: board.environmentId, cards: board.nodes.length, createdAt: board.createdAt, updatedAt: board.updatedAt, cover: shown ? { promptId: shown.promptId, index: shown.index } : null,
+    return { id: board.id, name: board.name, environmentId: board.environmentId, cards: board.nodes.length, createdAt: board.createdAt, updatedAt: board.updatedAt,
       preset: board.preset?.id || (board.short ? isSong(board.short) ? 'mv' : 'shorts' : null), film: joined ? { fileId: joined.fileId } : null }; };
 
   async function create(body) {

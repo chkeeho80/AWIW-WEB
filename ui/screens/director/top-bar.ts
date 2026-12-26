@@ -112,7 +112,6 @@ export class CanvasTopBar extends DeskPart {
       ${count && shown ? tool(tr(takes ? 'takesClearSure' : 'takesClear', { count }), () => desk.go(desk.clearTakes()), { cls: takes ? 'warn' : '' }) : ''}
       ${tool(tr(files ? 'sweepSure' : 'sweepFiles'), () => desk.go(desk.sweepFiles()), { title: tr('sweepHint'), cls: files ? 'warn' : '' })}
       ${tool(desk.unused ? tr('tidyGo', desk.unused) : tr('tidy'), () => desk.go(desk.tidy()), { title: tr('tidyHint'), cls: desk.unused ? 'on' : '' })}
-      ${desk.hasFilm() ? tool(tr('filmOpen'), () => { desk.film = true; desk.paint(); }, { cls: 'on' }) : ''}
       ${tool('↶', () => desk.undo(), { title: tr('undo') })}${tool(tr('fit'), () => desk.fit())}
       ${tool('−', () => surface.zoomAt(.8), { title: tr('zoomOut') })}<span class="zoom">${Math.round(surface.view.k * 100)}%</span>${tool('+', () => surface.zoomAt(1.25), { title: tr('zoomIn') })}
       ${tool(tr('assistant'), () => { if (desk.talk.box && !desk.talk.box.cardIds.length) { desk.talk.close(); desk.paint(); } else desk.talk.open([], board.nodes.length ? surface.centre() : [0, 0]); }, { icon: ICON.ai, cls: desk.talk.box ? 'on' : '' })}`;

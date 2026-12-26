@@ -118,7 +118,7 @@ export type Board = {
 };
 export type BoardRow = {
   id: string; name: string; environmentId?: string; cards?: number; createdAt?: string; updatedAt?: string;
-  cover?: { promptId: string; index?: number } | null; film?: { fileId: string } | null; preset?: string | null;
+  film?: { fileId: string } | null; preset?: string | null;
 };
 type RecordCard = { id: string; title: string; state: string; off?: string; againFor?: string[] };
 export type Ask = {

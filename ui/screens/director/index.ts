@@ -28,8 +28,6 @@ import { drawnThread, threadsOf, wireLines } from './wires.ts';
 import type { Drawing, Thread } from './wires.ts';
 import { tr } from './words.ts';
 import './add-menu.ts';
-import './film.ts';
-import type { DirectorFilm } from './film.ts';
 import './frame-strip.ts';
 import './groups.ts';
 import './look.ts';
@@ -154,7 +152,7 @@ class DirectorCanvas extends LitElement {
   }
   #fitWhenMeasured() {
     const { desk } = this, { toFit, surface } = desk;
-    if (!toFit || !desk.board || desk.film || !surface.width || desk.standing.some(card => !surface.heights.has(card.id))) return;
+    if (!toFit || !desk.board || !surface.width || desk.standing.some(card => !surface.heights.has(card.id))) return;
     desk.toFit = null; desk.fit(toFit.ids);
   }
 
@@ -298,7 +296,6 @@ class DirectorCanvas extends LitElement {
     if (playing) return playing.key(event);
     if (desk.planning && !plan && !desk.opened) return;
     if (plan) return at instanceof Element && at.matches(FIELDS) ? undefined : plan.key(event);
-    if (desk.film && desk.board.nodes.length) { if (!(at instanceof Element && at.matches(FIELDS))) this.renderRoot.querySelector<DirectorFilm>('awiw-director-film')?.key(event); return; }
     const opened = this.renderRoot.querySelector<OpenCard>('awiw-canvas-open-card');
     if (opened) return opened.key(event);
     const large = this.renderRoot.querySelector<CanvasViewer>('awiw-canvas-viewer'), look = this.renderRoot.querySelector<CanvasLook>('awiw-canvas-look'), strip = this.renderRoot.querySelector<CanvasFrameStrip>('awiw-canvas-frame-strip') || this.renderRoot.querySelector<CanvasTrimPanel>('awiw-canvas-trim-panel');
@@ -326,7 +323,6 @@ class DirectorCanvas extends LitElement {
     await boards.flush();
     if (!free() || boards.unsettled || boards.saveError) return;
     const there = desk.board!.nodes.find(card => card.kind === kind && (kind === 'text' ? card.text === text : card.assetId === assetId));
-    desk.film = false;
     if (there) { desk.show(there.id); return; }
     const props: Partial<Card> = kind === 'text' ? { text } : { assetId, title: title.slice(0, 80), ...sound }, card = desk.add(kind, surface.freeSpot(...surface.centre(), WIDTH[kind], kind === 'text' ? 240 : 380), { props });
     if (!card) return;
@@ -367,26 +363,16 @@ class DirectorCanvas extends LitElement {
       ${desk.strip && still && !board.direct ? html`<awiw-canvas-frame-strip .desk=${desk}></awiw-canvas-frame-strip>` : ''}
       ${desk.picking?.what === 'character' ? html`<awiw-canvas-people .desk=${desk}></awiw-canvas-people>` : ''}
       ${desk.look ? html`<awiw-canvas-look .desk=${desk}></awiw-canvas-look>` : ''}${desk.large ? html`<awiw-canvas-viewer .desk=${desk}></awiw-canvas-viewer>` : ''}
-      ${desk.film && board.nodes.length ? keyed(board.id, html`<awiw-director-film .desk=${desk}></awiw-director-film>`) : ''}
       <awiw-canvas-peek .desk=${desk}></awiw-canvas-peek>
       <input type="file" hidden multiple accept=${FILES} @change=${this.#filesChosen} @cancel=${this.#filesChosen}>`;
   }
 }
 customElements.define('awiw-director-canvas', DirectorCanvas);
 
-/** Film and Canvas are two views of one board; the shell mounts it once and says which is shown. */
 export function createDirectorCanvas(options: DeskOptions) {
-  let canvas: DirectorCanvas | null = null, events: AbortController | null = null, shown = '';
-  /** A switch made inside the page moves the address, and with it the menu. */
-  const followView = (desk: Desk) => {
-    const view = desk.film ? 'film' : 'canvas', [page, query] = location.hash.split('?');
-    if (shown === view && page === '#director/' + view) return;
-    shown = view;
-    if (!page || /^#director\/(film|canvas)$/.test(page)) location.hash = `#director/${view}${query ? '?' + query : ''}`;
-  };
+  let canvas: DirectorCanvas | null = null, events: AbortController | null = null;
   function mount(host: HTMLElement) {
     const desk = new Desk(options), page = canvas = new DirectorCanvas(desk), { signal } = events = new AbortController();
-    shown = host.dataset.view === 'canvas' ? 'canvas' : 'film'; desk.film = shown === 'film';
     host.addEventListener('awiw:reminique-card', event => {
       const { detail } = event as CustomEvent;
       if (event.target === host && detail?.card && detail.board === desk.board?.id) detail.saved = page.takeCard(detail.board, detail.card, detail.mode);
@@ -397,18 +383,12 @@ export function createDirectorCanvas(options: DeskOptions) {
     }, { signal });
     desk.follow(() => {
       if (canvas !== page) return;
-      if (desk.board) { host.dataset.reminiqueBoard = desk.board.id; followView(desk); } else delete host.dataset.reminiqueBoard;
+      if (desk.board) host.dataset.reminiqueBoard = desk.board.id; else delete host.dataset.reminiqueBoard;
     });
     signal.addEventListener('abort', () => { delete host.dataset.reminiqueBoard; desk.stop(); page.remove(); });
     host.replaceChildren(page);
     void desk.start(new URLSearchParams(location.hash.split('?')[1]));
   }
   function unmount() { const ending = events; canvas = events = null; ending?.abort(); }
-  /** Shows the other view in place; false when there is nothing to switch. */
-  function view(leaf: string) {
-    if (!canvas) return false;
-    shown = leaf === 'canvas' ? 'canvas' : 'film'; canvas.desk.film = shown === 'film'; canvas.desk.paint();
-    return true;
-  }
-  return { mount, unmount, view };
+  return { mount, unmount };
 }

@@ -1,13 +1,12 @@
-# Director: Canvas, Film and Stories
+# Director: Canvas and Stories
 
 [AWIW](../README.md) · [User guides](README.en.md) · [한국어](director.md)
 
-The **Director** is where pictures, videos and sounds become a film. It has three tabs:
+The **Director** is where pictures, videos and sounds become a film. It has two tabs:
 
 | Tab | What it is |
 | --- | --- |
 | **Canvas** | An endless board of cards you wire together and make one by one |
-| **Film** | The same canvas shown as the film it is making, to watch and fix |
 | **Stories** | Story bibles: people, places, rules, episodes and scenes |
 
 Each canvas is one film. **New film** starts one; the list of films and the **Trash** are at the top. Making pictures and videos needs ComfyUI running ("Start ComfyUI first") and the models the cards use. Asking the canvas AI needs a signed-in AI CLI (Claude, Codex, Grok or Gemini), the same as [SYNAVIQUE](synavique.en.md).
@@ -61,18 +60,6 @@ Dramas and music videos work in stages (direction, faces, voices, places, props,
 - **Use as {name}'s voice** keeps the voice heard in a video as that character's own voice.
 - **Keep as a saved place** keeps a picture as a character's place (a wide picture plus upright parts).
 - **Download** saves a card's file anywhere. Results are already in the Library under **Film**.
-
-## Film
-
-**Film** shows a canvas as the film it is making instead of as cards. The cuts play one after another on one line of time; the cut list on the left shows which are made, which is being made and which are still to come. **Cards behind the film** goes back to the canvas.
-
-Where something looks wrong, press that spot of the picture and say what is wrong (**The face is different**, **The hand looks wrong**, **Something disappears**, **I want it done differently**, or your own words). The cut under that moment is found for you, and only that cut is made again. Then:
-
-- **Make this part again** or **It is fine** for cuts the AI marked as off.
-- **Fit the story to this** keeps a cut as it came out and updates the direction to match.
-- **Made before** shows earlier takes; **use this** brings one back.
-
-A new film can start here too: **What shall we make?** Say it in a line or two, choose a length (about 30 s, 1 min or 2 min) and a shape (Wide 16:9, Upright 9:16, Square 1:1). The AI writes the story (**This story** or **Change it**), lists what it needs — who, where, with what (**Go with this**) — and draws the place in three looks. After you **Choose this look**, the cuts are made to the end without asking again. You do not need to stay on the page.
 
 ## Stories
 

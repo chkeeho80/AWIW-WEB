@@ -212,7 +212,7 @@ export class FilmLibrary extends LitElement{
       </span>
       <button type="button" class="lc-word" data-lc="far" data-lc-layer="far">${b?html`${tr('far')} <b>${n}</b>`:nothing}</button>
       <button type="button" class="lc-word" data-lc="all" data-lc-layer="all">${b?html`${tr('everything')} <b>${b.used}</b>`:nothing}</button>
-      <a class="lc-go" data-lc="open" href=${b?'#director/film?board='+encodeURIComponent(b.id):'#director/film'}>${ARROW}${(tr('open'))}</a>
+      <a class="lc-go" data-lc="open" href=${b?'#director/canvas?board='+encodeURIComponent(b.id):'#director/canvas'}>${ARROW}${(tr('open'))}</a>
       </header>
       <div class="lc-roll" data-lc="roll">
       <button type="button" class="lc-near" data-lc="prev" data-lc-turn="-1">${near(-1)}</button>

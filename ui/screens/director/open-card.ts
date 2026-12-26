@@ -135,7 +135,7 @@ export class OpenCard extends DeskPart {
       const a: [number, number] = [box.x + box.w, box.y + box.h / 2], d: [number, number] = [big.x, into], pull = Math.max(40, (d[0] - a[0]) / 2);
       return { id: row.wire.id, from: row.card.id, to: card.id, run: [a, [a[0] + pull, a[1]], [d[0] - pull, d[1]], d] as Bend, down: false, faint: false, hot: true, picked: false, colours: desk.strands.of(desk, row.card), start: a, end: d, startWide: box.h, endWide: big.h / mats.length, among: mats.length };
     });
-    this.#threads ||= new Threads({ get board() { return desk.board; }, get view() { return desk.view; }, picked: new Set<string>(), film: false, surface: { get width() { return width; }, get height() { return height; }, view: { x: 0, y: 0, k: 1 }, toCanvas: at => at } }, under, over);
+    this.#threads ||= new Threads({ get board() { return desk.board; }, get view() { return desk.view; }, picked: new Set<string>(), surface: { get width() { return width; }, get height() { return height; }, view: { x: 0, y: 0, k: 1 }, toCanvas: at => at } }, under, over);
     if (here) this.#threads.show(rows, null);
   }
 

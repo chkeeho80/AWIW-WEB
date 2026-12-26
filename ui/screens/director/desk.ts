@@ -11,7 +11,6 @@ import type { DirectKind } from './direct.ts';
 import { isSong } from '../../../shared/canvas-short.js';
 import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes.js';
 import { BoardView, nearestRatio, RATIOS, WIDTH } from './rules.ts';
-import { FilmClock } from './sound-rules.ts';
 import { SongDeck } from './song-deck.ts';
 import { Strands } from './strands.ts';
 import { Surface } from './surface.ts';
@@ -67,7 +66,6 @@ export class Desk {
   /** The card made by hand that is opened over the board. */
   opened = '';
   soundOpen = false;
-  film = false;
   /** The frames of a short's plan are on the way to their cards. */
   laying = false;
   /** A video on a song is seen as its cards for now, not on the song. */
@@ -117,7 +115,7 @@ export class Desk {
     });
     this.talk = new Talk(this); this.songs = new SongDeck(this);
     this.boards.recall = recallFor?.({
-      board: () => this.boards.board, selected: () => this.film || this.dragging ? null : this.only, checkpoint: () => this.boards.checkpoint(),
+      board: () => this.boards.board, selected: () => this.dragging ? null : this.only, checkpoint: () => this.boards.checkpoint(),
       touch: () => this.boards.touch(), paint: () => this.paint(), request: (path, body, headers) => this.boards.request(path, body, headers),
     }) || null;
   }
@@ -175,8 +173,6 @@ export class Desk {
         this.picked = new Set(); this.wire = ''; this.menu = null; this.look = null; this.large = ''; this.opened = ''; this.strip = null; this.trimming = ''; this.stage = ''; this.unused = null; this.laying = this.asCards = false; this.playing = ''; this.#wanted = null;
         this.takesOpen.clear(); this.surface.heights.clear(); this.talk.reset(); this.toFit = {};
       }
-      // A canvas with cards and nothing of a film yet is shown by its cards.
-      if (this.film && this.board.nodes.length) this.film = this.hasFilm(fresh);
       const known = new Set(this.board.nodes.map(card => card.id));
       this.picked = new Set([...this.picked].filter(id => known.has(id)));
       this.songs.keep(known);
@@ -185,13 +181,11 @@ export class Desk {
     this.paint();
     if (fresh && this.board) this.#arrangeLateSong();
   }
-  /** There are cuts to watch, made or on the way (`made`: at least one is there already). */
-  hasFilm(made = false) { const { rows } = new FilmClock(this, this.view.soundJoin()); return made ? rows.some(row => row.made) : rows.length > 0; }
   /** A short is being planned here: its cuts stand where the cards will, or are still being written. */
   get planning() { const { board } = this; return Boolean(board && (this.laying || (board.short ? isSong(board.short) ? !this.asCards : !board.short.laid : board.direct && (this.talk.starting || this.boards.asks.running.some(item => ['shorts', 'mv'].includes(item.preset || '')))) )); }
   /** The plan becomes cards: its frames go to where they stand (short.ts), and the canvas is there. */
   async layShort() {
-    if (this.laying) return; this.laying = true; this.film = false;
+    if (this.laying) return; this.laying = true;
     try { await this.boards.short({ do: 'lay' }); this.toFit = {}; } catch (error) { this.laying = false; throw error; } finally { this.paint(); }
   }
   /** A song never measured, with cuts: laid along the board now, once. */
@@ -220,7 +214,7 @@ export class Desk {
     const card = this.board && this.view.card(id);
     if (card && this.board!.direct) this.opened = '';
     if (!card || to && !this.view.outputs(card).some(row => row.id === to)) return false;
-    this.film = false; this.picked = new Set(to ? [id, to] : [id]); this.toFit = { ids: [...this.picked] }; this.paint();
+    this.picked = new Set(to ? [id, to] : [id]); this.toFit = { ids: [...this.picked] }; this.paint();
     return true;
   }
 
@@ -571,7 +565,7 @@ export class Desk {
    */
   keepHeights() {
     const off = () => this.standing.map(card => ({ card, h: this.surface.heights.get(card.id) || 0 })).filter(({ card, h }) => h >= 40 && Math.abs((card.mh || 0) - h) > 12);
-    if (this.film || this.boards.linked || !this.board?.preset?.id || this.dragging || this.boards.outdated || document.visibilityState !== 'visible' || !document.hasFocus() || !off().length) return;
+    if (this.boards.linked || !this.board?.preset?.id || this.dragging || this.boards.outdated || document.visibilityState !== 'visible' || !document.hasFocus() || !off().length) return;
     clearTimeout(this.#heightsTimer);
     this.#heightsTimer = setTimeout(async () => {
       this.#heightsAt = Date.now();

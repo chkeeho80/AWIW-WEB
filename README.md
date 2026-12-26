@@ -58,7 +58,7 @@ The **Library** shows each kind of file in its own way: **Images** as one large 
 
 <!-- screenshot: canvas -->
 
-**Director** has three tabs. **Canvas** is an endless board of cards (text, picture, video, sound, voice, music, character) that you wire together and make one by one; a joining card puts videos together into one film. Ask the canvas AI in words, or start from a preset such as **Make a short**, **Make a drama** or **Make a music video**. **Film** plays a canvas as the film it is making, so you can point at a wrong spot and have only that cut made again. **Stories** keeps a story bible: people, places, rules, episodes and scenes, each scene tied to its own canvas.
+**Director** has two tabs. **Canvas** is an endless board of cards (text, picture, video, sound, voice, music, character) that you wire together and make one by one; a joining card puts videos together into one film. Ask the canvas AI in words, or start from a preset such as **Make a short**, **Make a drama** or **Make a music video**. Watch the finished film right there, say what should change, and only that cut is made again. **Stories** keeps a story bible: people, places, rules, episodes and scenes, each scene tied to its own canvas.
 
 ### SYNAVIQUE and Reminique
 

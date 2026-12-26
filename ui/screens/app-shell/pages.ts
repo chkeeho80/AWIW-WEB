@@ -16,7 +16,7 @@ import type { Address, Item } from './address.ts';
 import { assetWindow } from './asset-window.ts';
 import type { ContextOf, Guests } from './guests.ts';
 import { screenPreferences } from './preferences.ts';
-import { fetchProblem, Page, type Slot, type View, type Visit } from './slot.ts';
+import { fetchProblem, Page, type Slot, type View } from './slot.ts';
 
 type Toast = (text: string, options?: { kind?: string }) => void;
 /** Holds the item asked for from another page until its library is there. */
@@ -157,13 +157,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
   const director = new Page(async () => {
     const [{ createDirectorCanvas }, memory] = await Promise.all([import('../director/index.ts'), guests.memory()]);
     const canvas = createDirectorCanvas({ toast, iconPath, growPerson: hand(() => createCharacter, 'composer/character-studio', 'startFrom'), ...memory.director });
-    let shown = '';
-    // Film and Canvas are two views of the same board: moving between them turns it, and another board draws it afresh.
-    return (host, { leaf, params }) => {
-      host.dataset.view = leaf; shown = params.toString();
-      canvas.mount(host);
-      return { close: canvas.unmount, turn: (next: Visit) => next.params.toString() === shown && canvas.view(next.leaf as Parameters<typeof canvas.view>[0]) };
-    };
+    return host => { canvas.mount(host); return { close: canvas.unmount }; };
   }, 'canvas');
   const old = (load: () => Promise<(host: HTMLElement) => () => void>, service?: 'canvas') => new Page(async () => {
     const mount = await load();
@@ -203,7 +197,7 @@ export function createPages({ slot, address, toast, guests }: Shell) {
       openVoice: hand(() => createVoice, 'composer/voice', 'openAsset') }),
     'assets/characters': library('assets/characters', () => import('../library-characters/index.ts')),
     'assets/film': library('assets/film', () => import('../library-film/index.ts')),
-    'director/film': director, 'director/canvas': director, 'director/stories': old(() => guests.stories(tools), 'canvas'),
+    'director/canvas': director, 'director/stories': old(() => guests.stories(tools), 'canvas'),
     'civitai/search': plain(searchModule, () => ({ ...tools, openPrompt, openModel: showModel, chooseFolder: folder })),
     'civitai/curate': plain(() => import('../civitai-curate/index.ts'), () => ({ ...tools, openPrompt, openModel: showModel, openSearch })),
     'civitai/studio': plain(studioModule, () => ({ toast, chooseAsset, openGallery: (id?: string) => { if (id) void showMedia(id, { mediaType: 'image' }); else go('assets', 'images'); } })),

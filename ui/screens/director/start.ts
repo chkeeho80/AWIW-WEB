@@ -4,12 +4,12 @@
 import { css, html } from 'lit';
 import { base } from '../../parts/base.ts';
 import { ICON } from './icons.ts';
+import './ai-choice.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { SHORT_LENGTHS } from '../../../shared/canvas-short.js';
 import { MV_RATIOS } from '../../../shared/canvas-mv.js';
 import { sung } from './mv-rules.ts';
 import { words } from './short.ts';
-import './film-parts.ts';
 import { tr } from './words.ts';
 
 const KEY = 'awiw.canvas.addMode', KEPT = 200;
@@ -43,7 +43,7 @@ class CanvasStart extends DeskPart {
     .lengths { display: flex; gap: 6px; animation: in .4s var(--ease-out) both; } .lengths::before { content: ''; width: 1px; margin: 6px 6px; background: var(--canvas-line); }
     .bad { margin-top: 14px; color: var(--canvas-bad); font-size: var(--font-size-14); }
     .go.words { width: auto; padding: 0 18px; font-size: var(--font-size-14); font-weight: var(--weight-bold); }
-    awiw-film-ai { margin-top: 14px; }
+    awiw-canvas-ai-choice { margin-top: 14px; }
     .other { display: inline-flex; align-items: center; gap: 8px; margin-top: 44px; padding: 10px 16px; border: 0; border-radius: var(--radius-12); background: transparent; color: var(--canvas-soft); font-size: var(--font-size-14); cursor: pointer; pointer-events: auto; transition: background .2s; }
     .other b { color: var(--canvas-ink); font-weight: var(--weight-bold); }
     .other:hover { background: color-mix(in srgb, var(--canvas-ink) 6%, transparent); }
@@ -62,7 +62,7 @@ class CanvasStart extends DeskPart {
   constructor() { super(); this.asked = ''; this.seconds = SHORT_LENGTHS[0]; this.ratio = MV_RATIOS[0]; }
   /** The last one asked for here that did not come to be: its words stand in the line again. */
   get #failed() { const last = this.desk.boards.asks.items.at(-1); return ['shorts', 'mv'].includes(last?.preset || '') && ['failed', 'stopped'].includes(last!.status) ? last : undefined; }
-  protected firstUpdated() { const failed = this.#failed; if (this.desk.film || failed) this.asked = (failed?.preset as 'shorts' | 'mv') || 'shorts'; if (failed) this.renderRoot.querySelector('textarea')!.value = failed.text; }
+  protected firstUpdated() { const failed = this.#failed; if (failed) { this.asked = failed.preset as 'shorts' | 'mv'; this.renderRoot.querySelector('textarea')!.value = failed.text; } }
   #kept(): Record<string, string> { try { return JSON.parse(this.desk.storage?.getItem(KEY) || '{}') || {}; } catch { return {}; } }
   #choose(way: 'ai' | 'direct') {
     const { board, storage } = this.desk, { [board!.id]: _, ...others } = this.#kept(), rows = [...Object.entries(others), [board!.id, way]].slice(-KEPT);
@@ -88,7 +88,7 @@ class CanvasStart extends DeskPart {
       <div class="row presets"><span>${tr('startPresets')}</span><button type="button" aria-pressed=${short} title=${tr('presetShort_shorts')} @click=${() => this.#ask('shorts')}>${ICON.video}${tr('presetTitle_shorts')}</button>${short ? '' : html`<button type="button" aria-pressed=${asked === 'mv'} title=${sung('hint')} @click=${() => this.#ask('mv')}>${ICON.song}${sung('title')}</button>`}${short ? html`<span class="lengths">${SHORT_LENGTHS.map(n => html`<button type="button" aria-pressed=${n === this.seconds} @click=${() => { this.seconds = n; }}>${words('long', { n })}</button>`)}</span>`
         : asked ? html`<span class="lengths">${MV_RATIOS.map((ratio, at) => html`<button type="button" aria-pressed=${ratio === this.ratio} @click=${() => { this.ratio = ratio; }}>${sung(at ? 'tall' : 'wide')}</button>`)}<button type="button" @click=${this.#ownSong}>${sung('ownSong')}</button></span>`
         : html`<button type="button" title=${tr('presetShort_drama')} @click=${() => talk.open([], [0, 0], 'drama')}>${ICON.video}${tr('presetTitle_drama')}</button>`}</div>
-      ${asked ? html`<awiw-film-ai below .desk=${this.desk}></awiw-film-ai>` : ''}${failed && failed.error ? html`<p class="bad">${failed.error}</p>` : ''}
+      ${asked ? html`<awiw-canvas-ai-choice .desk=${this.desk}></awiw-canvas-ai-choice>` : ''}${failed && failed.error ? html`<p class="bad">${failed.error}</p>` : ''}
       <button type="button" class="other" @click=${() => this.#choose('direct')}><span>${tr('startOr')}</span>${ICON.pen}<b>${tr('startDirect')}</b></button></div>`;
   }
 }

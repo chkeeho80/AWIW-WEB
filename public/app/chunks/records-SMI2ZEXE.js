@@ -15,7 +15,7 @@ import{a as it}from"./chunk-WBJXNJB4.js";import{b as et}from"./chunk-P5V5MZWQ.js
     ${t.needs.error?v(o("Could not refresh problems.","문제 목록을 갱신하지 못했어요.")+(t.lastNeeds?" "+h(t.lastNeeds):""),()=>t.retry()):d}
     ${z(i,l=>l.id,l=>a`<div class="need"><span>${$(y(l))}${g(l)?" — "+g(l):""} · ${k(l)}</span>
       <button data-rd-jump=${l.id} ?disabled=${!!t.needs.error} @click=${()=>{t.choose("bad"),t.find(l.id)}}>${o("See it","자세히")}</button></div>`)}
-  </section>`}function wt(t,e,i){let r=n=>{try{it(e.id)}catch{n.preventDefault(),t.warn(o("Cannot select this film.","영화를 선택하지 못했어요."))}},s=o("Open the film","영화 열기");return i===void 0?a`<a href="#director/film" @click=${r}>${s}</a>`:a`<a class="shot" href="#director/film" @click=${r} aria-label=${s+" "+e.name+" "+i+o("s","초")}>
+  </section>`}function wt(t,e,i){let r=n=>{try{it(e.id)}catch{n.preventDefault(),t.warn(o("Cannot select this film.","영화를 선택하지 못했어요."))}},s=o("Open the film","영화 열기");return i===void 0?a`<a href="#director/canvas" @click=${r}>${s}</a>`:a`<a class="shot" href="#director/canvas" @click=${r} aria-label=${s+" "+e.name+" "+i+o("s","초")}>
     <video @error=${n=>{n.currentTarget.hidden=!0}}
       @loadeddata=${n=>{n.currentTarget.hidden=!1}} .muted=${!0} playsinline loop preload="metadata" src=${pt(e,i)}
       @mouseenter=${n=>{_()||n.currentTarget.play().catch(()=>{})}}

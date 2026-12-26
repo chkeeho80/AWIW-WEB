@@ -29,7 +29,7 @@ const sections: readonly Section[] = [
     leaf('voice', '음성', 'Voice'), leaf('character-studio', '캐릭터', 'Character')] },
   { id: 'edit', name: ['편집', 'Edit'], icon: 'sliders-horizontal', leaves: [leaf('image', '이미지', 'Image'), leaf('video', '영상', 'Video')] },
   { id: 'director', name: ['디렉터', 'Director'], icon: 'director-board', first: true, leaves: [
-    leaf('film', '필름', 'Film'), leaf('canvas', '캔버스', 'Canvas'), leaf('stories', '스토리', 'Stories')] },
+    leaf('canvas', '캔버스', 'Canvas'), leaf('stories', '스토리', 'Stories')] },
   { id: 'civitai', name: ['Civitai', 'Civitai'], icon: 'compass', caption: ['연결', 'Connect'], leaves: [
     leaf('curate', '큐레이션', 'Curate'), leaf('search', '검색', 'Search'), leaf('studio', '스튜디오', 'Studio'), leaf('updates', '업데이트', 'Updates')] },
   { id: 'comfy', name: ['ComfyUI', 'ComfyUI'], icon: 'network', leaves: [
@@ -49,8 +49,10 @@ export const nameOf = (item: { name: Words }) => koEn(...item.name) as string;
 
 /** An address of an earlier version as it is now; the query stays. */
 const moved: readonly [RegExp, string][] = [
-  // Works, Set studio, Radio drama, AI influencer and Music video are gone: Director is its films.
-  [/^(?:composer|director)\/(?:music-video|radio|works|set-studio|blender|ai-influencer)(?=\?|$).*/, 'director/film'],
+  // Works, Set studio, Radio drama, AI influencer and Music video are gone: Director is its canvases.
+  [/^(?:composer|director)\/(?:music-video|radio|works|set-studio|blender|ai-influencer)(?=\?|$).*/, 'director/canvas'],
+  // The film view is gone: a short or a music video is made and watched on its canvas.
+  [/^director\/film(?=\?|$)/, 'director/canvas'],
   [/^assets\/canvas(?=\?|$)/, 'assets/film'],
   [/^director\/character-studio(?=\?|$)/, 'composer/character-studio'],
   [/^settings\/stock(?=\?|$)/, 'composer/motion'],

@@ -80,7 +80,7 @@ export const openStyles = css`
   .acts > * { height: calc(var(--u) * 2.6); padding: 0 calc(var(--u) * .95); border: 0; border-radius: var(--radius-pill); background: var(--canvas-glass-lit); backdrop-filter: blur(14px); font-weight: var(--weight-medium); white-space: nowrap; pointer-events: auto; }
   .acts button:hover, .acts button[aria-pressed=true] { background: var(--canvas-ink); color: var(--canvas-ground); }
   .acts.on { flex-wrap: wrap; }
-  .acts .tells { flex: 0 0 60%; margin: 0 20%; height: auto; background: none; backdrop-filter: none; text-align: center; font-size: var(--font-size-open-note); text-shadow: var(--shadow-film-words); }
+  .acts .tells { flex: 0 0 60%; margin: 0 20%; height: auto; background: none; backdrop-filter: none; text-align: center; font-size: var(--font-size-open-note); text-shadow: var(--shadow-open-words); }
   .fix { flex: 0 1 calc(var(--u) * 20); min-width: 0; outline: none; user-select: text; }
   .brush { position: absolute; inset: 0; width: 100%; height: 100%; cursor: none; touch-action: none; }
   .ring { position: absolute; display: none; aspect-ratio: 1; border: 1.5px solid var(--canvas-white); border-radius: var(--radius-50pct); transform: translate(-50%, -50%); pointer-events: none; }
