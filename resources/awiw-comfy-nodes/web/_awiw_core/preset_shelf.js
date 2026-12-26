@@ -28,6 +28,8 @@ export async function loadShelf() {
     globalThis.dispatchEvent(new CustomEvent(PRESETS_CHANGE_EVENT));
     return shelf;
 }
+// The app may have kept or deleted one meanwhile: the shelf is read again when the pointer comes back to ComfyUI.
+document.documentElement.addEventListener("pointerenter", () => { loadShelf().catch(() => {}); });
 
 
 export async function keepPreset(body) {

@@ -777,8 +777,8 @@
     },
     {
       "path": "web/_awiw_core/preset_shelf.js",
-      "bytes": 5058,
-      "sha256": "546248c9e2ab2e6936ba7b9508fdde715d49274f8b08dfee8e7a586a1323b8d3"
+      "bytes": 5272,
+      "sha256": "cb71dba2a486818c2405246f10a40c772a8bbfb08ba6120cb56d0917e55bbe3d"
     },
     {
       "path": "web/_awiw_core/prompt_handoff.js",
