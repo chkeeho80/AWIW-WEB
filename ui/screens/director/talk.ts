@@ -31,6 +31,7 @@ export class Talk {
   voicePicking = '';
   /** The words of a short just asked for, until its request stands among the others. */
   starting = '';
+  startingPreset: 'shorts' | 'mv' = 'shorts';
   readonly #desk: Desk;
   /** The preset request whose cards are brought into view as soon as they are there. */
   #laying = '';
@@ -82,10 +83,10 @@ export class Talk {
   #aboutGroup(group: Group) { return { group: group.id, ...(group.virtual ? { nodeIds: group.nodeIds, groupName: this.#desk.groupName(group) } : {}) }; }
   /** Something asked from elsewhere on the screen: of these cards, or of the whole board. */
   async ask(text: string, cardIds: string[] = []) { await this.#desk.ai.load(); await this.#tell(text, this.#who, { cardIds }); }
-  /** A short asked for: the AI writes its cuts (short.ts shows them). */
-  async startShort(text: string, seconds: number) {
-    this.starting = text; this.#desk.paint();
-    try { await this.#desk.ai.load(); await this.#tell(text, this.#desk.ai.who() || { provider: 'claude' }, { preset: 'shorts', options: { seconds, ratio: '9:16' } }); } finally { this.starting = ''; this.#desk.paint(); }
+  /** A short asked for, or a music video: the AI writes its stories or its songs, and the screen shows them. */
+  async startShort(text: string, preset: 'shorts' | 'mv', options: object) {
+    this.starting = text; this.startingPreset = preset; this.#desk.paint();
+    try { await this.#desk.ai.load(); await this.#tell(text, this.#desk.ai.who() || { provider: 'claude' }, { preset, options }); } finally { this.starting = ''; this.#desk.paint(); }
   }
   async #tell(text: string, who: Who = this.#who, more: object = {}) { await this.#boards.ask({ text, cardIds: [], ...who, ...more }); }
 

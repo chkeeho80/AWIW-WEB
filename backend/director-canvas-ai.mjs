@@ -16,6 +16,7 @@ import { directWork } from './canvas-direct-ai.mjs';
 import { writePlan } from './canvas-short.mjs';
 import { cleanCastBrief, CAST_BRIEF_FORMAT } from './director-canvas-cast.mjs';
 import { CANVAS_PRESETS, canvasSceneLike, canvasOnce } from './director-canvas-presets.mjs';
+import { MV_RATIOS } from '../shared/canvas-mv.js';
 import { COMMON_ALWAYS } from './director-canvas-rulebook.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED, FIX_BUDGET, symptomBrief } from './director-canvas-symptoms.mjs';
 import { START_OFF, FLICKER } from './director-canvas-frames.mjs';
@@ -307,7 +308,7 @@ const JPEG = bytes => bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 
 // makes the scene keeps that approval (each mend marked the direction changed, and the app then held every card until the
 // person approved it again — the towel scene stopped so after almost every step, 2026-11-30).
 const making = board => Boolean(board?.preset && (board.groups || []).some(group => /^(?:연출|Direction)$/.test(group.name || '') && group.approved));
-export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, writeBible = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, readTake = async () => null, readClose = async () => null, readCloseVideo = async () => null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
+export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, writeBible = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, readTake = async () => null, readClose = async () => null, readCloseVideo = async () => null, songsWritten = null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
   const live = new Map();
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
   // What the AI does inside while it thinks — the tools its program reaches for, and whether they were let through — so that a
@@ -472,9 +473,9 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     return { pictures, listed };
   }
   /** Until its cards are laid out, what is asked on a short's canvas is asked of its plan. */
-  const planning = (board, preset) => Boolean(board.direct && (board.short ? !board.short.laid : preset === 'shorts'));
+  const planning = (board, preset) => Boolean(board.direct && (board.short ? !board.short.laid : ['shorts', 'mv'].includes(preset)));
   async function work(entry,requestText) {
-    if (planning(owned(entry.boardId), entry.preset)) return writePlan(entry, { owned, update, consult, shown, readPicture, characters: await Promise.resolve().then(() => ai.characters?.()).then(rows => (rows || []).filter(row => !row.canvasId).slice(0, 40), () => []) });
+    if (planning(owned(entry.boardId), entry.preset)) return writePlan(entry, { owned, update, consult, shown, readPicture, songsWritten: id => songsWritten?.(id), characters: await Promise.resolve().then(() => ai.characters?.()).then(rows => (rows || []).filter(row => !row.canvasId).slice(0, 40), () => []) });
     if (owned(entry.boardId).direct) return directWork(entry, { ai, owned, apply, run, outline, settle, shown, leave, lookThrough, readPicture, readStrip, readTake, past, keyOf: thingKey, lessons: () => typeof lessons === 'function' ? lessons() : [],
       consult: async (entry, prompt, pictures, first) => consult(entry, first ? await referenceFor(prompt, { task: 'film', text: requestText, preset: false, cards: owned(entry.boardId).nodes.filter(node => entry.cardIds.includes(node.id)).map(node => node.kind === 'audio' && node.mode === 'music' ? 'music' : node.kind) }, entry.controller.signal) : prompt, pictures) });
     const id = entry.boardId, board = owned(id), seen = [], found = new Map(), mine = new Set(entry.cardIds);
@@ -698,7 +699,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     if (cardIds.length > 12 || cardIds.some(key => !ID.test(key || '') || !board.nodes.some(node => node.id === key))) throw fail(409, 'Pick up to 12 cards that are on this canvas.');
     if (use.length > 6 || use.some(key => !ID.test(key || ''))) throw fail(400, 'Choose up to 6 library items.');
     const symptoms = [...new Set(plain(body) && Array.isArray(body.symptoms) ? body.symptoms : [])].filter(key => Object.hasOwn(CANVAS_SYMPTOMS, key)).slice(0, 8);
-    let preset = body.preset == null || body.preset === '' ? '' : body.preset, kept = null; if (preset && !Object.hasOwn(CANVAS_PRESETS, preset)) throw fail(400, 'This preset does not exist.');
+    let preset = body.preset == null || body.preset === '' ? '' : body.preset, kept = null; if (preset && !Object.hasOwn(CANVAS_PRESETS, preset) && !(preset === 'mv' && board.direct)) throw fail(400, 'This preset does not exist.');
     // A canvas that was started with a preset but holds none of its videos yet (its song could not be made; the request was stopped
     // before the layout) is still at the preset's beginning: whoever goes on is handed the whole method again, not only its rules.
     if (!preset && board.preset && Object.hasOwn(CANVAS_PRESETS, board.preset.id) && !board.nodes.some(node => node.kind === 'video')) { preset = board.preset.id; kept = board.preset.options; }
@@ -717,7 +718,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
     // (A stage without a group of its own — a short's cut pictures — comes as "stage:<name>" with the cards it holds.)
     const staged = typeof body.group === 'string' && /^stage:[a-z]+$/.test(body.group) ? { id: body.group, name: short(body.groupName, 120) || body.group.slice(6), nodeIds: (Array.isArray(body.nodeIds) ? body.nodeIds : []).filter(key => board.nodes.some(node => node.id === key)).slice(0, 40) } : null;
     const scope = staged?.nodeIds.length ? staged : typeof body.group === 'string' ? (board.groups || []).find(row => row.id === body.group) : null; if (body.group && !scope) throw fail(404, 'That group is not on this canvas.');
-    const entry = { id: randomUUID(), boardId: id, at: now(), text: scope ? `[Only the group "${scope.name}" is to change — its cards: ${scope.nodeIds.join(', ')}. Change and make again only these; nothing outside it.] ${text}` : text, ...(scope ? { only: [...scope.nodeIds] } : {}), ...(body.chosen === true ? { chosen: true } : {}), cardIds: scope ? [...new Set([...cardIds, ...scope.nodeIds])].slice(0, 40) : cardIds, use, symptoms, preset, optionsAsked: Boolean(preset && !kept && plain(body.options) && Object.keys(body.options).length), options: preset ? CANVAS_PRESETS[preset].options(kept || (plain(body.options) ? body.options : {})) : {}, ...(plans && Number.isInteger(body.pick) ? { pick: body.pick } : {}), ...(plans && body.others === true ? { others: true } : {}), provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], redone: {}, reviewed: false, decide: null, controller: new AbortController() };
+    const entry = { id: randomUUID(), boardId: id, at: now(), text: scope ? `[Only the group "${scope.name}" is to change — its cards: ${scope.nodeIds.join(', ')}. Change and make again only these; nothing outside it.] ${text}` : text, ...(scope ? { only: [...scope.nodeIds] } : {}), ...(body.chosen === true ? { chosen: true } : {}), cardIds: scope ? [...new Set([...cardIds, ...scope.nodeIds])].slice(0, 40) : cardIds, use, symptoms, preset, optionsAsked: Boolean(preset && !kept && plain(body.options) && Object.keys(body.options).length), options: preset === 'mv' ? { ratio: MV_RATIOS.includes(body.options?.ratio) ? body.options.ratio : MV_RATIOS[0] } : preset ? CANVAS_PRESETS[preset].options(kept || (plain(body.options) ? body.options : {})) : {}, ...(plans && Number.isInteger(body.pick) ? { pick: body.pick } : {}), ...(plans && body.others === true ? { others: true } : {}), provider: body.provider, model: body.model || '', reasoning: body.reasoning || '', spot, status: 'thinking', say: '', added: [], made: [], changed: [], offer: [], wants: [], skipped: 0, saw: 0, looked: 0, found: 0, searched: [], trouble: '', error: '', took: 0, rounds: 0, checks: [], fixed: [], log: [], watching: [], redone: {}, reviewed: false, decide: null, controller: new AbortController() };
     if (byHand && !plans) await update(id, next => { delete next.direct; delete next.takes; delete next.shown; next.wires = []; for (const node of next.nodes) for (const key of ['settings', 'care', 'ownCare', 'lock', 'use']) delete node[key]; next.layoutRevision += 1; });
     live.set(entry.id, entry);
     entry.promise = work(entry,text).then(() => { entry.status = 'done';

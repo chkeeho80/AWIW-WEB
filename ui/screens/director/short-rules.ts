@@ -11,10 +11,10 @@ export type PlanLayout = {
 const LEFT = 130, RIGHT = 1790, GAP = 14, HEAD = 84, ONE = { y: 196, h: 396 }, TWO = { y: 180, h: 214, step: 226 }, GROUND = 886;
 /** What the shortest cut needs for its words, whatever its length. */
 const ROOM = 88, WIDEST = 46;
-const MATERIAL_SIZE: Record<ShortMaterial['kind'], [number, number]> = { person: [124, 164], clothes: [132, 132], place: [236, 132], thing: [132, 132] };
+const MATERIAL_SIZE: Record<string, [number, number]> = { person: [124, 164], clothes: [132, 132], place: [236, 132], thing: [132, 132] };
 
 /** Letters of Korean are wider than those of English. */
-const weight = (text: string) => [...text].reduce((sum, letter) => sum + (letter > '\u2e80' ? 1 : .56), 0);
+export const weight = (text: string) => [...text].reduce((sum, letter) => sum + (letter > '\u2e80' ? 1 : .56), 0);
 /** The sizes a cut's words can have, as --font-size-short-1 and on; what is said stands one size larger. */
 const SIZES = [12.5, 14.5, 16.5, 19, 22, 25, 28], SMALLEST = 12;
 /** The largest of them its words can have to stand in its frame. */

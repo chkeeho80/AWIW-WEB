@@ -2,7 +2,7 @@
 // read off the screen each time it is drawn.
 import { motionReduced } from '../../parts/base.ts';
 import { logicalRect, readUiScale } from '../../../shared/ui-rect.js';
-import type { CanvasShort } from './short.ts';
+import type { PlanPart } from './short-plan.ts';
 import type { Bend, Point } from './surface.ts';
 
 const PARTS = 14;
@@ -16,10 +16,10 @@ export function pulse(pen: CanvasRenderingContext2D, place: (t: number) => Point
 
 export class ShortThreads {
   readonly #canvas: HTMLCanvasElement;
-  readonly #host: CanvasShort;
+  readonly #host: PlanPart;
   readonly #colours = new Map<string, string>();
   #frame = 0;
-  constructor(canvas: HTMLCanvasElement, host: CanvasShort) { this.#canvas = canvas; this.#host = host; }
+  constructor(canvas: HTMLCanvasElement, host: PlanPart) { this.#canvas = canvas; this.#host = host; }
   wake() { this.#frame ||= requestAnimationFrame(this.#draw); }
   stop() { cancelAnimationFrame(this.#frame); this.#frame = 0; }
   #colour(material: HTMLElement) { const name = /var\((--[\w-]+)\)/.exec(material.style.getPropertyValue('--c'))?.[1] || '--canvas-accent'; if (!this.#colours.has(name)) this.#colours.set(name, getComputedStyle(this.#host).getPropertyValue(name).trim()); return this.#colours.get(name)!; }

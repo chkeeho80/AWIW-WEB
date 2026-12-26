@@ -30,6 +30,8 @@ export class ShortPlay extends DeskPart {
   /** Puts the picture on the card of the cut it is at. */
   #stand() {
     const video = this.renderRoot.querySelector('video'), film = this.#film, { desk } = this; if (!video || !film) return;
+    // (Seen on its song, the film stands large in the middle.)
+    if (desk.planning) { const { width, height } = desk.surface, tall = Math.min(height - 2 * EDGE, (width - 2 * MENU) * desk.shape(film)), wide = tall / desk.shape(film); this.renderRoot.querySelector<HTMLElement>('.along')!.style.width = video.currentTime / (video.duration || 1) * 100 + '%'; return void Object.assign(video.style, { left: (width - wide) / 2 + 'px', top: (height - tall) / 2 + 'px', width: wide + 'px', height: tall + 'px' }); }
     const { rows, total } = new FilmClock(desk, film), t = video.currentTime * (video.duration ? total / video.duration : 1), row = [...rows].reverse().find(item => t >= item.at) || rows[0], card = row?.card || film, { surface } = desk;
     this.renderRoot.querySelector<HTMLElement>('.along')!.style.width = video.currentTime / (video.duration || 1) * 100 + '%';
     const { k } = surface.view, [x, y] = surface.toScreen(card.x, card.y), w = card.w * k * GROWN, h = w * desk.shape(film), left = hold(x - (w - card.w * k) / 2, MENU, surface.width - w - EDGE), top = hold(y - (h - h / GROWN) / 2, EDGE, surface.height - h - EDGE), stands = [left, top, w, h].map(Math.round).join();

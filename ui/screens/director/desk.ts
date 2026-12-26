@@ -8,6 +8,7 @@ import type { Recall, SavedFile } from '../../data/director-board.ts';
 import { changeRole, wireRole } from '../../../shared/canvas-direct.js';
 import { DIRECT_KINDS, plannedSize, startingCard, valuesOf } from './direct.ts';
 import type { DirectKind } from './direct.ts';
+import { isSong } from '../../../shared/canvas-short.js';
 import { CANVAS_RECIPE_SETS, canvasRecipe } from '../../../shared/canvas-recipes.js';
 import { BoardView, nearestRatio, RATIOS, WIDTH } from './rules.ts';
 import { FilmClock } from './sound-rules.ts';
@@ -69,6 +70,10 @@ export class Desk {
   film = false;
   /** The frames of a short's plan are on the way to their cards. */
   laying = false;
+  /** A video on a song is seen as its cards for now, not on the song. */
+  asCards = false;
+  /** What happens with the one file being brought in, once its card is there. */
+  #wanted: { kind: Kind; then: (card: Card) => void } | null = null;
   /** The joining card whose film plays over the cards of its cuts. */
   playing = '';
   /** How long the videos seen here really are, by their key. */
@@ -167,7 +172,7 @@ export class Desk {
   #boardChanged(fresh: boolean, asks: boolean) {
     if (this.board) {
       if (fresh) {
-        this.picked = new Set(); this.wire = ''; this.menu = null; this.look = null; this.large = ''; this.opened = ''; this.strip = null; this.trimming = ''; this.stage = ''; this.unused = null; this.laying = false; this.playing = '';
+        this.picked = new Set(); this.wire = ''; this.menu = null; this.look = null; this.large = ''; this.opened = ''; this.strip = null; this.trimming = ''; this.stage = ''; this.unused = null; this.laying = this.asCards = false; this.playing = ''; this.#wanted = null;
         this.takesOpen.clear(); this.surface.heights.clear(); this.talk.reset(); this.toFit = {};
       }
       // A canvas with cards and nothing of a film yet is shown by its cards.
@@ -183,7 +188,7 @@ export class Desk {
   /** There are cuts to watch, made or on the way (`made`: at least one is there already). */
   hasFilm(made = false) { const { rows } = new FilmClock(this, this.view.soundJoin()); return made ? rows.some(row => row.made) : rows.length > 0; }
   /** A short is being planned here: its cuts stand where the cards will, or are still being written. */
-  get planning() { const { board } = this; return Boolean(board && (this.laying || (board.short ? !board.short.laid : board.direct && (this.talk.starting || this.boards.asks.running.some(item => item.preset === 'shorts'))))); }
+  get planning() { const { board } = this; return Boolean(board && (this.laying || (board.short ? isSong(board.short) ? !this.asCards : !board.short.laid : board.direct && (this.talk.starting || this.boards.asks.running.some(item => ['shorts', 'mv'].includes(item.preset || '')))) )); }
   /** The plan becomes cards: its frames go to where they stand (short.ts), and the canvas is there. */
   async layShort() {
     if (this.laying) return; this.laying = true; this.film = false;
@@ -288,6 +293,7 @@ export class Desk {
     if (!file && !props) this.blank = card.id;
     this.menu = null; this.boards.touch(); if (board.direct && !file && !props) this.opened = card.id;
     this.pick([card.id]);
+    if (this.#wanted && (file || props?.assetId)) { const { kind: one, then } = this.#wanted; this.#wanted = null; if (one === kind) this.go(Promise.resolve().then(() => then(card))); }
     return card;
   }
   /** Where a card made from another lands: to its right (or left when it feeds it), in the first empty place. */
@@ -424,6 +430,12 @@ export class Desk {
       } catch (error) { this.report(error); }
     }
   }
+  /** Brings one sound or video for the plan that is open: from the library, or from the computer. */
+  bringOne(kind: Kind, then: (card: Card) => void, files = false) { this.#wanted = { kind, then }; if (files) this.chooseFiles([0, 0]); else this.pickFrom('library'); }
+  /** Nothing was brought after all. */
+  forget() { this.#wanted = null; }
+  /** The song a music video is cut to, one the person brought. */
+  async takeSong(card: Card, more: { text?: string; ratio?: string } = {}) { card.mode = 'music'; this.boards.touch(); await this.ai.load(); await this.boards.short({ do: 'song', nodeId: card.id, ...(this.ai.who() || { provider: 'claude' }), ...more }); }
   /** Asks the person for files; the screen opens the window for them. */
   chooseFiles(at: Point, from: From | null = null) { this.uploadTo = { at, from }; this.menu = null; this.paint(); }
   pickFrom(what: Picking['what']) { this.picking = { what, from: this.menu?.from || null, at: this.menu?.at || null }; this.menu = null; this.paint(); }

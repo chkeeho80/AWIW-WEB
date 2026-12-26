@@ -19,6 +19,8 @@ import { createCanvasAsks, canvasBehind } from './director-canvas-ai.mjs';
 import { wireRole } from '../shared/canvas-direct.js';
 import { lineLanguage } from '../shared/spoken-lines.js';
 import { createCanvasShorts } from './canvas-short.mjs';
+import { danceStretches } from './canvas-mv.mjs';
+import { isSong } from '../shared/canvas-short.js';
 import { cleanDirectNode, cleanDirectWire, createDirectMaking, madeRows, takesInUse, takesPassed, dropTakes, chooseTake, chosenTake, backToTake, keepTakes } from './canvas-direct.mjs';
 import { describeDirect, putSteps, readSteps } from './canvas-direct-steps.mjs';
 import { createCardEnglish } from './canvas-direct-english.mjs';
@@ -949,7 +951,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     // Works library: which preset laid the board out, and its joined film once one is done.
     const joined = board.nodes.filter(node => node.kind === 'video' && node.mode === 'join').map(node => board.results[node.id]).find(result => result?.status === 'done' && result.fileId);
     return { id: board.id, name: board.name, environmentId: board.environmentId, cards: board.nodes.length, createdAt: board.createdAt, updatedAt: board.updatedAt, cover: shown ? { promptId: shown.promptId, index: shown.index } : null,
-      preset: board.preset?.id || (board.short ? 'shorts' : null), film: joined ? { fileId: joined.fileId } : null }; };
+      preset: board.preset?.id || (board.short ? isSong(board.short) ? 'mv' : 'shorts' : null), film: joined ? { fileId: joined.fileId } : null }; };
 
   async function create(body) {
     if (!plain(body) || !ID.test(body.environmentId || '')) throw fail(400, 'Choose where the canvas makes pictures and videos.');
@@ -2443,7 +2445,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.
     // So is one measured before songs were drawn: it has no shape to draw yet; and one timed on a voice not known to be its own.)
     if (!item) return Promise.resolve(null);
-    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && songText(board, node) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && (songText(board, node) || isSong(board.short)) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
     if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
@@ -2454,10 +2456,10 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
       // The words of a song from the library are the ones it was made with.
       const lyrics = songText(board, node) || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
       // The voice alone, when the lip-sync component is there to take the band out (kept with the song card for lip sync too).
-      let sung = null, apart = ''; if (lyrics && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
+      let sung = null, apart = ''; const listen = isSong(board.short) && !lyrics; if ((lyrics || listen) && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = join(fileRoot, id, fileId + '.' + UPLOADS[file.mime]); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
       let late = false; const hear = typeof voice?.putSource === 'function' ? args => songHear({ ...args, late: () => { late = true; } }) : undefined;
-      const song = await measureSong({ ffmpegPath, input, folder, lyrics, voice: sung, align: typeof songLines === 'function' ? songLines : undefined, hear, signal });
+      const song = await measureSong({ ffmpegPath, input, folder, lyrics, voice: sung, listen, align: typeof songLines === 'function' ? songLines : undefined, hear, signal });
       if (late) song.unheard = true; // the screen says part of the song was not listened to (the transcriber stood still)
       if (apart) song.note = [song.note, 'The voice could not be taken out of the song, so the lines were placed on the whole mix: ' + apart].filter(Boolean).join(' ');
       await update(id, next => { if (next.nodes.some(row => row.id === nodeId)) next.songs = { ...(next.songs || {}), [nodeId]: { key: item.key, ...song } }; });
@@ -2477,7 +2479,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // What is sung in a stretch of a song, written down by the app's transcriber — null when it cannot be listened to.
   async function songHear({ inputPath, text, signal, late }) {
     try { const source = await voice.putSource({ name: 'canvas-song-check.wav', dataUrl: 'data:audio/wav;base64,' + (await readFile(inputPath)).toString('base64') });
-      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: lineLanguage(text) }, sourceId: source?.id || source?.source?.id }), signal, late);
+      const run = await transcribed(await voice.submit({ kind: 'stt', settings: { language: text ? lineLanguage(text) : 'Auto' }, sourceId: source?.id || source?.source?.id }), signal, late);
       return run?.status === 'complete' && typeof run.result?.text === 'string' ? run.result.text : null; }
     catch (error) { if (signal?.aborted) throw error; return null; }
   }
@@ -3141,6 +3143,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   const canvasFilePeek = key => { const [boardId, fileId] = key.split('/'), board = owned(boardId), file = board.files?.[fileId]; if (!file) return null;
     return /^video\//.test(file.mime) ? lastOf(board, { kind: 'video', fileId, key: fileId }) : /^image\//.test(file.mime) ? readFile(filePath(board, fileId)) : null; };
   const asks = createCanvasAsks({ ai: ai ? { ...ai, canvasThings: query => libraryFind(query), peek: key => /^[A-Za-z0-9_-]+\/[A-Za-z0-9_-]+$/.test(key) ? canvasFilePeek(key) : ai.peek?.(key), models: async id => typeof modelChoices === 'function' ? Object.fromEntries(await Promise.all(['image', 'video', 'music', ...(owned(id).direct ? ['edit'] : [])].map(async kind => [kind, await modelChoices(owned(id).environmentId, kind)]))) : {} } : ai, owned, update, apply, run, keepOwn: own, writeBible, pollMs, lessons: () => lessonList, learn, measure: measureAll, outline: outlineOf,
+    songsWritten: id => shorts.songsWritten(id),
     halt: async (id, nodeIds) => { for (const nodeId of nodeIds) await stop(id, { nodeId }).catch(() => {}); },
     // A video as an AI is shown it: six moments from its start to its end; and its very last moment by itself.
     readStrip: async (board, node, span) => { const item = canvasMedia(board, node); return item?.kind === 'video' ? stripOf(board, item, span) : null; },
@@ -3156,7 +3159,9 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     // moments, an AI took a smile with closed lips for a laugh with teeth, and a thin umbrella shaft in a hand for no hand at all.)
     readCloseVideo: (board, node) => videoCloseSheet(board, node) });
   // A short planned and made on a canvas of cards made by hand (canvas-short.mjs).
-  const shorts = createCanvasShorts({ owned, update, apply, run, stop, making: (id, nodeId) => making(id, nodeId), pollMs, lessons: () => lessonList, consult: (who, prompt, pictures, signal) => asks.think(who, prompt, pictures, signal), writing: id => asks.brief(id).running.length > 0, ask: (id, body) => asks.start(id, body), choose: (board, body) => direct.choose(board, body),
+  const shorts = createCanvasShorts({ owned, update, apply, run, stop, making: (id, nodeId) => making(id, nodeId), pollMs, lessons: () => lessonList, consult: (who, prompt, pictures, signal) => asks.think(who, prompt, pictures, signal), writing: id => asks.brief(id).running.length > 0, ask: (id, body) => asks.start(id, body), choose: (board, body) => direct.choose(board, body), measure: (id, nodeId, signal) => measure(id, nodeId, signal),
+    dance: async (board, nodeId, cuts, bpm) => { const item = canvasMedia(board, board.nodes.find(row => row.id === nodeId)); if (item?.kind !== 'video') return {};
+      return (await fromVideo(board, item, 'done.txt', async (ffmpeg, input, output) => { const made = await danceStretches({ ffmpegPath: ffmpeg, input, folder: dirname(output), cuts, bpm, keep: async path => (await keepFile(board.id, await readFile(path), 'video/mp4', 'Dance.mp4')).fileId }); await writeFile(output, 'done'); return { made }; })).made; },
     hear: async (board, nodeId, lines, signal) => { const item = canvasMedia(board, board.nodes.find(row => row.id === nodeId)); return item ? hear(board, item, lines, signal) : null; },
     lineTimes: (board, nodeId, lines, signal) => linesHeard(board, canvasMedia(board, board.nodes.find(row => row.id === nodeId)), lines, false, signal),
     // (The stretch that is used is what is looked at.)

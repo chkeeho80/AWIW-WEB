@@ -6,6 +6,8 @@ import { base } from '../../parts/base.ts';
 import { ICON } from './icons.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { SHORT_LENGTHS } from '../../../shared/canvas-short.js';
+import { MV_RATIOS } from '../../../shared/canvas-mv.js';
+import { sung } from './mv-rules.ts';
 import { words } from './short.ts';
 import './film-parts.ts';
 import { tr } from './words.ts';
@@ -13,10 +15,11 @@ import { tr } from './words.ts';
 const KEY = 'awiw.canvas.addMode', KEPT = 200;
 
 class CanvasStart extends DeskPart {
-  static properties = { short: { state: true }, seconds: { state: true } };
-  /** A short is what is asked for. */
-  declare short: boolean;
+  static properties = { asked: { state: true }, seconds: { state: true }, ratio: { state: true } };
+  /** What is asked for: a short, a music video, or anything. */
+  declare asked: '' | 'shorts' | 'mv';
   declare seconds: number;
+  declare ratio: string;
   static styles = [base, deskStyles, css`
     :host { position: absolute; z-index: var(--layer-canvas-3); inset: 0; display: grid; place-items: center; pointer-events: none; }
     .in { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; animation: in .6s var(--ease-out) both; }
@@ -56,10 +59,10 @@ class CanvasStart extends DeskPart {
     @keyframes tap { 0% { opacity: 0; transform: scale(.35); } 15% { opacity: .9; } 70%, 100% { opacity: 0; transform: scale(1); } }
     :host-context([data-motion=reduced]) * { animation: none; transition: none; }
   `];
-  constructor() { super(); this.short = false; this.seconds = SHORT_LENGTHS[0]; }
-  /** The last short asked for here that did not come to be: its words stand in the line again. */
-  get #failed() { const last = this.desk.boards.asks.items.at(-1); return last?.preset === 'shorts' && ['failed', 'stopped'].includes(last.status) ? last : undefined; }
-  protected firstUpdated() { const failed = this.#failed; if (this.desk.film || failed) this.short = true; if (failed) this.renderRoot.querySelector('textarea')!.value = failed.text; }
+  constructor() { super(); this.asked = ''; this.seconds = SHORT_LENGTHS[0]; this.ratio = MV_RATIOS[0]; }
+  /** The last one asked for here that did not come to be: its words stand in the line again. */
+  get #failed() { const last = this.desk.boards.asks.items.at(-1); return ['shorts', 'mv'].includes(last?.preset || '') && ['failed', 'stopped'].includes(last!.status) ? last : undefined; }
+  protected firstUpdated() { const failed = this.#failed; if (this.desk.film || failed) this.asked = (failed?.preset as 'shorts' | 'mv') || 'shorts'; if (failed) this.renderRoot.querySelector('textarea')!.value = failed.text; }
   #kept(): Record<string, string> { try { return JSON.parse(this.desk.storage?.getItem(KEY) || '{}') || {}; } catch { return {}; } }
   #choose(way: 'ai' | 'direct') {
     const { board, storage } = this.desk, { [board!.id]: _, ...others } = this.#kept(), rows = [...Object.entries(others), [board!.id, way]].slice(-KEPT);
@@ -70,18 +73,22 @@ class CanvasStart extends DeskPart {
   #focused = false;
   #send = () => {
     const field = this.renderRoot.querySelector('textarea')!, { desk } = this;
-    if (!field.value.trim()) field.focus(); else desk.go(this.short ? desk.talk.startShort(field.value.trim(), this.seconds) : desk.talk.askNow(field.value, desk.surface.centre()));
+    if (!field.value.trim()) field.focus(); else desk.go(this.asked ? desk.talk.startShort(field.value.trim(), this.asked, this.asked === 'mv' ? { ratio: this.ratio } : { seconds: this.seconds, ratio: '9:16' }) : desk.talk.askNow(field.value, desk.surface.centre()));
   };
   #keys = (event: KeyboardEvent) => { if (event.key === 'Enter' && !event.shiftKey && !event.isComposing && event.keyCode !== 229) { event.preventDefault(); this.#send(); } };
+  #ask(what: 'shorts' | 'mv') { this.asked = this.asked === what ? '' : what; this.renderRoot.querySelector('textarea')!.focus(); }
+  /** Cut to a song the person has: what stands in the line tells what is seen. */
+  #ownSong = () => { const { desk } = this, text = this.renderRoot.querySelector('textarea')!.value.trim(), { ratio } = this; desk.bringOne('audio', card => desk.takeSong(card, { ...(text ? { text } : {}), ratio })); };
   render() {
-    const { short } = this, { board, talk } = this.desk, failed = short && this.#failed;
+    const { asked } = this, short = asked === 'shorts', say = asked === 'mv' ? sung : words, { board, talk } = this.desk, failed = asked && this.#failed;
     if (this.#kept()[board!.id] === 'direct') return html`<div class="in hand"><span class="ring" aria-hidden="true"><i></i><i></i></span><p>${tr('startHand')}</p><small>${tr('startHandMore')}</small>
       <button type="button" class="other" @click=${() => this.#choose('ai')}>${ICON.ai}<b>${tr('startBackAi')}</b></button></div>`;
-    return html`<div class="in ai"><span class="glow"></span><h2>${short ? words('askTitle') : tr('startTitle')}</h2><p class="lead">${short ? words('askText') : tr('startText')}</p>
-      <div class="field">${ICON.ai}<textarea rows="2" maxlength="4000" placeholder=${short ? words('askHint') : tr('startPlaceholder')} @keydown=${this.#keys}></textarea><button type="button" class="go ${short ? 'words' : ''}" aria-label=${short ? words('askGo') : tr('startSend')} @click=${this.#send}>${short ? words('askGo') : ICON.run}</button></div>
-      <div class="row presets"><span>${tr('startPresets')}</span><button type="button" aria-pressed=${short} title=${tr('presetShort_shorts')} @click=${() => { this.short = !short; this.renderRoot.querySelector('textarea')!.focus(); }}>${ICON.video}${tr('presetTitle_shorts')}</button>${short ? html`<span class="lengths">${SHORT_LENGTHS.map(n => html`<button type="button" aria-pressed=${n === this.seconds} @click=${() => { this.seconds = n; }}>${words('long', { n })}</button>`)}</span>`
+    return html`<div class="in ai"><span class="glow"></span><h2>${asked ? say('askTitle') : tr('startTitle')}</h2><p class="lead">${asked ? say('askText') : tr('startText')}</p>
+      <div class="field">${ICON.ai}<textarea rows="2" maxlength="4000" placeholder=${asked ? say('askHint') : tr('startPlaceholder')} @keydown=${this.#keys}></textarea><button type="button" class="go ${asked ? 'words' : ''}" aria-label=${asked ? say('askGo') : tr('startSend')} @click=${this.#send}>${asked ? say('askGo') : ICON.run}</button></div>
+      <div class="row presets"><span>${tr('startPresets')}</span><button type="button" aria-pressed=${short} title=${tr('presetShort_shorts')} @click=${() => this.#ask('shorts')}>${ICON.video}${tr('presetTitle_shorts')}</button>${short ? '' : html`<button type="button" aria-pressed=${asked === 'mv'} title=${sung('hint')} @click=${() => this.#ask('mv')}>${ICON.song}${sung('title')}</button>`}${short ? html`<span class="lengths">${SHORT_LENGTHS.map(n => html`<button type="button" aria-pressed=${n === this.seconds} @click=${() => { this.seconds = n; }}>${words('long', { n })}</button>`)}</span>`
+        : asked ? html`<span class="lengths">${MV_RATIOS.map((ratio, at) => html`<button type="button" aria-pressed=${ratio === this.ratio} @click=${() => { this.ratio = ratio; }}>${sung(at ? 'tall' : 'wide')}</button>`)}<button type="button" @click=${this.#ownSong}>${sung('ownSong')}</button></span>`
         : html`<button type="button" title=${tr('presetShort_drama')} @click=${() => talk.open([], [0, 0], 'drama')}>${ICON.video}${tr('presetTitle_drama')}</button>`}</div>
-      ${short ? html`<awiw-film-ai below .desk=${this.desk}></awiw-film-ai>` : ''}${failed && failed.error ? html`<p class="bad">${failed.error}</p>` : ''}
+      ${asked ? html`<awiw-film-ai below .desk=${this.desk}></awiw-film-ai>` : ''}${failed && failed.error ? html`<p class="bad">${failed.error}</p>` : ''}
       <button type="button" class="other" @click=${() => this.#choose('direct')}><span>${tr('startOr')}</span>${ICON.pen}<b>${tr('startDirect')}</b></button></div>`;
   }
 }

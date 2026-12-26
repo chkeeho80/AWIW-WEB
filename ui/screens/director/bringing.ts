@@ -23,7 +23,7 @@ export function libraryPicker(desk: Desk, host: HTMLElement) {
     assetsOnly: true, assetMediaTypes: ['image', 'video', 'audio'], film: () => desk.board?.id || '', iconPath, fetcher, dialogContainer: () => document.body,
     getMessage: key => WORDS[key] && tr(WORDS[key]),
     onChoose: async value => { if (!('asset' in value) || !value.asset) return false; await carry(desk, value.asset, value.name); return true; },
-    onAssetsClose: () => { if (desk.picking?.what === 'library') { desk.picking = null; desk.paint(); } },
+    onAssetsClose: () => { if (desk.picking?.what === 'library') { desk.picking = null; desk.forget(); desk.paint(); } },
   });
   picker.mount(host);
   let open = false;

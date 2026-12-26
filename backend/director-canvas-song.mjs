@@ -137,7 +137,7 @@ async function unwrittenLines({ ffmpegPath, voice, folder, lines, seconds, hear,
       if (text && /[\p{L}]/u.test(text)) found.push({ from: round(at), to: round(Math.min(seconds, end)), text: text.slice(0, 200), heard: true }); } }
   return found;
 }
-export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, voice = null, signal }) {
+export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, voice = null, listen = false, signal }) {
   const { seconds } = await probeClip(ffmpegPath, input, { signal }); if (!(seconds > 0)) throw fail(422, 'This sound could not be read as a song.');
   const song = { seconds: round(seconds) };
   try { const pcm = join(folder, 'song.f32'); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '11025', '-f', 'f32le', pcm], { signal });
@@ -149,13 +149,15 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
       song.energy = beat.sections.map(part => ({ from: round(part.start), to: round(part.end), level: part.kind })).slice(0, 60); } }
   catch (error) { if (signal?.aborted) throw error; }
   const text = String(lyrics || '').trim();
-  if (!text) song.timing = 'no lyrics';
+  if (!text) { song.timing = 'no lyrics';
+    // (Nobody knows the words of a song brought from elsewhere: they are listened for on the voice alone, and written down where they are heard.)
+    if (listen && typeof hear === 'function') try { const heard = await unwrittenLines({ ffmpegPath, voice: voice || input, folder, lines: [], seconds, hear, signal, limit: 80 }); if (heard.length) Object.assign(song, { timing: 'partly measured', lines: heard.map(line => ({ ...line, about: true })), parts: [] }, voice ? { onVoice: true } : {}); } catch (error) { if (signal?.aborted) throw error; } }
   else if (typeof align !== 'function') { song.timing = 'not measured'; song.note = 'The lyric aligner is not available here: when each line is sung is not known.'; }
   // With the voice alone (the band taken out, when the lip-sync component can do it) the lines are placed on what is sung, not
   // on a mix where drums and brass cover the words.
   else try { Object.assign(song, await timeLines({ ffmpegPath, input: voice || input, folder, text, seconds, align, hear, signal })); if (voice) song.onVoice = true; }
   catch (error) { if (signal?.aborted) throw error; song.timing = 'not measured'; song.note = String(error?.message || 'The lines could not be timed.').trim().slice(-240); }
-  if (voice && typeof hear === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, folder, lines: song.lines, seconds, hear, signal });
+  if (text && voice && typeof hear === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, folder, lines: song.lines, seconds, hear, signal });
     if (extra.length) { song.lines = [...song.lines, ...extra].sort((one, two) => one.from - two.from); song.unwritten = extra.length;
       song.note = [song.note, `${extra.length} stretch${extra.length > 1 ? 'es' : ''} of singing not in the written lyrics ${extra.length > 1 ? 'were' : 'was'} heard and written down as lines marked "heard".`].filter(Boolean).join(' '); } }
   catch (error) { if (signal?.aborted) throw error; }

@@ -17,6 +17,7 @@ import type { CanvasFrameStrip } from './frame-strip.ts';
 import type { CanvasGroups } from './groups.ts';
 import type { CanvasLook } from './look.ts';
 import { deskStyles } from './part.ts';
+import { isSong } from '../../../shared/canvas-short.js';
 import { WIDTH } from './rules.ts';
 import { hold } from './surface.ts';
 import type { Point } from './surface.ts';
@@ -40,6 +41,9 @@ import './pulse.ts';
 import './stages.ts';
 import type { CanvasShort } from './short.ts';
 import './short.ts';
+import type { CanvasMv } from './mv.ts';
+import './mv.ts';
+import './mv-songs.ts';
 import './short-stories.ts';
 import './short-bar.ts';
 import './short-choose.ts';
@@ -159,7 +163,7 @@ class DirectorCanvas extends LitElement {
   #askFiles() { const field = this.renderRoot.querySelector<HTMLInputElement>('input[type=file]')!; this.#asking = true; field.click(); }
   #filesChosen(event: Event) {
     const field = event.target as HTMLInputElement, to = this.desk.uploadTo, files = [...field.files || []];
-    this.#asking = false; this.desk.uploadTo = null; field.value = '';
+    this.#asking = false; this.desk.uploadTo = null; field.value = ''; if (!files.length) this.desk.forget();
     if (to && files.length) this.desk.go(this.desk.addFiles(files, to.at, to.from));
   }
   #over(event: DragEvent) { if (event.dataTransfer?.types.includes('Files')) event.preventDefault(); }
@@ -167,6 +171,12 @@ class DirectorCanvas extends LitElement {
     const files = event.dataTransfer?.files;
     if (!files?.length || !this.desk.board) return;
     event.preventDefault(); this.desk.go(this.desk.addFiles(files, this.#toCanvas(event)));
+  }
+
+  /** A song dropped on the songs to choose from is the one. */
+  #dropSong(event: DragEvent) {
+    const files = [...event.dataTransfer?.files || []].filter(file => file.type.startsWith('audio/')).slice(0, 1), { desk } = this; if (!files.length) return;
+    event.preventDefault(); desk.bringOne('audio', card => desk.takeSong(card), true); desk.uploadTo = null; desk.go(desk.addFiles(files, [0, 0]));
   }
 
   // --- the hands -----------------------------------------------------------
@@ -284,9 +294,9 @@ class DirectorCanvas extends LitElement {
   #keys = (event: KeyboardEvent) => {
     const { desk } = this, at = event.composedPath()[0], key = event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey, does = (act: () => void) => { event.preventDefault(); act(); };
     if (!desk.board || event.defaultPrevented || !(event.composedPath().includes(this) || at === document.body)) return;
-    const playing = this.renderRoot.querySelector<ShortPlay>('awiw-canvas-short-play'), plan = this.renderRoot.querySelector<CanvasShort>('awiw-canvas-short');
+    const playing = this.renderRoot.querySelector<ShortPlay>('awiw-canvas-short-play'), plan = this.renderRoot.querySelector<CanvasShort | CanvasMv>('awiw-canvas-short, awiw-canvas-mv');
     if (playing) return playing.key(event);
-    if (desk.planning && !plan) return;
+    if (desk.planning && !plan && !desk.opened) return;
     if (plan) return at instanceof Element && at.matches(FIELDS) ? undefined : plan.key(event);
     if (desk.film && desk.board.nodes.length) { if (!(at instanceof Element && at.matches(FIELDS))) this.renderRoot.querySelector<DirectorFilm>('awiw-director-film')?.key(event); return; }
     const opened = this.renderRoot.querySelector<OpenCard>('awiw-canvas-open-card');
@@ -341,17 +351,17 @@ class DirectorCanvas extends LitElement {
       <canvas class="threads"></canvas></div>`;
   }
   render() {
-    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active, opened = board?.direct && desk.opened, planning = desk.planning, short = board?.short;
+    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, song = desk.songs.active, opened = board?.direct && desk.opened, planning = desk.planning && !(board?.short?.laid && desk.opened), short = board?.short, mv = isSong(short) || !short && (desk.talk.starting && desk.talk.startingPreset === 'mv' || desk.boards.asks.running.some(item => item.preset === 'mv'));
     if (!board) return html`<div class="viewport"></div><awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`;
     return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''} ${desk.laying ? 'laying' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
         @wheel=${this.#wheel} @pointerdown=${this.#down} @dblclick=${this.#twice} @dragover=${this.#over} @drop=${this.#drop}>${this.#board()}${this.#marquee()}</div>
       ${opened ? html`<awiw-canvas-open-card tabindex="-1" .desk=${desk} @peek=${(event: CustomEvent<boolean>) => { this.peeking = event.detail; }}></awiw-canvas-open-card>` : html`<awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`}${board.direct ? '' : html`<awiw-canvas-stages .desk=${desk}></awiw-canvas-stages>`}
-      ${song ? html`<awiw-canvas-transport .desk=${desk}></awiw-canvas-transport>` : ''}
-      ${desk.picked.size && still && !opened ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
+      ${song && !planning ? html`<awiw-canvas-transport .desk=${desk}></awiw-canvas-transport>` : ''}
+      ${desk.picked.size && still && !opened && !planning ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
       ${desk.boards.outdated ? html`<div class="stale"><span>${tr('staleBuild')}</span><button type="button" class="btn lead" @click=${() => location.reload()}>${tr('staleReload')}</button></div>` : ''}
       ${board.direct ? '' : html`<awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box>`}${opened || planning || short || desk.menu && !desk.menu.from ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
       <awiw-canvas-talk-box .desk=${desk}></awiw-canvas-talk-box><awiw-canvas-add-menu .desk=${desk}></awiw-canvas-add-menu>
-      ${planning ? keyed(board.id, short?.cuts.length ? html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>` : html`<awiw-canvas-stories .desk=${desk}></awiw-canvas-stories>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
+      ${planning ? keyed(board.id, mv ? short?.song ? html`<awiw-canvas-mv .desk=${desk}></awiw-canvas-mv>` : html`<awiw-canvas-mv-songs .desk=${desk} @dragover=${this.#over} @drop=${this.#dropSong}></awiw-canvas-mv-songs>` : short?.cuts.length ? html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>` : html`<awiw-canvas-stories .desk=${desk}></awiw-canvas-stories>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
       ${board.nodes.length || planning || short || desk.menu || desk.talk.box || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}
       ${board.direct ? '' : desk.trimming ? html`<awiw-canvas-trim-panel .desk=${desk}></awiw-canvas-trim-panel>` : html`<awiw-canvas-timeline .desk=${desk}></awiw-canvas-timeline>`}
       ${desk.strip && still && !board.direct ? html`<awiw-canvas-frame-strip .desk=${desk}></awiw-canvas-frame-strip>` : ''}

@@ -1,6 +1,7 @@
 // A short on a canvas of cards made by hand: first which story it tells, then its plan — the cuts, and what they are made of — then the same cuts as cards.
 // What a plan holds, where its cards stand and what is made next: read by the screen and the server alike.
 import { kindOf } from './canvas-direct.js';
+import { FPS, MV_RATIOS, SONG_CUT, SONG_CUTS, SORTS } from './canvas-mv.js';
 
 export const SHORT_LENGTHS = Object.freeze([30, 45, 60]);
 /** What a cut may last, in seconds. */
@@ -15,15 +16,23 @@ export const cutSeconds = value => Math.min(CUT.most, Math.max(CUT.least, Math.r
 /** A line without the quotes it may have been written in. */
 export const bareLine = value => text(value, 300).replace(/^["“”'‘’「『]+|["“”'‘’」』]+$/g, '').replace(/["“”]/g, "'").trim();
 
+/** A video cut to a song (canvas-mv.js), and not a short that tells a story. */
+export const isSong = plan => plan?.kind === 'mv';
+const songSeconds = value => Math.round(Math.min(SONG_CUT.most, Math.max(SONG_CUT.least, Number(value) || SONG_CUT.usual)) * FPS) / FPS;
 /** A plan as it is kept: only what a plan has, every cut made of things that are there. `cards`: the cards a material may stand for. */
 export function cleanPlan(raw, cards = []) {
+  const sung = isSong(raw), kinds = sung ? [...MATERIAL_KINDS, 'dance'] : MATERIAL_KINDS;
   const ids = new Set(), fresh = (id, letter, at) => { let key = ID.test(id || '') ? id : letter + (at + 1); for (let n = 1; ids.has(key); n += 1) key = `${letter}${at + 1}x${n}`; ids.add(key); return key; };
-  const materials = rows(raw?.materials).slice(0, MOST.materials).map((row, at) => ({ id: fresh(row.id, 'm', at), kind: MATERIAL_KINDS.includes(row.kind) ? row.kind : 'thing', name: text(row.name, 60), tell: text(row.tell, 400), ...(cards.includes(row.card) ? { card: row.card } : {}) }));
+  // (A dance is only ever a video the person brought.)
+  const materials = rows(raw?.materials).filter(row => row.kind !== 'dance' || cards.includes(row.card)).slice(0, MOST.materials).map((row, at) => ({ id: fresh(row.id, 'm', at), kind: kinds.includes(row.kind) ? row.kind : 'thing', name: text(row.name, 60), tell: text(row.tell, 400), ...(cards.includes(row.card) ? { card: row.card } : {}) }));
   const known = new Map(materials.map(row => [row.id, row]));
-  const cuts = rows(raw?.cuts).slice(0, MOST.cuts).map((row, at) => {
+  const dances = materials.some(row => row.kind === 'dance'), cuts = rows(raw?.cuts).slice(0, sung ? SONG_CUTS : MOST.cuts).map((row, at) => {
     const uses = [...new Set(Array.isArray(row.uses) ? row.uses : [])].filter(id => known.has(id)).slice(0, MOST.uses), line = bareLine(row.line), people = uses.filter(id => known.get(id).kind === 'person'), who = people.includes(row.who) ? row.who : people[0];
+    // (A danced cut follows the dance the person brought, also when nobody said so.)
+    if (sung) { const sort = SORTS.includes(row.sort) && (row.sort !== 'dance' || dances) ? row.sort : 'scene', dance = materials.find(one => one.kind === 'dance')?.id, made = uses.filter(id => known.get(id).kind !== 'dance');
+      return { id: fresh(row.id, 'c', at), what: text(row.what, 400), line: '', seconds: songSeconds(row.seconds), uses: sort === 'dance' ? [...made, uses.find(id => known.get(id).kind === 'dance') || dance] : made, sort, ...(Number(row.until) > 0 ? { until: Number(row.until) } : {}) }; }
     return { id: fresh(row.id, 'c', at), what: text(row.what, 400), line, seconds: cutSeconds(row.seconds), uses, ...(line && who ? { who } : {}) }; });
-  return { title: text(raw?.title, 120), story: text(raw?.story, 600), limit: SHORT_LENGTHS.includes(Number(raw?.limit)) ? Number(raw.limit) : SHORT_LENGTHS[0], materials, cuts };
+  return { ...(sung ? { kind: 'mv', ratio: MV_RATIOS.includes(raw.ratio) ? raw.ratio : MV_RATIOS[0] } : {}), title: text(raw?.title, 120), story: text(raw?.story, 600), limit: SHORT_LENGTHS.includes(Number(raw?.limit)) ? Number(raw.limit) : SHORT_LENGTHS[0], materials, cuts };
 }
 /** The stories a short can be of, for the person to choose from; one that was cut up keeps its plan. */
 export const STORIES = 3;
@@ -37,6 +46,8 @@ export const overLong = plan => planSeconds(plan) > plan.limit * 1.15;
 export const usedMaterials = plan => plan.cuts.flatMap(cut => cut.uses).filter((id, at, all) => all.indexOf(id) === at).map(id => plan.materials.find(row => row.id === id)).filter(Boolean);
 /** The first few words of a cut, as its card's title. */
 export const cutTitle = (cut, at) => { const first = cut.what.split(/[.。!?]/)[0].trim(); return `${at + 1} ${first.length > 34 ? first.slice(0, 33).trimEnd() + '…' : first}`.trim(); };
+/** What a material's card holds until the direction is written. */
+export const materialWords = row => row.kind === 'person' ? row.tell || row.name : [row.name, row.tell].filter(Boolean).join(': ');
 /** The words of a cut as the person wrote them, line and all: what its card holds until the direction is written. */
 export const cutWords = cut => [cut.what, cut.line ? `He or she says: "${cut.line}"` : ''].filter(Boolean).join(' ');
 

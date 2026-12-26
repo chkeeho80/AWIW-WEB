@@ -6,7 +6,7 @@ import { createLoraSource, forModel } from './create-loras.ts';
 import { appRequest } from '../../shared/app-request.js';
 import { newComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { selectBoard } from '../../shared/board-selection.js';
-import { cleanPlan } from '../../shared/canvas-short.js';
+import { cleanPlan, isSong } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
 import type { AngleSet, Approval, Ask, Board, BoardFile, BoardRow, Card, Facts, Group, Kind, Short, Shown, Song, Step, Take, Use } from './director-types.ts';
@@ -221,8 +221,11 @@ export class DirectorBoards {
     clearTimeout(this.#saveTimer); this.#saveTimer = setTimeout(() => void this.flush().catch(this.#options.report), 700);
   }
   async flush(): Promise<void> {
+    // (The cards first: a plan may be made of one that was just put down.)
+    await this.#saveBoard(); if (this.#planned) await this.#savePlan();
+  }
+  async #saveBoard(): Promise<void> {
     clearTimeout(this.#saveTimer);
-    if (this.#planned) await this.#savePlan();
     if (this.#saving) await this.#saving.catch(() => {});
     const board = this.board;
     if (!board || !this.#dirty) return;
@@ -292,19 +295,19 @@ export class DirectorBoards {
 
   // --- a short -------------------------------------------------------------
   /** The person changed the plan: saved a moment later. */
-  touchPlan() { this.#planned = true; clearTimeout(this.#planTimer); this.#planTimer = setTimeout(() => void this.#savePlan().catch(this.#options.report), 600); }
+  touchPlan() { this.#planned = true; clearTimeout(this.#planTimer); this.#planTimer = setTimeout(() => void this.flush().catch(this.#options.report), 600); }
   async #savePlan() {
     clearTimeout(this.#planTimer);
     const board = this.board; if (!board?.short || !this.#planned) return;
     this.#planned = false;
     const { title, story, limit, materials, cuts } = board.short;
-    try { await this.request(this.#base(board) + '/short', { do: 'set', plan: { title, story, limit, materials, cuts } }); }
+    try { await this.request(this.#base(board) + '/short', { do: 'set', plan: { title, story, ...(isSong(board.short) ? {} : { limit }), materials, cuts } }); }
     catch (error) { if (this.board === board && !isAbort(error)) this.#planned = true; throw error; }
   }
   /** Chooses the story of a short, lays its cards out, makes them, stops, or answers a choice. */
-  async short(body: { do: 'set' | 'pick' | 'others' | 'back' | 'lay' | 'make' | 'stop' | 'choose' | 'other'; story?: number; again?: boolean; nodeId?: string; takeId?: string }) {
+  async short(body: { do: 'set' | 'pick' | 'others' | 'back' | 'song' | 'sing' | 'span' | 'lay' | 'make' | 'stop' | 'choose' | 'other'; story?: number; again?: boolean; nodeId?: string; takeId?: string; whole?: boolean; make?: boolean; text?: string; ratio?: string } & Partial<Who>) {
     await this.flush(); this.#take(await this.request(this.#base() + '/short', body), true);
-    if (body.do === 'pick' || body.do === 'others') await this.readAsks();
+    if (['pick', 'others', 'span'].includes(body.do)) await this.readAsks();
   }
 
   // --- changing it through the server --------------------------------------
@@ -430,7 +433,8 @@ export class DirectorBoards {
     // Opened while ComfyUI was off or starting: what it can make with is asked again until it answers.
     if (!this.models.image && Date.now() - this.#modelsAt > 15000) void this.readModels();
     // Changed somewhere else while this screen had nothing unsaved: show it as it is now.
-    if (Number.isInteger(data.layoutRevision) && data.layoutRevision !== this.board!.layoutRevision && !this.unsettled && !this.#options.handsOn()) await this.reread();
+    const { short, songs, layoutRevision } = this.board!, timed = Boolean(short?.span && short.song && !songs?.[short.song]);
+    if ((timed || Number.isInteger(data.layoutRevision) && data.layoutRevision !== layoutRevision) && !this.unsettled && !this.#options.handsOn()) await this.reread();
   }
 
   /** Whether this window runs an older build than the server hands out now: it knows itself from the build's list of files. */

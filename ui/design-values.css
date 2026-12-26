@@ -1120,6 +1120,7 @@
   --canvas-bad: #FF8A80; --canvas-stage: #F5A524; --canvas-on-stage: #1D1400; --canvas-stage-ink: #FFD27A;
   --canvas-done: #2F8F5B; --canvas-ok: #4ADE80; --canvas-ok-ink: #5FD38C; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
   --canvas-talk: #7AA0F5; --canvas-air: #4CC38A; --canvas-music: #B48CFF; --canvas-song: var(--canvas-music); --canvas-voice: #9BE7C4; --canvas-sound: #FFD48F; --canvas-loud: #FF8A6B; --canvas-cut-in: #8FE3B0; --canvas-cut-out: #FFB27F;
+  --canvas-sing: #FFC48C; --canvas-dance: #C9A2FF; --canvas-scene: #8FD3E8;
   --canvas-now: #FF5A4D; --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
   --canvas-shade: rgb(0 0 0 / .58); --canvas-shade-low: rgb(0 0 0 / .4); --canvas-shade-deep: rgb(8 8 10 / .97);
   --canvas-glass: rgb(14 16 20 / .58); --canvas-glass-lit: rgb(14 16 20 / .78); --canvas-glass-line: rgb(255 255 255 / .2);
@@ -1288,6 +1289,7 @@ awiw-director-canvas {
   --font-size-short-story: max(24px, calc(var(--short) * 42)); --font-size-short-how: max(14px, calc(var(--short) * 25)); --font-size-short-end: max(16px, calc(var(--short) * 32));
   --font-size-short-1: max(12px, calc(var(--short) * 12.5)); --font-size-short-2: max(12px, calc(var(--short) * 14.5)); --font-size-short-3: max(12px, calc(var(--short) * 16.5)); --font-size-short-4: max(12px, calc(var(--short) * 19));
   --font-size-short-5: max(12px, calc(var(--short) * 22)); --font-size-short-6: max(12px, calc(var(--short) * 25)); --font-size-short-7: max(12px, calc(var(--short) * 28)); --font-size-short-seconds: calc(var(--short) * 30);
+  --font-size-short-lyric: max(12px, calc(var(--short) * 22)); --font-size-short-lyric-tight: max(10px, calc(var(--short) * 14)); --shadow-mv-needle: 0 0 18px 2px color-mix(in srgb, var(--canvas-white) 40%, transparent); --shadow-mv-wrong: 0 0 18px var(--canvas-bad); --shadow-mv-lens: inset 0 0 0 1.5px color-mix(in srgb, var(--canvas-sing) 75%, transparent), 0 0 34px color-mix(in srgb, var(--canvas-sing) 13%, transparent);
   --shadow-short-held: 0 0 0 1px rgb(255 255 255 / .3), 0 40px 90px rgb(0 0 0 / .6); --shadow-short-lit: inset 0 0 0 1px currentColor, 0 8px 24px rgb(0 0 0 / .4); --shadow-canvas-askew: 0 0 0 2px var(--canvas-warm), 0 18px 40px rgb(0 0 0 / .4);
 }
 
