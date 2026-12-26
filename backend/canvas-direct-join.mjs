@@ -2,7 +2,7 @@
 // voices, the captions and the title worked in as ticked.
 import { join } from 'node:path';
 import { fail } from './app-error.mjs';
-import { blendedStart, clipLevel, closeToLine, cutCaptions, cutTones, joinClips, levelGains, runFfmpeg } from './director-canvas-join.mjs';
+import { blendedStart, clipLevel, closeToLine, cutCaptions, cutTones, lightly, joinClips, levelGains, runFfmpeg } from './director-canvas-join.mjs';
 import { layOver } from './director-canvas-titles.mjs';
 import { cutsOf, decibels, FADE, heardSeconds, levelOf, soundSpan } from '../shared/canvas-direct-join.js';
 
@@ -21,7 +21,7 @@ export async function makeJoin(plan, { ffmpegPath, work, write, fonts, signal })
     if (ticked('tight') && cut.lines?.length && !cut.wire.mute) { const close = await closeToLine(ffmpegPath, path, { signal }); leads[index] = close.lead; keeps[index] = close.keepAfter(close.lead); }
     else if (ticked('first') && cut.made && await blendedStart(ffmpegPath, path, { signal })) { leads[index] = 1; keeps[index] = cut.seconds - 1 / cut.fps; } }
   const heard = plan.cuts.map(cut => Boolean(cut.lines?.length) && !cut.wire.mute), gains = ticked('even') ? levelGains(await Promise.all(clips.map((path, at) => heard[at] ? clipLevel(ffmpegPath, path, { signal }) : null)), heard) : [];
-  const tones = ticked('tone') ? await cutTones(ffmpegPath, clips, { leads, keeps, carries: plan.cuts.map((cut, at) => at > 0 && cut.follows === plan.cuts[at - 1].from), signal }) : [];
+  const tones = ticked('tone') ? await cutTones(ffmpegPath, clips, { leads, keeps, carries: plan.cuts.map((cut, at) => at > 0 && cut.follows === plan.cuts[at - 1].from), strength: lightly, signal }) : [];
   // (Only the stretch of a sound its card says is used.)
   const stretch = async ({ item, use, fps = 24 }, index) => { const path = await write(item, `sound${index}`); if (!use) return path; const cut = join(work, `heard${index}.wav`); await runFfmpeg(ffmpegPath, ['-y', '-ss', String(use[0] / fps), '-t', String((use[1] - use[0]) / fps), '-i', path, '-vn', cut], { signal }); return cut; };
   // (Seconds are counted anew where a cut was cut closer, so a sound stays with the cut it begins in.)

@@ -4,7 +4,7 @@ import { css } from 'lit';
 /** What the two sides of a card (open-side.ts, person-view.ts) and the card itself share. */
 export const sideStyles = css`
   button { padding: 0; border: 0; background: none; cursor: pointer; }
-  .quiet { align-self: flex-start; padding: calc(var(--u) * .3) 0; color: var(--canvas-soft); font-weight: var(--weight-medium); text-align: left; }
+  .quiet { align-self: flex-start; padding: calc(var(--u) * .3) 0; color: var(--canvas-soft); font-weight: var(--weight-medium); text-align: left; text-decoration: none; }
   .quiet:hover, .quiet[aria-expanded=true] { color: var(--canvas-ink); }
   .quiet[aria-pressed=true] { color: var(--canvas-accent); }
   .warm { color: var(--canvas-warm); }
@@ -72,6 +72,7 @@ export const openStyles = css`
   .half { position: absolute; inset: 0 0 0 50%; }
   .glow { position: absolute; inset: 0; background: radial-gradient(60% 45% at 50% 100%, color-mix(in srgb, var(--canvas-accent) 34%, transparent), transparent); }
   .ask { position: absolute; left: calc(var(--u) * 1.6); right: calc(var(--u) * 1.6); bottom: calc(var(--u) * 1.5); font-size: var(--font-size-open-ask); font-weight: var(--weight-medium); line-height: 1.3; }
+  .ask.waits { top: calc(var(--u) * 1.5); bottom: calc(var(--u) * 4); overflow: hidden; color: var(--canvas-soft); }
   .clock { position: absolute; left: calc(var(--u) * 1.5); bottom: calc(var(--u) * .9); font-size: var(--font-size-open-clock); font-weight: var(--weight-bold); letter-spacing: -.04em; line-height: 1.1; text-shadow: var(--shadow-open-clock); }
   .clock small { display: block; color: inherit; font-size: var(--font-size-open-text); font-weight: var(--weight-medium); letter-spacing: 0; }
   .acts { position: absolute; left: 0; right: 0; bottom: calc(var(--u) * 1.2); display: flex; justify-content: center; gap: calc(var(--u) * .4); opacity: 0; transform: translateY(calc(var(--u) * .5)); transition: opacity .2s, transform .25s var(--ease-out); pointer-events: none; }

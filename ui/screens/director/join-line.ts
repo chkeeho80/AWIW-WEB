@@ -56,6 +56,7 @@ export class JoinLine extends DeskPart {
     .menu button { display: block; width: 100%; padding: calc(var(--u) * .45) var(--u); border-radius: var(--radius-open-small); font-weight: var(--weight-medium); text-align: left; white-space: nowrap; }
     .menu button:hover, .menu [aria-pressed=true] { background: var(--canvas-hover); }
     .more { position: absolute; top: 0; width: calc(var(--u) * 3.4); height: 100%; margin-left: calc(var(--u) * .3); color: var(--canvas-soft); font-size: var(--font-size-open-ask); transition: left .32s var(--ease-out); }
+    .more.first { width: auto; margin: 0; color: var(--canvas-ink); font-size: var(--font-size-open-text); font-weight: var(--weight-medium); }
     .more:hover { color: var(--canvas-ink); }
     .head { position: absolute; z-index: var(--layer-canvas-3); top: calc(var(--u) * -.35); bottom: calc(var(--u) * -.35); width: 3px; margin-left: -1.5px; border-radius: var(--radius-pill); background: var(--canvas-white); pointer-events: none; }
     .lane { position: relative; height: calc(var(--u) * 2.1); margin-top: calc(var(--u) * .4); }
@@ -159,7 +160,7 @@ export class JoinLine extends DeskPart {
     const { desk, clock, held } = this, { card, shown, wire } = cut, name = nameOf(desk, card), film = shown && this.films.get(shown.key), wide = cut.all / cut.fps * px, cells = Math.max(1, Math.round(wide / (4.15 * u))), mine = held?.id === card.id;
     return html`<div class="cut ${cut.ready ? '' : 'late'} ${clock.sel === card.id ? 'sel' : ''} ${mine ? 'held' : ''}" style="left:${mine ? held!.x : cut.x}px;width:${cut.wide}px" title=${name} @pointerdown=${(event: PointerEvent) => this.#carry(event, cut)}>${cut.ready
       ? html`<div class="run" style="width:${wide}px;left:${-cut.a / cut.fps * px}px">${film?.strip ? Array.from({ length: cells }, (_, at) => html`<i style="background-image:url(${film.strip});background-position:${Math.round((at + .5) / cells * 26 - .5) * 4}% 0"></i>`) : ''}</div>${this.#edges(name, (event, end) => this.#trim(event, cut, end), (event, end) => this.#trimKeys(event, cut, end))}`
-      : html`<span>${name}<small>${say(desk.view.working(card) ? 'making' : shown ? 'reading' : 'notYet')}</small></span>`}${wire.mute ? html`<small class="mute">${say('muted')}</small>` : ''}</div>`;
+      : html`<span>${name}<small>${say(desk.view.working(card) ? 'making' : shown ? 'reading' : 'notYet')}</small></span>`}${cut.ready && desk.view.working(card) ? html`<small class="mute">${say('making')}</small>` : wire.mute ? html`<small class="mute">${say('muted')}</small>` : ''}</div>`;
   }
   #lane(sound: Laid, X: (t: number) => number, u: number, placed: Placed[]) {
     const span = this.clock.span(sound, placed), left = X(span.at), wide = Math.max(24, X(span.at + span.seconds - .001) - left), name = nameOf(this.desk, sound.card);
@@ -168,7 +169,7 @@ export class JoinLine extends DeskPart {
   }
   #said(placed: Placed[]) {
     const { clock, desk } = this, at = placed.findIndex(cut => cut.card.id === clock.sel), cut = placed[at], change = (act: (wire: Wire) => void) => { desk.edit(() => act(this.#wire(cut.card.id))); };
-    return html`<div class="say"><button type="button" class="play" @click=${() => { clock.roll(); }}></button><span class="now"></span>${cut ? html`<b>${say('cutNo', { n: at + 1, name: nameOf(desk, cut.card) })}</b>${cut.ready ? html`<span>${say('seconds', { n: cut.seconds.toFixed(2) })} (${(cut.a / cut.fps).toFixed(2)}~${(cut.b / cut.fps).toFixed(2)})</span>
+    return html`<div class="say">${placed.some(row => row.ready) ? html`<button type="button" class="play" @click=${() => { clock.roll(); }}></button><span class="now"></span>` : ''}${cut ? html`<b>${say('cutNo', { n: at + 1, name: nameOf(desk, cut.card) })}</b>${cut.ready ? html`<span>${say('seconds', { n: cut.seconds.toFixed(2) })} (${(cut.a / cut.fps).toFixed(2)}~${(cut.b / cut.fps).toFixed(2)})</span>
         ${cut.wire.use ? html`<button type="button" @click=${() => change(wire => { delete wire.use; })}>${say('cutWhole')}</button>` : ''}<button type="button" @click=${() => change(wire => { if (wire.mute) delete wire.mute; else wire.mute = true; })}>${say(cut.wire.mute ? 'soundOn' : 'soundOff')}</button>` : ''}
         <button type="button" @click=${() => desk.open(cut.card.id)}>${say('openCard')}</button><button type="button" @click=${() => this.#drop(cut.card.id)}>${say('takeOff')}</button>` : placed.length ? html`<span>${say('joinHint')}</span>` : ''}</div>`;
   }
@@ -179,7 +180,7 @@ export class JoinLine extends DeskPart {
     return html`<div class="reel ${this.trimming ? 'still' : ''}" @pointerdown=${this.#scrub}>${repeat(placed, cut => cut.wire.id, cut => this.#cut(cut, px, u))}
         ${placed.slice(1).map(cut => { const how = say('seam.' + (cut.wire.seam || 'cut')); return html`<button type="button" class="seam ${cut.wire.seam ? 'on' : ''}" style="left:${cut.x - .25 * u}px" title=${how} aria-label=${say('seamOf', { name: nameOf(this.desk, cut.card), how })} aria-expanded=${menu === cut.card.id} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${() => { this.menu = menu === cut.card.id ? '' : cut.card.id; }}></button>`; })}
         ${chosen ? html`<div class="menu" style="left:${Math.max(0, chosen.x - 6 * u)}px" @pointerdown=${(event: Event) => event.stopPropagation()}>${SEAMS.map(seam => html`<button type="button" aria-pressed=${(chosen.wire.seam || 'cut') === seam} @click=${() => this.#meets(chosen, seam)}>${say('seam.' + seam)}</button>`)}</div>` : ''}
-        <button type="button" class="more" style="left:${end}px" title=${say('joinAdd')} aria-label=${say('joinAdd')} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${() => emit(this, 'add')}>+</button>${placed.some(cut => cut.ready) ? html`<b class="head"></b>` : ''}</div>
+        <button type="button" class="more ${placed.length ? '' : 'first'}" style="left:${end}px" title=${say('joinAdd')} aria-label=${say('joinAdd')} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${() => emit(this, 'add', end)}>+${placed.length ? '' : ' ' + say('joinAdd')}</button>${placed.some(cut => cut.ready) ? html`<b class="head"></b>` : ''}</div>
       ${this.clock.sounds.map(sound => this.#lane(sound, X, u, placed))}${this.#said(placed)}`;
   }
 }

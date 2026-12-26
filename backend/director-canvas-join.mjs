@@ -113,10 +113,14 @@ export function toneMatch(before, first) {
 // most of the way. (C4 began darker and greener than C3 ended — more than 30 apart, it was left as it was and stood out.)
 export function cutMatch(before, first, strength = null) {
   if (!before || !first) return null; const gap = Math.abs(before.mean[0] - first.mean[0]) + 0.5 * (Math.abs(before.mean[1] - first.mean[1]) + Math.abs(before.mean[2] - first.mean[2]));
-  if (gap > 60) return null; strength ??= Math.max(0.6, Math.min(0.95, 0.6 + (gap - 6) / 25)); const full = toneMatch(before, first); if (!full) return null;
+  if (gap > 60) return null; strength = typeof strength === 'function' ? strength(gap) : strength ?? Math.max(0.6, Math.min(0.95, 0.6 + (gap - 6) / 25)); const full = toneMatch(before, first); if (!full) return null;
   const gain = full.gain.map(value => 1 + strength * (value - 1)), offset = full.offset.map(value => strength * value);
   return gain.every(value => Math.abs(value - 1) < 0.01) && offset.every(value => Math.abs(value) < 1.5) ? null : { gain: gain.map(value => Math.round(value * 1000) / 1000), offset: offset.map(value => Math.round(value * 10) / 10) };
 }
+// Cuts made one by one stand in other places, hours and framings: a wide sky against a close face is brighter without being lit
+// otherwise. Brought most of the way, a cut with much sky lost half its light and a noon went the colour of the dawn before it
+// (2026-12-26). So only a small step is brought nearer, less the further apart the two are, and from 30 on none.
+export const lightly = gap => 0.6 * Math.max(0, 1 - gap / 30);
 export const toned = (tone, fix) => !tone || !fix ? tone : { mean: tone.mean.map((value, channel) => fix.gain[channel] * value + fix.offset[channel]), spread: tone.spread.map((value, channel) => fix.gain[channel] * value) };
 // How loud a clip is: its mean and its peak, in dB (null when it has no sound or cannot be measured).
 export function clipLevel(ffmpegPath, path, { signal } = {}) {
@@ -231,7 +235,7 @@ export async function joinClips({ ffmpegPath, clips, beds = [], output, signal, 
     // One loudness for the whole film, measured once it is mixed and set by one steady gain (a loudness that follows the sound
     // as it goes undid the lowering of the music under the lines), with peaks held under the top.
     if (sound) { const raw = mixed.replace(/\.mp4$/, '.mov'), loud = await loudness(ffmpegPath, raw, { signal }), gain = Number.isFinite(loud) ? Math.max(-20, Math.min(20, SOUND_LOUDNESS - loud)) : 0;
-      await runFfmpeg(ffmpegPath, ['-y', '-i', raw, '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,alimiter=limit=0.89:level=false`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { signal });
+      await runFfmpeg(ffmpegPath, ['-y', '-i', raw, '-map', '0:v', '-map', '0:a', '-c:v', 'copy', '-af', `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.8:level=false,aresample=48000`, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', output], { signal });
       await rm(raw, { force: true }).catch(() => {}); } }
   catch (error) { if (error?.name === 'AbortError') throw error; throw fail(422, 'These videos could not be joined. ' + String(error?.message || '').replace(/^Film sound could not be prepared\.\s*/, '').slice(-400)); }
   return { width, height, seconds: Number(total.toFixed(2)), clips: info.length, ...(sound ? { spans: sound.spans } : {}) };
@@ -296,8 +300,9 @@ export function dialogueCaptions(clips, { maxChars = 16 } = {}) {
 }
 
 /** The colours each cut is brought to, so that one follows from the last. `carries`: cuts made to go on from the one before.
- * `drawns`: cuts drawn from people's pictures. `leads`: frames left out at the start; `keeps`: seconds used. */
-export async function cutTones(ffmpegPath, clips, { leads = [], keeps = [], carries = [], drawns = [], signal } = {}) {
+ * `drawns`: cuts drawn from people's pictures. `leads`: frames left out at the start; `keeps`: seconds used.
+ * `strength`: how far a cut not carried on is brought (see cutMatch). */
+export async function cutTones(ffmpegPath, clips, { leads = [], keeps = [], carries = [], drawns = [], strength = null, signal } = {}) {
   const tones = clips.map(() => null); let shown = null, last = null;
   for (const [index, path] of clips.entries()) { const info = await probeClip(ffmpegPath, path, { signal }), fps = info.fps >= 1 && info.fps <= 120 ? info.fps : 24, lead = Math.min((Number(leads[index]) || 0) / fps, Math.max(0, info.seconds - 0.2)), kept = Number(keeps[index]), ends = lead + (kept > 0 ? Math.min(info.seconds - lead, kept) : info.seconds - lead);
     // (A cut not carried on is brought part of the way across the cut: see cutMatch.)
@@ -309,7 +314,7 @@ export async function cutTones(ffmpegPath, clips, { leads = [], keeps = [], carr
       // colours, it stepped back darker at the cut, 2026-12-06. And a clip carried on is eased into its colours over its
       // first moment: see joinClips.)
       const carried = carries[index] || await samePicture(ffmpegPath, last.path, last.at, path, lead, { signal });
-      tones[index] = carried ? toneMatch(shown, first) : drawns[index] || drawns[index - 1] ? null : cutMatch(shown, first);
+      tones[index] = carried ? toneMatch(shown, first) : drawns[index] || drawns[index - 1] ? null : cutMatch(shown, first, strength);
       // (Eased from what takes its very first frame — the same picture as the last one shown — to that picture's colours:
       // eased from the correction of the clip before, or from none, the first frame still stepped darker by 1.2 to 1.4.)
       if (carried && tones[index]) { const begin = toneMatch(shown, await frameTone(ffmpegPath, path, lead, { signal })); if (begin) tones[index].from = begin; } }

@@ -334,9 +334,9 @@ export class Desk {
     const person = put('person', [x, y]), clothes = put('image', [x, y + 480], outfit, said(outfit.label)), film = put('video', [x + step, y + 120], { prompt: video.prompt });
     this.#wire(person.id, film.id); this.#wire(clothes.id, film.id); this.board!.wires.at(-1)!.role = 'ref'; film.title = said(label); this.boards.touch(); this.open(person.id);
   }
-  wireUp(from: string, to: string) {
-    if (!this.view.canWire(from, to)) { this.toast(tr('cannotWire'), { kind: 'error' }); return this.paint(); }
-    this.edit(() => this.#wire(from, to));
+  wireUp(from: string[], to: string) {
+    if (from.some(id => !this.view.canWire(id, to))) { this.toast(tr('cannotWire'), { kind: 'error' }); return this.paint(); }
+    this.edit(() => from.forEach(id => this.#wire(id, to)));
   }
   #wire(from: string, to: string) {
     const wire: Wire = { id: uid(), from, to }, { direct, nodes, wires } = this.board!, card = (id: string) => nodes.find(row => row.id === id)!;

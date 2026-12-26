@@ -265,7 +265,7 @@ class DirectorCanvas extends LitElement {
     if (other === drag.from) return desk.paint();
     const [source, target] = out ? [drag.from, other] : [other, drag.from];
     if (drag.near) { this.#from = source; this.#took = target; setTimeout(() => { if (this.#took === target) { this.#took = ''; this.requestUpdate(); } }, 1100); }
-    desk.wireUp(source, target);
+    desk.wireUp([source], target);
   }
   #twice(event: MouseEvent) {
     const { desk } = this, { find, card, wire, group } = this.#under(event);
@@ -349,7 +349,7 @@ class DirectorCanvas extends LitElement {
       ${song ? html`<awiw-canvas-transport .desk=${desk}></awiw-canvas-transport>` : ''}
       ${desk.picked.size && still && !opened ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
       ${desk.boards.outdated ? html`<div class="stale"><span>${tr('staleBuild')}</span><button type="button" class="btn lead" @click=${() => location.reload()}>${tr('staleReload')}</button></div>` : ''}
-      ${board.direct ? '' : html`<awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box>`}${opened || planning || short ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
+      ${board.direct ? '' : html`<awiw-canvas-making-box .desk=${desk}></awiw-canvas-making-box>`}${opened || planning || short || desk.menu && !desk.menu.from ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
       <awiw-canvas-talk-box .desk=${desk}></awiw-canvas-talk-box><awiw-canvas-add-menu .desk=${desk}></awiw-canvas-add-menu>
       ${planning ? keyed(board.id, short?.cuts.length ? html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>` : html`<awiw-canvas-stories .desk=${desk}></awiw-canvas-stories>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
       ${board.nodes.length || planning || short || desk.menu || desk.talk.box || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}

@@ -27,6 +27,7 @@ import './since.ts';
 import './time-line.ts';
 import type { CanvasWeave } from './weave.ts';
 import './weave.ts';
+import { tr } from './words.ts';
 
 /** Room the app's side menu stands in, in parts of the screen. */
 const SIDE = 5;
@@ -64,6 +65,8 @@ export class OpenCard extends DeskPart {
   disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); this.#threads?.stop(); this.#threads = undefined; this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
   /** What to put in was being chosen as the press began: that goes first, alone. */
   #chose = false;
+  /** Where along a film the + that opened the chooser stands. */
+  #addAt = 0;
   #outside = (event: Event) => { this.#chose = this.choosing; if (this.choosing && !event.composedPath().some(row => row instanceof Element && row.matches('.add'))) this.choosing = false; };
 
   willUpdate() {
@@ -194,9 +197,9 @@ export class OpenCard extends DeskPart {
   }
   #addTo(at: { x: number; y: number }) {
     const { desk } = this, card = this.#card, join = kindOf(card) === 'join', can = this.choosing ? desk.standing.filter(row => desk.media(row) && desk.view.canWire(row.id, card.id)).slice(0, 24) : [], from = { id: card.id, side: 'in' as const }, kinds = (Object.keys(DIRECT_KINDS) as DirectKind[]).filter(kind => kind !== 'join' && rolesOf(DIRECT_KINDS[kind] as Card, card).length);
-    const bring = (act: () => void) => { this.choosing = false; act(); }, beside = () => desk.beside(card, 'in', kinds[0] === 'video' ? 'video' : 'image');
+    const bring = (act: () => void) => { this.choosing = false; act(); }, films = join ? can.filter(row => kindOf(row) === 'video').sort((a, b) => a.y - b.y || a.x - b.x) : [], beside = () => desk.beside(card, 'in', kinds[0] === 'video' ? 'video' : 'image');
     return html`<div class="add" style="left:${at.x}px;top:${at.y}px">${join ? '' : html`<button type="button" class="quiet" aria-expanded=${this.choosing} @click=${() => { this.choosing = !this.choosing; }}>${say('material')}</button>`}
-      ${this.choosing ? html`<div class="chooser">${can.length ? html`<div class="there">${can.map(row => html`<button type="button" style="--tint:${desk.strands.of(desk, row).lit}" title=${nameOf(desk, row)} aria-label=${nameOf(desk, row)} @click=${() => bring(() => desk.wireUp(row.id, card.id))}>${this.#small(row)}</button>`)}</div>` : ''}
+      ${this.choosing ? html`<div class="chooser">${films.length > 1 ? html`<button type="button" title=${say('joinAllHint')} @click=${() => bring(() => desk.wireUp(films.map(row => row.id), card.id))}>${say('joinAll', { n: films.length })}</button>` : ''}${can.length ? html`<div class="there">${can.map(row => html`<button type="button" style="--tint:${desk.strands.of(desk, row).lit}" title=${nameOf(desk, row)} aria-label=${nameOf(desk, row)} @click=${() => { this.choosing = join && can.length > 1; desk.wireUp([row.id], card.id); }}>${this.#small(row)}</button>`)}</div>` : ''}
         <button type="button" @click=${() => bring(() => { desk.picking = { what: 'library', from, at: null }; desk.paint(); })}>${say('fromLibrary')}</button><button type="button" @click=${() => bring(() => desk.chooseFiles(beside(), from))}>${say('fromFile')}</button>
         ${kinds.map(kind => html`<button type="button" @click=${() => bring(() => desk.addDirect(kind, { card, side: 'in' }))}>${say('newIn', { name: say('kind.' + kind) })}</button>`)}</div>` : ''}</div>`;
   }
@@ -211,7 +214,7 @@ export class OpenCard extends DeskPart {
   #inside(card: Card, kind: string) {
     const { desk, over: take } = this, shown = take ? takeShown(desk.board!, take) : desk.media(card), busy = desk.view.working(card);
     if (kind === 'person') return html`<awiw-canvas-person-view .desk=${desk} .card=${card} .take=${take} .tab=${this.tab} .people=${this.people} @face=${this.#face} @character=${this.#character}></awiw-canvas-person-view>`;
-    if (isSound(card)) return html`${shown ? keyed(shown.key, html`<audio class="media" src=${shown.url} preload="auto"></audio>`) : ''}${busy && !take ? '' : html`<awiw-canvas-sheet .desk=${desk} .card=${card} .take=${take} .media=${this.media}></awiw-canvas-sheet>`}`;
+    if (isSound(card)) return html`${shown ? keyed(shown.key, html`<audio class="media" src=${shown.url} preload="auto"></audio>`) : ''}${busy && !take ? this.#since ? '' : html`<p class="ask waits">${card.settings?.prompt || ''}</p>` : html`<awiw-canvas-sheet .desk=${desk} .card=${card} .take=${take} .media=${this.media}></awiw-canvas-sheet>`}`;
     if (kind === 'join' && this.#seesCuts) { const cuts = this.#clock!.cuts.filter(cut => cut.shown); return cuts.length ? repeat(cuts, cut => cut.shown!.key + cut.card.id, cut => html`<video class="cut" data-cut=${cut.card.id} src=${cut.shown!.url} preload="auto" playsinline @loadeddata=${() => this.#clock!.show()} @click=${() => this.#clock!.roll()}></video>`) : busy ? '' : html`<i class="glow"></i><p class="ask">${say('ask.join')}</p>`; }
     if (shown?.kind === 'video') return keyed(shown.key, html`<video class="media" src=${shown.url} poster=${shown.thumb || ''} preload="auto" playsinline ?loop=${kind === 'join'} .muted=${Boolean(take)} ?autoplay=${Boolean(take)} @loadeddata=${this.#seen} @click=${this.#play}></video>`);
     if (shown) return html`<img src=${shown.url} alt=${nameOf(desk, card)} draggable="false" @load=${this.#seen}>`;
@@ -228,7 +231,7 @@ export class OpenCard extends DeskPart {
   /** What stands under the frame. */
   #line({ x, y, w }: { x: number; y: number; w: number }) {
     const { desk } = this, card = this.#card, kind = kindOf(card), at = `left:${x}px;top:${y}px;width:${w}px`;
-    if (kind === 'join') return html`<awiw-canvas-join-line class="under" style=${at} .desk=${desk} .card=${card} .clock=${this.#clock} @add=${() => { this.choosing = true; }}></awiw-canvas-join-line>`;
+    if (kind === 'join') return html`<awiw-canvas-join-line class="under" style=${at} .desk=${desk} .card=${card} .clock=${this.#clock} @add=${(event: CustomEvent<number>) => { this.#addAt = event.detail; this.choosing = true; }}></awiw-canvas-join-line>`;
     if (kind !== 'video' && !isSound(card)) return '';
     const recipe = kind === 'video' ? this.catalog?.recipes?.find(row => row.id === makerOf(desk, card)) : undefined, limits = recipe?.limits?.frames ? { frames: recipe.limits.frames, fps: recipe.defaults?.fps || 24 } : null;
     return html`<awiw-canvas-time-line class="under ${w < 36 * unitOf(this.width, this.height) ? 'narrow' : ''}" style=${at} .desk=${desk} .card=${card} .take=${this.over} .media=${this.media} .limits=${limits} .planning=${this.planning} @planned=${() => { this.planning = false; }} @sing=${(event: CustomEvent<object>) => this.#make({ sing: event.detail })} @little=${this.#little}></awiw-canvas-time-line>`;
@@ -249,13 +252,20 @@ export class OpenCard extends DeskPart {
   #uses(x: number) {
     const { desk } = this, card = this.#card, rows = desk.view.outputs(card), person = kindOf(card) === 'person', next = !desk.media(card) ? [] : (Object.keys(DIRECT_KINDS) as DirectKind[]).filter(kind => rolesOf(card, DIRECT_KINDS[kind] as Card).length && (!person || kind === 'voice' && hasVoice(desk, card)));
     return html`<nav class="uses" style="left:${x}px" aria-label=${say('uses')}>${rows.map(row => { const busy = desk.view.working(row), old = !busy && outOfDate(desk, row); return html`<button type="button" class=${old ? 'old' : ''} @click=${() => desk.open(row.id)}><span class=${isSound(row) ? 'heard' : ''} style="aspect-ratio:${(1 / desk.shape(row)).toFixed(4)};--tint:${desk.strands.of(desk, row).lit}">${this.#small(row)}</span><b class="cut">${nameOf(desk, row)}</b><small>${busy ? say('making') : old ? say('stale') : ''}</small></button>`; })}
-      ${next.length ? html`<div class="next"><small>${say('next')}</small>${next.map(kind => html`<button type="button" class="quiet" @click=${() => desk.addDirect(kind, { card, side: 'out' })}>+ ${say('kind.' + kind)}</button>`)}</div>` : ''}</nav>`;
+      ${next.length ? html`<div class="next"><small>${say('next')}</small>${next.map(kind => html`<button type="button" class="quiet" @click=${() => desk.addDirect(kind, { card, side: 'out' })}>+ ${say('kind.' + kind)}</button>`)}</div>` : ''}${this.#save()}</nav>`;
+  }
+  /** What the card made, to have outside the canvas: listed in Assets, or as a file. */
+  #save() {
+    const { desk } = this, card = this.#card, shown = desk.media(card), own = desk.view.result(card);
+    if (!shown || kindOf(card) === 'person') return '';
+    const made = own?.status === 'done' ? own.fileId || (own.promptId ? own.promptId + ':' + own.index : '') : '', kept = Boolean(made && desk.board!.kept?.[made]);
+    return html`<div class="next"><small>${say('save')}</small>${made ? html`<button type="button" class="quiet" @click=${() => desk.go(kept ? desk.openInLibrary(card) : desk.keepInLibrary(card, true))}>${say(kept ? 'inAssets' : 'toAssets')}</button>` : ''}<a class="quiet" href=${shown.url} download=${nameOf(desk, card)}>${tr('download')}</a></div>`;
   }
   render() {
     if (!this.width) return '';
     const { desk } = this, { u, big, mats, line, under, side, matsEnd } = this.#layout(), card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : this.height - 7 * u;
     return html`<div class="all" role="dialog" aria-label=${nameOf(desk, card)}>
-      <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: line.x + line.w - 18 * u, y: line.y - .6 * u } : { x: Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
+      <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: Math.min(line.x + Math.max(0, this.#addAt - 8 * u), line.x + line.w - 18 * u), y: line.y - .6 * u } : { x: Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
       ${this.#big(big)}<canvas class="threads"></canvas>
       <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${this.#uses(Math.min(side.x + side.w + 4 * u, this.width - 8.4 * u))}
       <button type="button" class="pill peek" title=${say('peekHint')} @pointerdown=${this.#hold}>${say('peek')}</button>
