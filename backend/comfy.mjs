@@ -531,6 +531,8 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
         const nextStatus = { execution_start: 'running', execution_success: 'complete', execution_error: 'failed', execution_interrupted: 'canceled' }[type];
         if (!(job.status === 'canceled' && nextStatus === 'failed')) job.status = nextStatus;
         if (type !== 'execution_start') job.finishedAt = new Date().toISOString();
+        // The engine says it is done a moment before its files are listed: until they are read, whoever waits reads again.
+        if (type === 'execution_success' && !job.outputsFinalized) job.outputsFinalized = false;
         if (data.exception_message && job.status !== 'canceled') job.error = data.exception_message;
         if (persist) void save().catch(error => log(item.id, 'error', `Execution state could not be saved: ${error.message}`));
       }

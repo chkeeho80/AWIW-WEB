@@ -2394,10 +2394,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
         slowTried = true; await Promise.resolve(videoCancel?.(env, promptId)).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); VIDEO_LAST_MODEL.delete(env);
         if (typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env, 'a take went slow')).catch(() => {}); await delay(Math.min(5000, pollMs * 3)); await Promise.resolve(releaseMemory(env, 'a take went slow')).catch(() => {}); }
         take -= 1; continue; }
-      // The engine can say it finished a moment before its video is listed (민준's angle video was written a second before the
-      // canvas gave up on it): it is read again a few times before the take counts as failed.
-      let index = fileIndex(done, /\.(mp4|webm|mov)$/i);
-      for (let look = 0; index < 0 && look < 5 && !job.controller.signal.aborted; look += 1) { await delay(Math.max(1000, pollMs)); const again = await videoJob(env, promptId).catch(() => null); if (again) { done = again; index = fileIndex(done, /\.(mp4|webm|mov)$/i); } }
+      const index = fileIndex(done, /\.(mp4|webm|mov)$/i);
       // What ran and how fast, kept with the take: which model, how many steps, how long the sampler took a step.
       const sampled = Number(done?.timings?.phaseDurationsMs?.sampling) || 0, steps = Number(done?.settings?.steps) || 0, frames = Number(done?.settings?.frames) || 0;
       const perStep = sampled && steps ? sampled / steps : 0, perFrameStepMs = perStep && frames ? Math.round(perStep / frames * 1000) / 1000 : 0, wasSlow = Boolean(usual && perFrameStepMs > VIDEO_SLOW * usual);
@@ -2744,7 +2741,6 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     const env = board.environmentId, memory = await readyForVideo(env, plan.loadedAs, plan.frames / plan.fps, () => doing(board.id, job.nodeId, 'room')); await doing(board.id, job.nodeId, '');
     try { const started = await videoGenerate(env, { settings, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId; if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.'); mark(job, promptId);
       let done = await wait(() => videoJob(env, promptId), null, job.controller.signal, 45 * 60000, () => stopPrompt(env, promptId)), index = fileIndex(done, /\.(mp4|webm|mov)$/i);
-      for (let look = 0; index < 0 && look < 5 && !job.controller.signal.aborted; look += 1) { await delay(Math.max(1000, pollMs)); done = await videoJob(env, promptId).catch(() => done); index = fileIndex(done, /\.(mp4|webm|mov)$/i); }
       if (index < 0) throw fail(409, 'The engine finished without a video.'); VIDEO_KEPT.add(env); return { promptId, index }; }
     catch (error) { if (memory && error && typeof error === 'object') error.memory = memory; throw error; }
   }
