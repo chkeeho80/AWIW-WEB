@@ -4,7 +4,7 @@ import { fail } from './app-error.mjs';
 const foreign = value => /[^\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]/u.test(value);
 
 /** `errors`: what is said when the text is empty or too long, when no AI is there to translate, and when the answer is not English. */
-export function createEnglish({ ask = null, system, properties = {}, limit, errors, keep = 200 }) {
+export function createEnglish({ ask = null, system, properties = {}, limit, errors, keep = 200, maxTokens = 400 }) {
   const known = new Map(), all = { english: { type: 'string', minLength: 1, maxLength: limit }, ...properties };
   const schema = { type: 'object', additionalProperties: false, required: Object.keys(all), properties: all };
   return async function english(words, { signal } = {}) {
@@ -14,7 +14,7 @@ export function createEnglish({ ask = null, system, properties = {}, limit, erro
     if (known.has(text)) return known.get(text);
     if (typeof ask !== 'function') throw fail(409, errors.noAi, 'no-ai');
     let data;
-    try { ({ data } = await ask({ system, prompt: text, schema, maxTokens: 400, signal })); }
+    try { ({ data } = await ask({ system, prompt: text, schema, maxTokens, signal })); }
     catch (error) { if (error.code === 'no-ai') throw fail(409, errors.noAi, 'no-ai'); throw error; }
     if (foreign(data.english)) throw fail(502, errors.failed);
     const found = { ...data, english: data.english.trim() };

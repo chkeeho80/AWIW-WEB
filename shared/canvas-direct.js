@@ -20,7 +20,9 @@ export const rolesFor = (from, to) => DIRECT_ROLES[kindOf(to)]?.[kindOf(from) ==
 export function wireRole(wire, from, to, wires) {
   const roles = rolesFor(from, to), taken = new Set(wires.filter(other => other.id !== wire.id && other.to === to.id).map(other => PLACE[other.role]).filter(place => place && !(place === 'song' && kindOf(to) === 'join')));
   const free = role => !PLACE[role] || !taken.has(PLACE[role]);
-  return roles.includes(wire.role) && free(wire.role) ? wire.role : roles.find(free) || null;
+  // (Beside a person, or something else a video takes from, a picture is taken from too — their clothes, the place — until it is said to be where the video begins.)
+  const beside = kindOf(to) === 'video' && roles.includes('ref') && wires.some(other => other.id !== wire.id && other.to === to.id && ['person', 'ref'].includes(other.role));
+  return roles.includes(wire.role) && free(wire.role) ? wire.role : beside ? 'ref' : roles.find(free) || null;
 }
 /** Another use for a wire; the one that had it takes this one's, or the next that is free. */
 export function changeRole(wires, wire, role, cardOf) {
@@ -95,6 +97,7 @@ export const CARE = Object.freeze({
     // (No sentence of its own: the voice kept with the person goes in as a sound, and PART says what it is for.)
     { id: 'voice', on: true, when: ({ lines, voices, has, follow }) => lines > 0 && voices > 0 && !has('speech') && !follow, say: '' },
     { id: 'quiet', when: ({ lines, has, follow }) => !lines && !has('song') && !follow, say: 'Nobody in this video speaks or sings; every mouth stays closed and still from the first frame to the last.' },
+    { id: 'nomusic', on: true, when: ({ lines, has, follow }) => !lines && !has('song') && !follow, say: 'No music of any kind: only the sounds of the place and of what happens in it.' },
     { id: 'nocap', on: true, when: ({ follow }) => !follow, say: 'No captions, subtitles or on-screen text.' },
   ],
   // (Not sentences: what is done to the cuts when they are made into one film.)
@@ -138,3 +141,7 @@ export function wordsSent({ kind, text = '', care = [], own = [], parts = [], ro
   return [said.text, video || parts.length > 1 ? told.join(' ') : '', [...ticked, ...own.map(line => line.trim())].filter(Boolean).join(' ')].filter(Boolean).join('\n\n');
 }
 export const needsEnglish = words => KOREAN.test(words);
+/** What stays exactly as it is when words are put into English: the lines spoken, what is written in quotes, and the marks that count what goes in. */
+export const KEPT_WORDS = /(?:\(S\d+\)\s*)?<d>[\s\S]*?<\/d>|\(S\d+\)|<(?:Image|Video|Audio) \d+>|"[^"\n]{1,400}"|“[^”\n]{1,400}”/g;
+/** Whether words will be put into English on their way: something besides those is Korean. */
+export const goesInEnglish = words => needsEnglish(words.replace(KEPT_WORDS, ''));

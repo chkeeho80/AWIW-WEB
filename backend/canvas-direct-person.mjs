@@ -5,9 +5,9 @@ import { EDITOR, EDITORS } from '../shared/canvas-direct.js';
 import { PICTURE_RECIPE } from '../shared/model-choice.js';
 import { bodyWords, BUILDS, FACE_SIZE, faceAndBody, faceWords } from '../shared/canvas-direct-person.js';
 
-export function planFace(card, seed) {
+export function planFace(card, seed, at = 0) {
   const { build: _build, ...settings } = card.settings || {}; if (!settings.prompt?.trim()) throw fail(409, 'Write who this is first.', 'canvas_no_words');
-  const words = faceWords(settings.prompt), own = { recipeId: PICTURE_RECIPE, ...settings, ...FACE_SIZE, generation: { ...settings.generation, seed } };
+  const words = faceWords(settings.prompt, at), own = { recipeId: PICTURE_RECIPE, ...settings, ...FACE_SIZE, generation: { ...settings.generation, seed } };
   return { way: 'image', words, settings: own, body: { ...own, prompt: words } };
 }
 /** The bare upper body of the face the card shows. */

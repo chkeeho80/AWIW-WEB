@@ -4,13 +4,13 @@ import { css, html } from 'lit';
 import type { Card, Settings, Take } from '../../data/director-types.ts';
 import type { EngineCatalog } from '../../data/director-board.ts';
 import { shownTake } from '../../data/director-board.ts';
-import { kindOf, needsEnglish, VIDEO_MAKERS } from '../../../shared/canvas-direct.js';
+import { goesInEnglish, kindOf, VIDEO_MAKERS } from '../../../shared/canvas-direct.js';
 import { CAPTIONS, LEVELS } from '../../../shared/canvas-direct-join.js';
 import { KEYS, METERS, SONG_MODELS, SOUND_MODEL, SPEECH, SUNG } from '../../../shared/canvas-direct-sound.js';
 import { base, emit } from '../../parts/base.ts';
 import { openLoraDial } from '../../parts/lora-dial/dial.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
-import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, stopping, takesSize, unfit, wordsOf, unsaid } from './direct.ts';
+import { DIRECT_KINDS, editorOf, fromPictures, isSound, lockSeed, makerOf, materials, mindable, modelIn, MOST_LORAS, nameOf, onwards, outOfDate, say, seedOf, shapeOf, SHAPES, sizeFor, stopping, takesSize, unfit, voicesOver, wordsOf, unsaid } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { fileStem } from './form.ts';
 import { DeskPart, deskStyles } from './part.ts';
@@ -130,13 +130,13 @@ export class OpenSide extends DeskPart {
   }
 
   // --- what is seen --------------------------------------------------------
-  #care(kind: string, words: string, edits: boolean) {
+  #care(kind: string, words: string) {
     const { desk, card, over } = this, care = over ? over.care || [] : card.care || [], own = over ? over.ownCare || [] : card.ownCare || [], minded = mindable(desk, card), toggle = (id: string) => desk.set(card, { care: care.includes(id) ? care.filter(row => row !== id) : [...care, id] }), joins = kind === 'join';
     if (!joins && !['image', 'video'].includes(kind)) return '';
     return html`<div class="care"><small>${say(joins ? 'careJoin' : 'care')}</small><div class="chips">${minded.map(row => html`<button type="button" aria-pressed=${care.includes(row.id)} title=${row.say || say('careHint.' + row.id)} @click=${() => toggle(row.id)}>${say('care.' + row.id)}</button>`)}
         ${joins ? '' : html`${own.map(line => html`<button type="button" aria-pressed="true" title=${line} @click=${() => desk.set(card, { ownCare: own.filter(row => row !== line) })}>${line}</button>`)}
         ${this.adding ? html`<input class="new-care" maxlength="400" placeholder=${say('careNew')} aria-label=${say('careAdd')} @blur=${this.#cared} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter') (event.target as HTMLElement).blur(); }}>` : html`<button type="button" class="plus" @click=${() => { this.adding = true; void this.updateComplete.then(() => this.renderRoot.querySelector<HTMLElement>('.new-care')?.focus()); }}>${say('careAdd')}</button>`}`}</div>
-      ${joins ? '' : html`${this.saying ? html`<p class="sent">${words}</p>${edits && needsEnglish(words) ? html`<p class="sent note">${say('sentEnglish')}</p>` : ''}` : ''}<button type="button" class="quiet" aria-expanded=${this.saying} @click=${() => { this.saying = !this.saying; }}>${say(this.saying ? 'sentHide' : 'sentShow')}</button>`}</div>`;
+      ${joins ? '' : html`${this.saying ? html`<p class="sent">${words}</p>${goesInEnglish(words) ? html`<p class="sent note">${say('sentEnglish')}</p>` : ''}` : ''}<button type="button" class="quiet" aria-expanded=${this.saying} @click=${() => { this.saying = !this.saying; }}>${say(this.saying ? 'sentHide' : 'sentShow')}</button>`}</div>`;
   }
   #model(seen: Settings, edits: boolean) {
     const model = modelIn(this.desk, this.card, seen, edits), about = [model.choice?.version, model.choice?.family].filter(Boolean).join(' · ') || (model.list ? '' : say('off'));
@@ -163,12 +163,13 @@ export class OpenSide extends DeskPart {
     return html`<div class="told">${this.#title()}
       ${written ? html`<textarea class="words ${kind === 'song' ? 'short' : ''}" aria-label=${say('words.' + kind)} placeholder=${say('words.' + kind)} spellcheck="false" .value=${seen.prompt || ''} ?readonly=${Boolean(over)} @input=${typed('prompt')}></textarea>` : silent ? html`<p class="calm">${say('noWords')}</p>` : ''}
       ${spoken ? html`<textarea class="short" aria-label=${say('mood')} placeholder=${say(seen.voiceId || (over ? over.inputs?.length : materials(board, card).length) ? 'moodKept' : 'mood')} maxlength=${SPEECH.directed} spellcheck="false" .value=${seen.direction || ''} ?readonly=${Boolean(over)} @input=${typed('direction')}></textarea>${english ? html`<p class="sent note">${say('moodSent', { english })}</p>` : ''}` : ''}
-      ${silent ? '' : this.#care(kind, words, edits)}
+      ${['song', 'sound'].includes(kind) && (over || made)?.sent && goesInEnglish(seen.prompt || '') ? html`<p class="sent note">${say('moodSent', { english: (over || made)!.sent })}</p>` : ''}
+      ${silent ? '' : this.#care(kind, words)}
       ${['voice', 'join'].includes(kind) ? '' : this.#model(seen, edits)}
       <div class="vals">${main}</div>
       ${fine ? html`<button type="button" class="quiet" aria-expanded=${this.fine} @click=${() => { this.fine = !this.fine; }}>${this.fine ? say('fineHide') : [say('fine'), names.join(', ')].join(' · ')}</button>${this.fine ? html`<div class="fine">${fine}</div>` : ''}` : ''}
       ${result?.status === 'failed' ? html`<p class="why bad">${result.error}</p>` : ''}${!busy && outOfDate(desk, card) ? html`<p class="why">${say('stale')}</p>` : ''}${note && !busy ? html`<p class="why">${say('note.' + note)}</p>` : ''}
-      ${unsaid(desk, card) && !busy && !over ? html`<p class="why">${say('unsaid')}</p>` : ''}
+      ${voicesOver(desk, card) && !busy && !over ? html`<p class="why">${say('voicesMost')}</p>` : ''}${unsaid(desk, card) && !busy && !over ? html`<p class="why">${say('unsaid')}</p>` : ''}
       ${why && (odd || made || own.prompt || own.lyrics || kind === 'join') ? html`<p class="why">${why}${odd?.fit ? html` <button type="button" class="quiet" @click=${() => this.#set({ recipeId: odd.fit, modelName: undefined, videoModel: undefined, samplingProfileId: undefined, steps: undefined })}>${say('useFitting', { name: odd.name })}</button>` : ''}</p>` : ''}</div>
       ${this.#makes(kind, busy, why, made)}`;
   }

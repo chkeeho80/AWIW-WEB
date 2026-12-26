@@ -3,6 +3,7 @@ import type { Board, Card, Kind, Role, Settings, Size, Take, Wire } from '../../
 import { shownTake } from '../../data/director-board.ts';
 import type { ModelChoice } from '../../data/model-choices.ts';
 import { careFor, EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent } from '../../../shared/canvas-direct.js';
+import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
 import { faceAndBody, FACE_SIZE } from '../../../shared/canvas-direct-person.js';
 import { SONG_MODELS, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
 import { spoken } from '../../../shared/spoken-lines.js';
@@ -23,7 +24,7 @@ export type DirectKind = 'image' | 'video' | 'song' | 'voice' | 'sound' | 'perso
 export const DIRECT_KINDS = start.DIRECT_KINDS as Record<DirectKind, { kind: Kind; mode?: string }>;
 export const isSound = (card: Card) => card.kind === 'audio';
 /** What a new card starts with: the usual model, one size, and what is ticked from the start. */
-export const startingCard = (kind: DirectKind, by: { prompt?: string; ratio?: string; recipeId?: string } = {}) => start.startingCard(kind, by) as Partial<Card>;
+export const startingCard = (kind: DirectKind, by: { prompt?: string; ratio?: string; recipeId?: string; nobody?: boolean } = {}) => start.startingCard(kind, by) as Partial<Card>;
 /** A shape and a long side, as numbers the card's models take. */
 export const sizeFor = (card: Card, shape: string, long: number) => start.sizeFor(card.kind, shape, long);
 export const shapeOf = (settings: Settings) => start.shapeOf(settings);
@@ -78,6 +79,8 @@ const speechName = (id = '') => id.split(':')[1] || SPEECH.name;
 export function unfit(desk: Desk, card: Card): { why: string; fit: string; name: string } | null {
   if (card.kind !== 'video') return null;
   const roles = rolesIn(desk.board!, card), trouble = makerTrouble(makerOf(desk, card), roles) as { why: string; roles?: string[]; n?: number } | null; if (!trouble) return null;
+  // (Which model was tried says little here: a last picture is taken only by one that takes no person, voice or movement.)
+  if (roles.includes('end') && !fittingMaker(roles) && fittingMaker(roles.filter(role => role !== 'end'))) return { why: say('fit.end', { roles: [...new Set(roles)].filter(role => ['person', 'ref', 'speech', 'motion'].includes(role)).map(role => say('role.' + role)).join(', ') }), fit: '', name: '' };
   const fit = card.settings?.recipeId || card.settings?.modelName || card.settings?.videoModel ? fittingMaker(roles) : '', name = modelIn(desk, card).name;
   return { why: say('fit.' + trouble.why, { name, roles: (trouble.roles || []).map(role => say('role.' + role)).join(', '), n: trouble.n }), fit, name: fit ? modelIn(desk, card, { recipeId: fit }).name : '' };
 }
@@ -100,6 +103,8 @@ function sending(desk: Desk, card: Card) {
 export const wordsOf = (desk: Desk, card: Card) => wordsSent({ kind: card.kind, text: card.settings?.prompt, care: card.care, own: card.ownCare, ...sending(desk, card) });
 /** What can be asked to be minded for this card as it is now. */
 export function mindable(desk: Desk, card: Card) { const { roles, maker, voices, people } = sending(desk, card); return careFor(kindOf(card), { roles, maker, voices, lines: spoken(card.settings?.prompt || '', people).lines.length }) as { id: string; say: string }[]; }
+/** More people who speak here have a voice of their own than a video takes. */
+export function voicesOver(desk: Desk, card: Card) { if (kindOf(card) !== 'video' || !card.care?.includes('voice')) return false; const people = materials(desk.board!, card).filter(row => row.role === 'person'), { speakers } = spoken(card.settings?.prompt || '', people.map(row => row.card.title || '')); return speakers.filter(who => people[who] && hasVoice(desk, people[who].card)).length > 3; }
 /** The upper body made for a person, and the voice kept with them. */
 function bodyOf(desk: Desk, card: Card) {
   if (card.characterId) return faceAndBody(card.pictures).body?.assetId || '';
@@ -107,10 +112,12 @@ function bodyOf(desk: Desk, card: Card) {
 }
 export const hasVoice = (desk: Desk, card: Card) => Boolean(card.characterId && desk.boards.hasVoice(card.characterId));
 
+/** The blanks a recipe leaves to be filled in. */
+const BLANKS = [...CANVAS_RECIPES.map(row => row.prompt), ...CANVAS_RECIPE_SETS.map(row => row.video.prompt)].flatMap(row => row.match(/\[[^\]]+\]/g) || []);
 /** Why it cannot be made now, in words; '' when nothing stops it. */
 export function stopping(desk: Desk, card: Card) {
   const rows = materials(desk.board!, card), empty = rows.find(row => !desk.media(row.card)), { settings = {} } = card, model = modelIn(desk, card);
-  const kind = kindOf(card), words = settings.prompt?.trim();
+  const kind = kindOf(card), words = settings.prompt?.trim(), blank = BLANKS.find(row => words?.includes(row)); if (blank) return say('needBlank', { blank });
   if (kind === 'join') return rows.filter(row => row.role === 'clip' && desk.media(row.card)).length < 2 ? say('needClips') : '';
   if (kind === 'person') return words ? '' : say('needWho');
   if (kind === 'voice') { const from = rows[0]?.card; if (from?.kind === 'character' && !hasVoice(desk, from)) return say('noVoice', { name: nameOf(desk, from) }); if (from && from.kind !== 'character' && !desk.media(from)) return say('needInput', { name: nameOf(desk, from) }); return !words ? say('needSaid') : words.length > SPEECH.most ? say('saidMost', { n: SPEECH.most }) : ''; }

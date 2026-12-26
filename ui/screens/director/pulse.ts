@@ -90,7 +90,7 @@ class CanvasPulse extends DeskPart {
   #making({ active, queued }: BoardState, clock: boolean) {
     const { desk } = this, card = active && desk.view.card(active.nodeId);
     if (!card) return '';
-    return html`<button type="button" class="card" @click=${() => { desk.pick([card.id]); desk.surface.reveal([card.id]); }}><span class="bar"></span><span class="grow cut">${tr('pulseCard', { title: desk.view.titleOf(card), waiting: queued?.length || 0 })}</span>${clock ? html`<span class="clock"><awiw-canvas-since .from=${active!.startedAt}></awiw-canvas-since></span>` : ''}</button>`;
+    return html`<button type="button" class="card" @click=${() => { desk.pick([card.id]); desk.surface.reveal([card.id]); }}><span class="bar"></span><span class="grow cut">${tr(queued?.length ? 'pulseLine' : 'pulseCard', { title: desk.view.titleOf(card), waiting: queued?.length })}</span>${clock ? html`<span class="clock"><awiw-canvas-since .from=${active!.startedAt}></awiw-canvas-since></span>` : ''}</button>`;
   }
   /** A card the AI could not get right: used as it is, made another way it offered, or made again. */
   #stuck() {

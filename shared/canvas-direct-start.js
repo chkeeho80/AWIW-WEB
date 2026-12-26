@@ -20,9 +20,9 @@ export function sizeFor(kind, shape, long = LONG) {
 export const shapeOf = ({ width = 1024, height = 1024 }) => Object.keys(SHAPES).reduce((best, name) => { const off = key => Math.abs(Math.log(width / height * SHAPES[key][1] / SHAPES[key][0])); return off(name) < off(best) ? name : best; }, '1:1');
 
 /** What a new card starts with: the usual model, one size, and what is ticked from the start. */
-export function startingCard(kind, { prompt = '', ratio = '16:9', recipeId = PICTURE_RECIPE } = {}) {
+export function startingCard(kind, { prompt = '', ratio = '16:9', recipeId = PICTURE_RECIPE, nobody = false } = {}) {
   const { mode } = DIRECT_KINDS[kind], own = { image: { recipeId, ...sizeFor('image', ratio) }, video: { ...sizeFor('video', ratio), seconds: 6 }, song: { recipeId: SONG_MODELS.usual, seconds: 180 }, sound: { seconds: 10 } }[kind];
-  return { ...(mode ? { mode } : {}), care: startingCare(kind), settings: kind === 'join' ? {} : { prompt, ...own } };
+  return { ...(mode ? { mode } : {}), care: startingCare(kind).filter(id => !nobody || id !== 'skin'), settings: kind === 'join' ? {} : { prompt, ...own } };
 }
 
 const lora = (name, strength = 1) => ({ name, strengthModel: strength, strengthClip: strength });

@@ -279,6 +279,8 @@ export class Desk {
     Object.assign(card, props);
     // (A sound brought in is taken for a song until its card says what it is.)
     if (board.direct && kind === 'audio') card.mode ||= 'music';
+    // (It stands clear of what is there, as large as it will be.)
+    if (!keep) [card.x, card.y] = this.surface.freeSpot(card.x, card.y, card.w, Math.round(card.w * this.shape(card)) + 26);
     board.nodes.push(card);
     if (!from && !file && !props && !keep) this.boards.recall?.fresh(card);
     this.#view = null;
@@ -574,6 +576,8 @@ export class Desk {
   async openBoard(id: string) { this.boardsOpen = false; await this.boards.openBoard(id); }
   async newBoard() {
     this.boardsOpen = false;
+    // (An empty film is a new one already.)
+    if (this.board?.direct && !this.board.nodes.length && !this.board.short) return this.toast(tr('newBoardHere'));
     if (!this.boards.environments.length) throw new Error(tr('noEnvironment'));
     await this.boards.create(number => tr('boardName', { number }));
   }

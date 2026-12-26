@@ -168,12 +168,12 @@ export function createDirectMaking(on) {
   const PLAN = {
     image: async (board, card, inputs, seed) => planPicture(card, inputs, seed),
     song: async (board, card, inputs, seed) => planSong(card, seed), sound: async (board, card, inputs, seed) => planSound(card, seed), voice: async (board, card, inputs, seed) => planSpeech(card, inputs, seed),
-    join: async (board, card, inputs) => planJoin(card, inputs), person: async (board, card, inputs, seed) => planFace(card, seed),
+    join: async (board, card, inputs) => planJoin(card, inputs), person: async (board, card, inputs, seed, at) => planFace(card, seed, at),
     video: async (board, card, inputs, seed) => planVideo(card, inputs, seed, { recipes: await on.videoRecipes(board.environmentId), preset: card.settings?.videoModel ? await on.videoPreset(card.settings.videoModel) : null }),
   };
-  async function planned(board, id, seed) {
+  async function planned(board, id, seed, at = 0) {
     const card = board.nodes.find(node => node.id === id), plan = PLAN[kindOf(card)]; if (!plan) throw fail(409, 'This card cannot be made here yet.', 'canvas_not_yet');
-    const inputs = await inputsOf(board, card); return { card, inputs, plan: await plan(board, card, inputs, seed) };
+    const inputs = await inputsOf(board, card); return { card, inputs, plan: await plan(board, card, inputs, seed, at) };
   }
   const keep = (board, id, take) => on.update(board.id, next => {
     if (!next.nodes.some(node => node.id === id)) return;
@@ -234,10 +234,11 @@ export function createDirectMaking(on) {
         await keep(board, job.nodeId, { ...from, id: on.newId(), promptId: started, index, size: await on.sizeOf(board, { promptId: started, index }), did: 'enlarge', of: from.id, at: on.now(), took: took() }); return; }
       if (job.build) { const take = chosenTake(board, job.nodeId), { item } = personPictures({}, take), { way: _way, ...body } = await RUN.picture(board, planBody(take, job.build, item, on.seed()), job, signal);
         await on.update(board.id, next => { const row = next.takes?.[job.nodeId]?.find(one => one.id === take.id); if (row) { row.bodies = { ...row.bodies, [job.build]: body }; row.build = job.build; } if (!backToTake(next, job.nodeId)) delete next.results[job.nodeId]; }); return; }
-      const mended = (job.mend || job.sing) && chosenTake(board, job.nodeId), { card, inputs, plan } = mended ? { card: mended, inputs: mended.inputs || [], plan: job.sing ? planRepaint(mended, job.sing, on.seed()) : planMend(board, job.nodeId, job.mend, on.seed()) } : await planned(board, job.nodeId, on.seed());
+      const mended = (job.mend || job.sing) && chosenTake(board, job.nodeId), { card, inputs, plan } = mended ? { card: mended, inputs: mended.inputs || [], plan: job.sing ? planRepaint(mended, job.sing, on.seed()) : planMend(board, job.nodeId, job.mend, on.seed()) } : await planned(board, job.nodeId, on.seed(), at);
       if (job.mend) plan.mask = await on.fileData(board, job.mend.fileId);
-      const made = await (RUN[plan.way] || RUN.picture)(board, plan, job, signal);
-      await keep(board, job.nodeId, { id: on.newId(), ...made, ...(person ? { fresh: true } : {}), settings: plan.settings, care: card.care || [], ...(card.ownCare?.length ? { ownCare: card.ownCare } : {}),
+      const doing = what => on.doing(board.id, job.nodeId, what), told = await on.inEnglish(plan, signal, () => doing('words')); if (told !== plan) await doing('');
+      const made = await (RUN[plan.way] || RUN.picture)(board, told, job, signal);
+      await keep(board, job.nodeId, { id: on.newId(), ...(told.note ? { note: told.note } : {}), ...made, ...(person ? { fresh: true } : {}), settings: plan.settings, care: card.care || [], ...(card.ownCare?.length ? { ownCare: card.ownCare } : {}),
         ...(job.mend ? { did: 'mend', of: plan.of } : {}), inputs: inputs.map(({ role, from, key }) => ({ role, from, key })), at: on.now(), took: took() });
     }
   }

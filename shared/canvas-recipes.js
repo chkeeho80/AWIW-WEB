@@ -19,19 +19,19 @@ export const CANVAS_RECIPES = Object.freeze([
     tip: { en: 'Made with no clothes on. Wire a face card into it and it is the same person.', ko: '옷 없이 만들어요. 얼굴 카드를 재료로 연결하면 같은 사람이 돼요.' },
   },
   {
-    id: 'outfit', kind: 'image', ratio: '3:4', recipeId: 'krea2-turbo',
+    id: 'outfit', kind: 'image', nobody: true, ratio: '3:4', recipeId: 'krea2-turbo',
     prompt: '[which clothes] alone, laid out flat and straight from the front, no person and no mannequin, the whole garment in view, plain light grey background, soft shadow, product photo.',
     label: { en: 'Clothes only', ko: '옷만' }, short: { en: 'No one wearing them', ko: '사람 없이 옷만' },
     tip: { en: 'Clothes given on their own, not worn, came out more natural in a video.', ko: '사람에게 입히지 않고 옷만 참조시키면 더 자연스러웠던 방법이에요.' },
   },
   {
-    id: 'place', kind: 'image', ratio: '16:9', recipeId: 'krea2-turbo',
+    id: 'place', kind: 'image', nobody: true, ratio: '16:9', recipeId: 'krea2-turbo',
     prompt: '[which place], empty of people, a wide view at eye level, [time of day and light], photo.',
     label: { en: 'Place', ko: '장소' }, short: { en: 'A setting, no one in it', ko: '사람 없는 배경' },
     tip: { en: 'An empty place to give a video as its setting.', ko: '영상의 배경 참조로 쓰는 빈 장소예요.' },
   },
   {
-    id: 'prop', kind: 'image', ratio: '1:1', recipeId: 'krea2-turbo',
+    id: 'prop', kind: 'image', nobody: true, ratio: '1:1', recipeId: 'krea2-turbo',
     prompt: '[which object] alone, seen from the front, the whole of it in view, plain light grey background, product photo.',
     label: { en: 'Prop', ko: '소품' }, short: { en: 'One object', ko: '물건 하나' },
     tip: { en: 'An object to put into a video, such as something held.', ko: '손에 드는 물건처럼 영상에 넣을 물건이에요.' },

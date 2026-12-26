@@ -56,7 +56,7 @@ export class DirectCard extends DeskPart {
     .pile { position: relative; }
     .hint { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 16px; overflow: hidden; color: var(--canvas-soft); font-size: var(--font-size-15); line-height: 1.45; }
     .planned { position: absolute; inset: 0; padding: 20px 18px; overflow: hidden; font-size: var(--font-size-direct-words); font-weight: var(--weight-medium); line-height: 1.45; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } .planned .line { margin-top: 12px; color: var(--canvas-voice); font-weight: var(--weight-bold); }
-    .clock { position: absolute; left: 16px; bottom: 8px; font-size: var(--font-size-direct-clock); font-weight: var(--weight-bold); letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: var(--shadow-direct-clock); }
+    .clock { position: absolute; left: 16px; bottom: 8px; font-size: var(--font-size-direct-clock); font-weight: var(--weight-bold); letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: var(--shadow-direct-clock); } .clock small { display: block; font-size: var(--font-size-13); font-weight: var(--weight-medium); letter-spacing: 0; }
     .foot { display: flex; align-items: center; gap: 8px; padding: 10px 3px 0; font-size: var(--font-size-15); font-weight: var(--weight-medium); }
     .foot .cut { flex: 1; }
     .bad, .old { margin-top: 4px; font-size: var(--font-size-13); }
@@ -120,7 +120,7 @@ export class DirectCard extends DeskPart {
           ${this.#shows(shown, busy)}
           ${weave ? html`<awiw-canvas-weave .desk=${desk} .card=${card} .since=${busy || this.unfolding ? this.#since : ''} .usual=${desk.view.usualSeconds(card)} .words=${busy || this.unfolding ? weavesWords(desk, card) : ''}></awiw-canvas-weave>` : ''}
           ${desk.board!.short?.film === card.id && shown && !busy ? html`<button type="button" class="play" aria-label=${shortWords('play')} title=${shortWords('play')} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${(event: Event) => { event.stopPropagation(); desk.playing = card.id; desk.paint(); }}>${ICON.play}</button>` : ''}
-          ${busy ? html`<span class="clock">${this.#since ? html`<awiw-canvas-since .from=${this.#since}></awiw-canvas-since>` : html`<small>${say('waits')}</small>`}</span>` : ''}</div></div>
+          ${busy ? html`<span class="clock">${this.#since ? html`<awiw-canvas-since .from=${this.#since}></awiw-canvas-since>${own?.doing ? html`<small>${say('doing.' + own.doing)}</small>` : ''}` : html`<small>${say('waits')}</small>`}</span>` : ''}</div></div>
       <div class="foot">${holds || kindOf(card) === 'join' || !model.choice ? '' : modelDot(model.choice)}<span class="cut" data-name>${nameOf(desk, card)}</span></div>
       ${own?.status === 'failed' ? html`<div class="bad">${own.error}</div>` : note && (busy || note.takeId === desk.board!.shown?.[card.id]) ? html`<div class="why">${note.why}${busy ? html` — ${shortWords('offAgain')}` : ''}</div>` : !busy && outOfDate(desk, card) ? html`<div class="old">${say('stale')}<button type="button" @click=${this.#again}>${say('staleAgain')}</button></div>` : ''}
       ${holds || !(kindOf(card) in DIRECT_ROLES) ? '' : html`<button type="button" class="port in" data-port="in" aria-label=${tr('addInput')}>+</button>`}<button type="button" class="port" data-port="out" aria-label=${tr('addNext')}>+</button>`;

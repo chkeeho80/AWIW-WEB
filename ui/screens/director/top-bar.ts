@@ -119,7 +119,7 @@ export class CanvasTopBar extends DeskPart {
   }
   render() {
     const { desk } = this, { board, boards } = desk, state = board?.state, cards = board?.nodes.length || 0, limit = board?.limits?.cards || 0;
-    const status = boards.saveError ? tr('notSaved', { reason: boards.saveError }) : boards.error || (boards.loading ? tr('loading') : state?.active ? tr('statusMaking', { waiting: state.queued?.length || 0 }) : '');
+    const status = boards.saveError ? tr('notSaved', { reason: boards.saveError }) : boards.error || (boards.loading ? tr('loading') : state?.active ? tr(state.queued?.length ? 'statusWaiting' : 'statusMaking', { waiting: state.queued?.length }) : '');
     return html`<div class="side"><div class="anchor"><button type="button" class="btn name" aria-expanded=${desk.boardsOpen} @click=${this.#open}><span class="cut">${board?.name || tr('canvas')}</span> ▾</button>${desk.boardsOpen ? this.#list() : ''}</div>
         ${board?.story ? html`<a class="story" href="#director/stories?story=${encodeURIComponent(board.story.storyId)}" title=${tr('storyLinkHint')}>${tr('storyLink')}</a>` : ''}
         <span class="soft ${boards.saveError || boards.error ? 'bad' : ''}" role="status">${status}</span>

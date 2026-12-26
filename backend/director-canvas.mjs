@@ -21,6 +21,7 @@ import { lineLanguage } from '../shared/spoken-lines.js';
 import { createCanvasShorts } from './canvas-short.mjs';
 import { cleanDirectNode, cleanDirectWire, createDirectMaking, madeRows, takesInUse, takesPassed, dropTakes, chooseTake, chosenTake, backToTake, keepTakes } from './canvas-direct.mjs';
 import { describeDirect, putSteps, readSteps } from './canvas-direct-steps.mjs';
+import { createCardEnglish } from './canvas-direct-english.mjs';
 import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES, CANVAS_PRESET_PICTURE_TAKES, CANVAS_PRESET_FACE_TRIES } from './director-canvas-presets.mjs';
 import { joinClips, blendedStart, probeClip, runFfmpeg, clipLevel, levelGains, loudness, SOUND_LOUDNESS, closeToLine, cutCaptions, cutTones } from './director-canvas-join.mjs';
 import { CANVAS_SYMPTOMS, CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
@@ -2234,10 +2235,11 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     if (restarted) OTHER_MODELS.delete(env);
     return { ...seen, ...also, restarted, ...(why ? { notRestarted: why } : {}), ...(after !== null ? { ramFreeAfterGB: after } : {}) }; }
   /** Makes room for a video model before it is loaded, or goes on with the one that still is. */
-  async function readyForVideo(env, loadedAs, seconds) {
+  async function readyForVideo(env, loadedAs, seconds, begins = null) {
     const sameModel = VIDEO_LAST_MODEL.get(env) === loadedAs && !OTHER_MODELS.has(env) && VIDEO_KEPT.has(env), tooLong = sameModel && seconds > CANVAS_KEPT_MAX_SECONDS, keepable = sameModel && !tooLong;
     const ramNow = keepable && typeof memoryOf === 'function' ? await memoryOf(env).then(now => Number.isFinite(now?.ramFree) ? now.ramFree / 2 ** 30 : null, () => null) : null;
     const kept = keepable && !(ramNow !== null && ramNow < CANVAS_KEPT_RAM_GB), shortOfRam = keepable && !kept;
+    if (!kept) await begins?.();
     if (!kept && typeof releaseMemory === 'function') { await Promise.resolve(releaseMemory(env, 'room for the video model')).catch(() => {}); if (VIDEO_LAST_MODEL.get(env) && VIDEO_LAST_MODEL.get(env) !== loadedAs) { await delay(Math.min(3000, pollMs * 2)); await Promise.resolve(releaseMemory(env, 'room for the video model')).catch(() => {}); } }
     // Freed in-process, the RAM did not always come back: loading the video model then crashed ComfyUI (access violation,
     // 0xC0000005). With less free RAM than a video model needs, ComfyUI is restarted first; what was free is noted on the take.
@@ -2736,8 +2738,10 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
       return sourceId(await videoSource(board.environmentId, { dataUrl: 'data:video/mp4;base64,' + bytes.toString('base64'), mediaType: 'video', name: 'Canvas movement.mp4' })); });
   }
   /** Makes a planned video: room is made for its model first, as for every video of a canvas. */
+  /** What a card being made is at before its model begins, told on it: its words are put into English, or room is made for the video model. */
+  const doing = (id, nodeId, what) => update(id, next => { const row = next.results[nodeId]; if (row?.status !== 'running' || (row.doing || '') === what) return; if (what) row.doing = what; else delete row.doing; });
   async function videoByHand(board, settings, plan, job) {
-    const env = board.environmentId, memory = await readyForVideo(env, plan.loadedAs, plan.frames / plan.fps);
+    const env = board.environmentId, memory = await readyForVideo(env, plan.loadedAs, plan.frames / plan.fps, () => doing(board.id, job.nodeId, 'room')); await doing(board.id, job.nodeId, '');
     try { const started = await videoGenerate(env, { settings, ...binding(board) }), promptId = started?.prompt_id || started?.job?.promptId; if (!ID.test(promptId || '')) throw fail(502, 'The video could not be started.'); mark(job, promptId);
       let done = await wait(() => videoJob(env, promptId), null, job.controller.signal, 45 * 60000, () => stopPrompt(env, promptId)), index = fileIndex(done, /\.(mp4|webm|mov)$/i);
       for (let look = 0; index < 0 && look < 5 && !job.controller.signal.aborted; look += 1) { await delay(Math.max(1000, pollMs)); done = await videoJob(env, promptId).catch(() => done); index = fileIndex(done, /\.(mp4|webm|mov)$/i); }
@@ -2800,7 +2804,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     catch (error) { throw error?.name === 'AbortError' ? fail(499, 'Stopped.', 'canvas_stopped') : error; }
     finally { await rm(work, { recursive: true, force: true }).catch(() => {}); }
   }
-  const direct = createDirectMaking({ film: filmByHand, ownVoice: async card => { const file = card.characterId && await ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: musicByHand, speech: speechByHand, linesHeard, owned, update, media: canvasMedia, mark, wait, fileIndex, seed, binding, now: stamp, newId: randomUUID, enlarged: upscaled, making: (id, nodeId) => making(id, nodeId),
+  const direct = createDirectMaking({ doing, inEnglish: createCardEnglish({ ask: ai?.ask }), film: filmByHand, ownVoice: async card => { const file = card.characterId && await ownVoice(card.characterId); return file ? { kind: 'audio', key: `own:${card.characterId}:${file.stamp}`, ownVoice: file } : null; }, music: musicByHand, speech: speechByHand, linesHeard, owned, update, media: canvasMedia, mark, wait, fileIndex, seed, binding, now: stamp, newId: randomUUID, enlarged: upscaled, making: (id, nodeId) => making(id, nodeId),
     facts: async (board, item) => item.kind === 'image' ? { size: await sizeOf(board, item) || canvasImageSize(await readAsset(item.assetId)) } : await factsOf(board, item) || {},
     videoRecipes: async env => (await videoCatalog(env)).recipes || [], videoPreset: async id => typeof videoModelPreset === 'function' ? videoModelPreset(id) : null, videoSource: handToVideo, video: videoByHand, motion: motionByHand,
     source: forEdit, sizeOf: (board, item) => sizeOf(board, item).catch(() => null), whole: async (board, item) => 'data:image/png;base64,' + canvasWhitePng(...await sizeOf(board, item.assetId ? { ...item, assetId: undefined, size: canvasImageSize(await readAsset(item.assetId)) } : item)).toString('base64'),

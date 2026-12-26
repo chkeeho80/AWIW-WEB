@@ -44,7 +44,7 @@ export type Take = {
   /** What made a video, what was noticed of a sound, and when each of its lines is heard (null: not found). */
   /** The direction as it was put into English for the model. */
   english?: string;
-  maker?: string; note?: 'cut' | 'music'; lines?: ([number, number] | null)[];
+  maker?: string; note?: 'cut' | 'music' | 'korean'; lines?: ([number, number] | null)[];
   /** A face still to choose from; the bodies made for a face, and the one that goes with it. */
   fresh?: boolean; bodies?: Record<string, { promptId: string; index: number; size?: Size }>; build?: string;
   /** What a film was joined of, in its order. */
@@ -67,7 +67,7 @@ type Drawn = { name: string; look?: string; lookFile?: string; angle?: number; c
 export type Step = { label?: string; fileId?: string; assetId?: string; promptId?: string; index?: number };
 type Candidate = { assetId: string; model?: string };
 export type Result = {
-  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number;
+  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'room'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number;
   at?: string; placedAt?: string; earlier?: boolean; seconds?: number; took?: number; takes?: number; cut?: boolean;
   check?: { ok: boolean; note?: string; sees?: string; by?: string };
   sound?: { ok?: boolean; expected?: string; heard?: string; issue?: string; beds?: unknown };
