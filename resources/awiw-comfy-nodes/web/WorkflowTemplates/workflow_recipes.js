@@ -491,7 +491,8 @@ function writeValues(node, values) {
         const widget = node.widgets?.find((candidate) => candidate.name === name);
         if (!widget) throw failure("incompatible_node", `${node.type} is missing its ${name} control. Update the AWIW nodes and reload the canvas.`);
         const choices = widget.options?.values;
-        if (value !== "" && Array.isArray(choices) && choices.length
+        // (preset_id only remembers where the files came from: any name may stand there.)
+        if (value !== "" && name !== "preset_id" && Array.isArray(choices) && choices.length
             && !choices.some((choice) => (typeof choice === "object" ? choice?.value : choice) === value)) {
             throw failure("incompatible_node", `${node.type} does not support the required ${name} value. Refresh the model catalog or update ComfyUI and reload the canvas.`);
         }

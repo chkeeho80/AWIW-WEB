@@ -572,8 +572,8 @@
     },
     {
       "path": "web/LoRAStudio/lora_transfer.js",
-      "bytes": 7696,
-      "sha256": "046f5859afb94ccd3c8ce21d0841737902050afc2d44308ee43a306077a2490b"
+      "bytes": 8002,
+      "sha256": "181abe99625dc92a67738fdff799ba3d28fc53cb5902ff631f448b6e473bf694"
     },
     {
       "path": "web/ModelStudio/model_studio.js",
@@ -687,8 +687,8 @@
     },
     {
       "path": "web/WorkflowTemplates/workflow_recipes.js",
-      "bytes": 55691,
-      "sha256": "219ae788837449c03907ea953bdd51796851015d52cb53825aa8bba88f093f9e"
+      "bytes": 55806,
+      "sha256": "96f9c52b108fca134310cd04e020a3ab0f6daca451e5036c9ec1905365ce9d68"
     },
     {
       "path": "web/WorkflowTemplates/workflow_templates.js",

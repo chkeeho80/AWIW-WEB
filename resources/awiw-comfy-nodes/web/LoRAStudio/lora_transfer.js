@@ -7,10 +7,12 @@ import { MAX_ROWS, MAX_TRIGGER_LENGTH, MAX_TRIGGER_WORDS, nameKey, NODE_ID, pars
 
 const targetIds = new WeakMap();
 const text = (value) => String(value ?? "");
-let context = null, revision = 0, configuring = false;
+let context = null, revision = 0, configuring = false, opened;
+// The app may ask while ComfyUI is still starting: what it is told then would be about a graph that is replaced a moment later.
+const started = new Promise((resolve) => { opened = resolve; });
 
 export const workflowOpening = () => { revision += 1; configuring = true; };
-export const workflowOpened = () => { configuring = false; };
+export const workflowOpened = () => { configuring = false; opened(); };
 
 
 function currentContext(app) {
@@ -36,7 +38,8 @@ function records({ root }) {
 }
 
 
-export function discover(app) {
+export async function discover(app) {
+    await Promise.race([started, new Promise((resolve) => setTimeout(resolve, 8000))]);
     const now = currentContext(app);
     return {
         workflowToken: now.token,

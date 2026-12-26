@@ -216,10 +216,11 @@ function checkValue(type, name, spec, value) {
   const choices = choicesOf(spec);
   if (Array.isArray(choices)) {
     // Model Studio deliberately serializes unused component selectors empty;
-    // its native mode-aware validator accepts these even if not in the menu.
-    const unusedModelSlot = type === `${PREFIX}ModelStudio` && value === '' &&
-      ['checkpoint_name', 'diffusion_name', 'clip_name1', 'clip_name2', 'vae_name', 'secondary_diffusion_name'].includes(name);
-    if (!unusedModelSlot && !choices.includes(value)) throw fail('incompatible_node', `${type}: ${name} is not supported by the connected ComfyUI.`);
+    // its native mode-aware validator accepts these even if not in the menu,
+    // and its preset_id only remembers where the files came from.
+    const free = type === `${PREFIX}ModelStudio` && (name === 'preset_id' || value === '' &&
+      ['checkpoint_name', 'diffusion_name', 'clip_name1', 'clip_name2', 'vae_name', 'secondary_diffusion_name'].includes(name));
+    if (!free && !choices.includes(value)) throw fail('incompatible_node', `${type}: ${name} is not supported by the connected ComfyUI.`);
   } else if (kind === 'STRING' && typeof value !== 'string' || kind === 'BOOLEAN' && typeof value !== 'boolean') {
     throw fail('incompatible_node', `${type}: ${name} has an invalid value.`);
   } else if (kind === 'INT' || kind === 'FLOAT') {
