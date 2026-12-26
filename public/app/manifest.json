@@ -3509,11 +3509,11 @@
     },
     {
       "path": "ui/screens/side-menu/machine-style.ts",
-      "sha256": "4d872d56a8758f914c01f2f3ca004ffc0418450381947ddd63151c6951636d26"
+      "sha256": "d832ab3d611d996d44989c0b8a82f1442b309b22487eb86eb628ced846be5e17"
     },
     {
       "path": "ui/screens/side-menu/machine.ts",
-      "sha256": "48440264813525ce6759e6f91487bfcef05880163445294881d8be92140aa548"
+      "sha256": "a19042fa2de78c78d7285e1f168ae08be141c4b13b0f9c36132f1835d326c84c"
     },
     {
       "path": "ui/screens/side-menu/menu-style.ts",
@@ -3599,8 +3599,8 @@
   "outputs": [
     {
       "path": "public/app/app.js",
-      "size": 252520,
-      "sha256": "b4f70b13b2ce4a6591e3211f5d44aca3bd0882c3a7a405c36cd614bd2c320718"
+      "size": 253157,
+      "sha256": "1445a106ab1d1a97594bccd986efe28b43ff259c8ea31a1a00a12ce74bc5445c"
     },
     {
       "path": "public/app/chunks/asset-picker-DXYPPY65.js",

@@ -52,8 +52,11 @@ export const machineStyles = [glass, css`
     & .pc:focus-visible { outline: none; }
     & .pc:focus-visible .ring { outline: var(--focus-outline); border-radius: 50%; }
   }
-  .beat { position: absolute; left: 38px; top: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); box-shadow: var(--shadow-menu-dot); pointer-events: none; animation: beat 1.6s ease-in-out infinite; }
-  @keyframes beat { 50% { opacity: .35; } }
+  /* While work runs a light goes round the edge: strokes of six lengths with one head, so the tail fades. */
+  .round { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  .round.is-shown { opacity: 1; }
+  .round rect { x: 1px; y: 1px; width: calc(100% - 2px); height: calc(100% - 2px); rx: calc(var(--radius-menu) - 1px); fill: none; stroke: var(--color-accent); stroke-width: 1.5; stroke-opacity: .24; stroke-dasharray: var(--tail) calc(100px - var(--tail)); stroke-dashoffset: var(--tail); animation: round 3.2s linear infinite; }
+  @keyframes round { to { stroke-dashoffset: calc(var(--tail) - 100px); } }
 
   /* ---------- the drawer: one under the other ---------- */
   :host([narrow]) {
@@ -63,5 +66,6 @@ export const machineStyles = [glass, css`
     & .details { grid-column: 1 / -1; margin-top: 8px; }
   }
 
-  :host-context([data-motion=reduced]) :is(.island, .used, .beat) { transition: none; animation: none; }
+  :host-context([data-motion=reduced]) :is(.island, .used, .round, .round rect) { transition: none; animation: none; }
+  :host-context([data-motion=reduced]) .round rect { stroke-dasharray: none; stroke-opacity: .07; }
 `];
