@@ -6,6 +6,8 @@ import { styleMap } from 'lit/directives/style-map.js';
 import { koEn } from '../../../shared/i18n.js';
 import { activeWork } from '../../data/active-work.ts';
 import { appUpdates } from '../../data/app-updates.ts';
+import { environmentList, environmentOnShow } from '../../data/comfy-environments.ts';
+import { comfyReleaseOf, comfyReleaseSeen } from '../../data/comfy-release.ts';
 import { base, deepFocus } from '../../parts/base.ts';
 import { zoomOf } from '../../parts/side-menu.ts';
 import { Gear } from './gear.ts';
@@ -40,7 +42,7 @@ const isNarrow = () => document.documentElement.dataset.uiViewport === 'mobile';
 export class SideMenu extends LitElement {
   static styles = [base, menuStyles];
   static properties = { sections: { attribute: false }, tools: { attribute: false }, open: { type: Boolean, reflect: true }, narrow: { type: Boolean, reflect: true },
-    beside: { state: true }, working: { state: true }, newer: { state: true } };
+    beside: { state: true }, working: { state: true }, newer: { state: true }, newerComfy: { state: true }, comfySeen: { state: true } };
   declare sections: MenuItem[];
   /** Records and Settings, under the line. */
   declare tools: MenuItem[];
@@ -51,6 +53,11 @@ export class SideMenu extends LitElement {
   declare private working: boolean;
   /** A new AWIW version waits. */
   declare private newer: boolean;
+  /** The newer ComfyUI version that is out ('' = none), and whether the updates screen was opened for it. */
+  declare private newerComfy: string;
+  declare private comfySeen: boolean;
+  private comfyId = '';
+  private stopComfy?: () => void;
   private stops: (() => void)[] = [];
   private hiding = 0;
   private lit = false;
@@ -59,7 +66,7 @@ export class SideMenu extends LitElement {
   constructor() {
     super();
     this.sections = []; this.tools = []; this.open = false; this.narrow = isNarrow();
-    this.beside = null; this.working = false; this.newer = false;
+    this.beside = null; this.working = false; this.newer = false; this.newerComfy = ''; this.comfySeen = false;
   }
   connectedCallback() {
     super.connectedCallback();
@@ -68,13 +75,24 @@ export class SideMenu extends LitElement {
     this.stops = [
       activeWork.subscribe(work => { this.working = !!work?.primary; }),
       appUpdates.subscribe(({ data }) => { this.newer = data?.available === true; }),
+      environmentList.subscribe(this.followComfy),
     ];
   }
+  /** The mark speaks of the ComfyUI on show. */
+  private followComfy = () => {
+    const id = environmentOnShow()?.id ?? '';
+    if (id === this.comfyId) return;
+    this.stopComfy?.(); this.comfyId = id; this.newerComfy = '';
+    this.stopComfy = id ? comfyReleaseOf(id).subscribe(({ data }) => {
+      this.newerComfy = data?.available && data.latest || ''; this.comfySeen = comfyReleaseSeen() === this.newerComfy;
+    }) : undefined;
+  };
   disconnectedCallback() {
     super.disconnectedCallback();
     window.removeEventListener('awiw:uiscalechange', this.resized);
     document.removeEventListener('keydown', this.keys);
     for (const stop of this.stops) stop();
+    this.stopComfy?.(); this.stopComfy = undefined; this.comfyId = '';
     clearTimeout(this.hiding); this.gear.stop();
   }
 
@@ -170,9 +188,10 @@ export class SideMenu extends LitElement {
         @focus=${(event: Event) => this.show(event, item.name)} @blur=${this.hideSoon}
         @pointerenter=${(event: Event) => this.show(event, item.name)} @pointerleave=${this.hideSoon}>
         ${this.icon(item.icon)}${this.narrow ? item.name : nothing}${item.waiting ? html`<span class="new" aria-hidden="true"></span>` : nothing}</button>`;
-    const waiting = item.id === 'settings' && this.newer;
-    const name = waiting ? `${item.name} · ${koEn('AWIW 새 버전이 있습니다', 'AWIW update available')}` : item.name;
-    const href = waiting ? '#settings/updates' : item.href!, turn = (pointed: boolean) => { if (item.id === 'settings') this.turnGear(pointed); };
+    const own = item.id === 'settings' && this.newer, comfy = item.id === 'comfy' && this.newerComfy && !this.comfySeen, waiting = own || comfy;
+    const name = own ? `${item.name} · ${koEn('AWIW 새 버전이 있습니다', 'AWIW update available')}`
+      : comfy ? `${item.name} · ${koEn(`새 버전 ${this.newerComfy}`, `${this.newerComfy} is out`)}` : item.name;
+    const href = own ? '#settings/updates' : item.href!, turn = (pointed: boolean) => { if (item.id === 'settings') this.turnGear(pointed); };
     return html`${item.caption ? html`<p class="caption" role="presentation">${this.narrow ? item.caption : nothing}</p>` : nothing}
       <a class="item" data-id=${item.id} href=${href} part=${item.current ? 'current' : nothing} aria-label=${name} aria-current=${item.current ? 'page' : nothing}
         @click=${(event: MouseEvent) => this.go(event, href)} @focus=${(event: Event) => this.show(event, name, item.pages)} @blur=${this.hideSoon}
@@ -205,6 +224,6 @@ export class SideMenu extends LitElement {
       </div>
       ${beside ? html`<nav class="beside glass" popover="manual" aria-label=${beside.name} @pointerenter=${() => clearTimeout(this.hiding)} @pointerleave=${this.hideSoon}>
         <p>${beside.name}${beside.key ? html`<kbd>${beside.key}</kbd>` : nothing}</p>
-        ${beside.pages.map(page => html`<a href=${page.href} aria-current=${page.current ? 'page' : nothing} @click=${this.hide}>${page.name}</a>`)}</nav>` : nothing}`;
+        ${beside.pages.map(page => html`<a href=${page.href} aria-current=${page.current ? 'page' : nothing} @click=${this.hide}>${page.name}${this.newerComfy && page.href.endsWith('comfy/updates') ? html`<small>${this.newerComfy}</small>` : nothing}</a>`)}</nav>` : nothing}`;
   }
 }

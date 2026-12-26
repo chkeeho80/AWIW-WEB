@@ -5,7 +5,7 @@ const queryValue = (query, key) => query?.get ? query.get(key) : query?.[key];
 // admission, environment validation, review tokens, locks and persistence.
 export function createComfyManagementHttpHandler({ operations, assertAvailable, assertEnvironment }) {
   return async function handle({ method, path, query, body = {} }) {
-    if (/^\/api\/comfy\/environments\/[^/]+\/(?:management|jobs|review|apply|diagnostic|registry|update-check|cancel-job|nodes|recovery-backups)(?:\/|$)/.test(path)) assertAvailable();
+    if (/^\/api\/comfy\/environments\/[^/]+\/(?:management|jobs|review|apply|diagnostic|registry|release|update-check|cancel-job|nodes|recovery-backups)(?:\/|$)/.test(path)) assertAvailable();
     const changes = path.match(/^\/api\/comfy\/environments\/([^/]+)\/nodes\/([^/]+)\/changes$/);
     if (changes) {
       if (method !== 'GET') { await assertEnvironment(changes[1]); throw fail(405, 'Use GET to read installed custom-node changes.'); }
@@ -39,7 +39,7 @@ export function createComfyManagementHttpHandler({ operations, assertAvailable, 
     if (detail && method === 'GET') return { data: await operations.getRegistryPackage(detail[1], {
       packageId: decodeURIComponent(detail[2]), version: detail[3] ? decodeURIComponent(detail[3]) : undefined,
     }) };
-    const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/(management|jobs|review|apply|diagnostic|registry|update-check|cancel-job)$/);
+    const match = path.match(/^\/api\/comfy\/environments\/([^/]+)\/(management|jobs|review|apply|diagnostic|registry|release|update-check|cancel-job)$/);
     if (!match) return null;
     // Environment IDs keep the existing path semantics. Only Registry IDs and
     // versions above are URL-decoded, as they were before this adapter split.
@@ -47,6 +47,7 @@ export function createComfyManagementHttpHandler({ operations, assertAvailable, 
     const readOptions = queryValue(query, 'includeCompletedOutput') === '0' ? { includeCompletedOutput: false } : {};
     if (action === 'management' && method === 'GET') return { data: await operations.getInventory(id, readOptions) };
     if (action === 'jobs' && method === 'GET') return { data: await operations.getJobs(id, readOptions) };
+    if (action === 'release' && method === 'GET') return { data: await operations.getRelease(id) };
     if (action === 'update-check' && method === 'POST') return { data: await operations.checkUpdates(id) };
     if (action === 'review' && method === 'POST') return { data: await operations.reviewAction(id, body) };
     if (action === 'apply' && method === 'POST') return { status: 202, data: await operations.applyAction(id, body) };

@@ -6,6 +6,7 @@
 // Rebuilt from src/comfy-manager.js and -layout.js (updates parts, 2026-12-20).
 import { getLocale } from '../../../shared/i18n.js';
 import { LitElement, html, nothing } from 'lit';
+import { comfyReleaseOf, sawComfyRelease } from '../../data/comfy-release.ts';
 import { apply, cancelJob, checkUpdates, managementJobsOf, managementOf, pruneBackups, recoveryBackupsOf, review } from '../../data/comfy-management.ts';
 import { nodePackOf } from '../../data/comfy-node-pack.ts';
 import type { ManagementJob, ManagementOperation, ManagementPlan, ManagementReply, RecoveryBackups } from '../../data/comfy-types.ts';
@@ -63,6 +64,8 @@ export class ComfyUpdates extends LitElement {
   private leave = new AbortController();
   private stops: (() => void)[] = [];
   private clock = 0;
+  /** The newer version that was already looked up by itself on this visit. */
+  private lookedFor = '';
 
   constructor() {
     super();
@@ -81,13 +84,15 @@ export class ComfyUpdates extends LitElement {
       managementOf(id).subscribe(value => {
         this.management = value as Reading<Data>;
         if (value.data) { this.operation = value.data.operation ?? this.operation; if (value.data.jobs) this.jobs = value.data.jobs; }
+        this.meetRelease(id);
       }),
+      comfyReleaseOf(id).subscribe(() => this.meetRelease(id)),
       managementJobsOf(id).subscribe(({ data, error }) => {
         this.jobsError = Boolean(error);
         if (!data) return;
         const next = data.jobs ?? [];
         // A job that ended since the last list: the installation is read again once nothing is running.
-        if (jobsFinished(this.jobs, next) && !next.some(active)) managementOf(id).nudge();
+        if (jobsFinished(this.jobs, next) && !next.some(active)) { managementOf(id).nudge(); comfyReleaseOf(id).nudge(); }
         this.jobs = next; if (data.operation) this.operation = data.operation;
       }),
       nodePackOf(id).subscribe(({ data }) => { this.pack = data; }),
@@ -118,6 +123,16 @@ export class ComfyUpdates extends LitElement {
     try { await work(signal); } catch (error) {
       if (!signal.aborted && !isAbort(error)) this.failure = failureOf(error).message || tr('error');
     } finally { if (!signal.aborted) this.busy = ''; }
+  }
+
+  /** A newer version the last check does not know yet: look once, so the screen shows it without a press. */
+  private meetRelease(id: string) {
+    const latest = comfyReleaseOf(id).get().data, known = this.management.data;
+    if (!latest?.available || !latest.latest || !known || this.lookedFor === latest.latest) return;
+    if (this.busy || !canReview(this.op)) return;
+    this.lookedFor = latest.latest;
+    sawComfyRelease(id, latest.latest);
+    if (updateRows(known as Data).latestCore !== latest.latest) this.check();
   }
 
   private check() {

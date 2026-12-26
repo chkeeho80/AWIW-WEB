@@ -110,6 +110,12 @@ function job(value, environmentId) {
     'canCancel', 'cancelRequested', 'hasError', 'recovery', 'stage']);
 }
 
+export function managementRelease(value) {
+  if (!opaqueId(value?.environmentId) || !literalVersion(value.installedVersion) || !literalVersion(value.latestVersion)
+    || typeof value.updateAvailable !== 'boolean') invalid();
+  return fields(value, ['environmentId', 'installedVersion', 'latestVersion', 'updateAvailable']);
+}
+
 export function managementJobs(value, input = {}) {
   if (value?.environmentId !== input.environmentId || !opaqueId(value.environmentId)
     || value.retainedLimit !== 40 || !Array.isArray(value.jobs) || value.jobs.length > 40) invalid();

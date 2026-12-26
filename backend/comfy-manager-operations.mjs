@@ -129,6 +129,25 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     const [node, value] = await Promise.all([json(prefix), json(prefix + '/versions')]);
     return { node, versions: (Array.isArray(value) ? value : value.versions || []).filter(item => VERSION.test(item.version)).sort((a, b) => compare(b.version, a.version)).slice(0, 300) };
   }
+  /** The newest official stable version. `kept` answers from the last good read of six hours, and after a failed one waits ten minutes. */
+  let known = null;
+  async function latestRelease({ kept = false } = {}) {
+    if (kept && known && Date.now() < known.until) { if (known.error) throw known.error; return known.release; }
+    try {
+      const release = await json('https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest');
+      if (release.draft || release.prerelease || !/^v?\d+\.\d+\.\d+$/.test(release.tag_name || '')) throw fail(502, 'The official stable release response is invalid.');
+      known = { release, until: Date.now() + 6 * 60 * 60_000 };
+      return release;
+    } catch (error) { known = { error, until: Date.now() + 10 * 60_000 }; throw error; }
+  }
+  const coreVersion = async root => { try { return (await readFile(join(root, 'comfyui_version.py'), 'utf8')).match(/__version__\s*=\s*['"]([^'"]+)/)?.[1] || null; } catch { return null; /* Git-only installation. */ } };
+  /** Only the core's version against the official one: no folders, packages or Git are read. */
+  async function release(env) {
+    const installed = env.root ? await coreVersion(await rootFor(env)) : null;
+    if (!installed || !VERSION.test(installed)) return { installed, latest: null, available: false };
+    const latest = (await latestRelease({ kept: true })).tag_name.replace(/^v/, '');
+    return { installed, latest, available: compare(latest, installed) > 0 };
+  }
   async function inventory(env) {
     const root = await rootFor(env), base = join(root, 'custom_nodes'), nodes = [];
     for (const prefix of ['', '.disabled/']) {
@@ -149,7 +168,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     const duplicates = new Set(nodes.filter((node, i) => nodes.some((other, j) => i !== j && other.name.toLowerCase() === node.name.toLowerCase())).map(node => node.name.toLowerCase()));
     for (const node of nodes) { node.conflict = duplicates.has(node.name.toLowerCase()); if (node.conflict) node.capabilities.canEnable = false; }
     nodes.sort((a, b) => a.name.localeCompare(b.name));
-    let version = null; try { version = (await readFile(join(root, 'comfyui_version.py'), 'utf8')).match(/__version__\s*=\s*['"]([^'"]+)/)?.[1] || null; } catch { /* Git-only installation. */ }
+    const version = await coreVersion(root);
     const components = [];
     for (const node of nodes) if (/manager|sageattention/i.test(node.name)) components.push({ name: node.name, version: node.version || node.head?.slice(0, 12) || null, status: node.disabled ? 'disabled' : 'installed', updateMode: node.git ? 'node-update' : 'inspect' });
     // Read distribution directory names without importing packages or starting
@@ -172,8 +191,7 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
     const data = await inventory(env), rows = [];
     async function coreCheck() {
       try {
-        const release = await json('https://api.github.com/repos/Comfy-Org/ComfyUI/releases/latest');
-        if (release.draft || release.prerelease || !/^v?\d+\.\d+\.\d+$/.test(release.tag_name || '')) throw fail(502, 'The official stable release response is invalid.');
+        const release = await latestRelease();
         const current = data.core.version, latest = release.tag_name.replace(/^v/, '');
         const row = { id: 'core', name: 'ComfyUI', installed: current || data.core.head?.slice(0, 12) || null, localHead: data.core.head, latest, latestVersion: latest, latestRevision: null, releaseTag: release.tag_name, releaseUrl: release.html_url, availability: current && VERSION.test(current) ? compare(latest, current) > 0 ? 'available' : compare(latest, current) === 0 ? 'current' : 'ahead' : 'unknown' };
         return projectUpdateRow(row, data.core, true);
@@ -418,5 +436,5 @@ export function createComfyManagerOperations({ git, repoInfo, repositoryUrl, roo
       throw error;
     }
   }
-  return { inventory, check, registry, review, execute, async search(query) { if (typeof query !== 'string' || query.trim().length < 2 || query.length > 200) throw fail(400, 'Enter between 2 and 200 search characters.'); return json('https://api.comfy.org/nodes/search?' + new URLSearchParams({ page: '1', limit: '30', search: query.trim(), include_banned: 'false' })); } };
+  return { inventory, check, release, registry, review, execute, async search(query) { if (typeof query !== 'string' || query.trim().length < 2 || query.length > 200) throw fail(400, 'Enter between 2 and 200 search characters.'); return json('https://api.comfy.org/nodes/search?' + new URLSearchParams({ page: '1', limit: '30', search: query.trim(), include_banned: 'false' })); } };
 }

@@ -49,6 +49,7 @@ export const menuStyles = [glass, css`
   .beside p { display: flex; align-items: baseline; gap: 14px; margin: 0; padding: 2px 22px 6px 20px; font-size: var(--font-size-14-5); white-space: nowrap; }
   .beside p:only-child { padding-bottom: 2px; }
   .beside a { display: flex; align-items: center; height: 32px; padding: 0 22px 0 20px; color: var(--color-menu-page); white-space: nowrap; transition: color .14s, translate .16s ease-out; }
+  .beside small { margin-left: auto; padding-left: 14px; color: var(--color-accent); font-size: var(--font-size-13); }
   .beside a:hover { color: var(--color-ink); translate: 3px 0; }
   .beside a[aria-current] { color: var(--color-ink); }
   @keyframes out { from { opacity: 0; translate: -8px 0; } }

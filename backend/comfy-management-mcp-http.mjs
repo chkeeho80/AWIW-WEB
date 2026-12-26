@@ -71,6 +71,11 @@ export function createComfyManagementMcpHttpHandler({ operations, assertAvailabl
         const value = await read(() => operations.getInventory(environmentId, { includeCompletedOutput: false }), signal);
         return { data: comfyManagementInventorySummary(value, environmentId, options) };
       }
+      if (action === 'release') {
+        queryValues(query, []);
+        const value = await read(() => operations.getRelease(environmentId), signal);
+        return { data: { environmentId, installedVersion: value.installed, latestVersion: value.latest, updateAvailable: value.available } };
+      }
       if (action === 'jobs') {
         const values = queryValues(query, ['status']), status = values.get('status') ?? undefined;
         if (status !== undefined && !statuses.has(status)) throw fail(400, 'Use a supported management job status.');

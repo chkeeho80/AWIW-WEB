@@ -439,6 +439,7 @@ export async function createComfyManagement({ dir, recoveryDir = null, getEnv, s
       const state = await liveOperation(env);
       return { operation: state, runtime: state.runtime, jobs: environmentJobs(env, options) };
     }),
+    getRelease: environmentOperation(env => operations.release(env)),
     checkUpdates: environmentOperation(checkUpdates),
     reviewAction: environmentOperation(review),
     reviewSourceAction: environmentOperation(async (env, body) => {
