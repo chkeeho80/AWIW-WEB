@@ -24,8 +24,9 @@ export async function createComponentsService({dataDir,library,getEnvironment,li
   let job=read('job',null),timer=null,running=null,controller=null,activeScan=null,closed=false,registering=false,dirtyAll=true;
   let closePromise,folderSync;
   const dirtySources=new Set();
-  if(job?.status==='running'){job.status='paused';job.error='The previous operation was interrupted. Resume when ready.';job.updatedAt=stamp();write('job',job);}
-  const publicJob=()=>job?Object.fromEntries(Object.entries(job).filter(([key])=>!['scans','scanIndex','queue','cursor','scanFailed'].includes(key))):null;
+  // Closing the app stops the work only until it opens again; what the person paused stays paused.
+  if(job&&!job.held&&['running','paused'].includes(job.status)){job.status='running';job.error='';job.updatedAt=stamp();write('job',job);}
+  const publicJob=()=>job?Object.fromEntries(Object.entries(job).filter(([key])=>!['scans','scanIndex','queue','cursor','scanFailed','held'].includes(key))):null;
   const save=()=>{if(!job)return;job.updatedAt=stamp();write('job',job);try{onActivity({kind:'component-hash',data:publicJob()});}catch{}};
   function sources(){const roots=library.listComponentRoots(),items=library.listSources();return items.filter(source=>roots.some(root=>root.sourceId===source.id)||source.componentCount>0).map(source=>({...source,modelCount:source.componentCount}));}
   function candidates(sourceIds,roots=[]){
@@ -163,11 +164,11 @@ export async function createComponentsService({dataDir,library,getEnvironment,li
       return{job:begin([],[...new Set(sourceIds)])};
     }
     if(body.action==='pause'){
-      if(job?.status!=='running')throw fail(409,'There is no running component operation.');job.status='paused';controller?.abort();clearTimeout(timer);timer=null;
+      if(job?.status!=='running')throw fail(409,'There is no running component operation.');job.status='paused';job.held=true;controller?.abort();clearTimeout(timer);timer=null;
       if(activeScan)await library.pauseScan(activeScan).catch(error=>{if(error.statusCode!==409)throw error;});await running;save();return{job:publicJob()};
     }
     if(body.action==='resume'){
-      if(job?.status!=='paused')throw fail(409,'There is no paused component operation.');job.status='running';job.error='';dirtyAll=true;save();schedule();return{job:publicJob()};
+      if(job?.status!=='paused')throw fail(409,'There is no paused component operation.');job.status='running';delete job.held;job.error='';dirtyAll=true;save();schedule();return{job:publicJob()};
     }
     throw fail(400,'Unknown component hash action.');
   }
