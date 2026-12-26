@@ -9,6 +9,8 @@ import { probeClip, runFfmpeg } from './director-canvas-join.mjs';
 import { fail } from './app-error.mjs';
 
 const round = value => Math.round(value * 100) / 100;
+// (The aligner takes three minutes at a time: of a longer song it is given this much from where the lines begin, with as many lines as surely fit in it.)
+const SONG_REACH = 170, SONG_FIT = 0.8;
 const SONG_PAD = 1.5, SONG_ALIGN_CALLS = 20, SONG_HEARD = 0.5;
 // Listening for a line that looks too long: stretches of this many seconds, this far apart; at most this many lines of a song.
 // Faster than this many seconds a syllable nobody sings: the line was squeezed in where it is not sung.
@@ -36,11 +38,11 @@ async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear
   let files = 0; const piece = async (from, kind = 'flac', length = 0) => { const out = join(folder, `piece-${files += 1}.${kind}`);
     await runFfmpeg(ffmpegPath, ['-y', ...(from > 0 ? ['-ss', String(round(from))] : []), '-i', input, ...(length > 0 ? ['-t', String(round(length))] : []), '-vn', '-ac', '1', '-af', kind === 'flac' ? `aresample=16000,apad=pad_len=${Math.round(SONG_PAD * 16000)}` : 'aresample=16000', '-c:a', kind === 'flac' ? 'flac' : 'pcm_s16le', out], { signal }); return out; };
   const at = new Array(total).fill(null); let calls = 0, why = null, sections = null, first = 0, start = 0;
-  const attempt = async (file, from, count) => { calls += 1; try { return await align({ inputPath: file, text: words(from, from + count), duration: seconds - start + SONG_PAD, signal }); } catch (error) { if (signal?.aborted) throw error; why ||= error; return null; } };
+  const attempt = async (file, from, count, long) => { calls += 1; try { return await align({ inputPath: file, text: words(from, from + count), duration: long + SONG_PAD, signal }); } catch (error) { if (signal?.aborted) throw error; why ||= error; return null; } };
   const rhythm = () => { const steps = [], lengths = []; at.forEach((line, index) => { if (!line || line.about) return; lengths.push(line.to - line.from); const before = at[index - 1]; if (before && !before.about && line.from - before.from < 20) steps.push(line.from - before.from); }); return { step: median(steps), length: median(lengths) }; };
   while (first < total && calls < SONG_ALIGN_CALLS && start < seconds - 2) {
-    const file = await piece(start), left = total - first; let timed = null, count = left;
-    for (; count >= 1 && calls < SONG_ALIGN_CALLS; count = count > 1 ? Math.ceil(count / 2) : 0) { timed = await attempt(file, first, count); if (timed) break; }
+    const rest = seconds - start, long = Math.min(rest, SONG_REACH), left = total - first, file = await piece(start, 'flac', long < rest ? long : 0); let timed = null, count = long < rest ? Math.max(1, Math.floor(left * long / rest * SONG_FIT)) : left;
+    for (; count >= 1 && calls < SONG_ALIGN_CALLS; count = count > 1 ? Math.ceil(count / 2) : 0) { timed = await attempt(file, first, count, long); if (timed) break; }
     const got = timed ? timed.lines.slice(0, count).map(line => ({ from: inside(line.start + start), to: inside(line.end + start) })) : [];
     if (timed && !first && count === total) sections = timed.sections || [];
     if (timed && count === left) { got.forEach((line, index) => { at[first + index] = line; }); first = total; break; }
