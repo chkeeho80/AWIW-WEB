@@ -84,33 +84,40 @@ const usable=a=>a?.schema_version===1 && ['complete','partial'].includes(a.statu
 
 // Reuse the gallery's trigram index as a bounded shortlist, not as proof.
 // Check uniqueness across both directions before using the file times.
-function candidates(db,excluded,tests,archive) {
+export const archiveSeed=archive=>usable(archive) ? archive.fields.seed.value : null;
+export function seedShortlist(db,excluded,seed) {
   const scope=pairingScope(excluded);
-  const rows=db.prepare(`SELECT i.id,i.signature,i.modified,i.source_id,i.width,i.height,i.file,
+  return db.prepare(`SELECT i.id,i.signature,i.modified,i.source_id,i.width,i.height,i.file,
       EXISTS(SELECT 1 FROM gallery_image_postprocessing p WHERE p.image_id=i.id AND p.signature=i.signature) recorded,
-      length(CAST(i.metadata AS BLOB))+length(CAST(d.relations AS BLOB)) bytes
+      length(CAST(i.metadata AS BLOB)) bytes,d.relations
     FROM gallery_search_fts f CROSS JOIN gallery_search_docs sd ON sd.rowid=f.rowid
     CROSS JOIN images i ON i.id=sd.image_id JOIN sources s ON s.id=i.source_id
     JOIN gallery_relation_documents d ON d.image_id=i.id
     WHERE gallery_search_fts MATCH ? AND sd.revision=? AND ${scope.sql}
       AND NOT EXISTS(SELECT 1 FROM gallery_search_queue q WHERE q.image_id=i.id)
-    LIMIT 33`).all('"'+archive.fields.seed.value+'"',GALLERY_SEARCH_REVISION,...scope.args);
-  if (rows.length>32 || rows.reduce((sum,r)=>sum+r.bytes,0)>8*1024*1024) return [];
-  const fetch=db.prepare(`SELECT i.metadata,d.relations FROM images i JOIN gallery_relation_documents d
-    ON d.image_id=i.id WHERE i.id=? AND i.signature=?`);
+    LIMIT 33`).all('"'+seed+'"',GALLERY_SEARCH_REVISION,...scope.args);
+}
+
+function candidates(db,tests,archive,rows) {
+  if (rows.length>32 || rows.reduce((sum,r)=>sum+r.bytes+Buffer.byteLength(r.relations),0)>8*1024*1024) return [];
+  const fetch=db.prepare('SELECT metadata FROM images WHERE id=? AND signature=?');
   const matches=[];
   for (const row of rows) {
     if (tests.has(revisionKey(row.id,row.signature))) continue;
     const stored=fetch.get(row.id,row.signature);
-    const cached=decodeGalleryMetadata(stored.metadata);
-    const a=generationArchive(cached);
-    if (!usable(a) || !sameArchive(archive,a)) continue;
-    const metadata=normalizeCachedGeneration(cached,{filename:row.file});
-    if (row.recorded || Object.hasOwn(cached.raw,'awiw_postprocessing') || row.width!==a.width || row.height!==a.height || metadata.width!==a.width ||
-        metadata.height!==a.height || metadata.status!=='available') return [];
-    matches.push({row,archive:a,metadata,relations:JSON.parse(stored.relations)});
+    const cached=decodeGalleryMetadata(stored.metadata),found=generationArchive(cached);
+    if (usable(found) && sameArchive(archive,found)) matches.push({row,archive:found,cached});
   }
   return matches;
+}
+
+// Reading a whole graph is the slow part. Only the two files of a pair that
+// already agrees on its archive, sizes and times are read this far.
+function readPart({row,archive,cached}) {
+  const metadata=normalizeCachedGeneration(cached,{filename:row.file});
+  if (row.recorded || Object.hasOwn(cached.raw,'awiw_postprocessing') || row.width!==archive.width || row.height!==archive.height ||
+      metadata.width!==archive.width || metadata.height!==archive.height || metadata.status!=='available') return;
+  return {row,archive,metadata,relations:JSON.parse(row.relations)};
 }
 
 function files(part,reader) {
@@ -122,14 +129,16 @@ function files(part,reader) {
   return ids.size===rows.length ? ids : undefined;
 }
 
-export function productionCandidate({db,id,signature,archive,reader,excluded,tests}) {
+export function productionCandidate({db,id,signature,archive,reader,excluded,tests,rows}) {
   if (!usable(archive) || !tests || excluded.has(id)) return;
-  const pair=candidates(db,excluded,tests,archive);
+  const pair=candidates(db,tests,archive,rows??seedShortlist(db,excluded,archive.fields.seed.value));
   if (pair.length!==2 || !pair.some(p=>p.row.id===id && p.row.signature===signature)) return;
-  const [original,output]=pair.sort((a,b)=>a.row.width-b.row.width);
-  const a=original.row,b=output.row,elapsed=Date.parse(b.modified)-Date.parse(a.modified);
+  pair.sort((a,b)=>a.row.width-b.row.width);
+  const [a,b]=pair.map(p=>p.row),elapsed=Date.parse(b.modified)-Date.parse(a.modified);
   if (a.source_id!==b.source_id || a.width>=b.width || a.height>=b.height ||
       !(elapsed>0 && elapsed<=300000)) return;
+  const [original,output]=pair.map(readPart);
+  if (!original || !output) return;
   // Some archives retain only the original's graph. A second graph, if
   // present, must corroborate it, and neither file may have a separate receipt.
   if (output.metadata.promptGraph && !isDeepStrictEqual(original.metadata.promptGraph,output.metadata.promptGraph)) return;

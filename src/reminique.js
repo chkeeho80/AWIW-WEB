@@ -14,7 +14,7 @@ export const memoryIcon = '<circle cx="6" cy="12" r="2.6"/><circle cx="17" cy="5
 function renderLink(item, esc) {
   const talk = item.kind === 'attachment' || item.kind === 'preview';
   const cards = item.connections || [], single = cards.length === 1 ? cards[0] : null;
-  const filmPath = to => 'director/film?' + new URLSearchParams({ board: item.owner, card: item.anchor, to });
+  const filmPath = to => 'director/canvas?' + new URLSearchParams({ board: item.owner, card: item.anchor, to });
   const cardName = card => (card.earlier ? L('이전 버전 · ', 'Earlier take · ') : '')
     + (card.title || (card.kind === 'image' ? L('그림', 'Picture') : L('영상', 'Video')));
   const path = talk ? 'synavique/chat?' + new URLSearchParams({ room: item.owner, message: item.anchor })
@@ -30,12 +30,12 @@ function renderLink(item, esc) {
     picture: L('그림 카드', 'Picture card'),
   }[item.kind];
   const date = stamp(item.at);
-  const when = !date ? '' : talk ? date : L('영화 수정 ' + date, 'Film edited ' + date);
+  const when = !date ? '' : talk ? date : L('캔버스 수정 ' + date, 'Canvas edited ' + date);
   const text = talk ? item.label : [item.label || role, single && cardName(single)].filter(Boolean).join(' → ');
   const branches = cards.length > 1 ? `<details><summary>${L('연결된 카드 ' + cards.length + '개', cards.length + ' connected cards')}</summary>
     ${cards.map(card => `<a href="#${esc(filmPath(card.id))}">${esc(cardName(card))}</a>`).join('')}</details>` : '';
   return `<div class="rm-source"><a class="rm-link" href="#${esc(path)}" data-source="${talk ? 'talk' : 'film'}">
-    <span class="rm-origin">${talk ? L('시나비크', 'Synavique') : L('필름', 'Film')} · ${role}</span>
+    <span class="rm-origin">${talk ? L('시나비크', 'Synavique') : L('캔버스', 'Canvas')} · ${role}</span>
     <strong>${esc(item.title || L('제목 없음', 'Untitled'))}</strong>
     ${text ? `<span class="rm-text">${esc(text)}</span>` : ''}
     <small>${esc(when)}${item.previousVersion ? L(' · 첨부 당시와 다른 버전', ' · Version changed since attachment') : ''}</small>
@@ -78,10 +78,10 @@ function connect(stage) {
 const words = {
   all:['전체','All'], works:['저장한 작업','Saved works'], image:['이미지','Image'], video:['영상','Video'], audio:['오디오','Audio'],
   voice:['음성','Voice'], music:['음악','Music'], motion:['동작','Motion'], character:['캐릭터','Character'], edit:['영상 편집','Video edit'],
-  director:['디렉터','Director'], canvas:['필름','Film'], imageEdit:['이미지 편집','Image edit'], editSave:['영상 편집','Video edit'],
+  director:['디렉터','Director'], canvas:['캔버스','Canvas'], imageEdit:['이미지 편집','Image edit'], editSave:['영상 편집','Video edit'],
   videoSave:['영상 만들기','Video generation'], motionSave:['동작 따라하기','Motion transfer'], musicSave:['음악 만들기','Music generation'],
   sfxSave:['효과음 만들기','Sound effect generation'], audioSave:['오디오 · 분류 보류','Unclassified audio'],
-  canvasEarlier:['필름 · 이전 시도','Film · Earlier takes'],
+  canvasEarlier:['캔버스 · 이전 시도','Canvas · Earlier takes'],
   voiceSave:['음성 만들기','Voice generation'], radioSave:['라디오 드라마','Radio drama'], filmSave:['필름 내보내기 기록 · 현재 파일 미확인','Film export · Current file unverified'],
   musicVideo:['뮤직비디오','Music video'], assembly:['영상 조립','Assembly'],
   ...roleTerms,

@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { canvasProduction } from './reminique-references.mjs';
-import { cardValue } from '../shared/reminique-director-fields.js';
+import { cardChoices, cardValue } from '../shared/reminique-director-fields.js';
 import { allowed } from './reminique-manual-edits.mjs';
 import { cardAnchor } from './reminique-keys.mjs';
 import { cardKinds, cardEdit } from '../shared/reminique-work-activity.js';
@@ -8,13 +8,13 @@ import { cardKinds, cardEdit } from '../shared/reminique-work-activity.js';
 // Compare committed values in memory. Only a board-scoped key and codes cross
 // the journal boundary, including when a failed batch has to be retried.
 const sections={
-  title:['title'], layout:['x','y','w'], text:['text'], prompt:['prompt'], intent:['intent'],
-  model:['recipeId','modelName','videoModel','models'], lora:['loras'], ratio:['ratio'], size:['size'],
+  title:['title'], layout:['x','y','w'], text:['text'], prompt:['prompt'], intent:['intent','care','ownCare'],
+  model:['recipeId','modelName','videoModel','models'], lora:['loras'], ratio:['ratio'], size:['size','width','height'],
   cast:['casting','characterId','brief','about','spread'], wear:['wear'],
   source:['assetId','fileId','pictures','vocalsFileId'], view:['view','inherit','facing','sides','lookFrom','heads'],
   retouch:['editEngine','redraw','touch','touchAt','cut','close','carry','worn','prop'],
   mode:['mode','via','engine','pace','sing','ambience','hand'], duration:['seconds'],
-  timing:['cuts','at','start','hold','ends','begin','skip','keep','tight'], camera:['move'],
+  timing:['cuts','at','start','hold','ends','begin','skip','keep','tight','use'], camera:['move'],
   caption:['titled','subtitled','captionAt'], sound:['sound','mute'], voice:['voiceId'], lyrics:['lyrics'],
 };
 const tracked=new Map(Object.entries(sections).flatMap(([code,keys])=>keys.map(key=>[key,code])));
@@ -84,9 +84,10 @@ export function canvasEdits(before,after,owner,events,resolve,madeFrom){
     // Include fields that were cleared. Ignore measured height (mh), the
     // rendering queue, inferred face sizes and the order of the board array.
     const changed=new Set();
-    for(const key of new Set([...Object.keys(prior.node),...Object.keys(node)])){
+    const was=cardChoices(prior.node),now=cardChoices(node);
+    for(const key of new Set([...Object.keys(was),...Object.keys(now)])){
       const code=tracked.get(key);
-      if(code&&!changed.has(code)&&!isDeepStrictEqual(prior.node[key],node[key]))changed.add(code);
+      if(code&&!changed.has(code)&&!isDeepStrictEqual(was[key],now[key]))changed.add(code);
     }
     if(!isDeepStrictEqual(groups.sort(),prior.groups.sort()))changed.add('group');
     if(changed.size)add(node,[...changed].join(','));

@@ -27,7 +27,8 @@ export function createDreamVisits(db,continuity) {
   const recent=db.prepare('SELECT later,opened,used FROM dream_visits WHERE later>0 OR opened>0 OR used>0 ORDER BY MAX(later,opened,used) DESC LIMIT 3');
   const live=db.prepare('SELECT 1 FROM dream_journal WHERE id=?');
   const matches=(dream,slot,node)=>{
-    if(slot===-1)return node?.kind==='text' && node.text===dream.idea;
+    // A canvas made by hand has no text cards: an idea stands there as a picture still to be made.
+    if(slot===-1)return node?.kind==='text' && node.text===dream.idea || node?.kind==='image' && node.settings?.prompt===dream.idea;
     const source=dream.sources[slot];
     return !!source?.assetId && source.assetId===node?.assetId && source.kind===node.kind;
   };
@@ -35,7 +36,8 @@ export function createDreamVisits(db,continuity) {
     const source=board.nodes.find(n=>n.id===node);
     if(!matches(dream,slot,source)||board.results?.[node]?.earlier)return [];
     if(slot!==-1 && (source.fileId||board.results?.[node]?.status==='done'))return [];
-    const outputs=[];
+    const outputs=[],own=board.results?.[node];
+    if(slot===-1&&source.settings&&own?.status==='done'&&(own.fileId||own.promptId)&&Date.parse(own.at)>=saved_at)outputs.push({to:node,result:own});
     for(const wire of board.wires||[]){
       if(wire.from!==node||wire.to===node)continue;
       const r=board.results?.[wire.to];
@@ -57,7 +59,7 @@ export function createDreamVisits(db,continuity) {
       // Report a current result on a directly connected card, never that
       // someone finished a film just because they saved a board or added a card.
       const [wire]=outputs(dream,board,{node,slot,saved_at});
-      if(wire){result=true;focus={node,to:wire.to};}
+      if(wire){result=true;focus={node,...(wire.to===node?{}:{to:wire.to})};}
     }
     return {slots,result,used:!!visit?.used,...(focus?{focus}:{})};
   }

@@ -97,7 +97,7 @@ export function createGalleryRoutes({addSource,answerFilenameMatch,audioWaveform
           const asked=details.relations.find(relation=>relation.referenceKey===body.referenceKey);
           if(!asked||!asked.canLink||asked.userLink)throw failure(409,'The model reference changed. Reload the image details.');
           if(body.modelId!==undefined&&(typeof body.modelId!=='string'||body.choice!=='clear'&&!(asked.candidates||[]).some(candidate=>candidate.id===body.modelId&&candidate.offer)&&!(asked.candidates||[]).some(candidate=>candidate.id===body.modelId&&String(candidate.basis).startsWith('filename'))))throw failure(409,'The model reference changed. Reload the image details.');
-          answerFilenameMatch(asked.reference,body.choice,body.modelId);scheduleRelations();return{data:await detail(id)};
+          answerFilenameMatch(asked.reference,body.choice,body.modelId);scheduleRelations({answersChanged:true});return{data:await detail(id)};
         }
         for(const relation of details.relations){
           // A model waiting for the user's yes or no about a library file is not sent to Civitai meanwhile.

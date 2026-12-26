@@ -2,7 +2,7 @@ import { connections as request } from '../ui/data/reminique.js';
 import { element as add, button } from '../ui/parts/element.ts';
 
 const kinds={image:['이미지','Image'],character:['캐릭터','Character'],music:['음악','Music'],audio:['소리','Audio'],
-  video:['영상','Video'],canvas:['필름','Film'],motion:['모션','Motion'],edit:['편집','Edit'],voice:['음성','Voice']};
+  video:['영상','Video'],canvas:['캔버스','Canvas'],motion:['모션','Motion'],edit:['편집','Edit'],voice:['음성','Voice']};
 
 export function mountExperience({L,box,log,menu,options}){
   const panel=add(box,'section','','rmc-experience');

@@ -13,7 +13,7 @@ import { sameDecisionTopic } from '../shared/reminique-decisions.js';
 import { recallLabel, recallIntent, renderRecall } from '../ui/screens/reminique/recall.js';
 
 const areas={'composer/video':'video','composer/image':'image','edit/image':'image','composer/music':'music','composer/voice':'voice',
-  'composer/motion':'motion','composer/character-studio':'character','director/film':'canvas','edit/video':'edit'};
+  'composer/motion':'motion','composer/character-studio':'character','director/canvas':'canvas','edit/video':'edit'};
 const here=()=>areas[location.hash.slice(1).split('?')[0]];
 // The active tab identifies a work. Only a loaded, single result player
 // identifies an output. The server checks ownership and source revision.
@@ -493,7 +493,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   }
   function hide() {serial++;panel.hidden=true;panel.replaceChildren();}
   const names=()=>({video:L('영상','video'),image:L('그림','image'),motion:L('움직임','motion'),
-    character:L('캐릭터','character'),music:L('음악','music'),voice:L('목소리','voice'),canvas:L('필름','film'),edit:L('편집','edit')});
+    character:L('캐릭터','character'),music:L('음악','music'),voice:L('목소리','voice'),canvas:L('캔버스','canvas'),edit:L('편집','edit')});
   let timer,expiry,generation=0,last=0,offered,visit='',checked=false;
   let ideaTimer,writing;
   const identity=work=>work?work.kind+'/'+work.id:'';
@@ -662,7 +662,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     timer=setTimeout(()=>void offer(kind,id),Math.max(7500,30000-(Date.now()-last)));
   }
   // Work tabs can change without routing. Check the active ID only, without
-  // reading drafts or attaching a mutation observer to a moving film canvas.
+  // reading drafts or attaching a mutation observer to a moving canvas.
   function entered(){
     if(document.hidden)return;
     const work=currentWork().work,next=identity(work)||association?.subject()||'';

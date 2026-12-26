@@ -42,7 +42,7 @@ export function mountReflections({panel,L,lang,clearPanel,readDream,openImpressi
       if(item.kind==='audio')add(banner,'i','♫','rmc-revisit-audio');
       else {const img=add(banner,'img');img.src=photo(item.id);img.alt='';}
       const text=add(banner,'div');add(text,'strong',item.name);
-      add(text,'small',connected?L('필름 카드에 연결된 결과','Linked film result'):L('네가 고른 비교 작품','Your comparison'));
+      add(text,'small',connected?L('캔버스 카드에 연결된 결과','Linked canvas result'):L('네가 고른 비교 작품','Your comparison'));
     }
     function section(name,value,cls=''){
       const row=add(page,'section');
@@ -126,7 +126,7 @@ export function mountReflections({panel,L,lang,clearPanel,readDream,openImpressi
         };
         add(list,'p',L('어떤 결과와 함께 돌아볼까?','Which result should we revisit?'),'rmc-idea');
         const linked=choices.find(i=>i.id===outcome?.asset&&i.stamp===outcome.stamp);
-        if(linked)tile(list,linked,()=>choose(linked),L('필름 카드에 연결된 결과','Linked film result'));
+        if(linked)tile(list,linked,()=>choose(linked),L('캔버스 카드에 연결된 결과','Linked canvas result'));
         for(const item of choices)if(item!==linked)tile(list,item,()=>choose(item),new Date(item.stamp).toLocaleDateString(lang()));
         button(page,L('다른 작품 감상하기','Observe another work'),openImpressions,'rmc-blue');
       }catch{fail();}

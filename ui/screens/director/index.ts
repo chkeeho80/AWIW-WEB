@@ -8,7 +8,7 @@ import { base, deepFocus, motionReduced } from '../../parts/base.ts';
 import { logicalRect, readUiScale } from '../../../shared/ui-rect.js';
 import { libraryPicker } from './bringing.ts';
 import { CanvasCard } from './card.ts';
-import { unitOf } from './direct.ts';
+import { startingCard, unitOf } from './direct.ts';
 import { DirectCard } from './direct-card.ts';
 import { OpenCard } from './open-card.ts';
 import { Desk } from './desk.ts';
@@ -322,9 +322,11 @@ class DirectorCanvas extends LitElement {
     if (!free() || !(kind === 'text' ? text.trim() && text.length <= 300 : media)) return;
     await boards.flush();
     if (!free() || boards.unsettled || boards.saveError) return;
-    const there = desk.board!.nodes.find(card => card.kind === kind && (kind === 'text' ? card.text === text : card.assetId === assetId));
+    // (A canvas made by hand has no text cards: an idea is put down as a picture still to be made, its words in it.)
+    const { direct } = desk.board!, idea = kind === 'text', there = desk.board!.nodes.find(card => idea && direct ? card.kind === 'image' && card.settings?.prompt === text : card.kind === kind && (idea ? card.text === text : card.assetId === assetId));
     if (there) { desk.show(there.id); return; }
-    const props: Partial<Card> = kind === 'text' ? { text } : { assetId, title: title.slice(0, 80), ...sound }, card = desk.add(kind, surface.freeSpot(...surface.centre(), WIDTH[kind], kind === 'text' ? 240 : 380), { props });
+    const as = idea && direct ? 'image' : kind, props: Partial<Card> = !idea ? { assetId, title: title.slice(0, 80), ...sound } : direct ? startingCard('image', { prompt: text }) : { text };
+    const card = desk.add(as, surface.freeSpot(...surface.centre(), WIDTH[as], as === 'text' ? 240 : 380), { props });
     if (!card) return;
     await boards.flush();
     if (desk.board?.id === boardId && desk.show(card.id)) return card.id;

@@ -5,8 +5,9 @@ import { revisionKey } from './reminique-evidence.mjs';
 import { imageModelReader } from './reminique-image-knowledge.mjs';
 import { imageAdjustments, isReminiqueCorrection } from './reminique-style.mjs';
 import { generationArchive } from './reminique-knowledge.mjs';
+import { receiptKey } from './reminique-keys.mjs';
 import { pairingScope } from './reminique-lora-pairs.mjs';
-import { productionCandidate, recordedEdits } from './reminique-production.mjs';
+import { archiveSeed, productionCandidate, recordedEdits, seedShortlist } from './reminique-production.mjs';
 
 // Keep only child -> first visible source. A cycle (including any path
 // leading into it) cannot establish a common origin.
@@ -32,7 +33,9 @@ export function creationRoots(parents) {
 // The graph is present on the original. Start with the gallery's compact
 // presence projection, then let the detail reader prove both ends. Neither
 // filenames nor proximity in the embedding index can establish ancestry.
-async function inferredParents({db,library,localFilenameAnswersFor,live},excluded,tests,signal) {
+// `known` keeps each picture's last answer with a digest of the files it was
+// read from, so one new picture does not read every saved graph again.
+async function inferredParents({db,library,localFilenameAnswersFor,live},excluded,tests,signal,known) {
   const parents=new Map();
   if (!library?.getModel) return parents;
   const scope=pairingScope(excluded);
@@ -55,9 +58,20 @@ async function inferredParents({db,library,localFilenameAnswersFor,live},exclude
     if (live.closed) break;
     if (tests.has(revisionKey(id,signature))) continue;
     try {
-      const archive=generationArchive(decodeGalleryMetadata(fetch.get(id,signature)?.metadata));
-      const pair=productionCandidate({db,id,signature,archive,reader,excluded,tests});
-      if (pair?.info.role==='original') parents.set(pair.info.peer,id);
+      const read=()=>generationArchive(decodeGalleryMetadata(fetch.get(id,signature)?.metadata));
+      let last=known.get(id),archive;
+      if (last?.signature!==signature) {
+        archive=read();
+        known.set(id,last={signature,seed:archiveSeed(archive)});
+      }
+      if (last.seed===null) continue;
+      const rows=seedShortlist(db,excluded,last.seed),files=receiptKey(rows);
+      if (last.files!==files) {
+        const pair=productionCandidate({db,id,signature,archive:archive??read(),reader,excluded,tests,rows});
+        last.child=pair?.info.role==='original' ? pair.info.peer : undefined;
+        last.files=files;
+      }
+      if (last.child) parents.set(last.child,id);
     } catch {
       // A damaged optional archive must not suppress an independent work.
     }
@@ -77,7 +91,7 @@ export function createImageGroups(context) {
     return ()=>[changes.get().n,external.get().data_version];
   })();
   const post=db.prepare('SELECT image_id,signature FROM gallery_image_postprocessing');
-  let generation=0,cached,pending;
+  let generation=0,cached,pending,known=new Map(),knownFor;
   function stamp(excluded,tests) {
     return JSON.stringify([revision(),characters.get().ids,post.all(),[...excluded],[...tests]]);
   }
@@ -126,7 +140,10 @@ export function createImageGroups(context) {
     let parents=editLinks?new Map():cached?.key===key ? cached.parents : null;
     while (!parents) {
       if (pending?.key!==key) {
-        pending={key,signal,task:inferredParents(context,excluded,tests,signal)};
+        // Another set of hidden or test files answers differently.
+        const scope=receiptKey([[...excluded],[...tests]]);
+        if (knownFor!==scope) { known=new Map(); knownFor=scope; }
+        pending={key,signal,task:inferredParents(context,excluded,tests,signal,known)};
       }
       const scan=pending;
       try { parents=await scan.task; }
@@ -157,5 +174,5 @@ export function createImageGroups(context) {
     };
     return snapshot;
   }
-  return {read,invalidate(){generation++;cached=pending=undefined;}};
+  return {read,invalidate(){generation++;cached=pending=undefined;known=new Map();}};
 }

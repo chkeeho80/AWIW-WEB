@@ -158,9 +158,9 @@ export async function createGalleryService({dataDir,memoryHistory,appRoot=fileUR
     relationResolver=createRelationResolver?.()||null;relationCatalogDirty=false;
   }
   let retryDelay=0;
-  function scheduleRelations({catalogChanged=false}={}){
+  function scheduleRelations({catalogChanged=false,answersChanged=false}={}){
+    if(catalogChanged||answersChanged)imageGroups?.invalidate();
     if(catalogChanged){
-      imageGroups?.invalidate();
       relationIndex.invalidateCatalog();
       relationCatalogDirty=true;
     }

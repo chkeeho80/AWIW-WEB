@@ -68,7 +68,7 @@ export function connectionPanel({panel,scope,resume,search,explore,returnTo,clos
       if(!source)throw new Error('Changed');
       if(source.origin==='impression')return await inspect(source,{hidden,id:pair.id,proposal});
       const {kind,id}=source;
-      const route=({canvas:'director/film',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
+      const route=({canvas:'director/canvas',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
       const query=kind==='canvas'?'board':kind==='video'?'project':'work';
       close();location.hash=route+'?'+query+'='+encodeURIComponent(id);
     }catch{

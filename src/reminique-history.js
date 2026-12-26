@@ -28,12 +28,12 @@ export function description({action,was,now,card}) {
     case 'role':return roles(was)+' → '+roles(now);
     case 'indexed':return L('라이브러리에 등록했어요','Added to Library');
     case 'saved':return L('결과를 저장했어요','Output saved');
-    case 'film':return L('필름 카드에 결과가 생겼어요','Film card rendered');
+    case 'film':return L('캔버스 카드에 결과가 생겼어요','Canvas card rendered');
     case 'attached':return L('대화에 자료를 첨부했어요','Attached to a chat');
     case 'preview':return L('AI가 자료를 보여줬어요','Shown by AI');
     case 'picked':return L('후보 중 ‘이걸로’를 눌렀어요','Chose this from the alternatives')+(now?' · '+valueName(now):'');
     case 'refined':return L('이 원본으로 편집본을 저장했어요','Saved an edit of this source');
-    case 'cast':return L('필름에 캐릭터를 넣었어요','Added a character to a film');
+    case 'cast':return L('캔버스에 캐릭터를 넣었어요','Added a character to a canvas');
     case 'idea':return L('영상 AI의 제안을 적용했어요','Applied an AI video idea')+(idea()?' · '+idea():'');
     case 'revision':return L('영상 AI의 수정안을 적용했어요','Applied a revised AI video idea')+(idea()?' · '+idea():'');
     case 'rewrite':return L('AI가 다듬은 영상 프롬프트를 적용했어요','Applied an AI prompt rewrite');
@@ -63,7 +63,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     const jump=point.kind==='talk'?`#synavique/chat?${esc(new URLSearchParams({room:point.id.slice(2),message:point.message}).toString())}`:'';
     const tag=jump?'a':link?'button':'div';
     const attrs=jump?`href="${jump}"`:link?`type="button" data-event-index="${index}"`:'';
-    const count=item.total>1?(item.action==='cast'?L('필름 '+item.total+'개에서 사용',item.total+' films'):
+    const count=item.total>1?(item.action==='cast'?L('캔버스 '+item.total+'개에서 사용',item.total+' canvases'):
       L('편집본 '+item.total+'개 저장',item.total+' edits saved')):'';
     const preview=['picked','refined','cast'].includes(item.action) && ['image','video'].includes(asset?.kind)
       ?`<img loading="lazy" alt="" src="${thumbnail(asset.id.slice(2))}">`:'';
@@ -92,8 +92,8 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
     toggle.setAttribute('aria-checked',String(recording));
     toggle.textContent=recording?L('기록 중','Recording'):L('기록 정지됨','Paused');
     $('.rms-log-help').textContent=recording && choices
-      ?L('직접 고른 후보, 편집본 저장, 필름의 캐릭터 사용, 영상 AI 제안 적용과 되돌리기를 보여줘요.',
-        'Shows explicit picks, saved edits, film casting, and AI video suggestions applied or undone.')
+      ?L('직접 고른 후보, 편집본 저장, 캔버스의 캐릭터 사용, 영상 AI 제안 적용과 되돌리기를 보여줘요.',
+        'Shows explicit picks, saved edits, characters put on a canvas, and AI video suggestions applied or undone.')
       :recording
       ?L('이름은 현재 기준이에요. 기존 기록은 저장 시각이나 대화에서 가져왔어요.','Current names are shown. Earlier entries come from exports and chats.')
       :L('새 경험을 기록하지 않아요. 기존 기록은 유지돼요.','New events are paused. Existing entries are kept.');
@@ -211,7 +211,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
           });
           return;
         }
-        const sources={composer:L('만들기','Create'),canvas:L('디렉터','Director'),film:L('필름','Film'),editor:L('편집','Edit')};
+        const sources={composer:L('만들기','Create'),canvas:L('디렉터','Director'),film:L('캔버스','Canvas'),editor:L('편집','Edit')};
         const kinds={image:L('이미지','Image'),video:L('영상','Video'),music:L('음악','Music'),voice:L('음성','Voice')};
         list.replaceChildren();
         if(!data.items.length)status.textContent=L('아직 제안과 연결된 저장본이 없어요.','No saved works linked to suggestions yet.');
@@ -223,7 +223,7 @@ export function createHistoryPanel({panel,trigger,signal,esc,button,symbol,categ
           name.style.overflowWrap='anywhere';
           const date=new Date(item.at).toLocaleDateString(getLocale());
           b.append(name,document.createElement('br'),[sources[item.source],kinds[item.kind],date,
-            item.film&&L('필름에 사용','Used in Film')].filter(Boolean).join(' · '));
+            item.film&&L('캔버스에 사용','Used on a canvas')].filter(Boolean).join(' · '));
           b.addEventListener('click',()=>void read(item.ticket));
           list.append(b);
         }

@@ -74,7 +74,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
       yesterday:L('어제 남긴 꿈은 없어.','No dreams saved yesterday.'),
       today:L('오늘 남긴 꿈은 아직 없어.','No dreams saved today yet.'),
       gone:L('그 작품이나 기억이 달라져서 이 꿈은 다시 확인해야 해.','This work or memory changed. Reopen the journal to check it.'),
-      added:L('필름에 카드를 하나 놓았어. 연결은 네가 원할 때 해 줘.','Saved one card on the film canvas. Connect it when you’re ready.'),
+      added:L('캔버스에 카드를 하나 놓았어. 연결은 네가 원할 때 해 줘.','Saved one card on the canvas. Connect it when you’re ready.'),
       empty:L('서로 이어 볼 수 있는 다른 작품이나 기억을 하나 더 남겨 줘.','I need another work or memory to make a connection.'),
       rest:L('다음 꿈을 기다리고 있어.','Waiting for the next dream.'),
       same:L('이 기억은 이미 돌아봤어. 새로운 순간이 쌓이면 다시 만날게.','I’ve explored that combination already. Let’s wait for a new memory.'),
@@ -101,10 +101,10 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
       if(work){
         const line=dream.visit.result?L('그때 같이 꺼낸 카드와 연결된 결과가 있어.','A card connected to this dream has a result.'):
           dream.visit.used?L('이 작품에 썼다고 알려 준 아이디어야.','You told me you used this idea here.'):
-          dream.visit.slots.length?L('이 꿈에서 가져온 카드가 필름에 있어.','This dream has a card on your film canvas.'):
+          dream.visit.slots.length?L('이 꿈에서 가져온 카드가 캔버스에 있어.','This dream has a card on your canvas.'):
           L('지금 열어 둔 작품과 이어진 꿈이야.','A dream connected to the work you have open.');
         add(article,'small',line,'rmc-trace');
-        if(dream.visit.focus)button(article,dream.visit.result?L('연결된 결과 보기','See the result'):L('필름에서 카드 보기','Find card on film'),async()=>{
+        if(dream.visit.focus)button(article,dream.visit.result?L('연결된 결과 보기','See the result'):L('캔버스에서 카드 보기','Find card on the canvas'),async()=>{
           try {
             const latest=await post({action:'read',work});
             const focus=latest.dreams.find(d=>d.id===dream.id)?.visit?.focus;
@@ -134,14 +134,14 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
       const cardButton=(parent,slot,label)=>{
         if(work?.kind!=='canvas')return;
         if(dream.visit.slots.includes(slot)){
-          add(parent,'small',L('필름에 놓은 카드','Already on your canvas'),'rmc-placed');
+          add(parent,'small',L('캔버스에 놓은 카드','Already on your canvas'),'rmc-placed');
           return;
         }
         const create=button(parent,label,()=>{
           const confirmation=add(parent,'div','','rmc-confirm-card');
           create.after(confirmation);
           create.hidden=true;
-          add(confirmation,'small',L('지금 열린 필름에 새 카드 하나를 저장해. 생성은 시작하지 않아.','Save one new card to this film. No generation will run.'));
+          add(confirmation,'small',L('지금 열린 캔버스에 새 카드 하나를 저장해. 생성은 시작하지 않아.','Save one new card to this canvas. No generation will run.'));
           let mode;
           if(dream.sources[slot]?.kind==='audio'){
             mode=add(confirmation,'select');
@@ -171,17 +171,17 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
               if(!confirmation.isConnected)return;
               confirmation.replaceChildren();
               add(confirmation,'small',saved?L('카드는 저장했지만 꿈과 연결하지 못했어.','Card saved. Could not link it to this dream.'):
-                L('추가를 확인하지 못했어. 현재 필름과 저장 상태를 확인해 줘.','Check the open film and save status before trying again.'));
+                L('추가를 확인하지 못했어. 현재 캔버스와 저장 상태를 확인해 줘.','Check the open canvas and save status before trying again.'));
             }finally{writing=false;}
           },'rmc-blue');
           const cancel=button(confirmation,L('취소','Cancel'),()=>{confirmation.remove();create.hidden=false;create.focus();});
           cancel.focus();
         },'rmc-blue');
       };
-      cardButton(article,-1,L('아이디어를 필름에 놓기','Put this idea on the canvas'));
+      cardButton(article,-1,L('아이디어를 캔버스에 놓기','Put this idea on the canvas'));
       const proof=add(article,'details');
       add(proof,'summary',L('이 꿈에 이어진 기억','Memories behind this dream')+' · '+dream.sources.length);
-      const names={canvas:L('필름','Film'),image:L('그림','Image'),video:L('영상','Video'),music:L('음악','Music'),motion:L('동작','Motion'),
+      const names={canvas:L('캔버스','Canvas'),image:L('그림','Image'),video:L('영상','Video'),music:L('음악','Music'),motion:L('동작','Motion'),
         edit:L('편집','Edit'),audio:L('소리','Audio'),voice:L('목소리','Voice'),character:L('캐릭터','Character'),
         preference:L('취향','Preference'),note:L('메모','Note'),pending:L('보류','Open'),plan:L('결정','Decision')};
       for (const [slot,item] of dream.sources.entries()) {
@@ -192,7 +192,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
         if(item.details.sample)add(row,'p',item.details.sample.view);
         if(item.work && !matches(item.work)){
           const {kind,id}=item.work;
-          const route=({canvas:'director/film',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
+          const route=({canvas:'director/canvas',edit:'edit/video',character:'composer/character-studio'})[kind]||'composer/'+kind;
           const query=kind==='canvas'?'board':kind==='video'?'project':'work';
           button(row,L('작품 열기','Open work'),()=>{close();location.hash=route+'?'+query+'='+encodeURIComponent(id);},'rmc-blue');
         }
@@ -211,7 +211,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
               media.onerror=()=>{media.replaceWith(document.createTextNode(L('지금은 원본을 열 수 없어.','Original unavailable.')));};
               media.src=item.kind==='image'?thumbnail(item.assetId):mediaFile(item.assetId);
               media.scrollIntoView({block:'nearest'});
-              cardButton(row,slot,L('이 자료를 필름에 놓기','Put this on the canvas'));
+              cardButton(row,slot,L('이 자료를 캔버스에 놓기','Put this on the canvas'));
             }catch{preview.textContent=L('원본을 확인할 수 없어.','Original unavailable.');}
           },'rmc-blue');
         }
@@ -244,11 +244,11 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
     const info=add(panel,'details','','rmc-about-dream');
     add(info,'summary',L('꿈을 꾸는 방식','How dreams work'));
     add(info,'p',L('‘별에 남긴 기억’에서 말 걸기를 ‘가끔씩’이나 ‘활발하게’로 두면 같은 작품을 다시 열 때 꿈 이야기를 꺼낼 수 있어. ‘지금은 괜찮아’를 누르면 며칠 더 기다릴게.','Choose Occasionally or More often in Memories for a quiet invitation when you return. “Not now” gives you a few more days.'));
-    add(info,'p',L('꿈을 지워도 필름에 놓은 카드는 남아. 필름에서 직접 지우거나 실행 취소할 수 있어.','Deleting a dream leaves cards you saved on the film. Remove or undo them there.'));
+    add(info,'p',L('꿈을 지워도 캔버스에 놓은 카드는 남아. 캔버스에서 직접 지우거나 실행 취소할 수 있어.','Deleting a dream leaves cards you saved on the canvas. Remove or undo them there.'));
     add(info,'p',L('앱이 열린 채 5분 정도 한가하면 하루에 한 번쯤, 작품 이름과 진행 상황, 별에 남긴 기억을 이 컴퓨터에서만 연결해. 작업이 시작되면 쉬어.','With the app open, after about five quiet minutes, I can connect titles, progress and saved memories about once a day. I pause for your work.'));
     add(info,'p',L('준비된 로컬 AI가 없으면 간단한 조합을 제안해. 구독 AI는 호출하지 않아. 꿈은 취향에 반영하지 않고 최근 30개만 간직해.','Without a local model I offer a simple exercise. No subscription AI calls. Dreams never teach preferences. The latest 30 are kept.'));
-    add(info,'p',L('꿈과 작품 감상의 자동을 둘 다 켜면, 필름 카드에 연결된 결과를 감상한 뒤 그때의 제안을 돌아봐. 확인한 부분만 비교하고 같은 작품에서 다음 아이디어를 낼 때 참고해.',
-      'With both Auto switches on, I can reconsider an idea after observing a linked film result. This can inform my next suggestion for the same work.'));
+    add(info,'p',L('꿈과 작품 감상의 자동을 둘 다 켜면, 캔버스 카드에 연결된 결과를 감상한 뒤 그때의 제안을 돌아봐. 확인한 부분만 비교하고 같은 작품에서 다음 아이디어를 낼 때 참고해.',
+      'With both Auto switches on, I can reconsider an idea after observing a linked canvas result. This can inform my next suggestion for the same work.'));
     if (dreams.length) {
       const clear=button(info,L('꿈 모두 지우기','Clear dream journal'),()=>{
         clear.textContent=L('모든 꿈을 지울까?','Delete all dreams?');

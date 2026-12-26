@@ -84,8 +84,8 @@ export function createPatternsPanel({panel,trigger,signal,esc,button,symbol,titl
       sharing={...state,prefs:auto.reference};
       const detail=!state.recording?L('기록이 멈춰 있어 앱과 외부 AI 모두 새 요약을 받지 않아요.','Recording is paused. No new summaries go to any AI.'):
         !state.automatic?L('앱 전체의 자동 참고와 외부 공유가 멈췄어요.','Automatic references and external sharing are paused across the app.'):
-        state.enabled?L('시나비크·홈·필름·만들기와 전체 앱 권한이 있는 외부 AI가 관련 요약만 참고해요. 숨기거나 제외한 항목은 빼요.',
-          'Synavique, Home, Film, Create and external AI with full app access can use relevant summaries. Hidden and excluded topics stay out.'):
+        state.enabled?L('시나비크·홈·캔버스·만들기와 전체 앱 권한이 있는 외부 AI가 관련 요약만 참고해요. 숨기거나 제외한 항목은 빼요.',
+          'Synavique, Home, Canvas, Create and external AI with full app access can use relevant summaries. Hidden and excluded topics stay out.'):
         L('앱에서 선택한 AI만 관련 요약을 받아요. 구독 AI도 포함돼요. 이미 보낸 요약은 대화에 남을 수 있어요.',
           'Only AI used in the app receives summaries, including subscription AI. Earlier summaries may remain in chats.');
       const rows=[['automatic',L('앱 AI 자동 참고','Automatic AI references'),state.automatic],
