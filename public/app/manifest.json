@@ -581,7 +581,7 @@
     },
     {
       "path": "shared/canvas-direct.js",
-      "sha256": "4d5c698ad8b2a65386ad542bab9cb215a354e354d2108b124d73817cce5296de"
+      "sha256": "1d930273dac162117eb43b87bdd24899cdc3773e850fd08304f09693baf6f30d"
     },
     {
       "path": "shared/canvas-recipes.js",
@@ -2733,7 +2733,7 @@
     },
     {
       "path": "ui/screens/director/direct.ts",
-      "sha256": "d22d0410e426040cf846d434839cdfa498d0708d4620d48fe1a3c4074d7e35f1"
+      "sha256": "252478154389170583ce9a4b79b0a7c301a341a2fd2e5a70e8d9a02545bafe89"
     },
     {
       "path": "ui/screens/director/film-parts.ts",
@@ -3604,7 +3604,7 @@
     {
       "path": "public/app/app.js",
       "size": 253250,
-      "sha256": "d9e09d7b29355209327a2173a6f7124b643185ef7d15858f6c563ac0d738382d"
+      "sha256": "2056dacbc7609fd1f4d1e9972357856a1c206ea800ffd050f2ba03ee7baa26c6"
     },
     {
       "path": "public/app/chunks/asset-picker-RUJYZL5T.js",
@@ -4257,14 +4257,14 @@
       "sha256": "7c5d3f8d527aa6a3f8ea36967325531e2924abcf35cc21188ac50e06968bf1a2"
     },
     {
+      "path": "public/app/chunks/director-6O6Y7D3C.js",
+      "size": 566650,
+      "sha256": "67e4b03b0428e1719e5e8ad687f973e8de561f15089d54aaf63f33b5f7a1e6be"
+    },
+    {
       "path": "public/app/chunks/director-stories-JKPUGGCY.js",
       "size": 82049,
       "sha256": "cd1fa0f351598d24a85649274ffe618553f69744b4b9cbf6131a61036eafd283"
-    },
-    {
-      "path": "public/app/chunks/director-VCXRT2QZ.js",
-      "size": 566513,
-      "sha256": "346e9f798db39d79e59a485cd43111cae0ec74b576e023c353f5d9b77d00491a"
     },
     {
       "path": "public/app/chunks/edit-image-BZ5SHUGS.js",
@@ -4468,7 +4468,7 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-AA525GC2.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-UMGS4A73.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-TTBX5PV2.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-VCXRT2QZ.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-6O6Y7D3C.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-BZ5SHUGS.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-SEXG6JQ7.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-ZKA434XR.js",

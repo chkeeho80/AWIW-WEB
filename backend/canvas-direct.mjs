@@ -2,7 +2,7 @@
 // to the same services; nothing is added, changed, chosen or made again that the card does not say.
 import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
-import { EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent } from '../shared/canvas-direct.js';
+import { EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent, wornIn } from '../shared/canvas-direct.js';
 import { planRepaint, planSong, planSound, planSpeech } from './canvas-direct-sound.mjs';
 import { planJoin, makeJoin } from './canvas-direct-join.mjs';
 import { personPictures, planBody, planFace } from './canvas-direct-person.mjs';
@@ -57,7 +57,7 @@ const REFUSED = { start: 'a first picture', from: 'a video to go on from', end: 
 function videoParts(inputs, { order, voiced }) {
   const as = role => inputs.filter(row => row.role === role), people = as('person');
   const said = people.map((row, who) => ({ ...row, tag: order.indexOf(who) + 1 })).filter(row => row.tag);
-  return { pictures: [...as('start'), ...as('from')].map(row => ({ as: row.role, item: row.item })).concat(as('ref').map(row => ({ as: 'ref', name: row.name, item: row.item })),
+  return { pictures: [...as('start'), ...as('from')].map(row => ({ as: row.role, item: row.item })).concat(as('ref').map(row => ({ as: 'ref', name: row.name, item: row.item, worn: row.worn })),
       people.flatMap(row => [{ as: 'person', name: row.name, item: row.item }, ...(row.body ? [{ as: 'body', name: row.name, item: row.body }] : [])])),
     videos: as('motion').map(row => ({ as: 'motion', item: row.item, use: row.use })),
     // (A voice wired in is the voice of whoever speaks first, the next one of the next; else each one speaks with the voice kept with them.)
@@ -157,7 +157,7 @@ export function createDirectMaking(on) {
   async function inputsOf(board, card) {
     const rows = [], joins = kindOf(card) === 'join'; for (const wire of board.wires.filter(row => row.to === card.id)) {
       const from = board.nodes.find(node => node.id === wire.from), take = chosenTake(board, from.id), person = kindOf(from) === 'person' && personPictures(from, take), use = useOf(board, from), own = person && await on.ownVoice(from);
-      const item = wire.role === 'voice' && person ? own : person ? person.item : on.media(board, from), row = { role: wire.role, name: from.title || '', from: from.id, key: item && inputKey(wire.role, item.key + (person?.body ? '+' + person.body.key : ''), joins ? undefined : use), item, ...(person ? { body: person.body, voice: own } : {}), ...(wire.role === 'voice' && kindOf(from) === 'voice' && take?.sent ? { said: take.sent } : {}) };
+      const item = wire.role === 'voice' && person ? own : person ? person.item : on.media(board, from), row = { role: wire.role, name: from.title || '', from: from.id, key: item && inputKey(wire.role, item.key + (person?.body ? '+' + person.body.key : ''), joins ? undefined : use), item, ...(from.kind === 'image' ? { worn: wornIn(take?.settings?.prompt) } : {}), ...(person ? { body: person.body, voice: own } : {}), ...(wire.role === 'voice' && kindOf(from) === 'voice' && take?.sent ? { said: take.sent } : {}) };
       // (A film is joined of what is there already; a video still to be made keeps its place.)
       if (!item) { if (joins) continue; if (wire.role === 'voice' && person) throw fail(409, 'This character has no voice of their own yet.', 'canvas_no_voice'); throw fail(409, 'A card wired into this one has nothing in it yet. Make or fill that card first.', 'canvas_input_empty'); }
       const facts = card.kind === 'image' ? {} : await on.facts(board, item);

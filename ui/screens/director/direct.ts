@@ -2,7 +2,7 @@
 import type { Board, Card, Kind, Role, Settings, Size, Take, Wire } from '../../data/director-types.ts';
 import { shownTake } from '../../data/director-board.ts';
 import type { ModelChoice } from '../../data/model-choices.ts';
-import { careFor, EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent } from '../../../shared/canvas-direct.js';
+import { careFor, EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MOST_PICTURES, rolesFor, VIDEO_MAKERS, videoSize, wireRole, wordsSent, wornIn } from '../../../shared/canvas-direct.js';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
 import { faceAndBody, FACE_SIZE } from '../../../shared/canvas-direct-person.js';
 import { SONG_MODELS, SOUND_MODEL, SPEECH } from '../../../shared/canvas-direct-sound.js';
@@ -92,7 +92,7 @@ export const editorOf = (settings: Settings = {}) => (EDITORS as Record<string, 
 
 /** Everything the card's words are made of now. */
 function sending(desk: Desk, card: Card) {
-  const rows = materials(desk.board!, card), roles = rows.map(row => row.role), named = (row: Material) => ({ as: row.role as string, name: row.card.title || '' }), people = rows.filter(row => row.role === 'person');
+  const rows = materials(desk.board!, card), roles = rows.map(row => row.role), named = (row: Material) => ({ as: row.role as string, name: row.card.title || '', worn: row.role === 'ref' ? wornIn(shownTake(desk.board!, row.card.id)?.settings?.prompt) : '' }), people = rows.filter(row => row.role === 'person');
   if (!['image', 'video'].includes(kindOf(card))) return { parts: [], roles };
   if (card.kind !== 'video') return { parts: [...rows.filter(row => row.role === 'base'), ...rows.filter(row => row.role !== 'base')].flatMap(row => [named(row), ...(row.role === 'person' && bodyOf(desk, row.card) ? [{ as: 'body', name: row.card.title || '' }] : [])]), roles };
   const maker = makerOf(desk, card), of = (...as: string[]) => rows.filter(row => as.includes(row.role)), { speakers } = spoken(card.settings?.prompt || '', people.map(row => row.card.title || '')), voiced = people.filter(row => hasVoice(desk, row.card)), own = card.care?.includes('voice') && !of('speech').length;

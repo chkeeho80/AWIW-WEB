@@ -81,8 +81,11 @@ export function videoLength(seconds, { min, max, step, offset = 1 }, fps = 24) {
 const opens = has => has('start') || has('from');
 /** Said with the words for a painted part. The editor is handed the part with a little around it, and drew that view anew without this. */
 export const MEND_KEEP = 'Only that changes. Everything else in the picture stays exactly where it is and as it is: the same camera, framing and size, the same objects, edges, background and light.';
-// (Two cuts of one film put a different maker's mark on the same plain shirt. "No logo" drew one clearer still, so the word is not said.)
-const NO_LOGO = 'Clothes and shoes look exactly as their picture or the words here give them: where the fabric is plain there, it stays plain, smooth and empty.';
+// (Two cuts of one film put a different maker's mark on the same plain shirt. "No logo" drew one clearer still, so the word is not
+// said. What keeps the marks away is each garment named for what it is: see wornIn, and the clothes in canvas-direct-english.mjs.)
+const NO_LOGO = 'Clothes and shoes are plain, smooth, unprinted fabric wherever no pattern is named for them.';
+/** What the clothes in a picture made with the clothes card are, in the words it was made with; nothing for any other picture. */
+export const wornIn = prompt => /^\s*(.+?),? alone, laid out flat/s.exec(prompt || '')?.[1].trim() || '';
 /** `on`: ticked when a card is new. `when`: offered only for what goes in (`has` a role), what is written (`lines`), what makes it. */
 export const CARE = Object.freeze({
   image: [
@@ -123,7 +126,7 @@ const PART = {
   video: {
     start: n => `The video begins on <Image ${n}> and continues from it.`,
     from: n => `The video begins on <Image ${n}> and continues from it.`,
-    ref: (n, name) => `<Image ${n}> shows ${name || 'something seen in the video'}: it looks exactly as it does there.`,
+    ref: (n, name, _who, worn) => `<Image ${n}> shows ${name || 'something seen in the video'}${worn ? ` (${worn})` : ''}: it looks exactly as it does there.`,
     person: (n, name) => `<Image ${n}> shows the face of ${name || 'the person'}: keep this face and hair.`,
     body: (n, name) => `<Image ${n}> shows the build of ${name || 'the same person'}: only the shape of the body. ${name || 'The person'} is dressed, in what the other pictures and the words give.`,
     motion: n => `The movement follows <Video ${n}>: only how the body moves is taken from it, not who is in it or where.`,
@@ -136,11 +139,11 @@ const latin = name => /^[A-Za-z][A-Za-z0-9 .'-]{0,60}$/.test(name || '') ? name 
 
 /** The words a card sends, whole: what was written, what goes in, and what was ticked. A part said by nothing (a first picture handed
  * to a model that takes it as such) is left out by the caller.
- * @param {{ kind: string, text?: string, care?: string[], own?: string[], parts?: { as: string, name?: string, who?: number }[], roles?: string[], voices?: number, maker?: string, people?: string[] }} card */
+ * @param {{ kind: string, text?: string, care?: string[], own?: string[], parts?: { as: string, name?: string, who?: number, worn?: string }[], roles?: string[], voices?: number, maker?: string, people?: string[] }} card */
 export function wordsSent({ kind, text = '', care = [], own = [], parts = [], roles = parts.map(part => part.as), voices = 0, maker = '', people = [] }) {
   const video = kind === 'video', said = video ? spoken(text.trim(), people) : { text: text.trim(), lines: [] };
   const ticked = careFor(kind, { roles, lines: said.lines.length, voices, maker }).filter(row => care.includes(row.id)).map(row => row.say), count = { image: 0, video: 0, sound: 0 };
   const named = name => video ? name : latin(name) || (needsEnglish(text) ? name : '');
-  const told = parts.map(part => PART[kind][part.as](++count[COUNTED[part.as] || 'image'], named(part.name || ''), part.who));
+  const told = parts.map(part => PART[kind][part.as](++count[COUNTED[part.as] || 'image'], named(part.name || ''), part.who, care.includes('nologo') ? part.worn : ''));
   return [said.text, video || parts.length > 1 ? told.join(' ') : '', [...ticked, ...own.map(line => line.trim())].filter(Boolean).join(' ')].filter(Boolean).join('\n\n');
 }
