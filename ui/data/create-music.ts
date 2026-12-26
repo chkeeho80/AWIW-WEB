@@ -3,6 +3,7 @@ import {appRequest} from '../../shared/app-request.js';
 import {composerHint} from '../../shared/composer-hints.js';
 import {creationJobs,requestRefused} from './creation-jobs.ts';
 import {libraryHasResult} from '../../shared/create-library-check.js';
+import {goesInEnglish} from '../../shared/spoken-lines.js';
 import {composerJobEnvironment,rememberComposerJobEnvironment,restoreComposerJobEnvironments} from '../../shared/composer-job-environments.js';
 import {composerEnvironmentBinding,composerExecutionRequest,newComposerEnvironment,retainComposerEnvironment} from '../../shared/composer-execution-environment.js';
 import {restoreMusicDraft,musicRecipeCatalogs,musicEngineSnapshot,restoreMusicEngineDrafts,changeMusicEngine,musicGenerationSettings} from '../../shared/music-engine-drafts.js';
@@ -20,7 +21,7 @@ type Bounds={min?:number;max?:number};
 type Recipe={id:string;name:string;ready?:boolean;reason?:string;models?:string[];defaults?:Draft;formats?:string[];supportsInstrumental?:boolean;
   choices?:Record<string,string[]>;repaint?:{ready:boolean;reason?:string;extend?:boolean};
   limits?:{steps?:Bounds;maxDuration?:Bounds;bpm?:Bounds;seed?:Bounds;styleMaxLength?:number;lyricsMaxLength?:number}};
-type Job={promptId:string;status:string;name?:string;outputsDeleted?:boolean;settings?:Draft;files?:{filename:string;mimeType?:string;url:string;duration?:number}[];
+type Job={promptId:string;status:string;name?:string;outputsDeleted?:boolean;settings?:Draft&{modelPrompt?:{of:string;text:string}};files?:{filename:string;mimeType?:string;url:string;duration?:number}[];
   createdAt?:string;startedAt?:string;finishedAt?:string;graph?:object;prompt?:object;error?:string;stage?:{id?:string};
   progress?:{stage?:string|{kind?:string;id?:string};percent?:number;node?:{label?:string;value?:number;max?:number};
     currentNode?:{title?:string};nodeTitle?:string;nodeName?:string};
@@ -377,6 +378,8 @@ export class MusicSession{
       this.work.generationUncertain=false;this.error='';this.save();
     }
   }
+  /** Being sent, and the style is put into English first. */
+  get translating(){return this.sending&&goesInEnglish(generationStyleFor(this.draft))}
   async generate(){
     if(!this.canGenerate)return;
     const w=this.work,env=w.environmentId;

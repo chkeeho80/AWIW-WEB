@@ -27,6 +27,7 @@ import {musicText as tr,musicClock,musicSongTitle,musicWhen,musicSections,musicN
 import {mountMusicLyricsEditor} from '../../../shared/music-lyrics-editor.js';
 import {musicRecipeName} from '../../../shared/music-engine-drafts.js';
 import {koEn as k} from '../../../shared/i18n.js';
+import {preparingWords,sentWords} from '../../parts/create/sent-words.ts';
 import {workForResult} from '../../data/creation-jobs.ts';
 import {MusicSession,storageKey,type MusicContext,type MusicWork,type Incoming} from '../../data/create-music.ts';
 import {musicSettings,chips} from './settings.ts';
@@ -238,7 +239,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
           <dt>${tr(d.recipeId==='ace-step-1.5'?'durationAce':'duration')}</dt><dd>${d.maxDuration??'—'}</dd>
           ${d.recipeId==='ace-step-1.5'?html`<dt>BPM / ${tr('ace_language')}</dt><dd>${d.bpm} / ${d.language}</dd>
             <dt>${tr('ace_keyscale')} / ${tr('ace_timesignature')}</dt><dd>${d.keyscale||'—'} / ${d.timesignature||'—'}</dd>`:nothing}
-          <dt>${tr('style')}</dt><dd>${d.style}</dd>
+          <dt>${tr('style')}</dt><dd>${d.style}${sentWords(d,d.style)}</dd>
           ${d.folder?html`<dt>${tr('folder')}</dt><dd>${d.folder}</dd>`:nothing}
         </dl>${d.taskType==='repaint'?html`<p>${tr('taskRepaint')} · ${d.sourceAssetId} · ${d.repaintingStart} – ${d.repaintingEnd}s</p>`:nothing}
         <p>${d.lyrics||tr('instrumentalRecord')}</p></details>`:nothing}
@@ -311,7 +312,7 @@ class CreateMusic extends AudioCreationScreen<MusicSession> {
     if(!making&&job&&!this.planning)return html`<div class="album" data-take>${keyed(job.promptId,this.player(job))}</div>`;
     // A work with takes says nothing until they are read. It is not an empty one.
     if(!making&&!this.planning&&s.loading&&s.work.jobIds.length)return nothing;
-    return html`<div class="album">${this.plan.record(label,!making&&listing)}${making?this.plan.making(s.sending||!job?tr('submitting'):jobStatus(job),s.sending?undefined:job?.progress?.percent):this.plan.beside(listing)}</div>`;
+    return html`<div class="album">${this.plan.record(label,!making&&listing)}${making?this.plan.making(s.translating?preparingWords():s.sending||!job?tr('submitting'):jobStatus(job),s.sending?undefined:job?.progress?.percent):this.plan.beside(listing)}</div>`;
   }
   /** What stands in the way, said under the words. That the lyrics are still missing is said by the stage. */
   private notice(prep:{title?:string;detail?:string}|null|undefined,quiet:boolean){

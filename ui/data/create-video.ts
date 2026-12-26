@@ -15,6 +15,7 @@ import {valid,path} from '../../shared/video-notice.js';
 import {VIDEO_REFERENCE_FIELDS,canAddVideoReference} from '../../shared/video-references.js';
 import {videoFile,videoFileIndex,videoEditorAssetLeaf} from '../../shared/video-media.js';
 import {libraryHasResult} from '../../shared/create-library-check.js';
+import {goesInEnglish} from '../../shared/spoken-lines.js';
 import {VIDEO_CAMERAS,splitCamera,videoWorkPrompt} from '../../shared/video-cameras.js';
 import {videoProgress} from '../../shared/composer-video-execution.js';
 import {imageReader,stopReading} from './image-reader.ts';
@@ -28,7 +29,7 @@ export const route=(id:string)=>'/api/comfy/environments/'+encodeURIComponent(id
 type Draft=ReturnType<typeof restoreVideoDraft>;
 type Media={filename?:string;url?:string;revision?:string;duration?:number;width?:number;height?:number;fps?:number;index?:number;assetId?:string;role?:string};
 export type Take={promptId:string;status:string;finishedAt?:string;createdAt?:string;submittedAt?:string;connectionError?:unknown;environmentId?:string;name?:string;files?:Media[];
-  assetRegistrations?:Record<number,{status:string;assetId?:string}>;settings?:Draft;graph?:object;prompt?:object;error?:string};
+  assetRegistrations?:Record<number,{status:string;assetId?:string}>;settings?:Draft&{modelPrompt?:{of:string;text:string}};graph?:object;prompt?:object;error?:string};
 type Source={kind:string;assetId?:string;promptId?:string;fileIndex?:number;environmentId?:string};
 /** One video as the screen shows it: a take, a clip that was brought in, or a result of another work being looked at. */
 export type Clip={id:string;name:string;source:Source;sourceInfo?:Media};
@@ -585,6 +586,8 @@ export class VideoSession {
   }
   /** The text the model receives. The moves carry the camera themselves. */
   get sent(){return videoWorkPrompt(this.work)}
+  /** Being sent, and the words are put into English first. */
+  get translating(){return this.submitting&&goesInEnglish(this.sent)}
   get camera(){return this.work.camera||this.plan?.camera||''}
   // The moves carry their times and the camera in the text, so another length or camera writes it again, without any AI.
   get unfit(){

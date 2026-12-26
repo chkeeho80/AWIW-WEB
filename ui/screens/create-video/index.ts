@@ -4,6 +4,7 @@ import {live} from 'lit/directives/live.js';
 import {styleMap} from 'lit/directives/style-map.js';
 import {keyed} from 'lit/directives/keyed.js';
 import {getLocale,koEn as k,t} from '../../../shared/i18n.js';
+import {preparingWords,sentWords} from '../../parts/create/sent-words.ts';
 import '../../../shared/locales/composer-video-model-notice.js';
 import {describeSavedWork} from '../../../shared/composer-work-summary.js';
 import {safeVideoMediaUrl} from '../../../shared/video-media.js';
@@ -135,7 +136,7 @@ class CreateVideo extends LitElement {
     const waiting=!url&&s.loading&&(s.work.jobIds.length>0||!!s.work.clip);
     const progress=s.progress,frame=picture&&safeVideoMediaUrl(picture.url);
     const title=!progress.active?'':progress.state==='disconnected'||progress.state==='canceling'?tr('execution_'+progress.state):
-      progress.stage==='submitting'?tr('submitting'):tr('stage_'+progress.stage);
+      progress.stage==='submitting'?s.translating?preparingWords():tr('submitting'):tr('stage_'+progress.stage);
     const focus=Math.min(1,s.words.trim().length/90);
     return html`<section class="studio" @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{
       if((e.target as Element).closest('button,a,input,dialog'))return;
@@ -173,7 +174,7 @@ class CreateVideo extends LitElement {
           <button @click=${(e:Event)=>(e.target as Element).closest('dialog')?.close()}>${k('닫기','Close')}</button>
           <h3>${c.name}</h3>
           <p>${j.settings.models?.primary} · ${j.settings.width} × ${j.settings.height} · ${j.settings.fps} fps · ${tr('seed')} ${j.settings.seed}</p>
-          <p>${j.settings.prompt}</p></dialog>
+          <p>${j.settings.prompt}</p>${sentWords(j.settings,j.settings.prompt)}</dialog>
         ${s.canEdit()?button('rotate-ccw',k('재사용','Reuse'),()=>void s.handoff('settings',{name:c.name,settings:j.settings,environmentId:j.environmentId}).catch(s.fail)):nothing}`:nothing}
       ${(j?.files||(c.sourceInfo?[c.sourceInfo]:[])).filter(f=>safeVideoMediaUrl(f.url)).map(f=>{const label=tr('download')+' · '+(f.filename||c.name);
         return html`<a href=${f.url} download=${f.filename||c.name} title=${label} aria-label=${label}>${stageIcon('download')}</a>`})}

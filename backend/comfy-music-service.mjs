@@ -6,6 +6,7 @@ import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy
 import { withComposerHint } from './comfy-composer-hints.mjs';
 import { inspectAceMusicCatalog, normalizeAceMusicSettings } from './comfy-ace-music-workflow.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
+import { createPromptEnglish, sendInEnglish } from './prompt-english.mjs';
 import { fail } from './app-error.mjs';
 
 
@@ -16,7 +17,7 @@ async function preflightMusicOutput(prefix, location, beforeMutation) {
 }
 
 // HTTP, browser Composer, and future API/MCP adapters share these operations.
-export function createComfyMusicService({ getEnvironment, request, check, submit, listJobs, getJob, validateExecutionBinding, sources }) {
+export function createComfyMusicService({ getEnvironment, request, check, submit, listJobs, getJob, validateExecutionBinding, sources, askAi = null }) {
   const pending = new Set(), preparing = new Map(); let closed = false, closing;
   function run(operation, preparingId = null) {
     if (closed) return Promise.reject(fail(503, 'Music generation is shutting down.'));
@@ -71,10 +72,13 @@ export function createComfyMusicService({ getEnvironment, request, check, submit
     await preflightMusicOutput(prepared.outputPrefix, imageOutputLocation(environment, connection), beforeMutation);
     return withComfyExecutionBinding(prepared, binding);
   }
+  const english = createPromptEnglish({ ask: askAi });
   async function generate(environmentId, body = {}, admission = {}) {
     // Recompile against live schemas on every submit; client graphs cannot
     // bypass recipe validation or change the immutable generation settings.
-    const prepared = await prepare(environmentId, body);
+    const sent = plain(body?.settings) ? await sendInEnglish(english, body.settings, 'style') : null;
+    const prepared = await prepare(environmentId, sent ? { ...body, settings: sent.settings } : body);
+    sent?.keep(prepared);
     const result = await submit(getEnvironment(environmentId), {
       prompt: prepared.prompt, graph: prepared.graph, name: prepared.name,
       music: { settings: prepared.settings, recipeId: prepared.recipeId },

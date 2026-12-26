@@ -2,14 +2,14 @@
 // to the same services; nothing is added, changed, chosen or made again that the card does not say.
 import { fail } from './app-error.mjs';
 import { videoPresetSettings } from './model-presets.mjs';
-import { EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, needsEnglish, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent } from '../shared/canvas-direct.js';
+import { EDITOR, EDITORS, fittingMaker, inputKey, kindOf, makerTrouble, MEND_KEEP, MOST_PICTURES, SONG_STRETCH, VIDEO_MAKERS, videoLength, videoSize, wordsSent } from '../shared/canvas-direct.js';
 import { planRepaint, planSong, planSound, planSpeech } from './canvas-direct-sound.mjs';
 import { planJoin, makeJoin } from './canvas-direct-join.mjs';
 import { personPictures, planBody, planFace } from './canvas-direct-person.mjs';
 import { FACES } from '../shared/canvas-direct-person.js';
 import { samplingProfileLoras } from '../shared/composer-video-sampling.js';
 import { linesSaid } from '../shared/canvas-direct-sound.js';
-import { spoken } from '../shared/spoken-lines.js';
+import { needsEnglish, spoken } from '../shared/spoken-lines.js';
 
 /** The pictures of a card in the order they are sent: the one to change first, a person as a face and, when there is one, a build. */
 export function pictureParts(inputs) {

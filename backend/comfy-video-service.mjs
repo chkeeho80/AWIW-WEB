@@ -10,6 +10,7 @@ import { captureComfyExecutionBinding, withComfyExecutionBinding } from './comfy
 import { assertCurrentVideoSettings } from './comfy-video-retired.mjs';
 import { videoDurationGuidance, videoResourceSnapshot } from './comfy-video-duration-guidance.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
+import { createPromptEnglish, sendInEnglish } from './prompt-english.mjs';
 import { fail } from './app-error.mjs';
 
 const modelRoles = { primary: 'diffusion_models', secondary: 'diffusion_models', textEncoder: 'text_encoders', projection: 'text_encoders', vae: 'vae', audioVae: 'vae', videoDecoder: 'vae' };
@@ -37,7 +38,7 @@ function installedModels(catalog) {
 
 // Recipe operations are independent of HTTP and share Comfy's owned execution
 // lifecycle. Callers provide settings and opaque source IDs, never a raw graph.
-export function createComfyVideoService({ videoModelName = async () => '', getEnvironment, request, check, submit, listJobs, listDurationJobs, getJob, sources, storageInspector, assertModelNoticeAcknowledged, validateExecutionBinding, filterModelInputs }) {
+export function createComfyVideoService({ videoModelName = async () => '', getEnvironment, request, check, submit, listJobs, listDurationJobs, getJob, sources, storageInspector, assertModelNoticeAcknowledged, validateExecutionBinding, filterModelInputs, askAi = null }) {
   const pending = new Set(), preparing = new Map(); let closed = false, closing;
   function run(operation, preparingId = null) {
     if (closed) return Promise.reject(fail(503, 'Video generation is shutting down.'));
@@ -254,9 +255,12 @@ export function createComfyVideoService({ videoModelName = async () => '', getEn
     if (random) settings.seed = randomInt(0, 2 ** 32);
     return { ...body, settings };
   }
+  const english = createPromptEnglish({ ask: askAi });
   async function generate(environmentId, body = {}, options) {
     body = await ownInputs(environmentId, body);
-    const prepared = await prepare(environmentId, body, options); assertActive(options);
+    const sent = plain(body?.settings) ? await sendInEnglish(english, body.settings, 'prompt') : null;
+    const prepared = await prepare(environmentId, sent ? { ...body, settings: sent.settings } : body, options); assertActive(options);
+    sent?.keep(prepared);
     // One of the person's own video models (Create → Video → My models) names the job by its own name, not the way it runs in
     // ("AWIW · H3 Eros Max · Reference to video", not "AWIW · FastH3 Omni · …"): the activity bar then says the model really used.
     const ownName = await Promise.resolve(videoModelName(prepared.settings)).catch(() => ''), parts = String(prepared.name || '').split(' · ');

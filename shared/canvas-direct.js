@@ -1,7 +1,7 @@
 // Cards a person makes by hand on a canvas: what can be wired into them and what for, the models that make them, and what can be
 // asked to be minded. Each of those is a sentence added to the card's words only while it is ticked, and the card shows the whole
 // of what is sent. The screen and the server both read it from here.
-import { spoken } from './spoken-lines.js';
+import { needsEnglish, spoken } from './spoken-lines.js';
 
 /** What a card is here: a sound is a song, a voice or a sound effect, and a video may be several joined. */
 export const kindOf = card => card.kind === 'audio' ? ({ music: 'song', sound: 'sound' })[card.mode] || 'voice' : card.kind === 'video' && card.mode === 'join' ? 'join' : card.kind === 'character' ? 'person' : card.kind;
@@ -78,7 +78,7 @@ export function videoLength(seconds, { min, max, step, offset = 1 }, fps = 24) {
 }
 
 // --- words ---------------------------------------------------------------------------------------------------------------
-const KOREAN = /[가-힣]/, opens = has => has('start') || has('from');
+const opens = has => has('start') || has('from');
 /** Said with the words for a painted part. The editor is handed the part with a little around it, and drew that view anew without this. */
 export const MEND_KEEP = 'Only that changes. Everything else in the picture stays exactly where it is and as it is: the same camera, framing and size, the same objects, edges, background and light.';
 /** `on`: ticked when a card is new. `when`: offered only for what goes in (`has` a role), what is written (`lines`), what makes it. */
@@ -114,14 +114,14 @@ const PART = {
     base: n => `Picture ${n} is the picture to change.`,
     ref: (n, name) => `Picture ${n} shows ${name || 'something to take from'}.`,
     person: (n, name) => `Picture ${n} shows the face of ${name || 'the person'}.`,
-    body: (n, name) => `Picture ${n} shows the build of ${name || 'the same person'}: only the body, not what is worn.`,
+    body: (n, name) => `Picture ${n} shows the build of ${name || 'the same person'}: only the shape of the body. ${name || 'The person'} is dressed, in what the other pictures and the words give.`,
   },
   video: {
     start: n => `The video begins on <Image ${n}> and continues from it.`,
     from: n => `The video begins on <Image ${n}> and continues from it.`,
     ref: (n, name) => `<Image ${n}> shows ${name || 'something seen in the video'}: it looks exactly as it does there.`,
     person: (n, name) => `<Image ${n}> shows the face of ${name || 'the person'}: keep this face and hair.`,
-    body: (n, name) => `<Image ${n}> shows the build of ${name || 'the same person'}: only the body, not what is worn.`,
+    body: (n, name) => `<Image ${n}> shows the build of ${name || 'the same person'}: only the shape of the body. ${name || 'The person'} is dressed, in what the other pictures and the words give.`,
     motion: n => `The movement follows <Video ${n}>: only how the body moves is taken from it, not who is in it or where.`,
     speech: (n, name, who) => `<Audio ${n}> is the voice-timbre reference for ${name || 'the person who speaks'} (S${who || 1}). Only the voice timbre is referenced; no words of the reference audio are repeated.`,
   },
@@ -140,8 +140,3 @@ export function wordsSent({ kind, text = '', care = [], own = [], parts = [], ro
   const told = parts.map(part => PART[kind][part.as](++count[COUNTED[part.as] || 'image'], named(part.name || ''), part.who));
   return [said.text, video || parts.length > 1 ? told.join(' ') : '', [...ticked, ...own.map(line => line.trim())].filter(Boolean).join(' ')].filter(Boolean).join('\n\n');
 }
-export const needsEnglish = words => KOREAN.test(words);
-/** What stays exactly as it is when words are put into English: the lines spoken, what is written in quotes, and the marks that count what goes in. */
-export const KEPT_WORDS = /(?:\(S\d+\)\s*)?<d>[\s\S]*?<\/d>|\(S\d+\)|<(?:Image|Video|Audio) \d+>|"[^"\n]{1,400}"|“[^”\n]{1,400}”/g;
-/** Whether words will be put into English on their way: something besides those is Korean. */
-export const goesInEnglish = words => needsEnglish(words.replace(KEPT_WORDS, ''));

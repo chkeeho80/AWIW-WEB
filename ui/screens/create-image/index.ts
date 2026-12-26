@@ -37,6 +37,7 @@ import {direction,outputSubfolder,workGestures,type ChooseAsset,type CreationCon
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import { koEn } from '../../../shared/i18n.js';
+import { preparingWords, sentWords } from '../../parts/create/sent-words.ts';
 
 type Snapshot=ImageSession['work'];
 type Target={environmentId:string;promptId:string;fileIndex:number;name?:string}|{sourceId:string;environmentId:string;name?:string}|{assetId:string;name?:string};
@@ -445,7 +446,7 @@ class CreateImage extends LitElement {
             <h3>${job.name||job.settings.modelName||tr('result')}</h3>
             <p>${job.settings.recipeId||job.settings.engine} · ${job.settings.modelName}</p>
             <p>${job.settings.replacementPrompt||job.settings.prompt}</p>
-            ${job.settings.modelPrompt?this.sentText(job.settings,job.promptId):nothing}
+            ${job.settings.modelPrompt?.text.startsWith('{')?this.sentText(job.settings,job.promptId):sentWords(job.settings,job.settings.replacementPrompt?'':job.settings.prompt)}
             ${job.settings.negativePrompt?html`<p>${tr('negative')} · ${job.settings.negativePrompt}</p>`:nothing}
             ${job.purpose?nothing:html`<p>${job.settings.width} × ${job.settings.height} · ${tr('usedSeed')} ${job.settings.generation?.seed} · ${job.settings.generation?.sampler} · ${job.settings.generation?.scheduler} · ${job.settings.generation?.steps} · CFG ${job.settings.generation?.cfg}</p>`}
             ${job.settings.blend?html`<p>${this.blend.text(job.settings.blend)}</p>`:nothing}
@@ -490,7 +491,7 @@ class CreateImage extends LitElement {
     const s=this.s;
     return html`${s.stoppable?html`<button class="stop" ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
     <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.make()}>
-        ${s.layingOut?koEn('AI가 글을 옮기는 중…','AI is preparing the text…'):s.dispatching?tr('submitting'):this.blend.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
+        ${s.layingOut?preparingWords():s.dispatching?tr('submitting'):this.blend.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
   }
   render(){
     if(!this.mounted||this.starting)return nothing;

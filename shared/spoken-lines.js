@@ -29,3 +29,10 @@ export function spoken(text, names = []) {
   }
   return { text: out + from.slice(at), lines: found.map(({ line, who }) => ({ line, who })), speakers: order };
 }
+
+/** Whether Korean is among these words. */
+export const needsEnglish = words => /[가-힣]/.test(words);
+/** What stays exactly as it is when words are put into English: the lines spoken, what is written in quotes, and the marks that count what goes in. */
+export const KEPT_WORDS = /(?:\(S\d+\)\s*)?<d>[\s\S]*?<\/d>|\(S\d+\)|<(?:Image|Video|Audio) \d+>|"[^"\n]{1,400}"|“[^”\n]{1,400}”/g;
+/** Whether words will be put into English on their way: something besides those is Korean. */
+export const goesInEnglish = words => needsEnglish(words.replace(KEPT_WORDS, ''));

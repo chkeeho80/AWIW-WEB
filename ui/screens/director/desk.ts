@@ -386,7 +386,7 @@ export class Desk {
     this.picked = new Set(ids.values());
     this.edit(() => {
       for (const card of cards) { const id = ids.get(card.id)!; board.nodes.push({ ...structuredClone(card), id, y: card.y + shift }); this.boards.copyResult(card.id, id); }
-      for (const wire of [...board.wires]) { const to = ids.get(wire.to); if (to) board.wires.push({ id: uid(), from: ids.get(wire.from) || wire.from, to }); }
+      for (const wire of [...board.wires]) { const to = ids.get(wire.to); if (to) board.wires.push({ ...wire, id: uid(), from: ids.get(wire.from) || wire.from, to }); }
     });
   }
   group() {

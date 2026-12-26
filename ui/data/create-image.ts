@@ -1,5 +1,6 @@
 import {creationJobs,requestRefused} from './creation-jobs.ts';
 import {libraryHasResult} from '../../shared/create-library-check.js';
+import {goesInEnglish} from '../../shared/spoken-lines.js';
 import { appRequest } from '../../shared/app-request.js';
 import { composerExecutionRequest, newComposerEnvironment, retainComposerEnvironment } from '../../shared/composer-execution-environment.js';
 import { composerJobEnvironment, rememberComposerJobEnvironment, restoreComposerJobEnvironments } from '../../shared/composer-job-environments.js';
@@ -108,7 +109,7 @@ export class ImageSession {
   get selected(){return this.jobs.find(j=>j.promptId===this.work.selectedId)}
   get running(){return this.jobs.find(job=>job.status==='running')||this.jobs.find(imageActive)}
   /** The words are laid out for the model by an AI before they are sent. */
-  get layingOut(){return this.dispatching&&this.recipe?.promptFormat==='json'&&!this.draft.prompt.trim().startsWith('{')}
+  get layingOut(){const words=this.draft.prompt.trim();return this.dispatching&&!words.startsWith('{')&&(this.recipe?.promptFormat==='json'||goesInEnglish(words))}
   get submissionBlocked(){return this.dispatching || this.canceling || this.work.imageUncertain}
   get busy(){return this.submissionBlocked || !!this.running}
   get stoppable(){const job=this.selected;return job&&imageActive(job)&&job.status!=='canceling'?job:undefined}

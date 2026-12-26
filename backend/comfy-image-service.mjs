@@ -9,6 +9,7 @@ import { createComfyImageBlend } from './comfy-image-blend.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
 import { createPromptJson, isJsonPrompt } from './prompt-json.mjs';
+import { createPromptEnglish, sendInEnglish } from './prompt-english.mjs';
 
 
 // Live process arguments describe the current launch. A saved Launcher preset
@@ -48,7 +49,7 @@ export function imageOutputLocation(environment, connection) {
 // This application service owns Image recipes, not HTTP or the browser canvas.
 // A future API/MCP adapter can use the same catalog/prepare/generate operations.
 export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs, askAi = null }) {
-  const catalogReads = new Map(), layOut = createPromptJson({ ask: askAi });
+  const catalogReads = new Map(), layOut = createPromptJson({ ask: askAi }), english = createPromptEnglish({ ask: askAi });
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
     requireEngine(connection);
@@ -93,6 +94,9 @@ export function createComfyImageService({ getEnvironment, request, check, submit
         : await layOut(words, { width, height, signal: AbortSignal.timeout(90_000) });
       prepared = compile({ prompt: text });
       for (const kept of [prepared.settings, prepared.graph.extra.awiw_composer.settings]) Object.assign(kept, { prompt: settings.prompt, modelPrompt: { of, text } });
+    } else if (sending) {
+      const sent = await sendInEnglish(english, { ...settings, modelPrompt }, 'prompt');
+      if (sent.settings.prompt !== settings.prompt) { prepared = compile({ prompt: sent.settings.prompt }); sent.keep(prepared); }
     }
     return withComfyExecutionBinding(prepared, binding);
   }
