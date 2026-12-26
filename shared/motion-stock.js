@@ -82,14 +82,14 @@ export function motionStock({state,api,route,paint,toast,choose}) {
     const failed=answers.find(row=>row.status==='rejected');p.error=failed&&!p.results.length?failed.reason.message:'';
     p.loading=false;paint();
   }
-  /** Brings the chosen video in; `start` is the moment it is followed from. */
-  async function useHit(start=0) {
+  /** Brings the chosen video in; `start` is the moment it is followed from, `name` what it is called in the work. */
+  async function useHit(start=0,name='') {
     const p=state.picker,item=stockShown().find(row=>stockKey(row)===p.chosen);if(!item||p.importing)return;
     p.importing=true;p.error='';paint();
     try{
       const saved=await api(route(`stock/${item.site}/${item.id}/import`),{method:'POST',body:{}});
       if(p!==state.picker)return;
-      choose('ref',{id:saved.id,from:'search',name:item.title||`${item.site} #${item.id}`,url:saved.url,duration:item.duration,width:item.width,height:item.height,source:saved.source},start);
+      choose('ref',{id:saved.id,from:'search',name:name||item.title||`${item.site} #${item.id}`,url:saved.url,duration:item.duration,width:item.width,height:item.height,source:saved.source},start);
     }catch(error){p.error=error.message;p.importing=false;paint()}
   }
   // An empty key removes the site's key; a newly connected site joins the search at once, a removed one leaves it.

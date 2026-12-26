@@ -1,4 +1,4 @@
-import { workText } from './creation-text.js';
+import { isDefaultWorkTitle, workText } from './creation-text.js';
 
 const text=value=>typeof value==='string'?value.replace(/\s+/g,' ').trim():'';
 const short=(value,length=150)=>{const result=text(value);return result.length>length?result.slice(0,length-1)+'…':result;};
@@ -42,13 +42,20 @@ export function describeSavedWork(kind,value={}) {
   return {icon:kind==='music'||kind==='radio'||kind==='voice'?'music':kind==='video'||kind==='motion'?'video':kind==='prompt'?'file':'image',metadata:short(metadata,180),summary:short(summary),searchText:text(summary).slice(0,65536)};
 }
 
+// A name the app gave a file by itself (a number, a date, an id) says nothing about what is in it.
+const APP_WORDS=/(?<!\p{L})(edit|final|generated|generation|image|upscaled?|video|motion|comfyui|awiw|untitled|work)(?!\p{L})/giu;
+const numbered=name=>!/\p{L}/u.test(text(name).replace(/[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}/gi,' ').replace(/_/g,' ').replace(/\b(?=[a-f]*\d)[\da-f]{4,}\b/gi,' ').replace(APP_WORDS,' '));
+// Who follows which movement, in the names a person would know them by. A clip found outside may carry its site's list of words.
+const motionWords=({base,ref})=>[base?.name,ref?.from==='search'?text(ref.name).split(',')[0]:ref?.name]
+  .filter(name=>name&&!isDefaultWorkTitle(name)&&!numbered(name)).join(' → ');
+
 // A new work is named from what is in it, the way a reader would call it: the opening words of its prompt
 // (weights, LoRA tags and section marks left out), or the name of the file it started from. '' while it is empty.
 const QUALITY=/^(masterpiece|best quality|high quality|highres|absurdres|ultra[- ]detailed|very aesthetic|8k|4k|score \d+(?: up)?)$/i;
 export function autoWorkTitle(kind,value={}) {
   const snapshot=value.snapshot||value,draft=snapshot.draft||snapshot.settings||snapshot.scenes?.[0]?.settings||{};
   const workspace=snapshot.editor||{},editor=workspace.workspaceVersion===1?(workspace.mode==='ai'?workspace.ai:workspace.basic)||{}:workspace,editing=kind==='image'&&snapshot.editorVisible;
-  const words=text(text(contentText(kind,snapshot,{draft,editor,editing}))
+  const words=text(text(kind==='motion'?motionWords(snapshot):contentText(kind,snapshot,{draft,editor,editing}))
     .replace(/<[^>]*>/g,' ').replace(/\[[^\]]*\]/g,' ').replace(/\(([^():]*):[\d.]+\)/g,'$1').replace(/[()[\]{}]/g,' ')
     .replace(/\.(png|jpe?g|webp|avif|gif|mp4|webm|mov|wav|mp3|flac|ogg)$/i,'').replace(/[_]+/g,' ').replace(/\s*,\s*/g,', ').replace(/^[\s,.;:!?·-]+/,''));
   if(!words)return '';

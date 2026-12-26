@@ -1,6 +1,7 @@
 import {appRequest} from '../../shared/app-request.js';
 import {createMotionProject,authoredMotion,blankMotion,validMotionId} from '../../shared/motion-project.js';
 import {createCreationSession,mountCreationScreen} from '../../shared/creation-session.js';
+import {isDefaultWorkTitle} from '../../shared/creation-text.js';
 import {motionText as tr} from '../../shared/locales/composer-motion.js';
 import {readEnvironments} from './comfy-environments.ts';
 import {workGestures,selectedAsset,type CreationAsset as Asset,type ChooseAsset,type CreationContext} from './creation-context.ts';
@@ -16,7 +17,7 @@ export type Hit={id:string;site:string;duration:number;height:number;width:numbe
 export type Stock={sites?:Site[];move:string;own:string;error:string;selected:string[];loading?:boolean;searched?:boolean;importing?:boolean;
   chosen:string;solo:boolean;orientation:string;length:string;keyBusy?:string;results:Hit[]};
 export type Take={id:string;status:string;quality:string;start?:number;seconds:number;createdAt:string;engine:string;error?:string;
-  startedAt?:string;finishedAt?:string;baseSourceId:string;referenceSourceId:string;prepared?:boolean;warnings?:string[];
+  startedAt?:string;expectedSeconds?:number;finishedAt?:string;baseSourceId:string;referenceSourceId:string;prepared?:boolean;warnings?:string[];
   result?:{assetId:string;name?:string;seconds:number};options?:{tune?:{windowFrames?:number}};
   crop?:{x:number;y:number;w:number;h:number}};
 type State=Omit<ReturnType<typeof createMotionProject>['state'],'draft'|'takes'|'job'|'ref'|'base'|'look'|'refLook'|'picker'|'measured'>&{
@@ -44,7 +45,7 @@ export class MotionSession{
     this.update=()=>alive()?update():undefined;
     const api=(url:string,options:{method?:string;body?:object}={})=>appRequest(url,{...options,signal:this.signal,fetcher:ctx.fetcher});
     const p=this.project=createMotionProject({api,environments:()=>readEnvironments(this.signal),alive,paint:this.update,edited:this.changed,pollMs:ctx.pollMs,
-      title:()=>this.works.current()?.title||tr('untitled'),navigate:ctx.navigate,toast:ctx.toast});
+      title:()=>{const title=this.works.current()?.title;return isDefaultWorkTitle(title)?tr('untitled'):title},navigate:ctx.navigate,toast:ctx.toast});
     this.state=p.state as unknown as State;
     const opts={kind:'motion',storage:ctx.storage,store:ctx.workStore,controls:ctx.workControls,toast:ctx.toast,
       paint:this.update,onChange:this.update,...workGestures(ctx,p.snapshot),hasLegacyWork:false,deferEmptyWork:true,

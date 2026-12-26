@@ -2,7 +2,7 @@ import {html,nothing} from 'lit';
 import {live} from 'lit/directives/live.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {motionText as tr} from '../../../shared/locales/composer-motion.js';
-import {FPS} from '../../../shared/motion-authoring.js';
+import {FPS} from '../../../shared/motion-time.js';
 import {choices} from '../../parts/choices.ts';
 import {slider} from '../../parts/create/slider.ts';
 import type {MotionSession} from '../../data/create-motion.ts';

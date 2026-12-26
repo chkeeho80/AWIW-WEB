@@ -1,6 +1,5 @@
 import { motionText as tr } from './locales/composer-motion.js';
-export const FPS = 24;
-const CHUNK = 81, STEP = 76;
+import { motionPieces } from './motion-time.js';
 export const SIZES = { portrait: [640, 1120], landscape: [1120, 640] };
 export const LENGTHS = [3.4, 6.5, 9.7, 12.9, 16.0, 19.2, 22.4, 25.5, 28.7];
 export const SWAP_LENGTHS = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 30, 45, 60];
@@ -9,12 +8,6 @@ export const BADGE = { solo: ['bSolo', 'ok'], group: ['bGroup', 'bad'], fullBody
   dance: ['bDance', 'ok'], long: ['bLong', 'ok'], short: ['bShort', 'warn'], faceGood: ['faceGood', 'ok'], faceSmall: ['faceSmall', 'warn'], noFace: ['noFace', 'bad'], maskReady: ['maskReady', 'ok'] };
 export const SHOWN = ['solo', 'group', 'fullBody', 'partBody', 'far', 'noPerson', 'fixedCamera', 'movingCamera', 'side', 'back', 'silhouette', 'aiMade', 'cg', 'graphic'];
 
-export function motionPieces(seconds) { const frames = Math.max(CHUNK, Math.round(seconds * FPS)); return Math.max(1, Math.ceil((frames - 7) / STEP)); }
-export function motionFrames(seconds) { const pieces = motionPieces(seconds); return Math.min(Math.max(CHUNK, Math.round(seconds * FPS)), CHUNK + (pieces - 1) * STEP); }
-// Measured on an RTX 5090: 3 s took 2 min 12 s, 12 s (two H3 Relay windows) took 13 min.
-// Measured on an RTX 5090: the faster pace (124-frame windows) took 75–83% of the time at 8 s and 20 s.
-export function estimateSwapSeconds(seconds, pace = 'detail') { const pieces = Math.max(1, Math.ceil(seconds / 15 - 1e-9)), each = seconds / pieces; return Math.round(pieces * Math.max(120, each * 75 - 90) * (pace === 'fast' && each * 24 > 124 ? 0.78 : 1)); }
-export function estimateSeconds(seconds, quality) { return Math.round(25 + motionPieces(seconds) * (quality === 'quality' ? 520 : 105)); }
 export const freshDraft = () => ({ engine: 'scail', quality: 'fast', orientation: 'portrait', width: 640, height: 1120, start: 0, seconds: 3.4, prompt: '', options: { frame: true, faces: true, neighbors: true, sound: false } });
 
 export const clock = seconds => { const s = Math.max(0, Math.round(seconds)); const m = Math.floor(s / 60), r = s % 60; return m ? (r ? tr('minSec', { m, s: r }) : tr('min', { n: m })) : tr('secOnly', { s }); };

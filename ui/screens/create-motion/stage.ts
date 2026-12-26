@@ -2,7 +2,7 @@ import {html,nothing} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import {koEn as k} from '../../../shared/i18n.js';
 import {motionText as tr} from '../../../shared/locales/composer-motion.js';
-import {BADGE,SHOWN,clock,motionSteps,estimateSeconds,estimateSwapSeconds} from '../../../shared/motion-authoring.js';
+import {BADGE,SHOWN,clock,motionSteps} from '../../../shared/motion-authoring.js';
 import {stageIcon} from '../../parts/create/stage.ts';
 import type {MotionSession,Role,InputMethod,Take} from '../../data/create-motion.ts';
 import type {MotionStage} from './player.ts';
@@ -33,9 +33,8 @@ export function notice(s:MotionSession){
 /** One thing it is doing now, how long it still takes, and how far along it is. */
 function making(s:MotionSession,job:Take){
   const rows=motionSteps(s.state),busy=rows.filter(row=>row.status==='running'),row=busy.find(row=>row.main)||busy[0],at=row?rows.indexOf(row):-1;
-  const total=job.engine==='swap'?estimateSwapSeconds(job.seconds,job.options?.tune?.windowFrames?'fast':'detail'):estimateSeconds(job.seconds,job.quality);
-  const left=total-(job.startedAt?(Date.now()-Date.parse(job.startedAt))/1000:0),say=row?.doing||tr('inLine');
-  return html`<i class="sweep"></i><div class="now" aria-live="polite"><b>${say}</b><span>${left>5?tr('timeLeft',{t:clock(left)}):tr('almostDone')}</span>
+  const gone=job.startedAt?(Date.now()-Date.parse(job.startedAt))/1000:0,left=(job.expectedSeconds||0)-gone,say=row?.doing||tr('inLine');
+  return html`<i class="sweep"></i><div class="now" aria-live="polite"><b>${say}</b><span>${left>5?tr('timeLeft',{t:clock(left)}):left>-10?tr('almostDone'):tr('longer',{t:clock(gone)})}</span>
     <div class="beads" role="progressbar" aria-label=${say} aria-valuemin="0" aria-valuemax=${rows.length} aria-valuenow=${Math.max(0,at)}>
       ${rows.map((one,i)=>html`<i ?data-main=${one.main} ?data-past=${i<at||['done','skip','skipped'].includes(one.status)} ?data-now=${i===at}></i>`)}</div></div>`;
 }

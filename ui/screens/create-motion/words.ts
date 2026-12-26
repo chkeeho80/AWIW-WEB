@@ -1,7 +1,7 @@
 import {html,nothing} from 'lit';
 import {koEn as k} from '../../../shared/i18n.js';
 import {motionText as tr} from '../../../shared/locales/composer-motion.js';
-import {clock,estimateSeconds,estimateSwapSeconds} from '../../../shared/motion-authoring.js';
+import {clock} from '../../../shared/motion-authoring.js';
 import {activeMotion} from '../../../shared/motion-project.js';
 import {stageIcon} from '../../parts/create/stage.ts';
 import {wordDial} from '../../parts/create/word-dial.ts';
@@ -78,7 +78,7 @@ export class MotionWords{
   }
   chips():LineChip[]{
     const p=this.s.project,v=this.s.state,d=v.draft,swap=p.swapOn(),cat=p.wayCat(),busy=v.takes.some(activeMotion);
-    const time=clock(swap?estimateSwapSeconds(d.seconds,d.swapPace):estimateSeconds(d.seconds,d.quality));
+    const time=clock(p.makingSeconds());
     return [{section:'model',body:modelChip(swap?'H3 Ref2VA':'SCAIL-2',cat?!!cat.ready:undefined,v.env)},
       {section:'size',body:swap?d.options.frame?tr('oCloser'):k('영상 크기 그대로','The video’s own size'):d.width+' × '+d.height},
       ...busy?[]:[{section:'length',body:k(`약 ${time} 걸려요`,`About ${time}`)}]];

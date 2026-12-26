@@ -14,6 +14,7 @@ import { swapCatalog, swapWorkflow, swapOutput, swapPieces, swapCloserCrop, SWAP
 import { requireEngine } from './comfy-engine-state.mjs';
 import { waitForComfyPrompt, comfyHistoryError, LOST_CONTACT_MS } from './job-wait.mjs';
 import { fail } from './app-error.mjs';
+import { expectedSeconds } from '../shared/motion-time.js';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -320,6 +321,12 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
   const save = () => (saving = saving.then(() => fs.writeFile(jobsFile, JSON.stringify(jobs, null, 1))).catch(() => {}));
   const view = job => structuredClone({ ...job, work: undefined });
 
+  // How long the last ones took here, newest first, without the time they stood behind other work: what a new one is expected
+  // to take is measured against these.
+  const about = job => ({ engine: job.engine || 'scail', seconds: job.seconds, quality: job.quality, pace: job.options?.tune?.windowFrames ? 'fast' : 'detail', width: job.width, height: job.height });
+  const pastRuns = environmentId => jobs.filter(job => job.environmentId === environmentId && job.status === 'done' && job.startedAt && job.finishedAt).slice(-20).reverse()
+    .map(job => ({ ...about(job), took: Math.round((Date.parse(job.finishedAt) - Date.parse(job.startedAt)) / 1000 - (job.waited || 0)) }));
+
   // A job waits for a ComfyUI that is still starting (right after the app starts); any other state answers at once.
   async function catalog(environmentId, { wait = 0 } = {}) {
     const environment = getEnvironment(environmentId); let connection = await check(environment);
@@ -327,7 +334,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     requireEngine(connection);
     // One reading of ComfyUI answers for both ways of making: the picture moving (SCAIL-2) and the person swapped (H3).
     const schemas = await request(environment, 'object_info');
-    return { ...motionCatalog(schemas), swap: swapCatalog(schemas) };
+    return { ...motionCatalog(schemas), swap: swapCatalog(schemas), past: pastRuns(environmentId) };
   }
   async function probe(file) {
     const out = JSON.parse((await execute(ffprobePath, ['-v', 'error', '-show_entries', 'stream=codec_type,width,height,avg_frame_rate:format=duration', '-of', 'json', file])).toString());
@@ -351,13 +358,15 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
     for (const name of new Set(names)) if (/^awiw_motion_[\w.-]+$/.test(name)) await fs.rm(path.join(folder, name), { force: true }).catch(() => {});
   }
   async function run(environment, prompt, name, job, signal, expectedSeconds) {
-    const submitted = await submit(environment, { prompt, name, ...(expectedSeconds ? { expectedSeconds } : {}) });
+    const sent = Date.now(), submitted = await submit(environment, { prompt, name, ...(expectedSeconds ? { expectedSeconds } : {}) });
     const promptId = submitted?.prompt_id || submitted?.job?.promptId; if (typeof promptId !== 'string') throw fail(502, 'ComfyUI did not start the work.');
     job.promptIds = [...(job.promptIds || []), promptId]; save();
     // Stopping cancels this prompt only (it used to interrupt whatever ComfyUI was running). Motion has no time limit,
     // but lost contact is not waited on forever.
     const history = await waitForComfyPrompt({ request, item: environment, promptId, signal, cancel, intervalMs: pollMs, sleepFirst: true,
       readErrorsMs: LOST_CONTACT_MS, stopped: () => fail(499, 'Stopped.', 'motion_stopped') });
+    const begun = history.status?.messages?.find(row => row[0] === 'execution_start')?.[1]?.timestamp;
+    if (begun > sent) job.waited = Math.round((job.waited || 0) + (begun - sent) / 1000);
     const error = comfyHistoryError(history);
     if (error !== null) throw fail(409, error || 'The engine could not make this.');
     return { promptId, outputs: history.outputs || {} };
@@ -416,6 +425,7 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       } else job.warnings.push('closerNoGain');
     }
     await fs.copyFile(clip, path.join(work, `${job.id}.mp4`)); job.prepared = true;
+    const { width, height } = await probe(clip); job.expectedSeconds = expectedSeconds({ ...about(job), width, height }, pastRuns(job.environmentId));
     step(job, 'prepare', { status: 'done' });
 
     step(job, 'generate', { status: 'running' });
@@ -436,8 +446,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       const name = pieces.length > 1 ? `awiw_motion_ref_${tag}_p${index}.mp4` : `awiw_motion_ref_${tag}.mp4`;
       const videoRef = await upload(environment, await fs.readFile(input), name, 'video/mp4');
       const done = await run(environment, swapWorkflow({ video: videoRef, image: imageRef, models: cat.models, seconds: piece.frames / SWAP_FPS, seed, prefix, tune: job.options.tune || {} }), `Motion · ${job.title}${pieces.length > 1 ? ` · ${index + 1}/${pieces.length}` : ''}`, job, signal,
-        // Measured on an RTX 5090 (3 s ≈ 2 min, 12 s ≈ 13 min); the relay reports almost no sampler steps.
-        Math.max(120, piece.frames / SWAP_FPS * 75 - 90));
+        // The relay reports almost no sampler steps, so its progress is told by the time it is expected to take.
+        job.expectedSeconds / pieces.length);
       const output = swapOutput(done.outputs); if (!output) throw fail(409, 'The engine finished without a video.');
       const local = path.join(dir, `made-${index}.mp4`); await fs.writeFile(local, await readOutput(environment, output));
       made.push({ local, file: output }); if (!index) { promptId = done.promptId; file = output; }
@@ -585,6 +595,8 @@ export async function createComfyMotion({ directory, getEnvironment, request, ch
       source: stock.attribution(body.referenceSourceId) || (plain(body.source) ? { site: text(body.source.site, 40), id: text(String(body.source.id ?? ''), 40), author: text(body.source.author, 80), page: text(body.source.page, 300), license: text(body.source.license, 120) } : null),
       warnings: [], steps: engine === 'swap' ? [{ id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }, { id: 'sound', status: 'waiting' }]
         : [{ id: 'analyze', status: 'waiting' }, { id: 'prepare', status: 'waiting' }, { id: 'generate', status: 'waiting' }] };
+    // A swap keeps the size of its video, which is read once it has been cut.
+    job.expectedSeconds = expectedSeconds({ ...about(job), ...(engine === 'swap' ? { width: 0, height: 0 } : {}) }, pastRuns(environmentId));
     jobs.push(job);
     // Only the latest jobs are remembered; the videos kept for older ones go with them.
     while (jobs.length > 200) { const old = jobs.shift(); for (const end of ['.mp4', '.result.mp4', '.thumb.jpg']) fs.rm(path.join(work, `${old.id}${end}`), { force: true }).catch(() => {}); }

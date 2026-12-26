@@ -1,7 +1,8 @@
 import {html,nothing} from 'lit';
 import {motionText as tr,lang} from '../../../shared/locales/composer-motion.js';
 import {activeMotion} from '../../../shared/motion-project.js';
-import {clock,timeText,motionSteps,motionFrames,FPS} from '../../../shared/motion-authoring.js';
+import {clock,timeText,motionSteps} from '../../../shared/motion-authoring.js';
+import {motionFrames,FPS} from '../../../shared/motion-time.js';
 import {stageText} from '../../parts/create/settings-deck.ts';
 import type {Recent} from '../../parts/create/recent.ts';
 import type {MotionSession,Take} from '../../data/create-motion.ts';

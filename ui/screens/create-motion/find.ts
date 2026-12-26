@@ -43,6 +43,8 @@ export class MotionFind{
   private shown:'moves'|'sites'='moves';
   private writing=false;
   private site='';
+  /** What the clip goes by from here on: the movement that was looked for, not the site's list of words. */
+  private called(){const p=this.s.state.picker!,move=MOVES[p.move];return p.own||k(move[0]+' 영상',move[1][0].toUpperCase()+move[1].slice(1))}
   private cells:Cell[]=[];
   /** What the app's side menu covers of the stage; a narrow window already stands beside it. */
   private left=MENU;
@@ -133,7 +135,7 @@ export class MotionFind{
   /** The movement flies into its word of the sentence and the stage is the stage again. */
   private use=async()=>{
     const hit=this.picked?.hit,big=this.el('.big')?.getBoundingClientRect();if(!hit||!big)return;
-    await this.s.project.useHit(this.start);
+    await this.s.project.useHit(this.start,this.called());
     if(this.p||this.s.state.ref?.source?.id!==hit.id)return;
     await this.s.update();
     const main=this.root.querySelector('main')!,slot=this.root.querySelector('[data-slot=ref] .pic')?.getBoundingClientRect();

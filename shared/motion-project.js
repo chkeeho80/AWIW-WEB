@@ -1,5 +1,6 @@
 import { motionText as tr } from './locales/composer-motion.js';
-import { freshDraft, settledMotionLook, motionFrames, SIZES, LENGTHS, SWAP_LENGTHS, FPS } from './motion-authoring.js';
+import { freshDraft, settledMotionLook, SIZES, LENGTHS, SWAP_LENGTHS } from './motion-authoring.js';
+import { expectedSeconds, motionFrames, FPS } from './motion-time.js';
 import { motionStock } from './motion-stock.js';
 import { engineDown, onEngineReady, reportEngine, reportEngineError } from './comfy-engine.js';
 import { environmentForNewWork } from './composer-execution-environment.js';
@@ -41,6 +42,8 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
   const file = id => `/api/comfy/environments/${encodeURIComponent(state.env)}/video/sources/${encodeURIComponent(id)}/file`;
   const swapOn = () => state.draft.engine === 'swap';
   const wayCat = () => swapOn() ? (engineOff() ? state.catalog : state.catalog?.swap) : state.catalog;
+  /** About how long the video now set up takes to make here. */
+  const makingSeconds = () => { const d = state.draft, swap = swapOn(); return expectedSeconds({ engine: d.engine, seconds: d.seconds, quality: d.quality, pace: d.swapPace, ...(swap ? { width: state.ref?.width, height: state.ref?.height } : { width: d.width, height: d.height }) }, state.catalog?.past); };
   const usedSeconds = seconds => swapOn() ? seconds : motionFrames(seconds) / FPS;
   const engineOff = () => engineDown(state.env);
   const caughtUp = () => { if (!alive()) return; paint(); if (state.catalog?.ready) { if (state.base && !state.look) lookAtBase(); if (state.ref && !state.refLook) lookAtRef(); } };
@@ -260,7 +263,7 @@ export function createMotionProject({api,environments,alive,paint,edited,title,n
     finally{if(own===epoch){state.stopping=false;poll();paint()}}
   }
   const stock=motionStock({state,api,route,paint,toast,choose});
-  return {state,file,hasHistory,applySnapshot,snapshot,start,dispose,route,wayCat,swapOn,usedSeconds,engineOff,recheck,hub,
+  return {state,file,hasHistory,applySnapshot,snapshot,start,dispose,route,wayCat,swapOn,usedSeconds,makingSeconds,engineOff,recheck,hub,
     stepNow,aspects,lengths,duration,moveStart,number,segment,changeLength,remove,fromAsset,useFile,selectTake,removeTake,
     make,reuse,stop,...stock};
 }
