@@ -64,7 +64,7 @@ Anythingwhatiwant/YYYY-MM-DD/HHmmss_Generation.png
 - 런타임 스냅샷 규격을 지원하지 않는 다른 랜덤 노드가 이번 실행에서 뽑은 값
 - 내부 계산 결과만 출력하고 입력값으로 결과를 남기지 않는 커스텀 노드
 
-이런 값을 추측해서 잘못 기록하지 않고 `UNRESOLVED_RUNTIME`으로 표시합니다. `Anythingwhatiwant`의 `Number Slider`는 실제 RANDOM 값을, `Sampler Studio`는 AUTO/PRESET에서 확정된 실제 샘플링 설정을 실행 중 전달합니다. 이 노드는 자기 IMAGE 계보에 해당하는 값만 저장용 스냅샷에 반영합니다. 최종 positive/negative 문자열이 동적으로 생성된다면 선택 입력 슬롯에 그 문자열을 직접 연결하면 정확한 실행값이 우선 기록됩니다.
+이런 값을 추측해서 잘못 기록하지 않고 `UNRESOLVED_RUNTIME`으로 표시합니다. `Sampler Studio`는 AUTO/PRESET에서 확정된 실제 샘플링 설정을 실행 중 전달합니다. 이 노드는 자기 IMAGE 계보에 해당하는 값만 저장용 스냅샷에 반영합니다. 최종 positive/negative 문자열이 동적으로 생성된다면 선택 입력 슬롯에 그 문자열을 직접 연결하면 정확한 실행값이 우선 기록됩니다.
 
 최종 positive 문자열의 `<lora:name:model_strength>` 또는 `<lora:name:model_strength:clip_strength>` 태그도 검사합니다. 태그에는 보통 확장자와 하위 폴더가 없으므로 ComfyUI의 실제 `loras` 파일 목록에서 정확한 상대 경로, 확장자를 제외한 상대 경로, 유일한 basename 순서로 찾습니다. 같은 이름의 파일이 여러 폴더에 있거나 파일을 찾지 못하면 잘못된 해시를 추측하지 않습니다. 이 경우 태그를 그대로 남기고 패널에 경고합니다.
 
@@ -78,7 +78,7 @@ Anythingwhatiwant/YYYY-MM-DD/HHmmss_Generation.png
 - `JPEG quality`: `1`부터 `100`. 기본 `95`이며 RGBA 입력은 흰색 배경에 합성한 RGB 4:4:4 JPEG로 저장합니다.
 - `WebP quality`: 손실 모드에서는 시각 품질, 무손실 모드에서는 압축 노력입니다. 둘 다 `0`부터 `100`이며 기본은 `95`입니다.
 - `lossless`: WebP의 손실·무손실 모드 전환
-- `save workflow`: `prompt`, `workflow`, 기타 ComfyUI 정보를 보존. ComfyUI 안으로 다시 끌어 워크플로를 복원하려면 PNG 또는 WebP를 사용해야 합니다. 이미지 생성 계보에 있는 `Number Slider`가 RANDOM이었다면 저장용 복사본만 실제 실행값의 FIXED 상태로, `Sampler Studio`가 AUTO/PRESET이었다면 실제 적용된 설정의 CUSTOM 상태로 고정합니다.
+- `save workflow`: `prompt`, `workflow`, 기타 ComfyUI 정보를 보존. ComfyUI 안으로 다시 끌어 워크플로를 복원하려면 PNG 또는 WebP를 사용해야 합니다. 이미지 생성 계보에 있는 `Sampler Studio`가 AUTO/PRESET이었다면 저장용 복사본만 실제 적용된 설정의 CUSTOM 상태로 고정합니다.
 - `save Civitai info`: 호환용 `parameters` 텍스트를 기록
 - `keep LoRA tags`: 기본은 `OFF`. `OFF`이면 해시화에 성공한 `<lora:...>` 태그를 Civitai에 보이는 positive prompt에서 숨기고, `ON`이면 가중치를 포함한 태그 원문도 함께 유지합니다. Resources 연결과 강도 배지에는 영향을 주지 않습니다.
 - `list LoRA strengths`: 기본은 `OFF`. `OFF`이면 전체 SHA-256을 `Hashes`에 기록해 Civitai Resources 연결만 유지하고 강도 배지는 표시하지 않습니다. `ON`이면 AddNet 호환 메타데이터에 전체 SHA-256과 실제 model 강도를 기록해 `0.8` 같은 값을 정확히 표시합니다. `keep LoRA tags`와 독립적으로 켜고 끌 수 있습니다.

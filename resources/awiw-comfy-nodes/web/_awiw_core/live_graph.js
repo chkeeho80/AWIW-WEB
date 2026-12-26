@@ -96,11 +96,6 @@ export function locatorScope(locator) {
 }
 
 
-export function locatorLeaf(locator) {
-    return String(locator ?? "").split(":").filter(Boolean).at(-1) ?? "";
-}
-
-
 export function ancestorScopes(locator) {
     const parts = locatorScope(locator).split(":").filter(Boolean);
     const scopes = [];

@@ -41,7 +41,7 @@ function edge(value) {
 
 function exactTypedInput(targetType, inputName, outputType) {
     return outputType === "MODEL" && inputName === "model" && [NODE_IDS.samplerStudio, NODE_IDS.loraStudio].includes(targetType)
-        || outputType === "IMAGE" && (inputName === "image" && [NODE_IDS.imageRefiner, NODE_IDS.upscaleStudio].includes(targetType)
+        || outputType === "IMAGE" && (inputName === "image" && targetType === NODE_IDS.upscaleStudio
             || inputName === "images" && [NODE_IDS.imagePreview, NODE_IDS.generationArchive].includes(targetType));
 }
 

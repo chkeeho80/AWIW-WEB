@@ -4,7 +4,7 @@
     "new_backend_nodes": "native_v3_only",
     "migration_mode": "canonical_cutover",
     "existing_node_identity": "migrate_to_canonical",
-    "canonical_node_count": 22,
+    "canonical_node_count": 11,
     "canonical_node_ids": "official_component_name_without_mini_or_preview",
     "compatibility_mode": "migrate_on_workflow_load",
     "compatibility_sources": [
@@ -66,14 +66,8 @@
     "resolution_studio_preset_snapshot_v1": {
       "description": "For legacy stable Resolution nodes in preset mode, resolve the selected name against the current preset library and serialize its canonical name, concrete width, concrete height, alignment, and draft name. A missing or invalid record aborts transactionally and is reported; Preview aliases remain an identity transform because they already store concrete values."
     },
-    "system_prompt_materialize_v1": {
-      "description": "Resolve the legacy prompt filename into prompt_name, prompt_content, and prompt_revision; a missing source file is a reported migration failure, never an empty guessed snapshot."
-    },
     "empty_latent_resolution_snapshot_v1": {
       "description": "Remove legacy synchronization widgets, preserve an exact wireless selection when resolvable, or materialize synced dimensions into the manual fallback."
-    },
-    "prompt_combiner_autogrow_v1": {
-      "description": "Rename legacy text_N sockets to native Autogrow texts.text_N names while preserving socket order, link IDs, and endpoint slot indices."
     },
     "lora_stack_outputs_v1": {
       "description": "Normalize legacy scalar LoRA state and the historical string outputs; two differently connected legacy string outputs are ambiguous and block that node migration."
@@ -120,132 +114,6 @@
         },
         "preview": {
           "node_id": "Anythingwhatiwant_ModelStudioV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_NumberSlider",
-      "component": "NumberSlider",
-      "display_name": "Number Slider",
-      "factory": "nodes.number_slider:create_number_slider",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 14,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_NumberSliderMini",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_NumberSliderV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_PromptCardLibrary",
-      "component": "PromptCardLibrary",
-      "display_name": "Prompt Card Library",
-      "factory": "nodes.prompt_card_library:create_prompt_card_library",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 16,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_PromptBoardMini",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_PromptBoardV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_PromptCleanup",
-      "component": "PromptCleanup",
-      "display_name": "Prompt Cleanup",
-      "factory": "nodes.prompt_cleanup:create_prompt_cleanup",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 9,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_PromptCleanupMini",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_PromptCleanupV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_PromptGenerator",
-      "component": "PromptGenerator",
-      "display_name": "Prompt Generator",
-      "factory": "nodes.prompt_generator:create_prompt_generator",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 8,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_PromptGeneratorMini",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_PromptGeneratorV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_PromptGeneratorFinalize",
-      "component": "PromptGenerator",
-      "display_name": "Prompt Generator Finalize",
-      "factory": "nodes.prompt_generator:create_prompt_generator_finalizer",
-      "status": "native_v3_verified",
-      "visibility": "internal",
-      "migration_order": 8,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_PromptGeneratorMini_Finalize",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_PromptGeneratorV3Preview_Finalize",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_PromptCombiner",
-      "component": "PromptCombiner",
-      "display_name": "Prompt Combiner",
-      "factory": "nodes.prompt_combiner:create_prompt_combiner",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 10,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_PromptJoinerMini",
-          "kind": "legacy_stable",
-          "transform": "prompt_combiner_autogrow_v1"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_PromptCombinerV3Preview",
           "kind": "native_v3_preview",
           "transform": "identity"
         }
@@ -315,48 +183,6 @@
       }
     },
     {
-      "node_id": "Anythingwhatiwant_ImageRefiner",
-      "component": "ImageRefiner",
-      "display_name": "Image Refiner",
-      "factory": "nodes.image_refiner:create_image_refiner",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 17,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_SmartDetailerMini",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_SmartDetailerV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_ImageRefinerFinalize",
-      "component": "ImageRefiner",
-      "display_name": "Image Refiner Finalize",
-      "factory": "nodes.image_refiner:create_image_refiner_finalizer",
-      "status": "native_v3_verified",
-      "visibility": "internal",
-      "migration_order": 17,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_SmartDetailerMiniFinalize",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_SmartDetailerV3PreviewFinalize",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
       "node_id": "Anythingwhatiwant_SeedMemory",
       "component": "SeedMemory",
       "display_name": "Seed Memory",
@@ -372,27 +198,6 @@
         },
         "preview": {
           "node_id": "Anythingwhatiwant_SeedMemoryV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_SystemPromptLibrary",
-      "component": "SystemPromptLibrary",
-      "display_name": "System Prompt Library",
-      "factory": "nodes.system_prompt_library:create_system_prompt_library",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 12,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_SystemPromptLibraryMini",
-          "kind": "legacy_stable",
-          "transform": "system_prompt_materialize_v1"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_SystemPromptLibraryV3Preview",
           "kind": "native_v3_preview",
           "transform": "identity"
         }
@@ -456,48 +261,6 @@
         },
         "preview": {
           "node_id": "Anythingwhatiwant_PromptEncoderV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_AnyValueToText",
-      "component": "AnyValueToText",
-      "display_name": "Any Value to Text",
-      "factory": "nodes.any_value_to_text:create_any_value_to_text",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 15,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_ShowAnyMini",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_ShowAnyV3Preview",
-          "kind": "native_v3_preview",
-          "transform": "identity"
-        }
-      }
-    },
-    {
-      "node_id": "Anythingwhatiwant_MultilineText",
-      "component": "MultilineText",
-      "display_name": "Multiline Text",
-      "factory": "nodes.multiline_text:create_multiline_text",
-      "status": "native_v3_verified",
-      "visibility": "public",
-      "migration_order": 11,
-      "compatibility": {
-        "legacy": {
-          "node_id": "Anythingwhatiwant_TextStringMini",
-          "kind": "legacy_stable",
-          "transform": "identity"
-        },
-        "preview": {
-          "node_id": "Anythingwhatiwant_MultilineTextV3Preview",
           "kind": "native_v3_preview",
           "transform": "identity"
         }

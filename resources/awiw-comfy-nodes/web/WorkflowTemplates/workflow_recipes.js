@@ -264,7 +264,7 @@ export function listRecipes(snapshot) {
         dimensions: { ...DIMENSIONS }, nodeCount: NODE_NAMES.length,
         settingsVersion: 1,
         modelCompatibilityNote: "Manual files must match this recipe's model architecture, text encoder type and VAE. Installed filenames do not prove compatibility; incompatible bundles fail without an automatic fallback.",
-        optionalMultilineText: true, optionalRefiner: true, optionalUpscale: true,
+        optionalUpscale: true,
         nodeTypes: NODE_NAMES.map((name) => `${PREFIX}${name}`), output: "saved",
     };
     const qwenProfile = profileFor(snapshot, QWEN21_PROFILE);
@@ -391,9 +391,8 @@ function outputSubfolder(value) {
     return parts.join("/");
 }
 
-function validateWorkflowSettings({ output = {}, refiner = {}, upscale = {} } = {}) {
+function validateWorkflowSettings({ output = {}, upscale = {} } = {}) {
     settingsObject(output, ["format", "quality", "pngCompression", "embedWorkflow", "subfolder"], "invalid_output");
-    settingsObject(refiner, ["mode", "strength"], "invalid_refiner");
     settingsObject(upscale, ["target", "tileSize", "tileOverlap"], "invalid_upscale");
     const saved = { format: "png", quality: 95, pngCompression: 4, embedWorkflow: true, subfolder: "", ...output };
     saved.subfolder = outputSubfolder(saved.subfolder);
@@ -402,11 +401,6 @@ function validateWorkflowSettings({ output = {}, refiner = {}, upscale = {} } = 
         || !Number.isInteger(saved.pngCompression) || saved.pngCompression < 0 || saved.pngCompression > 9
         || typeof saved.embedWorkflow !== "boolean") {
         throw failure("invalid_output", "Choose PNG, JPEG or WebP, quality from 1 to 100, PNG compression from 0 to 9 and whether to embed the workflow.");
-    }
-    const polish = { mode: "polish", strength: 0.55, ...refiner };
-    if (polish.mode !== "polish" || typeof polish.strength !== "number" || !Number.isFinite(polish.strength)
-        || polish.strength < 0 || polish.strength > 2) {
-        throw failure("invalid_refiner", "Choose a Polish strength from 0 to 2. Other refinement modes can be configured in the native node.");
     }
     const enlarged = { target: "4k", ...upscale };
     if (!["2k", "4k"].includes(enlarged.target)) throw failure("invalid_upscale", "Choose a 2K or 4K longest edge.");
@@ -419,7 +413,7 @@ function validateWorkflowSettings({ output = {}, refiner = {}, upscale = {} } = 
         || enlarged.tileSize > 0 && enlarged.tileOverlap >= enlarged.tileSize)) {
         throw failure("invalid_upscale", "Choose a VAE overlap from 0 to 1024 in steps of 8, smaller than the manual tile size.");
     }
-    return { output: saved, refiner: polish, upscale: enlarged };
+    return { output: saved, upscale: enlarged };
 }
 
 export function resolveUpscaleTarget(width, height, target) {
@@ -435,8 +429,8 @@ export function resolveUpscaleTarget(width, height, target) {
     return { width: Math.round(width * scale), height: Math.round(height * scale), longEdge, scale };
 }
 
-export function validateRecipeInputs({ modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale } = {}) {
-    const settings = validateWorkflowSettings({ output, refiner, upscale });
+export function validateRecipeInputs({ modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, upscale } = {}) {
+    const settings = validateWorkflowSettings({ output, upscale });
     if ([modelName, clipName1, clipName2, vaeName].some((name) => typeof name !== "string" || name.length > 1024 || name.includes("\0"))) {
         throw failure("invalid_model", "Choose model, text encoder and VAE filenames from the installed catalog.");
     }
@@ -568,13 +562,13 @@ export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
     // Only the first placement runs this code, so a run never moves a person's nodes.
     // A node that draws itself is as high as its rows. The heights stand for them where nothing is drawn, so they are never above them.
     const columns = [
-        [["ModelStudio", 300, 200], ["EmptyLatentStudio", 300, 140], ["SeedMemory", 300, 110], ["MultilineText", 440, 320]],
+        [["ModelStudio", 300, 200], ["EmptyLatentStudio", 300, 140], ["SeedMemory", 300, 110]],
         [["LoRAStudio", 340, 100], ["PromptEncoder", 400, 300]],
         [["SamplerStudio", 300, 250]],
         [["VAEDecodeStudio", 260, 76]],
         [["ImagePreview", 400, 110 + 380 * aspect]],
     ];
-    const processing = [["ImageRefiner", 500, 600], ["UpscaleStudio", 300, 230]].filter(([name]) => byType.has(`${PREFIX}${name}`));
+    const processing = [["UpscaleStudio", 300, 230]].filter(([name]) => byType.has(`${PREFIX}${name}`));
     const archive = ["GenerationArchive", 320, 210];
     if (processing.length) {
         for (const row of processing) columns.push([row]);
@@ -604,8 +598,8 @@ export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
     }
 }
 
-export function buildRecipe({ recipeId, snapshot, createNode, width, height, prompt = "", useMultilineText = false, useRefiner = false, useUpscale = false,
-    modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, refiner, upscale, blend, cell } = {}) {
+export function buildRecipe({ recipeId, snapshot, createNode, width, height, prompt = "", useUpscale = false,
+    modelName = "", clipName1 = "", clipName2 = "", vaeName = "", negativePrompt = "", generation = {}, loras = [], output, upscale, blend, cell } = {}) {
     const recipe = listRecipes(snapshot).find((entry) => entry.id === recipeId);
     if (!recipe) throw failure("unknown_recipe", "This workflow template is not supported.");
     width ??= recipe.defaults.width;
@@ -615,10 +609,9 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     if (typeof prompt !== "string" || prompt.length > MAX_PROMPT_LENGTH) {
         throw failure("invalid_prompt", "The prompt must be text containing at most 262144 characters.");
     }
-    if (typeof useMultilineText !== "boolean") throw failure("invalid_option", "Choose whether to include a Multiline Text node.");
-    if (typeof useRefiner !== "boolean" || typeof useUpscale !== "boolean") throw failure("invalid_option", "Choose which processing nodes to include.");
+    if (typeof useUpscale !== "boolean") throw failure("invalid_option", "Choose which processing nodes to include.");
     if (typeof createNode !== "function") throw failure("node_factory_unavailable", "ComfyUI has not finished loading its nodes.");
-    const workflowSettings = validateRecipeInputs({ modelName, clipName1, clipName2, vaeName, negativePrompt, generation, loras, output, refiner, upscale });
+    const workflowSettings = validateRecipeInputs({ modelName, clipName1, clipName2, vaeName, negativePrompt, generation, loras, output, upscale });
     const upscaleSize = useUpscale ? resolveUpscaleTarget(width, height, workflowSettings.upscale.target) : null;
     const selections = { modelName, clipName1, clipName2, vaeName };
     const completeManual = recipe.manualReady && !recipe.modelSelection && Object.entries(recipe.modelFields)
@@ -668,9 +661,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     const outputFolder = workflowSettings.output.subfolder === "." ? ""
         : `${workflowSettings.output.subfolder || recipe.defaultOutputSubfolder}/`;
     const names = [...NODE_NAMES];
-    if (useMultilineText) names.splice(2, 0, "MultilineText");
     // Append optional processors so existing node IDs remain stable.
-    if (useRefiner) names.push("ImageRefiner");
     if (useUpscale) names.push("UpscaleStudio");
     const blendLoader = (index) => `${checkpoint ? "CheckpointLoaderSimple" : "UNETLoader"}#${index + 1}`;
     names.push(...mixes.flatMap((_, index) => [blendLoader(index), `ModelMergeSimple#${index + 1}`]));
@@ -695,8 +686,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             lora_name: rows[0]?.name ?? "__awiw_no_lora_selected__", strength_model: rows[0]?.strength_model ?? 0, strength_clip: rows[0]?.strength_clip ?? 0,
             lora_stack_json: JSON.stringify({ version: 1, rows }), trigger_mode: "all",
         },
-        MultilineText: { text: prompt },
-        PromptEncoder: { positive_prompt: useMultilineText ? "" : prompt, negative_prompt: negativePrompt, negative_mode: definition?.negativeMode ?? (krea ? "zero_out" : "normal"), generator_enabled: useMultilineText,
+        PromptEncoder: { positive_prompt: prompt, negative_prompt: negativePrompt, negative_mode: definition?.negativeMode ?? (krea ? "zero_out" : "normal"), generator_enabled: false,
             // Restored LoRAs change weights; their tags/triggers must not alter
             // the recorded prompt. This remains an explicit editable control.
             lora_prompt_enabled: rows.length === 0 },
@@ -705,9 +695,6 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
         SamplerStudio: samplerValues,
         VAEDecodeStudio: { decode_mode: "auto", tile_size: 512, overlap: 64, temporal_size: 64, temporal_overlap: 8 },
         ImagePreview: {},
-        // Keep installed native model/device defaults. Polish does not redraw
-        // or need an extra model; its strength is distinct from denoise.
-        ImageRefiner: { detail_mode: workflowSettings.refiner.mode, refine_model_source: "source", polish_strength: workflowSettings.refiner.strength },
         UpscaleStudio: { ...(upscaleSize ? {
             scale_mode: "custom", custom_scale: upscaleSize.scale, max_edge: upscaleSize.longEdge,
             ...(workflowSettings.upscale.tileSize === undefined ? {} : { tile_size: workflowSettings.upscale.tileSize }),
@@ -752,7 +739,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
                 ? node.widgets?.find((widget) => widget.name === "control_after_generate") : null;
             if (seedControl) seedControl.value = "fixed";
         }
-        if (useRefiner || useUpscale) {
+        if (useUpscale) {
             const byName = (name) => nodes.find((node) => node.type === `${PREFIX}${name}`);
             const chooseImage = (target, source, inputName) => {
                 const outputIndex = source.outputs?.findIndex((output) => output.type === "IMAGE");
@@ -761,14 +748,8 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             };
             const preview = byName("ImagePreview");
             chooseImage(preview, byName("VAEDecodeStudio"), "images");
-            let source = preview;
-            for (const name of ["ImageRefiner", "UpscaleStudio"]) {
-                const processor = byName(name);
-                if (!processor) continue;
-                chooseImage(processor, source, "image");
-                source = processor;
-            }
-            chooseImage(byName("GenerationArchive"), source, "images");
+            chooseImage(byName("UpscaleStudio"), preview, "image");
+            chooseImage(byName("GenerationArchive"), byName("UpscaleStudio"), "images");
         }
         const links = [];
         if (mixes.length || cell) {
@@ -819,13 +800,12 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             modelName: checkpoint ? model.checkpoint_name : model.diffusion_name,
             ...(blend ? { blend: blend.map(({ name, share }) => ({ name, share })) } : {}),
             clipName1: model.clip_name1, clipName2: model.clip_name2, vaeName: model.vae_name,
-            refiner: useRefiner ? { ...workflowSettings.refiner } : null,
             upscale: useUpscale ? { ...workflowSettings.upscale, width: upscaleSize.width, height: upscaleSize.height } : null,
         };
         const workflow = {
             id, revision: 0, last_node_id: nodes.length, last_link_id: links.length,
             nodes: nodes.map((node) => node.serialize()), links, groups: [], config: {},
-            extra: { awiw_template: { id: recipeId, version: 7, use_multiline_text: useMultilineText, use_refiner: useRefiner, use_upscale: useUpscale, ...committedSettings,
+            extra: { awiw_template: { id: recipeId, version: 7, use_upscale: useUpscale, ...committedSettings,
                 model_bundle: { source_kind: model.source_kind, model_name: committedSettings.modelName,
                     clip_mode: model.clip_mode, clip_type: model.clip_type,
                     encoder_names: [model.clip_name1, model.clip_name2].filter(Boolean),

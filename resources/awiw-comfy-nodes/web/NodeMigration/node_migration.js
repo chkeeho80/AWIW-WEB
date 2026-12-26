@@ -2,7 +2,6 @@ import { app } from "/scripts/app.js";
 import { api } from "/scripts/api.js";
 
 import {
-    collectLegacySystemPromptNames,
     hasStableResolutionPresetNodes,
     migrateWorkflowGraph,
     migrateWorkflowGraphInPlace,
@@ -10,7 +9,6 @@ import {
 import { NAMED_SAMPLING } from "../_awiw_core/official_presets.js";
 
 const EXTENSION_NAME = "Anythingwhatiwant.CanonicalNodeMigration";
-const SYSTEM_PROMPT_API = "/anythingwhatiwant/system-prompt-library/prompt";
 const RESOLUTION_PRESET_API = "/anythingwhatiwant/resolution-presets";
 const LOAD_GRAPH_DATA_MIGRATION_WRAPPER = Symbol.for(
     "Anythingwhatiwant.CanonicalNodeMigration.loadGraphData",
@@ -45,19 +43,12 @@ function showMigrationError(error) {
 }
 
 async function migrationOptions(graphData) {
-    const systemPromptNames = collectLegacySystemPromptNames(graphData);
-    const systemPromptRecords = new Map();
-    await Promise.all(systemPromptNames.map(async (name) => {
-        const record = await responseJson(`${SYSTEM_PROMPT_API}?prompt=${encodeURIComponent(name)}`);
-        systemPromptRecords.set(name, record);
-    }));
-
     let resolutionPresets = [];
     if (hasStableResolutionPresetNodes(graphData)) {
         const snapshot = await responseJson(RESOLUTION_PRESET_API);
         resolutionPresets = Array.isArray(snapshot?.presets) ? snapshot.presets : [];
     }
-    return { resolutionPresets, samplerPresets: NAMED_SAMPLING, systemPromptRecords };
+    return { resolutionPresets, samplerPresets: NAMED_SAMPLING };
 }
 
 function installLoadGraphDataMigration(targetApp = app) {
@@ -112,7 +103,6 @@ app.registerExtension({
 export {
     EXTENSION_NAME,
     RESOLUTION_PRESET_API,
-    SYSTEM_PROMPT_API,
     installLoadGraphDataMigration,
     migrationOptions,
     responseJson,

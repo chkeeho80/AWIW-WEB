@@ -24,7 +24,6 @@ export const nativeImageSettingsSchema = z.strictObject({
   generation:z.strictObject({seed:integer.max(1_125_899_906_842_624).optional(),steps:integer.min(1).max(1000).optional(),cfg:z.number().min(0).max(100).optional(),sampler:text(100).min(1).optional(),scheduler:text(100).min(1).optional()}).optional(),
   loras:nativeImageLorasSchema.optional(),blend:nativeImageBlendSchema.optional(),
   fromCell:z.boolean().describe('With blend: the small picture of this ratio (image_blend_start, the same seed) is drawn first and the picture grows from it, keeping its composition and feel. Without it the picture is drawn afresh and looks different from the cell.').optional(),
-  includeRefiner:z.boolean().optional(),refiner:z.strictObject({mode:z.literal('polish').optional(),strength:z.number().min(0).max(2).optional()}).optional(),
   includeUpscale:z.boolean().optional(),upscale:z.strictObject({target:z.enum(['2k','4k']).optional(),tileSize:integer.max(4096).multipleOf(64).optional(),tileOverlap:integer.max(1024).multipleOf(8).optional()}).optional(),
   output:z.strictObject({format:z.enum(['png','jpeg','webp']).optional(),quality:integer.min(1).max(100).optional(),pngCompression:integer.max(9).optional(),embedWorkflow:z.boolean().optional()}).optional(),
 });

@@ -136,7 +136,7 @@ export function assetReuse(value) {
     inputReference: { assetId: asset.assetId, mediaType: asset.mediaType },
     settingsEvidence: value.settingsEvidence === 'retained-composer-save-receipt' ? value.settingsEvidence : 'recorded-authoring-settings', settingsScope: 'bounded-authoring-fields',
     ...(kind === 'image-edit' ? { selectionRequired: settings?.engine !== 'moss-reference-edit' } : {}),
-    omittedSettings: ['output destinations', 'file-backed source references', 'LoRA/refiner/upscale controls'],
+    omittedSettings: ['output destinations', 'file-backed source references', 'LoRA/upscale controls'],
     readiness: 'Check the current composer catalog before generation; a recorded model does not prove it is still installed. These bounded fields are not a complete composer backup.' };
 }
 export function assetPreview(value) {

@@ -1,4 +1,3 @@
-import { element, installStyleOnce } from "./dom.js";
 import { locateLiveNode } from "./live_graph.js";
 import {
     AWIW_WIRELESS_RULES,
@@ -10,7 +9,6 @@ import {
 } from "./wireless_selection.js";
 
 
-const STYLE_ID = "anythingwhatiwant-v3-seed-status-style";
 // Shared consumers can receive native seeds beyond Seed Memory's own range.
 // Keep number-based workflow properties exact; uint64 requires another codec.
 const MAX_SEED = Number.MAX_SAFE_INTEGER;
@@ -50,19 +48,6 @@ function sameSelection(selection, record) {
     const locator = text(selection.source_locator);
     if (locator) return locator === text(record.locator);
     return text(selection.source_id) === text(record.node.id);
-}
-
-
-function providerTitle(record) {
-    if (!record?.node) return "Seed source";
-    return text(record.node.title || record.node.comfyClass || record.node.type).trim()
-        || "Seed source";
-}
-
-
-function providerLabel(record) {
-    if (!record?.node) return "Seed source";
-    return `${providerTitle(record)} · #${text(record.locator ?? record.node.id ?? "?")}`;
 }
 
 
@@ -196,43 +181,6 @@ export function resolveV3SeedSource(node, nodeId, app, { inputName = "seed" } = 
 }
 
 
-export function v3SeedSourceMode(source) {
-    return ({
-        linked: "WIRED",
-        selected: "SELECTED",
-        auto: "AUTO",
-        local: "LOCAL",
-        ambiguous: "CHOOSE SOURCE",
-        "missing-selection": "SELECTED",
-        "missing-wire": "WIRED",
-    })[source?.kind] ?? "LOCAL";
-}
-
-
-export function v3SeedSourceLabel(source, { local = "Local fixed seed" } = {}) {
-    if (source?.kind === "local") return local;
-    if (source?.kind === "ambiguous") return `${source.count} Seed sources · choose one`;
-    if (source?.kind === "missing-selection") return "Saved Seed source unavailable";
-    if (source?.kind === "missing-wire") return "Connected Seed source unavailable";
-    return providerLabel(source?.record);
-}
-
-
-export function v3SeedSourceSignature(source, localValue = 0) {
-    const selectedLocator = source?.selection?.source_locator ?? source?.selection?.source_id ?? "";
-    const recordLocator = source?.record?.locator ?? source?.record?.node?.id ?? "";
-    const concrete = source?.kind === "local" ? localValue : source?.value;
-    return JSON.stringify([
-        source?.kind ?? "local",
-        text(recordLocator),
-        text(selectedLocator),
-        source?.random === true,
-        parseV3Seed(concrete),
-        Number(source?.count ?? 0),
-    ]);
-}
-
-
 /** Parse an exact number-based seed without rounding or coercing an empty value. */
 export function parseV3Seed(value) {
     if (typeof value !== "number" && typeof value !== "string") return null;
@@ -240,11 +188,6 @@ export function parseV3Seed(value) {
     const candidate = Number(value);
     return Number.isSafeInteger(candidate) && candidate >= 0 && candidate <= MAX_SEED
         ? candidate : null;
-}
-
-
-export function normalizedV3Seed(value, fallback = 0) {
-    return parseV3Seed(value) ?? parseV3Seed(fallback) ?? (fallback === null ? null : 0);
 }
 
 
@@ -316,56 +259,6 @@ export function storeV3LastSeed(node, value, {
     node.properties[V3_LAST_SEED_PROPERTY] = snapshot;
     node.graph?.change?.();
     return Object.freeze({ ...snapshot });
-}
-
-
-function installSeedStatusStyle() {
-    installStyleOnce(STYLE_ID, `
-        .awiw-v3-seed-status {
-            min-height:38px; padding:7px 9px; display:grid;
-            grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px 10px;
-            border:1px solid color-mix(in srgb,var(--awiw-v3-accent) 22%,var(--awiw-v3-border-subtle));
-            border-radius:9px; background:color-mix(in srgb,var(--awiw-v3-surface-raised) 93%,transparent);
-        }
-        .awiw-v3-seed-status__state {
-            color:var(--awiw-v3-accent); font-size:7.5px; font-weight:820;
-            letter-spacing:.085em; line-height:1.2;
-        }
-        .awiw-v3-seed-status__value {
-            grid-column:2; grid-row:1 / span 2; color:var(--awiw-v3-text);
-            font-size:14px; font-weight:780; line-height:1; text-align:right;
-        }
-        .awiw-v3-seed-status__source {
-            min-width:0; overflow:hidden; color:var(--awiw-v3-muted); font-size:8px;
-            line-height:1.3; text-overflow:ellipsis; white-space:nowrap;
-        }
-        .awiw-v3-seed-status[data-state="blocked"] {
-            border-color:var(--awiw-v3-warning-border);
-            background:var(--awiw-v3-warning-surface);
-        }
-        .awiw-v3-seed-status[data-state="unused"] { opacity:.82; }
-    `);
-}
-
-
-export function createV3SeedStatusView() {
-    installSeedStatusStyle();
-    const root = element("section", "awiw-v3-seed-status");
-    const state = element("span", "awiw-v3-seed-status__state", "LAST SEED");
-    const value = element("strong", "awiw-v3-seed-status__value", "—");
-    const source = element("span", "awiw-v3-seed-status__source", "LOCAL · Local fixed seed");
-    root.append(state, value, source);
-    return { root, state, value, source };
-}
-
-
-export function syncV3SeedStatusView(view, presentation) {
-    if (!view) return;
-    view.state.textContent = text(presentation?.state || "LAST SEED");
-    view.value.textContent = text(presentation?.value ?? "—") || "—";
-    view.source.textContent = text(presentation?.source || "LOCAL · Local fixed seed");
-    view.root.dataset.state = text(presentation?.tone || "ready");
-    view.root.title = text(presentation?.title || view.source.textContent);
 }
 
 

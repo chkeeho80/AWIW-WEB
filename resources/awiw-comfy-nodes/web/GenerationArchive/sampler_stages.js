@@ -1,7 +1,7 @@
 import { originOf } from "../_awiw_core/input_sources.js";
 import { indexLiveGraph } from "../_awiw_core/live_graph.js";
 import { typeOf, widgetOf } from "../_awiw_core/preset_flow.js";
-import { isImageRefinerNodeId, isUpscaleStudioNodeId } from "../_awiw_core/wireless_autolink.js";
+import { isUpscaleStudioNodeId } from "../_awiw_core/wireless_autolink.js";
 
 // The samplers a picture went through, nearest first. The archive writes down the settings of one of them.
 
@@ -54,7 +54,7 @@ export function samplerStages(first, app) {
                 id: String(records.find((record) => record.node === node)?.locator ?? node.id), name: node.title || kind,
                 detail: says.map((value, index) => value === null ? "" : index === 2 ? `${value} steps` : String(value)).filter(Boolean).join(", "),
                 // Refining and upscaling sample too, but the picture was not made there.
-                after: isImageRefinerNodeId(kind) || isUpscaleStudioNodeId(kind) || kind.toLowerCase().includes("detailer"),
+                after: isUpscaleStudioNodeId(kind) || kind.toLowerCase().includes("detailer"),
             });
         }
     }

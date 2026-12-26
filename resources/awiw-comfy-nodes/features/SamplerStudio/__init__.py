@@ -305,37 +305,6 @@ def _resolve_profile(
     }
 
 
-def resolve_effective_settings_for_model(
-    model: Any,
-    *,
-    steps: Any,
-    cfg: Any,
-    sampler_name: Any,
-    scheduler: Any,
-    denoise: Any,
-    preview_enabled: bool = False,
-) -> dict[str, Any]:
-    """Resolve Sampler Studio's AUTO recipe for another AWIW component.
-
-    This is the deliberately small public seam used by components such as
-    Image Refiner.  It keeps model-source matching and runtime availability in
-    one place.  Callers remain responsible for deciding which fields are
-    appropriate to inherit; an img2img consumer, for example, normally keeps
-    its own denoise strength.
-    """
-
-    if not isinstance(preview_enabled, bool):
-        raise ValueError("preview_enabled must be true or false")
-    manual = _manual_settings(steps, cfg, sampler_name, scheduler, denoise)
-    return _resolve_profile(
-        mode="auto",
-        preset=BUILTIN_NAME,
-        manual=manual,
-        descriptor=_model_descriptor(model),
-        preview_enabled=preview_enabled,
-    )
-
-
 def _sampler_preview_callback(model: Any, steps: int):
     """Use native RGB previews when this node opts in to a default-off launch."""
 

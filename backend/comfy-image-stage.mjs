@@ -4,9 +4,8 @@ const loaders = new Set([`${prefix}ModelStudio`, `${prefix}LoRAStudio`, 'Checkpo
 const encoders = new Set([`${prefix}PromptEncoder`, 'CLIPTextEncode']);
 const samplers = new Set([`${prefix}SamplerStudio`, 'KSampler', 'KSamplerAdvanced', 'SamplerCustom', 'SamplerCustomAdvanced']);
 const decoders = new Set([`${prefix}VAEDecodeStudio`, 'VAEDecode', 'VAEDecodeTiled']);
-const refiners = new Set([`${prefix}ImageRefiner`, `${prefix}ImageRefinerFinalize`]);
 const savers = new Set([`${prefix}GenerationArchive`, 'SaveImage']);
-const expandable = new Set([`${prefix}UpscaleStudio`, `${prefix}ImageRefiner`]);
+const upscaler = `${prefix}UpscaleStudio`;
 
 function observedNode(job, nodeId) {
   const exact = job.prompt?.[nodeId];
@@ -15,7 +14,7 @@ function observedNode(job, nodeId) {
   // execution events already resolve display/parent IDs in the tracker; this
   // covers measured child progress when that event omits display metadata.
   for (const [parentId, entry] of Object.entries(job.prompt ?? {})) {
-    if (!expandable.has(entry?.class_type) || !nodeId.startsWith(parentId + '.')) continue;
+    if (entry?.class_type !== upscaler || !nodeId.startsWith(parentId + '.')) continue;
     if (/^\d+\.\d+\..+$/.test(nodeId.slice(parentId.length + 1))) return { nodeId: parentId, nodeType: entry.class_type };
   }
   return { nodeId, nodeType: null };
@@ -35,8 +34,7 @@ export function imageJobStage(job = {}) {
   else if (encoders.has(nodeType)) id = 'encoding';
   else if (samplers.has(nodeType)) id = Number.isFinite(node.value) && node.value > 0 && Number.isFinite(node.max) && node.max > 0 ? 'sampling' : 'preparing-sampling';
   else if (decoders.has(nodeType)) id = 'decoding';
-  else if (refiners.has(nodeType)) id = 'polishing';
-  else if (nodeType === `${prefix}UpscaleStudio`) id = 'upscaling';
+  else if (nodeType === upscaler) id = 'upscaling';
   else if (savers.has(nodeType)) id = 'saving';
   return { id, nodeId, nodeType };
 }

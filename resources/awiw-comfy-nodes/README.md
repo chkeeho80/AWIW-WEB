@@ -1,13 +1,13 @@
 # Anythingwhatiwant — 노드 전용 배포본
 
-ComfyUI의 이미지 생성·프롬프트·이미지/영상 업스케일·후처리·저장 노드와 캔버스 확장만 포함하는 AWIW 노드팩입니다.
+ComfyUI의 이미지 생성·프롬프트·이미지/영상 업스케일·저장 노드와 캔버스 확장만 포함하는 AWIW 노드팩입니다.
 
 ## 포함 범위
 
-- 공개 실행 노드 20개와 내부 실행 노드 2개. 기존 canonical node ID·입출력·워크플로 복원 형식을 유지합니다.
-- 모델/LoRA, 해상도/latent, 프롬프트, 샘플링/디코딩, 이미지 보정/업스케일, Preview/Archive.
-- 무선 연결, 이전 워크플로 마이그레이션, 서브그래프 컨트롤, Node Pocket, Group Bypass, Timer/HUD, Execution Progress.
-- 노드의 프리셋·시스템 프롬프트·카드 라이브러리 API와 Prompt Generator의 선택적 Ollama 조회.
+- 공개 실행 노드 12개와 내부 실행 노드 1개. 기존 canonical node ID·입출력·워크플로 복원 형식을 유지합니다.
+- 모델/LoRA, 해상도/latent, 프롬프트, 샘플링/디코딩, 이미지·영상 업스케일, Preview/Archive.
+- 무선 연결, 이전 워크플로 마이그레이션, 서브그래프 컨트롤, Execution Progress.
+- 노드의 프리셋·해상도·LoRA 정보 API.
 
 런처, Control Center, Asset Studio 자산관리 사이트, Download Hub, Update Hub, Resource Pulse 및 브라우저 확장프로그램은 포함하지 않습니다. 예전 자산관리 사이트로 연결하던 PROMPTS/SAVE 버튼과 서버 전송 폴링도 제외합니다. AWIW-WEB의 LoRA 전송은 실행 중인 ComfyUI가 같은 파일을 인식하는지 확인하는 노드 전용 조회 API를 사용합니다. 자세한 계약은 [LoRA Studio](docs/nodes/lora_studio.md#awiw-web-lora-전송-api)에 있습니다.
 
@@ -18,12 +18,12 @@ ComfyUI의 이미지 생성·프롬프트·이미지/영상 업스케일·후처
 3. 이 폴더를 선택한 ComfyUI의 `custom_nodes/Anythingwhatiwant`에 놓습니다.
 4. ComfyUI를 시작하고 이미 열려 있던 Comfy 브라우저 화면을 새로고침합니다.
 
-ComfyUI의 V3 노드 API와 Nodes 2.0 대응 프런트엔드를 사용합니다. Comfy 환경의 기존 torch/numpy/Pillow/aiohttp를 사용하며, 제거한 관리 서비스용 `nvidia-ml-py`·aria2 관련 의존성을 추가로 설치할 필요는 없습니다. Ollama, SeedVR2, SAM3 등은 선택한 노드 기능에 따라 별도 런타임·모델이 필요합니다. 이 팩은 모델이나 다른 노드를 자동 설치하지 않습니다.
+ComfyUI의 V3 노드 API와 Nodes 2.0 대응 프런트엔드를 사용합니다. Comfy 환경의 기존 torch/numpy/Pillow/aiohttp를 사용하며, 제거한 관리 서비스용 `nvidia-ml-py`·aria2 관련 의존성을 추가로 설치할 필요는 없습니다. SeedVR2, NVIDIA RTX VSR 등은 선택한 노드 기능에 따라 별도 런타임·모델이 필요합니다. 이 팩은 모델이나 다른 노드를 자동 설치하지 않습니다.
 
 ## 사용자 데이터
 
-- `features/SystemPromptLibrary/prompts/`는 사용자 편집 프롬프트와 최근 선택을 보관합니다. 기존 설치본의 이 폴더를 새 설치본에 보존해야 합니다.
-- Model Studio, Sampler Studio, Prompt Card Library, Generation Archive 등의 데이터는 Comfy의 사용자 저장소를 사용합니다. 모델 폴더나 Comfy 사용자 디렉터리를 초기화할 필요가 없습니다.
+- 0.1.16까지의 System Prompt Library가 `features/SystemPromptLibrary/prompts/`에 두던 사용자 프롬프트 파일은 이 버전에서 쓰지 않지만, AWIW에서 업데이트하면 지우지 않고 남겨 둡니다.
+- Model Studio, Sampler Studio, Generation Archive 등의 데이터는 Comfy의 사용자 저장소를 사용합니다. 모델 폴더나 Comfy 사용자 디렉터리를 초기화할 필요가 없습니다.
 - 오래된 데이터 경로를 읽기 위한 호환 코드가 일부 남아 있습니다. 이는 런처나 기존 사이트를 실행하는 기능이 아닙니다.
 
 ## 이번 분리에서 수정한 사항
@@ -33,6 +33,7 @@ ComfyUI의 V3 노드 API와 Nodes 2.0 대응 프런트엔드를 사용합니다.
 - Prompt Generator의 Ollama 상태 조회를 노드 소유 API로 분리.
 - Model Studio의 비활성 checkpoint 이름이 diffusion 실행 정보에 섞이던 문제 수정.
 - LoRA 파일 교체 시 캐시 갱신과 빈 스택의 불필요한 가중치 참조 해제.
+- 0.1.17: 쓰지 않는 노드를 뺐습니다. Multiline Text, Prompt Generator, Prompt Cleanup, Prompt Combiner, Prompt Card Library, System Prompt Library, Number Slider, Any Value to Text, Image Refiner와 캔버스 도구 Node Pocket, Group Bypass, Workflow Timer입니다. 이 노드가 들어 있는 예전 워크플로는 없는 노드로 표시됩니다.
 - 0.1.2: Upscale Studio를 ComfyUI 내장 SeedVR2 실행으로 정리하고, 이전 설정의 안전한 변환과 외부 방식의 모델 재선택 안내를 추가했습니다.
 - 0.1.11: 긴 영상을 프레임별로 처리하는 VIDEO 전용 RTX Video Upscale 노드를 추가했습니다. 2X 및 4K 캔버스 맞춤을 지원하며 기존 IMAGE·SeedVR2 기능은 유지합니다. SDK는 별도 설치 상태만 사용하고 오디오는 앱의 최종 조립에서 보존합니다.
 - 0.1.10: Upscale Studio에 선택형 NVIDIA RTX VSR 엔진을 추가했습니다. 공식 확장에 위임하며 SDK를 포함하거나 자동 설치하지 않습니다. 기본 SeedVR2·기존 설정 순서·IMAGE/VIDEO 출력은 유지합니다.

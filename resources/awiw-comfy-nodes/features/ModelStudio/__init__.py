@@ -16,16 +16,13 @@ import importlib.util
 from collections.abc import Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
-from pathlib import Path
 from typing import Any
 
 try:
     from ..._awiw_core.asset_names import recover_catalog_name
-    from ..._awiw_core.model_paths import auxiliary_model_roots
     from ..._awiw_core.preset_shelf import register_routes as register_preset_routes
 except ImportError:  # Direct imports used by tests and standalone tooling.
     from _awiw_core.asset_names import recover_catalog_name
-    from _awiw_core.model_paths import auxiliary_model_roots
     from _awiw_core.preset_shelf import register_routes as register_preset_routes
 
 
@@ -688,36 +685,8 @@ def _filename_list(category: str, sentinel: str) -> tuple[str, ...]:
     return result or (sentinel,)
 
 
-def _outside_sam3_folders(names: tuple[str, ...]) -> tuple[str, ...]:
-    """Drop checkpoint names that physically live in a ``sam3`` model folder.
-
-    Image Refiner registers those folders as extra checkpoint roots so the
-    official SAM3 loader finds older installs. They hold segmentation weights,
-    not image checkpoints; the folder decides, never the file name.
-    """
-    try:
-        import folder_paths
-
-        roots = [Path(root) for root in auxiliary_model_roots(folder_paths, "sam3")]
-        if not roots:
-            return names
-        kept = []
-        for name in names:
-            full = folder_paths.get_full_path("checkpoints", name)
-            try:
-                resolved = Path(full).resolve() if full else None
-            except (OSError, RuntimeError, ValueError):
-                resolved = None
-            if resolved is not None and any(resolved.is_relative_to(root) for root in roots):
-                continue
-            kept.append(name)
-        return tuple(kept) or (NO_CHECKPOINT,)
-    except (ImportError, AttributeError, KeyError, OSError, TypeError, ValueError):
-        return names
-
-
 def _checkpoint_choices() -> tuple[str, ...]:
-    return _outside_sam3_folders(_filename_list("checkpoints", NO_CHECKPOINT))
+    return _filename_list("checkpoints", NO_CHECKPOINT)
 
 
 def _diffusion_choices() -> tuple[str, ...]:

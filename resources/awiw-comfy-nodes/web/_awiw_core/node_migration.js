@@ -15,37 +15,13 @@ const CANONICAL_NODE_ALIASES = Object.freeze({
     Anythingwhatiwant_PromptEncoderV3Preview: "Anythingwhatiwant_PromptEncoder",
     Anythingwhatiwant_LoRALoaderMini: "Anythingwhatiwant_LoRAStudio",
     Anythingwhatiwant_LoRALoaderV3Preview: "Anythingwhatiwant_LoRAStudio",
-    Anythingwhatiwant_PromptGeneratorMini: "Anythingwhatiwant_PromptGenerator",
-    Anythingwhatiwant_PromptGeneratorV3Preview: "Anythingwhatiwant_PromptGenerator",
-    Anythingwhatiwant_PromptGeneratorMini_Finalize: "Anythingwhatiwant_PromptGeneratorFinalize",
-    Anythingwhatiwant_PromptGeneratorV3Preview_Finalize: "Anythingwhatiwant_PromptGeneratorFinalize",
-    Anythingwhatiwant_PromptCleanupMini: "Anythingwhatiwant_PromptCleanup",
-    Anythingwhatiwant_PromptCleanupV3Preview: "Anythingwhatiwant_PromptCleanup",
-    Anythingwhatiwant_PromptJoinerMini: "Anythingwhatiwant_PromptCombiner",
-    Anythingwhatiwant_PromptCombinerV3Preview: "Anythingwhatiwant_PromptCombiner",
-    Anythingwhatiwant_TextStringMini: "Anythingwhatiwant_MultilineText",
-    Anythingwhatiwant_MultilineTextV3Preview: "Anythingwhatiwant_MultilineText",
-    Anythingwhatiwant_SystemPromptLibraryMini: "Anythingwhatiwant_SystemPromptLibrary",
-    Anythingwhatiwant_SystemPromptLibraryV3Preview: "Anythingwhatiwant_SystemPromptLibrary",
     Anythingwhatiwant_SeedMemoryMini: "Anythingwhatiwant_SeedMemory",
     Anythingwhatiwant_SeedMemoryV3Preview: "Anythingwhatiwant_SeedMemory",
-    Anythingwhatiwant_NumberSliderMini: "Anythingwhatiwant_NumberSlider",
-    Anythingwhatiwant_NumberSliderV3Preview: "Anythingwhatiwant_NumberSlider",
-    Anythingwhatiwant_ShowAnyMini: "Anythingwhatiwant_AnyValueToText",
-    Anythingwhatiwant_ShowAnyV3Preview: "Anythingwhatiwant_AnyValueToText",
-    Anythingwhatiwant_PromptBoardMini: "Anythingwhatiwant_PromptCardLibrary",
-    Anythingwhatiwant_PromptBoardV3Preview: "Anythingwhatiwant_PromptCardLibrary",
-    Anythingwhatiwant_SmartDetailerMini: "Anythingwhatiwant_ImageRefiner",
-    Anythingwhatiwant_SmartDetailerV3Preview: "Anythingwhatiwant_ImageRefiner",
-    Anythingwhatiwant_SmartDetailerMiniFinalize: "Anythingwhatiwant_ImageRefinerFinalize",
-    Anythingwhatiwant_SmartDetailerV3PreviewFinalize: "Anythingwhatiwant_ImageRefinerFinalize",
     Anythingwhatiwant_UpscaleStudioV3Preview: "Anythingwhatiwant_UpscaleStudio",
     Anythingwhatiwant_PreviewImageMini: "Anythingwhatiwant_ImagePreview",
     Anythingwhatiwant_PreviewImageV3Preview: "Anythingwhatiwant_ImagePreview",
     Anythingwhatiwant_GenerationArchiveMini: "Anythingwhatiwant_GenerationArchive",
     Anythingwhatiwant_GenerationArchiveV3Preview: "Anythingwhatiwant_GenerationArchive",
-    FancyTimerNode: "Anythingwhatiwant_WorkflowTimer",
-    Anythingwhatiwant_GroupBypasserMini: "Anythingwhatiwant_GroupBypassControl",
 });
 
 const PREVIEW_NODE_ALIASES = new Set(
@@ -60,58 +36,17 @@ const CANONICAL_DISPLAY_NAMES = Object.freeze({
     Anythingwhatiwant_VAEDecodeStudio: "VAE Decode Studio",
     Anythingwhatiwant_PromptEncoder: "Prompt Encoder",
     Anythingwhatiwant_LoRAStudio: "LoRA Studio",
-    Anythingwhatiwant_PromptGenerator: "Prompt Generator",
-    Anythingwhatiwant_PromptGeneratorFinalize: "Prompt Generator Finalize",
-    Anythingwhatiwant_PromptCleanup: "Prompt Cleanup",
-    Anythingwhatiwant_PromptCombiner: "Prompt Combiner",
-    Anythingwhatiwant_MultilineText: "Multiline Text",
-    Anythingwhatiwant_SystemPromptLibrary: "System Prompt Library",
     Anythingwhatiwant_SeedMemory: "Seed Memory",
-    Anythingwhatiwant_NumberSlider: "Number Slider",
-    Anythingwhatiwant_AnyValueToText: "Any Value to Text",
-    Anythingwhatiwant_PromptCardLibrary: "Prompt Card Library",
-    Anythingwhatiwant_ImageRefiner: "Image Refiner",
-    Anythingwhatiwant_ImageRefinerFinalize: "Image Refiner Finalize",
     Anythingwhatiwant_UpscaleStudio: "Upscale Studio",
     Anythingwhatiwant_ImagePreview: "Image Preview",
     Anythingwhatiwant_GenerationArchive: "Generation Archive",
 });
 
-const GROUP_BYPASS_PROPERTY_ALIASES = Object.freeze({
-    awiw_group_bypasser_sort: "awiw_group_bypass_control_sort",
-    awiw_group_bypasser_filter: "awiw_group_bypass_control_filter",
-    awiw_group_bypasser_color_filter: "awiw_group_bypass_control_color_filter",
-    awiw_group_bypasser_config_open: "awiw_group_bypass_control_config_open",
-    awiw_group_bypasser_version: "awiw_group_bypass_control_version",
-    awiw_group_bypasser_selection: "awiw_group_bypass_control_selection",
-});
 const CANONICAL_STATE_PROPERTY_ALIASES = Object.freeze({
-    awiw_prompt_board_state: "awiw_prompt_card_library_state",
-    awiw_prompt_joiner_state: "awiw_prompt_combiner_state",
     awiw_resolution_preset_state: "awiw_resolution_studio_state",
-    awiw_smart_detailer_state: "awiw_image_refiner_state",
     awiw_universal_empty_latent_state: "awiw_empty_latent_studio_state",
     awiw_lora_loader_state: "awiw_lora_studio_state",
-    awiw_text_string_state: "awiw_multiline_text_state",
-    promptBoardAutoColor: "promptCardLibraryAutoColor",
 });
-const LEGACY_NODE_POCKET_META_KEY = "__awiwNodePocketMini";
-const NODE_POCKET_META_KEY = "__awiwNodePocket";
-
-// Historical Any Value to Text storage names are intentionally isolated in
-// this compatibility module. Product modules only read and write canonical
-// state after beforeConfigureGraph completes this transactional migration.
-const ANY_VALUE_TO_TEXT_NODE_ID = "Anythingwhatiwant_AnyValueToText";
-const GENERATION_ARCHIVE_NODE_ID = "Anythingwhatiwant_GenerationArchive";
-const ANY_VALUE_TO_TEXT_COPY_STATE_KEY = "awiw_any_value_to_text_state";
-const ANY_VALUE_TO_TEXT_META_KEY = "awiw_any_value_to_text_meta";
-const ANY_VALUE_TO_TEXT_RUNTIME_KIND = "any_value_to_text";
-const ANY_VALUE_TO_TEXT_DYNAMIC_INPUT_PREFIX = "awiw_any_value_to_text_";
-const RUNTIME_METADATA_KEY = "anythingwhatiwant_runtime_v1";
-const LEGACY_ANY_VALUE_TO_TEXT_COPY_STATE_KEY = "awiw_show_any_state";
-const LEGACY_ANY_VALUE_TO_TEXT_META_KEY = "awiw_show_any_v3_meta";
-const LEGACY_ANY_VALUE_TO_TEXT_RUNTIME_KIND = "show_any";
-const LEGACY_ANY_VALUE_TO_TEXT_INPUT_PATTERN = /^awiw_show_any_(\d+)$/;
 
 const MODEL_STUDIO_WIDGETS = Object.freeze({
     old: [
@@ -155,78 +90,6 @@ function moveCompatibilityKey(values, legacyKey, canonicalKey) {
     if (!values || typeof values !== "object" || !Object.hasOwn(values, legacyKey)) return;
     if (!Object.hasOwn(values, canonicalKey)) values[canonicalKey] = values[legacyKey];
     delete values[legacyKey];
-}
-
-function canonicalAnyValueToTextDynamicInputName(value) {
-    const name = String(value ?? "");
-    const match = name.match(LEGACY_ANY_VALUE_TO_TEXT_INPUT_PATTERN);
-    return match ? `${ANY_VALUE_TO_TEXT_DYNAMIC_INPUT_PREFIX}${match[1]}` : name;
-}
-
-function migrateAnyValueToTextRuntimeMetadata(container) {
-    const nodes = container?.[RUNTIME_METADATA_KEY]?.nodes;
-    if (!nodes || typeof nodes !== "object") return;
-    for (const [nodeId, source] of Object.entries(nodes)) {
-        if (!source || typeof source !== "object") continue;
-        const entry = cloneWorkflowValue(source);
-        if (
-            entry.kind === LEGACY_ANY_VALUE_TO_TEXT_RUNTIME_KIND
-            || entry.kind === ANY_VALUE_TO_TEXT_RUNTIME_KIND
-        ) {
-            entry.kind = ANY_VALUE_TO_TEXT_RUNTIME_KIND;
-            if (typeof entry.class_type === "string" && CANONICAL_NODE_ALIASES[entry.class_type]) {
-                entry.class_type = CANONICAL_NODE_ALIASES[entry.class_type];
-            }
-        }
-        nodes[nodeId] = entry;
-    }
-}
-
-function migrateAnyValueToTextWorkflowState(node) {
-    moveCompatibilityKey(
-        node,
-        LEGACY_ANY_VALUE_TO_TEXT_COPY_STATE_KEY,
-        ANY_VALUE_TO_TEXT_COPY_STATE_KEY,
-    );
-    moveCompatibilityKey(
-        node?.properties,
-        LEGACY_ANY_VALUE_TO_TEXT_COPY_STATE_KEY,
-        ANY_VALUE_TO_TEXT_COPY_STATE_KEY,
-    );
-    if (
-        !Object.hasOwn(node, ANY_VALUE_TO_TEXT_COPY_STATE_KEY)
-        && Object.hasOwn(node?.properties ?? {}, ANY_VALUE_TO_TEXT_COPY_STATE_KEY)
-    ) {
-        node[ANY_VALUE_TO_TEXT_COPY_STATE_KEY] = cloneWorkflowValue(
-            node.properties[ANY_VALUE_TO_TEXT_COPY_STATE_KEY],
-        );
-    }
-    moveCompatibilityKey(
-        node?.properties,
-        LEGACY_ANY_VALUE_TO_TEXT_META_KEY,
-        ANY_VALUE_TO_TEXT_META_KEY,
-    );
-}
-
-function migrateGenerationArchiveInputs(node) {
-    if (!Array.isArray(node?.inputs)) return;
-    const migratedInputs = [];
-    for (const input of node.inputs) {
-        if (!input || typeof input !== "object") {
-            migratedInputs.push(input);
-            continue;
-        }
-        const oldName = String(input.name ?? "");
-        const canonicalName = canonicalAnyValueToTextDynamicInputName(oldName);
-        if (canonicalName === oldName) {
-            migratedInputs.push(input);
-            continue;
-        }
-        input.name = canonicalName;
-        if (input.label === oldName) input.label = canonicalName;
-        migratedInputs.push(input);
-    }
-    node.inputs = migratedInputs;
 }
 
 function rotateLeft(value, bits) {
@@ -496,33 +359,6 @@ function migrateResolutionStudioWidgets(node, options) {
     node.widgets_values = next;
 }
 
-function systemPromptRecord(name, options) {
-    const records = options?.systemPromptRecords;
-    if (records instanceof Map) return records.get(name) ?? null;
-    if (records && typeof records === "object") return records[name] ?? null;
-    return null;
-}
-
-function migrateSystemPromptWidgets(node, options) {
-    const values = widgetValues(node);
-    if (!values) return;
-    const name = String(values[0] ?? "").trim();
-    const record = systemPromptRecord(name, options);
-    if (
-        !record
-        || typeof record.prompt !== "string"
-        || typeof record.content !== "string"
-        || typeof record.revision !== "string"
-        || !record.revision
-    ) {
-        throw new WorkflowMigrationError(
-            `저장된 시스템 프롬프트 '${name || "(비어 있음)"}'의 내용을 확인하지 못해 워크플로 변환을 중단했습니다.`,
-            { nodeId: node?.id, nodeType: node?.type },
-        );
-    }
-    node.widgets_values = [record.prompt, record.content, record.revision];
-}
-
 function inputHasLink(node, name) {
     return (Array.isArray(node?.inputs) ? node.inputs : []).some(
         (input) => input?.name === name && input?.link !== null && input?.link !== undefined,
@@ -539,12 +375,6 @@ function migrateEmptyLatentWidgets(node) {
         if (!inputHasLink(node, "height") && Number.isFinite(Number(values[8]))) next[3] = Number(values[8]);
     }
     node.widgets_values = next;
-}
-
-function migratePromptCombinerInputs(node) {
-    for (const input of Array.isArray(node?.inputs) ? node.inputs : []) {
-        if (/^text_\d+$/.test(String(input?.name ?? ""))) input.name = `texts.${input.name}`;
-    }
 }
 
 function linkParts(link) {
@@ -600,13 +430,11 @@ function migrateStableNode(node, graph, oldType, options) {
     if (oldType === "Anythingwhatiwant_ModelStudioMini") migrateModelStudioWidgets(node);
     else if (oldType === "Anythingwhatiwant_ResolutionPresetMini") migrateResolutionStudioWidgets(node, options);
     else if (oldType === "Anythingwhatiwant_SamplerStudioMini") migrateSamplerStudioWidgets(node, options);
-    else if (oldType === "Anythingwhatiwant_SystemPromptLibraryMini") migrateSystemPromptWidgets(node, options);
     else if (oldType === "Anythingwhatiwant_UniversalEmptyLatentMini") migrateEmptyLatentWidgets(node);
-    else if (oldType === "Anythingwhatiwant_PromptJoinerMini") migratePromptCombinerInputs(node);
     else if (oldType === "Anythingwhatiwant_LoRALoaderMini") migrateLoRAOutputs(node, graph);
 }
 
-function migrateCanonicalProperties(node, oldType) {
+function migrateCanonicalProperties(node) {
     const properties = node?.properties;
     if (!properties || typeof properties !== "object") return;
     for (const [legacyKey, canonicalKey] of Object.entries(CANONICAL_STATE_PROPERTY_ALIASES)) {
@@ -615,21 +443,6 @@ function migrateCanonicalProperties(node, oldType) {
         }
         delete properties[legacyKey];
     }
-    if (oldType === "Anythingwhatiwant_GroupBypasserMini") {
-        for (const [legacyKey, canonicalKey] of Object.entries(GROUP_BYPASS_PROPERTY_ALIASES)) {
-            if (!Object.hasOwn(properties, canonicalKey) && Object.hasOwn(properties, legacyKey)) {
-                properties[canonicalKey] = properties[legacyKey];
-            }
-            delete properties[legacyKey];
-        }
-    }
-    if (
-        !Object.hasOwn(properties, NODE_POCKET_META_KEY)
-        && Object.hasOwn(properties, LEGACY_NODE_POCKET_META_KEY)
-    ) {
-        properties[NODE_POCKET_META_KEY] = properties[LEGACY_NODE_POCKET_META_KEY];
-    }
-    delete properties[LEGACY_NODE_POCKET_META_KEY];
 }
 
 function migrateNode(node, graph, options) {
@@ -645,11 +458,8 @@ function migrateNode(node, graph, options) {
         if (displayName && node.title === `${displayName} V3 Preview`) node.title = displayName;
         node.type = canonical;
     }
-    const effectiveType = String(node.type ?? oldType);
-    if (effectiveType === ANY_VALUE_TO_TEXT_NODE_ID) migrateAnyValueToTextWorkflowState(node);
-    else if (effectiveType === GENERATION_ARCHIVE_NODE_ID) migrateGenerationArchiveInputs(node);
-    else if (effectiveType === UPSCALE_NODE_ID) migrateUpscaleWorkflowNode(node, graph);
-    migrateCanonicalProperties(node, oldType);
+    if (node.type === UPSCALE_NODE_ID) migrateUpscaleWorkflowNode(node, graph);
+    migrateCanonicalProperties(node);
     const properties = node.properties;
     if (properties && typeof properties === "object") {
         const searchName = properties["Node name for S&R"];
@@ -663,7 +473,6 @@ function migrateNode(node, graph, options) {
 function migrateMutableWorkflowGraph(graphData, options = {}) {
     if (!graphData || typeof graphData !== "object") return graphData;
     walkWorkflowGraphs(graphData, (graph) => {
-        migrateAnyValueToTextRuntimeMetadata(graph);
         for (const node of Array.isArray(graph.nodes) ? graph.nodes : []) migrateNode(node, graph, options);
     });
     rewriteSourceTypes(graphData);
@@ -682,18 +491,6 @@ function migrateWorkflowGraphInPlace(graphData, options = {}) {
     return graphData;
 }
 
-function collectLegacySystemPromptNames(graphData) {
-    const names = new Set();
-    walkWorkflowGraphs(graphData, (graph) => {
-        for (const node of Array.isArray(graph.nodes) ? graph.nodes : []) {
-            if (node?.type !== "Anythingwhatiwant_SystemPromptLibraryMini") continue;
-            const name = String(widgetValues(node)?.[0] ?? "").trim();
-            if (name) names.add(name);
-        }
-    });
-    return [...names];
-}
-
 function hasStableResolutionPresetNodes(graphData) {
     let found = false;
     walkWorkflowGraphs(graphData, (graph) => {
@@ -710,8 +507,6 @@ export {
     CANONICAL_NODE_ALIASES,
     PREVIEW_NODE_ALIASES,
     WorkflowMigrationError,
-    canonicalAnyValueToTextDynamicInputName,
-    collectLegacySystemPromptNames,
     hasStableResolutionPresetNodes,
     legacySamplerPresetId,
     migrateWorkflowGraph,

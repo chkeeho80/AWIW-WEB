@@ -30,8 +30,7 @@ def create_prompt_encoder(api: Any) -> type:
                 display_name=DISPLAY_NAME,
                 category="Anythingwhatiwant/Conditioning",
                 description=(
-                    "Prompt encoder. A unique Model, "
-                    "Prompt Generator, Multiline Text, or LoRA source can be "
+                    "Prompt encoder. A unique Model or LoRA source can be "
                     "supplied wirelessly at queue time."
                 ),
                 inputs=[
@@ -65,8 +64,8 @@ def create_prompt_encoder(api: Any) -> type:
                         default=True,
                         socketless=True,
                         tooltip=(
-                            "Use one unambiguous Prompt Generator, or fall back "
-                            "to one Multiline Text source."
+                            "Kept for older workflows. A prompt from another "
+                            "node is used whenever its wire is connected."
                         ),
                     ),
                     io.String.Input(

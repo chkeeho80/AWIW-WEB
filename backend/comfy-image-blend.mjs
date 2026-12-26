@@ -46,7 +46,7 @@ export function createComfyImageBlend({ prepare, getEnvironment, request, submit
     const rows = blendRows(body.settings?.blend);
     if (!rows) throw fail(400, 'Choose two or three models of one family to mix.', 'invalid_blend');
     const cells = cellsOf(rows, body.cells), whole = [BLEND_PARTS - rows.length + 1, ...rows.slice(1).map(() => 1)];
-    const { includeRefiner, refiner, includeUpscale, upscale, fromCell, ...settings } = body.settings;
+    const { includeUpscale, upscale, fromCell, ...settings } = body.settings;
     // Compiled at a ratio that holds every model, so that each file is checked as for a real picture.
     const prepared = await prepare(environmentId, { ...body, settings: { ...settings, blend: withShares(rows, whole) } });
     const run = randomUUID();

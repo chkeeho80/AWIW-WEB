@@ -12,7 +12,6 @@ import threading
 from collections import deque
 from copy import deepcopy
 from dataclasses import asdict, dataclass
-from decimal import Decimal, InvalidOperation, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
@@ -27,8 +26,6 @@ try:
     from ..._awiw_core.atomic_io import atomic_replace
     from ..._awiw_core.node_migrations import (
         canonical_node_id,
-        canonicalize_any_value_to_text_runtime_entry,
-        migrate_any_value_to_text_workflow_node_in_place,
     )
     from ..._awiw_core.storage_migration import (
         awiw_storage_path,
@@ -40,8 +37,6 @@ except ImportError:  # Direct package import in tests and standalone installs.
     from _awiw_core.atomic_io import atomic_replace
     from _awiw_core.node_migrations import (
         canonical_node_id,
-        canonicalize_any_value_to_text_runtime_entry,
-        migrate_any_value_to_text_workflow_node_in_place,
     )
     from _awiw_core.storage_migration import (
         awiw_storage_path,
@@ -50,12 +45,6 @@ except ImportError:  # Direct package import in tests and standalone installs.
     )
 
 
-NUMBER_SLIDER_NODE_ID = "Anythingwhatiwant_NumberSlider"
-NUMBER_SLIDER_NODE_IDS = frozenset({NUMBER_SLIDER_NODE_ID})
-_NUMBER_SLIDER_NODE_IDS_CASEFOLDED = frozenset(
-    node_id.casefold() for node_id in NUMBER_SLIDER_NODE_IDS
-)
-NUMBER_SLIDER_COPY_STATE_KEY = "awiw_number_slider_state"
 SAMPLER_STUDIO_NODE_ID = "Anythingwhatiwant_SamplerStudio"
 SAMPLER_STUDIO_NODE_IDS = frozenset({SAMPLER_STUDIO_NODE_ID})
 _SAMPLER_STUDIO_NODE_IDS_CASEFOLDED = frozenset(
@@ -72,17 +61,8 @@ SAMPLER_STUDIO_WIDGET_INDICES = {
     "denoise": 7,
 }
 EMBEDDED_IMAGE_PROCESSOR_NODE_IDS = frozenset({
-    "anythingwhatiwant_imagerefiner",
     "anythingwhatiwant_upscalestudio",
 })
-ANY_VALUE_TO_TEXT_NODE_ID = "Anythingwhatiwant_AnyValueToText"
-ANY_VALUE_TO_TEXT_NODE_IDS = frozenset({ANY_VALUE_TO_TEXT_NODE_ID})
-_ANY_VALUE_TO_TEXT_NODE_IDS_CASEFOLDED = frozenset(
-    node_id.casefold() for node_id in ANY_VALUE_TO_TEXT_NODE_IDS
-)
-ANY_VALUE_TO_TEXT_COPY_STATE_KEY = "awiw_any_value_to_text_state"
-ANY_VALUE_TO_TEXT_RUNTIME_KIND = "any_value_to_text"
-ANY_VALUE_TO_TEXT_MAX_STORED_CHARS = 262_144
 RUNTIME_METADATA_KEY = "anythingwhatiwant_runtime_v1"
 RUNTIME_SCHEMA_VERSION = 1
 ARCHIVE_METADATA_KEY = "anythingwhatiwant_generation_archive"
@@ -92,7 +72,6 @@ DEFAULT_FILENAME_PREFIX = (
     "Anythingwhatiwant/%date:yyyy-MM-dd%/%time:HHmmss%_Generation"
 )
 MAX_PREFIX_LENGTH = 240
-NUMBER_SLIDER_MAX_PRECISION = 4
 SAMPLER_MAX_SEED = 0xFFFFFFFFFFFFFFFF
 
 RESOLVED_LITERAL = "RESOLVED_LITERAL"
@@ -190,11 +169,6 @@ class GenerationArchiveError(ValueError):
     """A user-facing extraction or save error."""
 
 
-_ANY_VALUE_TO_TEXT_DEPENDENCY_PATTERN = re.compile(
-    r"^awiw_any_value_to_text_(\d+)$"
-)
-
-
 @dataclass(frozen=True)
 class ResolvedValue:
     value: Any
@@ -265,19 +239,8 @@ def _is_workflow_node_type(node: dict[str, Any], expected: str) -> bool:
     return _workflow_node_type(node).strip().casefold() == expected.casefold()
 
 
-def _is_number_slider_node_type(value: Any) -> bool:
-    return str(value).strip().casefold() in _NUMBER_SLIDER_NODE_IDS_CASEFOLDED
-
-
 def _is_sampler_studio_node_type(value: Any) -> bool:
     return str(value).strip().casefold() in _SAMPLER_STUDIO_NODE_IDS_CASEFOLDED
-
-
-def _is_any_value_to_text_node_type(value: Any) -> bool:
-    return (
-        canonical_node_id(value).strip().casefold()
-        in _ANY_VALUE_TO_TEXT_NODE_IDS_CASEFOLDED
-    )
 
 
 def _set_get_key(node: dict[str, Any], prefix: str) -> str | None:
@@ -505,59 +468,6 @@ def _ancestor_distances(
     return distances
 
 
-def _runtime_number_slider_values(
-    extra_pnginfo: Any,
-) -> dict[str, dict[str, Any]]:
-    """Validate runtime draws published by Number Slider nodes."""
-
-    if not isinstance(extra_pnginfo, dict):
-        return {}
-    sidecar = extra_pnginfo.get(RUNTIME_METADATA_KEY)
-    if not (
-        isinstance(sidecar, dict)
-        and sidecar.get("schema_version") == RUNTIME_SCHEMA_VERSION
-        and isinstance(sidecar.get("nodes"), dict)
-    ):
-        return {}
-
-    values: dict[str, dict[str, Any]] = {}
-    for raw_node_id, raw_entry in sidecar["nodes"].items():
-        if not isinstance(raw_entry, dict):
-            continue
-        class_type = str(raw_entry.get("class_type", "")).strip()
-        if (
-            raw_entry.get("kind") != "number_slider"
-            or not _is_number_slider_node_type(class_type)
-            or raw_entry.get("was_randomized") is not True
-            or not isinstance(raw_entry.get("is_int"), bool)
-        ):
-            continue
-        value = raw_entry.get("value")
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            continue
-        try:
-            numeric_value = float(value)
-        except (OverflowError, TypeError, ValueError):
-            continue
-        if not math.isfinite(numeric_value):
-            continue
-        is_int = raw_entry["is_int"]
-        if is_int:
-            if not numeric_value.is_integer():
-                continue
-            value = int(value)
-        else:
-            value = float(value)
-        values[str(raw_node_id)] = {
-            "kind": "number_slider",
-            "class_type": class_type,
-            "value": value,
-            "is_int": is_int,
-            "was_randomized": True,
-        }
-    return values
-
-
 def _runtime_sampler_studio_values(
     extra_pnginfo: Any,
 ) -> dict[str, dict[str, Any]]:
@@ -646,55 +556,6 @@ def _runtime_sampler_studio_values(
     return values
 
 
-def _runtime_any_value_to_text_values(
-    extra_pnginfo: Any,
-) -> dict[str, dict[str, Any]]:
-    """Validate persisted plain-text snapshots published by Any Value to Text."""
-
-    if not isinstance(extra_pnginfo, dict):
-        return {}
-    sidecar = extra_pnginfo.get(RUNTIME_METADATA_KEY)
-    if not (
-        isinstance(sidecar, dict)
-        and sidecar.get("schema_version") == RUNTIME_SCHEMA_VERSION
-        and isinstance(sidecar.get("nodes"), dict)
-    ):
-        return {}
-
-    values: dict[str, dict[str, Any]] = {}
-    for raw_node_id, raw_entry in sidecar["nodes"].items():
-        entry = canonicalize_any_value_to_text_runtime_entry(raw_entry)
-        class_type = (
-            str(entry.get("class_type", "")).strip()
-            if isinstance(entry, dict)
-            else ""
-        )
-        if not isinstance(entry, dict) or (
-            entry.get("kind") != ANY_VALUE_TO_TEXT_RUNTIME_KIND
-            or not _is_any_value_to_text_node_type(class_type)
-        ):
-            continue
-        value = entry.get("value")
-        value_type = entry.get("value_type")
-        truncated = entry.get("truncated", False)
-        if (
-            not isinstance(value, str)
-            or len(value) > ANY_VALUE_TO_TEXT_MAX_STORED_CHARS
-            or not isinstance(value_type, str)
-            or len(value_type) > 256
-            or not isinstance(truncated, bool)
-        ):
-            continue
-        values[str(raw_node_id)] = {
-            "kind": ANY_VALUE_TO_TEXT_RUNTIME_KIND,
-            "class_type": class_type,
-            "value": value,
-            "value_type": value_type,
-            "truncated": truncated,
-        }
-    return values
-
-
 def _archive_image_ancestor_ids(
     prompt: Any,
     dynprompt: Any,
@@ -714,33 +575,6 @@ def _archive_image_ancestor_ids(
     return nodes, set(_ancestor_distances(nodes, image_match[1]))
 
 
-def _selected_runtime_number_values(
-    prompt: Any,
-    dynprompt: Any,
-    workflow: Any,
-    extra_pnginfo: Any,
-    archive_node_id: Any,
-) -> dict[str, dict[str, Any]]:
-    runtime_values = _runtime_number_slider_values(extra_pnginfo)
-    if not runtime_values:
-        return {}
-    nodes, ancestor_ids = _archive_image_ancestor_ids(
-        prompt,
-        dynprompt,
-        workflow,
-        archive_node_id,
-    )
-    return {
-        node_id: entry
-        for node_id, entry in runtime_values.items()
-        if node_id in ancestor_ids
-        and node_id in nodes
-        and _is_number_slider_node_type(_class_type(nodes[node_id]))
-        and _node_inputs(nodes[node_id]).get("randomize") is True
-        and _node_inputs(nodes[node_id]).get("is_int") is entry["is_int"]
-    }
-
-
 def _selected_runtime_values(
     prompt: Any,
     dynprompt: Any,
@@ -750,46 +584,22 @@ def _selected_runtime_values(
 ) -> dict[str, dict[str, Any]]:
     """Select validated queue-local values that feed this saved IMAGE."""
 
-    selected = _selected_runtime_number_values(
-        prompt,
-        dynprompt,
-        workflow,
-        extra_pnginfo,
-        archive_node_id,
-    )
-    workflow_any_value_to_text_ids = {
-        locator
-        for locator, node in _workflow_node_locators(workflow)
-        if _is_any_value_to_text_node_type(_workflow_node_type(node))
-    }
-    selected.update(
-        {
-            node_id: entry
-            for node_id, entry in _runtime_any_value_to_text_values(
-                extra_pnginfo
-            ).items()
-            if node_id in workflow_any_value_to_text_ids
-        }
-    )
     sampler_values = _runtime_sampler_studio_values(extra_pnginfo)
     if not sampler_values:
-        return selected
+        return {}
     nodes, ancestor_ids = _archive_image_ancestor_ids(
         prompt,
         dynprompt,
         workflow,
         archive_node_id,
     )
-    selected.update(
-        {
-            node_id: entry
+    return {
+        node_id: entry
         for node_id, entry in sampler_values.items()
         if node_id in ancestor_ids
         and node_id in nodes
         and _is_sampler_studio_node_type(_class_type(nodes[node_id]))
-        }
-    )
-    return selected
+    }
 
 
 def _apply_runtime_values_to_prompt_nodes(
@@ -806,39 +616,21 @@ def _apply_runtime_values_to_prompt_nodes(
             continue
         inputs = _node_inputs(node)
         updated_inputs = dict(inputs)
-        if entry.get("kind") == "number_slider":
-            if (
-                not _is_number_slider_node_type(_class_type(node))
-                or inputs.get("randomize") is not True
-                or inputs.get("is_int") is not entry["is_int"]
-            ):
-                continue
-            updated_inputs["randomize"] = False
-            updated_inputs["value"] = entry["value"]
-        elif entry.get("kind") == "sampler_studio":
-            if not _is_sampler_studio_node_type(_class_type(node)):
-                continue
-            updated_inputs.update(
-                {
-                    "mode": "custom",
-                    "steps": entry["steps"],
-                    "cfg": entry["cfg"],
-                    "sampler_name": entry["sampler_name"],
-                    "scheduler": entry["scheduler"],
-                    "denoise": entry["denoise"],
-                }
-            )
-            if "seed" in entry:
-                updated_inputs["seed_value"] = entry["seed"]
-        elif entry.get("kind") == ANY_VALUE_TO_TEXT_RUNTIME_KIND:
-            if not _is_any_value_to_text_node_type(_class_type(node)):
-                continue
-            updated_inputs["last_value"] = entry["value"]
-        else:
+        if not _is_sampler_studio_node_type(_class_type(node)):
             continue
+        updated_inputs.update(
+            {
+                "mode": "custom",
+                "steps": entry["steps"],
+                "cfg": entry["cfg"],
+                "sampler_name": entry["sampler_name"],
+                "scheduler": entry["scheduler"],
+                "denoise": entry["denoise"],
+            }
+        )
+        if "seed" in entry:
+            updated_inputs["seed_value"] = entry["seed"]
         updated = dict(node)
-        if entry.get("kind") == ANY_VALUE_TO_TEXT_RUNTIME_KIND:
-            updated["class_type"] = ANY_VALUE_TO_TEXT_NODE_ID
         updated["inputs"] = updated_inputs
         nodes[node_id] = updated
 
@@ -871,62 +663,15 @@ def _apply_runtime_values_to_workflow(
         if entry is None:
             continue
 
-        if entry.get("kind") == ANY_VALUE_TO_TEXT_RUNTIME_KIND:
-            migrate_any_value_to_text_workflow_node_in_place(node)
-            if not _is_any_value_to_text_node_type(_workflow_node_type(node)):
-                continue
-            widget_values = node.get("widgets_values")
-            if isinstance(widget_values, dict):
-                updated_values = dict(widget_values)
-                updated_values["last_value"] = entry["value"]
-                node["widgets_values"] = updated_values
-            elif isinstance(widget_values, (list, tuple)):
-                updated_values = list(widget_values)
-                if updated_values:
-                    updated_values[0] = entry["value"]
-                else:
-                    updated_values.append(entry["value"])
-                node["widgets_values"] = updated_values
-            else:
-                node["widgets_values"] = [entry["value"]]
-            node[ANY_VALUE_TO_TEXT_COPY_STATE_KEY] = {
-                "version": 1,
-                "values": {"last_value": entry["value"]},
-                "has_value": True,
-                "value_type": entry["value_type"],
-                "truncated": entry.get("truncated", False),
-            }
-            applied.add(node_id)
+        node_type = _workflow_node_type(node)
+        if not _is_sampler_studio_node_type(node_type):
             continue
-
-        if entry.get("kind") == "sampler_studio":
-            node_type = _workflow_node_type(node)
-            if not _is_sampler_studio_node_type(node_type):
-                continue
-            widget_values = node.get("widgets_values")
-            values_applied = False
-            if isinstance(widget_values, dict):
-                updated_values = dict(widget_values)
-                updated_values.update(
-                    {
-                        "mode": "custom",
-                        "steps": entry["steps"],
-                        "cfg": entry["cfg"],
-                        "sampler_name": entry["sampler_name"],
-                        "scheduler": entry["scheduler"],
-                        "denoise": entry["denoise"],
-                    }
-                )
-                if "seed" in entry:
-                    updated_values["seed_value"] = entry["seed"]
-                node["widgets_values"] = updated_values
-                values_applied = True
-            elif (
-                isinstance(widget_values, (list, tuple))
-                and len(widget_values) > max(SAMPLER_STUDIO_WIDGET_INDICES.values())
-            ):
-                updated_values = list(widget_values)
-                current_values = {
+        widget_values = node.get("widgets_values")
+        values_applied = False
+        if isinstance(widget_values, dict):
+            updated_values = dict(widget_values)
+            updated_values.update(
+                {
                     "mode": "custom",
                     "steps": entry["steps"],
                     "cfg": entry["cfg"],
@@ -934,101 +679,65 @@ def _apply_runtime_values_to_workflow(
                     "scheduler": entry["scheduler"],
                     "denoise": entry["denoise"],
                 }
-                if "seed" in entry:
-                    current_values["seed_value"] = entry["seed"]
-                for name, value in current_values.items():
-                    updated_values[SAMPLER_STUDIO_WIDGET_INDICES[name]] = value
-                node["widgets_values"] = updated_values
-                values_applied = True
-
-            copy_state = node.get(SAMPLER_STUDIO_COPY_STATE_KEY)
-            copy_values = (
-                copy_state.get("values")
-                if isinstance(copy_state, dict)
-                else None
             )
-            if isinstance(copy_values, dict):
-                updated_copy_state = dict(copy_state)
-                # Older Sampler Studio revisions serialized a transient
-                # ``effective`` presentation from the previous execution.
-                # The archived workflow below is deliberately materialized as
-                # CUSTOM, so retaining that stale AUTO/PRESET presentation
-                # would make the restored node describe a different recipe.
-                updated_copy_state.pop("effective", None)
-                updated_copy_values = dict(copy_values)
-                updated_copy_values.update(
-                    {
-                        "mode": "custom",
-                        "steps": entry["steps"],
-                        "cfg": entry["cfg"],
-                        "sampler_name": entry["sampler_name"],
-                        "scheduler": entry["scheduler"],
-                        "denoise": entry["denoise"],
-                    }
-                )
-                updated_copy_state["values"] = updated_copy_values
-                updated_copy_state["custom"] = {
-                    name: updated_copy_values[name]
-                    for name in ("steps", "cfg", "sampler_name", "scheduler", "denoise")
-                }
-                node[SAMPLER_STUDIO_COPY_STATE_KEY] = updated_copy_state
-                applied.add(node_id)
-            elif values_applied:
-                applied.add(node_id)
-            continue
-
-        if (
-            entry.get("kind") != "number_slider"
-            or not _is_number_slider_node_type(_workflow_node_type(node))
+            if "seed" in entry:
+                updated_values["seed_value"] = entry["seed"]
+            node["widgets_values"] = updated_values
+            values_applied = True
+        elif (
+            isinstance(widget_values, (list, tuple))
+            and len(widget_values) > max(SAMPLER_STUDIO_WIDGET_INDICES.values())
         ):
-            continue
-
-        widget_values = node.get("widgets_values")
-        if isinstance(widget_values, (list, tuple)):
-            if (
-                len(widget_values) < 3
-                or widget_values[0] is not entry["is_int"]
-                or widget_values[1] is not True
-            ):
-                continue
             updated_values = list(widget_values)
-            updated_values[1] = False
-            updated_values[2] = entry["value"]
+            current_values = {
+                "mode": "custom",
+                "steps": entry["steps"],
+                "cfg": entry["cfg"],
+                "sampler_name": entry["sampler_name"],
+                "scheduler": entry["scheduler"],
+                "denoise": entry["denoise"],
+            }
+            if "seed" in entry:
+                current_values["seed_value"] = entry["seed"]
+            for name, value in current_values.items():
+                updated_values[SAMPLER_STUDIO_WIDGET_INDICES[name]] = value
             node["widgets_values"] = updated_values
-            applied.add(node_id)
-        elif isinstance(widget_values, dict):
-            if (
-                widget_values.get("is_int") is not entry["is_int"]
-                or widget_values.get("randomize") is not True
-                or "value" not in widget_values
-            ):
-                continue
-            updated_values = dict(widget_values)
-            updated_values["randomize"] = False
-            updated_values["value"] = entry["value"]
-            node["widgets_values"] = updated_values
-            applied.add(node_id)
+            values_applied = True
 
-        # Number Slider's DOM controller also serializes a named copy-state so
-        # clone/paste can restore hidden native controls reliably. ComfyUI calls
-        # that controller's onConfigure hook after widgets_values are restored,
-        # so leaving this state stale would turn an archived FIXED snapshot back
-        # into RANDOM when a PNG/WebP is dropped onto the canvas.
-        if node_id in applied:
-            copy_state = node.get(NUMBER_SLIDER_COPY_STATE_KEY)
-            copy_values = (
-                copy_state.get("values")
-                if isinstance(copy_state, dict)
-                else None
+        copy_state = node.get(SAMPLER_STUDIO_COPY_STATE_KEY)
+        copy_values = (
+            copy_state.get("values")
+            if isinstance(copy_state, dict)
+            else None
+        )
+        if isinstance(copy_values, dict):
+            updated_copy_state = dict(copy_state)
+            # Older Sampler Studio revisions serialized a transient
+            # ``effective`` presentation from the previous execution.
+            # The archived workflow below is deliberately materialized as
+            # CUSTOM, so retaining that stale AUTO/PRESET presentation
+            # would make the restored node describe a different recipe.
+            updated_copy_state.pop("effective", None)
+            updated_copy_values = dict(copy_values)
+            updated_copy_values.update(
+                {
+                    "mode": "custom",
+                    "steps": entry["steps"],
+                    "cfg": entry["cfg"],
+                    "sampler_name": entry["sampler_name"],
+                    "scheduler": entry["scheduler"],
+                    "denoise": entry["denoise"],
+                }
             )
-            if isinstance(copy_values, dict):
-                updated_copy_state = dict(copy_state)
-                updated_copy_values = dict(copy_values)
-                updated_copy_values["is_int"] = entry["is_int"]
-                updated_copy_values["randomize"] = False
-                updated_copy_values["value"] = entry["value"]
-                updated_copy_state["values"] = updated_copy_values
-                node[NUMBER_SLIDER_COPY_STATE_KEY] = updated_copy_state
+            updated_copy_state["values"] = updated_copy_values
+            updated_copy_state["custom"] = {
+                name: updated_copy_values[name]
+                for name in ("steps", "cfg", "sampler_name", "scheduler", "denoise")
+            }
+            node[SAMPLER_STUDIO_COPY_STATE_KEY] = updated_copy_state
+            applied.add(node_id)
+        elif values_applied:
+            applied.add(node_id)
     return applied
 
 
@@ -1141,10 +850,9 @@ def _is_embedded_image_processor_sampler(node: dict[str, Any]) -> bool:
     a KSampler, so the generic sampler heuristic correctly notices that they do
     perform sampling.  They are not, however, a competing *primary* generation
     stage when a regular sampler is already present in the IMAGE lineage.  The
-    same applies to the pack's Image Refiner and Upscale Studio.  Their canonical
-    V3 names no longer contain ``detailer``, so recognize their migrated IDs
-    explicitly while retaining the third-party detailer fallback.  Class type is
-    used deliberately because titles are user-editable.
+    same applies to the pack's Upscale Studio.  Its name does not contain
+    ``detailer``, so it is recognized by its ID.  Class type is used deliberately
+    because titles are user-editable.
     """
 
     class_type = _class_type(node)
@@ -1255,100 +963,6 @@ def _unresolved(
     )
 
 
-def _number_slider_value(
-    node_id: str, node: dict[str, Any], field: str
-) -> ResolvedValue:
-    inputs = _node_inputs(node)
-    if bool(inputs.get("randomize", False)):
-        return _unresolved(
-            UNRESOLVED_RUNTIME,
-            source_node_id=node_id,
-            source_input="value",
-            detail=(
-                f"{_node_title(node)} creates its {field} value at runtime; "
-                "connect an explicit override if that exact value must be archived."
-            ),
-            resolver="number_slider_runtime",
-        )
-    value = inputs.get("value")
-    minimum = inputs.get("min_value")
-    maximum = inputs.get("max_value")
-    is_int = inputs.get("is_int")
-    precision = inputs.get("precision")
-    if (
-        not isinstance(value, (int, float))
-        or isinstance(value, bool)
-        or not isinstance(minimum, (int, float))
-        or isinstance(minimum, bool)
-        or not isinstance(maximum, (int, float))
-        or isinstance(maximum, bool)
-        or not isinstance(is_int, bool)
-    ):
-        return _unresolved(
-            UNRESOLVED_RUNTIME,
-            source_node_id=node_id,
-            source_input="value",
-            detail="Number Slider fixed settings are linked or unavailable in the queued prompt.",
-            resolver="number_slider_fixed",
-        )
-    try:
-        value_decimal = Decimal(str(value))
-        minimum_decimal = Decimal(str(minimum))
-        maximum_decimal = Decimal(str(maximum))
-        if not all(
-            number.is_finite()
-            for number in (value_decimal, minimum_decimal, maximum_decimal)
-        ):
-            raise ValueError("Number Slider values must be finite")
-        if is_int:
-            low = int(minimum_decimal.to_integral_value(rounding=ROUND_CEILING))
-            high = int(maximum_decimal.to_integral_value(rounding=ROUND_FLOOR))
-            if low > high:
-                raise ValueError("Number Slider range contains no integer")
-            rounded = int(value_decimal.to_integral_value(rounding=ROUND_HALF_UP))
-            value = min(high, max(low, rounded))
-        else:
-            if (
-                not isinstance(precision, (int, float))
-                or isinstance(precision, bool)
-                or not math.isfinite(float(precision))
-                or not float(precision).is_integer()
-            ):
-                raise ValueError("Number Slider precision is unavailable")
-            digits = int(precision)
-            if not 0 <= digits <= NUMBER_SLIDER_MAX_PRECISION:
-                raise ValueError("Number Slider precision is out of range")
-            scale = Decimal(10) ** digits
-            low_tick = int(
-                (minimum_decimal * scale).to_integral_value(rounding=ROUND_CEILING)
-            )
-            high_tick = int(
-                (maximum_decimal * scale).to_integral_value(rounding=ROUND_FLOOR)
-            )
-            if low_tick > high_tick:
-                raise ValueError("Number Slider range contains no precision tick")
-            rounded_tick = int(
-                (value_decimal * scale).to_integral_value(rounding=ROUND_HALF_UP)
-            )
-            bounded_tick = min(high_tick, max(low_tick, rounded_tick))
-            value = float(Decimal(bounded_tick) / scale)
-    except (InvalidOperation, TypeError, ValueError):
-        return _unresolved(
-            UNRESOLVED_RUNTIME,
-            source_node_id=node_id,
-            source_input="value",
-            detail="Number Slider fixed settings could not be reconstructed safely.",
-            resolver="number_slider_fixed",
-        )
-    return _literal(
-        value,
-        source_node_id=node_id,
-        source_input="value",
-        resolver="number_slider_fixed",
-        status=RESOLVED_PRIMITIVE,
-    )
-
-
 def _resolve_reference(
     nodes: dict[str, dict[str, Any]],
     value: Any,
@@ -1387,9 +1001,6 @@ def _resolve_reference(
     next_visited.add(marker)
 
     class_name = _class_type(source_node)
-    if _is_number_slider_node_type(class_name):
-        return _number_slider_value(source_id, source_node, field)
-
     inputs = _node_inputs(source_node)
     if bool(inputs.get("randomize", False)) or bool(inputs.get("random", False)):
         return _unresolved(

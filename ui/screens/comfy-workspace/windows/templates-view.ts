@@ -39,8 +39,6 @@ export function workflowUpscaleDimensions(width: number, height: number, target:
 
 export const RESOLUTIONS: [string, string][] = [['512x512', 'square'], ['1024x1024', 'square'], ['832x1216', 'portrait'], ['1216x832', 'landscape'], ['768x1344', 'tall'], ['1344x768', 'wide'], ['1536x1536', 'squareLarge']];
 export const OPTIONS = [
-  { id: 'multiline', field: 'useMultilineText', capability: 'optionalMultilineText', help: 'multilineHelp' },
-  { id: 'refiner', field: 'useRefiner', capability: 'optionalRefiner', help: 'refinerHelp' },
   { id: 'upscale', field: 'useUpscale', capability: 'optionalUpscale', help: 'upscaleHelp' },
 ] as const;
 type OptionField = typeof OPTIONS[number]['field'];
@@ -52,7 +50,7 @@ export const BUNDLES: Record<string, string> = { 'krea2-turbo': 'krea2', 'qwen-i
 type Component = { kind?: string; label: string; name: string };
 type Recipe = {
   id: string; name: string; available: boolean; nodeCount: number; reasonCode?: string; modelHubBundleId?: string; supportsNegativePrompt?: boolean;
-  optionalMultilineText?: boolean; optionalRefiner?: boolean; optionalUpscale?: boolean; components: Component[];
+  optionalUpscale?: boolean; components: Component[];
   modelSelection?: boolean; modelChoices?: string[]; vaeChoices?: string[]; defaults?: Record<string, unknown>; settingsVersion?: number;
 };
 export type Catalog = { sessionId: string; catalogToken: string; recipes: Recipe[]; options?: Partial<Record<'loras' | 'samplers' | 'schedulers' | 'vaes', string[]>> };
@@ -68,12 +66,12 @@ export type Form = {
   draft: Draft | null; initialized: boolean; recipeId: string; width: number; height: number; prompt: string; negativePrompt: string; modelName: string; vaeName: string;
   settings: Record<string, number | string>; loras: LoraRow[]; choices: Record<OptionField, boolean>; fixedModelAccepted: boolean; vaeReviewed: boolean;
   recommended: Recommended | null; settingsRequested: boolean; output: { format: string; quality: number; pngCompression: number; embedWorkflow: boolean };
-  refiner: { mode: string; strength: number }; upscale: { target: string };
+  upscale: { target: string };
 };
 export const freshForm = (draft: Draft | null = null): Form => ({
   draft, initialized: false, recipeId: '', width: 1024, height: 1024, prompt: '', negativePrompt: '', modelName: '', vaeName: '', settings: {}, loras: [],
-  choices: { useMultilineText: false, useRefiner: false, useUpscale: false }, fixedModelAccepted: false, vaeReviewed: true, recommended: null, settingsRequested: false,
-  output: { format: 'png', quality: 95, pngCompression: 4, embedWorkflow: true }, refiner: { mode: 'polish', strength: 0.55 }, upscale: { target: '2k' },
+  choices: { useUpscale: false }, fixedModelAccepted: false, vaeReviewed: true, recommended: null, settingsRequested: false,
+  output: { format: 'png', quality: 95, pngCompression: 4, embedWorkflow: true }, upscale: { target: '2k' },
 });
 /** A draft another screen sent, as the window accepts it (old openFromMetadata): a copied version-1 draft, else null. */
 export function acceptDraft(value: unknown): Draft | null {
@@ -103,7 +101,7 @@ export function validCatalog(data: unknown): data is Catalog {
 export function formRules(catalog: Catalog | null, form: Form) {
   const recipe = catalog?.recipes.find(item => item.id === form.recipeId);
   const configurable = recipe?.settingsVersion === 1;
-  const supports = (option: typeof OPTIONS[number]) => recipe?.[option.capability] === true && (option.id === 'multiline' || configurable);
+  const supports = (option: typeof OPTIONS[number]) => recipe?.[option.capability] === true && configurable;
   const names = (key: 'loras' | 'samplers' | 'schedulers' | 'vaes') => catalog?.options?.[key] ?? [];
   const modelNames = recipe?.modelChoices ?? [], vaeNames = recipe?.vaeChoices ?? names('vaes');
   const extended = FIELDS.every(field => Object.hasOwn(recipe?.defaults ?? {}, field));
@@ -129,7 +127,7 @@ export function canCreate(rules: Rules, form: Form) {
   if ((recipe.supportsNegativePrompt === false && form.negativePrompt) || !rules.validSettings) return false;
   if (!form.loras.every(row => row.skip || (rules.names('loras').includes(row.name) && validWeight(row.strengthModel) && validWeight(row.strengthClip)))) return false;
   if (form.settingsRequested && !rules.configurable) return false;
-  return !rules.configurable || (rules.validOutput && (!form.choices.useRefiner || (Number.isFinite(form.refiner.strength) && form.refiner.strength >= 0 && form.refiner.strength <= 2)) && (!form.choices.useUpscale || Boolean(rules.upscaleSize)));
+  return !rules.configurable || (rules.validOutput && (!form.choices.useUpscale || Boolean(rules.upscaleSize)));
 }
 
 /** What "Create" sends (apply) and the node count the answer must report. */
@@ -138,7 +136,7 @@ export function createPayload(catalog: Catalog, rules: Rules, form: Form) {
   const requested = Object.fromEntries(OPTIONS.map(option => [option.field, form.choices[option.field] && rules.supports(option)])) as Record<OptionField, boolean>;
   const payload = {
     sessionId: catalog.sessionId, catalogToken: catalog.catalogToken, recipeId: form.recipeId, width: form.width, height: form.height, prompt: form.prompt, ...requested,
-    ...(rules.configurable ? { output: { ...form.output }, ...(requested.useRefiner ? { refiner: { ...form.refiner } } : {}), ...(requested.useUpscale ? { upscale: { ...form.upscale } } : {}) } : {}),
+    ...(rules.configurable ? { output: { ...form.output }, ...(requested.useUpscale ? { upscale: { ...form.upscale } } : {}) } : {}),
     ...(rules.extended ? { negativePrompt: form.negativePrompt, generation: { ...form.settings }, loras: form.loras.filter(row => !row.skip).map(({ name, strengthModel, strengthClip }) => ({ name, strengthModel, strengthClip })),
       ...(recipe.modelSelection ? { modelName: form.modelName, vaeName: form.vaeName } : {}) } : {}),
   };
@@ -150,7 +148,6 @@ export function confirmsCreate(result: Record<string, unknown> | null, catalog: 
   const options = OPTIONS.every(option => value[option.field] === sent.requested[option.field] || (!recipe[option.capability] && !sent.requested[option.field] && value[option.field] === undefined));
   const size = sent.requested.useUpscale ? rules.upscaleSize : null;
   const settings = !rules.configurable || (value.settingsVersion === 1 && Object.entries(form.output).every(([key, item]) => value.output?.[key] === item)
-    && (sent.requested.useRefiner ? Object.entries(form.refiner).every(([key, item]) => value.refiner?.[key] === item) : value.refiner === null)
     && (sent.requested.useUpscale ? value.upscale?.target === form.upscale.target && value.upscale?.width === size?.width && value.upscale?.height === size?.height : value.upscale === null));
   return value.sessionId === catalog.sessionId && value.catalogToken === catalog.catalogToken && value.recipeId === form.recipeId && options && settings && value.status === 'created'
     && typeof value.workflowName === 'string' && Boolean(value.workflowName.trim()) && Number.isInteger(value.nodeCount) && value.nodeCount === sent.nodeCount;

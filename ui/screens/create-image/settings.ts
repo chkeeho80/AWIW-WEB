@@ -77,7 +77,6 @@ export class ImageSettings {
       {section:'lora',body:html`LoRA <strong>${d.loras.length}</strong>`},
       {section:'seed',body:s.work.random?st('randomSeed'):st('seed',{seed:g.seed}),wheel:turn(()=>{s.work.random=!s.work.random;save()})},
       ...(d.includeUpscale?[{section:'finish',body:st('finish',{target:d.upscale.target.toUpperCase()})}]:[]),
-      ...(d.includeRefiner?[{section:'finish',body:st('polish')}]:[]),
       {section:'negative',body:st('avoid')}
     ];
   }
@@ -183,8 +182,7 @@ export class ImageSettings {
           ${d.upscale.tileSize?html`${numeric(d.upscale,'tileSize',64,4096,64,'upscale.')}
             ${numeric(d.upscale,'tileOverlap',0,Math.min(1024,d.upscale.tileSize-8),8,'upscale.')}`:nothing}
           <small>${tr('upscaleVaeHelp_'+(d.upscale.tileSize?'manual':'auto'))}</small>`:html`<small>SeedVR2 · ${d.upscale.target.toUpperCase()}</small>`}
-        </div><div class="line inset">${toggle(tr('optionalPolish'),d.includeRefiner,v=>d.includeRefiner=v)}
-        ${d.includeRefiner?html`${numeric(d.refiner,'strength',0,2,.05,'refiner.')}<small>${tr('refineHelp')}</small>`:nothing}</div>
+        </div>
       </section>
       <details data-section="negative"><summary><small>${st('avoid')}</small><span>${d.negativePrompt.trim()||tr('negative')}</span></summary>
         ${recipe?.supportsNegativePrompt===false?html`<p class="inset">${tr('noNegative')}</p>`:html`<textarea aria-label=${tr('negative')} placeholder=${tr('negativePlaceholder')}

@@ -12,11 +12,8 @@ https://raw.githubusercontent.com/Comfy-Org/workflow_templates/main/templates/im
 
 It uses nine nodes: Model Studio, LoRA Studio, Prompt Encoder, Empty Latent Studio,
 Sampler Studio, Seed Memory, VAE Decode Studio, Image Preview, and Generation Archive.
-Multiline Text is optional. By default the starting prompt goes directly into
-Prompt Encoder with its local positive input selected. Checking the separate
-text-node option adds Multiline Text and enables the encoder's wireless source.
-The collapsed Advanced section also offers Image Refiner and Upscale Studio.
-All three additions are optional and off by default.
+The starting prompt goes directly into Prompt Encoder. Upscale Studio can be
+added as an option, off by default.
 The default is 1024 × 1024, batch 1, 8 steps, CFG 1, Euler, Simple, denoise 1,
 and zeroed negative conditioning. Alternate dimensions are chosen before opening;
 the UI includes six presets and direct width/height inputs (512–2048 in steps of 64).
@@ -34,8 +31,7 @@ and concrete sampler settings are serialized into the workflow: later edits to
 the preset library cannot silently change this saved recipe.
 
 The graph keeps automatic wireless source selection for model, CLIP, latent,
-decode, and output. Its positive prompt is local unless the optional text node is
-included. The included LoRA Studio starts with an empty stack and passes through
+decode, and output. Its positive prompt is written on Prompt Encoder. The included LoRA Studio starts with an empty stack and passes through
 the original model and CLIP. Selecting LoRAs uses that same automatic path.
 
 The five columns follow the generation flow from left to right:
@@ -44,7 +40,7 @@ The five columns follow the generation flow from left to right:
 | --- | --- | --- | --- | --- |
 | Empty Latent Studio | Prompt Encoder | Seed Memory | | Generation Archive |
 
-Optional Multiline Text sits below Empty Latent Studio. Seed Memory starts in
+Seed Memory starts in
 FIXED mode at 0 and supplies the sampler automatically through wireless selection.
 Initial placement reserves generated-image space based on the selected width/height,
 including portrait previews, before placing Seed Memory below the sampler and
@@ -52,17 +48,14 @@ Generation Archive below Image Preview. Node columns and rows keep at least 180-
 including native headers. Initial placement also measures attached panels to
 account for their actual size, and stops if the user moves a node or changes tabs.
 
-When a processing node is included, the first Image Preview stays after VAE
-Decode. Optional Image Refiner and then Upscale Studio occupy separate columns
-to its right, followed by Generation Archive in the last column. There is no
+When Upscale Studio is included, the first Image Preview stays after VAE
+Decode. Upscale Studio occupies a column to its right, followed by Generation
+Archive in the last column. There is no
 second preview. Exact wireless image-source selections form this same dependency
-chain, so processing waits for the original preview and Archive saves the last
-selected processor's output. These choices remain editable in the native nodes.
+chain, so processing waits for the original preview and Archive saves the
+enlarged output. These choices remain editable in the native nodes.
 
-Image Refiner starts in Polish mode, which requires no additional model. Its
-strength can be set before opening (0–2, default 0.55); this is source-preserving
-detail cleanup, not diffusion denoise. Users can switch to the other refinement
-modes and configure their extra requirements in ComfyUI. Upscale Studio offers
+Upscale Studio offers
 2K or 4K as the longest edge (2048 or 4096 pixels), preserving the base image's
 aspect ratio and rounding the shorter edge to a pixel. A target must be larger
 than the base image. The recipe writes a concrete custom scale and maximum edge;
@@ -120,12 +113,10 @@ records request receipts to avoid duplicate creation for a repeated request ID.
 Changing model files or the frame invalidates the previous selection.
 
 Recipes advertising `settingsVersion: 1` accept `output: {format, quality,
-pngCompression, embedWorkflow}`, `refiner: {mode: "polish", strength}`, and
-`upscale: {target: "2k" | "4k"}` together with the existing `useRefiner` and
-`useUpscale` flags. Unknown keys, invalid values and a non-enlarging upscale
+pngCompression, embedWorkflow}` and `upscale: {target: "2k" | "4k"}` together
+with the `useUpscale` flag. Unknown keys, invalid values and a non-enlarging upscale
 target fail before a new tab is created. The verified creation receipt includes
-the committed output settings, selected refinement settings (or null), and the
-selected upscale target plus resulting pixel dimensions (or null). Saved recipe
+the committed output settings, and the selected upscale target plus resulting pixel dimensions (or null). Saved recipe
 metadata records the same settings; native widgets remain directly editable.
 
 Node construction happens before loading. New tabs use ComfyUI's temporary

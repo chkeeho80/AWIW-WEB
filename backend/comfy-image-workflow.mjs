@@ -9,7 +9,7 @@ import { blendChosen, blendRows, cellSize } from '../shared/model-blend.js';
 const PREFIX = 'Anythingwhatiwant_';
 const scalarTypes = new Set(['STRING', 'INT', 'FLOAT', 'BOOLEAN', 'COMBO']);
 const settingKeys = new Set(['recipeId', 'prompt', 'negativePrompt', 'width', 'height', 'modelName', 'clipName1', 'clipName2', 'vaeName',
-  'generation', 'loras', 'output', 'includeRefiner', 'refiner', 'includeUpscale', 'upscale', 'blend', 'fromCell']);
+  'generation', 'loras', 'output', 'includeUpscale', 'upscale', 'blend', 'fromCell']);
 // Mirrors Upscale Studio's native capability gate. These are node
 // dependencies, not an alternate upscale recipe; native execution still owns it.
 const upscaleDependencies = ['UNETLoader', 'VAELoader', 'ImageScaleBy', 'ImageFromBatch', 'ImageBatch', 'SeedVR2Preprocess',
@@ -93,7 +93,6 @@ export function imageWorkflowSnapshot(snapshot, schemas) {
 }
 
 function processingAvailability(schemas, tileSize) {
-  const refinerReady = [`${PREFIX}ImageRefiner`, `${PREFIX}ImageRefinerFinalize`].every(type => schemas[type]?.input);
   const upscaleSchema = schemas[`${PREFIX}UpscaleStudio`];
   const definitions = definitionsOf(upscaleSchema);
   const selectedTileSize = tileSize ?? (definitions.tile_size && defaultValue(definitions.tile_size));
@@ -118,7 +117,6 @@ function processingAvailability(schemas, tileSize) {
     }));
   const selectedMode = vaeModes[selectedTileSize === 0 ? 'auto' : 'manual'];
   return {
-    refiner: { available: refinerReady, reason: refinerReady ? '' : 'Install or update the AWIW Image Refiner nodes.', reasonCode: refinerReady ? '' : 'imageRefiner', reasonValues: {} },
     upscale: { ...selectedMode, backend: selectedMode.available ? 'core' : '', vaeModes },
   };
 }
@@ -161,10 +159,10 @@ export function listImageRecipes(snapshot, schemas = {}) {
         : profileMissing ? ['check-other-environments', 'review-node-pack', 'refresh-catalog']
         : filesStatus === 'ambiguous' ? ['check-other-environments', 'resolve-duplicate-files', 'refresh-catalog']
           : ['check-other-environments', 'review-model-files', 'refresh-catalog'];
-    return { ...recipe, optionalMultilineText: false,
+    return { ...recipe,
       readiness: { profileStatus: recipe.modelSelection ? 'not-required' : profileMissing ? 'unavailable' : 'available', filesStatus },
       recoveryActions,
-      optionalRefiner: processing.refiner.available, optionalUpscale: processing.upscale.available,
+      optionalUpscale: processing.upscale.available,
       processing: structuredClone(processing),
       missingNodes, manualReady: recipe.manualReady && !missingNodes.length,
       available: modelReady && !missingNodes.length,
@@ -275,8 +273,10 @@ function rememberWirelessSources(graph, patched) {
 }
 
 /** Compile an immutable executable recipe without a browser or active canvas. */
-export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
-  if (!plain(settings) || Object.keys(settings).some(key => !settingKeys.has(key))) throw fail('invalid_settings', 'Use the supported Image generation settings.');
+export function compileImageWorkflow({ settings: asked, schemas, snapshot } = {}) {
+  // Settings recorded before 2026-12-26 still carry the image polish switch, which went with its node.
+  const { includeRefiner, refiner, ...settings } = asked ?? {};
+  if (!plain(asked) || Object.keys(settings).some(key => !settingKeys.has(key))) throw fail('invalid_settings', 'Use the supported Image generation settings.');
   if (!plain(schemas)) throw withComposerHint(fail('catalog_unavailable', 'Refresh the connected ComfyUI node catalog.'), { reasonCode: 'refreshCatalog' });
   const source = imageWorkflowSnapshot(snapshot, schemas);
   const recipe = listImageRecipes(source, schemas).find(recipe => recipe.id === settings.recipeId);
@@ -299,19 +299,17 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
   try { if (settings.includeUpscale === true) validateRecipeInputs({ ...settings, upscale: selectedUpscale }); }
   catch (error) { error.statusCode ??= 400; throw error; }
   const processing = processingAvailability(schemas, selectedUpscale?.tileSize);
-  for (const [flag, name] of [['includeRefiner', 'refiner'], ['includeUpscale', 'upscale']]) {
-    if (settings[flag] === true && !processing[name].available) throw withComposerHint(fail('processing_unavailable', processing[name].reason), processing[name]);
-  }
+  if (settings.includeUpscale === true && !processing.upscale.available) throw withComposerHint(fail('processing_unavailable', processing.upscale.reason), processing.upscale);
   const prepared = {
     recipeId: settings.recipeId, prompt: '', negativePrompt: '', width: recipe.defaults.width, height: recipe.defaults.height,
-    modelName: '', clipName1: '', clipName2: '', vaeName: '', loras: [], includeRefiner: false, includeUpscale: false, ...structuredClone(settings),
+    modelName: '', clipName1: '', clipName2: '', vaeName: '', loras: [], includeUpscale: false, ...structuredClone(settings),
     ...(selectedUpscale ? { upscale: structuredClone(selectedUpscale) } : {}),
     generation: { seed: recipe.defaults.seed, steps: recipe.defaults.steps, cfg: recipe.defaults.cfg,
       sampler: recipe.defaults.sampler, scheduler: recipe.defaults.scheduler, ...settings.generation },
   };
   let built;
   try {
-    built = buildRecipe({ ...prepared, snapshot: source, useRefiner: prepared.includeRefiner, useUpscale: prepared.includeUpscale,
+    built = buildRecipe({ ...prepared, snapshot: source, useUpscale: prepared.includeUpscale,
       ...(prepared.fromCell ? { cell: cellSize(prepared) } : {}),
       createNode: type => createSchemaNode(type, schemas) });
     const prompt = Object.fromEntries(built.nodes.map(node => [String(node.id), {
@@ -333,7 +331,6 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
     const normalized = { ...prepared, modelName: built.settings.modelName, clipName1: built.settings.clipName1,
       clipName2: built.settings.clipName2, vaeName: built.settings.vaeName, output: built.settings.output,
       loras: structuredClone(built.settings.loras), ...(built.settings.blend ? { blend: built.settings.blend } : {}),
-      refiner: built.settings.refiner ?? undefined,
       upscale: built.settings.upscale ? { target: built.settings.upscale.target,
         tileSize: built.settings.upscale.tileSize, tileOverlap: built.settings.upscale.tileOverlap } : undefined };
     graph.extra.awiw_composer = { version: 1, kind: 'image', settings: structuredClone(normalized),

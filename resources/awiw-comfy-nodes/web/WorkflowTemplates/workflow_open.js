@@ -105,10 +105,7 @@ export function createWorkflowTemplates({ app, fetchCatalog, listRecipes, buildR
         if (typeof request.recipeId !== "string" || !request.recipeId || request.recipeId.length > 100) throw workflowError("invalid-recipe", "Choose a workflow template.");
         if (typeof request.prompt !== "string" || request.prompt.length > MAX_PROMPT_LENGTH) throw workflowError("invalid-prompt", "Use a prompt of at most 262144 characters.");
         validateRecipeInputs(request);
-        if (request.useMultilineText !== undefined && typeof request.useMultilineText !== "boolean") throw workflowError("invalid-option", "Choose whether to include a Multiline Text node.");
-        for (const key of ["useRefiner", "useUpscale"]) {
-            if (request[key] !== undefined && typeof request[key] !== "boolean") throw workflowError("invalid-option", "Choose which processing nodes to include.");
-        }
+        if (request.useUpscale !== undefined && typeof request.useUpscale !== "boolean") throw workflowError("invalid-option", "Choose which processing nodes to include.");
         for (const key of ["width", "height"]) {
             if (!Number.isInteger(request[key]) || request[key] < 512 || request[key] > 2048 || request[key] % 64) {
                 throw workflowError("invalid-resolution", "Choose a width and height from 512 to 2048, in multiples of 64.");
@@ -144,11 +141,10 @@ export function createWorkflowTemplates({ app, fetchCatalog, listRecipes, buildR
             previous = store.activeWorkflow;
             if (!previous) throw workflowError("no-workflow", "Wait for ComfyUI to finish opening its workspace.");
             const generated = buildRecipe({ recipeId: request.recipeId, snapshot: fresh, createNode,
-                width: request.width, height: request.height, prompt: request.prompt, useMultilineText: request.useMultilineText ?? false,
-                useRefiner: request.useRefiner ?? false, useUpscale: request.useUpscale ?? false,
+                width: request.width, height: request.height, prompt: request.prompt, useUpscale: request.useUpscale ?? false,
                 modelName: request.modelName ?? "", vaeName: request.vaeName ?? "", negativePrompt: request.negativePrompt ?? "",
                 generation: request.generation ?? {}, loras: request.loras ?? [],
-                output: request.output, refiner: request.refiner, upscale: request.upscale });
+                output: request.output, upscale: request.upscale });
             let workflow;
             try { workflow = copy(generated.workflow); }
             finally { generated.dispose?.(); }
@@ -185,8 +181,7 @@ export function createWorkflowTemplates({ app, fetchCatalog, listRecipes, buildR
             completed = true;
             return { ok: true, status: "created", recipeId: request.recipeId, catalogToken: request.catalogToken,
                 workflowName: created.name || generated.name || recipe.name, nodeCount: workflow.nodes.length,
-                useMultilineText: request.useMultilineText ?? false,
-                useRefiner: request.useRefiner ?? false, useUpscale: request.useUpscale ?? false,
+                useUpscale: request.useUpscale ?? false,
                 ...generated.settings };
         } catch (error) {
             const ownsCurrent = store && (sameWorkflow(store.activeWorkflow, created) || sameWorkflow(store.activeWorkflow, previous));

@@ -55,7 +55,7 @@ function normalizeSettings(value) {
   return result;
 }
 function publicSettings(settings = {}, advanced = false) {
-  const keys = advanced ? [...settingsKeys, 'loras', 'includeRefiner', 'refiner', 'includeUpscale', 'upscale', 'blend', 'fromCell'] : settingsKeys;
+  const keys = advanced ? [...settingsKeys, 'loras', 'includeUpscale', 'upscale', 'blend', 'fromCell'] : settingsKeys;
   return { ...Object.fromEntries(keys.filter(name => settings[name] !== undefined).map(name => [name, structuredClone(settings[name])])),
     ...(settings.modelPrompt ? { promptSent: settings.modelPrompt.text } : {}),
     ...(advanced && settings.remix ? {remix:Object.fromEntries(['runId','candidateId','analysisId'].filter(key=>typeof settings.remix[key]==='string'&&identity.test(settings.remix[key])).map(key=>[key,settings.remix[key]]))} : {}),
@@ -118,7 +118,7 @@ export function createComfyImageMcp({ images, getEnvironment, getState, saveStat
   // '' saves where the Image screen saves: the engine's own dated folder under Images/Generated.
   const fixedOutput = (settings, advanced, folder = '') => advanced
     ? { ...settings, output: { format:'png', embedWorkflow:true, ...settings.output, subfolder:folder } }
-    : { ...settings, includeRefiner:false, includeUpscale:false, output:{format:'png',embedWorkflow:true,subfolder:folder} };
+    : { ...settings, includeUpscale:false, output:{format:'png',embedWorkflow:true,subfolder:folder} };
   async function prepareAdvanced(environmentId, body = {}) {
     ready(environmentId); fields(body,['settings']);
     const prepared=await images.prepare(environmentId,{settings:fixedOutput(settingsFor(body.settings,true),true)});

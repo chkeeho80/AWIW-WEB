@@ -44,16 +44,6 @@ const LORA_CONTEXT_DESCRIPTOR = Object.freeze({
     label: "LoRA Studio",
     capabilities: Object.freeze(["model", "clip", "lora_prompt"]),
 });
-const PROMPT_GENERATOR_CONTEXT_DESCRIPTOR = Object.freeze({
-    type: "prompt-generator",
-    label: "Prompt Generator",
-    capabilities: Object.freeze(["prompt"]),
-});
-const SYSTEM_PROMPT_LIBRARY_CONTEXT_DESCRIPTOR = Object.freeze({
-    type: "system-prompt-library",
-    label: "System Prompt Library",
-    capabilities: Object.freeze(["system_prompt"]),
-});
 const SEED_MEMORY_CONTEXT_DESCRIPTOR = Object.freeze({
     type: "seed-memory",
     label: "Seed Memory",
@@ -66,8 +56,6 @@ const GENERATION_ARCHIVE_CONTEXT_DESCRIPTOR = Object.freeze({
 });
 const CONTEXT_DESCRIPTORS = Object.freeze({
     [NODE_IDS.loraStudio]: LORA_CONTEXT_DESCRIPTOR,
-    [NODE_IDS.systemPromptLibrary]: SYSTEM_PROMPT_LIBRARY_CONTEXT_DESCRIPTOR,
-    [NODE_IDS.promptGenerator]: PROMPT_GENERATOR_CONTEXT_DESCRIPTOR,
     [NODE_IDS.promptEncoder]: Object.freeze({
         type: "prompt-encoder",
         label: "Prompt Encoder",

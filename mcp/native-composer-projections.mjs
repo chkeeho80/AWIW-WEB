@@ -16,12 +16,11 @@ const box = value => select(value, [], ['x', 'y', 'width', 'height']);
 const model = value => select(value, ['id', 'modelId', 'name', 'provider', 'compatibility'], [], ['ready', 'available', 'canAnalyze', 'canRemix', 'experimental']);
 const controls = value => ({...select(value, [], ['maskExpansion', 'feather', 'contextPadding']),...(value?.contextPadding===null?{contextPadding:null}:{})});
 export function nativeImageSettings(value) {
-  const result = { ...composerSettings(value), ...select(value, ['recipeId'], [], ['includeRefiner', 'includeUpscale', 'fromCell']), ...(typeof value?.promptSent === 'string' ? { promptSent: text(value.promptSent, 16000) } : {}) };
+  const result = { ...composerSettings(value), ...select(value, ['recipeId'], [], ['includeUpscale', 'fromCell']), ...(typeof value?.promptSent === 'string' ? { promptSent: text(value.promptSent, 16000) } : {}) };
   for (const key of ['modelName', 'clipName1', 'clipName2', 'vaeName']) if (nativeChoice.safeParse(value?.[key]).success) result[key] = value[key];
   if (value?.generation) result.generation = select(value.generation, ['sampler', 'scheduler'], ['seed', 'steps', 'cfg']);
   if (Array.isArray(value?.loras)) result.loras = list(value.loras, row => nativeChoice.safeParse(row?.name).success ? { name: row.name, ...select(row, [], ['strengthModel', 'strengthClip']) } : undefined, 64);
   if (Array.isArray(value?.blend)) result.blend = list(value.blend, row => nativeChoice.safeParse(row?.name).success ? { name: row.name, ...select(row, [], ['share']) } : undefined, 3);
-  if (value?.refiner) result.refiner = select(value.refiner, ['mode'], ['strength']);
   if (value?.upscale) result.upscale = select(value.upscale, ['target'], ['tileSize', 'tileOverlap']);
   if (value?.output) result.output = select(value.output, ['format'], ['quality', 'pngCompression'], ['embedWorkflow']);
   if(value?.remix)result.remix=Object.fromEntries(['runId','candidateId','analysisId'].filter(key=>id(value.remix[key])).map(key=>[key,value.remix[key]]));
@@ -35,7 +34,7 @@ export function nativeImageCatalog(value, input) {
   const result = imageCatalog(value, input), selected=input.choiceField || 'modelChoices';
   result.recipes.forEach((row, index) => {
     const original = value.recipes[index];
-    Object.assign(row, select(original, [], [], ['optionalRefiner', 'optionalUpscale']));
+    Object.assign(row, select(original, [], [], ['optionalUpscale']));
     for (const key of Object.keys(row.modelFields)) {
       row.modelFields[key].choices = input.recipeId && selected===key ? choices(original.modelFields[key].choices, pageInput) : [];
       row.modelFields[key].choiceCount = paged?original.modelFields[key].choiceCount:original.modelFields[key].choices?.length || 0;

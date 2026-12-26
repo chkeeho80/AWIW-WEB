@@ -22,11 +22,11 @@ export const CONNECTION_GUIDE = Object.freeze([
       section('A basic workflow without cables','기본 워크플로에서의 예',[
         'Model Studio supplies the model, CLIP and VAE. LoRA Studio receives its model and CLIP, then supplies the LoRA-applied outputs to the encoder and sampler.',
         'Prompt Encoder supplies conditioning, Empty Latent Studio supplies the starting latent, and Seed Memory can supply the seed. Sampler Studio runs with those inputs; VAE Decode Studio turns its result into an image.',
-        'Image Preview normally shows the first decoded image. Generation Archive can save the eligible final output from decoding, refinement or upscaling. With several branches, select the intended image explicitly.',
+        'Image Preview normally shows the first decoded image. Generation Archive can save the eligible final output from decoding or upscaling. With several branches, select the intended image explicitly.',
       ],[
         'Model Studio가 모델·CLIP·VAE를 공급합니다. LoRA Studio는 모델과 CLIP을 받아 LoRA를 적용한 뒤 인코더와 샘플러에 전달합니다.',
         'Prompt Encoder는 conditioning, Empty Latent Studio는 시작 latent, Seed Memory는 시드를 공급할 수 있어요. Sampler Studio가 생성하고 VAE Decode Studio가 이미지로 바꿉니다.',
-        'Image Preview는 기본적으로 첫 디코드 결과를 보여줍니다. Generation Archive는 조건에 맞는 디코드·리파인·업스케일 최종 출력을 저장해요. 갈래가 여러 개면 저장할 이미지를 직접 지정하세요.',
+        'Image Preview는 기본적으로 첫 디코드 결과를 보여줍니다. Generation Archive는 조건에 맞는 디코드·업스케일 최종 출력을 저장해요. 갈래가 여러 개면 저장할 이미지를 직접 지정하세요.',
       ]),
       section('Why the canvas still looks disconnected','선이 안 보이는데 실행되는 이유',[
         'When you queue a workflow through ComfyUI with the AWIW frontend extension loaded, AutoLink adds actual dependencies to the execution request. It does not draw cables or rearrange the saved canvas.',
@@ -68,12 +68,12 @@ export const CONNECTION_GUIDE = Object.freeze([
         'Check the selected #ID, input type, enabled nodes and any existing cables first. A missing or ambiguous source is not silently replaced with an unrelated source.',
         'Ambiguous required routes can stop queueing. Auto Image Preview and Generation Archive can instead stay idle with no selected image; an empty preview is not proof that an image was saved.',
         'Image inputs can explicitly select compatible external IMAGE outputs. That is separate from Auto’s stage-specific choices; for example Image Preview normally selects VAE Decode Studio rather than the upscale result.',
-        'Keep LOCAL ONLY in Prompt Encoder when its own positive text should be used. LoRA trigger inclusion changes prompt text, not whether the LoRA model weights are applied.',
+        'Prompt Encoder uses the text written on it unless text is connected. LoRA trigger inclusion changes prompt text, not whether the LoRA model weights are applied.',
       ],[
         '선택한 #ID, 입력 타입, 노드의 활성 상태, 이미 연결된 선부터 확인하세요. 없거나 모호한 출처를 무관한 다른 노드로 몰래 대체하지 않습니다.',
         '필수 경로가 모호하면 실행 요청이 중단될 수 있어요. Auto 상태인 Image Preview·Generation Archive는 이미지 출처가 정해지지 않아 대기 상태로 남기도 합니다. 프리뷰가 비었다고 이미지가 저장됐다는 뜻은 아니에요.',
         '이미지 입력에서는 호환되는 외부 IMAGE 출력도 직접 고를 수 있어요. Auto의 단계별 기본값과는 별개입니다. 예를 들어 Image Preview는 기본적으로 업스케일 결과가 아닌 VAE Decode Studio를 고릅니다.',
-        'Prompt Encoder에 직접 쓴 긍정 프롬프트를 쓰려면 LOCAL ONLY를 유지하세요. LoRA 트리거 포함 여부는 텍스트에만 영향을 주며 LoRA 가중치 적용을 끄는 설정은 아닙니다.',
+        'Prompt Encoder는 글이 연결되어 있지 않으면 노드에 적은 글을 씁니다. LoRA 트리거 포함 여부는 텍스트에만 영향을 주며 LoRA 가중치 적용을 끄는 설정은 아닙니다.',
       ]),
     ],
   },
@@ -123,11 +123,11 @@ export const NODE_CONNECTIONS = Object.freeze({
   ]),
   PromptEncoder:bi([
     'CLIP source and LoRA trigger source can be chosen without cables. A connected input takes priority. Auto prefers LoRA Studio’s CLIP over Model Studio in the same scope.',
-    'With prompt sources enabled, Auto looks for Prompt Generator before Multiline Text. Select the intended source if needed, or keep LOCAL ONLY to write in this node.',
+    'Write the prompt in this node, or connect a STRING output from any node to positive_in or negative_in.',
     'Supplies positive and negative conditioning to AWIW consumers and matching empty inputs on external samplers.',
   ],[
     'CLIP source와 LoRA trigger source에서 선 없이 출처를 고를 수 있습니다. 연결한 선이 우선하며 Auto는 같은 범위의 Model Studio보다 LoRA Studio CLIP을 우선해요.',
-    '프롬프트 출처 사용을 켜면 Auto는 Prompt Generator를 먼저, 그다음 Multiline Text를 찾습니다. 원하는 출처를 지정하거나 이 노드에 직접 쓰려면 LOCAL ONLY를 유지하세요.',
+    '프롬프트는 이 노드에 적습니다. 다른 노드의 글을 쓰려면 그 STRING 출력을 positive_in이나 negative_in에 연결하세요.',
     'AWIW 소비 노드와 외부 샘플러의 이름·타입이 맞는 빈 입력에 positive·negative conditioning을 공급합니다.',
   ]),
   SamplerStudio:bi([
@@ -146,10 +146,10 @@ export const NODE_CONNECTIONS = Object.freeze({
   ]),
   VAEDecodeStudio:bi([
     'Auto receives samples from Sampler Studio and VAE from Model Studio. If several eligible sources remain, connect the intended samples/VAE explicitly.',
-    'Its decoded image is the default Auto image for Image Preview and Image Refiner.',
+    'Its decoded image is the default Auto image for Image Preview and Upscale Studio.',
   ],[
     'Auto로 Sampler Studio의 samples와 Model Studio의 VAE를 받습니다. 후보가 여러 개면 원하는 samples·vae를 직접 연결하세요.',
-    '디코드된 이미지는 Image Preview와 Image Refiner의 기본 Auto 이미지 출처가 됩니다.',
+    '디코드된 이미지는 Image Preview와 Upscale Studio의 기본 Auto 이미지 출처가 됩니다.',
   ]),
   ImagePreview:bi([
     'Auto selects an unambiguous VAE Decode Studio image. Image source lets you choose a specific compatible IMAGE output, including external nodes; a cable wins over the picker.',
@@ -158,34 +158,27 @@ export const NODE_CONNECTIONS = Object.freeze({
     'Auto는 명확한 VAE Decode Studio 이미지를 사용합니다. Image source에서 외부 노드를 포함한 호환 IMAGE 출력을 직접 고를 수 있으며 선이 연결돼 있으면 선이 우선해요.',
     '기본값은 첫 디코드 결과이며 업스케일 최종 결과를 자동으로 고르는 용도가 아닙니다. 영구 저장하거나 실행을 일시 정지하지 않아요.',
   ]),
-  ImageRefiner:bi([
-    'Image source can select a compatible IMAGE output; Auto starts with VAE Decode Studio. Generative refinement can also receive model, conditioning, VAE and seed through the supported wireless paths.',
-    'Use explicit sources or cables for a multi-branch recipe. Polish needs no diffusion inputs; generative modes need their compatible models and conditioning.',
-  ],[
-    'Image source에서 호환 IMAGE 출력을 고를 수 있으며 Auto는 VAE Decode Studio에서 시작합니다. 생성형 보정에는 지원되는 무선 경로로 모델·conditioning·VAE·시드도 받을 수 있어요.',
-    '갈래가 여러 개면 출처를 지정하거나 직접 연결하세요. Polish에는 확산 생성 입력이 필요 없지만 생성형 모드에는 호환 모델과 conditioning이 필요합니다.',
-  ]),
   UpscaleStudio:bi([
-    'For images, Auto prefers Image Refiner over VAE Decode Studio within the same scope. Choose an exact IMAGE source to upscale a different branch or an external node’s result.',
+    'For images, Auto uses VAE Decode Studio within the same scope. Choose an exact IMAGE source to upscale a different branch or an external node’s result.',
     'For video, connect a VIDEO source and use the VIDEO output. It keeps the source frame rate and audio while processing neighboring frames together. Connect either image or video, not both.',
     'Seed Memory can supply the seed. The SeedVR2 model and VAE files are selected in this node; they are not taken from Model Studio’s generation model.',
   ],[
-    '이미지의 Auto는 같은 범위의 VAE Decode Studio보다 Image Refiner를 우선합니다. 다른 갈래나 외부 노드 결과를 확대하려면 IMAGE 출처를 직접 고르세요.',
+    '이미지의 Auto는 같은 범위의 VAE Decode Studio를 사용합니다. 다른 갈래나 외부 노드 결과를 확대하려면 IMAGE 출처를 직접 고르세요.',
     '영상은 VIDEO 출처를 연결하고 VIDEO 출력을 사용하세요. 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지해요. image와 video 중 하나만 연결하세요.',
     'Seed Memory에서 시드를 받을 수 있어요. SeedVR2 모델과 VAE 파일은 이 노드에서 선택하며 Model Studio의 생성용 모델을 그대로 쓰는 것이 아닙니다.',
   ]),
   GenerationArchive:bi([
-    'When only one unconnected Archive is in Auto, it considers an unused Upscale Studio result, then unused Image Refiner, then VAE Decode Studio. Archives with an image cable or explicit image selection do not count against that limit. If several Auto archives or used refinement/upscale outputs prevent a clear choice, set Image source explicitly.',
+    'When only one unconnected Archive is in Auto, it considers an unused Upscale Studio result, then VAE Decode Studio. Archives with an image cable or explicit image selection do not count against that limit. If several Auto archives or a used upscale output prevent a clear choice, set Image source explicitly.',
     'Primary sampler selects the source of generation information, not the image to save. Review both Image source and Primary sampler when your workflow has multiple branches.',
   ],[
-    '이미지 입력이 비어 있는 Auto Archive가 하나이면, 아직 소비되지 않은 Upscale Studio 결과 → 아직 소비되지 않은 Image Refiner → VAE Decode Studio 순으로 후보를 봅니다. 선이나 이미지 출처를 직접 지정한 Archive는 이 개수에 포함하지 않아요. Auto 저장 노드가 여러 개거나 리파인·업스케일 출력을 이미 사용 중이라 모호하면 Image source를 직접 고르세요.',
+    '이미지 입력이 비어 있는 Auto Archive가 하나이면, 아직 소비되지 않은 Upscale Studio 결과 → VAE Decode Studio 순으로 후보를 봅니다. 선이나 이미지 출처를 직접 지정한 Archive는 이 개수에 포함하지 않아요. Auto 저장 노드가 여러 개거나 업스케일 출력을 이미 사용 중이라 모호하면 Image source를 직접 고르세요.',
     'Primary sampler는 생성 정보의 기준 샘플러이며 저장 이미지 선택과 다릅니다. 갈래가 여러 개면 Image source와 Primary sampler를 각각 확인하세요.',
   ]),
   SeedMemory:bi([
-    'Can supply seeds to compatible AWIW nodes such as Sampler Studio, Prompt Generator, Image Refiner and Upscale Studio. Explicit input cables take priority.',
+    'Can supply seeds to compatible AWIW nodes such as Sampler Studio and Upscale Studio. Explicit input cables take priority.',
     'It does not automatically overwrite arbitrary external nodes’ seed widgets. Connect the seed output explicitly for those nodes.',
   ],[
-    'Sampler Studio·Prompt Generator·Image Refiner·Upscale Studio 같은 호환 AWIW 노드에 시드를 공급합니다. 입력에 직접 연결한 선이 우선해요.',
+    'Sampler Studio·Upscale Studio 같은 호환 AWIW 노드에 시드를 공급합니다. 입력에 직접 연결한 선이 우선해요.',
     '일반 외부 노드의 seed 위젯을 자동으로 덮어쓰지는 않습니다. 외부 노드에는 seed 출력을 직접 연결하세요.',
   ]),
   ResolutionStudio:bi([
@@ -194,19 +187,5 @@ export const NODE_CONNECTIONS = Object.freeze({
   ],[
     'Empty Latent Studio에 가로·세로 크기를 공급합니다. 외부 노드는 width·height 이름과 INT 타입이 맞는 실제 입력 소켓이 필요해요. 두 크기를 자동으로 채울 때는 같은 Resolution 출처를 사용합니다.',
     '리사이즈한 이미지를 모든 노드에 자동 전파하지는 않습니다. IMAGE 출력을 직접 연결하거나 호환 이미지 출처 선택란에서 고르세요.',
-  ]),
-  PromptGenerator:bi([
-    'Can receive a system prompt from System Prompt Library, user text from supported AWIW text nodes and a seed from Seed Memory. Source controls let you choose instead of drawing cables.',
-    'When connected text-processing nodes form one chain, Auto prefers its eligible end result. Separate competing chains require an explicit selection. The generated prompt can feed Prompt Encoder.',
-  ],[
-    'System Prompt Library의 시스템 프롬프트, 지원하는 AWIW 텍스트 노드의 사용자 텍스트, Seed Memory의 시드를 받을 수 있어요. 출처 설정에서 선 대신 노드를 고를 수 있습니다.',
-    '연결된 텍스트 처리 노드가 한 흐름을 이루면 Auto는 조건에 맞는 마지막 결과를 우선합니다. 별도 흐름이 경합하면 직접 선택해야 해요. 생성된 프롬프트는 Prompt Encoder로 전달할 수 있습니다.',
-  ]),
-  MultilineText:bi([
-    'A wireless text source for compatible Prompt Generator and Prompt Encoder inputs. A text_in cable still takes priority over this node’s local text.',
-    'It does not broadcast text to arbitrary external STRING inputs. Use a cable for those inputs.',
-  ],[
-    '호환되는 Prompt Generator와 Prompt Encoder 입력의 무선 텍스트 출처가 됩니다. 이 노드의 text_in에 선을 연결하면 로컬 텍스트보다 우선해요.',
-    '일반 외부 노드의 STRING 입력 전체에 텍스트를 전파하지는 않습니다. 그런 입력에는 선을 연결하세요.',
   ]),
 });

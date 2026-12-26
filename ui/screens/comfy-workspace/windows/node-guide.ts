@@ -1,5 +1,5 @@
 // The AWIW node guide window (awiw-comfy-node-guide, W18): the basic image flow as a row of node names, a search over
-// nodes and connection rules, the list (connection topics, then the nodes by group: image workflow · text & prompts ·
+// nodes and connection rules, the list (connection topics, then the nodes by group: image workflow ·
 // workflow tools · internal helpers) and, for the chosen one, its real ComfyUI capture (or its port and settings
 // diagram), summary, connection rules, steps, notes and related nodes. It never touches the open workflow.
 // Rebuilt from src/comfy-node-guide.js (2026-12-20, round 6); the texts are its three data files, moved here as they
@@ -15,12 +15,12 @@ import { NODE_GUIDE } from './guide-data.js';
 import { NODE_GUIDE_IMAGES } from './guide-images.js';
 
 type Words = { en?: unknown; ko?: unknown };
-type Entry = { id: string; name: string; group: string; kind?: string; summary?: Words; steps?: Words; notes?: Words; inputs?: string[]; outputs?: string[]; controls?: string[]; related?: string[] };
+type Entry = { id: string; name: string; group: string; summary?: Words; steps?: Words; notes?: Words; inputs?: string[]; outputs?: string[]; controls?: string[]; related?: string[] };
 type Topic = { id: string; title: Words; summary: Words; sections?: { title: Words; items: Words }[] };
 const entries = NODE_GUIDE as unknown as Entry[], topics = CONNECTION_GUIDE as unknown as Topic[];
 const connections = NODE_CONNECTIONS as unknown as Record<string, Words>, images = NODE_GUIDE_IMAGES as unknown as Record<string, string>;
-const GROUPS = ['core', 'prompt', 'utility', 'internal'];
-const CORE_ORDER = ['ModelStudio', 'LoRAStudio', 'EmptyLatentStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'ImageRefiner', 'UpscaleStudio', 'GenerationArchive'];
+const GROUPS = ['core', 'utility', 'internal'];
+const CORE_ORDER = ['ModelStudio', 'LoRAStudio', 'EmptyLatentStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'UpscaleStudio', 'GenerationArchive'];
 const FLOW = ['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'GenerationArchive'];
 const screenshotIds = new Set(entries.filter(entry => entry.group !== 'internal').map(entry => entry.id));
 const text = <T = string>(value: Words | undefined): T => (value?.[getLocale() === 'ko' ? 'ko' : 'en'] ?? value?.en ?? '') as T;
@@ -128,17 +128,17 @@ export class ComfyNodeGuide extends LitElement {
     const port = (values: string[], side: string) => html`<div class="port ${side}"><strong>${tg(side)}</strong>${values.length ? values.map(value => html`<span>${value}</span>`) : html`<small>—</small>`}</div>`;
     const settings = entry.controls ?? [], spans = (values: string[]) => values.map(value => html`<span>${value}</span>`);
     return html`<figure class="card" data-group=${entry.group}><figcaption><small>AWIW ${tg(entry.group)}</small><h3>${entry.name}</h3></figcaption>
-      ${entry.kind === 'frontend-tool' ? nothing : html`<div class="ports">${port(entry.inputs ?? [], 'inputs')}${port(entry.outputs ?? [], 'outputs')}</div>`}
+      <div class="ports">${port(entry.inputs ?? [], 'inputs')}${port(entry.outputs ?? [], 'outputs')}</div>
       ${settings.length ? html`<div class="settings"><strong>${tg('controls')}</strong>${spans(settings.slice(0, 6))}${settings.length > 6 ? html`<details><summary>${tg('moreSettings')} (${settings.length - 6})</summary><div>${spans(settings.slice(6))}</div></details>` : nothing}</div>` : nothing}
-    </figure><p class="note">${entry.id === 'NodePocket' ? tg('extension') : tg('diagram')}</p>`;
+    </figure><p class="note">${tg('diagram')}</p>`;
   }
   private visual(entry: Entry) {
     const path = images[entry.id];
     const source = entry.group !== 'internal' && screenshotIds.has(entry.id) && !this.failed.has(entry.id) && path === `/public/assets/node-guide/${entry.id}.webp` ? path : '';
     if (!source) return this.diagram(entry);
-    const caption = tg(entry.kind === 'frontend-tool' ? 'actualTool' : 'actual');
+    const caption = tg('actual');
     return html`<figure class="shot"><div class="frame"><img src=${source} alt=${`${entry.name} · ${caption}`} decoding="async" @error=${() => { this.failed = new Set([...this.failed, entry.id]); }}></div>
-      <figcaption>${caption}${entry.kind === 'frontend-tool' ? nothing : html`<small>${tg('exampleNote')}</small>`}</figcaption></figure>
+      <figcaption>${caption}<small>${tg('exampleNote')}</small></figcaption></figure>
       <details class="structure"><summary>${tg('structure')}</summary>${this.diagram(entry)}</details>`;
   }
   private content() {

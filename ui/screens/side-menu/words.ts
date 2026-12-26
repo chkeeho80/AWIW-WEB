@@ -6,7 +6,7 @@ const STAGES: Record<string, [string, string]> = {
   submitting: ['Submitting', '작업 전달 중'], checking: ['Checking status', '상태 확인 중'],
   preparing: ['Preparing', '준비 중'], loading: ['Loading model', '모델 로딩 중'], starting: ['Starting', '시작 중'], stopping: ['Stopping', '종료 중'],
   generating: ['Generating', '생성 중'], sampling: ['Sampling', '생성 중'], decoding: ['Decoding', '복원 중'], saving: ['Saving', '저장 중'],
-  encoding: ['Encoding inputs', '입력 준비 중'], 'preparing-sampling': ['Preparing generation', '생성 준비 중'], polishing: ['Refining', '정제 중'],
+  encoding: ['Encoding inputs', '입력 준비 중'], 'preparing-sampling': ['Preparing generation', '생성 준비 중'],
   upscaling: ['Upscaling', '확대 중'], 'starting-slow': ['Still starting', '시작 중'],
   downloading: ['Downloading', '다운로드 중'], scanning: ['Scanning', '스캔 중'], indexing: ['Indexing', '등록 중'],
   metadata: ['Reading metadata', '메타데이터 읽는 중'], thumbnails: ['Preparing thumbnails', '썸네일 준비 중'], syncing: ['Syncing', '동기화 중'],

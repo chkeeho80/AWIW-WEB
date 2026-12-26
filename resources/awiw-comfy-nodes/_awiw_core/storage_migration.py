@@ -39,9 +39,7 @@ def awiw_storage_path(*relative_parts: str) -> Path | None:
 _LEGACY_STORAGE_DIRECTORIES = {
     "generation_archive": "GenerationArchiveMini",
     "model_studio": "ModelStudioMini",
-    "prompt_card_library": "PromptBoardMini",
     "sampler_studio": "SamplerStudioMini",
-    "system_prompt_library": "SystemPromptLibraryMini",
 }
 
 

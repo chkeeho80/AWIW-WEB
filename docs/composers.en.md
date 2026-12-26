@@ -19,7 +19,7 @@ A blank work you never touched is not saved. After a lost connection, check whet
 1. Choose a model. Supported families are Krea2 Turbo, Qwen Image, SD/SDXL, FLUX.1 Dev, FLUX.3 Image Klein, Anima, Z-Image and MOSS-Image.
 2. Write the prompt in the floating box. Add LoRAs and set their strength, choose the shape and size, and change sampling in **All settings**.
 3. Press **Generate image**. The result is saved in the Library automatically.
-4. Use **Upscale** or **Polish** on a result when their models are prepared.
+4. Use **Upscale** on a result when its model is prepared.
 
 **AI Remix** starts from a reference picture: an AI reads its subject, framing, light or style, proposes prompts, and you generate a new picture from the one you pick. It writes a new prompt; it does not change the reference itself. To change a picture's pixels, open it in **Edit → Image**.
 

@@ -267,7 +267,6 @@ registerMessages('comfyLauncher', {
     importKind_models: "Models",
     importKind_workflow: "Workflow",
     "importKind_node-data": "Node presets",
-    "importKind_prompt-file": "System prompt",
     "importKind_launch-preset": "Launch preset",
   },
   ko: {
@@ -533,7 +532,6 @@ registerMessages('comfyLauncher', {
     importKind_models: "모델",
     importKind_workflow: "워크플로",
     "importKind_node-data": "노드 프리셋",
-    "importKind_prompt-file": "시스템 프롬프트",
     "importKind_launch-preset": "실행 프리셋",
   },
 });

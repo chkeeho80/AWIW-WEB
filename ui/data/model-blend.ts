@@ -19,7 +19,7 @@ export class BlendCells{
   constructor(changed:()=>void){this.changed=changed}
   /** Everything that changes a cell besides its ratio. */
   private static basisOf(s:ImageSession){
-    const {generation,output:_output,refiner:_refiner,upscale:_upscale,includeRefiner:_r,includeUpscale:_u,fromCell:_from,blend,...rest}=s.settings();
+    const {generation,output:_output,upscale:_upscale,includeUpscale:_u,fromCell:_from,blend,...rest}=s.settings();
     return JSON.stringify([s.work.environmentId,rest,{...generation,seed:s.work.random?0:generation.seed},blend?.map(row=>row.name)]);
   }
   /** Pictures of another wish are let go. */

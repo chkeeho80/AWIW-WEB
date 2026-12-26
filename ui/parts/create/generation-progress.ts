@@ -8,7 +8,7 @@ type ImageJob={status:string;startedAt?:string;createdAt?:string;finishedAt?:str
   progress?:{node?:Measure;status?:string}};
 const imageStages:Record<string,string>={
   preparing:'stagePreparing',loading:'stageLoading',encoding:'stageEncoding','preparing-sampling':'stagePreparingSampling',
-  sampling:'stageSampling',decoding:'stageDecoding',polishing:'stagePolishing',upscaling:'stageUpscalingGeneric',saving:'stageSaving',finishing:'stageFinishing'
+  sampling:'stageSampling',decoding:'stageDecoding',upscaling:'stageUpscalingGeneric',saving:'stageSaving',finishing:'stageFinishing'
 };
 
 export function jobLabel(status:string,tr:Translate){

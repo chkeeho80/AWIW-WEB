@@ -13,22 +13,14 @@ export const WIRELESS_INSTANCE_SELECTION_PROPERTY = "awiw_wireless_instance_sour
 export const NODE_IDS = Object.freeze({
     modelStudio: "Anythingwhatiwant_ModelStudio",
     loraStudio: "Anythingwhatiwant_LoRAStudio",
-    systemPromptLibrary: "Anythingwhatiwant_SystemPromptLibrary",
-    multilineText: "Anythingwhatiwant_MultilineText",
-    promptCleanup: "Anythingwhatiwant_PromptCleanup",
-    promptCombiner: "Anythingwhatiwant_PromptCombiner",
-    promptCardLibrary: "Anythingwhatiwant_PromptCardLibrary",
-    promptGenerator: "Anythingwhatiwant_PromptGenerator",
     promptEncoder: "Anythingwhatiwant_PromptEncoder",
     resolutionStudio: "Anythingwhatiwant_ResolutionStudio",
     emptyLatentStudio: "Anythingwhatiwant_EmptyLatentStudio",
     samplerStudio: "Anythingwhatiwant_SamplerStudio",
     vaeDecodeStudio: "Anythingwhatiwant_VAEDecodeStudio",
-    imageRefiner: "Anythingwhatiwant_ImageRefiner",
     upscaleStudio: "Anythingwhatiwant_UpscaleStudio",
     imagePreview: "Anythingwhatiwant_ImagePreview",
     generationArchive: "Anythingwhatiwant_GenerationArchive",
-    anyValueToText: "Anythingwhatiwant_AnyValueToText",
     seedMemory: "Anythingwhatiwant_SeedMemory",
 });
 
@@ -38,21 +30,13 @@ export const MODEL_INPUTS = Object.freeze(["model", "model_in", "base_model", "u
 const PROVIDER_COMPONENT_ROLES = Object.freeze({
     [NODE_IDS.modelStudio]: "model-studio",
     [NODE_IDS.loraStudio]: "lora-studio",
-    [NODE_IDS.systemPromptLibrary]: "system-prompt-library",
-    [NODE_IDS.multilineText]: "multiline-text",
-    [NODE_IDS.promptCleanup]: "prompt-cleanup",
-    [NODE_IDS.promptCombiner]: "prompt-combiner",
-    [NODE_IDS.promptCardLibrary]: "prompt-card-library",
-    [NODE_IDS.promptGenerator]: "prompt-generator",
     [NODE_IDS.promptEncoder]: "prompt-encoder",
     [NODE_IDS.resolutionStudio]: "resolution-studio",
     [NODE_IDS.emptyLatentStudio]: "empty-latent",
     [NODE_IDS.samplerStudio]: "sampler-studio",
     [NODE_IDS.vaeDecodeStudio]: "vae-decode",
-    [NODE_IDS.imageRefiner]: "image-refiner",
     [NODE_IDS.upscaleStudio]: "upscale-studio",
     [NODE_IDS.imagePreview]: "image-preview",
-    [NODE_IDS.anyValueToText]: "any-value-to-text",
     [NODE_IDS.seedMemory]: "seed-memory",
 });
 
@@ -71,14 +55,8 @@ export const LORA_STUDIO_NODE_IDS = Object.freeze([
 export const PROMPT_ENCODER_NODE_IDS = Object.freeze([
     NODE_IDS.promptEncoder,
 ]);
-export const PROMPT_GENERATOR_NODE_IDS = Object.freeze([
-    NODE_IDS.promptGenerator,
-]);
 export const VAE_DECODE_NODE_IDS = Object.freeze([
     NODE_IDS.vaeDecodeStudio,
-]);
-export const IMAGE_REFINER_NODE_IDS = Object.freeze([
-    NODE_IDS.imageRefiner,
 ]);
 export const UPSCALE_STUDIO_NODE_IDS = Object.freeze([
     NODE_IDS.upscaleStudio,
@@ -88,9 +66,6 @@ export const IMAGE_PREVIEW_NODE_IDS = Object.freeze([
 ]);
 export const GENERATION_ARCHIVE_NODE_IDS = Object.freeze([
     NODE_IDS.generationArchive,
-]);
-export const ANY_VALUE_TO_TEXT_NODE_IDS = Object.freeze([
-    NODE_IDS.anyValueToText,
 ]);
 
 
@@ -111,11 +86,6 @@ export function isPromptEncoderNodeId(value) {
 
 export function isVAEDecodeNodeId(value) {
     return VAE_DECODE_NODE_IDS.includes(String(value ?? ""));
-}
-
-
-export function isImageRefinerNodeId(value) {
-    return IMAGE_REFINER_NODE_IDS.includes(String(value ?? ""));
 }
 
 
@@ -253,33 +223,8 @@ const PROMPT_ENCODER_PROVIDER_OUTPUTS = Object.freeze({
     positive_text: providerOutput(2),
     negative_text: providerOutput(3),
 });
-const PROMPT_GENERATOR_PROVIDER_OUTPUTS = Object.freeze({
-    prompt: providerOutput(0),
-});
-const SYSTEM_PROMPT_LIBRARY_PROVIDER_OUTPUTS = Object.freeze({
-    system_prompt: providerOutput(0),
-});
-const MULTILINE_TEXT_PROVIDER_OUTPUTS = Object.freeze({
-    text: providerOutput(0),
-});
-const PROMPT_CLEANUP_PROVIDER_OUTPUTS = Object.freeze({
-    cleaned_text: providerOutput(0),
-});
-const PROMPT_COMBINER_PROVIDER_OUTPUTS = Object.freeze({
-    prompt: providerOutput(0),
-});
-const PROMPT_CARD_LIBRARY_PROVIDER_OUTPUTS = Object.freeze({
-    text: providerOutput(0),
-});
 const SEED_MEMORY_PROVIDER_OUTPUTS = Object.freeze({
     seed: providerOutput(0),
-});
-const ANY_VALUE_TO_TEXT_PROVIDER_OUTPUTS = Object.freeze({
-    text: providerOutput(0),
-});
-const IMAGE_REFINER_PROVIDER_OUTPUTS = Object.freeze({
-    image: providerOutput(0),
-    mask: providerOutput(1),
 });
 
 
@@ -292,21 +237,13 @@ const IMAGE_REFINER_PROVIDER_OUTPUTS = Object.freeze({
 export const WIRELESS_PROVIDER_OUTPUTS = Object.freeze({
     [NODE_IDS.modelStudio]: MODEL_STUDIO_PROVIDER_OUTPUTS,
     [NODE_IDS.loraStudio]: LORA_STUDIO_PROVIDER_OUTPUTS,
-    [NODE_IDS.systemPromptLibrary]: SYSTEM_PROMPT_LIBRARY_PROVIDER_OUTPUTS,
-    [NODE_IDS.multilineText]: MULTILINE_TEXT_PROVIDER_OUTPUTS,
-    [NODE_IDS.promptCleanup]: PROMPT_CLEANUP_PROVIDER_OUTPUTS,
-    [NODE_IDS.promptCombiner]: PROMPT_COMBINER_PROVIDER_OUTPUTS,
-    [NODE_IDS.promptCardLibrary]: PROMPT_CARD_LIBRARY_PROVIDER_OUTPUTS,
-    [NODE_IDS.promptGenerator]: PROMPT_GENERATOR_PROVIDER_OUTPUTS,
     [NODE_IDS.promptEncoder]: PROMPT_ENCODER_PROVIDER_OUTPUTS,
     [NODE_IDS.resolutionStudio]: RESOLUTION_STUDIO_PROVIDER_OUTPUTS,
     [NODE_IDS.emptyLatentStudio]: EMPTY_LATENT_PROVIDER_OUTPUTS,
     [NODE_IDS.samplerStudio]: SAMPLER_STUDIO_PROVIDER_OUTPUTS,
     [NODE_IDS.vaeDecodeStudio]: VAE_DECODE_PROVIDER_OUTPUTS,
-    [NODE_IDS.imageRefiner]: IMAGE_REFINER_PROVIDER_OUTPUTS,
     [NODE_IDS.upscaleStudio]: Object.freeze({ image: providerOutput(0) }),
     [NODE_IDS.imagePreview]: Object.freeze({ image: providerOutput(0) }),
-    [NODE_IDS.anyValueToText]: ANY_VALUE_TO_TEXT_PROVIDER_OUTPUTS,
     [NODE_IDS.seedMemory]: SEED_MEMORY_PROVIDER_OUTPUTS,
 });
 
@@ -357,10 +294,6 @@ const PROMPT_ENCODER_TARGET_RULES = Object.freeze({
     lora_prompt: Object.freeze([
         wirelessSource(NODE_IDS.loraStudio, "lora_prompt"),
     ]),
-    positive_in: Object.freeze([
-        wirelessSource(NODE_IDS.promptGenerator, "prompt"),
-        wirelessSource(NODE_IDS.multilineText, "text"),
-    ]),
 });
 const EMPTY_LATENT_TARGET_RULES = Object.freeze({
     width: Object.freeze([
@@ -398,45 +331,8 @@ const LORA_STUDIO_TARGET_RULES = Object.freeze({
     ]),
 });
 
-const PROMPT_GENERATOR_TARGET_RULES = Object.freeze({
-    system_prompt: Object.freeze([
-        wirelessSource(NODE_IDS.systemPromptLibrary, "system_prompt"),
-    ]),
-    user_prompt: Object.freeze([
-        wirelessSource(NODE_IDS.multilineText, "text", {
-            role: "prompt-user-text",
-            autoTerminalGroup: "prompt-user-text",
-        }),
-        wirelessSource(NODE_IDS.promptCleanup, "cleaned_text", {
-            role: "prompt-user-text",
-            autoTerminalGroup: "prompt-user-text",
-        }),
-        wirelessSource(NODE_IDS.promptCombiner, "prompt", {
-            role: "prompt-user-text",
-            autoTerminalGroup: "prompt-user-text",
-        }),
-        wirelessSource(NODE_IDS.promptCardLibrary, "text", {
-            role: "prompt-user-text",
-            autoTerminalGroup: "prompt-user-text",
-        }),
-    ]),
-    seed: SEED_MEMORY_SOURCES,
-});
-
-const IMAGE_REFINER_TARGET_RULES = Object.freeze({
-    image: VAE_DECODE_IMAGE_SOURCES,
-    model: EFFECTIVE_MODEL_SOURCES,
-    positive: POSITIVE_CONDITIONING_SOURCES,
-    negative: NEGATIVE_CONDITIONING_SOURCES,
-    vae: MODEL_STUDIO_VAE_SOURCES,
-    seed: SEED_MEMORY_SOURCES,
-});
-
 const UPSCALE_STUDIO_TARGET_RULES = Object.freeze({
-    image: Object.freeze([
-        wirelessSource(NODE_IDS.imageRefiner, "image"),
-        wirelessSource(NODE_IDS.vaeDecodeStudio, "image"),
-    ]),
+    image: VAE_DECODE_IMAGE_SOURCES,
     seed: SEED_MEMORY_SOURCES,
 });
 
@@ -447,10 +343,6 @@ const IMAGE_PREVIEW_TARGET_RULES = Object.freeze({
 const GENERATION_ARCHIVE_TARGET_RULES = Object.freeze({
     images: Object.freeze([
         wirelessSource(NODE_IDS.upscaleStudio, "image", {
-            requireUnusedOutput: true,
-            requireUniqueUnlinkedTarget: true,
-        }),
-        wirelessSource(NODE_IDS.imageRefiner, "image", {
             requireUnusedOutput: true,
             requireUniqueUnlinkedTarget: true,
         }),
@@ -469,11 +361,9 @@ const GENERATION_ARCHIVE_TARGET_RULES = Object.freeze({
 const TARGET_RULES = Object.freeze({
     [NODE_IDS.loraStudio]: LORA_STUDIO_TARGET_RULES,
     [NODE_IDS.promptEncoder]: PROMPT_ENCODER_TARGET_RULES,
-    [NODE_IDS.promptGenerator]: PROMPT_GENERATOR_TARGET_RULES,
     [NODE_IDS.emptyLatentStudio]: EMPTY_LATENT_TARGET_RULES,
     [NODE_IDS.samplerStudio]: SAMPLER_STUDIO_TARGET_RULES,
     [NODE_IDS.vaeDecodeStudio]: VAE_DECODE_TARGET_RULES,
-    [NODE_IDS.imageRefiner]: IMAGE_REFINER_TARGET_RULES,
     [NODE_IDS.upscaleStudio]: UPSCALE_STUDIO_TARGET_RULES,
     [NODE_IDS.imagePreview]: IMAGE_PREVIEW_TARGET_RULES,
     [NODE_IDS.generationArchive]: GENERATION_ARCHIVE_TARGET_RULES,
@@ -603,15 +493,6 @@ function targetRuleEnabled(apiNode, inputName) {
         && apiNode?.inputs?.video != null) return false;
     if (isPromptEncoderNodeId(classType(apiNode)) && inputName === "lora_prompt"
         && apiNode?.inputs?.lora_prompt_enabled === false) return false;
-    // Positive prompt auto-routing is opt-in as one unit. When disabled the
-    // encoder must keep its local editor authoritative and acquire neither a
-    // Generator nor a Multiline Text dependency.
-    if (
-        isPromptEncoderNodeId(classType(apiNode))
-        && inputName === "positive_in"
-    ) {
-        return apiNode?.inputs?.generator_enabled === true;
-    }
     return true;
 }
 
@@ -1701,7 +1582,7 @@ export function patchWirelessInputs(prompt, queueOptions = {}) {
     // intentionally has no visible/API IMAGE wire until this queue patch runs.
     // Only truly AUTO archives participate in the unique-target safety gate.
     // Otherwise one selected raw-image archive makes an unrelated terminal
-    // AUTO archive idle, which prunes Refiner/Upscale from execution entirely.
+    // AUTO archive idle, which prunes Upscale from execution entirely.
     const unlinkedAutoArchiveImageTargets = targets.filter((locator) => (
         isGenerationArchiveNodeId(classType(output[locator]))
         && workflowLocatorActive(prompt?.workflow, locator, lookup)
@@ -1836,10 +1717,6 @@ export function patchWirelessInputs(prompt, queueOptions = {}) {
             const exactTypedOutput = exactSlotSelection
                 && (
                     (
-                        isImageRefinerNodeId(classType(apiNode))
-                        && inputName === "image"
-                    )
-                    || (
                         isUpscaleStudioNodeId(classType(apiNode))
                         && inputName === "image"
                     )
@@ -1941,29 +1818,6 @@ export function patchWirelessInputs(prompt, queueOptions = {}) {
         if (!link) continue;
         workingOutput[target].inputs.unconditional_model = link;
         links.push(Object.freeze({ source: link[0], output: link[1], target: String(target), input: "unconditional_model" }));
-    }
-
-    const anyValueToTextLocators = Object.entries(workingOutput)
-        .filter(([, node]) => ANY_VALUE_TO_TEXT_NODE_IDS.includes(classType(node)))
-        .map(([locator]) => String(locator))
-        .sort(compareLocators);
-    const archiveLocators = Object.entries(workingOutput)
-        .filter(([, node]) => isGenerationArchiveNodeId(classType(node)))
-        .map(([locator]) => String(locator))
-        .sort(compareLocators);
-    for (const archiveLocator of archiveLocators) {
-        const archiveNode = workingOutput[archiveLocator];
-        anyValueToTextLocators.forEach((sourceLocator, index) => {
-            const inputName = `awiw_any_value_to_text_${index + 1}`;
-            if (isPromptLink(archiveNode.inputs[inputName], workingOutput)) return;
-            archiveNode.inputs[inputName] = [sourceLocator, 0];
-            links.push(Object.freeze({
-                source: sourceLocator,
-                output: 0,
-                target: archiveLocator,
-                input: inputName,
-            }));
-        });
     }
 
     const included = collectUpstreamPromptIds(

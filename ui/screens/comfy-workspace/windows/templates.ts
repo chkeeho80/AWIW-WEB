@@ -483,10 +483,8 @@ export class ComfyTemplates extends LitElement {
     const options = html`<div class="options">${OPTIONS.map(option => {
       const supported = rules.supports(option), on = form.choices[option.field] && supported;
       return html`<div><label class="option ${supported ? '' : 'unavailable'}"><input type="checkbox" .checked=${on} ?disabled=${busy || !supported} @change=${(event: Event) => {
-        form.choices[option.field] = (event.target as HTMLInputElement).checked; if (option.id !== 'multiline') form.settingsRequested = true;
+        form.choices[option.field] = (event.target as HTMLInputElement).checked; form.settingsRequested = true;
         if (option.id === 'upscale' && form.choices.useUpscale && !this.rules.upscaleSize) form.upscale.target = '4k'; this.changed(); }}><span><strong>${tt(option.id)}</strong></span></label>
-        ${on && option.id === 'refiner' ? html`<div class="process">${this.slide(tt('polishStrength'), form.refiner.strength, [0, 2, 0.05], value => { form.refiner.strength = value; this.changed(); }, busy,
-          { invalid: String(!Number.isFinite(form.refiner.strength) || form.refiner.strength < 0 || form.refiner.strength > 2) })}<p class="help">${tt('polishStrengthHelp')}</p></div>` : nothing}
         ${on && option.id === 'upscale' ? this.upscaleChoice(rules, busy) : nothing}</div>`;
     })}</div><p class="flow-help">${tt('advancedFlowHelp')}</p>`;
     return html`<section class="tray" data-step="sampler">${sampler}${options}</section>`;

@@ -10,7 +10,7 @@ export function imageOutputDestination(root, subfolder, template, fallback) {
   return root.replace(/[\\/]+$/,'') + (relative ? separator + relative.replaceAll('/',separator) : '');
 }
 
-export const defaults = () => ({recipeId:'', prompt:'', negativePrompt:'', width:1024, height:1024, modelName:'', clipName1:'', clipName2:'', vaeName:'', generation:{seed:0,steps:8,cfg:1,sampler:'euler',scheduler:'simple'}, loras:[], output:{format:'png',quality:95,pngCompression:4,embedWorkflow:true,subfolder:''}, includeRefiner:false,refiner:{mode:'polish',strength:0.55},includeUpscale:false,upscale:{target:'4k',tileSize:0,tileOverlap:128}});
+export const defaults = () => ({recipeId:'', prompt:'', negativePrompt:'', width:1024, height:1024, modelName:'', clipName1:'', clipName2:'', vaeName:'', generation:{seed:0,steps:8,cfg:1,sampler:'euler',scheduler:'simple'}, loras:[], output:{format:'png',quality:95,pngCompression:4,embedWorkflow:true,subfolder:''}, includeUpscale:false,upscale:{target:'4k',tileSize:0,tileOverlap:128}});
 export const manualTileSize=value=>Number.isInteger(value)&&value>=64&&value<=4096&&value%64===0;
 export const imageFileTarget = (environmentId, job, file) => ({
   environmentId, promptId: job.promptId, fileIndex: Number.isInteger(file.index) ? file.index : job.files.indexOf(file)
@@ -35,8 +35,8 @@ export function restoreImageDraft(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return base;
   for (const key of ['recipeId','prompt','negativePrompt','modelName','clipName1','clipName2','vaeName']) if (typeof value[key] === 'string') base[key] = value[key].slice(0, key.includes('rompt') ? 262144 : 1024);
   for (const key of ['width','height']) if (Number.isInteger(value[key])) base[key] = value[key];
-  for (const key of ['includeRefiner','includeUpscale']) if (typeof value[key] === 'boolean') base[key] = value[key];
-  for (const group of ['generation','output','refiner','upscale']) if (value[group] && typeof value[group] === 'object') for (const key of Object.keys(base[group])) if (typeof value[group][key] === typeof base[group][key]) base[group][key] = value[group][key];
+  if (typeof value.includeUpscale === 'boolean') base.includeUpscale = value.includeUpscale;
+  for (const group of ['generation','output','upscale']) if (value[group] && typeof value[group] === 'object') for (const key of Object.keys(base[group])) if (typeof value[group][key] === typeof base[group][key]) base[group][key] = value[group][key];
   if (Array.isArray(value.loras)) base.loras=value.loras.filter(row=>row&&typeof row.name==='string').slice(0,64).map(row=>({name:row.name,strengthModel:Number.isFinite(row.strengthModel)?row.strengthModel:1,strengthClip:Number.isFinite(row.strengthClip)?row.strengthClip:1}));
   // The text a model with its own prompt form was sent, and for which words and size: the same words give the same picture again.
   if(typeof value.modelPrompt?.of==='string'&&typeof value.modelPrompt.text==='string')base.modelPrompt={of:value.modelPrompt.of.slice(0,262200),text:value.modelPrompt.text.slice(0,262144)};
@@ -46,7 +46,7 @@ export function restoreImageDraft(value) {
 export const authoredCreation=value=>Boolean(value.draft?.prompt?.trim()||value.draft?.negativePrompt?.trim()||value.draft?.loras?.length||value.materials?.length||value.jobIds?.length||value.fix?.root);
 export function hasLegacyImage(saved){
   const legacyDraft=restoreImageDraft(saved?.draft),baseDraft=defaults();
-  return Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.includeRefiner||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','refiner','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.characterEdit||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);
+  return Boolean(legacyDraft.prompt.trim()||legacyDraft.negativePrompt.trim()||legacyDraft.modelName||legacyDraft.clipName1||legacyDraft.clipName2||legacyDraft.vaeName||legacyDraft.loras.length||legacyDraft.includeUpscale||legacyDraft.width!==baseDraft.width||legacyDraft.height!==baseDraft.height||['generation','output','upscale'].some(key=>JSON.stringify(legacyDraft[key])!==JSON.stringify(baseDraft[key]))||saved?.editor?.source||saved?.editor?.job||saved?.editor?.uncertain||saved?.editor?.replacementPrompt?.trim()||saved?.editor?.scenePrompt?.trim()||saved?.pendingImage||saved?.characterEdit||saved?.selectedId||saved?.jobIds?.length||saved?.imageUncertain);
 }
 export const modelKeys=['modelName','clipName1','clipName2','vaeName'];
 export function chooseImageRecipe(draft,recipes,id){

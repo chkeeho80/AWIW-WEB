@@ -9,7 +9,7 @@ import { fail } from './app-error.mjs';
 
 const hash = data => createHash('sha256').update(data).digest('hex');
 const samePath = (left, right) => canonical(left) === canonical(right);
-const nodeFiles = ['ModelStudio/model_presets.json', 'SamplerStudio/sampler_presets.json', 'PromptCardLibrary/prompt_boards.json', 'ResolutionStudio/presets.json'];
+const nodeFiles = ['ModelStudio/model_presets.json', 'SamplerStudio/sampler_presets.json', 'ResolutionStudio/presets.json'];
 const nodeBases = ['user/Anythingwhatiwant', 'user/default/Anythingwhatiwant'];
 const workflowBases = ['user/default/workflows', 'user/workflows'];
 const modelFiles = /\.(safetensors|gguf|ckpt|pt|pth|onnx|bin|json|yaml|txt)$/i;
@@ -149,7 +149,7 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
           copyDestination: item.kind === 'models' ? join(root, 'model-library', 'imports', plan.id, item.name) : null })), warnings: [...plan.warnings] } };
   }
   function validateItem(source, item) {
-    if (!['models', 'workflow', 'node-data', 'prompt-file', 'launch-preset'].includes(item.kind)) throw fail(409, 'Unknown migration item. Review again.');
+    if (!['models', 'workflow', 'node-data', 'launch-preset'].includes(item.kind)) throw fail(409, 'Unknown migration item. Review again.');
     if (item.kind === 'launch-preset') {
       if (!item.config || typeof item.config !== 'object' || Object.keys(item.config).some(key => !configKeys.includes(key)
         || !['string', 'boolean', 'number'].includes(typeof item.config[key]))) throw fail(409, 'Invalid launch preset. Review again.');
@@ -162,10 +162,7 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
         || item.files.length > 20000 || item.files.some(file => !relativeName(file.name) || !modelFiles.test(file.name))) throw fail(409, 'Invalid model folder review.');
     } else if (item.kind === 'workflow') {
       if (!relativeName(item.name) || !workflowBases.some(base => samePath(item.path, join(source.root, base, item.name)))) throw fail(409, 'Invalid workflow review.');
-    } else if (item.kind === 'node-data') {
-      if (!nodeFiles.includes(item.suffix) || !nodeBases.some(base => samePath(item.path, join(source.root, base, item.suffix)))) throw fail(409, 'Invalid node data review.');
-    } else if (!relativeName(item.name) || item.suffix !== join('SystemPromptLibrary', 'prompts', item.name)
-      || !samePath(item.path, join(source.root, 'custom_nodes', 'Anythingwhatiwant', 'features', 'SystemPromptLibrary', 'prompts', item.name))) throw fail(409, 'Invalid prompt file review.');
+    } else if (!nodeFiles.includes(item.suffix) || !nodeBases.some(base => samePath(item.path, join(source.root, base, item.suffix)))) throw fail(409, 'Invalid node data review.');
   }
   async function review({ sourceEnvironmentId, targetEnvironmentId } = {}) {
     if (closing) throw fail(503, 'Migration is closing.');
@@ -206,11 +203,6 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
     for (const base of nodeBases) for (const suffix of nodeFiles) {
       const path = join(source.root, base, suffix); if (!(await statOrNull(path))?.isFile()) continue;
       const data = await boundedFile(source.root, path); add('node-data', path, { name: suffix, sha256: hash(data), suffix });
-    }
-    const prompts = join(source.root, 'custom_nodes', 'Anythingwhatiwant', 'features', 'SystemPromptLibrary', 'prompts');
-    if ((await statOrNull(prompts))?.isDirectory()) for (const path of await walk(source.root, prompts, /\.txt$/i)) {
-      const data = await boundedFile(source.root, path, { json: false, limit: 1024 * 1024 });
-      add('prompt-file', path, { name: relative(prompts, path), sha256: hash(data), suffix: join('SystemPromptLibrary', 'prompts', relative(prompts, path)) });
     }
     for (const preset of await readPresets(sourceEnvironmentId)) if (!preset.builtin) {
       const config = Object.fromEntries(configKeys.filter(key => Object.hasOwn(preset.config || {}, key)).map(key => [key, preset.config[key]]));
@@ -319,7 +311,7 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
               record.phase = 'owner-started'; await persist(receipt);
               destination = await savePreset(target.id, { name: item.name + ' (imported)', config: item.config, migration: { reviewId, itemId: item.id } });
             } else {
-              const data = await boundedFile(source.root, item.path, { json: item.kind !== 'prompt-file' });
+              const data = await boundedFile(source.root, item.path);
               if (hash(data) !== item.sha256) throw fail(409, 'Source file changed. Review again.');
               if (item.kind === 'workflow') {
                 if (!workflowDocument(JSON.parse(data.toString('utf8')))) throw fail(409, 'The reviewed file is not a Comfy workflow.');
@@ -332,10 +324,10 @@ export async function createComfyEnvironmentMigration({ dataDir, getEnvironment,
                 await safe(root, destination, { missing: true });
                 try { await writeFile(destination, data, { flag: 'wx', mode: 0o600 }); } catch (error) {
                   if (error.code !== 'EEXIST') throw error;
-                  if (hash(await boundedFile(root, destination, { json: item.kind !== 'prompt-file' })) !== item.sha256)
+                  if (hash(await boundedFile(root, destination)) !== item.sha256)
                     throw fail(409, 'AWIW already has a different file. Both versions were preserved; resolve the conflict before importing.');
                 }
-                if (hash(await boundedFile(root, destination, { json: item.kind !== 'prompt-file' })) !== item.sha256) throw fail(409, 'Imported data failed verification.');
+                if (hash(await boundedFile(root, destination)) !== item.sha256) throw fail(409, 'Imported data failed verification.');
               }
             }
             Object.assign(record, { status: 'complete', phase: 'complete', destination: destinationSummary(destination) });

@@ -3,7 +3,6 @@ import { element, installStyleOnce, setNativeWidgetValue } from "../_awiw_core/d
 import { labelInputs, originOf } from "../_awiw_core/input_sources.js";
 import { addRow, addSwitch, button, fitHeight, icon, setAdvanced, showWidget } from "../_awiw_core/native_look.js";
 import { changeGraph, reportChanges, typeOf, watchFlow, widgetOf } from "../_awiw_core/preset_flow.js";
-import { handoffId, MAX_PROMPT_HANDOFF_LENGTH, PromptHandoffReceiver } from "../_awiw_core/prompt_handoff.js";
 import { firstExecutionValue } from "../_awiw_core/v3_execution.js";
 import { NODE_IDS } from "../_awiw_core/wireless_autolink.js";
 import { parseRows, triggerEntries, triggerEntryActive } from "../LoRAStudio/lora_rows.js";
@@ -29,30 +28,22 @@ function loraWords(node) {
 }
 
 
-/** The prompt another node writes instead of this one, as far as it is known before the next run. */
-function writtenBy(source, ran) {
-    const live = source._multilineTextController?.effectiveText?.();
-    if (live?.known) return String(live.text);
-    const last = source._promptGeneratorController?.lastExecution;
-    return last ? String(last.value ?? last.preview ?? "") : ran;
-}
-
-
 function draw(state) {
     const { node, lead, tail } = state, w = (name) => widgetOf(node, name);
     const writer = originOf(node, "positive_in", app), { source, words } = loraWords(node);
     showWidget(w("positive_prompt"), !writer, "positive");
     showWidget(w("negative_prompt"), node.inputs?.find((input) => input.name === "negative_in")?.link == null, "negative");
-    showWidget(w("generator_enabled"), true, "take a prompt from nodes");
+    // Kept for the app and older workflows; a prompt from another node comes by its wire alone.
+    showWidget(w("generator_enabled"), false);
     showWidget(w("lora_prompt_enabled"), true, "add LoRA words");
-    for (const name of ["generator_enabled", "lora_prompt_enabled"]) setAdvanced(w(name), true);
+    setAdvanced(w("lora_prompt_enabled"), true);
     for (const side of ["positive", "negative"]) {
         const box = w(`${side}_prompt`)?.element;
         if (box) box.placeholder = side;
     }
     state.zero.draw();
 
-    const written = writer ? writtenBy(writer, state.ran?.positive_body) : null;
+    const written = writer ? String(state.ran?.positive_body ?? "") : null;
     lead.root.replaceChildren(...(writer ? [element("p", "awiw-prompt", written || "Known after the next run.")] : []));
     state.leadHeight = writer ? LINE * MOST_LINES + 16 : 0;
     showWidget(lead.widget, Boolean(writer));
@@ -72,7 +63,7 @@ function draw(state) {
 
 export function install(node) {
     if (typeOf(node) !== NODE_IDS.promptEncoder || STATES.has(node) || typeof node.addDOMWidget !== "function") return STATES.get(node) ?? null;
-    const state = { node, id: handoffId(`prompt-encoder-${node.id ?? "node"}`), ran: null, leadHeight: 0, tailHeight: 0 };
+    const state = { node, ran: null, leadHeight: 0, tailHeight: 0 };
     STATES.set(node, state);
     installStyleOnce("awiw-prompt-encoder", CSS);
     const native = [...node.widgets], negative = widgetOf(node, "negative_prompt");
@@ -81,7 +72,7 @@ export function install(node) {
     state.adds = element("div", "awiw-adds");
     state.adds.append(element("span", "words"), button("awiw-tool", icon("copy"), "Copy the whole positive prompt", () => {
         const writer = originOf(node, "positive_in", app), { words } = loraWords(node);
-        const own = writer ? writtenBy(writer, state.ran?.positive_body) ?? "" : text(node, "positive_prompt");
+        const own = writer ? String(state.ran?.positive_body ?? "") : text(node, "positive_prompt");
         navigator.clipboard?.writeText([own.trim(), words.join(", ")].filter(Boolean).join(", ")).catch(() => {});
     }));
     state.zero = addSwitch(node, widgetOf(node, "negative_mode"), "zero out negative", "zero_out", "normal", (value) => {
@@ -103,35 +94,4 @@ export function install(node) {
 }
 
 
-// A Multiline Text in another ComfyUI tab can send its text here.
-function target(state) {
-    const { node } = state, writer = originOf(node, "positive_in", app);
-    const place = [node.title || "Prompt Encoder", document.title, `node ${node.id}`].filter((part) => part && part.toLowerCase() !== "comfyui");
-    return { id: state.id, label: place.join(" · "), ready: !writer, reason: writer ? `${writer.title || "Another node"} writes the positive prompt` : "" };
-}
-
-function receive({ targetId, positivePrompt } = {}) {
-    const state = [...STATES.values()].find((row) => row.id === targetId && row.node.graph);
-    if (!state) return { accepted: false, message: "This Prompt Encoder is not open any more." };
-    const { ready, reason, label } = target(state), prompt = String(positivePrompt ?? "");
-    if (!ready) return { accepted: false, message: reason };
-    if (!prompt.trim()) return { accepted: false, message: "The text is empty." };
-    if (prompt.length > MAX_PROMPT_HANDOFF_LENGTH) return { accepted: false, message: "The text is too long." };
-    changeGraph(app, state.node.graph, () => setNativeWidgetValue(widgetOf(state.node, "positive_prompt"), prompt, { node: state.node, canvas: app.canvas }));
-    return { accepted: true, message: `Sent to ${label}.` };
-}
-
-
-const rootOf = (graph) => graph?.rootGraph ?? graph ?? null;
-const shown = (state) => state.node.graph && rootOf(state.node.graph) === rootOf(app.canvas?.graph ?? app.graph);
-app.registerExtension({
-    name: "Anythingwhatiwant.PromptEncoder",
-    setup() {
-        new PromptHandoffReceiver({
-            describeTargets: () => [...STATES.values()].filter(shown).map(target),
-            ownsTarget: (id) => [...STATES.values()].some((state) => state.id === id && state.node.graph),
-            applyPrompt: receive,
-        }).start();
-    },
-    nodeCreated: install,
-});
+app.registerExtension({ name: "Anythingwhatiwant.PromptEncoder", nodeCreated: install });
