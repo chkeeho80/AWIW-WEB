@@ -2785,7 +2785,7 @@
     },
     {
       "path": "ui/screens/director/join-line.ts",
-      "sha256": "09939868b0c8b74fbc67c8dc4885c28ac004c428d2067bee2e32a7a1486dfc2b"
+      "sha256": "653e1f929c056cc722400c26fa85b88cc9f6a9b8e3a25f3f430ea113a78d9df3"
     },
     {
       "path": "ui/screens/director/letters.ts",
@@ -2813,11 +2813,11 @@
     },
     {
       "path": "ui/screens/director/open-card-styles.ts",
-      "sha256": "f96403807c34e1e33e3c4cec2af0540be3b13e20adc2e4236d5da0be221451c4"
+      "sha256": "5e1f2632ab5e5a135168fc3f10d708c09fc856bd324829cb01ee03452b0e2535"
     },
     {
       "path": "ui/screens/director/open-card.ts",
-      "sha256": "efb68a1c74a1104b160bbdf0115eb2a480c097440440175f4f56487eb7edeea8"
+      "sha256": "c699c32e3fb99210115b4807c3b06d97bca4ef4f3f8f265d237cefee846e63ac"
     },
     {
       "path": "ui/screens/director/open-side.ts",
@@ -3604,7 +3604,7 @@
     {
       "path": "public/app/app.js",
       "size": 253250,
-      "sha256": "d4ecce55b22ab2aaf1b33b1546158e227ba14e9b07be7307a0c307dba6ba173f"
+      "sha256": "2c07fbb0d194af77a9afb922935435b8d62b6fd32b0f38acef49e3e192a975f1"
     },
     {
       "path": "public/app/chunks/asset-picker-RUJYZL5T.js",
@@ -4262,9 +4262,9 @@
       "sha256": "cd1fa0f351598d24a85649274ffe618553f69744b4b9cbf6131a61036eafd283"
     },
     {
-      "path": "public/app/chunks/director-WLDBFN4A.js",
-      "size": 566162,
-      "sha256": "45b740cae705b31b1fbe94914ef891bb048f888d1f5418d64d84ef680be0b02d"
+      "path": "public/app/chunks/director-Z4NNELED.js",
+      "size": 566217,
+      "sha256": "f335809a78115a94946ebb1849b993ae801eb85163527c1e78244c95e53bff27"
     },
     {
       "path": "public/app/chunks/edit-image-BZ5SHUGS.js",
@@ -4468,7 +4468,7 @@
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-AA525GC2.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-UMGS4A73.js",
     "/ui/screens/create-voice/index.ts": "/public/app/chunks/create-voice-TTBX5PV2.js",
-    "/ui/screens/director/index.ts": "/public/app/chunks/director-WLDBFN4A.js",
+    "/ui/screens/director/index.ts": "/public/app/chunks/director-Z4NNELED.js",
     "/ui/screens/edit-image/index.ts": "/public/app/chunks/edit-image-BZ5SHUGS.js",
     "/ui/screens/edit-video/index.ts": "/public/app/chunks/edit-video-SEXG6JQ7.js",
     "/ui/screens/home/index.ts": "/public/app/chunks/home-ZKA434XR.js",

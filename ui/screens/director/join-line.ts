@@ -76,8 +76,10 @@ export class JoinLine extends DeskPart {
   #frame = 0;
   constructor() { super(); this.films = new Map(); this.menu = ''; this.held = this.trimming = null; }
   protected get live() { return Boolean(this.desk.board && this.desk.view.card(this.card.id)); }
-  connectedCallback() { super.connectedCallback(); this.#frame = requestAnimationFrame(this.#tick); addEventListener('keydown', this.#keys); addEventListener('pointerdown', this.#outside, true); }
-  disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); removeEventListener('keydown', this.#keys); removeEventListener('pointerdown', this.#outside, true); }
+  /** The cuts are as wide as the window lets them be: laid again when it changes. */
+  readonly #size = new ResizeObserver(() => { this.requestUpdate(); });
+  connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.#frame = requestAnimationFrame(this.#tick); addEventListener('keydown', this.#keys); addEventListener('pointerdown', this.#outside, true); }
+  disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); cancelAnimationFrame(this.#frame); removeEventListener('keydown', this.#keys); removeEventListener('pointerdown', this.#outside, true); }
   #outside = (event: Event) => { if (this.menu && !event.composedPath().some(at => at instanceof Element && at.matches('.menu, .seam'))) this.menu = ''; };
   willUpdate() {
     this.clock.read();

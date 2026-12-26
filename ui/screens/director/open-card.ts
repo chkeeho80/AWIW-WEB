@@ -249,9 +249,9 @@ export class OpenCard extends DeskPart {
           @pointerenter=${() => { this.over = take.id === now ? null : take; }} @click=${() => this.#choose(take)}>${sound ? html`<awiw-canvas-wave .shown=${shown} .count=${36}></awiw-canvas-wave>` : html`<img src=${shown.thumb!} alt="" loading="lazy">`}${take.did ? html`<em>${say('did.' + take.did)}</em>` : ''}</button>${takes.length > 1 ? html`<button type="button" class="round" aria-label=${say('drops', { n: at + 1 })} title=${say('drops', { n: at + 1 })} @click=${() => { this.over = null; desk.go(desk.boards.take(card.id, take.id, true)); }}>×</button>` : ''}</span>`; })}
       ${takes.length > 1 && !join ? html`<button type="button" class="quiet out" @click=${() => desk.go(desk.takeOut(card, shownTake(desk.board!, card.id)!).then(() => desk.toast(say('outSaid'))))}>${say('out')}</button>` : ''}</div>`;
   }
-  #uses(x: number) {
+  #uses(x: number, y: number) {
     const { desk } = this, card = this.#card, rows = desk.view.outputs(card), person = kindOf(card) === 'person', next = !desk.media(card) ? [] : (Object.keys(DIRECT_KINDS) as DirectKind[]).filter(kind => rolesOf(card, DIRECT_KINDS[kind] as Card).length && (!person || kind === 'voice' && hasVoice(desk, card)));
-    return html`<nav class="uses" style="left:${x}px" aria-label=${say('uses')}>${rows.map(row => { const busy = desk.view.working(row), old = !busy && outOfDate(desk, row); return html`<button type="button" class=${old ? 'old' : ''} @click=${() => desk.open(row.id)}><span class=${isSound(row) ? 'heard' : ''} style="aspect-ratio:${(1 / desk.shape(row)).toFixed(4)};--tint:${desk.strands.of(desk, row).lit}">${this.#small(row)}</span><b class="cut">${nameOf(desk, row)}</b><small>${busy ? say('making') : old ? say('stale') : ''}</small></button>`; })}
+    return html`<nav class="uses" style="left:${x}px;top:${y}px" aria-label=${say('uses')}>${rows.map(row => { const busy = desk.view.working(row), old = !busy && outOfDate(desk, row); return html`<button type="button" class=${old ? 'old' : ''} @click=${() => desk.open(row.id)}><span class=${isSound(row) ? 'heard' : ''} style="aspect-ratio:${(1 / desk.shape(row)).toFixed(4)};--tint:${desk.strands.of(desk, row).lit}">${this.#small(row)}</span><b class="cut">${nameOf(desk, row)}</b><small>${busy ? say('making') : old ? say('stale') : ''}</small></button>`; })}
       ${next.length ? html`<div class="next"><small>${say('next')}</small>${next.map(kind => html`<button type="button" class="quiet" @click=${() => desk.addDirect(kind, { card, side: 'out' })}>+ ${say('kind.' + kind)}</button>`)}</div>` : ''}${this.#save()}</nav>`;
   }
   /** What the card made, to have outside the canvas: listed in Assets, or as a file. */
@@ -267,7 +267,7 @@ export class OpenCard extends DeskPart {
     return html`<div class="all" role="dialog" aria-label=${nameOf(desk, card)}>
       <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: Math.min(line.x + Math.max(0, this.#addAt - 8 * u), line.x + line.w - 18 * u), y: line.y - .6 * u } : { x: Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
       ${this.#big(big)}<canvas class="threads"></canvas>
-      <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${this.#uses(Math.min(side.x + side.w + 4 * u, this.width - 8.4 * u))}
+      <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${this.#uses(Math.min(side.x + side.w + 4 * u, this.width - 8.4 * u), big.y)}
       <button type="button" class="pill peek" title=${say('peekHint')} @pointerdown=${this.#hold}>${say('peek')}</button>
       <button type="button" class="pill shut" @click=${this.shut}>${say('close')}</button></div>`;
   }

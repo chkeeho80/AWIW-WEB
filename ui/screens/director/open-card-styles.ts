@@ -109,7 +109,7 @@ export const openStyles = css`
   .room { display: flex; flex-direction: column; flex: 0 1 auto; justify-content: safe center; min-height: 0; overflow: hidden auto; margin: -6px 0 -6px -6px; padding: 6px calc(var(--u) * .5) 6px 6px; scrollbar-width: none; pointer-events: auto; }
   .room > * { flex: none; }
   .room > awiw-open-side { flex: 0 1 auto; }
-  .uses { position: absolute; top: calc(var(--u) * 5); bottom: calc(var(--u) * 2); display: flex; flex-direction: column; justify-content: safe center; gap: calc(var(--u) * 1.4); width: calc(max(var(--u) * 6.6, 90px) + 12px); margin-left: -6px; padding: 0 6px; overflow: hidden auto; scrollbar-width: none; }
+  .uses { position: absolute; bottom: calc(var(--u) * 2); display: flex; flex-direction: column; gap: calc(var(--u) * 1.4); width: calc(max(var(--u) * 6.6, 90px) + 12px); margin-left: -6px; padding: 0 6px; overflow: hidden auto; scrollbar-width: none; }
   .uses > button { flex: none; line-height: 1.25; text-align: left; }
   .uses span { display: block; width: 100%; margin-bottom: calc(var(--u) * .4); overflow: hidden; border-radius: var(--radius-open-small); background: var(--canvas-card); box-shadow: var(--shadow-canvas-line); }
   .uses img { width: 100%; height: 100%; object-fit: cover; }
