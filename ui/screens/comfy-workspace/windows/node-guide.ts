@@ -20,7 +20,7 @@ type Topic = { id: string; title: Words; summary: Words; sections?: { title: Wor
 const entries = NODE_GUIDE as unknown as Entry[], topics = CONNECTION_GUIDE as unknown as Topic[];
 const connections = NODE_CONNECTIONS as unknown as Record<string, Words>, images = NODE_GUIDE_IMAGES as unknown as Record<string, string>;
 const GROUPS = ['core', 'utility', 'internal'];
-const CORE_ORDER = ['ModelStudio', 'LoRAStudio', 'EmptyLatentStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'UpscaleStudio', 'GenerationArchive'];
+const CORE_ORDER = ['ModelStudio', 'LoRAStudio', 'EmptyLatentStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'UpscaleStudio', 'GenerationArchive', 'RTXVideoUpscale'];
 const FLOW = ['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'SamplerStudio', 'VAEDecodeStudio', 'ImagePreview', 'GenerationArchive'];
 const screenshotIds = new Set(entries.filter(entry => entry.group !== 'internal').map(entry => entry.id));
 const text = <T = string>(value: Words | undefined): T => (value?.[getLocale() === 'ko' ? 'ko' : 'en'] ?? value?.en ?? '') as T;
