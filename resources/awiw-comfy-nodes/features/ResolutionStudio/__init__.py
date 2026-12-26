@@ -645,6 +645,7 @@ def _library_snapshot(document: dict[str, Any] | None = None) -> dict[str, Any]:
             "presets": [dict(record) for record in normalized["presets"]],
             "recent": normalized["recent"],
             "revision": _revision(normalized),
+            "shipped": [dict(record) for record in DEFAULT_PRESETS],
         }
 
 

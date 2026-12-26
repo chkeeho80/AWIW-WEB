@@ -11,10 +11,7 @@
 2. Model Studio나 다른 로더의 `vae`를 연결합니다.
 3. `image`를 미리보기, 후처리 또는 Generation Archive에 연결합니다.
 
-실행 후 패널에는 사용한 모드와 실제 출력 해상도, 이미지 수가 작게 표시됩니다.
-`DRAW WIRE`는 자동 연결에 필요한 버튼이 아니라, 유일한 Sampler Studio에서
-눈에 보이는 실제 선을 선택적으로 그려 주는 보조 버튼입니다. Sampler Studio가
-둘 이상이면 노드 우클릭의 AWIW 공급자 선택으로 하나를 고르거나 직접 선을 연결합니다.
+Sampler Studio가 둘 이상이면 입력을 오른쪽 클릭해 고르거나 직접 선을 연결합니다.
 
 ## Decode mode
 
@@ -24,7 +21,7 @@
   첫 일반 디코드 시도 없이 ComfyUI의 tiled decode를 바로 사용합니다.
 
 `TILED`의 `tile size`와 `overlap`은 ComfyUI 기본 `VAE Decode (Tiled)`와 같은
-범위와 변환 규칙을 따릅니다. `Video settings`의 temporal size/overlap은 비디오
+범위와 변환 규칙을 따릅니다. 고급 설정의 temporal size/overlap은 비디오
 VAE에서만 사용됩니다. 일반 이미지에서는 신경 쓰지 않아도 됩니다.
 
 일반 이미지 배치뿐 아니라 nested latent의 첫 텐서 선택과 5차원 디코드 결과의

@@ -1,10 +1,13 @@
 import { element, hideNativeWidget, installStyleOnce, restoreNativeWidget } from "./dom.js";
+import { exposeSubgraphControl } from "./subgraph_controls.js";
 
 // The few rows AWIW nodes add between ComfyUI's own: the same height, corners and colours as a native field.
 
 const PATHS = {
     down: "m6 9 6 6 6-6", up: "m6 15 6-6 6 6", x: "M7 7l10 10M17 7 7 17", save: "M6 4h12v16l-6-4-6 4z",
     back: "M4 9h11a5 5 0 0 1 0 10h-4M8 5 4 9l4 4", copy: "M9 9h10v10H9zM5 15V5h10",
+    swap: "M7 7h12l-3-3M17 17H5l3 3", shuffle: "M4 7h3l9 10h4M4 17h3l3-3.4M13 10.4 16 7h4M18 5l2 2-2 2M18 15l2 2-2 2",
+    open: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6", get: "M12 4v11M7 11l5 5 5-5M5 20h14", left: "m15 6-6 6 6 6", right: "m9 6 6 6-6 6", grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
 };
 const CSS = `
 .awiw-row,.awiw-menu{--field:var(--component-node-widget-background,#313235);--field-hover:var(--component-node-widget-background-hovered,#393a3e);
@@ -27,6 +30,11 @@ const CSS = `
 .awiw-row .awiw-tool.word{padding:0 9px;color:var(--ink)}
 .awiw-row .awiw-tool:hover{color:var(--ink);background:var(--field-hover)}
 .awiw-row .awiw-tool.off{width:0;padding:0;min-width:0;margin-left:-4px;opacity:0;pointer-events:none;visibility:hidden}
+.awiw-seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);height:24px;padding:2px;border-radius:6px;background:var(--field)}
+.awiw-seg::before{content:"";position:absolute;top:2px;bottom:2px;left:2px;width:calc((100% - 4px)/var(--n));border-radius:4px;background:#ffffff24;transform:translateX(calc(100%*var(--at)));transition:transform .24s cubic-bezier(.3,1.1,.4,1)}
+.awiw-row .awiw-seg button{position:relative;height:20px;border-radius:4px;transition:color .15s}
+.awiw-row .awiw-seg button:hover,.awiw-row .awiw-seg [aria-pressed=true]{color:var(--ink)}
+.awiw-row .awiw-note.two{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0;padding:3px 2px 0;line-height:16px}
 .awiw-note{padding:3px 2px 0;color:#d9a57c}
 .awiw-menu{position:fixed;z-index:10000;overflow:auto;scrollbar-width:thin;scrollbar-color:#55565e transparent;background:var(--comfy-menu-bg,#2b2c2f);
  border-radius:8px;box-shadow:0 14px 34px #000c;padding:5px;animation:awiw-drop .16s ease-out}
@@ -62,16 +70,12 @@ export function button(className, content, label, press) {
 }
 
 
-/** A row of our own among the native ones. `height` says how tall it is now; call `resize` when that changes. */
-export function addRow(node, name, { height = () => 24, first = false } = {}) {
-    installStyleOnce("awiw-native-look", CSS);
-    const root = element("div", "awiw-row");
-    for (const type of ["pointerdown", "mousedown", "dblclick", "keydown", "wheel"]) root.addEventListener(type, (event) => event.stopPropagation());
-    const widget = node.addDOMWidget(name, name, root, {
-        serialize: false, hideOnZoom: false, margin: 0, getMinHeight: height, getMaxHeight: height,
-    });
+const tidied = new WeakSet();
+/** Puts a widget that is not saved where it belongs among the others. */
+function place(node, widget, before) {
     widget.serialize = false;
-    if (first) {
+    if (!tidied.has(node)) {
+        tidied.add(node);
         // Older ComfyUI writes a gap for a widget that is not saved, which moves every value after it when the workflow is opened.
         const { onSerialize } = node;
         node.onSerialize = function (saved) {
@@ -79,8 +83,51 @@ export function addRow(node, name, { height = () => 24, first = false } = {}) {
             return onSerialize?.call(this, saved);
         };
     }
-    if (first) node.widgets.unshift(node.widgets.splice(node.widgets.indexOf(widget), 1)[0]);
-    return { root, widget };
+    if (!before) return widget;
+    node.widgets.splice(node.widgets.indexOf(widget), 1);
+    node.widgets.splice(node.widgets.indexOf(before), 0, widget);
+    return widget;
+}
+
+
+/** A row of our own among the native ones, last or in front of `before`. `height` says how tall it is now; with `grows` it is the least, and the row takes what the node has left. */
+export function addRow(node, name, { height = () => 24, before, grows = false } = {}) {
+    installStyleOnce("awiw-native-look", CSS);
+    const root = element("div", "awiw-row");
+    for (const type of ["pointerdown", "mousedown", "dblclick", "keydown", "wheel"]) root.addEventListener(type, (event) => event.stopPropagation());
+    const widget = node.addDOMWidget(name, name, root, {
+        serialize: false, hideOnZoom: false, margin: 0, getMinHeight: height, ...(grows ? {} : { getMaxHeight: height }),
+    });
+    return { root, widget: place(node, widget, before) };
+}
+
+
+/** A native choice of a few values, all of them in sight. The native widget stays underneath with its value, and a subgraph can still show it. */
+export function addSegments(node, widget, labels, change, before = widget) {
+    const row = addRow(node, `awiw_${widget.name}`, { before });
+    const line = element("div", "awiw-seg"), names = Object.keys(labels);
+    line.setAttribute("role", "group");
+    line.setAttribute("aria-label", widget.label || widget.name);
+    line.style.setProperty("--n", names.length);
+    const buttons = names.map((value) => button("", labels[value], labels[value], () => { if (widget.value !== value) change(value); }));
+    line.append(...buttons);
+    row.root.append(line);
+    exposeSubgraphControl(widget, { controller: node, notify: () => node.graph?.change?.() });
+    row.draw = () => {
+        const at = names.indexOf(String(widget.value));
+        line.style.setProperty("--at", Math.max(0, at));
+        buttons.forEach((item, index) => item.setAttribute("aria-pressed", String(index === at)));
+    };
+    row.draw();
+    return row;
+}
+
+
+/** ComfyUI's own switch for a choice of two values. */
+export function addSwitch(node, widget, name, on, off, change) {
+    const made = node.addWidget("toggle", name, widget.value === on, (value) => change(value ? on : off), { serialize: false });
+    showWidget(widget, false);
+    return { widget: place(node, made, widget), draw() { made.value = widget.value === on; } };
 }
 
 
@@ -99,16 +146,21 @@ export function setAdvanced(widget, advanced) {
 
 
 const shownRows = new WeakMap();
-/** Lets the node's height follow its rows. Only when they change, so a size a person dragged stays until then. */
-export function fitHeight(node) {
+/** Lets the node's height follow its rows. Only when they change, so a size a person dragged stays until then. With `grows` a node is never made smaller. */
+export function fitHeight(node, { grows = false } = {}) {
+    if (!shownRows.has(node)) {
+        const { onConfigure } = node;
+        // A workflow opened again brings the height the node had then, with other rows.
+        node.onConfigure = function (...args) { shownRows.set(node, ""); return onConfigure?.apply(this, args); };
+    }
     const rows = JSON.stringify(node.widgets.map((widget) => widget.hidden === true ? 0 : widget.element ? widget.options.getMinHeight?.() : widget.name));
     if (shownRows.get(node) === rows) return;
     shownRows.set(node, rows);
-    const height = node.computeSize?.()[1];
+    const height = Math.max(node.computeSize?.()[1] || 0, grows ? node.size[1] : 0);
     if (!height) return;
     node.setSize?.([node.size[0], height]);
     node.setDirtyCanvas?.(true, true);
-    if (!globalThis.LiteGraph?.vueNodesMode) return;
+    if (grows || !globalThis.LiteGraph?.vueNodesMode) return;
     // Nodes 2.0 draws the rows in the page with its own spacing, and only it knows how high they came out.
     const box = () => document.querySelector(`[data-node-id="${escapeName(String(node.id))}"]`), next = (work) => requestAnimationFrame(() => requestAnimationFrame(work));
     const measure = (tries) => next(() => {

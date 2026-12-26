@@ -8,7 +8,7 @@ SeedVR2이며, 선택적으로 공식 NVIDIA RTX VSR 노드를 사용할 수 있
 
 - **seedvr2**: 기존 모델·VAE·샘플링·색상 보정·시간축 설정을 사용합니다. 이전 워크플로의 기본값입니다.
 - **rtx-vsr**: 별도로 설치된 공식 [ComfyUI Nvidia VFX Nodes](https://github.com/Comfy-Org/ComfyUI_Nvidia_VFX_Nodes)의
-  `RTXVideoSuperResolution`에 위임합니다. SeedVR2 모델·VAE·시드·타일·시간축 구간 설정은 사용하지 않으며 화면에서 비활성화됩니다.
+  `RTXVideoSuperResolution`에 위임합니다. SeedVR2 모델·VAE·시드·타일·시간축 구간 설정은 사용하지 않으며 노드에서 숨습니다. 값은 남아 있어 SeedVR2로 돌아오면 그대로입니다.
   RTX 확장이 없거나 SDK·지원 GPU 준비가 부족하면 안내하고 중단합니다. SeedVR2로 조용히 대체하지 않습니다.
 
 RTX는 `ULTRA` 또는 깨끗한 원본용 `HIGHBITRATE_ULTRA`와 강도 0~1을 선택합니다. 현재 연결은
@@ -21,9 +21,9 @@ SDK는 이 AWIW 노드팩에 포함하지 않습니다. 확장의 설치·라이
 
 ## 빠른 사용법
 
-1. `image`에 이미지 또는 IMAGE 배치를 연결하거나 패널의 이미지 소스를 선택합니다.
-2. `CORE MODEL`과 `CORE VAE`에 설치된 내장 SeedVR2 파일을 선택합니다.
-3. `2×`, `4×`, `CUSTOM` 중 배율을 고르고 최대 긴 변 크기를 지정합니다.
+1. `image`에 이미지 또는 IMAGE 배치를 연결하거나 입력을 오른쪽 클릭해 고릅니다.
+2. `model`과 `vae`에 설치된 내장 SeedVR2 파일을 선택합니다.
+3. `2×`, `4×`, `Custom` 중 배율을 고르고 최대 긴 변 크기를 지정합니다.
 4. 필요하면 샘플링, VAE 타일, 색상 보정과 로컬 시드를 조정합니다.
 
 영상은 `Load Video` 등의 **VIDEO 출력**을 새 `video` 입력에 연결합니다. 이미지와 영상은
@@ -31,7 +31,7 @@ SDK는 이 AWIW 노드팩에 포함하지 않습니다. 확장의 설치·라이
 업스케일한 영상은 두 번째 `video` 출력에서 `Save Video` 등에 연결합니다. 원래 FPS와 오디오를
 유지하며, 첫 번째 `image` 출력은 업스케일된 프레임을 제공합니다. 입력 파일을 덮어쓰지 않습니다.
 
-`Video chunk frames` 기본값 **0 = 전체 영상**은 시간축을 나누지 않고 전체 영상을 함께 샘플링합니다.
+`frames at once` 기본값 **0 = 전체 영상**은 시간축을 나누지 않고 전체 영상을 함께 샘플링합니다.
 메모리를 줄여야 할 때만 5, 9, 13 … 129의 수동 구간을 선택합니다. 이때 인접 구간은 SeedVR2의
 시간축 latent overlap/merge로 결합합니다. 오디오를 새로 생성하거나 영상 전환을 편집하는 기능은 아닙니다.
 
@@ -48,7 +48,7 @@ Seed Memory를 무선 연결할 수 있으며, 명시적인 시드 연결이 항
 
 `UNETLoader → ImageScaleBy → SeedVR2Preprocess → VAEEncode → SeedVR2Conditioning → KSampler → VAEDecode → SeedVR2PostProcessing`
 
-신규 노드는 `VAE TILE SIZE = 0`인 Auto 모드입니다. 내장 VAE의 메모리 관리와 OOM 재시도를
+신규 노드는 `vae tile size = 0`인 Auto 모드입니다. 내장 VAE의 메모리 관리와 OOM 재시도를
 사용합니다. ComfyUI 0.38의 SeedVR2 Decode는 여유 메모리가 부족하면 먼저 타일 처리로
 전환하고 크기를 판단합니다. Encode는 일반 실행 후 OOM일 때 내장 타일 처리로 재시도합니다.
 수동 타일 크기를 지정하면 기존 `VAEEncodeTiled / VAEDecodeTiled` 경로를 사용합니다.
@@ -68,10 +68,10 @@ Seed Memory를 무선 연결할 수 있으며, 명시적인 시드 연결이 항
 
 ## 배율, 타일, 시드
 
-- `CUSTOM`: 1.0~8.0배. `MAX EDGE` 기본값 4096, 0은 제한 없음.
+- `Custom`: 1.0~8.0배. `longest edge` 기본값 4096, 0은 제한 없음.
 - 최대 긴 변 제한을 넘으면 종횡비를 유지하며 실제 배율을 낮춥니다.
-- `VAE TILE SIZE` 기본값 0(Auto), 64 이상은 수동 타일. 기존 워크플로의 1024 등 양수 값은 유지합니다.
-- `TILE OVERLAP` 기본값 128. 수동 타일보다 작아야 하며 Auto에서는 비활성화됩니다.
+- `vae tile size` 기본값 0(Auto), 64 이상은 수동 타일. 기존 워크플로의 1024 등 양수 값은 유지합니다.
+- `tile overlap` 기본값 128. 수동 타일보다 작아야 하며 Auto에서는 숨습니다.
 - 작은 VAE 타일은 메모리를 줄일 수 있지만 호출 횟수와 시간이 늘어납니다.
 - SeedVR2가 최종 너비·높이를 짝수로 자르며, 결과 정보에도 이 실제 크기를 표시합니다.
 - Auto와 수동 타일은 처리 방식이 달라 결과 픽셀이 같다고 보장하지 않습니다.
@@ -94,5 +94,4 @@ Seed Memory를 무선 연결할 수 있으며, 명시적인 시드 연결이 항
 엔진·RTX 품질·강도는 기존 14개 위젯 뒤에 추가됩니다. 기존 13·14개 및 더 오래된 21개 설정 형식의
 값과 연결은 유지하며 엔진 선택이 없던 워크플로는 SeedVR2를 사용합니다.
 
-확장 그래프를 준비한 단계에서는 실행 중으로 표시합니다. 해당 생성의 성공 신호를
-받은 후에만 DONE과 마지막 시드를 표시하며, 내부 실행 실패·중단은 별도로 안내합니다.
+실행이 끝까지 성공한 뒤에만 노드에 `1024 × 1024 → 4096 × 4096`처럼 만든 크기가 보이며, 설정을 바꾸면 사라집니다.

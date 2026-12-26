@@ -1,7 +1,7 @@
 {
   "profile": "node-only",
   "manifest_version": 1,
-  "version": "0.1.14",
+  "version": "0.1.15",
   "canonical_node_count": 24,
   "preserved_user_prompt_files": [],
   "files": [
@@ -13,7 +13,7 @@
     {
       "path": "__init__.py",
       "bytes": 5697,
-      "sha256": "ddf296301be28749b4d401ec6ca9ff63e24e66d0c0669c942b49d713f8a6c483"
+      "sha256": "a25c37a7ec678b88ab0fc629ef9745cfe320f6ac365538a42279924b7c252a56"
     },
     {
       "path": "_awiw_core/__init__.py",
@@ -93,7 +93,7 @@
     {
       "path": "contracts/awiw_contracts.json",
       "bytes": 87817,
-      "sha256": "f7169abea5e5b32e79f3e46cacd6a3ae13e0d5abcebf7717fd035625d9163937"
+      "sha256": "1c783d1a84a7e3cf9983759f6d82e2880d2f6cc9b792dcbdca028571987f3ccb"
     },
     {
       "path": "contracts/native_v3_migration.json",
@@ -147,18 +147,18 @@
     },
     {
       "path": "docs/nodes/empty_latent_studio.md",
-      "bytes": 4171,
-      "sha256": "ec633c72c5be00d08f171ec0b098d9ccb2c596f8cb042f1ea359cde7cae0797a"
+      "bytes": 2094,
+      "sha256": "0b7a1823741401737d8cc550503f92e3dab51f1ce72178219e015c501ad78689"
     },
     {
       "path": "docs/nodes/generation_archive.md",
-      "bytes": 13598,
-      "sha256": "8629ec3303db04034302f6e7a4ec080c457f7a5240bf43c38f5cbd7cfe132550"
+      "bytes": 13618,
+      "sha256": "ee9afd1d1cb50f84de5558f84cc4125b626bbdf65fc21c4a2f4d53da4f7fa3e4"
     },
     {
       "path": "docs/nodes/image_preview.md",
-      "bytes": 2938,
-      "sha256": "094f3be757cd0ce7c0812ee6930976ab93d5c6b07aec07373b1cf3f8618eebd2"
+      "bytes": 2898,
+      "sha256": "4e8a242f672e5a1696d94f011a400516eefbcae71b568071f39f207b8bdaa884"
     },
     {
       "path": "docs/nodes/image_refiner.md",
@@ -207,8 +207,8 @@
     },
     {
       "path": "docs/nodes/prompt_encoder.md",
-      "bytes": 4605,
-      "sha256": "82b35fd85ba7f47297a625850dc52ee987b8b25e76981a93587d037c656b8301"
+      "bytes": 4768,
+      "sha256": "7ed876f93c57588800f4a9b9f3cfbbb00ba17f723944a9559bf596b977af0f6d"
     },
     {
       "path": "docs/nodes/prompt_generator.md",
@@ -217,8 +217,8 @@
     },
     {
       "path": "docs/nodes/resolution_studio.md",
-      "bytes": 9365,
-      "sha256": "a4c5daca3ff1b3bc59dab5e50ac279775f90fdffcc1c4bbe839ea4fcb6d1444d"
+      "bytes": 6351,
+      "sha256": "72acb3d1be97d7e8c6784cb728e40396a422df7bf5fe2ff9aa1a9724f757028a"
     },
     {
       "path": "docs/nodes/rtx_video_upscale.md",
@@ -232,8 +232,8 @@
     },
     {
       "path": "docs/nodes/seed_memory.md",
-      "bytes": 2300,
-      "sha256": "84380c53153bc0bf76f441ef6783d01dc6d4f52ade38335bd61caa4ee9b8721f"
+      "bytes": 1748,
+      "sha256": "1f370c49a9cc7b536c39e6440082db7dee60b1a9959284c21d8e94a3af93a216"
     },
     {
       "path": "docs/nodes/system_prompt_library.md",
@@ -242,13 +242,13 @@
     },
     {
       "path": "docs/nodes/upscale_studio.md",
-      "bytes": 8136,
-      "sha256": "7a95e2fe701661f0fea87751a8064ced318d9d6e804bd2aec5c0135af8577a00"
+      "bytes": 8091,
+      "sha256": "1207c2e97f2249aae7d0e918d3e2a4d0da825890d7caf0f696b2b56b60e3dcdb"
     },
     {
       "path": "docs/nodes/vae_decode_studio.md",
-      "bytes": 1862,
-      "sha256": "9a566684602465ae6229e78d43fc883af85baef873656a1887a105cb2b38626d"
+      "bytes": 1542,
+      "sha256": "d66636b2e8d114def7ee69594043c81d262b0b2fee0cfbad2b30cc1dc1aa232c"
     },
     {
       "path": "features/AnyValueToText/__init__.py",
@@ -337,8 +337,8 @@
     },
     {
       "path": "features/ResolutionStudio/__init__.py",
-      "bytes": 39449,
-      "sha256": "563f4d4208575e3a1e335cff4d49cdb8f6f1889fde4699fc8a0ac7aecbd1d864"
+      "bytes": 39518,
+      "sha256": "08dfe3899a0b379decd1e04e07ea70e2afa666712a68a53e7f2884c9f8039a62"
     },
     {
       "path": "features/ResolutionStudio/presets.json",
@@ -517,8 +517,8 @@
     },
     {
       "path": "web/EmptyLatentStudio/empty_latent_studio.js",
-      "bytes": 23687,
-      "sha256": "f43da57098f8e8af94874120433187728eec8a14daed9a4d88b055dd4ad66bee"
+      "bytes": 1266,
+      "sha256": "4382da5963e11579c9ab06c685dcf895a4449b91af8ad9b52715f1db690c83d6"
     },
     {
       "path": "web/ExecutionProgress/execution_monitor.js",
@@ -537,8 +537,13 @@
     },
     {
       "path": "web/GenerationArchive/generation_archive.js",
-      "bytes": 42112,
-      "sha256": "50d695dcb504558eddcde98800350ad9ba106cf19ebb695614ad3dc83cf96906"
+      "bytes": 7083,
+      "sha256": "0e4e8cf50f29b03a91976b0f51906fd357744457260c434355e1bc8afc2ba134"
+    },
+    {
+      "path": "web/GenerationArchive/sampler_stages.js",
+      "bytes": 3841,
+      "sha256": "4a7fd69bbe92cee6c1dfa945e02bc31ca08ca3349381fd27bfece0e096f89ca7"
     },
     {
       "path": "web/GroupBypassControl/group_bypass_control.js",
@@ -547,8 +552,8 @@
     },
     {
       "path": "web/ImagePreview/image_preview.js",
-      "bytes": 29406,
-      "sha256": "1e5fc389f18abffd4034872fb2b35f7c5691c0b0ba3828a2db71630e56d7d3b5"
+      "bytes": 7276,
+      "sha256": "275ec65b49dd4ccb509af6b326820f002c9ea7a0ecaa42662d5cd733a802a6e9"
     },
     {
       "path": "web/ImageRefiner/image_refiner.js",
@@ -627,8 +632,8 @@
     },
     {
       "path": "web/PromptEncoder/prompt_encoder.js",
-      "bytes": 68501,
-      "sha256": "1597a060ccbc8f7ad089292198e82f6808a3c1b5e72818d1b2df9d7663f1b5a6"
+      "bytes": 7885,
+      "sha256": "edcf2976801c999fa14292fffd922b143773e7c91ada5fe01de7f680bcb8bbb3"
     },
     {
       "path": "web/PromptGenerator/prompt_generator.js",
@@ -637,8 +642,13 @@
     },
     {
       "path": "web/ResolutionStudio/resolution_studio.js",
-      "bytes": 50105,
-      "sha256": "be4cfd631bfbd7bbd055d79bc1deb696673105239278534b9cfba5f12ec6c791"
+      "bytes": 9167,
+      "sha256": "df382fd6392b53ed1da436eed22042cd8f603034a135a59a173a30e21ff6c24a"
+    },
+    {
+      "path": "web/ResolutionStudio/size_shelf.js",
+      "bytes": 2619,
+      "sha256": "61b35750ca1b59c548be6a8cc571d76379c1480c2b117a3ba38e69aa8bc3328c"
     },
     {
       "path": "web/SamplerStudio/sampler_studio.js",
@@ -647,8 +657,8 @@
     },
     {
       "path": "web/SeedMemory/seed_memory.js",
-      "bytes": 20682,
-      "sha256": "b0ca05d837ae8780eb70fd6263800191a4cd4b77aefc7aced4a6492f8bd69dd5"
+      "bytes": 4681,
+      "sha256": "33e35ba40788154551d9cacfc83d6b7a097a0048c07c3ee3291b461bd1970322"
     },
     {
       "path": "web/SystemPromptLibrary/system_prompt_library.js",
@@ -657,13 +667,13 @@
     },
     {
       "path": "web/UpscaleStudio/upscale_studio.js",
-      "bytes": 44032,
-      "sha256": "b2ae10ac12c5f91aba9f155e15cd9233653b05848185d1356e241a26068dd7b8"
+      "bytes": 5659,
+      "sha256": "64af9f530cb84f66cb6a68620ba52cf83b66cae11c913fbf1a99708b5b22ce4d"
     },
     {
       "path": "web/VAEDecodeStudio/vae_decode_studio.js",
-      "bytes": 22296,
-      "sha256": "ce42985730ed7320711b5aca39e14334c04fe5f4e6ccaddac5ad7b5d1623360f"
+      "bytes": 1206,
+      "sha256": "8e1bb4d25c6dec81f3638f9faddb61b067d32062da9e914feedec4447d175c51"
     },
     {
       "path": "web/WirelessAutoLink/awiw_wireless_autolink.js",
@@ -737,8 +747,13 @@
     },
     {
       "path": "web/_awiw_core/input_sources.js",
-      "bytes": 2005,
-      "sha256": "9265f422cf41baad38118fcace807e02848c0dcaa0b2d218c0b14b4f24aaa893"
+      "bytes": 4903,
+      "sha256": "c5140ac04cd9b79fb881247390bbdbc365f93a6c9bef5b695435c5a75226700d"
+    },
+    {
+      "path": "web/_awiw_core/kept_outputs.js",
+      "bytes": 1408,
+      "sha256": "23862285cfe0b9657c46efdfbb3a459fa605ba5b98c971243ed0893007d4058b"
     },
     {
       "path": "web/_awiw_core/live_graph.js",
@@ -752,8 +767,8 @@
     },
     {
       "path": "web/_awiw_core/native_look.js",
-      "bytes": 11356,
-      "sha256": "74c8790c5dfba12bff74a1357dc3b501191b1c61e33609b22a41eac635610155"
+      "bytes": 14737,
+      "sha256": "9281cceccd94afc7591c71dcdbd8984a3833ad53a73c4f5e116977ea67665776"
     },
     {
       "path": "web/_awiw_core/node_migration.js",
@@ -772,8 +787,8 @@
     },
     {
       "path": "web/_awiw_core/preset_row.js",
-      "bytes": 4544,
-      "sha256": "58d666a2f40e1eb062990179769ea3ad6b026a6a29a031e894da1d1c24403b26"
+      "bytes": 5018,
+      "sha256": "779f9b4dc5e7f3d89c966742930c1fe942a6dbb1ef91413c03ffc78357299173"
     },
     {
       "path": "web/_awiw_core/preset_shelf.js",

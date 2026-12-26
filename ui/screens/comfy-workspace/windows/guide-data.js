@@ -16,17 +16,19 @@ const SCHEMAS = [
     ],
     "outputs": [],
     "controls": [
-      "Filename prefix",
-      "Primary sampler ID",
-      "PNG compression",
-      "Embed workflow",
-      "Embed parameters",
-      "Format",
-      "JPEG quality",
-      "WebP quality",
-      "Lossless WebP",
-      "Keep LoRA tags",
-      "Show LoRA strengths"
+      "filename",
+      "PNG",
+      "JPEG",
+      "WebP",
+      "save workflow",
+      "save Civitai info",
+      "info from",
+      "png compression",
+      "jpeg quality",
+      "webp quality",
+      "lossless",
+      "keep LoRA tags",
+      "list LoRA strengths"
     ]
   },
   {
@@ -220,7 +222,10 @@ const SCHEMAS = [
     "outputs": [
       "image · IMAGE"
     ],
-    "controls": []
+    "controls": [
+      "All pictures",
+      "Download the picture"
+    ]
   },
   {
     "id": "ResolutionStudio",
@@ -237,17 +242,18 @@ const SCHEMAS = [
       "resized_image · IMAGE"
     ],
     "controls": [
-      "Mode",
-      "Preset",
-      "Width",
-      "Height",
-      "Alignment",
-      "Swap width / height",
-      "Aspect ratio template",
-      "Draft name",
-      "Output scale",
-      "Resize policy",
-      "Resize fit"
+      "Choose a preset",
+      "Choose a ratio",
+      "Swap width and height",
+      "width",
+      "height",
+      "round to",
+      "1×",
+      "2×",
+      "3×",
+      "4×",
+      "resize",
+      "fit"
     ]
   },
   {
@@ -416,8 +422,11 @@ const SCHEMAS = [
       "seed · INT"
     ],
     "controls": [
-      "Mode",
-      "Fixed seed"
+      "Fixed",
+      "Random each run",
+      "seed",
+      "recent",
+      "New seed"
     ]
   },
   {
@@ -450,11 +459,11 @@ const SCHEMAS = [
       "latent · LATENT"
     ],
     "controls": [
-      "Mode",
-      "Model family",
-      "Manual width",
-      "Manual height",
-      "Batch size"
+      "mode",
+      "family",
+      "width",
+      "height",
+      "batch size"
     ]
   },
   {
@@ -498,11 +507,11 @@ const SCHEMAS = [
       "negative_text · STRING"
     ],
     "controls": [
-      "Positive prompt",
-      "Negative prompt",
-      "Negative mode",
-      "Use prompt source",
-      "Include LoRA prompt"
+      "positive",
+      "negative",
+      "zero out negative",
+      "take a prompt from nodes",
+      "add LoRA words"
     ]
   },
   {
@@ -551,11 +560,11 @@ const SCHEMAS = [
       "image · IMAGE"
     ],
     "controls": [
-      "Decode mode",
-      "Tile size",
-      "Overlap",
-      "Temporal size",
-      "Temporal overlap"
+      "decode",
+      "tile_size",
+      "overlap",
+      "temporal_size",
+      "temporal_overlap"
     ]
   },
   {
@@ -574,23 +583,25 @@ const SCHEMAS = [
       "video · VIDEO"
     ],
     "controls": [
-      "Core model",
-      "Core VAE",
-      "Scale",
-      "Custom scale",
-      "Maximum edge",
-      "Steps",
-      "CFG",
-      "Sampler",
-      "Scheduler",
-      "Color correction",
-      "VAE tile size",
-      "Tile overlap",
-      "Local seed",
-      "Video chunk frames",
-      "Engine",
-      "RTX quality",
-      "RTX strength"
+      "SeedVR2",
+      "RTX",
+      "model",
+      "vae",
+      "2×",
+      "4×",
+      "Custom",
+      "longest edge",
+      "steps",
+      "cfg",
+      "sampler",
+      "scheduler",
+      "color correction",
+      "vae tile size",
+      "tile overlap",
+      "seed",
+      "frames at once",
+      "quality",
+      "strength"
     ]
   }
 ];
@@ -619,13 +630,13 @@ const CONTENT = {
     ['ModelStudio','PromptEncoder','SamplerStudio']),
   EmptyLatentStudio: detail('core',
     bilingual('Create an empty image latent with width, height and batch controls.', '가로·세로 해상도와 배치 크기를 지정해 이미지 생성용 빈 latent를 만듭니다.'),
-    bilingual(['Set dimensions and batch size, or use Resolution Studio.', 'Keep Sampler Auto for compatible core samplers.', 'Send latent to Sampler Studio.'], ['크기와 배치 수를 지정하거나 Resolution Studio를 사용합니다.', '호환되는 코어 샘플러에서는 Sampler Auto를 사용합니다.', 'latent를 Sampler Studio로 전달합니다.']),
+    bilingual(['Set width, height and batch size. With Resolution Studio in the workflow the size comes from there.', 'Keep Sampler Auto for compatible core samplers.', 'Send latent to Sampler Studio.'], ['가로·세로와 배치 수를 정합니다. 워크플로에 Resolution Studio가 있으면 크기는 그쪽에서 가져옵니다.', '호환되는 코어 샘플러에서는 Sampler Auto를 사용합니다.', 'latent를 Sampler Studio로 전달합니다.']),
     bilingual(['In Auto mode the core sampler adapts the latent to the actual model; this node does not detect that model itself.', 'This node is for image latents, not video, audio, layered Qwen or multi-latent architectures.'], ['Auto에서는 코어 샘플러가 실제 모델에 맞춰 latent 형식을 조정합니다. 이 노드가 직접 모델을 감지하는 것은 아닙니다.', '이미지 latent용이며 영상·오디오·layered Qwen·다중 latent 구조용은 아닙니다.']),
     ['ResolutionStudio','SamplerStudio']),
   PromptEncoder: detail('core',
     bilingual('Encode positive and negative text into conditioning with the selected CLIP.', '선택한 CLIP으로 긍정·부정 프롬프트를 conditioning으로 인코딩합니다.'),
     bilingual(['Write text locally or select an upstream prompt source.', 'Choose the negative mode and whether LoRA prompt text is included.', 'Send positive and negative conditioning to the sampler.'], ['노드 안에서 입력하거나 상류 프롬프트 소스를 선택합니다.', '부정 프롬프트 모드와 LoRA 프롬프트 포함 여부를 정합니다.', 'positive·negative conditioning을 샘플러로 전달합니다.']),
-    bilingual(['Text override connections take priority. Disable Use prompt source to keep the local positive text.', 'Turning off Include LoRA prompt changes text only; LoRA model and CLIP weights still apply.'], ['텍스트 override 연결이 우선합니다. 로컬 긍정 프롬프트를 유지하려면 Use prompt source를 끕니다.', 'Include LoRA prompt를 꺼도 LoRA의 모델·CLIP 가중치 적용은 유지됩니다.']),
+    bilingual(['Text override connections take priority. Turn off “take a prompt from nodes” to keep the local positive text.', 'Turning off “add LoRA words” changes text only; LoRA model and CLIP weights still apply.'], ['텍스트 override 연결이 우선합니다. 노드에 적은 긍정 프롬프트를 쓰려면 take a prompt from nodes를 끕니다.', 'add LoRA words를 꺼도 LoRA의 모델·CLIP 가중치 적용은 유지됩니다.']),
     ['LoRAStudio','MultilineText','PromptGenerator','SamplerStudio']),
   SamplerStudio: detail('core',
     bilingual('Generate a latent with the values written on the node.', '노드에 적힌 값으로 샘플링해 latent를 생성합니다.'),
@@ -655,16 +666,16 @@ const CONTENT = {
   UpscaleStudio: detail('core',
     bilingual('Enlarge images or videos with native SeedVR2 or optional official NVIDIA RTX VSR.', '내장 SeedVR2 또는 선택형 공식 NVIDIA RTX VSR로 이미지나 영상을 확대합니다.'),
     bilingual(['Connect an image or a VIDEO source and select an installed SeedVR2 model/VAE.', 'Select 2×, 4× or a custom scale and set the maximum edge.', 'Use IMAGE output for images or VIDEO output for video, then connect the matching save node.'], ['이미지 또는 VIDEO 출처 중 하나를 연결하고 설치된 SeedVR2 모델·VAE를 선택합니다.', '2배·4배·사용자 배율과 최대 긴 변 크기를 설정합니다.', '이미지는 IMAGE, 영상은 VIDEO 출력을 사용하고 각각의 저장 노드에 연결합니다.']),
-    bilingual(['No model, extension or SDK is downloaded automatically. Engine defaults to SeedVR2; RTX VSR needs its separately installed official extension.', 'Image batches are processed independently. A VIDEO input processes neighboring frames together and keeps the source frame rate and audio.', 'Video chunk frames 0 keeps the whole clip together (default). Optional 5, 9, 13, … chunks reduce sampling memory. For the video starting recipe, select VAE tiles 512, overlap 128 and color correction none; existing image settings are kept.', 'VAE tile size 0 uses native automatic memory handling; 64 or more preserves manual tiles. Overlap applies only to manual tiles.', 'Maximum edge can reduce the requested scale while preserving aspect ratio; 0 disables the cap. SeedVR2 crops the final dimensions to even pixels.', 'Resolution Studio’s ordinary resize does not perform this AI restoration.'], ['모델·확장·SDK를 자동으로 다운로드하지 않습니다. 기본 엔진은 SeedVR2이며 RTX VSR은 별도로 설치된 공식 확장이 필요합니다.', '이미지 배치는 각각 독립적으로 처리합니다. VIDEO 입력은 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지합니다.', 'Video chunk frames 0은 전체 영상 처리 기본값입니다. 필요할 때만 5·9·13 등의 수동 구간을 선택합니다. 영상 기준 설정은 VAE 타일 512·Overlap 128·색상 보정 none이며 기존 이미지 설정은 유지합니다.', 'VAE 타일 크기 0은 내장 자동 메모리 처리를 사용합니다. 64 이상은 수동 타일이며 Overlap은 이때만 적용됩니다.', '최대 긴 변 제한을 넘으면 비율을 유지하며 실제 배율을 줄입니다. 0은 제한을 끕니다. 최종 크기는 SeedVR2가 짝수 픽셀로 자릅니다.', 'Resolution Studio의 일반 리사이즈와 달리 AI 복원을 수행합니다.']),
+    bilingual(['No model, extension or SDK is downloaded automatically. Engine defaults to SeedVR2; RTX VSR needs its separately installed official extension.', 'Image batches are processed independently. A VIDEO input processes neighboring frames together and keeps the source frame rate and audio.', 'Frames at once 0 keeps the whole clip together (default). Optional 5, 9, 13, … chunks reduce sampling memory. For the video starting recipe, select VAE tiles 512, overlap 128 and color correction none; existing image settings are kept.', 'VAE tile size 0 uses native automatic memory handling; 64 or more preserves manual tiles. Overlap applies only to manual tiles.', 'Longest edge can reduce the requested scale while preserving aspect ratio; 0 disables the cap. SeedVR2 crops the final dimensions to even pixels.', 'Resolution Studio’s ordinary resize does not perform this AI restoration.'], ['모델·확장·SDK를 자동으로 다운로드하지 않습니다. 기본 엔진은 SeedVR2이며 RTX VSR은 별도로 설치된 공식 확장이 필요합니다.', '이미지 배치는 각각 독립적으로 처리합니다. VIDEO 입력은 인접 프레임을 함께 처리하며 원본 프레임 속도와 오디오를 유지합니다.', 'frames at once 0은 전체 영상 처리 기본값입니다. 필요할 때만 5·9·13 등의 수동 구간을 선택합니다. 영상 기준 설정은 VAE 타일 512·Overlap 128·색상 보정 none이며 기존 이미지 설정은 유지합니다.', 'VAE 타일 크기 0은 내장 자동 메모리 처리를 사용합니다. 64 이상은 수동 타일이며 Overlap은 이때만 적용됩니다.', '최대 긴 변 제한을 넘으면 비율을 유지하며 실제 배율을 줄입니다. 0은 제한을 끕니다. 최종 크기는 SeedVR2가 짝수 픽셀로 자릅니다.', 'Resolution Studio의 일반 리사이즈와 달리 AI 복원을 수행합니다.']),
     ['ImageRefiner','SeedMemory','GenerationArchive']),
   SeedMemory: detail('utility',
     bilingual('Reuse a fixed seed, generate a new seed per run, and recall recent accepted seeds.', '고정 시드·실행마다 새 시드·최근 사용 시드 재사용을 한곳에서 다룹니다.'),
-    bilingual(['Choose Fixed or Random each run.', 'Connect seed or let compatible AWIW nodes use the unique Seed Memory source.', 'Open Recent Seeds and select a value to return to Fixed mode.'], ['Fixed 또는 Random each run을 고릅니다.', 'seed를 연결하거나 호환 AWIW 노드에서 유일한 Seed Memory를 자동 사용합니다.', 'Recent Seeds에서 값을 고르면 해당 시드의 Fixed 모드로 바뀝니다.']),
+    bilingual(['Choose Fixed or Random each run.', 'Connect seed or let compatible AWIW nodes use the unique Seed Memory source.', 'Open the recent seeds and choose one to fix it, or press New seed for a fresh one.'], ['Fixed 또는 Random each run을 고릅니다.', 'seed를 연결하거나 호환 AWIW 노드에서 유일한 Seed Memory를 자동 사용합니다.', 'recent에서 최근 시드를 고르면 그 시드로 고정됩니다. New seed를 누르면 새 시드로 고정됩니다.']),
     bilingual(['The five most recent accepted seeds are stored with this node’s workflow state.', 'Embedded image workflows keep the actual run seed in Fixed mode while the live node can remain random.'], ['최근 접수된 시드 다섯 개가 이 노드의 워크플로 상태에 보관됩니다.', '라이브 노드가 랜덤이어도 이미지에 포함된 워크플로에는 실제 실행 시드와 Fixed 상태를 기록합니다.']),
     ['SamplerStudio','PromptGenerator','UpscaleStudio']),
   ResolutionStudio: detail('utility',
     bilingual('Choose or create resolution presets and optionally resize an input image.', '해상도 프리셋을 선택·제작하고 입력 이미지를 선택적으로 리사이즈합니다.'),
-    bilingual(['Choose a saved preset or build a custom width and height.', 'Use Swap and the output scale controls if needed.', 'Connect width/height to a latent node; optionally connect an image to resize it.'], ['저장된 프리셋을 선택하거나 가로·세로 수치를 직접 만듭니다.', '필요하면 Swap과 출력 배율을 사용합니다.', 'width·height를 latent 노드에 연결하고 리사이즈할 이미지가 있으면 image도 연결합니다.']),
+    bilingual(['Choose a kept size, type the width and height, or drag the paper into shape.', 'Press the ratio on the paper to choose another, the arrows to swap the sides, and 2×–4× for a larger output.', 'Connect width/height to a latent node; optionally connect an image to resize it.'], ['저장해 둔 크기를 고르거나, 가로·세로를 직접 적거나, 종이 그림을 끌어 모양을 잡습니다.', '종이 위의 비율을 누르면 다른 비율을 고를 수 있고, 화살표는 가로·세로를 바꾸며, 2×~4×는 출력 크기를 키웁니다.', 'width·height를 latent 노드에 연결하고 리사이즈할 이미지가 있으면 image도 연결합니다.']),
     bilingual(['Resizing uses ordinary interpolation, not AI upscaling.', 'Downscale only rejects a target that would enlarge either axis.'], ['일반 보간 리사이즈이며 AI 업스케일이 아닙니다.', 'Downscale only에서는 어느 한 축이라도 확대해야 하는 목표 크기를 거부합니다.']),
     ['EmptyLatentStudio','UpscaleStudio']),
   NumberSlider: detail('utility',

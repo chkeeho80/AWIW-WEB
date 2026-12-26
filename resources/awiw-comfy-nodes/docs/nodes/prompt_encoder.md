@@ -15,12 +15,12 @@
 연결을 끊으면 저장해 둔 로컬 문장으로 돌아옵니다. 연결된 빈 문자열도 명시적인
 외부 입력으로 취급합니다.
 
-Positive 쪽의 `PROMPT AUTO`는 기본적으로 켜져 있습니다. `positive_in`에
+고급 설정의 `take a prompt from nodes`는 기본적으로 켜져 있습니다. `positive_in`에
 명시적인 선이 없으면 가장 가까운 범위에서 Prompt Generator를 먼저 찾고, 없을
 때만 Multiline Text를 직접 사용합니다. 각 단계의 후보가 정확히 하나일 때만
-자동으로 연결하며, 후보가 둘 이상이면 임의로 고르지 않고 `GEN MULTI` 또는
-`TEXT MULTI` 상태를 표시합니다. 저장된 수동 선택은 자동 우선순위보다 앞서고,
-명시적인 선은 모든 무선 연결보다 우선합니다. `LOCAL ONLY`로 끄면 Generator와
+자동으로 연결하며, 후보가 둘 이상이면 임의로 고르지 않고 입력 이름 옆에
+몇 개를 찾았는지 표시합니다. 저장된 수동 선택은 자동 우선순위보다 앞서고,
+명시적인 선은 모든 무선 연결보다 우선합니다. 끄면 Generator와
 Multiline 후보를 모두 무시하고 로컬 Positive 편집기를 사용합니다.
 
 AWIW-WEB에서 완성 프롬프트를 보낼 때에는 Multiline Text와 이 노드를 함께
@@ -37,6 +37,8 @@ Multiline Text 없이 Prompt Encoder만 있는 workflow에서도 바로 전송�
 채웁니다. 선택된 Positive 본문 뒤에 LoRA trigger/tag 문자열을 안정적으로 합친 뒤,
 그 완성된 한 문장을 Positive conditioning과 `positive_text` 양쪽에 동일하게 씁니다.
 따라서 이미지 저장 메타데이터와 실제 인코딩 문장이 어긋나지 않습니다.
+
+글상자 사이의 줄에는 LoRA Studio가 더하는 단어가 보입니다. 다른 노드가 프롬프트를 쓰면 글상자 대신 그 글이 보입니다.
 
 ## 출력
 
