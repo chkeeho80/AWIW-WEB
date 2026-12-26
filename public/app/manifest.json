@@ -1509,7 +1509,7 @@
     },
     {
       "path": "ui/data/create-image.ts",
-      "sha256": "297619b447a3fdb63a6dc665ee1cc97e9bb7833a2bcf7afee6c57ecbeb34a273"
+      "sha256": "dfcf85472c6f1d5b552883d6553673afd73509e2a7d62cabd0cd0b86aa951e09"
     },
     {
       "path": "ui/data/create-loras.ts",
@@ -2549,7 +2549,7 @@
     },
     {
       "path": "ui/screens/create-image/blend.ts",
-      "sha256": "56cbafbde0110dca5f925cb1d0e4ab247594f93375577c2f0a85825347221d1a"
+      "sha256": "8628c04ce0c708c587dbb44db37af85905d6b6ce9a28740e55fdf16af915d5e4"
     },
     {
       "path": "ui/screens/create-image/fix-picture.ts",
@@ -3600,7 +3600,7 @@
     {
       "path": "public/app/app.js",
       "size": 252556,
-      "sha256": "9125e6597c7d7ee0c78b5c32f79201f12398ac8021a6c4b20a5a2b3eea923ffc"
+      "sha256": "d868c1d49b2773fc9f92a5405116a08963699a62c01b893fa25432841e407fc5"
     },
     {
       "path": "public/app/chunks/asset-picker-DXYPPY65.js",
@@ -4223,9 +4223,9 @@
       "sha256": "b34b2107c45bfc90ff09669e211fe8c2d6da925b2470b94b3124ec4cee56e2f5"
     },
     {
-      "path": "public/app/chunks/create-image-BWATW6MC.js",
-      "size": 197778,
-      "sha256": "8f795f90c9c9fe4fe84f3b84b2d4351327c6178123393d88a85788e2d32c2884"
+      "path": "public/app/chunks/create-image-77NVENFN.js",
+      "size": 197802,
+      "sha256": "1b171d31e2e48b2787d6ea851e2bb0e8e7a5b7381942b3e2ae32f0a6737e0aa6"
     },
     {
       "path": "public/app/chunks/create-motion-IQQF6MYE.js",
@@ -4454,7 +4454,7 @@
     "/ui/screens/comfy-workspace/index.ts": "/public/app/chunks/comfy-workspace-WSAATGNF.js",
     "/ui/screens/comfy/index.ts": "/public/app/chunks/comfy-TYYQP3EU.js",
     "/ui/screens/create-character/index.ts": "/public/app/chunks/create-character-USZYWBMJ.js",
-    "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-BWATW6MC.js",
+    "/ui/screens/create-image/index.ts": "/public/app/chunks/create-image-77NVENFN.js",
     "/ui/screens/create-motion/index.ts": "/public/app/chunks/create-motion-IQQF6MYE.js",
     "/ui/screens/create-music/index.ts": "/public/app/chunks/create-music-MEYJIQME.js",
     "/ui/screens/create-video/index.ts": "/public/app/chunks/create-video-B72N3BSB.js",

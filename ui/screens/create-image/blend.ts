@@ -33,7 +33,7 @@ export class ImageBlend{
   /** A blend whose ratio is still to be chosen cannot be made, so its cells are always out. */
   get open(){return this.wide||!!this.rows&&!blendChosen(this.rows)}
   private get held(){return this.rows&&blendChosen(this.rows)?sharesOf(this.rows):null}
-  private get can(){const r=this.s.recipe;return !!r?.available&&!!(r.modelSelection||r.modelFields?.modelName)&&!!this.s.draft.modelName}
+  private get can(){const r=this.s.recipe;return !!r?.available&&r.secondModel===undefined&&!!(r.modelSelection||r.modelFields?.modelName)&&!!this.s.draft.modelName}
   /** The recipe of a blend in words: "adonisAnima 5 · HomoFidelis 3". */
   text(rows:BlendRow[]){const names=this.host.names(rows.map(row=>row.name));return blendText(rows,file=>names[rows.findIndex(row=>row.name===file)])}
 

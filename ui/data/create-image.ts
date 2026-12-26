@@ -23,7 +23,7 @@ type ModelField = { selected?:string; choices?:string[]; label?:string; optional
 
 type Recipe = {
   modelSelection?:boolean;defaultOutputSubfolder?:string;setupRequired?:boolean;components?:{name:string;label:string;status?:string}[];
-  id:string; name?:string; title?:string; label?:string; available:boolean; supportsNegativePrompt?:boolean; promptFormat?:string;
+  id:string; name?:string; title?:string; label?:string; available:boolean; supportsNegativePrompt?:boolean; promptFormat?:string; secondModel?:string;
   processing?:{upscale?:{available?:boolean;vaeModes?:{manual?:{available?:boolean};auto?:{available?:boolean}}};}; modelFields?:Partial<Record<keyof Draft,ModelField>>; requiredLoras?:Draft['loras'];
 };
 type Catalog = { recipes:Recipe[]; options?:{output?:{maxSubfolderLength?:number;root?:string;browseable?:boolean};loras?:string[]; samplers?:string[]; schedulers?:string[]}; upscale?:{available?:boolean} };
