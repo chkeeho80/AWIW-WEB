@@ -111,7 +111,9 @@ class ModelChooser extends AskWindow<void> {
     canvas.light { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
     .card { position: absolute; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--radius-22); background: var(--canvas-card); box-shadow: var(--shadow-canvas-card), var(--shadow-model); }
     .card .shown { flex: 1; min-height: 0; margin: 6px 6px 0; overflow: hidden; border-radius: var(--radius-14); background: var(--canvas-ground); }
-    .card img, .card canvas { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .card .shown > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    .card .choosing { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; height: 100%; color: var(--color-ink-muted); font-size: var(--font-size-13); }
+    .card .choosing img { width: 64px; opacity: .5; }
     .card strong { margin: 9px 16px 0; overflow: hidden; font-size: var(--font-size-14); font-weight: var(--weight-medium); text-overflow: ellipsis; white-space: nowrap; }
     .card .chip { display: flex; align-items: center; gap: 8px; align-self: flex-start; max-width: calc(100% - 20px); height: 32px; margin: 6px 10px 9px; padding: 0 13px 0 5px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-ink) 7%, transparent); font-size: var(--font-size-13); }
     .cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -326,7 +328,7 @@ class ModelChooser extends AskWindow<void> {
     const { request, centre, draft } = this, reach = 6, first = Math.max(0, centre - reach);
     return html`<dialog class=${this.open ? '' : 'shut'} aria-label=${tr('title')} tabindex="-1" @wheel=${this.#turn} @keydown=${this.#key}>
       <div class="ground" @click=${this.leave}></div>
-      <div class="card"><div class="shown">${request.from.picture ? html`<img src=${request.from.picture} alt="" draggable="false">` : html`<canvas width="300" height="400" data-plate></canvas>`}</div>
+      <div class="card"><div class="shown">${request.from.picture ? html`<img src=${request.from.picture} alt="" draggable="false">` : html`<div class="choosing"><img src="/public/brand/awiw-compact-light.png" alt="" draggable="false">${tr('choosing')}</div>`}</div>
         <strong>${draft ? tr('new') : request.from.title}</strong><span class="chip">${draft ? modelFace(this.#middle || null, draft.name.trim() || tr('noName')) : modelFace(this.#now)}</span></div>
       <canvas class="light"></canvas>
       ${repeat(this.#rows.slice(first, centre + reach + 1), row => row.key, (row, offset) => this.#cover(row, first + offset))}
@@ -407,9 +409,9 @@ class ModelChooser extends AskWindow<void> {
   protected updated(changed: PropertyValues) {
     super.updated(changed);
     for (const canvas of this.renderRoot.querySelectorAll<HTMLCanvasElement>('canvas[data-plate]')) {
-      const at = canvas.closest<HTMLElement>('.model')?.dataset.at, choice = at === undefined ? null : this.#rows[Number(at)]?.choice, family = (choice || this.#now)?.family, key = choice?.id || 'card ' + family;
-      if (canvas.dataset.plate === key) continue;
-      canvas.dataset.plate = key; plate(canvas, choice ? modelTitle(choice) : this.request.from.title, family, this.request.kind === 'music');
+      const at = canvas.closest<HTMLElement>('.model')?.dataset.at, choice = this.#rows[Number(at)]?.choice;
+      if (!choice || canvas.dataset.plate === choice.id) continue;
+      canvas.dataset.plate = choice.id; plate(canvas, modelTitle(choice), choice.family, this.request.kind === 'music');
     }
   }
   disconnectedCallback() {
