@@ -1,6 +1,6 @@
 // A music video as its cuts lying on the song: a frame is as wide as its stretch of the song is long, the wave runs under the frames,
 // the words stand where they are sung, and what the cuts are made of hangs below. Once made, the frames hold their pictures.
-import { css, html } from 'lit';
+import { css, html, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import type { Card, Short, ShortCut, ShortMaterial, Song } from '../../data/director-types.ts';
 import { base } from '../../parts/base.ts';
@@ -177,7 +177,7 @@ export class CanvasMv extends PlanPart {
   #material(row: ShortMaterial, place: { x: number; w: number }) {
     const { desk } = this, { u, ox, oy } = this.#page, short = this.short!, over = short.cuts.find(cut => cut.id === (this.pointed || this.now)), card = desk.view.card(row.card || short.cards?.[row.id] || ''), shown = card && desk.media(card), one = (item: ShortMaterial) => item.id === row.id;
     return html`<div class="material ${over ? over.uses.includes(row.id) ? 'lit' : 'wait' : ''} ${this.writing && !short.laid || card && desk.view.working(card) ? 'busy' : ''}" data-material=${row.id} style="left:${ox + place.x * u}px;top:${oy + MATERIALS * u}px;width:${place.w * u}px;height:${MATERIAL_HIGH * u}px;--c:${this.tone(row.id)}" @pointerenter=${() => { if (!this.#hold) this.pointed = row.id; }} @pointerleave=${() => { if (!this.#hold) this.pointed = ''; }} @dblclick=${short.laid && card ? () => desk.open(card.id) : null}>
-      <div class="face">${shown ? html`<img src=${shown.thumb || shown.url} alt="" draggable="false">` : this.field('tell', row.tell, words('tell'), (now, text) => { now.materials.find(one)!.tell = text; }, row.id + 'tell')}</div>
+      <div class="face" title=${row.kind === 'dance' ? sung('danceUse') : nothing} @click=${row.kind === 'dance' && card ? () => desk.open(card.id) : null}>${shown ? html`<img src=${shown.thumb || shown.url} alt="" draggable="false">` : this.field('tell', row.tell, words('tell'), (now, text) => { now.materials.find(one)!.tell = text; }, row.id + 'tell')}</div>
       ${row.kind === 'dance' && !this.still ? html`<button type="button" class="x" aria-label=${sung('dropDance')} title=${sung('dropDance')} @click=${() => this.#dropDance(row.id)}>×</button>` : ''}${this.field('name', row.name, words('name'), (now, text) => { now.materials.find(one)!.name = text; }, row.id + 'name')}</div>`;
   }
   #lyrics() {

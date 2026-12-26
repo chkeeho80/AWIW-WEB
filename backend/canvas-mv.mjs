@@ -97,14 +97,14 @@ export function songOps(plan, { there, dances = {} }) {
 // --- a dance video, at the pace of the song -----------------------------------------------------------------------------------
 /** How much faster a dance at one tempo has to go to be danced to another; 1 when they are too far apart to bring together. */
 export function paceOf(songBpm, danceBpm) { if (!(songBpm > 0 && danceBpm > 0)) return 1; let pace = songBpm / danceBpm; while (pace > 1.42) pace /= 2; while (pace < .71) pace *= 2; return pace > .8 && pace < 1.25 ? Math.round(pace * 1000) / 1000 : 1; }
-/** Cuts the stretches of a dance video its cuts follow, one after another, each from a bar of the dance on. `keep` takes a finished file and says its id. */
-export async function danceStretches({ ffmpegPath, input, folder, cuts, bpm, keep, signal }) {
-  const { seconds } = await probeClip(ffmpegPath, input, { signal }); let beat = null;
-  try { const pcm = folder + '/dance.f32'; await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '11025', '-f', 'f32le', pcm], { signal }); const bytes = await readFile(pcm), found = analyzeSong(new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + Math.floor(bytes.length / 4) * 4)), 11025, { duration: seconds }); if (found.downbeats?.length) beat = found; }
+/** Cuts the stretches of a dance video its cuts follow, one after another, each from a bar of the dance on. `use`: the frames of it the person chose. `keep` takes a finished file and says its id. */
+export async function danceStretches({ ffmpegPath, input, folder, cuts, bpm, keep, use, signal }) {
+  const { seconds: whole, fps } = await probeClip(ffmpegPath, input, { signal }), [first, seconds] = use ? use.map(frame => Math.min(whole, frame / (fps || FPS))) : [0, whole]; let beat = null;
+  try { const pcm = folder + '/dance.f32'; await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '11025', '-f', 'f32le', pcm], { signal }); const bytes = await readFile(pcm), found = analyzeSong(new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + Math.floor(bytes.length / 4) * 4)), 11025, { duration: whole }); if (found.downbeats?.length) beat = found; }
   catch (error) { signal?.throwIfAborted(); /* (a video without a sound is followed as fast as it is) */ }
-  const pace = paceOf(bpm, beat?.bpm), bars = beat?.downbeats || [0], made = {}; let at = bars[0];
+  const pace = paceOf(bpm, beat?.bpm), bars = (beat?.downbeats || []).filter(bar => bar >= first && bar < seconds), begin = use ? first : bars[0] ?? 0, made = {}; let at = begin;
   for (const [n, cut] of cuts.entries()) {
-    const long = askedSeconds(cut), need = Math.min(seconds, long * pace); if (at + need > seconds + .05) at = Math.min(bars[0], Math.max(0, seconds - need));
+    const long = askedSeconds(cut), need = Math.min(seconds - first, long * pace); if (at + need > seconds + .05) at = Math.min(begin, Math.max(first, seconds - need));
     const out = `${folder}/dance-${n}.mp4`; await runFfmpeg(ffmpegPath, ['-y', '-ss', String(at), '-i', input, '-t', String(need / pace), '-an', '-vf', `setpts=PTS/${pace},fps=${FPS}`, '-c:v', 'libx264', '-crf', '16', '-pix_fmt', 'yuv420p', out], { signal });
     made[cut.id] = await keep(out); const next = at + cutFrames(cut) / FPS * pace; at = bars.reduce((best, bar) => Math.abs(bar - next) < Math.abs(best - next) ? bar : best, next + 99); if (at > seconds) at = next;
   }

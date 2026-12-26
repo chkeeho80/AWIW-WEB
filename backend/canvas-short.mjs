@@ -6,7 +6,8 @@ import { cutFrames, fitCuts, settled, songSpan, timed } from '../shared/canvas-m
 import { cleanSongs, cutsOnSong, planOnSong, sameSong, songCards, songOps, songPlanPrompt, SHORTEST, SONGS, songsPrompt, songWordRules } from './canvas-mv.mjs';
 import { chosenTake } from './canvas-direct.mjs';
 import { spoken } from '../shared/spoken-lines.js';
-import { kindOf } from '../shared/canvas-direct.js';
+import { kindOf, wornIn } from '../shared/canvas-direct.js';
+import { canvasRecipe } from '../shared/canvas-recipes.js';
 
 const fail = (statusCode, message, code) => Object.assign(new Error(message), { statusCode, ...(code ? { code } : {}) });
 const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), short = (value, most) => typeof value === 'string' ? value.trim().slice(0, most) : '';
@@ -140,7 +141,7 @@ const WORD_RULES = [
   'What the cuts before showed still holds: someone who left a place comes out of its door or has it behind them and goes away from it — say from where to where, seen from here; what was put down is still there.',
   'A line stands exactly as given, in double quotes, right after who says it, in which language and how: He says in Korean, low and close to laughing: "…". When two people are in the cut, call each by the name of their material.',
   'Rain, snow, steam and smoke are said in the video\'s prompt, as movement; never in the picture of a place.',
-  '"person": one plain sentence or two on age, face, hair and bearing; no clothes, no scene. "clothes": the garments alone, whole, laid out neatly on a plain light ground, seen from above; nobody wears them. "place": the empty place, nobody in it, wide enough to see where things stand, with its light and hour; the picture is wider than high. "thing": the thing alone on a plain ground.',
+  '"person": one plain sentence or two on age, face, hair and bearing; no clothes, no scene. "clothes": only the garments and shoes one after another, each with its cut, colour and material (a pattern only where the tell names one; shoes of one colour, their sides smooth), as a list with commas and nothing else: the words that lay them out alone are added. "place": the empty place, nobody in it, wide enough to see where things stand, with its light and hour; the picture is wider than high. "thing": the thing alone on a plain ground.',
 ];
 /** What three pictures of one place are to be: three real choices, whatever is chosen the cuts still fit. */
 const LOOKS_RULE = 'A place is written three times, for the person to choose from: three plainly different places at first sight — another kind of building or room, another age, other materials and colours, another light — and never one place in other words. Whatever the cuts need is in all three and stands in the same part of the picture, so that every cut fits whichever is chosen; so a cut\'s prompt names of its place only what all three have.';
@@ -165,6 +166,8 @@ export function wordsPrompt({ short: { title, story, materials, cuts, ...more },
     `Cuts in order (source data): ${JSON.stringify(cuts.map((cut, at) => ({ ...(mv ? onSong[at] : { id: cut.id }), seconds: Math.round(cut.seconds * 10) / 10, what: cut.what, ...(cut.line ? { line: cut.line, ...(cut.who ? { who: name(cut.who) } : {}) } : {}), sees: cut.uses.map(name) })))}`,
   ].filter(Boolean).join('\n\n');
 }
+/** The picture of clothes is made as the clothes card makes it: a video that wears them is then told garment by garment what they are (wornIn). */
+export const clothesAlone = garments => wornIn(garments) ? garments : canvasRecipe('outfit').prompt.replace('[which clothes]', () => garments.trim().replace(/[\s.]+$/, '')).replace('the whole garment in view', 'each piece once, whole and beside the others');
 /** The direction with the person's line in it, exactly as they wrote it, whatever became of it on the way. */
 export function heldLine(prompt, cut, name) {
   if (!cut.line) return prompt; const said = spoken(prompt).lines; if (said.length === 1 && said[0].line === cut.line) return prompt;
@@ -295,7 +298,7 @@ export function createCanvasShorts(on) {
     const { short, songs } = on.owned(id), answer = readJson(await on.consult(short.by, wordsPrompt({ short, made, lessons: on.lessons(), song: songs?.[short.song] }), [], signal)); signal.throwIfAborted();
     if (!answer) throw fail(502, 'The AI could not write the direction. The cards hold your own words.', 'canvas_short_words');
     const looks = Object.fromEntries(made.filter(row => isLooks(answer.materials?.[row.id])).map(row => [short.cards[row.id], answer.materials[row.id].map(short_)]));
-    const written = [...made.map(row => [row, [answer.materials?.[row.id]].flat()[0]]), ...short.cuts.map(cut => [cut, answer.cuts?.[cut.id]])].filter(([, prompt]) => typeof prompt === 'string' && prompt.trim());
+    const written = [...made.map(row => [row, [answer.materials?.[row.id]].flat()[0]]), ...short.cuts.map(cut => [cut, answer.cuts?.[cut.id]])].filter(([, prompt]) => typeof prompt === 'string' && prompt.trim()).map(([row, prompt]) => [row, row.kind === 'clothes' ? clothesAlone(prompt) : prompt]);
     // (What the person changed on a card meanwhile stays theirs.)
     await on.update(id, next => { for (const [row, prompt] of written) { const card = next.nodes.find(one => one.id === short.cards[row.id]), before = row.what === undefined ? materialWords(row) : cutWords(row);
       if (card?.settings?.prompt !== before) continue; card.settings = { ...card.settings, prompt: heldLine(short_(prompt), row, short.materials.find(one => one.id === row.who)?.name) };

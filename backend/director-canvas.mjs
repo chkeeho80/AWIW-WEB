@@ -21,7 +21,7 @@ import { lineLanguage } from '../shared/spoken-lines.js';
 import { createCanvasShorts } from './canvas-short.mjs';
 import { danceStretches } from './canvas-mv.mjs';
 import { isSong } from '../shared/canvas-short.js';
-import { cleanDirectNode, cleanDirectWire, createDirectMaking, madeRows, takesInUse, takesPassed, dropTakes, chooseTake, chosenTake, backToTake, keepTakes } from './canvas-direct.mjs';
+import { cleanDirectNode, cleanDirectWire, createDirectMaking, madeRows, takesInUse, takesPassed, dropTakes, chooseTake, chosenTake, backToTake, keepTakes, useOf } from './canvas-direct.mjs';
 import { describeDirect, putSteps, readSteps } from './canvas-direct-steps.mjs';
 import { createCardEnglish } from './canvas-direct-english.mjs';
 import { shortsCut, shortsShot, shortsAside, canvasSceneLike, canvasOnce, CANVAS_PRESET_VIDEO_TAKES, CANVAS_PRESET_PICTURE_TAKES, CANVAS_PRESET_FACE_TRIES } from './director-canvas-presets.mjs';
@@ -3161,7 +3161,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   // A short planned and made on a canvas of cards made by hand (canvas-short.mjs).
   const shorts = createCanvasShorts({ owned, update, apply, run, stop, making: (id, nodeId) => making(id, nodeId), pollMs, lessons: () => lessonList, consult: (who, prompt, pictures, signal) => asks.think(who, prompt, pictures, signal), writing: id => asks.brief(id).running.length > 0, ask: (id, body) => asks.start(id, body), choose: (board, body) => direct.choose(board, body), measure: (id, nodeId, signal) => measure(id, nodeId, signal),
     dance: async (board, nodeId, cuts, bpm) => { const item = canvasMedia(board, board.nodes.find(row => row.id === nodeId)); if (item?.kind !== 'video') return {};
-      return (await fromVideo(board, item, 'done.txt', async (ffmpeg, input, output) => { const made = await danceStretches({ ffmpegPath: ffmpeg, input, folder: dirname(output), cuts, bpm, keep: async path => (await keepFile(board.id, await readFile(path), 'video/mp4', 'Dance.mp4')).fileId }); await writeFile(output, 'done'); return { made }; })).made; },
+      return (await fromVideo(board, item, 'done.txt', async (ffmpeg, input, output) => { const made = await danceStretches({ ffmpegPath: ffmpeg, input, folder: dirname(output), cuts, bpm, use: useOf(board, board.nodes.find(row => row.id === nodeId)), keep: async path => (await keepFile(board.id, await readFile(path), 'video/mp4', 'Dance.mp4')).fileId }); await writeFile(output, 'done'); return { made }; })).made; },
     hear: async (board, nodeId, lines, signal) => { const item = canvasMedia(board, board.nodes.find(row => row.id === nodeId)); return item ? hear(board, item, lines, signal) : null; },
     lineTimes: (board, nodeId, lines, signal) => linesHeard(board, canvasMedia(board, board.nodes.find(row => row.id === nodeId)), lines, false, signal),
     // (The stretch that is used is what is looked at.)
