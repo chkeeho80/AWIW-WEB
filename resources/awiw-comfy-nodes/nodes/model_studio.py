@@ -232,6 +232,20 @@ def create_model_studio(api: Any) -> type:
                             "uses the concrete controls stored in this workflow."
                         ),
                     ),
+                    io.Float.Input(
+                        "shift",
+                        default=0.0,
+                        min=0.0,
+                        max=100.0,
+                        step=0.01,
+                        socketless=True,
+                        optional=True,
+                        advanced=True,
+                        tooltip=(
+                            "The shift of the steps, as ModelSamplingAuraFlow sets it. 0 leaves the model's own. "
+                            "A model family has one, so it is not kept with a preset."
+                        ),
+                    ),
                 ],
                 outputs=[
                     io.Model.Output("model"),
@@ -263,6 +277,11 @@ def create_model_studio(api: Any) -> type:
                 preset_id=preset_id,
                 preset_name=preset_name,
             )
+            if kwargs.get("shift"):
+                import nodes
+
+                shifted = nodes.NODE_CLASS_MAPPINGS["ModelSamplingAuraFlow"]().patch_aura(result[0], kwargs["shift"])
+                result = (*shifted, *result[1:])
             return io.NodeOutput(
                 *result,
                 ui={"model_studio_context": [context]},

@@ -20,8 +20,8 @@ export function cellsOf(rows, wanted) {
 /** Turns the prompt of one blended picture into the prompt that draws its cells. */
 export function blendCellsPrompt({ prompt, settings }, cells, run) {
   const rows = Object.entries(prompt), idOf = type => rows.find(([, node]) => node.class_type === type)?.[0];
-  const one = Object.fromEntries(['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'EmptyLatentStudio', 'SamplerStudio', 'VAEDecodeStudio', 'ModelSamplingAuraFlow']
-    .map(name => [name, idOf(name === 'ModelSamplingAuraFlow' ? name : PREFIX + name)]));
+  const one = Object.fromEntries(['ModelStudio', 'LoRAStudio', 'PromptEncoder', 'EmptyLatentStudio', 'SamplerStudio', 'VAEDecodeStudio']
+    .map(name => [name, idOf(PREFIX + name)]));
   const sampler = prompt[one.SamplerStudio].inputs, checkpoint = prompt[one.ModelStudio].inputs.source_kind === 'checkpoint';
   const { width, height, steps } = cellSize(settings);
   const kept = structuredClone(prompt), used = {};

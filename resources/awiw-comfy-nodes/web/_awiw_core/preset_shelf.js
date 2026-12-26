@@ -46,7 +46,7 @@ export async function forgetPreset(id) {
 
 
 export const ownPresets = () => shelf.own;
-/** The makers' presets whose files are here: the ones a sampler node can run, and the ones that only load. */
+/** The makers' presets whose files are here. */
 export const officialPresets = () => shelf.official.filter((preset) => preset.ready || preset.files.length);
 
 
@@ -84,7 +84,7 @@ export function presetValues(preset) {
         clipType: own.clipType || (checkpoint && !own.clips?.length ? "" : settings.clip_type ?? ""),
         vae: own.vae || (checkpoint ? "" : settings.vae_name ?? ""),
         steps: preset.steps ?? way?.steps, cfg: preset.cfg ?? way?.cfg,
-        sampler: preset.sampler || way?.sampler || "", scheduler: preset.scheduler || way?.scheduler || "",
+        shift: way?.shift ?? 0, sampler: preset.sampler || way?.sampler || "", scheduler: preset.scheduler || way?.scheduler || "",
         loras: own.loras ?? [],
     };
 }

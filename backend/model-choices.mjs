@@ -43,7 +43,9 @@ export function createModelChoices({ imageCatalog, videoCatalog, musicCatalog, l
       const row = files.get(name) || { name, recipes: [] }; row.recipes.push(recipe.id); files.set(name, row);
     }
     const makes = (id, checkpoint) => { const recipe = recipes.get(id), { steps, cfg, sampler, scheduler } = recipe?.defaults || {}; return { recipe: id, steps, cfg, ...(sampler ? { sampler, scheduler } : {}), checkpoint, ...(!recipe?.available || !recipe.defaultReady || recipe.setupRequired ? { why: 'not-ready', reason: recipe?.reason || recipe?.setupReason || '' } : {}) }; };
-    const items = [...files.values()].filter(row => !SOLID.test(stem(row.name))).map(({ name, recipes: takes }) => {
+    // (The second model of a way that needs two makes nothing by itself.)
+    const second = new Set(catalog.recipes.map(recipe => recipe.secondModel).filter(Boolean).map(key));
+    const items = [...files.values()].filter(row => !SOLID.test(stem(row.name)) && !second.has(key(row.name))).map(({ name, recipes: takes }) => {
       const look = shown(name, find(name)), standard = takes.find(id => key(recipes.get(id).modelFields?.modelName?.selected) === key(name));
       const own = standard || FAMILY_RECIPES[look.group]?.[look.code], id = takes.includes(own) ? own : '';
       return { id: 'file:' + name.replaceAll('\\', '/'), ...told(look), ...usual(recipes.get(standard)), standard: Boolean(standard), ...(id ? makes(id, Boolean(recipes.get(id).modelSelection)) : look.code && look.code !== 'OTHER' ? { why: 'no-way' } : { why: 'unknown-family', ways: takes }) };

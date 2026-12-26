@@ -9,10 +9,7 @@ const MODEL_SHELF = {
     own: (preset) => preset.profile === undefined,
     same: (now, preset) => sameValues(now, presetValues(preset)),
     detail: (preset) => `${preset.steps} steps`,
-    groups() {
-        const official = officialPresets();
-        return [["Mine", ownPresets()], ["Official", official.filter((preset) => !preset.later)], ["Loads here, cannot be sampled yet", official.filter((preset) => preset.later)]];
-    },
+    groups: () => [["Mine", ownPresets()], ["Official", officialPresets()]],
     empty: "No model of a known family is here yet.",
 };
 

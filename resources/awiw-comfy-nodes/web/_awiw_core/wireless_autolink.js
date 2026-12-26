@@ -32,6 +32,9 @@ export const NODE_IDS = Object.freeze({
     seedMemory: "Anythingwhatiwant_SeedMemory",
 });
 
+/** The names a node takes its model by, in the order they are followed back to the loader. */
+export const MODEL_INPUTS = Object.freeze(["model", "model_in", "base_model", "unet", "diffusion_model"]);
+
 const PROVIDER_COMPONENT_ROLES = Object.freeze({
     [NODE_IDS.modelStudio]: "model-studio",
     [NODE_IDS.loraStudio]: "lora-studio",
@@ -1661,6 +1664,21 @@ export class WirelessAutoLinkAmbiguityError extends Error {
 }
 
 
+/** A second model belongs to its first: a sampler takes the one of the very Model Studio its own model comes from. */
+function secondModelLink(output, samplerLocator) {
+    let locator = String(samplerLocator);
+    for (let hops = 0; hops < 32; hops += 1) {
+        const link = MODEL_INPUTS.map((name) => output[locator]?.inputs?.[name]).find((value) => isPromptLink(value, output));
+        if (!link) return null;
+        locator = String(link[0]);
+        const { inputs } = output[locator];
+        if (classType(output[locator]) !== NODE_IDS.modelStudio) continue;
+        return link[1] === 0 && inputs?.source_kind === "diffusion" && inputs.secondary_diffusion_name ? [locator, 3] : null;
+    }
+    return null;
+}
+
+
 export function patchWirelessInputs(prompt, queueOptions = {}) {
     const output = prompt?.output;
     if (!output || typeof output !== "object") {
@@ -1914,6 +1932,15 @@ export function patchWirelessInputs(prompt, queueOptions = {}) {
                 });
             }
         }
+    }
+
+    for (const target of targets) {
+        if (!isSamplerStudioNodeId(classType(workingOutput[target]))
+            || targetInputHasExplicitLink(prompt, workingOutput, target, "unconditional_model", lookup)) continue;
+        const link = secondModelLink(workingOutput, target);
+        if (!link) continue;
+        workingOutput[target].inputs.unconditional_model = link;
+        links.push(Object.freeze({ source: link[0], output: link[1], target: String(target), input: "unconditional_model" }));
     }
 
     const anyValueToTextLocators = Object.entries(workingOutput)

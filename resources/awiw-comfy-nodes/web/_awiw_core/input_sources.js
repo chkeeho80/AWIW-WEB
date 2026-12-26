@@ -1,13 +1,14 @@
 import { currentImageSelection, selectedImageSource, sortedImageSources } from "./image_source_picker.js";
 import { indexLiveGraph } from "./live_graph.js";
 import { resolvedModelSource, sortedModelSources } from "./model_source_picker.js";
-import { typeOf, widgetOf } from "./preset_flow.js";
+import { modelPath, typeOf, widgetOf } from "./preset_flow.js";
 import { AWIW_WIRELESS_RULES, NODE_IDS, resolveGraphInputOrigin, wirelessProviderOutput } from "./wireless_autolink.js";
 import { currentWirelessSelections, wirelessProviderChoices } from "./wireless_selection.js";
 
 // Without a wire an input says where it will take its value from: "model · Model Studio".
 
 const MARK = " · ";
+const SECOND_MODEL = "unconditional_model";
 const slotOf = (node, name) => node.inputs?.find((slot) => slot.name === name);
 const wired = (node, name) => slotOf(node, name)?.link != null;
 
@@ -35,6 +36,11 @@ export function sourceOf(node, name, app) {
             .filter((record) => typeOf(node) !== NODE_IDS.loraStudio || typeOf(record.node) !== NODE_IDS.loraStudio);
         const { status, record, candidates } = resolvedModelSource(node, records, app);
         return { node: record?.node, count: status === "ambiguous" ? candidates.length : 0, lost: status === "missing-selection" };
+    }
+    if (name === SECOND_MODEL) {
+        const { node: studio, output } = modelPath(node, app).at(-1) ?? {}, value = (widget) => widgetOf(studio, widget)?.value;
+        const has = studio && typeOf(studio) === NODE_IDS.modelStudio && output === 0 && value("source_kind") === "diffusion" && value("secondary_diffusion_name");
+        return has ? { node: studio } : {};
     }
     const rules = AWIW_WIRELESS_RULES[typeOf(node)]?.[name] ?? [];
     if (!rules.length || closed(node, name)) return {};
@@ -65,7 +71,7 @@ export const originOf = (node, name, app) => wired(node, name) ? resolveGraphInp
 
 export function labelInputs(node, app) {
     let changed = false;
-    for (const name of Object.keys(AWIW_WIRELESS_RULES[typeOf(node)] ?? {})) {
+    for (const name of [...Object.keys(AWIW_WIRELESS_RULES[typeOf(node)] ?? {}), SECOND_MODEL]) {
         const input = slotOf(node, name);
         // A name a person gave the input stays.
         if (!input || (input.label && input.label !== name && !input.label.startsWith(name + MARK))) continue;

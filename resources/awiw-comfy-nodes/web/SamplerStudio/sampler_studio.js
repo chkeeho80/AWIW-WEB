@@ -2,15 +2,17 @@ import { app } from "/scripts/app.js";
 import { element, setNativeWidgetValue } from "../_awiw_core/dom.js";
 import { labelInputs } from "../_awiw_core/input_sources.js";
 import { addRow, button, fitHeight, icon, setAdvanced, showWidget } from "../_awiw_core/native_look.js";
-import { changeGraph, modelFile, modelPath, reportChanges, typeOf, watchFlow, widgetOf } from "../_awiw_core/preset_flow.js";
+import { changeGraph, modelPath, reportChanges, typeOf, watchFlow, widgetOf } from "../_awiw_core/preset_flow.js";
 import { mountPresetRow } from "../_awiw_core/preset_row.js";
-import { findPreset, loadShelf, presetValues, wayOf } from "../_awiw_core/preset_shelf.js";
+import { findPreset, loadShelf, presetValues } from "../_awiw_core/preset_shelf.js";
 import { readV3LastSeed, resolveV3SeedSource, storeV3LastSeed, V3_SEED_SOURCE_CHANGE_EVENT } from "../_awiw_core/v3_seed.js";
 import { NODE_IDS } from "../_awiw_core/wireless_autolink.js";
 
 
 export const NODE_ID = NODE_IDS.samplerStudio;
 const VALUES = { steps: "steps", cfg: "cfg", sampler: "sampler_name", scheduler: "scheduler" };
+// What the official workflow of a model does beside its steps, told where its schedule is chosen (IDEOGRAM4_SCHEDULES in the node).
+const WAYS = Object.fromEntries(["ideogram4", "ideogram4_quality", "ideogram4_turbo"].map((name) => [name, "Last 30% at CFG 3, negative text not used."]));
 const STATES = new WeakMap();
 const get = (node, name) => widgetOf(node, name)?.value;
 const first = (output, name) => [(output?.ui ?? output)?.[name]].flat()[0];
@@ -45,15 +47,15 @@ function draw(state) {
     const path = modelPath(node, app), last = path.at(-1);
     const follows = last && typeOf(last.node) === NODE_IDS.modelStudio && last.output === 0;
     const auto = get(node, "mode") === "auto", seed = resolveV3SeedSource(node, NODE_ID, app), local = seed.kind === "local";
-    const control = seedControl(node);
+    const control = seedControl(node), wired = node.inputs?.some((slot) => slot.name === "sigmas" && slot.link != null);
 
     showWidget(row.widget, !follows && !auto);
     row.draw();
     // "auto" is only on nodes made before presets filled these fields; a new one is always custom.
     if (w("mode")?.options) w("mode").options.values = ["custom", "auto"];
     showWidget(w("mode"), auto, "values");
-    for (const name of Object.values(VALUES)) showWidget(w(name), !auto, name);
-    showWidget(w("denoise"), !auto, "denoise");
+    // The steps of a scheduler node take the place of the ones here.
+    for (const name of [...Object.values(VALUES), "denoise"]) showWidget(w(name), !auto && !(wired && ["steps", "scheduler", "denoise"].includes(name)), name);
     showWidget(w("seed_value"), local, "seed");
     showWidget(control, local);
     showWidget(w("preset"), false);
@@ -63,12 +65,14 @@ function draw(state) {
     setAdvanced(w("preview_enabled"), true);
 
     const was = local && control?.value !== "fixed" ? readV3LastSeed(node) : null, usable = was && was.source === "local";
-    const chosen = follows ? null : findPreset(get(node, "preset")), way = wayOf(modelFile(node, app)) ?? wayOf(chosen?.primary) ?? chosen;
-    const cannot = !auto && way?.later === true;
-    foot.root.replaceChildren(...(usable ? [state.last] : []), ...(cannot ? [element("p", "awiw-note", "This sampler cannot run it yet.")] : []));
+    // Model Studio sets a family's shift by itself; behind another loader ComfyUI's own node has to.
+    const chosen = follows || auto ? null : findPreset(get(node, "preset")), shift = chosen ? presetValues(chosen).shift : 0;
+    const way = auto || wired ? "" : WAYS[get(node, "scheduler")]
+        ?? (shift && !path.some((step) => typeOf(step.node).startsWith("ModelSampling")) ? `Put ModelSamplingAuraFlow before it, shift ${shift}.` : "");
+    foot.root.replaceChildren(...(usable ? [state.last] : []), ...(way ? [element("p", "awiw-note plain", way)] : []));
     if (usable) state.last.querySelector(".v").textContent = String(was.value);
     for (const note of foot.root.querySelectorAll("p")) note.style.margin = "0";
-    state.height = (usable ? 24 : 0) + (cannot ? 22 : 0);
+    state.height = (usable ? 24 : 0) + (way ? 22 : 0);
     showWidget(foot.widget, state.height > 0);
     labelInputs(node, app);
     fitHeight(node);

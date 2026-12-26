@@ -4,7 +4,7 @@ ComfyUI 기본 KSampler의 샘플링 경로를 그대로 쓰는 샘플러 노드
 모양과 조작은 기본 노드와 같습니다.
 
 - 노드 위치: `Add Node > Anythingwhatiwant > Sampling > Sampler Studio`
-- 입력: `model`, `positive`, `negative`, `latent_image`, 선택형 `seed`
+- 입력: `model`, `positive`, `negative`, `latent_image`, 선택형 `seed`, `unconditional_model`, `sigmas`
 - 출력: `latent`
 
 ## 값
@@ -16,8 +16,28 @@ steps, cfg, sampler_name, scheduler, denoise를 노드에 그대로 적습니다
   함께 바뀝니다. 이 노드에는 preset 줄이 나오지 않습니다.
 - **다른 로더와 함께 쓸 때**: 이 노드에 preset 줄이 나옵니다. 고르기만 할 수 있고
   새 프리셋은 Model Studio에서 만듭니다.
-- Chroma, FLUX.2 Klein, Ideogram 4는 따로 정해진 샘플링 방식이 필요합니다. 이 노드로는
-  아직 만들 수 없으므로 `This sampler cannot run it yet.`이 표시됩니다.
+
+## KSampler에 없는 스케줄
+
+scheduler 목록에는 ComfyUI가 별도 노드로 두는 스케줄도 있습니다. 그림 크기는 latent에서
+읽습니다. 이 노드들이 없는 ComfyUI에서는 목록에 나오지 않습니다.
+
+| scheduler | 같은 ComfyUI 노드 | 공식 값 |
+| --- | --- | --- |
+| `flux2` | Flux2Scheduler | Klein 증류판 4스텝·CFG 1, base 20스텝·CFG 5 |
+| `ideogram4` | Ideogram4Scheduler (mu 0, std 1.75) | 20스텝·CFG 7 |
+| `ideogram4_quality` | Ideogram4Scheduler (mu 0, std 1.5) | 48스텝·CFG 7 |
+| `ideogram4_turbo` | Ideogram4Scheduler (mu 0.5, std 1.75) | 12스텝·CFG 7 |
+| `ideogram4_6` | Ideogram4Scheduler (mu 1.25, std 2.25, alpha 0.25) | 12스텝·CFG 1 |
+
+`ideogram4` 셋은 공식 워크플로처럼 마지막 30%를 CFG 3으로 만들고 네거티브 글을 쓰지 않습니다.
+고르면 노드에 그렇게 표시됩니다.
+
+- `unconditional_model`: 네거티브 쪽을 맡는 두 번째 모델입니다. 선이 없으면 이 샘플러의 모델이
+  나온 바로 그 Model Studio의 두 번째 모델을 저절로 받습니다. 두 번째 모델이 없으면 비어 있습니다.
+- `sigmas`: 다른 스케줄러 노드의 스텝을 씁니다. 연결하면 steps, scheduler, denoise 줄이 사라집니다.
+- Chroma와 Qwen Image처럼 shift가 정해진 모델은 Model Studio가 맞춥니다. 다른 로더를 쓰면
+  `ModelSamplingAuraFlow`를 앞에 두라는 안내가 표시됩니다.
 
 프리셋 보관함과 공식 프리셋의 출처는 [Model Studio](model_studio.md)에 있습니다.
 

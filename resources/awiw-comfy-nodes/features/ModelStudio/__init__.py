@@ -133,6 +133,16 @@ def _exact_filename_patterns(*filenames: str) -> list[str]:
     ]
 
 
+# Both of FLUX.2 Klein 9B's models read their words with this one, in full or in the smaller file its workflow names.
+FLUX2_KLEIN_9B_CLIP = {
+    "mode": "single",
+    "type": "flux2",
+    "encoders": [{
+        "patterns": ["*qwen_3_8b.safetensors", "*qwen_3_8b_fp8mixed.safetensors"],
+        "pattern_groups": [["*qwen_3_8b.safetensors"], ["*qwen_3_8b_fp8mixed.safetensors"]],
+    }],
+}
+
 BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
     *(
         {
@@ -219,7 +229,7 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
         },
         "vae": {
             "mode": "external",
-            "patterns": ["*diffusion_pytorch_model.safetensors"],
+            "patterns": ["ae.safetensors", "*/ae.safetensors", "*\\ae.safetensors"],
         },
         "description": "Chroma diffusion-model candidates with an external encoder and VAE.",
     },
@@ -253,20 +263,36 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
         "source_kind": "diffusion",
         "model": {
             "asset": "diffusion_models",
-            "patterns": ["*flux2klein_9b.safetensors", "*flux2-klein-9b.safetensors"],
-        },
-        "clip": {
-            "mode": "single",
-            "type": "flux2",
-            "encoders": [
-                {"patterns": ["*qwen_3_8b.safetensors"]},
+            "patterns": [
+                "*flux2klein_9b.safetensors",
+                "*flux2-klein-9b.safetensors",
+                *_exact_filename_patterns("flux-2-klein-9b.safetensors", "flux-2-klein-9b-fp8.safetensors"),
             ],
         },
+        "clip": FLUX2_KLEIN_9B_CLIP,
         "vae": {
             "mode": "external",
             "patterns": ["*flux2-vae.safetensors"],
         },
-        "description": "Flux.2 Klein 9B with its Qwen 3 8B encoder and Flux.2 VAE.",
+        "description": "Flux.2 Klein 9B (distilled, 4 steps) with its Qwen 3 8B encoder and Flux.2 VAE.",
+    },
+    {
+        "id": "builtin:flux2-klein-9b-base",
+        "name": "Flux.2 Klein 9B Base",
+        "family_hint": "Flux.2",
+        "source_kind": "diffusion",
+        "model": {
+            "asset": "diffusion_models",
+            "patterns": _exact_filename_patterns(
+                "flux-2-klein-base-9b.safetensors", "flux-2-klein-base-9b-fp8.safetensors"
+            ),
+        },
+        "clip": FLUX2_KLEIN_9B_CLIP,
+        "vae": {
+            "mode": "external",
+            "patterns": ["*flux2-vae.safetensors"],
+        },
+        "description": "Flux.2 Klein 9B before distillation, with its Qwen 3 8B encoder and Flux.2 VAE.",
     },
     {
         "id": "builtin:flux3-image-klein",
@@ -450,14 +476,25 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
         "source_kind": "diffusion",
         "model": {
             "asset": "diffusion_models",
-            "patterns": _exact_filename_patterns("ideogram4_fp8_scaled.safetensors"),
+            "patterns": _exact_filename_patterns(
+                "ideogram4_fp8_scaled.safetensors", "ideogram4_int8_convrot.safetensors"
+            ),
+            "pattern_groups": [
+                _exact_filename_patterns("ideogram4_fp8_scaled.safetensors"),
+                _exact_filename_patterns("ideogram4_int8_convrot.safetensors"),
+            ],
         },
         "secondary_model": {
             "asset": "diffusion_models",
             "role": "unconditional",
             "patterns": _exact_filename_patterns(
-                "ideogram4_unconditional_fp8_scaled.safetensors"
+                "ideogram4_unconditional_fp8_scaled.safetensors",
+                "ideogram4_unconditional_int8_convrot.safetensors",
             ),
+            "pattern_groups": [
+                _exact_filename_patterns("ideogram4_unconditional_fp8_scaled.safetensors"),
+                _exact_filename_patterns("ideogram4_unconditional_int8_convrot.safetensors"),
+            ],
         },
         "clip": {
             "mode": "single",
@@ -479,6 +516,35 @@ BUILTIN_PROFILE_SPECS: tuple[dict[str, Any], ...] = (
             "diffusion models; use ComfyUI's native dual-model "
             "Ideogram sampling path."
         ),
+    },
+    {
+        "id": "builtin:ideogram4.6",
+        "name": "Ideogram 4.6",
+        "family_hint": "Ideogram 4",
+        "source_kind": "diffusion",
+        "model": {
+            "asset": "diffusion_models",
+            "patterns": _exact_filename_patterns("ideogram_4.6_int8_convrot.safetensors"),
+        },
+        "clip": {
+            "mode": "single",
+            "type": "ideogram4",
+            "encoders": [{
+                "patterns": _exact_filename_patterns(
+                    "qwen3vl_8b_int8_convrot.safetensors",
+                    "qwen3vl_8b_fp8_scaled.safetensors",
+                ),
+                "pattern_groups": [
+                    _exact_filename_patterns("qwen3vl_8b_int8_convrot.safetensors"),
+                    _exact_filename_patterns("qwen3vl_8b_fp8_scaled.safetensors"),
+                ],
+            }],
+        },
+        "vae": {
+            "mode": "external",
+            "patterns": _exact_filename_patterns("flux2-vae.safetensors"),
+        },
+        "description": "Official Ideogram 4.6 bundle: one diffusion model, 12 steps without guidance.",
     },
 )
 
@@ -524,7 +590,7 @@ def _asset_basename(value: str) -> str:
 
 
 def _requires_secondary_diffusion(diffusion_name: str) -> bool:
-    return _asset_basename(diffusion_name) == "ideogram4_fp8_scaled.safetensors"
+    return _asset_basename(diffusion_name) in ("ideogram4_fp8_scaled.safetensors", "ideogram4_int8_convrot.safetensors")
 
 
 @_catalog_read_scope()
@@ -863,7 +929,7 @@ def _profile_snapshot(spec: dict[str, Any], assets: dict[str, list[str]]) -> dic
     secondary_spec = spec.get("secondary_model")
     secondary_state = (
         _candidate_state(
-            secondary_spec["patterns"], assets[secondary_spec["asset"]]
+            secondary_spec["patterns"], assets[secondary_spec["asset"]], secondary_spec.get("pattern_groups")
         )
         if isinstance(secondary_spec, dict)
         else {

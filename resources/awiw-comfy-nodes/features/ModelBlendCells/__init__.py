@@ -11,6 +11,11 @@ import os
 from pathlib import Path
 import re
 
+try:
+    from ..SamplerStudio import sample_latent
+except ImportError:  # Loaded by itself in tests.
+    from features.SamplerStudio import sample_latent
+
 PARTS = 10
 MAX_CELLS = 66
 STEP_ASIDE = 2**30
@@ -147,13 +152,12 @@ def draw_cells(model, others, positive, negative, vae, latent, cells, run, seed,
     samples = comfy.sample.fix_empty_latent_channels(
         model, latent["samples"], latent.get("downscale_ratio_spacial"), latent.get("downscale_ratio_temporal"))
     noise = comfy.sample.prepare_noise(samples, seed)
+    settings = {"steps": steps, "cfg": cfg, "sampler_name": sampler_name, "scheduler": scheduler, "denoise": 1.0}
     progress, blended = comfy.utils.ProgressBar(len(cells)), BlendedModel(model, others)
 
     def draw(cell):
         blended.stand_at(cell)
-        return comfy.sample.sample(
-            blended.model, noise, steps, cfg, sampler_name, scheduler, positive, negative, samples,
-            disable_pbar=True, seed=seed)
+        return sample_latent(blended.model, noise, samples, positive, negative, settings, seed, disable_pbar=True)
 
     try:
         for index, cell in enumerate(cells):

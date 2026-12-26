@@ -2,7 +2,7 @@
   "contract_version": 19,
   "description": "Validation-only snapshot of the node-only Anythingwhatiwant pack and persisted workflow contracts.",
   "pack": {
-    "version": "0.1.15",
+    "version": "0.1.16",
     "python_entry": "__init__.py",
     "web_directory": "./web",
     "registration": {
@@ -648,7 +648,9 @@
               },
               "preset_name": "STRING"
             },
-            "optional": {},
+            "optional": {
+              "shift": "FLOAT"
+            },
             "hidden": {},
             "socketless": [
               "preset_id",
@@ -666,7 +668,8 @@
               "context_channel",
               "custom_channel",
               "secondary_diffusion_name",
-              "preset_name"
+              "preset_name",
+              "shift"
             ],
             "force_input": [],
             "advanced": [
@@ -676,7 +679,8 @@
               "context_channel",
               "custom_channel",
               "secondary_diffusion_name",
-              "preset_name"
+              "preset_name",
+              "shift"
             ]
           },
           "outputs": {
@@ -1716,7 +1720,9 @@
               "preset_name": "STRING"
             },
             "optional": {
-              "seed": "INT"
+              "seed": "INT",
+              "unconditional_model": "MODEL",
+              "sigmas": "SIGMAS"
             },
             "hidden": {
               "extra_pnginfo": "EXTRA_PNGINFO",

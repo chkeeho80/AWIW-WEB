@@ -6,7 +6,7 @@ import { OFFICIAL_PRESETS } from '../resources/awiw-comfy-nodes/web/_awiw_core/o
 
 /** How a model of one family is made, by the folder the library keeps it in and its family there: as the makers' presets say. */
 export const FAMILY_RECIPES = Object.freeze(Object.fromEntries(['checkpoints', 'diffusion'].map(group => [group,
-  Object.freeze(Object.fromEntries(OFFICIAL_PRESETS.filter(row => row.group === group && !row.later).flatMap(row => (row.folders || []).map(family => [family, row.id]))))])));
+  Object.freeze(Object.fromEntries(OFFICIAL_PRESETS.filter(row => row.group === group).flatMap(row => (row.folders || []).map(family => [family, row.id]))))])));
 export const PICTURE_RECIPE = 'krea2-turbo', SONG_RECIPE = 'yue2', SOUND_RECIPE = 'stable-audio-3-sfx';
 /** The way a video is made in, as a card writes it, and its model's recipe. */
 export const VIDEO_WAYS = Object.freeze({ 'fasth3-omni': 'reference', 'minimax-h3': 'image' });

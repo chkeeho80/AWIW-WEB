@@ -40,7 +40,7 @@ function filesOf(values) {
         source_kind: values.source, checkpoint_name: checkpoint ? values.primary : "", diffusion_name: checkpoint ? "" : values.primary,
         secondary_diffusion_name: values.second,
         clip_mode: clips.length > 1 ? "dual" : clips.length ? "single" : EMBEDDED, clip_name1: clips[0] ?? "", clip_name2: clips[1] ?? "",
-        ...(values.clipType ? { clip_type: values.clipType } : {}),
+        ...(values.clipType ? { clip_type: values.clipType } : {}), shift: values.shift,
         vae_mode: vae ? "external" : EMBEDDED, vae_name: vae,
     };
 }
@@ -108,10 +108,13 @@ function chooseModel(state, file) {
         // unless it is of the other kind: then the text encoder and VAE of the one before cannot stay.
         if (state.row.naming && way) {
             const now = standing(node), sameFamily = wayOf(state.primary) === way;
-            fill(state, { ...now, ...files, source: kind, primary: file, second: way.settings?.secondary_diffusion_name ?? "", steps: way.steps, cfg: way.cfg,
+            fill(state, { ...now, ...files, source: kind, primary: file, second: way.settings?.secondary_diffusion_name ?? "", shift: way.shift ?? 0, steps: way.steps, cfg: way.cfg,
                 sampler: way.sampler, scheduler: way.scheduler, loras: sameFamily ? now.loras ?? [] : [] });
         } else if (kind !== was) {
-            write(node, filesOf({ ...files, source: kind, primary: file, second: "" }));
+            write(node, filesOf({ ...files, source: kind, primary: file, second: "", shift: way?.shift ?? 0 }));
+        } else if (way && way !== wayOf(state.primary)) {
+            // The shift is the family's own: the one before would spoil another family's pictures.
+            write(node, { shift: way.shift ?? 0 });
         }
     });
 }
@@ -170,6 +173,8 @@ function arrange(state) {
     showWidget(w("secondary_diffusion_name"), !checkpoint, "second model");
     setAdvanced(w("clip_name2"), clip !== "dual");
     setAdvanced(w("secondary_diffusion_name"), !get(node, "secondary_diffusion_name"));
+    showWidget(w("shift"), true, "shift");
+    setAdvanced(w("shift"), !get(node, "shift"));
     showWidget(w("weight_dtype"), !checkpoint, "weight_dtype");
     showWidget(w("clip_type"), clip !== EMBEDDED, "clip_type");
     showWidget(w("clip_device"), clip !== EMBEDDED, "clip_device");
@@ -212,6 +217,7 @@ export function install(node) {
     on("vae_name", chooseVae);
     on("context_channel", arrange);
     on("secondary_diffusion_name", arrange);
+    on("shift", arrange);
     reportChanges(node, node.widgets.filter((widget) => widget !== state.row.widget));
     const { onConfigure } = node;
     node.onConfigure = function (...args) { const result = onConfigure?.apply(this, args); arrange(state); return result; };

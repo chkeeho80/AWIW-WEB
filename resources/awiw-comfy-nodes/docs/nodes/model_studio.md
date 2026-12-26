@@ -70,9 +70,13 @@ copies of the same preferred variant stays ambiguous and no file is chosen for t
 person. After adding files, use ComfyUI's own refresh.
 
 Ideogram 4 resolves its primary and secondary diffusion models,
-`qwen3vl` encoder, and Flux 2 VAE as one bundle. The second model output must
-be used with ComfyUI's native dual-model Ideogram sampling path; a regular
-single-model KSampler does not reproduce that official graph.
+`qwen3vl` encoder, and Flux 2 VAE as one bundle. Sampler Studio takes the second
+model by itself; a regular single-model KSampler does not reproduce that official
+graph.
+
+`shift` sets the shift of the steps as ComfyUI's `ModelSamplingAuraFlow` does; 0
+leaves the model's own. It belongs to the model family, so choosing a preset or a
+model of another family sets it, and a kept preset does not hold it.
 
 ## Kept presets and API
 

@@ -1,12 +1,11 @@
 import { indexLiveGraph, subscribeLiveGraphChanges } from "./live_graph.js";
 import { resolvedModelSource, sortedModelSources } from "./model_source_picker.js";
 import { PRESETS_CHANGE_EVENT } from "./preset_shelf.js";
-import { NODE_IDS, resolveGraphInputOrigin } from "./wireless_autolink.js";
+import { MODEL_INPUTS, NODE_IDS, resolveGraphInputOrigin } from "./wireless_autolink.js";
 import { WIRELESS_SELECTION_CHANGE_EVENT } from "./wireless_selection.js";
 
 // Which nodes stand after a Model Studio, by wire or without one. A preset is chosen there and fills all of them.
 
-const MODEL_INPUTS = ["model", "model_in", "base_model", "unet", "diffusion_model"];
 export const typeOf = (node) => String(node?.comfyClass ?? node?.type ?? "").trim();
 export const widgetOf = (node, name) => node?.widgets?.find((widget) => widget.name === name) ?? null;
 const valueOf = (node, ...names) => names.map((name) => widgetOf(node, name)?.value).find((value) => typeof value === "string" && value) ?? "";

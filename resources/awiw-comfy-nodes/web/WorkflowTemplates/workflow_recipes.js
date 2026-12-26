@@ -60,10 +60,28 @@ const DIFFUSION_RECIPES = Object.freeze([
     { id: "z-image-turbo", ...official("z-image-turbo"), name: "Z-Image Turbo", profileId: "builtin:z-image-turbo", folder: "ZImageTurbo",
         clipMode: "single", clipType: "lumina2",
         negativeMode: "zero_out", latentFamily: "sd3_flux1" },
+    { id: "chroma", ...official("chroma"), name: "Chroma", profileId: "builtin:chroma", folder: "Chroma",
+        clipMode: "single", clipType: "chroma",
+        negativeMode: "normal", latentFamily: "sd3_flux1" },
+    { id: "flux2-klein-9b", ...official("flux2-klein-9b"), name: "FLUX.2 Klein 9B", profileId: "builtin:flux2-klein-9b", folder: "Flux2Klein",
+        clipMode: "single", clipType: "flux2",
+        negativeMode: "zero_out", latentFamily: "flux2", latentMode: "manual" },
+    { id: "flux2-klein-9b-base", ...official("flux2-klein-9b-base"), name: "FLUX.2 Klein 9B Base", profileId: "builtin:flux2-klein-9b-base", folder: "Flux2KleinBase",
+        clipMode: "single", clipType: "flux2",
+        negativeMode: "normal", latentFamily: "flux2", latentMode: "manual" },
+    // Two models: the second makes the side without words, so there is no negative prompt.
+    { id: "ideogram4", ...official("ideogram4"), name: "Ideogram 4", profileId: "builtin:ideogram4", folder: "Ideogram4",
+        clipMode: "single", clipType: "ideogram4", second: true,
+        negativeMode: "zero_out", latentFamily: "flux2", latentMode: "manual",
+        description: "Ideogram 4 with its unconditional model: 20 steps, CFG 7 and CFG 3 for the last 30%. It was trained on structured JSON captions; plain sentences work too." },
+    { id: "ideogram4.6", ...official("ideogram4.6"), name: "Ideogram 4.6", profileId: "builtin:ideogram4.6", folder: "Ideogram46",
+        clipMode: "single", clipType: "ideogram4",
+        negativeMode: "zero_out", latentFamily: "flux2", latentMode: "manual",
+        description: "Ideogram 4.6: one model, 12 steps without guidance. It was trained on structured captions; plain sentences work too." },
 ]);
-const nodeTypeFor = (name) => name === "ModelSamplingAuraFlow" ? name
-    // The native nodes beside AWIW's own: those that mix a blend and those that draw its cell first; the number only tells them apart.
-    : /^(?:UNETLoader|CheckpointLoaderSimple|ModelMergeSimple|KSampler|VAEDecode|ImageScale|VAEEncode)#\d$/.test(name) ? name.slice(0, -2) : `${PREFIX}${name}`;
+// The native nodes beside AWIW's own: those that mix a blend and those that draw its cell first; the number only tells them apart.
+const nodeTypeFor = (name) => /^(?:UNETLoader|CheckpointLoaderSimple|ModelMergeSimple|VAEDecode|ImageScale|VAEEncode)#\d$/.test(name) ? name.slice(0, -2)
+    : `${PREFIX}${name.replace(/#\d$/, "")}`;
 // The standalone node pack shares AWIW's managed Images category. A supplied
 // subfolder, including '.', continues to override this built-in default.
 const defaultOutputSubfolder = (folder) => `Images/Generated/${folder}/%date:yyyy-MM-dd%`;
@@ -90,6 +108,7 @@ function profileFor(snapshot, profileId = PROFILE_ID) {
 function profileComponents(profile) {
     return [
         ["model", "Diffusion model", profile?.components?.model],
+        ...(profile?.components?.secondary_model?.patterns?.length ? [["second", "Second diffusion model", profile.components.secondary_model]] : []),
         ...(profile?.components?.encoders?.length ? profile.components.encoders : [null]).map((component, index) =>
             [index ? `clip${index + 1}` : "clip", index ? `Text encoder ${index + 1}` : "Text encoder", component]),
         ["vae", "VAE", profile?.components?.vae],
@@ -101,6 +120,9 @@ function profileComponents(profile) {
     }));
 }
 
+const secondOf = (components) => components.find((component) => component.kind === "second");
+const encodersOf = (components) => components.filter((component) => component.kind.startsWith("clip"));
+
 function modelSettings(profile) {
     const qwen21 = profile?.id === QWEN21_PROFILE;
     const definition = DIFFUSION_RECIPES.find((entry) => entry.profileId === profile?.id);
@@ -108,7 +130,7 @@ function modelSettings(profile) {
     const clipMode = definition?.clipMode ?? "single";
     const encoderCount = clipMode === "dual" ? 2 : 1;
     const settings = profile?.suggested_settings;
-    const components = profileComponents(profile);
+    const components = profileComponents(profile), second = secondOf(components), encoders = encodersOf(components);
     // The catalog is the native Comfy folder inventory. Never infer a filename
     // from a display label, take the first ambiguous candidate, or use a path
     // cached by the parent AWIW application.
@@ -118,10 +140,10 @@ function modelSettings(profile) {
     }
     if (settings.source_kind !== "diffusion" || settings.clip_mode !== clipMode
         || settings.clip_type !== clipType || settings.vae_mode !== "external"
-        || settings.secondary_diffusion_name
+        || (settings.secondary_diffusion_name || undefined) !== second?.name
         || settings.diffusion_name !== components[0].name
-        || settings.encoder_names?.length !== encoderCount || components.length !== encoderCount + 2
-        || settings.encoder_names.some((name, index) => name !== components[index + 1].name)
+        || settings.encoder_names?.length !== encoderCount || encoders.length !== encoderCount
+        || settings.encoder_names.some((name, index) => name !== encoders[index].name)
         || settings.vae_name !== components.at(-1).name) return null;
     return {
         preset_id: definition?.profileId ?? (qwen21 ? QWEN21_PROFILE : PROFILE_ID),
@@ -138,7 +160,7 @@ function modelSettings(profile) {
         clip_device: "default",
         context_channel: "main",
         custom_channel: "",
-        secondary_diffusion_name: "",
+        secondary_diffusion_name: second?.name ?? "", shift: definition?.shift ?? 0,
         preset_name: definition?.name ?? (qwen21 ? "Qwen Image 2.1" : "Krea2"),
     };
 }
@@ -161,7 +183,7 @@ function recipeLoader(recipe) {
 
 function bundleFields(snapshot, profile, loader) {
     const model = modelSettings(profile);
-    const components = profileComponents(profile);
+    const components = profileComponents(profile), encoders = encodersOf(components);
     const field = (kind, label, type, asset, slot, component, selected) => ({
         kind, label, type, selected: selected ?? "",
         choices: slotChoices(snapshot, asset, slot, [...(component?.candidates ?? []), component?.name]),
@@ -169,11 +191,11 @@ function bundleFields(snapshot, profile, loader) {
     });
     const fields = {
         modelName: field("diffusion_model", "Diffusion model", "diffusion", "diffusion_models", "diffusion", components[0], model?.diffusion_name),
-        clipName1: field("text_encoder", "Text encoder", loader.clipType, "text_encoders", "clip1", components[1], model?.clip_name1),
+        clipName1: field("text_encoder", "Text encoder", loader.clipType, "text_encoders", "clip1", encoders[0], model?.clip_name1),
     };
     if (loader.clipMode === "dual") {
         fields.clipName2 = field("text_encoder", "Text encoder 2", loader.clipType,
-            "text_encoders", "clip2", components[2], model?.clip_name2);
+            "text_encoders", "clip2", encoders[1], model?.clip_name2);
     }
     fields.vaeName = field("vae", "VAE", "external", "vae", "vae", components.at(-1), model?.vae_name);
     if (loader.clipType === "moss_image") {
@@ -197,8 +219,12 @@ function bundleSettings(recipe, snapshot, selections) {
         preset_id: "manual", preset_name: recipe.name, source_kind: "diffusion", checkpoint_name: "", diffusion_name: "",
         secondary_diffusion_name: "", clip_mode: loader.clipMode, clip_type: loader.clipType,
         clip_name1: "", clip_name2: "", vae_mode: "external", vae_name: "", weight_dtype: "default",
-        clip_device: "default", context_channel: "main", custom_channel: "",
+        clip_device: "default", context_channel: "main", custom_channel: "", shift: DIFFUSION_RECIPES.find((entry) => entry.id === recipe.id)?.shift ?? 0,
     };
+    if (recipe.secondModel !== undefined) {
+        if (!recipe.secondModel) throw failure("invalid_model", `${recipe.name} needs its second diffusion model as well.`);
+        model.secondary_diffusion_name = recipe.secondModel;
+    }
     const slots = { modelName: "diffusion_name", clipName1: "clip_name1", clipName2: "clip_name2", vaeName: "vae_name" };
     let custom = false;
     for (const [key, slot] of Object.entries(slots)) {
@@ -306,7 +332,7 @@ export function listRecipes(snapshot) {
             modelFields: bundleFields(snapshot, profile, definition),
             supportsNegativePrompt: definition.supportsNegativePrompt ?? definition.negativeMode !== "zero_out",
             defaults: { width: 1024, height: 1024, seed: 0, ...sampling(definition) },
-            ...(definition.shift != null ? { nodeCount: shared.nodeCount + 1, nodeTypes: [...shared.nodeTypes, "ModelSamplingAuraFlow"] } : {}),
+            ...(definition.second ? { secondModel: secondOf(components)?.name ?? "" } : {}),
         };
     })].map((recipe) => {
         const fields = Object.values(recipe.modelFields);
@@ -322,7 +348,7 @@ export function listRecipes(snapshot) {
             && (!options.schedulers.length || options.schedulers.includes(recipe.defaults.scheduler));
         const acceleratorNames = definition?.accelerator ? options.loras.filter((name) => basename(name) === definition.accelerator) : [];
         const accelerationReady = !definition?.accelerator || acceleratorNames.length === 1;
-        const manualReady = loaderReady && samplingReady && accelerationReady && profile?.runtime_supported !== false
+        const manualReady = recipe.secondModel !== "" && loaderReady && samplingReady && accelerationReady && profile?.runtime_supported !== false
             && fields.every((field) => field.choices.length > 0 || field.type === "embedded");
         const defaultReady = recipe.available && loaderReady && accelerationReady && (recipe.modelSelection
             || fields.every((field) => field.selected && field.choices.includes(field.selected)));
@@ -454,6 +480,7 @@ function blendSteps(recipe, blend, modelName) {
         || blend.some((row) => !Number.isInteger(row?.share) || row.share < 0) || blend.reduce((sum, row) => sum + row.share, 0) <= 0) {
         throw failure("invalid_blend", "Mix two or three models of one family, starting with the chosen model, at whole shares.");
     }
+    if (recipe.secondModel !== undefined) throw failure("invalid_blend", `${recipe.name} is made with two models of its own and cannot be mixed.`);
     if (blend.some((row) => !choices.includes(row.name))) throw failure("invalid_model", "A model of this mix is no longer installed for this recipe. Refresh the catalog.");
     let kept = blend[0].share;
     return blend.slice(1).flatMap(({ name, share }) => {
@@ -466,7 +493,7 @@ function blendSteps(recipe, blend, modelName) {
 
 // A picture can grow from the small one a person chose its ratio by: that one is drawn first, from the same seed, enlarged, and drawn
 // over at a strength that keeps its composition and its feel.
-const GROWN = 0.3, CELL_NODES = ["KSampler#1", "VAEDecode#1", "ImageScale#1", "VAEEncode#1"];
+const GROWN = 0.3, CELL_NODES = ["SamplerStudio#1", "VAEDecode#1", "ImageScale#1", "VAEEncode#1"];
 
 function checkpointSettings(recipe, modelName, vaeName) {
     if (!recipe.modelChoices.includes(modelName)) throw failure("invalid_model", "Choose an installed checkpoint for this model family.");
@@ -475,7 +502,7 @@ function checkpointSettings(recipe, modelName, vaeName) {
         preset_id: "manual", preset_name: recipe.name, source_kind: "checkpoint", checkpoint_name: modelName,
         diffusion_name: "", secondary_diffusion_name: "", clip_mode: "embedded", clip_name1: "", clip_name2: "",
         vae_mode: vaeName ? "external" : "embedded", vae_name: vaeName, weight_dtype: "default",
-        clip_type: "stable_diffusion", clip_device: "default", context_channel: "main", custom_channel: "",
+        clip_type: "stable_diffusion", clip_device: "default", context_channel: "main", custom_channel: "", shift: 0,
     };
 }
 
@@ -542,7 +569,7 @@ export function arrangeRecipeNodes(nodes, { resize = false } = {}) {
     const columns = [
         [["ModelStudio", 300, 200], ["EmptyLatentStudio", 300, 140], ["SeedMemory", 300, 110], ["MultilineText", 440, 320]],
         [["LoRAStudio", 340, 100], ["PromptEncoder", 400, 300]],
-        [["ModelSamplingAuraFlow", 300, 80], ["SamplerStudio", 300, 250]],
+        [["SamplerStudio", 300, 250]],
         [["VAEDecodeStudio", 260, 76]],
         [["ImagePreview", 400, 110 + 380 * aspect]],
     ];
@@ -644,17 +671,21 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
     // Append optional processors so existing node IDs remain stable.
     if (useRefiner) names.push("ImageRefiner");
     if (useUpscale) names.push("UpscaleStudio");
-    if (definition?.shift != null) names.push("ModelSamplingAuraFlow");
     const blendLoader = (index) => `${checkpoint ? "CheckpointLoaderSimple" : "UNETLoader"}#${index + 1}`;
     names.push(...mixes.flatMap((_, index) => [blendLoader(index), `ModelMergeSimple#${index + 1}`]));
     if (cell) names.push(...CELL_NODES);
+    const samplerValues = {
+        seed_value: settings.seed, mode: "custom", preset: "builtin:comfy-default",
+        steps: settings.steps, cfg: settings.cfg, sampler_name: settings.sampler, scheduler: settings.scheduler, denoise: cell ? GROWN : 1,
+        preview_enabled: true, preset_name: customSampling ? "AWIW - Custom settings" : `AWIW - ${recipe.name}`,
+    };
     const values = {
         ...Object.fromEntries(mixes.flatMap(({ name, ratio }, index) => [
             [blendLoader(index), checkpoint ? { ckpt_name: name } : { unet_name: name, weight_dtype: model.weight_dtype }],
             [`ModelMergeSimple#${index + 1}`, { ratio }],
         ])),
         ...(cell ? {
-            "KSampler#1": { seed: settings.seed, steps: cell.steps, cfg: settings.cfg, sampler_name: settings.sampler, scheduler: settings.scheduler, denoise: 1 },
+            "SamplerStudio#1": { ...samplerValues, steps: cell.steps, denoise: 1 },
             "VAEDecode#1": {}, "VAEEncode#1": {},
             "ImageScale#1": { upscale_method: "lanczos", width, height, crop: "center" },
         } : {}),
@@ -670,14 +701,9 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             lora_prompt_enabled: rows.length === 0 },
         EmptyLatentStudio: { mode: definition?.latentMode ?? "sampler_auto", family: definition?.latentFamily ?? (qwen21 ? "qwen_image_21" : "standard_sd"), manual_width: cell?.width ?? width, manual_height: cell?.height ?? height, batch_size: 1 },
         SeedMemory: { mode: "FIXED", seed: settings.seed },
-        SamplerStudio: {
-            seed_value: settings.seed, mode: "custom", preset: "builtin:comfy-default",
-            steps: settings.steps, cfg: settings.cfg, sampler_name: settings.sampler, scheduler: settings.scheduler, denoise: cell ? GROWN : 1,
-            preview_enabled: true, preset_name: customSampling ? "AWIW - Custom settings" : `AWIW - ${recipe.name}`,
-        },
+        SamplerStudio: samplerValues,
         VAEDecodeStudio: { decode_mode: "auto", tile_size: 512, overlap: 64, temporal_size: 64, temporal_overlap: 8 },
         ImagePreview: {},
-        ModelSamplingAuraFlow: { shift: definition?.shift },
         // Keep installed native model/device defaults. Polish does not redraw
         // or need an extra model; its strength is distinct from denoise.
         ImageRefiner: { detail_mode: workflowSettings.refiner.mode, refine_model_source: "source", polish_strength: workflowSettings.refiner.strength },
@@ -721,7 +747,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             writeValues(node, values[name]);
             // Seed is controlled by the user after opening, not by a previously
             // selected global seed mode during detached node creation.
-            const seedControl = name === "SamplerStudio"
+            const seedControl = name.startsWith("SamplerStudio")
                 ? node.widgets?.find((widget) => widget.name === "control_after_generate") : null;
             if (seedControl) seedControl.value = "fixed";
         }
@@ -744,7 +770,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
             chooseImage(byName("GenerationArchive"), source, "images");
         }
         const links = [];
-        if (definition?.shift != null || mixes.length || cell) {
+        if (mixes.length || cell) {
             const byName = (name) => nodes[names.indexOf(name)];
             const connect = (source, target, name, type = "MODEL", output = undefined) => {
                 const outputIndex = source.outputs?.findIndex((slot) => slot.type === type && (!output || slot.name === output));
@@ -765,15 +791,9 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
                 mixed = merge;
             }
             if (mixes.length) connect(mixed, byName("LoRAStudio"), "model");
-            const modifier = byName("ModelSamplingAuraFlow");
-            if (modifier) {
-                connect(byName("LoRAStudio"), modifier, "model");
-                connect(modifier, byName("SamplerStudio"), "model");
-                if (useRefiner) connect(modifier, byName("ImageRefiner"), "model");
-            }
             if (cell) {
                 const [sampler, decoder, scaler, encoder] = CELL_NODES.map(byName);
-                connect(modifier ?? byName("LoRAStudio"), sampler, "model");
+                connect(byName("LoRAStudio"), sampler, "model");
                 for (const side of ["positive", "negative"]) connect(byName("PromptEncoder"), sampler, side, "CONDITIONING", side);
                 connect(byName("EmptyLatentStudio"), sampler, "latent_image", "LATENT");
                 connect(sampler, decoder, "samples", "LATENT");
@@ -781,9 +801,10 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
                 connect(scaler, encoder, "pixels", "IMAGE");
                 for (const node of [decoder, encoder]) connect(byName("ModelStudio"), node, "vae", "VAE");
                 connect(encoder, byName("SamplerStudio"), "latent_image", "LATENT");
+                connect(byName("SamplerStudio"), byName("VAEDecodeStudio"), "samples", "LATENT");
             }
         }
-        arrangeRecipeNodes(nodes, { resize: true });
+        arrangeRecipeNodes(cell ? nodes.filter((_, index) => !CELL_NODES.includes(names[index])) : nodes, { resize: true });
         // The other models of a blend stand to the left, each beside the node that mixes it in.
         for (const index of mixes.keys()) for (const [step, name] of [blendLoader(index), `ModelMergeSimple#${index + 1}`].entries()) {
             nodes[names.indexOf(name)].pos = [80 - 420 * (2 - step), 80 + index * 260];
@@ -810,6 +831,7 @@ export function buildRecipe({ recipeId, snapshot, createNode, width, height, pro
                     vae_mode: model.vae_mode, vae_name: model.vae_name },
                 components: [
                     { kind: checkpoint ? "checkpoint" : "diffusion_model", name: committedSettings.modelName },
+                    ...(model.secondary_diffusion_name ? [{ kind: "diffusion_model", name: model.secondary_diffusion_name }] : []),
                     ...mixes.map(({ name }) => ({ kind: checkpoint ? "checkpoint" : "diffusion_model", name })),
                     ...[model.clip_name1, model.clip_name2].filter(Boolean).map((name, index) => ({ kind: "text_encoder", slot: index + 1, name })),
                     { kind: "vae", name: model.vae_name || "embedded" },

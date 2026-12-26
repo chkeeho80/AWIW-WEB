@@ -23,6 +23,17 @@ BUILTIN_NAME = "ComfyUI Default"
 MAX_SEED = 0xFFFFFFFFFFFFFFFF
 MODES = ("auto", "preset", "custom")
 _RUNTIME_UNAVAILABLE_CHOICE = "__comfyui_runtime_unavailable__"
+# The step schedules ComfyUI keeps in nodes of their own because they depend on the size of the picture, by their name here.
+NODE_SCHEDULES = {
+    "flux2": ("Flux2Scheduler", {}),
+    "ideogram4": ("Ideogram4Scheduler", {"mu": 0.0, "std": 1.75, "alpha": 0.5}),
+    "ideogram4_quality": ("Ideogram4Scheduler", {"mu": 0.0, "std": 1.5, "alpha": 0.5}),
+    "ideogram4_turbo": ("Ideogram4Scheduler", {"mu": 0.5, "std": 1.75, "alpha": 0.5}),
+    "ideogram4_6": ("Ideogram4Scheduler", {"mu": 1.25, "std": 2.25, "alpha": 0.25}),
+}
+# Ideogram 4 is made without words on its negative side, and at CFG 3 for the last part, in its official workflow.
+IDEOGRAM4_SCHEDULES = ("ideogram4", "ideogram4_quality", "ideogram4_turbo")
+IDEOGRAM4_ENDING = {"cfg": 3.0, "start_percent": 0.7, "end_percent": 1.0}
 
 
 
@@ -49,7 +60,16 @@ def _runtime_samplers() -> tuple[str, ...]:
 
 
 def _runtime_schedulers() -> tuple[str, ...]:
-    return _runtime_choices("SCHEDULERS")
+    return (
+        *_runtime_choices("SCHEDULERS"),
+        *(name for name, (node, _) in NODE_SCHEDULES.items() if _comfy_node(node) is not None),
+    )
+
+
+def _comfy_node(name: str) -> Any:
+    """One of ComfyUI's own nodes, or None where this ComfyUI does not have it."""
+
+    return getattr(sys.modules.get("nodes"), "NODE_CLASS_MAPPINGS", {}).get(name)
 
 
 def _builtin_record() -> dict[str, Any]:
@@ -357,6 +377,99 @@ def _sampler_preview_callback(model: Any, steps: int):
     return callback
 
 
+def _node_schedule(model: Any, latent_image: Any, settings: dict[str, Any]) -> Any:
+    """The sigmas of a schedule from NODE_SCHEDULES for a latent of this size; None for one KSampler knows itself."""
+
+    if settings["scheduler"] not in NODE_SCHEDULES:
+        return None
+    import torch
+
+    node, values = NODE_SCHEDULES[settings["scheduler"]]
+    steps, denoise = settings["steps"], settings["denoise"]
+    if denoise <= 0:
+        return torch.FloatTensor([])
+    pixels = model.model.latent_format.spacial_downscale_ratio
+    height, width = (side * pixels for side in latent_image.shape[-2:])
+    # A part of the way is the end of a longer one, as in KSampler.
+    whole = steps if denoise > 0.9999 else int(steps / denoise)
+    return _comfy_node(node).execute(steps=whole, width=width, height=height, **values).result[0][-(steps + 1):]
+
+
+def sample_latent(
+    model: Any,
+    noise: Any,
+    latent_image: Any,
+    positive: Any,
+    negative: Any,
+    settings: dict[str, Any],
+    seed: int,
+    *,
+    unconditional_model: Any = None,
+    sigmas: Any = None,
+    noise_mask: Any = None,
+    callback: Any = None,
+    disable_pbar: bool = False,
+) -> Any:
+    """KSampler's own path, with a schedule KSampler lacks or a second model for the negative side where they are asked for."""
+
+    import comfy.sample
+
+    if sigmas is None:
+        sigmas = _node_schedule(model, latent_image, settings)
+        if settings["scheduler"] in IDEOGRAM4_SCHEDULES:
+            negative = _comfy_node("ConditioningZeroOut")().zero_out(positive)[0]
+            model = _comfy_node("CFGOverride").execute(model, **IDEOGRAM4_ENDING).result[0]
+    if unconditional_model is None:
+        return comfy.sample.sample(
+            model,
+            noise,
+            settings["steps"],
+            settings["cfg"],
+            settings["sampler_name"],
+            settings["scheduler"],
+            positive,
+            negative,
+            latent_image,
+            denoise=settings["denoise"],
+            disable_noise=False,
+            start_step=None,
+            last_step=None,
+            force_full_denoise=False,
+            noise_mask=noise_mask,
+            sigmas=sigmas,
+            callback=callback,
+            disable_pbar=disable_pbar,
+            seed=seed,
+        )
+    import comfy.model_management
+    import comfy.samplers
+
+    if sigmas is None:
+        sigmas = comfy.samplers.KSampler(
+            model,
+            steps=settings["steps"],
+            device=model.load_device,
+            sampler=settings["sampler_name"],
+            scheduler=settings["scheduler"],
+            denoise=settings["denoise"],
+            model_options=model.model_options,
+        ).sigmas
+    guider = _comfy_node("DualModelGuider").execute(
+        model, positive, settings["cfg"], model_negative=unconditional_model, negative=negative
+    ).result[0]
+    samples = guider.sample(
+        noise,
+        latent_image,
+        comfy.samplers.sampler_object(settings["sampler_name"]),
+        sigmas,
+        denoise_mask=noise_mask,
+        callback=callback,
+        disable_pbar=disable_pbar,
+        seed=seed,
+    )
+    return samples.to(comfy.model_management.intermediate_device())
+
+
 def _native_ksampler(
     model: Any,
     positive: Any,
@@ -365,10 +478,11 @@ def _native_ksampler(
     seed: int,
     settings: dict[str, Any],
     preview_enabled: bool,
+    unconditional_model: Any = None,
+    sigmas: Any = None,
 ) -> dict[str, Any]:
     """Mirror ComfyUI's basic KSampler while making preview per-node."""
 
-    import torch
     import comfy.sample
     import comfy.utils
 
@@ -383,33 +497,29 @@ def _native_ksampler(
     noise = comfy.sample.prepare_noise(latent_image, seed, batch_indices)
     noise_mask = latent.get("noise_mask")
 
+    steps = settings["steps"] if sigmas is None else max(len(sigmas) - 1, 1)
+
     if preview_enabled:
-        callback = _sampler_preview_callback(model, settings["steps"])
+        callback = _sampler_preview_callback(model, steps)
     else:
-        progress = comfy.utils.ProgressBar(settings["steps"])
+        progress = comfy.utils.ProgressBar(steps)
 
         def callback(step, _x0, _x, total_steps):
             progress.update_absolute(step + 1, total_steps, None)
 
-    samples = comfy.sample.sample(
+    samples = sample_latent(
         model,
         noise,
-        settings["steps"],
-        settings["cfg"],
-        settings["sampler_name"],
-        settings["scheduler"],
+        latent_image,
         positive,
         negative,
-        latent_image,
-        denoise=settings["denoise"],
-        disable_noise=False,
-        start_step=None,
-        last_step=None,
-        force_full_denoise=False,
+        settings,
+        seed,
+        unconditional_model=unconditional_model,
+        sigmas=sigmas,
         noise_mask=noise_mask,
         callback=callback,
         disable_pbar=not comfy.utils.PROGRESS_BAR_ENABLED,
-        seed=seed,
     )
     output = latent.copy()
     output.pop("downscale_ratio_spacial", None)
@@ -474,6 +584,8 @@ def _execute_sampler_studio(
     extra_pnginfo: Any = None,
     unique_id: Any = None,
     seed: Any = None,
+    unconditional_model: Any = None,
+    sigmas: Any = None,
     *,
     preset_name: Any = None,
     concrete_preset: bool = False,
@@ -529,6 +641,8 @@ def _execute_sampler_studio(
         actual_seed,
         effective,
         preview_enabled,
+        unconditional_model,
+        sigmas,
     )
     _record_sampler_runtime_metadata(
         extra_pnginfo,

@@ -55,7 +55,8 @@ const SCHEMAS = [
       "clip_device",
       "channel",
       "channel name",
-      "second model"
+      "second model",
+      "shift"
     ]
   },
   {
@@ -267,7 +268,9 @@ const SCHEMAS = [
       "positive · CONDITIONING",
       "negative · CONDITIONING",
       "latent_image · LATENT",
-      "seed · INT"
+      "seed · INT",
+      "unconditional_model · MODEL",
+      "sigmas · SIGMAS"
     ],
     "outputs": [
       "latent · LATENT"
@@ -621,7 +624,7 @@ const CONTENT = {
   ModelStudio: detail('core',
     bilingual('Load a checkpoint or a diffusion model together with the text encoders and VAE it needs.', '체크포인트 또는 디퓨전 모델과 그 모델에 맞는 텍스트 인코더·VAE를 함께 불러옵니다.'),
     bilingual(['Choose a preset. The model files, LoRAs and sampling values of the nodes after it are set together.', 'Change any value; the arrow goes back to the preset.', 'Press New, choose a model and its values, then name and save your own preset.'], ['프리셋을 고릅니다. 모델 파일과 뒤에 놓인 노드의 LoRA·샘플링 값이 함께 정해집니다.', '값을 바꿔도 됩니다. 화살표를 누르면 프리셋 값으로 돌아갑니다.', 'New를 누르고 모델과 값을 고른 뒤 이름을 지어 내 프리셋으로 저장합니다.']),
-    bilingual(['Presets are shared with the AWIW app: what you save or delete here changes there too. They do not download models.', 'The fourth output is the secondary model. Models such as Ideogram 4 require their compatible dual-model sampling path.'], ['프리셋은 AWIW 앱과 함께 씁니다. 여기서 저장하거나 지우면 앱에도 반영됩니다. 모델을 내려받지는 않습니다.', '네 번째 출력은 보조 모델입니다. Ideogram 4 같은 모델은 호환되는 이중 모델 샘플링 경로가 필요합니다.']),
+    bilingual(['Presets are shared with the AWIW app: what you save or delete here changes there too. They do not download models.', 'The fourth output is the second model, which Ideogram 4 needs. Sampler Studio takes it by itself.', 'shift is that of the model family. A preset sets it, but it is not kept with your own.'], ['프리셋은 AWIW 앱과 함께 씁니다. 여기서 저장하거나 지우면 앱에도 반영됩니다. 모델을 내려받지는 않습니다.', '네 번째 출력은 Ideogram 4에 필요한 두 번째 모델입니다. Sampler Studio가 저절로 받아 씁니다.', 'shift는 모델 계열의 값입니다. 프리셋을 고르면 정해지고, 직접 저장한 프리셋에는 담기지 않습니다.']),
     ['LoRAStudio','PromptEncoder','SamplerStudio','VAEDecodeStudio']),
   LoRAStudio: detail('core',
     bilingual('Use several LoRAs in order, each with its weight and trigger words.', '여러 LoRA를 순서대로 쓰고 강도와 트리거 단어를 정합니다.'),
@@ -641,7 +644,7 @@ const CONTENT = {
   SamplerStudio: detail('core',
     bilingual('Generate a latent with the values written on the node.', '노드에 적힌 값으로 샘플링해 latent를 생성합니다.'),
     bilingual(['Provide the model, conditioning and an empty latent. The input names show where each comes from.', 'Choose the preset on Model Studio, or here when another loader is used; change any value.', 'Set a seed or use Seed Memory. Press last seed to use it again.'], ['모델·conditioning·빈 latent를 준비합니다. 입력 이름 옆에 어디서 오는지 표시됩니다.', '프리셋은 Model Studio에서 고릅니다. 다른 로더를 쓰면 이 노드에서 고릅니다. 값은 바꿀 수 있습니다.', '시드를 지정하거나 Seed Memory를 사용합니다. last seed를 누르면 그 시드를 다시 씁니다.']),
-    bilingual(['Latent preview is temporary sampling feedback, not a saved image.', 'Chroma, FLUX.2 Klein and Ideogram 4 need another way of sampling, which this node does not have yet.', 'A wire always comes first. With several models, right-click the node to choose one.'], ['latent 미리보기는 샘플링 중 임시 표시이며 저장 이미지가 아닙니다.', 'Chroma·FLUX.2 Klein·Ideogram 4는 다른 샘플링 방식이 필요해 이 노드로는 아직 만들 수 없습니다.', '직접 연결한 선이 언제나 우선합니다. 모델이 여럿이면 노드를 우클릭해 고릅니다.']),
+    bilingual(['Latent preview is temporary sampling feedback, not a saved image.', 'The schedulers flux2 and ideogram4 follow the official workflows of FLUX.2 and Ideogram 4 and take the size from the latent. ideogram4 runs its last 30% at CFG 3 and does not use the negative text.', 'Connect sigmas to use the steps of any other scheduler node.', 'A wire always comes first. With several models, right-click the node to choose one.'], ['latent 미리보기는 샘플링 중 임시 표시이며 저장 이미지가 아닙니다.', '스케줄러 flux2와 ideogram4는 FLUX.2와 Ideogram 4의 공식 워크플로 방식이며 크기는 latent에서 읽습니다. ideogram4는 마지막 30%를 CFG 3으로 만들고 네거티브 글을 쓰지 않습니다.', '다른 스케줄러 노드의 스텝을 쓰려면 sigmas에 연결합니다.', '직접 연결한 선이 언제나 우선합니다. 모델이 여럿이면 노드를 우클릭해 고릅니다.']),
     ['EmptyLatentStudio','SeedMemory','VAEDecodeStudio']),
   VAEDecodeStudio: detail('core',
     bilingual('Decode a sampled latent into an image using a compatible VAE.', '샘플링된 latent를 호환되는 VAE로 디코딩해 이미지로 바꿉니다.'),

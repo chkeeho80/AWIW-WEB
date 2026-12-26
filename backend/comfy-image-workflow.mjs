@@ -171,13 +171,11 @@ export function listImageRecipes(snapshot, schemas = {}) {
       reasonCode: missingNodes.length ? 'missing_nodes' : unsupportedLoader ? 'unsupported_runtime' : recipe.reasonCode,
       // Keep the existing machine-readable failure codes. The more specific
       // presentation code is additive so native/API consumers remain compatible.
-      ...(missingNodes.length ? { reasonTextCode: missingNodes.some(type => !type.startsWith(PREFIX)) ? 'imageNativeNodes' : 'imageAwiwNodes',
-        reasonValues: { nodes: missingNodes.filter(type => !type.startsWith(PREFIX)) } }
+      ...(missingNodes.length ? { reasonTextCode: 'imageAwiwNodes', reasonValues: {} }
         : unsupportedLoader ? { reasonTextCode: 'imageLoader', reasonValues: {} } : imageRecipeHint(recipe)),
       setupReasonTextCode: recipe.setupReason ? 'imageManualBundle' : '', setupReasonValues: {},
-      reason: missingNodes.length ? missingNodes.some(type => !type.startsWith(PREFIX))
-        ? `Update ComfyUI to provide the required ${missingNodes.filter(type => !type.startsWith(PREFIX)).join(', ')} node.`
-        : 'Install or update the AWIW nodes in this ComfyUI environment.' : unsupportedLoader
+      reason: missingNodes.length
+        ? 'Install or update the AWIW nodes in this ComfyUI environment.' : unsupportedLoader
           ? 'The connected Model Studio does not support the loader slots and types required by this recipe.' : recipe.reason,
     };
   });

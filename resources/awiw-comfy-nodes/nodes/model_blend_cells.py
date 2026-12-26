@@ -3,16 +3,16 @@ from __future__ import annotations
 
 if __package__ == "nodes":
     from features.ModelBlendCells import draw_cells, parse_cells, valid_run
+    from features.SamplerStudio import _runtime_samplers, _runtime_schedulers
 else:
     from ..features.ModelBlendCells import draw_cells, parse_cells, valid_run
+    from ..features.SamplerStudio import _runtime_samplers, _runtime_schedulers
 
 NODE_ID = "Anythingwhatiwant_ModelBlendCells"
 DISPLAY_NAME = "Model Blend Cells"
 
 
 def create_model_blend_cells(api):
-    import comfy.samplers
-
     io = api.io
 
     class ModelBlendCells(io.ComfyNode):
@@ -30,8 +30,8 @@ def create_model_blend_cells(api):
                     io.Int.Input("seed", default=0, min=0, max=0xffffffffffffffff, control_after_generate=False),
                     io.Int.Input("steps", default=16, min=1, max=1000),
                     io.Float.Input("cfg", default=1.0, min=0.0, max=100.0, step=0.1),
-                    io.Combo.Input("sampler_name", options=list(comfy.samplers.KSampler.SAMPLERS)),
-                    io.Combo.Input("scheduler", options=list(comfy.samplers.KSampler.SCHEDULERS))],
+                    io.Combo.Input("sampler_name", options=list(_runtime_samplers())),
+                    io.Combo.Input("scheduler", options=list(_runtime_schedulers()))],
                 outputs=[])
 
         @classmethod

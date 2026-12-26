@@ -153,6 +153,19 @@ def create_sampler_studio(api: Any) -> type:
                         optional=True,
                         force_input=True,
                     ),
+                    io.Model.Input(
+                        "unconditional_model",
+                        optional=True,
+                        tooltip=(
+                            "A second model for the negative side, as Ideogram 4 has one. "
+                            "Without a wire it is the second model of the Model Studio this model comes from."
+                        ),
+                    ),
+                    io.Sigmas.Input(
+                        "sigmas",
+                        optional=True,
+                        tooltip="The steps of any scheduler node. They take the place of steps, scheduler and denoise here.",
+                    ),
                 ],
                 outputs=[io.Latent.Output("latent")],
                 hidden=[io.Hidden.extra_pnginfo, io.Hidden.unique_id],
