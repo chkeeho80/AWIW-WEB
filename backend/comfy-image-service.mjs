@@ -8,6 +8,7 @@ import { comfyEnvironmentIdentity } from './comfy-environment-identity.mjs';
 import { createComfyImageBlend } from './comfy-image-blend.mjs';
 import { requireEngine } from './comfy-engine-state.mjs';
 import { fail } from './app-error.mjs';
+import { createPromptJson, isJsonPrompt } from './prompt-json.mjs';
 
 
 // Live process arguments describe the current launch. A saved Launcher preset
@@ -46,8 +47,8 @@ export function imageOutputLocation(environment, connection) {
 
 // This application service owns Image recipes, not HTTP or the browser canvas.
 // A future API/MCP adapter can use the same catalog/prepare/generate operations.
-export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs }) {
-  const catalogReads = new Map();
+export function createComfyImageService({ getEnvironment, request, check, submit, listJobs, getJob, resolveRemixProvenance, validateExecutionBinding, filterModelInputs, askAi = null }) {
+  const catalogReads = new Map(), layOut = createPromptJson({ ask: askAi });
   async function inspect(environmentId) {
     const environment = getEnvironment(environmentId), connection = await check(environment);
     requireEngine(connection);
@@ -78,11 +79,22 @@ export function createComfyImageService({ getEnvironment, request, check, submit
     try { return structuredClone(await record.pending); }
     finally { if (catalogReads.get(environmentId) === record) catalogReads.delete(environmentId); }
   }
-  async function prepare(environmentId, body = {}) {
+  async function prepare(environmentId, body = {}, sending = false) {
     if (!plain(body) || !plain(body.settings ?? body)) throw fail(400, 'Provide Image generation settings.');
     const binding = await captureComfyExecutionBinding(validateExecutionBinding, environmentId, body.executionBinding);
     const { schemas, snapshot } = await inspect(environmentId);
-    return withComfyExecutionBinding(compileImageWorkflow({ settings: body.settings ?? body, schemas, snapshot }), binding);
+    const { modelPrompt, ...settings } = body.settings ?? body, compile = prompt => compileImageWorkflow({ settings: { ...settings, ...prompt }, schemas, snapshot });
+    let prepared = compile();
+    if (sending && prepared.promptFormat === 'json' && settings.prompt?.trim() && !isJsonPrompt(settings.prompt)) {
+      // The model reads one JSON form: it gets the person's words laid out in it, and the settings keep both. Settings taken
+      // from a picture bring the text it was made from, so the same seed gives the same picture again.
+      const words = settings.prompt.trim(), { width, height } = prepared.settings, of = `${width}:${height} ${words}`;
+      const text = modelPrompt?.of === of && isJsonPrompt(modelPrompt.text) ? modelPrompt.text
+        : await layOut(words, { width, height, signal: AbortSignal.timeout(90_000) });
+      prepared = compile({ prompt: text });
+      for (const kept of [prepared.settings, prepared.graph.extra.awiw_composer.settings]) Object.assign(kept, { prompt: settings.prompt, modelPrompt: { of, text } });
+    }
+    return withComfyExecutionBinding(prepared, binding);
   }
   async function generate(environmentId, body = {}, admission = {}) {
     // Always compile against a fresh live catalog; a client cannot submit a stale
@@ -96,7 +108,7 @@ export function createComfyImageService({ getEnvironment, request, check, submit
       remix = await resolveRemixProvenance(environmentId, body.remix, body.settings?.prompt);
       if (!plain(remix)) throw fail(409, 'The image remix candidate could not be verified.');
     }
-    const prepared = await prepare(environmentId, withComfyExecutionBinding(body, binding));
+    const prepared = await prepare(environmentId, withComfyExecutionBinding(body, binding), true);
     if (remix) {
       prepared.settings.remix = structuredClone(remix);
       prepared.graph.extra.awiw_composer.settings.remix = structuredClone(remix);

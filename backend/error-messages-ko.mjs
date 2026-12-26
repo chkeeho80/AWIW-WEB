@@ -1553,6 +1553,8 @@ export default {"messages":{
 "Name the spoken language in English, for example Korean or English.":"말하는 언어를 영어로 적어 주세요. 예: Korean, English.",
 "Native 2× upscaling preserves FPS and chooses its output size. Export it as MP4 without size or FPS overrides.":"기본 2배 업스케일은 FPS를 유지하고 출력 크기를 직접 정해요. 크기나 FPS를 덮어쓰지 말고 MP4로 내보내 주세요.",
 "No AI is available to look at back views. Sign in to Claude or Codex in Synavique.":"뒷모습을 볼 수 있는 AI가 없어요. Synavique에서 Claude 또는 Codex에 로그인해 주세요.",
+"This model reads only prompts in its own JSON form. Sign in to an AI such as Claude or Codex in Synavique to put your words into it, or choose another model.":"이 모델은 정해진 JSON 형식의 글만 읽어요. 글을 옮길 수 있게 Synavique에서 Claude나 Codex 같은 AI에 로그인하거나, 다른 모델을 골라 주세요.",
+"The AI could not put your words into the form this model reads. Nothing was generated. Try again.":"AI가 글을 이 모델의 형식으로 옮기지 못했어요. 그림은 만들지 않았어요. 다시 시도해 주세요.",
 "No AI is available: sign in to a paid AI on this PC or prepare the small local AI.":"사용할 수 있는 AI가 없어요. 이 PC에서 유료 AI에 로그인하거나 작은 로컬 AI를 준비해 주세요.",
 "No AI is connected to the canvas.":"캔버스에 연결된 AI가 없어요.",
 "No AI is connected.":"연결된 AI가 없어요.",

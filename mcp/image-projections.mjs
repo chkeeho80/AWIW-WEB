@@ -12,6 +12,7 @@ const choices = value => list(value, 100, modelChoice).filter(value => value !==
 const generation = value => ({ ...select(value, ['sampler', 'scheduler'], ['seed', 'steps', 'cfg']) });
 const settings = value => ({ ...select(value, ['recipeId'], ['width', 'height']),
   ...(typeof value?.prompt === 'string' ? { prompt: text(value.prompt, 16000) } : {}),
+  ...(typeof value?.promptSent === 'string' ? { promptSent: text(value.promptSent, 16000) } : {}),
   ...(typeof value?.negativePrompt === 'string' ? { negativePrompt: text(value.negativePrompt, 16000) } : {}),
   ...Object.fromEntries(['modelName', 'clipName1', 'clipName2', 'vaeName'].filter(key => modelChoice(value?.[key]) !== undefined).map(key => [key, value[key]])),
   ...(value?.generation ? { generation: generation(value.generation) } : {}),

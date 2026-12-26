@@ -339,7 +339,7 @@ export function compileImageWorkflow({ settings, schemas, snapshot } = {}) {
     graph.extra.awiw_composer = { version: 1, kind: 'image', settings: structuredClone(normalized),
       model_bundle: structuredClone(graph.extra.awiw_template.model_bundle),
       components: structuredClone(graph.extra.awiw_template.components) };
-    return { prompt, graph, settings: normalized, recipeId: recipe.id, name: built.name };
+    return { prompt, graph, settings: normalized, recipeId: recipe.id, name: built.name, ...(recipe.promptFormat ? { promptFormat: recipe.promptFormat } : {}) };
   } catch (error) {
     error.statusCode ??= 400;
     throw error;

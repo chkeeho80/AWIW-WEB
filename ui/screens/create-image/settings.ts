@@ -135,7 +135,7 @@ export class ImageSettings {
           ${d.recipeId&&!s.ready?html`<span role="alert">${tr('invalidStored')}</span>`:nothing}
         </div>
         ${recipe?.setupRequired?html`<p>${tr('manualModelSetup')}</p>`:nothing}
-        ${recipe?.promptFormat==='json'?html`<p>${koEn('이 모델은 JSON으로 쓴 글에 맞춰져 있습니다. 보통 문장으로 쓰면 문제없는 내용도 "Image blocked by safety filter"라는 회색 그림으로 나올 때가 많습니다.','This model expects a prompt written as JSON. A plain sentence, even a harmless one, often comes back as a grey picture saying "Image blocked by safety filter".')}</p>`:nothing}
+        ${recipe?.promptFormat==='json'?html`<p>${koEn('이 모델은 정해진 JSON 형식의 글을 읽습니다. 쓰신 문장은 만들 때 로그인한 AI(Claude, Codex 등)가 그 형식으로 옮기고, 옮긴 글은 결과의 생성 설정에 남습니다.','This model reads prompts in a set JSON form. The AI you are signed in to (Claude, Codex and others) puts your words into that form when you generate, and the result keeps that text under Generation settings.')}</p>`:nothing}
         ${recipe?.components?.length?html`<details class="files" ?open=${recipe.setupRequired||recipe.components.some(item=>!item.name)}>
           <summary><small>${koEn('파일','Files')}</small><span>${recipe.components.map(item=>item.name?modelStem(item.name):item.label+' · '+item.status).join('  ·  ')}</span></summary>
           ${fields.length?html`<div class="pick">${fields.map(field=>field.type==='embedded'?html`<small>${field.label||field.key} · ${tr('embedded')}</small>`:

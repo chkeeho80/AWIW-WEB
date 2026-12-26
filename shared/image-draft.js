@@ -38,6 +38,8 @@ export function restoreImageDraft(value) {
   for (const key of ['includeRefiner','includeUpscale']) if (typeof value[key] === 'boolean') base[key] = value[key];
   for (const group of ['generation','output','refiner','upscale']) if (value[group] && typeof value[group] === 'object') for (const key of Object.keys(base[group])) if (typeof value[group][key] === typeof base[group][key]) base[group][key] = value[group][key];
   if (Array.isArray(value.loras)) base.loras=value.loras.filter(row=>row&&typeof row.name==='string').slice(0,64).map(row=>({name:row.name,strengthModel:Number.isFinite(row.strengthModel)?row.strengthModel:1,strengthClip:Number.isFinite(row.strengthClip)?row.strengthClip:1}));
+  // The text a model with its own prompt form was sent, and for which words and size: the same words give the same picture again.
+  if(typeof value.modelPrompt?.of==='string'&&typeof value.modelPrompt.text==='string')base.modelPrompt={of:value.modelPrompt.of.slice(0,262200),text:value.modelPrompt.text.slice(0,262144)};
   const blend=blendOf({blend:value.blend,modelName:base.modelName});
   return blend?{...base,blend,...(value.fromCell===true?{fromCell:true}:{})}:base;
 }

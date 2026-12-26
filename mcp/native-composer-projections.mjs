@@ -16,7 +16,7 @@ const box = value => select(value, [], ['x', 'y', 'width', 'height']);
 const model = value => select(value, ['id', 'modelId', 'name', 'provider', 'compatibility'], [], ['ready', 'available', 'canAnalyze', 'canRemix', 'experimental']);
 const controls = value => ({...select(value, [], ['maskExpansion', 'feather', 'contextPadding']),...(value?.contextPadding===null?{contextPadding:null}:{})});
 export function nativeImageSettings(value) {
-  const result = { ...composerSettings(value), ...select(value, ['recipeId'], [], ['includeRefiner', 'includeUpscale', 'fromCell']) };
+  const result = { ...composerSettings(value), ...select(value, ['recipeId'], [], ['includeRefiner', 'includeUpscale', 'fromCell']), ...(typeof value?.promptSent === 'string' ? { promptSent: text(value.promptSent, 16000) } : {}) };
   for (const key of ['modelName', 'clipName1', 'clipName2', 'vaeName']) if (nativeChoice.safeParse(value?.[key]).success) result[key] = value[key];
   if (value?.generation) result.generation = select(value.generation, ['sampler', 'scheduler'], ['seed', 'steps', 'cfg']);
   if (Array.isArray(value?.loras)) result.loras = list(value.loras, row => nativeChoice.safeParse(row?.name).success ? { name: row.name, ...select(row, [], ['strengthModel', 'strengthClip']) } : undefined, 64);

@@ -800,7 +800,7 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     getLocalModels: query => library?.findModelIdentityCandidates?.(query) || [],
     getPurposeCandidates: query => library?.findModelPurposeCandidates?.(query) || [],
   });
-  const imageService = factories.image({ getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listImageJobs, getJob: getImageJob,
+  const imageService = factories.image({ askAi, getEnvironment: env, request, check, validateExecutionBinding, submit: submitWorkflow, listJobs: listImageJobs, getJob: getImageJob,
     filterModelInputs: async (environmentId, input) => {
       const schema = input.schemas?.Anythingwhatiwant_ModelStudio;
       const inspection = modelPurposeFilter.inspection();

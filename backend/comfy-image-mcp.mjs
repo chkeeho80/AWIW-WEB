@@ -57,6 +57,7 @@ function normalizeSettings(value) {
 function publicSettings(settings = {}, advanced = false) {
   const keys = advanced ? [...settingsKeys, 'loras', 'includeRefiner', 'refiner', 'includeUpscale', 'upscale', 'blend', 'fromCell'] : settingsKeys;
   return { ...Object.fromEntries(keys.filter(name => settings[name] !== undefined).map(name => [name, structuredClone(settings[name])])),
+    ...(settings.modelPrompt ? { promptSent: settings.modelPrompt.text } : {}),
     ...(advanced && settings.remix ? {remix:Object.fromEntries(['runId','candidateId','analysisId'].filter(key=>typeof settings.remix[key]==='string'&&identity.test(settings.remix[key])).map(key=>[key,settings.remix[key]]))} : {}),
     ...(advanced && settings.output ? { output: Object.fromEntries(['format','quality','pngCompression','embedWorkflow'].filter(key=>settings.output[key]!==undefined).map(key=>[key,settings.output[key]])) } : {}) };
 }

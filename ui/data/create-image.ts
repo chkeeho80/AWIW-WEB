@@ -16,7 +16,7 @@ import {restoreFix,type Fix,type Step} from './image-fix.ts';
 
 export const imageText = (key:string, values?:Record<string,unknown>) => t('composerImage.'+key, values);
 export type Draft = Omit<ReturnType<typeof restoreImageDraft>,'loras'> & {
-  remix?:Proof;replacementPrompt?:string;engine?:string;blend?:BlendRow[];fromCell?:boolean;loras: {name:string;strengthModel:number;strengthClip:number}[]
+  remix?:Proof;modelPrompt?:{of:string;text:string};replacementPrompt?:string;engine?:string;blend?:BlendRow[];fromCell?:boolean;loras: {name:string;strengthModel:number;strengthClip:number}[]
 };
 type Environment = { id:string; executionBinding?:object; name?:string };
 type ModelField = { selected?:string; choices?:string[]; label?:string; optional?:boolean; type?:string };
@@ -107,6 +107,8 @@ export class ImageSession {
   get recipe(){return this.catalog?.recipes.find(r=>r.id===this.draft.recipeId)}
   get selected(){return this.jobs.find(j=>j.promptId===this.work.selectedId)}
   get running(){return this.jobs.find(job=>job.status==='running')||this.jobs.find(imageActive)}
+  /** The words are laid out for the model by an AI before they are sent. */
+  get layingOut(){return this.dispatching&&this.recipe?.promptFormat==='json'&&!this.draft.prompt.trim().startsWith('{')}
   get submissionBlocked(){return this.dispatching || this.canceling || this.work.imageUncertain}
   get busy(){return this.submissionBlocked || !!this.running}
   get stoppable(){const job=this.selected;return job&&imageActive(job)&&job.status!=='canceling'?job:undefined}

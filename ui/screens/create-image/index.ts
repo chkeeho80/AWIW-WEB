@@ -284,6 +284,13 @@ class CreateImage extends LitElement {
     work.random=false;work.preserveModelSelection=true;work.remix={appliedProof:restoreProof(settings.remix)};
     this.settings.clear();this.suggestions.clear();this.save();
   }
+  /** What a model with its own prompt form was really sent, and a way to go on from that text. */
+  private sentText(settings:Draft,id:string){
+    const text=JSON.stringify(JSON.parse(settings.modelPrompt!.text),null,2);
+    return html`<details><summary>${koEn('모델에 보낸 글','Text sent to the model')}</summary>
+      <button ?disabled=${!this.usable()} @click=${(e:Event)=>{(e.target as Element).closest('dialog')?.close();this.reuse(settings,id);this.s.work.materials=[];this.s.draft.prompt=text;this.save()}}>${koEn('이 글을 고쳐 쓰기','Edit this text')}</button>
+      <p>${text}</p></details>`;
+  }
   private photoView(file:File,url:string){
     const s=this.s,rx=this.remix;
     const names:Record<string,string>={subject:'주제',composition:'구도',style:'스타일',background:'배경',lighting:'조명',color:'색',mood:'분위기'};
@@ -436,6 +443,7 @@ class CreateImage extends LitElement {
             <h3>${job.name||job.settings.modelName||tr('result')}</h3>
             <p>${job.settings.recipeId||job.settings.engine} · ${job.settings.modelName}</p>
             <p>${job.settings.replacementPrompt||job.settings.prompt}</p>
+            ${job.settings.modelPrompt?this.sentText(job.settings,job.promptId):nothing}
             ${job.settings.negativePrompt?html`<p>${tr('negative')} · ${job.settings.negativePrompt}</p>`:nothing}
             ${job.purpose?nothing:html`<p>${job.settings.width} × ${job.settings.height} · ${tr('usedSeed')} ${job.settings.generation?.seed} · ${job.settings.generation?.sampler} · ${job.settings.generation?.scheduler} · ${job.settings.generation?.steps} · CFG ${job.settings.generation?.cfg}</p>`}
             ${job.settings.blend?html`<p>${this.blend.text(job.settings.blend)}</p>`:nothing}
@@ -480,7 +488,7 @@ class CreateImage extends LitElement {
     const s=this.s;
     return html`${s.stoppable?html`<button class="stop" ?disabled=${s.canceling||s.dispatching} @click=${()=>s.stop().catch(this.report)}>${tr('stop')}</button>`:nothing}
     <button class="run" ?disabled=${!s.ready||s.loading||s.submissionBlocked||!!s.peek||this.remix.busy||this.automatic||!this.session.hasCurrent()||!this.blend.runnable} @click=${()=>this.make()}>
-        ${s.dispatching?tr('submitting'):this.blend.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
+        ${s.layingOut?koEn('AI가 글을 옮기는 중…','AI is preparing the text…'):s.dispatching?tr('submitting'):this.blend.runLabel||(this.resting&&imageOutputFiles(s.selected).length?st('oneMore'):tr('generate'))}</button>`;
   }
   render(){
     if(!this.mounted||this.starting)return nothing;
