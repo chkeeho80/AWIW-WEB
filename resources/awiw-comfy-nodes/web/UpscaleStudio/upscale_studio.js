@@ -11,7 +11,7 @@ import { NODE_IDS } from "../_awiw_core/wireless_autolink.js";
 
 
 const STATES = new Map();
-const NOTE = 36;
+const LINE = 19;
 const SEEDVR = { core_model: "model", core_vae: "vae" };
 const SEEDVR_MORE = { steps: "steps", cfg: "cfg", sampler_name: "sampler", scheduler: "scheduler", color_correction: "color correction", tile_size: "vae tile size (0 auto)" };
 const get = (node, name) => widgetOf(node, name)?.value;
@@ -20,11 +20,16 @@ const wired = (node, name) => node.inputs?.some((input) => input.name === name &
 let prompt = "";
 
 
-/** What a person has to know before the next run, or what the last one made. */
+/** What a person has to know before the next run. */
 function says(state) {
-    const { node, done } = state, rtx = get(node, "engine") === "rtx-vsr";
+    const { node } = state, rtx = get(node, "engine") === "rtx-vsr";
     if (rtx && !globalThis.LiteGraph?.registered_node_types?.RTXVideoSuperResolution) return "RTX needs the official Nvidia VFX nodes for ComfyUI. They are not installed here.";
     if (!rtx && Object.keys(SEEDVR).some((name) => get(node, name) === UPSCALE_RESELECT_VALUE)) return "This workflow used an upscaler that is gone. Choose a model and a VAE.";
+    return "";
+}
+
+
+function made({ node, done }) {
     if (!done || done.settings !== settings(node)) return "";
     const { input_size: from, target_size: to, effective_scale: scale, requested_scale: wanted } = done.status;
     return `${from} → ${to}${scale < wanted ? `, ${Number(scale)}× to stay within the longest edge` : ""}`.replaceAll(" x ", " × ");
@@ -46,9 +51,10 @@ function draw(state) {
     showWidget(w("rtx_quality"), rtx, "quality");
     showWidget(w("rtx_strength"), rtx, "strength");
 
-    const text = says(state), note = element("p", "awiw-note two", text);
+    const trouble = says(state), text = trouble || made(state), note = element("p", trouble ? "awiw-note two" : "awiw-note two plain", text);
     note.title = text;
     foot.root.replaceChildren(note);
+    state.height = LINE * (text.length > 40 ? 2 : 1);
     showWidget(foot.widget, Boolean(text));
     labelInputs(node, app);
     fitHeight(node);
@@ -57,13 +63,13 @@ function draw(state) {
 
 export function install(node) {
     if (typeOf(node) !== NODE_IDS.upscaleStudio || STATES.has(node) || typeof node.addDOMWidget !== "function") return STATES.get(node) ?? null;
-    const state = { node, ran: null, done: null };
+    const state = { node, ran: null, done: null, height: LINE };
     STATES.set(node, state);
     const native = [...node.widgets];
     const write = (name) => (value) => changeGraph(app, node.graph, () => setNativeWidgetValue(widgetOf(node, name), value, { node, canvas: app.canvas }));
     state.engine = addSegments(node, widgetOf(node, "engine"), { seedvr2: "SeedVR2", "rtx-vsr": "RTX" }, write("engine"), widgetOf(node, "core_model"));
     state.scale = addSegments(node, widgetOf(node, "scale_mode"), { "2x": "2×", "4x": "4×", custom: "Custom" }, write("scale_mode"));
-    state.foot = addRow(node, "awiw_upscale_foot", { height: () => NOTE });
+    state.foot = addRow(node, "awiw_upscale_foot", { height: () => state.height });
     reportChanges(node, native);
     const { onExecuted, onRemoved, onAdded } = node;
     node.onExecuted = function (output, ...args) {

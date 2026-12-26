@@ -35,6 +35,7 @@ const CSS = `
 .awiw-row .awiw-seg button{position:relative;height:20px;border-radius:4px;transition:color .15s}
 .awiw-row .awiw-seg button:hover,.awiw-row .awiw-seg [aria-pressed=true]{color:var(--ink)}
 .awiw-row .awiw-note.two{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0;padding:3px 2px 0;line-height:16px}
+.awiw-row .awiw-note.plain{color:var(--quiet)}
 .awiw-note{padding:3px 2px 0;color:#d9a57c}
 .awiw-menu{position:fixed;z-index:10000;overflow:auto;scrollbar-width:thin;scrollbar-color:#55565e transparent;background:var(--comfy-menu-bg,#2b2c2f);
  border-radius:8px;box-shadow:0 14px 34px #000c;padding:5px;animation:awiw-drop .16s ease-out}

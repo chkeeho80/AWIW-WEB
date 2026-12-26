@@ -667,8 +667,8 @@
     },
     {
       "path": "web/UpscaleStudio/upscale_studio.js",
-      "bytes": 5659,
-      "sha256": "64af9f530cb84f66cb6a68620ba52cf83b66cae11c913fbf1a99708b5b22ce4d"
+      "bytes": 5821,
+      "sha256": "9dc3a5a3b5459f6a7cf63b874084f90d8fa2208426a3393bbb5b91f9b8534ecc"
     },
     {
       "path": "web/VAEDecodeStudio/vae_decode_studio.js",
@@ -767,8 +767,8 @@
     },
     {
       "path": "web/_awiw_core/native_look.js",
-      "bytes": 14737,
-      "sha256": "9281cceccd94afc7591c71dcdbd8984a3833ad53a73c4f5e116977ea67665776"
+      "bytes": 14784,
+      "sha256": "925328d8019c57bb55e0c4564df2938da76e3968da7a1226e2f48b9f95b306e9"
     },
     {
       "path": "web/_awiw_core/node_migration.js",
