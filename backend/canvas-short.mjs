@@ -313,15 +313,23 @@ export function createCanvasShorts(on) {
     const board = mine(id); if (!board.short.laid) throw fail(409, 'Lay the cards out first.', 'canvas_short_unlaid'); idle(id);
     if (!shortCards(board).cuts.length) throw fail(409, 'There are no cuts on the canvas.', 'canvas_short_empty');
     await keep(id, now => { delete now.trouble; now.going = true; });
-    begin(id, 'make', async (flow, signal) => {
+    begin(id, 'make', (flow, signal) => goOn(id, flow, signal));
+  }
+  async function goOn(id, flow, signal) {
       try { for (;;) {
         signal.throwIfAborted(); const now = on.owned(id), next = nextOfShort(now); if (!next) break; if (next.wait) return; // (going on: the choice begins it again)
+        // (A cut made anew by hand or by the AI since the film was joined is cut to its length and looked at like the first ones.)
+        if (next.film) { const film = chosenTake(now, next.make); if (film) for (const card of shortCards(now).cuts) { const take = chosenTake(now, card.id); if (take?.at > film.at && !take.use) { flow.nodeId = card.id; await cutMade(id, card.id, flow, signal); } } }
         flow.nodeId = next.make; const card = await tries(id, next.make, next.count, signal);
         if (next.choose && kindOf(card) !== 'person') await keep(id, plan => { plan.choosing = [...new Set([...plan.choosing || [], next.make])]; });
         if (next.cut) await cutMade(id, next.make, flow, signal);
       } } catch (error) { await keep(id, now => { delete now.going; }); throw error; }
       await keep(id, now => { delete now.going; });
-    });
+  }
+  /** After a change said to a finished film: once the cuts it makes anew are there, the film is joined again with them. */
+  function changed(id, ids) {
+    const board = on.owned(id); if (!board.short?.laid || flows.has(id)) return; const { cuts, film } = shortCards(board), again = cuts.filter(card => ids.includes(card.id)); if (!again.length || !film || !chosenTake(board, film.id)) return;
+    begin(id, 'make', async (flow, signal) => { for (const card of again) { flow.nodeId = card.id; while (on.making(id, card.id)) await sleep(on.pollMs, signal); if (on.owned(id).results?.[card.id]?.status === 'failed') return; } await goOn(id, flow, signal); });
   }
   /** A place as its three looks, each from its own words, which stand on the card while it is made; anything else, or words the person wrote over them, as often as asked. */
   async function tries(id, nodeId, count, signal) {
@@ -390,7 +398,7 @@ export function createCanvasShorts(on) {
   const ACTS = { set, pick, others, back, song, sing, span, lay, make, stop, choose, other };
   return {
     act: async (id, body) => { const act = plain(body) && Object.hasOwn(ACTS, body.do || '') && ACTS[body.do]; if (!act) throw fail(400, `Say what to do: ${Object.keys(ACTS).join(', ')}.`); await act(id, body); },
-    chosen, stop, songsWritten,
+    chosen, changed, stop, songsWritten,
     /** What it is at now, for the canvas's state. */
     state: id => { const flow = flows.get(id); return flow ? { step: flow.step, nodeId: flow.nodeId } : null; },
     /** The short in words, for whoever works on the canvas without seeing it. */

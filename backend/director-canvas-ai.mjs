@@ -310,7 +310,7 @@ const JPEG = bytes => bytes.length >= 4 && bytes[0] === 255 && bytes[1] === 216 
 // makes the scene keeps that approval (each mend marked the direction changed, and the app then held every card until the
 // person approved it again — the towel scene stopped so after almost every step, 2026-11-30).
 const making = board => Boolean(board?.preset && (board.groups || []).some(group => /^(?:연출|Direction)$/.test(group.name || '') && group.approved));
-export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, writeBible = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, readTake = async () => null, readClose = async () => null, readCloseVideo = async () => null, songsWritten = null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
+export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null, writeBible = null, halt, measure, outline, readPicture, readStrip = async () => null, readLast = async () => null, readTake = async () => null, readClose = async () => null, readCloseVideo = async () => null, songsWritten = null, changed = null, lessons = null, learn = null, pollMs = 1500, now = () => new Date().toISOString() }) {
   const live = new Map();
   const wait = (ms, signal) => new Promise((resolve, reject) => { if (signal.aborted) { reject(signal.reason || new Error('Stopped.')); return; } const timer = setTimeout(() => { signal.removeEventListener('abort', stop); resolve(); }, ms), stop = () => { clearTimeout(timer); reject(signal.reason || new Error('Stopped.')); }; signal.addEventListener('abort', stop, { once: true }); });
   // What the AI does inside while it thinks — the tools its program reaches for, and whether they were let through — so that a
@@ -739,7 +739,7 @@ export function createCanvasAsks({ ai, owned, update, apply, run, keepOwn = null
           entry.record = { cards: ids.map(key => { const node = now.nodes.find(row => row.id === key), result = now.results?.[key]; return node ? { id: key, title: short(node.title || node.kind, 80), kind: node.kind, state: result?.earlier ? 'earlier' : result?.status || 'none', ...(result?.check && result.check.ok === false ? { off: short(result.check.note || '', 140) } : {}), ...(entry.againFor?.[key] ? { againFor: entry.againFor[key].map(title => short(title, 80)) } : {}) } : null; }).filter(Boolean).slice(0, 30),
             notDone: (entry.notDone || []).map(row => ({ title: short(row.title, 80), keys: row.keys.slice(0, 6), why: row.why })) }; } catch {}
         // The canvas remembers what was asked at its cards.
-        try { await update(id, next => { next.asks = [...past(next), open(entry)].slice(-60); }); } catch {} }).finally(() => { live.delete(entry.id); });
+        try { await update(id, next => { next.asks = [...past(next), open(entry)].slice(-60); }); } catch {} }).finally(() => { live.delete(entry.id); if (entry.status === 'done') changed?.(id, entry.made); });
     return { ask: open(entry) };
   }
   const mine = (id, body) => { owned(id); const entry = live.get(plain(body) ? body.askId : ''); return entry && entry.boardId === id ? entry : null; };

@@ -95,8 +95,9 @@ export function nextOfShort(board) {
   const wait = choicesOf(board); if (wait.length) return { wait };
   for (const card of cuts) if (!shownOf(board, card.id)) return { make: card.id, cut: true };
   if (!film || cuts.length < 2) return null;
-  const made = shownOf(board, film.id), of = (made?.inputs || []).filter(row => row.role === 'clip').map(row => row.from);
-  return made && of.join() === cuts.map(card => card.id).join() && cuts.every(card => shownOf(board, card.id).at <= made.at) ? null : { make: film.id, film: true };
+  // (Joined anew when a cut has a newer take, or another of its takes was chosen.)
+  const made = shownOf(board, film.id), clips = (made?.inputs || []).filter(row => row.role === 'clip'), same = (card, at) => { const { at: when, promptId, index } = shownOf(board, card.id); return clips[at]?.from === card.id && when <= made.at && (!promptId || !clips[at].key || clips[at].key === `${promptId}:${index}`); };
+  return made && clips.length === cuts.length && cuts.every(same) ? null : { make: film.id, film: true };
 }
 /** The cards that wait for the person's choice: a face not chosen yet, a place not looked at. */
 export function choicesOf(board) {
