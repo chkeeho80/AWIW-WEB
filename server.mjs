@@ -1118,7 +1118,9 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if (!civitai.creatorPage?.('',1).length) await (await import('node:fs/promises')).access(resolve(dataDir,'reminique-assets.sqlite'));
       if(!lifecycle.closing)await reminique.ready();
       // An AI request waits three seconds at most for these patterns, and the first reading takes longer: it is done here.
-      if(!lifecycle.closing&&!await creationBusy(0))await readWorkspaceBrief(AbortSignal.timeout(60000));
+      // (ComfyUI is still being looked for right after the start: it waits for a quiet moment.)
+      for(let tries=0;tries<120&&!lifecycle.closing&&await creationBusy(0);tries++)await new Promise(next=>{setTimeout(next,5000).unref();});
+      if(!lifecycle.closing)await readWorkspaceBrief(AbortSignal.timeout(60000));
     } catch { /* Optional index. A direct request can retry initialization. */ }
   },10000);
   resumeAssets.unref?.();
