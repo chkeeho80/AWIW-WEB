@@ -9,8 +9,9 @@ import { probeClip, runFfmpeg } from './director-canvas-join.mjs';
 import { fail } from './app-error.mjs';
 
 const round = value => Math.round(value * 100) / 100;
-// (The aligner takes three minutes at a time: of a longer song it is given this much from where the lines begin, with as many lines as surely fit in it.)
-const SONG_REACH = 170, SONG_FIT = 0.8;
+// (The aligner takes three minutes at a time. A longer song is first listened through, this many seconds at once, to know about where each
+// line is sung; then it is timed lot by lot, each lot about this long and ending a little after a line known to be there.)
+const SONG_REACH = 170, SONG_LISTEN = 10, SONG_LOT = 60, SONG_AFTER = 10;
 const SONG_PAD = 1.5, SONG_ALIGN_CALLS = 20, SONG_HEARD = 0.5;
 // Listening for a line that looks too long: stretches of this many seconds, this far apart; at most this many lines of a song.
 // Faster than this many seconds a syllable nobody sings: the line was squeezed in where it is not sung.
@@ -24,13 +25,23 @@ const syllables = text => [...letters(text)].reduce((sum, letter) => sum + (lett
 // How much of a written line is found in what was heard: the share of its letter pairs.
 export function heardShare(line, heard) { const want = pairs(line), have = new Set(pairs(heard)); return want.length ? want.filter(pair => have.has(pair)).length / want.length : 0; }
 
+// About when each line is sung, from what was heard stretch by stretch: the written letters and the heard ones are laid
+// side by side in order, as many meeting as can. A line of which too little was heard has no place (null).
+export function placeHeard(sung, pieces) {
+  const wrote = sung.flatMap((row, line) => [...letters(row)].map(letter => ({ letter, line }))), ear = pieces.flatMap((piece, at) => { const run = [...letters(piece.text)], long = (pieces[at + 1]?.from ?? piece.from + SONG_LISTEN) - piece.from; return run.map((letter, n) => ({ letter, at: piece.from + long * n / run.length })); });
+  const best = Array.from({ length: wrote.length + 1 }, () => new Uint16Array(ear.length + 1));
+  for (let i = wrote.length - 1; i >= 0; i -= 1) for (let j = ear.length - 1; j >= 0; j -= 1) best[i][j] = wrote[i].letter === ear[j].letter ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+  const met = sung.map(() => []); for (let i = 0, j = 0; i < wrote.length && j < ear.length;) { if (wrote[i].letter === ear[j].letter) { met[wrote[i].line].push(ear[j].at); i += 1; j += 1; } else if (best[i + 1][j] >= best[i][j + 1]) i += 1; else j += 1; }
+  return met.map((times, line) => { const size = letters(sung[line]).length, middle = times[Math.floor(times.length / 2)], near = times.filter(time => Math.abs(time - middle) < SONG_LISTEN * 0.6); return size && near.length >= Math.max(3, size * 0.6) ? near[0] : null; });
+}
+
 // When each line of the words is sung. The aligner places the whole text or nothing: one line it cannot make out fails
 // all of them. So when the whole does not go, the lines are placed lot by lot — as many from the front as go together,
 // then on from where the last of them begins; a line that will not go with its neighbours is left as a gap and the lines
 // after it are tried from where the rhythm of the song puts them. What is still not placed is not called "not sung" on
 // a guess: a gap between placed lines is timed from the lines around it, and the lines after the last placed one are
 // listened for (hear) — heard, they are timed from the rhythm and marked "about"; not heard, the song ended before them.
-async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear, signal }) {
+async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear, hearAll, signal }) {
   const rows = text.split(/\r?\n/u).map(row => row.trim()).filter(Boolean), sung = rows.filter(row => !tagRow(row)), total = sung.length, inside = value => round(Math.min(seconds, Math.max(0, value)));
   const words = (from, to) => { const kept = []; let n = 0; for (const row of rows) { if (tagRow(row)) { if (n >= from && n < to) kept.push(row); continue; } if (n >= from && n < to) kept.push(row); n += 1; } while (kept.length && tagRow(kept.at(-1))) kept.pop(); return kept.join('\n'); };
   // A stretch of the song as a file of its own: for the aligner with a little silence after it (a last syllable it places
@@ -39,16 +50,22 @@ async function timeLines({ ffmpegPath, input, folder, text, seconds, align, hear
     await runFfmpeg(ffmpegPath, ['-y', ...(from > 0 ? ['-ss', String(round(from))] : []), '-i', input, ...(length > 0 ? ['-t', String(round(length))] : []), '-vn', '-ac', '1', '-af', kind === 'flac' ? `aresample=16000,apad=pad_len=${Math.round(SONG_PAD * 16000)}` : 'aresample=16000', '-c:a', kind === 'flac' ? 'flac' : 'pcm_s16le', out], { signal }); return out; };
   const at = new Array(total).fill(null); let calls = 0, why = null, sections = null, first = 0, start = 0;
   const attempt = async (file, from, count, long) => { calls += 1; try { return await align({ inputPath: file, text: words(from, from + count), duration: long + SONG_PAD, signal }); } catch (error) { if (signal?.aborted) throw error; why ||= error; return null; } };
+  const about = seconds > SONG_REACH && typeof hearAll === 'function' ? placeHeard(sung, await hearAll({ inputPath: input, every: SONG_LISTEN, text, signal })) : null;
+  // Where a lot may end: at the lines known to be sung within its length, the farthest first.
+  const lots = () => { const rest = seconds - start, ends = []; if (!about) return []; for (let index = first + 1; index < total; index += 1) if (about[index] !== null && about[index] > start + 5 && about[index] < start + SONG_LOT) ends.unshift({ count: index - first + 1, long: Math.min(rest, about[index] + SONG_AFTER - start) }); return rest <= SONG_LOT + SONG_AFTER ? [{ count: total - first, long: rest }, ...ends] : ends; };
   const rhythm = () => { const steps = [], lengths = []; at.forEach((line, index) => { if (!line || line.about) return; lengths.push(line.to - line.from); const before = at[index - 1]; if (before && !before.about && line.from - before.from < 20) steps.push(line.from - before.from); }); return { step: median(steps), length: median(lengths) }; };
   while (first < total && calls < SONG_ALIGN_CALLS && start < seconds - 2) {
-    const rest = seconds - start, long = Math.min(rest, SONG_REACH), left = total - first, file = await piece(start, 'flac', long < rest ? long : 0); let timed = null, count = long < rest ? Math.max(1, Math.floor(left * long / rest * SONG_FIT)) : left;
-    for (; count >= 1 && calls < SONG_ALIGN_CALLS; count = count > 1 ? Math.ceil(count / 2) : 0) { timed = await attempt(file, first, count, long); if (timed) break; }
+    const left = total - first; let timed = null, count = 0, file = '';
+    for (const lot of lots()) { if (calls >= SONG_ALIGN_CALLS) break; ({ count } = lot); timed = await attempt(await piece(start, 'flac', lot.long), first, count, lot.long); if (timed) break; }
+    if (!about) { count = left; file = await piece(start); }
+    for (; !about && count >= 1 && calls < SONG_ALIGN_CALLS; count = count > 1 ? Math.ceil(count / 2) : 0) { timed = await attempt(file, first, count, seconds - start); if (timed) break; }
     const got = timed ? timed.lines.slice(0, count).map(line => ({ from: inside(line.start + start), to: inside(line.end + start) })) : [];
     if (timed && !first && count === total) sections = timed.sections || [];
     if (timed && count === left) { got.forEach((line, index) => { at[first + index] = line; }); first = total; break; }
     // Fewer than all: the last one placed lies at the edge of what was asked — its beginning holds, its end does not. It is placed again, first of the next lot.
     if (got.length >= 2) { got.slice(0, -1).forEach((line, index) => { at[first + index] = line; }); first += got.length - 1; start = Math.max(0, got.at(-1).from - 0.3); continue; }
     // One line alone, or not even that: the line that will not go is left as a gap, and the next lot begins where the rhythm puts the line after it.
+    if (about) { const next = about.findIndex((time, index) => index > first && time !== null && time > start + 1); if (next < 0) break; first = next; start = Math.max(0, about[next] - 1); continue; }
     const { length } = rhythm(); if (got.length) { at[first] = { from: got[0].from, to: round(Math.min(got[0].to, got[0].from + (length || 6) * 1.4)) }; first += 2; } else first += 1;
     const { step } = rhythm(), last = at.findLastIndex(Boolean); if (!(step > 0) || last < 0) break;
     start = Math.max(start + 0.5, at[last].from + (first - last) * step - Math.min(2, step * 0.35));
@@ -139,7 +156,7 @@ async function unwrittenLines({ ffmpegPath, voice, folder, lines, seconds, hear,
       if (text && /[\p{L}]/u.test(text)) found.push({ from: round(at), to: round(Math.min(seconds, end)), text: text.slice(0, 200), heard: true }); } }
   return found;
 }
-export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, voice = null, listen = false, signal }) {
+export async function measureSong({ ffmpegPath, input, folder, lyrics = '', align, hear, hearAll, voice = null, listen = false, signal }) {
   const { seconds } = await probeClip(ffmpegPath, input, { signal }); if (!(seconds > 0)) throw fail(422, 'This sound could not be read as a song.');
   const song = { seconds: round(seconds) };
   try { const pcm = join(folder, 'song.f32'); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '11025', '-f', 'f32le', pcm], { signal });
@@ -157,7 +174,7 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   else if (typeof align !== 'function') { song.timing = 'not measured'; song.note = 'The lyric aligner is not available here: when each line is sung is not known.'; }
   // With the voice alone (the band taken out, when the lip-sync component can do it) the lines are placed on what is sung, not
   // on a mix where drums and brass cover the words.
-  else try { Object.assign(song, await timeLines({ ffmpegPath, input: voice || input, folder, text, seconds, align, hear, signal })); if (voice) song.onVoice = true; }
+  else try { Object.assign(song, await timeLines({ ffmpegPath, input: voice || input, folder, text, seconds, align, hear, hearAll, signal })); if (voice) song.onVoice = true; }
   catch (error) { if (signal?.aborted) throw error; song.timing = 'not measured'; song.note = String(error?.message || 'The lines could not be timed.').trim().slice(-240); }
   if (text && voice && typeof hear === 'function' && Array.isArray(song.lines)) try { const extra = await unwrittenLines({ ffmpegPath, voice, folder, lines: song.lines, seconds, hear, signal });
     if (extra.length) { song.lines = [...song.lines, ...extra].sort((one, two) => one.from - two.from); song.unwritten = extra.length;

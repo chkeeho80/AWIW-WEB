@@ -100,6 +100,18 @@ def transcribe(payload, emit):
     emit({"phase": "loading", "message": "Loading local transcription model", "progress": 0.1})
     model = Qwen3ASRModel.from_pretrained(payload["model_path"], local_files_only=True, device_map=device, dtype=dtype, attn_implementation="sdpa", max_inference_batch_size=1, max_new_tokens=4096)
     emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3})
+    # Asked for `every` so many seconds, it is written down stretch by stretch: a song's words then come with about when they are sung.
+    every = payload.get("every")
+    if every is not None:
+        if type(every) not in (int, float) or not 5 <= every <= 60:
+            raise ValueError("Choose stretches of 5 to 60 seconds.")
+        step, pieces = int(every * rate), []
+        with torch.inference_mode():
+            for start in range(0, max(1, len(waveform) - rate // 2), step):
+                heard = model.transcribe(audio=(waveform[start:start + step], rate), language=None if language == "Auto" else language)
+                pieces.append({"from": round(start / rate, 2), "text": heard[0].text.strip()})
+                emit({"phase": "transcribing", "message": "Transcribing audio", "progress": 0.3 + 0.65 * min(1, (start + step) / len(waveform))})
+        return {"text": " ".join(piece["text"] for piece in pieces).strip(), "pieces": pieces, "language": language, "duration": seconds, "modelId": ASR_ID, "device": device, "hardware": _hardware(torch, device), "timing": transcription_timing(ASR_ID)}
     with torch.inference_mode():
         results = model.transcribe(audio=(waveform, rate), language=None if language == "Auto" else language)
     if not isinstance(results, list) or len(results) != 1 or not isinstance(results[0].text, str):
