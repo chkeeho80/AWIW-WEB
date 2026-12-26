@@ -2435,13 +2435,15 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
   /** A character's own voice, handed to the video engine. */
   const ownVoiceFor = (env, item) => once(`${item.key}:${env}`, async () => sourceId(await videoSource(env, { dataUrl: `data:${AUDIO_MIME[item.ownVoice.kind]};base64,` + (await readFile(item.ownVoice.path)).toString('base64'), mediaType: 'audio', name: `Character voice.${item.ownVoice.kind}` })));
   const measuring = new Map(), retimed = new Set();
+  /** The words a song card's song was made with. */
+  const songText = (board, node) => ((board.direct ? chosenTake(board, node.id)?.settings || node.settings : node)?.lyrics || '').trim();
   // (Asked for twice at once — by the card that just made the song and by an AI about to plan with it — it is measured once.)
   function measure(id, nodeId, signal) {
     const board = owned(id), node = board.nodes.find(row => row.id === nodeId), item = node?.kind === 'audio' && node.mode === 'music' ? canvasMedia(board, node) : null;
     // (A song whose lines could not be timed is tried once more in each run of the app: the aligner may not have been ready.
     // So is one measured before songs were drawn: it has no shape to draw yet; and one timed on a voice not known to be its own.)
     if (!item) return Promise.resolve(null);
-    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
+    const known = board.songs?.[nodeId]?.key === item.key ? board.songs[nodeId] : null, again = known && (known.timing === 'not measured' || known.timing === 'no lyrics' && songText(board, node) || !Array.isArray(known.wave) || known.onVoice && node.vocalsFor !== item.key) && !retimed.has(`${id}:${nodeId}:${item.key}`);
     if (known && !again) return Promise.resolve(known); if (again) retimed.add(`${id}:${nodeId}:${item.key}`);
     const key = `${id}:${nodeId}:${item.key}`; if (!measuring.has(key)) measuring.set(key, measureNow(id, node, item, signal).finally(() => measuring.delete(key))); return measuring.get(key);
   }
@@ -2450,7 +2452,7 @@ export async function createDirectorCanvas({ onCopiesReleased = () => {}, leftIn
     const folder = join(fileRoot, 'song-' + randomUUID()); await mkdir(folder, { recursive: true });
     try { ffmpegPath ??= (await import('ffmpeg-static')).default; const bytes = item.assetId ? await readAsset(item.assetId) : await bytesOf(board, item), input = join(folder, 'song.' + AUDIO_EXT(bytes)); await writeFile(input, bytes);
       // The words of a song from the library are the ones it was made with.
-      const lyrics = (node.lyrics || '').trim() || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
+      const lyrics = songText(board, node) || (item.assetId && typeof songWords === 'function' ? await Promise.resolve(songWords(item.assetId)).catch(() => '') : '') || '';
       // The voice alone, when the lip-sync component is there to take the band out (kept with the song card for lip sync too).
       let sung = null, apart = ''; if (lyrics && (await lipsync?.status().catch(() => null))?.ready) try { const fileId = await vocalsOf(id, nodeId, signal), file = owned(id).files[fileId];
         if (file) sung = join(fileRoot, id, fileId + '.' + UPLOADS[file.mime]); } catch (error) { if (signal?.aborted) throw error; apart = String(error?.message || error).slice(0, 300); }
