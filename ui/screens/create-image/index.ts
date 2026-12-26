@@ -289,7 +289,7 @@ class CreateImage extends LitElement {
     const sent=JSON.parse(settings.modelPrompt!.text),{background='',elements=[]}=sent.compositional_deconstruction||{};
     const text=JSON.stringify(sent,null,2).replace(/\[\s+([\d,\s]+?)\s+\]/g,(_,places:string)=>'['+places.replace(/\s+/g,' ')+']');
     return html`<details><summary>${koEn('모델에 보낸 글','Text sent to the model')}</summary>
-      <button ?disabled=${!this.usable()} @click=${(e:Event)=>{(e.target as Element).closest('dialog')?.close();this.reuse(settings,id);this.s.work.materials=[];this.s.draft.prompt=text;this.save()}}>${koEn('이 글을 고쳐 쓰기','Edit this text')}</button>
+      <button ?disabled=${!this.usable()} @click=${(e:Event)=>{(e.target as Element).closest('dialog')?.close();this.reuse(settings,id);this.s.work.materials=[];this.s.draft.prompt=text;this.fix.write(true)}}>${koEn('이 글을 고쳐 쓰기','Edit this text')}</button>
       <p>${sent.high_level_description}</p><p>${koEn('배경','Background')} · ${background}</p>
       ${elements.map((one:{text?:string;desc:string})=>html`<p>${one.text?`“${one.text}” · `:''}${one.desc}</p>`)}</details>`;
   }
