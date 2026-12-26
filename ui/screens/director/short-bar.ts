@@ -8,13 +8,14 @@ import { sung } from './mv-rules.ts';
 import type { CanvasMv } from './mv.ts';
 import { words } from './short.ts';
 import { isBusy } from './talk.ts';
+import { askStyles, leaveOf } from './asking.ts';
 
 class ShortBar extends DeskPart {
-  static styles = [base, deskStyles, css`
+  static styles = [base, deskStyles, askStyles, css`
     :host { position: absolute; z-index: var(--layer-canvas-tool); left: 50%; bottom: calc(var(--short) * 38); display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: calc(100% - 32px); transform: translateX(-50%); --tall: max(44px, calc(var(--short) * 62)); animation: rise .5s var(--ease-short) both; }
     .line { display: flex; align-items: center; gap: calc(var(--short) * 18); height: var(--tall); padding: 0 calc(var(--short) * 9) 0 calc(var(--short) * 26); border-radius: var(--radius-pill); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-line), var(--shadow-canvas-panel); }
-    input { width: max(300px, calc(var(--short) * 520)); min-width: 0; padding: 0; border: 0; outline: none; background: none; font-size: var(--font-size-short-text); text-overflow: ellipsis; }
-    input::placeholder { color: var(--canvas-soft); opacity: 1; }
+    input { width: max(300px, calc(var(--short) * 520)); min-width: 0; padding: 0; border: 0; background: none; font-size: var(--font-size-short-text); text-overflow: ellipsis; }
+    input:focus-visible { outline: none; } input::placeholder { color: var(--canvas-soft); opacity: 1; }
     button { border: 0; background: none; cursor: pointer; }
     .cards { padding: 6px 2px; color: var(--canvas-soft); font-size: var(--font-size-short-small); white-space: nowrap; transition: color .2s; } .cards:hover { color: var(--canvas-ink); }
     .toggle { display: flex; align-items: center; gap: 9px; padding: 6px 2px; color: var(--canvas-soft); font-size: var(--font-size-short-small); white-space: nowrap; transition: color .2s; }
@@ -26,9 +27,10 @@ class ShortBar extends DeskPart {
     .next i { position: absolute; inset: 0 auto 0 0; width: calc(var(--done) * 100%); background: color-mix(in srgb, var(--canvas-accent) 34%, transparent); transition: width .8s var(--ease-short); }
     .next span { position: relative; } .next svg { position: relative; width: 14px; height: 14px; }
     .said { display: flex; align-items: flex-start; gap: 10px; max-width: min(100%, max(720px, var(--short) * 1100)); max-height: 7.2em; padding: 11px 14px 11px 18px; overflow: auto; scrollbar-width: none; border-radius: var(--radius-18); background: var(--canvas-panel); box-shadow: var(--shadow-canvas-line), var(--shadow-canvas-float); font-size: var(--font-size-short-text); line-height: 1.5; white-space: pre-wrap; user-select: text; animation: rise .4s var(--ease-short) both; }
+    .said.waits { flex-direction: column; } .said .ask { border: 0; padding: 0; } .said .ask button { position: static; }
     .said.bad { color: var(--canvas-bad); } .said button { position: sticky; top: 0; flex: none; padding: 0 4px; color: var(--canvas-soft); font-size: var(--font-size-18); line-height: 1.2; } .said button:hover { color: var(--canvas-ink); }
     .hear { display: grid; place-items: center; width: calc(var(--tall) - max(12px, var(--short) * 16)); aspect-ratio: 1; flex: none; margin-left: calc(var(--short) * -16); padding: 0; border-radius: var(--radius-50pct); background: var(--canvas-hover); transition: background .2s; } .hear:hover { background: color-mix(in srgb, var(--canvas-ink) 18%, transparent); }
-    .answers { color: var(--canvas-accent); font-size: var(--font-size-short-small); font-weight: var(--weight-medium); animation: beat 1.8s ease-in-out infinite; }
+    .answers { white-space: nowrap; color: var(--canvas-accent); font-size: var(--font-size-short-small); font-weight: var(--weight-medium); animation: beat 1.8s ease-in-out infinite; }
     @keyframes rise { from { opacity: 0; translate: 0 14px; } }
     @keyframes beat { 50% { opacity: .45; } }
     :host-context([data-motion=reduced]), :host-context([data-motion=reduced]) * { animation: none; transition: none; }
@@ -46,11 +48,12 @@ class ShortBar extends DeskPart {
   };
   /** What the AI said last, or what stopped the making. */
   #said() {
-    const { desk } = this, short = desk.board!.short!, last = desk.boards.asks.items.at(-1), key = short.trouble ? 'trouble:' + short.trouble : last?.id || '';
+    const { desk } = this, short = desk.board!.short!, last = desk.boards.asks.items.at(-1), waits = desk.boards.asks.running.find(item => item.status === 'waiting'), key = short.trouble ? 'trouble:' + short.trouble : last?.id || '';
     const text = short.trouble || last && Date.parse(last.at) + (last.took || 0) * 1000 > this.#since - 5000 && (last.error || last.say) || '';
+    // (What would take a card away waits for a yes.)
+    if (waits) return html`<div class="said waits"><span>${waits.say}</span>${leaveOf(desk, waits)}</div>`;
     if (!text || key === this.#heard || desk.boards.asks.running.length) return '';
-    const more = !short.trouble && short.laid && last?.wants?.length;
-    return html`<div class="said ${short.trouble || last?.error ? 'bad' : ''}"><span>${text}</span>${more ? html`<button type="button" aria-label=${words('send')} @click=${() => desk.talk.open([], desk.surface.centre())}>${ICON.go}</button>` : ''}<button type="button" aria-label=${words('close')} @click=${() => { this.#heard = key; this.requestUpdate(); }}>×</button></div>`;
+    return html`<div class="said ${short.trouble || last?.error ? 'bad' : ''}"><span>${text}</span><button type="button" aria-label=${words('close')} @click=${() => { this.#heard = key; this.requestUpdate(); }}>×</button></div>`;
   }
   #button(label: unknown, act: (() => unknown) | null, cls = '', done = 0) { return html`<button type="button" class="next ${cls}" style="--done:${done}" ?disabled=${!act} @click=${act}>${done ? html`<i></i>` : ''}<span>${label}</span>${cls === 'busy' ? ICON.stop : ''}</button>`; }
   /** The one thing to press while a music video is no cards yet: its songs, then its cuts. */
@@ -77,7 +80,7 @@ class ShortBar extends DeskPart {
     const { desk } = this, short = desk.board?.short, asking = desk.boards.asks.running.find(isBusy), mv = isSong(short), first = !short || asking?.others || !mv && asking?.pick !== undefined && !short.cuts.length ? asking : undefined;
     // (Nothing can be said while stories or cuts are being written.)
     if (!short || first) return first ? this.#button(words('stop'), () => desk.go(desk.boards.answerAsk(first.id, false)), 'busy') : '';
-    const answers = short.laid && desk.boards.asks.running.length, sings = mv && short.laid, plan = mv && desk.planning && short.cuts.length ? (this.getRootNode() as ShadowRoot).querySelector<CanvasMv>('awiw-canvas-mv') : null, hint = mv && !short.laid ? sung(short.song ? 'say' : 'saySong') : words(choosingStory(short) ? 'sayStory' : !short.laid ? 'sayPlan' : desk.board!.state?.short ? 'sayMaking' : 'sayLaid');
+    const answers = short.laid && desk.boards.asks.running.some(isBusy), sings = mv && short.laid, plan = mv && desk.planning && short.cuts.length ? (this.getRootNode() as ShadowRoot).querySelector<CanvasMv>('awiw-canvas-mv') : null, hint = mv && !short.laid ? sung(short.song ? 'say' : 'saySong') : words(choosingStory(short) ? 'sayStory' : !short.laid ? 'sayPlan' : desk.board!.state?.short ? 'sayMaking' : 'sayLaid');
     return html`${this.#said()}<div class="line">${plan ? html`<button type="button" class="hear" aria-label=${sung(plan.playing ? 'hush' : 'hear')} title=${sung(plan.playing ? 'hush' : 'hear')} @click=${() => plan.hear()}>${plan.playing ? ICON.pause : ICON.play}</button>` : ''}<input maxlength="1200" placeholder=${hint} aria-label=${hint} ?disabled=${!short.laid && desk.boards.asks.running.length > 0} @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); this.#say(); } }}>
       ${answers ? html`<span class="answers">${words('answering')}</span>` : ''}
       ${sings ? html`<button type="button" class="cards" @click=${() => { desk.asCards = !desk.asCards; desk.toFit = desk.asCards ? {} : null; desk.paint(); }}>${sung(desk.asCards ? 'back' : 'cards')}</button>` : ''}${short.laid ? html`<button type="button" class="toggle" role="switch" aria-checked=${short.again ? 'true' : 'false'} title=${words('retryHint')} @click=${() => desk.go(desk.boards.short({ do: 'set', again: !short.again }))}>${words('retry')}</button>` : ''}${this.#next()}</div>`;

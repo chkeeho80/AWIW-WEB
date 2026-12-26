@@ -229,6 +229,8 @@ export function readCanvasAiAnswer(raw) {
 // `risky` names the steps that take something away from the person: those wait for a yes.
 export function guardCanvasAiSteps(answer, { board, picked = [], characters = [], found = new Map(), directing = false, only = null, fresh = null, looked = null }) {
   const ops = [], refs = new Set(), changed = [], risky = [], pointed = new Set(picked), why = []; let skipped = 0;
+  // (On a film planned here a cut is named by its number, not picked, and what it was before is kept: only taking a card away waits.)
+  const asked = directing || Boolean(board.short?.laid);
   // What was left out is written down, step by step, with why: "skipped 1" alone left no way to tell what it had been.
   const leave = (step, code, count = 1) => { skipped += count; if (why.length < 20) why.push({ op: short(String(step?.op || ''), 20), ...(step?.kind ? { kind: short(String(step.kind), 20) } : {}), what: short(String(step?.name || step?.title || step?.id || step?.group || step?.cut || ''), 80), code }); };
   // A change asked for on one group ("only": its cards) touches that group alone: a step on any other card is left out,
@@ -258,7 +260,7 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
       named(op, step);
     } else if (step.op === 'wire' && known(step.from) && known(step.to)) ops.push({ op: 'wire', from: step.from, to: step.to });
     // (Cutting a wire loses nothing — both cards stay as they are — so while directing it is part of the work: a shot is re-wired to start from what was really made before it.)
-    else if (step.op === 'unwire' && card(step.from) && card(step.to)) { ops.push({ op: 'unwire', from: step.from, to: step.to }); if (!directing) risky.push({ op: 'unwire', from: title(step.from), to: title(step.to) }); }
+    else if (step.op === 'unwire' && card(step.from) && card(step.to)) { ops.push({ op: 'unwire', from: step.from, to: step.to }); if (!asked) risky.push({ op: 'unwire', from: title(step.from), to: title(step.to) }); }
     else if (step.op === 'tone' && card(step.id) && card(step.like)) { changed.push({ id: step.id, was: { tone: null } }); ops.push({ op: 'tone', id: step.id, like: step.like, ...(step.at === 'first' ? { at: 'first' } : {}), ...(Number.isFinite(step.strength) ? { strength: step.strength } : {}), ...(step.mode === 'full' ? { mode: 'full' } : {}) }); }
     // (What the person can do on a card by hand — make a picture sharper, take a moment out of a video — the AI can do too; the new card takes the step's ref.)
     else if (step.op === 'larger' && card(step.id)?.kind === 'image' && board.results?.[step.id]?.status !== 'running') named({ op: 'larger', id: step.id, ...(step.in === true ? { in: true } : {}) }, step);
@@ -273,11 +275,11 @@ export function guardCanvasAiSteps(answer, { board, picked = [], characters = []
     else if (step.op === 'remove' && card(step.id)) { ops.push({ op: 'remove', id: step.id }); const empty = directing && ['image', 'video'].includes(card(step.id).kind) && !board.results?.[step.id]; if (!fresh?.has(step.id) && !empty) risky.push({ op: 'remove', title: title(step.id) }); }
     else if (step.op === 'set' && plain(step.fields) && known(step.id)) {
       const node = card(step.id), wanted = fields(step.fields, ['x', 'y'], node?.title || node?.kind); if (!Object.keys(wanted).length) continue;
-      if (node) { changed.push({ id: node.id, was: Object.fromEntries(Object.keys(wanted).map(key => [key, node[key] ?? null])) }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }
+      if (node) { changed.push({ id: node.id, was: Object.fromEntries(Object.keys(wanted).map(key => [key, node[key] ?? null])) }); if (!pointed.has(node.id) && !asked) risky.push({ op: 'set', title: title(node.id) }); }
       ops.push({ op: 'set', id: step.id, fields: wanted });
     } else if (step.op === 'edit' && known(step.id) && typeof step.find === 'string' && step.find.trim() && typeof step.put === 'string') {
       const node = card(step.id), field = step.field === 'prompt' ? 'prompt' : 'text';
-      if (node) { changed.push({ id: node.id, was: { [field]: node[field] ?? null } }); if (!pointed.has(node.id) && !directing) risky.push({ op: 'set', title: title(node.id) }); }
+      if (node) { changed.push({ id: node.id, was: { [field]: node[field] ?? null } }); if (!pointed.has(node.id) && !asked) risky.push({ op: 'set', title: title(node.id) }); }
       ops.push({ op: 'edit', id: step.id, field, find: step.find, put: step.put });
     } // (A group of one card is a group too: the layout makes them — a single saved place — and the AI asking for one was left out.)
     else if (step.op === 'group' && Array.isArray(step.ids) && step.ids.filter(known).length >= 1) ops.push({ op: 'group', name: short(step.name, 120), ids: step.ids.filter(known) });
