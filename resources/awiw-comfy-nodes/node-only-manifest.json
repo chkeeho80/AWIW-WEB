@@ -572,8 +572,8 @@
     },
     {
       "path": "web/LoRAStudio/lora_transfer.js",
-      "bytes": 8002,
-      "sha256": "181abe99625dc92a67738fdff799ba3d28fc53cb5902ff631f448b6e473bf694"
+      "bytes": 8087,
+      "sha256": "c4795e98afd760d9eb7d1408ebf00a58eba56b62edad3640b169c455b083f9a4"
     },
     {
       "path": "web/ModelStudio/model_studio.js",

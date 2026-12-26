@@ -7,12 +7,10 @@ import { MAX_ROWS, MAX_TRIGGER_LENGTH, MAX_TRIGGER_WORDS, nameKey, NODE_ID, pars
 
 const targetIds = new WeakMap();
 const text = (value) => String(value ?? "");
-let context = null, revision = 0, configuring = false, opened;
-// The app may ask while ComfyUI is still starting: what it is told then would be about a graph that is replaced a moment later.
-const started = new Promise((resolve) => { opened = resolve; });
+let context = null, revision = 0, configuring = false, opened = false;
 
 export const workflowOpening = () => { revision += 1; configuring = true; };
-export const workflowOpened = () => { configuring = false; opened(); };
+export const workflowOpened = () => { configuring = false; opened = true; };
 
 
 function currentContext(app) {
@@ -39,7 +37,11 @@ function records({ root }) {
 
 
 export async function discover(app) {
-    await Promise.race([started, new Promise((resolve) => setTimeout(resolve, 8000))]);
+    // The app may ask while ComfyUI is still starting. Its workflow is opened first and named a moment later, and only then is it
+    // the one a LoRA can be sent to.
+    for (let tries = 0; tries < 80 && !(opened && app.extensionManager?.workflow?.activeWorkflow); tries += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
     const now = currentContext(app);
     return {
         workflowToken: now.token,
