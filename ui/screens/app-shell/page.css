@@ -10,9 +10,8 @@
   zoom: var(--awiw-ui-scale); color-scheme: dark; accent-color: var(--color-accent); background: var(--color-base);
   scrollbar-width: thin; scrollbar-color: transparent transparent;
 }
-/* Pages run under the floating menu to the window's left edge. A low window keeps a column for it, and so does the ComfyUI
-   canvas, which has tools of its own at that edge. */
-@media (min-width: 721px) and (min-height: 860px) { [data-ui-scale]:not(:has(awiw-comfy-canvas:not([hidden]))) { --sidebar-width: 0px; } }
+/* Pages run under the floating menu to the window's left edge. A low window keeps a column for it. */
+@media (min-width: 721px) and (min-height: 860px) { [data-ui-scale] { --sidebar-width: 0px; } }
 @media (max-width: 720px) { [data-ui-scale] { --sidebar-width: 0px; } }
 [data-ui-viewport=mobile] { --sidebar-width: 0px; }
 

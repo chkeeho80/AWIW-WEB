@@ -49,21 +49,22 @@ export class ComfyLora extends LitElement {
 
   static styles = [base, controls, css`
     :host { display: contents; }
-    section { margin-top: 8px; padding: 12px 14px; border-left: 3px solid var(--color-accent); border-radius: var(--radius-8); background: var(--color-raised-2); white-space: normal; }
+    section { padding: 18px 20px; border-radius: var(--radius-16); background: var(--color-raised-1); box-shadow: var(--shadow-sent); white-space: normal; animation: drop .4s var(--ease-out); }
+    @keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
     .heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .heading > div { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; min-width: 0; }
-    strong { font-size: var(--font-size-12); }
+    strong { font-size: var(--font-size-14); }
     .heading span { color: var(--color-ink-muted); font-size: var(--font-size-12); overflow-wrap: anywhere; }
     p { margin: 8px 0 0; font-size: var(--font-size-12); line-height: 1.5; }
     .muted { color: var(--color-ink-muted); }
     .error { color: var(--color-danger); }
     .success { color: var(--color-success); }
     .controls { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-    label { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; font-size: var(--font-size-11); }
+    label { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; font-size: var(--font-size-12); }
     .target { flex: 1 1 250px; max-width: 520px; }
     .weight { flex: 0 0 90px; }
     :is(input, select) { box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 6px 8px; border: 0; border-radius: var(--radius-8); background: var(--color-raised-3); color: var(--color-ink); font: inherit; }
-    button { min-height: 34px; padding: 6px 10px; border-radius: var(--radius-pill); font-size: var(--font-size-11); }
+    button { min-height: 34px; padding: 6px 10px; border-radius: var(--radius-pill); font-size: var(--font-size-12); }
     button:not(.add):hover:not(:disabled) { background: var(--color-line); }
     .add { background: var(--color-accent); color: var(--color-on-accent); }
     .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

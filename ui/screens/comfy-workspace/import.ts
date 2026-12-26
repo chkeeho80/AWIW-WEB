@@ -7,6 +7,7 @@
 // with resources/awiw-comfy-nodes/web/WorkflowTemplates/workflow_import.js.
 import { LitElement, css, html, nothing, type PropertyValues } from 'lit';
 import { base, emit } from '../../parts/base.ts';
+import { controls } from '../../parts/controls.ts';
 import { createNodeBridge, type BridgeError } from './frame/bridge.ts';
 import { markOpening } from './handoff.ts';
 import { ti } from './text.ts';
@@ -34,14 +35,15 @@ export class ComfyImport extends LitElement {
 
   constructor() { super(); this.payload = null; this.frame = null; this.connection = 'checking'; this.stage = 'waiting'; this.error = ''; }
 
-  static styles = [base, css`
+  static styles = [base, controls, css`
     :host { display: contents; }
-    .strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 9px 12px; border-radius: var(--radius-8);
-      background: var(--color-raised-2); font-size: var(--font-size-12); }
+    .strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 14px 14px 20px; border-radius: var(--radius-16);
+      background: var(--color-raised-1); box-shadow: var(--shadow-sent); font-size: var(--font-size-13); animation: drop .4s var(--ease-out); }
+    @keyframes drop { from { opacity: 0; transform: translateY(-14px); } }
     span { min-width: 0; overflow-wrap: anywhere; }
     span[role=alert] { color: var(--color-danger); }
     div { display: flex; flex-wrap: wrap; flex: 0 0 auto; gap: 6px; }
-    button { padding: 6px 9px; border-radius: var(--radius-pill); color: var(--color-ink); font-size: var(--font-size-11); }
+    button { padding: 6px 12px; border-radius: var(--radius-pill); color: var(--color-ink); font-size: var(--font-size-12); }
     button:hover:not(:disabled) { background: var(--color-line); }
     @media (max-width: 800px) { .strip { align-items: flex-start; flex-direction: column; } }
   `];

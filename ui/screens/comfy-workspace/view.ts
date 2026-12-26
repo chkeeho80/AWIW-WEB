@@ -88,22 +88,6 @@ export function runTime(snapshot: Snapshot | null, now: number, frozenAt: number
 /** The shown percent: whole numbers, 99 until it is really done. */
 export const shownPercent = (value: number) => value === 100 ? 100 : Math.min(99, Math.round(value));
 
-/** A workflow check answer (POST …/validate-workflow). */
-export type Diagnostic = { nodeId?: string | number; input?: string; message: string; code: string };
-export type CheckReport = { valid: boolean; nodeCount?: number; errors?: Diagnostic[]; warnings?: Diagnostic[]; truncated?: boolean };
-/** The check window's row of node marks: up to 48 shown, up to 12 failing ones named, the rest counted (old renderResult). */
-export function checkMarks(report: CheckReport) {
-  const bad = [...new Set((report.errors ?? []).map(item => item.nodeId).filter(id => id !== undefined))].map(String);
-  const total = Math.max(Number(report.nodeCount) || 0, bad.length), shown = Math.min(total, 48);
-  return { total, good: Math.max(0, shown - bad.length), bad: bad.slice(0, 12), more: total > shown ? total - shown : 0 };
-}
-/** "Last check" under ⋯: valid or not, the counts and the first three messages (old paintInspector). */
-export function lastCheckView(report: CheckReport | null) {
-  if (!report) return null;
-  return { valid: report.valid, nodes: Number(report.nodeCount) || 0, errors: report.errors?.length ?? 0, warnings: report.warnings?.length ?? 0,
-    lines: [...(report.errors ?? []), ...(report.warnings ?? [])].slice(0, 3).map(row => row.message) };
-}
-
 const plain = (value: unknown): value is Record<string, unknown> => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 export type WorkflowPayload = { workflow: Record<string, unknown>; format: 'comfy-ui' | 'comfy-api'; nodeCount: number; name: string };
 /** A workflow another screen sends to open (old createComfyWorkflowImport open()): a ComfyUI graph or API prompt of

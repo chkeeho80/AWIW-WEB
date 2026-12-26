@@ -296,10 +296,6 @@
   --shadow-divider: 0 -1px 0 var(--color-line);
   /* The custom-nodes switch knob's halo in its source colour (old 0 0 22px, the colour at 65%). */
   --shadow-glow-wide: 0 0 22px color-mix(in srgb, currentcolor 65%, transparent);
-  /* ComfyUI › Check workflow: a checked node's mark, rimmed green; a failing one rimmed red with a red glow (old 1.5px #63d6a8;
-     1.5px #ff8f80 and 18px #ff8f80 at 53%). */
-  --shadow-check-node: inset 0 0 0 1.5px var(--color-success);
-  --shadow-check-node-bad: inset 0 0 0 1.5px var(--color-danger), 0 0 18px color-mix(in srgb, var(--color-danger) 53%, transparent);
   /* What lies behind a window or a board blurs (old blur 22px, saturate .6). */
   --backdrop-scrim: blur(22px) saturate(.6);
 
@@ -354,6 +350,16 @@
   /* ComfyUI › Workspace (moved from src/studio-comfy-workspace.css and src/comfy-execution.css, 2026-12-20). The off scene's
      picture is kept layer for layer from the old screen: two soft lights behind, faint node outlines, and light running
      along the wires (violet; lime while starting or when "Switch on" is pointed at). The title grows with the stage. */
+  --backdrop-workspace: radial-gradient(900px 420px at 12% -4%, rgb(150 165 60 / .16), transparent 70%), radial-gradient(900px 600px at 100% 104%, rgb(40 110 80 / .14), transparent 70%);
+  /* The light round the canvas: a hairline at its edge (corner 18px), then a glow that fades within 24px. */
+  --mask-canvas-light: radial-gradient(circle at 100% 100%, #000 19.3px, rgb(0 0 0 / .46) 19.3px, rgb(0 0 0 / .17) 29px, transparent 42px) 0 0 / 42px 42px no-repeat,
+    radial-gradient(circle at 0 100%, #000 19.3px, rgb(0 0 0 / .46) 19.3px, rgb(0 0 0 / .17) 29px, transparent 42px) 100% 0 / 42px 42px no-repeat,
+    radial-gradient(circle at 100% 0, #000 19.3px, rgb(0 0 0 / .46) 19.3px, rgb(0 0 0 / .17) 29px, transparent 42px) 0 100% / 42px 42px no-repeat,
+    radial-gradient(circle at 0 0, #000 19.3px, rgb(0 0 0 / .46) 19.3px, rgb(0 0 0 / .17) 29px, transparent 42px) 100% 100% / 42px 42px no-repeat,
+    linear-gradient(to top, #000 1.3px, rgb(0 0 0 / .46) 1.3px, rgb(0 0 0 / .17) 11px, transparent 24px) 42px 0 / calc(100% - 84px) 24px no-repeat,
+    linear-gradient(to bottom, #000 1.3px, rgb(0 0 0 / .46) 1.3px, rgb(0 0 0 / .17) 11px, transparent 24px) 42px 100% / calc(100% - 84px) 24px no-repeat,
+    linear-gradient(to left, #000 1.3px, rgb(0 0 0 / .46) 1.3px, rgb(0 0 0 / .17) 11px, transparent 24px) 0 42px / 24px calc(100% - 84px) no-repeat,
+    linear-gradient(to right, #000 1.3px, rgb(0 0 0 / .46) 1.3px, rgb(0 0 0 / .17) 11px, transparent 24px) 100% 42px / 24px calc(100% - 84px) no-repeat;
   --backdrop-workspace-off: radial-gradient(900px 700px at 72% 46%, #2A213F38, #0000 70%), radial-gradient(700px 600px at 12% 70%, #1B2A3A40, #0000 70%);
   --mask-workspace-art: linear-gradient(90deg, #0000 2%, #000 34%);
   --color-workspace-node-line: rgb(255 255 255 / .18);
@@ -366,36 +372,25 @@
   --color-workspace-pic-line: rgb(255 255 255 / .09);
   --font-size-scene: clamp(40px, 5cqw, 88px);
   --font-size-scene-wide: clamp(40px, 5cqw, 120px);
-  /* The bar at the bottom of the canvas: a ring, a dark halo that separates it from ComfyUI's own canvas, a drop shadow
-     and a faint lime glow. */
-  --shadow-dock: 0 0 0 1px rgb(255 255 255 / .22), 0 0 0 7px rgb(11 11 13 / .6), 0 22px 50px -6px #000, 0 0 90px -24px rgb(215 242 92 / .5);
-  --shadow-dock-panel: 0 0 0 1px rgb(255 255 255 / .09), 0 40px 90px -24px #000;
-  /* New workflow: the six step nodes over the bar, each in its own colour (model is the accent), their trays and the dim
-     above the bar (old studio-comfy-workspace.css:239-470). */
+  /* What another screen sent, lying on the canvas for a moment. */
+  --shadow-sent: 0 0 0 1px rgb(255 255 255 / .09), 0 30px 70px -20px #000;
+  /* New workflow: the six step nodes under the line, each in its own colour (model is the accent), their trays and the dim
+     over the canvas (old studio-comfy-workspace.css:239-470). */
   --color-chain-lora: #F2C14E;
   --color-chain-size: #63D6A8;
   --color-chain-prompt: #6AA8FF;
   --color-chain-sampler: #C08CFF;
   --color-chain-save: #FF9D8F;
-  /* What the old app really drew for the new-workflow window (measured on the running old app, 2026-12-20): a band
-     across the page with a line round it, buttons with a line, the whole canvas dimmed evenly. */
+  /* The new-workflow window's buttons with a line, and the canvas dimmed evenly behind it (measured on the old app, 2026-12-20). */
   --color-chain-scrim: rgb(0 0 0 / .65);
-  --color-chain-edge: #44444E;
   --color-chain-button-edge: #2B2B31;
-  --shadow-chain-panel: 0 22px 70px rgb(0 0 0 / .25);
   --shadow-chain-node: 0 14px 30px -12px #000;
   --shadow-chain-ring: 0 0 0 1px rgb(255 255 255 / .11);
-  --shadow-chain-tray: 0 -26px 60px -26px #000;
+  --shadow-chain-tray: 0 26px 60px -26px #000;
   --shadow-chain-list: 0 0 0 1px rgb(255 255 255 / .14), 0 20px 50px -14px #000;
   --shadow-chain-go: 0 14px 30px -12px rgb(215 242 92 / .5);
   --shadow-chain-dot: 0 0 0 3px #131316;
   --shadow-chain-needle: 0 0 0 3px #1D1D22, 0 0 14px 2px currentcolor;
-  /* The run report's two hairlines: the workflow (green) and the current node (blue) on a dark track, with a soft sheen. */
-  --color-run: #8BCEB1;
-  --color-run-node: #82BDE4;
-  --color-run-track: #2C373C;
-  --color-run-sheen: rgb(193 242 220 / .2);
-  --color-run-node-sheen: rgb(198 230 255 / .2);
   /* Civitai › Updates (moved from src/studio-civitai-updates.css, 2026-12-20; "news", apart from ComfyUI's updates values).
      The page's own near-black, the ring of the topics board, and the sizes of the post titles: the large first post and an
      open post grow with the page (the old formulas kept; 40 px in a page 1380 px wide or less), the other titles 26 px,

@@ -17,9 +17,9 @@ registerMessages('comfyNodePack',{
 export const tr = (key: string, values?: Record<string, string | number>) => t('comfyNodePack.' + key, values);
 
 // The workspace's own words (moved from src/locales/comfy-workspace.js and src/locales/comfy-execution.js, 2026-12-20, round 5):
-// the off scene, the bar, the reload question and the run report. The words of the windows and bands built in round 6 move then.
+// the off scene, the line, the reload question and the run report. The words of the windows and bands built in round 6 move then.
 registerMessages('comfyCanvas', {
-  en: { title: 'ComfyUI workspace', workflowTools: 'Workflow tools', canvasTools: 'Canvas and connection controls', launcher: 'Go to Launcher',
+  en: { title: 'ComfyUI workspace', workflowTools: 'Workflow tools', launcher: 'Go to Launcher',
     nodes: 'AWIW nodes', nodesReady: 'AWIW nodes · ready', nodesInstall: 'Install AWIW nodes', nodesStart: 'AWIW nodes · start required', nodesUpdate: 'AWIW nodes · update available',
     connectedShort: 'Connected', checking: 'Checking ComfyUI…', offline: 'ComfyUI is not running or cannot be reached. Start it in Launcher and check the execution log.',
     stale: 'Connection interrupted. The current canvas is kept open; check the Launcher log.', unsupported: 'This workspace supports local ComfyUI installations without an API token. Check the registered address in Launcher.',
@@ -27,16 +27,13 @@ registerMessages('comfyCanvas', {
     reloadConfirmNative: 'ComfyUI may also ask whether to leave the page. Canceling that prompt keeps the current canvas open.', cancelReload: 'Cancel',
     reloading: 'Reloading canvas…', reloaded: 'Canvas reloaded.', reloadFailed: 'Canvas reload could not be confirmed. Check ComfyUI and try again.',
     reloadUnconfirmed: 'Reload did not finish. Existing canvas connected. Save your workflow and try again.', fullscreen: 'Full screen',
-    dockNew: 'New workflow', dockFromImage: 'From a picture', dockCheck: 'Check workflow', dockGuide: 'Node guide', dockMore: 'Checks and runs',
-    collapseTools: 'Collapse workflow tools', expandTools: 'Expand workflow tools', environmentExecutions: 'This environment', lastCheck: 'Last workflow check',
-    noCheck: 'No workflow checked yet.', checkScope: 'Files, node execution and memory are checked when ComfyUI runs.', installedVersion: 'Installed version',
-    bundledVersion: 'Included with AWIW', reviewNodes: 'Review AWIW nodes',
+    lineNew: 'New workflow', lineFromImage: 'From a picture', lineGuide: 'Node guide', lineReload: 'Reload',
     offTitle: 'ComfyUI is off', offBody: 'Once it is on, the canvas opens right here. This page looks again every ten seconds.', offGo: 'Switch ComfyUI on', offLauncher: 'Change in Launcher',
     offWith: 'It starts with “{name}”, the setup chosen in Launcher.', offWithNow: 'Starting with “{name}”, the setup chosen in Launcher.', offWithPlain: 'It starts with the setup chosen in Launcher.',
     offWithPlainNow: 'Starting with the setup chosen in Launcher.', offStarting: 'ComfyUI is coming on', offStartingBody: 'The canvas opens right here as soon as it is ready.',
     offStartingUsual: 'It usually takes about {seconds} seconds. The canvas opens right here as soon as it is ready.', offSeconds: '{seconds} s',
     offFailed: 'ComfyUI did not come on. Open Launcher to read what it said.', offSlow: 'This is taking much longer than usual. Open Launcher to read what it is doing.' },
-  ko: { title: 'ComfyUI 작업 공간', workflowTools: '워크플로 도구', canvasTools: '캔버스와 연결 관리', launcher: '런처로 이동',
+  ko: { title: 'ComfyUI 작업 공간', workflowTools: '워크플로 도구', launcher: '런처로 이동',
     nodes: '전용 노드', nodesReady: '전용 노드 · 준비됨', nodesInstall: '전용 노드 설치', nodesStart: '전용 노드 · 실행 확인', nodesUpdate: '전용 노드 · 업데이트 있음',
     connectedShort: '연결됨', checking: 'ComfyUI 연결 확인 중…', offline: 'ComfyUI가 실행 중이 아니거나 연결할 수 없습니다. 런처에서 실행하고 실행 로그를 확인하세요.',
     stale: '연결이 끊겼습니다. 현재 캔버스는 유지됩니다. 런처 로그를 확인하세요.', unsupported: '현재 작업 공간은 API 토큰을 사용하지 않는 로컬 ComfyUI를 지원합니다. 런처에서 등록 주소를 확인하세요.',
@@ -44,10 +41,7 @@ registerMessages('comfyCanvas', {
     reloadConfirmNative: 'ComfyUI 자체에서도 페이지 이동 여부를 물을 수 있습니다. 그 확인을 취소하면 기존 캔버스가 유지됩니다.', cancelReload: '취소',
     reloading: '캔버스 새로고침 중…', reloaded: '캔버스를 새로고침했습니다.', reloadFailed: '캔버스 새로고침 완료를 확인하지 못했습니다. ComfyUI 상태를 확인한 후 다시 시도하세요.',
     reloadUnconfirmed: '새로고침이 완료되지 않았습니다. 기존 캔버스는 연결돼 있습니다. 워크플로를 저장하고 다시 시도하세요.', fullscreen: '전체 화면',
-    dockNew: '새 워크플로', dockFromImage: '그림에서 가져오기', dockCheck: '워크플로 검사', dockGuide: '노드 안내', dockMore: '검사와 실행 기록',
-    collapseTools: '워크플로 도구 접기', expandTools: '워크플로 도구 펼치기', environmentExecutions: '이 환경의 실행', lastCheck: '방금 검사한 워크플로',
-    noCheck: '아직 검사한 워크플로가 없어요.', checkScope: '모델 파일·노드 실행·메모리는 ComfyUI 실행 시 최종 확인해요.', installedVersion: '설치된 버전',
-    bundledVersion: '앱에 포함된 버전', reviewNodes: '전용 노드 검토',
+    lineNew: '새 워크플로', lineFromImage: '그림에서', lineGuide: '노드 안내', lineReload: '새로고침',
     offTitle: 'ComfyUI가 꺼져 있어요', offBody: '켜지면 바로 이 자리에 캔버스가 열려요. 10초마다 다시 살펴보고 있어요.', offGo: 'ComfyUI 켜기', offLauncher: '런처에서 바꾸기',
     offWith: '런처에 골라 둔 「{name}」 설정으로 켜져요.', offWithNow: '런처에 골라 둔 「{name}」 설정으로 켜는 중이에요.', offWithPlain: '런처에 골라 둔 설정으로 켜져요.',
     offWithPlainNow: '런처에 골라 둔 설정으로 켜는 중이에요.', offStarting: 'ComfyUI를 켜는 중이에요', offStartingBody: '준비되는 대로 바로 이 자리에 캔버스가 열려요.',
@@ -55,39 +49,18 @@ registerMessages('comfyCanvas', {
     offFailed: 'ComfyUI가 켜지지 않았어요. 런처를 열어 무슨 말을 했는지 확인해 보세요.', offSlow: '평소보다 훨씬 오래 걸리고 있어요. 런처를 열어 무엇을 하는 중인지 확인해 보세요.' },
 });
 registerMessages('comfyExecution', {
-  en: { title: 'Workflow execution', workflow: 'Workflow', currentNode: 'Current node', elapsed: 'Elapsed time', waiting: 'Waiting for execution monitor', idle: 'Idle', running: 'Running',
-    success: 'Completed', error: 'Failed', interrupted: 'Interrupted', disconnected: 'Monitor disconnected', waitingNode: 'Waiting for node progress', nodeCount: '{completed} / {total} nodes',
-    completedNodes: '{count} nodes completed', unknownProgress: 'Progress unavailable', percent: '{value} percent' },
-  ko: { title: '워크플로 실행', workflow: '워크플로', currentNode: '현재 노드', elapsed: '경과 시간', waiting: '실행 모니터 연결 대기 중', idle: '대기', running: '실행 중',
-    success: '완료', error: '실패', interrupted: '중단됨', disconnected: '모니터 연결 끊김', waitingNode: '노드 진행 정보 대기 중', nodeCount: '{completed} / {total} 노드',
-    completedNodes: '{count}개 노드 완료', unknownProgress: '진행률 확인 불가', percent: '{value} 퍼센트' },
+  en: { title: 'Workflow execution', workflow: 'Workflow', elapsed: 'Elapsed time', waiting: 'Waiting for execution monitor', idle: 'Idle', running: 'Running',
+    success: 'Completed', error: 'Failed', interrupted: 'Interrupted', disconnected: 'Monitor disconnected', nodeCount: '{completed} / {total} nodes',
+    percent: '{value} percent' },
+  ko: { title: '워크플로 실행', workflow: '워크플로', elapsed: '경과 시간', waiting: '실행 모니터 연결 대기 중', idle: '대기', running: '만드는 중',
+    success: '완료', error: '실패', interrupted: '중단됨', disconnected: '모니터 연결 끊김', nodeCount: '{completed} / {total} 노드',
+    percent: '{value} 퍼센트' },
 });
-// The words of the round-6 windows and bands, moved as they were (2026-12-20) from src/locales/comfy-workflow-check.js,
-// -workflow-import.js, -lora-send.js and -workflow-templates.js, and the canvas words of the check and "From a picture".
+// The words of the round-6 windows and bands, moved as they were (2026-12-20) from src/locales/comfy-workflow-import.js,
+// -lora-send.js and -workflow-templates.js, and the canvas words of "From a picture".
 registerMessages('comfyCanvas', {
-  en: { checkValid: 'No structural errors', checkInvalid: 'Check required', checkCounts: 'Nodes {nodes} · Errors {errors} · Warnings {warnings}',
-    pictureUse: 'Open its workflow', pictureHelp: 'Opens the workflow stored in the picture. With none, a new one is drafted from its recorded prompt and settings.', pictureNoInfo: 'This picture has no workflow or generation record.' },
-  ko: { checkValid: '구조 오류 없음', checkInvalid: '확인 필요', checkCounts: '노드 {nodes} · 오류 {errors} · 경고 {warnings}',
-    pictureUse: '이 그림의 워크플로 열기', pictureHelp: '그림에 들어 있는 워크플로를 엽니다. 없으면 남아 있는 프롬프트와 설정으로 새로 짭니다.', pictureNoInfo: '이 그림에는 워크플로나 생성 기록이 없습니다.' },
-});
-// comfy-workflow-check.js
-registerMessages('comfyWorkflowCheck', {
-  en: {
-    title: 'Check workflow', help: 'Load exported ComfyUI workflow or API JSON to check its nodes and connections. This check does not generate, upload or save anything.',
-    json: 'Workflow JSON', file: 'Load JSON file', close: 'Close', check: 'Check workflow', checking: 'Checking…',
-    valid: 'No structural errors found', invalid: 'Workflow needs attention', summary: '{nodes} nodes · {errors} errors · {warnings} warnings',
-    warnings: 'Warnings ({count})', limit: 'Use a JSON file smaller than 3.5 MB.', parse: 'Enter valid JSON before checking.',
-    scope: 'ComfyUI performs its final checks when you run the workflow. This check cannot confirm model files, custom node execution or available memory.',
-    truncated: 'More diagnostics were omitted. Fix the reported problems and check again.', environment: 'Choose a ComfyUI environment first.',
-  },
-  ko: {
-    title: '워크플로 검사', help: 'ComfyUI에서 내보낸 워크플로 또는 API JSON으로 노드와 연결을 확인합니다. 검사만으로 생성하거나 파일을 업로드·저장하지 않습니다.',
-    json: '워크플로 JSON', file: 'JSON 파일 불러오기', close: '닫기', check: '워크플로 검사', checking: '검사 중…',
-    valid: '구조 오류가 발견되지 않았습니다', invalid: '워크플로를 확인하세요', summary: '노드 {nodes}개 · 오류 {errors}개 · 경고 {warnings}개',
-    warnings: '경고 ({count}개)', limit: '3.5 MB 이하의 JSON 파일을 사용하세요.', parse: '올바른 JSON을 입력한 후 검사하세요.',
-    scope: '실행 시 ComfyUI에서 최종 검사를 수행합니다. 이 검사로 모델 파일, 커스텀 노드 실행이나 사용 가능한 메모리를 확인할 수는 없습니다.',
-    truncated: '추가 진단은 생략했습니다. 표시된 문제를 수정한 후 다시 검사하세요.', environment: '먼저 ComfyUI 환경을 선택하세요.',
-  },
+  en: { pictureUse: 'Open its workflow', pictureHelp: 'Opens the workflow stored in the picture. With none, a new one is drafted from its recorded prompt and settings.', pictureNoInfo: 'This picture has no workflow or generation record.' },
+  ko: { pictureUse: '이 그림의 워크플로 열기', pictureHelp: '그림에 들어 있는 워크플로를 엽니다. 없으면 남아 있는 프롬프트와 설정으로 새로 짭니다.', pictureNoInfo: '이 그림에는 워크플로나 생성 기록이 없습니다.' },
 });
 // comfy-workflow-import.js
 registerMessages('comfyImport',{
@@ -147,7 +120,6 @@ registerMessages('comfyNodeGuide', {
 
 export const tw = (key: string, values?: Record<string, string | number>) => t('comfyCanvas.' + key, values);
 export const tx = (key: string, values?: Record<string, string | number>) => t('comfyExecution.' + key, values);
-export const tc = (key: string, values?: Record<string, string | number>) => t('comfyWorkflowCheck.' + key, values);
 export const ti = (key: string, values?: Record<string, string | number>) => t('comfyImport.' + key, values);
 export const tl = (key: string, values?: Record<string, string | number>) => t('comfyLora.' + key, values);
 export const tt = (key: string, values?: Record<string, string | number>) => t('comfyTemplates.' + key, values);

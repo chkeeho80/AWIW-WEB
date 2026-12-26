@@ -154,8 +154,6 @@ export type TerminalReply = {
 
 /** GET …/node-pack and its install/update answers (comfy-node-pack.mjs). */
 export type NodePackState = Record<string, unknown>;
-/** POST …/validate-workflow. */
-export type WorkflowCheck = Record<string, unknown>;
 /** POST …/lora-transfer. */
 export type LoraTransfer = Record<string, unknown>;
 /** GET /api/comfy/model-hub (backend/comfy-model-hub.mjs): the published bundles, their files and where they are. */

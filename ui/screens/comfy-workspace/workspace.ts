@@ -1,9 +1,9 @@
 // The workspace (awiw-comfy-workspace), drawn over the canvas stage: while there is no canvas, the off scene (ComfyUI is
 // off · Switch it on · Change in Launcher · the setup it starts with · it looks again every 10 s, and the starting count);
-// with a canvas, only the bar at the bottom (environment · AWIW nodes · status · run clock · reload · full screen ·
-// New workflow · From a picture · Check workflow · Node guide · ⋯ · fold). Reload asks in place first.
+// with a canvas, one line over it (environment · what is wrong, if anything · the run · New workflow · From a picture ·
+// Node guide · Reload · Full screen). Nothing lies on the canvas but what was just sent here. Reload asks in place first.
 // Rebuilt from src/comfy-workspace.js (2026-12-20, round 5). Round 6 (2026-12-20) added the windows (New
-// workflow · Check workflow · Node guide), From a picture, the import and LoRA strips and what other screens hand over.
+// workflow · Node guide), From a picture, the import and LoRA strips and what other screens hand over.
 import { LitElement, html, nothing, type PropertyValues } from 'lit';
 import { draftFromRecord } from '../../../shared/comfy-metadata-workflow.js';
 import { modelHubTarget } from '../../../shared/model-hub-address.js';
@@ -27,9 +27,8 @@ import { offlineArt } from './offline-art.ts';
 import { stage } from './stage.ts';
 import { workspaceStyles } from './styles.ts';
 import { ti, tt, tw, tx } from './text.ts';
-import { canvasUrl, lastCheckView, lastWords, nodeButton, offlineView, pictureUse, runTime, shownPercent, startWithKey, statusOf, usualStart, workflowPayload,
-  type CheckReport, type Connection, type Reloading, type Start, type WorkflowPayload } from './view.ts';
-import './windows/check.ts';
+import { canvasUrl, lastWords, nodeButton, offlineView, pictureUse, runTime, shownPercent, startWithKey, statusOf, usualStart, workflowPayload,
+  type Connection, type Reloading, type Start, type WorkflowPayload } from './view.ts';
 import { nodeGuideWindow } from './windows/node-guide.ts';
 import { nodePackWindow, packReady } from './windows/node-pack.ts';
 import './windows/templates.ts';
@@ -51,25 +50,20 @@ export type WorkspaceContext = {
 };
 
 const idle: Start = { starting: false, note: '', error: '', usual: 0 };
-/** Each environment's last workflow check, while the page lives (old checkedWorkflows). */
-const checks = new Map<string, CheckReport>();
-type Window = '' | 'templates' | 'check' | 'guide';
+type Window = '' | 'templates' | 'guide';
 /** The next answer of a live value (after asking it again now). */
 const nextAnswer = <T>(live: { subscribe(watch: (value: T) => void): () => void; nudge(): void }) => new Promise<T>(resolve => {
   const stop = live.subscribe(value => { stop(); resolve(value); });
   live.nudge();
 });
-/** The bar stays folded while the page lives (old: the workspace instance's toolsCollapsed). */
-let folded = false;
 /** The app's icon files drawn in the text colour (as the old screen's inline icons were): the file is the mask. */
 const icon = (name: string) => html`<span class="icon" aria-hidden="true" style=${`--icon:url(/public/icons/${name}.svg)`}></span>`;
-const clock = html`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></svg>`;
 
 export class ComfyWorkspace extends LitElement {
   static properties = {
     context: { attribute: false }, connection: { state: true }, frame: { state: true }, reloading: { state: true }, start: { state: true },
-    presetName: { state: true }, pack: { state: true }, folded: { state: true }, report: { state: true }, now: { state: true }, packOpen: { state: true },
-    open: { state: true }, form: { state: true }, importing: { state: true }, lora: { state: true }, choosing: { state: true }, checked: { state: true },
+    presetName: { state: true }, pack: { state: true }, report: { state: true }, now: { state: true }, packOpen: { state: true },
+    open: { state: true }, form: { state: true }, importing: { state: true }, lora: { state: true }, choosing: { state: true },
   };
   static styles = [base, workspaceStyles];
   declare context: WorkspaceContext;
@@ -80,7 +74,6 @@ export class ComfyWorkspace extends LitElement {
   /** The preset Launcher starts with ('' = it has no name); null until read. */
   declare presetName: string | null;
   declare pack: NodePackState | null;
-  declare folded: boolean;
   declare report: RunReport;
   declare now: number;
   declare packOpen: boolean;
@@ -91,8 +84,6 @@ export class ComfyWorkspace extends LitElement {
   declare lora: LoraAsset | null;
   /** From a picture is reading the chosen picture. */
   declare choosing: boolean;
-  /** This environment's last check (kept in the page's map). */
-  declare checked: CheckReport | null;
   private stops: (() => void)[] = [];
   private startStops: (() => void)[] = [];
   private began = 0;
@@ -104,8 +95,8 @@ export class ComfyWorkspace extends LitElement {
   constructor() {
     super();
     this.connection = 'checking'; this.frame = null; this.reloading = null; this.start = idle; this.presetName = null; this.pack = null;
-    this.folded = folded; this.report = { snapshot: null, frozenAt: null }; this.now = Date.now(); this.packOpen = false;
-    this.open = ''; this.form = null; this.importing = null; this.lora = null; this.choosing = false; this.checked = null;
+    this.report = { snapshot: null, frozenAt: null }; this.now = Date.now(); this.packOpen = false;
+    this.open = ''; this.form = null; this.importing = null; this.lora = null; this.choosing = false;
   }
   private get environmentId() { return this.context.environment.id; }
 
@@ -115,7 +106,6 @@ export class ComfyWorkspace extends LitElement {
     this.frame = stage.frameOf(environment.id);
     if (this.frame) stage.showOnly(environment.id);
     this.packOpen = this.context.nodeTools;
-    this.checked = checks.get(environment.id) ?? null;
     this.takeWaiting();
     this.stops.push(stage.followReloads((frame, state, previous) => this.reloaded(frame, state, previous)));
     if (this.frame) this.bindFrame();
@@ -130,7 +120,7 @@ export class ComfyWorkspace extends LitElement {
   }
   disconnectedCallback() {
     for (const stop of this.stops) stop();
-    this.stops = []; this.stopStart(); this.execution.stop(); clearInterval(this.clockTimer); this.clockTimer = undefined;
+    this.stops = []; this.stopStart(); this.execution.stop(); stage.running(false); clearInterval(this.clockTimer); this.clockTimer = undefined;
     super.disconnectedCallback();
   }
 
@@ -285,6 +275,7 @@ export class ComfyWorkspace extends LitElement {
     if (!changed.has('report')) return;
     // The run clock ticks every second only while a run is going.
     const running = this.report.snapshot?.status === 'running';
+    stage.running(running);
     if (running && !this.clockTimer) this.clockTimer = setInterval(() => { this.now = Date.now(); }, 1000);
     if (!running && this.clockTimer) { clearInterval(this.clockTimer); this.clockTimer = undefined; }
     this.now = Date.now();
@@ -301,21 +292,12 @@ export class ComfyWorkspace extends LitElement {
     toast: (text: string) => this.context.toast(text),
     navigate: (category: string, leaf: string) => { if (leaf === 'workspace') void this.askReload(); else this.context.navigate(category, leaf); },
   };
-  private fold() { folded = this.folded = !this.folded; }
 
   /** The canvas the strips and windows talk to: none while it loads again. */
   private get readyFrame() { return this.reloading === 'loading' ? null : this.frame; }
-  private lastCheck() {
-    const view = lastCheckView(this.checked);
-    return html`<section><h3>${tw('lastCheck')}</h3>${view ? html`<span class="verdict" data-valid=${String(view.valid)}>${tw(view.valid ? 'checkValid' : 'checkInvalid')}</span>
-      <p>${tw('checkCounts', { nodes: view.nodes, errors: view.errors, warnings: view.warnings })}</p>${view.lines.map(line => html`<p class="diagnostic">${line}</p>`)}`
-      : html`<p class="muted">${tw('noCheck')}</p>`}<small>${tw('checkScope')}</small></section>`;
-  }
   private window() {
     const close = () => { this.open = ''; };
     if (this.open === 'guide') return nodeGuideWindow(close);
-    if (this.open === 'check') return html`<awiw-comfy-check environment-id=${this.environmentId} @check-close=${close}
-      @check-result=${(event: CustomEvent<{ report: CheckReport; environmentId: string }>) => { const report = structuredClone(event.detail.report); checks.set(event.detail.environmentId, report); if (event.detail.environmentId === this.environmentId) this.checked = report; }}></awiw-comfy-check>`;
     if (this.open === 'templates' && this.form) return html`<awiw-comfy-templates environment-id=${this.environmentId} .frame=${this.readyFrame} .form=${this.form} .host=${this.templatesHost}
       @templates-close=${() => { this.open = ''; this.form = null; }} @templates-toast=${(event: CustomEvent<{ text: string }>) => this.context.toast(event.detail.text)}
       @templates-prepare=${(event: CustomEvent<{ destination: 'models' | 'updates' | 'launcher'; bundleId: string; recipeId: string }>) => this.prepare(event.detail)}></awiw-comfy-templates>`;
@@ -335,66 +317,44 @@ export class ComfyWorkspace extends LitElement {
       <p class="with">${withLine}</p></div></section>`;
   }
 
-  private runRails() {
-    const snapshot = this.report.snapshot, node = snapshot?.node ?? null, status = snapshot?.status ?? 'waiting';
-    const rail = (label: string, value: number | null | undefined, title: string) => {
-      const known = value !== null && value !== undefined;
-      return html`<div class="rail" role="progressbar" aria-label=${label} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${known ? value : nothing}
-        aria-valuetext=${known ? tx('percent', { value: shownPercent(value) }) : tx('unknownProgress')} data-indeterminate=${String(!known)} title=${title}><span style=${known ? `width:${value}%` : nothing}></span></div>`;
-    };
-    const count = snapshot?.total !== null && snapshot?.total !== undefined ? tx('nodeCount', { completed: snapshot.completed, total: snapshot.total })
-      : snapshot?.completed ? tx('completedNodes', { count: snapshot.completed }) : '';
-    const nodeCount = node && node.value !== null && node.max !== null ? `${node.value} / ${node.max}` : '';
-    const percentText = (value: number | null | undefined) => value !== null && value !== undefined ? tx('percent', { value: shownPercent(value) }) : tx('unknownProgress');
-    const elapsed = `${tx('elapsed')}: ${runTime(snapshot, this.now, this.report.frozenAt) || '—'}`;
-    const workflowHint = [tx('workflow'), tx(status), count, percentText(snapshot?.percent)].filter(Boolean).join(' · ');
-    const nodeHint = [node?.label || tx(status === 'running' ? 'waitingNode' : 'currentNode'), nodeCount, percentText(node?.percent)].filter(Boolean).join(' · ');
-    return html`<section class="run" data-state=${status} aria-label=${tx('title')} ?hidden=${status !== 'running'} title=${[workflowHint, nodeHint, elapsed].join('\n')}>
-      ${rail(tx('workflow'), snapshot?.percent, `${workflowHint} · ${elapsed}`)}${rail(tx('currentNode'), node?.percent, nodeHint)}</section>`;
+  /** The run in the line: what it is doing, how far, how long; ComfyUI's own nodes say the rest (title). */
+  private run() {
+    const snapshot = this.report.snapshot, time = runTime(snapshot, this.now, this.report.frozenAt);
+    if (!snapshot || !time) return nothing;
+    const node = snapshot.node, percentText = (value: number | null) => value === null ? '' : tx('percent', { value: shownPercent(value) });
+    const count = snapshot.total !== null ? tx('nodeCount', { completed: snapshot.completed, total: snapshot.total }) : '';
+    const hint = [[tx('workflow'), count, percentText(snapshot.percent)], node && [node.label, node.value !== null && node.max !== null ? `${node.value} / ${node.max}` : '', percentText(node.percent)], [`${tx('elapsed')}: ${time}`]]
+      .filter(Boolean).map(part => (part as string[]).filter(Boolean).join(' · ')).join('\n');
+    const running = snapshot.status === 'running', known = running && shownPercent(snapshot.percent ?? 0) > 0; // 0% through a long model load reads as stuck
+    return html`<span class="timer" role="timer" aria-live="off" data-state=${snapshot.status} title=${hint}>${tx(snapshot.status)}${known ? html` · <b>${shownPercent(snapshot.percent!)}%</b>` : nothing} · <span>${time}</span></span>`;
   }
 
-  private dock() {
-    const environment = this.context.environment, status = statusOf(this.connection, this.reloading);
-    const nodes = nodeButton(this.pack), message = this.connection === 'unsupported' && !this.reloading ? tw('unsupported') : tw(status.key);
-    const time = runTime(this.report.snapshot, this.now, this.report.frozenAt), runStatus = this.report.snapshot?.status ?? 'waiting';
-    const timeTitle = time ? `${tx('elapsed')}: ${time} · ${tx(runStatus)}` : '';
-    const pack = this.pack ?? {};
-    const text = (key: string) => typeof pack[key] === 'string' && pack[key] ? String(pack[key]) : '';
-    return html`<aside class="dock" aria-label=${tw('workflowTools')} data-folded=${String(this.folded)} data-lamp=${status.state === 'ready' ? 'on' : 'off'}>
-      <button type="button" class="env" title=${tw('launcher')} @click=${() => this.folded ? this.fold() : this.context.navigate('comfy', 'launcher')}><span>${environment.name}</span></button>
-      <span class="toolbar">
-        <button type="button" class="nodes" data-node-state=${nodes.state} title=${tw(nodes.label)} aria-label=${tw(nodes.label)} @click=${() => { this.packOpen = true; }}>${tw(nodes.label)}</button>
-        <span class="status" role="status" data-state=${status.state} title=${message} aria-label=${message}>${message}</span>
-        ${time ? html`<span class="timer" role="timer" aria-live="off" data-state=${runStatus} title=${timeTitle} aria-label=${timeTitle}>${clock}<span>${time}</span></span>` : nothing}
-        <span class="actions" role="group" aria-label=${tw('canvasTools')}>
-          <button type="button" class="reload" title=${tw('reload')} aria-label=${tw('reload')} ?hidden=${!this.frame} ?disabled=${this.reloading === 'loading'} @click=${() => void this.askReload()}>${icon('rotate-ccw')}</button>
-          <button type="button" class="full" title=${tw('fullscreen')} aria-label=${tw('fullscreen')} ?hidden=${!this.frame} @click=${() => stage.fullscreen()?.catch(error => this.context.toast((error as Error).message))}>${icon('square')}</button>
-        </span>
-        <awiw-comfy-import .payload=${this.importing} .frame=${this.readyFrame} connection=${this.connection} @import-done=${() => { this.importing = null; }}
-          @import-toast=${(event: CustomEvent<{ text: string }>) => this.context.toast(event.detail.text)} @import-nodes=${() => { this.packOpen = true; }}></awiw-comfy-import>
-        <awiw-comfy-lora .asset=${this.lora} .frame=${this.readyFrame} environment-id=${this.environmentId} environment-name=${environment.name} @lora-done=${() => { this.lora = null; }}></awiw-comfy-lora>
-      </span>
+  private line() {
+    const environment = this.context.environment, status = statusOf(this.connection, this.reloading), nodes = nodeButton(this.pack);
+    const message = this.connection === 'unsupported' && !this.reloading ? tw('unsupported') : tw(status.key);
+    return html`<header class="line" aria-label=${tw('workflowTools')}>
+      <button type="button" class="env" data-lamp=${status.state === 'ready' ? 'on' : 'off'} title=${tw('launcher')} @click=${() => this.context.navigate('comfy', 'launcher')}><span>${environment.name}</span></button>
+      <span class="status" role="status" data-state=${status.state} title=${message}>${status.state === 'ready' ? '' : message}</span>
+      ${['missing', 'update-available', 'unloaded'].includes(nodes.state) ? html`<button type="button" class="nodes" data-node-state=${nodes.state} @click=${() => { this.packOpen = true; }}>${tw(nodes.label)}</button>` : nothing}
+      ${this.run()}
       <nav>
-        <button type="button" class="go" @click=${() => void this.newWorkflow()}>${tw('dockNew')}</button>
-        <button type="button" class="image" ?disabled=${this.choosing} @click=${() => void this.fromPicture()}>${tw('dockFromImage')}</button>
-        <button type="button" class="check" @click=${() => { this.open = 'check'; }}>${tw('dockCheck')}</button>
-        <button type="button" class="guide" @click=${() => { this.open = 'guide'; }}>${tw('dockGuide')}</button>
-      </nav>
-      <details class="more-wrap"><summary class="more" title=${tw('dockMore')} aria-label=${tw('dockMore')}><span aria-hidden="true">⋯</span></summary>
-        <div class="more-body">
-          ${this.lastCheck()}
-          <section><h3>${tw('nodes')}</h3><dl><div><dt>${tw('installedVersion')}</dt><dd>${text('installedVersion') || '—'}</dd></div><div><dt>${tw('bundledVersion')}</dt><dd>${text('bundleVersion') || '—'}</dd></div></dl>
-            ${text('reason') ? html`<p>${text('reason')}</p>` : nothing}<button type="button" class="pill" @click=${() => { this.packOpen = true; }}>${tw('reviewNodes')}</button></section>
-          <section><h3>${tw('environmentExecutions')}</h3>${this.runRails()}</section>
-        </div></details>
-      <button type="button" class="fold" aria-expanded=${String(!this.folded)} title=${tw(this.folded ? 'expandTools' : 'collapseTools')} aria-label=${tw(this.folded ? 'expandTools' : 'collapseTools')} @click=${() => this.fold()}>${icon('chevron-down')}</button>
-    </aside>`;
+        <button type="button" class="go" @click=${() => void this.newWorkflow()}>${tw('lineNew')}</button>
+        <button type="button" class="image" ?disabled=${this.choosing} @click=${() => void this.fromPicture()}>${tw('lineFromImage')}</button>
+        <button type="button" class="guide" @click=${() => { this.open = 'guide'; }}>${tw('lineGuide')}</button>
+        <button type="button" class="reload" title=${tw('reload')} ?disabled=${!this.frame || this.reloading === 'loading'} @click=${() => void this.askReload()}>${tw('lineReload')}</button>
+        <button type="button" class="full" ?disabled=${!this.frame} @click=${() => stage.fullscreen()?.catch(error => this.context.toast((error as Error).message))}>${icon('scan')}${tw('fullscreen')}</button>
+      </nav></header>`;
   }
 
   render() {
     return html`${this.frame ? nothing : this.offScene()}
       <awiw-question class="reload-question" text=${`${tw('reloadConfirm')} ${tw('reloadConfirmNative')}`} yes-label=${tw('reload')} no-label=${tw('cancelReload')}></awiw-question>
-      ${this.dock()}
+      ${this.line()}
+      <div class="sent">
+        <awiw-comfy-import .payload=${this.importing} .frame=${this.readyFrame} connection=${this.connection} @import-done=${() => { this.importing = null; }}
+          @import-toast=${(event: CustomEvent<{ text: string }>) => this.context.toast(event.detail.text)} @import-nodes=${() => { this.packOpen = true; }}></awiw-comfy-import>
+        <awiw-comfy-lora .asset=${this.lora} .frame=${this.readyFrame} environment-id=${this.environmentId} environment-name=${this.context.environment.name} @lora-done=${() => { this.lora = null; }}></awiw-comfy-lora>
+      </div>
       ${this.window()}
       ${this.packOpen ? nodePackWindow(this.environmentId, this.packHost, () => { this.packOpen = false; }) : nothing}`;
   }
