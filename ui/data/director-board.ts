@@ -10,17 +10,17 @@ import { CHARACTER_VIEWS } from '../../shared/canvas-direct-person.js';
 import { cleanPlan, isSong } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
-import type { Ask, Board, BoardFile, BoardRow, Card, Facts, Kind, Settings, Short, Shown, Take, Use } from './director-types.ts';
+import { source } from './library-film.ts';
+import type { Ask, Board, BoardFile, BoardRow, Card, Facts, FarBoard, Kind, Settings, Short, Shown, SketchCard, Take, Use } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1';
-const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash';
+const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash', OVERVIEW = '/api/canvas/overview';
 const enc = encodeURIComponent;
 const opaque = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const FILE_TYPES = /^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/;
 export const takesFile = (file: File) => FILE_TYPES.test(file.type);
 
 type Environment = { id: string; name?: string; [key: string]: unknown };
-export type TrashRow = { key: string; name: string; cards?: number; removedAt?: string };
 export type Person = { id: string; name: string; wear?: string; pictures: { assetId: string; view: string }[] };
 export type SavedFile = BoardFile & { fileId: string };
 export type EngineCatalog = { recipes?: { id: string; supportsNegativePrompt?: boolean; defaults?: { sampler?: string; scheduler?: string; fps?: number; steps?: number }; limits?: { frames?: { min: number; max: number; step: number; offset?: number }; steps?: { min: number; max: number } }; samplingProfiles?: { id: string; steps: number; available?: boolean }[] }[]; options?: { loras?: string[]; samplers?: string[]; schedulers?: string[] } };
@@ -70,13 +70,16 @@ export function shownBy(board: Board, card: Card): Shown | null {
   if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: fileUrl(board.id, card.fileId!), thumb: fileUrl(board.id, card.fileId!) + '/thumbnail', key: card.fileId!, size: file.size };
   return opaque(card.assetId) ? { kind: card.kind, url: assetUrl(card.assetId), thumb: assetUrl(card.assetId, 'thumbnail'), key: card.assetId } : null;
 }
+/** What a card shows when its canvas is seen from far away: a small picture, and all of it. */
+export const farMedia = (board: FarBoard, { shows }: SketchCard) => shows ? source(shows as Parameters<typeof source>[0], board.id, board.environmentId) : null;
 /** The take a card stands on. */
 export const shownTake = (board: Board, id: string) => board.takes?.[id]?.find(take => take.id === board.shown?.[id]);
 export const takeShown = (board: Board, take: Take): Shown => ({ kind: take.kind, ...(take.fileId ? { url: fileUrl(board.id, take.fileId), thumb: fileUrl(board.id, take.fileId) + '/thumbnail', key: take.fileId } : { url: outputUrl(board.environmentId, take.promptId, take.index), thumb: outputThumb(board.id, take.promptId, take.index), key: take.promptId + ':' + take.index }), ...(take.size ? { size: take.size } : {}) });
 
 export class DirectorBoards {
   boards: BoardRow[] = [];
-  trash: TrashRow[] = [];
+  /** Every canvas and those in the trash, as they are seen from far away. */
+  far: { items: FarBoard[]; trash: FarBoard[] } | null = null;
   board: Board | null = null;
   environments: Environment[] = [];
   /** What a card can be made with, by kind (backend/model-choices.mjs). */
@@ -160,11 +163,12 @@ export class DirectorBoards {
     this.#changed('list');
     return own === this.#round ? 'opened' : 'left';
   }
-  async readList() { this.boards = (await this.request(BOARDS)).items || []; this.#changed('list'); }
-  async readTrash() { this.trash = (await this.request(TRASH)).items || []; this.#changed('list'); return this.trash; }
-  async openBoard(id: string, linked = false) {
+  async readFar() { await this.flush(); const far = await this.request(OVERVIEW); this.far = far; this.boards = [...far.items]; this.#changed('list'); }
+  /** `after`: it is read at once, and shown once this is over. */
+  async openBoard(id: string, linked = false, after?: Promise<unknown>) {
     await this.flush();
-    this.#show(await this.request(`${BOARDS}/${enc(id)}`), linked);
+    const [board] = await Promise.all([this.request(`${BOARDS}/${enc(id)}`), after]);
+    this.#show(board, linked);
   }
   async create(newName: (count: number) => string) {
     await this.flush();
@@ -182,27 +186,20 @@ export class DirectorBoards {
     this.#changed('board');
     this.#schedule(); void this.readAsks().catch(() => {}); void this.readModels(board);
   }
-  rename(name: string) {
-    if (!this.board) return;
-    this.board.name = name.slice(0, 120) || this.board.name;
-    const row = this.boards.find(item => item.id === this.board!.id);
-    if (row) row.name = this.board.name;
-    this.touch(); this.#changed('list');
+  /** A new name for any canvas; one that is not open is saved with its cards as they stand. */
+  async rename(id: string, name: string) {
+    const row = this.boards.find(item => item.id === id), next = name.trim().slice(0, 120); if (!row || !next || next === row.name) return;
+    row.name = next;
+    if (this.board?.id === id) { this.board.name = next; this.touch(); return this.#changed('list'); }
+    this.#changed('list'); const { nodes, wires, groups, layoutRevision }: Board = await this.request(`${BOARDS}/${enc(id)}`);
+    await this.request(`${BOARDS}/${enc(id)}`, { name: next, nodes, wires, groups, layoutRevision });
   }
-  /** Into the bin, from where it can be brought back. Returns whether it was the open one. */
-  async putAway(id: string) {
-    const mine = id === this.board?.id;
-    if (mine) await this.flush();
-    await this.request(`${BOARDS}/${enc(id)}/remove`, {});
-    this.boards = this.boards.filter(row => row.id !== id);
-    if (mine) { try { this.#options.storage?.removeItem(BOARD_KEY); } catch { /* it is not in the list any more */ } this.board = null; }
-    await this.readTrash();
-    return mine;
-  }
-  async bringBack(key: string) { this.trash = (await this.request(TRASH, { restore: key })).items || []; await this.readList(); }
+  /** Into the bin, from where it can be brought back. (Another one is opened first when it is the open one.) */
+  async putAway(id: string) { await this.request(`${BOARDS}/${enc(id)}/remove`, {}); await this.readFar(); }
+  async bringBack(key: string) { await this.request(TRASH, { restore: key }); await this.readFar(); }
   /** What deleting for good would take. */
   async countPurge(key: string): Promise<{ files: number; left: number; own: number }> { return (await this.request(TRASH, { purge: key })).found || { files: 0, left: 0, own: 0 }; }
-  async purge(key: string) { this.trash = (await this.request(TRASH, { purge: key, confirm: true })).items || []; this.#changed('list'); }
+  async purge(key: string) { await this.request(TRASH, { purge: key, confirm: true }); await this.readFar(); }
 
   // --- saving --------------------------------------------------------------
   /** The person changed the layout: saved a moment later. */
@@ -338,15 +335,13 @@ export class DirectorBoards {
     return data;
   }
   async assetOf(nodeId: string): Promise<{ assetId?: string; kind?: Kind }> { await this.flush(); return this.request(this.#base() + '/asset', { nodeId }); }
-  /** Unused takes: counted first, sent to the Recycle Bin when confirmed. */
-  async countUnused(): Promise<{ files: number }> { await this.flush(); return { files: 0, ...(await this.request(this.#base() + '/clear', {})).found }; }
-  async clearUnused(): Promise<{ files: number }> {
+  /** What a canvas has that nothing uses any more: counted, and sent to the Recycle Bin when confirmed. Returns how many. */
+  async unused(id: string, clear = false): Promise<number> {
     await this.flush();
-    const { cleared } = await this.request(this.#base() + '/clear', { confirm: true });
-    await this.reread();
-    return { files: 0, ...cleared };
+    const done = await this.request(`${BOARDS}/${enc(id)}/clear`, clear ? { confirm: true } : {}), { files = 0, own = 0 } = (clear ? done.cleared : done.found) || {};
+    if (clear && this.#is(id)) await this.reread();
+    return files + own;
   }
-  async sweepFiles(): Promise<{ removed?: number; bytes?: number }> { await this.flush(); const done = await this.request(this.#base() + '/sweep', {}); await this.reread(); return done; }
   /** The frame rate and frame count of these cards' videos, read from the files. */
   async clipFacts(ids: string[]): Promise<Record<string, Facts>> { return (await this.request(this.#base() + '/clips', { ids })).items || {}; }
   async addFile(file: File): Promise<SavedFile> {

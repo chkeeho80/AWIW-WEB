@@ -4,9 +4,10 @@ import { join } from 'node:path';
 import { fail } from './app-error.mjs';
 import { dropTakes, madeRows, takesInUse, takesPassed } from './canvas-direct.mjs';
 import { canvasMedia, ID, words } from './canvas-layout.mjs';
+import { sketchOf } from './canvas-sketch.mjs';
 import { isObject as plain } from './plain-values.mjs';
 
-export function createCanvasTidying({ boards, owned, update, woken, busy, boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased }) {
+export function createCanvasTidying({ boards, owned, update, woken, busy, boardRoot, trashRoot, fileRoot, casting, memoryHistory, assetsOf, usedAssets, recycleAssets, forgetAssets, leftIn, dropFolder, ownerless, onCopiesReleased, ownUnused, dropOwn, recycleFile }) {
   // A canvas is put away, not destroyed: its file moves to the trash folder.
   async function remove(id) { const board = owned(id); if (busy(id)) throw fail(409, 'This canvas is still making something. Stop it first.');
     await mkdir(trashRoot, { recursive: true }); await rename(join(boardRoot, id + '.json'), join(trashRoot, `${id}-${Date.now()}.json`)); boards.delete(id);
@@ -17,11 +18,14 @@ export function createCanvasTidying({ boards, owned, update, woken, busy, boardR
   const TRASHED = /^([A-Za-z0-9_-]+)-(\d{10,})\.json$/;
   const trashFile = key => { const name = String(key || '') + '.json', match = TRASHED.exec(name); if (!match || !ID.test(match[1])) throw fail(404, 'This is not in the trash.'); return { name, id: match[1], at: Number(match[2]) }; };
   const inTrash = async file => { try { return JSON.parse(await readFile(join(trashRoot, file.name), 'utf8')); } catch { throw fail(404, 'This is not in the trash.'); } };
-  async function trashed() { let names = []; try { names = await readdir(trashRoot); } catch { return []; } const items = [];
+  /** Those in the trash, the newest first; `drawn`: with how each looks from far away. */
+  async function trashed(drawn = false) { let names = []; try { names = await readdir(trashRoot); } catch { return []; } const items = [];
     for (const name of names) { const match = TRASHED.exec(name); if (!match || !ID.test(match[1])) continue;
       try { const board = JSON.parse(await readFile(join(trashRoot, name), 'utf8')); if (!plain(board) || board.id !== match[1]) continue;
-        items.push({ key: name.slice(0, -5), id: board.id, name: words(board.name, 120), removedAt: new Date(Number(match[2])).toISOString(), cards: Array.isArray(board.nodes) ? board.nodes.length : 0, files: plain(board.files) ? Object.keys(board.files).length : 0 }); } catch {} }
+        items.push({ key: name.slice(0, -5), id: board.id, name: words(board.name, 120), removedAt: new Date(Number(match[2])).toISOString(), cards: Array.isArray(board.nodes) ? board.nodes.length : 0, files: plain(board.files) ? Object.keys(board.files).length : 0, ...(drawn ? { sketch: sketchOf(board) } : {}) }); } catch {} }
     return items.sort((one, two) => two.removedAt.localeCompare(one.removedAt)); }
+  /** One in the trash by its own id, only to be looked at. */
+  async function inBin(id) { const name = ID.test(id || '') && (await readdir(trashRoot).catch(() => [])).findLast(file => TRASHED.exec(file)?.[1] === id); return name ? inTrash({ name }) : null; }
   async function restore(key) { const file = trashFile(key); if (boards.has(file.id)) throw fail(409, 'A canvas with the same identity is in the list already.');
     const board = await inTrash(file); if (!plain(board) || board.id !== file.id) throw fail(422, 'This canvas could not be read.');
     await rename(join(trashRoot, file.name), join(boardRoot, file.id + '.json')); boards.set(board.id, woken(board)); return { restored: board.id, name: board.name }; }
@@ -63,7 +67,7 @@ export function createCanvasTidying({ boards, owned, update, woken, busy, boardR
     // The start pictures and reference clips only this canvas named are deleted with it (not when a copy of it stays).
     if (!twin) try { void Promise.resolve(onCopiesReleased({ reason: 'deleted-canvas', label: board.name || file.id, text: JSON.stringify(board) })).catch(() => {}); } catch { /* never blocks the deletion */ }
     return { deleted: key, found, gone }; }
-  // Tidying up: the earlier takes of its cards and what it tried and passed over go to the Recycle Bin. Asked once it only counts; it does it when told so. What is kept, standing on a card, or used
+  // Tidying up: the earlier takes of its cards, what it tried and passed over, and its own files no card uses go to the Recycle Bin. Asked once it only counts; it does it when told so. What is kept, standing on a card, or used
   // anywhere else in the app is left alone.
   async function clear(id, body) { const board = owned(id);
     // (Other canvases count too: what stands on any of them, is kept by any of them, or is used on any of them as a library item.)
@@ -74,11 +78,12 @@ export function createCanvasTidying({ boards, owned, update, woken, busy, boardR
     // (The library items it took in as its own go the same way, one by one: those used anywhere stay, out of the library.)
     const taken = (board.madeAssets || []).filter(assetId => typeof assetId === 'string' && ID.test(assetId)).map(assetId => ({ promptId: '', taken: assetId, assets: [assetId] }));
     const rows = [...prompts.map((promptId, at) => ({ promptId, assets: (lists[at] || []).map(item => item.assetId) })), ...taken], free = rows.filter(row => !row.assets.some(assetId => held.has(assetId)));
-    const files = [...new Set(free.flatMap(row => row.assets))], found = { files: files.length, left: rows.length - free.length };
+    const files = [...new Set(free.flatMap(row => row.assets))], own = ownUnused(board).length, found = { files: files.length, left: rows.length - free.length, own };
     if (body?.confirm !== true) return { found };
-    if (typeof recycleAssets !== 'function') throw fail(503, 'Files cannot be sent to the Recycle Bin from the canvas here.');
+    if (files.length && typeof recycleAssets !== 'function' || own && typeof recycleFile !== 'function') throw fail(503, 'Files cannot be sent to the Recycle Bin from the canvas here.');
     const gone = new Set(files.length ? await recycleAssets(files) : []), cleared = new Set(free.filter(row => !row.taken && row.assets.every(assetId => gone.has(assetId))).map(row => row.promptId));
     await update(id, next => { dropTakes(next, row => cleared.has(row.promptId)); if (next.made) next.made = next.made.filter(promptId => !cleared.has(promptId)); if (next.madeAssets) next.madeAssets = next.madeAssets.filter(assetId => !gone.has(assetId)); });
-    forgetAssets?.(); return { found, cleared: { files: gone.size } }; }
-  return { remove, trashed, restore, purge, clear };
+    const dropped = await dropOwn(id, recycleFile);
+    forgetAssets?.(); return { found, cleared: { files: gone.size, own: dropped } }; }
+  return { remove, trashed, inBin, restore, purge, clear };
 }

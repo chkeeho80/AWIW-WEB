@@ -21,7 +21,7 @@ const UPLOADS = Object.fromEntries(['image/png', 'image/jpeg', 'image/webp', 'vi
 const CANVAS_TITLE_FONT = pathOfUrl(new URL('../resources/fonts/mv-subtitles/faces/MaruBuri-SemiBold.otf', import.meta.url));
 const CANVAS_CAPTION_FONT = pathOfUrl(new URL('../resources/fonts/mv-subtitles/faces/Pretendard-SemiBold.otf', import.meta.url));
 
-export function createCanvasFiles({ owned, update, atWork, fileRoot, ffmpegPath, readOutput, readAsset }) {
+export function createCanvasFiles({ owned, seen, update, atWork, fileRoot, ffmpegPath, readOutput, readAsset }) {
   // (A file copied from another canvas remembers the file it first came from, and keeps the size of a video.)
   async function keepFile(id, bytes, mime, name, { from = null, size: given = null } = {}) {
     const board = owned(id); if (!bytes.length || bytes.length > LIMITS.uploadBytes) throw fail(413, 'This file is too large for the canvas.');
@@ -52,14 +52,14 @@ export function createCanvasFiles({ owned, update, atWork, fileRoot, ffmpegPath,
   async function makeThumb(source, target, video) { await mkdir(dirname(target), { recursive: true }); const temp = target + '.' + randomUUID() + '.jpg';
     const ffmpeg = await ffmpegAt(), run = seek => runFfmpeg(ffmpeg, [...(seek ? ['-ss', '0.5'] : []), '-i', source, '-frames:v', '1', '-vf', "scale='min(480,iw)':-2", '-q:v', '4', temp]);
     try { try { await run(video); } catch (error) { if (!video) throw error; await run(false); } await stat(temp); await replaceAtomicFile(temp, target); } finally { await rm(temp, { force: true }).catch(() => {}); } }
-  async function openThumb(id, fileId) { const board = owned(id), file = board.files?.[fileId]; if (!file) throw fail(404, 'This file was not found.'); if (!/^(?:image|video)\//.test(file.mime || '')) return openFile(id, fileId);
+  async function openThumb(id, fileId) { const board = await seen(id), file = board.files?.[fileId]; if (!file) throw fail(404, 'This file was not found.'); if (!/^(?:image|video)\//.test(file.mime || '')) return openFile(id, fileId);
     return keptThumb(board.id, fileId, target => makeThumb(filePath(board, fileId), target, /^video\//.test(file.mime))); }
   async function keptThumb(id, name, make) { const target = join(fileRoot, id, 'thumbs', name + '.jpg');
     if (!(await stat(target).catch(() => null))) { if (!thumbsMaking.has(target)) thumbsMaking.set(target, thumbSlot(() => make(target)).finally(() => thumbsMaking.delete(target))); await thumbsMaking.get(target); }
     return { handle: await open(target, 'r'), mime: 'image/jpeg', cacheKey: name + ':thumb' }; }
   // The same for what a card made that is still ComfyUI's file: a canvas of hundreds of cards seen from afar reads these.
   const outputThumb = result => `out-${result.promptId}-${Number(result.index) || 0}`;
-  async function openOutputThumb(id, promptId, index) { const board = owned(id), made = madeRows(board).find(row => row?.promptId === promptId && (Number(row.index) || 0) === index);
+  async function openOutputThumb(id, promptId, index) { const board = await seen(id), made = madeRows(board).find(row => row?.promptId === promptId && (Number(row.index) || 0) === index);
     if (!made || !['image', 'video'].includes(made.kind)) throw fail(404, 'This file was not found.');
     return keptThumb(id, outputThumb(made), async target => { const source = target + '.' + randomUUID() + '.in'; await mkdir(dirname(target), { recursive: true });
       try { await writeFile(source, await readOutput(board.environmentId, promptId, index)); await makeThumb(source, target, made.kind === 'video'); } finally { await rm(source, { force: true }).catch(() => {}); } }); }
@@ -105,14 +105,15 @@ export function createCanvasFiles({ owned, update, atWork, fileRoot, ffmpegPath,
   async function dropUnusedFile(id, fileId) {
     const board = owned(id); if (!board.files[fileId] || canvasFileHeld(board, fileId)) return; const path = filePath(board, fileId);
     await update(id, next => { delete next.files[fileId]; }); await rm(path, { force: true }).catch(() => {}); await rm(join(fileRoot, id, 'thumbs', fileId + '.jpg'), { force: true }).catch(() => {}); }
-  // Files of a canvas no card uses any more (earlier passes, takes put away, joins made again) are deleted, from the canvas and
-  // from the disk. A file is kept when its id is anywhere in the canvas (a card, a result, an earlier take, a request's note).
-  async function sweep(id) { const board = owned(id); if (atWork(id)) throw fail(409, 'Wait until nothing is being made on this canvas.');
-    await sweepOutputThumbs(board);
-    const files = board.files || {}, gone = Object.keys(files).filter(key => !canvasFileHeld(board, key)); if (!gone.length) return { removed: 0, bytes: 0 };
-    const paths = gone.map(key => ({ key, path: filePath(board, key), bytes: Number(files[key]?.bytes) || 0 }));
-    await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));
-    let removed = 0, bytes = 0; for (const row of paths) { try { await rm(row.path, { force: true }); removed += 1; bytes += row.bytes; } catch {} await rm(join(fileRoot, board.id, 'thumbs', row.key + '.jpg'), { force: true }).catch(() => {}); }
-    return { removed, bytes }; }
-  return { keepFile, bringFile, upload, filePath, openFile, openThumb, openOutputThumb, inFolder, fromVideo, factsOf, clipFacts, lastOf, stripOf, bytesOf, heldBytes, dataUrl, sizeOf, filmByHand, dropUnusedFile, sweep };
+  // Files of a canvas no card uses any more (earlier passes, joins made again). One is kept when its id is anywhere in the canvas
+  // (a card, a result, an earlier take, a request's note), and none goes while something is being made there.
+  const ownUnused = board => atWork(board.id) ? [] : Object.keys(board.files || {}).filter(key => !canvasFileHeld(board, key));
+  /** They leave the canvas once `send` has put them away; one that could not be put away stays. */
+  async function dropOwn(id, send) { const board = owned(id), gone = []; await sweepOutputThumbs(board);
+    const unused = ownUnused(board), put = async key => { const path = filePath(board, key); if (await stat(path).catch(() => null) && !await Promise.resolve(send(path)).then(() => true, () => false)) return;
+      gone.push(key); await rm(join(fileRoot, board.id, 'thumbs', key + '.jpg'), { force: true }).catch(() => {}); };
+    for (let from = 0; from < unused.length; from += 4) await Promise.all(unused.slice(from, from + 4).map(put));
+    if (gone.length) await update(id, Object.assign(next => { for (const key of gone) delete next.files[key]; }, { quiet: true }));
+    return gone.length; }
+  return { keepFile, bringFile, upload, filePath, openFile, openThumb, openOutputThumb, inFolder, fromVideo, factsOf, clipFacts, lastOf, stripOf, bytesOf, heldBytes, dataUrl, sizeOf, filmByHand, dropUnusedFile, ownUnused, dropOwn };
 }

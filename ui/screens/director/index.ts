@@ -17,13 +17,15 @@ import type { CanvasGroups } from './groups.ts';
 import { deskStyles } from './part.ts';
 import { isSong } from '../../../shared/canvas-short.js';
 import { WIDTH } from './rules.ts';
-import { hold } from './surface.ts';
+import { hold, pointsApart } from './surface.ts';
 import type { Point } from './surface.ts';
 import { Threads } from './threads.ts';
 import { drawnThread, threadsOf, wireLines } from './wires.ts';
 import type { Drawing, Thread } from './wires.ts';
 import { tr } from './words.ts';
 import './add-menu.ts';
+import type { CanvasBoards } from './boards.ts';
+import './boards.ts';
 import './groups.ts';
 import './people.ts';
 import './pulse.ts';
@@ -115,7 +117,7 @@ class DirectorCanvas extends LitElement {
   }
   #drawThreads() {
     const [under, over] = this.renderRoot.querySelectorAll<HTMLCanvasElement>('.threads'), drag = this.#drag;
-    if (!under) { this.#threads?.stop(); this.#threads = undefined; return; }
+    if (!under || this.desk.boardsOpen) { this.#threads?.stop(); this.#threads = undefined; return; }
     (this.#threads ||= new Threads(this.desk, under, over)).show(this.#shown, drag?.kind === 'wire' && drag.moved ? drawnThread(this.desk, drag) : null);
   }
   /** Every card's height, read as it is drawn: lines, frames and the layout stand by it. */
@@ -165,7 +167,7 @@ class DirectorCanvas extends LitElement {
     const { desk } = this, start: Point = [event.clientX, event.clientY];
     if (event.button !== 0 || !desk.board) return;
     const { find, card, wire, group } = this.#under(event), port = find('.port')?.dataset.port as 'in' | 'out' | undefined, id = card?.card.id || '';
-    if (desk.menu || desk.boardsOpen) { desk.menu = null; desk.boardsOpen = false; }
+    desk.menu = null;
     const moving = (): Drag => ({ kind: 'move', start, moved: false, origin: new Map(desk.pickedCards.map(row => [row.id, [row.x, row.y]])) });
     if (port) { event.preventDefault(); this.#drag = { kind: 'wire', from: id, side: port, at: this.#toCanvas(event), start, moved: false, takes: new Set(desk.standing.filter(row => port === 'out' ? desk.view.canWire(id, row.id) : desk.view.canWire(row.id, id)).map(row => row.id)) }; return desk.paint(); }
     if (card) {
@@ -256,12 +258,14 @@ class DirectorCanvas extends LitElement {
   }
   #wheel = (event: WheelEvent) => {
     if (this.#under(event).find('textarea')) return;
-    event.preventDefault(); this.desk.surface.zoomAt(Math.exp(-event.deltaY * .0015), pointOn(this, event));
+    const { desk } = this; event.preventDefault(); desk.surface.zoomAt(Math.exp(-event.deltaY * .0015), pointOn(this, event));
+    if (event.deltaY > 0 && desk.surface.far && !desk.dragging && !desk.menu && !desk.opened && !desk.planning) desk.go(desk.openBoards());
   };
   /** Keys that belong to the board. (What is open over it takes its own first.) */
   #keys = (event: KeyboardEvent) => {
     const { desk } = this, at = event.composedPath()[0], key = event.key.toLowerCase(), mod = event.ctrlKey || event.metaKey, does = (act: () => void) => { event.preventDefault(); act(); };
     if (!desk.board || event.defaultPrevented || !(event.composedPath().includes(this) || at === document.body)) return;
+    if (desk.boardsOpen) return this.renderRoot.querySelector<CanvasBoards>('awiw-canvas-boards')?.key(event);
     const playing = this.renderRoot.querySelector<ShortPlay>('awiw-canvas-short-play'), plan = this.renderRoot.querySelector<CanvasShort | CanvasMv>('awiw-canvas-short, awiw-canvas-mv');
     if (playing) return playing.key(event);
     if (desk.planning && !plan && !desk.opened) return;
@@ -312,14 +316,15 @@ class DirectorCanvas extends LitElement {
       <canvas class="threads"></canvas></div>`;
   }
   render() {
-    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, still = !desk.dragging, opened = desk.opened, planning = desk.planning && !(board?.short?.laid && desk.opened), short = board?.short, mv = isSong(short) || !short && (desk.talk.starting && desk.talk.startingPreset === 'mv' || desk.boards.asks.running.some(item => item.preset === 'mv'));
+    const { desk } = this, { board, surface } = desk, { x, y, k } = surface.view, apart = pointsApart(k), still = !desk.dragging, over = desk.boardsOpen && !desk.arriving, opened = desk.opened, planning = desk.planning && !(board?.short?.laid && desk.opened), short = board?.short, mv = isSong(short) || !short && (desk.talk.starting && desk.talk.startingPreset === 'mv' || desk.boards.asks.running.some(item => item.preset === 'mv'));
     if (!board) return html`<div class="viewport"></div><awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`;
-    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''} ${desk.laying ? 'laying' : ''}" tabindex="0" style="background-size:${24 * k}px ${24 * k}px;background-position:${x}px ${y}px"
+    return html`<div class="viewport ${this.#drag?.kind === 'pan' && this.#drag.moved ? 'panning' : ''} ${opened && !this.peeking ? 'behind' : ''} ${desk.menu && !desk.menu.from ? 'adding' : ''} ${desk.laying ? 'laying' : ''}" ?inert=${desk.boardsOpen} tabindex="0" style="background-size:${apart}px ${apart}px;background-position:${x}px ${y}px"
         @wheel=${this.#wheel} @pointerdown=${this.#down} @dblclick=${this.#twice} @dragover=${this.#over} @drop=${this.#drop}>${this.#board()}${this.#marquee()}</div>
-      ${opened ? html`<awiw-canvas-open-card tabindex="-1" .desk=${desk} @peek=${(event: CustomEvent<boolean>) => { this.peeking = event.detail; }}></awiw-canvas-open-card>` : html`<awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`}
+      ${opened ? html`<awiw-canvas-open-card tabindex="-1" .desk=${desk} @peek=${(event: CustomEvent<boolean>) => { this.peeking = event.detail; }}></awiw-canvas-open-card>` : over ? '' : html`<awiw-canvas-top-bar .desk=${desk}></awiw-canvas-top-bar>`}
+      ${desk.boardsOpen ? html`<awiw-canvas-boards .desk=${desk}></awiw-canvas-boards>` : ''}
       ${desk.picked.size && still && !opened && !planning ? html`<awiw-canvas-tools .desk=${desk}></awiw-canvas-tools>` : ''}
       ${desk.boards.outdated ? html`<div class="stale"><span>${tr('staleBuild')}</span><button type="button" class="btn lead" @click=${() => location.reload()}>${tr('staleReload')}</button></div>` : ''}
-      ${opened || planning || short || desk.menu && !desk.menu.from ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
+      ${over || opened || planning || short || desk.menu && !desk.menu.from ? '' : html`<awiw-canvas-pulse .desk=${desk}></awiw-canvas-pulse>`}
       <awiw-canvas-talk-box .desk=${desk}></awiw-canvas-talk-box><awiw-canvas-add-menu .desk=${desk}></awiw-canvas-add-menu>
       ${planning ? keyed(board.id, mv ? short?.song ? html`<awiw-canvas-mv .desk=${desk}></awiw-canvas-mv>` : html`<awiw-canvas-mv-songs .desk=${desk} @dragover=${this.#over} @drop=${this.#dropSong}></awiw-canvas-mv-songs>` : short?.cuts.length ? html`<awiw-canvas-short .desk=${desk}></awiw-canvas-short>` : html`<awiw-canvas-stories .desk=${desk}></awiw-canvas-stories>`) : ''}${short && !opened ? html`<awiw-canvas-short-choose .desk=${desk}></awiw-canvas-short-choose>` : ''}${planning || short && !opened ? html`<awiw-canvas-short-bar .desk=${desk}></awiw-canvas-short-bar>` : ''}${desk.playing ? html`<awiw-canvas-short-play .desk=${desk}></awiw-canvas-short-play>` : ''}
       ${board.nodes.length || planning || short || desk.menu || desk.talk.box || desk.picking ? '' : html`<awiw-canvas-start .desk=${desk}></awiw-canvas-start>`}

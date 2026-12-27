@@ -27,7 +27,7 @@ export class Talk {
   open(cardIds: string[], at: Point | null = null) {
     const desk = this.#desk;
     this.box = { cardIds: this.#view.cards(cardIds).map(card => card.id), at, text: '' };
-    desk.menu = null; desk.boardsOpen = false; desk.paint();
+    desk.menu = null; desk.paint();
     void desk.ai.load().then(() => desk.paint());
   }
   close() { this.box = null; }

@@ -6,6 +6,7 @@ import { isAbort } from '../../data/live.ts';
 import type { Card, Group, Kind, Role, Settings, Shown, Size, Take, Wire } from '../../data/director-types.ts';
 import type { Recall, SavedFile } from '../../data/director-board.ts';
 import { changeRole, wireRole } from '../../../shared/canvas-direct.js';
+import { FarPictures } from './far-pictures.ts';
 import { DIRECT_KINDS, plannedSize, startingCard, valuesOf } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { isSong } from '../../../shared/canvas-short.js';
@@ -44,12 +45,16 @@ export class Desk {
   readonly songs: SongDeck;
   readonly surface: Surface;
   readonly strands = new Strands();
+  /** The small pictures of the canvases seen from far away. */
+  readonly pictures = new FarPictures();
   readonly toast: Toast;
   readonly storage: Storage | null;
   picked = new Set<string>();
   wire = '';
   menu: AddMenu | null = null;
+  /** The other canvases are in sight around this one; `arriving`: one of them is being gone into, and stands under them already. */
   boardsOpen = false;
+  arriving = false;
   picking: Picking | null = null;
   /** The card that is opened over the board. */
   opened = '';
@@ -65,15 +70,12 @@ export class Desk {
   dragging = false;
   /** What to bring into view once the cards have been measured. */
   toFit: { ids?: string[] } | null = null;
-  unused: { files: number } | null = null;
   /** Where files chosen from the computer land, while they are being chosen. */
   uploadTo: { at: Point; from: From | null } | null = null;
   readonly #followers = new Set<() => void>();
   readonly #movers = new Set<() => void>();
   #view: BoardView | null = null;
-  #armed = '';
-  #armTimer?: ReturnType<typeof setTimeout>;
-  #unusedTimer?: ReturnType<typeof setTimeout>;
+  #opening = false;
 
   readonly options: DeskOptions;
 
@@ -121,7 +123,7 @@ export class Desk {
   #boardChanged(fresh: boolean) {
     if (this.board) {
       if (fresh) {
-        this.picked = new Set(); this.wire = ''; this.menu = null; this.opened = ''; this.unused = null; this.laying = this.asCards = false; this.playing = ''; this.#wanted = null;
+        this.picked = new Set(); this.wire = ''; this.menu = null; this.opened = ''; this.laying = this.asCards = false; this.playing = ''; this.#wanted = null;
         this.surface.heights.clear(); this.talk.reset(); this.toFit = {};
       }
       const known = new Set(this.board.nodes.map(card => card.id));
@@ -146,9 +148,8 @@ export class Desk {
     if (opened === 'linked' && !this.show(card, to)) this.toast(tr('referenceGone'));
   }
   stop() {
-    clearTimeout(this.#armTimer); clearTimeout(this.#unusedTimer);
     this.songs.stop(); this.boards.stop();
-    this.menu = this.picking = null; this.boardsOpen = this.dragging = false; this.talk.close();
+    this.menu = this.picking = null; this.boardsOpen = this.arriving = this.dragging = false; this.talk.close();
   }
   /** Brings a card (and the one it goes into) into view on the canvas, picked. */
   show(id: string, to = '') {
@@ -160,24 +161,16 @@ export class Desk {
   }
 
   /** All the cards (or these) in sight, beside the talk box when it is open at a spot. */
-  fit(ids?: string[]) { const { box } = this.talk; this.surface.fit(ids, box?.at && !box.cardIds.length ? Math.min(this.surface.width / 2, TALK_WIDTH + 40) : 0); }
+  fit(ids?: string[]) { this.surface.fit(ids, this.#aside); }
+  get astray() { return this.surface.astray(this.#aside); }
+  get #aside() { const { box } = this.talk; return box?.at && !box.cardIds.length ? Math.min(this.surface.width / 2, TALK_WIDTH + 40) : 0; }
 
   // --- picking -------------------------------------------------------------
   pick(ids: Iterable<string>) { this.picked = new Set(ids); this.wire = ''; this.paint(); }
   pickWire(id: string) { this.picked = new Set(); this.wire = id; this.paint(); }
   togglePick(id: string) { if (!this.picked.delete(id)) this.picked.add(id); this.wire = ''; this.paint(); }
   /** Puts away what is open over the board. */
-  clear() { this.menu = null; this.boardsOpen = false; this.picking = null; this.talk.close(); this.pick([]); }
-  /** Only a second press within a while does it: the first says so on the button. */
-  isArmed(key: string) { return this.#armed === key; }
-  arm(key: string) {
-    clearTimeout(this.#armTimer);
-    const sure = this.#armed === key;
-    this.#armed = sure ? '' : key;
-    if (!sure) this.#armTimer = setTimeout(() => { this.#armed = ''; this.paint(); }, 8000);
-    this.paint();
-    return sure;
-  }
+  clear() { this.menu = null; this.picking = null; this.talk.close(); this.pick([]); }
 
   // --- changing the layout -------------------------------------------------
   /** One step the person can take back, then saved and drawn. */
@@ -228,7 +221,7 @@ export class Desk {
   addNext(card: Card, kind: Kind) { return this.add(kind, this.beside(card, 'out', kind), { from: { id: card.id, side: 'out' } }); }
   /** A card to make something on: where the add window was opened, or beside the card it goes with. */
   addDirect(make: DirectKind, by?: { card: Card; side: Side }) { const { kind } = DIRECT_KINDS[make]; return this.add(kind, by ? this.beside(by.card, by.side, kind) : this.placeFor(kind), { from: by ? { id: by.card.id, side: by.side } : this.menu?.from, make }); }
-  openMenu(screen: Point, at: Point | null, from: From | null = null) { this.menu = { screen, at, from }; this.boardsOpen = false; this.paint(); }
+  openMenu(screen: Point, at: Point | null, from: From | null = null) { this.menu = { screen, at, from }; this.paint(); }
   /** A card from a recipe: its shape and words filled in. */
   addRecipe(id: string) {
     const recipe = canvasRecipe(id) as Recipe, card = this.addHere(recipe.kind, { title: said(recipe.label), ...startingCard(recipe.kind as DirectKind, recipe) });
@@ -356,29 +349,28 @@ export class Desk {
     await this.options.growPerson?.({ assetId, name: card.title });
   }
 
-  // --- tidying -------------------------------------------------------------
-  async sweepFiles() {
-    if (!this.arm('files')) return;
-    const { removed = 0, bytes = 0 } = await this.boards.sweepFiles();
-    this.toast(tr('sweepDone', { count: removed, mb: Math.round(bytes / 1e6) }));
-  }
-  /** The first press only counts what no card uses; the second, within a short while, sends it to the Recycle Bin. */
-  async tidy() {
-    clearTimeout(this.#unusedTimer);
-    if (this.unused) { this.unused = null; this.paint(); return this.toast(tr('tidyDone', await this.boards.clearUnused())); }
-    const found = await this.boards.countUnused();
-    if (!found.files) return this.toast(tr('tidyNone'));
-    this.unused = found; this.#unusedTimer = setTimeout(() => { this.unused = null; this.paint(); }, 20000);
-    this.toast(tr('tidyFound', found)); this.paint();
-  }
   // --- the boards ----------------------------------------------------------
-  async openBoard(id: string) { this.boardsOpen = false; await this.boards.openBoard(id); }
+  /** Has the other canvases, and the pictures of this one as they are seen from there, ready. */
+  async seeBoards() { await this.boards.readFar(); await this.pictures.hold(this.boards.far!.items.find(row => row.id === this.board?.id)); }
+  /** Steps back until the other canvases are in sight (boards.ts). */
+  async openBoards() {
+    if (this.boardsOpen || this.#opening || !this.boards.open) return;
+    this.#opening = true;
+    try { await this.seeBoards(); } finally { this.#opening = false; }
+    if (!this.boards.open) return;
+    this.menu = this.picking = null; this.opened = this.playing = ''; this.picked = new Set(); this.wire = ''; this.boardsOpen = true; this.arriving = false; this.paint();
+  }
+  closeBoards() { this.boardsOpen = this.arriving = false; this.paint(); }
   async newBoard() {
-    this.boardsOpen = false;
     // (An empty film is a new one already.)
     if (this.board && !this.board.nodes.length && !this.board.short) return this.toast(tr('newBoardHere'));
     if (!this.boards.environments.length) throw new Error(tr('noEnvironment'));
     await this.boards.create(number => tr('boardName', { number }));
   }
-  async putAway(id: string) { if (await this.boards.putAway(id)) { this.boardsOpen = false; await this.boards.load({ board: '', card: '' }, number => tr('boardName', { number })); } }
+  /** Into the trash; when it is the open one, the one changed last of the others is opened first, or a new one. */
+  async putAway(id: string) {
+    const { boards } = this, next = boards.boards.filter(row => row.id !== id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))[0];
+    if (id === this.board?.id) await (next ? boards.openBoard(next.id) : boards.create(number => tr('boardName', { number })));
+    await boards.putAway(id);
+  }
 }

@@ -1106,6 +1106,7 @@
   --shadow-model: 0 14px 40px rgb(0 0 0 / .56); --shadow-model-mine: 0 0 0 2px var(--color-accent), var(--shadow-model); --layer-model-words: 200;
   --canvas-thread: #8FB0DC; --canvas-ground: #0C0D0F; --canvas-dot: rgb(255 255 255 / .07); --canvas-card: #17191D; --canvas-panel: #1F2126;
   --canvas-line: rgb(255 255 255 / .12); --canvas-ink: #F2F3F5; --canvas-soft: #9AA0AA; --canvas-hover: rgb(127 127 127 / .16);
+  --canvas-field: rgb(255 255 255 / .07); --canvas-field-lit: rgb(255 255 255 / .13);
   --canvas-bad: #FF8A80; --canvas-on-stage: #1D1400;
   --canvas-done: #2F8F5B; --canvas-ok: #4ADE80; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
   --canvas-music: #B48CFF; --canvas-song: var(--canvas-music); --canvas-voice: #9BE7C4; --canvas-sound: #FFD48F;
@@ -1280,6 +1281,12 @@ awiw-director-canvas {
   --font-size-short-5: max(12px, calc(var(--short) * 22)); --font-size-short-6: max(12px, calc(var(--short) * 25)); --font-size-short-7: max(12px, calc(var(--short) * 28)); --font-size-short-seconds: calc(var(--short) * 30);
   --font-size-short-lyric: max(12px, calc(var(--short) * 22)); --font-size-short-lyric-tight: max(10px, calc(var(--short) * 14)); --shadow-mv-needle: 0 0 18px 2px color-mix(in srgb, var(--canvas-white) 40%, transparent); --shadow-mv-wrong: 0 0 18px var(--canvas-bad); --shadow-mv-lens: inset 0 0 0 1.5px color-mix(in srgb, var(--canvas-sing) 75%, transparent), 0 0 34px color-mix(in srgb, var(--canvas-sing) 13%, transparent);
   --shadow-short-held: 0 0 0 1px rgb(255 255 255 / .3), 0 40px 90px rgb(0 0 0 / .6); --shadow-short-lit: inset 0 0 0 1px currentColor, 0 8px 24px rgb(0 0 0 / .4); --shadow-canvas-askew: 0 0 0 2px var(--canvas-warm), 0 18px 40px rgb(0 0 0 / .4);
+}
+
+/* The canvases beside each other (ui/screens/director/boards.ts), and the line over one (top-bar.ts). */
+awiw-director-canvas {
+  --font-size-far-title: max(23px, calc(var(--short) * 32)); --font-size-far-here: max(18px, calc(var(--short) * 24)); --font-size-far-none: max(17px, calc(var(--short) * 22)); --font-size-far-name: max(15px, calc(var(--short) * 20));
+  --font-size-far-tool: max(13.5px, calc(var(--short) * 17)); --font-size-far-bare: max(13px, calc(var(--short) * 16)); --font-size-far-small: max(12.5px, calc(var(--short) * 15));
 }
 
 /* Cards made by hand on the canvas (ui/screens/director/direct-card.ts), and one opened over it (open-card.ts): everything in an

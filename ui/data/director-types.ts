@@ -84,6 +84,10 @@ export type Board = {
 export type BoardRow = {
   id: string; name: string; environmentId?: string; cards?: number; createdAt?: string; updatedAt?: string;
 };
+/** A canvas as it is seen from far away: its cards where they stand, what each shows, the lines, and the result it is known by. */
+export type SketchCard = { id: string; kind: string; x: number; y: number; w: number; size?: Size; shows?: { media: Kind; assetId?: string; fileId?: string; promptId?: string; index?: number } };
+type Sketch = { cards: SketchCard[]; wires: [string, string][]; hero: string | null };
+export type FarBoard = BoardRow & { sketch: Sketch; making?: number; doing?: string; film?: { fileId: string } | null; key?: string; removedAt?: string };
 type RecordCard = { id: string; title: string; state: string };
 export type Ask = {
   id: string; at: string; status: string; text: string; say?: string; error?: string; provider?: string; model?: string; reasoning?: string; took?: number;

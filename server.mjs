@@ -560,6 +560,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       if(outside.complete===false||mentioned.complete===false)throw Object.assign(new Error('What is in use elsewhere could not be checked completely, so nothing was removed. Try again in a moment.'),{status:409,code:'asset_usage_incomplete'});
       return new Set([...outside.assetIds,...mentioned.assetIds]);},
     // Tidying a canvas sends files to the Recycle Bin through the app's own reviewed deletion, never around it.
+    recycleFile:async path=>(await import('./backend/recycle-file.mjs')).recycleFile(path),
     recycleAssets:async assetIds=>{const done=[],send=async ids=>{const {review}=await assetDeletions.review({items:ids.map(assetId=>({kind:'image',assetId})),deleteMetadata:true});
         const result=await assetDeletions.apply({reviewId:review.id,nonce:review.nonce,mode:'recycle'});for(const item of result.operation.items)if(item.status==='completed')done.push(item.assetId);};
       for(let at=0;at<assetIds.length;at+=200){const lot=assetIds.slice(at,at+200);try{await send(lot);}catch{for(const id of lot)if(!done.includes(id))await send([id]).catch(()=>{});}}return done;},

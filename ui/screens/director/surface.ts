@@ -5,6 +5,8 @@ export type Point = [number, number];
 export type Box = { x: number; y: number; w: number; h: number };
 /** The name line above a sound or text card: a wire leaves from the middle of what is under it. */
 const HEAD = 26, GAP = 28;
+/** Farther out than this share of the whole canvas in sight, the other canvases come into sight too. */
+const FAR = .5;
 /** Kept free at the top for the canvas's own line, and at the edges. */
 const TOP = 58, EDGE = 12, SIDES = 184;
 export const hold = (value: number, low: number, high: number) => Math.max(low, Math.min(Math.max(low, high), value));
@@ -22,8 +24,17 @@ export const bend = (a: Point, b: Point): Bend => {
 export const outOf = (box: Box): Point => [box.x + box.w, box.y + HEAD + (box.h - HEAD) / 2];
 export const into = (box: Box): Point => [box.x, box.y + HEAD + (box.h - HEAD) / 2];
 
+/** How far apart the ground's points are: twice as far, and again, once they would run together into grey. */
+export const pointsApart = (k: number) => 24 * k * 2 ** Math.max(0, Math.ceil(Math.log2(14 / (24 * k))));
+export type View = { x: number; y: number; k: number };
+/** All of these boxes in sight in a room, with `aside` pixels at the left left free. */
+export function viewOf(boxes: Box[], { width, height }: { width: number; height: number }, aside = 0): View {
+  const { left, top, right, bottom } = around(boxes), k = hold(Math.min((width - aside - SIDES) / (right - left), (height - 220) / (bottom - top)), .1, 1);
+  return { x: aside + (width - aside - (right - left) * k) / 2 - left * k, y: Math.max(70, (height - (bottom - top) * k) / 2) - top * k, k };
+}
+
 export class Surface {
-  view = { x: 80, y: 80, k: 1 };
+  view: View = { x: 80, y: 80, k: 1 };
   width = 0; height = 0;
   readonly heights = new Map<string, number>();
   readonly #shown: () => Card[];
@@ -60,17 +71,19 @@ export class Surface {
 
   look(x: number, y: number, k = this.view.k) { this.view = { x, y, k }; this.#moved(); }
   zoomAt(factor: number, [x, y]: Point = [this.width / 2, this.height / 2]) {
-    const k = hold(this.view.k * factor, .1, 3), grow = k / this.view.k;
+    const k = hold(this.view.k * factor, Math.min(.1, (this.whole()?.k || 1) * FAR), 3), grow = k / this.view.k;
     this.look(x - (x - this.view.x) * grow, y - (y - this.view.y) * grow, k);
   }
-  /** All of the cards (or these) in sight, with `aside` pixels at the left left free. */
   fit(ids?: string[], aside = 0) {
-    const boxes = [...this.boxes(ids).values()];
-    if (!boxes.length) return ids ? undefined : this.look(80, 80, 1);
-    const { left, top, right, bottom } = around(boxes), { width, height } = this;
-    const k = hold(Math.min((width - aside - SIDES) / (right - left), (height - 220) / (bottom - top)), .1, 1);
-    this.look(aside + (width - aside - (right - left) * k) / 2 - left * k, Math.max(70, (height - (bottom - top) * k) / 2) - top * k, k);
+    const whole = this.whole(ids, aside);
+    if (whole) this.look(whole.x, whole.y, whole.k); else if (!ids) this.look(80, 80, 1);
   }
+  /** The view with all of the cards (or these) in sight; null when there are none. */
+  whole(ids?: string[], aside = 0): View | null { const boxes = [...this.boxes(ids).values()]; return boxes.length ? viewOf(boxes, this, aside) : null; }
+  /** The canvas is not seen whole, or not in the middle. */
+  astray(aside = 0) { const { view } = this, whole = this.whole(undefined, aside); return Boolean(whole && this.width && (Math.abs(view.k / whole.k - 1) > .04 || Math.hypot(view.x - whole.x, view.y - whole.y) > 40)); }
+  /** So far out that the other canvases come into sight. */
+  get far() { const whole = this.whole(); return Boolean(whole && this.view.k <= whole.k * FAR * 1.001); }
   /** Cards out of sight are brought into the middle. */
   reveal(ids: string[]) {
     const boxes = [...this.boxes(ids).values()];
