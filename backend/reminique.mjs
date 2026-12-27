@@ -71,7 +71,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const continuity=memoryHistory && createContinuity({db,reference,controls,memoryHistory,conversations,works,choiceSource:assets.choiceSource,
     selections:(scope,signal)=>editMemory.selections(scope,async()=>
       gallery.reminiqueImageGroups({excluded,tests:await verifiedTests(dataDir),signal}),ids=>memoryHistory.allowSituationAssets(ids))});
-  const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
+  const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets,likes:()=>speak.likes()});
   const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
   const companion=createCompanion(aiBrain,continuity,connections,askedPictures);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);

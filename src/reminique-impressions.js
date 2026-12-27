@@ -1,6 +1,5 @@
 import { impressions as post, memoryData, thumbnail, mediaFile } from '../ui/data/reminique.js';
 import { element as add, button } from '../ui/parts/element.ts';
-import { tastePanel } from './reminique-taste.js';
 import { curiosityPanel } from './reminique-curiosity.js';
 import { connectionPanel, previewConnections, discoverMeaning, propose } from './reminique-connections.js';
 
@@ -9,7 +8,7 @@ const names={contrast:['대비','Contrast'],rhythm:['리듬','Rhythm'],stillness
   color:['색감','Color'],texture:['질감','Texture'],movement:['움직임','Movement'],light:['빛','Light'],
   repetition:['반복','Repetition'],change:['변화','Change'],layering:['겹침','Layers'],detail:['디테일','Detail']};
 
-export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,dream,association,insert}){
+export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,dream,association,insert,taste}){
   const panel=shell.querySelector('.rmc-senses'),box=shell.querySelector('#rmc-window');
   const label=key=>L(...names[key]);
   const kindName=kind=>kind==='audio'?L('소리','Audio'):kind==='video'?L('영상','Video'):L('그림','Image');
@@ -25,17 +24,12 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
   function hide(){
     generation++;active=false;job?.abort();clear();panel.hidden=true;box.classList.remove('rmc-sense-view');
   }
-  function heading(title,returnTo,taste=false,fromPair=false){
+  function heading(title,returnTo,fromPair=false){
     clear();
     const top=add(panel,'div','','rmc-dream-head');
     const b=button(top,fromPair?L('‹ 연결로','‹ Pair'):returnTo?L('‹ 목록','‹ List'):L('‹ 대화로','‹ Chat'),returnTo||back);
     add(top,'h2',title);
-    if(taste){
-      const {enabled,revision}=cache.taste;
-      const toggle=button(top,L('기억','Save'),()=>refreshTaste({action:'taste',enabled:!enabled,revision},taste),'rmc-auto');
-      toggle.setAttribute('role','switch');toggle.setAttribute('aria-checked',String(enabled));
-      toggle.setAttribute('aria-label',L('레미니크의 취향을 기억하고 참고하기','Remember and use Reminique’s taste'));
-    }else if(cache){
+    if(cache){
       const auto=button(top,L('자동','Auto'),()=>void load({action:'auto',revision:cache.revision,automatic:!cache.automatic}),'rmc-auto');
       auto.setAttribute('role','switch');auto.setAttribute('aria-checked',String(cache.automatic));
       auto.setAttribute('aria-label',L('한가할 때 새로 저장한 결과 감상하기','Observe saved creations while idle'));
@@ -71,42 +65,70 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     return b;
   }
   const list=()=>void load();
-  function refreshTaste(body={action:'read'},view=true){
+  function refreshWonder(body={action:'read'},view='wonder'){
     job?.abort();
     void load(body,'','',view);
   }
-  function showTaste(view=true){
-    const id=++generation;
-    const curious=typeof view==='string';
-    heading(curious?L('내 호기심','My curiosity'):L('내 취향','My taste'),()=>{job?.abort();list();},view);
-    async function run(body){
+  const leave=()=>{job?.abort();list();};
+  function asking(id){
+    return async body=>{
       if(job||!current(id))return {result:'busy'};
       const task=job=new AbortController();glow();
       try{return await post({...body,language:getLocale()},task.signal);}
       catch{return {result:task.signal.aborted?'stopped':'failed'};}
       finally{job=null;glow();}
-    }
-    const common={panel,cache,L,lang:getLocale,art,entry,go:asset=>void load({action:'read'},asset),
-      choose:pick,change:refreshTaste,run,cancel:()=>job?.abort(),message};
-    if(curious)curiosityPanel({...common,view,taste:()=>{
-      showTaste();
-      const earlier=panel.querySelector('.rmc-taste-actions details:not(.rmc-about-dream)');
-      if(earlier){earlier.open=true;earlier.querySelector('summary').focus();}
-    }});
-    else tastePanel(common);
+    };
   }
-  async function load(change={action:'read'},focus='',notice='',taste=false){
+  const see=asset=>void load({action:'read'},asset);
+  function showWonder(view){
+    const id=++generation;
+    heading(L('내 호기심','My curiosity'),leave);
+    curiosityPanel({panel,cache,L,lang:getLocale,art,go:see,choose:pick,change:refreshWonder,run:asking(id),cancel:()=>job?.abort(),message,view});
+  }
+  // Of two works it says which one it would take, by its own taste.
+  function choose(first){
+    const {items}=cache;generation++;
+    heading(L('두 작품 중에 고른다면?','Which would I choose?'),leave);
+    if(first)entry(panel,first,()=>choose(),L('첫 번째 · 다시 고르기','First · Change'));
+    add(panel,'p',first?L('두 번째 작품을 골라 줘.','Pick the second piece.'):L('어떤 두 작품을 비교해 볼까?','Which two works should I compare?'),'rmc-idea');
+    for(const item of items)if(item.id!==first?.id)entry(panel,item,()=>first?void between(first,item):choose(item));
+  }
+  async function between(first,second){
+    const id=++generation;
+    heading(L('두 작품 중에 고른다면?','Which would I choose?'),leave);
+    const status=add(panel,'div');status.setAttribute('role','status');
+    add(status,'div','','rmc-echo').setAttribute('aria-hidden','true');
+    add(status,'p',L('살펴본 장면과 소리를 떠올리고 있어.','I’m revisiting what I saw and heard.'));
+    button(status,L('멈추기','Stop'),()=>job?.abort(),'rmc-blue');
+    const data=await asking(id)({action:'compare',id:first.id,stamp:first.stamp,other:second.id,otherStamp:second.stamp});
+    if(!current(id))return;
+    status.replaceChildren();
+    if(data.result!=='compared')add(status,'p',message(data.result)||message('failed'));
+    else{
+      const set=add(status,'div','','rmc-taste-pair');
+      for(const [i,item] of [first,second].entries()){
+        const b=button(set,'',()=>see(item.id));art(b,item);
+        add(b,'small',i?L('두 번째','Second'):L('첫 번째','First'));add(b,'span',item.name);
+        if(data.pick===(i?'second':'first'))b.classList.add('rmc-favored');
+      }
+      add(status,'p',data.pick==='undecided'?L('하나만 고르기 어려워.','I’m torn.'):
+        data.pick==='first'?L('나라면 첫 번째.','I’d pick the first.'):L('나라면 두 번째.','I’d pick the second.'),'rmc-idea');
+      add(status,'p',data.reason);
+    }
+    button(status,L('다른 두 작품 고르기','Compare another pair'),()=>choose(),'rmc-blue');
+  }
+  async function load(change={action:'read'},focus='',notice='',wonder=''){
     const id=++generation;
     try{
       const data=await post(change);
       if(!current(id))return;
       cache=data;
-      if(taste&&data.enabled&&!data.running)return showTaste(taste);
+      if(wonder&&data.enabled&&!data.running)return showWonder(wonder);
       if(data.running&&!notice){
         heading(L('작품 감상','Impressions'));
         add(panel,'p',L('한 작품을 가만히 살펴보고 있어.','I’m looking at a piece.'));
         button(panel,L('멈추기','Stop'),()=>{idleJob?.abort();void load({action:'stop'},'','stopped');});
-        watch=setTimeout(taste?()=>refreshTaste(undefined,taste):list,3500);return;
+        watch=setTimeout(wonder?()=>refreshWonder(undefined,wonder):list,3500);return;
       }
       if(focus && data.enabled){
         const item=data.items.find(v=>v.id===focus);
@@ -119,8 +141,9 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
         const asset=association.scope()?.asset;
         if(asset)button(panel,L('지금 열린 작품 같이 보기','Look at this work'),()=>void load({action:'read'},association.scope()?.asset),'rmc-blue');
         const links=add(panel,'div','','rmc-sense-links');
-        button(links,L('레미니크의 취향','Reminique’s taste'),()=>showTaste(),'rmc-taste-link');
-        button(links,L('호기심','Curiosity'),()=>showTaste('wonder'),'rmc-wonder-link');
+        button(links,L('레미의 취향','My taste'),taste,'rmc-taste-link');
+        button(links,L('호기심','Curiosity'),()=>showWonder('wonder'),'rmc-wonder-link');
+        if(data.items.length>1)button(links,L('두 작품 중에 고른다면?','Which would I choose?'),()=>choose(),'rmc-blue');
         const entryPoint=button(panel,L('기억 사이','Connections'),()=>connections(),'rmc-connections-link');
         void previewConnections(entryPoint,L);
         if(!data.items.length){
@@ -186,7 +209,7 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     finally{job=null;glow();}
   }
   function detail(item,from=list){
-    heading(L('작품 감상','Impressions'),from,false,from!==list);
+    heading(L('작품 감상','Impressions'),from,from!==list);
     const {content,sample}=item;
     const a=add(panel,'article');
     const media=add(a,item.kind==='image'?'img':item.kind,'','rmc-original');
@@ -220,12 +243,11 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     add(a,'small',L('내가 눈여겨본 것','What caught my attention'),'rmc-trace');
     add(a,'p',content.view,'rmc-idea');
     button(a,L('이 작품과 닮은 작품','Works like this'),()=>connections({asset:item.id}),'rmc-connections-link');
-    const point=cache.taste.tracks.flatMap(t=>t.points).find(p=>p.id===item.id);
+    const point=cache.reasons.find(p=>p.id===item.id);
     if(point){
       const why=add(a,'details');
-      add(why,'summary',L('내가 이쪽에 끌린 이유','Why I lean this way'));
+      add(why,'summary',point.lean==='surprise'?L('내 취향은 아닌데 끌린 이유','Why it drew me in anyway'):L('내가 끌린 이유','What drew me in'));
       add(why,'p',point.reason);
-      button(why,L('레미니크의 취향','Reminique’s taste'),()=>showTaste(),'rmc-blue');
     }
     const peer=cache.items.find(v=>v.id===item.peer);
     if(peer)entry(a,peer,()=>void load({action:'read'},peer.id),L('같은 시선으로 본 작품 · ','A related piece · ')+label(content.motif));
@@ -254,7 +276,7 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
     const forget=button(a,L('감상 잊기','Forget'),()=>{
       forget.hidden=true;
       const confirm=add(a,'div');
-      add(confirm,'p',L('이 감상에서 비롯된 꿈과 취향 기록, 질문과 생각도 함께 지울까? 원본은 남아.','Remove the impression and its dreams, choices and related thoughts? The original stays.'));
+      add(confirm,'p',L('이 감상에서 비롯된 꿈과 끌린 이유, 질문과 생각도 함께 지울까? 원본은 남아.','Remove the impression and its dreams, choices and related thoughts? The original stays.'));
       button(confirm,L('지우기','Remove'),()=>void load({action:'forget',id:item.id,stamp:item.stamp}));
       button(confirm,L('취소','Cancel'),()=>{confirm.remove();forget.hidden=false;forget.focus();}).focus();
     });
@@ -281,10 +303,10 @@ export function mountImpressions({shell,L,getLocale,back,close,wake,canIdle,drea
         detail(item,()=>connections(scope,returnTo,position,false,position.proposal));
       }});
   }
-  function open(taste=false){
+  function open(wonder=''){
     active=true;panel.hidden=false;box.classList.add('rmc-customizing','rmc-sense-view');
     shell.querySelector('[data-options]').setAttribute('aria-expanded','true');
-    void load({action:'read'},'','',typeof taste==='string'?taste:taste===true);
+    void load({action:'read'},'','',wonder);
   }
   const schedule=delay=>{clearTimeout(timer);timer=setTimeout(idle,delay);};
   async function idle(){

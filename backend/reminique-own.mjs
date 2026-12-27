@@ -92,6 +92,8 @@ export function createOwn({db,readWords,write,showable,theirs}) {
     },
     /** Its taste in plain lines, for whatever else it says. */
     lines(language) {return (current(language)?.likes||[]).map(row=>plain(row.text));},
+    /** The same without thinking it over anew: for its dreams and what it notes by itself. */
+    likes() {const row=db.prepare('SELECT taste FROM companion_own ORDER BY at DESC LIMIT 1').get();return row?JSON.parse(row.taste).likes.map(line=>plain(line.text)):[];},
     /** What the person makes of a picture it had its say on; with it, where the two meet or part by now. */
     share({picture,yours,language}) {
       const own=kept(language)?.pictures.find(({id})=>id===picture);

@@ -1,8 +1,8 @@
 import { receiptKey as hash } from './reminique-keys.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { sampleMedia } from './reminique-media.mjs';
-import { interpretSample,discussImpression,compareImpressions,considerExisting,ponder } from './reminique-interpret.mjs';
-import { sampleKey,tasteCue } from './reminique-taste.mjs';
+import { interpretSample,discussImpression,compareImpressions,ponder } from './reminique-interpret.mjs';
+import { sampleKey } from './reminique-curiosity.mjs';
 
 const valid=id=>typeof id==='string'&&/^[\w-]{1,160}$/.test(id);
 const fail=(statusCode,message)=>Object.assign(new Error(message),{statusCode});
@@ -16,7 +16,7 @@ function companion(row,collection){
 
 // These are interpretations of bounded samples, never user preference signals.
 // The model never receives a file path, asset ID, title or a user's chat history.
-export function createImpressions({db,gallery,continuity,host,dreamBusy,reflectionFor,getTaste,getDreams}){
+export function createImpressions({db,gallery,continuity,host,dreamBusy,reflectionFor,getCuriosity,getLikes,getDreams}){
   db.exec('CREATE TABLE IF NOT EXISTS impression_control(id INTEGER PRIMARY KEY CHECK(id=1),automatic INTEGER NOT NULL,revision INTEGER NOT NULL);'+
     'INSERT OR IGNORE INTO impression_control VALUES(1,1,0);'+
     'CREATE TABLE IF NOT EXISTS impressions(asset TEXT PRIMARY KEY,version TEXT NOT NULL,stamp INTEGER NOT NULL,language TEXT NOT NULL,sample TEXT NOT NULL,content TEXT NOT NULL);'+
@@ -87,9 +87,8 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
   async function run(body,signal){
     const idleWonder=body.action==='idleWonder',wonder=idleWonder||body.action==='ponder'||body.action==='wonderReply';
     const {automatic,revision}=prefs.get(),auto=body.action==='idle'||idleWonder,ask=body.action==='ask';
-    const compare=body.action==='compare',consider=body.action==='consider',usesExisting=ask||compare||consider||wonder;
-    const taste=getTaste(),settings=taste.settings();
-    if((consider||wonder)&&!settings.enabled)return {result:'paused'};
+    const compare=body.action==='compare',usesExisting=ask||compare||wonder;
+    const curiosity=getCuriosity(),likes=getLikes();
     const ko=body.language==='ko';
     if(!continuity.enabled()||(auto&&!automatic))return {result:'paused'};
     if(pending||dreamBusy())return {result:'busy'};
@@ -106,8 +105,8 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
       if(!state.active)return {result:'paused'};
       const rows=usesExisting?list(state):[];
       if(wonder){
-        const threads=(await taste.profile(rows,getDreams,true)).questions||[];
-        thread=idleWonder?taste.curiosity.next(threads):threads.find(t=>t.id===body.thread&&t.version===body.version);
+        const threads=(await curiosity.profile(rows,getDreams)).questions;
+        thread=idleWonder?curiosity.next(threads):threads.find(t=>t.id===body.thread&&t.version===body.version);
         if(!thread)return {result:idleWonder?'empty':'changed'};
         if(body.action==='wonderReply'&&!thread.question)return {result:'missing'};
         if(!body.reply&&thread.question&&(!thread.later||thread.thought))return {result:'cached'};
@@ -119,7 +118,6 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
       if(!usesExisting&&prior)return {result:'cached',id};
       const expected=wonder?thread.start.stamp:body.stamp;
       if(usesExisting&&(!prior||prior.stamp!==expected))return {result:'missing'};
-      if(consider&&(await taste.profile(rows,getDreams)).judged.includes(id))return {result:'cached',id};
       const peer=compare?rows.find(r=>r.id===body.other&&r.stamp===body.otherStamp):ask&&companion(prior,rows);
       if(compare&&!peer)return {result:'missing'};
       if(await host.busy?.())return {result:'busy'};
@@ -137,52 +135,43 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
       const options={signal:bound,cpuOnly:true,unloadAfter:true,modelId:model.id,samplingProfile:'grounded',beforeLoad:check};
       await check();
       let content,media,answer,reflection,choice;
-      const subjects=compare?[prior,peer]:[prior];
-      const cue=(ask||compare)&&tasteCue(await taste.profile(rows,getDreams),subjects);
       if(wonder){
-        answer=await ponder(runtime,options,thread,rows,ko,body.reply);
+        answer=await ponder(runtime,options,thread,rows,ko,body.reply,likes);
       }else if(compare){
-        answer=await compareImpressions(runtime,options,prior,peer,ko,cue);
-      }else if(consider){
-        choice=await considerExisting(runtime,options,prior,ko);
+        answer=await compareImpressions(runtime,options,prior,peer,ko,likes);
       }else if(ask){
         reflection=await reflectionFor?.(id);
-        answer=await discussImpression(runtime,options,prior.content,peer?.content,body.question,ko,reflection,cue);
+        answer=await discussImpression(runtime,options,prior.content,peer?.content,body.question,ko,reflection,likes);
       }else{
         media=await sampleMedia(gallery,id,kind,bound);
         await check();
-        content=await interpretSample(runtime,options,kind,media,ko,settings.enabled?v=>{choice=v;}:undefined);
+        content=await interpretSample(runtime,options,kind,media,ko,v=>{choice=v;},likes);
         await media.verify();
       }
       await check();
       if(reflection && (await reflectionFor(id))?.when!==reflection.when)return {result:'changed'};
       const latest=await continuity.snapshot();
       if(wonder){
-        const fresh=await taste.profile(list(latest),getDreams,true);
-        if(!fresh.questions?.some(t=>t.version===thread.version))return {result:'changed'};
+        const fresh=await curiosity.profile(list(latest),getDreams);
+        if(!fresh.questions.some(t=>t.version===thread.version))return {result:'changed'};
       }
-      if(cue&&tasteCue(await taste.profile(list(latest),getDreams),subjects)!==cue)return {result:'changed'};
       bound.throwIfAborted();
       if(!latest.active||latest.revision!==state.revision||prefs.get().revision!==revision||
-        settings.revision!==taste.settings().revision||(usesExisting&&known.get(id)?.stamp!==expected)||
+        (usesExisting&&known.get(id)?.stamp!==expected)||
         visible(id,latest.omitted)?.version!==version || (peer&&record(known.get(peer.id),latest.omitted)?.stamp!==peer.stamp))return {result:'changed'};
       if(wonder){
         if(body.reply)return {result:'answered',answer:answer.answer};
-        taste.curiosity.save(thread,answer);
+        curiosity.save(thread,answer);
         return {result:'pondered',thread:thread.id};
       }
       if(ask)return {result:'answered',answer};
       if(compare)return {result:'compared',...answer};
-      if(consider){
-        taste.write(prior,choice);
-        return {result:'considered',id};
-      }
       db.exec('BEGIN IMMEDIATE');
       try{
         db.prepare('DELETE FROM impression_skip WHERE asset=?').run(id);
         const stamp=Date.now();
         db.prepare('INSERT OR REPLACE INTO impressions VALUES(?,?,?,?,?,?)').run(id,version,stamp,body.language,JSON.stringify(media.sample),JSON.stringify(content));
-        if(choice)taste.write({id,stamp,kind,content,sample:media.sample},choice,'',stamp,sampleKey(media));
+        if(choice)curiosity.choose({id,stamp,kind,content,sample:media.sample},choice,'',stamp,sampleKey(media));
         const evicted=db.prepare('SELECT asset,version FROM impressions ORDER BY stamp DESC,rowid DESC LIMIT -1 OFFSET 120').all();
         for(const entry of evicted){
           db.prepare('INSERT OR REPLACE INTO impression_skip VALUES(?,?)').run(entry.asset,entry.version);
@@ -194,7 +183,7 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
       return {result:'created',id};
     }catch{
       if(controller.signal.aborted||signal?.aborted)return {result:'stopped'};
-      if(idleWonder&&thread)taste.curiosity.defer(thread);
+      if(idleWonder&&thread)curiosity.defer(thread);
       // One unsupported file must not block the rest of the saved work.
       if(auto&&item&&!wonder){
         for(const [key,until] of deferred)if(until<=Date.now())deferred.delete(key);
@@ -213,33 +202,28 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
     const thread=token(body?.thread)&&token(body?.version);
     if(action==='wonderOffer'&&exact('kind')&&['image','character','video','canvas','edit','music','voice'].includes(body.kind)){
       const skip={data:{invite:false}};
-      if(pending||dreamBusy()||!prefs.get().automatic||!getTaste().settings().enabled||
-          !getTaste().curiosity.waiting()||!continuity.enabled())return skip;
+      if(pending||dreamBusy()||!prefs.get().automatic||
+          !getCuriosity().waiting()||!continuity.enabled())return skip;
       const claim=await continuity.dreamTurn();
       if(!claim||await host.busy?.())return skip;
-      const state=await continuity.snapshot(),rows=list(state),taste=getTaste();
-      const profile=await taste.profile(rows,getDreams,true);
-      if(!profile.questions?.length||pending||dreamBusy()||!prefs.get().automatic||taste.settings().revision!==profile.revision)return skip;
-      return {data:taste.curiosity.invite(profile.questions,body.kind,rows,claim)};
+      const state=await continuity.snapshot(),rows=list(state),curiosity=getCuriosity();
+      const {questions}=await curiosity.profile(rows,getDreams);
+      if(!questions.length||pending||dreamBusy()||!prefs.get().automatic)return skip;
+      return {data:curiosity.invite(questions,body.kind,rows,claim)};
     }
     if((action==='idle'&&language&&exact('language'))||
        (action==='idleWonder'&&language&&exact('language'))||
        (action==='ponder'&&thread&&language&&exact('language','thread','version'))||
        (action==='wonderReply'&&thread&&language&&safe(body.reply)&&exact('language','thread','version','reply'))||
        (action==='study'&&language&&valid(body.id)&&exact('language','id'))||
-       (action==='consider'&&language&&valid(body.id)&&Number.isSafeInteger(body.stamp)&&exact('language','id','stamp'))||
        (action==='compare'&&language&&valid(body.id)&&valid(body.other)&&body.id!==body.other&&
          Number.isSafeInteger(body.stamp)&&Number.isSafeInteger(body.otherStamp)&&exact('language','id','stamp','other','otherStamp'))||
        (action==='ask'&&language&&valid(body.id)&&safe(body.question)&&Number.isSafeInteger(body.stamp)&&exact('language','id','question','stamp')))
       return {data:await run(body,signal)};
     if(action==='forgetWonder'&&thread&&exact('thread','version')){
-      const state=await continuity.snapshot(),taste=getTaste();
-      const profile=await taste.profile(list(state),getDreams,true);
-      taste.curiosity.forget(profile.questions?.find(t=>t.id===body.thread&&t.version===body.version));
-      stop();
-    }else if(Number.isSafeInteger(body?.revision)&&((action==='taste'&&exact('enabled','revision')&&typeof body.enabled==='boolean')||
-      (action==='clearTaste'&&exact('revision')))){
-      getTaste().update(action,body.revision,body.enabled);
+      const state=await continuity.snapshot(),curiosity=getCuriosity();
+      const {questions}=await curiosity.profile(list(state),getDreams);
+      curiosity.forget(questions.find(t=>t.id===body.thread&&t.version===body.version));
       stop();
     }else if(action==='auto'&&exact('automatic','revision')&&typeof body.automatic==='boolean'&&Number.isSafeInteger(body.revision)){
       if(!db.prepare('UPDATE impression_control SET automatic=?,revision=revision+1 WHERE id=1 AND revision=?').run(+body.automatic,body.revision).changes)throw fail(409,'Settings changed.');
@@ -252,8 +236,8 @@ export function createImpressions({db,gallery,continuity,host,dreamBusy,reflecti
     const state=await continuity.snapshot();
     const rows=list(state);
     const {automatic,revision}=prefs.get();
-    const taste=await getTaste().profile(rows,getDreams,true);
-    return {data:{automatic:!!automatic,revision,running:!!pending,enabled:state.active,taste,
+    const {reasons,questions}=await getCuriosity().profile(rows,getDreams);
+    return {data:{automatic:!!automatic,revision,running:!!pending,enabled:state.active,reasons,questions,
       items:rows.map(({version,...row})=>({...row,peer:companion(row,rows)?.id}))}};
   }
   return {list,frameColors,remove,handle,stop,busy:()=>!!pending,automatic:()=>!!prefs.get().automatic,close(){closed=true;stop();}};

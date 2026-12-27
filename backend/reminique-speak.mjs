@@ -279,5 +279,5 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     if (!row || !row[1](body)) throw fail(400,'Choose a moment the star can speak in.');
     return row[0](body,signal);
   }
-  return Object.assign(speak,{forget() {db.exec('DELETE FROM companion_said');known.forget();own.forget();}});
+  return Object.assign(speak,{likes:own.likes,forget() {db.exec('DELETE FROM companion_said');known.forget();own.forget();}});
 }

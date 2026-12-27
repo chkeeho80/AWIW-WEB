@@ -107,7 +107,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!impressions.busy()});
   const association=mountAssociation({shell,L,enabled:()=>!pref.hidden,
     present:(scope,proposal)=>impressions.connections(scope,back,undefined,false,proposal),leave:()=>menu(false),cancelIdle:()=>impressions.cancelIdle()});
-  const impressions=mountImpressions({shell,L,getLocale,back,close,wake:light.wake,association,insert,
+  const impressions=mountImpressions({shell,L,getLocale,back,close,wake:light.wake,association,insert,taste,
     canIdle:()=>!active&&!request&&!draft.value&&!drag&&!shell.classList.contains('rmc-dreaming'),
     dream:id=>{impressions.hide();dreams.fromImpression(id);}});
   const continuity=mountContinuity({shell,L,getLocale,association,
@@ -279,8 +279,8 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     if(intent?.action==='personality'){
       draft.value='';grow();state();character();return;
     }
-    if(['observe','taste','wonder'].includes(intent?.action)){
-      draft.value='';grow();state();impressions.open(intent.action==='wonder'?'wonder':intent.action==='taste');return;
+    if(['observe','wonder'].includes(intent?.action)){
+      draft.value='';grow();state();impressions.open(intent.action==='wonder'?'wonder':'');return;
     }
     if (intent?.action==='dream') {
       draft.value='';grow();state();dreams.open(intent.day);return;

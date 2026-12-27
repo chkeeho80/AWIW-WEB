@@ -642,45 +642,6 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
   content:'';width:18px;height:18px;background:radial-gradient(circle,#ffefc0 7%,#ffc68960 17%,transparent 65%);
   border:1px solid #abbcfa99;border-radius:82% 18% 82% 18%;transform:rotate(10deg);
 }
-.rmc .rmc-taste-tabs,.rmc .rmc-taste-actions{display:flex;align-items:center;flex-wrap:wrap;gap:3px}
-.rmc .rmc-taste-actions details{width:100%}
-.rmc .rmc-taste-tabs button{font-size:13px;border-radius:0;position:relative}
-.rmc .rmc-taste-tabs [aria-pressed=true]{color:#ffe2af}
-.rmc .rmc-taste-tabs [aria-pressed=true]::after{
-  content:'';height:1px;background:linear-gradient(90deg,transparent,#ffe2af,transparent);
-  box-shadow:0 0 7px #ffe2af66;position:absolute;bottom:2px;inset-inline:1px;
-}
-.rmc .rmc-taste-orbit{display:grid;grid-template-columns:minmax(56px,23%) 1fr;gap:5px;align-items:center}
-.rmc .rmc-taste-axes{display:grid;grid-template-rows:1fr 1fr;align-items:center;height:100%;line-height:1.45}
-.rmc .rmc-taste-axes small{font-size:12px}
-.rmc .rmc-taste-axes small:first-child{color:#ffe2af}
-.rmc .rmc-taste-plot{
-  position:relative;height:94px;min-width:0;
-  background:linear-gradient(90deg,#eca6854a,transparent) 0 23%/100% 1px no-repeat,
-    linear-gradient(90deg,#90b5ff50,transparent) 0 77%/100% 1px no-repeat;
-}
-.rmc .rmc-taste-plot svg{width:100%;height:100%;overflow:visible;position:absolute;inset:0;pointer-events:none}
-.rmc .rmc-taste-plot path{vector-effect:non-scaling-stroke;fill:none;stroke:#b1c4ffb8;stroke-width:1.3;filter:drop-shadow(0 0 3px #8bcfff)}
-.rmc .rmc-taste .rmc-taste-star{
-  position:absolute;translate:-50% -50%;width:clamp(23px,14%,38px);min-height:40px;padding:0;
-  background:none;display:grid;place-items:center;color:#ffde99;border-radius:50%;
-}
-.rmc .rmc-taste .rmc-taste-star[data-side="1"]{color:#96d2ff}
-.rmc .rmc-taste-star::before{
-  content:'';width:7px;height:7px;display:block;border-radius:50%;background:#fff;
-  box-shadow:0 0 4px 1px currentColor,0 0 11px 2px currentColor;
-}
-.rmc .rmc-taste-star[aria-pressed=true]::after,.rmc .rmc-taste-star:hover::after{
-  content:'';position:absolute;inset:0;margin:auto;width:20px;height:20px;border-radius:50%;border:1px solid currentColor;
-}
-@container style(--motion:full){
-  .rmc .rmc-taste-star[aria-pressed=true]::after{animation:rmc-taste-orbit .45s ease-out}
-}
-@keyframes rmc-taste-orbit{from{transform:scale(1.65);opacity:0}to{transform:scale(1);opacity:1}}
-.rmc .rmc-taste .rmc-star-tip{display:block;color:var(--dim);font-size:12px;text-align:right}
-.rmc .rmc-taste-reason{margin-top:9px}
-.rmc .rmc-taste-reason .rmc-trace{margin:2px 0}
-.rmc .rmc-taste-reason p{margin:4px 0 8px}
 .rmc .rmc-taste-pair{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:10px 0 20px}
 .rmc .rmc-taste-pair button{padding:0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:6px}
 .rmc .rmc-taste-pair img,.rmc .rmc-taste-pair .rmc-beats{

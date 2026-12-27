@@ -118,8 +118,6 @@ export function localIntent(text,offline=false) {
     return {action:'personality'};
   if(/^(?:(?:(?:지금|요즘)\s*)?(?:너는|넌|너)?\s*(?:(?:지금|요즘)\s*)?(?:뭐가?\s*궁금(?:해|하니|하냐)|(?:뭐\s*)?궁금한\s*(?:게|거)\s*(?:있어|있니|뭐야))|(?:네\s*|너의\s*)?호기심(?:\s*보여\s*줘)?|what are you curious about|show (?:me )?your curiosity)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'wonder'};
-  if(/^(?:(?:요즘\s*)?(?:너는|넌|너|너도)\s*(?:요즘\s*)?(?:뭐|어떤\s*(?:거|작품|표현|스타일))(?:가|를|을)?\s*(?:좋아(?:해|하니|하냐)?|마음에\s*들어)|(?:네|너의|니|레미니크의?)\s*취향(?:이|은|을)?\s*(?:뭐야|어때|알려\s*줘|보여\s*줘)?|show (?:me )?your taste|what do you like)[?？ㅋㅎ! ]*$/i.test(line))
-    return {action:'taste'};
   if (/^(?:(?:어제|오늘|간밤에|어젯밤에?)?\s*(?:무슨|어떤)\s*꿈(?:을)?\s*(?:꿨어|꿨니|꿨냐|꿨어요|꿨었어)|꿈\s*(?:일지|기록)(?:\s*보여\s*줘)?|what did you dream(?: about)?(?: last night)?|show (?:me )?your dreams)[?？ㅋㅎ! ]*$/i.test(line))
     return {action:'dream',day:/어제|어젯밤|간밤|last night/i.test(line)?'yesterday':line.startsWith('오늘')?'today':''};
   if(episodeQuestion(line))return {action:'read',episode:line};

@@ -16,7 +16,7 @@ const SIDES = { you: [430, 470], both: [1000, 330], me: [1610, 470] } as const;
 type Side = keyof typeof SIDES;
 
 /** They ask what it likes itself. */
-export const askTaste = (text: string) => /(?:^|\s)(?:너는?|넌|네가|니가|레미는?|레미니크는?)\s*(?:요즘\s*)?(?:뭘|뭐|무엇을|무얼|어떤\s*(?:걸|거|그림[을이]?))\s*(?:제일\s*|가장\s*)?좋아|(?:네|니|너의|레미)\s*취향(?:은|이|\s*(?:뭐|알려|말해))|what (?:do|are) you (?:like|into)\b|(?:what(?:'s| is)|tell me) your (?:own )?taste/i.test(text);
+export const askTaste = (text: string) => /(?:^|\s)(?:너는?|너도|넌|네가|니가|레미는?|레미니크는?)\s*(?:요즘\s*)?(?:뭘|뭐|무엇을|무얼|어떤\s*(?:걸|거|그림|작품|표현|스타일))[가을를이]?\s*(?:제일\s*|가장\s*)?(?:좋아|마음에\s*들)|(?:^|\s)(?:네|니|너의|레미(?:니크)?의?)\s*취향(?:은|이|\s*(?:뭐|알려|말해|보여|어때|[?？]|$))|what (?:do|are) you (?:like|into)\b|(?:what(?:'s| is)|tell me|show (?:me )?) ?your (?:own )?taste/i.test(text);
 /** What they ask it to be like for today, in words; '' is itself again. */
 export function forToday(text: string): Way | '' | undefined {
   if (/반대(?:는|는?\s*이제)?\s*그만|(?:이제|다시)\s*(?:원래대로|평소대로|네\s*맘대로)|back to normal|be yourself again/i.test(text)) return '';
