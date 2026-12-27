@@ -27,6 +27,7 @@ export const styles=css`
   /* the people already chosen */
   .people {position:absolute;left:calc(var(--work-inset) + 7px);top:84px;display:grid;gap:12px;font-size:var(--font-size-create-tile);justify-items:center}
   .people button {display:grid;gap:5px;justify-items:center;width:64px;color:var(--create-muted);transition:color .2s}
+  .people [data-idle] {height:0;margin-bottom:-12px;opacity:0;visibility:hidden}
   .people span {width:58px;height:58px;border-radius:var(--radius-pill);overflow:hidden;background:var(--create-panel);display:grid;place-items:center;font-size:var(--font-size-22);font-weight:300}
   .people b {max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
   .people img {width:100%;height:100%;object-fit:cover;object-position:50% 0;scale:1.25;transform-origin:50% 0;opacity:.7;transition:opacity .3s,scale .5s var(--ease-motion)}
@@ -169,6 +170,7 @@ export const styles=css`
   @media (max-height:820px){
     .people {gap:8px;transition:opacity .3s}
     .people button {gap:4px}
+    .people [data-idle] {margin-bottom:-8px}
     .people span {width:44px;height:44px;font-size:var(--font-size-18)}
     .people[data-away] {opacity:0;pointer-events:none}
   }

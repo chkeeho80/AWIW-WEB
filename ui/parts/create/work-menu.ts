@@ -78,6 +78,11 @@ export class WorkMenu{
   private get wall(){return this.root?.querySelector<WorkWall>('awiw-work-wall')}
   get open(){return !!this.wall?.open}
   private rows(query=''){return this.works!.list(query).filter(row=>!this.leaving.has(row.id))}
+  /** An empty new work is open, or one whose words were all taken out again: there is nothing to leave for another new one. */
+  private get blank(){
+    const row=this.works!.current();if(!row||!this.rows().some(one=>one.id===row.id))return true;
+    const text=this.about.sentence(row);return !this.isWork(row)&&(!text||isDefaultWorkTitle(text));
+  }
   private made(query=''){return this.rows(query).filter(this.isWork)}
   private isWork=(row:Row)=>this.works!.isMade(row)&&!this.of(row)?.unmade;
   private of=(row:Row)=>this.about.known?.(row)??this.known[row.id];
@@ -107,7 +112,7 @@ export class WorkMenu{
   private undo=()=>{clearTimeout(this.noteTimer);const note=this.note;this.note=undefined;note?.undo();this.repaint()};
   /** A new work. Words that were being written stay among the writing left off, and can be taken straight back. */
   fresh=async()=>{
-    const works=this.works!,row=works.current(),id=works.getActiveId(),wrote=!!row&&!this.isWork(row)&&this.rows().some(one=>one.id===id);
+    const id=this.works!.getActiveId(),wrote=!this.blank&&!this.isWork(this.works!.current()!);
     if(await this.act('new')===false||!wrote)return;
     this.say(k('쓰던 글은 “쓰다 만 글”에 뒀어요','What you were writing is kept under “left unfinished”'),()=>void this.act('choose',id));
   };
@@ -139,7 +144,7 @@ export class WorkMenu{
   }
   private seat=(id:string)=>{
     const root=this.root,find=(query:string)=>root?.querySelector<HTMLElement>(query)?.getBoundingClientRect();
-    const strip=id===''?find('.strip-new'):find(`.strip-work[data-work="${CSS.escape(id)}"] :is(img,awiw-sound-shape,.no-face)`);
+    const strip=id===''?find('.strip-new:not([data-idle])')||find('[data-cwb-pill]'):find(`.strip-work[data-work="${CSS.escape(id)}"] :is(img,awiw-sound-shape,.no-face)`);
     return strip||(id===this.works?.getActiveId()?find('main :is(.result,[data-work-picture])')||find('[data-cwb-pill] :is(img,awiw-sound-shape,.no-face)'):undefined);
   };
   private toggle=(on?:boolean)=>{
@@ -176,7 +181,7 @@ export class WorkMenu{
     const face=made?this.of(current!)?.faces[0]:undefined;
     return html`<header class="work-bar" ${ref(this.hold)} ?data-wall=${this.open}>
       <div class="work-title"><button data-cwb-pill aria-expanded=${this.open} ?disabled=${titleLocked} title=${k('작업 모두 보기','See all works')} @click=${()=>this.toggle()}>
-        <i class="work-face">${workFace(face)}</i><strong>${made?tabTitle(current!.title):this.newName}</strong><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+        <i class="work-face">${workFace(face)}</i><strong ?data-writing=${!this.open&&!made&&!this.blank}>${this.open?k('모든 작업','All works'):made?tabTitle(current!.title):this.blank?this.newName:words(this.about.sentence(current!))}</strong><svg width="12" height="12" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
       </button>
         ${recovered?html`<button class="work-note" aria-label=${label('recoveryDetails')} title=${label('recoveryDetails')} popovertarget="work-note">
           <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="10" cy="10" r="7.5"/><path d="M10 9.2v4.3M10 6.4v.1"/></svg></button>`:nothing}</div>
@@ -206,7 +211,7 @@ export class WorkMenu{
     this.works=works;
     // A work whose results are gone says nothing as a picture; it stands on the wall.
     const others=this.made().filter(row=>row.id!==works.getActiveId()&&(named||!this.of(row)||this.of(row)!.faces.length)),locked=works.blocked();
-    return html`<button class="strip-new" ?disabled=${locked} @click=${this.fresh}>${k('＋ 새 작업','＋ New work')}</button>
+    return html`<button class="strip-new" ?data-idle=${this.blank} ?disabled=${locked} @click=${this.fresh}>${k('＋ 새 작업','＋ New work')}</button>
       <div class="strip-own">${own}</div>
       <div class="strip-works" ?data-named=${named} ${ref(this.measure)}>${others.slice(0,this.room).map(row=>{const title=tabTitle(row.title);
         return html`<button class="strip-work" data-work=${row.id} title=${title} aria-label=${title} ?disabled=${locked} @click=${()=>this.act('choose',row.id)}>${workFace(this.of(row)?.faces[0])}${named?html`<b>${title}</b>`:nothing}</button>`})}</div>
@@ -243,6 +248,7 @@ export const workStyles=css`
   .work-title button,.work-tools button,.work-menu button,.rwc-offer button {display:flex; align-items:center; gap:8px; padding-inline:11px; height:32px; font-size:var(--font-size-create-body);border-radius:var(--radius-8)}
   [data-cwb-pill] {anchor-name:--work-pill}
   .work-title strong {max-width:30vw;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:var(--weight-medium)}
+  .work-title [data-writing] {max-width:220px;color:var(--create-muted)}
   .work-title {display:flex;align-items:center}
   .work-title [data-cwb-pill] {height:38px;padding-inline:4px 12px;gap:10px}
   .work-title svg {transition:rotate var(--duration-slow) var(--ease-motion)}
@@ -259,6 +265,7 @@ export const workStyles=css`
   .work-strip {position:absolute;text-align:start;z-index:var(--layer-create-settings);left:var(--work-inset);top:70px;bottom:10px;display:flex;flex-direction:column;gap:8px;width:min(11cqw,104px)}
   .work-strip:has(>[data-named]) {width:min(17cqw,176px)}
   .strip-new {flex:none;height:42px;border-radius:var(--radius-10);text-align:center;font-size:var(--font-size-create-body);font-weight:var(--weight-medium)}
+  .strip-new[data-idle] {height:0;margin-bottom:-8px;opacity:0;visibility:hidden}
   .strip-new:hover:enabled {filter:brightness(1.35)}
   .strip-own {flex:0 1 auto;display:flex;flex-direction:column;gap:8px;min-height:0;max-height:64%;padding:2px;margin:-2px;overflow:hidden auto;scrollbar-width:none}
   .strip-own:not(:empty) {margin-bottom:14px}
@@ -282,6 +289,7 @@ export const workStyles=css`
   @keyframes cwb-rename-in {from {opacity:0;scale:.97}}
   @keyframes composer-work-menu-in {from {opacity:0;translate:0 -4px;scale:.97}}
   @container style(--motion:full) {
+    .strip-new {transition:height .45s var(--ease-motion),margin .45s var(--ease-motion),opacity .3s,filter .2s,visibility .45s}
     .work-menu:popover-open,.rwc-offer {animation:composer-work-menu-in var(--duration-fast) var(--ease-motion)}
     .work-undo {animation:composer-work-menu-in var(--duration-base) var(--ease-motion)}
     .cwb-rename {animation:cwb-rename-in .25s var(--ease-motion)}

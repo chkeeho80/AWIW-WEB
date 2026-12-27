@@ -121,7 +121,7 @@ export function createCreationSession({controls,paint=()=>{},connect=()=>{},disc
       // A draft with nothing made in it is not kept as a work just because a setting was changed (when the page asks for that).
       const edited=userEdit||saveSettingsOnlyDraft&&editBaseline!==null&&!sameComposerWorkState(editBaseline,snapshot);
       draftWork.snapshot=snapshot;nameFromContent(draftWork);
-      if(saveSettingsOnlyDraft&&edited||hasAuthoredContent(snapshot)){if(!promoteDraft())return;}
+      if(saveSettingsOnlyDraft&&edited||hasAuthoredContent(snapshot)){if(!promoteDraft())return;openedAs=null;}
       else return;
     }
     const key=changeKey(snapshot);

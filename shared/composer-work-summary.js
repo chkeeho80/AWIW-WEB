@@ -28,8 +28,8 @@ export function isMadeWork(work) {
   const snapshot=work?.snapshot||{},editor=snapshot.editor||{};
   return Boolean(work?.kept||work?.saveKind==='manual'||snapshot.jobIds?.length||snapshot.fix?.root||editor.source||editor.basic?.source||editor.ai?.source);
 }
-// Writing left off, as the sentence it is.
-export const workSentence=(kind,work)=>describeSavedWork(kind,work).summary||work.title;
+// Writing left off, as the sentence it is. A name it took from words since taken out says nothing.
+export const workSentence=(kind,work)=>describeSavedWork(kind,work).summary||(work.title===work.autoTitle?'':work.title);
 
 // Derive small, read-only descriptions from the saved authoring snapshot. Never
 // use the currently edited draft or load full-size media just to open a picker.

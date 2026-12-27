@@ -17,7 +17,7 @@ export class Characters{
     this.s=s;this.root=root;
     this.menu=new WorkMenu(s.redraw,{
       fresh:()=>koEn('새 사람','New person'),
-      sentence:work=>{const d=this.find(work.id);return d?.name||d?.candidatePrompt||''},
+      sentence:work=>{const d=this.find(work.id);return d?.name||d?.candidatePrompt||koEn('고르는 중인 모습','A look being chosen')},
       known:work=>{
         const d=this.find(work.id),rows=d?[this.face(d),...d.candidates].filter((row,i,all)=>row?.assetId&&all.findIndex(one=>one?.assetId===row.assetId)===i):[];
         return {count:rows.length,faces:rows.slice(0,6).map(row=>({id:row!.assetId,media:'image',url:s.p.thumbUrl(row)}))};
@@ -43,7 +43,7 @@ export class Characters{
     const s=this.s,{p,draft:now}=s;
     const people=(p.savedWorks() as Draft[]).filter(d=>d.canonicalId).slice(0,5);
     return html`<nav class="people" aria-label=${koEn('캐릭터','Characters')} ?data-away=${!!box.open}>
-      <button data-new-person aria-pressed=${!now.canonicalId} ?disabled=${s.blocked} @click=${()=>{if(!p.transientIds.has(now.id))void this.menu.fresh()}}><span>+</span>${koEn('새 사람','New')}</button>
+      <button data-new-person ?data-idle=${p.transientIds.has(now.id)} aria-pressed=${!now.canonicalId} ?disabled=${s.blocked} @click=${this.menu.fresh}><span>+</span>${koEn('새 사람','New')}</button>
       ${people.map(d=>html`<button data-person=${d.id} aria-pressed=${d.id===now.id} title=${p.named(d)} ?disabled=${s.blocked} @click=${()=>s.run(()=>s.activate(d.id))}>
         <span><img src=${p.thumbUrl(this.face(d))} alt=""></span><b>${p.named(d)}</b></button>`)}
       ${this.menu.allButton()}</nav>`;
