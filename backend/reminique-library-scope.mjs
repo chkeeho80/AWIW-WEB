@@ -51,67 +51,11 @@ export function recordedSoundType(db) {
     ELSE 'audio' END END`;
 }
 
-// Audio transport alone says nothing about the kind of work. Use the
-// gallery's current classification and refuse conflicting or test receipts.
-function audioScope(db,domain){
-  const {hasAudioReceipts,cachedAudioReady,audioKindExpression,recordedAudioKind}=galleryAudioClassification(db);
-  if(domain==='sfx'){
-    // Effects are saved in the music pipeline. Require positive, current
-    // generation evidence. Neither an extension nor "other" proves SFX.
-    if(!hasAudioReceipts)return {line:'',where:' AND 0'};
-    return {line:`, ${effectDescription} AS line`,where:` AND ${audioKindExpression}='other'`};
-  }
-  const voice=domain==='voice';
-  const other=voice?'music':'voice';
-  const conflict=hasAudioReceipts?` AND NOT EXISTS (
-    SELECT 1 FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature
-      AND CASE WHEN json_valid(g.generation) THEN
-         ${effectMarker} OR json_extract(g.generation,'$.kind') IN ('radio','${other}')
-         OR json_extract(g.generation,'$.creationSource')='test'
-      ELSE 1 END)`:'';
-  const receipt=hasAudioReceipts?`(SELECT CASE WHEN json_valid(g.generation) THEN
-      CASE WHEN json_extract(g.generation,'$.kind')='voice' AND json_type(g.generation,'$.settings.text')='text'
-        THEN json_extract(g.generation,'$.settings.text') ELSE '' END END
-      FROM gallery_music_generations g WHERE g.image_id=i.id AND g.signature=i.signature)`:'NULL';
-  const line=voice?`, COALESCE(${receipt},CASE WHEN ${cachedAudioReady}
-      THEN json_extract(i.metadata,'$.voice.settings.text') END) AS line`:'';
-  const kind=`CASE WHEN s.status='idle' THEN ${recordedAudioKind} ELSE ${audioKindExpression} END`;
-  return {line,where:` AND ${kind}='${domain}'${conflict}`};
-}
-
-// The membership query already checks the current revision. Attach only
-// those digests to this exact result, without changing Set/Map consumers.
-// A new request, a copied result or another domain must recheck its inputs.
-const checkedVersions=new WeakMap();
-export function takeSignalVersions(allowed,ids,tests,domain){
-  const receipt=checkedVersions.get(allowed);
-  if(!receipt)return;
-  checkedVersions.delete(allowed);
-  if(receipt.ids===ids&&receipt.tests===tests&&receipt.domain===domain)return receipt.versions;
-}
-
 // Use the Gallery connection that owns character and production projections.
-// Voice lines and SFX descriptions share a per-query token. No text or text
-// fingerprint leaves this function. Preserve punctuation and case.
-export function pairingSignalIds(db,ids,tests,domain='image',{canvas=''}={}){
-  const grouped=domain==='voice'||domain==='sfx',audio=grouped||domain==='music';
-  if(!audio&&domain!=='image'&&domain!=='video')throw new TypeError('Unknown choice domain');
-  const scope=libraryPictures(audio?'audio':domain,{edits:domain==='image',canvas}),allowed=grouped?new Map():new Set();
-  const {where,line}=audio?audioScope(db,domain):{where:'',line:''};
-  const rows=db.prepare(`SELECT i.id,i.signature${line} FROM images i JOIN sources s ON s.id=i.source_id
-    WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}${where}`).iterate(JSON.stringify(ids),...scope.args);
-  const groups=new Map(),versions=domain==='image'?null:new Map();
-  for(const row of rows){
-    const version=tests?.size||versions?revisionKey(row.id,row.signature):undefined;
-    if(tests?.size && tests.has(version))continue;
-    if(grouped){
-      const text=typeof row.line==='string'&&row.line.normalize('NFC').trim().replace(/\s+/gu,' ');
-      if(!text)continue;
-      if(!groups.has(text))groups.set(text,Symbol());
-      allowed.set(row.id,groups.get(text));
-    }else allowed.add(row.id);
-    if(row.signature)versions?.set(row.id,version);
-  }
-  if(versions)checkedVersions.set(allowed,{ids,tests,domain,versions});
+export function pairingSignalIds(db,ids,tests,{canvas=''}={}){
+  const scope=libraryPictures('image',{edits:true,canvas}),allowed=new Set();
+  const rows=db.prepare(`SELECT i.id,i.signature FROM images i JOIN sources s ON s.id=i.source_id
+    WHERE i.id IN (SELECT value FROM json_each(?)) AND ${scope.sql}`).iterate(JSON.stringify(ids),...scope.args);
+  for(const row of rows)if(!tests?.size||!tests.has(revisionKey(row.id,row.signature)))allowed.add(row.id);
   return allowed;
 }

@@ -1,7 +1,6 @@
 import { SYNAVIQUE_PROVIDERS, synaviqueProviderName } from '../shared/synavique-provider-ids.js';
 import { createSynaviqueLogin } from './synavique-login.mjs';
 import { prepareCreativeContext, validChoice } from './reminique-context.mjs';
-import { choiceEngines, singleReviewer } from './reminique-choice-domains.mjs';
 import { recordPick } from './reminique-choices.mjs';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { createQuestions } from './reminique-questions.mjs';
@@ -751,75 +750,20 @@ export async function createSynaviqueService({ dataDir, memoryHistory, workMemor
         const preview = await materialOwner('preview', roomId, id);
         return { buffer: preview.bytes, mime: preview.mime, cacheKey: '' };
       }
-      const review=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/request-review$/);
-      if(review&&method==='POST'){
-        if(!isWorkspaceRequest())throw synaviqueError('Use the local media chooser.',403,'LOCAL_ONLY');
-        const [,roomId,messageId]=review;
-        const read=()=>({room:store.getRoom(roomId),message:store.getMessage(roomId,messageId)});
-        const modelFor=id=>store.getDefaults().models?.[id]??'';
-        try{
-          const type=read().message.mediaPreviews?.find(x=>x.status!=='unavailable')?.mediaType;
-          const reviewer=singleReviewer(choiceEngines(memoryHistory,type),roomId,messageId);
-          if(reviewer){
-            const data=await reviewer.review({roomId,messageId,read,modelFor,body,signal,matchRequests:store.matchChoiceRequests});
-            if(data)return {status:200,data};
-          }
-        }catch{ /* Picking is always available without a reviewer. */ }
-        return {status:200,data:{available:false}};
-      }
-      const comparison=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/(video|music|audio)-comparison$/);
-      if(comparison&&method==='POST'){
-        if(!isWorkspaceRequest())throw synaviqueError('Use the local media chooser.',403,'LOCAL_ONLY');
-        const [,roomId,messageId,domain]=comparison;
-        const choices=choiceEngines(memoryHistory,domain);
-        const room=store.getRoom(roomId),message=store.getMessage(roomId,messageId);
-        if(mediaOwner&&choices.length){
-          const verify=(item,signal)=>mediaOwner({operation:'verify',roomId,messageId,item,signal});
-          await Promise.allSettled(choices.map(async engine=>
-            engine.observe({room,message,shown:body?.shown,verify,signal,readPurpose:store.choicePurpose,matchRequests:store.matchChoiceRequests})));
-        }
-        // An optional review never discloses a candidate or its ranking.
-        if(body?.review===true){
-          try{
-            const reviewer=singleReviewer(choices,roomId,messageId);
-            if(reviewer&&await memoryHistory.allowChoiceReview?.()&&singleReviewer(choices,roomId,messageId)===reviewer){
-              return {status:200,data:{ok:true,review:true}};
-            }
-          }catch{ /* Keep playback neutral if quiet mode cannot be checked. */ }
-        }
-        return {status:200,data:{ok:true}};
-      }
-      const suggestion=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/image-suggestion$/);
-      if(suggestion&&method==='POST'){
-        if(!isWorkspaceRequest())throw synaviqueError('Use the local image chooser.',403,'LOCAL_ONLY');
-        const [,roomId,messageId]=suggestion;
-        const read=()=>({room:store.getRoom(roomId),message:store.getMessage(roomId,messageId)});
-        try{
-          const data=await memoryHistory?.imageChoices?.suggest({roomId,messageId,read,signal,
-            shown:body?.shown,reveal:body?.reveal});
-          if(data)return {status:200,data};
-        }catch{ /* Missing or withdrawn evidence should not interrupt picking. */ }
-        return {status:200,data:{available:false}};
-      }
       const pickRoute=path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/choose$/);
       if (pickRoute && method==='POST') {
         const [,roomId,messageId,previewId]=pickRoute;
-        await recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown:body?.shown,seenSuggestion:body?.seenSuggestion===true});
+        await recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal});
         return {status:200,data:{ok:true}};
       }
       const mediaRoute = path.match(/^\/api\/synavique\/rooms\/([A-Za-z0-9_-]+)\/messages\/([A-Za-z0-9_-]+)\/media\/(preview_[a-f0-9]{24})\/(preview|file)$/);
       if (mediaRoute && ['GET', 'HEAD'].includes(method)) {
         const [, roomId, messageId, previewId, operation] = mediaRoute;
-        const room=store.getRoom(roomId);
+        store.getRoom(roomId);
         const message = store.getMessage(roomId, messageId), item = message.mediaPreviews.find(value => value.id === previewId);
         if (!item) throw synaviqueError('이 대화의 미리보기를 찾을 수 없습니다.', 404, 'MEDIA_PREVIEW_NOT_FOUND');
         if (!mediaOwner) throw synaviqueError('미디어 미리보기가 준비되지 않았습니다.', 503, 'MEDIA_PREVIEW_UNAVAILABLE');
-        const response=await mediaOwner({ operation, roomId, messageId, item, signal });
-        if(method==='GET' && operation==='preview' && item.mediaType==='image' && item.source==='asset' && !signal?.aborted){
-          try { await memoryHistory?.imageChoices?.observe({room,message,item,bytes:response.buffer,readPurpose:store.choicePurpose,matchRequests:store.matchChoiceRequests}); }
-          catch { /* Prediction must not interrupt a media response. */ }
-        }
-        return response;
+        return await mediaOwner({ operation, roomId, messageId, item, signal });
       }
       const attachmentRoute = path.match(/^\/api\/synavique\/rooms\/([a-zA-Z0-9-]+)\/attachments(?:\/([a-zA-Z0-9-]+)\/(chunks|complete))?$/);
       if (attachmentRoute && method === 'POST') {

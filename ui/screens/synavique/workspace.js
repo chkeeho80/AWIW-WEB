@@ -6,7 +6,7 @@ import {talks,attachments,request} from '../../data/synavique.js';
 import {destination,writeAddress,collectAnswers} from './session.ts';
 import {Timeline} from './timeline.js';
 import {Providers} from './providers.js';
-import {versions,Comparison} from './stage.js';
+import {versions} from './stage.js';
 import {createWorkChoice} from './work.js';
 import {createCreativeChoice} from './reference.js';
 import {createReasonQuestion} from './questions.js';
@@ -66,7 +66,7 @@ export class Workspace {
     resize.observe(input.form);
     signal.addEventListener('abort',()=>resize.disconnect(),{once:true});
     this.reference=createCreativeChoice({...deps,trigger:this.find('.syt-memory'),provider:()=>this.providers.id,
-      onChange:busy=>{this.work?.paint(busy);this.pairs?.sync();this.comparison?.inspect()}});
+      onChange:busy=>{this.work?.paint(busy);this.pairs?.sync()}});
     this.work=createWorkChoice({...deps,trigger:this.find('.syt-work'),room:()=>this.id,auto:()=>this.reference.current()?.mode==='auto',
       hasDraft:()=>this.draft.hasContent,openRoom:id=>this.open(id),ensure:()=>this.ensure(this.draft,this.scope)});
     this.question=createReasonQuestion({talk:this.talk,input,request,fail:this.problem,answered:v=>this.reference.accepted(null,v),
@@ -100,11 +100,6 @@ export class Workspace {
   }
   rendered(){
     if(!this.reference||!this.active)return;
-    const frame=this.find('.syt-frame');
-    if(this.comparison?.frame!==frame){
-      this.comparison?.dispose();
-      this.comparison=frame?new Comparison(this,frame,this.find('.syt-forecast'),this.find('.syt-review-trigger')):null;
-    }
     this.reference.paint(this.busy||!this.ready);
     this.question.update(this.busy);
     this.tick();
@@ -112,7 +107,7 @@ export class Workspace {
   dispose(){
     this.active=false;this.lifetime.abort();this.scope.abort();this.draft.cancelPreparation();
     this.providers.dispose();clearInterval(this.timer);this.drafts.releasePreviews();
-    this.comparison?.dispose();this.question?.dispose();this.work?.reset();this.reference?.dispose();this.pairs?.dispose();this.picker?.unmount();
+    this.question?.dispose();this.work?.reset();this.reference?.dispose();this.pairs?.dispose();this.picker?.unmount();
   }
   async loadList(){
     const serial=this.listRead=Symbol();
@@ -156,7 +151,7 @@ export class Workspace {
   }
   reset(){
     this.invalidate();this.scope.abort();this.scope=new AbortController();
-    this.work?.reset();this.reference?.reset();this.comparison?.dispose();this.comparison=null;
+    this.work?.reset();this.reference?.reset();
     this.picker?.closeAssets();this.picking=null;
     this.providers.endUsage?.();this.setRunning(null);this.renaming=false;
     this.find('.syt-sheet')?.removeAttribute('data-filled');
@@ -407,16 +402,13 @@ export class Workspace {
     await this.element.updateComplete;
     this.find('.syt-acts [data-act=big]')?.focus({preventScroll:true});
   }
-  turn(i){if(this.choosing?.items[i]){this.comparison?.inspect();this.centre=i;this.rejecting=false;this.update()}}
+  turn(i){if(this.choosing?.items[i]){this.centre=i;this.rejecting=false;this.update()}}
   reject(){this.rejecting=true;this.update();this.focusInput()}
   choose(event){
     const c=this.choosing;
     if(!c||this.sheet||this.modal()||document.hidden||!event.isTrusted)return;
-    const item=c.items[this.centre],view=this.comparison;
-    if(item.assetId&&event.isTrusted&&!document.hidden){
-      view?.inspect();
-      void talks.choose(this.id,c.messageId,item.id,{shown:view?.shown(),seenSuggestion:view?.hint.wasShown(c.messageId)||undefined}).catch(this.problem);
-    }
+    const item=c.items[this.centre];
+    if(item.assetId)void talks.choose(this.id,c.messageId,item.id).catch(this.problem);
     this.picks[this.id+':'+c.messageId]=item.id;this.save();this.selected='';this.rejecting=false;this.update();this.focusInput();
   }
   async closeBoards(){

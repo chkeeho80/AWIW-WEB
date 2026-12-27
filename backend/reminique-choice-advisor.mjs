@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { isWorkspaceRequest } from './reminique-assist.mjs';
 import { connectModel, modelRevision } from './reminique-ai-models.mjs';
 import { receiptKey } from './reminique-keys.mjs';
-import { decideAdvice } from './reminique-choice-feedback.mjs';
 
 const schema={type:'object',additionalProperties:false,required:['p1'],
   properties:{p1:{type:'string',enum:['S','D','U']}}};
@@ -60,19 +59,10 @@ export function createChoiceAdvisor(brain,allowed){
   return {options,allowed};
 }
 
-// A ticket is scoped to the live server-side candidate set. The client
-// cannot submit free text, model output, a predicted index or a score.
-export function runChoiceReview(input){
-  return runPairReview(input,input.batch?.question);
-}
-
 // Only server-built examples and a verified request can reach this path.
 // Creation reviews are advisory, never observations of the user's choice.
-export function reviewCreation(input,current){
-  return runPairReview(input,{prior:input.batch.prior,current},true);
-}
-
-async function runPairReview({advisor,batch,body,modelFor,active,refresh,signal,now,policy},question,creation=false){
+// A ticket is scoped to this one offer. The client cannot submit free text.
+export async function reviewCreation({advisor,batch,body,modelFor,active,refresh,signal,now,policy},current){
   if(!isWorkspaceRequest()||!advisor||!batch?.question||batch.reviewController||
      !body||typeof body!=='object'||!Array.isArray(body.shown))return;
   const keys=Object.keys(body).sort().join(',');
@@ -87,44 +77,33 @@ async function runPairReview({advisor,batch,body,modelFor,active,refresh,signal,
   if(send&&(!chosen||ticket.token!==body.ticket||ticket.until<=now()||ticket.revision!==policy?.revision))return;
   batch.reviewController=controller;
   delete batch.ticket;
-  const current=()=>!budget.aborted&&batch.question===identity&&active()&&
+  const live=()=>!budget.aborted&&batch.question===identity&&active()&&
     (!chosen||chosen.kind==='device'||chosen.model===modelFor(chosen.id));
-  let checked;
   const valid=async()=>{
-    if(!current())return false;
-    checked=await refresh();
-    return !!checked&&current();
+    return live()&&!!await refresh()&&live();
   };
   // Evidence lookups can outlast a room or quiet-mode change. Recheck
   // before releasing the preview and before using the returned opinion.
-  const confirmed=async()=>await valid()&&await advisor.allowed()&&current();
+  const confirmed=async()=>await valid()&&await advisor.allowed()&&live();
   try{
     if(!await valid())return;
     if(preview){
       const available=await advisor.options(modelFor);
-      const options=creation?available.filter(o=>o.identified&&(!policy?.selected||o.key===policy.selected.key)):available;
+      const options=available.filter(o=>o.identified&&(!policy?.selected||o.key===policy.selected.key));
       if(!options.length||!await confirmed())return;
       const token=randomUUID();
       const issued=now(),until=Math.min(batch.until,issued+90000);
       if(!(until>issued))return;
       batch.ticket={token,options,until,revision:policy?.revision};
-      return {ticket:token,validForMs:until-issued,prior:question.prior,current:question.current,
-        options:options.map(({id,kind,model})=>creation?{id,kind,model:model||id}:{id,kind})};
+      return {ticket:token,validForMs:until-issued,prior:batch.prior,current,
+        options:options.map(({id,kind,model})=>({id,kind,model:model||id}))};
     }
     // The final synchronous writer guard runs after the asynchronous
     // evidence and quiet checks. Only dispatch must fit the ticket window.
-    const canSend=quick=>quick?current()&&now()<ticket.until:valid();
-    const answer=await chosen.adapter.decide(chosen,question,canSend,budget);
+    const canSend=quick=>quick?live()&&now()<ticket.until:valid();
+    const answer=await chosen.adapter.decide(chosen,{prior:batch.prior,current},canSend,budget);
     if(!await confirmed())return;
-    if(creation)return {status:answer==='S'?'match':answer==='D'?'different':'uncertain'};
-    const result=decideAdvice(question,chosen,answer,chosen.identified?checked.trust(chosen):'learning');
-    if(result.held){
-      batch.trial=result.held;
-      batch.source=batch.reviewSource;
-    }
-    batch.advice=result.advice;
-    // Do not reveal a vote or direction while measuring independent picks.
-    return {done:true};
+    return {status:answer==='S'?'match':answer==='D'?'different':'uncertain'};
   }catch{return;}
   finally{
     if(send)delete batch.question;

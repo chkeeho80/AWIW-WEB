@@ -1,5 +1,3 @@
-import { createChoicePurposeReader, createRequestMatcher } from './reminique-choice-purpose.mjs';
-import { choiceFields } from './reminique-choice-domains.mjs';
 import { SYNAVIQUE_PROVIDERS } from '../shared/synavique-provider-ids.js';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir } from 'node:fs/promises';
@@ -365,12 +363,9 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       parents,
     };
   }
-  const choicePurpose=createChoicePurposeReader(db,memoryHistory);
   let referenceCache;
   return {
     reasons:createReasonJournal(db),
-    choicePurpose:choicePurpose.read,
-    matchChoiceRequests:createRequestMatcher(db),
     getRoom, createRoom, isGeneralRoom, addMessage, getDefaults, updateDefaults, recordActivity, finishActivities,
     // Never put the work link in room settings, exported messages or the transcript.
     handoff(id) {
@@ -429,12 +424,7 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
       if (!room.deletedAt) {
         const now = new Date().toISOString();
         db.prepare('UPDATE rooms SET deleted_at=?,updated_at=? WHERE id=?').run(now, now, id);
-        choicePurpose.forget(id);
         try { memoryHistory?.modelExperience?.forgetTarget?.('t:'+id); } catch { /* Optional use evidence. */ }
-        for(const field of choiceFields){
-          const choices=memoryHistory?.[field];
-          try { choices?.forgetRoom(id); } catch { /* Optional local history. */ }
-        }
       }
       return getRoom(id, { includeDeleted: true });
     },
@@ -456,7 +446,6 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
         db.prepare('DELETE FROM rooms WHERE id=?').run(id);
         db.exec('COMMIT');
       } catch (error) { db.exec('ROLLBACK'); throw error; }
-      choicePurpose.forget(id);
       return { id: row.id, title: row.title };
     },
     listMessages, listTimeline, getMessage,
@@ -477,7 +466,6 @@ export async function createSynaviqueStore({ directory, memoryHistory, appRoot =
         execution ? JSON.stringify(execution) : null,
         new Date().toISOString(), id,
       );
-      if(previous.role==='user')choicePurpose.forget(previous.room_id);
       touch(previous.room_id);
       const message=messageFrom(db.prepare('SELECT * FROM messages WHERE id=?').get(id));
       if (previous.status!=='complete') memoryHistory?.message(message);

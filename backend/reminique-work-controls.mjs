@@ -10,7 +10,7 @@ import { cardChoices, cardSetting, cardValue, standaloneCard } from '../shared/r
 import { videoFrameGrid } from './comfy-video-workflow.mjs';
 import { requestedVideoFrameCount } from '../shared/composer-video-duration.js';
 import { bindEdit } from './reminique-combinations.mjs';
-import { canvasInfluence, predictCanvas, recordCanvasExposure } from './reminique-canvas-forecast.mjs';
+import { canvasInfluence, recordCanvasExposure } from './reminique-canvas-adoptions.mjs';
 import { isWorkspaceRequest, canvasUndoRevision, workControlTokens, isGesture } from './reminique-assist.mjs';
 import { allowed, valid, storeEditOutcomes } from './reminique-manual-edits.mjs';
 import { projectKey, cardKey, legacyCardKey, preferenceContext } from './reminique-preference-scope.mjs';
@@ -281,8 +281,6 @@ export function createWorkControls({open,settings,now}){
     const target=canvasUndoRevision();
     const undoTo=canvas&&before?.id===after?.id&&target<before?.layoutRevision&&
       after.layoutRevision===before.layoutRevision+1?target:undefined;
-    if(canvas&&!undoTo&&!received.length&&!missing.size&&isWorkspaceRequest()&&!removed.length)
-      predictCanvas(open(),snapshot,settings,feedbackKey);
     if(!received.length&&!removed.length&&!missing.size&&!undoTo)return;
     const state=settings();
     apply(snapshot,received,removed,state,undoTo);
@@ -357,10 +355,7 @@ export function createWorkControls({open,settings,now}){
       for(const item of removed){
         const keys=canvas?[cardKey(before,item),legacyCardKey(before,item)]:[projectKey(surface,item.id)];
         for(const key of keys){
-          if(canvas){
-            db.prepare('DELETE FROM memory_canvas_forecasts WHERE work=?').run(key);
-            db.prepare('DELETE FROM memory_canvas_exposures WHERE work=?').run(key);
-          }
+          if(canvas)db.prepare('DELETE FROM memory_canvas_exposures WHERE work=?').run(key);
           if(canvas)count+=db.prepare('DELETE FROM memory_canvas_trials WHERE asset GLOB ?').run(key+':*').changes;
           count+=db.prepare("DELETE FROM memory_result_runs WHERE outcome='direct' AND owner GLOB ?").run(key+':*').changes;
           count+=db.prepare('DELETE FROM memory_manual_edits WHERE asset GLOB ?').run(key+':*').changes;
@@ -381,14 +376,7 @@ export function createWorkControls({open,settings,now}){
         count+=db.prepare('INSERT INTO memory_manual_edits(asset,kind,scene,field,value,at) VALUES(?,?,?,?,?,?) '+
           'ON CONFLICT(asset,field) DO UPDATE SET scene=excluded.scene,value=excluded.value,at=excluded.at')
           .run(asset,kind,context,field,JSON.stringify(edit.value),time).changes;
-        if(canvas){
-          linkEvidence(db,asset,field,after.layoutRevision);
-          if(Number.isSafeInteger(after.layoutRevision)&&!proposal&&prior?.prompt===entry.item.prompt){
-            db.prepare('UPDATE memory_canvas_forecasts SET observed=? WHERE work=? AND field=? AND scene=? AND scope=? '+
-              'AND observed IS NULL AND revision<? AND at<=? AND at>?')
-              .run(asset,work,field,context,scope,after.layoutRevision,time,time-maxAge);
-          }
-        }
+        if(canvas)linkEvidence(db,asset,field,after.layoutRevision);
         bindEdit(db,asset,entry,matches);
       }
       if(count)db.exec('UPDATE memory_model_control SET revision=revision+1');

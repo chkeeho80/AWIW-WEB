@@ -32,11 +32,3 @@ export function requestedDirection(words,domain){
     if(sign)return {axis:axis==='duration'?(domain==='video'?9:6):axis,sign};
   }
 }
-
-export function agreesWithDirection(direction,list,pick){
-  if(!direction)return true;
-  const values=list.map(x=>x.values[direction.axis]*direction.sign);
-  if(!values.every(Number.isFinite)||!Number.isInteger(pick))return false;
-  // The measured leader must be clear. A tie cannot justify a preference.
-  return values.every((v,i)=>i===pick||values[pick]-v>=8);
-}

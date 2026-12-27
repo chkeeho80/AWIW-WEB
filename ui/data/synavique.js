@@ -33,7 +33,7 @@ export const talks={
   send:(id,body)=>post(room(id)+'/messages',body),
   stop:id=>post(room(id)+'/stop'),
   answer:(id,item,body)=>post(room(id)+'/interactions/'+key(item.id),{runId:item.runId,...body}),
-  choose:(id,message,preview,body)=>post(room(id)+'/messages/'+key(message)+'/media/'+key(preview)+'/choose',body),
+  choose:(id,message,preview)=>post(room(id)+'/messages/'+key(message)+'/media/'+key(preview)+'/choose'),
   boardList:signal=>appRequest(boards,{signal}),
   async createBoard(name,signal){
     const {environmentId,executionBinding}=newComposerEnvironment((await readEnvironments(signal)).items);

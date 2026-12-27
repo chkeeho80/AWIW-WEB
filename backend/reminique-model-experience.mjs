@@ -3,18 +3,12 @@ import { reviewCreation } from './reminique-choice-advisor.mjs';
 import { settingReview } from './reminique-setting-review.mjs';
 import { reviewText, audioMeaningPlan, meaningPlan, judgeCreationMemory, decisionKey } from './reminique-creation-meaning.mjs';
 import { setupVoiceDirections, createVoiceDirections, fitsVoiceDial } from './reminique-voice-directions.mjs';
-import { setupCanvasForecasts, canvasScores, canvasAdoptions } from './reminique-canvas-forecast.mjs';
+import { setupCanvasExposures, canvasAdoptions } from './reminique-canvas-adoptions.mjs';
+import { retireGuesses } from './reminique-retired-guesses.mjs';
 import { receiptKey } from './reminique-keys.mjs';
 import { localDay } from '../shared/local-day.js';
 import { createRenderMemory, imageIntent, setupRenderMemory } from './reminique-render-memory.mjs';
 import { inputWithdrawn } from './reminique-references.mjs';
-import { forgetPairUses } from './reminique-pair-outcomes.mjs';
-import { choiceDomains } from './reminique-choice-domains.mjs';
-import { setupVideoChoices } from './reminique-video-choices.mjs';
-import { setupMusicChoices } from './reminique-music-choices.mjs';
-import { setupVoiceChoices } from './reminique-voice-choices.mjs';
-import { setupSfxChoices } from './reminique-sfx-choices.mjs';
-import { setupImageChoices } from './reminique-image-choices.mjs';
 import { beforeExpressions, deliveredExpressions, expressionAllowed, expressionIntent, openGradeEdits } from './reminique-expression.mjs';
 import { randomUUID } from 'node:crypto';
 import { LOCAL_AI_CATALOG } from './local-ai-catalog.mjs';
@@ -102,27 +96,18 @@ export function setupModelExperience(db) {
   setupAssessment(db);
   setupDraftPairs(db);
   setupManualEdits(db);
-  setupCanvasForecasts(db);
+  setupCanvasExposures(db);
   setupEditLimits(db);
   setupCorrectionChoices(db);
   setupWriter(db);
   setupRenderMemory(db);
-  setupImageChoices(db);
-  setupVideoChoices(db);
-  setupMusicChoices(db);
-  setupVoiceChoices(db);
   setupVoiceDirections(db);
-  setupSfxChoices(db);
   db.exec(`CREATE TRIGGER IF NOT EXISTS memory_use_epoch AFTER UPDATE OF epoch ON memory_model_control
       WHEN NEW.epoch<>OLD.epoch BEGIN DELETE FROM memory_use_pending; END;
     CREATE TRIGGER IF NOT EXISTS memory_use_permission AFTER UPDATE OF revision ON synavique_reference
-      WHEN NEW.revision<>OLD.revision BEGIN DELETE FROM memory_use_pending; END;
-    CREATE TRIGGER IF NOT EXISTS memory_pair_recorded AFTER INSERT ON memory_pair_outcomes BEGIN
-      UPDATE memory_model_control SET revision=revision+1;
-    END;
-    CREATE TRIGGER IF NOT EXISTS memory_pair_reacted AFTER UPDATE OF vote ON memory_pair_outcomes BEGIN
-      UPDATE memory_model_control SET revision=revision+1;
-    END;`);
+      WHEN NEW.revision<>OLD.revision BEGIN DELETE FROM memory_use_pending; END;`);
+  // Last: an older database still reads the forecasts once to mark its edits.
+  retireGuesses(db);
 }
 
 const selection = `SELECT c.stage,c.actor,c.topic,c.outcome,c.at,a.action,a.verified,a.other
@@ -165,7 +150,7 @@ function writerId(brain,task) {
 
 export function createModelExperience({open,status,now=Date.now,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
   const pending = new Map();
-  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope,voiceAllowed});
+  const results=createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,voiceAllowed});
   const readUses=results.uses.read;
   const contextualUses=(idea,fixed)=>(db,blocked,time,kind,scene)=>
     readUses(db,blocked,time,kind,scene,undefined,useContext(kind,idea,blocked,fixed));
@@ -189,9 +174,9 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
     const active = !!enabled && recording && !incomplete && prefs.enabled;
     return {active,enabled:!!enabled,recording,revision,blocked,style:prefs.style,scope:active ? epoch + '/' + prefs.revision : null};
   }
-  const timedTables=['memory_voice_reviews','memory_voice_applied','memory_voice_trials','memory_voice_directions','memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_forecasts','memory_canvas_exposures',
-    'memory_use_settings','memory_use_exports',...choiceDomains.map(domain=>'memory_'+domain+'_choices')];
-  const allTables=[...timedTables,'memory_pair_outcomes','memory_result_runs'];
+  const timedTables=['memory_voice_reviews','memory_voice_applied','memory_voice_trials','memory_voice_directions','memory_render_samples','memory_model_checks','memory_draft_pairs','memory_manual_edits','memory_edit_outcomes','memory_canvas_trials','memory_canvas_exposures',
+    'memory_use_settings','memory_use_exports'];
+  const allTables=[...timedTables,'memory_result_runs'];
   function prune(db) {
     results.uses.prunePending(db,now());
     const cutoff=now()-90*day;
@@ -368,16 +353,14 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       } catch (error) { db.exec('ROLLBACK'); throw error; }
     }
     prune(db);
-    const {active,enabled,recording,revision,blocked,scope} = settings();
+    const {active,enabled,recording,revision,blocked} = settings();
     const rows = db.prepare(selection+' ORDER BY c.at DESC').iterate();
     const summary = summarize(rows,blocked,now());
     const draftPairs=draftAttribution(db,blocked,writers);
     const hasRecords = !!summary.items.length || !!db.prepare(allTables.map(table=>'SELECT 1 FROM '+table)
       .join(' UNION ALL ')+' LIMIT 1').get();
     const writerMode=db.prepare('SELECT mode FROM memory_writer_setting WHERE id=1').get().mode;
-    const useForecasts=results.uses.scores(db,scope,blocked,now());
-    const forecasts=canvasScores(db,{scope,blocked},now());
-    return {active,enabled,recording,revision,hasRecords,writerMode,...(useForecasts.length?{useForecasts}:{}),...(forecasts.length?{canvasForecasts:forecasts}:{}),...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
+    return {active,enabled,recording,revision,hasRecords,writerMode,...summary,draftPairs,...editHistory(db,blocked,now(),undefined,undefined,undefined,{},readUses),
       cueReminders:cueReminders(db,blocked,writers,now()),corrections:corrections.report(blocked)};
   }
 
@@ -697,8 +680,7 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
       // after the editor switches to another input.
       if(seq&&(kind==='edit'||!kind)&&db.prepare(`SELECT 1 FROM memory_events
         WHERE action='refined' AND owner=? AND asset=? AND seq<? LIMIT 1`).get(owner,asset,seq))return;
-      const removed=results.uses.withdraw(db,asset,owner);
-      if(forgetPairUses(db,owner,asset)||removed)db.exec('UPDATE memory_model_control SET revision=revision+1');
+      if(results.uses.withdraw(db,asset,owner))db.exec('UPDATE memory_model_control SET revision=revision+1');
       return;
     }
     corrections.reuse(...args);
@@ -711,12 +693,11 @@ export function createModelExperience({open,status,now=Date.now,allowPictureSugg
   }
   function forgetTarget(target){
     const db=open();
-    const removed=forgetPairUses(db,target);
     let forgotten=0;
     for(const table of ['memory_voice_applied','memory_voice_trials','memory_voice_directions']){
       forgotten+=db.prepare('DELETE FROM '+table+' WHERE owner=?').run(target).changes;
     }
-    if(results.uses.forgetTarget(db,target)||removed||forgotten)db.exec('UPDATE memory_model_control SET revision=revision+1');
+    if(results.uses.forgetTarget(db,target)||forgotten)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
   function combinationScope(){
     const {active,scope,blocked}=settings();

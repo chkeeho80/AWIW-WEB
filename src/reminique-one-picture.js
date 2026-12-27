@@ -90,13 +90,6 @@ function prepareEnglish(dialog,{prompt,environment,L,signal,valid,text,manual,le
   return ()=>({value:read(),edited:read()!==translated,original:read()===translated?original:''});
 }
 
-export function pictureChoiceNote(item,L) {
-  if(item.priorChoice==='repeat')return L('같은 요청에서 만든 그림을 두 장 이상 다시 고르거나 쓴 조합이에요','You picked or reused at least two results for the same request');
-  if(item.priorChoice==='good')return L('같은 요청에서 도움됐다고 한 조합이에요','You found this pairing helpful on the same request');
-  if(item.priorChoice==='used')return L('같은 요청에서 결과를 다시 고르거나 쓴 조합이에요','You picked or reused a result from this pairing for the same request');
-  return item.byPictureChoice?L('전에 고른 그림의 색감·밝기·비율을 참고했어요','Based on color, light and proportions in your past picks'):'';
-}
-
 function pairingNote(lesson,L){
   if(!lesson?.topic)return '';
   const topic=pictureTopics([lesson.topic],L);
@@ -114,7 +107,7 @@ function confirmPicture({doc,prompt,item,settings,environment,signal,L,esc,valid
   const dialog=doc.createElement('dialog');
   dialog.className='rm-one-picture';
   dialog.setAttribute('aria-labelledby','rm-one-title');
-  const clues=choice=>[...choice.terms.slice(0,3),...(choice.count?[L(`함께 사용 ${choice.count}회`,`Used together ${choice.count} times`)]:[]),pictureChoiceNote(choice,L)].filter(Boolean).join(' · ');
+  const clues=choice=>[...choice.terms.slice(0,3),...(choice.count?[L(`함께 사용 ${choice.count}회`,`Used together ${choice.count} times`)]:[])].join(' · ');
   const note=pairingNote(lesson,L);
   const korean=imageEditNeedsPreparation({replacementPrompt:prompt}) || (/[가-힣]/u.test(prompt) && !/[a-z]/i.test(prompt));
   const canCompare=alternative&&settings.loras.length===1;

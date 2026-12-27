@@ -44,7 +44,7 @@ export function visualBuild({writer,reader,gallery,dataDir,pending}) {
     signal.throwIfAborted();
     if (!['ready','not-configured'].includes(production?.status) || characters===false) throw conflict();
     inspect?.(tests);
-    return rows=>gallery.reminiqueSignalIds(rows.map(r=>r.id),tests,'image',options);
+    return rows=>gallery.reminiqueSignalIds(rows.map(r=>r.id),tests,options);
   }
   // The high-water mark catches new files while an older batch drains. A periodic
   // full pass recovers delayed source scans, reused rowids and changes in scope.

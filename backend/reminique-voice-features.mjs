@@ -1,8 +1,6 @@
 import { setImmediate as yieldToIO } from 'node:timers/promises';
 import { audioExcerpt, probeRegisteredMedia } from './reminique-media.mjs';
 
-const score=n=>Math.round(Math.max(0,Math.min(100,n)));
-const semitones=ratio=>12*Math.log2(ratio);
 function quantile(values,q=.5){
   const sorted=values.slice().sort((a,b)=>a-b);
   return sorted[Math.floor((sorted.length-1)*q)];
@@ -30,60 +28,36 @@ function pitch(samples,start){
   }
 }
 
-// The same written line can have different timing. Trim padding, count only
-// internal pauses of at least 120 ms, and keep gain-independent summaries.
+// Trim padding, then measure how long the voice speaks and how voiced it is.
 // No speaker identity, speech recognition, emotion or age is inferred.
 async function delivery(pcm,signal){
-  const samples=new Float32Array(pcm.length/2),levels=[],colors=[];
+  const samples=new Float32Array(pcm.length/2),levels=[];
   for(let start=0;start+160<=samples.length;start+=160){
-    let mean=0,energy=0,change=0;
+    let mean=0,energy=0;
     for(let i=start;i<start+160;i++)mean+=samples[i]=pcm.readInt16LE(i*2)/32768;
     mean/=160;
     for(let i=start;i<start+160;i++){
       const x=samples[i]-=mean;
       energy+=x*x;
-      if(i>start)change+=(x-samples[i-1])**2;
     }
     levels.push(Math.sqrt(energy/160));
-    colors.push(energy?Math.sqrt(change/energy):0);
   }
   const floor=Math.max(.0005,quantile(levels,.95)*.055);
   const first=levels.findIndex(v=>v>floor),last=levels.findLastIndex(v=>v>floor);
   if(first<0||last-first<19)return;
-  const sound=[],brightness=[],pitches=[];
-  let quiet=0,pauses=0,windows=0;
+  let sound=0,pitched=0,windows=0;
   for(let i=first;i<=last;i++){
     if(i%200===0)await yieldToIO(undefined,{signal});
-    if(levels[i]<=floor){quiet++;continue;}
-    if(quiet>=6)pauses+=quiet;
-    quiet=0;
-    sound.push(levels[i]);
-    brightness.push(colors[i]);
+    if(levels[i]<=floor)continue;
+    sound++;
     if(i%2===0&&i+1<levels.length){
       windows++;
-      const hz=pitch(samples,i*160);
-      if(hz)pitches.push(hz);
+      if(pitch(samples,i*160))pitched++;
     }
   }
   signal.throwIfAborted();
-  if(sound.length<18||!windows)return;
-  const span=last-first+1,n=Math.ceil(pitches.length/4);
-  const evidence={seconds:span*.02,periodic:pitches.length/windows};
-  if(pitches.length<Math.max(8,sound.length*.08))return evidence;
-  evidence.features=[
-    score(semitones(quantile(pitches)/70)*3),
-    score(semitones(quantile(pitches,.9)/quantile(pitches,.1))*5),
-    score(50+semitones(quantile(pitches.slice(-n))/quantile(pitches.slice(0,n)))*4),
-    score(100*pauses/span),
-    score(100*quantile(brightness)),
-    score(20*Math.log10(quantile(sound,.9)/quantile(sound,.1))*4),
-    score(100*Math.log(span/20)/Math.log(3000/20)),
-  ];
-  return evidence;
-}
-
-export async function voiceChoiceFeatures(source,signal){
-  return (await voiceDelivery(source,signal))?.features;
+  if(sound<18||!windows)return;
+  return {seconds:(last-first+1)*.02,periodic:pitched/windows};
 }
 
 export async function voiceDelivery(source,signal){

@@ -1,7 +1,6 @@
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { creationPolicy } from './reminique-creation-policy.mjs';
 import { createChoiceAdvisor } from './reminique-choice-advisor.mjs';
-import { choiceFields } from './reminique-choice-domains.mjs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -75,14 +74,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
   const reviews=creationPolicy(db,advisor,conversations);
-  for(const field of choiceFields)memoryHistory?.[field]?.connect?.(assets.choiceSource,advisor);
   const combinationScope=()=>memoryHistory?.modelExperience?.combinationScope?.();
-  const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,imageChoices:memoryHistory?.imageChoices,
+  const evaluations=createPictureEvaluations({db,dataDir,scope:combinationScope,gallery,jobAssets,
     comfy:pairHost?.comfy,assets,host:dreamHost,excluded});
   const signals={db,conversations,creations,dataDir,excluded,editMemory,libraryOrigin,imageGroups:gallery?.reminiqueImageGroups,signalIds:gallery?.reminiqueSignalIds,
     imageChoiceScope:memoryHistory?.modelExperience?.imageChoiceScope,
-    lessons:evaluations.lessons,comparePairings:memoryHistory?.imageChoices?.comparePairings,
-    outcomes:memoryHistory?.imageChoices?.outcomes};
+    lessons:evaluations.lessons};
   dreamHost?.onYield?.(()=>{
     dreams?.yieldWork();
     evaluations.yieldWork();
@@ -514,15 +511,6 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         }
         const readEdits=async (tests,editLinks)=>editMemory.resolve(await gallery.reminiqueImageGroups({excluded,tests,signal,editLinks}));
         const data=await memoryHistory.modelExperience.report(body,signal,readEdits);
-        for(const field of choiceFields){
-          const choices=memoryHistory[field];
-          if(!data.writerMode||!choices)continue;
-          if(body.action!=='read')choices.discard();
-          try {
-            const comparison=await choices.report();
-            if(comparison)data[field]=comparison;
-          } catch { /* A missing catalogue never blocks the other reports. */ }
-        }
         return {data};
       }
       if (path==='/api/reminique/connections' && connections) return connections.handle({method,body,signal});

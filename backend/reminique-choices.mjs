@@ -1,6 +1,7 @@
 import { keyOf, receiptKey } from './reminique-keys.mjs';
 import { requestedDirection } from './reminique-choice-direction.mjs';
-import { choiceEngines, domainsForMedia } from './reminique-choice-domains.mjs';
+import { domainsForMedia } from './reminique-choice-domains.mjs';
+import { requestIntent, requestWords } from './reminique-intent.mjs';
 
 const id=value=>typeof value==='string' && /^[a-zA-Z0-9][\w-]{0,199}$/.test(value);
 const roles=(work,role)=>[...work.members].filter(([,set])=>set.has(role)).map(([asset])=>asset);
@@ -32,13 +33,22 @@ export function savedChoices(kind,old,next) {
 
 // Bind a pick to a real, verified Library alternative in this exact reply.
 // No browser-provided geometry, titles, paths or prompt text enter the journal.
-export async function recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal,shown,seenSuggestion}) {
+export async function recordPick({roomId,messageId,previewId,store,gallery,mediaOwner,memoryHistory,signal}) {
   if (!memoryHistory || !mediaOwner || !gallery || !memoryHistory.status().recording) return;
+  // Words of the turn this reply answers. Null when that turn asked not to be learned from.
+  const asked=message=>{
+    if (!message.parentId) return '';
+    let request;
+    try { request=store.getMessage(roomId,message.parentId); } catch { return null; }
+    if (request.role!=='user' || request.status!=='complete') return null;
+    const words=requestWords(request.content);
+    return ['ignore','experiment','fresh'].includes(requestIntent(words))?null:words;
+  };
   const find=()=>{
     if ((store.getRoom(roomId).purpose??'general')!=='general') return;
     const message=store.getMessage(roomId,messageId);
     if (message.role!=='assistant' || message.status!=='complete') return;
-    if (store.choicePurpose?.(message)===null) return;
+    if (asked(message)===null) return;
     const options=message.mediaPreviews.filter(item=>item.status!=='unavailable');
     const selected=options.find(item=>item.id===previewId);
     if (selected?.source!=='asset' || !id(selected.assetId) ||
@@ -48,19 +58,7 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   };
   const item=find();
   if (!item) return;
-  let trial;
-  const pending=[];
-  // Consume every pending forecast before awaiting verification. Never score
-  // a choice if more than one engine claims the same audio comparison.
-  for(const engine of choiceEngines(memoryHistory,item.mediaType)){
-    try {
-      const batch=engine.take(roomId,store.getMessage(roomId,messageId),shown,seenSuggestion);
-      if(batch)pending.push({engine,batch});
-    } catch { /* A real choice is independent of a prediction. */ }
-  }
   const verified=await mediaOwner({operation:'verify',roomId,messageId,item,signal});
-  try { if(pending.length===1)trial=await pending[0].engine.validate(pending[0].batch,store.getMessage(roomId,messageId),item.assetId); }
-  catch { /* Missing alternatives are not evidence. */ }
   const live=find();
   if (!live || live.assetId!==item.assetId || live.revision!==item.revision ||
       verified?.revision!==item.revision || verified.status==='unavailable' || signal?.aborted) return;
@@ -69,19 +67,10 @@ export async function recordPick({roomId,messageId,previewId,store,gallery,media
   const {width:w,height:h}=asset;
   const shape=[w,h].every(n=>Number.isSafeInteger(n)&&n>0) && ['image','video'].includes(item.mediaType)
     ? w===h?'square':w>h?'landscape':'portrait' : '';
-  // A user may pick before analysis finishes or without any predictor.
-  // Use the same exact user-parent check even then. No request text is saved.
-  let contextual=seenSuggestion===true||pending.some(x=>x.batch.revealed||x.batch.direction);
-  if(!trial&&!contextual&&store.matchChoiceRequests){
-    try{
-      store.matchChoiceRequests(store.getMessage(roomId,messageId),[],undefined,words=>{
-        contextual=domainsForMedia(item.mediaType).some(domain=>requestedDirection(words,domain));
-        return contextual;
-      });
-    }catch{contextual=true;}
-  }
+  const words=asked(store.getMessage(roomId,messageId));
+  const contextual=!!words&&domainsForMedia(item.mediaType).some(domain=>requestedDirection(words,domain));
   memoryHistory.choice({action:'picked',owner:'t:'+roomId,anchor:messageId,asset:item.assetId,
-    was:receiptKey(asset.signature),now:shape,...(contextual?{contextual:true}:{})},trial);
+    was:receiptKey(asset.signature),now:shape,...(contextual?{contextual:true}:{})});
 }
 
 // Counts are computed from the full visible journal before pagination, never

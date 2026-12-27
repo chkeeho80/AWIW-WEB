@@ -27,7 +27,6 @@ class Draft {
   text='';
   items:Material[]=[];
   passed=new Map<string,{id:string;declined:boolean}>();
-  comparison?:{key:string;review:Promise<boolean>};
   seed?:Seed;
   automatic?:{id:string;text:string};
   settings:Settings={};

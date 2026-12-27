@@ -1,6 +1,5 @@
 import { inputUse } from './reminique-references.mjs';
 import { currentAsset } from './reminique-evidence.mjs';
-import { observePairUse } from './reminique-pair-outcomes.mjs';
 import { isExpression } from '../shared/reminique-expression-fields.js';
 import { expressionAllowed } from './reminique-expression.mjs';
 import { createHash, randomUUID } from 'node:crypto';
@@ -117,7 +116,7 @@ function measured({kind,field},review){
 
 // Only the creation callback can bind an applied field to a saved result.
 // No links based on dates, titles, latest jobs or the current draft.
-export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,imageChoiceScope,voiceAllowed}){
+export function createResultFeedback({open,settings,now,allowed,resultAsset,resultAssets,voiceAllowed}){
   const permitted=(kind,field,blocked)=>field==='instruction'?kind==='voice'&&voiceAllowed(blocked):!blocked.has('medium')&&(isExpression(field)?expressionAllowed(kind,field,blocked):
     Object.hasOwn(resultTopics,kind)&&Object.hasOwn(resultTopics[kind],field)&&
     allowed(kind,field,blocked)&&!blocked.has(resultTopics[kind][field])&&!blocked.has(kind+'Signal'));
@@ -213,7 +212,7 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
   }
 
   // Count each signal once per delivered output. Neither one is a rating.
-  function observe(kind,action,asset,was,added,owner,seq){
+  function observe(kind,action,asset,was,added,owner){
     if(!asset||!isWorkspaceRequest())return;
     const picked=action==='picked';
     if(!picked&&!inputUse(kind,action,was,added))return;
@@ -233,7 +232,6 @@ export function createResultFeedback({open,settings,now,allowed,resultAsset,resu
       changed+=db.prepare('UPDATE memory_result_feedback SET '+key+'=1 WHERE asset=? AND field=? AND '+key+'=0')
         .run(asset,field).changes;
     }
-    changed+=observePairUse(db,{asset,key,seq,scope:imageChoiceScope,was,resultAsset})||0;
     if(changed)db.exec('UPDATE memory_model_control SET revision=revision+1');
   }
   return {revision,permitted,observations,store,issue,respond,observe,bind,uses,clear(){tickets.clear();}};

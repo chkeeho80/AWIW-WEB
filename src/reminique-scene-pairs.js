@@ -3,7 +3,7 @@ import { FAMILY_DESCRIPTIONS } from '../shared/model-families.js';
 import { visualRecipe, reuseLabel, incompatible } from './reminique-visual-recipe.js';
 import { exampleNote } from './reminique-examples.js';
 import { openRecommendedPair } from './reminique-pair-draft.js';
-import { chooseOnePicture, pictureChoiceNote } from './reminique-one-picture.js';
+import { chooseOnePicture } from './reminique-one-picture.js';
 
 export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
   const grid=root.querySelector('.rma-grid');
@@ -24,7 +24,7 @@ export function scenePairings({root,signal,thumbnail,esc,L,run,message}) {
   };
   function row(item,index) {
     const {count,selected,references,examples}=item;
-    const notes=[pictureChoiceNote(item,L)].filter(Boolean);
+    const notes=[];
     if (examples.length) notes.push(L('장면과 가까운 그림 '+examples.length+'장',examples.length+' visual matches'));
     if (count) notes.push(L('함께 쓴 작품 '+count+'개',count+(count===1?' work':' works')+' with both files'));
     else {

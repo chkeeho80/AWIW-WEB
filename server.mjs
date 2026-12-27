@@ -237,10 +237,6 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
   const memoryHistory=createMemoryHistory({dataDir:resolve(dataDir),registeredAsset:id=>gallery.getDeletionAsset(id),
     resultAsset:id=>gallery.productionCatalog({assetIds:[id]}).items[0],
     resultAssets:assetIds=>gallery.productionCatalog({assetIds}).items,
-    videoLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'video'),
-    musicLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'music'),
-    voiceLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'voice'),
-    sfxLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'sfx'),
     workMedia:()=>({
       audioSource:async()=>(await reminique.ready()).audioSource(),
       tests:async()=>(await import('./backend/reminique-evidence.mjs')).verifiedTests(resolve(dataDir)),
@@ -249,7 +245,7 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       voiceRuntime:()=>voiceRuntime,
       jobs:()=>comfy.activityJobs(),assets:(env,ids)=>canvasAssets.recordedAssets(env,ids),
       receipts:(collect,evidence)=>gallery.reminiqueReceipts(collect,evidence),
-      imageLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests,'image'),
+      imageLibrary:(ids,tests)=>gallery.reminiqueSignalIds(ids,tests),
       image:id=>gallery.readImageForEdit(id,{original:true}),video:videoAssets.resolve,audio:audioAssets.resolve,
     }),
     allowPictureSuggestion:async()=>!(await synavique.directorConversationStore()).reasons.read().relationship.quietUntil});

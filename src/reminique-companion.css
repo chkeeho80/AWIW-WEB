@@ -42,10 +42,6 @@ dialog.rm-one-picture {
 .ci-result-header .rm-picture-summary:disabled {color:var(--muted);cursor:progress;}
 .ci-result-header .rm-picture-summary:hover:enabled {border-color:#84e3d5;}
 .rm-one-body #rm-pair-question {margin:18px 0 8px;}
-.rm-pair-feedback {display:flex;gap:8px;flex-wrap:wrap;}
-.rm-pair-feedback + .rm-one-explain {border:0;padding-top:8px;}
-.rm-pair-feedback button {font-size:13px;padding:7px 14px;}
-.rm-pair-feedback button[aria-pressed="true"] {color:#a3f3e3;background:#77e6cc20;border-color:#80ecd5a6;}
 .rm-picture-report dd[data-state="match"] {color:#9bead9;}
 .rm-picture-report dd[data-state="different"] {color:#ffc393;}
 .rm-picture-report dd[data-state="uncertain"] {color:#c1cae2;}

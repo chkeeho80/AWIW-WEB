@@ -9,17 +9,12 @@ import { isDeepStrictEqual } from 'node:util';
 import { creationGraph } from './reminique-creation.mjs';
 import { createFlashback } from './reminique-flashback.mjs';
 import { filmImageReferences, linkRoles, liveWork, videoProjects } from './reminique-references.mjs';
-import { independentChoice, independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
+import { independentEvents, setupContextualPicks } from './reminique-choice-origin.mjs';
 import { choiceList, savedChoices } from './reminique-choices.mjs';
 import { referenceControls } from './reminique-context.mjs';
 import { patternControls } from './reminique-patterns.mjs';
 import { createWorkSignals } from './reminique-signals.mjs';
 import { createModelExperience, setupModelExperience } from './reminique-model-experience.mjs';
-import { createVideoChoices } from './reminique-video-choices.mjs';
-import { createMusicChoices } from './reminique-music-choices.mjs';
-import { createVoiceChoices } from './reminique-voice-choices.mjs';
-import { createSfxChoices } from './reminique-sfx-choices.mjs';
-import { createImageChoices } from './reminique-image-choices.mjs';
 
 const valid = id => typeof id==='string' && /^[\w-]{1,200}$/.test(id);
 const hair = new Set(['black','darkBrown','brown','blonde','red','gray','silver']);
@@ -121,18 +116,11 @@ function changes(kind, previous, current, started, resolve, madeFrom) {
   return events;
 }
 
-export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggestion,resultAsset,resultAssets,workMedia,videoLibrary,musicLibrary,voiceLibrary,sfxLibrary}) {
+export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggestion,resultAsset,resultAssets,workMedia}) {
   let db, closed=false;
   const recovery=createHistoryRecovery(dataDir);
   const signals=createWorkSignals();
   const modelExperience=createModelExperience({open,status,allowPictureSuggestion,resultAsset,resultAssets,workMedia});
-  const imageChoices=createImageChoices({open,dataDir,resultAssets,allowPictureSuggestion,scope:modelExperience.imageChoiceScope});
-  const videoChoices=createVideoChoices({open,dataDir,resultAssets,workMedia,libraryIds:videoLibrary,scope:modelExperience.videoChoiceScope});
-  const musicChoices=createMusicChoices({open,dataDir,resultAssets,workMedia,libraryIds:musicLibrary,scope:modelExperience.musicChoiceScope});
-  const voiceChoices=createVoiceChoices({open,dataDir,resultAssets,workMedia,libraryIds:voiceLibrary,scope:modelExperience.voiceChoiceScope});
-  const sfxChoices=createSfxChoices({open,dataDir,resultAssets,workMedia,libraryIds:sfxLibrary,scope:modelExperience.sfxChoiceScope});
-  const choices=new Map([['image',imageChoices],['video',videoChoices],['music',musicChoices],['voice',voiceChoices],['sfx',sfxChoices]]);
-  const discardChoices=()=>{for(const engine of choices.values())engine.discard();};
   const started=new Date().toISOString();
   function open() {
     if (closed) throw new Error('History closed.');
@@ -171,8 +159,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
         const stale=connection.prepare(`WITH targets AS (
           SELECT asset,target FROM memory_use_actions WHERE target<>'picked'
           UNION SELECT asset,target FROM memory_use_pending WHERE target<>'picked'
-          UNION SELECT e.asset,e.owner FROM memory_pair_uses u JOIN memory_events e USING(seq)
-            WHERE e.action IN ('added','role'))
+          )
           SELECT e.* FROM targets t JOIN memory_events e ON e.seq=(
             SELECT seq FROM memory_events WHERE owner=t.target AND asset=t.asset
               AND action IN ('added','role','removed') ORDER BY seq DESC LIMIT 1)
@@ -204,7 +191,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   // Both live and delayed writes share the same exclusion, uniqueness and
   // attribution rules. Replay never reruns model evaluations or notifications.
   function append(entries,live) {
-    const {kind,trial}=live||{};
+    const {kind}=live||{};
     const insert=db.prepare(`INSERT INTO memory_events(at,owner,action,asset,was,now,anchor)
       SELECT ?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM excluded WHERE asset IN (?,?))
       ON CONFLICT DO NOTHING`);
@@ -220,10 +207,6 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
         const marker=db.prepare('INSERT INTO memory_contextual_picks(seq) VALUES(?)').run(added.lastInsertRowid);
         if(!marker.changes)throw new Error('Missing choice context.');
       }
-      if(action==='picked'&&trial){
-        try { choices.get(trial.domain)?.save(added.lastInsertRowid,trial); }
-        catch { /* Optional predictions never block the real choice. */ }
-      }
       saved.push({owner,action,asset,was,now,seq:added.lastInsertRowid});
       // Replay may revoke obsolete evidence, never grant a new use.
       if(!asset||contextual||restored.has(owner))continue;
@@ -238,18 +221,17 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     return saved;
   }
   // Journal failures must never fail a work save or trigger another generation.
-  function record(build,kind,trial) {
+  function record(build,kind) {
     let settings,entries,saved;
     const at=new Date().toISOString();
     try {
       settings=status();
       if(!settings.recording)return;
-      entries=build(settings.started).map(e=>({...e,at,
-        contextual:e.action==='picked'&&!!(e.contextual||(trial&&!independentChoice(trial)))}));
+      entries=build(settings.started).map(e=>({...e,at}));
       if(!entries.length)return;
       // Later actions wait behind the failed batch to preserve journal order.
       if(!settings.recovery?.pending&&!settings.recovery?.blocked)
-        saved=historyTransaction(db,()=>append(entries,{kind,trial}));
+        saved=historyTransaction(db,()=>append(entries,{kind}));
     }catch{ /* Retain only facts from a successfully projected save below. */ }
     if(saved){
       if(kind)try{signals.observe(kind,saved);}catch{ /* Already committed. */ }
@@ -282,8 +264,8 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     try { modelExperience.commitControls(kind,before,after,resolve); }
     catch { /* A saved work remains valid even when optional preference storage fails. */ }
   }
-  function choice(event,trial) {
-    record(()=>[event],['revision','rewrite','idea','undoIdea'].includes(event.action)?'video':null,trial);
+  function choice(event) {
+    record(()=>[event],['revision','rewrite','idea','undoIdea'].includes(event.action)?'video':null);
   }
   function message(item) {
     if (item.status!=='complete') return;
@@ -311,20 +293,6 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
     }
     modelExperience.resultReviews.wake();
   }
-  // Only complete sets already recorded for this exact user turn are
-  // eligible. Never infer a new set from a missing or excluded member.
-  let referenceVersion=0;
-  function choiceReferences(room,message,items){
-    if(!Array.isArray(items)||items.length<2||items.length>6||
-       items.some(x=>x?.origin!=='asset'||!valid(x.assetId)))return;
-    const assets=items.map(x=>x.assetId);
-    if(new Set(assets).size!==assets.length||!status().recording)return;
-    const rows=open().prepare(`SELECT asset FROM memory_events
-      WHERE owner=? AND action='attached' AND anchor=? AND asset IN (SELECT value FROM json_each(?))
-      AND asset NOT IN (SELECT asset FROM excluded) AND asset NOT IN (SELECT asset FROM memory_omitted)`)
-      .all('t:'+room,message,JSON.stringify(assets));
-    if(rows.length===assets.length)return rows.map(row=>keyOf(room,row.asset));
-  }
   function acknowledgeGap({started,missing}){
     const current=status();
     if(!current.recording||current.started!==started||!recovery.acknowledge(missing))
@@ -334,10 +302,8 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   function setRecording(value) {
     if (typeof value!=='boolean') throw failure('Choose a recording state.');
     open().prepare('UPDATE memory_control SET recording=? WHERE id=1').run(value?1:0);
-    referenceVersion++;
     workVersion++;
     modelExperience.discardControls();
-    discardChoices();
     signals.reset();
     for(const worker of [modelExperience.resultReviews,modelExperience.voiceReviews]){
       if(value)worker.wake();else worker.cancel();
@@ -350,10 +316,8 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   }
   // Called in the very same transaction as the exclusion in the live index.
   function exclude(connection,asset) {
-    referenceVersion++;
     workVersion++;
     modelExperience.discardControls();
-    discardChoices();
     signals.reset();
     // A library exclusion also removes snapshots tied to that asset, even
     // after its work changes. Keep the user's own decision or veto intact.
@@ -532,7 +496,7 @@ export function createMemoryHistory({dataDir,registeredAsset,allowPictureSuggest
   return { commit, message, saved, choice, status, read, recording:()=>!!control().recording, setRecording, acknowledgeGap, exclude, allowsReason, clarifyCompanion, signals,
     forecastAsset:resultAsset,forecastMedia:workMedia,onForecastCommit(fn){forecastCommit=fn;},
     allowSituationAssets,workVersion:()=>workVersion, recentChanges:(work,members,resolve,omitted,range)=>recentChanges(open(),work,members,resolve,omitted,range),
-    withPending:recovery.withPending,choiceReferences,choiceReferenceVersion:()=>referenceVersion,
-    allowChoiceReview:allowPictureSuggestion,modelExperience,imageChoices,videoChoices,musicChoices,voiceChoices,sfxChoices,
-    close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.voiceReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); discardChoices(); recovery.close(); db?.close(); } };
+    withPending:recovery.withPending,
+    allowChoiceReview:allowPictureSuggestion,modelExperience,
+    close(){ closed=true; modelExperience.resultReviews.cancel(); modelExperience.voiceReviews.cancel(); modelExperience.renders.close(); modelExperience.discardControls(); recovery.close(); db?.close(); } };
 }

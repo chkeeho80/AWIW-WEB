@@ -1,5 +1,4 @@
 import { receiptKey } from './reminique-keys.mjs';
-import { setupPairOutcomes, pairReaction, validReaction } from './reminique-pair-outcomes.mjs';
 import { randomUUID } from 'node:crypto';
 import { completedOutput, revisionKey, soleImageOutput, verifiedTests } from './reminique-evidence.mjs';
 import { skipsMemory } from './reminique-intent.mjs';
@@ -49,17 +48,13 @@ export async function evaluatePicture({buffer,settings,target,edited,assets,runt
 // Only the final preflight can issue a short-lived review. Original text
 // stays in RAM until review, cancellation or expiry. Never persist the grant,
 // prompt, generated caption or native answer in the memory database.
-export function createPictureEvaluations({db,dataDir,scope,imageChoices,gallery,jobAssets,comfy,assets,host,excluded,now=Date.now}) {
+export function createPictureEvaluations({db,dataDir,scope,gallery,jobAssets,comfy,assets,host,excluded,now=Date.now}) {
   const pending=new Map();
   let active,closed=false;
-  setupPairOutcomes(db);
   db.exec(`CREATE TABLE IF NOT EXISTS memory_picture_reviews(
     run TEXT PRIMARY KEY,asset TEXT NOT NULL,revision TEXT NOT NULL,scope TEXT NOT NULL,
     receipt TEXT NOT NULL,at INTEGER NOT NULL,report TEXT NOT NULL) WITHOUT ROWID;
-    CREATE INDEX IF NOT EXISTS memory_picture_scope ON memory_picture_reviews(scope,at DESC);
-    CREATE TRIGGER IF NOT EXISTS memory_review_expired AFTER DELETE ON memory_picture_reviews BEGIN
-      DELETE FROM memory_pair_outcomes WHERE run=OLD.run;
-    END;`);
+    CREATE INDEX IF NOT EXISTS memory_picture_scope ON memory_picture_reviews(scope,at DESC);`);
   const prune=db.prepare('DELETE FROM memory_picture_reviews WHERE at<=?');
   prune.run(now()-90*24*hour);
   const drop=id=>{clearTimeout(pending.get(id)?.timer);pending.delete(id);};
@@ -82,7 +77,6 @@ export function createPictureEvaluations({db,dataDir,scope,imageChoices,gallery,
     timer.unref();
     const identity=({id,fileRevision})=>({id,fileRevision});
     pending.set(ticket,{at:now(),timer,scope:initial,env:environment.environmentId,restored,
-      recommended:pair?.byPictureChoice===true&&!review.edited,
       pair:pair&&{base:identity(pair.base),lora:identity(pair.lora)},
       spec:spec(settings,review.prompt),edited:review.edited,
       target:normalized(review.edited?review.prompt:text)});
@@ -106,14 +100,13 @@ export function createPictureEvaluations({db,dataDir,scope,imageChoices,gallery,
     return job;
   }
   async function request(body,signal) {
-    const {ticket,environmentId,promptId,index,reaction}=body||{};
+    const {ticket,environmentId,promptId,index}=body||{};
     if(!validId(environmentId)||!validId(promptId)||!validId(ticket)||!Number.isSafeInteger(index)||index<0||
-        (reaction===undefined?Object.keys(body).length!==4:Object.keys(body).length!==5||!validReaction(reaction)))throw Object.assign(new Error('Choose one approved image.'),{statusCode:400});
+        Object.keys(body).length!==4)throw Object.assign(new Error('Choose one approved image.'),{statusCode:400});
     const initial=scope();
     if(!initial||closed)return unavailable;
     const run=receiptKey([environmentId,promptId,index]);
     const saved=db.prepare('SELECT * FROM memory_picture_reviews WHERE run=?').get(run);
-    if(reaction&&!saved)return unavailable;
     const p=pending.get(ticket);
     if(saved ? saved.scope!==initial||saved.at<=now()-90*24*hour :
       !p||p.env!==environmentId||p.scope!==initial||p.run&&p.run!==run)return unavailable;
@@ -145,10 +138,7 @@ export function createPictureEvaluations({db,dataDir,scope,imageChoices,gallery,
       if(saved.asset!==asset||saved.revision!==revision)return unavailable;
       const report=JSON.parse(saved.report);
       delete report.learning;
-      const live=imageChoices?.eligible(asset,tests);
-      const feedback=live&&pairReaction(db,saved,live,reaction);
-      if(reaction&&!feedback)return unavailable;
-      return {status:'ready',report,...(feedback?{feedback}:{})};
+      return {status:'ready',report};
     }
     if(p.asset&&(p.asset!==asset||p.revision!==revision))return unavailable;
     p.asset=asset;p.revision=revision;
@@ -180,15 +170,6 @@ export function createPictureEvaluations({db,dataDir,scope,imageChoices,gallery,
       db.prepare('INSERT INTO memory_picture_reviews VALUES(?,?,?,?,?,?,?)').run(
         run,asset,revision,initial,receipt,now(),JSON.stringify({...report,learning}));
       drop(ticket);
-      // A ticket may be issued for an ordinary pairing too. Only count
-      // server-verified personalized winners, once per delivered picture.
-      if(p.recommended&&learning){
-        try {
-          if(imageChoices?.eligible(asset,tests)?.get(asset)===revision&&
-             db.prepare('INSERT OR IGNORE INTO memory_pair_outcomes(run,asset) VALUES(?,?)').run(run,asset).changes)
-            return {status:'ready',report,feedback:{vote:'',version:0}};
-        } catch { /* Optional follow-up must not invalidate a completed review. */ }
-      }
       return {status:'ready',report};
     } catch {
       return controller.signal.aborted&&!closed&&!excluded.has(asset)?busy:unavailable;

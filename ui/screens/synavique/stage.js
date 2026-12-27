@@ -4,10 +4,7 @@ import {enKo as tr} from '../../../shared/i18n.js';
 import {synaviqueProviderName as name} from '../../../shared/synavique-provider-ids.js';
 import {thumbnail,mediaFile} from '../../data/reminique.js';
 import {synaviquePreviewItem} from '../../data/synavique-previews.js';
-import {request} from '../../data/synavique.js';
 import {wheelSideways} from '../../parts/wheel-sideways.ts';
-import {createImageSuggestion} from './suggestion.js';
-import {createRequestReview} from './review.js';
 import {short} from './chat.js';
 
 export function versions(s){
@@ -45,70 +42,6 @@ export function versions(s){
   return list;
 }
 
-export class Comparison {
-  seen=new Set();
-  constructor(s,frame,box,button){
-    this.s=s;this.frame=frame;
-    this.review=createRequestReview({button,request,tr,finished:view=>this.hint.refresh(view.id)});
-    this.hint=createImageSuggestion({box,frame,request,tr,onReview:data=>this.review.update(data)});
-    const events=this.events=new AbortController();
-    for(const type of ['playing','timeupdate','volumechange','load','pause']){
-      frame.addEventListener(type,event=>this.inspect(event),{capture:true,signal:events.signal});
-    }
-    document.addEventListener('visibilitychange',()=>{this.player=null;this.inspect()},{signal:events.signal});
-  }
-  dispose(){this.events.abort();this.hint.reset();this.review.dispose()}
-  inspect(event){
-    const s=this.s,c=s.choosing,option=s.reference?.current();
-    if(!c||!s.id||s.sheet||s.busy||document.hidden||(s.modal()&&!s.find('.syt-review[open]'))){
-      this.player=null;this.hint.update(null);this.review.update(null);return;
-    }
-    const {items,messageId}=c,kind=items[0].mediaType;
-    const key=JSON.stringify([s.id,messageId,items.map(v=>[v.id,v.revision])]);
-    if(key!==this.key){this.key=key;this.seen.clear();this.player=null;this.started=false;this.canReview=false;this.hint.reset()}
-    const ids=items.map(v=>v.id);
-    const eligible=option?.mode==='auto'&&!option.topics&&items.length<=6&&items.every(v=>v.assetId);
-    if(kind==='image'){
-      for(const pic of this.frame.querySelectorAll('img.syt-pic')){
-        const parent=pic.parentElement;
-        if(pic.complete&&pic.naturalWidth&&parent.dataset.pos!=='out'&&pic.getClientRects().length)this.seen.add(ids[+parent.dataset.i]);
-      }
-    }else{
-      const player=this.frame.querySelector('[data-pos=centre] :is(audio,video)');
-      if(event?.type==='volumechange'&&event.target===player&&kind==='audio')this.player=null;
-      if(!player||player.error||!player.getClientRects().length||(kind==='audio'?player.muted||!player.volume:!player.videoWidth)){
-        this.player=null;this.review.update(null);return;
-      }
-      let played=0;
-      for(let i=0;i<player.played.length;i++)played+=player.played.end(i)-player.played.start(i);
-      if(this.player!==player){this.player=player;this.start=played}
-      if(played-this.start>=(kind==='audio'?1:.25))this.seen.add(ids[+player.closest('[data-i]').dataset.i]);
-      if(!this.started&&event?.isTrusted&&event.target===player&&!player.paused&&
-        ['playing','timeupdate','volumechange'].includes(event.type)&&items.length<=6&&items.every(v=>v.assetId)){
-        this.started=true;
-        // A remount needs fresh playback evidence, but must not start a second comparison.
-        if(s.draft.comparison?.key!==key){
-          const review=request('/rooms/'+s.id+'/messages/'+messageId+'/'+kind+'-comparison',{body:{shown:ids,review:true}})
-            .then(data=>!!data.review,()=>false);
-          s.draft.comparison={key,review};
-        }
-        s.draft.comparison.review.then(allowed=>{
-          if(allowed&&!this.events.signal.aborted&&key===this.key){this.canReview=true;this.inspect()}
-        });
-      }
-    }
-    const data=eligible&&this.shown()?{room:s.id,message:messageId,shown:ids,revision:option.revision}:null;
-    if(kind==='image'){
-      if(!data)this.review.update(null);
-      this.hint.update(data);
-    }else{this.hint.update(null);this.review.update(data&&this.canReview?{...data,id:key}:null)}
-  }
-  shown(){
-    const items=this.s.choosing?.items;
-    if(items&&!document.hidden&&(items[0].mediaType==='image'||this.started)&&items.every(x=>this.seen.has(x.id)))return items.map(x=>x.id);
-  }
-}
-
 function media(item,main){
   const cls='syt-pic'+(main?' syt-main':'');
   if(item.mediaType==='video')return html`<video class=${cls} src=${item.src} ?controls=${main} .muted=${!main} playsinline preload="metadata"></video>`;
@@ -143,8 +76,7 @@ export function stage(s){
       @click=${()=>{if(current.mediaType==='image')s.zoom()}}>${media(current,true)}</div>`}
       <div class="syt-sweep"><b><span>${s.busyAI?tr(name(s.busyAI)+' is working',name(s.busyAI)+' 작업 중'):''}</span><span class="timer"></span><small class="activity"></small></b></div>
     </div>
-    <div class="syt-below"><div class="syt-suggestion" role="status"><div class="syt-forecast" @click=${e=>{const btn=e.target.closest('button');if(!btn||!e.isTrusted)return;if(btn.dataset.act==='turn')s.turn(+btn.dataset.i);else s.comparison?.hint.reveal()}}></div><button hidden class="syt-review-trigger"></button></div>
-      <div class="syt-pickbar">${c?html`<span>${tr((s.centre+1)+' of '+items.length,items.length+'개 가운데 '+(s.centre+1)+'번째')}</span>
+    <div class="syt-below"><div class="syt-pickbar">${c?html`<span>${tr((s.centre+1)+' of '+items.length,items.length+'개 가운데 '+(s.centre+1)+'번째')}</span>
         <button class="syt-yes" data-act="choose" @click=${e=>s.choose(e)}>${tr('This one','이걸로')}</button><button class="syt-no" data-act="none" @click=${()=>s.reject()}>${tr('None of these','다 아니에요')}</button>`:nothing}</div>
       <div class="syt-facts">${details(s,current)}</div>
       <div class="syt-line">${steps.length>1||steps.length===1&&s.results.length===1&&steps[0].items.length>1?steps.map(v=>html`<div class="syt-step" ?data-now=${v===s.current}><button data-act="goto" @click=${()=>s.goto(v.key)}>
