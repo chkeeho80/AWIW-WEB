@@ -80,14 +80,14 @@ class CanvasStart extends DeskPart {
   /** Cut to a song the person has: what stands in the line tells what is seen. */
   #ownSong = () => { const { desk } = this, text = this.renderRoot.querySelector('textarea')!.value.trim(), { ratio } = this; desk.bringOne('audio', card => desk.takeSong(card, { ...(text ? { text } : {}), ratio })); };
   render() {
-    const { asked } = this, short = asked === 'shorts', say = asked === 'mv' ? sung : words, { board, talk } = this.desk, failed = asked && this.#failed;
+    const { asked } = this, short = asked === 'shorts', say = asked === 'mv' ? sung : words, { board } = this.desk, failed = asked && this.#failed;
     if (this.#kept()[board!.id] === 'direct') return html`<div class="in hand"><span class="ring" aria-hidden="true"><i></i><i></i></span><p>${tr('startHand')}</p><small>${tr('startHandMore')}</small>
       <button type="button" class="other" @click=${() => this.#choose('ai')}>${ICON.ai}<b>${tr('startBackAi')}</b></button></div>`;
     return html`<div class="in ai"><span class="glow"></span><h2>${asked ? say('askTitle') : tr('startTitle')}</h2><p class="lead">${asked ? say('askText') : tr('startText')}</p>
       <div class="field">${ICON.ai}<textarea rows="2" maxlength="4000" placeholder=${asked ? say('askHint') : tr('startPlaceholder')} @keydown=${this.#keys}></textarea><button type="button" class="go ${asked ? 'words' : ''}" aria-label=${asked ? say('askGo') : tr('startSend')} @click=${this.#send}>${asked ? say('askGo') : ICON.run}</button></div>
       <div class="row presets"><span>${tr('startPresets')}</span><button type="button" aria-pressed=${short} title=${tr('presetShort_shorts')} @click=${() => this.#ask('shorts')}>${ICON.video}${tr('presetTitle_shorts')}</button>${short ? '' : html`<button type="button" aria-pressed=${asked === 'mv'} title=${sung('hint')} @click=${() => this.#ask('mv')}>${ICON.song}${sung('title')}</button>`}${short ? html`<span class="lengths">${SHORT_LENGTHS.map(n => html`<button type="button" aria-pressed=${n === this.seconds} @click=${() => { this.seconds = n; }}>${words('long', { n })}</button>`)}</span>`
         : asked ? html`<span class="lengths">${MV_RATIOS.map((ratio, at) => html`<button type="button" aria-pressed=${ratio === this.ratio} @click=${() => { this.ratio = ratio; }}>${sung(at ? 'tall' : 'wide')}</button>`)}<button type="button" @click=${this.#ownSong}>${sung('ownSong')}</button></span>`
-        : html`<button type="button" title=${tr('presetShort_drama')} @click=${() => talk.open([], null, 'drama')}>${ICON.video}${tr('presetTitle_drama')}</button>`}</div>
+        : ''}</div>
       ${asked ? html`<awiw-canvas-ai-choice .desk=${this.desk}></awiw-canvas-ai-choice>` : ''}${failed && failed.error ? html`<p class="bad">${failed.error}</p>` : ''}
       <button type="button" class="other" @click=${() => this.#choose('direct')}><span>${tr('startOr')}</span>${ICON.pen}<b>${tr('startDirect')}</b></button></div>`;
   }

@@ -1345,12 +1345,8 @@ export async function createComfyService({ dataDir, memoryHistory, onVideoRunFin
     managedSetupInfo: () => managedSetup.info(),
     managedSetupStatus: () => managedSetup.preparationStatus?.() || null,
     executionAdmissionBusy: (id, kind='environment-mutation') => kind==='generation' ? maintenanceBusy(id) : environmentBusy(id),
-    // Whether the running ComfyUI pages models with dynamic VRAM (null when its command line is not known).
-    dynamicVram: id => { const argv = live.get(id)?.system?.system?.argv; return Array.isArray(argv) ? !argv.includes('--disable-dynamic-vram') : null; },
     // Releasing models and saying when a feature is busy go through the one memory owner.
     memory: { release: (id, options) => memory.release(id, options), register: (name, check) => memory.register(name, check) },
-    // What ComfyUI reports of the machine's memory now (RAM and VRAM, in bytes), for a caller about to load a large model.
-    gpuNow: async () => (await resourceMonitor.snapshot())?.gpus || [],
     // Whether AWIW has something queued or being made in any engine (storage cleanup waits for it).
     hasActiveJobs: () => state.jobs.some(job => ['queued', 'running'].includes(job.status) && !job.activityUnverified),
     queueBusy: async id => { const value = await request(env(id), 'queue', { reportErrors: false }); return Boolean((value?.queue_running || []).length || (value?.queue_pending || []).length); },

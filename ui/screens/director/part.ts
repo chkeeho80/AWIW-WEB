@@ -1,6 +1,6 @@
 // What every piece of the canvas shares: it draws the desk (desk.ts), again each time the desk says something changed.
 import { LitElement, css } from 'lit';
-import type { PropertyDeclarations, PropertyValues } from 'lit';
+import type { PropertyDeclarations } from 'lit';
 import type { Size } from '../../data/director-types.ts';
 import type { Desk } from './desk.ts';
 import type { Point } from './surface.ts';
@@ -29,16 +29,6 @@ export abstract class Floating extends DeskPart {
     const at = this.isConnected && this.live && !this.hidden && this.offsetWidth ? this.spot([this.offsetWidth, this.offsetHeight]) : null;
     if (at) { this.style.left = Math.round(at[0]) + 'px'; this.style.top = Math.round(at[1]) + 'px'; }
   }
-}
-
-/** A panel along the bottom of the board: what floats over the board stands above it. */
-export abstract class BottomPanel extends DeskPart {
-  static panel = css`:host { position: absolute; background: color-mix(in srgb, var(--canvas-panel) 97%, transparent); box-shadow: var(--shadow-canvas-rise); }`;
-  readonly #size = new ResizeObserver(() => this.#cover());
-  connectedCallback() { super.connectedCallback(); this.#size.observe(this); }
-  disconnectedCallback() { super.disconnectedCallback(); this.#size.disconnect(); this.#cover(); }
-  protected updated(_changed: PropertyValues) { this.#cover(); }
-  #cover() { const { surface } = this.desk, under = this.isConnected ? this.offsetHeight : 0; if (surface.under !== under) { surface.under = under; this.desk.shift(); } }
 }
 
 /** A piece that is itself a panel over the board. */
@@ -79,7 +69,7 @@ export const deskStyles = css`
   .spin { width: 16px; height: 16px; flex: none; border: 2px solid var(--canvas-accent-soft); border-top-color: var(--canvas-accent); border-radius: var(--radius-50pct); animation: turn .9s linear infinite; }
   .state { display: inline-flex; align-items: center; gap: 6px; color: var(--canvas-soft); }
   .dot { width: 7px; height: 7px; flex: none; border-radius: var(--radius-50pct); background: currentColor; }
-  .state.ok, .badge.ok .dot { color: var(--canvas-ok); } .state.warn, .badge.warn .dot { color: var(--canvas-warn); } .state.bad, .badge.bad .dot { color: var(--canvas-bad); }
+  .state.ok { color: var(--canvas-ok); } .state.warn { color: var(--canvas-warn); } .state.bad { color: var(--canvas-bad); }
   @keyframes turn { to { transform: rotate(360deg); } }
   :host-context([data-motion=reduced]) .spin { animation: none; }
 `;

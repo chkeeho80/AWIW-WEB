@@ -1,7 +1,7 @@
 // What to put on the board: it opens where the ground was pressed, every card at the end of a thread of light, around one line to
 // tell the AI. From a card's side only what goes with it stands there, and says what it would be.
 import { css, html, nothing } from 'lit';
-import type { Card, Kind } from '../../data/director-types.ts';
+import type { Card } from '../../data/director-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { readUiScale } from '../../../shared/ui-rect.js';
 import { CANVAS_RECIPE_SETS, CANVAS_RECIPES } from '../../../shared/canvas-recipes.js';
@@ -11,7 +11,6 @@ import type { Look, Places } from './add-places.ts';
 import { DIRECT_KINDS, roleFor, rolesOf, say } from './direct.ts';
 import type { DirectKind } from './direct.ts';
 import { DeskPart, deskStyles } from './part.ts';
-import { TAKES } from './rules.ts';
 import { bend, into, outOf } from './surface.ts';
 import type { Bend, Point } from './surface.ts';
 import { said, tr } from './words.ts';
@@ -19,7 +18,7 @@ import { said, tr } from './words.ts';
 /** One way to begin a kind of card. */
 type Way = { label: string; tell: string; act: () => void };
 type Item = { look: Look; name: string; tell: string; ways: Way[]; act: () => void; words: string };
-const KINDS: Kind[] = ['character', 'image', 'video', 'text', 'audio'], ORDER: DirectKind[] = ['person', 'image', 'video', 'join', 'song', 'voice', 'sound'], ARROW = /^Arrow/;
+const ORDER: DirectKind[] = ['person', 'image', 'video', 'join', 'song', 'voice', 'sound'], ARROW = /^Arrow/;
 const along = ([a, b, c, d]: Bend, t: number): Point => { const u = 1 - t, mix = (n: 0 | 1) => u ** 3 * a[n] + 3 * u * u * t * b[n] + 3 * u * t * t * c[n] + t ** 3 * d[n]; return [mix(0), mix(1)]; };
 
 class CanvasAddMenu extends DeskPart {
@@ -81,7 +80,7 @@ class CanvasAddMenu extends DeskPart {
     if (menu !== this.#opened) { this.hot = this.way = -1; this.typed = ''; this.#born = performance.now(); }
     if (this.hidden) return;
     this.#items = this.#all();
-    this.#places = placesFor(this.#items.map(row => row.look), menu!.screen, [surface.width, surface.free], menu!.from?.side);
+    this.#places = placesFor(this.#items.map(row => row.look), menu!.screen, [surface.width, surface.height], menu!.from?.side);
     this.#found = meant(this.typed, this.#items); ((this.getRootNode() as ShadowRoot).host as HTMLElement).style.setProperty('--add-k', String(this.#places.k));
   }
   protected updated() {
@@ -95,11 +94,8 @@ class CanvasAddMenu extends DeskPart {
   // --- what there is to put down --------------------------------------------
   /** From a card: only what can take it. Into a card: only what it takes. On empty ground: anything. */
   #all(): Item[] {
-    const { desk } = this, from = desk.menu!.from, source = from ? desk.view.card(from.id) : undefined, out = from?.side === 'out', direct = Boolean(desk.board!.direct);
-    const rows: { look: Look; role: string; act: () => void }[] = direct
-      ? ORDER.flatMap(kind => { const card = DIRECT_KINDS[kind] as Card, role = !source || !out && kind === 'join' ? '' : out ? rolesOf(source, card)[0] : roleFor(desk.board!, card, source); return source && !role ? [] : [{ look: kind, role: out && kind === 'join' && role === 'song' ? 'bed' : role || '', act: () => void desk.addDirect(kind) }]; })
-      : KINDS.filter(kind => !source || (out ? TAKES[kind].includes(source.kind) : TAKES[source.kind].includes(kind))).filter(kind => kind !== 'character' || !out)
-        .map(kind => ({ look: kind === 'character' ? 'person' : kind, role: '', act: kind === 'character' ? this.#cast : () => void desk.addHere(kind) }));
+    const { desk } = this, from = desk.menu!.from, source = from ? desk.view.card(from.id) : undefined, out = from?.side === 'out';
+    const rows: { look: Look; role: string; act: () => void }[] = ORDER.flatMap(kind => { const card = DIRECT_KINDS[kind] as Card, role = !source || !out && kind === 'join' ? '' : out ? rolesOf(source, card)[0] : roleFor(desk.board!, card, source); return source && !role ? [] : [{ look: kind, role: out && kind === 'join' && role === 'song' ? 'bed' : role || '', act: () => void desk.addDirect(kind) }]; });
     const media = !out && rows.some(row => !['person', 'join', 'text'].includes(row.look));
     const item = (look: Look, act: () => void, role = ''): Item => {
       const ways = this.#ways(look, act), name = tr('add_' + look);
@@ -107,14 +103,13 @@ class CanvasAddMenu extends DeskPart {
     };
     return [...rows.map(row => item(row.look, row.act, row.role)), ...(media ? [item('upload', () => desk.chooseFiles(desk.placeFor('image'), from)), item('library', () => desk.pickFrom('library'))] : [])];
   }
-  #cast = () => { const { desk } = this, card = desk.addHere('character', { casting: true, prompt: '', pictures: [], w: 300 }); if (card) { desk.blank = card.id; desk.paint(); } };
-  /** (Where cards are made by hand a person has a card of their own, so the pictures of a face and of a body are not offered.) */
+  /** (A person has a card of their own, so the pictures of a face and of a body are not offered.) */
   #ways(look: Look, act: () => void): Way[] {
-    const { desk } = this, { direct } = desk.board!, blank: Way = { label: tr(look === 'person' ? 'addNew' : 'addBlank'), tell: tr('addTell_' + look), act };
+    const { desk } = this, blank: Way = { label: tr(look === 'person' ? 'addNew' : 'addBlank'), tell: tr('addTell_' + look), act };
     if (look === 'person' && desk.menu!.from?.side !== 'out') return [blank, { label: tr('addMine'), tell: tr('addTell_mine'), act: () => desk.pickFrom('character') }];
     if (desk.menu!.from) return [];
-    if (look === 'image') return [blank, ...CANVAS_RECIPES.filter(row => !direct || !['face', 'upper'].includes(row.id)).map(row => ({ label: said(row.label), tell: said(row.tip), act: () => desk.addRecipe(row.id) }))];
-    if (look === 'video') return [blank, ...CANVAS_RECIPE_SETS.map(set => ({ label: tr('addSet'), tell: said(set[direct ? 'byHand' : 'short']), act: () => desk.addRecipeSet(set.id) }))];
+    if (look === 'image') return [blank, ...CANVAS_RECIPES.filter(row => !['face', 'upper'].includes(row.id)).map(row => ({ label: said(row.label), tell: said(row.tip), act: () => desk.addRecipe(row.id) }))];
+    if (look === 'video') return [blank, ...CANVAS_RECIPE_SETS.map(set => ({ label: tr('addSet'), tell: said(set.byHand), act: () => desk.addRecipeSet(set.id) }))];
     return [];
   }
 
@@ -176,7 +171,7 @@ class CanvasAddMenu extends DeskPart {
   render() {
     const { menu, board } = this.desk;
     if (!menu || !board) return '';
-    const { mid, at } = this.#places, items = this.#items, hot = items[this.hot], told = hot && (hot.ways[this.way] || { label: hot.name, tell: hot.tell }), role = Boolean(menu.from && board.direct);
+    const { mid, at } = this.#places, items = this.#items, hot = items[this.hot], told = hot && (hot.ways[this.way] || { label: hot.name, tell: hot.tell }), role = Boolean(menu.from);
     return html`<canvas aria-hidden="true"></canvas><div class="all ${this.typed.trim() ? 'typed' : ''}" role="group" aria-label=${tr('addTitle')} style="left:${mid[0]}px;top:${mid[1]}px" @keydown=${this.#keys}>
       ${items.map((item, i) => { const [w, h] = LOOKS[item.look], bring = item.look === 'upload' || item.look === 'library';
         return html`<div class="item ${bring ? 'bring' : ''} ${this.hot === i ? 'on' : ''} ${this.#found.length && !this.#found.includes(i) && this.hot !== i ? 'off' : ''}" data-look=${item.look} style="--x:${at[i][0]};--y:${at[i][1]};--w:${w};--h:${h};--n:${i}" @pointerleave=${this.#leave}>

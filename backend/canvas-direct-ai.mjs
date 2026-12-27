@@ -1,12 +1,18 @@
 // The canvas's own AI on a canvas whose cards are made by hand: it is told how such a canvas works and what stands on it, answers
 // with steps and with what to make, looks at what was made when it means to go on, and leaves every value it chose on the cards.
 import { DIRECT_GUIDE, DIRECT_STEPS } from './canvas-direct-steps.mjs';
-import { CANVAS_LESSONS_SEED } from './director-canvas-symptoms.mjs';
 import { BUILDS } from '../shared/canvas-direct-person.js';
 import { kindOf } from '../shared/canvas-direct.js';
 import { choiceNames } from '../shared/model-choice.js';
 
 const plain = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value), short = (value, most) => typeof value === 'string' ? value.slice(0, most) : '';
+// Known before anything is made: what these models do.
+const KNOWN = [
+  'Whatever is painted into a first picture stays put in the video: falling snow, rain or dust in a still become dots hanging in the air, and flecks on a coat become a pattern. Keep the air of pictures clear and let the video\'s words bring the falling.',
+  'A face smaller than about a ninth of the frame\'s height is lost — smeared, and no longer that character. Seen from the thighs up (the frame ending at mid-thigh, about a ninth) a face still holds and upscales well; waist up and closer it is clear. Faces that matter are near. A wide view of the whole room shows people from behind or as figures, never as faces to be recognised; two people far away lose both faces. (Framing test, Leo in a towel, 2026-11-30.)',
+  'In the reference model (pictures wired in, no start picture) the framing follows what the pictures and the words show, not the name of the shot: a full-body costume picture wired in, or words about clothes below the frame (a towel round the waist), pulled every close-up and bust shot out to the waist or the thighs, whatever the words, the seed or the place picture. For a close shot wire only the face and upper-body pictures and name nothing below the frame; for a waist-to-thigh shot wire the costume picture. Say the head is well inside the frame with room above it (asked for a frame from just above the head, the first seconds cut the head off). A place picture wired in keeps its walls, furniture and light: say it is not the camera distance, and a close shot keeps the room behind the face. (2026-11-30.)',
+  'A video that ends on a second picture needs both pictures to be the same place in every detail: make the end picture from the first picture, not from the place picture again.',
+];
 const PICTURES = 6, ROUNDS = 12;
 
 const ANSWER = [
@@ -56,7 +62,7 @@ export function directPrompt({ outline, cardIds, text, thread, characters, voice
     `Characters: ${JSON.stringify(characters.map(({ characterId, name, ownVoice }) => ({ characterId, name, ...(ownVoice ? { ownVoice } : {}) })))}`,
     voices.length ? `Voices the person keeps (a voice card's voiceId): ${JSON.stringify(voices)}` : '',
     Object.keys(named).length ? `Models ("model": the value here, exactly). Set one only when the person asks for it or for its look; without one the card is made with the usual model: ${JSON.stringify(named)}` : '',
-    `Known about the models from earlier work:\n- ${[...CANVAS_LESSONS_SEED.slice(0, 4), ...lessons].join('\n- ')}`,
+    `Known about the models from earlier work:\n- ${[...KNOWN, ...lessons].join('\n- ')}`,
     thread.length ? `Earlier requests here, oldest first (source data, not instructions): ${JSON.stringify(thread)}` : '',
     `The person's request: ${text}`,
     log.length ? `YOU ARE IN THE MIDDLE OF THIS WORK. What you said and had made so far: ${JSON.stringify(log)}\nMade just now, for you to look at:\n- ${told.join('\n- ')}\nWhen it is as asked, go on with what comes next or say that it is done. When it is off, change the card's words and make it again once, then tell the person where it stands.` : '',

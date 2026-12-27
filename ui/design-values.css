@@ -1106,28 +1106,25 @@
   --shadow-model: 0 14px 40px rgb(0 0 0 / .56); --shadow-model-mine: 0 0 0 2px var(--color-accent), var(--shadow-model); --layer-model-words: 200;
   --canvas-thread: #8FB0DC; --canvas-ground: #0C0D0F; --canvas-dot: rgb(255 255 255 / .07); --canvas-card: #17191D; --canvas-panel: #1F2126;
   --canvas-line: rgb(255 255 255 / .12); --canvas-ink: #F2F3F5; --canvas-soft: #9AA0AA; --canvas-hover: rgb(127 127 127 / .16);
-  --canvas-bad: #FF8A80; --canvas-stage: #F5A524; --canvas-on-stage: #1D1400; --canvas-stage-ink: #FFD27A;
-  --canvas-done: #2F8F5B; --canvas-ok: #4ADE80; --canvas-ok-ink: #5FD38C; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
-  --canvas-talk: #7AA0F5; --canvas-air: #4CC38A; --canvas-music: #B48CFF; --canvas-song: var(--canvas-music); --canvas-voice: #9BE7C4; --canvas-sound: #FFD48F; --canvas-loud: #FF8A6B; --canvas-cut-in: #8FE3B0; --canvas-cut-out: #FFB27F;
+  --canvas-bad: #FF8A80; --canvas-on-stage: #1D1400;
+  --canvas-done: #2F8F5B; --canvas-ok: #4ADE80; --canvas-warn: #FBBF24; --canvas-warn-ink: #E5B23C;
+  --canvas-music: #B48CFF; --canvas-song: var(--canvas-music); --canvas-voice: #9BE7C4; --canvas-sound: #FFD48F;
   --canvas-sing: #FFC48C; --canvas-dance: #C9A2FF; --canvas-scene: #8FD3E8;
-  --canvas-now: #FF5A4D; --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
+  --canvas-warm: #FFC48C; --canvas-black: #000; --canvas-white: #FFF;
   --canvas-shade: rgb(0 0 0 / .58); --canvas-shade-low: rgb(0 0 0 / .4); --canvas-shade-deep: rgb(8 8 10 / .97);
-  --canvas-glass: rgb(14 16 20 / .58); --canvas-glass-lit: rgb(14 16 20 / .78); --canvas-glass-line: rgb(255 255 255 / .2);
+  --canvas-glass-lit: rgb(14 16 20 / .78); --canvas-glass-line: rgb(255 255 255 / .2);
   --shadow-open-words: 0 1px 14px rgb(0 0 0 / .6);
-  --radius-canvas-bubble: 13px 13px 4px 13px; --radius-canvas-said: 10px 10px 10px 3px; --radius-canvas-cut: 0 6px 6px 0; --radius-6: 6px;
+  --radius-canvas-bubble: 13px 13px 4px 13px; --radius-canvas-said: 10px 10px 10px 3px; --radius-6: 6px;
   --font-size-canvas-title: clamp(26px, 1.8vw, 36px); --font-size-canvas-lead: clamp(14px, .78vw, 16px); --font-size-canvas-hand: clamp(18px, 1.15vw, 22px);
-  --shadow-canvas-rise: 0 -12px 30px rgb(0 0 0 / .35);
-  --shadow-canvas-line: inset 0 0 0 1px var(--canvas-line); --shadow-canvas-glass: inset 0 0 0 1px var(--canvas-glass-line);
+  --shadow-canvas-line: inset 0 0 0 1px var(--canvas-line);
   --shadow-join-picked: 0 0 0 2px var(--canvas-accent); --shadow-join-held: 0 18px 40px rgb(0 0 0 / .55);
-  --shadow-canvas-focus: inset 0 0 0 1px var(--canvas-accent); --shadow-canvas-warm: inset 0 0 0 1px var(--canvas-warm);
+  --shadow-canvas-focus: inset 0 0 0 1px var(--canvas-accent);
   --shadow-canvas-card: 0 0 0 1px var(--canvas-line); --shadow-canvas-card-lit: 0 0 0 1px var(--canvas-soft);
-  --shadow-canvas-picked: 0 0 0 2px var(--canvas-accent), 0 8px 28px rgb(0 0 0 / .35); --shadow-canvas-busy: 0 0 0 2px var(--canvas-accent-soft);
-  --shadow-canvas-near: 0 0 0 2px currentColor, 0 0 46px -4px currentColor;
-  --shadow-canvas-target: 0 0 0 2px var(--canvas-done); --shadow-canvas-panel: 0 14px 40px rgb(0 0 0 / .5); --shadow-canvas-float: 0 8px 24px rgb(0 0 0 / .4);
-  --shadow-canvas-inset: 0 0 0 1.5px rgb(255 255 255 / .55), 0 4px 12px rgb(0 0 0 / .5); --shadow-canvas-thumb: 0 0 0 4px var(--canvas-accent-soft);
-  --shadow-canvas-halo: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent); --shadow-canvas-glow: 0 0 22px var(--canvas-accent);
+  --shadow-canvas-picked: 0 0 0 2px var(--canvas-accent), 0 8px 28px rgb(0 0 0 / .35);
+  --shadow-canvas-panel: 0 14px 40px rgb(0 0 0 / .5); --shadow-canvas-float: 0 8px 24px rgb(0 0 0 / .4);
+  --shadow-canvas-glow: 0 0 22px var(--canvas-accent);
   --layer-canvas-1: 1; --layer-canvas-2: 2; --layer-canvas-3: 3; --layer-canvas-marquee: 5; --layer-canvas-tool: 6; --layer-canvas-bar: 7;
-  --layer-canvas-top: 8; --layer-canvas-menu: 9; --layer-canvas-window: 10; --layer-canvas-look: 11; --layer-canvas-large: 20; --layer-canvas-peek: 9999;
+  --layer-canvas-top: 8; --layer-canvas-menu: 9; --layer-canvas-window: 10; --layer-canvas-large: 20;
 }
 /* Curate's room light colour, registered so it can change smoothly (1.4 s) — the screen sets it on each light from the
    picture in front. Registered here because a shadow root's @property is not used (old studio-civitai-curate.css:120). */

@@ -4,7 +4,7 @@ import { css, html } from 'lit';
 import { base } from '../../parts/base.ts';
 import { DeskPart, deskStyles } from './part.ts';
 import { words } from './short.ts';
-import { FilmClock } from './sound-rules.ts';
+import { JoinClock } from './join-clock.ts';
 import { hold } from './surface.ts';
 
 const GROWN = 1.32, EDGE = 24, MENU = 76;
@@ -17,6 +17,8 @@ export class ShortPlay extends DeskPart {
     :host-context([data-motion=reduced]), :host-context([data-motion=reduced]) * { animation: none; transition: none; }
   `];
   #frame = 0;
+  /** Where each cut lies in the film. */
+  #clock?: JoinClock;
   #leaveMoves?: () => void;
   connectedCallback() { super.connectedCallback(); this.#leaveMoves = this.desk.followMoves(() => this.#stand()); this.addEventListener('click', this.#end); this.addEventListener('wheel', this.#end); }
   disconnectedCallback() { super.disconnectedCallback(); cancelAnimationFrame(this.#frame); this.#leaveMoves?.(); this.removeEventListener('click', this.#end); this.removeEventListener('wheel', this.#end); }
@@ -32,7 +34,7 @@ export class ShortPlay extends DeskPart {
     const video = this.renderRoot.querySelector('video'), film = this.#film, { desk } = this; if (!video || !film) return;
     // (Seen on its song, the film stands large in the middle.)
     if (desk.planning) { const { width, height } = desk.surface, tall = Math.min(height - 2 * EDGE, (width - 2 * MENU) * desk.shape(film)), wide = tall / desk.shape(film); this.renderRoot.querySelector<HTMLElement>('.along')!.style.width = video.currentTime / (video.duration || 1) * 100 + '%'; return void Object.assign(video.style, { left: (width - wide) / 2 + 'px', top: (height - tall) / 2 + 'px', width: wide + 'px', height: tall + 'px' }); }
-    const { rows, total } = new FilmClock(desk, film), t = video.currentTime * (video.duration ? total / video.duration : 1), row = [...rows].reverse().find(item => t >= item.at) || rows[0], card = row?.card || film, { surface } = desk;
+    const clock = this.#clock ||= new JoinClock(desk, () => this.#film, () => null, () => {}); clock.read(); const rows = clock.cuts, total = clock.seconds, t = video.currentTime * (video.duration ? total / video.duration : 1), row = [...rows].reverse().find(item => t >= item.at) || rows[0], card = row?.card || film, { surface } = desk;
     this.renderRoot.querySelector<HTMLElement>('.along')!.style.width = video.currentTime / (video.duration || 1) * 100 + '%';
     const { k } = surface.view, [x, y] = surface.toScreen(card.x, card.y), w = card.w * k * GROWN, h = w * desk.shape(film), left = hold(x - (w - card.w * k) / 2, MENU, surface.width - w - EDGE), top = hold(y - (h - h / GROWN) / 2, EDGE, surface.height - h - EDGE), stands = [left, top, w, h].map(Math.round).join();
     if (stands === this.dataset.stands) return; this.dataset.stands = stands; Object.assign(video.style, { left: left + 'px', top: top + 'px', width: w + 'px', height: h + 'px' });

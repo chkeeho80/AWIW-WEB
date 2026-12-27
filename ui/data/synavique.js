@@ -41,7 +41,7 @@ export const talks={
     return appRequest(boards,{body:{name,environmentId,...(executionBinding?{executionBinding}:{})},signal});
   },
   place:(board,item,title)=>appRequest(boards+'/'+key(board)+'/apply',{body:{ops:[{
-    op:'add',kind:item.mediaType,assetId:item.assetId,title,
+    op:'add',kind:item.mediaType==='audio'?'sound':item.mediaType,assetId:item.assetId,title,
     ...(item.mediaType!=='audio'&&item.width>0&&item.height>0?{size:[item.width,item.height]}:{})
   }]}}),
 };

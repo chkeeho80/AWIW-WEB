@@ -51,12 +51,12 @@ export class Strands {
     this.#reading = false; this.#next();
   }
   of(desk: Desk, card: Card): Colours {
-    if (card.kind === 'audio') { const kind = desk.board?.direct ? kindOf(card) : 'song', kept = this.#sounds.get(kind) || colours(shades('--canvas-' + kind)); this.#sounds.set(kind, kept); return kept; }
+    if (card.kind === 'audio') { const kind = kindOf(card), kept = this.#sounds.get(kind) || colours(shades('--canvas-' + kind)); this.#sounds.set(kind, kept); return kept; }
     return this.#kept.get(desk.media(card)?.key || '') || (this.#plain ||= colours(shades('--canvas-thread')));
   }
   /** The strands a card is woven from: its sources' from top to bottom, at most `most` of them. Words give none. */
   into(desk: Desk, card: Card, most = 104) {
-    const { view } = desk, sources = view.inputs(card).filter(row => row.kind !== 'text' && view.live(row)).sort((a, b) => a.y - b.y), rows = sources.flatMap(row => this.of(desk, row).rows);
+    const { view } = desk, sources = view.inputs(card).filter(row => row.kind !== 'text').sort((a, b) => a.y - b.y), rows = sources.flatMap(row => this.of(desk, row).rows);
     const step = Math.max(1, rows.length / most);
     return Array.from({ length: Math.floor(rows.length / step) }, (_, at) => rows[Math.floor(at * step)]);
   }

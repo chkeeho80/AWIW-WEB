@@ -25,8 +25,6 @@ export const into = (box: Box): Point => [box.x, box.y + HEAD + (box.h - HEAD) /
 export class Surface {
   view = { x: 80, y: 80, k: 1 };
   width = 0; height = 0;
-  /** How much of the bottom a panel covers (the sound timeline, or a joining card's edit panel). */
-  under = 0;
   readonly heights = new Map<string, number>();
   readonly #shown: () => Card[];
   readonly #moved: () => void;
@@ -73,20 +71,6 @@ export class Surface {
     const k = hold(Math.min((width - aside - SIDES) / (right - left), (height - 220) / (bottom - top)), .1, 1);
     this.look(aside + (width - aside - (right - left) * k) / 2 - left * k, Math.max(70, (height - (bottom - top) * k) / 2) - top * k, k);
   }
-  /** One card with room around it, clear of the menu at the left and the stages at the top. */
-  show(id: string) {
-    const [box] = this.boxes([id]).values();
-    if (!box) return;
-    const nav = 190, k = hold(Math.min((this.width - nav - 80) / (box.w + 120), (this.height - 250) / (box.h + 120)), .1, 1);
-    this.look(nav + 30 - (box.x - 60) * k, 175 - (box.y - 60) * k, k);
-  }
-  /** A stage's cards in the middle of what the bar above leaves. */
-  showStage(ids: string[]) {
-    const boxes = [...this.boxes(ids).values()];
-    if (!boxes.length) return;
-    const { left, top, right, bottom } = around(boxes), k = hold(Math.min((this.width - 120) / (right - left), (this.height - 200) / (bottom - top)), .2, 1);
-    this.look(this.width / 2 - (left + right) / 2 * k, 70 + (this.height - 70) / 2 - (top + bottom) / 2 * k, k);
-  }
   /** Cards out of sight are brought into the middle. */
   reveal(ids: string[]) {
     const boxes = [...this.boxes(ids).values()];
@@ -95,26 +79,16 @@ export class Surface {
     if (a >= EDGE && b >= TOP && c <= width - EDGE && d <= height - EDGE) return;
     this.look(width / 2 - (left + right) / 2 * this.view.k, height / 2 - (top + bottom) / 2 * this.view.k);
   }
-  /** Moves the board up just enough for a card and what hangs under it (`below` pixels) to be seen whole. */
-  makeRoom(id: string, below: number, height = this.height) {
-    const [box] = this.boxes([id]).values();
-    if (!box) return;
-    const top = this.toScreen(box.x, box.y)[1], bottom = this.toScreen(box.x, box.y + box.h)[1], short = bottom + below - height;
-    if (short > 0) this.look(this.view.x, this.view.y - Math.min(short, Math.max(0, top - TOP - 52)));
-  }
-
-  /** The room over the board that is not covered by a panel at the bottom. */
-  get free() { return this.height - this.under; }
-  keepInside(x: number, y: number, [w, h]: Size): Point { return [hold(x, EDGE, this.width - w - EDGE), hold(y, TOP, this.free - h - EDGE)]; }
+  keepInside(x: number, y: number, [w, h]: Size): Point { return [hold(x, EDGE, this.width - w - EDGE), hold(y, TOP, this.height - h - EDGE)]; }
   /**
    * A floating box belongs under its cards. With no room there it stands beside them (right, else left), so it does not cover
    * what they show; only when it fits nowhere does it cover part of them.
    */
   dock(boxes: Box[], size: Size): Point {
     const { left, top, right, bottom } = around(boxes), [x, y] = this.toScreen(left, bottom), [far, high] = this.toScreen(right, top), [w, h] = size;
-    if (y + 14 + h <= this.free - EDGE) return [hold(x, EDGE, this.width - w - EDGE), Math.max(TOP, y + 14)];
-    if (far + 14 + w <= this.width - EDGE) return [far + 14, hold(high, TOP, this.free - h - EDGE)];
-    if (x - 14 - w >= EDGE) return [x - 14 - w, hold(high, TOP, this.free - h - EDGE)];
+    if (y + 14 + h <= this.height - EDGE) return [hold(x, EDGE, this.width - w - EDGE), Math.max(TOP, y + 14)];
+    if (far + 14 + w <= this.width - EDGE) return [far + 14, hold(high, TOP, this.height - h - EDGE)];
+    if (x - 14 - w >= EDGE) return [x - 14 - w, hold(high, TOP, this.height - h - EDGE)];
     return this.keepInside(x, y + 14, size);
   }
 }

@@ -1,6 +1,6 @@
 // One Director board and the list of boards: reading, saving, one step back, and every request made for it.
 // The layout is saved a moment after it was last touched; results are read again while something is being made.
-import { ModelChoices, NamedChoices } from './model-choices.ts';
+import { NamedChoices } from './model-choices.ts';
 import type { ChoiceKind, ModelChoice, ModelList } from './model-choices.ts';
 import { createLoraSource, forModel } from './create-loras.ts';
 import { appRequest } from '../../shared/app-request.js';
@@ -9,14 +9,14 @@ import { selectBoard } from '../../shared/board-selection.js';
 import { cleanPlan, isSong } from '../../shared/canvas-short.js';
 import { isAbort } from './live.ts';
 import { readEnvironments } from './comfy-environments.ts';
-import type { AngleSet, Approval, Ask, Board, BoardFile, BoardRow, Card, Facts, Group, Kind, Settings, Short, Shown, Song, Step, Take, Use } from './director-types.ts';
+import type { Ask, Board, BoardFile, BoardRow, Card, Facts, Kind, Settings, Short, Shown, Take, Use } from './director-types.ts';
 
 const BOARD_KEY = 'awiw.director.canvas.v1';
 const BOARDS = '/api/canvas/boards', TRASH = '/api/canvas/trash';
 const enc = encodeURIComponent;
 /** A character's pictures, the first being the one shown. */
 const VIEWS = ['portrait', 'smile', 'talking', 'seated', 'hands', 'front', 'profileLeft', 'profileRight', 'back', 'fullbody', 'fullbodyBack', 'shirtlessFront', 'shirtlessBack', 'swimFront', 'swimBack', 'bodyFront', 'bodyBack', 'left', 'right'];
-export const opaque = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
+const opaque = (value: unknown): value is string => typeof value === 'string' && /^[\w-]{1,160}$/.test(value);
 const FILE_TYPES = /^(image\/(png|jpeg|webp)|video\/(mp4|webm)|audio\/(wav|x-wav|wave|mpeg|mp3|flac))$/;
 export const takesFile = (file: File) => FILE_TYPES.test(file.type);
 
@@ -28,10 +28,9 @@ export type EngineCatalog = { recipes?: { id: string; supportsNegativePrompt?: b
 export type Who = { provider: string; model?: string; reasoning?: string };
 type AskBody = Partial<Who> & { text: string; cardIds: string[]; [key: string]: unknown };
 type Op = { op: string; [key: string]: unknown };
-type MotionLook = { loading?: boolean; failed?: boolean; people?: number; badges?: string[] };
 /** Remembers what the person usually chooses for a new card (the companion's own module, handed in by the shell). */
 export type Recall = {
-  fresh(card: Card): void; input(event: Event, card: Card): void; change(event: Event): void; chosen(card: Card, values: Partial<Settings>): void; strip(card: Card): Element | undefined; render(...args: unknown[]): void;
+  fresh(card: Card): void; input(event: Event, card: Card): void; chosen(card: Card, values: Partial<Settings>): void; strip(card: Card): Element | undefined;
   cancel(): void; reset(): void; take(): Record<string, string> | undefined;
 };
 /**
@@ -52,7 +51,6 @@ export const assetUrl = (id: string, part: 'file' | 'thumbnail' = 'file') => `/a
 const outputUrl = (environmentId: string, promptId: string, index?: number) => `/api/comfy/environments/${enc(environmentId)}/output?promptId=${enc(promptId)}&index=${Number(index) || 0}`;
 export const fileUrl = (boardId: string, fileId: string) => `${BOARDS}/${enc(boardId)}/files/${enc(fileId)}`;
 const outputThumb = (boardId: string, promptId: string, index?: number) => `${BOARDS}/${enc(boardId)}/outputs/${enc(promptId)}/${Number(index) || 0}/thumbnail`;
-export const angleUrl = (characterId: string, file: string, madeAt?: string) => `/api/canvas/angles/${enc(characterId)}/${enc(file)}?v=${enc(madeAt || '')}`;
 export const voiceUrl = (characterId: string) => '/api/canvas/voices/' + enc(characterId);
 
 /** A video or a sound whole, as it is kept. */
@@ -61,7 +59,7 @@ export const fileBytes = async (url: string) => (await fetch(url)).arrayBuffer()
 /** What a card shows: what it made, a file put into it, or something from the library. */
 export function shownBy(board: Board, card: Card): Shown | null {
   if (card.kind === 'text') return null;
-  if (card.kind === 'character' && (card.characterId || !board.direct)) {
+  if (card.kind === 'character' && card.characterId) {
     const face = card.pictures?.[0]?.assetId;
     return face ? { kind: 'image', url: assetUrl(face), thumb: assetUrl(face, 'thumbnail'), key: face } : null;
   }
@@ -73,10 +71,9 @@ export function shownBy(board: Board, card: Card): Shown | null {
   if (file) return { kind: file.mime.startsWith('video/') ? 'video' : file.mime.startsWith('audio/') ? 'audio' : 'image', url: fileUrl(board.id, card.fileId!), thumb: fileUrl(board.id, card.fileId!) + '/thumbnail', key: card.fileId!, size: file.size };
   return opaque(card.assetId) ? { kind: card.kind, url: assetUrl(card.assetId), thumb: assetUrl(card.assetId, 'thumbnail'), key: card.assetId } : null;
 }
-/** What a card made by hand shows: the take it stands on. */
+/** The take a card stands on. */
 export const shownTake = (board: Board, id: string) => board.takes?.[id]?.find(take => take.id === board.shown?.[id]);
 export const takeShown = (board: Board, take: Take): Shown => ({ kind: take.kind, ...(take.fileId ? { url: fileUrl(board.id, take.fileId), thumb: fileUrl(board.id, take.fileId) + '/thumbnail', key: take.fileId } : { url: outputUrl(board.environmentId, take.promptId, take.index), thumb: outputThumb(board.id, take.promptId, take.index), key: take.promptId + ':' + take.index }), ...(take.size ? { size: take.size } : {}) });
-export const stepUrl = (board: Board, step: Step) => step.fileId ? fileUrl(board.id, step.fileId) : step.assetId ? assetUrl(step.assetId) : step.promptId ? outputUrl(board.environmentId, step.promptId, step.index) : '';
 
 export class DirectorBoards {
   boards: BoardRow[] = [];
@@ -85,8 +82,7 @@ export class DirectorBoards {
   environments: Environment[] = [];
   /** What a card can be made with, by kind (backend/model-choices.mjs). */
   models: Partial<Record<ChoiceKind, ModelList>> = {};
-  voices: { id: string; label: string }[] = [];
-  /** What a voice card made by hand can choose: the speech models with their LoRAs, and the voices kept under a name. */
+  /** What a voice card can choose: the speech models with their LoRAs, and the voices kept under a name. */
   speech: Record<'models' | 'loras' | 'kept', { id: string; name: string }[]> = { models: [], loras: [], kept: [] };
   asks: { items: Ask[]; running: Ask[]; known: boolean } = { items: [], running: [], known: false };
   loading = true;
@@ -96,7 +92,7 @@ export class DirectorBoards {
   /** Opened from a link to one card: only looked at, so sizes and heights are not written. */
   linked = false;
   recall: Recall | null = null;
-  /** This window still runs the app as it was before an update: it draws cards a little differently, so it keeps no heights. */
+  /** This window still runs the app as it was before an update: it draws cards a little differently, so it asks to be opened again. */
   outdated = false;
 
   readonly #options: Options;
@@ -117,10 +113,7 @@ export class DirectorBoards {
   #round = 0;
   #buildAt = 0;
   readonly #catalogs = new Map<string, Promise<EngineCatalog>>();
-  readonly #angles = new Map<string, AngleSet | null>();
   readonly #ownVoices = new Map<string, boolean>();
-  #castHere?: Set<string>;
-  readonly #motionLooks = new Map<string, MotionLook>();
 
   constructor(options: Options) { this.#options = options; }
 
@@ -177,7 +170,7 @@ export class DirectorBoards {
   async create(newName: (count: number) => string) {
     await this.flush();
     const binding = newComposerEnvironment(this.environments);
-    const board: Board = await this.request(BOARDS, { name: newName(this.boards.length + 1), environmentId: binding.environmentId, direct: true, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
+    const board: Board = await this.request(BOARDS, { name: newName(this.boards.length + 1), environmentId: binding.environmentId, ...(binding.executionBinding ? { executionBinding: binding.executionBinding } : {}) });
     this.boards.unshift({ id: board.id, name: board.name, environmentId: board.environmentId, cards: 0 });
     this.#show(board, false);
   }
@@ -316,21 +309,12 @@ export class DirectorBoards {
     await this.reread();
     return done;
   }
-  /** Makes a card. Made again, it keeps its place and takes the new one; what it held stands under it. */
+  /** Makes a card. Made again, it gets another take. */
   async make(id: string, extra: Record<string, unknown> = {}) {
     this.#dirty = true; await this.flush();
     const data = await this.request(this.#base() + '/run', { nodeId: id, ...extra });
     this.#take(data);
-    return (data.madeCardId as string | undefined) || id;
   }
-  async #cast(nodeId: string, answer: object) {
-    this.#dirty = true; await this.flush();
-    this.#take(await this.request(this.#base() + '/cast', { nodeId, ...answer }), true);
-  }
-  chooseFace(nodeId: string, assetId: string) { this.#castHere = undefined; return this.#cast(nodeId, { assetId }); }
-  /** A person cast for this canvas becomes a character of the app. */
-  async growPerson(nodeId: string) { await this.#cast(nodeId, { grow: true }); this.#castHere = undefined; }
-  answerView(nodeId: string, assetId: string | null) { return this.#cast(nodeId, assetId ? { approve: assetId } : { discard: true }); }
   /** A reply that carries the whole layout: the server put cards down itself. */
   #take(data: Board, soon = false) {
     if (!this.#is(data.id)) return;
@@ -345,21 +329,9 @@ export class DirectorBoards {
   async build(nodeId: string, takeId: string, build: string | null) { await this.flush(); this.#absorb(await this.request(this.#base() + '/take', { nodeId, takeId, build })); this.#changed('results'); }
   /** When each line of the song or the words a card holds is heard. */
   async times(nodeId: string) { await this.flush(); this.#absorb(await this.request(this.#base() + '/times', { nodeId })); this.#changed('results'); }
-  /** Shows another take of a card made by hand, or takes one out of it. */
+  /** Shows another take of a card, or takes one out of it. */
   async take(nodeId: string, takeId: string, remove = false) { await this.flush(); this.#absorb(await this.request(this.#base() + '/take', { nodeId, takeId, ...(remove ? { remove } : {}) })); this.#changed('results'); }
   async stopMaking(id: string) { this.#absorb(await this.request(this.#base() + '/stop', { nodeId: id })); this.#changed('results'); }
-  async approve(group: Group, on: boolean) {
-    await this.flush();
-    const made: { approved?: Approval } = await this.request(this.#base() + '/approve', { groupId: group.id, ...(on ? {} : { approve: false }), ...(group.virtual && on ? { nodeIds: group.nodeIds } : {}) });
-    const board = this.board!;
-    if (group.virtual) { board.stages = { ...board.stages }; if (on) board.stages.pictures = made.approved; else delete board.stages.pictures; }
-    else if (made.approved) group.approved = made.approved; else delete group.approved;
-    this.#changed('layout');
-  }
-  async setLine(nodeId: string, index: number, from: number, to: number) {
-    const data: { song?: Song } = await this.request(this.#base() + '/line', { nodeId, index, from, to });
-    if (data?.song && this.board?.songs) { this.board.songs[nodeId] = data.song; this.#changed('layout'); }
-  }
   async keepInLibrary(nodeId: string, on: boolean): Promise<{ already?: boolean }> {
     await this.flush();
     const data = await this.request(this.#base() + '/keep', { nodeId, ...(on ? {} : { keep: false }) });
@@ -367,13 +339,13 @@ export class DirectorBoards {
     return data;
   }
   async assetOf(nodeId: string): Promise<{ assetId?: string; kind?: Kind }> { await this.flush(); return this.request(this.#base() + '/asset', { nodeId }); }
-  /** Unused cards and files: counted first, sent to the Recycle Bin when confirmed. */
-  async countUnused(): Promise<{ cards: number; files: number }> { await this.flush(); return { cards: 0, files: 0, ...(await this.request(this.#base() + '/clear', {})).found }; }
-  async clearUnused(): Promise<{ cards: number; files: number }> {
+  /** Unused takes: counted first, sent to the Recycle Bin when confirmed. */
+  async countUnused(): Promise<{ files: number }> { await this.flush(); return { files: 0, ...(await this.request(this.#base() + '/clear', {})).found }; }
+  async clearUnused(): Promise<{ files: number }> {
     await this.flush();
     const { cleared } = await this.request(this.#base() + '/clear', { confirm: true });
     await this.reread();
-    return { cards: 0, files: 0, ...cleared };
+    return { files: 0, ...cleared };
   }
   async sweepFiles(): Promise<{ removed?: number; bytes?: number }> { await this.flush(); const done = await this.request(this.#base() + '/sweep', {}); await this.reread(); return done; }
   /** The frame rate and frame count of these cards' videos, read from the files. */
@@ -389,10 +361,6 @@ export class DirectorBoards {
   /** A file only another board keeps is copied onto this one. */
   async copyFile(boardId: string, fileId: string): Promise<SavedFile> { await this.flush(); return this.#keepFile(await this.request(this.#base() + '/files', { from: { boardId, fileId } })); }
   #keepFile(saved: SavedFile) { const { fileId, mime, name, size } = saved; this.board!.files[fileId] = { mime, name, size }; return saved; }
-  lipsync(prepare = false): Promise<{ ready?: boolean; state?: string; phase?: string; canPrepare?: boolean; reason?: string; error?: string; downloadGB?: number }> {
-    return this.request('/api/canvas/lipsync', prepare ? { prepare: true } : undefined);
-  }
-
   // --- the AI's requests ---------------------------------------------------
   async readAsks() {
     const id = this.board!.id, data = await this.request(this.#base() + '/asks');
@@ -461,12 +429,11 @@ export class DirectorBoards {
     try {
       const [data, kept] = await Promise.all([this.request('/api/voice/catalog'), this.request('/api/voice/voices')]), row = (item: { id: string; label?: string; name?: string }) => ({ id: item.id, name: item.label || item.name || item.id });
       this.speech = { models: (data.ttsModels || []).map(row), loras: (data.tts?.loras || []).map(row), kept: ((kept.items || []) as { id: string; name: string; referenceText?: string }[]).map((voice, _, all) => ({ id: voice.id, name: all.some(other => other.id !== voice.id && other.name === voice.name) && voice.referenceText ? `${voice.name} · “${voice.referenceText.slice(0, 12).replace(/[\s.,]+$/, '')}…”` : voice.name })) };
-      this.voices = (data.voicePresets || []).filter((row: { ready?: boolean; id?: string }) => row.ready && opaque(row.id)).map((row: { id: string; label?: string; name?: string; title?: string }) => ({ id: row.id, label: row.label || row.name || row.title || row.id }));
       this.#changed('setup');
     } catch { /* a voice card then offers only the default voice */ }
   }
   get signal() { return this.#controller!.signal; }
-  get modelChoices() { return new (this.board?.direct ? NamedChoices : ModelChoices)(this.#options.fetcher); }
+  get modelChoices() { return new NamedChoices(this.#options.fetcher); }
   async readModels(board = this.board!) {
     this.#modelsAt = Date.now();
     await Promise.all((['image', 'edit', 'video', 'music'] as const).map(async kind => {
@@ -489,25 +456,6 @@ export class DirectorBoards {
     }
     return this.#catalogs.get(key)!;
   }
-  /** A character's angle set (their face from one side to the other): asked once per character. */
-  anglesOf(characterId?: string) {
-    if (!characterId) return null;
-    if (!this.#angles.has(characterId)) {
-      this.#angles.set(characterId, null);
-      void this.request('/api/canvas/angles/' + enc(characterId)).then((set: AngleSet) => { if (set?.pictures?.length) { this.#angles.set(characterId, set); this.#changed('setup'); } }, () => {});
-    }
-    return this.#angles.get(characterId) || null;
-  }
-  /** Whether a person was cast for a canvas alone and is not a character of the app yet: asked once. */
-  castHere(characterId?: string) {
-    if (!this.#castHere) {
-      this.#castHere = new Set();
-      void this.request('/api/character-studio/collection').then((data: { state?: { items?: { id: string; canvasId?: string }[] } }) => {
-        this.#castHere = new Set((data.state?.items || []).filter(row => row.canvasId).map(row => row.id)); if (this.#castHere.size) this.#changed('setup');
-      }, () => { this.#castHere = undefined; });
-    }
-    return Boolean(characterId && this.#castHere?.has(characterId));
-  }
   /** Whether a character has a voice of their own: asked once per character. */
   hasVoice(characterId?: string) {
     if (!characterId) return false;
@@ -516,20 +464,5 @@ export class DirectorBoards {
       void (this.#options.fetcher || fetch)(voiceUrl(characterId), { method: 'HEAD' }).then(reply => { if (reply.ok) { this.#ownVoices.set(characterId, true); this.#changed('setup'); } }, () => {});
     }
     return this.#ownVoices.get(characterId)!;
-  }
-  async keepVoice(characterId: string, nodeId: string, text: string) {
-    await this.request(this.#base() + '/own', { characterId, voice: { nodeId, text } });
-    this.#ownVoices.delete(characterId);
-  }
-  /** How many people move in the video a motion card follows: looked at once for each video, before the card is made. */
-  severalMove(video: Card, key: string) {
-    if (!this.#motionLooks.has(key)) {
-      this.#motionLooks.set(key, { loading: true });
-      void this.request(this.#base() + '/source', { nodeId: video.id })
-        .then(found => this.request(`/api/comfy/environments/${enc(found.environmentId)}/motion/look-reference`, { referenceSourceId: found.sourceId }))
-        .then((look: MotionLook) => { this.#motionLooks.set(key, look); this.#changed('setup'); }, () => this.#motionLooks.set(key, { failed: true }));
-    }
-    const look = this.#motionLooks.get(key)!;
-    return Number(look.people) > 1 || (look.badges || []).includes('group');
   }
 }

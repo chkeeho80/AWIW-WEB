@@ -14,15 +14,6 @@ export type Thread = {
   start: Point; end: Point; startWide: number; endWide: number; among: number;
 };
 
-/** A cut hangs from its own stretch of the song, down to whatever stands highest in its column. */
-function fromSong(desk: Desk, fromId: string, toId: string, boxes: Map<string, Box>) {
-  const { view } = desk, card = view.card(fromId)!, song = desk.songOf(card), box = boxes.get(fromId)!, target = boxes.get(toId)!, cuts = song ? view.cutsOf(card) : [], index = cuts.findIndex(cut => cut.id === toId);
-  if (!song || index < 0) return null;
-  const at = cuts[index].at!, until = cuts[index + 1]?.at ?? song.seconds;
-  const top = [...boxes.entries()].filter(([id, row]) => id !== fromId && Math.abs(row.x - target.x) < 4 && row.y >= box.y + box.h && row.y <= target.y).reduce((best, [, row]) => row.y < best.y ? row : best, target);
-  const [x, y, a, b] = [box.x + (at + until) / 2 / song.seconds * box.w, box.y + box.h, top.x + Math.min(top.w / 2, 60), top.y];
-  return { run: [[x, y], [x, y + 34], [a, b - 34], [a, b]] as Bend, end: [top.x + top.w / 2, b] as Point, startWide: (until - at) / song.seconds * box.w, endWide: top.w };
-}
 /** A card right under the one it is made from is joined to it straight down. */
 function straight(a: Box, b: Box) {
   const gap = b.y - (a.y + a.h);
@@ -36,13 +27,8 @@ function upward(a: Box, b: Box, slot: number, among: number, fan: number, turn: 
   const x = a.x + a.w * (turn + 1) / (fan + 1), to = b.x + b.w * (slot + 1) / (among + 1), middle = (a.y + b.y + b.h) / 2;
   return { run: [[x, a.y], [x, middle], [to, middle], [to, b.y + b.h]] as Bend, end: [to, b.y + b.h] as Point, startWide: a.w / fan, endWide: b.w / among };
 }
-/** The part of a card its picture fills: strands leave from it and arrive at it. */
-function pictureOf(desk: Desk, card: Card, box: Box) {
-  // (A card made by hand is all picture, down to the line with its name.)
-  if (desk.board!.direct) return { y: box.y, h: box.w * desk.shape(card) };
-  const shows = ['image', 'video'].includes(card.kind) || card.kind === 'character' && !card.casting;
-  return shows ? { y: box.y + 6, h: Math.min(box.h, (box.w - 12) * desk.shape(card)) } : box;
-}
+/** The part of a card its picture fills, down to the line with its name: strands leave from it and arrive at it. */
+const pictureOf = (desk: Desk, card: Card, box: Box) => ({ y: box.y, h: box.w * desk.shape(card) });
 
 export function threadsOf(desk: Desk): Thread[] {
   const { picked, surface, view } = desk, boxes = surface.boxes(), wires = desk.board!.wires.filter(wire => boxes.has(wire.from) && boxes.has(wire.to)), fan = new Map<string, number>(), feeds = new Map<string, string[]>();
@@ -53,7 +39,7 @@ export function threadsOf(desk: Desk): Thread[] {
   return wires.map(wire => {
     const a = boxes.get(wire.from)!, b = boxes.get(wire.to)!, from = view.card(wire.from)!, hot = wire.id === desk.wire || picked.has(wire.from) || picked.has(wire.to), feed = feeds.get(wire.to)!, among = feed.length, slot = feed.indexOf(wire.from);
     const own = { id: wire.id, from: wire.from, to: wire.to, hot, picked: wire.id === desk.wire, colours: desk.strands.of(desk, from), among };
-    const down = fromSong(desk, wire.from, wire.to, boxes) || straight(a, b), up = down ? null : goes.has(wire.from) && planned.has(wire.to) ? upward(a, b, feed.filter(id => goes.has(id)).sort((p, q) => boxes.get(p)!.x - boxes.get(q)!.x).indexOf(wire.from), feed.length, goes.get(wire.from)!.length, goes.get(wire.from)!.indexOf(wire.to)) : null;
+    const down = straight(a, b), up = down ? null : goes.has(wire.from) && planned.has(wire.to) ? upward(a, b, feed.filter(id => goes.has(id)).sort((p, q) => boxes.get(p)!.x - boxes.get(q)!.x).indexOf(wire.from), feed.length, goes.get(wire.from)!.length, goes.get(wire.from)!.indexOf(wire.to)) : null;
     if (up) return { ...own, ...up, down: true, faint: false, start: up.run[0] };
     if (down) return { ...own, ...down, down: true, faint: false, start: down.run[0] };
     // What goes into one card comes in side by side, from the top in the order it stands on the board.
@@ -76,10 +62,10 @@ export const wireLines = (desk: Desk, threads: Thread[]) => [...threads.map(({ i
 
 /** A picked joining card shows the order it joins its videos in, by each video. */
 function joinOrder(desk: Desk) {
-  const { view, surface } = desk, joining = desk.pickedCards.filter(card => card.kind === 'video' && card.mode === 'join' && !Number.isFinite(card.at));
+  const { view, surface } = desk, joining = desk.pickedCards.filter(card => card.kind === 'video' && card.mode === 'join');
   if (joining.length !== 1) return '';
   const size = surface.unzoom, r = 11 * size, boxes = surface.boxes();
-  return view.inputs(joining[0]).filter(card => card.kind === 'video' && boxes.has(card.id) && view.live(card) && desk.media(card)).map((card, index) => {
+  return view.inputs(joining[0]).filter(card => card.kind === 'video' && boxes.has(card.id) && desk.media(card)).map((card, index) => {
     const [x, y] = outOf(boxes.get(card.id)!);
     return svg`<g class="order" transform="translate(${x + r + 4} ${y - r - 4})"><circle r=${r}/><text transform="scale(${size})" dy="4.2">${index + 1}</text></g>`;
   });

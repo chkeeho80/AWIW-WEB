@@ -183,15 +183,3 @@ export async function measureSong({ ffmpegPath, input, folder, lyrics = '', alig
   return song;
 }
 
-// A song with videos cut to it is laid out as a timeline: the song card is stretched to its length and every cut's cards
-// stand right under the stretch of the song they belong to. `cuts`: [{ at, seconds }] sorted by at. Returns how many
-// pixels a second takes and, for each cut, where its column begins (relative to the left edge of the song card) and
-// which lane it stands in when two cuts are too short to stand side by side.
-export const SONG_LAYOUT = Object.freeze({ column: 400, minScale: 24, maxScale: 110, minWidth: 900, maxWidth: 30000 });
-export function layoutSong(seconds, cuts) {
-  const slots = cuts.map((cut, index) => (cuts[index + 1] ? cuts[index + 1].at : Math.max(seconds, cut.at + 2)) - cut.at).filter(slot => slot > 0.2), shortest = slots.length ? Math.min(...slots) : seconds;
-  let scale = Math.max(SONG_LAYOUT.minScale, Math.min(SONG_LAYOUT.maxScale, SONG_LAYOUT.column / shortest));
-  scale = Math.max(SONG_LAYOUT.minWidth / seconds, Math.min(SONG_LAYOUT.maxWidth / seconds, scale));
-  const ends = [], columns = cuts.map(cut => { const x = Math.round(cut.at * scale); let lane = ends.findIndex(end => x >= end); if (lane < 0) lane = ends.length; ends[lane] = x + SONG_LAYOUT.column; return { x, lane }; });
-  return { scale, width: Math.round(seconds * scale), columns };
-}

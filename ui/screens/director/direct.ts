@@ -31,7 +31,7 @@ export const shapeOf = (settings: Settings) => start.shapeOf(settings);
 
 /** The size it will come out in: as asked, or as the picture it changes (the models keep that one's shape). */
 export function plannedSize(desk: Desk, card: Card): Size | null {
-  const { settings } = card, kind = kindOf(card); if (kind === 'song') return [100, 74]; if (isSound(card)) return [100, 46]; if (kind === 'person') return [FACE_SIZE.width, FACE_SIZE.height];
+  const { settings } = card, kind = kindOf(card); if (kind === 'song') return [100, 74]; if (isSound(card)) return [100, 46]; if (card.kind === 'text') return [4, 5]; if (kind === 'person') return [FACE_SIZE.width, FACE_SIZE.height];
   if (kind === 'join') { const first = materials(desk.board!, card).find(row => row.role === 'clip')?.card; return first ? sizeSeen(desk, first) || plannedSize(desk, first) : null; }
   if (!settings) return null;
   if (card.kind === 'video') {
@@ -55,7 +55,7 @@ export const goesIn = (board: Board, from: Card, to: Card) => Boolean(roleFor(bo
 /** Something is wired in: another model makes it, from what is there. */
 export const fromPictures = (board: Board, card: Card) => card.kind === 'image' && materials(board, card).length > 0;
 
-const flat = (card: Card, settings: Settings): Card => ({ ...card, recipeId: settings.recipeId, modelName: settings.modelName || undefined, steps: settings.generation?.steps, cfg: settings.generation?.cfg, editEngine: settings.editEngine || EDITOR });
+const flat = (card: Card, settings: Settings) => ({ ...card, recipeId: settings.recipeId, modelName: settings.modelName || undefined, steps: settings.generation?.steps, cfg: settings.generation?.cfg, editEngine: settings.editEngine || EDITOR });
 /** The stretch of what a card shows that is used, in frames; none: all of it. */
 export const useOf = (board: Board, card: Card) => shownTake(board, card.id)?.use || (board.takes?.[card.id]?.length ? undefined : card.use);
 const rolesIn = (board: Board, card: Card) => materials(board, card).map(row => row.role);

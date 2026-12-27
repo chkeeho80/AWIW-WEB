@@ -7,7 +7,7 @@ import { getLocale } from '../shared/i18n.js';
 import { standaloneCard, cardChoices, cardSetting, cardValue } from '../shared/reminique-director-fields.js';
 import { shapeOf, sizeFor } from '../shared/canvas-direct-start.js';
 
-// A card made by hand keeps its words, length and exact size in its settings.
+// A card keeps its words, length and exact size in its settings.
 const property=field=>field==='shape'?'ratio':'seconds';
 const wordsOf=node=>cardChoices(node).prompt||'';
 const keptIn=(node,field)=>node.settings&&field==='shape'?shapeOf(node.settings):cardChoices(node)[property(field)];
@@ -58,18 +58,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     pending.clear();
     return controlHeaders(tokens);
   }
-  // Called before the native change handler. Protect a touched control
-  // even when the change was made programmatically, but never learn it.
-  function change(event){
-    const node=selected(),target=event.target,key=target.dataset.dcField;
-    if(!node)return;
-    cancel();
-    if(key!=='seconds'&&key!=='ratio')return;
-    const value=cardValue({kind:node.kind,ratio:target.value,seconds:Number(target.value)},key==='ratio'?'shape':'seconds');
-    const bar=target.closest?.('[data-dc-bar]');
-    choose(node,key==='ratio'?'shape':'seconds',value,event.isTrusted&&!target.disabled,()=>bar?.querySelector('[data-dc-prompt]'));
-  }
-  // The same for a card made by hand: what the person is about to put in its settings.
+  // What the person is about to put in a card's settings.
   function chosen(node,values){
     const next={...node,settings:{...node.settings,...values}};
     for(const field of ['shape','seconds']){
@@ -112,7 +101,7 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     if(!suggestionsVisible(win))return;
     const controller=new AbortController();
     watchSuggestions(win,controller.signal,cancel);
-    const job=active={win,controller,node,board:board(),prompt,draft,target,bar:target.closest('[data-dc-bar]')};
+    const job=active={win,controller,node,board:board(),prompt,draft,target};
     job.timer=setTimeout(()=>refresh(job),650);
   }
   async function refresh(job,confirm){
@@ -141,8 +130,6 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
       job.strip=suggestion(job,data.offer);
     }else cancel();
     if(apply.length){
-      const focused=target.ownerDocument.activeElement===target;
-      const start=target.selectionStart,end=target.selectionEnd;
       checkpoint();
       const directions=apply.filter(c=>isExpression(c.field));
       if(directions.length)put(node,{prompt:withExpression(node.kind,job.prompt,directions)});
@@ -154,13 +141,6 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
       }
       touch();
       paint();
-      // The bar is rebuilt when the ratio or length changes.
-      if(focused&&job.bar){
-        const next=job.bar.querySelector('[data-dc-prompt]');
-        next?.focus({preventScroll:true});
-        next?.setSelectionRange(start,end);
-        job.target=next;
-      }
     }else if(job.strip&&active===job)paint();
   }
   function suggestion(job,offer){
@@ -201,11 +181,5 @@ export function createDirectorRecall({board,selected,request,checkpoint,touch,pa
     if(active.node!==node||!current(active))return void cancel();
     return active.strip;
   }
-  function render(bar,node){
-    const row=strip(node);
-    if(!active)return;
-    active.bar=bar;
-    if(row&&!bar.contains(row))bar.querySelector('.dc-opts')?.before(row);
-  }
-  return {fresh,input,change,chosen,render,strip,cancel,reset,take};
+  return {fresh,input,chosen,strip,cancel,reset,take};
 }

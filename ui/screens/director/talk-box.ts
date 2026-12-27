@@ -7,17 +7,16 @@ import { aiName } from '../../data/director-ai.ts';
 import { assetUrl } from '../../data/director-board.ts';
 import type { Ask, Size } from '../../data/director-types.ts';
 import { base } from '../../parts/base.ts';
-import { askStyles, doingOf, etaOf, leaveOf, restOf } from './asking.ts';
+import { askStyles, doingOf, etaOf, leaveOf } from './asking.ts';
 import { ICON } from './icons.ts';
 import { deskStyles, Floating, panelStyles } from './part.ts';
 import type { Point } from './surface.ts';
-import { isBusy, PRESETS, TALK_WIDTH } from './talk.ts';
+import { isBusy, TALK_WIDTH } from './talk.ts';
 import { tr } from './words.ts';
 import './since.ts';
 
-const DEPTHS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], STATES = ['done', 'failed', 'earlier', 'queued', 'running'];
-const MARKS: Record<string, string> = { done: '✓', failed: '✕', earlier: '↧' };
-const OPS = ['add', 'group', 'set', 'remove', 'wire', 'unwire', 'take', 'aside', 'line'];
+const DEPTHS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'], STATES = ['done', 'failed', 'queued', 'running'];
+const MARKS: Record<string, string> = { done: '✓', failed: '✕' };
 
 class CanvasTalkBox extends Floating {
   static styles = [base, deskStyles, panelStyles, askStyles, css`
@@ -52,7 +51,6 @@ class CanvasTalkBox extends Floating {
     .form textarea { width: 100%; min-height: 56px; max-height: 160px; padding: 8px 10px; resize: none; border: 1px solid var(--canvas-line); border-radius: var(--radius-12); background: transparent; font-size: var(--font-size-14); line-height: 1.55; field-sizing: content; }
     .form .row { flex-wrap: nowrap; }
     .form .select { max-width: 112px; height: 28px; padding: 0 6px; font-size: var(--font-size-12); }
-    .form .ways .select { max-width: 150px; }
     .select option { background: var(--canvas-panel); }
   `];
   #opened: unknown = null;
@@ -73,7 +71,7 @@ class CanvasTalkBox extends Floating {
     // Where it does not hide what it brings: with the cards it is about, or left of the spot it was asked at.
     const cards = [...surface.boxes(box.cardIds).values()];
     if (cards.length) return surface.dock(cards, size);
-    const [x, y] = box.at ? surface.toScreen(...box.at) : [surface.width / 2 + size[0] / 2 + 24, surface.free / 3];
+    const [x, y] = box.at ? surface.toScreen(...box.at) : [surface.width / 2 + size[0] / 2 + 24, surface.height / 3];
     return surface.keepInside(x - size[0] - 24, y, size);
   }
   get #field() { return this.renderRoot.querySelector<HTMLTextAreaElement>('.form textarea'); }
@@ -89,43 +87,32 @@ class CanvasTalkBox extends Floating {
     const { view } = this.desk;
     if (!record?.cards?.length && !record?.notDone?.length) return '';
     return html`<div class="found record"><p>${tr('recordLabel')}</p><ul>${(record.cards || []).map(row => {
-      const card = view.card(row.id), now = card && view.result(card), state = now ? now.earlier ? 'earlier' : now.status : row.state, off = now?.check?.ok === false ? now.check.note || row.off : row.off;
-      return html`<li class=${off || state === 'failed' ? 'off' : ''}>${off && state === 'done' ? '⚠' : MARKS[state] || '…'} ${row.title} · ${tr('recordState_' + (STATES.includes(state) ? state : 'none'))}${off ? ` — ${off}` : ''}${row.againFor?.length ? ` — ${tr('recordAgain', { from: row.againFor.join(', ') })}` : ''}</li>`;
+      const card = view.card(row.id), state = card && view.result(card)?.status || row.state;
+      return html`<li class=${state === 'failed' ? 'off' : ''}>${MARKS[state] || '…'} ${row.title} · ${tr('recordState_' + (STATES.includes(state) ? state : 'none'))}</li>`;
     })}${(record.notDone || []).map(miss => html`<li class="off">⚠ ${tr('recordNotDone', { title: miss.title, keys: miss.keys.join(', ') })}</li>`)}</ul></div>`;
-  }
-  /** What it found when it looked: the plan it corrected before laying it out, and each card it was shown. */
-  #found({ fixed = [], checks = [] }: Ask) {
-    const off = checks.filter(row => !row.ok);
-    return html`${fixed.length ? html`<div class="found"><p>${tr('aiFixed')}</p><ul>${fixed.map(row => html`<li>${row}</li>`)}</ul></div>` : ''}
-      ${checks.length ? html`<div class="found"><p>${tr('aiChecked', { count: checks.length, off: off.length })}</p><ul>${off.map(row => html`<li class="off">${row.title || '—'}${row.note ? ' — ' + row.note : ''}</li>`)}</ul></div>` : ''}`;
   }
   #ended(item: Ask) {
     const { desk } = this, { talk } = desk, fresh = talk.freshOf(item).length, say = (text?: string, cls = 'say') => text ? html`<p class=${cls}>${text}</p>` : '';
-    const why = (item.why || []).slice(0, 6).map(row => tr('aiWhy_' + (row.code || 'unknown'), { op: OPS.includes(row.op || '') ? tr('aiWhyOp_' + row.op) : row.op || '', what: row.what ? `'${row.what}'` : '' }).trim()).join(' · ');
     const by = [aiName(item.provider), item.model, item.took ? tr('aiTook', { seconds: item.took }) : ''].filter(Boolean).join(' · '), again = () => { talk.box!.text = item.text; desk.paint(); this.#field?.focus(); };
     const act = (label: string, does: () => void, values?: object) => html`<button type="button" class="btn small" @click=${does}>${tr(label, { ...values })}</button>`;
-    return html`${this.#record(item)}${this.#found(item)}${item.status === 'stopped' ? say(tr('aiStopped'), 'soft') : say(item.error || (item.status === 'failed' ? tr('aiFailed') : ''), 'say bad')}
-      ${item.skipped ? say([tr('aiSkipped', { count: item.skipped }), why].filter(Boolean).join(' '), 'soft') : ''}
+    return html`${this.#record(item)}${item.status === 'stopped' ? say(tr('aiStopped'), 'soft') : say(item.error || (item.status === 'failed' ? tr('aiFailed') : ''), 'say bad')}
       ${item.looked ? say(tr(item.found ? 'aiLooked' : 'aiLookedNone', { count: item.found, words: (item.searched || []).map(word => `“${word}”`).join(', ') }), 'soft') : ''}
       ${item.offer?.length ? html`<div class="offer">${item.offer.map(row => html`<button type="button" title=${row.name || ''} @click=${() => desk.go(talk.use(row.assetId))}>${row.kind === 'audio' ? html`<span class="heard">${ICON.audio}<span class="cut">${row.name || tr('audio')}</span></span>` : html`<img src=${assetUrl(row.assetId, 'thumbnail')} alt=${row.name || ''} loading="lazy">`}<em>${tr('aiUse')}</em></button>`)}</div>` : ''}
       <div class="row">${fresh ? act('aiShow', () => talk.showFresh(item), { count: fresh }) : ''}${item.changed?.some(row => desk.view.card(row.id)) ? act('aiRestore', () => talk.restore(item)) : ''}${item.status === 'done' ? '' : act('aiAgain', again)}<span class="by">${by}</span></div>`;
   }
   #turn(item: Ask) {
-    const { desk } = this, busy = isBusy(item), rest = busy || item.status === 'waiting' ? null : desk.talk.paused();
+    const { desk } = this, busy = isBusy(item);
     return html`<div class="turn"><p class="mine">${item.text}</p>${item.say ? html`<p class="say">${item.say}</p>` : ''}
-      ${busy ? html`${this.#found(item)}${etaOf(item)}<div class="wait"><span class="spin"></span><span>${doingOf(item)} · <awiw-canvas-since .from=${item.at}></awiw-canvas-since></span><button type="button" class="btn small" @click=${() => desk.go(desk.boards.answerAsk(item.id, false))}>${tr('aiStop')}</button></div>`
-        : item.status === 'waiting' ? leaveOf(desk, item) : this.#ended(item)}
-      ${rest?.item.id === item.id ? restOf(desk, rest) : ''}</div>`;
+      ${busy ? html`${etaOf(item)}<div class="wait"><span class="spin"></span><span>${doingOf(item)} · <awiw-canvas-since .from=${item.at}></awiw-canvas-since></span><button type="button" class="btn small" @click=${() => desk.go(desk.boards.answerAsk(item.id, false))}>${tr('aiStop')}</button></div>`
+        : item.status === 'waiting' ? leaveOf(desk, item) : this.#ended(item)}</div>`;
   }
   #choose(what: 'provider' | 'model' | 'depth', label: string, rows: [string, string][], now?: string) {
     const { desk } = this;
     return html`<select class="select" aria-label=${tr(label)} title=${tr(label)} .value=${live(now || '')} @change=${(event: Event) => { desk.ai.choose(what, (event.target as HTMLSelectElement).value); desk.paint(); }}>${rows.map(([id, name]) => html`<option value=${id} ?selected=${id === now}>${name}</option>`)}</select>`;
   }
   #form() {
-    const { ai, talk } = this.desk, box = talk.box!, way = PRESETS[box.preset], { providers, provider, model, depth } = ai;
-    const option = (key: 'seconds' | 'ratio', label: string, rows: [number | string, string][]) => html`<select class="select" aria-label=${tr(label)} @change=${(event: Event) => { const { value } = event.target as HTMLSelectElement; Object.assign(box.options, { [key]: key === 'seconds' ? Number(value) : value }); }}>${rows.map(([value, name]) => html`<option value=${value} ?selected=${value === box.options[key]}>${tr(name)}</option>`)}</select>`;
-    return html`<div class="form">${way ? html`<p class="note">${tr(way.note)}</p><div class="row ways">${option('seconds', 'length', way.lengths)}${option('ratio', 'ratio', [['16:9', 'filmWide'], ['9:16', 'filmTall'], ['1:1', 'filmSquare']])}</div>` : ''}
-      <textarea rows=${way ? 4 : 2} maxlength="4000" placeholder=${box.group ? tr('reviseAsk', { name: this.desk.groupName(box.group) }) : tr(way ? way.ask : box.cardIds.length ? 'aiAskCard' : 'aiAskNew')} .value=${live(box.text)}
+    const { ai, talk } = this.desk, box = talk.box!, { providers, provider, model, depth } = ai;
+    return html`<div class="form"><textarea rows="2" maxlength="4000" placeholder=${tr(box.cardIds.length ? 'aiAskCard' : 'aiAskNew')} .value=${live(box.text)}
         @input=${(event: Event) => { box.text = (event.target as HTMLTextAreaElement).value; }} @keydown=${this.#keys}></textarea>
       ${!providers ? html`<p class="note">${tr('aiLooking')}</p>` : !provider || !model ? html`<p class="note bad">${tr('aiNone')}</p>` : html`<div class="row">
         ${this.#choose('provider', 'aiWhich', providers.map(row => [row.id, aiName(row.id) + (row.id === 'claude' ? ' · ' + tr('aiRecommended') : '')]), provider.id)}
@@ -137,7 +124,7 @@ class CanvasTalkBox extends Floating {
     const { desk } = this, { box } = desk.talk;
     if (!desk.board || !box) return '';
     const cards = desk.view.cards(box.cardIds), name = cards.length ? desk.view.titleOf(cards[0]) : '', turns = desk.talk.turns();
-    return html`<header>${ICON.ai}<b class="cut">${box.preset ? tr(PRESETS[box.preset].name) : !cards.length ? tr('aiWhomNone') : cards.length === 1 ? name : tr('aiWhomMany', { name, count: cards.length - 1 })}</b>
+    return html`<header>${ICON.ai}<b class="cut">${!cards.length ? tr('aiWhomNone') : cards.length === 1 ? name : tr('aiWhomMany', { name, count: cards.length - 1 })}</b>
         <button type="button" class="btn plain square" title=${tr('aiClose')} aria-label=${tr('aiClose')} @click=${this.#close}>${ICON.close}</button></header>
       ${turns.length ? html`<div class="thread">${repeat(turns, item => item.id, item => this.#turn(item))}</div>` : ''}${this.#form()}`;
   }

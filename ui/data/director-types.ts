@@ -1,27 +1,14 @@
 // What a Director board is, as the server keeps it. The layout (cards, wires, groups) is the person's; results come from the server.
 export type Kind = 'text' | 'image' | 'video' | 'audio' | 'character';
 export type Size = [number, number];
-export type Lora = { name: string; strength: number };
-export type JoinSound = {
-  levels?: Record<string, number>; duck?: boolean; beds?: Bed[]; seams?: Record<string, 'j' | 'l'>;
-  music?: { cardId: string; from?: string; fromAt?: number; to?: string; toAt?: number; fadeIn?: number; fadeOut?: number; start?: number };
-};
-export type Bed = { cardId: string; name?: string; from?: string; to?: string };
 export type Card = {
-  id: string; kind: Kind; title: string; x: number; y: number; w: number; mh?: number; size?: Size;
-  text?: string; prompt?: string; intent?: string; lyrics?: string; wear?: string; ratio?: string; mode?: string; seconds?: number;
-  at?: number; sing?: boolean; start?: boolean; hold?: boolean; ends?: boolean; carry?: boolean; close?: boolean; cut?: unknown; hand?: boolean;
+  id: string; kind: Kind; title: string; x: number; y: number; w: number; size?: Size; mode?: string;
+  /** A note's words; what a card is there for; what is known of a person. */
+  text?: string; intent?: string; about?: string; wear?: string;
   fileId?: string; assetId?: string; characterId?: string; pictures?: { assetId: string; view: string }[];
-  casting?: boolean; spread?: boolean; models?: string[]; inherit?: boolean; view?: string;
-  recipeId?: string; modelName?: string; steps?: number; cfg?: number; picked?: Record<string, string>; editEngine?: string; videoModel?: string; via?: 'image' | 'reference'; loras?: Lora[]; voiceId?: string;
-  engine?: 'swap'; pace?: 'fast'; begin?: number; skip?: number; keep?: number; move?: string; mute?: boolean; tight?: boolean;
-  about?: string; titled?: boolean; subtitled?: boolean; captionAt?: string; sound?: JoinSound;
-  /** A video kept for its sound alone, laid under the cuts it names ("C1-C5"). */
-  ambience?: boolean; cuts?: string;
-  /** A picture of one thing, or of clothes someone wears: not one a cut begins on. */
-  prop?: boolean; worn?: boolean;
-} & Direct;
-/** What a card made by hand keeps: the values it is made with (as Create has them), what is ticked to be minded, and a held seed. */
+  settings?: Settings; care?: string[]; ownCare?: string[]; lock?: boolean; use?: Use;
+};
+/** What a card keeps: the values it is made with (as Create has them), what is ticked to be minded, and a held seed. */
 export type Settings = {
   prompt?: string; negativePrompt?: string; recipeId?: string; modelName?: string; clipName1?: string; clipName2?: string; vaeName?: string; width?: number; height?: number; resize?: boolean; editEngine?: string; editSteps?: number;
   /** A video's: its length in seconds, its seed and steps, a model kept under a name, the quick way, its own sound, and where in its song it begins. */
@@ -36,8 +23,7 @@ export type Settings = {
 };
 /** The stretch of a video or a sound that is used, in frames: from this one, up to that one. */
 export type Use = [number, number];
-type Direct = { settings?: Settings; care?: string[]; ownCare?: string[]; lock?: boolean; use?: Use };
-/** One thing such a card made, with all it was made with. */
+/** One thing a card made, with all it was made with. */
 export type Take = {
   id: string; kind: Kind; promptId: string; index: number; fileId?: string; size?: Size; frames?: number; fps?: number; seconds?: number; use?: Use; settings: Settings; care?: string[]; ownCare?: string[]; sent?: string; did?: string; of?: string;
   inputs?: { role: Role; from: string; key: string }[]; at?: string; took?: number;
@@ -60,34 +46,14 @@ export type Wire = {
 };
 /** What is known of a video or a sound as it is: its frames and length, and how loud it is. */
 export type Facts = { fps?: number; frames?: number; seconds?: number; loud?: number };
-export type Approval = { at?: string; changed?: boolean };
-export type Group = { id: string; name: string; nodeIds: string[]; folded?: boolean; approved?: Approval | null; virtual?: boolean };
-type FaceRow = { name?: string; score?: number; angle?: number; far?: boolean };
-type Drawn = { name: string; look?: string; lookFile?: string; angle?: number; characterId?: string; file?: string; assetId?: string; madeAt?: string };
-export type Step = { label?: string; fileId?: string; assetId?: string; promptId?: string; index?: number };
-type Candidate = { assetId: string; model?: string };
+export type Group = { id: string; name: string; nodeIds: string[]; folded?: boolean };
 export type Result = {
-  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'room'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number;
-  at?: string; placedAt?: string; earlier?: boolean; seconds?: number; took?: number; takes?: number; cut?: boolean;
-  check?: { ok: boolean; note?: string; sees?: string; by?: string };
-  sound?: { ok?: boolean; expected?: string; heard?: string; issue?: string; beds?: unknown };
-  face?: FaceRow & { front?: number; people?: FaceRow[] };
-  engine?: { model?: string; preset?: string; steps?: number; perStepSec?: number; slow?: boolean; slowRetried?: boolean; dynamicVram?: boolean; frames?: number };
-  steps?: Step[]; drawnFrom?: Drawn[]; sent?: Sent; retook?: (string | string[])[]; passedOver?: string[]; faceLaugh?: string[]; faceUnsure?: string[];
-  lipsync?: boolean; lead?: number; startOff?: number; flicker?: number; againLost?: boolean; sungAt?: number; toSong?: boolean; inputs?: string[];
-  candidates?: Candidate[]; view?: { assetId: string }; views?: string[]; viewing?: boolean; review?: string[]; scores?: Record<string, number[]>;
-  spans?: Laid[]; joined?: unknown[];
-};
-/** Where a cut lies in the joined film, and what of its video was left out before and after. */
-type Laid = { id: string; at: number; seconds: number; before: number; after: number; keep?: number | null; skip?: number | null };
-type Sent = {
-  pictures?: number; things?: number; people?: { name: string; views?: string[]; clothes?: string }[];
-  left?: { name?: string; what?: string; pictures?: number }[];
+  status: 'queued' | 'running' | 'done' | 'failed'; error?: string; takeId?: string; startedAt?: string; doing?: 'words' | 'room'; of?: number; build?: string; kind?: Kind; fileId?: string; promptId?: string; index?: number; took?: number;
 };
 type SongLine = { from: number; to: number; text: string; about?: boolean };
 export type Song = {
   seconds: number; bpm?: number; bars?: number[]; wave?: number[]; parts?: { from: number; to: number; name: string }[];
-  lines?: SongLine[]; timing?: string; notSung?: string[]; unheard?: boolean;
+  lines?: SongLine[]; timing?: string; unheard?: boolean;
 };
 export type BoardFile = { mime: string; name?: string; size?: Size };
 /** What a short is made of besides its cuts; `card`: one the person brought is it. */
@@ -108,27 +74,24 @@ export type Short = {
 export type BoardState = { active?: { nodeId: string; startedAt: string } | null; queued?: string[]; short?: { step: 'songs' | 'measure' | 'words' | 'looks' | 'make' | 'again'; nodeId: string } | null };
 export type Board = {
   id: string; name: string; environmentId: string; revision: number; layoutRevision: number;
-  /** Its cards are made by hand (open-card.ts): every take stays in its card; `shown` says which one it shows. */
   short?: Short;
-  direct?: boolean; takes?: Record<string, Take[]>; shown?: Record<string, string>;
-  preset?: { id: string; gated?: boolean; options?: { way?: string; ratio?: string; seconds?: number } } | null;
-  story?: { storyId: string; sceneId: string } | null; limits?: { cards?: number }; stages?: { pictures?: Approval | null };
+  /** Every take stays in its card; `shown` says which one it shows. */
+  takes?: Record<string, Take[]>; shown?: Record<string, string>;
+  limits?: { cards?: number };
   nodes: Card[]; wires: Wire[]; groups: Group[]; results: Record<string, Result>; state?: BoardState;
   files: Record<string, BoardFile>; songs?: Record<string, Song>; kept?: Record<string, unknown>; asks?: Ask[];
 };
 export type BoardRow = {
   id: string; name: string; environmentId?: string; cards?: number; createdAt?: string; updatedAt?: string;
-  film?: { fileId: string } | null; preset?: string | null;
 };
-type RecordCard = { id: string; title: string; state: string; off?: string; againFor?: string[] };
+type RecordCard = { id: string; title: string; state: string };
 export type Ask = {
   id: string; at: string; status: string; text: string; say?: string; error?: string; provider?: string; model?: string; reasoning?: string; took?: number;
   cardIds: string[]; added?: string[]; made?: string[]; changed?: { id: string; was?: Record<string, unknown> }[]; preset?: string; pick?: number; others?: boolean;
   record?: { cards?: RecordCard[]; notDone?: { title: string; keys: string[] }[] };
-  wants?: { op: string; title?: string; from?: string; to?: string }[]; fixed?: string[]; checks?: { ok: boolean; title?: string; note?: string }[];
-  watching?: string[]; skipped?: number; why?: { code?: string; op?: string; what?: string }[]; looked?: boolean; found?: number; searched?: string[];
-  offer?: { assetId: string; name?: string; kind?: string }[]; stuck?: string[]; another?: Record<string, { how?: string }[]>; [key: string]: unknown;
+  wants?: { op: string; title?: string; from?: string; to?: string }[];
+  watching?: string[]; looked?: boolean; found?: number; searched?: string[];
+  offer?: { assetId: string; name?: string; kind?: string }[];
 };
-export type AngleSet = { madeAt?: string; pictures: { file: string; target: number }[] };
 /** What a card shows: what it made, a file put into it, or something from the library. */
 export type Shown = { kind: Kind; url: string; key: string; thumb?: string; size?: Size };

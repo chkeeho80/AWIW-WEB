@@ -4,8 +4,6 @@
 // the app's own transcriber and held against the line the card asked for).
 import { runFfmpeg, probeClip } from './director-canvas-join.mjs';
 import { fail } from './app-error.mjs';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import { SAYS, lineLanguage } from '../shared/spoken-lines.js';
 
 // The model renders on its own frame lattice; the shot is trimmed back to its
@@ -77,13 +75,6 @@ export async function frameStrip(ffmpegPath, input, output, { side = 512, span =
   await runFfmpeg(ffmpegPath, ['-y', ...moments.flatMap(time => ['-ss', time, '-i', input]), '-filter_complex', `${[0, 1, 2, 3, 4, 5].map(scale).join(';')};${grid}`, '-map', '[out]', '-frames:v', '1', '-q:v', '4', output], { signal });
   return { seconds, wide };
 }
-// Moments of a video at full size, one picture each: at these parts of its length (0 to 1). For close-ups of what a strip shows small.
-export async function framesAt(ffmpegPath, input, folder, parts, { signal } = {}) {
-  const { seconds } = await probeClip(ffmpegPath, input, { signal }), out = [];
-  for (const [index, part] of parts.entries()) { const time = Math.max(0.05, Math.min(seconds - 0.1, seconds * part)), output = join(folder, `at-${index}.png`);
-    await runFfmpeg(ffmpegPath, ['-y', '-ss', time.toFixed(2), '-i', input, '-frames:v', '1', output], { signal }); out.push({ time: Math.round(time * 10) / 10, bytes: await readFile(output) }); }
-  return out;
-}
 // The sound of a video as the transcriber takes it: one channel, 16 kHz.
 export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfmpeg(ffmpegPath, ['-y', '-i', input, '-vn', '-ac', '1', '-ar', '16000', output], { signal });
 
@@ -93,25 +84,9 @@ export const soundtrack = (ffmpegPath, input, output, { signal } = {}) => runFfm
 export function spokenLines(prompt) { const lines = []; for (const match of String(prompt || '').matchAll(SAYS)) lines.push(match[1].trim()); return lines.filter(Boolean); }
 // The same words with each line written the way the video model reads speech: the speaker marked (S1) and the
 // line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
-// Who says each line, as a place in `names` (the people of the card, in their order): the first of them named in the
-// sentence the line is spoken in, else in the sentence before it, and so on back; with no name found, whoever spoke last.
-// ('Leo leans in and asks Jihu: "..."' is Leo's line; 'Jihu looks away. He says: "..."' is Jihu's.)
-export function lineSpeakers(prompt, names = []) { const text = String(prompt || ''), low = text.toLowerCase(), known = names.map(name => /^[A-Za-z][A-Za-z0-9 .'-]*$/.test(name || '') ? name.toLowerCase() : ''), out = []; let last = 0;
-  for (const match of text.matchAll(SAYS)) { const end = match.index + match[0].search(/["“]/); let from = end, who = -1;
-    while (who < 0 && from > 0) { const cut = Math.max(low.lastIndexOf('. ', from - 2), low.lastIndexOf('" ', from - 2), low.lastIndexOf('” ', from - 2), low.lastIndexOf('\n', from - 2)), begin = cut < 0 ? 0 : cut + 1, part = low.slice(begin, from); let at = Infinity;
-      known.forEach((name, index) => { if (!name) return; const found = part.search(new RegExp('\\b' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b')); if (found >= 0 && found < at) { at = found; who = index; } }); from = begin; }
-    if (who < 0) who = last; out.push(who); last = who; }
-  return out; }
-// The same words with each line written the way the video model reads speech: the speaker marked (S1) and the
-// line between <d> tags with its language. ('He says in Korean: "..."' becomes 'He (S1) says in Korean: <d>[Korean] ...</d>')
 // `tags` numbers the speaker of each line in turn when more than one person speaks: (S1), (S2).
 export const nativeLines = (prompt, tags = []) => { let at = 0; return String(prompt || '').replace(SAYS, (whole, line) => `(S${tags[at++] || 1}) ${whole.slice(0, whole.search(/["“]/)).trimEnd()} <d>[${lineLanguage(line)}] ${line.trim()}</d>`); };
 const letters = value => String(value || '').replace(/[^\p{L}\p{N}]/gu, '').length;
-// How long a line takes to say, roughly, and how long its video should then be: the model starts speaking a
-// little into the shot, and a video much longer than its line is filled with speech nobody wrote.
-export const lineSeconds = text => { const count = letters(text); return /[가-힯぀-ヿ一-鿿]/.test(text) ? count / 3.5 : count / 13; };
-// A video whose line leaves this many seconds over is one the model tends to fill with words of its own.
-export const lineSlack = (prompt, seconds) => { const lines = spokenLines(prompt); return lines.length ? seconds - lines.reduce((sum, line) => sum + lineSeconds(line), 0) : 0; };
 
 // What was heard against what was asked. `heard` null: nothing could be transcribed, so nothing is judged.
 export function judgeSound({ lines = [], heard = null }) {
@@ -120,8 +95,6 @@ export function judgeSound({ lines = [], heard = null }) {
   if (expected) { const match = speechMatch(expected, heard); return { ok: speechMatches(expected, heard), heard: said, expected, match, ...(speechMatches(expected, heard) ? {} : { issue: letters(heard) ? 'words' : 'silent' }) }; }
   return letters(heard) > 3 ? { ok: false, heard: said, issue: 'unexpected-speech' } : { ok: true, heard: said };
 }
-// Of several takes, the one whose sound is closest to what was asked.
-export const soundScore = sound => !sound ? 0.5 : sound.ok ? 2 : sound.issue === 'unexpected-speech' ? 1 / (1 + letters(sound.heard)) : sound.match || 0;
 
 // The words a video model is told about speech. A model that is not told who speaks makes voices up.
 export function speechRule(prompt, { voice = false, speakers = 1 } = {}) {
@@ -134,24 +107,3 @@ export function speechRule(prompt, { voice = false, speakers = 1 } = {}) {
   return 'Nobody speaks in this video; mouths stay closed. Sound: the natural sound of this place and of what moves, no voices, no music.';
 }
 
-// How far the first moment of a video is from the picture it was given to begin on. Both are brought down to 32 by 18
-// in grey and held against each other: 0 is the same picture, a few hundredths is that picture as a video shows it,
-// and from about a tenth it is another view. Null when either cannot be read.
-export const START_OFF = 0.06;
-// Flicker: the brightness of a large part of the picture going up and straight down again from one frame to the next.
-// Stills of a video do not show it. Each quarter of the picture is followed through every frame (a quarter, so that
-// something moving past — a train's windows — averages out while a shimmering ground or wall does not): the mean
-// second difference of its brightness. A steady video stays near 0.5; one that was seen to flicker measured 1.85.
-export const FLICKER = 1.3;
-export async function flickerOf(ffmpegPath, video, folder, { signal } = {}) {
-  const output = join(folder, 'flicker.gray'); await runFfmpeg(ffmpegPath, ['-y', '-i', video, '-an', '-vf', 'scale=16:16:flags=area,format=gray', '-f', 'rawvideo', output], { signal });
-  const bytes = await readFile(output), frames = Math.floor(bytes.length / 256); if (frames < 12) return null;
-  const quarter = (frame, q) => { let sum = 0; const x0 = q % 2 * 8, y0 = (q >> 1) * 8; for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) sum += bytes[frame * 256 + (y0 + y) * 16 + x0 + x]; return sum / 64; };
-  let worst = 0; for (let q = 0; q < 4; q += 1) { const row = Array.from({ length: frames }, (_, frame) => quarter(frame, q)); let sum = 0; for (let t = 2; t < frames; t += 1) sum += Math.abs(row[t] - 2 * row[t - 1] + row[t - 2]); worst = Math.max(worst, sum / (frames - 2)); }
-  return Math.round(worst * 100) / 100;
-}
-export async function startDistance(ffmpegPath, video, picture, folder, { signal } = {}) {
-  const grey = async (input, name) => { const output = join(folder, name); await runFfmpeg(ffmpegPath, ['-y', '-i', input, '-frames:v', '1', '-vf', 'scale=32:18,format=gray', '-f', 'rawvideo', output], { signal }); return readFile(output); };
-  const first = await grey(video, 'first.gray'), start = await grey(picture, 'start.gray'); if (first.length < 576 || start.length < 576) return null;
-  let sum = 0; for (let index = 0; index < 576; index += 1) sum += Math.abs(first[index] - start[index]); return Math.round(sum / 576 / 255 * 1000) / 1000;
-}

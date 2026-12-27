@@ -1,6 +1,7 @@
 // A card made by hand as it stands on the board: what it shows, its name, and the model that makes it. Everything else is in the
 // card opened (open-card.ts), which a press brings.
 import { css, html } from 'lit';
+import { live } from 'lit/directives/live.js';
 import type { Card, Shown } from '../../data/director-types.ts';
 import { base, motionReduced } from '../../parts/base.ts';
 import { modelDot, modelFaceStyles } from '../../parts/model-chooser/chooser.ts';
@@ -57,6 +58,8 @@ export class DirectCard extends DeskPart {
     .hint { position: absolute; inset: 0; display: flex; align-items: flex-end; padding: 16px; overflow: hidden; color: var(--canvas-soft); font-size: var(--font-size-15); line-height: 1.45; }
     .planned { position: absolute; inset: 0; padding: 20px 18px; overflow: hidden; font-size: var(--font-size-direct-words); font-weight: var(--weight-medium); line-height: 1.45; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; } .planned .line { margin-top: 12px; color: var(--canvas-voice); font-weight: var(--weight-bold); }
     .clock { position: absolute; left: 16px; bottom: 8px; font-size: var(--font-size-direct-clock); font-weight: var(--weight-bold); letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: var(--shadow-direct-clock); } .clock small { display: block; font-size: var(--font-size-13); font-weight: var(--weight-medium); letter-spacing: 0; }
+    .note { display: block; width: 100%; height: 100%; padding: 16px 18px; border: 0; outline: none; resize: none; background: transparent; color: inherit; font: inherit; font-size: var(--font-size-15); line-height: 1.55; scrollbar-width: thin; }
+    .about { margin-top: 4px; padding: 0 3px; color: var(--canvas-soft); font-size: var(--font-size-13); line-height: 1.4; }
     .foot { display: flex; align-items: center; gap: 8px; padding: 10px 3px 0; font-size: var(--font-size-15); font-weight: var(--weight-medium); }
     .foot .cut { flex: 1; }
     .bad, .old { margin-top: 4px; font-size: var(--font-size-13); }
@@ -113,7 +116,14 @@ export class DirectCard extends DeskPart {
     return said ? html`<div class="planned"><p>${said}</p>${cut?.line ? html`<p class="line">“${cut.line}”</p>` : ''}</div>` : '';
   }
   #again = () => { const { desk, card } = this; desk.go((async () => { for (const id of onwards(desk.board!, card.id)) { const next = desk.view.card(id); if (next) await desk.makeByHand(next); } })()); };
+  /** Words kept beside the cards, for the person alone: nothing is made of them. */
+  #note() {
+    const { desk, card } = this;
+    return html`<div class="frame" style="aspect-ratio:${(1 / desk.shape(card)).toFixed(4)}"><textarea class="note" spellcheck="false" aria-label=${nameOf(desk, card)} .value=${live(card.text || '')} @input=${(event: Event) => { card.text = (event.target as HTMLTextAreaElement).value; desk.boards.touch(); }}></textarea></div>
+      <div class="foot"><span class="cut" data-name>${nameOf(desk, card)}</span></div>`;
+  }
   render() {
+    if (this.card.kind === 'text') return this.#note();
     const { desk, card } = this, shown = desk.media(card), busy = desk.view.working(card), note = desk.board!.short?.notes?.[card.id], own = desk.view.result(card), count = desk.board!.takes?.[card.id]?.length || 0, model = modelIn(desk, card), holds = desk.view.holds(card), weave = busy || this.unfolding || !shown && !(kindOf(card) === 'join' && materials(desk.board!, card).length);
     return html`<div class="pile">${count > 2 ? html`<i class="deck far"></i>` : ''}${count > 1 ? html`<i class="deck"></i>` : ''}
         <div class="frame ${this.unfolding ? 'unfolding' : ''} ${note && busy ? 'askew' : ''}" style="aspect-ratio:${(1 / desk.shape(card)).toFixed(4)}">
@@ -121,7 +131,7 @@ export class DirectCard extends DeskPart {
           ${weave ? html`<awiw-canvas-weave .desk=${desk} .card=${card} .since=${busy || this.unfolding ? this.#since : ''} .usual=${desk.view.usualSeconds(card)} .words=${busy || this.unfolding ? weavesWords(desk, card) : ''}></awiw-canvas-weave>` : ''}
           ${desk.board!.short?.film === card.id && shown && !busy ? html`<button type="button" class="play" aria-label=${shortWords('play')} title=${shortWords('play')} @pointerdown=${(event: Event) => event.stopPropagation()} @click=${(event: Event) => { event.stopPropagation(); desk.playing = card.id; desk.paint(); }}>${ICON.play}</button>` : ''}
           ${busy ? html`<span class="clock">${this.#since ? html`<awiw-canvas-since .from=${this.#since}></awiw-canvas-since>${own?.doing ? html`<small>${say('doing.' + own.doing)}</small>` : ''}` : html`<small>${say('waits')}</small>`}</span>` : ''}</div></div>
-      <div class="foot">${holds || kindOf(card) === 'join' || !model.choice ? '' : modelDot(model.choice)}<span class="cut" data-name>${nameOf(desk, card)}</span></div>
+      <div class="foot">${holds || kindOf(card) === 'join' || !model.choice ? '' : modelDot(model.choice)}<span class="cut" data-name>${nameOf(desk, card)}</span></div>${card.intent ? html`<div class="about">${card.intent}</div>` : ''}
       ${own?.status === 'failed' ? html`<div class="bad">${own.error}</div>` : note && (busy || note.takeId === desk.board!.shown?.[card.id]) ? html`<div class="why">${note.why}${busy ? html` — ${shortWords('offAgain')}` : ''}</div>` : !busy && outOfDate(desk, card) ? html`<div class="old">${say('stale')}<button type="button" @click=${this.#again}>${say('staleAgain')}</button></div>` : ''}
       ${holds || !(kindOf(card) in DIRECT_ROLES) ? '' : html`<button type="button" class="port in" data-port="in" aria-label=${tr('addInput')}>+</button>`}<button type="button" class="port" data-port="out" aria-label=${tr('addNext')}>+</button>`;
   }

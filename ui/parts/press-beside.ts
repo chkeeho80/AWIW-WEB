@@ -12,12 +12,6 @@ const wordsOf = (field: HTMLElement) => field.isContentEditable ? field.textCont
 function menuOpen(root: ParentNode): boolean {
   return Boolean(root.querySelector(':popover-open')) || [...root.querySelectorAll('*')].some(element => element.shadowRoot && menuOpen(element.shadowRoot));
 }
-/** Whether a pointer event lies in the empty room beside a picture shown whole in a larger frame. */
-export function besidePicture(event: MouseEvent, picture: HTMLImageElement) {
-  const box = picture.getBoundingClientRect(), fit = Math.min(box.width / picture.naturalWidth, box.height / picture.naturalHeight);
-  return Math.abs(event.clientX - box.x - box.width / 2) > picture.naturalWidth * fit / 2 || Math.abs(event.clientY - box.y - box.height / 2) > picture.naturalHeight * fit / 2;
-}
-
 /** For what fills the page without being a window. `blank`: the press lies beside what it shows; while `held` it stays open. */
 export function closeBeside(part: HTMLElement, close: () => void, blank = (event: MouseEvent) => event.composedPath()[0] === part, held = () => false) {
   let begun: PointerEvent | null = null;
