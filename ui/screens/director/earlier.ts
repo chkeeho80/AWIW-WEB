@@ -81,11 +81,15 @@ export class EarlierHere {
     const { u, big, pics, left, height } = ground, row = this.#now!, box = pics[this.rows.indexOf(row)], w = Math.min(15.6 * u, big.x - left - 1.6 * u, 19 * u * row.ratio), h = w / row.ratio;
     return { x: left, y: inside(box.y + (box.h - h) / 2, 5 * u, Math.max(5 * u, height - h - 13 * u)), w, h };
   }
+  /** What it can be in this card. */
+  uses({ ready }: Pick<Earlier, 'ready'>): Use[] {
+    const { desk, card } = this.#host, here = card(), board = desk.board!, bare = !materials(board, here).length, source = { kind: 'image' }, can = (role: Role) => wireRole({ id: '', role }, source, here, board.wires) === role;
+    if (desk.view.holds(here)) return [];
+    return kindOf(here) === 'video' ? [...can('start') ? ['start' as const] : [], 'ref'] : [...bare && !board.takes?.[here.id]?.length ? ['use' as const] : [], can('base') ? 'base' : 'ref', ...bare && ready ? ['set' as const] : []];
+  }
   #ends({ u, big, under, height }: Ground): { use: Use; at: Point }[] {
-    const { desk, card } = this.#host, here = card(), board = desk.board!, x = big.x + Math.min(9.8 * u, big.w / 2), bare = !materials(board, here).length, source = { kind: 'image' }, can = (role: Role) => wireRole({ id: '', role }, source, here, board.wires) === role;
-    const uses: Use[] = kindOf(here) === 'video' ? [...can('start') ? ['start' as const] : [], 'ref'] : [...bare && !board.takes?.[here.id]?.length ? ['use' as const] : [], can('base') ? 'base' : 'ref'];
-    const rows = uses.map((use, index) => ({ use, at: [x, big.y + big.h * (uses.length > 1 ? .3 + .4 * index : .5)] as Point }));
-    if (kindOf(here) === 'image' && bare && this.#now!.ready) rows.push({ use: 'set', at: [big.x + big.w * .69, Math.min(big.y + big.h + under + 5.6 * u, height - 2.4 * u)] });
+    const x = big.x + Math.min(9.8 * u, big.w / 2), all = this.uses(this.#now!), uses = all.filter(use => use !== 'set'), rows: { use: Use; at: Point }[] = uses.map((use, index) => ({ use, at: [x, big.y + big.h * (uses.length > 1 ? .3 + .4 * index : .5)] }));
+    if (all.includes('set')) rows.push({ use: 'set', at: [big.x + big.w * .69, Math.min(big.y + big.h + under + 5.6 * u, height - 2.4 * u)] });
     return rows;
   }
   /** Where the card says which model makes it. */
@@ -107,7 +111,12 @@ export class EarlierHere {
   }
 
   // --- the hands -----------------------------------------------------------------
-  async #take(use: Use, row: Shown) {
+  /** The same from the star, with how to take it back. */
+  async useThere(use: Use, row: Earlier) {
+    this.#said = undefined; await this.#take(use, row); const said = this.#said as Said | undefined; this.#said = undefined; if (!said) return;
+    return { text: said.text, undo: () => { const card = this.#host.desk.view.card(said.card); if (card && said.stands(card)) this.#host.desk.edit(() => said.undo(card)); } };
+  }
+  async #take(use: Use, row: Earlier) {
     if (this.#busy) return; const { desk, card, repaint } = this.#host, writing = this.#writing;
     this.#busy = true; repaint();
     try {
@@ -128,15 +137,15 @@ export class EarlierHere {
     const { desk } = this.#host, { size } = card; desk.edit(() => Object.assign(card, holds)); this.clear();
     this.#say(card, 'earlierUse', card => { delete card.assetId; if (size) card.size = size; else delete card.size; }, card => card.assetId === holds.assetId);
   }
-  async #material(card: Card, role: 'base' | 'start' | 'ref', holds: Pick<Card, 'assetId' | 'size'>, row: Shown) {
-    const { desk, root, drawn } = this.#host, board = desk.board!, from = logicalRect(this.#picture(row)); let made: Card | null = null;
+  async #material(card: Card, role: 'base' | 'start' | 'ref', holds: Pick<Card, 'assetId' | 'size'>, row: Earlier) {
+    const { desk, root, drawn } = this.#host, board = desk.board!, picture = this.#picture(row), from = picture && logicalRect(picture); let made: Card | null = null;
     desk.edit(() => {
       made = desk.add('image', desk.beside(card, 'in', 'image'), { from: { id: card.id, side: 'in' }, props: holds, keep: true });
       const wire = made && board.wires.find(wire => wire.from === made!.id); if (wire && wire.role !== role) changeRole(board.wires, wire, role, (id: string) => board.nodes.find(node => node.id === id)!);
     });
     if (!made) return; const { id } = made as Card; this.clear();
     this.#say(card, { base: 'earlierBase', start: 'earlierStart', ref: kindOf(card) === 'video' ? 'earlierRef' : 'earlierLook' }[role], () => { const now = desk.board!; now.nodes = now.nodes.filter(node => node.id !== id); now.wires = now.wires.filter(wire => wire.from !== id && wire.to !== id); }, card => desk.board!.wires.some(wire => wire.from === id && wire.to === card.id));
-    await drawn(); const there = root().querySelector<HTMLElement>(`.mat[data-fly="${id}"]`); if (!there || motionReduced()) return;
+    await drawn(); const there = root().querySelector<HTMLElement>(`.mat[data-fly="${id}"]`); if (!there || !from || motionReduced()) return;
     const to = logicalRect(there); there.animate([{ translate: `${from.left - to.left}px ${from.top - to.top}px`, scale: String(from.width / to.width), transformOrigin: '0 0' }, { translate: '0 0', scale: '1', transformOrigin: '0 0' }], { duration: 560, easing: EASE });
   }
   /** The model and the values it was made with; the words, the shape and the seed stay. */
@@ -149,9 +158,9 @@ export class EarlierHere {
   }
   #say(card: Card, key: string, undo: Said['undo'], stands: Said['stands']) { this.#said = { card: card.id, text: say(key), undo, stands }; }
   #undo = () => { const said = this.#said, card = this.#host.card(); this.#said = undefined; if (said?.stands(card)) this.#host.desk.edit(() => said.undo(card)); this.#works.schedule(this.#writing); this.#host.repaint(); };
-  #picture(row: Shown) { return this.#host.root().querySelector<HTMLElement>(`.earlier[data-id="${CSS.escape(row.id)}"]`)!; }
+  #picture(row: Earlier) { return this.#host.root().querySelector<HTMLElement>(`.earlier[data-id="${CSS.escape(row.id)}"]`); }
   /** The picture itself goes to where it is used. */
-  async #fly(row: Shown, goal: HTMLElement | null) {
+  async #fly(row: Earlier, goal: HTMLElement | null) {
     const picture = this.#picture(row); if (!picture || !goal || motionReduced()) return;
     const a = logicalRect(picture), b = logicalRect(goal), small = !goal.matches('.big'), size = small ? b.height : 0; picture.style.zIndex = 'var(--layer-canvas-3)';
     await picture.animate([{}, { translate: `${b.left - a.left}px ${b.top - a.top}px`, width: (small ? size : b.width) + 'px', height: (small ? size : b.height) + 'px', opacity: small ? .2 : 1 }], { duration: 560, easing: EASE }).finished;
@@ -159,6 +168,7 @@ export class EarlierHere {
 
   // --- what is seen -----------------------------------------------------------------
   #name({ base }: Earlier) { const list = this.#host.desk.boards.models.image, file = fileStem(base), found = list && [...list.mine, ...list.items].find(row => row.file && fileStem(row.file) === file); return found ? modelTitle(found) : file; }
+  said(item: Earlier) { return { name: this.#name(item), how: howMade(item, files => files.map(fileStem)) }; }
   /** Faintly in the frame, while the end it hangs from is pointed at. */
   ghost() { const row = this.#now; return row && this.#lit && this.#lit !== 'set' ? html`<img class="ghost" src=${row.image.src} alt="">` : ''; }
   view(ground: Ground) {

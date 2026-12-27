@@ -24,6 +24,7 @@ import {FixTools,type Origin} from '../../data/image-fix.ts';
 import {resultActionStyles} from '../../parts/create/result-actions.ts';
 import {stageIcon,tiltStage} from '../../parts/create/stage.ts';
 import {EarlierPictures,earlierStyles,writingOf} from './earlier.ts';
+import {askStyles,ImageStar} from './ask.ts';
 import { stageStyles } from './stage.ts';
 import { createCreationSession, mountCreationScreen } from '../../../shared/creation-session.js';
 import { workText } from '../../../shared/creation-text.js';
@@ -60,7 +61,7 @@ const ratio=(w:number,h:number)=>{
 const errorText=(e:unknown)=>e instanceof Error?e.message:String(e);
 
 class CreateImage extends LitElement {
-  static styles=[base,controls,workStyles,settingsStyles,railStyles,resultActionStyles,stageStyles,restStyles,boxStyles,wordDialStyles,wordStyles,blendStyles,fixStyles,earlierStyles];
+  static styles=[base,controls,workStyles,settingsStyles,railStyles,resultActionStyles,stageStyles,restStyles,boxStyles,wordDialStyles,wordStyles,blendStyles,fixStyles,earlierStyles,askStyles];
   private context!:Context;
   private s!:ImageSession;
   private session!:ReturnType<typeof createCreationSession>;
@@ -85,8 +86,12 @@ class CreateImage extends LitElement {
     hub:id=>this.context.hub(id),chooseAsset:request=>this.context.chooseAsset!(request),character:()=>this.context.character?.characterEditOutputContext(this.s.work.characterEdit)??null});
   private earlier=new EarlierPictures({session:()=>this.s,works:()=>this.works,root:()=>this.root,repaint:()=>this.requestUpdate(),drawn:()=>this.updateComplete,report:e=>this.report(e),
     save:()=>{this.settings.clear();this.save()},toast:text=>this.context.toast(text),names:files=>this.settings.fileLabels(files),usable:()=>this.usable()&&!this.s.submissionBlocked,
-    covered:()=>!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||!!this.photo||this.automatic,
+    covered:()=>this.star.open||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||!!this.photo||this.automatic,
     start:id=>void this.loadPhoto(this.s.photo(id,'picture.png'))});
+  private star=new ImageStar({session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),save:()=>{this.settings.clear();this.save()},model:()=>this.settings.modelLabel(this.s),earlier:()=>this.earlier,repaint:()=>this.requestUpdate(),
+    usable:()=>this.usable()&&!this.starting&&!this.menu.open&&!this.blend.open&&!this.photo&&!this.earlier.comparing&&!this.automatic,
+    // (What it speaks of is the writing and the values the picture is made from, so those are shown.)
+    ready:()=>{this.words.close();this.deck.open=false;if(this.fix.on)this.fix.write(true);this.rest.wake()}});
   private photoRequest=0;
   private photo?:{file:File;url:string};
   private stageHeight=0;
@@ -96,6 +101,7 @@ class CreateImage extends LitElement {
     if(this.mounted && (reason as Error)?.name!=='AbortError'){this.s.error=errorText(reason);this.requestUpdate()}
   };
   private resetView(){
+    this.star.gone();
     this.releasePhoto();this.works.clear();this.earlier.clear();this.settings.clear();this.words.clear();this.blend.clear();this.fix.clear();this.rest.settle(this.root);
     this.deck.open=false;
     for(const details of this.root.querySelectorAll('details'))details.open=false;
@@ -135,6 +141,7 @@ class CreateImage extends LitElement {
     this.root.addEventListener('keydown',event=>{
       const e=event as KeyboardEvent;
       if(e.key!=='Escape'||e.isComposing||this.root.querySelector('dialog[open],:popover-open'))return;
+      if(this.star.escape()){e.preventDefault();e.stopPropagation();return}
       if(this.words.open)this.words.close();
       else if(this.deck.open)this.deck.close();
       else if(this.photo)this.releasePhoto();
@@ -163,7 +170,7 @@ class CreateImage extends LitElement {
   }
   disconnectedCallback(){
     this.mounted=false;clearInterval(this.refreshTimer);this.observer?.disconnect();this.lifetime.abort();
-    this.settings.clear();if(this.s)this.blend.stop();this.menu.leave();this.session?.unmount();this.s?.dispose();this.works?.clear();this.releasePhoto();
+    this.settings.clear();if(this.s)this.blend.stop();this.menu.leave();this.star.stop();this.session?.unmount();this.s?.dispose();this.works?.clear();this.releasePhoto();
     super.disconnectedCallback();
   }
   private usable(){return this.mounted && this.session.hasCurrent() && !this.session.blocked()}
@@ -469,9 +476,9 @@ class CreateImage extends LitElement {
     const s=this.s,w=s.work;
     const fixing=this.fix.on,keep=html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`;
     const hint=!fixing&&s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
-    return html`<main style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
+    return html`<main ?data-asking=${this.star.open} style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session,false,s.jobs.filter(job=>imageOutputFiles(job).length||stopped(job)).length)}
-      <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a"))return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
+      <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a")||this.star.open)return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
         <aside class="work-strip" ?hidden=${this.blend.open}>${this.menu.strip(this.session,s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:job===s.selected,open:()=>{
           if(s.dispatching||this.remix.busy)return;
           this.releasePhoto();this.earlier.release();this.earlier.together=false;w.selectedId=job.promptId;w.file=0;this.save();void s.poll();
@@ -494,6 +501,7 @@ class CreateImage extends LitElement {
           hint?html`<div class="notice">${hint.detail}</div>`:nothing}
         ${fixing?this.fix.line(keep):this.deck.line(this.blend.chips(this.settings.chips(s,this.save)),html`${this.earlier.trailing()}${this.fix.waiting?html`<button type="button" class="to-fix" @click=${()=>{this.deck.open=false;this.words.close();this.fix.write(false)}}>${koEn('이 그림을 말로 고치기','Change this picture by words')}</button>`:nothing}${keep}`)}
       </section>
+      ${this.star.open?html`<awiw-ask-star .host=${this.star}></awiw-ask-star>`:nothing}
       <awiw-comfy-off .engine=${w.environmentId} .launcher=${this.context.launcher}></awiw-comfy-off>
     </main>`;
   }

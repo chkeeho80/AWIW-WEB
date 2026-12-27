@@ -1,0 +1,69 @@
+// The star asked in Create › Image: what it sees of the work, what an earlier picture can be here, and the changes it may put in.
+import {css} from 'lit';
+import {koEn} from '../../../shared/i18n.js';
+import type {Change} from '../../data/ask-star.ts';
+import type {Earlier} from '../../data/image-assistance.ts';
+import type {ImageSession} from '../../data/create-image.ts';
+import {changedText,StarHost,swapped,type Done,type Use} from '../../parts/star/host.ts';
+import '../../parts/star/ask.ts';
+import type {EarlierPictures} from './earlier.ts';
+
+type Hooks={
+  session:()=>ImageSession;root:()=>ShadowRoot;id:()=>string;save:()=>void;model:()=>string;earlier:()=>EarlierPictures;usable:()=>boolean;
+  /** The composer is opened for reading, and whatever lay over the work is put away. */
+  ready:()=>void;repaint:()=>void;
+};
+
+export class ImageStar extends StarHost{
+  private at:Hooks;
+  constructor(at:Hooks){super('composer');this.at=at}
+  protected usable(){return this.at.usable()}
+  protected changed(){if(this.open)this.at.ready();this.at.repaint()}
+  protected root(){return this.at.root()}
+  work(){const id=this.at.id();return id?{kind:'image',id}:undefined}
+  words(){return this.at.session().draft.prompt}
+  values(){
+    const {draft:d}=this.at.session(),{steps,cfg}=d.generation;
+    return {model:this.at.model(),size:`${d.width} × ${d.height}`,steps,cfg,loras:d.loras.map(row=>({name:row.name,strength:row.strengthModel}))};
+  }
+  marks(){
+    const root=this.root();
+    return {words:root.querySelector('.prompt')||root.querySelector('.ask'),picture:root.querySelector('.stage :is(.result,.photo-view img,.two,.paper)'),values:root.querySelector('.how .chips')};
+  }
+  named(item:Earlier){return this.at.earlier().said(item)}
+  short(file:string){return this.at.earlier().said({base:file,loras:[]}).name}
+  uses(item:Earlier):Use[]{
+    const earlier=this.at.earlier(),s=this.at.session();
+    return [
+      {id:'start',label:koEn('이 그림에서 시작','Start from this picture'),to:'picture',run:async()=>{earlier.start(item);return 'leave'}},
+      ...item.ready&&!earlier.like(item)&&s.ready?[{id:'both',label:koEn('둘 다 만들어 비교','Create both to compare'),to:'picture' as const,run:async()=>{await earlier.both(item);return earlier.comparing?'leave' as const:undefined}}]:[],
+      ...item.ready?[{id:'set',label:koEn('이 설정으로 만들기','Use these settings'),to:'values' as const,run:()=>earlier.useThere(item)}]:[]
+    ];
+  }
+  change(change:Change):Done|undefined{
+    const s=this.at.session(),{work}=s,{draft}=work,here=()=>this.at.session().work===work,{save}=this.at;
+    if(!this.at.usable()||s.submissionBlocked)return;
+    if(change.what==='words'){
+      const put=swapped(draft.prompt,change);if(!put)return;
+      draft.prompt=put.text;save();
+      return {text:changedText(change),undo:()=>{if(here()){draft.prompt=put.back(draft.prompt);save()}}};
+    }
+    if(change.what==='lora'){
+      const row=draft.loras.find(({name})=>name===change.from);if(!row)return;
+      const {strengthModel,strengthClip}=row;
+      row.strengthModel=change.to;if(strengthClip===strengthModel)row.strengthClip=change.to;save();
+      return {text:changedText(change,this.short(change.from)),undo:()=>{if(here()){Object.assign(row,{strengthModel,strengthClip});save()}}};
+    }
+    const {what}=change,was=draft.generation[what];
+    draft.generation[what]=change.to;save();
+    return {text:changedText(change),undo:()=>{if(here()){draft.generation[what]=was;save()}}};
+  }
+}
+
+export const askStyles=css`
+  main>:is(.stage,.dock) {transition:translate var(--duration-star) var(--ease-motion),scale var(--duration-star) var(--ease-motion),width var(--duration-star) var(--ease-motion)}
+  main[data-asking]>.stage {translate:-19cqw 0;scale:.84;transform-origin:50% 100%;margin-inline:17cqw}
+  main[data-asking]>.dock {translate:-19cqw 0;scale:.84;transform-origin:50% 0;width:min(1060px,56cqw)}
+  main[data-asking] :is(.work-bar,.work-strip,.work-undo,.result-actions,.review,.ideas,.fix-hints,.keep,.to-fix,.earlier-back) {opacity:0;pointer-events:none}
+  @container style(--motion:reduced) {main>:is(.stage,.dock) {transition:none}}
+`;

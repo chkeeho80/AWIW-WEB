@@ -85,7 +85,9 @@ export class EarlierPictures{
   private pick(id:string){clearTimeout(this.leave);if(this.going||this.on===id)return;this.on=id;this.host.repaint()}
   private drop(){clearTimeout(this.leave);this.leave=window.setTimeout(()=>{if(!this.busy){this.on='';this.host.repaint()}},260)}
 
-  private like(item:Earlier){
+  /** Its model and how it was made, as this screen says them. */
+  said(item:Parameters<EarlierPictures['how']>[0]&{base:string}){return {name:this.host.names([item.base])[0],how:this.how(item)}}
+  like(item:Earlier){
     const {draft}=this.host.session();
     return same(item.base,draft.modelName)&&item.loras.length===draft.loras.length&&item.loras.every(name=>draft.loras.some(row=>same(row.name,name)));
   }
@@ -102,6 +104,12 @@ export class EarlierPictures{
       await then(used.settings);
     }catch(e){this.host.report(e)}
     finally{this.busy=false;this.host.repaint()}
+  }
+  start({id}:Earlier){this.away();this.host.start(id)}
+  /** The same from somewhere else on this screen, with how to take it back. */
+  async useThere(item:Earlier){
+    const before=this.undo;await this.use(item);
+    return this.undo&&this.undo!==before?{text:koEn('그때의 모델과 값으로 바꿨어요.','The model and values are as they were then.'),undo:()=>this.back()}:undefined;
   }
   private use(item:Earlier){
     return this.take(item,async settings=>{
@@ -126,7 +134,7 @@ export class EarlierPictures{
     for(const key of ['blend','fromCell'] as const)if(draft[key]===undefined)delete draft[key];
     undo.work.preserveModelSelection=undo.kept;this.host.save();
   }
-  private both(item:Earlier){
+  both(item:Earlier){
     return this.take(item,async settings=>{
       await this.fly(item.id,'.stage');
       this.compare={work:this.host.session().work,item,settings};this.together=false;this.away();
@@ -157,16 +165,16 @@ export class EarlierPictures{
     </div>`;
   }
   private picture(item:Earlier,i:number){
-    const [name]=this.host.names([item.base]),on=this.on===item.id,off=this.busy||!this.host.usable();
+    const {name,how}=this.said(item),on=this.on===item.id,off=this.busy||!this.host.usable();
     return html`<figure data-id=${item.id} ?data-on=${on} style=${styleMap({'--turn':String(i)})}
         @pointerenter=${()=>this.pick(item.id)} @pointerleave=${()=>this.drop()}>
         <button class="pic" aria-label=${koEn(`${name}로 만든 예전 그림`,`Earlier picture made with ${name}`)} @focus=${()=>this.pick(item.id)} @click=${()=>this.pick(item.id)}>
           <img src=${thumbnail(item.id)} alt=""></button></figure>
       ${on?html`<section class="earlier-say" aria-busy=${this.busy} @pointerenter=${()=>clearTimeout(this.leave)} @pointerleave=${()=>this.drop()}>
-        <strong>${name}</strong><span>${this.how(item)}</span>${earlierNotes(item)?html`<small>${earlierNotes(item)}</small>`:nothing}
+        <strong>${name}</strong><span>${how}</span>${earlierNotes(item)?html`<small>${earlierNotes(item)}</small>`:nothing}
         <div>${item.ready?html`<button ?disabled=${off} @click=${()=>this.use(item)}>${koEn('이 설정으로 만들기','Use these settings')}</button>`:nothing}
           ${item.ready&&!this.like(item)&&this.host.session().ready?html`<button ?disabled=${off} @click=${()=>this.both(item)}>${koEn('둘 다 만들어 비교','Create both to compare')}</button>`:nothing}
-          <button ?disabled=${off} @click=${()=>{this.away();this.host.start(item.id)}}>${koEn('이 그림에서 시작','Start from this picture')}</button></div>
+          <button ?disabled=${off} @click=${()=>this.start(item)}>${koEn('이 그림에서 시작','Start from this picture')}</button></div>
       </section>`:nothing}`;
   }
   /** What stands at the end of the settings line after a choice. */

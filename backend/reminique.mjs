@@ -26,6 +26,7 @@ import { createAssetKnowledge } from './reminique-assets.mjs';
 import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-draft.mjs';
 import { intentPairs } from './reminique-scene-pairs.mjs';
 import { earlierSettings, earlierWorks } from './reminique-earlier-works.mjs';
+import { describe, findAsked, madeThen } from './reminique-ask.mjs';
 import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -70,7 +71,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       gallery.reminiqueImageGroups({excluded,tests:await verifiedTests(dataDir),signal}),ids=>memoryHistory.allowSituationAssets(ids))});
   const dreams=continuity && createDreams({db,works,continuity,gallery,host:dreamHost,jobAssets});
   const connections=dreams && createConnections({db,works,continuity,discover:dreams.discover,impressions:dreams.impressions});
-  const companion=createCompanion(aiBrain,continuity,connections);
+  const companion=createCompanion(aiBrain,continuity,connections,askedPictures);
   const sharing = memoryHistory && externalReferences(db,reference,memoryHistory);
   const advisor=createChoiceAdvisor(aiBrain,memoryHistory?.allowChoiceReview);
   const reviews=creationPolicy(db,advisor,conversations);
@@ -230,7 +231,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   // A card on a canvas (`canvas`) is offered what other canvases made as well.
   async function earlier(body,signal) {
     const asking=body?.asset!==undefined,soon=body?.soon===true;
-    const canvas=typeof body?.canvas==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(body.canvas) ? body.canvas : '';
+    const canvas=canvasOf(body?.canvas);
     if (!body || typeof body!=='object' || Object.keys(body).length!==(canvas?2:1) ||
         (asking && (typeof body.asset!=='string' || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(body.asset))))
       throw fail(400,'Describe your picture or choose one.');
@@ -248,6 +249,33 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
     image(body.asset);
     const {signature}=gallery.getDeletionAsset(body.asset);
     return earlierSettings({picture:{id:body.asset,revision:signature},signal,scope,readUsed,pairHost});
+  }
+  // A question is its own permission: the pace of bringing things up unasked
+  // does not hold it back, only the switches for using the records do.
+  function askedScope() {
+    const current=pairHost && continuity?.enabled() && combinationScope(),epoch=current && assets.promptScope();
+    return current && epoch!=null ? JSON.stringify(['asked',current,epoch]) : null;
+  }
+  const canvasOf=value=>typeof value==='string' && /^[A-Za-z0-9_-]{1,200}$/.test(value) ? value : '';
+  async function ask(body,signal) {
+    const canvas=canvasOf(body?.canvas);
+    if (!body || typeof body!=='object' || typeof body.question!=='string' || !body.question.trim() || body.question.length>2000 ||
+        typeof body.words!=='string' || Object.keys(body).length!==(canvas?3:2)) throw fail(400,'Ask in words.');
+    const tests=await verifiedTests(dataDir);
+    signal?.throwIfAborted();
+    const readUsed=()=>gallery.reminiqueUsedSettings(excluded,tests,{canvas});
+    return findAsked({question:body.question,words:body.words,canvas,signal,scope:askedScope,assets,readUsed,
+      made:span=>madeThen(gallery.reminiquePicturesMade({...span,excluded,canvas}),readUsed())});
+  }
+  // What the AI is told of the pictures that were found. Only those that may still be used.
+  async function askedPictures({found=[],near=[],canvas=''}) {
+    if (!found.length && !near.length || !askedScope()) return [];
+    const read=gallery.reminiqueUsedSettings(excluded,await verifiedTests(dataDir),{canvas});
+    return [...found,...near].flatMap(id=>{
+      let used;
+      try {used=read({id,revision:gallery.getDeletionAsset(id).signature});} catch { /* Deleted meanwhile. */ }
+      return used ? [describe({id,like:near.includes(id),used})] : [];
+    });
   }
   async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
     const scope=await unaskedScope(signal,revision);
@@ -295,6 +323,11 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (!isWorkspaceRequest()) throw fail(403,'Use the local picture review.');
         if (query.size) throw fail(400,'Unexpected review parameters.');
         return {data:await evaluations.request(body,signal)};
+      }
+      if (path==='/api/reminique/ask') {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
+        return {data:await ask(body,signal)};
       }
       if (path==='/api/reminique/earlier-works') {
         if (method!=='POST') throw fail(405,'Use POST.');

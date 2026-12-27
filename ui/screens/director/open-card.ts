@@ -11,6 +11,7 @@ import { base, deepFocus, emit, motionReduced } from '../../parts/base.ts';
 import { closeBeside } from '../../parts/press-beside.ts';
 import { changeALittle, chooseModelFor, DIRECT_KINDS, editorOf, hasVoice, isSound, makerOf, materials, modelIn, nameOf, outOfDate, plannedSize, rolesOf, say, stopping, unitOf, valuesOf, weavesWords } from './direct.ts';
 import type { DirectKind, Material } from './direct.ts';
+import { CardStar } from './ask.ts';
 import { EarlierHere, earlierStyles } from './earlier.ts';
 import { JoinClock, joinLook, takeLook } from './join-clock.ts';
 import { joinTall } from './join-line.ts';
@@ -32,6 +33,8 @@ import { tr } from './words.ts';
 
 /** Room the app's side menu stands in, in parts of the screen. */
 const SIDE = 5;
+/** How large a card is beside the star. */
+const ASIDE = .8;
 const EASE = 'cubic-bezier(.2, .85, .2, 1)', put = (box: Box) => `left:${box.x}px;top:${box.y}px;width:${box.w}px;height:${box.h}px`;
 type Words = HTMLElement & { focusWords(): void };
 
@@ -57,14 +60,15 @@ export class OpenCard extends DeskPart {
   static styles = [base, deskStyles, sideStyles, openStyles, earlierStyles];
   readonly #painting = new Painting(() => this.requestUpdate());
   readonly #size = new ResizeObserver(() => { this.width = this.offsetWidth; this.height = this.offsetHeight; });
-  #threads?: Threads; #lights?: Threads; #earlier?: EarlierHere; #clock?: JoinClock;
+  #threads?: Threads; #lights?: Threads; #earlier?: EarlierHere; #star!: CardStar; #clock?: JoinClock;
   #id = ''; #found = ''; #making = false; #since = ''; #before?: string;
-  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all, .uses, .takes'); }, () => this.#chose || this.#painting.on); }
+  constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all, .uses, .takes'); }, () => this.#chose || this.#painting.on || this.#star.open); }
   protected get live() { return Boolean(this.#card); }
   get #card(): Card { return this.desk.view.card(this.desk.opened)!; }
   connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true);
-    this.#earlier = new EarlierHere({ desk: this.desk, card: () => this.#card, root: () => this.renderRoot as ShadowRoot, repaint: () => this.requestUpdate(), drawn: () => this.updateComplete, covered: () => Boolean(this.over || this.choosing || this.unfolding || this.#painting.on || this.desk.view.working(this.#card)) }); }
-  disconnectedCallback() { super.disconnectedCallback(); this.desk.boards.recall?.cancel(); this.#size.disconnect(); this.#threads?.stop(); this.#lights?.stop(); this.#threads = this.#lights = undefined; this.#earlier?.stop(); this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
+    this.#earlier = new EarlierHere({ desk: this.desk, card: () => this.#card, root: () => this.renderRoot as ShadowRoot, repaint: () => this.requestUpdate(), drawn: () => this.updateComplete, covered: () => Boolean(this.#star.open || this.over || this.choosing || this.unfolding || this.#painting.on || this.desk.view.working(this.#card)) });
+    this.#star = new CardStar({ desk: () => this.desk, card: () => this.desk.view.card(this.desk.opened), root: () => this.renderRoot as ShadowRoot, earlier: () => this.#earlier!, free: () => !this.choosing && !this.unfolding && !this.#painting.on, repaint: () => { this.over = null; this.requestUpdate(); } }); }
+  disconnectedCallback() { super.disconnectedCallback(); this.desk.boards.recall?.cancel(); this.#size.disconnect(); this.#threads?.stop(); this.#lights?.stop(); this.#threads = this.#lights = undefined; this.#earlier?.stop(); this.#star.stop(); this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
   /** What to put in was being chosen as the press began: that goes first, alone. */
   #chose = false;
   /** Where along a film the + that opened the chooser stands. */
@@ -74,7 +78,7 @@ export class OpenCard extends DeskPart {
   willUpdate() {
     const { desk } = this, card = this.#card, kind = kindOf(card), making = desk.view.working(card), active = desk.board!.state?.active;
     if (this.#id !== card.id) {
-      this.over = null; this.choosing = this.peeking = this.unfolding = this.planning = false; this.tab = 'new'; this.#painting.stop(); this.#making = making; this.#clock?.stop();
+      this.#star.gone(); this.over = null; this.choosing = this.peeking = this.unfolding = this.planning = false; this.tab = 'new'; this.#painting.stop(); this.#making = making; this.#clock?.stop();
       this.#clock = kind === 'join' ? new JoinClock(desk, () => desk.view.card(card.id), id => this.renderRoot.querySelector<HTMLVideoElement>(`video[data-cut="${id}"]`), () => { this.requestUpdate(); this.renderRoot.querySelector('awiw-canvas-join-line')?.requestUpdate(); }) : undefined;
       this.catalog = null; if (kind === 'image' || kind === 'video') void desk.boards.catalog(kind).then(found => { if (this.#id === card.id) this.catalog = found; }).catch(() => {});
     }
@@ -116,19 +120,21 @@ export class OpenCard extends DeskPart {
   }
   /** What stands under the frame, in parts of the screen: a line of time, or a film's cuts. */
   #under() { const card = this.#card, kind = kindOf(card); return kind === 'video' ? 7.4 : kind === 'join' ? joinTall(this.#clock!.sounds.length) + 1.4 : isSound(card) ? kind === 'voice' && !this.desk.media(card) ? 3.4 : 8.6 : 0; }
+  /** The room the card has. While the star is asked everything of it is a little smaller and stands to the left. */
+  get #room() { const { width, height } = this; return this.#star.open ? { width: width * .6 / ASIDE, height: height / ASIDE } : { width, height }; }
   #layout() {
-    const { width: W, height: H } = this, card = this.#card, join = kindOf(card) === 'join', u = unitOf(W, H), takes = !join && this.#takes.length > 0, r = this.#ratio(), under = this.#under() * u;
+    const { width: W, height: H } = this.#room, card = this.#card, join = kindOf(card) === 'join', u = unitOf(this.width, this.height), edge = SIDE * u / (this.#star.open ? ASIDE : 1), takes = !join && this.#takes.length > 0, r = this.#ratio(), under = this.#under() * u;
     const rows = join ? [] : materials(this.desk.board!, card), floats = this.#earlier!.rows, least = rows.length ? 24 * u : floats.length ? 22.5 * u : join && this.#takes.length ? 18 * u : 12 * u;
     // (On a narrow screen the frame gives way to what stands on its left, so that what is made from it still has its place.)
     const room = H - (takes ? 15.5 : 7) * u - under, sideW = Math.min(31 * u, W * .32), gap = 3.6 * u, w = Math.min(44 * u, room / r, Math.max(22 * u, W - least - gap - sideW - 12 * u)), h = w * r, all = w + gap + sideW;
     const x = Math.max(least, Math.min((W - all) / 2 + 2 * u, W - all - 12 * u)), y = Math.max(4 * u, (H - (takes ? 9 * u : 0) - under - h) / 2), big: Box = { x, y, w, h };
     const each = Math.min(13 * u, (H - 12 * u) / Math.max(1, rows.length + floats.length) - 1.6 * u), total = (rows.length + floats.length) * (each + 1.6 * u) - 1.6 * u, top = (H - total) / 2 - (takes ? 3 * u : 0);
-    const mats = rows.map((row, at) => { const shape = this.desk.shape(row.card), mw = Math.min(each / shape, 11 * u), mh = mw * shape; return { row, box: { x: Math.max(SIDE * u, x - 11.5 * u - mw), y: top + at * (each + 1.6 * u) + (each - mh) / 2, w: mw, h: mh }, into: y + h * (at + .5) / rows.length }; });
+    const mats = rows.map((row, at) => { const shape = this.desk.shape(row.card), mw = Math.min(each / shape, 11 * u), mh = mw * shape; return { row, box: { x: Math.max(edge, x - 11.5 * u - mw), y: top + at * (each + 1.6 * u) + (each - mh) / 2, w: mw, h: mh }, into: y + h * (at + .5) / rows.length }; });
     // (An earlier picture is a little smaller than what is really wired in, and stands at the edge.)
     const pics = floats.map(({ ratio }, at): Box => { const small = each * .84, pw = Math.min(small * ratio, 11 * u), ph = pw / ratio; return { x: SIDE * u, y: top + (rows.length + at) * (each + 1.6 * u) + (each - ph) / 2, w: pw, h: ph }; });
     // (A line of time under a narrow frame still has room to be read along.)
     const wide = Math.min(Math.max(w, 30 * u), join ? all : w + gap - u), line = { x: join ? x : x + Math.min(0, (w - wide) / 2), y: y + h + 1.3 * u, w: join ? all : wide };
-    return { u, big, mats, pics, foot: top + total + .8 * u, left: SIDE * u, height: H, taken: takes, line, under, side: { x: x + w + gap, w: sideW }, matsEnd: rows.length + floats.length ? top + total + (floats.length ? 3 : .8) * u : H / 2 - u };
+    return { u, big, mats, pics, foot: top + total + .8 * u, left: SIDE * u, width: W, height: H, taken: takes, line, under, side: { x: x + w + gap, w: sideW }, matsEnd: rows.length + floats.length ? top + total + (floats.length ? 3 : .8) * u : H / 2 - u };
   }
   /** What it made, without the faces still to choose from. */
   get #takes(): Take[] { return (this.desk.board!.takes?.[this.#card.id] || []).filter(take => !take.fresh); }
@@ -136,12 +142,12 @@ export class OpenCard extends DeskPart {
   get #seesCuts() { const take = shownTake(this.desk.board!, this.#card.id); return !this.over && (!take || !this.desk.media(this.#card) || this.#changed(take)); }
   #changed(take: Take) { const { desk } = this, card = this.#card; return joinLook(desk.board!, card) !== takeLook(take) || outOfDate(desk, card); }
   #drawThreads() {
-    const [under, over] = this.renderRoot.querySelectorAll<HTMLCanvasElement>('.threads'), { desk, width, height } = this, card = this.#card, ground = this.#layout(), { big, mats } = ground, here = desk.board!;
+    const [under, over] = this.renderRoot.querySelectorAll<HTMLCanvasElement>('.threads'), { desk } = this, own = () => this.#room, card = this.#card, ground = this.#layout(), { big, mats } = ground, here = desk.board!;
     const rows: Thread[] = mats.map(({ row, box, into }) => {
       const a: [number, number] = [box.x + box.w, box.y + box.h / 2], d: [number, number] = [big.x, into], pull = Math.max(40, (d[0] - a[0]) / 2);
       return { id: row.wire.id, from: row.card.id, to: card.id, run: [a, [a[0] + pull, a[1]], [d[0] - pull, d[1]], d] as Bend, down: false, faint: false, hot: true, picked: false, colours: desk.strands.of(desk, row.card), start: a, end: d, startWide: box.h, endWide: big.h / mats.length, among: mats.length };
     });
-    const room = () => ({ get board() { return desk.board; }, get view() { return desk.view; }, picked: new Set<string>(), surface: { get width() { return width; }, get height() { return height; }, view: { x: 0, y: 0, k: 1 }, toCanvas: (at: [number, number]) => at } });
+    const room = () => ({ get board() { return desk.board; }, get view() { return desk.view; }, picked: new Set<string>(), surface: { get width() { return own().width; }, get height() { return own().height; }, view: { x: 0, y: 0, k: 1 }, toCanvas: (at: [number, number]) => at } });
     this.#threads ||= new Threads(room(), under, over);
     // (The threads of earlier pictures run over the frame; they are put away with the pictures.)
     const lights = this.renderRoot.querySelector<HTMLCanvasElement>('.lights');
@@ -153,7 +159,7 @@ export class OpenCard extends DeskPart {
   shut = () => { const { desk } = this, card = this.#card, { prompt, lyrics } = card.settings || {}; if (!hasTakes(this) && !desk.media(card) && !prompt?.trim() && !lyrics?.trim() && !materials(desk.board!, card).length && !desk.view.working(card)) { desk.picked = new Set([card.id]); desk.opened = ''; desk.remove(); } else desk.open(''); };
   key(event: KeyboardEvent) {
     const at = event.composedPath()[0], field = at instanceof Element && at.matches('textarea, input'), { desk } = this;
-    if (event.key === 'Escape') { event.preventDefault(); if (this.#painting.on) this.#painting.stop(); else if (this.choosing) this.choosing = false; else if (!this.#earlier!.back()) { deepFocus()?.blur(); this.shut(); } }
+    if (event.key === 'Escape') { event.preventDefault(); if (this.#painting.on) this.#painting.stop(); else if (this.choosing) this.choosing = false; else if (!this.#star.escape() && !this.#earlier!.back()) { deepFocus()?.blur(); this.shut(); } }
     else if (event.key === ' ' && !field && !(at instanceof Element && at.matches('button'))) { event.preventDefault(); if (!event.repeat) this.#hold(); }
     else if (!field && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); desk.undo(); }
     else if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); if (!stopping(desk, this.#card)) this.#make(); }
@@ -274,13 +280,13 @@ export class OpenCard extends DeskPart {
   }
   render() {
     if (!this.width) return '';
-    const { desk } = this, ground = this.#layout(), { u, big, mats, line, under, side, matsEnd } = ground, earlier = this.#earlier!, card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : this.height - 7 * u;
-    return html`<div class="all ${earlier.hot ? 'busy-with' : ''}" role="dialog" aria-label=${nameOf(desk, card)}>
+    const { desk } = this, ground = this.#layout(), { u, big, mats, line, under, side, matsEnd } = ground, earlier = this.#earlier!, card = this.#card, kind = kindOf(card), join = kind === 'join', add = kind in DIRECT_ROLES && !desk.view.holds(card) && (!join || this.choosing), top = 5 * u, tall = join ? big.y + big.h - top : ground.height - 7 * u, { open } = this.#star;
+    return html`<div class="all ${earlier.hot ? 'busy-with' : ''} ${open ? 'aside' : ''}" style="--wide:${ground.width}px;--high:${ground.height}px;--aside:${ASIDE}" role="dialog" aria-label=${nameOf(desk, card)}>
       <canvas class="threads"></canvas>${repeat(mats, row => row.row.wire.id, row => this.#mat(row, big))}${add ? this.#addTo(join ? { x: Math.min(line.x + Math.max(0, this.#addAt - 8 * u), line.x + line.w - 18 * u), y: line.y - .6 * u } : { x: earlier.rows.length ? SIDE * u : Math.max(SIDE * u, big.x - 17 * u), y: matsEnd }) : ''}
       ${this.#big(big)}<canvas class="threads"></canvas>${earlier.rows.length ? html`<canvas class="threads lights"></canvas>` : ''}
-      <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${earlier.view(ground)}${earlier.line(ground)}${this.#uses(Math.min(side.x + side.w + 4 * u, this.width - 8.4 * u), big.y)}
+      <section class="side ${join ? 'over-line' : ''}" style="left:${side.x}px;width:${side.w}px;top:${top}px;height:${tall}px"><div class="room">${this.#side()}</div></section>${this.#line(line)}${this.#strip(big, u, under)}${earlier.view(ground)}${earlier.line(ground)}${this.#uses(Math.min(side.x + side.w + 4 * u, ground.width - 8.4 * u), big.y)}
       <button type="button" class="pill peek" title=${say('peekHint')} @pointerdown=${this.#hold}>${say('peek')}</button>
-      <button type="button" class="pill shut" @click=${this.shut}>${say('close')}</button></div>`;
+      <button type="button" class="pill shut" @click=${this.shut}>${say('close')}</button></div>${open ? html`<awiw-ask-star .host=${this.#star}></awiw-ask-star>` : ''}`;
   }
 }
 const hasTakes = (from: OpenCard) => Boolean(from.desk.board!.takes?.[from.desk.opened]?.length);

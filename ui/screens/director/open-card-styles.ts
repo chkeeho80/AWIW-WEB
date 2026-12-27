@@ -43,6 +43,8 @@ export const openStyles = css`
   :host { position: absolute; inset: 0; z-index: var(--layer-canvas-large); outline: none; }
   .all { position: absolute; inset: 0; font-size: var(--font-size-open-small); line-height: 1.5; }
   .all > * { transition: left .5s var(--ease-out), top .5s var(--ease-out), width .5s var(--ease-out), height .5s var(--ease-out), opacity .2s; }
+  .all.aside { right: auto; bottom: auto; width: var(--wide); height: var(--high); scale: var(--aside); transform-origin: 0 0; }
+  .aside > :is(.uses, .pill, .add, .acts, .takes) { opacity: 0; pointer-events: none; }
   :host([peeking]) .all > :not(.peek) { opacity: 0; pointer-events: none; }
   .threads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .round { position: absolute; top: calc(var(--u) * .35); right: calc(var(--u) * .35); width: calc(var(--u) * 1.7); height: calc(var(--u) * 1.7); border-radius: var(--radius-50pct); background: var(--canvas-shade); line-height: 1; opacity: 0; transition: opacity var(--duration-fast); }

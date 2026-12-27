@@ -1,5 +1,5 @@
 // Earlier pictures like what is being written, as every screen that floats them up shows them: three at a time, ready to be seen, and how each was made.
-import { koEn } from '../../shared/i18n.js';
+import { getLocale, koEn } from '../../shared/i18n.js';
 import { thumbnail } from '../data/reminique.js';
 import type { Earlier } from '../data/image-assistance.ts';
 
@@ -22,6 +22,13 @@ export const countText = (at: number, shown: number, total: number) => at ? koEn
 export function howMade(item: Pick<Earlier, 'steps' | 'cfg' | 'sampler' | 'loras'>, names: (files: string[]) => string[]) {
   const loras = item.loras.length ? 'LoRA ' + names(item.loras).join(', ') : koEn('LoRA 없이', 'No LoRA');
   return [item.steps && koEn(`${item.steps}단계`, `${item.steps} steps`), item.cfg && 'CFG ' + item.cfg, item.sampler, loras].filter(Boolean).join(' · ');
+}
+/** When it was made, as one would say it. */
+export function madeWhen(at: number) {
+  const when = new Date(at), today = new Date(), days = Math.round((new Date(today).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 864e5), ko = getLocale() === 'ko' ? 'ko' : 'en';
+  const day = days < 2 ? new Intl.RelativeTimeFormat(ko, { numeric: 'auto' }).format(-days, 'day') : when.toLocaleDateString(ko, { ...(when.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }), month: 'long', day: 'numeric' });
+  const hour = when.toLocaleTimeString(ko, { hour: 'numeric' });
+  return koEn(`${day} ${hour}에 만듦`, `Made ${day}, ${hour}`);
 }
 export function earlierNotes({ missing, count, ready, byName }: Earlier) {
   return [count > 1 && koEn(`같은 글로 ${count}장`, `${count} from the same words`),

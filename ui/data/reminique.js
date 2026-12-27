@@ -84,6 +84,7 @@ export const memoryData = {
   intentPairs: post('intent-pairs'),
   promptPairs: post('prompt-pairs'),
   earlierWorks: post('earlier-works'),
+  ask: post('ask'),
   pictures: (type, query, offset) => read('/api/gallery/images?' + new URLSearchParams({
     mediaType:type, q:query, limit:'18', offset:String(offset), sort:'recent',
   })),

@@ -620,12 +620,12 @@ export async function createApp({dataDir=process.env.AWIW_DATA_DIR||resolve(root
       const {models,reasoning}=(await synavique.directorConversationStore()).getDefaults();
       return {models:{...models},reasoning:{...reasoning}};
     },
-    runPaid:async({provider,prompt,signal,draftSettings})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
+    runPaid:async({provider,prompt,attachments,signal,draftSettings})=>{const [{runProvider},store,{mkdir}]=await Promise.all([import('./backend/synavique-providers.mjs'),synavique.directorConversationStore(),import('node:fs/promises')]);
       const defaults=store.getDefaults(),cwd=resolve(dataDir,'ai-brain');await mkdir(cwd,{recursive:true});
       if(draftSettings && (draftSettings.model!==defaults.models?.[provider] ||
           draftSettings.reasoning!==defaults.reasoning?.[provider]))
         throw failure(409,'The AI settings changed. Check the draft again.','writer-changed');
-      return (await runProvider({provider,cwd,prompt,signal,readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
+      return (await runProvider({provider,cwd,prompt,attachments,signal,readOnly:true,freshSession:true,sessionId:null,settings:{projectPath:cwd,commands:defaults.commands,models:{[provider]:defaults.models?.[provider]},
         reasoning:{[provider]:defaults.reasoning?.[provider]},permissions:{mode:'read',web:false,commands:[],mcpTools:[],allowedDirectories:[]}}})).text;},
     localRuntime:promptAi.runtime||null,
   });

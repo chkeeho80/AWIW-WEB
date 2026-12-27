@@ -75,7 +75,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   const light=createLight(shell,isMotionReduced),presence=$('.rmc-presence');
   const sense=document.createElement('button');
   sense.type='button';sense.dataset.observe='';$('[data-dreams]').before(sense);
-  let active=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
+  let active=false,asked=false,prior,drag,flight,request,lookup,reading,provider='',providerName='',notice='',unread=false;
   observeMotion(()=>{
     light.syncMotion();
     if (!active && isMotionReduced() && flight?.playState==='running') flight.finish();
@@ -136,7 +136,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     shell.classList.toggle('rmc-left',pref.left);
     star.style.setProperty('--point',(pref.y*100)+'%');
     $('.rmc-whisper').style.setProperty('--point',(pref.y*100)+'%');
-    star.hidden=pref.hidden || active;
+    star.hidden=pref.hidden || active || asked;
     box.parentElement.style.top=`clamp(8px,calc(${pref.y*100}% - var(--height) / 2),calc(100% - var(--height) - 8px))`;
   }
   function label(el,text) {
@@ -394,6 +394,13 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   function open() {
     if (modal()) return;
     if (continuity.hasOffer()) {continuity.take();return;}
+    // A screen where something is made takes the star in: it sees what is on it.
+    const ask=new CustomEvent('awiw:ask-star',{cancelable:true,detail:{from:light.origin(),shape:light.shape(),back:()=>{asked=false;position();light.move(star);}}});
+    if (!active) {
+      const was=asked;asked=true;
+      if (!window.dispatchEvent(ask)) {continuity.dismiss();position();return;}
+      asked=was;
+    }
     continuity.dismiss();
     if (active) {menu(false);draft.focus({preventScroll:true});return;}
     if (document.activeElement!==star) prior=document.activeElement;

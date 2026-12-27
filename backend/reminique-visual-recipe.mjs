@@ -53,7 +53,7 @@ function pictureRecords({db,library,localFilenameAnswersFor,excluded,tests,canva
         pictureResources({file:record.file,originalMetadata:{},relations:JSON.parse(record.relations)},reader,false));
       return record && named.get(record.relations);
     }
-    whole??=query(`i.file,i.metadata,d.relations,EXISTS(SELECT 1 FROM gallery_image_postprocessing p
+    whole??=query(`i.file,i.metadata,i.modified,d.relations,EXISTS(SELECT 1 FROM gallery_image_postprocessing p
       WHERE p.image_id=i.id AND p.signature=i.signature) postprocessed`);
     const record=whole.get(id,revision,...scope.args);
     if (!record) return;
@@ -63,7 +63,7 @@ function pictureRecords({db,library,localFilenameAnswersFor,excluded,tests,canva
     if (!Array.isArray(cached?.parameters) || !Array.isArray(cached.references)) return;
     const originalMetadata=normalizeCachedGeneration(cached,{filename:record.file});
     if (originalMetadata.status==='invalid') return;
-    return {postprocessed:!!record.postprocessed,parameters:recordedParameters(originalMetadata),
+    return {postprocessed:!!record.postprocessed,at:Date.parse(record.modified),words:originalMetadata.positive||'',parameters:recordedParameters(originalMetadata),
       ...pictureResources({file:record.file,originalMetadata,relations},reader)};
   };
 }
@@ -110,6 +110,14 @@ export function createVisualRecipeReader(options) {
   };
 }
 
+// Pictures of a day someone named, the newest first.
+export function picturesMade(db,{from,to,excluded,canvas}) {
+  const scope=pairingScope(excluded,{canvas});
+  return db.prepare(`SELECT i.id,i.signature AS revision FROM images i JOIN sources s ON s.id=i.source_id
+    JOIN gallery_relation_documents d ON d.image_id=i.id
+    WHERE ${scope.sql} AND i.modified>=? AND i.modified<? ORDER BY i.modified DESC LIMIT 120`).all(...scope.args,new Date(from).toISOString(),new Date(to).toISOString());
+}
+
 // The model and LoRAs a picture names, with the file here that each one is.
 // A file that only shares the name says so: the person decides by using it.
 export function createUsedReader(options) {
@@ -138,7 +146,7 @@ export function createUsedReader(options) {
     const base=known.length===1 ? known[0] : bases.length===1 ? bases[0] : null;
     if (!base) return;
     const settings=Object.fromEntries(once(picture.parameters||[]).map(p=>[p.label,p.value]));
-    return {base,loras:[...loras.values()],settings,
+    return {base,loras:[...loras.values()],settings,at:picture.at,words:picture.words,
       key:JSON.stringify([stem(base.name),...[...loras.values()].map(l=>stem(l.name)).sort()])};
   };
 }

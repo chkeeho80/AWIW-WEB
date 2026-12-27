@@ -32,7 +32,7 @@ export function arrange(cards) {
   return order;
 }
 
-const card=({id,score,count,used})=>({id,score,count,key:used.key,base:used.base.name,loras:used.loras.map(row=>row.name),
+const card=({id,score,count,used})=>({id,score,count,at:used.at,key:used.key,base:used.base.name,loras:used.loras.map(row=>row.name),
   steps:used.settings.Steps,cfg:used.settings.CFG,sampler:used.settings.Sampler,
   ready:runnable(used),byName:used.base.byName || used.loras.some(row=>row.byName),
   missing:used.loras.filter(row=>!row.model).map(row=>row.name)});

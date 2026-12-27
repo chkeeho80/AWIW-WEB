@@ -13,7 +13,7 @@ export type Recommendation = {
   promptAtClick?:string;signal?:AbortSignal;approval?:unknown;
 };
 /** One earlier work: a picture that came of like words, and what it was made with. `count` pictures came of the same text and models. */
-export type Earlier={id:string;count:number;base:string;loras:string[];steps?:string;cfg?:string;sampler?:string;ready:boolean;byName:boolean;missing:string[]};
+export type Earlier={id:string;at:number;count:number;base:string;loras:string[];steps?:string;cfg?:string;sampler?:string;ready:boolean;byName:boolean;missing:string[]};
 /** What an earlier picture was made with, for the draft: everything but the words, the size and the seed. */
 export type UsedSettings=Pick<Draft,'recipeId'|'modelName'|'clipName1'|'clipName2'|'vaeName'|'loras'>&{generation:Omit<Draft['generation'],'seed'>};
 import {imageReader,stopReading,type Candidate,type Run} from './image-reader.ts';
