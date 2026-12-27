@@ -11,7 +11,7 @@ Windows x64에 AWIW v0.2.0을 설치하고 홈을 처음 여는 과정을 안내
 | 릴리스 소스 ZIP(`AWIW-0.2.0-windows-x64-source.zip`)이나 Git으로 받은 폴더 | ZIP 전체를 쓰기 가능한 새 폴더에 풀고(또는 clone하고) `start.cmd`를 실행해요. 다음부터는 `AWIW.lnk`로 시작해요. |
 | 따로 준비된 앱 빌드 | 빌드 전체를 풀고 `start.cmd`를 실행해요. 다음부터는 `AWIW.lnk`로 시작해요. |
 
-Node.js, npm, Python, Git을 미리 설치하지 않아도 돼요. 소스 패키지는 Node.js 24 LTS를 내려받아 공식 SHA-256을 확인하고, 앱 전용으로 `runtimes/node`에 둬요. 시스템 PATH는 바꾸지 않아요. 준비된 빌드는 안에 든 Node.js를 써요.
+Node.js, npm, Python, Git을 미리 설치하지 않아도 돼요. 소스 패키지는 Node.js 26 LTS를 내려받아 공식 SHA-256을 확인하고, 앱 전용으로 `runtimes/node`에 둬요. 시스템 PATH는 바꾸지 않아요. 준비된 빌드는 안에 든 Node.js를 써요.
 
 **Code → Download ZIP**이 아니라 릴리스 ZIP을 고르세요. Code의 ZIP은 그 순간 브랜치에 있는 내용이에요. 저장소가 비공개인 동안에는 접근 권한이 있는 GitHub 계정으로 로그인한 브라우저에서 내려받아야 해요. 앱 자체에는 GitHub 로그인이 없어요.
 

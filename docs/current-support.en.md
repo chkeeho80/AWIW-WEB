@@ -9,7 +9,7 @@ What AWIW v0.2.0 supports, what it needs, and where the limits are. It is distri
 
 ## Where to start
 
-- **Browse your library:** needs no generation engine. Run `start.cmd` from a Git clone or a fully extracted source ZIP. It prepares its own Node.js 24.22.1 LTS and packages; you do not need to install Node.js or npm first.
+- **Browse your library:** needs no generation engine. Run `start.cmd` from a Git clone or a fully extracted source ZIP. It prepares its own Node.js 26.15.1 LTS and packages; you do not need to install Node.js or npm first.
 - **Make pictures, videos, music and motion:** needs ComfyUI with the nodes and models of the chosen workflow. The built-in ComfyUI is prepared for you; models come from [Model Hub](comfy.en.md#model-hub).
 - **Speech and transcription:** needs the separate Voice runtime and its models. It is prepared once from the installed ComfyUI's Python; ComfyUI need not stay running for Voice.
 - **AI conversations:** [SYNAVIQUE](synavique.en.md) uses your own signed-in AI CLIs. Outside AI apps connect through [MCP](local-mcp.en.md).

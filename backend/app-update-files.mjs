@@ -13,6 +13,7 @@ const roots = new Set(['backend', 'src', 'public', 'resources', 'mcp', 'scripts'
 const rootFiles = new Set(['package.json', 'package-lock.json', 'LICENSE', 'README.md', 'README.ko.md', 'index.html', 'server.mjs', 'start.cmd', '.gitignore', '.gitattributes']);
 const excludedDirectories = new Set(['.development', '.git', '.awiw-data', 'runtimes', 'output', 'tests', 'test', 'tools', 'node_modules', '__tests__', '__pycache__', 'fixtures', 'benchmarks', '.venv', 'venv', 'logs']);
 const allowedExtensions = new Set(['.mjs', '.js', '.ts', '.json', '.css', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.gif', '.avif', '.ico', '.woff', '.woff2', '.ttf', '.otf', '.md', '.txt', '.ps1', '.py', '.wav', '.html', '.cs', '.cmd']);
+const nodeMajor = Number(process.versions.node.split('.')[0]);
 const maxFile = 256 * 1024 * 1024, maxTotal = 2 * 1024 * 1024 * 1024, maxArchive = 512 * 1024 * 1024, maxFiles = 20000;
 const pinnedBinary = 'resources/awiw-ace-edit-nodes/data/silence_latent.pt';
 const fail = (code, message, statusCode = 409) => appFail(statusCode, message, code);
@@ -145,7 +146,7 @@ export async function inspectInstall({ appRoot, version, run = runCommand } = {}
     if (error.code === 'ENOENT') return { kind: 'unsupported', files: [], reason: 'update_contract_missing', message: 'This installation does not declare the AWIW source update contract.' };
     throw error;
   }
-  if (contract?.protocol !== 1 || contract.dataEpoch !== 1 || contract.nodeMajor !== 24)
+  if (contract?.protocol !== 1 || contract.dataEpoch !== 1 || contract.nodeMajor !== nodeMajor)
     return { kind: 'unsupported', files: [], reason: 'update_contract_unsupported', message: 'This installation requires a different update protocol or runtime.' };
   const files = await sourceFiles(root), packageJson = await readJson(join(root, 'package.json'), 1024 * 1024);
   if (packageJson.name !== 'awiw-web' || !parseUpdateVersion(packageJson.version) || (version && packageJson.version !== version))
@@ -372,7 +373,7 @@ export async function prepareRelease({ appRoot, operationDir, release, nodeExecu
   if (extracted.length !== files.length || extracted.some((path, index) => path !== files.map(item => item.path).sort()[index]))
     throw fail('update_source_manifest_invalid', 'The archive product files differ from its exact source file catalog.');
   const contract = await readJson(join(stageRoot, contractPath), 4096), oldContract = await readJson(join(appRoot, contractPath), 4096);
-  if (contract.protocol !== 1 || contract.dataEpoch !== oldContract.dataEpoch || contract.nodeMajor !== oldContract.nodeMajor || contract.nodeMajor !== Number(process.versions.node.split('.')[0]))
+  if (contract.protocol !== 1 || contract.dataEpoch !== oldContract.dataEpoch || contract.nodeMajor !== oldContract.nodeMajor || contract.nodeMajor !== nodeMajor)
     throw fail('update_contract_unsupported', 'This release changes the data format or Node runtime and requires a compatible installer.');
   const pkg = await readJson(join(stageRoot, 'package.json'), 1024 * 1024), lock = await readJson(join(stageRoot, 'package-lock.json'), 8 * 1024 * 1024);
   if (pkg.name !== 'awiw-web' || pkg.version !== release.version || lock.name !== pkg.name || lock.version !== pkg.version || lock.packages?.['']?.version !== pkg.version || ![2, 3].includes(lock.lockfileVersion))

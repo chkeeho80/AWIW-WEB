@@ -7,10 +7,10 @@ function Send-AwiwNodeProgress([string]$Phase, [long]$ReceivedBytes = 0, [long]$
 }
 
 function Get-AwiwManagedNodeSpec([string]$Architecture) {
-    $version = '24.22.1'
+    $version = '26.15.1'
     $hashes = @{
-        x64 = 'd2046d28c2c3dcd211ac5145c0bf30e2047ef9dfb306693c8c6e2eccd8b95fa5'
-        arm64 = 'a0c807319fede24c4a0d8f84564c82a619bd313b16b10c007c383c2609e99171'
+        x64 = 'd2547f11d5f9b9d227c73ae32ce7c47ea9acfdf1fe77421268909c5e0c37de1e'
+        arm64 = '41319cc1ed09ff2ec785fcc23343867d03e9479c5ebed3546a7fa50fb220729a'
     }
     if (-not $hashes.ContainsKey($Architecture)) { throw 'AWIW supports dedicated Node.js on Windows x64 and arm64 only.' }
     $directory = 'node-v' + $version + '-win-' + $Architecture
@@ -253,7 +253,7 @@ function Get-AwiwManagedNode([string]$AppRoot, [string]$Architecture) {
     if (-not [System.IO.Directory]::Exists($app)) { throw 'The AWIW application folder is missing.' }
     $spec = Get-AwiwManagedNodeSpec -Architecture $Architecture
     $expectedName = 'node-v' + $spec.Version + '-win-' + $Architecture
-    if ($Architecture -notin @('x64', 'arm64') -or $spec.Architecture -cne $Architecture -or $spec.Version -notmatch '^24\.\d+\.\d+$' -or $spec.FileName -cne $expectedName + '.zip' -or $spec.DirectoryName -cne $expectedName -or $spec.Sha256 -notmatch '^[a-f0-9]{64}$' -or $spec.Uri -cne 'https://nodejs.org/dist/v' + $spec.Version + '/' + $spec.FileName) {
+    if ($Architecture -notin @('x64', 'arm64') -or $spec.Architecture -cne $Architecture -or $spec.Version -notmatch '^26\.\d+\.\d+$' -or $spec.FileName -cne $expectedName + '.zip' -or $spec.DirectoryName -cne $expectedName -or $spec.Sha256 -notmatch '^[a-f0-9]{64}$' -or $spec.Uri -cne 'https://nodejs.org/dist/v' + $spec.Version + '/' + $spec.FileName) {
         throw 'The dedicated Node.js distribution specification is invalid.'
     }
     $base = Join-Path $app 'runtimes\node'; New-AwiwManagedNodeDirectory $app $base

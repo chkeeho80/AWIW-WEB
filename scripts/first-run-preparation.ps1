@@ -1,5 +1,8 @@
 ﻿# Pure preparation state and existing-owner adapters. Loading this file performs
 # no I/O, installation, UI creation, or network requests.
+# The one place that names the app's own Node.js version.
+. (Join-Path $PSScriptRoot 'managed-node-bootstrap.ps1')
+
 function Read-AwiwFirstRunWindowsUiLanguage {
     # The process UI culture can differ from Windows' actual display language.
     # Read the native user UI language without changing locale or preferences.
@@ -341,7 +344,7 @@ function Get-AwiwPreparationRoute([string]$Workspace) {
             if ($marker -and $marker.workspace -and $marker.workspace -ine $workspacePath) { throw 'preparation-workspace-mismatch' }
         }
         $node = if ([IO.File]::Exists((Join-Path $workspacePath 'node\node.exe'))) { Join-Path $workspacePath 'node\node.exe' }
-            else { Join-Path $workspacePath 'runtimes\node\24.22.1\x64\node.exe' }
+            else { Join-Path $workspacePath ('runtimes\node\' + (Get-AwiwManagedNodeSpec 'x64').Version + '\x64\node.exe') }
         foreach ($path in @($node, (Join-Path $workspacePath 'node_modules\sharp\package.json'), (Join-Path $root 'main.py'), $python, (Join-Path $root 'venv\Lib\site-packages\torch\__init__.py'))) {
             Assert-AwiwPreparationPath $path
             if (-not [IO.File]::Exists($path)) { throw 'prepared-component-missing' }

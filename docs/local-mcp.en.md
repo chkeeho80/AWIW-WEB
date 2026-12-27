@@ -120,7 +120,7 @@ Only the MCP and sign-in listener is exposed, never AWIW's screens. **You grant 
 
 The Tailscale steps: install the Tailscale app and sign in (AWIW notices on its own), choose **Same address**, start, and if asked, allow HTTPS/Funnel on the Tailscale page that opens. AWIW never overwrites a Tailscale share you already use on port 443. With saved approval and automatic start on, a dropped connection retries a few times by itself; it never repeats a generation or upload. **Clear all saved external-service approvals** removes the approvals for every web service at once.
 
-Use Node.js 24 LTS for this feature.
+Use Node.js 26 LTS for this feature.
 
 ## Grok and Gemini on the web
 
