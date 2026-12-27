@@ -104,7 +104,9 @@ export async function directWork(entry, on) {
       try {
         plan = readySteps(answer.steps, { board: on.owned(id), mine, characters, found, refused });
         // What takes something of the person's away waits for their yes; a stop is a no.
-        entry.say = answer.say; if (plan.risky.length && !await on.leave(entry, plan.risky)) { entry.controller.abort(); signal.throwIfAborted(); }
+        if (plan.risky.length && !await on.leave(entry, plan.risky)) { entry.controller.abort(); signal.throwIfAborted(); }
+        // (Its words tell of it as done: they are not heard while it asks, nor after a no.)
+        entry.say = answer.say;
         entry.lasting ||= plan.lasting;
         if (plan.ops.length) done = await on.apply(id, { ops: plan.ops, ...(entry.spot ? { at: entry.spot } : {}) }); break;
       } catch (error) {
