@@ -47,15 +47,19 @@ export class EarlierWorks {
     if(!this.enabled||!text||event.isComposing||document.hidden||!pairVisible(this.storage))return;
     const {signal}=this.request=new AbortController(),{work}=s,prompt=s.draft.prompt;
     const current=()=>!signal.aborted&&!document.hidden&&this.enabled&&pairVisible(this.storage)&&s.work===work&&s.draft.prompt===prompt&&!s.busy;
-    this.timer=window.setTimeout(async()=>{
+    let asked=0;
+    const ask=async()=>{
       if(!current())return;
       try{
         const result=await memoryData.earlierWorks({text},signal,this.fetcher);
         this.next=Date.now()+(result.pace==='active'?3500:8000);
+        // It could not look just now. Ask a few more times while the words stand.
+        if(result.status==='busy'&&current()&&++asked<4)this.timer=window.setTimeout(ask,5000);
         if(result.status!=='ready'||!result.items.length||!current())return;
         this.items=result.items;this.update();
-      }catch{/* Remembering is optional. Never retry in the background. */}
-    },Math.max(1800,this.next-Date.now()));
+      }catch{/* Remembering is optional. A failure is not asked again. */}
+    };
+    this.timer=window.setTimeout(ask,Math.max(1800,this.next-Date.now()));
   }
   /** Its settings for this work's ComfyUI, or nothing when they cannot be used here now. */
   async settings(s:ImageSession,item:Earlier):Promise<{settings:UsedSettings;absent:string[]}|undefined>{

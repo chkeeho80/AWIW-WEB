@@ -81,10 +81,12 @@ export function promptIndex({writer,reader}) {
     const read=reader.prepare(`SELECT ${words} AS words ${joined} AND i.id=?`),found=[];
     while (waiting.rows.length && found.length<limit) {
       const {digest,id}=waiting.rows.pop(),text=promptLead(read.get(id)?.words);
-      if (digestOf(text)===digest) found.push({digest,text});
+      if (digestOf(text)===digest) found.push({digest,id,text});
     }
     return found;
   }
+  // Texts that were taken but not read come next.
+  function again(model,rows) {if (waiting?.model===model) waiting.rows.push(...rows.toReversed());}
   function save(model,digest,vector) {
     writer.prepare('INSERT OR REPLACE INTO prompt_vector(model,digest,vector) VALUES(?,?,?)').run(model,digest,Buffer.from(vector.buffer));
   }
@@ -141,5 +143,5 @@ export function promptIndex({writer,reader}) {
     }
     return chosen.map(({id,revision,score})=>({id,revision,score}));
   }
-  return {follow,next,save,counts,match,works,drop};
+  return {follow,next,again,save,counts,match,works,drop};
 }

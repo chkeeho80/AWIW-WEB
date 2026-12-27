@@ -44,8 +44,10 @@ export async function earlierWorks({text,signal,scope,assets,readUsed}) {
   const works=await assets.promptWorks(text.trim(),signal,()=>initial===scope());
   signal?.throwIfAborted();
   if (initial!==scope()) return paused;
+  // It could not look just now, which is not the same as finding nothing.
+  if (!works) return {status:'busy'};
   const read=readUsed(),cards=[];
-  for (const {score,pictures} of works||[]) {
+  for (const {score,pictures} of works) {
     // One text made with two models is two works to compare.
     const recipes=new Map();
     for (const picture of pictures) {

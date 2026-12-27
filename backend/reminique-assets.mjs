@@ -1,3 +1,4 @@
+import { once } from 'node:events';
 import { encoderRegistry, embeddingWidth as width } from './reminique-ai-models.mjs';
 import { createCreatorKnowledge, setupCreatorKnowledge } from './reminique-creator-knowledge.mjs';
 import { plainScene, sceneSimilarityGap } from './reminique-visual-evidence.mjs';
@@ -554,11 +555,16 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     return prompts.works(encoder.key,query,{capacity:60,visible:visibility(job)});
   });
   async function settledPrompt(signal,current,run) {
-    if (!reader || closed || active || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
-    const deadline=AbortSignal.timeout(4000);
+    if (!reader || closed || active && !active.maintenance || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
+    // Starting the model takes about three seconds.
+    const deadline=AbortSignal.timeout(8000);
     const bound=signal?AbortSignal.any([signal,deadline]):deadline;
     try {
       bound.throwIfAborted();
+      if (active?.maintenance) {
+        stepAside();
+        await Promise.race([active.done,once(bound,'abort')]);
+      }
       if (await busy?.() || bound.aborted || active || closed || !current()) return;
       return await withWorker(bound,run,true,true);
     } catch {
@@ -808,15 +814,25 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     if (!rows.length) return;
     return withWorker(null,async signal=>{
       if (!await encoder.check(signal)) return;
-      for (const {digest,text} of rows) {
-        const [vector]=await encoder.embed({dataDir,text,signal});
-        signal.throwIfAborted();
-        if (closed || model!==encoder.key) return;
-        prompts.save(model,digest,unit(vector));
-        if (!await calm()) return;
+      const worker=active;
+      for (let i=0;i<rows.length;i++) {
+        const {digest,text}=rows[i];
+        try {
+          const [vector]=await encoder.embed({dataDir,text,signal});
+          signal.throwIfAborted();
+          if (closed || model!==encoder.key) return;
+          prompts.save(model,digest,unit(vector));
+        } catch (error) {
+          prompts.again(model,rows.slice(signal.aborted?i:i+1));
+          throw error;
+        }
+        if (worker.aside || !await calm()) {
+          prompts.again(model,rows.slice(i+1));
+          return;
+        }
       }
       return true;
-    },true,true);
+    },true,true,true);
   }
   async function maintain(size=analysisBatchSize) {
     if (closed || active || !writer && !existsSync(file)) return;
@@ -859,11 +875,17 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
   }
   if (existsSync(file)) schedule(10000);
 
-  async function withWorker(signal,run,background=false,maintenance=false) {
+  // Someone is waiting. One text is soon read, and stopping there keeps the
+  // model loaded for the question. A batch of pictures is broken off.
+  function stepAside() {
+    if (active.brief) active.aside=true;
+    else active.controller.abort();
+  }
+  async function withWorker(signal,run,background=false,maintenance=false,brief=false) {
     if(active)throw fail(409,'Asset search busy.');
     const controller=new AbortController();
     let finish;
-    active={controller,background,maintenance,done:new Promise(resolve=>{finish=resolve;})};
+    active={controller,background,maintenance,brief,done:new Promise(resolve=>{finish=resolve;})};
     try {
       const job=signal?AbortSignal.any([signal,controller.signal]):controller.signal;
       job.throwIfAborted();
@@ -883,7 +905,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
       // Closing the worker and removing its temporary inputs may finish just
       // after a browser abort. A follow-up status read must see the final count.
       if(active?.maintenance || (active?.background && body.action!=='configure' && body.action!=='status' && body.action!=='refresh'))
-        active.controller.abort();
+        stepAside();
       if(active&&(active.background&&body.action!=='configure'||body.action==='status'))await active.done;
       signal?.throwIfAborted();
       open();
@@ -964,7 +986,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
     // A permission probe alone must never create an index or start WeMM.
     promptScope() {
       if (closed || (active && !active.maintenance)) return null;
-      if (active?.maintenance) active.controller.abort();
+      if (active?.maintenance) stepAside();
       if (!writer && !existsSync(file)) return epoch;
       open();
       return enabled() ? epoch : null;
