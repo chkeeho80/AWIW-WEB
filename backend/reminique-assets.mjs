@@ -545,7 +545,7 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
 
   let retryPromptAt=0;
   // Composer sends a settled prompt. Read an existing index only, behind
-  // foreground work. Back off after a slow start without retaining user text.
+  // foreground work. Back off after a failed start without retaining user text.
   const promptScene=async(text,signal,groups,current)=>plainScene(text)?
     settledPrompt(signal,current,job=>scene(text,job,groups)):undefined;
   // Everything made before from words that mean what is being written now.
@@ -556,21 +556,27 @@ export function createAssetKnowledge({dataDir,gallery,excluded,busy,creatorSourc
   });
   async function settledPrompt(signal,current,run) {
     if (!reader || closed || active && !active.maintenance || !enabled() || Date.now()<retryPromptAt || wemmMemoryLow(available)) return;
-    // Starting the model takes about three seconds.
-    const deadline=AbortSignal.timeout(8000);
-    const bound=signal?AbortSignal.any([signal,deadline]):deadline;
+    // Starting the model takes about three seconds, longer while the app itself
+    // starts. Whoever asked may leave or stop waiting; the start goes on, so
+    // the next question finds the model ready.
+    const patience=AbortSignal.timeout(8000);
+    const bound=signal?AbortSignal.any([signal,patience]):patience;
+    const left=once(bound,'abort').then(()=>undefined);
     try {
       bound.throwIfAborted();
       if (active?.maintenance) {
         stepAside();
-        await Promise.race([active.done,once(bound,'abort')]);
+        await Promise.race([active.done,left]);
       }
       if (await busy?.() || bound.aborted || active || closed || !current()) return;
-      return await withWorker(bound,run,true,true);
+      const limit=AbortSignal.timeout(30000);
+      const work=withWorker(limit,run,true,true,true);
+      work.catch(()=>{if (limit.aborted) retryPromptAt=Date.now()+60000;});
+      return await Promise.race([work,left]);
     } catch {
-      signal?.throwIfAborted();
+      return;
     } finally {
-      if (deadline.aborted) retryPromptAt=Date.now()+60000;
+      signal?.throwIfAborted();
     }
   }
 
