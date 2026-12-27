@@ -39,7 +39,8 @@ import{c as ft}from"./chunk-JPG5IL74.js";import{b as D,c as ot,d as at,e as ht,f
     .done button { margin-left: 12px; color: var(--star-ink); font-weight: var(--weight-medium); }
     .done button:hover { color: var(--color-accent); }
     form { flex: none; position: relative; width: min(560px, 100%); height: 58px; border-radius: var(--radius-pill); background: var(--star-field); pointer-events: auto; }
-    form input { width: 100%; height: 100%; padding: 0 68px 0 28px; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: var(--font-size-16); }
+    form input { width: 100%; height: 100%; padding: 0 68px 0 28px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--font-size-16); }
+    form input:focus-visible { outline: 0; } /* The round field lights up instead. */
     form input::placeholder { color: var(--star-soft); }
     form:focus-within { box-shadow: var(--star-ring); }
     form button { position: absolute; right: 7px; top: 7px; width: 44px; height: 44px; border-radius: 50%; background: var(--star-look); color: var(--star-ground); font-size: var(--font-size-18); font-weight: var(--weight-bold); }
