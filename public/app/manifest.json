@@ -1701,7 +1701,7 @@
     },
     {
       "path": "ui/design-values.css",
-      "sha256": "9b43586cac0db19a96b899544989b0c6432737e9f2b99e4a4397dd20e3f9f52a"
+      "sha256": "eae88545c17f8ea4394cbbc8d3ee7c5da09ac802888c843eb28c2c0ded82add4"
     },
     {
       "path": "ui/main.ts",
@@ -4434,7 +4434,7 @@
     {
       "path": "public/app/ui.css",
       "size": 59011,
-      "sha256": "d57a8c06b3fbe5c62f566076949e88b767d93e32775a47466a7f83a034d61382"
+      "sha256": "3d6f04563c3a6aba0736301074e9a92167462fcfcb086094b53d92c244db6cf8"
     },
     {
       "path": "public/app/ui.js",
