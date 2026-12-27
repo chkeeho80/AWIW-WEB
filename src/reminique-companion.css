@@ -131,9 +131,9 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
   inset:-75px -50px;z-index:-1;
   background:radial-gradient(ellipse at 39% 25%,#27559c47,transparent 40%),radial-gradient(ellipse at 62% 31%,#8156d12b,transparent 38%);
 }
+/* Words reach nearly to the corners here, so the haze is wider than the greeting's oval, and as soft all around. */
 .rmc-scene:has(.rmc-chatting,.rmc-customizing)::before{
-  mask-image:linear-gradient(to right,transparent,#000 19%,#000 81%,transparent),linear-gradient(transparent,#000 16%,#000 84%,transparent);
-  mask-composite:intersect;background:#070c19ed;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 568 718' preserveAspectRatio='none'%3E%3Cfilter id='b' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeGaussianBlur stdDeviation='26'/%3E%3C/filter%3E%3Crect x='62' y='66' width='444' height='586' rx='165' filter='url(%23b)'/%3E%3C/svg%3E") center/100% 100% no-repeat;background:#070c19ed;
 }
 .rmc-scene:has(.rmc-chatting)::after{opacity:.42}
 .rmc .rmc-presence{height:41%;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);place-items:center;flex:0 1 auto;min-height:24%;pointer-events:none}
@@ -218,7 +218,7 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
 .rmc .rmc-foot button{padding-inline:6px}
 @media(max-width:430px){.rmc .rmc-foot span{display:none}}
 .rmc .rmc-scroll .rmc-receipt{color:#ffe0a3;font-size:12px;margin:-12px 0 10px 15px;line-height:1.5}
-.rmc .rmc-memories{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:0 17px 14px;overflow-wrap:anywhere}
+.rmc .rmc-memories{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:0 17px 56px;overflow-wrap:anywhere}
 .rmc .rmc-memories p{color:var(--dim);font-size:13px;line-height:1.65;margin:6px 8px 12px;word-break:keep-all}
 .rmc .rmc-memories .rmc-row,.rmc .rmc-memories .rmc-switch{display:flex;justify-content:space-between;align-items:center;padding-right:8px}
 .rmc .rmc-memories .rmc-switch{width:100%;color:inherit;font-size:14px;min-height:40px}
@@ -347,7 +347,7 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
   .rmc .rmc-proposal small::before{animation:rmc-kindling 3.6s ease-in-out infinite}
 }
 @keyframes rmc-kindling{50%{transform:scale(.78) rotate(90deg);opacity:.74}100%{transform:rotate(180deg)}}
-.rmc #rmc-options{order:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:8px 16px 6px}
+.rmc #rmc-options{order:1;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;min-height:0;padding:8px 16px 56px}
 .rmc .rmc-customizing .rmc-presence{height:18%;min-height:0}
 .rmc .rmc-customizing:not(.rmc-chatting) canvas{height:100%;width:auto}
 .rmc-customizing :is(.rmc-scroll,.rmc-status,.rmc-foot,form){display:none}
@@ -447,7 +447,7 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
 .rmc [data-dreams] b{font-weight:500}
 .rmc [data-dreams] svg{width:16px;height:16px}
 .rmc [data-dreams].rmc-unseen::after{content:'';position:absolute;right:1px;top:7px;width:4px;height:4px;border-radius:100%;background:#ffe6a7;box-shadow:0 0 8px #ffb24e}
-.rmc .rmc-dreams{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8ca6ce66 transparent;padding:0 20px 14px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
+.rmc .rmc-dreams{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#8ca6ce66 transparent;padding:0 20px 56px;line-height:1.65;word-break:keep-all;overflow-wrap:anywhere}
 .rmc .rmc-dream-view:not(.rmc-chatting) .rmc-presence{height:14%;flex:none}
 .rmc .rmc-sense-view:not(.rmc-chatting) .rmc-presence{height:12%;flex:none}
 .rmc .rmc-senses{scroll-padding-top:44px}
@@ -657,7 +657,16 @@ body:has(dialog:modal) .rmc,[data-shadow-modal] .rmc,html:fullscreen .rmc{displa
 .rmc.rmc-dreaming .rmc-dream-view .rmc-dreams{flex:1}
 .rmc .rmc-dreams button{color:var(--dim);border-radius:14px;min-height:36px;padding:5px 7px;font-size:13px}
 .rmc .rmc-dreams .rmc-dream-head,.rmc-dream-date,.rmc-dream-tools{display:flex;align-items:center;justify-content:space-between;gap:4px}
-.rmc .rmc-dream-head{position:sticky;top:0;background:linear-gradient(#0b1329 45%,#0b1329ed,transparent);padding-bottom:6px;z-index:1}
+.rmc .rmc-dream-head{position:sticky;top:0;padding-bottom:6px;z-index:1}
+/* A soft shade under the title, only once something has gone under it. */
+.rmc .rmc-dream-head::before{
+  content:'';position:absolute;inset:0 -20px -12px;z-index:-1;opacity:0;pointer-events:none;
+  background:linear-gradient(#0a1228 62%,transparent);mask-image:linear-gradient(90deg,transparent,#000 26% 74%,transparent);
+  animation:rmc-under linear both;animation-timeline:scroll();animation-range:0 36px;
+}
+@keyframes rmc-under{to{opacity:1}}
+/* Lists sink into the haze instead of being cut off. */
+.rmc :is(.rmc-dreams,.rmc-memories,#rmc-options){mask-image:linear-gradient(#000 calc(100% - 56px),transparent)}
 .rmc .rmc-dreams h2{font-size:18px;line-height:1.35;font-weight:530;margin:0;color:#ffe4b5}
 .rmc .rmc-dreams .rmc-auto{gap:7px}
 .rmc .rmc-auto::before{content:'';width:7px;height:7px;border-radius:50%;border:1px solid #91a1bb}
