@@ -3,7 +3,9 @@ import type { Change } from '../../data/ask-star.ts';
 import type { Card, Settings } from '../../data/director-types.ts';
 import type { Earlier } from '../../data/image-assistance.ts';
 import { kindOf } from '../../../shared/canvas-direct.js';
+import { fileUrl, shownTake } from '../../data/director-board.ts';
 import { changedText, StarHost, swapped } from '../../parts/star/host.ts';
+import { starFriend } from '../../parts/star/friend.ts';
 import type { Done, Use } from '../../parts/star/host.ts';
 import '../../parts/star/ask.ts';
 import type { Desk } from './desk.ts';
@@ -11,7 +13,7 @@ import { editorOf, fromPictures, modelIn, say } from './direct.ts';
 import type { EarlierHere } from './earlier.ts';
 import { fileStem } from './form.ts';
 
-type Hooks = { desk: () => Desk; card: () => Card | undefined; root: () => ShadowRoot; earlier: () => EarlierHere; /** Nothing else has the card. */ free: () => boolean; repaint: () => void };
+type Hooks = { desk: () => Desk; card: () => Card | undefined; root: () => ShadowRoot; earlier: () => EarlierHere; /** One of its takes is put on the card. */ choose: (id: string) => void; /** Nothing else has the card. */ free: () => boolean; repaint: () => void };
 
 export class CardStar extends StarHost {
   readonly #at: Hooks;
@@ -19,6 +21,19 @@ export class CardStar extends StarHost {
   protected usable() { const card = this.#at.card(); return Boolean(card) && ['image', 'video'].includes(kindOf(card!)) && this.#at.free(); }
   protected changed() { this.#at.repaint(); }
   protected root() { return this.#at.root(); }
+  protected get working() { return this.#at.desk().view.working(this.#card); }
+  /** A take just came out. Beside the one before it from the same words, the star may have a favourite. */
+  made() {
+    const desk = this.#at.desk(), card = this.#card; if (kindOf(card) !== 'image' || this.#edits) return;
+    const now = shownTake(desk.board!, card.id), words = now?.settings.prompt, before = words && (desk.board!.takes?.[card.id] || []).filter(take => take.id !== now.id && !take.fresh && take.fileId && take.settings.prompt === words).sort((a, b) => (b.at || '').localeCompare(a.at || ''))[0]; if (!now?.fileId || !before) return;
+    void starFriend.made(this, fileUrl(desk.board!.id, before.fileId!), fileUrl(desk.board!.id, now.fileId!), side => { if (this.#at.card()?.id === card.id) this.#at.choose((side === 'left' ? before : now).id); });
+  }
+  /** The card stands aside, words and all, as when the star is asked. */
+  speak(on: boolean | 'both') { this.aside = Boolean(on); super.speak(on); }
+  place() {
+    const found = super.place(), side = this.root().querySelector('awiw-open-side')?.getBoundingClientRect(); if (!side) return found; const room = new DOMRect(side.right, 0, innerWidth - side.right, innerHeight);
+    return { picture: this.picture() ? new DOMRect(room.x, innerHeight * .69, room.width, innerHeight * .27) : found.picture, room };
+  }
   get #card() { return this.#at.card()!; }
   get #edits() { return kindOf(this.#card) === 'image' && fromPictures(this.#at.desk().board!, this.#card); }
   work() { return { kind: 'canvas', id: this.canvas() }; }

@@ -1,6 +1,7 @@
 import { invalidateSuggestions, starPreference as storageKey } from '../shared/image-pair.js';
 import { koEn as L } from '../shared/i18n.js';
 import { memoryData } from '../ui/data/reminique.js';
+import { starFriend } from '../ui/parts/star/friend.ts';
 import { observeMotion } from './motion.js';
 import { createLight } from './reminique-light.js';
 import { verdictLabel } from '../shared/reminique-forecast.js';
@@ -38,7 +39,6 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   shell.className='rmc';
   shell.innerHTML=`<button class="rmc-star" type="button" aria-controls="rmc-window" aria-expanded="false" aria-keyshortcuts="Alt+Shift+R">
     </button>
-    <div class="rmc-whisper" role="status" hidden></div>
     <div class="rmc-scene"><div class="rmc-shade" aria-hidden="true"></div>
     <section id="rmc-window" role="dialog" aria-labelledby="rmc-name" hidden>
       <div class="rmc-presence" aria-hidden="true"></div>
@@ -135,7 +135,6 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   function position() {
     shell.classList.toggle('rmc-left',pref.left);
     star.style.setProperty('--point',(pref.y*100)+'%');
-    $('.rmc-whisper').style.setProperty('--point',(pref.y*100)+'%');
     star.hidden=pref.hidden || active || asked;
     box.parentElement.style.top=`clamp(8px,calc(${pref.y*100}% - var(--height) / 2),calc(100% - var(--height) - 8px))`;
   }
@@ -391,11 +390,20 @@ export function mountCompanion({getLocale,isMotionReduced}) {
     }
   }
   function modal() {return document.fullscreenElement || document.body.hasAttribute('data-shadow-modal') || document.querySelector('dialog:modal');}
+  // It leaves its corner, and comes back when it is told to.
+  const taken=()=>({from:light.origin(),shape:light.shape(),back:()=>{asked=false;position();light.move(star);}});
+  window.addEventListener('awiw:star-out',({detail})=>{if(!active&&!asked&&!drag&&!pref.hidden&&!modal()){detail.taken=taken();asked=true;position();}});
+  window.addEventListener('awiw:star-quiet',({detail})=>shell.classList.toggle('rmc-quiet',detail.quiet));
+  async function press() {
+    if (modal()) return;
+    if (starFriend.speaking) await starFriend.aside();
+    else if (!active&&!asked&&await starFriend.called(open)) return;
+    open();
+  }
   function open() {
     if (modal()) return;
-    if (continuity.hasOffer()) {continuity.take();return;}
     // A screen where something is made takes the star in: it sees what is on it.
-    const ask=new CustomEvent('awiw:ask-star',{cancelable:true,detail:{from:light.origin(),shape:light.shape(),back:()=>{asked=false;position();light.move(star);}}});
+    const ask=new CustomEvent('awiw:ask-star',{cancelable:true,detail:taken()});
     if (!active) {
       const was=asked;asked=true;
       if (!window.dispatchEvent(ask)) {continuity.dismiss();position();return;}
@@ -438,7 +446,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   function summon() {
     if (modal()) return;
     if (pref.hidden) {pref.hidden=false;save();}
-    open();
+    void press();
   }
   // Only the position and visibility persist in this browser.
   star.onpointerdown=e=>{
@@ -467,7 +475,7 @@ export function mountCompanion({getLocale,isMotionReduced}) {
   };
   star.onclick=e=>{
     if(moved && e.detail){moved=false;return;}
-    open();
+    void press();
   };
   $('[data-fold]').onclick=close;
   $('[data-options]').onclick=()=>menu(options.hidden);

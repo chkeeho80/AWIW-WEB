@@ -4,6 +4,7 @@ import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { escapeHtml as esc } from '../shared/html-escape.js';
 import { getLocale, koEn } from '../shared/i18n.js';
 import { startApp } from '../ui/screens/app-shell/index.ts';
+import { starFriend } from '../ui/parts/star/friend.ts';
 import { isMotionReduced } from './motion.js';
 import { mountCompanion } from './reminique-companion.js';
 import { bindReminiqueComposer } from './reminique-pair-draft.js';
@@ -48,5 +49,5 @@ startApp({
     return page('reminique-content', createMemorySpace({ escapeHtml: esc }));
   },
   onRecommendedPair: bindReminiqueComposer,
-  companion: () => mountCompanion({ getLocale, isMotionReduced }),
+  companion: () => { mountCompanion({ getLocale, isMotionReduced }); void starFriend.start(); },
 });

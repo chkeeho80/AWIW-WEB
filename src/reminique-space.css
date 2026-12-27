@@ -330,9 +330,9 @@ body[data-workspace=reminique]{--workspace-content-padding:0}
 .rms aside.rms-patterns{width:min(407px,45vw);padding:14px 19px 12px;background:linear-gradient(145deg,#151f39f5,#090f20f5 69%)}
 .rms-patterns h2{font-size:16px;color:#e3ebfd;gap:10px}
 /* This panel has its own call button. Keep the movable star off its controls. */
-body:has(.rms-patterns:not([hidden])) .rmc:not(.rmc-left):not(:has(.rmc-whisper:not([hidden]))) .rmc-star{visibility:hidden}
+body:has(.rms-patterns:not([hidden])) .rmc:not(.rmc-left) .rmc-star{visibility:hidden}
 @media(max-width:760px){
-  body:has(.rms-patterns:not([hidden])) .rmc.rmc-left:not(:has(.rmc-whisper:not([hidden]))) .rmc-star{visibility:hidden}
+  body:has(.rms-patterns:not([hidden])) .rmc.rmc-left .rmc-star{visibility:hidden}
 }
 .rms-patterns h2 svg{color:#9ec9ff}
 .rms-patterns .rmp-hint{display:block;margin:3px 4px 12px;font-size:13px}

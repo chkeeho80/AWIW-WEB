@@ -127,7 +127,8 @@ export function referenceControls(db) {
       throw Object.assign(new Error('Reference settings changed.'),{statusCode:409});
     return read();
   }
-  const getPace=db.prepare('SELECT revision AS paceRevision,mode AS pace FROM companion_pace WHERE id=1');
+  // It is lively, or it was asked to be quiet. (A star set to come only now and then before is a lively one.)
+  const getPace=db.prepare("SELECT revision AS paceRevision,CASE mode WHEN 'manual' THEN 'manual' ELSE 'active' END AS pace FROM companion_pace WHERE id=1");
   const putPace=db.prepare('UPDATE companion_pace SET revision=revision+1,mode=? WHERE id=1 AND revision=?');
   return {read,save,readPace:()=>getPace.get(),setPace:(mode,revision)=>putPace.run(mode,revision).changes};
 }

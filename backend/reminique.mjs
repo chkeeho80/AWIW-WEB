@@ -26,6 +26,7 @@ import { exampleChoice, pairChoice, preparePairDraft } from './reminique-pair-dr
 import { intentPairs } from './reminique-scene-pairs.mjs';
 import { earlierSettings, earlierWorks } from './reminique-earlier-works.mjs';
 import { describe, findAsked, madeThen } from './reminique-ask.mjs';
+import { createSpeaker } from './reminique-speak.mjs';
 import { createPictureEvaluations } from './reminique-picture-evaluation.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -266,7 +267,10 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
   }
   // What the AI is told of the pictures that were found. Only those that may still be used.
   async function askedPictures({found=[],near=[],canvas=''}) {
-    if (!found.length && !near.length || !askedScope()) return [];
+    return askedScope() ? told({found,near,canvas}) : [];
+  }
+  async function told({found=[],near=[],canvas=''}) {
+    if (!found.length && !near.length) return [];
     const read=gallery.reminiqueUsedSettings(excluded,await verifiedTests(dataDir),{canvas});
     return [...found,...near].flatMap(id=>{
       let used;
@@ -274,6 +278,26 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       return used ? [describe({id,like:near.includes(id),used})] : [];
     });
   }
+  // The work that was left last, with what the star may say of it and its newest picture here.
+  async function lastWork(signal) {
+    const named=new Map(),latest=[...(await works.catalog(undefined,(key,_,{id})=>named.set(key,id))).values()].filter(row=>row.title && row.at).sort((a,b)=>b.at-a.at)[0];
+    signal?.throwIfAborted();
+    if (!latest) return;
+    const tests=await verifiedTests(dataDir);let id;
+    for (const {asset} of db.prepare("SELECT DISTINCT asset FROM links WHERE kind='work' AND owner=? ORDER BY at DESC LIMIT 12").all(latest.key)) {
+      if (excluded.has(asset)) continue;
+      try {const {signature}=gallery.getDeletionAsset(asset);image(asset);if (!tests.has(receiptKey(signature))) {id=asset;break;}} catch { /* Deleted meanwhile, or not a picture. */ }
+    }
+    const {kind,title,cards,done,clips}=latest;
+    return {work:{kind,id:named.get(latest.key)},...(id?{picture:id}:{}),told:{kind,title,...(cards?{cards,done}:{}),...(clips?{clips}:{}),...(kind==='image'?{hasResult:!!id}:{})}};
+  }
+  const speak=continuity && createSpeaker({db,aiBrain,runtime:dreamHost?.runtime,making:dreamHost?.making,unasked:unaskedScope,asked:askedScope,lastWork,
+    near:async({canvas='',...search})=>{
+      const tests=await verifiedTests(dataDir);
+      return earlierWorks({...search,assets,canvas,readUsed:()=>gallery.reminiqueUsedSettings(excluded,tests,{canvas})});
+    },
+    told:(ids,canvas)=>told({found:ids,canvas}),
+    preview:(id,signal)=>{image(id);return gallery.cachedPicturePreview({id,revision:gallery.getDeletionAsset(id).signature},signal);}});
   async function promptPairs(body,signal,{recipesOnly=false,revision,onVerified}={}) {
     const scope=await unaskedScope(signal,revision);
     if (!scope) return {status:'paused'};
@@ -325,6 +349,12 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
         if (method!=='POST') throw fail(405,'Use POST.');
         if (!isWorkspaceRequest()) throw fail(403,'Use the local asset search.');
         return {data:await ask(body,signal)};
+      }
+      if (path==='/api/reminique/speak' && speak) {
+        if (method!=='POST') throw fail(405,'Use POST.');
+        if (!isWorkspaceRequest()) throw fail(403,'The star speaks in the app itself.');
+        if (query.size) throw fail(400,'Unexpected parameters.');
+        return {data:await speak(body,signal)};
       }
       if (path==='/api/reminique/earlier-works') {
         if (method!=='POST') throw fail(405,'Use POST.');
@@ -526,6 +556,7 @@ export function createReminique({ dataDir, gallery, conversations, films, creati
       if (path==='/api/reminique/continuity' && continuity) {
         const response=await continuity.handle({method,body,signal});
         if(body.action==='clear'||body.action==='forget'){dreams.forget(body.id);connections.reset(body.id);}
+        if(body.action==='clear')speak.forget();
         return response;
       }
       if ((path==='/api/reminique/reasons' || path==='/api/reminique/relationship') && memoryHistory) {

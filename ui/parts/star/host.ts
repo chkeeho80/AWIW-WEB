@@ -22,14 +22,18 @@ export function swapped(words: string, { from, to }: Words) {
 export const changedText = (change: Change, name = '') => change.what === 'words' ? koEn('글을 바꿨어요.', 'The words are changed.') : koEn(`${name || (change.what === 'steps' ? '단계' : 'CFG')} ${change.was} → ${change.to}로 바꿨어요.`, `${name || (change.what === 'steps' ? 'Steps' : 'CFG')} is now ${change.to}, not ${change.was}.`);
 
 export abstract class StarHost {
+  /** The screens that are on now. */
+  static readonly here = new Set<StarHost>();
   open = false;
   /** The work stands aside for the star: over as soon as the star turns back, while it still flies. */
   aside = false;
+  /** It speaks here by itself: beside the work, or with both results in place of the one that stands there. */
+  speaking: boolean | 'both' = false;
   asked?: Asked;
   readonly talk: StarTalk;
   readonly #life = new AbortController();
   constructor(area: string) {
-    this.talk = new StarTalk(area);
+    this.talk = new StarTalk(area); StarHost.here.add(this); this.#life.signal.addEventListener('abort', () => StarHost.here.delete(this));
     window.addEventListener('awiw:ask-star', event => {
       if (!this.open && !this.usable()) return;
       event.preventDefault();
@@ -60,6 +64,16 @@ export abstract class StarHost {
   /** The picture on the screen itself, without what is only drawn for it. */
   picture() { const { picture } = this.marks(); return picture instanceof HTMLImageElement || picture instanceof HTMLVideoElement ? picture : null; }
   seen() { return { words: this.words(), values: this.values(), picture: this.talk.sees('picture') ? smallPicture(this.picture()) : undefined }; }
+  /** Something is being made here. */
+  protected get working() { return false; }
+  /** It may speak here now. */
+  get free() { return !this.open && this.usable() && !this.working; }
+  speak(on: boolean | 'both') { this.speaking = on; this.changed(); }
+  /** Where a picture it brings can stand (in the empty frame, or small to the left of what is there), and the room it has itself. */
+  place(): { picture?: DOMRect; room?: DOMRect } {
+    const { picture } = this.marks(), box = picture?.getBoundingClientRect(); if (!box?.width) return {}; const room = new DOMRect(box.right, 0, innerWidth - box.right, innerHeight); if (!this.picture()) return { picture: box, room };
+    const gap = innerWidth * .015, wide = Math.min(box.width * .6, box.x - innerWidth * .1 - gap * 2, innerHeight * .34); return { room, ...(wide > 120 ? { picture: new DOMRect(box.x - wide - gap, box.y + box.height * .2, wide, wide) } : {}) };
+  }
   get layer() { return this.root().querySelector('awiw-ask-star'); }
   /** True while there was something of the star's to put away. */
   escape() { if (!this.open) return false; this.layer?.escape(); return true; }

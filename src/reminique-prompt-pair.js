@@ -143,7 +143,7 @@ export function mountPromptPair({host,signal,fetcher,storage,read,open,L,esc,toa
       // Check the local permission first without sending any prompt text.
       const permission=await request(job,{});
       if (!valid(job) || permission.status!=='allowed') return;
-      nextAt=Date.now()+(permission.pace==='active'?3500:8000);
+      nextAt=Date.now()+3500;
       const result=await request(job,{text:job.text});
       if (!valid(job) || result.status!=='ready') return;
       const items=otherPairs(result.items,job.work);

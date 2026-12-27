@@ -1,6 +1,7 @@
 import {activeCreationWork,activeCreationRoot} from '../shared/active-creation.js';
 import { continuity as api } from '../ui/data/reminique.js';
 import { element, button } from '../ui/parts/element.ts';
+import { starFriend } from '../ui/parts/star/friend.ts';
 import { firstRecalled, isResting } from '../shared/reminique-recall-order.js';
 import { forecastLabel, parseOutcome, captionReport, verdictLabel, asksForecastReview, forecastReviewLabel, asksInterpretationCause, interpretationCauseLabel, asksHypothesisReview, hypothesisReviewLabel, reuseReason, reuseReasonLabel } from '../shared/reminique-forecast.js';
 import { episodeQuestion, episodeText } from '../shared/reminique-episodes.js';
@@ -169,29 +170,7 @@ function groups(rows) {
 }
 
 export function mountContinuity({shell,L,getLocale,available,accept,back,insert,dreams,hear,impressions,connections,wonder,association,showProposal}) {
-  const panel=shell.querySelector('.rmc-memories'),whisper=shell.querySelector('.rmc-whisper');
-  const paceTitle=()=>L('말 걸기 조절','Check-in settings');
-  function paceChoices(parent,info,choose) {
-    const group=element(parent,'div','','rmc-pace');
-    group.setAttribute('role','group');
-    group.setAttribute('aria-label',paceTitle());
-    const options=[
-      ['active',L('활발하게','More often'),L('최소 12시간 간격','At least 12 hours apart')],
-      ['occasional',L('가끔씩','Occasionally'),L('최소 24시간 간격','At least 24 hours apart')],
-      ['today',info.quietUntil?L('오늘 쉬기 해제','Resume today'):L('오늘은 조용히','Quiet today'),
-        info.quietUntil?L('오늘의 일시 정지만 해제','Lift today’s pause only'):L('자정까지 시나비크도 함께 쉬기','Pause with Synavique until midnight')],
-      ['manual',L('내가 부를 때만','Only when asked'),L('별이 먼저 말 걸지 않기','No unsolicited check-ins from the star')],
-    ];
-    for(const [mode,label,hint] of options) {
-      const control=button(group,label,()=>choose(mode==='today'&&info.quietUntil?
-        {action:'pause',revision:info.relationshipRevision,quietToday:false}:
-        {action:'pace',mode,revision:info.paceRevision,relationshipRevision:info.relationshipRevision},label));
-      control.dataset.switch=mode;
-      control.title=hint;
-      control.setAttribute('aria-pressed',String(mode==='today'?!!info.quietUntil:mode===info.pace));
-    }
-    return group;
-  }
+  const panel=shell.querySelector('.rmc-memories');
   const stamp=row=>new Date(row.at).toLocaleString(getLocale(),{year:'numeric',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const reactionType=row=>row.outcome?L('다시 시도한 결과','Retry result'):L('방법에 대한 반응','Method feedback');
   const status=row=>row.kind==='remedy'||row.retryOf?reactionType(row):stepLabel(row.phase,L)??(row.kind==='pending'?L('보류','Open'):L('결정','Decision'));
@@ -285,7 +264,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     const info=await api({action:'read',...scope,...lookup},signal);
     if(identity(scope.work)!==identity(currentWork().work))throw new Error('409');
     if (intent.action==='pause') {
-      await api({...intent,revision:info.relationshipRevision},signal);
+      await api({...intent,revision:info.relationshipRevision},signal);void starFriend.look();
       return intent.quietToday?L('오늘은 먼저 말 걸지 않을게.','I’ll stay quiet today.'):L('오늘 쉬기는 풀었어. 원래 설정대로 할게.','Today’s pause is over. Your usual settings apply.');
     }
     if (!info.enabled || !info.automatic || !info.recording) throw new Error('409');
@@ -375,7 +354,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       }
       comparisonResult=displayed;
       comparisonWork=work&&identity(work)===identity(currentWork().work)&&displayedEditResult(work)===displayed?identity(work):'';
-      const {enabled,revision,automatic,recording,questions,quietUntil,nextAt,memories}=info;
+      const {enabled,revision,automatic,recording,questions,memories}=info;
       const {index,count,total}=info.journal;
       const refresh=(patch,key)=>void show(patch,key,'',null,{index,query});
       const browseTo=(index,query)=>void show({action:'read'},'journal','',null,{index,query});
@@ -389,31 +368,24 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
         if(info.journal.resting)button(panel,L('쉬는 기억','Resting'),()=>void show({action:'read'},'','',{resting:true}));
       }
       function option(label,key,on,patch) {
-        const control=button(panel,'',()=>refresh(patch,key),'rmc-switch');
+        const control=button(panel,'',async()=>refresh(typeof patch==='function'?await patch():patch,key),'rmc-switch');
         control.setAttribute('role','switch');
         control.setAttribute('aria-checked',String(on));
         control.dataset.switch=key;
         element(control,'span',label);element(control,'i');
       }
       option(L('대화에서 기억하기','Remember from chat'),'memory',enabled,{action:'toggle',revision,enabled:!enabled});
-      element(panel,'strong',paceTitle(),'rmc-pace-title');
-      paceChoices(panel,info,patch=>refresh(patch,patch.mode||'today'));
-      line(info.pace==='manual'?L('먼저 말을 걸지 않을게. 기억 기록과 시나비크 설정은 그대로야.',
-        'I’ll wait for you to call me. Recording and Synavique settings stay the same.'):
-        L('작업을 잠시 멈출 때 최소 '+(info.pace==='active'?12:24)+'시간 간격으로 말을 걸게. 시나비크와 쉬는 시간을 함께 써.',
-          'I check in during a pause, at least '+(info.pace==='active'?12:24)+' hours apart. Quiet times are shared with Synavique.'));
+      const quiet=info.pace==='manual'||info.quietUntil>Date.now();
+      option(L('먼저 말 걸기','Speak up first'),'pace',!quiet,async()=>{await starFriend.be(!quiet).catch(()=>{});return {action:'read'};});
+      line(quiet?L('네가 부를 때까지 뒤에서 조용히 보고 있을게. 기억 기록은 그대로야.','I’ll watch quietly until you call me. Recording stays the same.'):
+        L('쓰다가 멈추거나 결과가 나왔을 때 할 말이 있으면 말을 걸게. 쓰는 동안에는 끼어들지 않아.','I speak up when you pause or a result comes out, if I have something to say. Never while you write.'));
       if(info.adaptive&&info.pace!=='manual'){
         if(info.pattern==='later')line(L('최근 여러 날 대화를 미뤄서 조금 더 기다릴게.','You’ve passed several times lately. I’ll give you more space.'));
         if(info.pattern==='started')line(L('최근엔 먼저 찾아와 줘서 네가 말을 걸 때까지 조금 더 기다릴게.','You often start our chats, so I’ll give you more time to reach out.'));
-        if(info.pattern==='opened')line(L('자주 같이 봐 줘서 작업을 두 번 다듬은 뒤에도 물어볼게.','You often join me, so I may check in after two edits.'));
       }
       if(!recording || !automatic) line(L('기억 지도에서 기록과 앱 AI 자동 참고를 켜야 기억과 제안을 쓸 수 있어.','Resume recording and automatic references on the memory map to use memories and check-ins.'));
       else if(!enabled)line(L('대화에서 기억하기를 켜면 먼저 말을 걸 수 있어.','Turn on Remember from chat for check-ins.'));
       else if(!questions) line(L('창작 흐름에서 선택 이유 기억과 질문을 켜야 먼저 물어볼 수 있어.','Enable reasons and questions in Creative patterns for check-ins.'));
-      else if(quietUntil || info.pace!=='manual') {
-        const until=nextAt>Date.now()?new Date(nextAt).toLocaleString(getLocale(),{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
-        if(until)line(L(until+'까지는 먼저 묻지 않을게.','I’ll stay quiet until '+until+'.'));
-      }
       line(L('직접 말한 일부 창작 취향과 이유는 30일간 기억해. AI가 바뀌어도 관련 취향만 참고해. 대화 속 짧은 결정과 “기억해 줘”로 남긴 메모는 직접 고를 때만 새 대화에 보내. 오래된 기록은 여기서 다시 찾을 수 있어.',
         'I keep some stated preferences and reasons for 30 days. Relevant preferences can follow you across AIs. You choose when to share saved decisions and “Remember this” notes in a new chat. You can find older entries here.'));
       if(memories.some(m=>m.subject&&!m.paused))line(L('작품을 열고 “결국 뭘로 정했지?”라고 물어봐. 지난 선택도 펼쳐 볼 수 있어.','In a saved work, ask “Show my decisions” to see how your choices changed.'));
@@ -493,100 +465,36 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   function hide() {serial++;panel.hidden=true;panel.replaceChildren();}
   const names=()=>({video:L('영상','video'),image:L('그림','image'),motion:L('움직임','motion'),
     character:L('캐릭터','character'),music:L('음악','music'),voice:L('목소리','voice'),canvas:L('캔버스','canvas'),edit:L('편집','edit')});
-  let timer,expiry,generation=0,last=0,offered,visit='',checked=false;
+  let timer,generation=0,last=0,visit='',checked=false;
   let ideaTimer,writing;
   const identity=work=>work?work.kind+'/'+work.id:'';
   function dismiss() {
-    generation++;clearTimeout(timer);clearTimeout(expiry);
+    generation++;clearTimeout(timer);
     clearTimeout(ideaTimer);writing?.abort();writing=null;
-    offered=null;whisper.hidden=true;whisper.replaceChildren();whisper.classList.remove('rmc-moonrise','rmc-spark','rmc-adjusting');
   }
   function reaction(saved,reaction) {
     if(saved?.checkIn)void api({action:'react',checkIn:saved.checkIn,reaction},AbortSignal.timeout(3000)).catch(()=>{});
   }
-  function reveal(ms) {
-    const saved=offered;
-    button(whisper,L('지금은 괜찮아','Not now'),()=>{
+  /** The star says it (ui/parts/star/friend.ts); `label` is the answer that goes on with it. */
+  function say(line,label,saved) {
+    void starFriend.bringUp(line,{label,run:()=>take(saved)},()=>{
       reaction(saved,'later');
       if(saved.id)dreams.later(saved);
-      dismiss();
-    },'rmc-later');
-    const adjust=button(whisper,paceTitle(),edit,'rmc-adjust');
-    whisper.hidden=false;
-    function expire(){
-      clearTimeout(expiry);
-      expiry=setTimeout(()=>{
-        if(!whisper.contains(document.activeElement)&&!whisper.matches(':hover'))dismiss();
-        else expire();
-      },ms);
-    }
-    expire();
-    async function edit(){
-      clearTimeout(expiry);
-      const original=Array.from(whisper.childNodes);
-      const menu=element(whisper,'div','','rmc-pace-menu');
-      whisper.classList.add('rmc-adjusting');
-      whisper.replaceChildren(menu);
-      const current=()=>saved===offered&&menu.parentNode===whisper;
-      function restore(){
-        if(!current())return;
-        whisper.replaceChildren(...original);
-        whisper.classList.remove('rmc-adjusting');
-        adjust.focus({preventScroll:true});expire();
-      }
-      const heading=element(menu,'div','','rmc-pace-heading');
-      element(heading,'strong',paceTitle());
-      const back=button(heading,L('‹ 돌아가기','‹ Back'),restore,'rmc-pace-back');
-      back.focus({preventScroll:true});
-      const note=element(menu,'div',L('설정을 확인하고 있어…','Checking settings…'),'rmc-pace-note');
-      function failed(){
-        if(!current())return;
-        note.textContent=L('설정을 다시 확인해 줘.','Please check your settings again.');
-        menu.querySelector('.rmc-pace')?.remove();
-        button(menu,L('다시 시도','Retry'),()=>{restore();void edit();}).focus({preventScroll:true});
-      }
-      try{
-        const info=await api({action:'pace'},AbortSignal.timeout(5000));
-        if(!current())return;
-        note.textContent=L('기억 기록은 그대로야. 오늘 쉬면 시나비크도 자정까지 쉬어.',
-          'Recording stays the same. Quiet today also pauses Synavique until midnight.');
-        const choices=paceChoices(menu,info,async (patch,label)=>{
-          if(!current()||back.disabled)return;
-          back.disabled=true;
-          for(const choice of choices.children)choice.disabled=true;
-          try{
-            const result=await api(patch,AbortSignal.timeout(5000));
-            if(!current())return;
-            dismiss();
-            element(whisper,'div',patch.action==='pause'?L('오늘 쉬기를 해제했어.','Today’s pause is off.'):
-              patch.mode==='manual'?L('이제 네가 부를 때만 올게.','I’ll wait for you to call me.'):
-              patch.mode==='today'?L('오늘은 조용히 있을게.','I’ll stay quiet today.'):
-              L(patch.mode==='active'?'조금 더 자주 찾아올게.':'가끔씩 말을 걸게.','Check-ins set to '+label+'.')+(result.quietUntil?L(' 오늘은 계속 쉴게.',' Still quiet today.'):''),
-              'rmc-confirm');
-            whisper.hidden=false;
-            expiry=setTimeout(dismiss,2800);
-          }catch{back.disabled=false;failed();}
-        });
-        menu.append(note);
-      }catch{failed();}
-    }
+    });
   }
-  function take() {
-    const saved=offered;
-    if(whisper.classList.contains('rmc-adjusting')){dismiss();return;}
-    dismiss();
-    if(saved?.proposal){
+  function take(saved) {
+    if(saved.proposal){
       if(saved.subject===association.subject()){reaction(saved,'opened');showProposal(saved.proposal);}
       return;
     }
-    if(!saved || saved.kind!==here() || identity(saved.work)!==identity(currentWork().work))return;
+    if(saved.kind!==here() || identity(saved.work)!==identity(currentWork().work))return;
     reaction(saved,'opened');
     if(saved.curiosity)wonder(saved.curiosity);
     else if(saved.id)hear(saved);
     else accept(saved.kind,names()[saved.kind]);
   }
   function ready() {
-    return available() && document.hasFocus() && !document.hidden && !document.fullscreenElement &&
+    return available() && starFriend.heard && document.hasFocus() && !document.hidden && !document.fullscreenElement &&
       !document.querySelector('dialog[open],:popover-open,[role="dialog"]:not([hidden]):not(#rmc-window),#global-task-status:not([hidden])') &&
       !document.activeElement?.matches('input,textarea,select,[contenteditable]:not([contenteditable=false])') &&
       !Array.from(document.querySelectorAll('video,audio')).some(media=>!media.paused && !media.muted);
@@ -595,24 +503,20 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
     if(!association||!available()||document.hidden)return;
     const subject=association.subject(),id=generation;
     if(!subject)return;
-    const valid=()=>id===generation&&!offered&&ready()&&subject===association.subject()&&association.canSuggest();
+    const valid=()=>id===generation&&ready()&&subject===association.subject()&&association.canSuggest();
     ideaTimer=setTimeout(async function offerIdea(){
       if(!valid())return;
       const task=writing=new AbortController();
       try{
         const proposal=await propose(association.scope(),getLocale(),task.signal);
         if(task.signal.aborted||!valid()||proposal.result!=='ready')return;
-        offered={subject,proposal,checkIn:proposal.checkIn};
-        whisper.classList.add('rmc-spark');
-        element(whisper,'span',(proposal.exercise?L('창작 연습 · ','Quick exercise · '):'')+proposal.idea);
-        button(whisper,L('같이 보자','Explore it'),take);
-        reveal(20000);
+        say((proposal.exercise?L('창작 연습 · ','Quick exercise · '):'')+proposal.idea,L('같이 보자','Explore it'),{subject,proposal,checkIn:proposal.checkIn});
       }catch{/* A cancelled or unavailable writer stays quiet. */}
       finally{if(writing===task)writing=null;}
     },45000);
   }
   async function offer(kind,id,visitOnly=false) {
-    if (id!==generation || offered || writing || !ready() || here()!==kind) return;
+    if (id!==generation || writing || !ready() || here()!==kind) return;
     try {
       const scope=currentWork();
       let data;
@@ -629,26 +533,14 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
           data=await impressions.offer(kind);
       }
       if(identity(scope.work)!==identity(currentWork().work))return;
-      if(!data.invite || offered || writing || id!==generation || !ready() || here()!==kind) return;
-      offered={kind,work:scope.work,id:data.id,curiosity:data.curiosity,checkIn:data.checkIn};
-      const name=names()[kind];
-      if(data.curiosity){
-        element(whisper,'span',L('있잖아, 내가 좋아하던 것과 정반대인데도 끌리는 작품이 있어.','Something quite unlike my usual choices caught my eye.'));
-        button(whisper,L('뭐가 궁금해?','What made you curious?'),take);
-      }else if(data.id){
-        whisper.classList.add('rmc-moonrise');
-        const line=data.finished?L('그때 꿈에서 꺼낸 카드, 연결한 장면에 결과가 나왔어.','There’s a result on a card linked to that dream.'):
-          data.warm?L('지난번처럼 이번 꿈도 같이 펼쳐 볼까?','Want to explore another dream together?'):
-            L('있잖아, 이 작품으로 꿈꾸다가 떠오른 게 있어.','I had an idea while dreaming about this work.');
-        element(whisper,'span',line);
-        button(whisper,data.finished?L('같이 보자','Let’s see'):L('들어볼래','Tell me'),take);
-      }else{
-        element(whisper,'span',data.hair?L('머리색을 몇 번 바꿨네. 다른 색도 같이 생각해 볼까?',
-          'You’ve tried a few hair colors. Want to explore another together?'):L(name+' 작업, 몇 번 손봤네. '+(data.warm?'같이 한 번 더 볼까?':'같이 볼까?'),
-          'A few changes to your '+name+'. Want to think it through together?'));
-        button(whisper,L('같이 보자','Let’s talk'),take);
-      }
-      reveal(16000);
+      if(!data.invite || writing || id!==generation || !ready() || here()!==kind) return;
+      const saved={kind,work:scope.work,id:data.id,curiosity:data.curiosity,checkIn:data.checkIn},name=names()[kind];
+      if(data.curiosity)say(L('있잖아, 내가 좋아하던 것과 정반대인데도 끌리는 작품이 있어.','Something quite unlike my usual choices caught my eye.'),L('뭐가 궁금해?','What made you curious?'),saved);
+      else if(data.id)say(data.finished?L('그때 꿈에서 꺼낸 카드, 연결한 장면에 결과가 나왔어.','There’s a result on a card linked to that dream.'):
+        data.warm?L('지난번처럼 이번 꿈도 같이 펼쳐 볼까?','Want to explore another dream together?'):
+          L('있잖아, 이 작품으로 꿈꾸다가 떠오른 게 있어.','I had an idea while dreaming about this work.'),data.finished?L('같이 보자','Let’s see'):L('들어볼래','Tell me'),saved);
+      else say(data.hair?L('머리색을 몇 번 바꿨네. 다른 색도 같이 생각해 볼까?','You’ve tried a few hair colors. Want to explore another together?'):
+        L(name+' 작업, 몇 번 손봤네. '+(data.warm?'같이 한 번 더 볼까?':'같이 볼까?'),'A few changes to your '+name+'. Want to think it through together?'),L('같이 보자','Let’s talk'),saved);
     } catch { /* Never interrupt work on a failed check. */ }
   }
   function activity(event) {
@@ -670,7 +562,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
       for(const node of panel.querySelectorAll('.rmc-comparison'))node.remove();
     }
     association?.sync(work);
-    if((writing||offered?.proposal)&&(!ready()||!association.canSuggest()))dismiss();
+    if(writing&&(!ready()||!association.canSuggest()))dismiss();
     if(next===visit)return;
     dismiss();visit=next;checked=false;
     planIdea();
@@ -685,10 +577,7 @@ export function mountContinuity({shell,L,getLocale,available,accept,back,insert,
   document.addEventListener('visibilitychange',dismiss);
   for(const type of ['blur','hashchange','pagehide','awiw:languagechange'])window.addEventListener(type,dismiss);
   document.addEventListener('keydown',event=>{
-    if(event.key==='Escape'&&whisper.querySelector('.rmc-pace-back')){
-      event.preventDefault();event.stopPropagation();whisper.querySelector('.rmc-pace-back').click();return;
-    }
-    if(writing||(!whisper.hidden&&event.key==='Escape'))dismiss();
+    if(writing)dismiss();
   },true);
-  return {show,hide,local,recall,failure,dismiss,take,greeting,hasOffer:()=>!!offered};
+  return {show,hide,local,recall,failure,dismiss,greeting};
 }

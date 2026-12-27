@@ -452,7 +452,9 @@ export async function createLocalAiRuntime({dataDir,runtimeRoot,catalog=LOCAL_AI
     // budget 0 (immediate end); the sampler bound also covers spontaneous thought
     // tokens when a model ignores the template's non-thinking preference.
     const args=['--model',modelPath(model),'--alias',model.id,'--host','127.0.0.1','--port',String(port),'--api-key',key,'--ctx-size',String(Math.min(16384,model.context||8192)),'--threads',String(threads),'--parallel','1','--cache-ram','256','--sleep-idle-seconds',String(Math.max(1,Math.ceil(idleMs/1000))),'--no-context-shift','--cors-origins','http://127.0.0.1','--n-gpu-layers',!cpuOnly&&spec.acceleration&&spec.acceleration!=='cpu'?'99':'0','--jinja','--no-webui',...(model.extraArgs||[]),'--reasoning','off','--reasoning-budget','0'];
-    if(vision){await assertPrivate(modelPath(model.projector));args.push('--mmproj',modelPath(model.projector),'--image-max-tokens','768');if(cpuOnly||spec.acceleration==='cpu')args.push('--no-mmproj-offload');}
+    if(vision){await assertPrivate(modelPath(model.projector));const cpu=cpuOnly||spec.acceleration==='cpu';
+      // The graphics card sees with the whole budget of a picture: below it the model names a thing right and points beside it.
+      args.push('--mmproj',modelPath(model.projector),...(cpu?['--image-max-tokens','768','--no-mmproj-offload']:['--image-min-tokens','1024','--image-max-tokens','1024']));}
     // User-wide llama.cpp environment settings must not enable tools, remote
     // model downloads, wider listeners or other unrelated server capabilities.
     const env=Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.toUpperCase().startsWith('LLAMA_ARG_')));

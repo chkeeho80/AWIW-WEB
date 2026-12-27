@@ -45,6 +45,8 @@ export const openStyles = css`
   .all > * { transition: left .5s var(--ease-out), top .5s var(--ease-out), width .5s var(--ease-out), height .5s var(--ease-out), opacity .2s; }
   .all.aside { right: auto; bottom: auto; width: var(--wide); height: var(--high); scale: var(--aside); }
   .aside > :is(.uses, .pill, .add, .acts, .takes) { opacity: 0; pointer-events: none; }
+  /* The star speaks here: what stood where it is now steps aside. */
+  :host(:is([data-speaking=true], [data-speaking=both])) :is(.earlier, .mat, .how-made, .uses), :host([data-speaking=both]) :is(.big, .under, .side) { opacity: 0; pointer-events: none; }
   :host([peeking]) .all > :not(.peek) { opacity: 0; pointer-events: none; }
   .threads { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .round { position: absolute; top: calc(var(--u) * .35); right: calc(var(--u) * .35); width: calc(var(--u) * 1.7); height: calc(var(--u) * 1.7); border-radius: var(--radius-50pct); background: var(--canvas-shade); line-height: 1; opacity: 0; transition: opacity var(--duration-fast); }

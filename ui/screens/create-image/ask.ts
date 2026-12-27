@@ -4,7 +4,9 @@ import {koEn} from '../../../shared/i18n.js';
 import type {Change} from '../../data/ask-star.ts';
 import type {Earlier} from '../../data/image-assistance.ts';
 import type {ImageSession} from '../../data/create-image.ts';
+import {imageOutputFiles} from '../../../shared/image-draft.js';
 import {changedText,StarHost,swapped,type Done,type Use} from '../../parts/star/host.ts';
+import {starFriend} from '../../parts/star/friend.ts';
 import '../../parts/star/ask.ts';
 import type {EarlierPictures} from './earlier.ts';
 
@@ -18,8 +20,23 @@ export class ImageStar extends StarHost{
   private at:Hooks;
   constructor(at:Hooks){super('composer');this.at=at}
   protected usable(){return this.at.usable()}
-  protected changed(){if(this.open)this.at.ready();this.at.repaint()}
+  protected changed(){if(this.open||this.speaking)this.at.ready();this.at.repaint()}
   protected root(){return this.at.root()}
+  protected get working(){const s=this.at.session();return s.busy||!!s.running}
+  private ran='';
+  /** A picture just came out. Beside the one before it from the same words, the star may have a favourite. */
+  made(){
+    const s=this.at.session(),{work,selected:job}=s,{ran}=this;
+    if(s.running){this.ran=s.running.promptId;return}
+    if(!ran||job?.promptId!==ran||job.status!=='complete')return;
+    this.ran='';
+    const now=imageOutputFiles(job),two=now.length>1,before=two?job:s.jobs.slice(s.jobs.indexOf(job)+1).find(row=>row.status==='complete'&&imageOutputFiles(row).length&&row.settings?.prompt===job.settings?.prompt);
+    if(!now.length||!before||!job.settings?.prompt||work.fix.root||work.twos.some(ids=>ids.includes(ran)))return;
+    void starFriend.made(this,imageOutputFiles(before)[0].url,now[two?1:0].url,side=>{
+      if(this.at.session().work!==work)return;
+      work.selectedId=(side==='left'?before:job).promptId;work.file=two&&side==='right'?1:0;this.at.save();void s.poll();
+    });
+  }
   work(){const id=this.at.id();return id?{kind:'image',id}:undefined}
   words(){return this.at.session().draft.prompt}
   values(){
@@ -66,5 +83,7 @@ export const askStyles=css`
   main[data-asking]>.stage {translate:-19cqw 0;scale:.84;transform-origin:50% 100%;margin-inline:17cqw}
   main[data-asking]>.dock {translate:-19cqw 0;scale:.84;transform-origin:50% 0;width:min(1060px,56cqw)}
   main[data-asking] :is(.work-bar,.work-strip,.work-undo,.result-actions,.review,.ideas,.fix-hints,.keep,.to-fix,.earlier-back) {opacity:0;pointer-events:none}
+  main[data-speaking] :is(.earlier,.ideas) {opacity:0;pointer-events:none}
+  main[data-speaking=both] .stage>:is(.wash,.result-frame,.two) {opacity:0;transition:opacity var(--duration-slow)}
   @container style(--motion:reduced) {main>:is(.stage,.dock) {transition:none}}
 `;

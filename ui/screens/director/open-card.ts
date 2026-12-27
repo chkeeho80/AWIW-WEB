@@ -30,6 +30,7 @@ import './time-line.ts';
 import type { CanvasWeave } from './weave.ts';
 import './weave.ts';
 import { tr } from './words.ts';
+import { starFriend } from '../../parts/star/friend.ts';
 
 /** Room the app's side menu stands in, in parts of the screen. */
 const SIDE = 5;
@@ -65,10 +66,11 @@ export class OpenCard extends DeskPart {
   constructor() { super(); this.over = null; this.catalog = null; this.media = null; this.people = null; this.tab = 'new'; this.width = 0; this.height = 0; closeBeside(this, () => { deepFocus()?.blur(); this.shut(); }, event => { const at = event.composedPath()[0]; return at === this || at instanceof Element && at.matches('.all, .uses, .takes'); }, () => this.#chose || this.#painting.on || this.#star.open); }
   protected get live() { return Boolean(this.#card); }
   get #card(): Card { return this.desk.view.card(this.desk.opened)!; }
-  connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true);
-    this.#earlier = new EarlierHere({ desk: this.desk, card: () => this.#card, root: () => this.renderRoot as ShadowRoot, repaint: () => this.requestUpdate(), drawn: () => this.updateComplete, covered: () => Boolean(this.#star.open || this.over || this.choosing || this.unfolding || this.#painting.on || this.desk.view.working(this.#card)) });
-    this.#star = new CardStar({ desk: () => this.desk, card: () => this.desk.view.card(this.desk.opened), root: () => this.renderRoot as ShadowRoot, earlier: () => this.#earlier!, free: () => !this.choosing && !this.unfolding && !this.#painting.on, repaint: () => { this.over = null; this.requestUpdate(); } }); }
+  connectedCallback() { super.connectedCallback(); this.#size.observe(this); this.width = this.offsetWidth; this.height = this.offsetHeight; addEventListener('pointerdown', this.#outside, true); this.addEventListener('input', this.#wrote);
+    this.#earlier = new EarlierHere({ desk: this.desk, card: () => this.#card, root: () => this.renderRoot as ShadowRoot, repaint: () => this.requestUpdate(), drawn: () => this.updateComplete, covered: () => Boolean(this.#star.open || this.#star.speaking || this.over || this.choosing || this.unfolding || this.#painting.on || this.desk.view.working(this.#card)) });
+    this.#star = new CardStar({ desk: () => this.desk, card: () => this.desk.view.card(this.desk.opened), root: () => this.renderRoot as ShadowRoot, earlier: () => this.#earlier!, choose: id => { const take = this.#takes.find(take => take.id === id); if (take) this.#choose(take); }, free: () => !this.choosing && !this.unfolding && !this.#painting.on, repaint: () => { this.over = null; this.requestUpdate(); } }); }
   disconnectedCallback() { super.disconnectedCallback(); this.desk.boards.recall?.cancel(); this.#size.disconnect(); this.#threads?.stop(); this.#lights?.stop(); this.#threads = this.#lights = undefined; this.#earlier?.stop(); this.#star.stop(); this.#clock?.stop(); removeEventListener('pointerdown', this.#outside, true); }
+  #wrote = (event: Event) => { const field = event.composedPath()[0]; if (field instanceof Element && field.matches('textarea.words')) starFriend.wrote(this.#star); };
   /** What to put in was being chosen as the press began: that goes first, alone. */
   #chose = false;
   /** Where along a film the + that opened the chooser stands. */
@@ -85,11 +87,13 @@ export class OpenCard extends DeskPart {
     if (making && !this.#making) this.#before = desk.board!.shown?.[card.id];
     // (Stopped: it shows what it held, and nothing is drawn out.)
     if (this.#making && !making && desk.view.made(card) && this.#before !== desk.board!.shown?.[card.id]) { this.#clock?.roll(false); if (!motionReduced() && !isSound(card) && kind !== 'person') { this.unfolding = true; setTimeout(() => { this.unfolding = false; }, 8000); } }
+    if (this.#making && !making && this.#before !== desk.board!.shown?.[card.id]) queueMicrotask(() => this.#star.made());
     this.#making = making; this.#earlier!.before();
     if (making) { this.#since = active?.nodeId === card.id ? active.startedAt : ''; this.#painting.stop(); }
     if (this.over && !desk.board!.takes?.[card.id]?.includes(this.over)) this.over = null;
   }
   protected updated() {
+    this.dataset.speaking = String(this.#star.speaking);
     if (!this.width) return;
     const card = this.#card, fresh = this.#id !== card.id;
     this.#id = card.id; this.media = this.renderRoot.querySelector<HTMLMediaElement>('.media'); if (this.#clock) this.#clock.film = this.over ? null : this.media as HTMLVideoElement | null;

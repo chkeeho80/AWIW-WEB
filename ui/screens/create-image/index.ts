@@ -37,6 +37,7 @@ import {direction,outputSubfolder,workGestures,type ChooseAsset,type CreationCon
 import '../../parts/create/comfy-off.ts';
 import {engineDown} from '../../../shared/comfy-engine.js';
 import { koEn } from '../../../shared/i18n.js';
+import { starFriend } from '../../parts/star/friend.ts';
 import { preparingWords, sentWords } from '../../parts/create/sent-words.ts';
 
 type Snapshot=ImageSession['work'];
@@ -86,7 +87,7 @@ class CreateImage extends LitElement {
     hub:id=>this.context.hub(id),chooseAsset:request=>this.context.chooseAsset!(request),character:()=>this.context.character?.characterEditOutputContext(this.s.work.characterEdit)??null});
   private earlier=new EarlierPictures({session:()=>this.s,works:()=>this.works,root:()=>this.root,repaint:()=>this.requestUpdate(),drawn:()=>this.updateComplete,report:e=>this.report(e),
     save:()=>{this.settings.clear();this.save()},toast:text=>this.context.toast(text),names:files=>this.settings.fileLabels(files),usable:()=>this.usable()&&!this.s.submissionBlocked,
-    covered:()=>this.star.open||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||!!this.photo||this.automatic,
+    covered:()=>this.star.open||!!this.star.speaking||!!this.s.draft.blend||this.blend.open||!!this.fix.on||this.deck.open||!!this.words.open||this.s.busy||!!this.photo||this.automatic,
     start:id=>void this.loadPhoto(this.s.photo(id,'picture.png'))});
   private star=new ImageStar({session:()=>this.s,root:()=>this.root,id:()=>this.session.getActiveId(),save:()=>{this.settings.clear();this.save()},model:()=>this.settings.modelLabel(this.s),earlier:()=>this.earlier,repaint:()=>this.requestUpdate(),
     usable:()=>this.usable()&&!this.starting&&!this.menu.open&&!this.blend.open&&!this.photo&&!this.earlier.comparing&&!this.automatic,
@@ -372,7 +373,7 @@ class CreateImage extends LitElement {
   protected willUpdate(){if(this.mounted&&!this.starting){this.blend.before();this.earlier.before()}}
   protected updated(){
     if(!this.mounted||this.starting)return;
-    this.words.updated(this.root);this.blend.updated();this.earlier.updated();this.fix.updated();
+    this.words.updated(this.root);this.blend.updated();this.earlier.updated();this.fix.updated();this.star.made();
     if(this.deck.open)this.settings.hydrate(this.s);
     const header=this.root.querySelector<HTMLElement>('.review');
     const {work,selected:job,signal}=this.s;
@@ -476,7 +477,7 @@ class CreateImage extends LitElement {
     const s=this.s,w=s.work;
     const fixing=this.fix.on,keep=html`<button type="button" class="keep" @click=${()=>this.session.save().catch(this.report)}>${workText('save')}</button>`;
     const hint=!fixing&&s.asked&&!s.catalog&&!engineDown(w.environmentId)?this.context.preparation(s.builtin):null;
-    return html`<main ?data-asking=${this.star.aside} style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
+    return html`<main ?data-asking=${this.star.aside} data-speaking=${this.star.speaking||nothing} style=${styleMap({'--stage-height':this.stageHeight+'px'})}>
       ${this.menu.view(this.session,false,s.jobs.filter(job=>imageOutputFiles(job).length||stopped(job)).length)}
       <section class="stage" ?data-blend=${this.blend.open} @pointermove=${tiltStage} @pointerleave=${tiltStage} @click=${(e:Event)=>{if((e.target as Element).closest("button,a")||this.star.open)return;if(this.blend.open){this.blend.release();return}this.rest.settle(this.root);if(this.deck.open)this.deck.close();if(this.words.open){this.words.close();this.requestUpdate()}}}>
         <aside class="work-strip" ?hidden=${this.blend.open}>${this.menu.strip(this.session,s.jobs.map(job=>{const file=imageOutputFiles(job)[0];return railResult({id:job.promptId,title:tr('result'),pressed:job===s.selected,open:()=>{
@@ -493,7 +494,7 @@ class CreateImage extends LitElement {
         ${fixing?this.fix.box():html`${this.deck.fold(keyed(w,this.settings.view(s,this.save,this.works,this.context.chooseFolder&&s.catalog?.options?.output?.browseable?()=>this.folder().catch(this.report):undefined)))}
         ${this.words.pane(s.submissionBlocked)}
         <div class="ask"><textarea data-work-writing class="prompt" required aria-label=${tr('positive')} data-ci-field="prompt" maxlength="262144" rows="1" @focus=${this.rest.wake} placeholder=${tr('positivePlaceholder')}
-          .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;if(!this.earlier.comparing)this.works.schedule(writingOf(s));this.save()}}></textarea>
+          .value=${live(s.draft.prompt)} ?readonly=${s.dispatching||this.automatic||this.session.waiting} @input=${(e:Event)=>{s.draft.prompt=(e.target as HTMLTextAreaElement).value;if(!this.earlier.comparing)this.works.schedule(writingOf(s));starFriend.wrote(this.star);this.save()}}></textarea>
         ${hint?html`<button class="launcher" @click=${this.context.launcher}>${hint.actionLabel}</button>`:nothing}${this.runControls()}</div>
         ${this.blend.open?this.blend.sentence(s.submissionBlocked):this.words.sentence(s.submissionBlocked)}`}
         ${w.imageUncertain&&!s.dispatching?html`<div class="notice" role="alert">${tr('networkHelp')} <button ?disabled=${s.loading} @click=${()=>s.recover()}>${tr('checkJob')}</button></div>`:

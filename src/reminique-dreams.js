@@ -243,7 +243,7 @@ export function mountDreams({shell,L,getLocale,insert,back,close,canIdle,wake,op
     if(scope.work)start(L('전체 기억에서 찾기','Explore all memories'));
     const info=add(panel,'details','','rmc-about-dream');
     add(info,'summary',L('꿈을 꾸는 방식','How dreams work'));
-    add(info,'p',L('‘별에 남긴 기억’에서 말 걸기를 ‘가끔씩’이나 ‘활발하게’로 두면 같은 작품을 다시 열 때 꿈 이야기를 꺼낼 수 있어. ‘지금은 괜찮아’를 누르면 며칠 더 기다릴게.','Choose Occasionally or More often in Memories for a quiet invitation when you return. “Not now” gives you a few more days.'));
+    add(info,'p',L('‘별에 남긴 기억’에서 ‘먼저 말 걸기’를 켜 두면 같은 작품을 다시 열 때 꿈 이야기를 꺼낼 수 있어. ‘지금은 괜찮아’를 누르면 며칠 더 기다릴게.','Keep “Speak up first” on in Memories for an invitation when you return. “Not now” gives you a few more days.'));
     add(info,'p',L('꿈을 지워도 캔버스에 놓은 카드는 남아. 캔버스에서 직접 지우거나 실행 취소할 수 있어.','Deleting a dream leaves cards you saved on the canvas. Remove or undo them there.'));
     add(info,'p',L('앱이 열린 채 5분 정도 한가하면 하루에 한 번쯤, 작품 이름과 진행 상황, 별에 남긴 기억을 이 컴퓨터에서만 연결해. 작업이 시작되면 쉬어.','With the app open, after about five quiet minutes, I can connect titles, progress and saved memories about once a day. I pause for your work.'));
     add(info,'p',L('준비된 로컬 AI가 없으면 간단한 조합을 제안해. 구독 AI는 호출하지 않아. 꿈은 취향에 반영하지 않고 최근 30개만 간직해.','Without a local model I offer a simple exercise. No subscription AI calls. Dreams never teach preferences. The latest 30 are kept.'));

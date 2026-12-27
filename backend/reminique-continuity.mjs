@@ -1213,11 +1213,11 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if (!namedRead && !exact() && !(exact('quick') && body.quick===true && !paged)) throw invalid();
     } else if (action==='pace') {
       if(!paged&&exact())return {data:paceInfo(state,reasons.read())};
-      if(!exact('revision','mode','relationshipRevision')||!['active','occasional','manual','today'].includes(body.mode))throw invalid();
+      if(!exact('revision','mode','relationshipRevision')||!['active','manual'].includes(body.mode))throw invalid();
       if(readPace().paceRevision!==body.revision||reasons.read().relationship.revision!==body.relationshipRevision)throw stale();
-      if(body.mode==='today'){
-        reasons.updateRelationship({revision:body.relationshipRevision,quietToday:true});
-      }else if(!reference.setPace(body.mode,body.revision))throw stale();
+      if(!reference.setPace(body.mode,body.revision))throw stale();
+      // Asked to speak again, it does not go on resting for the day.
+      if(body.mode==='active'&&reasons.read().relationship.quietUntil)reasons.updateRelationship({revision:body.relationshipRevision,quietToday:false});
       memoryHistory.signals?.reset();
       if(!paged)return {data:paceInfo(settings(),reasons.read())};
     } else if (action==='pause') {
@@ -1231,7 +1231,7 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       db.exec('BEGIN IMMEDIATE');
       try{
         reference.save({...auto,style:body.style});
-        reference.setPace(body.style==='quiet'?'manual':'occasional',readPace().paceRevision);
+        reference.setPace(body.style==='quiet'?'manual':'active',readPace().paceRevision);
         db.exec('COMMIT');
       }catch(error){db.exec('ROLLBACK');throw error;}
       memoryHistory.signals?.reset();
@@ -1315,9 +1315,9 @@ export function createContinuity({db,reference,controls,memoryHistory,conversati
       if(!allowed(state) || !enabled || !questions.enabled || info.nextAt>Date.now() ||
           ['skipped','told'].includes(relationship.mode))return false;
       const warm=relationship.mode==='answered'||info.pattern==='opened';
-      if(ready&&!ready(info.pace==='active'||warm))return false;
+      if(ready&&!ready(true))return false;
       if(!claim)return true;
-      if(!reasons.claim(questions.revision,info.pace==='active'?day/2:day))return false;
+      if(!reasons.claim(questions.revision,day/2))return false;
       memoryHistory.signals?.reset();
       // Only the current invitation can be answered, once. No text, work
       // identifier or unanswered invitation is saved in the reaction log.
