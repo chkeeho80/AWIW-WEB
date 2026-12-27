@@ -90,12 +90,13 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     const bytes=id.startsWith(drawn)?Buffer.from(id.slice(drawn.length),'base64'):await preview(id,signal);
     return bytes && (await import('sharp')).default(bytes);
   }
-  async function look(image,question,schema,signal) {
+  // The last look gives the graphics memory back: a making may be pressed right after.
+  async function look(image,question,schema,signal,last=true) {
     const status=await runtime?.status();
-    if (!status?.ready || !status.vision?.ready || status.queued || status.activeModelId || await making?.()) return;
+    if (!status?.ready || !status.vision?.ready || status.queued || ['running','preparing'].includes(status.status) || await making?.()) return;
     const url=attached(await image.clone().resize({width:1024,height:1024,fit:'inside'}).jpeg({quality:88}).toBuffer());
     signal?.throwIfAborted();
-    return runtime.generate({modelId:status.vision.modelId,samplingProfile:'grounded',maxTokens:400,schema,signal,
+    return runtime.generate({modelId:status.vision.modelId,samplingProfile:'grounded',maxTokens:400,schema,signal,unloadAfter:last,
       messages:[{role:'user',content:[url,{type:'text',text:question}]}]});
   }
   // Nearly the same when hardly a colour moves, seen small. It is measured, not asked.
@@ -125,7 +126,7 @@ export function createSpeaker({db,aiBrain,runtime,making,unasked,asked,near,told
     const before=scope(),images=[await pixels(pictures[0],signal),await pixels(pictures[1],signal)];
     if (!images.every(Boolean)) return quiet('unseen');
     if (await alike(images)) return quiet('same');
-    const left=await look(images[0],lookSystem,lookSchema,signal),right=left && await look(images[1],lookSystem,lookSchema,signal);
+    const left=await look(images[0],lookSystem,lookSchema,signal,false),right=left && await look(images[1],lookSystem,lookSchema,signal);
     if (!right) return quiet('unseen');
     const data=await write(resultSystem,resultSchema,{words:words.slice(0,2000),left,right},language,signal);
     signal?.throwIfAborted();
